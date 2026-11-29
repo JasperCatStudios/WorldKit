@@ -1,8 +1,8 @@
 import { saveSettingsDebounced } from '../../../../../script.js';
 import { extension_settings } from '../../../../extensions.js';
-import { CONTEXT_SAVERS, findSaver, isSaverOn, saverDepth, setSaverOn, setSaverDepth, cleanDepth } from './context-savers.js';
+import { CONTEXT_SAVERS, findSaver, isSaverOn, saverDepth, cleanDepth } from './context-savers.js';
 import { getSettings, saveSettings } from './settings.js';
-import { deliveryStatus, syncDeliveryScripts } from './delivery.js';
+import { deliveryStatus, syncDeliveryScripts, syncContextSavers } from './delivery.js';
 
 /**
  * The context savers, with an on switch and a depth each. They are SillyTavern regex scripts (imported from the Content Kit),
@@ -64,6 +64,8 @@ export function buildContextSaverControls() {
         + 'cost tokens every turn. It only matters when that block is written inside the reply. Depth is how many messages back it starts: '
         + '2 keeps the block on the newest message and removes it from the older ones. Switch one off to keep that tracker\'s older blocks in the prompt.'));
 
+    syncContextSavers();
+    const settings = getSettings();
     const scripts = Array.isArray(extension_settings.regex) ? extension_settings.regex : [];
     for (const saver of CONTEXT_SAVERS) {
         const script = findSaver(scripts, saver);
@@ -76,7 +78,15 @@ export function buildContextSaverControls() {
         box.type = 'checkbox';
         box.checked = isSaverOn(script);
         box.disabled = !script;
-        box.addEventListener('change', () => { setSaverOn(script, box.checked); saveSettingsDebounced(); });
+        const setPreference = (change) => {
+            settings.contextSaverOptions = {
+                ...settings.contextSaverOptions,
+                [saver.key]: { ...settings.contextSaverOptions?.[saver.key], ...change },
+            };
+            syncContextSavers();
+            saveSettingsDebounced();
+        };
+        box.addEventListener('change', () => setPreference({ on: box.checked }));
         label.append(box, el('span', '', saver.label));
         line.append(label);
 
@@ -89,9 +99,9 @@ export function buildContextSaverControls() {
         depth.title = 'How many messages back it starts removing the block';
         // Saved when the number is committed, so typing a two-digit depth is not interrupted.
         depth.addEventListener('change', () => {
-            setSaverDepth(script, depth.value);
-            depth.value = String(saverDepth(script));
-            saveSettingsDebounced();
+            const value = cleanDepth(depth.value);
+            setPreference({ depth: value });
+            depth.value = String(value);
         });
         line.append(el('span', 'notes', 'Depth'), depth);
         row.append(line);

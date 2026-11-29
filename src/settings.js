@@ -100,6 +100,7 @@ export const defaultSettings = {
     deliveryTestVoice: '',
     deliveryTestLine: '',
     /** Take the tags out of what is sent back to the model (older messages), starting this many messages back. */
+    contextSaverOptions: {},
     deliverySaverOn: true,
     deliverySaverDepth: 2,
     /** How the lists of characters (who joins you in combat, games and activities) are ordered: scene, name, bond, recent or faction. */
@@ -250,7 +251,7 @@ export const defaultSettings = {
     mimoMigrated: 0,
     /**
      * Internal States (fork): 'after' writes the preset's hidden state block with a second
-     * request and shows it under the reply, 'inline' leaves it to the preset, 'off' is off.
+     * request, 'manual' makes that request on demand, 'inline' leaves it to the preset, and 'off' disables the tracker.
      */
     internalStatesMode: 'after',
     internalStatesProfileId: '',

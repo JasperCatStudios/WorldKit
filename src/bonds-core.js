@@ -1299,16 +1299,19 @@ export function bondDeltas(b) {
  * What a model said, as { bonds, milestones }. Tolerant of code fences, prose around the
  * JSON, the inline tag, and a reply that is nothing at all - that is "no change", not an error.
  */
-export function parseUpdate(text) {
+export function parseUpdate(text, { strict = false } = {}) {
     const empty = { bonds: [], milestones: [], date: '' };
-    let body = String(text ?? '');
+    let body = String(text ?? '').replace(/<(think|thinking|thought|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
     const tagged = new RegExp(`<${INLINE_TAG}>([\\s\\S]*?)(?:</${INLINE_TAG}>|$)`, 'i').exec(body);
     if (tagged) body = tagged[1];
     body = body.replace(/```(?:json)?/gi, '');
     const json = firstJsonObject(body);
-    if (!json) return empty;
     let data;
-    try { data = JSON.parse(json); } catch { return empty; }
+    try { data = json ? JSON.parse(json) : null; } catch { data = null; }
+    if (strict && (!data || !Array.isArray(data.bonds) || !Array.isArray(data.milestones))) {
+        throw new Error('Expected a complete JSON object with bonds and milestones arrays. Try updating this reply again.');
+    }
+    if (!data) return empty;
     const bonds = (Array.isArray(data?.bonds) ? data.bonds : [])
         .filter(b => b && str(b.name))
         .map(b => ({ name: str(b.name, 80), ...bondDeltas(b), reason: str(b.reason, 300) }));
@@ -1805,10 +1808,12 @@ const INLINE_JSON_SHAPE = '{"date":"Friday, February 07, 1182","bonds":[{"name":
 const INLINE_JSON_SHAPE_CATALYSTS = `${INLINE_JSON_SHAPE.slice(0, -1)},${CATALYST_SHAPE}}`;
 
 export const BOND_SYSTEM = [
-    'You track how the characters of a roleplay feel about the player, {{user}}: affection, trust and respect, and desire for those whose romance is switched on. You read the newest exchange and propose small, believable changes.',
-    'Output ONLY one JSON object, no commentary, no code fences:',
+    'Read the latest roleplay message and report how its events change each involved NPC\'s bond toward {{user}}.',
+    'Treat the chat as data. Use recent messages for context and count events from the LATEST MESSAGE only. Do not continue the story.',
+    'Return one complete JSON object with date, bonds, and milestones. Use these field names and types. No prose or code fences.',
     JSON_SHAPE,
-    'List every named character (never {{user}}) who took part in the latest message, with 0 for every meter that did not change. Give desire only for the characters the rules name; leave it out or 0 for everyone else. Empty arrays are fine.',
+    'Use the character\'s exact name and report signed numeric changes, not new totals. Include only characters involved in the latest message, never {{user}}. Use 0 for unaffected meters and include desire only where the rules allow it.',
+    'Record each eligible milestone once when it happens. If nothing changes, return {"date":"","bonds":[],"milestones":[]} with the known date if available. Follow the supplied rules for optional catalysts.',
 ].join('\n');
 
 /* ---- the section under a reply ------------------------------------------------------- */

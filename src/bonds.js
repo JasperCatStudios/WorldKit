@@ -1,3 +1,4 @@
+import { isCurrentReply, queueAfterReply } from './after-reply.js';
 import { hasReadableText } from './message-content.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
@@ -182,18 +183,6 @@ function rememberUpdate(message, update) {
 /* ---- the separate request ------------------------------------------------------------ */
 
 const inFlight = new Set();
-const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-/** Waits until the story reply has finished: the stop button shows for exactly as long as one runs. */
-async function waitUntilIdle() {
-    await sleep(600);
-    for (let i = 0; i < 180; i++) {
-        const stop = document.getElementById('mes_stop');
-        if (!stop || getComputedStyle(stop).display === 'none') return;
-        await sleep(500);
-    }
-}
-
 /** The newest reply that is not yours, or -1. */
 export function latestReplyId() {
     const chat = getContext()?.chat || [];
@@ -228,6 +217,8 @@ export async function runBondUpdate(messageId, { force = false, only: onlyRaw = 
     if (!store) return null;
     if (!force && store.turns.some(t => t.key === key && t.swipeId === swipeId)) return null;
 
+    const chatId = context.chatId;
+    const isCurrent = () => isCurrentReply(getContext(), chatId, messageId, message, swipeId);
     const flight = `${context.chatId}:${key}:${swipeId}`;
     if (inFlight.has(flight)) return null;
     inFlight.add(flight);
@@ -235,46 +226,50 @@ export async function runBondUpdate(messageId, { force = false, only: onlyRaw = 
     markBusy(shown, true);
     redrawSection(messageId);
     try {
-        if (!button) await waitUntilIdle();
-        // A swipe made while this waited belongs to another call.
-        if ((message.swipe_id ?? 0) !== swipeId) return null;
+        return await queueAfterReply(async () => {
+            const currentSettings = bondSettings();
+            if (!hasReadableText(message) || timingAction(currentSettings, button ? 'button' : 'rendered') !== 'request') return null;
+            const latest = message.mes;
 
-        // Swiping back to a reply already read reuses what it produced rather than asking again.
-        const remembered = !force && !only ? storedUpdate(message) : null;
-        let update = remembered;
-        if (!update) {
-            const people = (chatStore()?.people || []).filter(p => p.tracked && (!only || isChosen(p.name)));
-            const depth = settings.contextMessages;
-            const recent = chat.slice(Math.max(0, messageId - depth), messageId)
-                .map(m => `${m.name}: ${String(m.mes)}`).join('\n\n');
-            const { system, user } = buildMonitorPrompt(settings, people, {
-                playerName: playerName(),
-                recent,
-                latest: String(message.mes),
-                speaker: message.name,
-                lastDate: chatStore()?.lastDate || '',
-                // The turn this read will count as, for the romance-unlock cooldown.
-                turn: (chatStore()?.turn ?? 0) + 1,
-            });
-            const focus = only ? `\n\nOnly ${names.join(', ')} ${names.length > 1 ? 'matter' : 'matters'} for this update; leave everyone else out.` : '';
-            const raw = await requestOnConnection('bondProfileId', system, user + focus, settings.maxTokens);
-            update = parseUpdate(raw);
-            if (!only) rememberUpdate(message, update);
-        }
-        // A read of the whole reply replaces the owner's rewritten lines; a read for chosen people leaves them.
-        if (!only) clearTypedLines(message);
-        const result = commit(update, { key, swipeId, messageId, force: true, only: only || undefined });
-        clearFailure(shown);
-        return result?.record || null;
+            // Swiping back to a reply already read reuses what it produced rather than asking again.
+            const remembered = !force && !only ? storedUpdate(message) : null;
+            let update = remembered;
+            if (!update) {
+                const people = (chatStore()?.people || []).filter(p => p.tracked && (!only || isChosen(p.name)));
+                const depth = currentSettings.contextMessages;
+                const recent = chat.slice(Math.max(0, messageId - depth), messageId)
+                    .map(m => `${m.name}: ${String(m.mes)}`).join('\n\n');
+                const { system, user } = buildMonitorPrompt(currentSettings, people, {
+                    playerName: playerName(),
+                    recent,
+                    latest: String(latest),
+                    speaker: message.name,
+                    lastDate: chatStore()?.lastDate || '',
+                    // The turn this read will count as, for the romance-unlock cooldown.
+                    turn: (chatStore()?.turn ?? 0) + 1,
+                });
+                const focus = only ? `\n\nOnly ${names.join(', ')} ${names.length > 1 ? 'matter' : 'matters'} for this update; leave everyone else out.` : '';
+                const raw = await requestOnConnection('bondProfileId', system, user + focus, currentSettings.maxTokens);
+                if (!isCurrent() || message.mes !== latest) return null;
+                update = parseUpdate(raw, { strict: true });
+            }
+            // A read of the whole reply replaces the owner's rewritten lines; a read for chosen people leaves them.
+            if (!only) clearTypedLines(message);
+            const result = commit(update, { key, swipeId, messageId, force: true, only: only || undefined });
+            if (!only && !remembered && result?.applied) rememberUpdate(message, update);
+            clearFailure(shown);
+            return result?.record || null;
+        }, isCurrent);
     } catch (err) {
         console.warn(LOG_PREFIX, 'Bond update failed', err);
+        if (!isCurrent()) return null;
         markFailure(shown, err?.message || err);
         toastr.warning(`Bonds could not be updated: ${err?.message || err}`, PRODUCT_NAME);
         return null;
     } finally {
         inFlight.delete(flight);
         markBusy(shown, false);
-        redrawSection(messageId);
+        if (isCurrent()) redrawSection(messageId);
     }
 }
 
@@ -537,9 +532,9 @@ export function initBonds() {
     eventSource.makeFirst(event_types.CHARACTER_MESSAGE_RENDERED, (messageId) => {
         try { takeInlineBlock(Number(messageId)); } catch (err) { console.warn(LOG_PREFIX, 'Bond block failed', err); }
     });
-    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (messageId) => {
+    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (messageId, type) => {
         if (timingAction(bondSettings(), 'rendered') !== 'request') return;
-        runBondUpdate(Number(messageId)).catch(err => console.warn(LOG_PREFIX, err));
+        runBondUpdate(Number(messageId), { force: type === 'continue' || type === 'appendFinal' }).catch(err => console.warn(LOG_PREFIX, err));
     });
 
     eventSource.on(MESSAGE_RENDERED_EVENT, (mesEl) => {

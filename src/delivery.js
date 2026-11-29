@@ -3,6 +3,7 @@ import { extension_settings } from '../../../../extensions.js';
 import { placeWritingPrompt } from './prompt-slot.js';
 import { getSettings } from './settings.js';
 import { mergeRegexScripts } from './content-kit.js';
+import { CONTEXT_SAVERS, findSaver, cleanDepth, setSaverOn, setSaverDepth } from './context-savers.js';
 import { withTrackerSavers } from './saver-scripts.js';
 import { KNOWN_TAG_NAMES } from './eleven-tags.js';
 import { buildDeliveryPrompt, deliveryScripts, deliveryNames, normalizeDeliveryInject, DELIVERY_SCRIPT_IDS } from './delivery-core.js';
@@ -133,9 +134,8 @@ export function syncDeliveryScripts({ force = false } = {}) {
         const there = list.find(x => x?.id === s.id);
         return there && typeof there.disabled === 'boolean' ? { ...s, disabled: there.disabled } : s;
     });
-    // The four tracker savers ship with the extension: any that is missing is added, one that is there is left as it is.
-    const withSavers = withTrackerSavers(mergeRegexScripts(list, toWrite).merged);
-    extension_settings.regex = withSavers.list;
+    extension_settings.regex = mergeRegexScripts(list, toWrite).merged;
+    syncContextSavers();
     saveSettingsDebounced();
     debugLog('Delivery tag regex scripts brought up to date');
 }
@@ -169,4 +169,30 @@ export function applyDeliveryStyle() {
 export function applyDelivery({ force = false } = {}) {
     applyDeliveryPrompt();
     syncDeliveryScripts({ force });
+}
+
+/** Reapply Worldkit saver preferences after SillyTavern loads a regex preset. */
+export function syncContextSavers() {
+    const { list, added } = withTrackerSavers(extension_settings.regex);
+    const settings = getSettings();
+    let changed = added > 0;
+    const apply = (script, on, depth) => {
+        if (!script) return;
+        if (script.disabled !== !on) {
+            setSaverOn(script, on);
+            changed = true;
+        }
+        if (depth !== undefined && script.minDepth !== cleanDepth(depth)) {
+            setSaverDepth(script, depth);
+            changed = true;
+        }
+    };
+    for (const saver of CONTEXT_SAVERS) {
+        const preference = settings.contextSaverOptions?.[saver.key];
+        apply(findSaver(list, saver), preference?.on !== false, preference?.depth);
+    }
+    apply(list.find(script => script?.id === DELIVERY_SCRIPT_IDS.saver),
+        settings.deliverySaverOn !== false, settings.deliverySaverDepth ?? 2);
+    if (added) extension_settings.regex = list;
+    if (changed) saveSettingsDebounced();
 }

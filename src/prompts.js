@@ -2,7 +2,7 @@ import { getSettings } from './settings.js';
 import { getMarkerPair } from './speaker-marker.js';
 import { buildDialogueFormatPrompt } from './constants.js';
 import { TIME_PERIODS } from './phone-image-requests.js';
-import { INTERNAL_STATES_SYSTEM, isBuiltInStatesPrompt } from './internal-states.js';
+import { INTERNAL_STATES_SYSTEM, isBuiltInStatesPrompt, usesSeparateInternalStates } from './internal-states.js';
 import { INVENTORY_SYSTEM } from './inventory-core.js';
 import { BOND_SYSTEM } from './bonds-core.js';
 import { VITALS_SYSTEM } from './vitals-core.js';
@@ -67,11 +67,11 @@ export const PROMPTS = [
         label: 'Internal States: Instructions And Template',
         home: 'Trackers',
         help: 'What the writer is told when it writes the Internal States block. Empty uses the built-in, '
-            + 'which follows the Worldkit preset. Only used when Internal States writes the block after the reply.',
+            + 'which follows the Worldkit preset. Used for automatic and manual Internal States updates.',
         recommended: () => INTERNAL_STATES_SYSTEM,
         isStale: (text) => isBuiltInStatesPrompt(text),
         emptyNote: 'The built-in instructions are sent.',
-        available: () => getSettings().internalStatesMode === 'after',
+        available: usesSeparateInternalStates,
     },
     {
         id: 'bondsReader',
