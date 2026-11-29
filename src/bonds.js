@@ -18,7 +18,7 @@ import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
 import { drawBondSection, markBusy, markFailure, clearFailure, sectionKey, LINE_EDITS_KEY } from './bond-section.js';
 import {
-    normalizeBondSettings, normalizeStore, findPerson, ensurePerson, timingAction,
+    normalizeBondSettings, normalizeStore, findPerson, ensurePerson, timingAction, mergeBondSnapshot, parseBondSnapshot,
     applyTurn, revertTurn, setMeter, parseUpdate, stripInlineBlock, milestoneDate,
     parseLegacyBonds, migrateLegacy, selectPeople, buildBondInjection,
     buildMonitorPrompt, buildInlineInstruction, acceptRomanceSuggestion, declineRomanceSuggestion,
@@ -91,6 +91,24 @@ export function chatStore() {
         if (count) saveStore();
     }
     return store;
+}
+
+/** Imports into the active chat once the chosen file has been read and validated. */
+export async function importBondFile(file) {
+    const context = getContext();
+    if (!context.chatId) throw new Error('Open a chat before importing bonds.');
+    const snapshot = parseBondSnapshot(await file.text());
+    const current = getContext();
+    if (current.chatId !== context.chatId || current.chatMetadata !== context.chatMetadata) {
+        throw new Error('The chat changed while the file was opening. Import again in the destination chat.');
+    }
+    const store = chatStore();
+    const result = mergeBondSnapshot(store, snapshot, bondSettings());
+    if (result.bonds || result.milestones) {
+        saveStore();
+        redrawAllBondSections();
+    }
+    return result;
 }
 
 export function saveStore() {

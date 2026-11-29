@@ -1,3 +1,4 @@
+import { offerDownload } from './utils.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import { eventSource } from '../../../../events.js';
 import { Popup } from '../../../../popup.js';
@@ -7,7 +8,7 @@ import { buildThemePicker } from './ui-tracker-theme.js';
 import {
     bondSettings, saveBondSettings, chatStore, editPerson, removePerson, runBondUpdate,
     latestReplyId, currentBondInjection, todayForMilestone, playerName, BONDS_CHANGED_EVENT,
-    acceptSuggestion, declineSuggestion,
+    acceptSuggestion, declineSuggestion, importBondFile,
 } from './bonds.js';
 import {
     ROMANCE_UNLOCKS, BOND_TIMINGS, GATE_KINDS, NEVER, INJECT_POSITIONS, INJECT_ROLES, INJECT_TRIGGERS, INJECT_ORDERS,
@@ -16,7 +17,7 @@ import {
     levelFor, personGateText, normalizePerson, addMilestone, editMilestone, removeMilestone,
     toggleMilestone, hasMilestone, newId, platonicValue, setMeter, romanceState, meterFloor,
     gateOverridden, setGateOverride, setGateOverridePart, clearGateOverride, levelName, meterTicks,
-    missingMilestoneDefaults, personLevels, setLevelOverride,
+    missingMilestoneDefaults, personLevels, setLevelOverride, exportBondSnapshot,
 } from './bonds-core.js';
 
 import { PRODUCT_NAME } from './constants.js';
@@ -209,6 +210,7 @@ export function renderBondsView(view) {
         + 'the growth rules below decide how much of it happens.'));
 
     renderGeneral(view, rerender);
+    renderBondTransfer(view, rerender);
     if (!bondSettings().enabled) {
         view.append(el('p', 'notes snpc-bond-off', 'The tracker is off: nothing is read, changed or sent to the story. '
             + 'Everything below can still be set up, and the bonds already recorded are kept.'));
@@ -223,6 +225,45 @@ export function renderBondsView(view) {
 
     const panel = view.closest('.sillynpc-tab-panel');
     if (panel) panel.scrollTop = scroll;
+}
+
+function renderBondTransfer(view, rerender) {
+    const currentStore = chatStore();
+    const actions = el('div', 'snpc-bond-actions');
+    const exportButton = button('Export Bonds', 'fa-file-export', 'Download bonds and milestones from the current chat', () => {
+        const store = chatStore();
+        if (store?.people.length) offerDownload(exportBondSnapshot(store), 'worldkit-bonds.json');
+    });
+    exportButton.disabled = !currentStore?.people.length;
+    const file = el('input');
+    file.type = 'file';
+    file.accept = '.json,application/json';
+    const importButton = button('Import Bonds', 'fa-file-import', 'Import bonds and milestones into this chat', () => file.click());
+    importButton.disabled = !currentStore;
+    file.addEventListener('change', async () => {
+        const selected = file.files?.[0];
+        if (!selected) return;
+        file.value = '';
+        try {
+            const { bonds, milestones, skippedForLimit } = await importBondFile(selected);
+            const added = `${bonds} new bonds and ${milestones} milestones imported.`;
+            if (skippedForLimit) {
+                toastr.warning(`${added} ${skippedForLimit} milestones did not fit in the destination history.`, PRODUCT_NAME);
+            } else if (bonds || milestones) {
+                toastr.success(added, PRODUCT_NAME);
+            } else {
+                toastr.info('This file has no new bonds or milestones for this chat.', PRODUCT_NAME);
+            }
+            if (view.isConnected) rerender();
+        } catch (err) {
+            toastr.error(String(err.message || err), PRODUCT_NAME);
+        }
+    });
+    actions.append(exportButton, importButton);
+    const transfer = card('Move Bonds Between Chats', actions,
+        'Import adds new bonds and merges milestone history for matching names. Existing bond values are kept.');
+    transfer.dataset.setting = 'bonds.transfer';
+    view.append(transfer);
 }
 
 /* ---- what it does and when ----------------------------------------------------------- */
@@ -909,20 +950,26 @@ function personBody(person, settings, rerender) {
     // Adding by hand: a preset or anything you like, dated today unless you say otherwise.
     const addRow = el('div', 'snpc-bond-tr snpc-bond-add');
     const type = el('select', 'text_pole');
-    type.append(new Option('Custom milestone…', 'custom'));
+    const customTones = new Map([
+        [':positive', 'positive'],
+        [':negative', 'negative'],
+    ]);
+    for (const [value, tone] of customTones) type.append(new Option('Custom ' + tone + ' milestone', value));
     for (const p of settings.milestones) type.append(new Option(p.label, p.id));
     const today = todayForMilestone();
     const date = input('text', today.date, () => {}, { placeholder: 'Date' });
     const label = input('text', '', () => {}, { placeholder: 'What happened' });
     const note = input('text', '', () => {}, { placeholder: 'Note' });
-    type.addEventListener('change', () => { label.style.display = type.value === 'custom' ? '' : 'none'; });
+    type.addEventListener('change', () => { label.style.display = customTones.has(type.value) ? '' : 'none'; });
     const typeCell = el('div', 'snpc-bond-cell');
     typeCell.append(type, label);
     const add = iconButton('fa-plus', 'Add this milestone', () => {
-        if (type.value === 'custom' && !label.value.trim()) { label.focus(); return; }
+        const tone = customTones.get(type.value);
+        if (tone && !label.value.trim()) { label.focus(); return; }
         editPerson(person.name, (p) => addMilestone(p, {
-            type: type.value,
-            label: type.value === 'custom' ? label.value : '',
+            type: tone ? 'custom' : type.value,
+            label: tone ? label.value : '',
+            tone,
             date: date.value,
             dateSource: date.value === today.date ? today.dateSource : 'manual',
             note: note.value,

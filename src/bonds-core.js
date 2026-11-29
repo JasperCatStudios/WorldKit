@@ -1063,6 +1063,77 @@ export function normalizeStore(raw, growth = DEFAULT_GROWTH, settings = null) {
     };
 }
 
+/** A portable snapshot of the bonds and recorded milestones in a chat. */
+export function exportBondSnapshot(store) {
+    return {
+        format: 'worldkit-bonds',
+        version: 1,
+        people: store.people.map(person => ({
+            ...person,
+            edges: {
+                toPlayer: { ...person.edges.toPlayer, gains: undefined },
+                fromPlayer: { ...person.edges.fromPlayer, gains: undefined },
+            },
+            history: person.history.map(milestone => ({ ...milestone, messageId: undefined })),
+            lastSeen: undefined,
+            suggestion: undefined,
+            declinedTurn: undefined,
+        })),
+    };
+}
+
+/** Validate the whole file before merging anything into the destination chat. */
+export function parseBondSnapshot(text) {
+    const data = JSON.parse(text);
+    if (data?.format !== 'worldkit-bonds' || data.version !== 1 || !Array.isArray(data.people)
+        || !data.people.every(person => isObj(person) && typeof person.name === 'string'
+            && person.name.trim() && isObj(person.edges) && Array.isArray(person.history)
+            && person.history.every(milestone => isObj(milestone) && typeof milestone.id === 'string'
+                && milestone.id.trim()))) {
+        throw new Error('Choose a valid Worldkit Bonds export file.');
+    }
+    return data;
+}
+
+/** Add new bonds and merge recorded milestones by ID for names the chat already knows. */
+export function mergeBondSnapshot(store, snapshot, settings) {
+    const stats = { bonds: 0, milestones: 0, skippedForLimit: 0 };
+    for (const raw of snapshot.people) {
+        const incoming = normalizePerson({
+            ...raw,
+            edges: {
+                toPlayer: { ...raw.edges.toPlayer, gains: [] },
+                fromPlayer: { ...raw.edges.fromPlayer, gains: [] },
+            },
+            history: [],
+            lastSeen: store.turn,
+            suggestion: null,
+            declinedTurn: null,
+        }, settings.growth, settings);
+        let person = findPerson(store, incoming.name);
+        if (!person) {
+            person = incoming;
+            store.people.push(person);
+            stats.bonds++;
+        }
+
+        const ids = new Set(person.history.map(milestone => milestone.id));
+        const added = [];
+        for (const rawMilestone of raw.history) {
+            const milestone = normalizeMilestone({ ...rawMilestone, messageId: null });
+            if (ids.has(milestone.id)) continue;
+            ids.add(milestone.id);
+            added.push(milestone);
+        }
+        const room = MAX_HISTORY - person.history.length;
+        const kept = added.slice(Math.max(0, added.length - room));
+        if (kept.length) person.history = [...person.history, ...kept].sort((a, b) => a.at - b.at);
+        stats.milestones += kept.length;
+        stats.skippedForLimit += added.length - kept.length;
+    }
+    return stats;
+}
+
 export function findPerson(store, name) {
     return store.people.find(p => sameName(p.name, name)) || null;
 }
