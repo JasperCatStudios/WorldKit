@@ -11,3 +11,7 @@
 .snpc-memory .snpc-memory-row.is-negative { border-left: 3px solid var(--sillynpc-danger, #e5534b); padding-left: 6px; }
 .snpc-memory .snpc-memory-date { max-width: 14em; }
 .snpc-memory .snpc-memory-body { padding: 4px 0 8px 12px; }
+.snpc-memory .snpc-memory-new { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--snpc-bond-line); }
+.snpc-memory .snpc-memory-new .snpc-bond-toolbar { margin: 0; }
+.snpc-memory .snpc-memory-new textarea { width: 100%; box-sizing: border-box; margin: 0; }
+.snpc-memory .snpc-memory-pick .snpc-memory-who { flex: 1 1 180px; max-width: 280px; min-width: 0; margin: 0; }

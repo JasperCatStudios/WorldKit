@@ -14,6 +14,7 @@ import {
 import { DEFAULT_MILESTONES, missingMilestoneDefaults, newId } from './bonds-core.js';
 import { PRODUCT_NAME } from './constants.js';
 import { registerModulePane } from './module-panes.js';
+import { getActiveCharacters } from './characters.js';
 
 /**
  * The Memory tab (fork): the module's switches, the memories of the open chat, the milestone
@@ -26,6 +27,7 @@ let listening = false;
 let localEditAt = 0;
 const expanded = new Set();
 let filter = '';
+let focusOn = '';
 
 const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -283,15 +285,34 @@ function renderPeople(view, rerender) {
     const bar = el('div', 'snpc-bond-toolbar');
     const search = input('search', filter, () => {}, { placeholder: 'Find a character' });
     search.addEventListener('input', () => { filter = search.value; for (const c of view.querySelectorAll('.snpc-memory-person')) c.hidden = !c.dataset.name.includes(filter.trim().toLowerCase()); });
-    const name = input('text', '', () => {}, { placeholder: 'Add a character' });
-    bar.append(search, name, button('Add', 'fa-plus', 'Start memories for this character', () => {
-        const n = name.value.trim();
-        if (!n) return;
+    bar.append(search);
+    view.append(bar);
+
+    // The world's characters, so a memory can be started for anyone in this chat's cast, not only
+    // someone the story has already mentioned. A name typed by hand still works for anyone else.
+    const pick = el('div', 'snpc-bond-toolbar snpc-memory-pick');
+    const counts = new Map(store.people.map(p => [p.name.toLowerCase(), p.memories.length]));
+    const cast = [...new Set(getActiveCharacters().map(c => String(c?.name || '').trim()).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b));
+    const who = el('select', 'text_pole snpc-memory-who');
+    who.append(new Option(cast.length ? 'Pick a character from this world' : 'No characters in this world yet', ''));
+    for (const n of cast) {
+        const count = counts.get(n.toLowerCase()) || 0;
+        who.append(new Option(count ? `${n} (${count})` : n, n));
+    }
+    const name = input('text', '', () => {}, { placeholder: 'Or type a name' });
+    who.addEventListener('change', () => { if (who.value) name.value = ''; });
+    name.addEventListener('input', () => { if (name.value.trim()) who.value = ''; });
+    pick.append(who, name, button('Write a memory', 'fa-pen', 'Open this character so you can write a memory for them, like the first time you met', () => {
+        const n = (who.value || name.value).trim();
+        if (!n) { toastr.info('Pick a character or type a name.', PRODUCT_NAME); return; }
         expanded.add(n.toLowerCase());
+        focusOn = n.toLowerCase();
+        if (filter.trim() && !n.toLowerCase().includes(filter.trim().toLowerCase())) filter = '';
         editMemoryPerson(n, () => {});
         rerender();
     }));
-    view.append(bar);
+    view.append(pick);
 
     if (!store.people.length) {
         view.append(el('p', 'notes', 'Nobody remembers anything yet in this chat.'));
@@ -327,6 +348,11 @@ function renderPeople(view, rerender) {
         box.append(head);
         if (open) box.append(personBody(person, settings, rerender));
         view.append(box);
+        if (open && focusOn === key) {
+            focusOn = '';
+            const first = box.querySelector('.snpc-memory-new textarea');
+            setTimeout(() => { box.scrollIntoView?.({ block: 'nearest' }); first?.focus?.(); }, 0);
+        }
     }
 }
 
@@ -357,15 +383,29 @@ function personBody(person, settings, rerender) {
     }
     body.append(list);
 
-    const add = el('div', 'snpc-bond-toolbar');
+    // Writing a memory by hand: the kind, a title, when it happened and what happened, in one go.
+    const add = el('div', 'snpc-memory-new');
+    add.append(el('b', '', `Write a memory for ${person.name}`));
     const kinds = { [FREEFORM_TYPE]: 'A moment of my own' };
     for (const p of settings.milestones) kinds[p.id] = p.label;
     const kind = select(kinds, FREEFORM_TYPE, () => {});
-    const label = input('text', '', () => {}, { placeholder: 'Title (for a moment of your own)' });
-    add.append(kind, label, button('Add memory', 'fa-plus', 'Add a memory by hand, dated by the story clock', () => {
+    const label = input('text', '', () => {}, { placeholder: 'Title, like "First meeting"' });
+    const when = input('text', '', () => {}, { placeholder: 'When (empty: the story date now)' });
+    when.classList.add('snpc-memory-date');
+    const what = el('textarea', 'text_pole');
+    what.rows = 3;
+    what.placeholder = `What happened, from ${person.name}'s side`;
+    const row = el('div', 'snpc-bond-toolbar');
+    row.append(kind, label, when);
+    const save = el('div', 'snpc-bond-toolbar');
+    add.append(row, what, save);
+    save.append(button('Add memory', 'fa-plus', 'Save this memory for this character in this chat', () => {
         const preset = settings.milestones.find(p => p.id === kind.value);
         if (!preset && !label.value.trim()) { toastr.info('Give the moment a title.', PRODUCT_NAME); return; }
-        addMemoryByHand(person.name, { type: kind.value, label: label.value.trim() || preset?.label });
+        const entry = { type: kind.value, label: label.value.trim() || preset?.label, note: what.value.trim() };
+        if (when.value.trim()) Object.assign(entry, { date: when.value.trim(), dateSource: 'manual' });
+        addMemoryByHand(person.name, entry);
+        toastr.success(`Added to ${person.name}'s memories.`, PRODUCT_NAME);
         rerender();
     }));
     body.append(add);
