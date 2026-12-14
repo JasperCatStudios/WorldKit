@@ -262,6 +262,8 @@ export const defaultSettings = {
     /** Tell the story model the last known state, and not to write one. */
     internalStatesInject: true,
     internalStatesInjectDepth: 1,
+    /** Put each agenda field, Chekhov bullet and thought field on its own line when the block is drawn and sent to the story. */
+    internalStatesTidy: true,
     /**
      * Faces for speakers who have no card, or a card with no portrait.
      *
@@ -392,6 +394,7 @@ export const defaultSettings = {
     scene: {},
     /** Which connection proposes bond changes after a reply. Empty means your main API. */
     bondProfileId: '',
+    memoryProfileId: '',
     /**
      * Which connection's API key draws portraits on the Gemini backend. Empty means
      * whichever Google key SillyTavern currently has active.

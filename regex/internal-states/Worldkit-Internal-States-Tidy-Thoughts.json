@@ -1,0 +1,17 @@
+{
+  "id": "55688314-2829-4f66-a17b-85280a8950f2",
+  "scriptName": "Worldkit - Internal States Tidy Thoughts",
+  "findRegex": "/(?<!(?:•|<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>)\\s*)(?<=\\S)[ \\t]*(?:—|–|-{1,2}|\\|)?[ \\t]*\\n?[ \\t]*(?=<b>\\s*(?:Body\\s*\\/\\s*Mood|Thought|Stance\\s*Lock)\\s*:?\\s*<\\/b>)/gi",
+  "replaceString": "<br>&nbsp;&nbsp;• ",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

@@ -1,0 +1,17 @@
+{
+  "id": "e98ad2fc-2edd-4c64-a524-96a868760b08",
+  "scriptName": "Worldkit - Internal States Tidy Agenda Fields",
+  "findRegex": "/[ \\t]*\\|[ \\t]*(?=(?:Agenda|Aware|Fibs|Circle|Goal|Plan)\\s*:)/gi",
+  "replaceString": "<br>&nbsp;&nbsp;• ",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

@@ -1,0 +1,383 @@
+import { redrawWhenIdle } from './ui-edit-guard.js';
+import { eventSource } from '../../../../events.js';
+import { Popup } from '../../../../popup.js';
+import { buildSettingToggle, buildSettingSelect, buildSettingNumber } from './ui-shared.js';
+import {
+    memorySettings, saveMemorySettings, memoryStore, editMemoryPerson, addMemoryByHand, editMemoryEntry,
+    removeMemoryEntry, forgetMemoryPerson, importFromBonds, pullLatest, currentMemoryInjection,
+    redrawAllMemorySections, MEMORY_CHANGED_EVENT,
+} from './memory.js';
+import {
+    MEMORY_DEFAULTS, MEMORY_TIMINGS, MEMORY_INJECT_POSITIONS, MEMORY_INJECT_ROLES, MEMORY_INJECT_TRIGGERS,
+    MEMORY_SOURCES, FREEFORM_TYPE,
+} from './memory-core.js';
+import { DEFAULT_MILESTONES, missingMilestoneDefaults, newId } from './bonds-core.js';
+import { PRODUCT_NAME } from './constants.js';
+
+/**
+ * The Memory tab (fork): the module's switches, the memories of the open chat, the milestone
+ * list it shares its vocabulary with the Bond Tracker on, and how memories reach the story.
+ * It borrows the Bonds tab's look (bonds.css), which is always loaded.
+ */
+
+let currentView = null;
+let listening = false;
+let localEditAt = 0;
+const expanded = new Set();
+let filter = '';
+
+const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+};
+
+const button = (label, icon, title, onClick) => {
+    const b = el('button', 'menu_button snpc-bond-btn');
+    b.type = 'button';
+    if (icon) b.append(el('i', `fa-solid ${icon}`));
+    if (label) b.append(el('span', '', label));
+    if (title) b.title = title;
+    b.addEventListener('click', (e) => { e.preventDefault(); onClick(e); });
+    return b;
+};
+
+const iconButton = (icon, title, onClick, extra = '') => {
+    const b = el('div', `menu_button menu_button_icon snpc-bond-icon fa-solid ${icon} ${extra}`.trim());
+    b.title = title;
+    b.tabIndex = 0;
+    b.addEventListener('click', (e) => { e.preventDefault(); onClick(e); });
+    return b;
+};
+
+function input(type, value, onCommit, { placeholder = '', min, max } = {}) {
+    const i = el('input', 'text_pole');
+    i.type = type;
+    i.value = value ?? '';
+    if (placeholder) i.placeholder = placeholder;
+    if (min !== undefined) i.min = String(min);
+    if (max !== undefined) i.max = String(max);
+    i.addEventListener('change', () => onCommit(type === 'number' ? Number(i.value) : i.value));
+    return i;
+}
+
+function select(table, value, onChange) {
+    const s = el('select', 'text_pole');
+    for (const [k, v] of Object.entries(table)) s.append(new Option(v, k));
+    s.value = value;
+    s.addEventListener('change', () => onChange(s.value));
+    return s;
+}
+
+function card(label, control, help) {
+    const wrap = el('div', 'sillynpc-setting');
+    const row = el('div', 'sillynpc-setting-row');
+    row.append(el('label', 'sillynpc-setting-label', label), control);
+    wrap.append(row);
+    if (help) wrap.append(el('small', 'notes', help));
+    return wrap;
+}
+
+function chip(label, on, title, onToggle) {
+    const b = el('button', `snpc-bond-chip${on ? ' is-on' : ''}`);
+    b.type = 'button';
+    b.title = title;
+    b.setAttribute('aria-pressed', String(on));
+    b.append(el('i', `fa-solid ${on ? 'fa-check' : 'fa-xmark'}`), el('span', '', label));
+    b.addEventListener('click', (e) => { e.preventDefault(); onToggle(!on); });
+    return b;
+}
+
+const STORE = { get: () => memorySettings(), save: () => saveMemorySettings(), defaults: MEMORY_DEFAULTS };
+function namespaced(node) {
+    if (node?.dataset?.setting) node.dataset.setting = `memory.${node.dataset.setting}`;
+    return node;
+}
+
+function updateSettings(change, redraw) {
+    const s = memorySettings();
+    change(s);
+    saveMemorySettings();
+    redrawAllMemorySections();
+    if (redraw) redraw();
+}
+
+function section(view, title, render, open = false) {
+    const det = el('details', 'snpc-bond-fold');
+    det.open = open;
+    det.append(el('summary', 'snpc-bond-fold-summary', title));
+    render(det);
+    view.append(det);
+}
+
+/* ---- the tab ------------------------------------------------------------------------- */
+
+export function renderMemoryView(view) {
+    if (!view) return;
+    if (view.isConnected || !currentView?.isConnected) currentView = view;
+    if (!listening) {
+        listening = true;
+        eventSource.on(MEMORY_CHANGED_EVENT, () => {
+            if (Date.now() - localEditAt < 800) return;
+            if (currentView?.isConnected) redrawWhenIdle(currentView, () => renderMemoryView(currentView));
+        });
+    }
+    const scroll = view.closest('.sillynpc-tab-panel')?.scrollTop ?? 0;
+    view.replaceChildren();
+    view.classList.add('snpc-bonds', 'snpc-memory');
+    const rerender = () => renderMemoryView(view);
+
+    view.append(el('h3', 'sillynpc-section-title', 'Memory'));
+    view.append(el('p', 'notes sillynpc-tab-intro',
+        'What each character remembers about their time with you: the milestones the Bond Tracker records (a first meeting, a first kiss, '
+        + 'a betrayal) and any other moment worth keeping. Memories are kept per chat. The Memory connection reads each reply, or any message '
+        + 'you pick with the brain button in its toolbar, and the memories that fit the scene are sent to the story.'));
+
+    renderGeneral(view, rerender);
+    if (!memorySettings().enabled) {
+        view.append(el('p', 'notes snpc-bond-off', 'Memory is off: nothing is read or sent to the story. Memories already kept stay.'));
+    }
+    section(view, 'Memories In This Chat', (d) => renderPeople(d, rerender), true);
+    section(view, 'Milestones', (d) => renderMilestones(d, rerender));
+    section(view, 'In The Story Prompt', (d) => renderInjection(d, rerender));
+
+    const panel = view.closest('.sillynpc-tab-panel');
+    if (panel) panel.scrollTop = scroll;
+}
+
+function renderGeneral(view, rerender) {
+    view.append(namespaced(buildSettingToggle({
+        store: STORE, key: 'enabled', label: 'Keep Memories',
+        help: 'The master switch. Off: no requests and nothing in the story prompt. Pick the connection in Connections, under Memory.',
+        onChange: () => { redrawAllMemorySections(); rerender(); },
+    })));
+    view.append(namespaced(buildSettingSelect({
+        store: STORE, key: 'timing', label: 'When Memories Are Read',
+        help: 'After Every Reply: the Memory connection reads each new reply. Only When I Ask: nothing happens on its own; '
+            + 'use the brain button on a message, or Pull From The Newest Reply below.',
+        options: Object.entries(MEMORY_TIMINGS).map(([value, label]) => ({ value, label })),
+        onChange: rerender,
+    })));
+    view.append(namespaced(buildSettingToggle({
+        store: STORE, key: 'pullButton', label: 'Brain Button On Messages',
+        help: 'A button in every message\'s toolbar, yours included, that asks the Memory connection to pull memories from that message.',
+        onChange: () => redrawAllMemorySections(),
+    })));
+    view.append(namespaced(buildSettingToggle({
+        store: STORE, key: 'showSection', label: 'Show Memories Under Messages',
+        help: 'A short list under each message of what was remembered from it.',
+        onChange: () => redrawAllMemorySections(),
+    })));
+    view.append(namespaced(buildSettingToggle({
+        store: STORE, key: 'freeform', label: 'Remember Other Moments Too',
+        help: 'On: anything worth remembering is kept, not only the milestones listed below. Off: milestones only, like the Bond Tracker.',
+    })));
+    view.append(namespaced(buildSettingToggle({
+        store: STORE, key: 'addKnown', label: 'Start Memories For Known Characters',
+        help: 'A character Worldkit knows (a card, or someone in the scene) gets their first memory without being added by hand. '
+            + 'Names the model makes up are never added.',
+    })));
+    view.append(namespaced(buildSettingNumber({ store: STORE, key: 'maxPerRead', label: 'Most Memories Per Message', suffix: 'memories' })));
+    view.append(namespaced(buildSettingNumber({ store: STORE, key: 'maxTokens', label: 'Reply Budget', suffix: 'tokens', help: 'The reply is a small JSON object; 800 is plenty.' })));
+    view.append(namespaced(buildSettingNumber({
+        store: STORE, key: 'contextMessages', label: 'Earlier Messages Read', suffix: 'messages', advanced: true,
+        help: 'How many messages before the one being read the reader is shown, for context.',
+    })));
+
+    const actions = el('div', 'snpc-bond-actions');
+    actions.append(
+        button('Pull From The Newest Reply', 'fa-brain', 'Ask the Memory connection to read the newest reply now', async () => {
+            if (!memorySettings().enabled) { toastr.info('Turn Keep Memories on first.', PRODUCT_NAME); return; }
+            await pullLatest();
+        }),
+        button('Bring Over Bond Milestones', 'fa-file-import', 'Copy the Bond Tracker milestones of this chat into its memories. The bonds stay as they are.', () => {
+            try {
+                const { people, memories } = importFromBonds();
+                if (memories) toastr.success(`${memories} milestones brought over${people ? ` for ${people} new people` : ''}.`, PRODUCT_NAME);
+                else toastr.info('There are no Bond milestones in this chat that are not here already.', PRODUCT_NAME);
+                rerender();
+            } catch (err) {
+                toastr.error(String(err?.message || err), PRODUCT_NAME);
+            }
+        }),
+    );
+    const wrap = card('Actions', actions, '');
+    wrap.dataset.setting = 'memory.actions';
+    view.append(wrap);
+}
+
+/* ---- the people ---------------------------------------------------------------------- */
+
+function renderPeople(view, rerender) {
+    const store = memoryStore();
+    if (!store) { view.append(el('p', 'notes', 'Open a chat to see its memories.')); return; }
+    const settings = memorySettings();
+
+    const bar = el('div', 'snpc-bond-toolbar');
+    const search = input('search', filter, () => {}, { placeholder: 'Find a character' });
+    search.addEventListener('input', () => { filter = search.value; for (const c of view.querySelectorAll('.snpc-memory-person')) c.hidden = !c.dataset.name.includes(filter.trim().toLowerCase()); });
+    const name = input('text', '', () => {}, { placeholder: 'Add a character' });
+    bar.append(search, name, button('Add', 'fa-plus', 'Start memories for this character', () => {
+        const n = name.value.trim();
+        if (!n) return;
+        expanded.add(n.toLowerCase());
+        editMemoryPerson(n, () => {});
+        rerender();
+    }));
+    view.append(bar);
+
+    if (!store.people.length) {
+        view.append(el('p', 'notes', 'Nobody remembers anything yet in this chat.'));
+        return;
+    }
+    const people = [...store.people].sort((a, b) => a.name.localeCompare(b.name));
+    for (const person of people) {
+        const key = person.name.toLowerCase();
+        const box = el('div', 'snpc-bond-person snpc-memory-person');
+        box.dataset.name = key;
+        box.hidden = Boolean(filter.trim()) && !key.includes(filter.trim().toLowerCase());
+        const head = el('div', 'snpc-bond-toolbar');
+        const open = expanded.has(key);
+        head.append(
+            iconButton(open ? 'fa-chevron-down' : 'fa-chevron-right', open ? 'Hide memories' : 'Show memories', () => {
+                if (open) expanded.delete(key); else expanded.add(key);
+                rerender();
+            }),
+            el('b', '', person.name),
+            el('span', 'notes snpc-bond-count', `${person.memories.length} ${person.memories.length === 1 ? 'memory' : 'memories'}`),
+            el('span', 'snpc-bond-spacer'),
+            chip('Track', person.tracked, 'Off: kept, but not read into or sent to the story', (on) => {
+                editMemoryPerson(person.name, (p) => { p.tracked = on; });
+                rerender();
+            }),
+            iconButton('fa-trash-can', 'Forget everything this character remembers in this chat', async () => {
+                const ok = await Popup.show.confirm(`Forget ${person.name}?`, 'All of their memories in this chat are deleted.');
+                if (ok && forgetMemoryPerson(person.name)) rerender();
+            }, 'snpc-bond-danger'),
+        );
+        box.append(head);
+        if (open) box.append(personBody(person, settings, rerender));
+        view.append(box);
+    }
+}
+
+function personBody(person, settings, rerender) {
+    const body = el('div', 'snpc-memory-body');
+    const list = el('div', 'snpc-bond-table');
+    for (const m of [...person.memories].reverse()) {
+        const row = el('div', `snpc-memory-row${m.tone === 'negative' ? ' is-negative' : ''}`);
+        const top = el('div', 'snpc-bond-toolbar');
+        const label = input('text', m.label, (v) => { localEditAt = Date.now(); if (v.trim()) editMemoryEntry(person.name, m.id, { label: v }); });
+        const date = input('text', m.date, (v) => { localEditAt = Date.now(); editMemoryEntry(person.name, m.id, { date: v }); }, { placeholder: 'When' });
+        date.classList.add('snpc-memory-date');
+        top.append(
+            label, date,
+            chip('', m.tone === 'negative', 'A hurtful memory', (on) => { editMemoryEntry(person.name, m.id, { tone: on ? 'negative' : 'positive' }); rerender(); }),
+            iconButton('fa-trash-can', 'Forget this memory', () => { if (removeMemoryEntry(person.name, m.id)) rerender(); }, 'snpc-bond-danger'),
+        );
+        const note = el('textarea', 'text_pole');
+        note.rows = 2;
+        note.value = m.note;
+        note.placeholder = 'What happened, from their side';
+        note.addEventListener('change', () => { localEditAt = Date.now(); editMemoryEntry(person.name, m.id, { note: note.value }); });
+        const preset = settings.milestones.find(p => p.id === m.type);
+        const where = [preset ? 'Milestone' : (m.type === FREEFORM_TYPE ? 'Moment' : m.type), MEMORY_SOURCES[m.source]];
+        if (Number.isInteger(m.messageId)) where.push(`message #${m.messageId}`);
+        row.append(top, note, el('small', 'notes', where.join(' · ')));
+        list.append(row);
+    }
+    body.append(list);
+
+    const add = el('div', 'snpc-bond-toolbar');
+    const kinds = { [FREEFORM_TYPE]: 'A moment of my own' };
+    for (const p of settings.milestones) kinds[p.id] = p.label;
+    const kind = select(kinds, FREEFORM_TYPE, () => {});
+    const label = input('text', '', () => {}, { placeholder: 'Title (for a moment of your own)' });
+    add.append(kind, label, button('Add memory', 'fa-plus', 'Add a memory by hand, dated by the story clock', () => {
+        const preset = settings.milestones.find(p => p.id === kind.value);
+        if (!preset && !label.value.trim()) { toastr.info('Give the moment a title.', PRODUCT_NAME); return; }
+        addMemoryByHand(person.name, { type: kind.value, label: label.value.trim() || preset?.label });
+        rerender();
+    }));
+    body.append(add);
+    return body;
+}
+
+/* ---- the milestone list -------------------------------------------------------------- */
+
+function renderMilestones(view, rerender) {
+    const s = memorySettings();
+    view.append(el('small', 'notes', 'The milestones the reader looks for, the same list the Bond Tracker starts with. Auto lets the reader record one '
+        + 'when it clearly happens; Once means it can happen only once per person; Bad marks a hurtful one.'));
+    const table = el('div', 'snpc-bond-table snpc-bond-presets');
+    const header = el('div', 'snpc-bond-tr snpc-bond-th');
+    header.append(el('span', '', 'Milestone'), el('span', '', 'When to record it'), el('span', 'snpc-bond-center', 'Auto'), el('span', 'snpc-bond-center', 'Once'), el('span', 'snpc-bond-center', 'Bad'), el('span', '', ''));
+    table.append(header);
+    for (const preset of s.milestones) {
+        const tr = el('div', `snpc-bond-tr${preset.tone === 'negative' ? ' is-negative' : ''}`);
+        const set = (patch, redraw) => updateSettings(x => { const p = x.milestones.find(y => y.id === preset.id); if (p) Object.assign(p, patch); }, redraw);
+        const solo = (c) => { c.classList.add('snpc-bond-chip-solo'); return c; };
+        tr.append(
+            input('text', preset.label, (v) => { if (v.trim()) set({ label: v }); }),
+            input('text', preset.hint, (v) => set({ hint: v }), { placeholder: 'What counts' }),
+            solo(chip('', preset.auto, 'Recorded automatically when it happens', (on) => set({ auto: on }, rerender))),
+            solo(chip('', preset.once, 'Only once per person', (on) => set({ once: on }, rerender))),
+            solo(chip('', preset.tone === 'negative', 'A hurtful moment', (on) => set({ tone: on ? 'negative' : 'positive' }, rerender))),
+            iconButton('fa-trash-can', 'Delete this milestone type (recorded ones are kept)', () => updateSettings(x => { x.milestones = x.milestones.filter(y => y.id !== preset.id); }, rerender), 'snpc-bond-danger'),
+        );
+        table.append(tr);
+    }
+    view.append(table);
+    const bar = el('div', 'snpc-bond-toolbar');
+    bar.append(
+        button('Add milestone', 'fa-plus', 'Add your own milestone type', () => updateSettings(x => {
+            x.milestones.push({ id: newId('p'), label: 'New milestone', hint: '', auto: true, once: true, tone: 'positive' });
+        }, rerender)),
+        button('Add new examples', 'fa-circle-plus', 'Add the built-in milestone types this list does not have yet', () => {
+            const more = missingMilestoneDefaults(memorySettings().milestones);
+            if (!more.length) { toastr.info('You already have every built-in milestone.', PRODUCT_NAME); return; }
+            updateSettings(x => { x.milestones.push(...more); }, rerender);
+        }),
+        el('span', 'snpc-bond-spacer'),
+        button('Restore defaults', 'fa-rotate-left', 'Put back the built-in milestone types', async () => {
+            const ok = await Popup.show.confirm('Restore the default milestones?', 'Your milestone types will be replaced. Memories already kept stay.');
+            if (ok) updateSettings(x => { x.milestones = structuredClone(DEFAULT_MILESTONES); }, rerender);
+        }),
+    );
+    view.append(bar);
+}
+
+/* ---- the story prompt ---------------------------------------------------------------- */
+
+function renderInjection(view, rerender) {
+    const o = memorySettings().inject;
+    const set = (patch, redraw = false) => updateSettings(x => { Object.assign(x.inject, patch); }, redraw ? rerender : null);
+    view.append(namespaced(buildSettingToggle({
+        store: STORE, key: 'inject.enabled', label: 'Send Memories To The Story',
+        help: 'Adds what the characters in the scene remember to the prompt the main model sees. With Memories vectors on (Vectors tab), '
+            + 'the memories that fit the scene are sent; otherwise the newest.',
+        onChange: rerender,
+    })));
+    if (!o.enabled) return;
+    view.append(card('Where', select(MEMORY_INJECT_POSITIONS, o.position, v => set({ position: v }, true))));
+    if (o.position === 'chat') view.append(card('Messages back', input('number', o.depth, v => set({ depth: v }), { min: 0, max: 100 }), '0 is right after the newest message.'));
+    view.append(card('Role', select(MEMORY_INJECT_ROLES, o.role, v => set({ role: v }))));
+    view.append(card('Who', select(MEMORY_INJECT_TRIGGERS, o.trigger, v => set({ trigger: v }, true))));
+    if (o.trigger !== 'always') view.append(card('Look back', input('number', o.scanDepth, v => set({ scanDepth: v }), { min: 1, max: 50 }), 'How many recent messages are read for names.'));
+    view.append(card('Most people at once', input('number', o.maxPeople, v => set({ maxPeople: v }), { min: 1, max: 20 })));
+    view.append(card('Memories per person', input('number', o.perPerson, v => set({ perPerson: v }), { min: 0, max: 50 })));
+    const text = el('textarea', 'text_pole sillynpc-setting-textarea');
+    text.rows = 3;
+    text.value = o.instruction;
+    text.addEventListener('change', () => set({ instruction: text.value }));
+    const instruction = el('div', 'sillynpc-setting');
+    instruction.append(el('label', 'sillynpc-setting-row', 'Instruction'), text, el('small', 'notes', 'Sent after the memories. {{user}} is replaced with your name.'));
+    view.append(instruction);
+    const previewWrap = el('div', 'sillynpc-setting');
+    const preview = el('pre', 'snpc-bond-preview');
+    previewWrap.append(button('Preview', 'fa-eye', 'What would be sent, for everyone with memories', () => {
+        preview.textContent = currentMemoryInjection({ everyone: true }) || 'Nothing: Memory is off, sending is off, or nobody in this chat remembers anything yet.';
+    }), preview);
+    view.append(previewWrap);
+}

@@ -1,4 +1,5 @@
 import { asRecords, sideNames, sidesText, winnerText } from './rivalry-core.js';
+import { agoText, agoSpan, sentStamp } from './phone-bridge.js';
 /**
  * Vectors for Worldkit's histories (fork): the decisions, without the I/O.
  *
@@ -20,6 +21,7 @@ import { asRecords, sideNames, sidesText, winnerText } from './rivalry-core.js';
 export const VECTOR_MODULES = Object.freeze({
     rivalry: { label: 'Rivalry history', scope: 'chat', noun: 'record', nouns: 'records' },
     bonds: { label: 'Bond milestones', scope: 'chat', noun: 'milestone', nouns: 'milestones' },
+    memory: { label: 'Memories', scope: 'chat', noun: 'memory', nouns: 'memories' },
     phone: { label: 'Phone conversations', scope: 'contact', noun: 'memory', nouns: 'memories' },
     games: { label: 'Games table talk', scope: 'chat', noun: 'game', nouns: 'games' },
     combat: { label: 'Fight table talk', scope: 'chat', noun: 'fight', nouns: 'fights' },
@@ -62,6 +64,8 @@ export const VECTOR_DEFAULTS = Object.freeze({
         rivalry: Object.freeze({ enabled: false, amountTokens: 0 }),
         // Milestones are short and kept to each person's own slots, so no room of their own.
         bonds: Object.freeze({ enabled: false }),
+        // The same: memories fill each person's own slots in the Memories block.
+        memory: Object.freeze({ enabled: false }),
         phone: Object.freeze({ enabled: false, chunkSize: 25, recall: 3, amountTokens: 0 }),
         games: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
         combat: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
@@ -108,6 +112,7 @@ export function normalizeVectorSettings(raw) {
         modules: {
             rivalry: { enabled: Boolean(mod('rivalry').enabled), amountTokens: ownAmount(mod('rivalry').amountTokens) },
             bonds: { enabled: Boolean(mod('bonds').enabled) },
+            memory: { enabled: Boolean(mod('memory').enabled) },
             phone: {
                 enabled: Boolean(mod('phone').enabled),
                 chunkSize: int(mod('phone').chunkSize, 5, 60, 25),
@@ -346,6 +351,10 @@ export function historySourceLine(moduleId, on) {
             return on
                 ? 'Bond milestones reach the story through: Vectors (the moments that matter to the scene fill each character\'s milestone slots).'
                 : 'Bond milestones reach the story through: the newest ones, as many as the Bond Tracker\'s history count.';
+        case 'memory':
+            return on
+                ? 'Memories reach the story through: Vectors (the memories that matter to the scene fill each character\'s slots in the Memories block).'
+                : 'Memories reach the story through: the newest ones, as many as the Memory module\'s per-person count.';
         case 'games':
             return on
                 ? 'Games reach the story through: Vectors (whole games that match the scene).'
@@ -370,6 +379,7 @@ export const VECTORIZE_CHOICES = Object.freeze([
     { value: 'all', label: 'All' },
     { value: 'rivalry', label: 'Rivalry' },
     { value: 'bonds', label: 'Bond milestones' },
+    { value: 'memory', label: 'Memories' },
     { value: 'combat', label: 'Combat (fight talk)' },
     { value: 'games', label: 'Games' },
     { value: 'phone', label: 'Phone' },
@@ -385,7 +395,7 @@ export const VECTORIZE_CHOICES = Object.freeze([
  * @returns {{ id: string, scope: string }[]}
  */
 export function vectorizeTargets(choice, { contact = '', contacts = [] } = {}) {
-    const ids = choice === 'all' ? ['rivalry', 'bonds', 'combat', 'games', 'phone'] : (VECTOR_MODULES[choice] ? [choice] : []);
+    const ids = choice === 'all' ? ['rivalry', 'bonds', 'memory', 'combat', 'games', 'phone'] : (VECTOR_MODULES[choice] ? [choice] : []);
     const out = [];
     for (const id of ids) {
         if (id !== 'phone') { out.push({ id, scope: '' }); continue; }
@@ -417,6 +427,7 @@ export function vectorizeCounts(rows) {
 const EMPTY_WHAT = {
     rivalry: 'No rivalry history in this chat yet',
     bonds: 'No bond milestones in this chat yet',
+    memory: 'No memories in this chat yet',
     combat: 'No fight table talk in this chat yet',
     games: 'No games table talk in this chat yet',
 };
@@ -629,9 +640,19 @@ export const TEMPLATES = Object.freeze({
         const bad = m.tone === 'negative' ? ' (a hurtful moment between them)' : '';
         return `${m.person} and ${player}: ${m.label}${bad}${m.date ? `, ${m.date}` : ''}.${m.note ? ` ${m.note}` : ''}`;
     },
+    /** One memory as a sentence naming who remembers it and the player, so a search for either finds it. */
+    memory(m, player = 'the player') {
+        const bad = m.tone === 'negative' ? ' (a hurtful memory)' : '';
+        return `${m.person} remembers, with ${player}: ${m.label}${bad}${m.date ? `, ${m.date}` : ''}.${m.note ? ` ${m.note}` : ''}`;
+    },
+    /** A chunk of texts, with when it was sent (fork), so a recalled chunk keeps its time. */
     phone(c, player = 'the player') {
-        const lines = (c.messages || []).map(m => `${m.who === 'user' ? player : (m.name || c.contact)}: ${m.text}`);
-        return `Text messages between ${player} and ${c.contact}:\n${lines.join('\n')}`;
+        const msgs = c.messages || [];
+        const lines = msgs.map(m => `${m.who === 'user' ? player : (m.name || c.contact)}: ${m.text}`);
+        const from = sentStamp(msgs[0]);
+        const to = sentStamp(msgs[msgs.length - 1]);
+        const when = from ? `, sent ${from}${to && to !== from ? ` to ${to}` : ''}` : '';
+        return `Text messages between ${player} and ${c.contact}${when}:\n${lines.join('\n')}`;
     },
 });
 
@@ -1166,13 +1187,17 @@ export function memoryVisibleIn(messages, visible) {
     return texts.length > 0 && texts.every(t => hay.includes(t));
 }
 
-/** One memory as recalled: every text in it, whole, "Name: text" per line. Inline images read [image]. */
-export function phoneMemoryText(messages, { player = 'the player', contact = '' } = {}) {
+/**
+ * One memory as recalled: every text in it, whole, "Name: text" per line. Inline images read [image].
+ * With time ({ clock, nowMs }), each line says how long ago it was sent: "Mira (3 days ago): text".
+ */
+export function phoneMemoryText(messages, { player = 'the player', contact = '', time = null } = {}) {
     return (messages || [])
         .map(m => {
             const text = String(m?.text ?? '').replace(/data:[^\s)\]]+/g, '[image]').trim();
             if (!text) return '';
-            return `${m.who === 'user' ? player : (m.name || contact)}: ${text}`;
+            const ago = time ? agoText(m, time) : '';
+            return `${m.who === 'user' ? player : (m.name || contact)}${ago ? ` (${ago})` : ''}: ${text}`;
         })
         .filter(Boolean)
         .join('\n');
@@ -1190,10 +1215,10 @@ export const phoneHeading = (name) => `[EARLIER TEXTS WITH ${name} THAT MAY MATT
  * A memory is in the block once, however many of its pieces matched.
  *
  * @param {{ key: string, name: string, items: { id: string, start?: number, label?: string, text: string }[] }[]} groups
- * @param {{ budgetTokens?: number, recall?: number }} [opts]
+ * @param {{ budgetTokens?: number, recall?: number, now?: string }} [opts]
  * @returns {{ text: string, kept: object[], dropped: object[], tokens: number, over: boolean }}
  */
-export function buildPhoneRecall(groups, { budgetTokens = Infinity, recall = 3 } = {}) {
+export function buildPhoneRecall(groups, { budgetTokens = Infinity, recall = 3, now = '' } = {}) {
     const lists = (groups || []).map(g => {
         const seen = new Set();
         const items = (g?.items || []).filter(i => String(i?.text ?? '').trim() && !seen.has(i.id) && seen.add(i.id));
@@ -1225,7 +1250,8 @@ export function buildPhoneRecall(groups, { budgetTokens = Infinity, recall = 3 }
         return [phoneHeading(g.name), ...mine.map(formatRecalledItem)].join('\n');
     });
     const strip = ({ group, ...rest }) => ({ ...rest, contact: group.key });
-    const text = blocks.join('\n\n');
+    // now: "It is now ..." (fork), once above the blocks, so "3 days ago" on each text has a point to count from.
+    const text = blocks.length && String(now).trim() ? `${String(now).trim()}\n${blocks.join('\n\n')}` : blocks.join('\n\n');
     return {
         text,
         kept: fit.kept.map(strip),

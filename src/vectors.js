@@ -18,11 +18,15 @@ import {
 import { listRecords, removeRecord, RIVALRY_CHANGED_EVENT } from './rivalry.js';
 import { chatStore, editPerson, BONDS_CHANGED_EVENT } from './bonds.js';
 import { bondEntryId, removeMilestone } from './bonds-core.js';
+import { memoryStore, removeMemoryEntry, MEMORY_CHANGED_EVENT } from './memory.js';
+import { memoryEntryId } from './memory-core.js';
 import { sidesText, winnerText, sideNames } from './rivalry-core.js';
 import { listTalk, removeTalk, TALK_CHANGED_EVENT } from './talk-store.js';
 import { talkEmbedText, talkImportance, buildTalkInjectionReport, TALK_KINDS } from './talk-log.js';
 import { charactersMentionedIn, mentionsName } from './mentions.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
+import { agoSpan, nowLine } from './phone-bridge.js';
+import { sceneClock } from '../modules/shim.js';
 
 /**
  * Vectors for Worldkit's histories (fork): SillyTavern wiring.
@@ -192,6 +196,36 @@ const ADAPTERS = {
         remove(entry) {
             if (!entry.person) return false;
             editPerson(entry.person, (p) => removeMilestone(p, entry.milestoneId));
+            return true;
+        },
+    },
+    memory: {
+        // Every memory of every person in this chat's Memory store; the id names the person, as for the bonds.
+        entries() {
+            const you = player();
+            const out = [];
+            for (const person of memoryStore()?.people || []) {
+                for (const m of person.memories || []) {
+                    out.push({
+                        id: memoryEntryId(person, m),
+                        text: TEMPLATES.memory({ person: person.name, label: m.label, tone: m.tone, date: m.date, note: m.note }, you),
+                        at: Number(m.at) || 0,
+                        // A hurtful or life-changing memory wins a tie with a passing one.
+                        importance: m.tone === 'negative' || m.weight >= 3 ? 1 : 0,
+                        eligible: true,
+                        label: `${person.name}: ${m.label}`,
+                        sub: [m.date, m.tone === 'negative' ? 'hurtful' : '', m.note].filter(Boolean).join(' · '),
+                        people: [person.name],
+                        person: person.name,
+                        memoryId: m.id,
+                    });
+                }
+            }
+            return out;
+        },
+        remove(entry) {
+            if (!entry.person) return false;
+            removeMemoryEntry(entry.person, entry.memoryId);
             return true;
         },
     },
@@ -504,7 +538,7 @@ async function onGenerationStarted(type, _options, dryRun) {
 async function searchChatModules(type) {
     const s = vectorSettings();
     if (!s.enabled) return;
-    const active = ['rivalry', 'bonds', ...TALK_KINDS].filter(id => moduleActive(s, id, flags()));
+    const active = ['rivalry', 'bonds', 'memory', ...TALK_KINDS].filter(id => moduleActive(s, id, flags()));
     const phoneOn = moduleActive(s, 'phone', flags());
     if (!active.length && !phoneOn) return;
     const chat = getContext()?.chat || [];
@@ -562,8 +596,16 @@ function sceneRelevance(chat, scanDepth) {
  * is built later, with the room the shared total gives it (currentTalkInjection).
  * @returns {Promise<null | { key: string, name: string, items: object[] }[]>} best first per contact
  */
+/** The clock texts are dated against: the story's when it has one, the real one otherwise. */
+function phoneTime() {
+    let clock = null;
+    try { clock = sceneClock(); } catch { /* no chat open */ }
+    return { clock, nowMs: Date.now() };
+}
+
 async function searchPhone(text, chat, s) {
     try {
+        const time = phoneTime();
         const threads = phoneSettings().threads || {};
         const chats = phoneSettings().chats || {};
         const keys = phoneRecallTargets({
@@ -591,9 +633,10 @@ async function searchPhone(text, chat, s) {
             const items = r.ids.map(id => byId.get(id)).filter(Boolean).map(e => ({
                 id: e.id,
                 start: e.start,
-                label: new Date(e.start).toLocaleDateString(),
-                // Rebuilt from the live thread: every text, at full length.
-                text: phoneMemoryText(e.messages, { player: you, contact: name }),
+                // How long ago, by the story clock when there is one (fork): "3 days ago to 2 days ago".
+                label: agoSpan(e.messages, time) || new Date(e.start).toLocaleDateString(),
+                // Rebuilt from the live thread: every text, at full length, each with how long ago it was sent.
+                text: phoneMemoryText(e.messages, { player: you, contact: name, time }),
             }));
             return { key, name, items };
         }));
@@ -651,7 +694,7 @@ export function currentTalkInjection({ record = false } = {}) {
     }
     const phoneGroups = active.includes('phone') ? phoneRecall : null;
     if (Array.isArray(phoneGroups) && phoneGroups.length) {
-        build.phone = (room) => buildPhoneRecall(phoneGroups, { budgetTokens: room, recall: s.modules.phone.recall });
+        build.phone = (room) => buildPhoneRecall(phoneGroups, { budgetTokens: room, recall: s.modules.phone.recall, now: nowLine(phoneTime()) });
     }
     const total = historyTotal();
     const share = shareHistory({ total, active, settings: s, build });
@@ -723,6 +766,7 @@ export function initVectors() {
 
     eventSource.on(RIVALRY_CHANGED_EVENT, () => scheduleSync('rivalry'));
     eventSource.on(BONDS_CHANGED_EVENT, () => scheduleSync('bonds'));
+    eventSource.on(MEMORY_CHANGED_EVENT, () => scheduleSync('memory'));
     eventSource.on(TALK_CHANGED_EVENT, (kind) => { if (TALK_KINDS.includes(kind)) scheduleSync(kind); });
     eventSource.on(PHONE_CHANGED_EVENT, (contact) => { if (contact) scheduleSync('phone', String(contact)); });
     eventSource.on(event_types.CHAT_CHANGED, () => {
@@ -733,6 +777,6 @@ export function initVectors() {
         // The last chat's remembered games, fights and texts must not reach the next one.
         applyTalkInjection();
         // Catch up on anything written while vectors were off or Ollama was down.
-        for (const id of ['rivalry', 'bonds', ...TALK_KINDS]) scheduleSync(id);
+        for (const id of ['rivalry', 'bonds', 'memory', ...TALK_KINDS]) scheduleSync(id);
     });
 }

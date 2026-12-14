@@ -97,3 +97,26 @@ export function resultBlockText({ id, report, user = 'the player', instruction =
     const filled = how.replace(/<<user>>/gi, user);
     return `${body}\n${filled}`.trim();
 }
+
+/**
+ * Which result a history record goes out as when you send it from the history window (fork): a fight
+ * as Combat, a game as Games, and a game an activity wrote (its event is the id of an activities talk
+ * entry) as Activities, so each uses its own instruction and placement.
+ * @param {{ event?: string, kind?: string }} record
+ * @param {string[]} activityIds ids of this chat's activities talk entries
+ */
+export function historyResultId(record, activityIds = []) {
+    if (record?.kind === 'combat') return 'combat';
+    return record?.event && activityIds.includes(record.event) ? 'activities' : 'games';
+}
+
+/**
+ * The report a history record sends to the story: the record as one sentence, then what its talk
+ * entry kept as the result, when that says more. Pipes and macros are defused, as every report is.
+ */
+export function historyReportText(sentence, result = '') {
+    const head = String(sentence ?? '').trim();
+    const tail = String(result ?? '').trim();
+    const text = tail && !head.includes(tail) ? `${head} ${tail}` : head;
+    return text.replace(/\|/g, '/').replace(/\{\{/g, '{ {').replace(/\}\}/g, '} }');
+}

@@ -1,0 +1,13 @@
+/* Memory module (fork): the list under a message and the rows of the Memory tab. The tab borrows bonds.css. */
+
+.worldkit-memory-section { margin: 8px 0 0; border-top: 1px solid var(--SmartThemeBorderColor, #444); padding-top: 4px; font-size: 0.9em; }
+.worldkit-memory-section .worldkit-memory-bar { display: flex; align-items: center; gap: 8px; font-size: 0.9em; opacity: 0.85; }
+.worldkit-memory-section .worldkit-memory-title { font-weight: 600; }
+.worldkit-memory-section .worldkit-memory-list { margin: 4px 0 0; padding-left: 1.2em; }
+.worldkit-memory-section .worldkit-memory-list li { margin: 2px 0; line-height: 1.4; }
+.worldkit-memory-section .worldkit-memory-hurt { color: var(--sillynpc-danger, #e5534b); }
+
+.snpc-memory .snpc-memory-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--snpc-bond-line); }
+.snpc-memory .snpc-memory-row.is-negative { border-left: 3px solid var(--sillynpc-danger, #e5534b); padding-left: 6px; }
+.snpc-memory .snpc-memory-date { max-width: 14em; }
+.snpc-memory .snpc-memory-body { padding: 4px 0 8px 12px; }

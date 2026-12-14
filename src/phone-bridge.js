@@ -129,6 +129,43 @@ export function agoText(msg, { clock = null, nowMs = Date.now() } = {}) {
     return plural(Math.floor(m / 43200), 'month');
 }
 
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/**
+ * When a text was sent, as a fixed stamp (fork): the story's date and time when it was sent under a
+ * story clock, the real ones otherwise. Written the same on every machine and every day, so the
+ * texts it goes into are embedded once and kept: "February 07, 1182, 07:24 AM (story time)"
+ * or "2026-12-13 21:05 (real time)". '' when the text carries neither.
+ * @param {{ ts?: number, sc?: number|null }} msg
+ */
+export function sentStamp(msg) {
+    if (msg && msg.sc !== undefined && msg.sc !== null && Number.isFinite(Number(msg.sc))) {
+        const d = new Date(Number(msg.sc));
+        if (Number.isFinite(d.getTime())) {
+            const h = d.getHours();
+            // No weekday: a story calendar names its own, which the real calendar would contradict.
+            return `${MONTH_NAMES[d.getMonth()]} ${pad2(d.getDate())}, ${d.getFullYear()}, `
+                + `${pad2(h % 12 || 12)}:${pad2(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'} (story time)`;
+        }
+    }
+    if (msg && Number.isFinite(Number(msg.ts)) && Number(msg.ts) > 0) {
+        const d = new Date(Number(msg.ts));
+        return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())} (real time)`;
+    }
+    return '';
+}
+
+/** "3 days ago", or "3 days ago to 2 days ago" for texts spread over time; '' when it cannot be told. */
+export function agoSpan(messages, time = {}) {
+    const list = (messages || []).filter(Boolean);
+    if (!list.length) return '';
+    const first = agoText(list[0], time);
+    const last = agoText(list[list.length - 1], time);
+    if (!first) return last;
+    return !last || first === last ? first : `${first} to ${last}`;
+}
+
 /** "It is now ...": the story's date and time, or the real ones when the story has none. */
 export function nowLine({ clock = null, nowMs = Date.now() } = {}) {
     if (clock && (clock.dateText || clock.timeText)) return `It is now ${[clock.dateText, clock.timeText].filter(Boolean).join(', ')} (story time).`;

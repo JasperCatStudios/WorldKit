@@ -411,7 +411,25 @@ export function renderInternalStatesSettings(container, rerender) {
     }));
     container.append(buildThemePicker('states', { onChange: rerender }));
 
-    if (!usesSeparateInternalStates()) return;
+    if (!usesSeparateInternalStates()) {
+        if (internalStatesMode() === 'inline') {
+            container.append(Object.assign(document.createElement('small'), {
+                className: 'notes',
+                textContent: 'In The Reply mode is drawn by SillyTavern\'s regexes. To tidy the agendas, Chekhov bullets and thoughts there too, '
+                    + 'import the "Worldkit - Internal States Tidy" scripts from the extension\'s regex/internal-states folder.',
+            }));
+        }
+        return;
+    }
+
+    container.append(buildSettingToggle({
+        key: 'internalStatesTidy',
+        label: 'Tidy Lines',
+        help: 'Puts each NPC agenda field, each Chekhov bullet and each internal-thought field on its own line, and splits entries a '
+            + 'model ran together, so the block never reads as a wall of text. Only the display and what the story model is sent change; '
+            + 'the block is stored as it was written.',
+        onChange: () => document.querySelectorAll('#chat .mes').forEach(drawSection),
+    }));
 
     container.append(buildSettingNumber({
         key: 'internalStatesMaxTokens',

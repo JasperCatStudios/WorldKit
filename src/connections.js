@@ -14,7 +14,7 @@ import { buildConnectionProfilePicker } from './ui-connection-profiles.js';
 
 /** @type {{ id: string, label: string, help: string, key?: string, dom?: string }[]} */
 /** The connections that belong to the Trackers group. */
-const TRACKER_CONNECTIONS = ['internal', 'bonds', 'vitals', 'inventory'];
+const TRACKER_CONNECTIONS = ['internal', 'bonds', 'memory', 'vitals', 'inventory'];
 /** The connections that belong to the Modules group: the three windows with a connection of their own. */
 const MODULE_CONNECTIONS = ['combat', 'phone', 'games', 'knives', 'activities'];
 
@@ -25,6 +25,8 @@ export const CONNECTION_USES = [
       help: 'What characters think and feel.' },
     { id: 'bonds', label: 'Bonds', scope: 'root', key: 'bondProfileId',
       help: 'Reading each reply to propose bond changes and milestones (Bond Tracker, after-the-reply timing).' },
+    { id: 'memory', label: 'Memory', scope: 'root', key: 'memoryProfileId',
+      help: 'Reading replies, and any message you pick with the brain button, for memories and milestones (Memory module).' },
     { id: 'vitals', label: 'Vitals', scope: 'root', key: 'vitalsProfileId',
       help: 'Reading each reply to update health, hunger and mood (Vitals Tracker).' },
     { id: 'inventory', label: 'Inventory', scope: 'root', key: 'inventoryProfileId',

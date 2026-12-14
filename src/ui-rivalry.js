@@ -5,6 +5,10 @@ import {
 } from './rivalry-core.js';
 
 import { PRODUCT_NAME } from './constants.js';
+import { TEMPLATES } from './vector-core.js';
+import { listTalk } from './talk-store.js';
+import { queueResult, armResult } from './result-runtime.js';
+import { historyResultId, historyReportText } from './result-injection.js';
 /**
  * The history window (fork): every fight, spar and game in this chat, editable.
  *
@@ -130,7 +134,11 @@ function recordRow(r, filter) {
     const del = el('button', 'menu_button', 'Delete');
     del.type = 'button';
     del.addEventListener('click', () => { removeRecord(r.id); redraw(); });
-    top.append(winner, del);
+    const send = el('button', 'menu_button', 'Send to story');
+    send.type = 'button';
+    send.title = 'The next story reply carries this result, whenever you like, even if sending results is off for this module.';
+    send.addEventListener('click', () => sendToStory(r));
+    top.append(winner, send, del);
 
     // Who was on which side.
     const sides = el('div', 'snpc-hist-sides');
@@ -168,6 +176,30 @@ function recordRow(r, filter) {
     note.addEventListener('change', () => updateRecord(r.id, { note: note.value }));
     row.append(top, sides, ...(r.kind === 'combat' ? [fled] : []), summary, note);
     return row;
+}
+
+/**
+ * Sends one record's result into the story with the next reply (fork), the way the fight and game
+ * windows' own button does: as Combat, Games or Activities, with that module's instruction.
+ */
+function sendToStory(record) {
+    try {
+        const current = listRecords().find(x => x.id === record.id) || record;
+        const talk = [...listTalk('activities'), ...listTalk(current.kind === 'combat' ? 'combat' : 'games')];
+        const id = historyResultId(current, listTalk('activities').map(e => e.id));
+        const entry = current.event ? talk.find(e => e.id === current.event) : null;
+        const text = historyReportText(TEMPLATES.rivalry(current, you()), entry?.result);
+        if (!text || !queueResult(id, text, { force: true })) {
+            toastr.warning('Could not keep this result for the story.', PRODUCT_NAME);
+            return;
+        }
+        armResult(id, true);
+        const what = { combat: 'combat', games: 'game', activities: 'activity' }[id];
+        toastr.info(`The next story reply will carry this ${what} result.`, PRODUCT_NAME);
+    } catch (err) {
+        console.error('[Worldkit] sending a history result failed', err);
+        toastr.error(String(err?.message || err), PRODUCT_NAME);
+    }
 }
 
 /** Something that happened off screen: any people, on two sides, with or without the player. */

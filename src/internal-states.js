@@ -12,6 +12,7 @@ import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import { dressWithTheme } from './tracker-theme-setting.js';
 import { requestOnConnection } from './connections.js';
 import { THEME_PLAIN, dressDefault } from './tracker-themes.js';
+import { tidyStatesHtml } from './internal-states-format.js';
 
 /**
  * The preset's Internal States, kept outside the story (fork).
@@ -164,6 +165,11 @@ export function latestInternalStatesHtml(chat) {
     return record ? String(record.html ?? '') : '';
 }
 
+/** Whether drawn and injected blocks are tidied (Trackers > Internal States, Tidy Lines). On unless switched off. */
+function tidyOn() {
+    return getSettings().internalStatesTidy !== false;
+}
+
 function htmlToText(html) {
     return String(html ?? '')
         .replace(/<!--[\s\S]*?-->/g, '')
@@ -309,6 +315,8 @@ function dress(html) {
     });
     // Whatever the regexes left as markup is used as it is; anything that is still
     // an HTML comment (the markers) goes, and the result is sanitised like a message is.
+    // Every entry, Chekhov bullet and thought field on its own line, whatever the look did or the writer ran together.
+    if (tidyOn()) out = tidyStatesHtml(out);
     out = out.replace(/<!--[\s\S]*?-->/g, '');
     return DOMPurify.sanitize(out, { ADD_TAGS: ['details', 'summary'] });
 }
@@ -419,7 +427,7 @@ export function applyInternalStatesPrompt() {
         const last = previousState(chat, chat.length);
         if (last) {
             text = '### INTERNAL STATES (last known, tracked separately)\n'
-                + `${htmlToText(last.html)}\n`
+                + `${htmlToText(tidyOn() ? tidyStatesHtml(last.html) : last.html)}\n`
                 + 'Use this as ground truth for agendas, locations and secrets. '
                 + 'Do NOT write an internal states block in your reply.';
         }

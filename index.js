@@ -38,6 +38,7 @@ import { initTts } from './src/tts.js';
 import { primeLore } from './src/profile-text.js';
 import { initInternalStates } from './src/internal-states.js';
 import { initBonds } from './src/bonds.js';
+import { initMemory } from './src/memory.js';
 import { initVitals } from './src/vitals.js';
 import { initThreads } from './src/threads-runtime.js';
 import { initResultInjection } from './src/result-runtime.js';
@@ -254,6 +255,11 @@ jQuery(async () => {
                 initBonds();
             } catch (bondsErr) {
                 console.error(LOG_PREFIX, 'initBonds failed', bondsErr);
+            }
+            try {
+                initMemory();
+            } catch (memoryErr) {
+                console.error(LOG_PREFIX, 'initMemory failed', memoryErr);
             }
             try {
                 initVitals();
