@@ -3932,3 +3932,11 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-find .snpc-find-search { flex: 1 1 100%; min-width: 0; margin: 0; min-height: 40px; box-sizing: border-box; }
 .snpc-find .snpc-find-sort { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; min-height: 40px; box-sizing: border-box; }
 .snpc-find .snpc-find-count { flex: 0 0 auto; white-space: nowrap; font-size: 0.85em; opacity: 0.75; }
+
+/* ─── Stray tag filter (Writing Rules > Delivery Tags) ─────────────────── */
+/* A bracket tag that is not on the delivery or sound lists and names no character. Only hidden while the switch is on;
+   the saved message keeps it, so switching off shows it again. */
+body.wk-tag-filter-on #chat .wk-stray-tag,
+body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
+    display: none !important;
+}

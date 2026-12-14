@@ -104,6 +104,8 @@ export const defaultSettings = {
     contextSaverOptions: {},
     deliverySaverOn: true,
     deliverySaverDepth: 2,
+    /** Hide bracket tags that are not on the delivery or sound lists and name no character (tag-filter-core.js), on screen and in every reply sent to the model. Off until switched on. */
+    strayTagFilter: false,
     /** How the lists of characters (who joins you in combat, games and activities) are ordered: scene, name, bond, recent or faction. */
     findSort: 'scene',
     /** Who was picked lately, newest first, for the "Picked lately first" order. */

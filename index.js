@@ -47,6 +47,7 @@ import { initInventory } from './src/inventory.js';
 import { initIdentity } from './src/identity.js';
 import { initSceneHeaderPrompt } from './src/scene-header-inject.js';
 import { initSound } from './src/sound-runtime.js';
+import { initTagFilter } from './src/tag-filter.js';
 import { initInventorySection } from './src/inventory-section.js';
 import { initVectors } from './src/vectors.js';
 import { recordModuleLoad } from './src/module-panes.js';
@@ -287,6 +288,11 @@ jQuery(async () => {
                 initSound();
             } catch (soundErr) {
                 console.error(LOG_PREFIX, 'initSound failed', soundErr);
+            }
+            try {
+                initTagFilter();
+            } catch (tagErr) {
+                console.error(LOG_PREFIX, 'initTagFilter failed', tagErr);
             }
             try {
                 initResultInjection();
