@@ -1,7 +1,9 @@
 import { getSettings } from './settings.js';
-import { activeCombatType, genericClasses, saveGenericClassFor, addGenericClassFor, removeGenericClassFor, isCombatDisabled } from './combat-access.js';
+import { activeCombatType, genericClasses, saveGenericClassFor, addGenericClassFor, removeGenericClassFor, isCombatDisabled, personaRecordFor } from './combat-access.js';
 import { blankGenericClass, normalizeGenericClass, MAX_GENERIC_CLASSES } from './combat-generic.js';
-import { ladderOf } from './combat-roles.js';
+import { ladderOf, project } from './combat-roles.js';
+import { detectLegacy, legacyPreviewData } from './combat-migrate.js';
+import { getPlayerCard } from './status-logic.js';
 import { abilityList, MAX_ABILITIES } from './combat-abilities.js';
 import { getTypeData, hasTypeData } from './combat-store.js';
 import { PRODUCT_NAME } from './constants.js';
@@ -26,6 +28,59 @@ const field = (label, input, hint) => {
     return wrap;
 };
 
+/** How many old flat keys must match before a character counts as having a legacy sheet (as on the Roster). */
+const LEGACY_MIN_MATCHES = 3;
+
+/** The sheet a character fights with under this world: stored, else the legacy numbers the Roster shows, else none. */
+function sheetOf(record, type) {
+    if (hasTypeData(record, type.dataKey)) return getTypeData(record, type.dataKey);
+    if (detectLegacy(record, type).matches.length >= LEGACY_MIN_MATCHES) return legacyPreviewData(record, type);
+    return null;
+}
+
+/** Everyone whose numbers can be copied: your persona first, then the cast. */
+function copySources(type) {
+    const out = [];
+    const seen = new Set();
+    const add = (record, label) => {
+        if (!record?.name || seen.has(record) || isCombatDisabled(record)) return;
+        const sheet = sheetOf(record, type);
+        if (!sheet) return;
+        seen.add(record);
+        out.push({ key: `${out.length}`, label: label || record.name, sheet });
+    };
+    try {
+        const card = getPlayerCard();
+        if (card?.name) add(personaRecordFor(card.name) || card, `${card.name} (you)`);
+    } catch { /* no persona yet */ }
+    for (const r of getSettings().characters || []) add(r);
+    return out;
+}
+
+/**
+ * A class from a character's sheet: every stat and detail as that character fights with it
+ * (the world's defaults filled in where the sheet is silent), with their ranks, abilities and weapon.
+ */
+function classFromSheet(sheet, type, base) {
+    const view = project({ ...sheet, pools: {} }, type);
+    const stats = {};
+    for (const st of type.stats || []) if (Number.isFinite(Number(view.stats?.[st.id]))) stats[st.id] = Number(view.stats[st.id]);
+    const meta = {};
+    for (const m of type.meta || []) {
+        const v = sheet.meta?.[m.id] ?? view.meta?.[m.id];
+        if (v !== undefined && v !== null && v !== '') meta[m.id] = v;
+    }
+    return normalizeGenericClass({ ...base, stats, meta, profs: sheet.profs, abilities: sheet.abilities, weapon: sheet.weapon || base.weapon });
+}
+
+/** A list of characters to copy from, and the pick it holds. */
+function sourcePicker(sources, first) {
+    const pick = el('select', 'text_pole');
+    pick.append(new Option(first, ''));
+    for (const src of sources) pick.append(new Option(`Copy stats from ${src.label}`, src.key));
+    return pick;
+}
+
 /** Which class is open for editing, so a redraw keeps it open. */
 const openIds = new Set();
 
@@ -45,24 +100,18 @@ export function renderGenericEnemies(host, rerender) {
     const nameBox = el('input', 'text_pole');
     nameBox.type = 'text';
     nameBox.placeholder = 'Class name, e.g. Adjuchas';
-    const copyFrom = el('select', 'text_pole');
-    copyFrom.append(new Option("Start from the world's defaults", ''));
-    for (const r of (getSettings().characters || []).filter(r => r?.name && !isCombatDisabled(r) && hasTypeData(r, type.dataKey))) {
-        copyFrom.append(new Option(`Copy stats from ${r.name}`, r.name));
-    }
+    const sources = copySources(type);
+    const copyFrom = sourcePicker(sources, "Start from the world's defaults");
     const add = el('button', 'menu_button', 'Add a class');
     add.type = 'button';
     add.disabled = classes.length >= MAX_GENERIC_CLASSES;
     add.addEventListener('click', () => {
         const name = nameBox.value.trim() || 'New enemy';
-        let cls = blankGenericClass(type, name);
-        const source = (getSettings().characters || []).find(r => r?.name === copyFrom.value);
-        if (source) {
-            const d = getTypeData(source, type.dataKey);
-            cls = normalizeGenericClass({ name, stats: d.stats, meta: d.meta, profs: d.profs, abilities: d.abilities, weapon: d.weapon });
-        }
+        const source = sources.find(src => src.key === copyFrom.value);
+        const cls = source ? classFromSheet(source.sheet, type, { name }) : blankGenericClass(type, name);
         const made = addGenericClassFor(type.id, cls);
         if (made) openIds.add(made.id);
+        if (source) toastr.success(`${made?.name || name} made from ${source.label}'s numbers.`, PRODUCT_NAME);
         rerender();
     });
     addRow.append(nameBox, copyFrom, add);
@@ -73,12 +122,12 @@ export function renderGenericEnemies(host, rerender) {
         return;
     }
     const list = el('div', 'snpc-generic-list');
-    for (const cls of classes) list.append(classEditor(type, cls, rerender));
+    for (const cls of classes) list.append(classEditor(type, cls, rerender, sources));
     host.append(list);
 }
 
 /** One class, folded: its name and a summary, and when opened every number it has. Save keeps the edits. */
-function classEditor(type, saved, rerender) {
+function classEditor(type, saved, rerender, sources = []) {
     const draft = structuredClone(saved);
     const box = el('details', 'snpc-generic-class');
     box.open = openIds.has(saved.id);
@@ -88,6 +137,21 @@ function classEditor(type, saved, rerender) {
         .map(s => `${s.abbr || s.label} ${draft.stats[s.id]}`).join(', ');
     summary.append(el('b', '', saved.name), el('small', 'notes', shown ? ` ${shown}` : ' world defaults'));
     box.append(summary);
+
+    // Fill this class from a character: saved at once, so the numbers stay when you look away.
+    if (sources.length) {
+        const fill = sourcePicker(sources, 'Fill from a character...');
+        fill.addEventListener('change', () => {
+            const source = sources.find(src => src.key === fill.value);
+            if (!source) return;
+            const next = classFromSheet(source.sheet, type, { ...draft, id: saved.id });
+            saveGenericClassFor(type.id, { ...next, id: saved.id, name: draft.name, note: draft.note });
+            openIds.add(saved.id);
+            toastr.success(`${draft.name || 'The class'} now has ${source.label}'s numbers.`, PRODUCT_NAME);
+            rerender();
+        });
+        box.append(field('Copy', fill, "Replaces this class's stats, details, ranks and abilities with that character's."));
+    }
 
     const name = el('input', 'text_pole');
     name.type = 'text';

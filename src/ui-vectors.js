@@ -852,7 +852,7 @@ function renderModuleTab(body, moduleId, rerender) {
     // Everything else, closed by default.
     const adv = [];
     if (moduleId === 'memory') {
-        adv.push(buildSettingNumber({ store: STORE, key: 'topK', label: 'Matches Per Search', suffix: 'memories', help: 'Shared with every kind (also in Ollama & Search). How many related memories one search brings back, 1 to 30, across everyone in the scene; each person still shows only as many as Memory\'s per-person count (Trackers > Memory > In The Story Prompt).' }));
+        adv.push(buildSettingNumber({ store: STORE, key: 'topK', label: 'Matches Per Search', suffix: 'memories', help: 'Shared with every kind (also in Ollama & Search). How many related memories one search brings back, 1 to 30, across everyone in the scene; each person still shows only as many as Memory\'s per-person count (Modules > Memory > In The Story Prompt).' }));
     } else if (moduleId === 'bonds') {
         adv.push(buildSettingNumber({ store: STORE, key: 'topK', label: 'Matches Per Search', suffix: 'milestones', help: 'Shared with every kind (also in Ollama & Search). How many related milestones one search brings back, 1 to 30, across everyone in the scene; each person still shows only as many as the Bond Tracker\'s history count (Bonds > In The Story Prompt).' }));
     } else if (moduleId === 'rivalry') {

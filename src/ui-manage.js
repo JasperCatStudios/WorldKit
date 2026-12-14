@@ -33,7 +33,6 @@ import { renderAppearanceView, renderWritingRulesView, renderAdvancedView } from
 import { renderPromptsView } from './ui-prompts.js';
 import { renderConnectionsView } from './connections.js';
 import { renderBondsView } from './ui-bonds.js';
-import { renderMemoryView } from './ui-memory.js';
 import { renderVitalsView } from './ui-vitals.js';
 import { renderInventoryView } from './ui-inventory.js';
 import { renderContentKitView } from './ui-content-kit.js';
@@ -327,7 +326,6 @@ function settingsTabs() {
           extras: [
               { sub: 'Internal States', hint: 'What the characters think and feel.', render: v => renderInternalStatesSettings(v, () => {}) },
               { sub: 'Bonds', hint: 'How the people in the story feel about you.', render: v => renderBondsView(v) },
-              { sub: 'Memory', hint: 'What each character remembers, with milestones.', render: v => renderMemoryView(v) },
               { sub: 'Vitals', hint: 'Health, hunger, energy and mood.', render: v => renderVitalsView(v) },
               { sub: 'Inventory', hint: 'Items and money.', render: v => renderInventoryView(v) },
           ] },
@@ -367,7 +365,6 @@ function renderTrackerView(view) {
     for (const [id, label, hint] of [
         ['internal', 'Internal States', 'What the characters think and feel, written under each reply.'],
         ['bonds', 'Bonds', 'How the people in the story feel about you.'],
-        ['memory', 'Memory', 'What each character remembers about you: milestones and other moments.'],
         ['vitals', 'Vitals', 'Health, hunger, energy and mood. On or off.'],
         ['inventory', 'Inventory', 'Items and money. Only you by default.'],
     ]) {
@@ -390,7 +387,6 @@ function renderTrackerView(view) {
     view.append(body);
     try {
         if (trackerView === 'bonds') renderBondsView(body);
-        else if (trackerView === 'memory') renderMemoryView(body);
         else if (trackerView === 'vitals') renderVitalsView(body);
         else if (trackerView === 'inventory') renderInventoryView(body);
         else renderInternalStatesSettings(body, () => renderTrackerView(view));

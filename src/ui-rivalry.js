@@ -178,11 +178,21 @@ function recordRow(r, filter) {
     return row;
 }
 
+/** One record in a line: what it was, who was on which side, and when. */
+export function recordTitle(r) {
+    const what = r.kind === 'game' ? (r.game || 'Game') : (r.game || 'Fight');
+    return `${what}: ${sidesText(r, you())}`;
+}
+
+export function recordWhen(r) {
+    return dateText(r.at);
+}
+
 /**
  * Sends one record's result into the story with the next reply (fork), the way the fight and game
  * windows' own button does: as Combat, Games or Activities, with that module's instruction.
  */
-function sendToStory(record) {
+export function sendToStory(record) {
     try {
         const current = listRecords().find(x => x.id === record.id) || record;
         const talk = [...listTalk('activities'), ...listTalk(current.kind === 'combat' ? 'combat' : 'games')];

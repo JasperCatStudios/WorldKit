@@ -18,7 +18,7 @@ import {
 import { listRecords, removeRecord, RIVALRY_CHANGED_EVENT } from './rivalry.js';
 import { chatStore, editPerson, BONDS_CHANGED_EVENT } from './bonds.js';
 import { bondEntryId, removeMilestone } from './bonds-core.js';
-import { memoryStore, removeMemoryEntry, MEMORY_CHANGED_EVENT } from './memory.js';
+import { memoryStore, memorySettings, removeMemoryEntry, MEMORY_CHANGED_EVENT } from './memory.js';
 import { memoryEntryId } from './memory-core.js';
 import { sidesText, winnerText, sideNames } from './rivalry-core.js';
 import { listTalk, removeTalk, TALK_CHANGED_EVENT } from './talk-store.js';
@@ -551,7 +551,9 @@ async function searchChatModules(type) {
     const jobs = active.map(async (id) => {
         const talk = TALK_KINDS.includes(id);
         // Games and fights are recalled whole, so only as many as their own recall setting.
-        const r = await cachedPicks(id, '', text, talk ? { topK: s.modules[id].recall } : {});
+        const extra = talk ? { topK: s.modules[id].recall } : id === 'memory' ? memorySearchScope(chat) : {};
+        if (extra.none) { publishPicks(id, []); return; }
+        const r = await cachedPicks(id, '', text, extra);
         if (r.error) {
             warnOnce('search', `Could not search the ${VECTOR_MODULES[id].label.toLowerCase()}, ${talk ? 'so none are remembered this time' : 'so the newest records are used instead'}. ${r.error}`);
             return;
@@ -561,6 +563,28 @@ async function searchChatModules(type) {
     });
     if (phoneOn) jobs.push(searchPhone(text, chat, s).then(r => { phoneRecall = r; }));
     await Promise.all(jobs);
+}
+
+/**
+ * Memories are searched only for the people in the scene now: everyone else's are left out of the
+ * search, so the matches all go to someone who is there. With no scene known yet (nobody tracked),
+ * a person named in the last few messages counts as there. Nobody there, nothing is searched.
+ * @returns {{ exclude?: Set<string>, excludeKey?: string, none?: boolean }}
+ */
+export function memorySearchScope(chat) {
+    let here = new Set();
+    try { here = sceneSet(); } catch { /* no chat open */ }
+    const inScene = here.size
+        ? (name) => here.has(String(name || '').trim().toLowerCase())
+        : sceneRelevance(chat, Math.max(1, Number(memorySettings()?.inject?.scanDepth) || 6));
+    const exclude = new Set();
+    const kept = [];
+    for (const person of memoryStore()?.people || []) {
+        if (inScene(person.name)) { kept.push(person.name.toLowerCase()); continue; }
+        for (const m of person.memories || []) exclude.add(memoryEntryId(person, m));
+    }
+    if (!kept.length) return { none: true };
+    return { exclude, excludeKey: `scene:${kept.sort().join(',')}` };
 }
 
 /* ---- phone memories in the main story ------------------------------------------------ */

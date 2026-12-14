@@ -88,7 +88,7 @@ export const PROMPTS = [
         id: 'memoryReader',
         key: 'memory.prompt',
         label: 'Memory: Reader Instructions',
-        home: 'Trackers',
+        home: 'Modules',
         help: 'The system prompt of the request that reads a message for memories. Empty uses the built-in. '
             + 'The milestone list and what each character already remembers are always added after it.',
         recommended: () => MEMORY_SYSTEM,

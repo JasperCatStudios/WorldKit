@@ -16,7 +16,9 @@ import {
     normalizeMemorySettings, normalizeStore, findPerson, ensurePerson, memoryAction, applyRead, revertRead,
     parseMemoryReply, buildReadPrompt, selectPeople, buildMemoryInjection, milestoneDate, memoriesFromMessage,
     readsPast, readsOfOtherSwipes, importBondMilestones, addMemory, editMemory, removeMemory,
+    exportMemories, importMemories,
 } from './memory-core.js';
+import { offerDownload } from './utils.js';
 
 /**
  * The Memory module's SillyTavern side (fork): where the memories are kept, when the reader runs,
@@ -385,6 +387,52 @@ export function importFromBonds() {
     if (!store) throw new Error('Open a chat first.');
     const result = importBondMilestones(store, context.chatMetadata?.sillynpc_bonds);
     saveMemoryStore();
+    return result;
+}
+
+/**
+ * Saves this chat's memories as a file (fork): everyone's, or one person's. Memories stay in
+ * their chat; the file is how they go to another one.
+ * @returns {number} How many memories the file holds.
+ */
+export function exportMemoryFile(names = null) {
+    const store = memoryStore();
+    if (!store) throw new Error('Open a chat first.');
+    const data = exportMemories(store, names);
+    const count = data.people.reduce((n, p) => n + p.memories.length, 0);
+    if (!count) return 0;
+    const who = names?.length === 1 ? data.people[0]?.name || names[0] : 'all';
+    const slug = String(who).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'all';
+    const day = new Date().toISOString().slice(0, 10);
+    offerDownload(data, `worldkit-memories-${slug}-${day}.json`);
+    return count;
+}
+
+/** Adds a memory file's memories to this chat. Asks for the file; resolves with what importMemories says, or null when none was picked. */
+export function importMemoryFile(names = null) {
+    return new Promise((resolve, reject) => {
+        const picker = document.createElement('input');
+        picker.type = 'file';
+        picker.accept = '.json,application/json';
+        picker.onchange = async () => {
+            const file = picker.files?.[0];
+            if (!file) { resolve(null); return; }
+            try {
+                resolve(importMemoryText(await file.text(), names));
+            } catch (err) { reject(err); }
+        };
+        picker.click();
+    });
+}
+
+/** The import itself, from the file's text. */
+export function importMemoryText(text, names = null) {
+    const store = memoryStore();
+    if (!store) throw new Error('Open a chat first.');
+    let data;
+    try { data = JSON.parse(text); } catch { return { ok: false, reason: 'That file is not JSON.', added: 0, skipped: 0, people: [] }; }
+    const result = importMemories(store, data, { names, presets: memorySettings().milestones });
+    if (result.added) { saveMemoryStore(); redrawAllMemorySections(); }
     return result;
 }
 

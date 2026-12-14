@@ -36,6 +36,7 @@ export const MEMORY_SOURCES = Object.freeze({
     pulled: 'Pulled from a message',
     manual: 'Added by hand',
     bonds: 'Brought over from Bonds',
+    imported: 'Imported from another chat',
 });
 /** The type of a memory that is not one of the milestones. */
 export const FREEFORM_TYPE = 'moment';
@@ -553,4 +554,75 @@ export function buildMemoryInjection(store, names, settings, playerName = 'the p
     if (!blocks.length) return '';
     const instruction = String(settings.inject.instruction || '').replace(/\{\{user\}\}/gi, playerName);
     return ['[Memories]', ...blocks, instruction, '[/Memories]'].filter(Boolean).join('\n');
+}
+
+
+/* ---- carrying memories between chats ---------------------------------------------------- */
+
+export const MEMORY_FILE_FORMAT = 'worldkit-memory';
+
+/**
+ * A chat's memories as a file to keep or carry to another chat: everyone's, or only the people
+ * named. Which message each came from means nothing in another chat, so that is left out.
+ */
+export function exportMemories(store, names = null, now = Date.now()) {
+    const only = Array.isArray(names) && names.length ? names : null;
+    const people = (store?.people || [])
+        .filter(p => !only || only.some(n => sameName(n, p.name)))
+        .map(p => ({
+            name: p.name,
+            tracked: p.tracked,
+            memories: p.memories.map(m => ({
+                id: m.id, type: m.type, label: m.label, note: m.note, tone: m.tone, date: m.date,
+                dateSource: m.dateSource, at: m.at, weight: m.weight, source: m.source,
+            })),
+        }))
+        .filter(p => p.memories.length);
+    return { format: MEMORY_FILE_FORMAT, version: 1, exportedAt: now, people };
+}
+
+/** The same memory, judged by what it says: a milestone of one type once, a moment by its label and date. */
+function sameMemory(a, b, onceTypes) {
+    if (a.id && a.id === b.id) return true;
+    if (a.type !== FREEFORM_TYPE && a.type === b.type && onceTypes.has(a.type)) return true;
+    return a.type === b.type && a.label.toLowerCase() === b.label.toLowerCase() && (a.date || '') === (b.date || '');
+}
+
+/**
+ * Adds a memory file to this chat. Each person's memories join theirs here (people are matched by
+ * name); one already here, or a once-only milestone they already have, is skipped. Imported
+ * memories belong to no message of this chat, so a re-read or a deleted message never removes them.
+ *
+ * @param {object} store This chat's store (changed in place).
+ * @param {object} data The file's contents.
+ * @param {{ names?: string[], presets?: object[] }} [opts] names: only these people. presets: the milestone list (for once-only types).
+ * @returns {{ ok: boolean, reason?: string, added: number, skipped: number, people: string[] }}
+ */
+export function importMemories(store, data, opts = {}) {
+    const file = isObj(data) ? data : null;
+    const list = Array.isArray(file?.people) ? file.people : null;
+    if (!file || (file.format && file.format !== MEMORY_FILE_FORMAT) || !list) {
+        return { ok: false, reason: 'That is not a Worldkit memory file.', added: 0, skipped: 0, people: [] };
+    }
+    const only = Array.isArray(opts.names) && opts.names.length ? opts.names : null;
+    const onceTypes = new Set((opts.presets || []).filter(p => p?.once).map(p => p.id));
+    let added = 0;
+    let skipped = 0;
+    const touched = [];
+    for (const raw of list) {
+        const incoming = normalizePerson(raw);
+        if (!incoming.name || (only && !only.some(n => sameName(n, incoming.name)))) continue;
+        const person = ensurePerson(store, incoming.name);
+        let any = false;
+        for (const m of incoming.memories) {
+            if (person.memories.some(h => sameMemory(h, m, onceTypes))) { skipped++; continue; }
+            const ids = new Set(person.memories.map(h => h.id));
+            const copy = { ...m, id: ids.has(m.id) ? newId('mem') : m.id, messageId: null, key: '', source: 'imported' };
+            addMemory(person, copy);
+            added++;
+            any = true;
+        }
+        if (any) touched.push(person.name);
+    }
+    return { ok: true, added, skipped, people: touched };
 }

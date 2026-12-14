@@ -421,8 +421,9 @@
 .snpc-hist-row.is-won { border-left-color: #3a7d44; }
 .snpc-hist-row.is-lost { border-left-color: #8a2c2c; }
 .snpc-hist-row.is-fled { border-left-color: #8a6a2c; }
-.snpc-hist-top { display: flex; align-items: center; gap: 8px; }
-.snpc-hist-top b { flex: 1; }
+.snpc-hist-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.snpc-hist-top b { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+.snpc-hist-top .menu_button { white-space: nowrap; }
 .snpc-hist-addtitle { font-family: var(--rpg-type, monospace); color: #6b1f1f; margin-top: 6px; }
 .snpc-hist-add { display: grid; grid-template-columns: auto 1fr auto 2fr auto; gap: 6px; }
 .snpc-hist-addwrap { display: flex; flex-direction: column; gap: 6px; }
@@ -609,3 +610,9 @@
 .snpc-fight-generic-row { display: flex; gap: 4px; align-items: center; }
 .snpc-fight-generic-row select { flex: 1; min-width: 0; }
 .snpc-fight-generic-row input[type="number"] { width: 4.5em; }
+
+/* Combat, History: the newest results, each with Send to story. Wraps on a phone. */
+.snpc-hi-recent { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.snpc-hi-recent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.5)); border-radius: 6px; }
+.snpc-hi-recent-text { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+.snpc-hi-send { white-space: nowrap; margin: 0; }

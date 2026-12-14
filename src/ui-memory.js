@@ -5,7 +5,7 @@ import { buildSettingToggle, buildSettingSelect, buildSettingNumber } from './ui
 import {
     memorySettings, saveMemorySettings, memoryStore, editMemoryPerson, addMemoryByHand, editMemoryEntry,
     removeMemoryEntry, forgetMemoryPerson, importFromBonds, pullLatest, currentMemoryInjection,
-    redrawAllMemorySections, MEMORY_CHANGED_EVENT,
+    redrawAllMemorySections, MEMORY_CHANGED_EVENT, exportMemoryFile, importMemoryFile,
 } from './memory.js';
 import {
     MEMORY_DEFAULTS, MEMORY_TIMINGS, MEMORY_INJECT_POSITIONS, MEMORY_INJECT_ROLES, MEMORY_INJECT_TRIGGERS,
@@ -13,6 +13,7 @@ import {
 } from './memory-core.js';
 import { DEFAULT_MILESTONES, missingMilestoneDefaults, newId } from './bonds-core.js';
 import { PRODUCT_NAME } from './constants.js';
+import { registerModulePane } from './module-panes.js';
 
 /**
  * The Memory tab (fork): the module's switches, the memories of the open chat, the milestone
@@ -113,8 +114,33 @@ function section(view, title, render, open = false) {
 
 /* ---- the tab ------------------------------------------------------------------------- */
 
+/** How a view was drawn: as a pane of the Modules tab (with its switch in the pane's head) or on its own. */
+const paneCtx = new WeakMap();
+
+/** Memory's pane in the Modules tab: the master switch sits in the pane's head, like Combat's. */
+export function renderMemoryPane(pane, ctx = {}) {
+    paneCtx.set(pane, ctx);
+    const { head, makeSwitch } = ctx;
+    if (head && typeof makeSwitch === 'function') {
+        head.append(makeSwitch(memorySettings().enabled, (on) => {
+            memorySettings().enabled = on;
+            saveMemorySettings();
+            redrawAllMemorySections();
+            const body = pane.querySelector(':scope > .snpc-memory-body');
+            if (body) renderMemoryView(body);
+        }));
+    }
+    const body = el('div', 'snpc-memory-body');
+    pane.append(body);
+    paneCtx.set(body, { inPane: true });
+    renderMemoryView(body);
+}
+
+registerModulePane('memory', renderMemoryPane);
+
 export function renderMemoryView(view) {
     if (!view) return;
+    const inPane = Boolean(paneCtx.get(view)?.inPane);
     if (view.isConnected || !currentView?.isConnected) currentView = view;
     if (!listening) {
         listening = true;
@@ -128,13 +154,13 @@ export function renderMemoryView(view) {
     view.classList.add('snpc-bonds', 'snpc-memory');
     const rerender = () => renderMemoryView(view);
 
-    view.append(el('h3', 'sillynpc-section-title', 'Memory'));
+    if (!inPane) view.append(el('h3', 'sillynpc-section-title', 'Memory'));
     view.append(el('p', 'notes sillynpc-tab-intro',
         'What each character remembers about their time with you: the milestones the Bond Tracker records (a first meeting, a first kiss, '
         + 'a betrayal) and any other moment worth keeping. Memories are kept per chat. The Memory connection reads each reply, or any message '
         + 'you pick with the brain button in its toolbar, and the memories that fit the scene are sent to the story.'));
 
-    renderGeneral(view, rerender);
+    renderGeneral(view, rerender, inPane);
     if (!memorySettings().enabled) {
         view.append(el('p', 'notes snpc-bond-off', 'Memory is off: nothing is read or sent to the story. Memories already kept stay.'));
     }
@@ -146,8 +172,9 @@ export function renderMemoryView(view) {
     if (panel) panel.scrollTop = scroll;
 }
 
-function renderGeneral(view, rerender) {
-    view.append(namespaced(buildSettingToggle({
+function renderGeneral(view, rerender, inPane = false) {
+    // In the Modules tab the switch at the top of the pane is the master switch.
+    if (!inPane) view.append(namespaced(buildSettingToggle({
         store: STORE, key: 'enabled', label: 'Keep Memories',
         help: 'The master switch. Off: no requests and nothing in the story prompt. Pick the connection in Connections, under Memory.',
         onChange: () => { redrawAllMemorySections(); rerender(); },
@@ -205,6 +232,45 @@ function renderGeneral(view, rerender) {
     const wrap = card('Actions', actions, '');
     wrap.dataset.setting = 'memory.actions';
     view.append(wrap);
+
+    // Each chat keeps its own memories, per character. A file carries them to another chat.
+    const files = el('div', 'snpc-bond-actions');
+    files.append(
+        button('Export Memories', 'fa-file-export', "Save everyone's memories in this chat to a file", () => exportNow(null)),
+        button('Import Memories', 'fa-file-import', 'Add the memories in a file to this chat. Ones already here are skipped.', () => importNow(null, rerender)),
+    );
+    const filesWrap = card('Between Chats', files,
+        'Each chat keeps its own memories for each character. Export saves them to a file; Import adds a file\'s memories to the chat that is open, '
+        + 'joining each character\'s own (anything already here is skipped). The buttons on a character do the same for that character alone.');
+    filesWrap.dataset.setting = 'memory.files';
+    view.append(filesWrap);
+}
+
+function exportNow(names) {
+    try {
+        const count = exportMemoryFile(names);
+        if (count) toastr.success(`Exported ${count} ${count === 1 ? 'memory' : 'memories'}.`, PRODUCT_NAME);
+        else toastr.info('There are no memories to export in this chat.', PRODUCT_NAME);
+    } catch (err) {
+        toastr.error(String(err?.message || err), PRODUCT_NAME);
+    }
+}
+
+async function importNow(names, rerender) {
+    try {
+        const result = await importMemoryFile(names);
+        if (!result) return;
+        if (!result.ok) { toastr.warning(result.reason, PRODUCT_NAME); return; }
+        if (result.added) {
+            toastr.success(`Imported ${result.added} ${result.added === 1 ? 'memory' : 'memories'} for ${result.people.join(', ')}${result.skipped ? ` (${result.skipped} already here)` : ''}.`, PRODUCT_NAME);
+            for (const n of result.people) expanded.add(n.toLowerCase());
+        } else {
+            toastr.info(result.skipped ? 'Everything in that file is already in this chat.' : `That file has no memories${names ? ` for ${names[0]}` : ''}.`, PRODUCT_NAME);
+        }
+        rerender();
+    } catch (err) {
+        toastr.error(String(err?.message || err), PRODUCT_NAME);
+    }
 }
 
 /* ---- the people ---------------------------------------------------------------------- */
@@ -251,6 +317,8 @@ function renderPeople(view, rerender) {
                 editMemoryPerson(person.name, (p) => { p.tracked = on; });
                 rerender();
             }),
+            iconButton('fa-file-export', `Export ${person.name}'s memories to a file, to import into another chat`, () => exportNow([person.name])),
+            iconButton('fa-file-import', `Import ${person.name}'s memories from a file (only theirs are taken from it)`, () => importNow([person.name], rerender)),
             iconButton('fa-trash-can', 'Forget everything this character remembers in this chat', async () => {
                 const ok = await Popup.show.confirm(`Forget ${person.name}?`, 'All of their memories in this chat are deleted.');
                 if (ok && forgetMemoryPerson(person.name)) rerender();

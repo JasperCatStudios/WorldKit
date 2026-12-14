@@ -5,6 +5,8 @@ import { renderVoiceSettings } from './ui-character-extras.js';
 import { getSettings, saveSettings } from './settings.js';
 import { moduleSends, setModuleSends } from './context-blocks.js';
 import { getModulePane, moduleLoadState, onModuleLoad, missingModuleText } from './module-panes.js';
+// Memory draws its own pane: importing it registers that pane.
+import './ui-memory.js';
 
 /**
  * The Modules tab (fork): one place for everything that rides along with Worldkit.
@@ -53,6 +55,16 @@ export const MODULES = [
         blurb: 'Things to do with a character: tea, cooking, fishing, gardening, crafting and study. Beta: more is planned.',
         // Drawn by modules/activities/activities.js through registerModulePane.
         render: true,
+    },
+    {
+        id: 'memory',
+        name: 'Memory',
+        icon: 'fa-brain',
+        blurb: 'What each character remembers about you: milestones like a first meeting or a betrayal, and other moments worth keeping. '
+            + 'It reads replies, or any message you pick with the brain button, with the Memory connection (Connections tab).',
+        // Drawn by src/ui-memory.js through registerModulePane. Its reader sends no persona or other memory along.
+        render: true,
+        noContext: true,
     },
     {
         id: 'scene',
