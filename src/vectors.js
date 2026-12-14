@@ -25,7 +25,7 @@ import { listTalk, removeTalk, TALK_CHANGED_EVENT } from './talk-store.js';
 import { talkEmbedText, talkImportance, buildTalkInjectionReport, TALK_KINDS } from './talk-log.js';
 import { charactersMentionedIn, mentionsName } from './mentions.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
-import { agoSpan, nowLine } from './phone-bridge.js';
+import { whenLabel, nowLine } from './phone-bridge.js';
 import { sceneClock } from '../modules/shim.js';
 
 /**
@@ -249,7 +249,8 @@ const ADAPTERS = {
                 // The texts themselves, as they are now: a recalled memory is rebuilt from these,
                 // whole, never from the (shortened) text that was stored for the search.
                 messages: c.messages,
-                label: new Date(c.start).toLocaleString(),
+                // When it was sent, story date first (fork): "3 days ago (from February 04, 1182, 07:24 AM, story time)".
+                label: whenLabel(c.messages, phoneTime()) || new Date(c.start).toLocaleString(),
                 sub: `${c.messages.length} text${c.messages.length === 1 ? '' : 's'}${c.complete ? '' : ' · still open'}`,
             }));
         },
@@ -658,7 +659,7 @@ async function searchPhone(text, chat, s) {
                 id: e.id,
                 start: e.start,
                 // How long ago, by the story clock when there is one (fork): "3 days ago to 2 days ago".
-                label: agoSpan(e.messages, time) || new Date(e.start).toLocaleDateString(),
+                label: whenLabel(e.messages, time) || new Date(e.start).toLocaleDateString(),
                 // Rebuilt from the live thread: every text, at full length, each with how long ago it was sent.
                 text: phoneMemoryText(e.messages, { player: you, contact: name, time }),
             }));
