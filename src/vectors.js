@@ -581,7 +581,8 @@ export function memorySearchScope(chat) {
     const exclude = new Set();
     const kept = [];
     for (const person of memoryStore()?.people || []) {
-        if (inScene(person.name)) { kept.push(person.name.toLowerCase()); continue; }
+        // Inject off: kept in storage, never searched for the story.
+        if (person.tracked && inScene(person.name)) { kept.push(person.name.toLowerCase()); continue; }
         for (const m of person.memories || []) exclude.add(memoryEntryId(person, m));
     }
     if (!kept.length) return { none: true };

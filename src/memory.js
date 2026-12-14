@@ -156,7 +156,8 @@ export async function runMemoryRead(messageId, { force = false, pulled = false, 
             const settings = memorySettings();
             if (!hasReadableText(message) || memoryAction(settings, pulled ? 'button' : 'rendered') !== 'request') return null;
             const latest = message.mes;
-            const people = (memoryStore()?.people || []).filter(p => p.tracked);
+            // Inject off only stops sending: the reader still keeps these memories up to date.
+            const people = memoryStore()?.people || [];
             const depth = settings.contextMessages;
             const recent = chat.slice(Math.max(0, messageId - depth), messageId)
                 .map(m => `${m.name}: ${String(m.mes)}`).join('\n\n');

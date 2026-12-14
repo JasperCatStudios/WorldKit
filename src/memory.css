@@ -15,3 +15,18 @@
 .snpc-memory .snpc-memory-new .snpc-bond-toolbar { margin: 0; }
 .snpc-memory .snpc-memory-new textarea { width: 100%; box-sizing: border-box; margin: 0; }
 .snpc-memory .snpc-memory-pick .snpc-memory-who { flex: 1 1 180px; max-width: 280px; min-width: 0; margin: 0; }
+
+/* Hurtful memories (fork): a labelled switch with a broken heart, and a red-tinted row. */
+.snpc-memory .snpc-memory-hurt {
+    display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; padding: 4px 10px;
+    border-radius: 999px; cursor: pointer; font-size: 0.85em; white-space: nowrap;
+    color: var(--SmartThemeBodyColor, #ddd); background: transparent;
+    border: 1px dashed var(--SmartThemeBorderColor, #666); opacity: 0.8;
+}
+.snpc-memory .snpc-memory-hurt:hover { opacity: 1; }
+.snpc-memory .snpc-memory-hurt.is-on {
+    opacity: 1; color: #fff; font-weight: 600;
+    background: var(--sillynpc-danger, #c2413b); border: 1px solid var(--sillynpc-danger, #e5534b);
+}
+.snpc-memory .snpc-memory-row.is-negative { background: rgba(229, 83, 75, 0.08); border-radius: 4px; }
+.snpc-memory .snpc-memory-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }

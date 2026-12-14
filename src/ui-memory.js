@@ -332,9 +332,13 @@ function renderPeople(view, rerender) {
                 rerender();
             }),
             el('b', '', person.name),
-            el('span', 'notes snpc-bond-count', `${person.memories.length} ${person.memories.length === 1 ? 'memory' : 'memories'}`),
+            el('span', 'notes snpc-bond-count', `${person.memories.length} ${person.memories.length === 1 ? 'memory' : 'memories'}`
+                + `${person.memories.some(m => m.tone === 'negative') ? `, ${person.memories.filter(m => m.tone === 'negative').length} hurtful` : ''}`
+                + `${person.tracked ? '' : ' · not sent'}`),
             el('span', 'snpc-bond-spacer'),
-            chip('Track', person.tracked, 'Off: kept, but not read into or sent to the story', (on) => {
+            chip('Inject', person.tracked, person.tracked
+                ? `On: ${person.name}'s memories are injected into the chat when they fit the scene. Click to stop sending them.`
+                : `Off: ${person.name}'s memories stay in memory storage but are not sent to the chat. Click to send them again.`, (on) => {
                 editMemoryPerson(person.name, (p) => { p.tracked = on; });
                 rerender();
             }),
@@ -356,58 +360,128 @@ function renderPeople(view, rerender) {
     }
 }
 
+/** What is being written, per character, so a redraw or a tap elsewhere never loses it. */
+const drafts = new Map();
+const draftOf = (name) => {
+    const key = String(name).toLowerCase();
+    if (!drafts.has(key)) drafts.set(key, { kind: FREEFORM_TYPE, label: '', when: '', what: '', hurt: null });
+    return drafts.get(key);
+};
+
+/** Edits to a kept memory are saved as they are typed, a moment after the last key. */
+const pending = new Map();
+function saveSoon(name, id, patch) {
+    localEditAt = Date.now();
+    const key = `${name}\u0000${id}`;
+    const next = { ...(pending.get(key)?.patch || {}), ...patch };
+    clearTimeout(pending.get(key)?.timer);
+    const timer = setTimeout(() => flush(name, id), 600);
+    pending.set(key, { patch: next, timer });
+}
+function flush(name, id) {
+    const key = `${name}\u0000${id}`;
+    const job = pending.get(key);
+    if (!job) return false;
+    clearTimeout(job.timer);
+    pending.delete(key);
+    localEditAt = Date.now();
+    if ('label' in job.patch && !String(job.patch.label).trim()) delete job.patch.label;
+    return editMemoryEntry(name, id, job.patch);
+}
+
+const HURT_ON = 'Hurtful: they remember this as something that hurt them (a betrayal, a fight, a loss). Click to mark it as not hurtful.';
+const HURT_OFF = 'Not hurtful. Click to mark it as a memory that hurt them (a betrayal, a fight, a loss).';
+
+/** A labelled Hurtful switch: a red broken heart and the word, not just a mark. */
+function hurtToggle(on, onToggle) {
+    const b = el('button', `snpc-memory-hurt${on ? ' is-on' : ''}`);
+    b.type = 'button';
+    b.title = on ? HURT_ON : HURT_OFF;
+    b.setAttribute('aria-pressed', String(on));
+    b.append(el('i', `fa-solid ${on ? 'fa-heart-crack' : 'fa-heart'}`), el('span', '', on ? 'Hurtful' : 'Not hurtful'));
+    b.addEventListener('click', (e) => { e.preventDefault(); onToggle(!on); });
+    return b;
+}
+
 function personBody(person, settings, rerender) {
     const body = el('div', 'snpc-memory-body');
     const list = el('div', 'snpc-bond-table');
     for (const m of [...person.memories].reverse()) {
-        const row = el('div', `snpc-memory-row${m.tone === 'negative' ? ' is-negative' : ''}`);
+        const hurt = m.tone === 'negative';
+        const row = el('div', `snpc-memory-row${hurt ? ' is-negative' : ''}`);
         const top = el('div', 'snpc-bond-toolbar');
-        const label = input('text', m.label, (v) => { localEditAt = Date.now(); if (v.trim()) editMemoryEntry(person.name, m.id, { label: v }); });
-        const date = input('text', m.date, (v) => { localEditAt = Date.now(); editMemoryEntry(person.name, m.id, { date: v }); }, { placeholder: 'When' });
+        const label = input('text', m.label, () => flush(person.name, m.id));
+        label.addEventListener('input', () => saveSoon(person.name, m.id, { label: label.value }));
+        const date = input('text', m.date, () => flush(person.name, m.id), { placeholder: 'When' });
+        date.addEventListener('input', () => saveSoon(person.name, m.id, { date: date.value }));
         date.classList.add('snpc-memory-date');
-        top.append(
-            label, date,
-            chip('', m.tone === 'negative', 'A hurtful memory', (on) => { editMemoryEntry(person.name, m.id, { tone: on ? 'negative' : 'positive' }); rerender(); }),
-            iconButton('fa-trash-can', 'Forget this memory', () => { if (removeMemoryEntry(person.name, m.id)) rerender(); }, 'snpc-bond-danger'),
-        );
         const note = el('textarea', 'text_pole');
         note.rows = 2;
         note.value = m.note;
         note.placeholder = 'What happened, from their side';
-        note.addEventListener('change', () => { localEditAt = Date.now(); editMemoryEntry(person.name, m.id, { note: note.value }); });
+        note.addEventListener('input', () => saveSoon(person.name, m.id, { note: note.value }));
+        note.addEventListener('change', () => flush(person.name, m.id));
+        top.append(
+            label, date,
+            hurtToggle(hurt, (on) => { flush(person.name, m.id); editMemoryEntry(person.name, m.id, { tone: on ? 'negative' : 'positive' }); rerender(); }),
+            iconButton('fa-trash-can', 'Forget this memory', () => { pending.delete(`${person.name}\u0000${m.id}`); if (removeMemoryEntry(person.name, m.id)) rerender(); }, 'snpc-bond-danger'),
+        );
         const preset = settings.milestones.find(p => p.id === m.type);
         const where = [preset ? 'Milestone' : (m.type === FREEFORM_TYPE ? 'Moment' : m.type), MEMORY_SOURCES[m.source]];
         if (Number.isInteger(m.messageId)) where.push(`message #${m.messageId}`);
-        row.append(top, note, el('small', 'notes', where.join(' · ')));
+        const foot = el('div', 'snpc-memory-foot');
+        foot.append(el('small', 'notes', where.join(' · ')), button('Save', 'fa-floppy-disk', 'Save your changes to this memory now (they also save as you type)', () => {
+            pending.delete(`${person.name}\u0000${m.id}`);
+            localEditAt = Date.now();
+            const patch = { date: date.value, note: note.value };
+            if (label.value.trim()) patch.label = label.value;
+            editMemoryEntry(person.name, m.id, patch);
+            toastr.success('Memory saved.', PRODUCT_NAME);
+        }));
+        row.append(top, note, foot);
         list.append(row);
     }
     body.append(list);
 
-    // Writing a memory by hand: the kind, a title, when it happened and what happened, in one go.
+    // Writing a memory by hand: the kind, a title, when it happened, what happened and whether it
+    // hurt, in one go. The draft is kept while you write, so a tap elsewhere does not lose it.
+    const draft = draftOf(person.name);
     const add = el('div', 'snpc-memory-new');
     add.append(el('b', '', `Write a memory for ${person.name}`));
     const kinds = { [FREEFORM_TYPE]: 'A moment of my own' };
     for (const p of settings.milestones) kinds[p.id] = p.label;
-    const kind = select(kinds, FREEFORM_TYPE, () => {});
-    const label = input('text', '', () => {}, { placeholder: 'Title, like "First meeting"' });
-    const when = input('text', '', () => {}, { placeholder: 'When (empty: the story date now)' });
+    if (!(draft.kind in kinds)) draft.kind = FREEFORM_TYPE;
+    const presetHurt = () => settings.milestones.find(p => p.id === draft.kind)?.tone === 'negative';
+    const kind = select(kinds, draft.kind, (v) => { draft.kind = v; if (draft.hurt === null) rerender(); });
+    const label = input('text', draft.label, () => {}, { placeholder: 'Title, like "First meeting"' });
+    label.addEventListener('input', () => { draft.label = label.value; });
+    const when = input('text', draft.when, () => {}, { placeholder: 'When (empty: the story date now)' });
+    when.addEventListener('input', () => { draft.when = when.value; });
     when.classList.add('snpc-memory-date');
     const what = el('textarea', 'text_pole');
     what.rows = 3;
+    what.value = draft.what;
     what.placeholder = `What happened, from ${person.name}'s side`;
+    what.addEventListener('input', () => { draft.what = what.value; });
+    const hurt = () => (draft.hurt === null ? presetHurt() : draft.hurt);
     const row = el('div', 'snpc-bond-toolbar');
     row.append(kind, label, when);
     const save = el('div', 'snpc-bond-toolbar');
     add.append(row, what, save);
-    save.append(button('Add memory', 'fa-plus', 'Save this memory for this character in this chat', () => {
-        const preset = settings.milestones.find(p => p.id === kind.value);
-        if (!preset && !label.value.trim()) { toastr.info('Give the moment a title.', PRODUCT_NAME); return; }
-        const entry = { type: kind.value, label: label.value.trim() || preset?.label, note: what.value.trim() };
-        if (when.value.trim()) Object.assign(entry, { date: when.value.trim(), dateSource: 'manual' });
-        addMemoryByHand(person.name, entry);
-        toastr.success(`Added to ${person.name}'s memories.`, PRODUCT_NAME);
-        rerender();
-    }));
+    save.append(
+        hurtToggle(hurt(), (on) => { draft.hurt = on; rerender(); }),
+        button('Save memory', 'fa-floppy-disk', 'Save this memory for this character in this chat', () => {
+            const preset = settings.milestones.find(p => p.id === kind.value);
+            if (!preset && !label.value.trim()) { toastr.info('Give the moment a title.', PRODUCT_NAME); return; }
+            const entry = { type: kind.value, label: label.value.trim() || preset?.label, note: what.value.trim(), tone: hurt() ? 'negative' : 'positive' };
+            if (when.value.trim()) Object.assign(entry, { date: when.value.trim(), dateSource: 'manual' });
+            addMemoryByHand(person.name, entry);
+            drafts.delete(String(person.name).toLowerCase());
+            toastr.success(`Saved to ${person.name}'s memories.`, PRODUCT_NAME);
+            rerender();
+        }),
+    );
+    if (draft.label || draft.what || draft.when) add.append(el('small', 'notes', 'Not saved yet. Your writing is kept here until you save it.'));
     body.append(add);
     return body;
 }

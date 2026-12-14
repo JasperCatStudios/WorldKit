@@ -72,7 +72,7 @@ export const MEMORY_DEFAULTS = Object.freeze({
     pullButton: true,
     /** A short list under a message of what was remembered from it. */
     showSection: true,
-    /** Characters the model names who are not tracked yet are added when they are known to Worldkit. */
+    /** Characters the model names who have no memories here yet are added when they are known to Worldkit. */
     addKnown: true,
     milestones: DEFAULT_MILESTONES,
     inject: DEFAULT_MEMORY_INJECT,
@@ -173,7 +173,7 @@ export function normalizePerson(raw) {
     if (memories.length > MAX_MEMORIES) memories.splice(0, memories.length - MAX_MEMORIES);
     return {
         name: str(p.name, 80),
-        /** Off: kept, but never sent to the story and never added to by a read. */
+        /** Inject (fork): off keeps the memories here, and still adds to them, but never sends them to the story. */
         tracked: p.tracked !== false,
         memories,
     };
@@ -329,7 +329,7 @@ export function revertRead(store, key) {
 
 /**
  * Records what a read proposed. The model is never trusted with who exists: a name is accepted
- * when the person is already tracked here, or, with addKnown, when Worldkit knows them (a card or
+ * when the person already has memories here, or, with addKnown, when Worldkit knows them (a card or
  * someone in the scene). The player is never given memories of themselves. A milestone that
  * happens once is not recorded twice, and a moment that is not on the list counts only with
  * freeform on. A forced re-read of the same message replaces what it added before.
@@ -352,7 +352,8 @@ export function applyRead(store, update, settings, ctx) {
         if (ctx.player && sameName(name, ctx.player)) return false;
         if (only.length && !only.some(n => sameName(n, name))) return false;
         const person = findPerson(store, name);
-        if (person) return person.tracked;
+        // Inject off only keeps a person's memories out of the story; they are still recorded.
+        if (person) return true;
         return Boolean(settings.addKnown) && known.some(n => sameName(n, name));
     };
 
@@ -496,7 +497,7 @@ export function buildReadPrompt(settings, { playerName = 'the player', people = 
         ? 'Other moments worth remembering use type "moment" with a label of your own.'
         : 'Only the milestones above are recorded; leave anything else out.');
     out.push(`At most ${settings.maxPerRead} entries.`);
-    const tracked = (people || []).filter(p => p.tracked);
+    const tracked = people || [];
     if (tracked.length) {
         out.push('Already remembered (do not record these again):');
         for (const p of tracked.slice(0, 20)) {

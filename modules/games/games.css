@@ -460,3 +460,37 @@
 .rpg-game-area { background-image: linear-gradient(#f5ecdbc9,#f5ecdbc9), linear-gradient(#e4dac7,#e4dac7); }
 .rpg-game-chat .rpg-gmsg.system { color: #f0dfbc; }
 
+
+/* Worldkit (fork): the game picker and the "who plays" lists wear the dark Combat menu, not the
+   parchment. Only while a menu is showing: the boards keep their light table, so cards, chess
+   pieces and grid marks stay readable. */
+#rpg-game-canvas[data-game="menu"],
+.rpg-game-area:has(> .rpg-menu-container) {
+    color: #eee7da;
+    background: linear-gradient(145deg, #34312e, #252426);
+    background-image: none;
+    background-color: #2a2826;
+    border: 1px solid #a4947d;
+    box-shadow: inset 0 1px 0 #ffffff20;
+}
+.rpg-menu-container, .rpg-menu-container small, .rpg-menu-container label,
+.rpg-menu-title, .rpg-menu-who-label { color: #eee7da; }
+.rpg-menu-title { font-family: Georgia, serif; letter-spacing: 0.02em; }
+.rpg-menu-container .notes, .rpg-menu-container .rpg-bt-hint, .rpg-menu-history small { color: #c8bfb2; }
+.rpg-menu-container :is(.text_pole, select, input[type="search"], input[type="text"]) {
+    color: #eee7da; background: #282727; border: 1px solid #a4947d;
+}
+.rpg-menu-container select option { color: #eee7da; background: #282727; }
+.rpg-menu-container :is(.text_pole, input)::placeholder { color: #9d9486; opacity: 1; }
+.rpg-menu-container .rpg-game-select-btn {
+    color: #eee7da; background: linear-gradient(#504b43, #34312d); border: 1px solid #a4947d;
+    box-shadow: inset 0 1px #ffffff20, 0 2px 4px #0005; text-shadow: none;
+}
+.rpg-menu-container .rpg-game-select-btn i { color: #e0b880; }
+.rpg-menu-container .rpg-game-select-btn:hover { color: #fff; background: #665340; border-color: #d4b98f; }
+.rpg-menu-container .rpg-bt-cand { background: #ffffff0d; border: 1px solid #5f574b; }
+.rpg-menu-container .rpg-bt-cand:hover { background: #ffffff1a; }
+.rpg-menu-container :is(button, input, select):focus-visible { outline: 2px solid #ead4ae; outline-offset: 2px; }
+.rpg-game-area:has(> .rpg-menu-container) .rpg-back-btn {
+    color: #eee7da; background: linear-gradient(#504b43, #34312d); border: 1px solid #a4947d; box-shadow: inset 0 1px #ffffff20;
+}
