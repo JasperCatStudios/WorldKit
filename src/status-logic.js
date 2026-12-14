@@ -2285,7 +2285,7 @@ const SYSTEM_EXCLUDED_ROOT = new Set([
     'imageBackend', 'geminiImageModel', 'imageSaveRoute',
     'loreProfileId', 'imageProfileId', 'combatProfileId', 'internalStatesProfileId', 'bondProfileId', 'memoryProfileId', 'vitalsProfileId', 'inventoryProfileId', 'knivesProfileId', 'activitiesProfileId',
     // Custom combat world types are a library, like the systems themselves: shared by all of them.
-    'combatTypes', 'combatAbilities',
+    'combatTypes', 'combatAbilities', 'combatEnemies',
     // Your window, not your world.
     'popupWidth', 'popupHeight',
 ]);

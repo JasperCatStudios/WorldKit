@@ -6,6 +6,7 @@ import {
     saveTool, removeTool, resetTool, saveCatalogueItem, removeCatalogueItem,
 } from './combat-gear-overlay.js';
 import { normalizeGear } from './combat-gear.js';
+import { normalizeGenericList, saveGenericClass, addGenericClass, removeGenericClass } from './combat-generic.js';
 
 /**
  * The combat module's view of the shared settings (fork).
@@ -175,3 +176,35 @@ export function personaRecordFor(name) {
 /** Roster flags: disabled characters are not offered as opponents; hidden ones are not listed. */
 export const isCombatDisabled = (char) => Boolean(char?.combatDisabled);
 export const isCombatHidden = (char) => Boolean(char?.combatHidden);
+
+/* ------------------------------------------------------------- generic enemies (fork) */
+
+function enemyStore() {
+    const settings = getSettings();
+    if (!settings.combatEnemies || typeof settings.combatEnemies !== 'object' || Array.isArray(settings.combatEnemies)) settings.combatEnemies = {};
+    return settings.combatEnemies;
+}
+
+/** The generic enemy classes defined for a world type (no character card). */
+export function genericClasses(typeId) {
+    return normalizeGenericList(enemyStore()[typeId]);
+}
+
+export function saveGenericClassFor(typeId, cls) {
+    enemyStore()[typeId] = saveGenericClass(enemyStore()[typeId], cls);
+    saveSettings();
+}
+
+/** Adds a new class and returns it as saved (with its own id). */
+export function addGenericClassFor(typeId, cls) {
+    enemyStore()[typeId] = addGenericClass(enemyStore()[typeId], cls);
+    saveSettings();
+    return enemyStore()[typeId].at(-1);
+}
+
+export function removeGenericClassFor(typeId, id) {
+    const left = removeGenericClass(enemyStore()[typeId], id);
+    if (left.length) enemyStore()[typeId] = left;
+    else delete enemyStore()[typeId];
+    saveSettings();
+}

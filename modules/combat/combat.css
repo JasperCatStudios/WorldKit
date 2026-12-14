@@ -592,3 +592,20 @@
 .snpc-fight :is(input,select,textarea) { color: #eee7da; background: #282727; border-color: #a4947d; }
 .snpc-fight :is(input,select,textarea) option { color: #eee7da; background: #282727; }
 .snpc-fight :is(button,input,select,textarea):focus-visible { outline: 2px solid #ead4ae; outline-offset: 2px; }
+
+/* Generic enemies (fork): the class editor under Combat, and the picker in the fight window. */
+.snpc-generic-add { flex-wrap: wrap; gap: 4px; }
+.snpc-generic-add input, .snpc-generic-add select { flex: 1; min-width: 140px; }
+.snpc-generic-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.snpc-generic-class { border: 1px solid var(--SmartThemeBorderColor, #555); border-radius: 6px; padding: 4px 8px; }
+.snpc-generic-summary { cursor: pointer; }
+.snpc-generic-heading { font-weight: bold; margin-top: 6px; }
+.snpc-generic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px 8px; }
+.snpc-generic-field { display: flex; flex-direction: column; gap: 2px; font-size: 0.9em; }
+.snpc-generic-field .text_pole { margin: 0; }
+.snpc-generic-label { opacity: 0.8; }
+.snpc-generic-more { margin-top: 6px; }
+.snpc-generic-more > summary { cursor: pointer; }
+.snpc-fight-generic-row { display: flex; gap: 4px; align-items: center; }
+.snpc-fight-generic-row select { flex: 1; min-width: 0; }
+.snpc-fight-generic-row input[type="number"] { width: 4.5em; }

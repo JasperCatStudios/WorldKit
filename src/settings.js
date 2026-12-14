@@ -19,6 +19,7 @@ import {
 import { resolveImageFolder } from './utils.js';
 import { normalizeCombatPrefs, normalizeTypeLibrary } from './combat-types.js';
 import { normalizeCombatBlock } from './combat-store.js';
+import { normalizeGenericLibrary } from './combat-generic.js';
 
 /** statusTracker keys that nothing reads any more. See the migration that removes them from saved settings. */
 const OBSOLETE_TRACKER_KEYS = [
@@ -349,6 +350,8 @@ export const defaultSettings = {
     combatAbilities: {},
     /** Your changes to a world's weapon tiers, kinds and tools, and its Armoury, per world type. See combat-gear-overlay.js. */
     combatGear: {},
+    /** Generic enemies with no character card, per world type: classes with their own stats. See combat-generic.js. */
+    combatEnemies: {},
     /** How the shared history of fights and games goes into the story prompt. See rivalry-inject-core.js. */
     historyInject: {},
     /**
@@ -839,6 +842,7 @@ export function normalizeSettings(settings) {
 
     settings.combat = normalizeCombatPrefs(settings.combat);
     settings.combatTypes = normalizeTypeLibrary(settings.combatTypes);
+    settings.combatEnemies = normalizeGenericLibrary(settings.combatEnemies);
 
     debugLog('Processing characters');
     if (!Array.isArray(settings.characters)) settings.characters = [];
