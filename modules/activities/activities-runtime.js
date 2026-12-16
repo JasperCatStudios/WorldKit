@@ -38,6 +38,7 @@ import {
 } from '../../src/activity-store-core.js';
 import { buildTalkRequest, cannedLine, talkDecision, cooldownOk, hasBuiltIn } from '../../src/activity-talk-core.js';
 import { activityRecord, activityTalkEntry, activityReport } from '../../src/activity-record.js';
+import { recordActivity } from '../../src/cognition.js';
 import {
     applyProfXp, unlocksFor, applyUnlocks, progressLine, recordPlay, noteCooked, xpToRung,
 } from '../../src/activity-progress-core.js';
@@ -47,7 +48,7 @@ import { touchStreak, streakView, streakBonus, boostXp, runText, totalText } fro
 
 /**
  * Activities, the SillyTavern side (fork): settings, the chat's activity record, who can be a partner,
- * the partner's talk, and what a finished activity writes (history, XP, items, story report). The rules are in
+ * the partner's talk, and what a finished activity writes (history, XP, items, Cognition, story report). The rules are in
  * the src/activity-*-core.js files; this file only connects them to SillyTavern.
  */
 
@@ -380,8 +381,8 @@ export async function askPartner({ partner, label, beat, stateText = '', playerT
 const safe = (text) => String(text).replace(/\|/g, '/').replace(/\{\{/g, '{ {').replace(/\}\}/g, '} }');
 
 /**
- * Writes what any finished activity leaves behind: the history records, XP and ranks, play tally, an item, and
- * the story report. Never throws; returns the lines to show on the result panel.
+ * Writes what any finished activity leaves behind: the history records, the partner's Cognition memory, XP and
+ * ranks, play tally, an item, and the story report. Never throws; returns the lines to show on the result panel.
  *
  * rewards: { grade, profXp?, partnerProfXp?, levelXp?, knowledge?, item?: { name, qty, kind, note } }
  * @param {{ activityId: string, label: string, partner: string, subject?: string, summary: string, rewards: object, lines: {who:string,text:string}[], extra?: string[] }} a
@@ -403,6 +404,9 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
         if (!alone) {
             try { addRecord(activityRecord({ id, label, user, partners: [partner], at, summary, winners })); } catch (err) { console.warn('[Worldkit] could not record the activity', err); }
             recordTalk('activities', activityTalkEntry({ id, at, label, activity: activityId, outcome: grade, user, partners: [partner], date, lines, result: summary }));
+            // Cognition: the partner's memory of it and a moment toward you, once per partner per in-story day.
+            const kept = recordActivity({ partner, label, grade, date, day: dayKey(date), lines });
+            if (kept) shown.push(kept);
         }
 
         // The streak: today counts, and a skill-training activity pays a bonus for the days in a row.

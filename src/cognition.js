@@ -13,6 +13,7 @@ import {
 import { normalizeCognitionSettings } from './cognition-settings-core.js';
 import { applyKnownTies } from './cognition-relations-core.js';
 import { exportCognition, importCognition, describeImport } from './cognition-transfer-core.js';
+import { activityRecords, viewLine, sharedCounts } from './cognition-hookup-core.js';
 
 /**
  * WorldKit Cognition, the SillyTavern side (fork): where the store lives (this chat's metadata),
@@ -93,6 +94,55 @@ export function changeCognition(change) {
     const result = change(store);
     saveCognitionStore();
     return result;
+}
+
+/* ---- what the rest of WorldKit reads and leaves --------------------------------------- */
+
+/**
+ * A finished activity: the partner's memory of it and a moment toward the player, once per
+ * partner per in-story day, while Cognition is on. Returns a line for the result panel, or ''.
+ */
+export function recordActivity({ partner, label, grade, date = '', day, lines = [] }) {
+    try {
+        if (!cognitionSettings().enabled) return '';
+        const roster = cognitionRoster();
+        const holderId = roster.idOf(partner);
+        if (!holderId || roster.get(holderId)?.player) return '';
+        const store = cognitionStore();
+        if (!store) return '';
+        const made = activityRecords(store, {
+            holderId, holderName: roster.nameOf(holderId), playerId: currentPlayerId(), playerName: playerName(),
+            label, grade, date, day, lines,
+        });
+        if (!made) return '';
+        changeCognition(s => {
+            addRecord(s, 'memory', made.memory);
+            addRecord(s, 'moment', made.moment);
+        });
+        return `${roster.nameOf(holderId)} will remember this.`;
+    } catch (err) {
+        debugLog('Cognition: could not keep the activity', err);
+        return '';
+    }
+}
+
+/** How a character (by name) sees the player, in one line, or '' when nothing is recorded. */
+export function viewOfPlayer(name) {
+    try {
+        const store = cognitionStore();
+        if (!store) return '';
+        const roster = cognitionRoster();
+        const id = roster.idOf(name);
+        return id ? viewLine(store, roster, id, currentPlayerId()) : '';
+    } catch { return ''; }
+}
+
+/** Moments each person has shared with the player in this chat, by lower-case name. */
+export function sharedWithPlayer() {
+    try {
+        const store = cognitionStore();
+        return store ? sharedCounts(store, cognitionRoster(), currentPlayerId()) : new Map();
+    } catch { return new Map(); }
 }
 
 /* ---- edits by hand ------------------------------------------------------------------- */

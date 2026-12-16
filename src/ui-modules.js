@@ -209,7 +209,7 @@ export function renderModulesView(view) {
         const intro = document.createElement('p');
         intro.className = 'notes';
         intro.textContent = 'Every module can send your persona and what other extensions remember (VectFox, '
-            + 'Summaryception) with its requests. Which modules do is chosen on each module\'s tab; the limits are here. '
+            + 'Summaryception, WorldKit Cognition) with its requests. Which modules do is chosen on each module\'s tab; the limits are here. '
             + 'The memory is what those extensions put in the story prompt at the last main-chat reply.';
         pane.append(intro);
 

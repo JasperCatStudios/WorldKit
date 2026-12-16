@@ -5,6 +5,7 @@ import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js
 import { profileText } from '../../src/profile-text.js';
 import { likesPromptText } from '../../src/likes-core.js';
 import { term } from '../../src/activity-terms.js';
+import { viewOfPlayer } from '../../src/cognition.js';
 import { parseTeaReply, moodWord, historyLine, KINDS } from '../../src/activity-tea-core.js';
 import { activitySettings, cardOf, userName } from './activities-runtime.js';
 
@@ -29,11 +30,14 @@ export function teaSystem({ state, preset }) {
     const ctx = getContext();
     const story = (ctx?.chat || []).filter(m => !m.is_system).slice(-Math.max(0, s.teaContextMessages)).map(m => `${m.name}: ${m.mes}`).join('\n\n');
     const blocks = contextBlocks('activities');
+    // How the guest sees the player, from Cognition: words, never numbers.
+    const view = viewOfPlayer(guest);
     return [
         `You voice ${guest} in a short two-person ${tea} scene with ${user}. The scene is a game: you react in character and you judge how well ${user}'s words land with you. `
         + 'A separate program does the scoring from your single `reaction` word, so be honest and not generous.',
         card ? `[profile] ${clip(profileText(card), 700)}` : '',
         card && likesPromptText(card.prefs) ? `[tastes] ${clip(likesPromptText(card.prefs), 600)}\n(Use these to react. Never list or state them; show them through tone and small details.)` : '',
+        view ? `[how ${guest} sees ${user}] ${clip(view, 400)}` : '',
         `[mood now] ${moodWord(state)}`,
         story ? `[story]\n${clip(story, 2500)}` : '',
         ...blocks.map(b => clip(b, 1200)),

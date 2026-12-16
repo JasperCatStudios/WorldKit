@@ -195,7 +195,7 @@ export const defaultSettings = {
     combatTypes: {},
     contextPersonaMaxChars: 3000,
     /** Extension prompt slots to send: any whose name starts with one of these. */
-    contextMemoryKeys: '3_vectfox, summaryception',
+    contextMemoryKeys: '3_vectfox, summaryception, worldkit_cognition',
     contextMemoryMaxChars: 6000,
     /** AllTalk, spoken to directly. */
     alltalkUrl: 'http://localhost:7851',
@@ -936,8 +936,17 @@ export function normalizeSettings(settings) {
 
     if (typeof settings.speakerIgnoreList !== 'string') settings.speakerIgnoreList = '';
 
-    // The "closest bond first" order went with the Bond Tracker.
-    if (!['scene', 'name', 'recent', 'faction'].includes(settings.findSort)) settings.findSort = 'scene';
+    // The "closest bond first" order went with the Bond Tracker; "most shared with you" reads Cognition.
+    if (!['scene', 'name', 'recent', 'shared', 'faction'].includes(settings.findSort)) settings.findSort = 'scene';
+
+    // Cognition's block goes to the modules that send other extensions' memory, once, for an
+    // install that already had its own list. Taking it out again later is kept.
+    if (!settings.cognitionMemoryKeyAdded) {
+        const keys = String(settings.contextMemoryKeys ?? '').split(',').map(k => k.trim()).filter(Boolean);
+        if (!keys.some(k => 'worldkit_cognition'.startsWith(k))) keys.push('worldkit_cognition');
+        settings.contextMemoryKeys = keys.join(', ');
+        settings.cognitionMemoryKeyAdded = true;
+    }
     settings.recentJoiners = (Array.isArray(settings.recentJoiners) ? settings.recentJoiners : [])
         .filter(n => typeof n === 'string' && n.trim()).map(n => n.trim().slice(0, 80)).slice(0, 12);
 

@@ -51,7 +51,7 @@ export function timeWords(minutes) {
     return `${hours} and ${rest} minutes`;
 }
 
-const GRADE_WORDS = Object.freeze({ perfect: 'went perfectly', good: 'went well', fair: 'went fairly', poor: 'did not go well' });
+export const GRADE_WORDS = Object.freeze({ perfect: 'went perfectly', good: 'went well', fair: 'went fairly', poor: 'did not go well' });
 
 /**
  * The story report for a finished activity, one short paragraph with no numbers and no game words, so the story

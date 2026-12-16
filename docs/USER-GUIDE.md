@@ -488,6 +488,12 @@ A person with nothing carries the message **Carrying nothing.**
 - **With Vectors.** Switch on **Cognition** in the Vectors menu as well, and the meaning of the last messages counts too. A memory is searched by what it is about, never by its quotes: words someone said cannot pull a memory in, but a memory that is picked brings its quotes with it. The defaults suit a small embedding model such as qwen3-embedding 0.6B.
 - **Preview what is sent** shows the block exactly as the next reply would get it.
 
+**From Activities.** While **Use Cognition** is on, an activity done with someone leaves that person a memory of it, with up to two lines said during it, and a shared moment with your persona. This happens once per person for each day in the story. Tea Time also tells the guest how the guest sees your persona.
+
+**In the character list.** Sort by **Most shared with you first** to put the people who share the most moments with your persona at the top.
+
+**Shared with other modules.** **WorldKit Cognition** is added to the memory that the Phone, Games and other modules send, next to VectFox and Summaryception.
+
 **On the profile.** The **Relationships** card shows how this character and your persona see each other in the open chat, and the character's other relationships.
 
 ---
