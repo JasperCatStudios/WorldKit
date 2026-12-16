@@ -43,8 +43,10 @@ export const COGNITION_DEFAULTS = Object.freeze({
         scanDepth: 6,
         /** Approx tokens for the whole block. */
         budgetTokens: 1200,
-        /** Each present character's guaranteed share before the rest goes by relevance. */
-        reserveTokens: 100,
+        /** Each present character's own room for memories before the rest goes by relevance (their best one always goes when the block has room). */
+        reserveTokens: 300,
+        /** Recency halves every this many steps of story order. */
+        halfLife: 40,
         /** Most memories and moments written out for one character. */
         perCharacter: 6,
         boundaries: true,
@@ -70,7 +72,8 @@ export function normalizeInject(raw) {
         who: pick(r.who, INJECT_WHO, d.who),
         scanDepth: int(r.scanDepth, 1, 50, d.scanDepth),
         budgetTokens: int(r.budgetTokens, 100, 20000, d.budgetTokens),
-        reserveTokens: int(r.reserveTokens, 0, 2000, d.reserveTokens),
+        reserveTokens: int(r.reserveTokens, 0, 4000, d.reserveTokens),
+        halfLife: int(r.halfLife, 1, 1000, d.halfLife),
         perCharacter: int(r.perCharacter, 0, 30, d.perCharacter),
         boundaries: bool(r.boundaries, d.boundaries),
         weights: normalizeWeights(r.weights),

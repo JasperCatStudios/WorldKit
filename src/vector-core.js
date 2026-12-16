@@ -2,7 +2,7 @@ import { asRecords, sideNames, sidesText, winnerText } from './rivalry-core.js';
 /**
  * Vectors for Worldkit's histories (fork): the decisions, without the I/O.
  *
- * Each module (rivalry, phone, games, combat) hands this file its entries as plain
+ * Each module (rivalry, phone, games, combat, cognition) hands this file its entries as plain
  * objects. This file turns them into the text that is embedded, hashes that text, keeps a
  * manifest of what is in the vector collection, works out what a sync must insert and delete,
  * and turns a query's results into the entries a prompt should carry. vector-service.js does the
@@ -22,6 +22,9 @@ export const VECTOR_MODULES = Object.freeze({
     phone: { label: 'Phone conversations', scope: 'contact', noun: 'memory', nouns: 'memories' },
     games: { label: 'Games table talk', scope: 'chat', noun: 'game', nouns: 'games' },
     combat: { label: 'Fight table talk', scope: 'chat', noun: 'fight', nouns: 'fights' },
+    // Each memory is embedded by what it is about, never its quotes; a pick is sent whole, by
+    // cognition-inject.js, in its own block with its own room (not a share of the history amount).
+    cognition: { label: 'Cognition memories', scope: 'chat', noun: 'memory', nouns: 'memories' },
 });
 export const MODULE_IDS = Object.freeze(Object.keys(VECTOR_MODULES));
 
@@ -62,6 +65,7 @@ export const VECTOR_DEFAULTS = Object.freeze({
         phone: Object.freeze({ enabled: false, chunkSize: 25, recall: 3, amountTokens: 0 }),
         games: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
         combat: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
+        cognition: Object.freeze({ enabled: false }),
     }),
 });
 
@@ -112,6 +116,7 @@ export function normalizeVectorSettings(raw) {
             },
             games: { enabled: Boolean(mod('games').enabled), recall: int(mod('games').recall, 1, 6, 2), amountTokens: ownAmount(mod('games').amountTokens) },
             combat: { enabled: Boolean(mod('combat').enabled), recall: int(mod('combat').recall, 1, 6, 2), amountTokens: ownAmount(mod('combat').amountTokens) },
+            cognition: { enabled: Boolean(mod('cognition').enabled) },
         },
         // Kept by reference: the phone's manifests live here, see vectors.js.
         phoneManifests: obj(r.phoneManifests),
@@ -346,6 +351,10 @@ export function historySourceLine(moduleId, on) {
             return on
                 ? 'Fights reach the story through: Vectors (whole fights that match the scene).'
                 : 'Fights reach the story through: nothing. Their table talk is only sent by Vectors.';
+        case 'cognition':
+            return on
+                ? 'Cognition memories reach the story through: Vectors (whole memories that match the scene, with their quotes, in the Cognition block).'
+                : 'Cognition memories reach the story through: the Cognition block, picked by trigger words, importance and how recent they are.';
         case 'phone':
             return on
                 ? 'Phone texts are sent to the story by: Vectors; the phone itself is not affected.'
@@ -364,6 +373,7 @@ export const VECTORIZE_CHOICES = Object.freeze([
     { value: 'combat', label: 'Combat (fight talk)' },
     { value: 'games', label: 'Games' },
     { value: 'phone', label: 'Phone' },
+    { value: 'cognition', label: 'Cognition memories' },
 ]);
 
 /**
@@ -376,7 +386,7 @@ export const VECTORIZE_CHOICES = Object.freeze([
  * @returns {{ id: string, scope: string }[]}
  */
 export function vectorizeTargets(choice, { contact = '', contacts = [] } = {}) {
-    const ids = choice === 'all' ? ['rivalry', 'combat', 'games', 'phone'] : (VECTOR_MODULES[choice] ? [choice] : []);
+    const ids = choice === 'all' ? ['rivalry', 'combat', 'games', 'phone', 'cognition'] : (VECTOR_MODULES[choice] ? [choice] : []);
     const out = [];
     for (const id of ids) {
         if (id !== 'phone') { out.push({ id, scope: '' }); continue; }
@@ -409,6 +419,7 @@ const EMPTY_WHAT = {
     rivalry: 'No rivalry history in this chat yet',
     combat: 'No fight table talk in this chat yet',
     games: 'No games table talk in this chat yet',
+    cognition: 'No Cognition memories in this chat yet',
 };
 
 /** The name a report line uses: the module, and the contact for the phone. */

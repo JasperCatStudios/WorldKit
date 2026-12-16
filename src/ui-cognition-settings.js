@@ -1,0 +1,99 @@
+import { buildSettingToggle, buildSettingNumber, buildSettingSelect } from './ui-shared.js';
+import { cognitionSettings, saveCognitionSettings } from './cognition.js';
+import { COGNITION_DEFAULTS, INJECT_POSITIONS, INJECT_ROLES, INJECT_WHO, DEFAULT_WEIGHTS } from './cognition-settings-core.js';
+import { buildCurrentCognition } from './cognition-inject.js';
+import { moduleInUse } from './vectors.js';
+
+/**
+ * WorldKit Cognition: the settings box on the Cognition screen (fork). What goes to the story,
+ * where, and how much; the weights sit under Advanced; and a preview shows the block exactly as
+ * the next reply would get it.
+ */
+
+const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+};
+
+const STORE = { get: () => cognitionSettings(), save: () => saveCognitionSettings(), defaults: COGNITION_DEFAULTS };
+const opts = (map) => Object.entries(map).map(([value, label]) => ({ value, label }));
+
+const WEIGHT_HELP = {
+    importance: 'How much the memory matters to the person who holds it.',
+    similarity: 'How close it is in meaning to the last messages. Used only with Cognition vectors on; otherwise its share goes to the rest.',
+    triggers: 'One of its trigger words is in the last messages.',
+    recency: 'Newer memories count a little more.',
+    emotion: 'How strongly it is felt.',
+};
+
+function preview(box) {
+    const out = el('div', 'snpc-cog-preview');
+    const btn = el('button', 'menu_button snpc-cog-btn');
+    btn.type = 'button';
+    btn.append(el('i', 'fa-solid fa-eye'), el('span', '', 'Preview what is sent'));
+    btn.title = 'Builds the block the next reply would get, from who is in the scene now and the last messages.';
+    btn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        btn.disabled = true;
+        out.replaceChildren(el('p', 'notes', 'Building…'));
+        try {
+            const r = await buildCurrentCognition({ type: 'normal' });
+            out.replaceChildren();
+            if (!r.text) {
+                out.append(el('p', 'notes', r.scene.length
+                    ? 'Nothing to send: nobody in the scene has a view of the others or a memory that fits yet.'
+                    : 'Nothing to send: nobody WorldKit knows is in the scene.'));
+                return;
+            }
+            const how = r.searched ? 'picked with Cognition vectors' : (moduleInUse('cognition') ? 'vectors had nothing yet, picked without them' : 'picked without vectors');
+            out.append(el('p', 'notes', `About ${r.tokens} tokens, ${how}. `
+                + r.people.map(p => `${p.name}: ${p.kept.length} ${p.kept.length === 1 ? 'memory' : 'memories'}${p.left ? `, ${p.left} left out` : ''}`).join('; ') + '.'));
+            if (r.error) out.append(el('p', 'notes', `The search failed: ${r.error}`));
+            out.append(el('pre', 'snpc-cog-preview-text', r.text));
+        } catch (err) {
+            out.replaceChildren(el('p', 'notes', `Could not build it: ${err?.message || err}`));
+        } finally {
+            btn.disabled = false;
+        }
+    });
+    box.append(btn, out);
+}
+
+/** The settings box, closed by default. */
+export function buildCognitionSettingsBox() {
+    const box = el('details', 'snpc-cog-settings');
+    box.append(el('summary', 'snpc-cog-settings-summary', 'Sending Cognition to the story'));
+    const body = el('div', 'snpc-cog-settings-body');
+    body.append(
+        buildSettingToggle({ store: STORE, key: 'enabled', label: 'Use Cognition', help: 'Off: nothing of Cognition reaches the story. What is recorded stays.' }),
+        buildSettingToggle({ store: STORE, key: 'inject.enabled', label: 'Send To The Story', help: 'Before each reply, each person in the scene gets their own section: how they see the others there, and the memories of theirs that fit. Whole memories only, with their quotes.' }),
+        buildSettingSelect({ store: STORE, key: 'inject.who', label: 'Who Gets A Section', options: opts(INJECT_WHO), help: 'Who is in the scene by the scene tracker (or, with nobody there, who was named lately, then this chat\'s cast), or only who was named lately.' }),
+        buildSettingNumber({ store: STORE, key: 'inject.scanDepth', label: 'Messages Read', suffix: 'messages', help: 'The last few messages, for trigger words and for who was named. 1 to 50.' }),
+        buildSettingNumber({ store: STORE, key: 'inject.budgetTokens', label: 'Room For The Block', suffix: 'tokens', help: 'About this many tokens for the whole block. A memory that does not fit is left out whole, never cut. 100 to 20000.' }),
+        buildSettingNumber({ store: STORE, key: 'inject.reserveTokens', label: 'Room Kept For Each Person', suffix: 'tokens', help: 'Each person\'s memories get this much first, so nobody is crowded out; the rest of the room goes to the best matches of anyone. 0 to 4000.' }),
+        buildSettingNumber({ store: STORE, key: 'inject.perCharacter', label: 'Memories Per Person', suffix: 'memories', help: 'At most this many memories for one person. 0 sends relationships only.' }),
+        buildSettingToggle({ store: STORE, key: 'inject.boundaries', label: 'Say Who Knows What', help: 'Adds a line telling the story that each person knows only what is under their own name.' }),
+    );
+
+    const adv = el('details', 'snpc-vec-advanced');
+    adv.append(el('summary', 'snpc-vec-advanced-summary', 'Advanced'));
+    const inner = el('div', 'snpc-vec-advanced-body');
+    inner.append(
+        buildSettingSelect({ store: STORE, key: 'inject.position', label: 'Where', options: opts(INJECT_POSITIONS), help: 'In the chat goes the given number of messages back.' }),
+        buildSettingNumber({ store: STORE, key: 'inject.depth', label: 'Messages Back', suffix: 'messages', help: 'For "In the chat": 0 is right after the newest message. 0 to 100.' }),
+        buildSettingSelect({ store: STORE, key: 'inject.role', label: 'Role', options: opts(INJECT_ROLES), help: 'Who the block is said by.' }),
+        buildSettingNumber({ store: STORE, key: 'inject.halfLife', label: 'Recency Half-Life', suffix: 'steps', help: 'A memory counts half as recent after this many steps of story order. 1 to 1000.' }),
+        el('p', 'notes', 'How memories are ranked. Each is a share of 100; only the shares in use count.'),
+        ...Object.keys(DEFAULT_WEIGHTS).map(k => buildSettingNumber({
+            store: STORE, key: `inject.weights.${k}`, label: `Weight: ${k[0].toUpperCase()}${k.slice(1)}`, help: `${WEIGHT_HELP[k]} 0 to 100.`,
+        })),
+        el('p', 'notes', 'With Vectors on and the Cognition module switched on (Vectors menu), each memory is searched by what it is about: its title, summary, the holder\'s account, place, feelings and trigger words. Never by its quotes. A picked memory is still sent whole, quotes included.'),
+    );
+    adv.append(inner);
+    body.append(adv);
+    preview(body);
+    box.append(body);
+    return box;
+}

@@ -43,6 +43,7 @@ const HOW_DELETE = {
     phone: 'Forgets these texts here only; the phone keeps them.',
     games: 'Deletes this game\'s table talk from the chat\'s log too.',
     combat: 'Deletes this fight\'s table talk from the chat\'s log too.',
+    cognition: 'Deletes this memory from Cognition too.',
 };
 
 const MODULE_HELP = {
@@ -50,6 +51,7 @@ const MODULE_HELP = {
     phone: 'Brings older texts with the people in the scene back into the main story when they matter. The phone\'s own replies are not affected. Needs the Phone module itself to be on.',
     games: 'Keeps what was said at the games table, per chat, and brings back the games that match the scene.',
     combat: 'Keeps what was said during fights, per chat, and brings back the fights that match the scene.',
+    cognition: 'Searches each person\'s Cognition memories by what they are about (never by the words quoted in them) and sends the whole memory, quotes and all, when it matches the scene. Off: memories are still sent, picked by trigger words, importance and how recent they are.',
 };
 
 /** One collapsed "Advanced" box, closed by default: the numbers most people never need. */
@@ -586,6 +588,7 @@ const MODULE_TABS = Object.freeze([
     { id: 'combat', label: 'Combat' },
     { id: 'games', label: 'Games' },
     { id: 'phone', label: 'Phone' },
+    { id: 'cognition', label: 'Cognition' },
 ]);
 const GENERAL_TAB = { id: 'general', label: 'Ollama & Search' };
 let vecTab = 'rivalry';

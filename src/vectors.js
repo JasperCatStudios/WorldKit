@@ -7,7 +7,7 @@ import { LOG_PREFIX, debugLog } from './constants.js';
 import {
     VECTOR_MODULES, MODULE_IDS, moduleActive, vectorBadge, TEMPLATES, chunkThread, buildQueryText,
     ensureManifest, planSync, markInserted, markFailed, setEntryFlags, clearManifest, entryState,
-    manifestStatus, embedText, collectionId, phoneKey, hashString, retrievePicks, droppedNote,
+    manifestStatus, embedText, collectionId, phoneKey, hashString, retrievePicks, droppedNote, overFetch, withTimeout,
     phoneThreadName, phoneRecallTargets, memoryVisibleIn, phoneMemoryText, buildPhoneRecall, shareHistory,
 } from './vector-core.js';
 import {
@@ -21,6 +21,8 @@ import { listTalk, removeTalk, TALK_CHANGED_EVENT } from './talk-store.js';
 import { talkEmbedText, talkImportance, buildTalkInjectionReport, TALK_KINDS } from './talk-log.js';
 import { charactersMentionedIn, mentionsName } from './mentions.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
+import { cognitionStore, cognitionRoster, removeByHand, COGNITION_CHANGED_EVENT } from './cognition.js';
+import { memoryEmbedText, similarityById } from './cognition-recall-core.js';
 
 /**
  * Vectors for Worldkit's histories (fork): SillyTavern wiring.
@@ -196,6 +198,24 @@ const ADAPTERS = {
     combat: {
         entries: () => talkAdapterEntries('combat', listTalk('combat')),
         remove: (entry) => removeTalk('combat', entry.id),
+    },
+    cognition: {
+        entries() {
+            const store = cognitionStore();
+            if (!store) return [];
+            const roster = cognitionRoster();
+            return store.memories.map(m => ({
+                id: m.id,
+                // What the memory is about, with names; never its quotes (see memoryEmbedText).
+                text: memoryEmbedText(m, roster),
+                at: Number(m.updated_at) || 0,
+                importance: Number(m.importance) || 0,
+                eligible: true,
+                label: `${roster.nameOf(m.holder) || 'Someone'}: ${m.title || String(m.summary || '').slice(0, 60) || 'A memory'}`,
+                sub: [m.date, m.place].filter(Boolean).join(' · '),
+            }));
+        },
+        remove: (entry) => removeByHand('memory', entry.id),
     },
 };
 
@@ -497,6 +517,40 @@ async function searchChatModules(type) {
     await Promise.all(jobs);
 }
 
+/* ---- Cognition memories ------------------------------------------------------------------ */
+
+/**
+ * How close each of this chat's Cognition memories is to `text`, for cognition-inject.js to
+ * blend with its other signals. Never throws.
+ *
+ * @returns {Promise<{ similarity: Map<string, number>|null, error: string }>} similarity is null
+ *   when the module is off, nothing is remembered yet, or the search failed: Cognition then picks
+ *   by its other signals alone.
+ */
+export async function searchCognition(text, { want = 6 } = {}) {
+    const s = vectorSettings();
+    if (!text || !moduleActive(s, 'cognition', flags())) return { similarity: null, error: '' };
+    const manifest = loadManifest('cognition', '', { persist: false });
+    const anything = Object.values(manifest?.entries || {}).some(r => r.vectorized && r.enabled && !r.deleted);
+    if (!anything) return { similarity: null, error: '' };
+    const collection = collectionFor('cognition', '', manifest);
+    const k = overFetch(manifest, Math.max(1, Math.min(100, want)));
+    const key = `${collection}|${manifest.lastSync}|${hashString(text)}|${k}|${s.threshold}`;
+    if (cognitionCache.has(key)) return { similarity: cognitionCache.get(key), error: '' };
+    try {
+        const results = await withTimeout(service.query(collection, text, k, s.threshold), s.timeoutMs);
+        const similarity = similarityById(results, manifest);
+        cognitionCache.set(key, similarity);
+        if (cognitionCache.size > CACHE_MAX) cognitionCache.delete(cognitionCache.keys().next().value);
+        return { similarity, error: '' };
+    } catch (err) {
+        const error = String(err?.message || err);
+        warnOnce('search', `Could not search the Cognition memories, so they are picked by trigger words, importance and how recent they are this time. ${error}`);
+        return { similarity: null, error };
+    }
+}
+const cognitionCache = new Map();
+
 /* ---- phone memories in the main story ------------------------------------------------ */
 
 /*
@@ -692,14 +746,16 @@ export function initVectors() {
     eventSource.on(RIVALRY_CHANGED_EVENT, () => scheduleSync('rivalry'));
     eventSource.on(TALK_CHANGED_EVENT, (kind) => { if (TALK_KINDS.includes(kind)) scheduleSync(kind); });
     eventSource.on(PHONE_CHANGED_EVENT, (contact) => { if (contact) scheduleSync('phone', String(contact)); });
+    eventSource.on(COGNITION_CHANGED_EVENT, () => scheduleSync('cognition'));
     eventSource.on(event_types.CHAT_CHANGED, () => {
         clearPicks();
         phoneRecall = null;
         cache.clear();
+        cognitionCache.clear();
         clearRecallStats();
         // The last chat's remembered games, fights and texts must not reach the next one.
         applyTalkInjection();
         // Catch up on anything written while vectors were off or Ollama was down.
-        for (const id of ['rivalry', ...TALK_KINDS]) scheduleSync(id);
+        for (const id of ['rivalry', ...TALK_KINDS, 'cognition']) scheduleSync(id);
     });
 }

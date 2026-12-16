@@ -3985,3 +3985,9 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-ties .snpc-cog-tie select { flex: 1 1 140px; max-width: 220px; margin: 0; }
 .snpc-cog-ties .snpc-cog-tie input.text_pole { flex: 1 1 120px; margin: 0; }
 .snpc-cog-ties .snpc-cog-tie.is-new { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--sillynpc-border, rgba(128,128,128,.4)); }
+
+/* Cognition: sending to the story */
+.snpc-cog-settings { margin: 8px 0 12px; border: 1px solid var(--SmartThemeBorderColor, #555); border-radius: 6px; padding: 4px 8px; }
+.snpc-cog-settings-summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.snpc-cog-settings-body { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; }
+.snpc-cog-preview-text { white-space: pre-wrap; max-height: 360px; overflow: auto; font-size: 0.85em; padding: 6px; border-radius: 4px; background: var(--black30a, rgba(0,0,0,0.3)); }

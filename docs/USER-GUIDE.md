@@ -464,7 +464,7 @@ A person with nothing carries the message **Carrying nothing.**
 
 **What it is.** What each person in the chat remembers, knows and keeps secret, and how each one sees the others. It replaces the old Bond Tracker and Memory. It lives in **Trackers → Cognition**, and it is kept per chat.
 
-**Work in progress.** Right now everything is added and fixed by hand. Reading it from the story, and sending it to the story model, come in later updates.
+**Work in progress.** Right now everything is added and fixed by hand, and it is sent to the story model before each reply. Reading it from the story comes in a later update.
 
 **How to use it.**
 
@@ -480,6 +480,13 @@ A person with nothing carries the message **Carrying nothing.**
 **Known ties.** A character's profile has a **Ties** tab for who they already are to others when the story starts: "Byleth is Jeralt's son". The first time the two share a chat, the pair starts as father and son, never as strangers. A family word (son, sister, aunt) also turns on the family lock. Press **Set known ties** in Cognition, or **Set ties in this chat now** on the Ties tab, to start those pairs in the open chat. A pair that already exists is left alone. A tie to your persona is saved by name, so it follows you to a new install.
 
 **Names, not pronouns.** Records always use names. When a field you write holds he, she or they, the first **Save** says so, and a second **Save** keeps it as written. Quotes are left as said.
+
+**Sending it to the story.** Open **Sending Cognition to the story** at the top of the Cognition screen and switch on **Use Cognition**. Before each reply, each person in the scene gets a section of their own: how they see the others who are there, and the memories of theirs that fit. A person never sees someone else's section.
+
+- **Whole memories only.** A memory that fits is sent whole: title, summary, the holder's account, the words said, and what it still changes. One that does not fit the room is left out, never cut.
+- **How memories are picked.** Each memory is ranked by how much it matters, whether its trigger words are in the last messages, how recent it is, and how strongly it is felt. Each person first gets a little room of their own (**Room Kept For Each Person**), so nobody is crowded out; the rest goes to the best matches of anyone.
+- **With Vectors.** Switch on **Cognition** in the Vectors menu as well, and the meaning of the last messages counts too. A memory is searched by what it is about, never by its quotes: words someone said cannot pull a memory in, but a memory that is picked brings its quotes with it. The defaults suit a small embedding model such as qwen3-embedding 0.6B.
+- **Preview what is sent** shows the block exactly as the next reply would get it.
 
 **On the profile.** The **Relationships** card shows how this character and your persona see each other in the open chat, and the character's other relationships.
 
