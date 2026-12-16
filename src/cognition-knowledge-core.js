@@ -46,13 +46,39 @@ export function knows(store, holder, event) {
     return store.knowledge.some(k => k.holder === holder && k.event_id === event.id && k.status === 'current' && k.awareness === 'full' && !k.believed_version);
 }
 
-/** One row as a line in the holder's words. */
+/**
+ * A claim in words. The summary of a claim is what was said; who said it and to whom are its
+ * speaker and its other participants. verb: 'told', 'lied to' or 'tell' (after "heard").
+ */
+export function claimLine(event, roster, verb = 'told') {
+    const by = roster.nameOf(event.by);
+    const to = event.participants.filter(id => id !== event.by).map(id => roster.nameOf(id)).filter(Boolean);
+    const said = dot(event.summary);
+    if (!by) return said;
+    if (verb === 'tell') return `${by} say${to.length ? ` to ${listNames(to)}` : ''}: ${said}`;
+    return `${by} ${verb}${to.length ? ` ${listNames(to)}` : ''}: ${said}`;
+}
+
+/** Whether someone holds a current belief in what a claim said (they heard it and took it in). */
+export function believesClaim(store, holder, claim) {
+    return store.knowledge.some(k => k.holder === holder && k.event_id === claim.id && k.status === 'current' && k.believed_version);
+}
+
+/**
+ * One row as a line in the holder's words. A belief is written as the holder holds it, never
+ * corrected: the holder's section must not tell the story model that it is wrong.
+ */
 export function knowledgeLine(k, event, roster) {
     const h = roster.nameOf(k.holder);
     if (!h || !event) return '';
-    if (k.believed_version) return `${h} believes: ${dot(k.believed_version)}`;
+    const teller = k.source_char && k.source_char !== k.holder ? roster.nameOf(k.source_char) : '';
+    if (k.believed_version) return teller ? `${h} believes what ${teller} said: ${dot(k.believed_version)}` : `${h} believes: ${dot(k.believed_version)}`;
     if (k.explanation) return dot(k.explanation);
     const what = dot(event.summary);
+    if (event.kind === 'claim' && event.truth === 'false' && k.awareness === 'full') {
+        return event.by && event.by !== k.holder ? `${h} knows that ${claimLine(event, roster, 'lied to')}` : `${h} knows this is not true: ${what}`;
+    }
+    if (event.kind === 'claim') return `${h} heard ${claimLine(event, roster, 'tell')}`;
     switch (k.awareness) {
         case 'partial': return `${h} knows only part of it: ${what}`;
         case 'suspicion': return `${h} suspects: ${what}`;
@@ -94,9 +120,18 @@ export function knowledgeFor(store, roster, holder, { scene = [], recentText = '
         rows.push({ kind: 'secret', line, score: 3 + e.story_order / 1e9 });
     }
 
+    // Lies this person told, and which of the listeners here still believe them.
+    for (const e of store.events) {
+        if (e.kind !== 'claim' || e.truth !== 'false' || e.by !== holder) continue;
+        const fooled = [...here].filter(id => id !== holder && believesClaim(store, id, e)).map(id => roster.nameOf(id)).filter(Boolean);
+        const line = `${claimLine(e, roster, 'lied to')}${fooled.length ? ` ${listNames(fooled)} ${fooled.length > 1 ? 'believe' : 'believes'} it.` : ''}`;
+        rows.push({ kind: 'secret', line, score: 2.5 + e.story_order / 1e9 });
+    }
+
     for (const k of currentKnowledge(store, holder)) {
         const e = events.get(k.event_id);
         if (!e || e.secret?.owners?.includes(holder)) continue;
+        if (e.kind === 'claim' && e.by === holder) continue;
         const keepers = e.secret?.owners || [];
         // Someone else's secret goes only while one of its keepers is in the scene.
         if (keepers.length && !keepers.some(id => here.has(id))) continue;
@@ -160,7 +195,7 @@ export function rowsForEvent(event, roster, { date = '' } = {}) {
  */
 export function knownEventsTable(store, roster, ids, limit = 10) {
     const given = new Set(ids || []);
-    const touches = (e) => e.participants.some(id => given.has(id)) || e.witnesses.some(w => given.has(w.id)) || e.secret?.owners?.some(id => given.has(id));
+    const touches = (e) => given.has(e.by) || e.participants.some(id => given.has(id)) || e.witnesses.some(w => given.has(w.id)) || e.secret?.owners?.some(id => given.has(id));
     const picked = store.events.filter(e => e.summary && touches(e)).sort((a, b) => b.story_order - a.story_order).slice(0, limit);
     const lines = [];
     const refs = new Map();
@@ -168,7 +203,10 @@ export function knownEventsTable(store, roster, ids, limit = 10) {
         const ref = `K${i + 1}`;
         refs.set(ref, e.id);
         const keepers = (e.secret?.owners || []).map(id => roster.nameOf(id)).filter(Boolean);
-        lines.push(`${ref}: ${dot(e.summary)}${keepers.length ? ` (a secret ${listNames(keepers)} ${keepers.length > 1 ? 'keep' : 'keeps'})` : ''}`);
+        const notes = [];
+        if (keepers.length) notes.push(`a secret ${listNames(keepers)} ${keepers.length > 1 ? 'keep' : 'keeps'}`);
+        if (e.kind === 'claim') notes.push(e.truth === 'false' ? 'not true' : e.truth === 'unknown' ? 'may not be true' : 'true');
+        lines.push(`${ref}: ${e.kind === 'claim' ? claimLine(e, roster) : dot(e.summary)}${notes.length ? ` (${notes.join('; ')})` : ''}`);
     });
     return { lines, refs };
 }

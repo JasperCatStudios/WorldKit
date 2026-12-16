@@ -179,6 +179,10 @@ export function normalizeEvent(raw, now = Date.now()) {
         })).filter(w => w.id).slice(0, 40),
         secret: r.secret && (secretOwners.length || r.secret === true || isObj(r.secret)) ? { owners: secretOwners } : null,
         truth: oneOf(r.truth, TRUTHS, 'true'),
+        /** For a claim: who said it. */
+        by: str(r.by, 120),
+        /** For a claim: the event it is about, when there is one. */
+        about: str(r.about, 60),
         story_order: int(r.story_order, 0, 1e9, 0),
         source: normalizeSource(r.source),
         ...stamp(r, now),
@@ -314,6 +318,9 @@ function normalizeRead(raw) {
         changed: (Array.isArray(r.changed) ? r.changed : []).filter(isObj)
             .map(c => ({ id: str(c.id, 60), before: isObj(c.before) ? normalizeState(c.before) : null, rules: isObj(c.rules) ? normalizeRules(c.rules) : null }))
             .filter(c => c.id),
+        /** Knowledge rows this read marked out of date (a belief corrected), with the row that replaced each. */
+        superseded: (Array.isArray(r.superseded) ? r.superseded : []).filter(isObj)
+            .map(x => ({ id: str(x.id, 60), by: str(x.by, 60) })).filter(x => x.id),
     };
 }
 
@@ -596,6 +603,27 @@ export function noteAdded(read, kind, id) {
     read.added.push({ kind, id });
 }
 
+/** A knowledge row this read marked out of date, and the row (if any) that took its place. */
+export function noteSuperseded(store, read, rowId, by = '') {
+    const row = getRecord(store, 'knowledge', rowId);
+    if (!row || row.status !== 'current') return false;
+    row.status = 'superseded';
+    read.superseded.push({ id: rowId, by });
+    return true;
+}
+
+/** Puts back rows marked out of date by one read (all of them, or only those replaced by one row). */
+function restoreSuperseded(store, read, by = null) {
+    let n = 0;
+    for (const x of [...read.superseded]) {
+        if (by !== null && x.by !== by) continue;
+        const row = getRecord(store, 'knowledge', x.id);
+        if (row && row.status === 'superseded') { row.status = 'current'; n++; }
+        read.superseded.splice(read.superseded.indexOf(x), 1);
+    }
+    return n;
+}
+
 export function noteChanged(read, relId, before, rules = null) {
     if (read.changed.some(c => c.id === relId)) return;
     read.changed.push({ id: relId, before: before ? normalizeState(before) : null, rules: rules ? normalizeRules(rules) : null });
@@ -625,6 +653,7 @@ export function revertRead(store, key, pass = null) {
             if (c.before) { restoreRelationshipState(store, c.id, c.before); n++; }
             if (c.rules) rel.rules = normalizeRules(c.rules);
         }
+        n += restoreSuperseded(store, read);
         store.reads.splice(store.reads.indexOf(read), 1);
     }
     return n;
@@ -635,6 +664,7 @@ export function undoOne(store, kind, id) {
     for (const read of store.reads) {
         const at = read.added.findIndex(a => a.kind === kind && a.id === id);
         if (at !== -1) read.added.splice(at, 1);
+        if (kind === 'knowledge') restoreSuperseded(store, read, id);
     }
     return removeRecord(store, kind, id);
 }

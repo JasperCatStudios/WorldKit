@@ -408,6 +408,7 @@ const EVENT_FIELDS = [
     { key: 'summary', kind: 'textarea', label: 'What happened', hint: 'With names: "Jeralt left the Church of Seiros after Byleth was born."' },
     { key: 'kind', kind: 'select', label: 'Kind', options: options(EVENT_KINDS, { event: 'Something that happened', claim: 'Something someone said', background: 'Background', activity: 'An activity' }) },
     { key: 'truth', kind: 'select', label: 'True?', options: options(TRUTHS, { true: 'True', false: 'False (a lie or a mistake)', unknown: 'Unknown' }) },
+    { key: 'by', kind: 'person', label: 'Said by', blank: '(not something someone said)', hint: 'For something someone said: who said it. The others under Who took part heard it.' },
     { key: 'narrative', kind: 'textarea', label: 'More detail', rows: 3 },
     { key: 'quotes', kind: 'quotes', label: 'Words said', hint: 'One per line, as Name: words.' },
     { key: 'participants', kind: 'people', label: 'Who took part' },
@@ -460,7 +461,7 @@ function renderKnowledge(body, { store, roster, people, who, name }) {
                     let eventId = pickEv.value;
                     if (!eventId) {
                         const ev = addByHand('event', {
-                            summary: data.summary, kind: data.kind, truth: data.truth, narrative: data.narrative, quotes: data.quotes,
+                            summary: data.summary, kind: data.kind, truth: data.truth, by: data.by, narrative: data.narrative, quotes: data.quotes,
                             participants: data.participants, place: data.place, date: data.date,
                         });
                         eventId = ev?.id;

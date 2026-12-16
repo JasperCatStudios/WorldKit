@@ -16,7 +16,7 @@ import {
 } from './cognition.js';
 import { readKey, beginRead, revertRead, findRead, addedByMessage, readsOfOtherSwipes } from './cognition-store-core.js';
 import { applyKnownTies, resolveTies } from './cognition-relations-core.js';
-import { knownEventsTable, syncIdentities } from './cognition-knowledge-core.js';
+import { knownEventsTable, syncIdentities, claimLine } from './cognition-knowledge-core.js';
 import {
     castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, describeBadReply,
     checkPairs, buildCheckPrompt, applyCheck, describeCheck,
@@ -326,8 +326,9 @@ function lineFor(item, roster) {
     const r = item.record;
     switch (item.kind) {
         case 'memory': return `${roster.nameOf(r.holder) || '?'} remembers: ${r.title || r.summary}`;
-        case 'event': return `${r.secret?.owners?.length ? `Secret of ${r.secret.owners.map(id => roster.nameOf(id) || '?').join(' and ')}` : 'Happened'}: ${r.summary}`;
-        case 'knowledge': return r.explanation || `${roster.nameOf(r.holder) || '?'} learned about something`;
+        case 'event': if (r.kind === 'claim') return `${claimLine(r, roster)}${r.truth === 'false' ? ' (not true)' : r.truth === 'unknown' ? ' (may not be true)' : ''}`;
+            return `${r.secret?.owners?.length ? `Secret of ${r.secret.owners.map(id => roster.nameOf(id) || '?').join(' and ')}` : 'Happened'}: ${r.summary}`;
+        case 'knowledge': return r.believed_version ? `${roster.nameOf(r.holder) || '?'} believes: ${r.believed_version}` : r.explanation || `${roster.nameOf(r.holder) || '?'} learned about something`;
         case 'moment': return r.text;
         case 'relationship': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}`;
         case 'change': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}`;

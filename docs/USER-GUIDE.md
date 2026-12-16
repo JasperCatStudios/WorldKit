@@ -464,7 +464,7 @@ A person with nothing carries the message **Carrying nothing.**
 
 **What it is.** What each person in the chat remembers, knows and keeps secret, and how each one sees the others. It replaces the old Bond Tracker and Memory. It lives in **Trackers → Cognition**, and it is kept per chat.
 
-**Work in progress.** Cognition now reads the story, keeps who knows what and who keeps which secret, and sends it to the story model before each reply. Beliefs and lies come in a later update.
+**Work in progress.** Cognition now reads the story, keeps who knows what, who keeps which secret, and who believes something untrue, and sends it to the story model before each reply. Merging repeats and tidying old records comes in a later update.
 
 **How to use it.**
 
@@ -472,7 +472,7 @@ A person with nothing carries the message **Carrying nothing.**
 2. Pick a person under **Whose mind**.
 3. Use the four tabs:
    - **Memories**: what this person remembers, with a title, a summary, the words said (one per line as `Name: words`), how much it matters, and what brings it back.
-   - **Knowledge**: what this person knows happened, how they know it (saw it, was told, worked it out) and how sure they are.
+   - **Knowledge**: what this person knows happened, how they know it (saw it, was told, worked it out) and how sure they are. For something someone said, set **Kind** to **Something someone said** and pick **Said by**; **What they believe, if different** keeps a wrong belief.
    - **Relationships**: each pair side by side, one view per direction. **Edit** sets a side's status, feelings and summary; **Put back** returns it to the state before. The **Family**, **Platonic**, **Romance** and **Guidance** switches apply to both sides.
    - **Secrets**: what this person keeps hidden, and who else knows.
 4. **Export this chat** saves everything as a file. **Import** adds a file to another chat; **Replace** swaps the chat's Cognition for the file's. The button beside **Whose mind** saves one person, and each memory has its own export button.
@@ -494,6 +494,7 @@ A person with nothing carries the message **Carrying nothing.**
 - **Read Each Reply.** After each reply it notes what happened, who took part and who saw or heard which part, each character's own memories of it with the words said, and moments between two people. Your persona keeps no memories.
 - **The relationship check.** Every few replies (**Check Relationships Every**), and when you press **Check relationships now**, it judges how each person sees the others they were with. Every pair gets an answer, even "no change", so a model that says nothing is noticed. A pair with a known tie starts from it and never becomes strangers, and a family or platonic pair never turns romantic. Your own side is never changed.
 - **Who knows what.** Everyone who took part in something knows it, and someone who saw only part of it knows that part. When the reply shows a secret being kept, the event is marked as that person's secret. When someone is told, overhears or works out something, even something from earlier in the chat, it is noted as what that person learned, and from whom. Your persona keeps no such notes.
+- **Lies and wrong beliefs.** When someone says something the reply shows is false, or that may be false, it is kept as a claim: who said it and who heard it. The one who lied is reminded of the lie and of who here still believes it. Someone who believes it has it as true in their own section, never marked as wrong, so the story model does not let it slip. Someone who doubts it is noted as not believing it. When someone finds out the truth, the old belief is marked out of date and kept; undo brings it back. A wrong idea that nobody said aloud is kept the same way.
 - **Names, never pronouns.** Everything kept names each person. A he or she that can only mean one person is replaced with the name; anything less clear is not kept.
 - **Under each reply.** A short, closed list shows what was kept, with an undo on each line, a button to read the message again and a button to check relationships now. The brain button in each message's menu reads any message, yours too.
 - **Swipes, regenerates and deletes** take back what that reply added. Swiping back brings it back without asking the model again.

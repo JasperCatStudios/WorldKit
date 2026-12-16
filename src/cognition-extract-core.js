@@ -19,7 +19,7 @@
  */
 
 import {
-    str, TEXT, tagList, addRecord, findRelationship, setRelationshipState, noteAdded, noteChanged,
+    str, TEXT, tagList, addRecord, findRelationship, setRelationshipState, noteAdded, noteChanged, noteSuperseded,
     momentsOf, isPlayerId, AWARENESS,
 } from './cognition-store-core.js';
 import { AWARE_RANK, currentKnowledge, rowsForEvent } from './cognition-knowledge-core.js';
@@ -34,7 +34,7 @@ const int = (v, lo, hi, d) => {
 const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 /** At most this much of one read is kept, so a runaway answer cannot flood the store. */
-export const PER_READ = Object.freeze({ events: 6, memories: 12, moments: 12, learned: 8 });
+export const PER_READ = Object.freeze({ events: 6, memories: 12, moments: 12, learned: 8, claims: 4 });
 
 /* ---- the model's answer -------------------------------------------------------------- */
 
@@ -240,13 +240,16 @@ export const LIGHT_SYSTEM = [
     '- A moment is a turning point or a shared moment between two people, from one side ("from") toward the other ("to"). "from" is never P. first_meeting is true only when the message shows the two had never met.',
     '- secret: on an event, the IDs of the people keeping it hidden from others, only when the message shows it is a secret.',
     '- learned: someone (never P) found out about something they did not take part in: an event of the NEW MESSAGE ("e1") or one of the KNOWN EVENTS ("K1"). awareness: full, partial, suspicion or rumor. how: told, overheard, inference, document or rumor. from: the ID of who told them, if anyone. what: what they now know, with names.',
-    '- Nothing worth keeping: {"events":[],"memories":[],"moments":[],"learned":[]}',
+    '- learned can also hold a wrong belief: believes is what that person now wrongly thinks, with names. Someone who finds out a claim was false: learned with that claim\'s ref, awareness full, no believes.',
+    '- claims: something someone said that is false or may be false: a lie, a cover story, a mistake passed on. Not true statements. by: who said it. to: who heard it. said: what was claimed, with names, as a plain statement. truth: "false" only when the NEW MESSAGE or KNOWN EVENTS show it is false, else "unknown". about: the event it is about (e1 or K1), if any. doubted_by: who heard it and does not believe it.',
+    '- Nothing worth keeping: {"events":[],"memories":[],"moments":[],"learned":[],"claims":[]}',
     '',
     'Shape:',
     '{"events":[{"ref":"e1","summary":"","place":"","participants":["C1"],"witnesses":[{"id":"C2","part":""}],"secret":[],"quotes":[{"speaker":"C1","text":""}]}],',
     ' "memories":[{"holder":"C1","event":"e1","title":"","summary":"","narrative":"","importance":60,"emotional_intensity":40,"emotions":[""],"triggers":[""],"quotes":[{"speaker":"C1","text":""}],"impact":""}],',
     ' "moments":[{"from":"C1","to":"P","event":"e1","text":"","stance_tags":[""],"first_meeting":false}],',
-    ' "learned":[{"who":"C2","event":"K1","from":"C1","awareness":"full","how":"told","what":""}]}',
+    ' "learned":[{"who":"C2","event":"K1","from":"C1","awareness":"full","how":"told","what":"","believes":""}],',
+    ' "claims":[{"by":"C1","to":["C2"],"said":"","truth":"false","about":"K1","doubted_by":[]}]}',
 ].join('\n');
 
 /**
@@ -380,6 +383,38 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         added.push({ kind: 'moment', id: mo.id, label: said.text, first: m.first_meeting === true });
     }
 
+    for (const c of listOf(a.claims)) {
+        if (added.filter(x => x.kind === 'event' && x.claim).length >= PER_READ.claims) break;
+        const by = table.real(c.by ?? c.speaker);
+        const to = [...new Set((Array.isArray(c.to) ? c.to : [c.to]).map(table.real).filter(id => id && id !== by))];
+        if (!by || !to.length) { drop(`claim by ${c.by ?? '?'}`, 'not someone it was given'); continue; }
+        // What someone claims is kept only as written with names: a pronoun in it could mean the
+        // speaker or a listener, and a wrong guess would put a false belief on the wrong person.
+        const said = { text: str(c.said ?? c.claim ?? c.summary) };
+        if (!said.text) continue;
+        const stray = findPronouns(said.text);
+        if (stray.length) { drop(said.text, `pronouns (${stray.join(', ')})`); continue; }
+        const about = eventFor(c.about) || (c.about !== undefined && known.has(String(c.about)) ? store.events.find(x => x.id === known.get(String(c.about))) : null);
+        const truth = c.truth === 'false' || c.truth === false ? 'false' : 'unknown';
+        const ev = addRecord(store, 'event', {
+            kind: 'claim', summary: said.text, by, participants: [by, ...to], truth, about: about?.id || '', date, source,
+        }, { now });
+        noteAdded(read, 'event', ev.id);
+        const doubters = new Set((Array.isArray(c.doubted_by) ? c.doubted_by : []).map(table.real).filter(Boolean));
+        for (const id of to) {
+            if (isPlayerId(id)) continue;
+            const doubts = doubters.has(id);
+            addRecord(store, 'knowledge', {
+                holder: id, event_id: ev.id, awareness: 'full', method: 'told', source_char: by, confidence: doubts ? 30 : 80,
+                believed_version: doubts ? '' : said.text,
+                explanation: doubts ? `${nameOf(id)} does not believe what ${nameOf(by)} said: ${said.text}` : '',
+                since: { date }, source,
+            }, { now });
+        }
+        if (c.ref !== undefined) refs.set(String(c.ref), ev);
+        added.push({ kind: 'event', id: ev.id, label: said.text, claim: true });
+    }
+
     for (const l of listOf(a.learned)) {
         if (added.filter(x => x.kind === 'knowledge').length >= PER_READ.learned) break;
         const who = table.real(l.who ?? l.holder);
@@ -389,22 +424,29 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const ev = eventFor(ref) || (ref !== undefined && known.has(String(ref)) ? store.events.find(x => x.id === known.get(String(ref))) : null);
         if (!ev) { drop(`learned by ${nameOf(who)}`, 'no event it was given'); continue; }
         const awareness = AWARENESS.includes(l.awareness) ? l.awareness : 'full';
-        const had = currentKnowledge(store, who).find(k => k.event_id === ev.id);
-        if (had && AWARE_RANK[had.awareness] >= AWARE_RANK[awareness]) continue;
-        if (ev.secret?.owners?.includes(who)) continue;
+        if (ev.secret?.owners?.includes(who) || (ev.kind === 'claim' && ev.by === who)) continue;
+        const name = nameOf(who);
+        const wrong = namedText(str(l.believes ?? l.believed_version, TEXT.summary), [name], allNames);
+        const believes = wrong.ok ? wrong.text : '';
+        const mine = store.knowledge.filter(k => k.holder === who && k.event_id === ev.id && k.status === 'current');
+        // Finding out the truth puts an old belief about it out of date (kept, marked, undone with the read).
+        const corrects = !believes && awareness === 'full' ? mine.filter(k => k.believed_version) : [];
+        const had = currentKnowledge(store, who).find(k => k.event_id === ev.id && !corrects.includes(k));
+        if (!believes && !corrects.length && had && AWARE_RANK[had.awareness] >= AWARE_RANK[awareness]) continue;
+        if (believes && mine.some(k => k.believed_version.toLowerCase() === believes.toLowerCase())) continue;
         const fromId = table.real(l.from ?? l.source);
         const teller = fromId && fromId !== who ? nameOf(fromId) : '';
-        const name = nameOf(who);
         const said = namedText(str(l.what ?? l.summary, TEXT.explanation), [name], allNames);
         let explanation = said.ok ? said.text : '';
         if (explanation && !explanation.toLowerCase().startsWith(name.toLowerCase())) explanation = `${name} learned${teller ? ` from ${teller}` : ''}: ${explanation}`;
         const kn = addRecord(store, 'knowledge', {
             holder: who, event_id: ev.id, awareness, method: LEARNED_HOW[l.how] || (teller ? 'told' : 'inference'),
             source_char: fromId && fromId !== who ? fromId : '', confidence: awareness === 'full' ? 90 : 60,
-            explanation, since: { date }, source,
+            explanation: believes ? '' : explanation, believed_version: believes, since: { date }, source,
         }, { now });
         noteAdded(read, 'knowledge', kn.id);
-        added.push({ kind: 'knowledge', id: kn.id, label: explanation || `${name} learned: ${ev.summary}` });
+        for (const old of [...corrects, ...(believes ? mine.filter(k => k.believed_version) : [])]) noteSuperseded(store, read, old.id, kn.id);
+        added.push({ kind: 'knowledge', id: kn.id, label: believes ? `${name} believes: ${believes}` : explanation || `${name} learned: ${ev.summary}` });
     }
     return { added, dropped };
 }
