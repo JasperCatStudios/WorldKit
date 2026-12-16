@@ -1,0 +1,758 @@
+/**
+ * WorldKit Cognition: the store (fork).
+ *
+ * What each character knows, remembers and feels about other characters, kept per chat in the
+ * chat's metadata under one key. Four record kinds:
+ *
+ *   events         What really happened. One list for the whole chat.
+ *   knowledge      One character's relation to one event (who knows, how, how sure, and what
+ *                  they believe when it differs). A character who holds no row does not know.
+ *   memories       One character's own recollection, in the third person from their side.
+ *   relationships  One direction, from one character to another (or to or from the player),
+ *                  described in words. Its moments are their own records (`moments`).
+ *
+ * Every record points at WorldKit character IDs, never at display names, so a rename keeps it.
+ * The player is a reserved ID per persona (playerId). The player has relationships but no
+ * knowledge or memory rows of their own.
+ *
+ * Every record also carries where it came from (`source`), when it was made and changed, and a
+ * story order the store hands out when the record is kept. Message indexes are not used for
+ * order, because they shift when a message is deleted.
+ *
+ * Undo works by source: what one read of one message added (records) or changed (relationship
+ * states) is kept in `reads`, so a swipe, a regenerate, a delete or the one-tap undo takes back
+ * exactly that.
+ *
+ * Pure: no DOM, no SillyTavern imports, so node can test it.
+ */
+
+export const STORE_KEY = 'worldkit_cognition';
+export const SCHEMA_VERSION = 1;
+
+/*
+ * Caps. Chat metadata is written on every chat save, so the store is kept small: no embeddings
+ * here (vectors are derived data with their own index), bounded text, and a cap per character.
+ * When a cap is reached the least important, oldest record made by a model goes first; records
+ * made by hand are never dropped to make room.
+ */
+export const CAPS = Object.freeze({
+    events: 1000,
+    memoriesPerHolder: 150,
+    knowledgePerHolder: 200,
+    momentsPerDirection: 40,
+    historyPerRelationship: 20,
+    reads: 400,
+});
+
+export const TEXT = Object.freeze({
+    name: 80, title: 120, summary: 600, short: 160, tag: 40, quote: 300, explanation: 400, date: 80,
+});
+
+export const EVENT_KINDS = Object.freeze(['event', 'claim', 'background', 'activity']);
+export const TRUTHS = Object.freeze(['true', 'false', 'unknown']);
+export const DATE_PRECISIONS = Object.freeze(['exact', 'day', 'month', 'year', 'season', 'vague', 'unknown']);
+export const AWARENESS = Object.freeze(['full', 'partial', 'suspicion', 'rumor']);
+export const METHODS = Object.freeze(['participant', 'witness', 'told', 'inference', 'document', 'rumor', 'background', 'creator']);
+export const KNOWLEDGE_STATUS = Object.freeze(['current', 'superseded']);
+export const KNOWN_FROM = Object.freeze(['background', 'story']);
+export const SOURCE_TYPES = Object.freeze(['chat', 'hand', 'import', 'activity', 'tie']);
+
+/** Where a player ID starts. The rest is the persona's key (SillyTavern's avatar file name). */
+export const PLAYER_PREFIX = 'player:';
+
+/* ---- small helpers ------------------------------------------------------------------- */
+
+const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+export const str = (v, max = TEXT.summary) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const int = (v, lo, hi, d) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d;
+};
+const oneOf = (v, list, d) => (list.includes(v) ? v : d);
+const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+
+/** A short list of short words, lower-cased, without repeats. */
+export function tagList(v, max = 8) {
+    const raw = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [];
+    const out = [];
+    for (const t of raw) {
+        const tag = str(t, TEXT.tag).toLowerCase();
+        if (tag && !out.includes(tag)) out.push(tag);
+    }
+    return out.slice(0, max);
+}
+
+/** A list of IDs, without blanks or repeats. */
+export function idList(v, max = 40) {
+    const raw = Array.isArray(v) ? v : [];
+    const out = [];
+    for (const x of raw) {
+        const id = str(x, 120);
+        if (id && !out.includes(id)) out.push(id);
+    }
+    return out.slice(0, max);
+}
+
+function textList(v, maxItems, maxLen) {
+    return (Array.isArray(v) ? v : []).map(x => str(x, maxLen)).filter(Boolean).slice(0, maxItems);
+}
+
+let counter = 0;
+/** A new record ID with a kind prefix: ev_, kn_, mem_, rel_, mo_. */
+export function newId(prefix, rng = Math.random, now = Date.now()) {
+    counter = (counter + 1) % 1296;
+    return `${prefix}_${now.toString(36)}${counter.toString(36).padStart(2, '0')}${Math.floor(rng() * 1296).toString(36).padStart(2, '0')}`;
+}
+
+export const playerId = (personaKey) => `${PLAYER_PREFIX}${str(personaKey, 200) || 'default'}`;
+export const isPlayerId = (id) => String(id || '').startsWith(PLAYER_PREFIX);
+
+/* ---- source -------------------------------------------------------------------------- */
+
+/**
+ * Where a record came from. type chat: a read of one message's swipe (key "messageId:swipeId",
+ * with the message's send date so a delete earlier in the chat cannot confuse it). hand: made or
+ * fixed by hand. import: brought in from a file. activity: left by a finished activity. tie: set
+ * from a known tie on a character's profile.
+ */
+export function normalizeSource(raw) {
+    const s = isObj(raw) ? raw : {};
+    const type = oneOf(s.type, SOURCE_TYPES, 'hand');
+    const out = { type };
+    if (type === 'chat') {
+        out.messageId = Number.isInteger(s.messageId) && s.messageId >= 0 ? s.messageId : null;
+        out.swipeId = int(s.swipeId, 0, 100000, 0);
+        out.key = str(s.key, 60) || (out.messageId === null ? '' : `${out.messageId}:${out.swipeId}`);
+        out.sendDate = str(s.sendDate, 60);
+    } else if (s.key) {
+        out.key = str(s.key, 60);
+    }
+    return out;
+}
+
+export const readKey = (messageId, swipeId) => `${messageId}:${swipeId ?? 0}`;
+
+function stamp(r, now) {
+    const created = num(r.created_at, now);
+    return { created_at: created, updated_at: Math.max(created, num(r.updated_at, created)) };
+}
+
+/* ---- the four kinds ------------------------------------------------------------------ */
+
+export function normalizeEvent(raw, now = Date.now()) {
+    const r = isObj(raw) ? raw : {};
+    const secretOwners = idList(r.secret?.owners ?? (r.secret === true ? r.participants : []));
+    return {
+        id: str(r.id, 60) || newId('ev'),
+        kind: oneOf(r.kind, EVENT_KINDS, 'event'),
+        summary: str(r.summary),
+        date: str(r.date, TEXT.date),
+        date_precision: oneOf(r.date_precision, DATE_PRECISIONS, r.date ? 'day' : 'unknown'),
+        place: str(r.place, TEXT.short),
+        participants: idList(r.participants),
+        witnesses: (Array.isArray(r.witnesses) ? r.witnesses : []).filter(isObj).map(w => ({
+            id: str(w.id, 120), part: str(w.part, TEXT.short),
+        })).filter(w => w.id).slice(0, 40),
+        secret: r.secret && (secretOwners.length || r.secret === true || isObj(r.secret)) ? { owners: secretOwners } : null,
+        truth: oneOf(r.truth, TRUTHS, 'true'),
+        story_order: int(r.story_order, 0, 1e9, 0),
+        source: normalizeSource(r.source),
+        ...stamp(r, now),
+    };
+}
+
+export function normalizeKnowledge(raw, now = Date.now()) {
+    const r = isObj(raw) ? raw : {};
+    return {
+        id: str(r.id, 60) || newId('kn'),
+        holder: str(r.holder, 120),
+        event_id: str(r.event_id, 60),
+        awareness: oneOf(r.awareness, AWARENESS, 'full'),
+        believed_version: str(r.believed_version),
+        method: oneOf(r.method, METHODS, 'witness'),
+        source_char: str(r.source_char, 120),
+        confidence: int(r.confidence, 0, 100, 80),
+        since: { story_order: int(r.since?.story_order, 0, 1e9, 0), date: str(r.since?.date, TEXT.date) },
+        status: oneOf(r.status, KNOWLEDGE_STATUS, 'current'),
+        explanation: str(r.explanation, TEXT.explanation),
+        story_order: int(r.story_order, 0, 1e9, 0),
+        source: normalizeSource(r.source),
+        ...stamp(r, now),
+    };
+}
+
+export function normalizeMemory(raw, now = Date.now()) {
+    const r = isObj(raw) ? raw : {};
+    return {
+        id: str(r.id, 60) || newId('mem'),
+        holder: str(r.holder, 120),
+        event_id: str(r.event_id, 60),
+        title: str(r.title, TEXT.title),
+        summary: str(r.summary),
+        importance: int(r.importance, 0, 100, 50),
+        emotional_intensity: int(r.emotional_intensity, 0, 100, 30),
+        emotions: tagList(r.emotions),
+        triggers: tagList(r.triggers, 12),
+        quotes: textList(r.quotes, 4, TEXT.quote),
+        impact: str(r.impact, TEXT.short),
+        place: str(r.place, TEXT.short),
+        date: str(r.date, TEXT.date),
+        pinned: Boolean(r.pinned),
+        story_order: int(r.story_order, 0, 1e9, 0),
+        source: normalizeSource(r.source),
+        ...stamp(r, now),
+    };
+}
+
+export function normalizeRules(raw) {
+    const r = isObj(raw) ? raw : {};
+    return {
+        platonic: Boolean(r.platonic),
+        family: Boolean(r.family),
+        romance: { on: Boolean(r.romance?.on), stage: str(r.romance?.stage, TEXT.short) },
+        gates: { on: Boolean(r.gates?.on), text: str(r.gates?.text, TEXT.summary) },
+    };
+}
+
+/** Whether the romance track may be used: switched on, and no platonic or family lock. */
+export const romanceAllowed = (rules) => Boolean(rules?.romance?.on) && !rules.platonic && !rules.family;
+
+function normalizeState(raw) {
+    const r = isObj(raw) ? raw : {};
+    return {
+        status: str(r.status, TEXT.short),
+        stance_tags: tagList(r.stance_tags),
+        summary: str(r.summary),
+        reason: str(r.reason, TEXT.explanation),
+        story_order: int(r.story_order, 0, 1e9, 0),
+        source: normalizeSource(r.source),
+        at: num(r.at, 0),
+    };
+}
+
+export function normalizeRelationship(raw, now = Date.now()) {
+    const r = isObj(raw) ? raw : {};
+    return {
+        id: str(r.id, 60) || newId('rel'),
+        from: str(r.from, 120),
+        to: str(r.to, 120),
+        status: str(r.status, TEXT.short),
+        stance_tags: tagList(r.stance_tags),
+        summary: str(r.summary),
+        rules: normalizeRules(r.rules),
+        known_from: oneOf(r.known_from, KNOWN_FROM, 'story'),
+        /** Earlier states, oldest first, so a superseded status keeps its history. */
+        history: (Array.isArray(r.history) ? r.history : []).map(normalizeState).slice(-CAPS.historyPerRelationship),
+        /** The read that last changed the state, so its undo knows whether it still owns it. */
+        changed_by: str(r.changed_by, 60),
+        story_order: int(r.story_order, 0, 1e9, 0),
+        source: normalizeSource(r.source),
+        ...stamp(r, now),
+    };
+}
+
+export function normalizeMoment(raw, now = Date.now()) {
+    const r = isObj(raw) ? raw : {};
+    return {
+        id: str(r.id, 60) || newId('mo'),
+        from: str(r.from, 120),
+        to: str(r.to, 120),
+        text: str(r.text),
+        stance_tags: tagList(r.stance_tags),
+        event_id: str(r.event_id, 60),
+        date: str(r.date, TEXT.date),
+        /** A first meeting, a known tie or a fix kept by hand: kept when the cap trims. */
+        pinned: Boolean(r.pinned),
+        story_order: int(r.story_order, 0, 1e9, 0),
+        source: normalizeSource(r.source),
+        ...stamp(r, now),
+    };
+}
+
+function normalizeRead(raw) {
+    const r = isObj(raw) ? raw : {};
+    return {
+        key: str(r.key, 60),
+        pass: str(r.pass, 20) || 'light',
+        messageId: Number.isInteger(r.messageId) ? r.messageId : null,
+        swipeId: int(r.swipeId, 0, 100000, 0),
+        sendDate: str(r.sendDate, 60),
+        at: num(r.at, 0),
+        added: (Array.isArray(r.added) ? r.added : []).filter(isObj)
+            .map(a => ({ kind: str(a.kind, 20), id: str(a.id, 60) })).filter(a => a.kind && a.id),
+        changed: (Array.isArray(r.changed) ? r.changed : []).filter(isObj)
+            .map(c => ({ id: str(c.id, 60), before: isObj(c.before) ? normalizeState(c.before) : null, rules: isObj(c.rules) ? normalizeRules(c.rules) : null }))
+            .filter(c => c.id),
+    };
+}
+
+/* ---- the store ----------------------------------------------------------------------- */
+
+export const KINDS = Object.freeze({
+    event: { list: 'events', norm: normalizeEvent, prefix: 'ev' },
+    knowledge: { list: 'knowledge', norm: normalizeKnowledge, prefix: 'kn' },
+    memory: { list: 'memories', norm: normalizeMemory, prefix: 'mem' },
+    relationship: { list: 'relationships', norm: normalizeRelationship, prefix: 'rel' },
+    moment: { list: 'moments', norm: normalizeMoment, prefix: 'mo' },
+});
+
+export function emptyStore() {
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], reads: [], lastDate: '' };
+}
+
+/** The whole store, repaired. Safe on undefined and on garbage. Keeps IDs unique per kind. */
+export function normalizeStore(raw, now = Date.now()) {
+    const r = isObj(raw) ? raw : {};
+    const out = emptyStore();
+    out.version = SCHEMA_VERSION;
+    let maxOrder = int(r.order, 0, 1e9, 0);
+    for (const [, k] of Object.entries(KINDS)) {
+        const seen = new Set();
+        for (const item of Array.isArray(r[k.list]) ? r[k.list] : []) {
+            const rec = k.norm(item, now);
+            if (seen.has(rec.id)) continue;
+            seen.add(rec.id);
+            out[k.list].push(rec);
+            maxOrder = Math.max(maxOrder, rec.story_order || 0);
+        }
+    }
+    // One relationship per direction.
+    const pairs = new Set();
+    out.relationships = out.relationships.filter(rel => {
+        if (!rel.from || !rel.to || rel.from === rel.to) return false;
+        const k = `${rel.from}>${rel.to}`;
+        if (pairs.has(k)) return false;
+        pairs.add(k);
+        return true;
+    });
+    // The player never holds knowledge or memories.
+    out.knowledge = out.knowledge.filter(k => k.holder && !isPlayerId(k.holder));
+    out.memories = out.memories.filter(m => m.holder && !isPlayerId(m.holder));
+    out.moments = out.moments.filter(m => m.from && m.to && m.from !== m.to);
+    out.reads = (Array.isArray(r.reads) ? r.reads : []).map(normalizeRead).filter(x => x.key).slice(-CAPS.reads);
+    out.order = maxOrder;
+    out.lastDate = str(r.lastDate, TEXT.date);
+    return out;
+}
+
+/** The next story order. Every kept record takes one, so the newest is always the largest. */
+export function nextOrder(store) {
+    store.order = (store.order || 0) + 1;
+    return store.order;
+}
+
+export function listOf(store, kind) {
+    const k = KINDS[kind];
+    if (!k) throw new Error(`Unknown record kind: ${kind}`);
+    return store[k.list];
+}
+
+export function getRecord(store, kind, id) {
+    return listOf(store, kind).find(r => r.id === id) || null;
+}
+
+/* ---- caps ---------------------------------------------------------------------------- */
+
+const byHand = (r) => r.source?.type === 'hand';
+
+/** Drops the least important, oldest model-made records of one holder past a cap. Returns the dropped IDs. */
+function trimByHolder(list, holder, cap, weight) {
+    const mine = list.filter(r => r.holder === holder);
+    if (mine.length <= cap) return [];
+    const removable = mine.filter(r => !byHand(r) && !r.pinned)
+        .sort((a, b) => weight(a) - weight(b) || a.story_order - b.story_order);
+    const drop = new Set(removable.slice(0, mine.length - cap).map(r => r.id));
+    return [...drop];
+}
+
+/** Applies every cap. Returns what was dropped, by kind, so a caller can log it. */
+export function applyCaps(store) {
+    const dropped = { event: [], knowledge: [], memory: [], moment: [] };
+    for (const holder of new Set(store.memories.map(m => m.holder))) {
+        dropped.memory.push(...trimByHolder(store.memories, holder, CAPS.memoriesPerHolder, m => m.importance + m.emotional_intensity / 2));
+    }
+    for (const holder of new Set(store.knowledge.map(k => k.holder))) {
+        dropped.knowledge.push(...trimByHolder(store.knowledge, holder, CAPS.knowledgePerHolder, k => (k.status === 'current' ? 100 : 0) + k.confidence / 2));
+    }
+    const dirs = new Set(store.moments.map(m => `${m.from}>${m.to}`));
+    for (const dir of dirs) {
+        const mine = store.moments.filter(m => `${m.from}>${m.to}` === dir);
+        if (mine.length <= CAPS.momentsPerDirection) continue;
+        const removable = mine.filter(m => !m.pinned && !byHand(m)).sort((a, b) => a.story_order - b.story_order);
+        dropped.moment.push(...removable.slice(0, mine.length - CAPS.momentsPerDirection).map(m => m.id));
+    }
+    if (store.events.length > CAPS.events) {
+        const linked = new Set([...store.knowledge, ...store.memories, ...store.moments].map(r => r.event_id).filter(Boolean));
+        const removable = store.events.filter(e => !linked.has(e.id) && !byHand(e)).sort((a, b) => a.story_order - b.story_order);
+        dropped.event.push(...removable.slice(0, store.events.length - CAPS.events).map(e => e.id));
+    }
+    for (const [kind, ids] of Object.entries(dropped)) {
+        if (!ids.length) continue;
+        const gone = new Set(ids);
+        const list = KINDS[kind].list;
+        store[list] = store[list].filter(r => !gone.has(r.id));
+    }
+    return dropped;
+}
+
+/* ---- adding, editing, removing ------------------------------------------------------- */
+
+/**
+ * Keeps one new record. The store hands out its story order (unless the record brings one, as
+ * an import does) and its ID when it has none or the ID is taken.
+ * @returns {object} The kept record.
+ */
+export function addRecord(store, kind, raw, { now = Date.now(), keepOrder = false } = {}) {
+    const k = KINDS[kind];
+    if (!k) throw new Error(`Unknown record kind: ${kind}`);
+    const list = store[k.list];
+    const rec = k.norm({ ...raw, created_at: now, updated_at: now }, now);
+    if (!raw?.id || list.some(r => r.id === rec.id)) rec.id = newId(k.prefix);
+    rec.story_order = keepOrder && rec.story_order ? rec.story_order : nextOrder(store);
+    if (keepOrder) store.order = Math.max(store.order, rec.story_order);
+    if ((kind === 'knowledge' || kind === 'memory') && isPlayerId(rec.holder)) {
+        throw new Error('The player holds no knowledge or memories.');
+    }
+    if (kind === 'relationship') {
+        if (!rec.from || !rec.to || rec.from === rec.to) throw new Error('A relationship needs two different people.');
+        if (findRelationship(store, rec.from, rec.to)) throw new Error('That relationship already exists.');
+    }
+    list.push(rec);
+    return rec;
+}
+
+/** Changes a record in place. ID, kind, creation time and story order stay. */
+export function editRecord(store, kind, id, patch, { now = Date.now() } = {}) {
+    const k = KINDS[kind];
+    const rec = getRecord(store, kind, id);
+    if (!rec) return null;
+    const next = k.norm({ ...rec, ...patch, id: rec.id, created_at: rec.created_at, story_order: rec.story_order, updated_at: now }, now);
+    Object.assign(rec, next);
+    return rec;
+}
+
+/**
+ * Removes a record. Removing an event also removes the knowledge rows that point at it, and
+ * unlinks memories and moments (they stay, as the holder's own recollection). Removing a
+ * relationship removes its moments.
+ */
+export function removeRecord(store, kind, id) {
+    const k = KINDS[kind];
+    const list = store[k.list];
+    const at = list.findIndex(r => r.id === id);
+    if (at === -1) return false;
+    const [rec] = list.splice(at, 1);
+    if (kind === 'event') {
+        store.knowledge = store.knowledge.filter(r => r.event_id !== id);
+        for (const r of [...store.memories, ...store.moments]) if (r.event_id === id) r.event_id = '';
+    }
+    if (kind === 'relationship') {
+        store.moments = store.moments.filter(m => !(m.from === rec.from && m.to === rec.to));
+    }
+    return true;
+}
+
+/** Removes every record that points at one character (the "forget this person" action). */
+export function forgetCharacter(store, id) {
+    const touches = (r) => r.holder === id || r.from === id || r.to === id;
+    let n = 0;
+    for (const list of ['knowledge', 'memories', 'relationships', 'moments']) {
+        const before = store[list].length;
+        store[list] = store[list].filter(r => !touches(r));
+        n += before - store[list].length;
+    }
+    for (const e of store.events) {
+        e.participants = e.participants.filter(p => p !== id);
+        e.witnesses = e.witnesses.filter(w => w.id !== id);
+        if (e.secret) e.secret.owners = e.secret.owners.filter(o => o !== id);
+    }
+    return n;
+}
+
+/* ---- relationships ------------------------------------------------------------------- */
+
+export function findRelationship(store, from, to) {
+    return store.relationships.find(r => r.from === from && r.to === to) || null;
+}
+
+/** Both directions of a pair: [from's view of to, to's view of from], either may be null. */
+export function pairOf(store, a, b) {
+    return [findRelationship(store, a, b), findRelationship(store, b, a)];
+}
+
+export function momentsOf(store, from, to) {
+    return store.moments.filter(m => m.from === from && m.to === to).sort((a, b) => a.story_order - b.story_order);
+}
+
+/**
+ * Sets a relationship's state (status, stance tags, summary), keeping the old state in its
+ * history. Creates the relationship when it does not exist yet.
+ * @returns {{ rel: object, before: object|null, created: boolean }}
+ */
+export function setRelationshipState(store, from, to, state, { now = Date.now(), source = { type: 'hand' }, knownFrom = null, reason = '' } = {}) {
+    let rel = findRelationship(store, from, to);
+    let created = false;
+    let before = null;
+    if (!rel) {
+        rel = addRecord(store, 'relationship', { from, to, known_from: knownFrom || 'story', source }, { now });
+        created = true;
+    } else {
+        before = normalizeState({ status: rel.status, stance_tags: rel.stance_tags, summary: rel.summary, story_order: rel.story_order, source: rel.source, at: rel.updated_at });
+        if (before.status || before.summary || before.stance_tags.length) {
+            rel.history.push(before);
+            if (rel.history.length > CAPS.historyPerRelationship) rel.history.splice(0, rel.history.length - CAPS.historyPerRelationship);
+        }
+    }
+    if ('status' in state) rel.status = str(state.status, TEXT.short);
+    if ('stance_tags' in state) rel.stance_tags = tagList(state.stance_tags);
+    if ('summary' in state) rel.summary = str(state.summary);
+    if (knownFrom) rel.known_from = oneOf(knownFrom, KNOWN_FROM, rel.known_from);
+    rel.source = normalizeSource(source);
+    rel.changed_by = rel.source.key || '';
+    rel.updated_at = now;
+    if (!created) rel.story_order = nextOrder(store);
+    if (reason && rel.history.length) rel.history[rel.history.length - 1].reason = rel.history[rel.history.length - 1].reason || '';
+    return { rel, before, created };
+}
+
+/** Puts a relationship back to a state it had (an undo). The state being undone is not kept in the history. */
+export function restoreRelationshipState(store, id, before) {
+    const rel = getRecord(store, 'relationship', id);
+    if (!rel || !before) return false;
+    rel.status = before.status;
+    rel.stance_tags = [...before.stance_tags];
+    rel.summary = before.summary;
+    rel.source = normalizeSource(before.source);
+    rel.changed_by = '';
+    const last = rel.history[rel.history.length - 1];
+    if (last && last.status === before.status && last.summary === before.summary) rel.history.pop();
+    return true;
+}
+
+export function setRules(store, id, patch) {
+    const rel = getRecord(store, 'relationship', id);
+    if (!rel) return null;
+    const merged = { ...rel.rules, ...patch };
+    if (patch?.romance) merged.romance = { ...rel.rules.romance, ...patch.romance };
+    if (patch?.gates) merged.gates = { ...rel.rules.gates, ...patch.gates };
+    rel.rules = normalizeRules(merged);
+    // A lock switches the romance track off.
+    if (rel.rules.platonic || rel.rules.family) rel.rules.romance.on = false;
+    return rel.rules;
+}
+
+/* ---- reads: what one pass over one message added or changed --------------------------- */
+
+/**
+ * Starts the bookkeeping for one read. Calling it for a key read before first takes back what
+ * that earlier read did, so a re-read replaces rather than adds.
+ */
+export function beginRead(store, { key, pass = 'light', messageId = null, swipeId = 0, sendDate = '', now = Date.now() }) {
+    const k = str(key, 60);
+    if (!k) throw new Error('A read needs a key.');
+    revertRead(store, k, pass);
+    const read = normalizeRead({ key: k, pass, messageId, swipeId, sendDate, at: now });
+    store.reads.push(read);
+    if (store.reads.length > CAPS.reads) store.reads.splice(0, store.reads.length - CAPS.reads);
+    return read;
+}
+
+export function findRead(store, key, pass = null) {
+    return store.reads.find(r => r.key === key && (pass === null || r.pass === pass)) || null;
+}
+
+export function noteAdded(read, kind, id) {
+    read.added.push({ kind, id });
+}
+
+export function noteChanged(read, relId, before, rules = null) {
+    if (read.changed.some(c => c.id === relId)) return;
+    read.changed.push({ id: relId, before: before ? normalizeState(before) : null, rules: rules ? normalizeRules(rules) : null });
+}
+
+/**
+ * Takes back what one read did: removes what it added and puts the relationships it changed
+ * back, as long as nothing later changed them again. With pass null, every pass of that key.
+ * @returns {number} How many records were removed or put back.
+ */
+export function revertRead(store, key, pass = null) {
+    let n = 0;
+    const mine = store.reads.filter(r => r.key === key && (pass === null || r.pass === pass));
+    for (const read of mine.reverse()) {
+        for (const a of [...read.added].reverse()) {
+            const k = KINDS[a.kind];
+            if (!k) continue;
+            const rec = getRecord(store, a.kind, a.id);
+            if (!rec) continue;
+            // A record changed by hand since is the player's own now: unlink it rather than lose it.
+            if (rec.source?.type === 'hand') continue;
+            if (removeRecord(store, a.kind, a.id)) n++;
+        }
+        for (const c of read.changed) {
+            const rel = getRecord(store, 'relationship', c.id);
+            if (!rel || rel.changed_by !== key) continue;
+            if (c.before) { restoreRelationshipState(store, c.id, c.before); n++; }
+            if (c.rules) rel.rules = normalizeRules(c.rules);
+        }
+        store.reads.splice(store.reads.indexOf(read), 1);
+    }
+    return n;
+}
+
+/** Removes one record a read added, and drops it from that read's list (the one-tap undo). */
+export function undoOne(store, kind, id) {
+    for (const read of store.reads) {
+        const at = read.added.findIndex(a => a.kind === kind && a.id === id);
+        if (at !== -1) read.added.splice(at, 1);
+    }
+    return removeRecord(store, kind, id);
+}
+
+/** Puts one relationship back to how it was before one read changed it (the one-tap undo of a change). */
+export function undoChange(store, key, relId) {
+    const read = store.reads.find(r => r.key === key && r.changed.some(c => c.id === relId));
+    if (!read) return false;
+    const c = read.changed.find(x => x.id === relId);
+    const rel = getRecord(store, 'relationship', relId);
+    if (!rel) return false;
+    if (c.before) restoreRelationshipState(store, relId, c.before);
+    else removeRecord(store, 'relationship', relId);
+    read.changed.splice(read.changed.indexOf(c), 1);
+    return true;
+}
+
+/** Everything one message (one swipe, or every swipe) added, as { kind, record } pairs, newest last. */
+export function addedByMessage(store, messageId, swipeId = null) {
+    const out = [];
+    for (const read of store.reads) {
+        if (read.messageId !== messageId || (swipeId !== null && read.swipeId !== swipeId)) continue;
+        for (const a of read.added) {
+            const rec = getRecord(store, a.kind, a.id);
+            if (rec) out.push({ kind: a.kind, record: rec, key: read.key, pass: read.pass });
+        }
+        for (const c of read.changed) {
+            const rec = getRecord(store, 'relationship', c.id);
+            if (rec && rec.changed_by === read.key) out.push({ kind: 'change', record: rec, before: c.before, key: read.key, pass: read.pass });
+        }
+    }
+    return out;
+}
+
+/** Keys of reads of one message made on other swipes than the one showing now. */
+export function readsOfOtherSwipes(store, messageId, swipeId) {
+    return [...new Set(store.reads.filter(r => r.messageId === messageId && r.swipeId !== swipeId).map(r => r.key))];
+}
+
+/**
+ * Lines the reads up with the chat as it is now (after a delete, a branch, or an edit of the
+ * chat file). Each read's message is found by its send date; a read whose message moved follows
+ * it (its records' sources follow too), and a read whose message is gone is reverted.
+ *
+ * @param {object} store
+ * @param {{ send_date?: string }[]} chat The chat's messages.
+ * @returns {{ moved: number, reverted: number }}
+ */
+export function reconcileWithChat(store, chat) {
+    const list = Array.isArray(chat) ? chat : [];
+    let moved = 0;
+    let reverted = 0;
+    const indexByDate = new Map();
+    list.forEach((m, i) => { const d = str(m?.send_date, 60); if (d && !indexByDate.has(d)) indexByDate.set(d, i); });
+    for (const read of [...store.reads]) {
+        if (!Number.isInteger(read.messageId)) continue;
+        const here = list[read.messageId];
+        if (here && (!read.sendDate || str(here.send_date, 60) === read.sendDate)) continue;
+        const at = read.sendDate ? indexByDate.get(read.sendDate) : undefined;
+        if (at === undefined) {
+            revertRead(store, read.key, read.pass);
+            reverted++;
+            continue;
+        }
+        const oldKey = read.key;
+        const newKey = readKey(at, read.swipeId);
+        for (const r of [...store.reads]) {
+            if (r.key !== oldKey) continue;
+            r.key = newKey;
+            r.messageId = at;
+        }
+        for (const list2 of ['events', 'knowledge', 'memories', 'relationships', 'moments']) {
+            for (const rec of store[list2]) {
+                if (rec.source?.key === oldKey) { rec.source.key = newKey; rec.source.messageId = at; }
+                if (rec.changed_by === oldKey) rec.changed_by = newKey;
+            }
+        }
+        moved++;
+    }
+    return { moved, reverted };
+}
+
+/* ---- names --------------------------------------------------------------------------- */
+
+/**
+ * A lookup from IDs to names and back, built from WorldKit's characters (with aliases) and the
+ * player. Names in the story match a card's name or any plain alias, ignoring case; a regex
+ * alias matches too. A name that matches nothing is unknown, and unknown names are ignored.
+ *
+ * @param {{ id: string, name: string, aliases?: {pattern: string, isRegex?: boolean}[] }[]} characters
+ * @param {{ id: string, name: string }|null} player
+ */
+export function makeRoster(characters, player = null) {
+    const people = [];
+    for (const c of Array.isArray(characters) ? characters : []) {
+        if (!c?.id || !str(c.name, TEXT.name)) continue;
+        people.push({
+            id: String(c.id),
+            name: str(c.name, TEXT.name),
+            aliases: (c.aliases || []).filter(a => a?.pattern).map(a => ({ pattern: String(a.pattern), isRegex: Boolean(a.isRegex) })),
+            player: false,
+        });
+    }
+    if (player?.id && str(player.name, TEXT.name)) people.push({ id: player.id, name: str(player.name, TEXT.name), aliases: [], player: true });
+    const byId = new Map(people.map(p => [p.id, p]));
+    const lower = (s) => String(s || '').trim().toLowerCase();
+    return {
+        people,
+        player: people.find(p => p.player) || null,
+        nameOf: (id) => byId.get(id)?.name || '',
+        has: (id) => byId.has(id),
+        get: (id) => byId.get(id) || null,
+        /** The ID a name in the story belongs to, or '' when it is nobody WorldKit knows. */
+        idOf(name) {
+            const n = lower(name);
+            if (!n) return '';
+            for (const p of people) if (lower(p.name) === n) return p.id;
+            for (const p of people) {
+                for (const a of p.aliases) {
+                    if (a.isRegex) {
+                        try { if (new RegExp(`^(?:${a.pattern})$`, 'i').test(String(name).trim())) return p.id; } catch { /* a bad regex matches nothing */ }
+                    } else if (lower(a.pattern) === n) return p.id;
+                }
+            }
+            return '';
+        },
+    };
+}
+
+/* ---- branches ------------------------------------------------------------------------ */
+
+/**
+ * A branch starts from a copy of its parent's store. What the parent's later messages added is
+ * not part of this branch's story, so it goes: every read past the branch point is reverted.
+ * (reconcileWithChat does the same when it cannot find a message, so this is a plain wrapper
+ * kept for the name.)
+ */
+export function trimToBranch(store, chat) {
+    return reconcileWithChat(store, chat);
+}
+
+/* ---- counts -------------------------------------------------------------------------- */
+
+export function counts(store) {
+    return {
+        events: store.events.length,
+        memories: store.memories.length,
+        knowledge: store.knowledge.length,
+        relationships: store.relationships.length,
+        moments: store.moments.length,
+    };
+}
