@@ -464,7 +464,7 @@ A person with nothing carries the message **Carrying nothing.**
 
 **What it is.** What each person in the chat remembers, knows and keeps secret, and how each one sees the others. It replaces the old Bond Tracker and Memory. It lives in **Trackers → Cognition**, and it is kept per chat.
 
-**Work in progress.** Cognition now reads the story and sends what it keeps to the story model before each reply. Secrets, beliefs and lies come in later updates.
+**Work in progress.** Cognition now reads the story, keeps who knows what and who keeps which secret, and sends it to the story model before each reply. Beliefs and lies come in a later update.
 
 **How to use it.**
 
@@ -486,12 +486,14 @@ A person with nothing carries the message **Carrying nothing.**
 - **Whole memories only.** A memory that fits is sent whole: title, summary, the holder's account, the words said, and what it still changes. One that does not fit the room is left out, never cut.
 - **How memories are picked.** Each memory is ranked by how much it matters, whether its trigger words are in the last messages, how recent it is, and how strongly it is felt. Each person first gets a little room of their own (**Room Kept For Each Person**), so nobody is crowded out; the rest goes to the best matches of anyone.
 - **With Vectors.** Switch on **Cognition** in the Vectors menu as well, and the meaning of the last messages counts too. A memory is searched by what it is about, never by its quotes: words someone said cannot pull a memory in, but a memory that is picked brings its quotes with it. The defaults suit a small embedding model such as qwen3-embedding 0.6B.
+- **Secrets and what each person knows.** A person's section also lists the secrets that person keeps, with who in the scene it is kept from, and what that person knows that others may not: what someone told them, what they saw only part of, what they suspect or heard as a rumor. Someone else's secret is listed only while one of its keepers is in the scene. **Secrets and Knowledge Per Person** sets how many lines each person gets; 0 sends none.
 - **Preview what is sent** shows the block exactly as the next reply would get it.
 
 **Reading the story.** Open **Reading the story** on the Cognition screen. With **Use Cognition** on, WorldKit reads each reply on its own connection (**Connections → Cognition**), so nothing waits on the story model. A small local model such as Gemma 4 E4B through Ollama works well.
 
 - **Read Each Reply.** After each reply it notes what happened, who took part and who saw or heard which part, each character's own memories of it with the words said, and moments between two people. Your persona keeps no memories.
 - **The relationship check.** Every few replies (**Check Relationships Every**), and when you press **Check relationships now**, it judges how each person sees the others they were with. Every pair gets an answer, even "no change", so a model that says nothing is noticed. A pair with a known tie starts from it and never becomes strangers, and a family or platonic pair never turns romantic. Your own side is never changed.
+- **Who knows what.** Everyone who took part in something knows it, and someone who saw only part of it knows that part. When the reply shows a secret being kept, the event is marked as that person's secret. When someone is told, overhears or works out something, even something from earlier in the chat, it is noted as what that person learned, and from whom. Your persona keeps no such notes.
 - **Names, never pronouns.** Everything kept names each person. A he or she that can only mean one person is replaced with the name; anything less clear is not kept.
 - **Under each reply.** A short, closed list shows what was kept, with an undo on each line, a button to read the message again and a button to check relationships now. The brain button in each message's menu reads any message, yours too.
 - **Swipes, regenerates and deletes** take back what that reply added. Swiping back brings it back without asking the model again.
@@ -598,6 +600,8 @@ A person with nothing carries the message **Carrying nothing.**
 6. Click **Preview what is sent for this card** on a profile, or **Preview what would be sent now** in Writing Rules, to read exactly what the model will get.
 
 **Revealed to.** On the same tab, **Revealed to** lists the characters who already know the truth. Pick names with **Add someone who knows...**; click the **x** on a name to take it off. They are named to the story model as knowing the secret and keeping it from everyone else, speaking of it only privately. It is one secret, so a name on either card of the pair counts. With nobody listed, the secret is kept from every character.
+
+**With Cognition.** While **Use Cognition** is on, each linked pair is also kept in Cognition as a secret the two share, and everyone under **Revealed to** is noted as knowing it. Change the link or the list and Cognition follows before the next reply.
 
 **What is sent.** The general instruction (editable, with **Restore default**), then the card's own prompt. In both, `<<name>>` is the card in the scene and `<<other>>` the one they secretly are. A card is only sent while it is in the scene, and only when its link points to a card that exists. If both are in the scene, both blocks are sent.
 

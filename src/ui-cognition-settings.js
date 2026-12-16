@@ -113,6 +113,7 @@ export function buildCognitionSettingsBox() {
         buildSettingNumber({ store: STORE, key: 'inject.budgetTokens', label: 'Room For The Block', suffix: 'tokens', help: 'About this many tokens for the whole block. A memory that does not fit is left out whole, never cut. 100 to 20000.' }),
         buildSettingNumber({ store: STORE, key: 'inject.reserveTokens', label: 'Room Kept For Each Person', suffix: 'tokens', help: 'Each person\'s memories get this much first, so nobody is crowded out; the rest of the room goes to the best matches of anyone. 0 to 4000.' }),
         buildSettingNumber({ store: STORE, key: 'inject.perCharacter', label: 'Memories Per Person', suffix: 'memories', help: 'At most this many memories for one person. 0 sends relationships only.' }),
+        buildSettingNumber({ store: STORE, key: 'inject.knowledgePerCharacter', label: 'Secrets and Knowledge Per Person', suffix: 'lines', help: 'At most this many lines about secrets and what one person knows that others may not. 0 sends none.' }),
         buildSettingToggle({ store: STORE, key: 'inject.boundaries', label: 'Say Who Knows What', help: 'Adds a line telling the story that each person knows only what is under their own name.' }),
     );
 

@@ -20,8 +20,9 @@
 
 import {
     str, TEXT, tagList, addRecord, findRelationship, setRelationshipState, noteAdded, noteChanged,
-    momentsOf, isPlayerId,
+    momentsOf, isPlayerId, AWARENESS,
 } from './cognition-store-core.js';
+import { AWARE_RANK, currentKnowledge, rowsForEvent } from './cognition-knowledge-core.js';
 import { findPronouns, fixPronouns, namesIn } from './cognition-names-core.js';
 import { relationshipLine } from './cognition-relations-core.js';
 
@@ -33,7 +34,7 @@ const int = (v, lo, hi, d) => {
 const clip = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 /** At most this much of one read is kept, so a runaway answer cannot flood the store. */
-export const PER_READ = Object.freeze({ events: 6, memories: 12, moments: 12 });
+export const PER_READ = Object.freeze({ events: 6, memories: 12, moments: 12, learned: 8 });
 
 /* ---- the model's answer -------------------------------------------------------------- */
 
@@ -237,21 +238,26 @@ export const LIGHT_SYSTEM = [
     '- importance: 0 to 100 (100 changes a life). emotional_intensity: 0 to 100.',
     '- quotes: up to 4 lines said in the NEW MESSAGE, copied word for word, with the speaker\'s ID.',
     '- A moment is a turning point or a shared moment between two people, from one side ("from") toward the other ("to"). "from" is never P. first_meeting is true only when the message shows the two had never met.',
-    '- Nothing worth keeping: {"events":[],"memories":[],"moments":[]}',
+    '- secret: on an event, the IDs of the people keeping it hidden from others, only when the message shows it is a secret.',
+    '- learned: someone (never P) found out about something they did not take part in: an event of the NEW MESSAGE ("e1") or one of the KNOWN EVENTS ("K1"). awareness: full, partial, suspicion or rumor. how: told, overheard, inference, document or rumor. from: the ID of who told them, if anyone. what: what they now know, with names.',
+    '- Nothing worth keeping: {"events":[],"memories":[],"moments":[],"learned":[]}',
     '',
     'Shape:',
-    '{"events":[{"ref":"e1","summary":"","place":"","participants":["C1"],"witnesses":[{"id":"C2","part":""}],"quotes":[{"speaker":"C1","text":""}]}],',
+    '{"events":[{"ref":"e1","summary":"","place":"","participants":["C1"],"witnesses":[{"id":"C2","part":""}],"secret":[],"quotes":[{"speaker":"C1","text":""}]}],',
     ' "memories":[{"holder":"C1","event":"e1","title":"","summary":"","narrative":"","importance":60,"emotional_intensity":40,"emotions":[""],"triggers":[""],"quotes":[{"speaker":"C1","text":""}],"impact":""}],',
-    ' "moments":[{"from":"C1","to":"P","event":"e1","text":"","stance_tags":[""],"first_meeting":false}]}',
+    ' "moments":[{"from":"C1","to":"P","event":"e1","text":"","stance_tags":[""],"first_meeting":false}],',
+    ' "learned":[{"who":"C2","event":"K1","from":"C1","awareness":"full","how":"told","what":""}]}',
 ].join('\n');
 
 /**
  * The light pass's prompt.
- * @param {{ table: object, earlier?: string, message: string, speaker?: string, date?: string, place?: string }} ctx
+ * @param {{ table: object, earlier?: string, message: string, speaker?: string, date?: string, place?: string, known?: string[] }} ctx
+ *   known: the KNOWN EVENTS lines (knownEventsTable), so the model can say who learned about one.
  */
-export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '' }) {
+export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [] }) {
     const user = [
         `### PEOPLE\n${table.lines().join('\n')}`,
+        known.length ? `### KNOWN EVENTS (for "learned" only)\n${known.join('\n')}` : '',
         date || place ? `### WHEN AND WHERE\n${[date && `Date: ${date}`, place && `Place: ${place}`].filter(Boolean).join('\n')}` : '',
         earlier ? `### EARLIER (context only)\n${earlier}` : '',
         `### NEW MESSAGE${speaker ? ` (${speaker})` : ''}\n${message}`,
@@ -268,11 +274,15 @@ const listOf = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
  *
  * @param {object} store
  * @param {object} answer parseJsonReply(...)
- * @param {{ table: object, roster: object, read: object, source: object, text: string, date?: string, now?: number }} ctx
+ * Each event also leaves a knowledge row for every character in it (participants fully,
+ * witnesses in part). Those rows go with their event, so they are not listed on their own.
+ *
+ * @param {{ table: object, roster: object, read: object, source: object, text: string, date?: string, now?: number, known?: Map<string,string> }} ctx
  *   text: the messages read (the new one and the earlier ones), for checking quotes.
+ *   known: K1… to event IDs, from knownEventsTable, for what someone learned about an older event.
  * @returns {{ added: { kind: string, id: string, label: string }[], dropped: { what: string, why: string }[] }}
  */
-export function applyLightPass(store, answer, { table, roster, read, source, text, date = '', now = Date.now() }) {
+export function applyLightPass(store, answer, { table, roster, read, source, text, date = '', now = Date.now(), known = new Map() }) {
     const added = [];
     const dropped = [];
     const allNames = roster.people.map(p => p.name);
@@ -297,11 +307,14 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
             const part = namedText(w.part, own, allNames);
             w.part = part.ok ? part.text : '';
         }
+        const keepers = [...new Set((Array.isArray(e.secret) ? e.secret : []).map(table.real).filter(id => id && (participants.includes(id) || witnesses.some(w => w.id === id))))];
         const ev = addRecord(store, 'event', {
             kind: 'event', summary: summary.text, place: str(e.place, TEXT.short), date, participants, witnesses,
+            secret: keepers.length ? { owners: keepers } : null,
             quotes: keptQuotes(e.quotes, table, roster, text), source,
         }, { now });
         noteAdded(read, 'event', ev.id);
+        for (const row of rowsForEvent(ev, roster, { date })) addRecord(store, 'knowledge', { ...row, source }, { now });
         added.push({ kind: 'event', id: ev.id, label: ev.summary });
         if (e.ref !== undefined) refs.set(String(e.ref), ev);
     }
@@ -366,8 +379,37 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         noteAdded(read, 'moment', mo.id);
         added.push({ kind: 'moment', id: mo.id, label: said.text, first: m.first_meeting === true });
     }
+
+    for (const l of listOf(a.learned)) {
+        if (added.filter(x => x.kind === 'knowledge').length >= PER_READ.learned) break;
+        const who = table.real(l.who ?? l.holder);
+        if (!who) { drop(`learned by ${l.who ?? 'nobody'}`, 'not someone it was given'); continue; }
+        if (isPlayerId(who)) continue;
+        const ref = l.event ?? l.event_ref;
+        const ev = eventFor(ref) || (ref !== undefined && known.has(String(ref)) ? store.events.find(x => x.id === known.get(String(ref))) : null);
+        if (!ev) { drop(`learned by ${nameOf(who)}`, 'no event it was given'); continue; }
+        const awareness = AWARENESS.includes(l.awareness) ? l.awareness : 'full';
+        const had = currentKnowledge(store, who).find(k => k.event_id === ev.id);
+        if (had && AWARE_RANK[had.awareness] >= AWARE_RANK[awareness]) continue;
+        if (ev.secret?.owners?.includes(who)) continue;
+        const fromId = table.real(l.from ?? l.source);
+        const teller = fromId && fromId !== who ? nameOf(fromId) : '';
+        const name = nameOf(who);
+        const said = namedText(str(l.what ?? l.summary, TEXT.explanation), [name], allNames);
+        let explanation = said.ok ? said.text : '';
+        if (explanation && !explanation.toLowerCase().startsWith(name.toLowerCase())) explanation = `${name} learned${teller ? ` from ${teller}` : ''}: ${explanation}`;
+        const kn = addRecord(store, 'knowledge', {
+            holder: who, event_id: ev.id, awareness, method: LEARNED_HOW[l.how] || (teller ? 'told' : 'inference'),
+            source_char: fromId && fromId !== who ? fromId : '', confidence: awareness === 'full' ? 90 : 60,
+            explanation, since: { date }, source,
+        }, { now });
+        noteAdded(read, 'knowledge', kn.id);
+        added.push({ kind: 'knowledge', id: kn.id, label: explanation || `${name} learned: ${ev.summary}` });
+    }
     return { added, dropped };
 }
+
+const LEARNED_HOW = Object.freeze({ told: 'told', overheard: 'witness', inference: 'inference', document: 'document', rumor: 'rumor', saw: 'witness' });
 
 /* ---- the relationship check ---------------------------------------------------------- */
 

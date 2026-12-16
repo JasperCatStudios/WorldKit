@@ -51,6 +51,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
         halfLife: 40,
         /** Most memories and moments written out for one character. */
         perCharacter: 6,
+        /** Most lines about secrets and what one character knows that others may not. */
+        knowledgePerCharacter: 4,
         boundaries: true,
         weights: DEFAULT_WEIGHTS,
     }),
@@ -77,6 +79,7 @@ export function normalizeInject(raw) {
         reserveTokens: int(r.reserveTokens, 0, 4000, d.reserveTokens),
         halfLife: int(r.halfLife, 1, 1000, d.halfLife),
         perCharacter: int(r.perCharacter, 0, 30, d.perCharacter),
+        knowledgePerCharacter: int(r.knowledgePerCharacter, 0, 20, d.knowledgePerCharacter),
         boundaries: bool(r.boundaries, d.boundaries),
         weights: normalizeWeights(r.weights),
     };

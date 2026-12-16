@@ -28,6 +28,7 @@
 import { withoutQuotes } from './cognition-names-core.js';
 import { relationshipLine, recentMoments } from './cognition-relations-core.js';
 import { DEFAULT_WEIGHTS } from './cognition-settings-core.js';
+import { knowledgeFor } from './cognition-knowledge-core.js';
 import { isPlayerId } from './cognition-store-core.js';
 
 /** Approx tokens: characters / 4, as vector-core counts them. */
@@ -244,9 +245,16 @@ export function buildCognitionBlock(store, roster, {
         const pool = dedupe(ranked.map(x => x.m)).map(m => ranked.find(x => x.m === m));
         const head = `## ${name.toUpperCase()}`;
         const relText = rels.length ? `Relationships:\n${rels.join('\n')}` : '';
-        const fixed = tokens([head, relText].filter(Boolean).join('\n')) + 1;
+        // What this person knows that others in the scene may not: only their own rows, and
+        // someone else's secret only while its keeper is here.
+        const known = knowledgeFor(store, roster, id, { scene: ids, recentText, most: inject?.knowledgePerCharacter ?? 4 });
+        const knowText = [
+            known.secrets.length ? `Secrets:\n${known.secrets.map(l => `- ${l}`).join('\n')}` : '',
+            known.known.length ? `Knows:\n${known.known.map(l => `- ${l}`).join('\n')}` : '',
+        ].filter(Boolean).join('\n');
+        const fixed = tokens([head, relText, knowText].filter(Boolean).join('\n')) + 1;
         used += fixed;
-        return { id, name, head, relText, pool, kept: [], mem: 0 };
+        return { id, name, head, relText, knowText, pool, kept: [], mem: 0 };
     });
 
     const cost = (m) => tokens(memoryEntryText(m, roster)) + 1;
@@ -283,6 +291,7 @@ export function buildCognitionBlock(store, roster, {
     for (const p of people) {
         const parts = [p.head];
         if (p.relText) parts.push(p.relText);
+        if (p.knowText) parts.push(p.knowText);
         if (p.kept.length) {
             const shown = p.kept.map(x => x.m).sort((a, b) => a.story_order - b.story_order);
             parts.push(`Memories:\n${shown.map(m => memoryEntryText(m, roster)).join('\n')}`);

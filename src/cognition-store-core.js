@@ -55,7 +55,7 @@ export const AWARENESS = Object.freeze(['full', 'partial', 'suspicion', 'rumor']
 export const METHODS = Object.freeze(['participant', 'witness', 'told', 'inference', 'document', 'rumor', 'background', 'creator']);
 export const KNOWLEDGE_STATUS = Object.freeze(['current', 'superseded']);
 export const KNOWN_FROM = Object.freeze(['background', 'story']);
-export const SOURCE_TYPES = Object.freeze(['chat', 'hand', 'import', 'activity', 'tie']);
+export const SOURCE_TYPES = Object.freeze(['chat', 'hand', 'import', 'activity', 'tie', 'identity']);
 
 /** Where a player ID starts. The rest is the persona's key (SillyTavern's avatar file name). */
 export const PLAYER_PREFIX = 'player:';
@@ -132,7 +132,7 @@ export const isPlayerId = (id) => String(id || '').startsWith(PLAYER_PREFIX);
  * Where a record came from. type chat: a read of one message's swipe (key "messageId:swipeId",
  * with the message's send date so a delete earlier in the chat cannot confuse it). hand: made or
  * fixed by hand. import: brought in from a file. activity: left by a finished activity. tie: set
- * from a known tie on a character's profile.
+ * from a known tie on a character's profile. identity: kept in step with a hidden identity's link.
  */
 export function normalizeSource(raw) {
     const s = isObj(raw) ? raw : {};
@@ -144,7 +144,7 @@ export function normalizeSource(raw) {
         out.key = str(s.key, 60) || (out.messageId === null ? '' : `${out.messageId}:${out.swipeId}`);
         out.sendDate = str(s.sendDate, 60);
     } else if (s.key) {
-        out.key = str(s.key, 60);
+        out.key = str(s.key, 260);
     }
     return out;
 }

@@ -61,6 +61,7 @@ function sourceWords(rec) {
     if (s.type === 'import') return 'imported';
     if (s.type === 'tie') return 'from a known tie';
     if (s.type === 'activity') return 'from an activity';
+    if (s.type === 'identity') return 'from a hidden identity';
     return '';
 }
 

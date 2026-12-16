@@ -16,6 +16,7 @@ import {
 } from './cognition.js';
 import { readKey, beginRead, revertRead, findRead, addedByMessage, readsOfOtherSwipes } from './cognition-store-core.js';
 import { applyKnownTies, resolveTies } from './cognition-relations-core.js';
+import { knownEventsTable, syncIdentities } from './cognition-knowledge-core.js';
 import {
     castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, describeBadReply,
     checkPairs, buildCheckPrompt, applyCheck, describeCheck,
@@ -136,9 +137,11 @@ export async function runLightPass(messageId, { force = false, pulled = false } 
         const saved = force ? null : remembered(message)?.light;
         let table;
         let answer;
+        let known = new Map();
         if (saved?.answer) {
             table = castTableFrom(roster, saved.table);
             answer = saved.answer;
+            known = new Map(Object.entries(saved.known || {}));
         } else {
             const ids = peopleFor(roster, [text, earlier], message.name);
             if (ids.length < 2) {
@@ -146,8 +149,10 @@ export async function runLightPass(messageId, { force = false, pulled = false } 
                 return null;
             }
             table = castTable(roster, ids);
+            const knownEvents = knownEventsTable(store, roster, table.ids);
+            known = knownEvents.refs;
             const { system, user } = buildLightPrompt({
-                table, earlier, message: text, date,
+                table, earlier, message: text, date, known: knownEvents.lines,
                 speaker: message.is_user ? `${message.name}, the player` : String(message.name || ''),
             });
             const raw = await requestOnConnection('cognitionProfileId', system, user, cs.maxTokens);
@@ -160,14 +165,14 @@ export async function runLightPass(messageId, { force = false, pulled = false } 
                 toastr.warning(`Cognition could not read this reply: ${why}.`, PRODUCT_NAME);
                 return null;
             }
-            remember(message, 'light', { answer, table: table.toJSON() });
+            remember(message, 'light', { answer, table: table.toJSON(), known: Object.fromEntries(known) });
         }
         if (!stillHere(text)) return null;
         const source = sourceOf(messageId, swipeId, message);
         const result = changeCognition((s) => {
             applyKnownTies(s, getSettings().characters || [], roster, { only: new Set(table.ids) });
             const read = beginRead(s, { key, pass: 'light', messageId, swipeId, sendDate: source.sendDate });
-            return applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date });
+            return applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known });
         });
         if (result?.dropped?.length) debugLog('Cognition: not kept from', key, result.dropped);
         if (pulled && result && !result.added.length) toastr.info('Nothing in this message was worth remembering.', PRODUCT_NAME);
@@ -321,7 +326,8 @@ function lineFor(item, roster) {
     const r = item.record;
     switch (item.kind) {
         case 'memory': return `${roster.nameOf(r.holder) || '?'} remembers: ${r.title || r.summary}`;
-        case 'event': return `Happened: ${r.summary}`;
+        case 'event': return `${r.secret?.owners?.length ? `Secret of ${r.secret.owners.map(id => roster.nameOf(id) || '?').join(' and ')}` : 'Happened'}: ${r.summary}`;
+        case 'knowledge': return r.explanation || `${roster.nameOf(r.holder) || '?'} learned about something`;
         case 'moment': return r.text;
         case 'relationship': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}`;
         case 'change': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}`;
@@ -363,8 +369,8 @@ export function drawSection(mesEl) {
     const section = el('details', 'snpc-cog-section');
     const counts = {};
     for (const it of items) counts[it.kind] = (counts[it.kind] || 0) + 1;
-    const words = { memory: 'memory', event: 'event', moment: 'moment', relationship: 'new view', change: 'change' };
-    const plural = { memory: 'memories', event: 'events', moment: 'moments', relationship: 'new views', change: 'changes' };
+    const words = { memory: 'memory', event: 'event', moment: 'moment', relationship: 'new view', change: 'change', knowledge: 'thing learned' };
+    const plural = { memory: 'memories', event: 'events', moment: 'moments', relationship: 'new views', change: 'changes', knowledge: 'things learned' };
     const said = Object.entries(counts).map(([k, n]) => `${n} ${n === 1 ? words[k] : plural[k]}`).join(', ');
     const summary = el('summary', 'snpc-cog-section-summary');
     summary.append(el('i', 'fa-solid fa-brain'), el('span', '', ` Cognition${said ? `: ${said}` : ''}`));
@@ -413,11 +419,27 @@ function addReadButton(mesEl) {
     toolbar.insertBefore(btn, toolbar.firstChild);
 }
 
+/* ---- hidden identities --------------------------------------------------------------- */
+
+/** Keeps each hidden identity as a secret of the pair, with a row for everyone listed as knowing. */
+export function syncIdentityKnowledge() {
+    try {
+        if (!cognitionSettings().enabled) return null;
+        const store = cognitionStore();
+        if (!store) return null;
+        const result = syncIdentities(store, getSettings().characters || [], cognitionRoster());
+        if (result.added || result.removed) saveCognitionStore();
+        return result;
+    } catch (err) { debugLog('Cognition identity sync failed', err); return null; }
+}
+
 /* ---- wiring -------------------------------------------------------------------------- */
 
 export function initCognitionExtract() {
     eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
-        if (dryRun || type !== 'regenerate') return;
+        if (dryRun) return;
+        syncIdentityKnowledge();
+        if (type !== 'regenerate') return;
         try {
             // A regenerate throws the newest reply away, so what was read from it goes too.
             const id = latestReplyId();
@@ -474,5 +496,5 @@ export function initCognitionExtract() {
         } catch (err) { debugLog('Cognition sections failed', err); }
     });
 
-    eventSource.on(event_types.CHAT_CHANGED, () => { busy.clear(); failures.clear(); });
+    eventSource.on(event_types.CHAT_CHANGED, () => { busy.clear(); failures.clear(); syncIdentityKnowledge(); });
 }

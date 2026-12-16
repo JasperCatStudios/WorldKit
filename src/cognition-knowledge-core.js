@@ -1,0 +1,234 @@
+/**
+ * WorldKit Cognition: who knows what (fork).
+ *
+ * A knowledge row is one character's relation to one event. Lists are positive only: a character
+ * with no current row for an event does not know it, whoever else does. This file turns rows into
+ * the lines each person's section of the block carries, keeps secrets inside the sections of the
+ * people who hold them, and feeds hidden identities in as secrets with their own list of who knows.
+ *
+ * Permissions are a filter, never a weight: a person's section only ever reads that person's own
+ * rows, and a secret whose keepers are not in the scene is left out altogether.
+ *
+ * Pure: no DOM, no SillyTavern imports.
+ */
+
+import { str, TEXT, addRecord, removeRecord, isPlayerId } from './cognition-store-core.js';
+import { linkedCard, whoKnows, normalizeLink } from './identity-core.js';
+
+/** How much each awareness knows, so the strongest current row for an event is the one used. */
+export const AWARE_RANK = Object.freeze({ full: 3, partial: 2, suspicion: 1, rumor: 0 });
+
+const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+const dot = (s) => { const t = clean(s); return !t || /[.!?…"”]$/.test(t) ? t : `${t}.`; };
+const listNames = (names) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** The current rows of one holder, strongest per event. */
+export function currentKnowledge(store, holder) {
+    const best = new Map();
+    for (const k of store.knowledge) {
+        if (k.holder !== holder || k.status !== 'current' || !k.event_id) continue;
+        const had = best.get(k.event_id);
+        if (!had || AWARE_RANK[k.awareness] > AWARE_RANK[had.awareness]
+            || (AWARE_RANK[k.awareness] === AWARE_RANK[had.awareness] && k.story_order > had.story_order)) best.set(k.event_id, k);
+    }
+    return [...best.values()];
+}
+
+/**
+ * Whether someone knows all of an event: they keep it, took part in it, saw all of it, or hold a
+ * current row that knows all of it. A part seen, a suspicion or a rumor is not knowing it, so a
+ * secret is still kept from them (and the keeper is not told that they suspect).
+ */
+export function knows(store, holder, event) {
+    if (!event) return false;
+    if (event.secret?.owners?.includes(holder) || event.participants?.includes(holder)) return true;
+    if (event.witnesses?.some(w => w.id === holder && !w.part)) return true;
+    return store.knowledge.some(k => k.holder === holder && k.event_id === event.id && k.status === 'current' && k.awareness === 'full' && !k.believed_version);
+}
+
+/** One row as a line in the holder's words. */
+export function knowledgeLine(k, event, roster) {
+    const h = roster.nameOf(k.holder);
+    if (!h || !event) return '';
+    if (k.believed_version) return `${h} believes: ${dot(k.believed_version)}`;
+    if (k.explanation) return dot(k.explanation);
+    const what = dot(event.summary);
+    switch (k.awareness) {
+        case 'partial': return `${h} knows only part of it: ${what}`;
+        case 'suspicion': return `${h} suspects: ${what}`;
+        case 'rumor': return `${h} has heard a rumor: ${what}`;
+        default: return `${h} knows: ${what}`;
+    }
+}
+
+const words = (s) => new Set(clean(s).toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(w => w.length > 3));
+
+/**
+ * The lines of one person's section about what they know: their own secrets first (with who in
+ * the scene does not know them), then what they know of someone else's secret, then what they
+ * know only in part or suspect about people in the scene, then the rest by how much it touches
+ * the scene and the last messages. A row that only says the holder was there is left out (the
+ * memory of it carries that), and so is a part seen of an event the holder remembers.
+ *
+ * @param {object} store
+ * @param {object} roster
+ * @param {string} holder
+ * @param {{ scene: string[], recentText?: string, most?: number }} opts
+ * @returns {{ secrets: string[], known: string[] }}
+ */
+export function knowledgeFor(store, roster, holder, { scene = [], recentText = '', most = 4 } = {}) {
+    if (!most || isPlayerId(holder)) return { secrets: [], known: [] };
+    const here = new Set(scene);
+    const events = new Map(store.events.map(e => [e.id, e]));
+    const remembered = new Set(store.memories.filter(m => m.holder === holder && m.event_id).map(m => m.event_id));
+    const recent = words(recentText);
+    const rows = [];
+
+    // Secrets this person keeps, whether or not a knowledge row says so.
+    for (const e of store.events) {
+        if (!e.secret?.owners?.includes(holder)) continue;
+        const from = [...here].filter(id => id !== holder && !e.secret.owners.includes(id) && !knows(store, id, e)).map(id => roster.nameOf(id)).filter(Boolean);
+        const others = e.secret.owners.filter(id => id !== holder).map(id => roster.nameOf(id)).filter(Boolean);
+        const who = others.length ? `${roster.nameOf(holder)} and ${listNames(others)} keep` : `${roster.nameOf(holder)} keeps`;
+        const line = `${who} this secret${from.length ? ` from ${listNames(from)}` : ''}: ${dot(e.summary)}`;
+        rows.push({ kind: 'secret', line, score: 3 + e.story_order / 1e9 });
+    }
+
+    for (const k of currentKnowledge(store, holder)) {
+        const e = events.get(k.event_id);
+        if (!e || e.secret?.owners?.includes(holder)) continue;
+        const keepers = e.secret?.owners || [];
+        // Someone else's secret goes only while one of its keepers is in the scene.
+        if (keepers.length && !keepers.some(id => here.has(id))) continue;
+        // A row that only records being there adds nothing to the story; what someone was told,
+        // worked out, half saw, believes wrongly or keeps for someone else does.
+        const there = k.method === 'participant' || k.method === 'witness';
+        const extra = Boolean(keepers.length || k.believed_version);
+        if (there && !extra && (k.awareness === 'full' || remembered.has(e.id))) continue;
+        let line = knowledgeLine(k, e, roster);
+        if (!line) continue;
+        if (keepers.length) {
+            const names = keepers.map(id => roster.nameOf(id)).filter(Boolean);
+            line = `${line} It is a secret ${listNames(names)} ${names.length > 1 ? 'keep' : 'keeps'}.`;
+        }
+        const touches = [...e.participants, ...e.witnesses.map(w => w.id)].some(id => id !== holder && here.has(id));
+        const hit = [...words(e.summary)].some(w => recent.has(w));
+        const score = (keepers.length ? 2 : 0) + (extra || !there ? 0.5 : 0) + (touches ? 0.5 : 0) + (hit ? 0.3 : 0) + k.story_order / 1e9;
+        rows.push({ kind: keepers.length ? 'secret' : 'known', line, score });
+    }
+    rows.sort((a, b) => b.score - a.score);
+    const kept = rows.slice(0, most);
+    return {
+        secrets: kept.filter(r => r.kind === 'secret').map(r => r.line),
+        known: kept.filter(r => r.kind === 'known').map(r => r.line),
+    };
+}
+
+/* ---- rows a light pass leaves -------------------------------------------------------- */
+
+/**
+ * What an event's people know of it: each participant fully, each witness in part (with what
+ * they saw or heard). The player keeps no rows. Returns the rows' raw fields for addRecord.
+ */
+export function rowsForEvent(event, roster, { date = '' } = {}) {
+    const out = [];
+    for (const id of event.participants) {
+        if (isPlayerId(id) || !roster.has(id)) continue;
+        out.push({ holder: id, event_id: event.id, awareness: 'full', method: 'participant', confidence: 100, since: { date } });
+    }
+    for (const w of event.witnesses) {
+        if (isPlayerId(w.id) || !roster.has(w.id) || event.participants.includes(w.id)) continue;
+        const name = roster.nameOf(w.id);
+        let part = clean(w.part);
+        if (part && !part.toLowerCase().startsWith(name.toLowerCase())) part = `${name} ${part[0].toLowerCase()}${part.slice(1)}`;
+        out.push({
+            holder: w.id, event_id: event.id, awareness: part ? 'partial' : 'full', method: 'witness', confidence: 90,
+            explanation: str(part, TEXT.explanation), since: { date },
+        });
+    }
+    return out;
+}
+
+/**
+ * The KNOWN EVENTS a light pass may say someone learned about: the latest events (and secrets)
+ * the people in the read took part in, saw or keep, as "K1: summary" lines with names.
+ *
+ * @param {object} store
+ * @param {object} roster
+ * @param {string[]} ids The people in the read.
+ * @returns {{ lines: string[], refs: Map<string, string> }}
+ */
+export function knownEventsTable(store, roster, ids, limit = 10) {
+    const given = new Set(ids || []);
+    const touches = (e) => e.participants.some(id => given.has(id)) || e.witnesses.some(w => given.has(w.id)) || e.secret?.owners?.some(id => given.has(id));
+    const picked = store.events.filter(e => e.summary && touches(e)).sort((a, b) => b.story_order - a.story_order).slice(0, limit);
+    const lines = [];
+    const refs = new Map();
+    picked.forEach((e, i) => {
+        const ref = `K${i + 1}`;
+        refs.set(ref, e.id);
+        const keepers = (e.secret?.owners || []).map(id => roster.nameOf(id)).filter(Boolean);
+        lines.push(`${ref}: ${dot(e.summary)}${keepers.length ? ` (a secret ${listNames(keepers)} ${keepers.length > 1 ? 'keep' : 'keeps'})` : ''}`);
+    });
+    return { lines, refs };
+}
+
+/* ---- hidden identities --------------------------------------------------------------- */
+
+const identityKey = (a, b) => `identity:${[a, b].sort().join('|')}`;
+
+/**
+ * Keeps one secret per hidden identity: "A and B are the same person", kept by the two, with a
+ * row for everyone the identity lists as knowing. Re-run whenever the cards change; what it made
+ * before and no longer matches goes, and rows made by hand are left alone.
+ *
+ * @param {object} store
+ * @param {object[]} characters WorldKit characters (with their identity links).
+ * @param {object} roster
+ * @returns {{ added: number, removed: number }}
+ */
+export function syncIdentities(store, characters, roster, { now = Date.now() } = {}) {
+    let added = 0;
+    let removed = 0;
+    const wanted = new Map();
+    for (const c of characters || []) {
+        if (!c?.id || !roster.has(c.id) || !normalizeLink(c.identity)) continue;
+        const other = linkedCard(c, characters);
+        if (!other?.id || !roster.has(other.id)) continue;
+        const key = identityKey(c.id, other.id);
+        if (wanted.has(key)) continue;
+        const knowers = whoKnows(c, other, characters).map(n => roster.idOf(n)).filter(id => id && id !== c.id && id !== other.id);
+        const [a, b] = [c.id, other.id].sort();
+        wanted.set(key, { a, b, knowers: [...new Set(knowers)] });
+    }
+    const mine = (r) => r.source?.type === 'identity';
+    for (const e of [...store.events.filter(mine)]) {
+        const want = wanted.get(e.source.key);
+        if (!want) {
+            for (const k of store.knowledge.filter(x => x.event_id === e.id && mine(x))) { removeRecord(store, 'knowledge', k.id); removed++; }
+            removeRecord(store, 'event', e.id);
+            removed++;
+            continue;
+        }
+        const rows = store.knowledge.filter(x => x.event_id === e.id && mine(x));
+        for (const k of rows) if (!want.knowers.includes(k.holder)) { removeRecord(store, 'knowledge', k.id); removed++; }
+        for (const id of want.knowers) {
+            if (rows.some(k => k.holder === id) || store.knowledge.some(k => k.holder === id && k.event_id === e.id)) continue;
+            addRecord(store, 'knowledge', { holder: id, event_id: e.id, awareness: 'full', method: 'background', confidence: 100, source: { type: 'identity', key: e.source.key } }, { now });
+            added++;
+        }
+        wanted.delete(e.source.key);
+    }
+    for (const [key, w] of wanted) {
+        const summary = `${roster.nameOf(w.a)} and ${roster.nameOf(w.b)} are the same person.`;
+        const ev = addRecord(store, 'event', {
+            kind: 'background', summary, participants: [w.a, w.b], secret: { owners: [w.a, w.b] }, truth: 'true', source: { type: 'identity', key },
+        }, { now });
+        added++;
+        for (const id of w.knowers) {
+            addRecord(store, 'knowledge', { holder: id, event_id: ev.id, awareness: 'full', method: 'background', confidence: 100, source: { type: 'identity', key } }, { now });
+            added++;
+        }
+    }
+    return { added, removed };
+}
