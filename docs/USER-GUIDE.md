@@ -17,6 +17,7 @@ Worldkit makes a chat feel like a living world. Characters get their own portrai
    - [Internal States](#internal-states)
    - [Vitals](#vitals)
    - [Inventory](#inventory)
+   - [Cognition](#cognition)
    - [Open Threads](#open-threads)
    - [Looks](#looks)
 6. [Slash commands](#slash-commands)
@@ -90,7 +91,7 @@ The menu has these tabs, in this order:
 | **Appearance** | How speech looks: dividers, spacing, avatar shapes and sizes, and the faces used for strangers. |
 | **Writing Rules** | How Worldkit reads speaker names and the dialogue format, and the ban list. |
 | **Threads** | Open Threads: promises, debts, secrets and similar things that are still unresolved. |
-| **Trackers** | Internal States, Vitals and Inventory. |
+| **Trackers** | Internal States, Vitals, Inventory and Cognition. |
 | **World Management** | Your worlds, saved states, and import and export. |
 | **Connections** | Which AI connection each helper uses. |
 | **Vectors** | Optional memory search over the story. |
@@ -456,6 +457,31 @@ A person with nothing carries the message **Carrying nothing.**
 - The reader only proposes changes (something found, bought, used or lost). You can edit anything by hand.
 - The tracker can be off and you can still add items by hand. The slash commands work either way (see [Slash commands](#slash-commands)).
 - The **Look** choice above these settings changes only how the block is drawn.
+
+---
+
+### Cognition
+
+**What it is.** What each person in the chat remembers, knows and keeps secret, and how each one sees the others. It replaces the old Bond Tracker and Memory. It lives in **Trackers → Cognition**, and it is kept per chat.
+
+**Work in progress.** Right now everything is added and fixed by hand. Reading it from the story, and sending it to the story model, come in later updates.
+
+**How to use it.**
+
+1. Open a chat, then open **Trackers → Cognition**.
+2. Pick a person under **Whose mind**.
+3. Use the four tabs:
+   - **Memories**: what this person remembers, with a title, a summary, the words said (one per line as `Name: words`), how much it matters, and what brings it back.
+   - **Knowledge**: what this person knows happened, how they know it (saw it, was told, worked it out) and how sure they are.
+   - **Relationships**: each pair side by side, one view per direction. **Edit** sets a side's status, feelings and summary; **Put back** returns it to the state before. The **Family**, **Platonic**, **Romance** and **Guidance** switches apply to both sides.
+   - **Secrets**: what this person keeps hidden, and who else knows.
+4. **Export this chat** saves everything as a file. **Import** adds a file to another chat; **Replace** swaps the chat's Cognition for the file's. The button beside **Whose mind** saves one person, and each memory has its own export button.
+
+**Known ties.** A character's profile has a **Ties** tab for who they already are to others when the story starts: "Byleth is Jeralt's son". The first time the two share a chat, the pair starts as father and son, never as strangers. A family word (son, sister, aunt) also turns on the family lock. Press **Set known ties** in Cognition, or **Set ties in this chat now** on the Ties tab, to start those pairs in the open chat. A pair that already exists is left alone. A tie to your persona is saved by name, so it follows you to a new install.
+
+**Names, not pronouns.** Records always use names. When a field you write holds he, she or they, the first **Save** says so, and a second **Save** keeps it as written. Quotes are left as said.
+
+**On the profile.** The **Relationships** card shows how this character and your persona see each other in the open chat, and the character's other relationships.
 
 ---
 

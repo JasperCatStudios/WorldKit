@@ -38,6 +38,7 @@ import { initTts } from './src/tts.js';
 import { primeLore } from './src/profile-text.js';
 import { initInternalStates } from './src/internal-states.js';
 import { initOldBondsCleanup } from './src/old-bonds-cleanup.js';
+import { initCognition } from './src/cognition.js';
 import { initVitals } from './src/vitals.js';
 import { initThreads } from './src/threads-runtime.js';
 import { initResultInjection } from './src/result-runtime.js';
@@ -254,6 +255,11 @@ jQuery(async () => {
                 initOldBondsCleanup();
             } catch (cleanupErr) {
                 console.error(LOG_PREFIX, 'Old bonds cleanup failed', cleanupErr);
+            }
+            try {
+                initCognition();
+            } catch (cognitionErr) {
+                console.error(LOG_PREFIX, 'initCognition failed', cognitionErr);
             }
             try {
                 initVitals();

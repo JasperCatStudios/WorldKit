@@ -8,6 +8,7 @@ import { debugLog } from './constants.js';
 import { portableCombat, normalizeCombatBlock } from './combat-store.js';
 import { normalizeKnives } from './knives-core.js';
 import { prefsForExport, prefsFromRecord } from './likes-core.js';
+import { normalizeTies } from './cognition-relations-core.js';
 
 /**
  * Sending one character to somebody else, and taking one in.
@@ -79,6 +80,8 @@ export async function serialiseCharacter(char) {
         imagePrompt: String(char.imagePrompt || ''),
         imageNegative: String(char.imageNegative || ''),
         // A secret identity travels by the other card's name (ids are not the same on another install).
+        // Known ties travel by the other person's name too; a name that is no card here is the player.
+        ties: normalizeTies(char.ties).map(t => ({ name: t.name, label: t.label, note: t.note })),
         identity: char.identity ? { withName: String(char.identity.withName || ''), prompt: String(char.identity.prompt || ''), knownBy: (Array.isArray(char.identity.knownBy) ? char.identity.knownBy : []).map(k => String(k?.name || '')).filter(Boolean) } : null,
         statusOverrides: char.statusOverrides && typeof char.statusOverrides === 'object'
             ? structuredClone(char.statusOverrides)
@@ -184,6 +187,7 @@ function applyRecord(char, record, name) {
     char.identity = record.identity && typeof record.identity === 'object'
         ? { withId: '', withName: String(record.identity.withName || ''), prompt: String(record.identity.prompt || ''), knownBy: (Array.isArray(record.identity.knownBy) ? record.identity.knownBy : []).map(n => ({ id: '', name: String(n || '') })).filter(k => k.name) }
         : null;
+    if (Array.isArray(record.ties)) char.ties = normalizeTies(record.ties.map(t => ({ to: '', name: t?.name, label: t?.label, note: t?.note })));
     char.aliases = Array.isArray(record.aliases) ? structuredClone(record.aliases) : [];
     char.statusOverrides = record.statusOverrides && typeof record.statusOverrides === 'object'
         ? structuredClone(record.statusOverrides)

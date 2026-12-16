@@ -3,6 +3,7 @@ import { renderCharacterExtras } from './ui-character-extras.js';
 import { pickLorebookInto } from './ui-lorebook-section.js';
 import { buildInventoryCard, inventoryAvailable, NO_CHAT_HINT } from './ui-inventory-card.js';
 import { buildIdentityCard } from './ui-identity.js';
+import { buildTiesCard } from './ui-cognition-ties.js';
 import { buildKnivesCard } from './ui-knives.js';
 import { buildLikesCard } from './ui-profile-likes.js';
 
@@ -25,6 +26,7 @@ export const PROFILE_TABS = Object.freeze([
     ['inventory', 'Inventory', 'fa-bag-shopping', 'What they carry, and their money.'],
     ['likes', 'Likes', 'fa-mug-hot', 'What they like and dislike: teas, foods, activities, gifts and topics.'],
     ['identity', 'Identity', 'fa-mask', 'A secret identity: link this card to another one they secretly are.'],
+    ['ties', 'Ties', 'fa-people-arrows', 'Who they already are to others when the story starts: a son, a sister, an old friend.'],
     ['visual', 'Visual Prompt', 'fa-image', 'Picture prompts for this character.'],
 ]);
 
@@ -121,6 +123,7 @@ export function buildProfileTabs(char, options = {}) {
             else if (current === 'knives') host.append(buildKnivesCard(char));
             else if (current === 'likes') host.append(buildLikesCard(char));
             else if (current === 'identity') host.append(buildIdentityCard(char));
+            else if (current === 'ties') host.append(buildTiesCard(char));
             else renderCharacterExtras(char, host, { part: 'visual' });
         } catch (err) {
             console.error('[Worldkit] profile tab failed', current, err);

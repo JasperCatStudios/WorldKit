@@ -2,6 +2,7 @@ import { getSettings } from './settings.js';
 import { readLoreEntry } from './character-fill.js';
 import { openLightbox } from './ui-portrait.js';
 import { buildStatusCard } from './ui-vitals.js';
+import { buildRelationshipCard } from './ui-cognition.js';
 import { buildProfileTabs, buildLoreLinkBar, buildVoiceLine } from './ui-profile-tabs.js';
 import { buildPersonaToggle } from './ui-combat-section.js';
 import { applyFactionTheme, buildFactionBanner, safeWorld } from './ui-faction.js';
@@ -197,10 +198,11 @@ export async function renderProfileView(char, container) {
     statusHost.className = 'sillynpc-cv-status';
     const drawStatus = () => statusHost.replaceChildren(buildStatusCard(char, { onChange: drawStatus }));
     try { drawStatus(); } catch (err) { console.warn('[Worldkit] could not draw the status card', err); }
-    // The Relationship card went with the Bond Tracker; WorldKit Cognition will bring relationships back.
+    // How this character and the player see each other in the open chat, from WorldKit Cognition.
     const cards = document.createElement('div');
     cards.className = 'sillynpc-cv-cards';
     cards.append(statusHost);
+    try { cards.append(buildRelationshipCard(char)); } catch (err) { console.warn('[Worldkit] could not draw the relationship card', err); }
     right.append(cards);
 
     // ── The lore entry, read in after the rest is on screen ─────────────────

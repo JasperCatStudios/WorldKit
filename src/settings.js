@@ -865,6 +865,8 @@ export function normalizeSettings(settings) {
         char.tags = (Array.isArray(char.tags) ? char.tags : []).map(t => String(t).trim()).filter(Boolean).slice(0, 12);
         // Knives: saved story twists, [{ id, text, used, theme? }] (see knives-core.js).
         if (!Array.isArray(char.knives)) char.knives = [];
+        // Known ties for WorldKit Cognition: [{ to, name, label, note }] (see cognition-relations-core.js).
+        if (!Array.isArray(char.ties)) char.ties = [];
     }
 
     // The register, seeded from whoever is already carrying a category name. An existing

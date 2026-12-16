@@ -3940,3 +3940,48 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .sillynpc-tracker-section .sillynpc-is-bar .mes_button { margin-left: auto; cursor: pointer; }
 .sillynpc-is-edit { width: 100%; font-family: monospace; font-size: 0.85em; margin-top: 6px; }
 .sillynpc-is-edit-row { display: flex; gap: 8px; margin-top: 4px; }
+
+/* ===== WorldKit Cognition (fork): the Trackers view, the profile's Relationships card and Ties tab ===== */
+.snpc-cognition .snpc-cog-overview { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.snpc-cognition .snpc-cog-counts { font-size: 0.9em; opacity: 0.85; }
+.snpc-cognition .snpc-cog-bar, .snpc-cog-ties .snpc-cog-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
+.snpc-cog-btn { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; }
+.snpc-cog-btn.is-danger:hover { color: var(--sillynpc-danger, #e5534b); }
+.snpc-cognition .snpc-cog-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.snpc-cognition .snpc-cog-pick select { flex: 1 1 180px; max-width: 320px; margin: 0; }
+.snpc-cognition .snpc-cog-pick-label { font-weight: 600; }
+.snpc-cognition .snpc-cog-tabs { margin: 6px 0; }
+.snpc-cog-row { display: flex; flex-direction: column; gap: 3px; padding: 6px 0; border-bottom: 1px solid var(--sillynpc-border, rgba(128,128,128,.3)); }
+.snpc-cog-row.is-pinned { border-left: 3px solid var(--SmartThemeQuoteColor, #c9a227); padding-left: 6px; }
+.snpc-cog-row-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.snpc-cog-row-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.snpc-cog-acts { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.snpc-cog-text { line-height: 1.4; }
+.snpc-cog-quote { font-style: italic; padding-left: 10px; border-left: 2px solid var(--sillynpc-border, rgba(128,128,128,.4)); }
+.snpc-cog-badge { font-size: 0.75em; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--sillynpc-border, rgba(128,128,128,.5)); opacity: 0.85; }
+.snpc-cog-badge.is-secret { border-color: var(--sillynpc-danger, #e5534b); color: var(--sillynpc-danger, #e5534b); }
+.snpc-cog-editing { padding: 8px; margin: 6px 0; border: 1px dashed var(--sillynpc-border, rgba(128,128,128,.5)); border-radius: var(--sillynpc-radius-md, 6px); }
+.snpc-cog-form { display: flex; flex-direction: column; gap: 6px; }
+.snpc-cog-field { display: flex; flex-direction: column; gap: 2px; }
+.snpc-cog-field-check { flex-direction: row; align-items: center; gap: 6px; }
+.snpc-cog-field textarea, .snpc-cog-field input.text_pole, .snpc-cog-field select { width: 100%; box-sizing: border-box; margin: 0; }
+.snpc-cog-field-label { font-weight: 500; }
+.snpc-cog-people { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.snpc-cog-warn { padding: 6px 8px; border-radius: 4px; background: rgba(229, 160, 75, 0.15); border: 1px solid rgba(229, 160, 75, 0.6); }
+.snpc-cog-formbar { display: flex; gap: 6px; }
+.snpc-cog-pair { margin: 10px 0; padding: 8px; border: 1px solid var(--sillynpc-border, rgba(128,128,128,.4)); border-radius: var(--sillynpc-radius-md, 6px); background: var(--sillynpc-bg-secondary, rgba(128,128,128,.06)); }
+.snpc-cog-pair-title { font-weight: 600; margin-bottom: 6px; }
+.snpc-cog-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.snpc-cog-side { display: flex; flex-direction: column; gap: 4px; }
+.snpc-cog-side-title { font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.03em; opacity: 0.75; }
+.snpc-cog-status { font-weight: 600; }
+.snpc-cog-moments { margin: 2px 0 0; padding-left: 1.2em; font-size: 0.9em; }
+.snpc-cog-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--sillynpc-border, rgba(128,128,128,.3)); }
+.snpc-cog-rules input.text_pole { flex: 1 1 220px; margin: 0; }
+.snpc-cog-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--sillynpc-border, rgba(128,128,128,.4)); border-radius: var(--sillynpc-radius-md, 6px); background: var(--sillynpc-bg-secondary, rgba(128,128,128,.08)); }
+.snpc-cog-card-line { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+.snpc-cog-card-who { opacity: 0.8; }
+.snpc-cog-ties .snpc-cog-tie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
+.snpc-cog-ties .snpc-cog-tie select { flex: 1 1 140px; max-width: 220px; margin: 0; }
+.snpc-cog-ties .snpc-cog-tie input.text_pole { flex: 1 1 120px; margin: 0; }
+.snpc-cog-ties .snpc-cog-tie.is-new { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--sillynpc-border, rgba(128,128,128,.4)); }

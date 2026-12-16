@@ -1,0 +1,95 @@
+/**
+ * WorldKit Cognition: settings (fork). Kept in settings.cognition and repaired on every read.
+ *
+ * Pure: no DOM, no SillyTavern imports.
+ */
+
+const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const bool = (v, d) => (v === undefined ? d : Boolean(v));
+const int = (v, lo, hi, d) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d;
+};
+const pick = (v, table, d) => (Object.prototype.hasOwnProperty.call(table, v) ? v : d);
+
+export const INJECT_POSITIONS = Object.freeze({ chat: 'In the chat', prompt: 'After the story string', before: 'Before the story string' });
+export const INJECT_ROLES = Object.freeze({ system: 'System', user: 'User', assistant: 'Assistant' });
+export const INJECT_WHO = Object.freeze({ scene: 'Who is in the scene', mentioned: 'Who was named lately' });
+
+/** Starting weights for ranking memories and moments. Re-spread over the signals present. */
+export const DEFAULT_WEIGHTS = Object.freeze({ importance: 35, similarity: 30, triggers: 20, recency: 10, emotion: 5 });
+
+export const COGNITION_DEFAULTS = Object.freeze({
+    enabled: false,
+    /** The light pass after every reply (events, memories, moments). */
+    lightPass: true,
+    /** The relationship check, every this many replies (0: only when asked). */
+    checkEvery: 4,
+    /** The slower pass for beliefs, rumors and merges, every this many replies (0: only when asked). */
+    slowEvery: 10,
+    /** Earlier messages sent with the one being read, for context. */
+    contextMessages: 3,
+    maxTokens: 1500,
+    /** A short list under each reply of what was kept, with undo. */
+    showSection: true,
+    /** The brain button in each message's toolbar, to read any message. */
+    readButton: true,
+    inject: Object.freeze({
+        enabled: true,
+        position: 'chat',
+        depth: 2,
+        role: 'system',
+        who: 'scene',
+        scanDepth: 6,
+        /** Approx tokens for the whole block. */
+        budgetTokens: 1200,
+        /** Each present character's guaranteed share before the rest goes by relevance. */
+        reserveTokens: 100,
+        /** Most memories and moments written out for one character. */
+        perCharacter: 6,
+        boundaries: true,
+        weights: DEFAULT_WEIGHTS,
+    }),
+});
+
+export function normalizeWeights(raw) {
+    const r = isObj(raw) ? raw : {};
+    const out = {};
+    for (const [k, d] of Object.entries(DEFAULT_WEIGHTS)) out[k] = int(r[k], 0, 100, d);
+    return out;
+}
+
+export function normalizeInject(raw) {
+    const r = isObj(raw) ? raw : {};
+    const d = COGNITION_DEFAULTS.inject;
+    return {
+        enabled: bool(r.enabled, d.enabled),
+        position: pick(r.position, INJECT_POSITIONS, d.position),
+        depth: int(r.depth, 0, 100, d.depth),
+        role: pick(r.role, INJECT_ROLES, d.role),
+        who: pick(r.who, INJECT_WHO, d.who),
+        scanDepth: int(r.scanDepth, 1, 50, d.scanDepth),
+        budgetTokens: int(r.budgetTokens, 100, 20000, d.budgetTokens),
+        reserveTokens: int(r.reserveTokens, 0, 2000, d.reserveTokens),
+        perCharacter: int(r.perCharacter, 0, 30, d.perCharacter),
+        boundaries: bool(r.boundaries, d.boundaries),
+        weights: normalizeWeights(r.weights),
+    };
+}
+
+/** The whole settings object, repaired. Safe on undefined and on garbage. */
+export function normalizeCognitionSettings(raw) {
+    const r = isObj(raw) ? raw : {};
+    const d = COGNITION_DEFAULTS;
+    return {
+        enabled: bool(r.enabled, d.enabled),
+        lightPass: bool(r.lightPass, d.lightPass),
+        checkEvery: int(r.checkEvery, 0, 50, d.checkEvery),
+        slowEvery: int(r.slowEvery, 0, 200, d.slowEvery),
+        contextMessages: int(r.contextMessages, 0, 20, d.contextMessages),
+        maxTokens: int(r.maxTokens, 200, 32000, d.maxTokens),
+        showSection: bool(r.showSection, d.showSection),
+        readButton: bool(r.readButton, d.readButton),
+        inject: normalizeInject(r.inject),
+    };
+}
