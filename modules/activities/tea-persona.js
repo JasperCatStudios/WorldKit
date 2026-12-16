@@ -4,8 +4,6 @@ import { contextBlocks } from '../../src/context-blocks.js';
 import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js';
 import { profileText } from '../../src/profile-text.js';
 import { likesPromptText } from '../../src/likes-core.js';
-import { getPerson, bondSettings } from '../../src/bonds.js';
-import { levelFor } from '../../src/bonds-core.js';
 import { term } from '../../src/activity-terms.js';
 import { parseTeaReply, moodWord, historyLine, KINDS } from '../../src/activity-tea-core.js';
 import { activitySettings, cardOf, userName } from './activities-runtime.js';
@@ -21,15 +19,6 @@ import { activitySettings, cardOf, userName } from './activities-runtime.js';
 
 const clip = (s, n) => String(s ?? '').replace(/\r/g, '').trim().slice(0, n);
 
-/** Words for how close the two are, from the guest's bond with the player. Empty when the bond is not tracked. */
-function bondWords(guest) {
-    try {
-        const person = getPerson(guest);
-        if (!person?.tracked) return '';
-        return levelFor(person.value, bondSettings().levels)?.level?.name || '';
-    } catch { return ''; }
-}
-
 /** The system prompt, the same in every round of a session (so a provider that caches prompts saves cost). */
 export function teaSystem({ state, preset }) {
     const s = activitySettings();
@@ -40,13 +29,12 @@ export function teaSystem({ state, preset }) {
     const ctx = getContext();
     const story = (ctx?.chat || []).filter(m => !m.is_system).slice(-Math.max(0, s.teaContextMessages)).map(m => `${m.name}: ${m.mes}`).join('\n\n');
     const blocks = contextBlocks('activities');
-    const bond = bondWords(guest);
     return [
         `You voice ${guest} in a short two-person ${tea} scene with ${user}. The scene is a game: you react in character and you judge how well ${user}'s words land with you. `
         + 'A separate program does the scoring from your single `reaction` word, so be honest and not generous.',
         card ? `[profile] ${clip(profileText(card), 700)}` : '',
         card && likesPromptText(card.prefs) ? `[tastes] ${clip(likesPromptText(card.prefs), 600)}\n(Use these to react. Never list or state them; show them through tone and small details.)` : '',
-        `[bond] ${bond || 'not recorded'}   [mood now] ${moodWord(state)}`,
+        `[mood now] ${moodWord(state)}`,
         story ? `[story]\n${clip(story, 2500)}` : '',
         ...blocks.map(b => clip(b, 1200)),
         DIALOGUE_RULE,

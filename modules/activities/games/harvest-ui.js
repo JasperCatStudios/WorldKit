@@ -2,7 +2,7 @@ import { assistOn } from '../../../src/touch-ease.js';
 import {
     zoneWidth, sweepMs, markerAt, hitQuality, newCook, tapStep, cookRewards, COOK_STEPS,
     newCast, advanceWait, tapCast, stepReel, pickFish, rivalCasts, contestWinner, totalWeight, fishRewards, catchItem,
-    plantSeed, tendPlot, harvestPlot, plotState, plotText, gardenRewards, MAX_PLOTS,
+    plantSeed, tendPlot, harvestPlot, plotState, plotText, gardenRewards, MAX_PLOTS, goodDish,
 } from '../../../src/activity-harvest-core.js';
 import { normalizeActionKey, actionKeyLabel } from '../../../src/activity-config-core.js';
 import { term } from '../../../src/activity-terms.js';
@@ -177,7 +177,7 @@ export function runCook(win, ctx) {
         { title: 'The goal', text: `Cook ${recipe.name}. Three steps: chop, heat and season. Each one is a timing test.` },
         { title: 'How a step works', text: 'A marker sweeps back and forth along a bar. A green zone sits somewhere on the bar. Tap the big button (or press Space) when the marker is inside the zone. The middle of the zone is a perfect hit.' },
         { title: 'The dish', text: 'Two points for a perfect step, one for a good one. Five or six points is a perfect dish and doubles the portion, three or four is good, two is fair, one is poor, and none is a burnt mess. The ingredients are used up either way.' },
-        { title: 'Serving', text: 'A good dish shared with a partner warms the bond a little, and more if it is a food they like (once a day). Played alone, you just keep the food.' },
+        { title: 'Serving', text: 'Share a good dish with a partner and they enjoy it, all the more if it is a food they like. Played alone, you just keep the food.' },
         { title: 'Settings', text: `The harder settings make the zone narrower and the marker faster. "Easier timing" in the Activities settings widens the zone and slows the marker. ${assist ? 'It is on now.' : 'It is off now.'}` },
     ]);
 
@@ -235,10 +235,10 @@ export function runCook(win, ctx) {
         const lines = settleActivity({
             activityId: ctx.activityId || 'cook', label, partner, lines: win.talk(),
             summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${recipe.name}, ${GRADE_TEXT[rewards.grade].toLowerCase()}.`,
-            rewards: { grade: rewards.grade, levelXp: rewards.levelXp, bonds: rewards.bonds, item: rewards.item, consume: rewards.consume, recipeId: rewards.grade === 'failed' ? '' : recipe.id },
+            rewards: { grade: rewards.grade, levelXp: rewards.levelXp, item: rewards.item, consume: rewards.consume, recipeId: rewards.grade === 'failed' ? '' : recipe.id },
         });
-        if (rewards.favorite && rewards.bonds.length) lines.push(`${recipe.name} is ${partner}'s favourite meal, and it shows.`);
-        else if (rewards.liked && rewards.bonds.length) lines.push(`${partner} loved the ${recipe.name}.`);
+        if (rewards.favorite && goodDish(rewards.grade)) lines.push(`${recipe.name} is ${partner}'s favourite meal, and it shows.`);
+        else if (rewards.liked && goodDish(rewards.grade)) lines.push(`${partner} loved the ${recipe.name}.`);
         setTimeout(() => resultCard({
             title: rewards.grade === 'failed' ? 'It burnt' : `${recipe.name} is ready`, grade: rewards.grade, extra: `${state.steps.filter(s => s.quality === 'perfect').length} perfect steps`,
             lines, again: 'Cook again', onAgain, onLeave, win,
@@ -401,7 +401,7 @@ export function runFish(win, ctx) {
         finished = true;
         press.destroy();
         cancelAnimationFrame(raf);
-        const rewards = fishRewards(results, { partner: Boolean(partner) });
+        const rewards = fishRewards(results);
         let winners = [];
         let contestText = '';
         let rival = [];
@@ -416,7 +416,7 @@ export function runFish(win, ctx) {
         const lines = settleActivity({
             activityId: ctx.activityId || 'fish', label, partner, lines: win.talk(), winners,
             summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${caught} of ${CASTS} landed${contest ? `, ${contestText}` : ''}.`,
-            rewards: { grade: rewards.grade, levelXp: rewards.levelXp, bonds: rewards.bonds, items: rewards.items },
+            rewards: { grade: rewards.grade, levelXp: rewards.levelXp, items: rewards.items },
         });
         if (contest) lines.unshift(contestText, `Your catch weighed ${totalWeight(results)}; ${partner}'s weighed ${totalWeight(rival)}.`);
         setTimeout(() => resultCard({
@@ -585,12 +585,12 @@ export function runGarden(win, ctx) {
         if (!alive()) return;
         finished = true;
         if (!acts.length) { onLeave(); return; }
-        const rewards = gardenRewards(acts, [], { partner: Boolean(partner) });
+        const rewards = gardenRewards(acts, []);
         speak('end', '', rewards.grade);
         const lines = settleActivity({
             activityId: ctx.activityId || 'garden', label, partner, lines: win.talk(),
             summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${acts.length} things done, ${harvested.length} harvested.`,
-            rewards: { grade: rewards.grade, levelXp: rewards.levelXp, bonds: rewards.bonds },
+            rewards: { grade: rewards.grade, levelXp: rewards.levelXp },
         });
         for (const it of harvested) lines.unshift(`You harvested ${it.qty} x ${it.name} (${it.note}).`);
         resultCard({ title: 'A good day in the garden', grade: rewards.grade, extra: `${acts.length} thing${acts.length === 1 ? '' : 's'} done`, lines, onLeave, win });

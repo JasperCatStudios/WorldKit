@@ -34,7 +34,7 @@ const CATEGORY_OF = {
     'Story messages sent': 'talk', 'Seconds between partner requests': 'talk', 'Seconds between spoken lines': 'talk',
     'Classic cooking': 'play', 'Easier timing (assist)': 'play', 'Study board': 'play', 'Difficulty': 'play', 'Controls': 'play',
     'Action key': 'play', 'Second action key': 'play',
-    'Skill XP and levels': 'progress', 'Bond nudges': 'progress', 'XP for skills used in fights': 'progress', 'Activities cost energy': 'progress',
+    'Skill XP and levels': 'progress', 'XP for skills used in fights': 'progress', 'Activities cost energy': 'progress',
     'Energy per activity': 'progress', 'Story minutes per activity': 'progress',
     'Activity music': 'sound', 'Music volume': 'sound', 'Sound map address': 'sound',
 };
@@ -90,11 +90,10 @@ export function renderActivitiesPane(pane, { head, makeSwitch } = {}) {
         toggle('The partner talks', 'talkOn', 'Off means short built-in lines and no requests to a model.'),
         toggle('Activity music', 'musicOn', 'Plays an activity\'s looping music from the sound map while it is open (each activity names its tag under Customize an activity; Tea Time uses its preset tag). Off means silence.'),
         toggle('Activities cost energy', 'vitalsOn', 'Each activity costs the player some energy, and one is refused when there is not enough. Only works while the Vitals Tracker is on and tracks energy.'),
-        toggle('Debug mode (testing)', 'debugMode', 'For testing: ignores energy costs, the need for a partner, who may examine, the exam readiness and daily attempt limits, and the once-a-day bond limit. Turn it off to play normally.'),
+        toggle('Debug mode (testing)', 'debugMode', 'For testing: ignores energy costs, the need for a partner, who may examine, and the exam readiness and daily attempt limits. Turn it off to play normally.'),
         toggle('Classic cooking', 'classicCooking', 'Cooking uses the old three timing taps instead of the hands-on kitchen (chopping, stirring, searing, seasoning). Off is the new kitchen.'),
         toggle('Easier timing (assist)', 'assist', 'Cooking, fishing and gardening: a wider zone and a slower marker.'),
         toggle('Skill XP and levels', 'xpOn', 'Finished activities add skill XP and a little level XP.'),
-        toggle('Bond nudges', 'bondOn', 'A good session can warm a tracked bond a little, once a day per person and activity.'),
         toggle('XP for skills used in fights', 'combatProfXp', 'Each fight adds XP to the skills the fighters used, so ranks grow from fighting too.'),
     );
     pane.append(

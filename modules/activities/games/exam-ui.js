@@ -100,14 +100,14 @@ export function runExam(win, ctx) {
         if (!alive || !win.isOpen()) return;
         alive = false;
         const verdict = judgeExam(verdicts, plan.length);
-        const rewards = examRewards({ passed: verdict.passed, average: verdict.average, tests: Math.max(1, verdicts.length), partner: Boolean(ctx.examiner), credential: ctx.credentialName });
+        const rewards = examRewards({ passed: verdict.passed, average: verdict.average, tests: Math.max(1, verdicts.length), credential: ctx.credentialName });
         const items = rewards.credential ? [credentialItem(rewards.credential)] : [];
         const lines = settleActivity({
             activityId: ctx.activityId || 'exam', label: ctx.label, partner: ctx.examiner,
             // A pass moves the rank up by itself, so the skill gets no extra XP on top of it.
             subject: verdict.passed ? '' : ctx.subject, lines: win.talk(),
             summary: `${ctx.label} (${ctx.subjectLabel}, to ${ctx.toRung}) with ${ctx.examiner}: ${verdict.passed ? 'passed' : 'not passed'}, ${percent(verdict.average)} on average.`,
-            rewards: { grade: rewards.grade, levelXp: rewards.levelXp, profXp: rewards.profXp, bonds: rewards.bonds, items, ...(rewards.promote ? { promote: { prof: ctx.subject } } : {}) },
+            rewards: { grade: rewards.grade, levelXp: rewards.levelXp, profXp: rewards.profXp, items, ...(rewards.promote ? { promote: { prof: ctx.subject } } : {}) },
         });
         if (rewards.credential && !activitySettings().itemsOn) lines.push(`Turn the Inventory on in the Activities settings to keep the ${rewards.credential}.`);
         const early = !verdict.passed && verdicts.length < plan.length && verdicts.every(v => v.passed);

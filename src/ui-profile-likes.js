@@ -136,7 +136,7 @@ export function buildLikesCard(char, { suggestions } = {}) {
         }
     };
 
-    // The favourite meal: a dish the character loves most. A cooked dish with this name earns a bigger bond bonus.
+    // The favourite meal: a dish the character loves most. A cooked dish with this name is noticed in the story.
     const favWrap = el('div');
     favWrap.append(el('strong', '', 'Favourite meal'));
     const fav = el('input', 'text_pole');

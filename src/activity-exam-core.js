@@ -137,9 +137,9 @@ export function judgeExam(verdicts, plannedCount) {
 
 /**
  * What the exam is worth. A pass raises the skill by one rank (`promote`) and pays the credential (`credential`); XP comes from
- * the average score either way, and a pass pays a little more. A partner who examines you earns a small trust nudge on a pass.
+ * the average score either way, and a pass pays a little more.
  */
-export function examRewards({ passed, average, tests = 1, partner = false, credential = '' }) {
+export function examRewards({ passed, average, tests = 1, credential = '' }) {
     const grade = !passed ? (average >= 0.4 ? 'fair' : 'poor') : average >= 0.9 ? 'perfect' : 'good';
     const mult = { perfect: 1.5, good: 1, fair: 0.6, poor: 0.3 }[grade];
     return {
@@ -148,6 +148,5 @@ export function examRewards({ passed, average, tests = 1, partner = false, crede
         credential: passed ? String(credential || '') : '',
         profXp: Math.round(tests * 3 * mult),
         levelXp: Math.round((6 + tests) * mult),
-        bonds: partner && passed ? [{ meter: 'trust', amount: grade === 'perfect' ? 1.5 : 1 }] : [],
     };
 }

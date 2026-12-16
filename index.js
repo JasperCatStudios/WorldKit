@@ -37,7 +37,7 @@ import { applyHistoryInjection } from './src/history-inject.js';
 import { initTts } from './src/tts.js';
 import { primeLore } from './src/profile-text.js';
 import { initInternalStates } from './src/internal-states.js';
-import { initBonds } from './src/bonds.js';
+import { initOldBondsCleanup } from './src/old-bonds-cleanup.js';
 import { initVitals } from './src/vitals.js';
 import { initThreads } from './src/threads-runtime.js';
 import { initResultInjection } from './src/result-runtime.js';
@@ -249,11 +249,11 @@ jQuery(async () => {
             try { syncDeliveryScripts(); applyDeliveryStyle(); } catch (err) { debugLog('Delivery tag scripts not synced', err); }
             initImagePromptInjection();
             initInternalStates();
-            // Its own guard: a bonds fault must not stop the modules registered after it.
+            // The Bond Tracker was removed: this takes what it left out of the regex list and each opened chat.
             try {
-                initBonds();
-            } catch (bondsErr) {
-                console.error(LOG_PREFIX, 'initBonds failed', bondsErr);
+                initOldBondsCleanup();
+            } catch (cleanupErr) {
+                console.error(LOG_PREFIX, 'Old bonds cleanup failed', cleanupErr);
             }
             try {
                 initVitals();
@@ -292,7 +292,7 @@ jQuery(async () => {
             } catch (threadsErr) {
                 console.error(LOG_PREFIX, 'initThreads failed', threadsErr);
             }
-            // After the bonds and before the modules: its GENERATION_STARTED search is put first,
+            // After the trackers and before the modules: its GENERATION_STARTED search is put first,
             // so it finishes before any module reads its picks. Off by default; off changes nothing.
             try {
                 initVectors();

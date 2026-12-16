@@ -32,7 +32,6 @@ import { renderThreadsView } from './ui-threads.js';
 import { renderAppearanceView, renderWritingRulesView, renderAdvancedView } from './ui-settings-tabs.js';
 import { renderPromptsView } from './ui-prompts.js';
 import { renderConnectionsView } from './connections.js';
-import { renderBondsView } from './ui-bonds.js';
 import { renderVitalsView } from './ui-vitals.js';
 import { renderInventoryView } from './ui-inventory.js';
 import { renderContentKitView } from './ui-content-kit.js';
@@ -182,7 +181,7 @@ function setupSettingsSearch() {
                 try { toastr.info('Show Every Setting was turned on so this one is visible. You can turn it off under Advanced.', 'Worldkit'); } catch { /* no toast */ }
             }
             switchTab(entry.tab);
-            // Into the right module or section first (Phone, Combat, Bonds...), then to the line itself.
+            // Into the right module or section first (Phone, Combat, Vitals...), then to the line itself.
             if (entry.sub) {
                 const nav = [...(manageRoot?.querySelectorAll('.sillynpc-subtab, .sillynpc-charview-tab') || [])].find(b => ownText(b) === entry.sub);
                 nav?.click();
@@ -325,7 +324,6 @@ function settingsTabs() {
           // The search reads these too: they are views of this page.
           extras: [
               { sub: 'Internal States', hint: 'What the characters think and feel.', render: v => renderInternalStatesSettings(v, () => {}) },
-              { sub: 'Bonds', hint: 'How the people in the story feel about you.', render: v => renderBondsView(v) },
               { sub: 'Vitals', hint: 'Health, hunger, energy and mood.', render: v => renderVitalsView(v) },
               { sub: 'Inventory', hint: 'Items and money.', render: v => renderInventoryView(v) },
           ] },
@@ -352,7 +350,7 @@ function settingsTabs() {
 let trackerView = 'internal';
 
 /**
- * The Trackers tab: Internal States, Bonds, Vitals and Inventory as four views of one page (same pattern as
+ * The Trackers tab: Internal States, Vitals and Inventory as three views of one page (same pattern as
  * Systems). The original SillyNPC default tracker has no view here any more.
  *
  * @param {HTMLElement} view
@@ -364,7 +362,6 @@ function renderTrackerView(view) {
     tabs.className = 'sillynpc-charview-tabs';
     for (const [id, label, hint] of [
         ['internal', 'Internal States', 'What the characters think and feel, written under each reply.'],
-        ['bonds', 'Bonds', 'How the people in the story feel about you.'],
         ['vitals', 'Vitals', 'Health, hunger, energy and mood. On or off.'],
         ['inventory', 'Inventory', 'Items and money. Only you by default.'],
     ]) {
@@ -386,8 +383,7 @@ function renderTrackerView(view) {
     const body = document.createElement('div');
     view.append(body);
     try {
-        if (trackerView === 'bonds') renderBondsView(body);
-        else if (trackerView === 'vitals') renderVitalsView(body);
+        if (trackerView === 'vitals') renderVitalsView(body);
         else if (trackerView === 'inventory') renderInventoryView(body);
         else renderInternalStatesSettings(body, () => renderTrackerView(view));
     } catch (e) {

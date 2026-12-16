@@ -133,7 +133,7 @@ export function syncDeliveryScripts({ force = false } = {}) {
         const there = list.find(x => x?.id === s.id);
         return there && typeof there.disabled === 'boolean' ? { ...s, disabled: there.disabled } : s;
     });
-    // The four tracker savers ship with the extension: any that is missing is added, one that is there is left as it is.
+    // The three tracker savers ship with the extension: any that is missing is added, one that is there is left as it is.
     const withSavers = withTrackerSavers(mergeRegexScripts(list, toWrite).merged);
     extension_settings.regex = withSavers.list;
     saveSettingsDebounced();

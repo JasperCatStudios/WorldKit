@@ -1,7 +1,6 @@
 import { getSettings, saveSettings } from './settings.js';
 import { factionOf, factionOrder, activeCharacterNames } from '../modules/shim.js';
 import { sceneSet } from './scene-cast.js';
-import { chatStore } from './bonds.js';
 import { FIND_SORTS, cleanSort, findEntries, pushRecent, fold, nameFromLabel } from './character-find-core.js';
 
 /**
@@ -22,16 +21,14 @@ export const FINDER_MIN = 4;
 const KEEP_QUERY_MS = 60000;
 const state = { query: '', at: 0 };
 
-/** What the sorts need to know right now: who is in the scene, how close each bond is, who was picked lately, the faction order. */
+/** What the sorts need to know right now: who is in the scene, who was picked lately, the faction order. */
 export function findContext() {
     const scene = new Set();
     try { for (const n of activeCharacterNames()) scene.add(fold(n)); } catch { /* no chat */ }
     try { for (const n of sceneSet()) scene.add(fold(n)); } catch { /* no scene tracker */ }
-    const bond = new Map();
-    try { for (const p of chatStore()?.people || []) if (p?.tracked !== false) bond.set(fold(p.name), Number(p.value) || 0); } catch { /* no bonds */ }
     let order = [];
     try { order = factionOrder(); } catch { /* no factions */ }
-    return { scene, bond, recent: getSettings().recentJoiners || [], factionOrder: order };
+    return { scene, recent: getSettings().recentJoiners || [], factionOrder: order };
 }
 
 /** Notes who was picked, so "Picked lately first" has something to go on. Never throws. */

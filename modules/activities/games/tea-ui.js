@@ -60,7 +60,7 @@ export function runTea(win, ctx) {
         { title: 'Their tastes', text: 'You are not told what they like. A heart on a tin or a plate means you already know. Watch their face and what they say: what they reveal is kept for next time.' },
         { title: 'Making the tea', text: 'Too early and the tea is weak, too late and it is bitter. Pouring inside the green gives the best cup.' },
         { title: 'Talking', text: 'Use the chat while you sip. Talking at least twice while you host is worth a point. There are no topics: say what you like.' },
-        { title: 'The result', text: 'You get a grade. A good or perfect cup warms the bond a little (once a day per guest), and there is a little XP. What you learn about their tastes is written down.' },
+        { title: 'The result', text: 'You get a grade and a little XP. What you learn about their tastes is written down.' },
     ]);
 
     const speak = talker(win, partner, label, () => describeHost(hostSession({ guest: partner, drink: chosenTea, food: chosenFood ? { name: chosenFood } : null, perf, brewWord, prefs }), { drinkWord: teaWord, stage: stage === 'offered' ? 'offered' : 'before' }));
@@ -245,7 +245,7 @@ export function runTea(win, ctx) {
         const lines = settleActivity({
             activityId: ctx.activityId || 'tea', label, partner,
             summary: `${label} with ${partner}: ${describeHost(session, { drinkWord: teaWord })}, ${GRADE_TEXT[grade].toLowerCase()}.`, lines: win.talk(),
-            rewards: { grade, levelXp: rewards.levelXp, bonds: rewards.bonds, restore: { hunger: gradedRestore(mealRestore({ drink: chosenTea, food: session.food?.name || '', recipes: preset.harvest?.recipes, defaults: preset.tea?.restore }), grade) } },
+            rewards: { grade, levelXp: rewards.levelXp, restore: { hunger: gradedRestore(mealRestore({ drink: chosenTea, food: session.food?.name || '', recipes: preset.harvest?.recipes, defaults: preset.tea?.restore }), grade) } },
         });
         const box = el('div', 'snpc-act-result');
         box.append(el('h3', '', `${GRADE_TEXT[grade]} cup`));

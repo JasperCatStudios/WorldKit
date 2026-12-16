@@ -3,7 +3,7 @@ import { createSession, beginNext, stepSession, sessionResult, gradeOfP, skipSte
 import { mechanicOf } from '../../../../src/mech/registry.js';
 import { flickUp, inRect, knobValue, toStage } from '../../../../src/mech/input.js';
 import { difficultyScale } from '../../../../src/craft/craft-core.js';
-import { cookRewardsForGrade, recipeLevel } from '../../../../src/activity-harvest-core.js';
+import { cookRewardsForGrade, recipeLevel, goodDish } from '../../../../src/activity-harvest-core.js';
 import { normalizeActionKey, actionKeyLabel } from '../../../../src/activity-config-core.js';
 import { settleActivity, sfx, startMusic, stopMusic, activitySettings, saveActivitySettings } from '../../activities-runtime.js';
 import { talker } from '../harvest-ui.js';
@@ -374,10 +374,10 @@ export function runKitchen(win, ctx) {
         const lines = settleActivity({
             activityId: ctx.activityId || 'cook', label, partner, subject: rewards.subject,
             summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${recipe.name}, ${GRADE_TEXT[grade].toLowerCase()}.`,
-            rewards: { grade, levelXp: rewards.levelXp, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp, bonds: rewards.bonds, item: rewards.item, consume: rewards.consume, recipeId: grade === 'failed' ? '' : recipe.id },
+            rewards: { grade, levelXp: rewards.levelXp, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp, item: rewards.item, consume: rewards.consume, recipeId: grade === 'failed' ? '' : recipe.id },
         });
-        if (rewards.favorite && rewards.bonds.length) lines.push(`${recipe.name} is ${partner}'s favourite meal, and it shows.`);
-        else if (rewards.liked && rewards.bonds.length) lines.push(`${partner} loved the ${recipe.name}.`);
+        if (rewards.favorite && goodDish(grade)) lines.push(`${recipe.name} is ${partner}'s favourite meal, and it shows.`);
+        else if (rewards.liked && goodDish(grade)) lines.push(`${partner} loved the ${recipe.name}.`);
         wrap.replaceChildren();
         const box = el('div', 'snpc-act-result');
         box.append(el('h3', '', grade === 'failed' ? 'A bit of a mess' : recipe.name));

@@ -63,7 +63,7 @@ export function ownText(el) {
     return String(copy.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
-/** The sub-tab a pane's content belongs to ("Phone", "Combat", "Bonds"), from where it sits. */
+/** The sub-tab a pane's content belongs to ("Phone", "Combat", "Vitals"), from where it sits. */
 function subOf(root, el) {
     const pane = el.closest?.('.sillynpc-subpane');
     if (!pane) return '';
@@ -154,7 +154,7 @@ export function buildSettingsIndex(tabs, extraRoots = () => []) {
         }
         collectNames(view, { tab: tab.id, tabLabel: tab.label }, found, seen);
 
-        // Other views of the same page (the Tracker page also holds Bonds and Vitals).
+        // Other views of the same page (the Tracker page also holds Vitals and Inventory).
         for (const extra of tab.extras || []) {
             const sub = document.createElement('div');
             try { extra.render(sub); } catch { continue; }

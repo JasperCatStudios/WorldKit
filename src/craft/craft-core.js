@@ -288,7 +288,7 @@ const DIFFICULTY_XP = Object.freeze({ easy: 0.8, normal: 1, hard: 1.3 });
 /**
  * What a finished craft is worth (the uniform outcome the settle step takes).
  * @param {{ craft: object, recipe: object, grade: string, tier?: number, difficulty?: string, partner?: boolean, consume?: object[] }} a
- * @returns {{ grade: string, levelXp: number, profXp: number, partnerProfXp: number, bonds: object[], items: object[], consume: object[], subject: string }}
+ * @returns {{ grade: string, levelXp: number, profXp: number, partnerProfXp: number, items: object[], consume: object[], subject: string }}
  */
 export function craftRewards({ craft, recipe, grade, tier = 0, difficulty = 'normal', partner = false, consume = [] }) {
     const mult = (GRADE_XP[grade] ?? 1) * (DIFFICULTY_XP[difficulty] ?? 1);
@@ -301,7 +301,6 @@ export function craftRewards({ craft, recipe, grade, tier = 0, difficulty = 'nor
         levelXp: Math.round(6 * mult * farm),
         profXp,
         partnerProfXp: partner ? Math.floor(profXp / 2) : 0,
-        bonds: partner && (grade === 'perfect' || grade === 'good') ? [{ meter: 'trust', amount: grade === 'perfect' ? 1 : 0.5 }] : [],
         items: out ? [{ name: out.name, qty: out.qty, kind: 'crafted', note: out.note }] : [],
         consume,
         subject: craft?.prof || '',
@@ -346,27 +345,26 @@ export function rollHelp(tier, rng = Math.random) {
 export const REACTIONS = Object.freeze(['praise', 'critique', 'empathize', 'silence']);
 
 /**
- * What the player's answer to the partner's work does. Each answer speaks to a different bond, and is worth most when it fits what
- * happened: praise a perfect job (affection), critique a failure so they learn (respect), empathize with a failure (trust). Saying
- * nothing is worth nothing, unless they like being left alone (respect). Then the CHARACTER decides: `taste` is how they take that
- * answer ('like', 'dislike' or '' for neutral, from their Likes tab). An answer they like is always welcome (worth at least half a
- * point, and half again more when it also fits the moment); one they dislike is worth nothing and is flagged. Bond nudges are only
- * ever positive.
- * @returns {{ meter: string, amount: number, verdict: 'liked' | 'disliked' | '' }}
+ * How well the player's answer to the partner's work lands, for the result text and the story. An answer is worth most when it
+ * fits what happened: praise a perfect job, critique a failure so they learn, empathize with a failure. Saying nothing is worth
+ * nothing. Then the CHARACTER decides: `taste` is how they take that answer ('like', 'dislike' or '' for neutral, from their Likes
+ * tab). An answer they like is always welcome (worth at least half a point, and half again more when it also fits the moment); one
+ * they dislike is worth nothing and is flagged.
+ * @returns {{ amount: number, verdict: 'liked' | 'disliked' | '' }}
  */
 export function reactionEffect(result, choice, taste = '') {
     const table = {
-        praise: { meter: 'affection', perfect: 1, normal: 0.5, fail: 0 },
-        critique: { meter: 'respect', perfect: 0, normal: 0.5, fail: 1 },
-        empathize: { meter: 'trust', perfect: 0, normal: 0.5, fail: 1 },
-        silence: { meter: 'respect', perfect: 0, normal: 0, fail: 0 },
+        praise: { perfect: 1, normal: 0.5, fail: 0 },
+        critique: { perfect: 0, normal: 0.5, fail: 1 },
+        empathize: { perfect: 0, normal: 0.5, fail: 1 },
+        silence: { perfect: 0, normal: 0, fail: 0 },
     };
     const row = table[choice];
-    if (!row) return { meter: '', amount: 0, verdict: '' };
+    if (!row) return { amount: 0, verdict: '' };
     const base = row[result] ?? 0;
-    if (taste === 'dislike') return { meter: row.meter, amount: 0, verdict: 'disliked' };
-    if (taste === 'like') return { meter: row.meter, amount: Math.round(Math.max(0.5, base * 1.5) * 10) / 10, verdict: 'liked' };
-    return { meter: row.meter, amount: base, verdict: '' };
+    if (taste === 'dislike') return { amount: 0, verdict: 'disliked' };
+    if (taste === 'like') return { amount: Math.round(Math.max(0.5, base * 1.5) * 10) / 10, verdict: 'liked' };
+    return { amount: base, verdict: '' };
 }
 
 /* ------------------------------------------------------------------ the shelf */

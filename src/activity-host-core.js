@@ -5,7 +5,6 @@
  *
  * The total is the drink's taste score (liked +2, disliked -1), the food's (liked +2, disliked -2, anything else +1, none 0), how well
  * the drink was made (the steeping: 0 to 2), one point for talking while hosting and one for setting the table nicely (a meal). It is graded perfect, good, fair or poor.
- * A good or perfect result nudges the bond a little (the caller applies the once-a-day rule); a poor one costs nothing.
  *
  * Pure: no DOM, no SillyTavern imports. Chance is injected.
  */
@@ -96,13 +95,12 @@ export function cannedReaction(reaction, rng = Math.random) {
 }
 
 /**
- * What a result is worth: the grade, small level XP, and a bond nudge for good or perfect (as Tea Time always did).
- * @returns {{ grade: string, levelXp: number, bonds: { meter: string, amount: number }[], milestone: string|null }}
+ * What a result is worth: the grade and small level XP.
+ * @returns {{ grade: string, levelXp: number }}
  */
-export function hostRewards(session, { affection = 0, highAffection = 60 } = {}) {
+export function hostRewards(session) {
     const grade = hostGradeOf(session.total);
-    const bonds = grade === 'perfect' ? [{ meter: 'affection', amount: 2 }, { meter: 'trust', amount: 1 }] : grade === 'good' ? [{ meter: 'affection', amount: 1 }] : [];
-    return { grade, levelXp: Math.round(10 * (GRADE_XP[grade] ?? 0.3)), bonds, milestone: grade === 'perfect' && Number(affection) >= highAffection ? 'tea_perfect' : null };
+    return { grade, levelXp: Math.round(10 * (GRADE_XP[grade] ?? 0.3)) };
 }
 
 /** Plain words about the session for the partner's talk. */

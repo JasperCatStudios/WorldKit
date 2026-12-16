@@ -1,6 +1,6 @@
 # Make your own activity
 
-You can add a completely new activity to the Activities hub with one `.js` file. It shows up as a tile in the tab you choose, and it gets the same partner choice, energy cost, streaks and Customize card as the built-in activities. You write only the game; Worldkit does the bookkeeping (XP, bonds, items, the story report).
+You can add a completely new activity to the Activities hub with one `.js` file. It shows up as a tile in the tab you choose, and it gets the same partner choice, energy cost, streaks and Customize card as the built-in activities. You write only the game; Worldkit does the bookkeeping (XP, items, the story report).
 
 > An activity file runs like a SillyTavern extension and can do anything one can. Only add files you trust.
 
@@ -57,7 +57,7 @@ window.WorldkitActivities.register({
 | `preset`, `term(key)` | The active world preset and its wording, for example `api.term('knowledge')`. |
 | `settings` | The Activities settings (`difficulty`, `assist`, `actionKey`, ...). |
 | `talk(beat, { state, player, outcome, event })` | The partner says something short. `beat` is `'start'`, `'moment'`, `'end'` or `'chat'`; the details say in plain words what is happening. Never blocks and never throws. |
-| `settle({ grade, summary, levelXp, profXp, subject, bonds, items, consume, winners })` | Ends the activity: records it, pays XP and bonds, hands out items, writes the story report. Call it once. Returns the lines to show. `grade` is `perfect`, `good`, `fair`, `poor` or `failed`. |
+| `settle({ grade, summary, levelXp, profXp, subject, items, consume, winners })` | Ends the activity: records it, pays XP, hands out items, writes the story report. Call it once. Returns the lines to show. `grade` is `perfect`, `good`, `fair`, `poor` or `failed`. |
 | `result({ title, grade, extra, lines, again })` | Shows the result card with **Play again** and **Back to the hub** buttons. |
 | `sfx(tag)`, `music(tag)` | Play a sound tag, or start (`music(tag)`) or stop (`music('')`) a loop. They follow the player's music and volume settings. |
 | `loadArt(img, key, vars, onMissing)` | Put a picture by manifest key in an `<img>`, searching the world, user and Content Kit folders. See [ASSETS-README.md](ASSETS-README.md). |

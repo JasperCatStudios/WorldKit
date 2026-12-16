@@ -7,7 +7,7 @@ import { debugLog } from './constants.js';
 /**
  * Who is in the scene right now (fork). This used to be a side effect of the original SillyNPC tracker, which
  * kept a list of characters, with stats, inside its own saved state. Only the list was ever needed by the rest
- * of Worldkit (the Vitals and Bonds "scene" triggers, the phone's "away" status, the history and vector
+ * of Worldkit (the Vitals "scene" trigger, the phone's "away" status, the history and vector
  * injections), so it is kept here, on its own, as plain names.
  *
  * How it works: each message that names or shows a speaker puts them in the scene, and somebody who has not

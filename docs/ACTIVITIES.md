@@ -2,7 +2,7 @@
 
 > **Beta, not complete.** Activities is the newest part of Worldkit. It is switched on by default, and you can turn the whole thing off, button included, with **Activities on** in **Modules, Activities**. Some tiles say "Coming soon". More is planned with no dates promised. Expect changes, and please [report what you find](REPORTING-BUGS.md).
 
-Activities is a hub (the green floating button) of things to do with a character, or alone. Finished activities can earn skill XP, cost a little energy and nudge a bond.
+Activities is a hub (the green floating button) of things to do with a character, or alone. Finished activities can earn skill XP and cost a little energy.
 
 ![The Activities hub](images/activities-hub.png)
 
@@ -54,13 +54,13 @@ You do not have to create a special character for any of these.
 
 ## Debug mode
 
-**Modules, Activities, Debug mode (testing)** turns off the limits so you can test: energy costs, needing a partner, who may examine, exam readiness and the daily attempt limit, and the once-a-day bond limit. Turn it off to play normally.
+**Modules, Activities, Debug mode (testing)** turns off the limits so you can test: energy costs, needing a partner, who may examine, exam readiness and the daily attempt limit. Turn it off to play normally.
 
 ## Settings
 
 The pane in **Modules, Activities** is grouped into **General**, **Table talk and the model**, **How the games play**, **Skills and energy** and **Music and sound**.
 
-- Energy cost only works while the Vitals tracker is on and tracks energy. Bond nudges only matter while Bonds is on.
+- Energy cost only works while the Vitals tracker is on and tracks energy.
 - The sound map address points at a sound map file of your own. An example with one sound is in [examples/sound-map-example.json](examples/sound-map-example.json). A missing file is silent.
 
 More detail is in the [user guide](USER-GUIDE.md#activities-beta).

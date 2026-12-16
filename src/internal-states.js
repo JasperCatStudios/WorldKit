@@ -31,11 +31,9 @@ import { THEME_PLAIN, dressDefault } from './tracker-themes.js';
  * Only display regexes run on it (the ones flagged Markdown only). The preset's stripping
  * regexes would delete the block they are meant to dress.
  *
- * Bonds are no longer part of it. They live in the Bond Tracker (bonds-core.js, bonds.js),
- * which clamps how fast a bond may grow instead of trusting the writer to. Blocks written
- * before the move may still carry a BONDS section: the tracker reads it once per chat to bring
- * the numbers over (latestInternalStatesHtml). New blocks have none, so the first new one
- * replaces an old one in what the writer and the story model are shown.
+ * Bonds are no longer part of it. Blocks written long ago may still carry a BONDS section; it is
+ * only shown, never read. New blocks have none, so the first new one replaces an old one in what
+ * the writer and the story model are shown.
  */
 
 const EXTRA_KEY = 'sillynpc_internal_states';
@@ -138,15 +136,6 @@ function previousState(chat, beforeId) {
         if (record) return record;
     }
     return null;
-}
-
-/**
- * The newest Internal States block in a chat, as stored, or ''. For the Bond Tracker's one-off
- * migration of the BONDS section older blocks carried.
- */
-export function latestInternalStatesHtml(chat) {
-    const record = previousState(Array.isArray(chat) ? chat : [], Array.isArray(chat) ? chat.length : 0);
-    return record ? String(record.html ?? '') : '';
 }
 
 function htmlToText(html) {

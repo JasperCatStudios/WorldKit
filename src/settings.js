@@ -102,7 +102,7 @@ export const defaultSettings = {
     /** Take the tags out of what is sent back to the model (older messages), starting this many messages back. */
     deliverySaverOn: true,
     deliverySaverDepth: 2,
-    /** How the lists of characters (who joins you in combat, games and activities) are ordered: scene, name, bond, recent or faction. */
+    /** How the lists of characters (who joins you in combat, games and activities) are ordered: scene, name, recent or faction. */
     findSort: 'scene',
     /** Who was picked lately, newest first, for the "Picked lately first" order. */
     recentJoiners: [],
@@ -349,12 +349,6 @@ export const defaultSettings = {
     /** How the shared history of fights and games goes into the story prompt. See rivalry-inject-core.js. */
     historyInject: {},
     /**
-     * The Bond Tracker: growth rules, levels and gates, milestone presets, how it reaches the
-     * story prompt. Repaired on read by normalizeBondSettings in bonds-core.js, so an empty
-     * object is every default. The bonds themselves are per chat, in the chat's metadata.
-     */
-    bonds: {},
-    /**
      * The Vitals Tracker: health, hunger and mood per person, per chat. Repaired on read by
      * normalizeVitalsSettings in vitals-core.js, so an empty object is every default - which is off.
      */
@@ -368,7 +362,7 @@ export const defaultSettings = {
     itemDatabase: {},
     /** Which connection reads replies for the inventory. Empty means your main API. */
     inventoryProfileId: '',
-    /** The look of each tracker block: { states, bonds, vitals, inventory }, each plain, parchment, persona or tactical. */
+    /** The look of each tracker block: { states, vitals, inventory }, each plain, parchment, persona or tactical. */
     trackerThemes: {},
     /**
      * Faction colours and artwork (faction-theme.js): palettes you add, the default faction, whether pictures are
@@ -389,8 +383,6 @@ export const defaultSettings = {
      * repairSceneSettings in scene-locations.js, so an empty object is every default - which is off.
      */
     scene: {},
-    /** Which connection proposes bond changes after a reply. Empty means your main API. */
-    bondProfileId: '',
     /**
      * Which connection's API key draws portraits on the Gemini backend. Empty means
      * whichever Google key SillyTavern currently has active.
@@ -942,7 +934,8 @@ export function normalizeSettings(settings) {
 
     if (typeof settings.speakerIgnoreList !== 'string') settings.speakerIgnoreList = '';
 
-    if (!['scene', 'name', 'bond', 'recent', 'faction'].includes(settings.findSort)) settings.findSort = 'scene';
+    // The "closest bond first" order went with the Bond Tracker.
+    if (!['scene', 'name', 'recent', 'faction'].includes(settings.findSort)) settings.findSort = 'scene';
     settings.recentJoiners = (Array.isArray(settings.recentJoiners) ? settings.recentJoiners : [])
         .filter(n => typeof n === 'string' && n.trim()).map(n => n.trim().slice(0, 80)).slice(0, 12);
 
@@ -1153,6 +1146,11 @@ export function normalizeSettings(settings) {
         for (const key of OBSOLETE_TRACKER_KEYS) delete settings.statusTracker[key];
         delete settings.statusTracker.hudMeterStyle;
     }
+
+    // The Bond Tracker was removed (Dec 2026): its settings, its connection and its tracker look go with it.
+    delete settings.bonds;
+    delete settings.bondProfileId;
+    if (settings.trackerThemes && typeof settings.trackerThemes === 'object') delete settings.trackerThemes.bonds;
 
     // The weather now comes only from the scene header: the model/Internal States weather sources were removed.
     delete settings.weatherProfileId;

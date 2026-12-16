@@ -115,13 +115,13 @@ export function runDrill(win, ctx) {
         cancelAnimationFrame(raf);
         // Run inside an exam: hand the run back and let the exam judge it (nothing is settled here).
         if (ctx.onFinish) { ctx.onFinish(run); return; }
-        const rewards = drillRewards(run, { partner: Boolean(partner) });
+        const rewards = drillRewards(run);
         speak('end', '', rewards.grade);
         const hits = run.results.filter(q => q !== 'miss').length;
         const lines = settleActivity({
             activityId: ctx.activityId || drill.id, label, partner, subject: ctx.subject || '', lines: win.talk(),
             summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${hits} of ${drill.rounds} hit.`,
-            rewards: { grade: rewards.grade, levelXp: rewards.levelXp, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp, bonds: rewards.bonds },
+            rewards: { grade: rewards.grade, levelXp: rewards.levelXp, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp },
         });
         setTimeout(() => resultCard({
             title: `${hits} of ${drill.rounds} hit`, grade: rewards.grade, extra: `${run.results.filter(q => q === 'perfect').length} dead centre`,

@@ -18,7 +18,7 @@ import {
 /**
  * The Vitals Tracker's SillyTavern side (fork): health, hunger, energy and mood, kept per chat in the
  * chat's metadata and read from each reply on a connection of your choosing. The rules live in
- * vitals-core.js; this file fetches what they need and stores what they return, as bonds.js does.
+ * vitals-core.js; this file fetches what they need and stores what they return.
  *
  * Off by default. With it off nothing is read, changed or added to the story prompt, and what is
  * already recorded is kept.

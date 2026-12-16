@@ -135,9 +135,9 @@ export function gradeOf(results) {
 
 /**
  * What the drill is worth. Harder settings pay a little more. A partner who drills along learns half as much.
- * @returns {{ grade: string, profXp: number, partnerProfXp: number, levelXp: number, bonds: { meter: string, amount: number }[] }}
+ * @returns {{ grade: string, profXp: number, partnerProfXp: number, levelXp: number }}
  */
-export function drillRewards(state, { partner = false } = {}) {
+export function drillRewards(state) {
     const grade = gradeOf(state.results);
     const mult = GRADE_XP[grade] ?? 0;
     const hard = { easy: 0.85, normal: 1, hard: 1.2 }[state.difficulty] || 1;
@@ -146,7 +146,6 @@ export function drillRewards(state, { partner = false } = {}) {
         grade, profXp,
         partnerProfXp: Math.floor(profXp / 2),
         levelXp: Math.round((4 + state.drill.rounds / 2) * mult),
-        bonds: partner && (grade === 'perfect' || grade === 'good') ? [{ meter: 'trust', amount: grade === 'perfect' ? 1 : 0.5 }] : [],
     };
 }
 

@@ -62,7 +62,6 @@
                 const lines = api.settle({
                     grade, levelXp: 4 + hits * 2,
                     summary: `${api.activity.label}${api.partner ? ` with ${api.partner}` : ' alone'}: ${hits} of 3 hits.`,
-                    bonds: api.partner && hits >= 2 ? [{ meter: 'trust', amount: 0.5 }] : [],
                 });
                 api.result({ title: `${hits} of 3`, grade, lines, again: 'Cast again' });
             });

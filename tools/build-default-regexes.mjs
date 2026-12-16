@@ -4,7 +4,7 @@
  *
  *   node tools/build-default-regexes.mjs
  *
- * The bond, vitals and inventory line scripts are kept as the JSON files they already are. The frames (the card around a block),
+ * The vitals and inventory line scripts are kept as the JSON files they already are. The frames (the card around a block),
  * the Internal States menus and the context savers are written here, so there is one place to change how the default look is drawn.
  * Only display scripts go into default-regexes.js; context savers are SillyTavern regexes and stay files.
  */
@@ -35,7 +35,6 @@ const ORANGE = ['#fab387', '250,179,135'];
 const PINK = ['#f5c2e7', '245,194,231'];
 const ROSE = ['#f38ba8', '243,139,168'];
 
-const bondsFrame = menu('Worldkit - Bonds Frame', 'BOND TRACKER', ...TEAL);
 const vitalsFrame = menu('Worldkit - Vitals Frame', 'VITALS', ...ROSE);
 
 const states = [
@@ -53,7 +52,6 @@ const states = [
 ];
 
 const files = {
-    'bonds/Worldkit-Bonds-Frame.json': bondsFrame,
     'vitals/Worldkit-Vitals-Frame.json': vitalsFrame,
 };
 for (const s of states) files[`internal-states/${s.scriptName.replace(/^Worldkit - /, 'Worldkit-').replace(/[^A-Za-z0-9-]+/g, '-')}.json`] = s;
@@ -68,7 +66,6 @@ for (const rel of stale) if (!files[rel]) fs.rmSync(path.join(regexDir, rel), { 
 
 // the order each tracker's display scripts run in
 const order = {
-    bonds: ['bonds/Worldkit-Bonds-Frame.json', 'bonds/Worldkit-Bond-Bars-Positive.json', 'bonds/Worldkit-Bond-Bars-Negative.json'],
     vitals: ['vitals/Worldkit-Vitals-Frame.json', 'vitals/Worldkit-Vitals-Bars.json'],
     inventory: ['inventory/Worldkit-Inventory-Frame.json', 'inventory/Worldkit-Inventory-Person.json', 'inventory/Worldkit-Inventory-Item.json'],
     states: Object.keys(files).filter(f => f.startsWith('internal-states/') && !f.includes('Context-Saver')),

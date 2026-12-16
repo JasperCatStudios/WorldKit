@@ -172,7 +172,7 @@ function showHub() {
     const who = el('div', 'snpc-act-who');
     who.append(field('With', select));
     attachCharacterFinder(who);
-    if (activitySettings().debugMode) root.append(el('p', 'snpc-act-note', 'Debug mode is on: energy, the partner requirement, exam limits and the daily bond limit are ignored.'));
+    if (activitySettings().debugMode) root.append(el('p', 'snpc-act-note', 'Debug mode is on: energy, the partner requirement and exam limits are ignored.'));
     const energy = energyStatus({});
     if (energy.active && energy.energy !== null) who.append(el('small', 'snpc-act-energy', `Energy ${Math.round(energy.energy)}`));
     root.append(who);

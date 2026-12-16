@@ -188,7 +188,6 @@ export function runCraft(win, ctx) {
     /* ------------------------------------------------------------------ the stages */
 
     let results = [];
-    let helpBonds = [];
     let prep = 'good';
     let ruined = false;
     let picks = [];
@@ -196,7 +195,6 @@ export function runCraft(win, ctx) {
 
     function begin() {
         results = [];
-        helpBonds = [];
         prep = 'good';
         ruined = false;
         picks = recipe.slots.filter(s => filled[s.id]).map(s => ({ material: filled[s.id], qty: s.qty }));
@@ -227,7 +225,7 @@ export function runCraft(win, ctx) {
 
     /**
      * One timing tap for each different material. With a partner, the last material is theirs: they get the task, it goes perfectly,
-     * normally or badly (by their skill), and the player answers (praise, critique or empathize), which nudges a bond.
+     * normally or badly (by their skill), and the player answers (praise, critique or empathize), which the story hears about.
      */
     function stagePrep(stage, next) {
         const all = [...new Map(picks.map(p => [p.material.id, p.material])).values()];
@@ -261,8 +259,7 @@ export function runCraft(win, ctx) {
                 box.style.cssText = 'flex-wrap:wrap; gap:8px; margin-top:10px;';
                 const choose = (choice) => {
                     const taste = (ctx.partnerFeedback || {})[choice] || '';
-                    const fx = choice ? reactionEffect(result, choice, taste) : { meter: '', amount: 0, verdict: '' };
-                    if (fx.amount > 0) helpBonds.push({ meter: fx.meter, amount: fx.amount });
+                    const fx = choice ? reactionEffect(result, choice, taste) : { amount: 0, verdict: '' };
                     const verb = { praise: 'praised', critique: 'critiqued', empathize: 'comforted', silence: 'left it to' }[choice] || 'said nothing to';
                     const feel = fx.verdict === 'disliked' ? ` ${partner} did not like that.` : fx.verdict === 'liked' ? ` ${partner} appreciated that.` : fx.amount > 0 ? ' It meant something.' : ' It did not really land.';
                     status.textContent = `${said} You ${verb} ${partner}.${feel}`;
@@ -519,7 +516,7 @@ export function runCraft(win, ctx) {
         const lines = settleActivity({
             activityId: ctx.activityId || craft.id, label, partner, subject: rewards.subject,
             summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${recipe.name}, ${GRADE_TEXT[grade].toLowerCase()}${ruined ? ` (${say('tended', 'the work')} was ruined)` : ''}.`,
-            rewards: { grade, levelXp: rewards.levelXp, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp, bonds: [...rewards.bonds, ...helpBonds], items: rewards.items, consume: rewards.consume },
+            rewards: { grade, levelXp: rewards.levelXp, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp, items: rewards.items, consume: rewards.consume },
         });
         const box = el('div', 'snpc-act-result');
         box.append(el('h3', '', out ? `${out.name}` : 'Nothing was made'));

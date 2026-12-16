@@ -11,7 +11,7 @@ import { isEditingIn } from './ui-edit-guard.js';
 import { inventorySettings, inventoryStore, latestReplyId, runInventoryUpdate, editInventoryText, INVENTORY_CHANGED_EVENT } from './inventory.js';
 
 /**
- * The Inventory section under a reply (fork), drawn right below the Bond Tracker's section. The
+ * The Inventory section under a reply (fork), drawn right below the Vitals section. The
  * block is dressed by the chosen look, or by the display regexes (regex/inventory/),
  * then made safe to insert. It is never part of the message text.
  */
@@ -22,10 +22,9 @@ const editing = new Set();
 /** What was typed in each open edit box, by "id:swipe", so a redraw puts it back instead of the saved numbers. */
 const drafts = new Map();
 
-/** Puts the section under the vitals section when there is one, so the three read Bonds, Vitals, Inventory. */
+/** Puts the section under the vitals section when there is one, so the two read Vitals, Inventory. */
 function place(mesEl, section) {
     const anchor = mesEl.querySelector('.sillynpc-vitals-section')
-        || mesEl.querySelector('.sillynpc-bond-section:not(.sillynpc-vitals-section):not(.sillynpc-inventory-section)')
         || mesEl.querySelector('.sillynpc-internal-states')
         || mesEl.querySelector('.sillynpc-status-box')
         || mesEl.querySelector('.mes_text');
@@ -61,7 +60,7 @@ export function drawInventorySection(mesEl) {
     if (!record && !latest) return;
 
     const section = document.createElement('div');
-    section.className = 'sillynpc-inventory-section sillynpc-bond-section';
+    section.className = 'sillynpc-inventory-section sillynpc-tracker-section';
     const bar = document.createElement('div');
     bar.className = 'sillynpc-is-bar';
     const title = document.createElement('span');

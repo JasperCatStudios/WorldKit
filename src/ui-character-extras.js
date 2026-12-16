@@ -393,7 +393,7 @@ export function renderInternalStatesSettings(container, rerender) {
 
     const redraw = () => document.querySelectorAll('#chat .mes').forEach(drawSection);
 
-    // An on/off switch like Bonds and Vitals. It is stored in internalStatesMode: off is "off", on is
+    // An on/off switch like Vitals and Inventory. It is stored in internalStatesMode: off is "off", on is
     // "after" (a second request writes the block) or "inline" (the story model writes it, see below).
     const toggleWrap = document.createElement('div');
     toggleWrap.className = 'sillynpc-setting';
@@ -419,7 +419,7 @@ export function renderInternalStatesSettings(container, rerender) {
     toggleHelp.className = 'notes';
     toggleHelp.style.cssText = 'margin-top:4px; display:block;';
     toggleHelp.textContent = 'A second request writes the state block (agendas, thoughts, body scale, Chekhov, GM '
-        + 'notebook, world sim; bonds live in the Bonds view) and it is shown in its own section under the message. '
+        + 'notebook, world sim) and it is shown in its own section under the message. '
         + 'It uses the connection chosen for Internal states in Connections (the Main API until you pick one), '
         + 'and its instructions are in Prompts, under Tracker prompts.';
     toggleWrap.append(toggleRow, toggleHelp);

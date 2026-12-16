@@ -3,7 +3,7 @@ import { getRegexScripts, runRegexScript } from '../../../regex/engine.js';
 import { TRACKER_THEMES, THEMED_TRACKERS, THEME_PLAIN, THEME_CUSTOM, THEME_FONTS_URL, CUSTOM_REGEX_PREFIX_DEFAULT, applyThemeRegexes, dressDefault, customScripts, applyCustomScripts } from './tracker-themes.js';
 
 /**
- * Which look each tracker uses, kept in the settings as { states, bonds, vitals, inventory }.
+ * Which look each tracker uses, kept in the settings as { states, vitals, inventory }.
  *
  * Choosing a look in one tracker's menu chooses it for all of them, so the blocks under a reply
  * always match; each can be changed back on its own afterwards.
@@ -46,7 +46,7 @@ export function customRegexScripts() {
  * regexes), so a person who never picks one sees exactly what they saw before.
  *
  * @param {string} html
- * @param {'bonds'|'vitals'|'inventory'} tracker
+ * @param {'vitals'|'inventory'} tracker
  * @param {(html: string) => string} fallback
  */
 export function dressWithTheme(html, tracker, fallback) {

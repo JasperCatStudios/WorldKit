@@ -39,7 +39,6 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     cannedLines: true,            // built-in lines for the partner when the model is off (off means silence)
     showHowTo: true,              // the How to play tab
     talkTokens: 120,
-    bondOn: true,
     xpOn: true,
     itemsOn: true,
     vitalsOn: true,
@@ -50,7 +49,7 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     combatProfXpCap: 12,
     musicOn: true,
     scripts: [],                  // the activity files the player added: [{ name, url }]
-    debugMode: false,             // testing: ignores energy, the partner requirement, exam limits and the daily bond limit
+    debugMode: false,             // testing: ignores energy, the partner requirement and exam limits
     classicCooking: false,        // the old three-tap cooking instead of the hands-on kitchen (kept as a fallback)
     mechControls: {},             // the way you last played each kind of step: { stir: 'button', ... }
     controls: 'auto',             // how the hands-on games are played: auto, pointer (mouse and touch) or button (the action button or key)
@@ -108,7 +107,7 @@ export function normalizeActivitySettings(raw) {
         talkOn: bool('talkOn'), showTalk: bool('showTalk'), cannedLines: bool('cannedLines'),
         talkCooldownSec: int(r.talkCooldownSec, 0, 300, d.talkCooldownSec), speakCooldownSec: int(r.speakCooldownSec, 0, 300, d.speakCooldownSec), showHowTo: bool('showHowTo'),
         talkTokens: int(r.talkTokens, 30, 400, d.talkTokens),
-        bondOn: bool('bondOn'), xpOn: bool('xpOn'), itemsOn: bool('itemsOn'), vitalsOn: bool('vitalsOn'),
+        xpOn: bool('xpOn'), itemsOn: bool('itemsOn'), vitalsOn: bool('vitalsOn'),
         energyCost: int(r.energyCost, 0, 100, d.energyCost),
         activityMinutes: int(r.activityMinutes, 0, 600, d.activityMinutes),
         combatProfXp: bool('combatProfXp'),

@@ -6,7 +6,7 @@ import {
 
 /**
  * What a drop-in activity receives (fork). Built for each run from the hub's own pieces, so a custom activity uses exactly the
- * tools the built-in games use: the activity window, the partner, table talk, one call to settle (XP, bonds, items, records,
+ * tools the built-in games use: the activity window, the partner, table talk, one call to settle (XP, items, records,
  * the story report), sounds, art, wording, the inventory. Documented in docs/MAKE-AN-ACTIVITY.md.
  */
 
@@ -59,9 +59,9 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart 
         },
 
         /**
-         * Ends the activity: records it, pays XP and bonds, hands out items, writes the story report. Safe to call once;
+         * Ends the activity: records it, pays XP, hands out items, writes the story report. Safe to call once;
          * a second call does nothing. result: { grade: 'perfect'|'good'|'fair'|'poor'|'failed', summary, levelXp?, profXp?,
-         * subject?, bonds?: [{ meter, amount }], items?: [{ name, qty, kind, note }], consume?: [{ name, qty }], winners?: [] }.
+         * subject?, items?: [{ name, qty, kind, note }], consume?: [{ name, qty }], winners?: [] }.
          * Returns the lines to show on the result card.
          */
         settle(result = {}) {
@@ -75,7 +75,7 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart 
                 lines: win.talk(),
                 rewards: {
                     grade, levelXp: Number(result.levelXp) || 0, profXp: Number(result.profXp) || 0, partnerProfXp: Number(result.partnerProfXp) || 0,
-                    bonds: Array.isArray(result.bonds) ? result.bonds : [], items: Array.isArray(result.items) ? result.items : [],
+                    items: Array.isArray(result.items) ? result.items : [],
                     consume: Array.isArray(result.consume) ? result.consume : [],
                 },
             });

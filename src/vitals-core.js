@@ -2,7 +2,7 @@
  * The Vitals Tracker's rules (fork): health, hunger and mood for the people in a story.
  *
  * Pure: no DOM, no SillyTavern imports, so it is tested in node. vitals.js is the SillyTavern
- * side, and it is built the way bonds.js is: the numbers are kept per chat, a separate request
+ * side: the numbers are kept per chat, a separate request
  * reads each reply and only PROPOSES values, and the limits below decide how much of a
  * proposal happens.
  *

@@ -173,20 +173,23 @@ export function cookGrade(state) {
 const DISH_NOTE = Object.freeze({ perfect: 'perfectly cooked', good: 'well cooked', fair: 'plain but fine', poor: 'a little overcooked', failed: 'burnt beyond saving' });
 
 /**
- * What the dish is worth. A perfect dish is a double portion. A good or perfect dish served to a partner nudges a bond a little, and
- * more when it is a food they like. Played alone there is no partner to serve (pass `partner: false`).
- * @returns {{ grade: string, levelXp: number, item: object, consume: object[], bonds: object[], liked: boolean }}
+ * What the dish is worth. A perfect dish is a double portion. `liked` and `favorite` say whether the partner likes the food, so the
+ * story can say so. Played alone there is no partner to serve (pass `partner: false`).
+ * @returns {{ grade: string, levelXp: number, item: object, consume: object[], liked: boolean, favorite: boolean }}
  */
 export function cookRewards(state, { prefs, partner = true, pack = [] } = {}) {
     return cookRewardsForGrade(state.recipe, cookGrade(state), { prefs, partner, pack });
 }
+
+/** Whether a dish came out well enough for the partner to enjoy it (good or perfect). */
+export const goodDish = (grade) => grade === 'perfect' || grade === 'good';
 
 /** XP by how hard it was played: easy a little less, hard a little more. */
 export const DIFFICULTY_XP = Object.freeze({ easy: 0.8, normal: 1, hard: 1.3 });
 
 /**
  * What a dish of a given grade is worth. The grade comes from the old three-tap game or the new step game; everything after it is the
- * same: the dish and its quantity, the bonds (more for a food they like, double for their favourite meal), level XP, and cooking skill
+ * same: the dish and its quantity, whether the partner likes it, level XP, and cooking skill
  * XP (more for a harder recipe and a harder difficulty, half when the recipe is far below the cook's tier so it cannot be farmed).
  * @param {object} recipe
  * @param {string} grade perfect | good | fair | poor | failed
@@ -200,12 +203,9 @@ export function cookRewardsForGrade(recipe, grade, { prefs, partner = true, pack
     const hard = DIFFICULTY_XP[difficulty] ?? 1;
     const favorite = Boolean(partner) && !failed && isFavoriteMeal(prefs, recipe?.name);
     const liked = Boolean(partner) && !failed && (favorite || matchPref(prefs, 'food', recipe?.name) === 'like');
-    const bonds = [];
-    if (partner && (grade === 'perfect' || grade === 'good')) bonds.push({ meter: 'trust', amount: grade === 'perfect' ? 1 : 0.5 });
-    if (liked && (grade === 'perfect' || grade === 'good')) bonds.push({ meter: 'affection', amount: (grade === 'perfect' ? 2 : 1) * (favorite ? 2 : 1) });
     const profXp = Math.round(10 * (0.6 + 0.2 * level) * mult * hard * farm);
     return {
-        grade, liked, favorite, bonds, subject: 'cooking', recipeId: recipe?.id || '',
+        grade, liked, favorite, subject: 'cooking', recipeId: recipe?.id || '',
         levelXp: Math.round(8 * mult * hard * farm),
         profXp, partnerProfXp: partner ? Math.floor(profXp / 2) : 0,
         item: failed
@@ -353,14 +353,10 @@ export function fishGrade(results) {
 }
 
 /** What a fishing session is worth. Items are the fish caught. */
-export function fishRewards(results, { partner = true } = {}) {
+export function fishRewards(results) {
     const grade = fishGrade(results);
     const items = (results || []).map(catchItem).filter(Boolean);
-    return {
-        grade, items,
-        levelXp: Math.round(8 * GRADE_XP[grade]),
-        bonds: partner && (grade === 'perfect' || grade === 'good') ? [{ meter: 'trust', amount: grade === 'perfect' ? 1 : 0.5 }] : [],
-    };
+    return { grade, items, levelXp: Math.round(8 * GRADE_XP[grade]) };
 }
 
 /* ---- the contest: you and your partner fish, the heavier catch wins ---- */
@@ -508,13 +504,9 @@ export function gardenGrade(acts) {
 }
 
 /** What a garden visit is worth: a little XP by how it went. The harvest itself is the reward items. */
-export function gardenRewards(acts, items = [], { partner = true } = {}) {
+export function gardenRewards(acts, items = []) {
     const grade = gardenGrade(acts);
-    return {
-        grade, items,
-        levelXp: Math.round(6 * GRADE_XP[grade]),
-        bonds: partner && (grade === 'perfect' || grade === 'good') ? [{ meter: 'trust', amount: 0.5 }] : [],
-    };
+    return { grade, items, levelXp: Math.round(6 * GRADE_XP[grade]) };
 }
 
 /** How the soon-to-be-ready plots read: "ready", "needs 2 more days", "tended today". */

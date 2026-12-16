@@ -7,14 +7,14 @@ import { buildConnectionProfilePicker } from './ui-connection-profiles.js';
  * Which connection profile each part of Worldkit runs on (fork).
  *
  * One list for the whole extension, drawn as the Connections tab. Most rows are ordinary
- * settings that already existed (combat, internal states, bonds, vitals) and are simply gathered here;
+ * settings that already existed (combat, internal states, vitals, inventory) and are simply gathered here;
  * Phone and Games keep their own settings objects, so those rows drive the picker each of them
  * already has rather than writing behind their backs.
  */
 
 /** @type {{ id: string, label: string, help: string, key?: string, dom?: string }[]} */
 /** The connections that belong to the Trackers group. */
-const TRACKER_CONNECTIONS = ['internal', 'bonds', 'vitals', 'inventory'];
+const TRACKER_CONNECTIONS = ['internal', 'vitals', 'inventory'];
 /** The connections that belong to the Modules group: the three windows with a connection of their own. */
 const MODULE_CONNECTIONS = ['combat', 'phone', 'games', 'knives', 'activities'];
 
@@ -23,8 +23,6 @@ export const CONNECTION_USES = [
       help: 'Generating combat stats from lore, and the table talk during a fight.' },
     { id: 'internal', label: 'Internal states', scope: 'root', key: 'internalStatesProfileId',
       help: 'What characters think and feel.' },
-    { id: 'bonds', label: 'Bonds', scope: 'root', key: 'bondProfileId',
-      help: 'Reading each reply to propose bond changes and milestones (Bond Tracker, after-the-reply timing).' },
     { id: 'vitals', label: 'Vitals', scope: 'root', key: 'vitalsProfileId',
       help: 'Reading each reply to update health, hunger and mood (Vitals Tracker).' },
     { id: 'inventory', label: 'Inventory', scope: 'root', key: 'inventoryProfileId',

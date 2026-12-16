@@ -4,7 +4,6 @@ import { buildDialogueFormatPrompt } from './constants.js';
 import { TIME_PERIODS } from './phone-image-requests.js';
 import { INTERNAL_STATES_SYSTEM, isBuiltInStatesPrompt } from './internal-states.js';
 import { INVENTORY_SYSTEM } from './inventory-core.js';
-import { BOND_SYSTEM } from './bonds-core.js';
 import { VITALS_SYSTEM } from './vitals-core.js';
 import { DEFAULT_PROMPT, PROMPT_SHORT } from './phone-prompts.js';
 import { buildDeliveryPrompt } from './delivery-core.js';
@@ -72,16 +71,6 @@ export const PROMPTS = [
         isStale: (text) => isBuiltInStatesPrompt(text),
         emptyNote: 'The built-in instructions are sent.',
         available: () => getSettings().internalStatesMode === 'after',
-    },
-    {
-        id: 'bondsReader',
-        key: 'bonds.prompt',
-        label: 'Bonds: Reader Instructions',
-        home: 'Trackers',
-        help: 'The system prompt of the separate request that reads each reply for bond changes. Empty uses '
-            + 'the built-in. The rules, levels and milestones are always added after it.',
-        recommended: () => BOND_SYSTEM,
-        emptyNote: 'The built-in instructions are sent.',
     },
     {
         id: 'vitalsReader',

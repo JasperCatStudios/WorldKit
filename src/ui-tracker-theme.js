@@ -3,18 +3,17 @@ import { TRACKER_THEMES, THEME_PLAIN, THEME_CUSTOM, CUSTOM_REGEX_PREFIX_DEFAULT 
 import { getTrackerTheme, setAllTrackerThemes, customRegexScripts } from './tracker-theme-setting.js';
 import { getSettings, saveSettings } from './settings.js';
 import { drawSection } from './internal-states.js';
-import { redrawAllBondSections } from './bonds.js';
 import { redrawAllVitalsSections } from './vitals-section.js';
 import { redrawAllInventorySections } from './inventory-section.js';
 
 /**
  * The "Look" choice shown at the top of each tracker's menu.
  *
- * It is one choice for all four trackers: picking Cozy Parchment in Vitals picks it for Bonds,
+ * It is one choice for all three trackers: picking Cozy Parchment in Vitals picks it for
  * Inventory and Internal States too, so what appears under a reply always matches. Each menu
  * shows the same current value, and changing it anywhere changes it everywhere.
  *
- * @param {'states'|'bonds'|'vitals'|'inventory'} tracker Whose menu this is.
+ * @param {'states'|'vitals'|'inventory'} tracker Whose menu this is.
  * @param {{ onChange?: () => void }} [options] Called after the choice, to redraw the menu.
  */
 export function buildThemePicker(tracker, { onChange } = {}) {
@@ -39,10 +38,9 @@ export function buildThemePicker(tracker, { onChange } = {}) {
     select.addEventListener('change', () => {
         setAllTrackerThemes(select.value);
         // What is already under the replies is drawn again in the new look.
-        redrawAllBondSections();
         redrawAllVitalsSections();
         redrawAllInventorySections();
-        for (const name of ['sillynpc-bonds-changed', 'sillynpc-vitals-changed', 'sillynpc-inventory-changed']) eventSource.emit(name);
+        for (const name of ['sillynpc-vitals-changed', 'sillynpc-inventory-changed']) eventSource.emit(name);
         try { document.querySelectorAll('#chat .mes').forEach(drawSection); } catch { /* chat not open */ }
         onChange?.();
     });
@@ -57,8 +55,8 @@ export function buildThemePicker(tracker, { onChange } = {}) {
           + 'the block you mean. The line formats are in the Worldkit-Content regex README.'
         : select.value === THEME_PLAIN
         ? 'How the block under a reply looks. Default - Freaky Frankenstein leaves it to the regexes you have imported in SillyTavern (the Freaky Frankenstein preset\'s, plus the Worldkit bars from the Content Kit), the way it always was. '
-          + 'Picking a look here picks it for Internal States, Bonds, Vitals and Inventory together.'
-        : 'Picked for Internal States, Bonds, Vitals and Inventory together, so they match. The model always writes the same plain block; '
+          + 'Picking a look here picks it for Internal States, Vitals and Inventory together.'
+        : 'Picked for Internal States, Vitals and Inventory together, so they match. The model always writes the same plain block; '
           + 'the look is drawn over it afterwards, so it can be changed on blocks already written. The same looks are in the Worldkit-Content regex folder for use outside the extension.';
     wrap.append(row, help);
     if (select.value === THEME_CUSTOM) wrap.append(customControls());

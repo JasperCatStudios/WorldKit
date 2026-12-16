@@ -7,8 +7,8 @@
  * look to anyone who prefers to import regexes.
  *
  * The visual style comes from the owner's two HTML mock-ups; the structure of each block is
- * ours (a bond line is Affection / Trust / Respect / Desire / Level, not the mock-up's single
- * bond bar), so only colours, fonts, borders and bars were taken.
+ * ours (a vitals line is Health / Hunger / Mood / Energy, an inventory line is one item), so only
+ * colours, fonts, borders and bars were taken.
  *
  * A block is a <details> whose <summary> names it. One regex restyles the opening tag and
  * summary (so the details itself becomes the card), and the line regexes turn each line into a
@@ -30,7 +30,7 @@ export const TRACKER_THEMES = Object.freeze({
     [THEME_CUSTOM]: 'Custom (my own regexes)',
 });
 /** The trackers that have a look. `states` is the Internal States template, the rest are regex-dressed. */
-export const THEMED_TRACKERS = Object.freeze(['states', 'bonds', 'vitals', 'inventory']);
+export const THEMED_TRACKERS = Object.freeze(['states', 'vitals', 'inventory']);
 
 export const THEME_FONTS_URL = 'https://fonts.googleapis.com/css2?family=Anton&family=Crimson+Pro:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap';
 
@@ -115,28 +115,6 @@ const topLine = (left, right) => `<div style="display:flex;justify-content:space
 const NAME = '(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\u2192\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?';
 const sp = '\\s{0,8}';
 
-const BOND_FIND = (sign) => `/-?[ \\t]{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\u2192\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\u2192\\s{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\|\\s{0,8}AFFECTION:\\s{0,8}(${sign})(\\d{1,6})\\s{0,8}\\|\\s{0,8}TRUST:\\s{0,8}(-?)(\\d{1,6})\\s{0,8}\\|\\s{0,8}RESPECT:\\s{0,8}(-?)(\\d{1,6})(?:\\s{0,8}\\|\\s{0,8}DESIRE:\\s{0,8}(\\d{1,6}))?\\s{0,8}\\|\\s{0,8}LEVEL:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}(?=\\n|$|<)/gi`;
-
-function bondRow(theme, negative) {
-    const P = theme === THEME_PARCHMENT;
-    const T = theme === THEME_TACTICAL;
-    const aff = negative ? (P ? PA.red : T ? TG.rose : PE.rose) : (P ? PA.green : T ? TG.green : '#22c55e');
-    const trust = P ? PA.edge : T ? TG.sky : PE.sky;
-    const resp = P ? PA.gold : T ? TG.amber : PE.yellow;
-    const desire = P ? PA.plum : T ? '#c084fc' : PE.violet;
-    const arrow = `<span style="color:${P ? PA.red : T ? TG.green : PE.red};">&#8596;</span>`;
-    const head = topLine(
-        `<span style="${P ? `font-weight:700;color:${PA.ink};` : T ? `font-weight:700;font-size:.86em;color:${TG.text};` : `font-family:${PE.head};letter-spacing:.6px;color:${PE.white};`}">$1 ${arrow} $2</span>`,
-        pill(theme, '$10', P ? undefined : T ? '#6ee7b7' : PE.yellow),
-    );
-    const bars = bar(theme, { label: 'AFFECTION', value: '$3$4', color: aff, width: '$4' })
-        + bar(theme, { label: 'TRUST', value: '$5$6', color: trust, width: '$6' })
-        + bar(theme, { label: 'RESPECT', value: '$7$8', color: resp, width: '$8' })
-        // DESIRE is optional: with no number the wrapper is 1 - 1 = 0 tall, so the line shows nothing.
-        + `<div style="overflow:hidden;max-height:calc((1$9 - 1) * 100px);">${bar(theme, { label: 'DESIRE', value: '$9', color: desire, width: '0$9', thin: true })}</div>`;
-    return rowBox(theme, P ? PA.green : T ? TG.green : PE.yellow, head + bars);
-}
-
 const VITALS_FIND = '/-?[ \\t]{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\|\\s{0,8}HEALTH:\\s{0,8}(\\d{1,3}|--)\\s{0,8}\\|\\s{0,8}HUNGER:\\s{0,8}(\\d{1,3}|--)\\s{0,8}\\|\\s{0,8}MOOD:\\s{0,8}([^|\\n<]{1,40}?)\\s{0,8}\\|\\s{0,8}MOODLEVEL:\\s{0,8}(\\d{1,3})\\s{0,8}\\|\\s{0,8}ENERGY:\\s{0,8}(\\d{1,3}|--)(?:\\s{0,8}\\|\\s{0,8}NOTE:\\s{0,8}([^\\n<]{0,160}?))?\\s{0,8}(?=\\n|$|<)/gi';
 
 function vitalsRow(theme) {
@@ -180,11 +158,10 @@ function invItem(theme) {
 /* --------------------------------------------------------------------- the registry */
 
 const accents = {
-    bonds: { [THEME_PARCHMENT]: PA.green, [THEME_TACTICAL]: TG.green, [THEME_PERSONA]: { bg: PE.yellow, fg: PE.ink, edge: PE.red } },
     vitals: { [THEME_PARCHMENT]: PA.red, [THEME_TACTICAL]: TG.rose, [THEME_PERSONA]: { bg: PE.red, fg: PE.white, edge: PE.yellow } },
     inventory: { [THEME_PARCHMENT]: PA.gold, [THEME_TACTICAL]: TG.sky, [THEME_PERSONA]: { bg: PE.white, fg: PE.ink, edge: PE.red } },
 };
-const WORD = { bonds: 'BOND TRACKER', vitals: 'VITALS', inventory: 'INVENTORY' };
+const WORD = { vitals: 'VITALS', inventory: 'INVENTORY' };
 
 /**
  * The regexes of one tracker in one theme, in the order they must run:
@@ -195,16 +172,9 @@ export function themeRegexes(tracker, theme) {
     if (tracker === 'states') return statesThemeRegexes(theme);
     const label = { [THEME_PARCHMENT]: 'Parchment', [THEME_PERSONA]: 'Persona', [THEME_TACTICAL]: 'Tactical' }[theme];
     const c = card(theme, accents[tracker]?.[theme]);
-    const nice = { bonds: 'Bonds', vitals: 'Vitals', inventory: 'Inventory' }[tracker];
+    const nice = { vitals: 'Vitals', inventory: 'Inventory' }[tracker];
     if (!nice) return [];
     const frame = { name: `Worldkit - ${nice} ${label} Frame`, find: headerRegex(WORD[tracker]), replace: `${c.open}${c.summary('$1')}` };
-    if (tracker === 'bonds') {
-        return [
-            frame,
-            { name: `Worldkit - ${nice} ${label} (Positive)`, find: BOND_FIND('\\+?'), replace: bondRow(theme, false) },
-            { name: `Worldkit - ${nice} ${label} (Negative)`, find: BOND_FIND('-'), replace: bondRow(theme, true) },
-        ];
-    }
     if (tracker === 'vitals') return [frame, { name: `Worldkit - ${nice} ${label}`, find: VITALS_FIND, replace: vitalsRow(theme) }];
     return [
         frame,
@@ -237,7 +207,7 @@ export function applyThemeRegexes(html, tracker, theme) {
  * exactly that, and a person who has imported nothing still sees a styled block.
  *
  * @param {string} html
- * @param {'states'|'bonds'|'vitals'|'inventory'} tracker
+ * @param {'states'|'vitals'|'inventory'} tracker
  */
 export function applyDefaultRegexes(html, tracker) {
     let out = String(html ?? '');

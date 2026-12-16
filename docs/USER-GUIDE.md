@@ -15,7 +15,6 @@ Worldkit makes a chat feel like a living world. Characters get their own portrai
 5. [Trackers](#trackers)
    - [What a tracker is](#what-a-tracker-is)
    - [Internal States](#internal-states)
-   - [Bonds](#bonds)
    - [Vitals](#vitals)
    - [Inventory](#inventory)
    - [Open Threads](#open-threads)
@@ -68,8 +67,7 @@ Most of Worldkit is off until you switch it on. In the code, the main switch for
 - the **Inventory** tracker (its master switch is off by default);
 - **Open Threads** (off by default);
 - the **Phone**, **Games** and **Combat** modules;
-- **Vectors** (its master switch, see the [Vectors](#vectors) section, off by default);
-- **Bonds Fade With Time Apart** (off by default).
+- **Vectors** (its master switch, see the [Vectors](#vectors) section, off by default).
 
 The main dialogue formatting setting, **Ask The Model To Format Dialogue**, is on by default. This is what makes Worldkit recognise who is speaking. Turning it on or off is covered in the [Writing Rules](#writing-rules) section.
 
@@ -92,7 +90,7 @@ The menu has these tabs, in this order:
 | **Appearance** | How speech looks: dividers, spacing, avatar shapes and sizes, and the faces used for strangers. |
 | **Writing Rules** | How Worldkit reads speaker names and the dialogue format, and the ban list. |
 | **Threads** | Open Threads: promises, debts, secrets and similar things that are still unresolved. |
-| **Trackers** | Internal States, Bonds, Vitals and Inventory. |
+| **Trackers** | Internal States, Vitals and Inventory. |
 | **World Management** | Your worlds, saved states, and import and export. |
 | **Connections** | Which AI connection each helper uses. |
 | **Vectors** | Optional memory search over the story. |
@@ -102,7 +100,7 @@ The menu has these tabs, in this order:
 
 ### What the Look, Connections and Prompts tabs are for
 
-- **Look**: how the trackers are drawn. It is a choice near the top of the Internal States, Bonds, Vitals and Inventory pages, and one choice applies to all four. See [Looks](#looks).
+- **Look**: how the trackers are drawn. It is a choice near the top of the Internal States, Vitals and Inventory pages, and one choice applies to all three. See [Looks](#looks).
 - **Connections**: which AI connection each helper uses. Leave an entry on **Main API (same as chat)** and the helper uses the connection you are already chatting with. See [Connections tab](#connections-tab).
 - **Prompts**: the text Worldkit sends to a model. You can read it, change it, or go back to the built-in text. See [Prompts tab](#prompts-tab).
 
@@ -312,12 +310,14 @@ Each tracker:
 - keeps its notes **per chat**, so each chat has its own notes;
 - has its own reader instructions, in the [Prompts tab](#prompts-tab).
 
-There are five trackers: **Internal States**, **Bonds**, **Vitals**, **Inventory** and **Open Threads**. The **Look** choice changes how four of them are drawn.
+There are four trackers: **Internal States**, **Vitals**, **Inventory** and **Open Threads**. The **Look** choice changes how three of them are drawn.
+
+The Bond Tracker has been removed. WorldKit Cognition will bring relationships back. Old bond records in your chats are deleted when you open them, and the old bond looks are removed from your regex scripts.
 
 ### Turn on any tracker
 
 1. Open the Worldkit menu and go to **Trackers** (or **Threads** for Open Threads).
-2. Switch on the tracker's first switch, such as **Track Inventory** or **Track Bonds**.
+2. Switch on the tracker's first switch, such as **Track Inventory** or **Track Vitals**.
 3. If you want the tracker to read replies on its own, check **When ... Update** and choose a timing (see below).
 
 ---
@@ -346,55 +346,12 @@ There are five trackers: **Internal States**, **Bonds**, **Vitals**, **Inventory
 - **Earlier Messages Read**: how many earlier messages the reader sees, for context.
 - **Tell The Story Model The State**: if on, the states are also sent to the model that writes the reply.
 
-The help text for the feature mentions agendas, thoughts, body scale, Chekhov (a plant that must pay off later), a GM notebook (a running record kept by a game master) and world simulation. Bonds are handled on their own page.
+The help text for the feature mentions agendas, thoughts, body scale, Chekhov (a plant that must pay off later), a GM notebook (a running record kept by a game master) and world simulation.
 
 **Tips and gotchas.**
 
 - Internal States are written after the reply (the default timing).
 - If you turn off the tracker, nothing is read or changed, but the states already recorded are kept.
-
----
-
-### Bonds
-
-**What it is.** A record of how close each person is to you, with levels, rules about what each level allows, and milestones (moments that mark a change). The model can only propose changes; you can accept, edit or refuse them.
-
-**Why you might want it.** It keeps relationships moving in a believable way and keeps romance from jumping ahead of the story.
-
-**Turn it on.** Open **Trackers**, then the **Bond Tracker** page, and switch on **Track Bonds**. This is the master switch. If it is off, there are no requests, no changes, and nothing in the story prompt.
-
-**How to use it.**
-
-1. Open the **Bond Tracker** page under **Trackers**.
-2. Under **Characters In This Chat**, search or add a person by name (**Add someone by name**). A person is not tracked until you switch tracking on for them.
-3. Tick the people you want, then press **Track**. Press **Untrack** to stop, or **Untrack everyone** to stop for all.
-4. Press the update button beside a person to read the newest reply for them now.
-5. Expand a person's row to see their **history and milestones**. Use the **Record it now** options to record a milestone yourself.
-6. Use the **Turn romance on** or **Keep platonic** buttons to set how the relationship may develop. Romance is off until you turn it on.
-7. Set the bond's lock with its lock control. **Open** lets romance be switched on for either side. Other locks limit it.
-
-**What you will see.** A list of characters with their level, meters (affection and trust are named in the help text), gates, and milestones. Each person's row has buttons to update, forget, or show history.
-
-**Settings explained.**
-
-- **Track Bonds**: the master switch.
-- **When Bonds Update**: **After The Reply** runs a separate request on the Bonds connection after each new reply.
-- **Reply Budget**: about how much the reader may write back. The reply is a small structured answer, and 800 is enough.
-- **Earlier Messages Read**: messages before the new reply the reader is shown.
-- **Bonds Fade With Time Apart** (in **Growth Rules**): people who are not seen for a while slowly drift back toward the floor. Off by default.
-- **What Raises A Bond** and **What Lowers A Bond**: one item per line, each told to the model that proposes changes. The biggest drops are for what you list last.
-- **Levels**: friendship levels and romance levels. Each level has a name and a description of how the character acts at that level. You can add levels, delete them, or reset them to the built-in levels.
-- **Gates**: rules about what each level allows. Each gate has a kind, a level, and a scope (who must feel it). The scope "They may start it" lets the character start it alone. "Both must feel it" needs your side to be at the same level too.
-- **Milestones**: named moments to record, such as "first kiss". You can add your own or restore the defaults. A milestone can be recorded automatically or by hand.
-- **Send Bonds To The Story** (in **In The Story Prompt**): adds each chosen character's level, gates and milestones to the prompt the main model sees. An instruction line can be written here too. **{{user}}** is replaced with your name.
-- **Preview**: shows what would be sent, ignoring the trigger and the dice.
-
-**Tips and gotchas.**
-
-- Milestones and bond changes are proposals from the reader, so check them.
-- A bond can be reset by hand by clicking the meter and typing a value (between the lowest and highest limits).
-- If you turn off a bond gate's level, the gates that used it move to the top level. The help text on the delete button says so.
-- The bond history is kept per chat.
 
 ---
 
@@ -559,7 +516,7 @@ A person with nothing carries the message **Carrying nothing.**
 - **Persona HUD**: a heads-up display look.
 - **Tactical Glass Telemetry**: a glassy, instrument-panel look.
 
-**Turn it on.** Open any of **Internal States**, **Bonds**, **Vitals** or **Inventory**. Find the **Look** picker at the top of the page.
+**Turn it on.** Open any of **Internal States**, **Vitals** or **Inventory**. Find the **Look** picker at the top of the page.
 
 **How to use it.**
 
@@ -1038,7 +995,7 @@ The note under each box says: "Default is the built-in prompt. Type in the box a
 ### Phone prompts and Tracker prompts
 
 - **Phone prompts** is a collapsible group, closed by default. It holds the phone's prompts, such as the **Phone System Prompt** and the prompts for selfies, drawings, objects and picture style.
-- **Tracker prompts** is also a collapsible group. It holds the reader instructions for Bonds, Vitals and Inventory, and others.
+- **Tracker prompts** is also a collapsible group. It holds the reader instructions for Vitals and Inventory, and others.
 - Some prompts are also shown in the page where they are used. The note says "Also in ..." and shows where. Editing in either place is the same edit.
 
 ### The main prompts
@@ -1046,7 +1003,7 @@ The note under each box says: "Default is the built-in prompt. Type in the box a
 - **Dialogue Format**: the instruction that asks the model for the speaker format. Also on **Writing Rules**.
 - **System Rules & Logic**: shown only in inline mode.
 - **Internal States: Instructions And Template**: shown only when Internal States is set to be written after the reply.
-- **Bonds: Reader Instructions**, **Vitals: Reader Instructions**, **Inventory: Reader Instructions**: the readers' instructions.
+- **Vitals: Reader Instructions**, **Inventory: Reader Instructions**: the readers' instructions.
 - **Phone System Prompt**: tells the model how to write phone texts. It has the placeholders `<<user>>` and `<<contact>>`. A preset called **Short replies** is available.
 - **Phone: Selfie Prompt**: the instruction for selfies. Its placeholders are `{NAME}`, `{LOOK}`, `{OUTFIT}`, `{EXPRESSION}`, `{BACKGROUND}`, `{POSE}`, `{TIME}`, `{REQUEST}`, `{SCENE}` and `{STYLE}`.
 - **Phone: Picture Style**, **Phone: Drawing**, **Phone: Object** and the phone's time-of-day prompts: other photo and scene instructions.
@@ -1080,7 +1037,7 @@ A **connection** is the AI service a part of Worldkit uses. A **connection profi
 ### How the page is laid out
 
 - The page title is **Connections**. An introduction explains that anything left on **Main API** uses your chat connection.
-- The trackers' connections sit together in a collapsible group called **Trackers**. It is open by default. Inside it are **Internal states**, **Bonds**, **Vitals** and **Inventory**.
+- The trackers' connections sit together in a collapsible group called **Trackers**. It is open by default. Inside it are **Internal states**, **Vitals** and **Inventory**.
 - Below the group are **Combat**, **Threads**, **Ban scan**, **Phone** and **Games**.
 
 The **Phone** and **Games** entries use the connection each module already has. Changing them here changes the same setting.
@@ -1088,7 +1045,7 @@ The **Phone** and **Games** entries use the connection each module already has. 
 ### How to use it
 
 1. Open the Worldkit menu and go to **Connections**.
-2. Find the helper you want (for example, **Bonds**).
+2. Find the helper you want (for example, **Vitals**).
 3. Open its dropdown and choose a connection profile, or leave it on **Main API (same as chat)**.
 
 ### Tips and gotchas
@@ -1307,9 +1264,9 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 
 ### Settings
 
-The Activities pane groups its settings: **General** (on, button, How to play), **Table talk and the model** (talk, built-in lines, cooldowns, messages sent), **How the games play** (classic cooking, easier timing, study board, difficulty, controls, action keys), **Skills and energy** (XP, bond nudges, energy cost, story minutes) and **Music and sound** (music, volume, sound map address).
+The Activities pane groups its settings: **General** (on, button, How to play), **Table talk and the model** (talk, built-in lines, cooldowns, messages sent), **How the games play** (classic cooking, easier timing, study board, difficulty, controls, action keys), **Skills and energy** (XP, energy cost, story minutes) and **Music and sound** (music, volume, sound map address).
 
-- Energy cost only works while the Vitals tracker is on and tracks energy. Bond nudges only matter while Bonds is on.
+- Energy cost only works while the Vitals tracker is on and tracks energy.
 - The sound map address points at a sound map file of your own. An example is in `docs/examples/sound-map-example.json`. A missing file is silent.
 
 ---
@@ -1367,7 +1324,7 @@ Each item says what you may see, and what to try. Items marked (code reading) we
   Check that its master switch is on (for example **Track Inventory**). A tracker that is switched off does nothing. Check the connection on **Connections**.
 
 - **A tracker's notes are missing or empty.**
-  Check that a chat is open. Trackers keep notes per chat. Check the **Reply Budget**; if the reader's reply was cut short, raise it. Use **Read the latest reply now** (Inventory) or the update button (Bonds) to try again.
+  Check that a chat is open. Trackers keep notes per chat. Check the **Reply Budget**; if the reader's reply was cut short, raise it. Use **Read the latest reply now** (Inventory) to try again.
 
 - **Items or money are not where I expect.**
   The inventory is kept per chat. Switch to the chat where you added them.

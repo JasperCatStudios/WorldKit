@@ -27,7 +27,6 @@ import { getTypeData, hasTypeData } from '../../src/combat-store.js';
 import { addXp, setRank } from '../../src/combat-edit.js';
 import { levelUpReport } from '../../src/combat-level.js';
 import { levelingSettings } from '../../src/leveling.js';
-import { editPerson, getPerson, bondSettings } from '../../src/bonds.js';
 import { likesPromptText } from '../../src/likes-core.js';
 import { playSound, playLoop, stopLoops, setLoopVolume, loadSoundMap, loadMapAt } from '../../src/sound-runtime.js';
 import { sceneClock } from '../shim.js';
@@ -35,8 +34,8 @@ import {
     normalizeActivitySettings, presetFor,
 } from '../../src/activity-config-core.js';
 import {
-    normalizeActivityStore, dayKey, gainedToday, markGained, applyActivityNudge, examAttemptsToday, noteExamAttempt,
-} from '../../src/activity-bond-core.js';
+    normalizeActivityStore, dayKey, examAttemptsToday, noteExamAttempt,
+} from '../../src/activity-store-core.js';
 import { buildTalkRequest, cannedLine, talkDecision, cooldownOk, hasBuiltIn } from '../../src/activity-talk-core.js';
 import { activityRecord, activityTalkEntry, activityReport } from '../../src/activity-record.js';
 import {
@@ -48,7 +47,7 @@ import { touchStreak, streakView, streakBonus, boostXp, runText, totalText } fro
 
 /**
  * Activities, the SillyTavern side (fork): settings, the chat's activity record, who can be a partner,
- * the partner's talk, and what a finished activity writes (history, XP, bond, story report). The rules are in
+ * the partner's talk, and what a finished activity writes (history, XP, items, story report). The rules are in
  * the src/activity-*-core.js files; this file only connects them to SillyTavern.
  */
 
@@ -78,7 +77,7 @@ export function activePreset() {
     return presetFor({ presetId: s.presetId, typeId, builtIns: BUILT_IN_PRESETS, userPresets: s.presets });
 }
 
-/** This chat's activity record (daily bond rule), or null with no chat open. */
+/** This chat's activity record (streaks, garden, exam attempts), or null with no chat open. */
 export function activityStore() {
     const ctx = getContext();
     const meta = ctx?.chatMetadata;
@@ -381,10 +380,10 @@ export async function askPartner({ partner, label, beat, stateText = '', playerT
 const safe = (text) => String(text).replace(/\|/g, '/').replace(/\{\{/g, '{ {').replace(/\}\}/g, '} }');
 
 /**
- * Writes what any finished activity leaves behind: the history records, XP and ranks, play tally, a bond nudge, an
- * item, and the story report. Never throws; returns the lines to show on the result panel.
+ * Writes what any finished activity leaves behind: the history records, XP and ranks, play tally, an item, and
+ * the story report. Never throws; returns the lines to show on the result panel.
  *
- * rewards: { grade, profXp?, partnerProfXp?, levelXp?, knowledge?, bonds?: { meter, amount }[], item?: { name, qty, kind, note } }
+ * rewards: { grade, profXp?, partnerProfXp?, levelXp?, knowledge?, item?: { name, qty, kind, note } }
  * @param {{ activityId: string, label: string, partner: string, subject?: string, summary: string, rewards: object, lines: {who:string,text:string}[], extra?: string[] }} a
  * @returns {string[]}
  */
@@ -393,7 +392,6 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
     const user = userName();
     const shown = [];
     const extra = [...extraReport];
-    const bonds = rewards.bonds || [];
     const grade = rewards.grade === 'failed' ? 'poor' : rewards.grade;
     // An empty partner means the activity was played alone.
     const alone = !String(partner || '').trim();
@@ -480,25 +478,6 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
             }
         }
 
-        if (s.bondOn && bonds.length && !alone) {
-            const store = activityStore();
-            const day = dayKey(date);
-            const person = getPerson(partner);
-            if (store && person?.tracked) {
-                if (!s.debugMode && gainedToday(store, day, partner, activityId)) {
-                    shown.push(`${partner} has already shared this with you today, so the bond holds steady.`);
-                } else {
-                    const results = [];
-                    editPerson(partner, (p, bondStore) => {
-                        for (const nudge of bonds) results.push(applyActivityNudge(p, nudge, bondSettings().growth, bondStore.turn));
-                    });
-                    markGained(store, day, partner, activityId);
-                    saveStore();
-                    if (results.some(r => r?.delta)) shown.push(`${partner} warmed to you a little.`);
-                }
-            }
-        }
-
         // The energy it cost (only while the Vitals Tracker is on and tracks energy).
         if (energyActive() && !s.debugMode) {
             const act = (activePreset().activities || []).find(a => a.id === activityId);
@@ -560,7 +539,7 @@ export function settleStudy({ partner, label, subject, game, rewards, lines, act
     return settleActivity({
         activityId, label, partner, subject, lines,
         summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${describeState(game, { cursedTile: term(activePreset(), 'cursedTile') })}.`,
-        rewards: { ...rewards, bonds: rewards.bond ? [rewards.bond] : [] },
+        rewards,
     });
 }
 

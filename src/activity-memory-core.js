@@ -180,16 +180,14 @@ export function gradeOf(state) {
 /**
  * What the game is worth. profXp is for the studying player; partnerProfXp is half of it, for a partner
  * who studies together; levelXp is small on purpose (combat stays the main route to levels).
- * @returns {{ grade: string, knowledge: number, profXp: number, partnerProfXp: number, levelXp: number, bond: { meter: string, amount: number } | null }}
+ * @returns {{ grade: string, knowledge: number, profXp: number, partnerProfXp: number, levelXp: number }}
  */
 export function rewardsOf(state) {
     const grade = gradeOf(state);
     const mult = GRADE_XP[grade];
     const profXp = Math.round(state.pairs * 2 * mult);
     const levelXp = Math.round((5 + state.pairs) * mult);
-    // Only a good or perfect session earns a bond nudge, and only a small one.
-    const bond = grade === 'perfect' ? { meter: 'trust', amount: 1.5 } : grade === 'good' ? { meter: 'trust', amount: 1 } : null;
-    return { grade, knowledge: knowledgeOf(state), profXp, partnerProfXp: Math.floor(profXp / 2), levelXp, bond };
+    return { grade, knowledge: knowledgeOf(state), profXp, partnerProfXp: Math.floor(profXp / 2), levelXp };
 }
 
 /**

@@ -3932,3 +3932,11 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-find .snpc-find-search { flex: 1 1 100%; min-width: 0; margin: 0; min-height: 40px; box-sizing: border-box; }
 .snpc-find .snpc-find-sort { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; min-height: 40px; box-sizing: border-box; }
 .snpc-find .snpc-find-count { flex: 0 0 auto; white-space: nowrap; font-size: 0.85em; opacity: 0.75; }
+
+/* The Vitals and Inventory sections under a reply (moved here from bonds.css when the Bond Tracker was removed). */
+.sillynpc-tracker-section { margin: 8px 0 0; border-top: 1px solid var(--SmartThemeBorderColor, #444); padding-top: 4px; }
+.sillynpc-tracker-section .sillynpc-is-bar { display: flex; align-items: center; gap: 8px; font-size: 0.85em; opacity: 0.85; }
+.sillynpc-tracker-section .sillynpc-is-title { font-weight: 600; }
+.sillynpc-tracker-section .sillynpc-is-bar .mes_button { margin-left: auto; cursor: pointer; }
+.sillynpc-is-edit { width: 100%; font-family: monospace; font-size: 0.85em; margin-top: 6px; }
+.sillynpc-is-edit-row { display: flex; gap: 8px; margin-top: 4px; }

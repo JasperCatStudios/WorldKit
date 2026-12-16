@@ -48,7 +48,7 @@ export function runMeal(win, ctx) {
         { title: 'The table', text: 'The plate is your dish. Click a drink if you like, and click the candle, napkin or cutlery to lay the table. Then press "Serve it".' },
         { title: 'Their tastes', text: 'You are not told what they like. Watch their face and what they say: what they reveal is kept for next time.' },
         { title: 'Talking', text: 'Use the chat while you eat. Talking at least twice is worth a point. Laying the table nicely is worth a point too.' },
-        { title: 'The result', text: 'A good or perfect meal warms the bond a little (once a day per guest). A meal you made yourself is worth a little extra. Eating also restores hunger when vitals are on.' },
+        { title: 'The result', text: 'You get a grade and a little XP. Eating also restores hunger when vitals are on.' },
     ]);
 
     const speak = talker(win, partner, label, () => describeHost(hostSession({ guest: partner, drink: chosenDrink, food: { name: recipe.name }, perf: DISH_QUALITY[madeGrade] ?? 0.6, prefs }), { drinkWord: 'drink', stage: 'before' }));
@@ -115,15 +115,13 @@ export function runMeal(win, ctx) {
         const session = sessionNow();
         const rewards = hostRewards(session);
         const gradeNow = rewards.grade;
-        // A meal you made yourself warms the bond a little more.
-        const bonds = gradeNow !== 'poor' && !rewards.bonds.some(b => b.meter === 'affection') ? [...rewards.bonds, { meter: 'affection', amount: 1 }] : rewards.bonds;
         const learned = rememberTaste(partner, session.known) || [];
         sfx(gradeNow === 'poor' ? 'activity_tea_bad' : 'activity_tea_good');
         speak('end', '', gradeNow === 'poor' ? 'poor' : gradeNow);
         const lines = settleActivity({
             activityId: ctx.activityId || 'meal', label, partner,
             summary: `${label} with ${partner}: ${recipe.name}, ${GRADE_TEXT[gradeNow].toLowerCase()}.`, lines: win.talk(),
-            rewards: { grade: gradeNow, levelXp: rewards.levelXp, bonds, restore: { hunger: gradedRestore(mealRestore({ drink: chosenDrink, food: recipe.name, recipes: preset.harvest?.recipes, defaults: preset.tea?.restore }), gradeNow) } },
+            rewards: { grade: gradeNow, levelXp: rewards.levelXp, restore: { hunger: gradedRestore(mealRestore({ drink: chosenDrink, food: recipe.name, recipes: preset.harvest?.recipes, defaults: preset.tea?.restore }), gradeNow) } },
         });
         const box = el('div', 'snpc-act-result');
         box.append(el('h3', '', `${GRADE_TEXT[gradeNow]} meal`));

@@ -4,7 +4,7 @@
  *
  * Kept in the chat, per activity: one record for the player overall ("days in a row doing Study with anyone") and one
  * per partner ("with Ada"). A record is { last, run, best, total }: the last day it was done (a day key as in
- * activity-bond-core.js), the current run of days in a row, the best run, and how many times in all.
+ * activity-store-core.js), the current run of days in a row, the best run, and how many times in all.
  *
  * A day is "the next one" when its date is one day after the last. Dates are read from a device key
  * ("device:2026-11-18") exactly, and from a story date ("story:Wednesday, December 31, 1999") when it can be read. A story
