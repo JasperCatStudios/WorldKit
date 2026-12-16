@@ -5,7 +5,6 @@ import { TIME_PERIODS } from './phone-image-requests.js';
 import { INTERNAL_STATES_SYSTEM, isBuiltInStatesPrompt, usesSeparateInternalStates } from './internal-states.js';
 import { INVENTORY_SYSTEM } from './inventory-core.js';
 import { BOND_SYSTEM } from './bonds-core.js';
-import { MEMORY_SYSTEM } from './memory-core.js';
 import { VITALS_SYSTEM } from './vitals-core.js';
 import { DEFAULT_PROMPT, PROMPT_SHORT } from './phone-prompts.js';
 import { buildDeliveryPrompt } from './delivery-core.js';
@@ -82,16 +81,6 @@ export const PROMPTS = [
         help: 'The system prompt of the separate request that reads each reply for bond changes. Empty uses '
             + 'the built-in. The rules, levels and milestones are always added after it.',
         recommended: () => BOND_SYSTEM,
-        emptyNote: 'The built-in instructions are sent.',
-    },
-    {
-        id: 'memoryReader',
-        key: 'memory.prompt',
-        label: 'Memory: Reader Instructions',
-        home: 'Modules',
-        help: 'The system prompt of the request that reads a message for memories. Empty uses the built-in. '
-            + 'The milestone list and what each character already remembers are always added after it.',
-        recommended: () => MEMORY_SYSTEM,
         emptyNote: 'The built-in instructions are sent.',
     },
     {

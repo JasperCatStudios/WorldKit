@@ -18,8 +18,6 @@ import {
 import { listRecords, removeRecord, RIVALRY_CHANGED_EVENT } from './rivalry.js';
 import { chatStore, editPerson, BONDS_CHANGED_EVENT } from './bonds.js';
 import { bondEntryId, removeMilestone } from './bonds-core.js';
-import { memoryStore, memorySettings, removeMemoryEntry, MEMORY_CHANGED_EVENT } from './memory.js';
-import { memoryEntryId } from './memory-core.js';
 import { sidesText, winnerText, sideNames } from './rivalry-core.js';
 import { listTalk, removeTalk, TALK_CHANGED_EVENT } from './talk-store.js';
 import { talkEmbedText, talkImportance, buildTalkInjectionReport, TALK_KINDS } from './talk-log.js';
@@ -196,36 +194,6 @@ const ADAPTERS = {
         remove(entry) {
             if (!entry.person) return false;
             editPerson(entry.person, (p) => removeMilestone(p, entry.milestoneId));
-            return true;
-        },
-    },
-    memory: {
-        // Every memory of every person in this chat's Memory store; the id names the person, as for the bonds.
-        entries() {
-            const you = player();
-            const out = [];
-            for (const person of memoryStore()?.people || []) {
-                for (const m of person.memories || []) {
-                    out.push({
-                        id: memoryEntryId(person, m),
-                        text: TEMPLATES.memory({ person: person.name, label: m.label, tone: m.tone, date: m.date, note: m.note }, you),
-                        at: Number(m.at) || 0,
-                        // A hurtful or life-changing memory wins a tie with a passing one.
-                        importance: m.tone === 'negative' || m.weight >= 3 ? 1 : 0,
-                        eligible: true,
-                        label: `${person.name}: ${m.label}`,
-                        sub: [m.date, m.tone === 'negative' ? 'hurtful' : '', m.note].filter(Boolean).join(' · '),
-                        people: [person.name],
-                        person: person.name,
-                        memoryId: m.id,
-                    });
-                }
-            }
-            return out;
-        },
-        remove(entry) {
-            if (!entry.person) return false;
-            removeMemoryEntry(entry.person, entry.memoryId);
             return true;
         },
     },
@@ -539,7 +507,7 @@ async function onGenerationStarted(type, _options, dryRun) {
 async function searchChatModules(type) {
     const s = vectorSettings();
     if (!s.enabled) return;
-    const active = ['rivalry', 'bonds', 'memory', ...TALK_KINDS].filter(id => moduleActive(s, id, flags()));
+    const active = ['rivalry', 'bonds', ...TALK_KINDS].filter(id => moduleActive(s, id, flags()));
     const phoneOn = moduleActive(s, 'phone', flags());
     if (!active.length && !phoneOn) return;
     const chat = getContext()?.chat || [];
@@ -552,9 +520,7 @@ async function searchChatModules(type) {
     const jobs = active.map(async (id) => {
         const talk = TALK_KINDS.includes(id);
         // Games and fights are recalled whole, so only as many as their own recall setting.
-        const extra = talk ? { topK: s.modules[id].recall } : id === 'memory' ? memorySearchScope(chat) : {};
-        if (extra.none) { publishPicks(id, []); return; }
-        const r = await cachedPicks(id, '', text, extra);
+        const r = await cachedPicks(id, '', text, talk ? { topK: s.modules[id].recall } : {});
         if (r.error) {
             warnOnce('search', `Could not search the ${VECTOR_MODULES[id].label.toLowerCase()}, ${talk ? 'so none are remembered this time' : 'so the newest records are used instead'}. ${r.error}`);
             return;
@@ -564,29 +530,6 @@ async function searchChatModules(type) {
     });
     if (phoneOn) jobs.push(searchPhone(text, chat, s).then(r => { phoneRecall = r; }));
     await Promise.all(jobs);
-}
-
-/**
- * Memories are searched only for the people in the scene now: everyone else's are left out of the
- * search, so the matches all go to someone who is there. With no scene known yet (nobody tracked),
- * a person named in the last few messages counts as there. Nobody there, nothing is searched.
- * @returns {{ exclude?: Set<string>, excludeKey?: string, none?: boolean }}
- */
-export function memorySearchScope(chat) {
-    let here = new Set();
-    try { here = sceneSet(); } catch { /* no chat open */ }
-    const inScene = here.size
-        ? (name) => here.has(String(name || '').trim().toLowerCase())
-        : sceneRelevance(chat, Math.max(1, Number(memorySettings()?.inject?.scanDepth) || 6));
-    const exclude = new Set();
-    const kept = [];
-    for (const person of memoryStore()?.people || []) {
-        // Inject off: kept in storage, never searched for the story.
-        if (person.tracked && inScene(person.name)) { kept.push(person.name.toLowerCase()); continue; }
-        for (const m of person.memories || []) exclude.add(memoryEntryId(person, m));
-    }
-    if (!kept.length) return { none: true };
-    return { exclude, excludeKey: `scene:${kept.sort().join(',')}` };
 }
 
 /* ---- phone memories in the main story ------------------------------------------------ */
@@ -792,7 +735,6 @@ export function initVectors() {
 
     eventSource.on(RIVALRY_CHANGED_EVENT, () => scheduleSync('rivalry'));
     eventSource.on(BONDS_CHANGED_EVENT, () => scheduleSync('bonds'));
-    eventSource.on(MEMORY_CHANGED_EVENT, () => scheduleSync('memory'));
     eventSource.on(TALK_CHANGED_EVENT, (kind) => { if (TALK_KINDS.includes(kind)) scheduleSync(kind); });
     eventSource.on(PHONE_CHANGED_EVENT, (contact) => { if (contact) scheduleSync('phone', String(contact)); });
     eventSource.on(event_types.CHAT_CHANGED, () => {
@@ -803,6 +745,6 @@ export function initVectors() {
         // The last chat's remembered games, fights and texts must not reach the next one.
         applyTalkInjection();
         // Catch up on anything written while vectors were off or Ollama was down.
-        for (const id of ['rivalry', 'bonds', 'memory', ...TALK_KINDS]) scheduleSync(id);
+        for (const id of ['rivalry', 'bonds', ...TALK_KINDS]) scheduleSync(id);
     });
 }

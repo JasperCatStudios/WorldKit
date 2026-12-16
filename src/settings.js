@@ -399,7 +399,6 @@ export const defaultSettings = {
     scene: {},
     /** Which connection proposes bond changes after a reply. Empty means your main API. */
     bondProfileId: '',
-    memoryProfileId: '',
     /**
      * Which connection's API key draws portraits on the Gemini backend. Empty means
      * whichever Google key SillyTavern currently has active.
@@ -845,6 +844,9 @@ export function normalizeSettings(settings) {
     settings.combat = normalizeCombatPrefs(settings.combat);
     settings.combatTypes = normalizeTypeLibrary(settings.combatTypes);
     settings.combatEnemies = normalizeGenericLibrary(settings.combatEnemies);
+    // The Memory module was removed (Dec 2026); WorldKit Cognition replaces it. Its settings and connection go.
+    delete settings.memory;
+    delete settings.memoryProfileId;
 
     debugLog('Processing characters');
     if (!Array.isArray(settings.characters)) settings.characters = [];

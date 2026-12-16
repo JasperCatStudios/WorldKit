@@ -21,7 +21,6 @@ import { agoText, agoSpan, sentStamp } from './phone-bridge.js';
 export const VECTOR_MODULES = Object.freeze({
     rivalry: { label: 'Rivalry history', scope: 'chat', noun: 'record', nouns: 'records' },
     bonds: { label: 'Bond milestones', scope: 'chat', noun: 'milestone', nouns: 'milestones' },
-    memory: { label: 'Memories', scope: 'chat', noun: 'memory', nouns: 'memories' },
     phone: { label: 'Phone conversations', scope: 'contact', noun: 'memory', nouns: 'memories' },
     games: { label: 'Games table talk', scope: 'chat', noun: 'game', nouns: 'games' },
     combat: { label: 'Fight table talk', scope: 'chat', noun: 'fight', nouns: 'fights' },
@@ -64,8 +63,6 @@ export const VECTOR_DEFAULTS = Object.freeze({
         rivalry: Object.freeze({ enabled: false, amountTokens: 0 }),
         // Milestones are short and kept to each person's own slots, so no room of their own.
         bonds: Object.freeze({ enabled: false }),
-        // The same: memories fill each person's own slots in the Memories block.
-        memory: Object.freeze({ enabled: false }),
         phone: Object.freeze({ enabled: false, chunkSize: 25, recall: 3, amountTokens: 0 }),
         games: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
         combat: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
@@ -112,7 +109,6 @@ export function normalizeVectorSettings(raw) {
         modules: {
             rivalry: { enabled: Boolean(mod('rivalry').enabled), amountTokens: ownAmount(mod('rivalry').amountTokens) },
             bonds: { enabled: Boolean(mod('bonds').enabled) },
-            memory: { enabled: Boolean(mod('memory').enabled) },
             phone: {
                 enabled: Boolean(mod('phone').enabled),
                 chunkSize: int(mod('phone').chunkSize, 5, 60, 25),
@@ -351,10 +347,6 @@ export function historySourceLine(moduleId, on) {
             return on
                 ? 'Bond milestones reach the story through: Vectors (the moments that matter to the scene fill each character\'s milestone slots).'
                 : 'Bond milestones reach the story through: the newest ones, as many as the Bond Tracker\'s history count.';
-        case 'memory':
-            return on
-                ? 'Memories reach the story through: Vectors (the memories that matter to the scene fill each character\'s slots in the Memories block).'
-                : 'Memories reach the story through: the newest ones, as many as the Memory module\'s per-person count.';
         case 'games':
             return on
                 ? 'Games reach the story through: Vectors (whole games that match the scene).'
@@ -379,7 +371,6 @@ export const VECTORIZE_CHOICES = Object.freeze([
     { value: 'all', label: 'All' },
     { value: 'rivalry', label: 'Rivalry' },
     { value: 'bonds', label: 'Bond milestones' },
-    { value: 'memory', label: 'Memories' },
     { value: 'combat', label: 'Combat (fight talk)' },
     { value: 'games', label: 'Games' },
     { value: 'phone', label: 'Phone' },
@@ -395,7 +386,7 @@ export const VECTORIZE_CHOICES = Object.freeze([
  * @returns {{ id: string, scope: string }[]}
  */
 export function vectorizeTargets(choice, { contact = '', contacts = [] } = {}) {
-    const ids = choice === 'all' ? ['rivalry', 'bonds', 'memory', 'combat', 'games', 'phone'] : (VECTOR_MODULES[choice] ? [choice] : []);
+    const ids = choice === 'all' ? ['rivalry', 'bonds', 'combat', 'games', 'phone'] : (VECTOR_MODULES[choice] ? [choice] : []);
     const out = [];
     for (const id of ids) {
         if (id !== 'phone') { out.push({ id, scope: '' }); continue; }
@@ -427,7 +418,6 @@ export function vectorizeCounts(rows) {
 const EMPTY_WHAT = {
     rivalry: 'No rivalry history in this chat yet',
     bonds: 'No bond milestones in this chat yet',
-    memory: 'No memories in this chat yet',
     combat: 'No fight table talk in this chat yet',
     games: 'No games table talk in this chat yet',
 };
@@ -639,11 +629,6 @@ export const TEMPLATES = Object.freeze({
     bonds(m, player = 'the player') {
         const bad = m.tone === 'negative' ? ' (a hurtful moment between them)' : '';
         return `${m.person} and ${player}: ${m.label}${bad}${m.date ? `, ${m.date}` : ''}.${m.note ? ` ${m.note}` : ''}`;
-    },
-    /** One memory as a sentence naming who remembers it and the player, so a search for either finds it. */
-    memory(m, player = 'the player') {
-        const bad = m.tone === 'negative' ? ' (a hurtful memory)' : '';
-        return `${m.person} remembers, with ${player}: ${m.label}${bad}${m.date ? `, ${m.date}` : ''}.${m.note ? ` ${m.note}` : ''}`;
     },
     /** A chunk of texts, with when it was sent (fork), so a recalled chunk keeps its time. */
     phone(c, player = 'the player') {

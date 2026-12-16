@@ -38,7 +38,7 @@ import { initTts } from './src/tts.js';
 import { primeLore } from './src/profile-text.js';
 import { initInternalStates } from './src/internal-states.js';
 import { initBonds } from './src/bonds.js';
-import { initMemory } from './src/memory.js';
+import { initOldMemoryCleanup } from './src/old-memory-cleanup.js';
 import { initVitals } from './src/vitals.js';
 import { initThreads } from './src/threads-runtime.js';
 import { initResultInjection } from './src/result-runtime.js';
@@ -258,9 +258,10 @@ jQuery(async () => {
                 console.error(LOG_PREFIX, 'initBonds failed', bondsErr);
             }
             try {
-                initMemory();
-            } catch (memoryErr) {
-                console.error(LOG_PREFIX, 'initMemory failed', memoryErr);
+                // The Memory module was removed: this takes what it left out of each opened chat.
+                initOldMemoryCleanup();
+            } catch (cleanupErr) {
+                console.error(LOG_PREFIX, 'Old memory cleanup failed', cleanupErr);
             }
             try {
                 initVitals();
