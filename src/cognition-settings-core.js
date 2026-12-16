@@ -25,6 +25,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
     lightPass: true,
     /** The relationship check, every this many replies (0: only when asked). */
     checkEvery: 4,
+    /** At most this many pairs (one direction each) in one check. */
+    checkPairs: 8,
     /** The slower pass for beliefs, rumors and merges, every this many replies (0: only when asked). */
     slowEvery: 10,
     /** Earlier messages sent with the one being read, for context. */
@@ -88,6 +90,7 @@ export function normalizeCognitionSettings(raw) {
         enabled: bool(r.enabled, d.enabled),
         lightPass: bool(r.lightPass, d.lightPass),
         checkEvery: int(r.checkEvery, 0, 50, d.checkEvery),
+        checkPairs: int(r.checkPairs, 1, 30, d.checkPairs),
         slowEvery: int(r.slowEvery, 0, 200, d.slowEvery),
         contextMessages: int(r.contextMessages, 0, 20, d.contextMessages),
         maxTokens: int(r.maxTokens, 200, 32000, d.maxTokens),

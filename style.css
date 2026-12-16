@@ -3991,3 +3991,11 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-settings-summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .snpc-cog-settings-body { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; }
 .snpc-cog-preview-text { white-space: pre-wrap; max-height: 360px; overflow: auto; font-size: 0.85em; padding: 6px; border-radius: 4px; background: var(--black30a, rgba(0,0,0,0.3)); }
+
+/* Cognition: what a reply kept, under the reply */
+.snpc-cog-section { margin: 4px 0; font-size: 0.85em; border-left: 2px solid var(--SmartThemeQuoteColor, #888); padding-left: 6px; opacity: 0.9; }
+.snpc-cog-section-summary { cursor: pointer; }
+.snpc-cog-section-row { display: flex; align-items: flex-start; gap: 6px; justify-content: space-between; }
+.snpc-cog-section-text { flex: 1; }
+.snpc-cog-section-tools { display: flex; gap: 6px; justify-content: flex-end; }
+.snpc-cog-actions { display: flex; flex-wrap: wrap; gap: 6px; }

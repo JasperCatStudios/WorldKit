@@ -464,7 +464,7 @@ A person with nothing carries the message **Carrying nothing.**
 
 **What it is.** What each person in the chat remembers, knows and keeps secret, and how each one sees the others. It replaces the old Bond Tracker and Memory. It lives in **Trackers → Cognition**, and it is kept per chat.
 
-**Work in progress.** Right now everything is added and fixed by hand, and it is sent to the story model before each reply. Reading it from the story comes in a later update.
+**Work in progress.** Cognition now reads the story and sends what it keeps to the story model before each reply. Secrets, beliefs and lies come in later updates.
 
 **How to use it.**
 
@@ -487,6 +487,14 @@ A person with nothing carries the message **Carrying nothing.**
 - **How memories are picked.** Each memory is ranked by how much it matters, whether its trigger words are in the last messages, how recent it is, and how strongly it is felt. Each person first gets a little room of their own (**Room Kept For Each Person**), so nobody is crowded out; the rest goes to the best matches of anyone.
 - **With Vectors.** Switch on **Cognition** in the Vectors menu as well, and the meaning of the last messages counts too. A memory is searched by what it is about, never by its quotes: words someone said cannot pull a memory in, but a memory that is picked brings its quotes with it. The defaults suit a small embedding model such as qwen3-embedding 0.6B.
 - **Preview what is sent** shows the block exactly as the next reply would get it.
+
+**Reading the story.** Open **Reading the story** on the Cognition screen. With **Use Cognition** on, WorldKit reads each reply on its own connection (**Connections → Cognition**), so nothing waits on the story model. A small local model such as Gemma 4 E4B through Ollama works well.
+
+- **Read Each Reply.** After each reply it notes what happened, who took part and who saw or heard which part, each character's own memories of it with the words said, and moments between two people. Your persona keeps no memories.
+- **The relationship check.** Every few replies (**Check Relationships Every**), and when you press **Check relationships now**, it judges how each person sees the others they were with. Every pair gets an answer, even "no change", so a model that says nothing is noticed. A pair with a known tie starts from it and never becomes strangers, and a family or platonic pair never turns romantic. Your own side is never changed.
+- **Names, never pronouns.** Everything kept names each person. A he or she that can only mean one person is replaced with the name; anything less clear is not kept.
+- **Under each reply.** A short, closed list shows what was kept, with an undo on each line, a button to read the message again and a button to check relationships now. The brain button in each message's menu reads any message, yours too.
+- **Swipes, regenerates and deletes** take back what that reply added. Swiping back brings it back without asking the model again.
 
 **From Activities.** While **Use Cognition** is on, an activity done with someone leaves that person a memory of it, with up to two lines said during it, and a shared moment with your persona. This happens once per person for each day in the story. Tea Time also tells the guest how the guest sees your persona.
 
@@ -1077,7 +1085,7 @@ A **connection** is the AI service a part of Worldkit uses. A **connection profi
 
 - The page title is **Connections**. An introduction explains that anything left on **Main API** uses your chat connection.
 - The trackers' connections sit together in a collapsible group called **Trackers**. It is open by default. Inside it are **Internal states**, **Vitals** and **Inventory**.
-- Below the group are **Combat**, **Threads**, **Ban scan**, **Phone** and **Games**.
+- Below the group are **Combat**, **Threads**, **Cognition**, **Ban scan**, **Phone** and **Games**.
 
 The **Phone** and **Games** entries use the connection each module already has. Changing them here changes the same setting.
 

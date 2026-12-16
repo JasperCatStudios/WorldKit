@@ -1,0 +1,478 @@
+import { eventSource, event_types } from '../../../../events.js';
+import { getContext } from '../../../../st-context.js';
+import { substituteParams } from '../../../../../script.js';
+import { getSettings } from './settings.js';
+import { requestOnConnection } from './connections.js';
+import { hasReadableText } from './message-content.js';
+import { sceneNames } from './scene-cast.js';
+import { charactersMentionedIn } from './mentions.js';
+import { sceneClock } from '../modules/shim.js';
+import { profileText } from './profile-text.js';
+import { MESSAGE_RENDERED_EVENT } from './beats.js';
+import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
+import {
+    cognitionSettings, cognitionStore, saveCognitionStore, changeCognition, cognitionRoster, currentPlayerId,
+    castCharacters, COGNITION_CHANGED_EVENT, undoRecord, undoRelationshipChange,
+} from './cognition.js';
+import { readKey, beginRead, revertRead, findRead, addedByMessage, readsOfOtherSwipes } from './cognition-store-core.js';
+import { applyKnownTies, resolveTies } from './cognition-relations-core.js';
+import {
+    castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, describeBadReply,
+    checkPairs, buildCheckPrompt, applyCheck, describeCheck,
+} from './cognition-extract-core.js';
+
+/**
+ * WorldKit Cognition: reading the story, the SillyTavern side (fork). After each reply the light
+ * pass reads it on the Cognition connection; every few replies (and on demand) the relationship
+ * check runs. What each pass kept shows briefly under the reply, each line with its own undo, and
+ * a swipe, a regenerate or a delete takes back what that reply added. Every rule is in
+ * cognition-extract-core.js.
+ *
+ * A pass's answer is kept on the message, per swipe, so swiping back re-applies it with no new
+ * request.
+ */
+
+const EXTRA_KEY = 'worldkit_cognition';
+const PEOPLE_PER_READ = 16;
+
+const busy = new Set();
+const failures = new Map();
+
+const active = () => Boolean(getSettings().enabled && cognitionSettings().enabled);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const clip = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+
+/** Waits while SillyTavern is still writing a reply, so a pass never races the story model. */
+async function waitUntilIdle() {
+    await sleep(600);
+    for (let i = 0; i < 240; i++) {
+        const stop = document.getElementById('mes_stop');
+        if (!stop || getComputedStyle(stop).display === 'none') return;
+        await sleep(500);
+    }
+}
+
+function latestReplyId() {
+    const chat = getContext()?.chat || [];
+    for (let i = chat.length - 1; i >= 0; i--) if (!chat[i].is_user && !chat[i].is_system) return i;
+    return -1;
+}
+
+function remembered(message) {
+    return message?.extra?.[EXTRA_KEY]?.[String(message.swipe_id ?? 0)] ?? null;
+}
+
+function remember(message, pass, value) {
+    message.extra = message.extra || {};
+    message.extra[EXTRA_KEY] = message.extra[EXTRA_KEY] || {};
+    const k = String(message.swipe_id ?? 0);
+    message.extra[EXTRA_KEY][k] = { ...message.extra[EXTRA_KEY][k], [pass]: value };
+    getContext()?.saveChat?.();
+}
+
+function forget(message) {
+    const slot = message?.extra?.[EXTRA_KEY];
+    if (slot) delete slot[String(message.swipe_id ?? 0)];
+}
+
+const storyDate = () => { try { return String(sceneClock()?.dateText || ''); } catch { return ''; } };
+
+function earlierText(chat, messageId, count) {
+    return chat.slice(Math.max(0, messageId - count), messageId)
+        .filter(m => m && !m.is_system && hasReadableText(m))
+        .map(m => `${m.name}: ${String(m.mes)}`).join('\n\n');
+}
+
+/** Who a pass may name: the player, the scene, whoever the messages name, and the speaker. */
+function peopleFor(roster, texts, speaker = '') {
+    const ids = [currentPlayerId()];
+    const add = (id) => { if (id && roster.has(id) && !ids.includes(id)) ids.push(id); };
+    try { for (const n of sceneNames()) add(roster.idOf(n)); } catch { /* no scene tracker */ }
+    add(roster.idOf(speaker));
+    for (const t of texts) for (const c of charactersMentionedIn(t, castCharacters())) add(c.id);
+    return ids.slice(0, PEOPLE_PER_READ);
+}
+
+const sourceOf = (messageId, swipeId, message) => ({
+    type: 'chat', messageId, swipeId, key: readKey(messageId, swipeId), sendDate: String(message?.send_date ?? ''),
+});
+
+/* ---- the light pass ------------------------------------------------------------------ */
+
+/**
+ * Reads one message and keeps what its people will remember.
+ * @param {number} messageId
+ * @param {{ force?: boolean, pulled?: boolean }} [opts] pulled: you asked (the brain button or a
+ *   screen button), so any message is read, yours too, even with the light pass off. force: read
+ *   again, even when an answer was kept.
+ */
+export async function runLightPass(messageId, { force = false, pulled = false } = {}) {
+    const cs = cognitionSettings();
+    if (!active() || (!cs.lightPass && !pulled)) return null;
+    const context = getContext();
+    const chat = context?.chat;
+    const message = chat?.[messageId];
+    if (!message || message.is_system || !hasReadableText(message)) return null;
+    if (message.is_user && !pulled) return null;
+    const store = cognitionStore();
+    if (!store) return null;
+    const swipeId = message.swipe_id ?? 0;
+    const key = readKey(messageId, swipeId);
+    if (!force && findRead(store, key, 'light')) return null;
+    const flight = `${context.chatId}:${key}`;
+    if (busy.has(flight)) return null;
+    busy.add(flight);
+    failures.delete(key);
+    redraw(messageId);
+    const chatId = context.chatId;
+    const stillHere = (text) => getContext()?.chatId === chatId && (message.swipe_id ?? 0) === swipeId && String(message.mes) === text;
+    try {
+        if (!pulled) await waitUntilIdle();
+        if ((message.swipe_id ?? 0) !== swipeId || !hasReadableText(message)) return null;
+        const text = String(message.mes);
+        const roster = cognitionRoster();
+        const earlier = earlierText(chat, messageId, cs.contextMessages);
+        const date = storyDate();
+        const saved = force ? null : remembered(message)?.light;
+        let table;
+        let answer;
+        if (saved?.answer) {
+            table = castTableFrom(roster, saved.table);
+            answer = saved.answer;
+        } else {
+            const ids = peopleFor(roster, [text, earlier], message.name);
+            if (ids.length < 2) {
+                if (pulled) toastr.info('Nobody WorldKit knows is in this message.', PRODUCT_NAME);
+                return null;
+            }
+            table = castTable(roster, ids);
+            const { system, user } = buildLightPrompt({
+                table, earlier, message: text, date,
+                speaker: message.is_user ? `${message.name}, the player` : String(message.name || ''),
+            });
+            const raw = await requestOnConnection('cognitionProfileId', system, user, cs.maxTokens);
+            if (!stillHere(text)) return null;
+            answer = parseJsonReply(raw);
+            if (!answer) {
+                console.warn(LOG_PREFIX, 'Cognition: the reading was not usable. Full reply:', raw);
+                const why = describeBadReply(raw);
+                failures.set(key, why);
+                toastr.warning(`Cognition could not read this reply: ${why}.`, PRODUCT_NAME);
+                return null;
+            }
+            remember(message, 'light', { answer, table: table.toJSON() });
+        }
+        if (!stillHere(text)) return null;
+        const source = sourceOf(messageId, swipeId, message);
+        const result = changeCognition((s) => {
+            applyKnownTies(s, getSettings().characters || [], roster, { only: new Set(table.ids) });
+            const read = beginRead(s, { key, pass: 'light', messageId, swipeId, sendDate: source.sendDate });
+            return applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date });
+        });
+        if (result?.dropped?.length) debugLog('Cognition: not kept from', key, result.dropped);
+        if (pulled && result && !result.added.length) toastr.info('Nothing in this message was worth remembering.', PRODUCT_NAME);
+        if (!pulled) maybeCheck(messageId);
+        return result;
+    } catch (err) {
+        console.warn(LOG_PREFIX, 'Cognition read failed', err);
+        failures.set(key, String(err?.message || err));
+        toastr.warning(`Cognition could not read this reply: ${err?.message || err}`, PRODUCT_NAME);
+        return null;
+    } finally {
+        busy.delete(flight);
+        redraw(messageId);
+    }
+}
+
+/* ---- the relationship check ---------------------------------------------------------- */
+
+/** The newest check, or null. */
+function lastCheck(store) {
+    return store.reads.filter(r => r.pass === 'check').sort((a, b) => b.at - a.at)[0] || null;
+}
+
+/** Runs the check once enough replies were read since the last one. */
+function maybeCheck(messageId) {
+    const every = cognitionSettings().checkEvery;
+    const store = cognitionStore();
+    if (!every || !store) return;
+    const last = lastCheck(store);
+    const after = Number.isInteger(last?.messageId) ? last.messageId : -1;
+    const read = new Set(store.reads.filter(r => r.pass === 'light' && Number.isInteger(r.messageId) && r.messageId > after).map(r => r.messageId));
+    if (read.size >= every) runCheck(messageId).catch(err => console.warn(LOG_PREFIX, err));
+}
+
+function aboutPeople(ids) {
+    const chars = getSettings().characters || [];
+    const out = new Map();
+    for (const id of ids) {
+        if (id === currentPlayerId()) {
+            try {
+                const t = String(substituteParams('{{persona}}') || '').trim();
+                if (t && t !== '{{persona}}') out.set(id, t);
+            } catch { /* no persona */ }
+            continue;
+        }
+        const c = chars.find(x => x?.id === id);
+        const t = c ? String(profileText(c) || '').trim() : '';
+        if (t) out.set(id, t);
+    }
+    return out;
+}
+
+/**
+ * Checks the relationships of the pairs who shared a moment since the last check, and of pairs
+ * together now who have none yet. Kept on the message it ran after, so a swipe or a delete of
+ * that message takes it back.
+ * @param {number} [messageId] The reply it runs after (the newest by default).
+ * @param {{ pulled?: boolean, force?: boolean }} [opts]
+ */
+export async function runCheck(messageId = latestReplyId(), { pulled = false, force = false } = {}) {
+    const cs = cognitionSettings();
+    if (!active()) return null;
+    const context = getContext();
+    const chat = context?.chat || [];
+    const message = chat[messageId];
+    const store = cognitionStore();
+    if (!message || !store) {
+        if (pulled) toastr.info('There is no reply to check after yet.', PRODUCT_NAME);
+        return null;
+    }
+    const swipeId = message.swipe_id ?? 0;
+    const key = readKey(messageId, swipeId);
+    const flight = `${context.chatId}:${key}:check`;
+    if (busy.has(flight)) return null;
+    busy.add(flight);
+    redraw(messageId);
+    const chatId = context.chatId;
+    try {
+        const roster = cognitionRoster();
+        const chars = getSettings().characters || [];
+        const scan = chat.slice(Math.max(0, messageId - cs.contextMessages), messageId + 1).filter(m => m && !m.is_system);
+        const present = peopleFor(roster, scan.map(m => String(m.mes)), message.name);
+        changeCognition(s => applyKnownTies(s, chars, roster, { only: new Set(present) }));
+        const saved = force ? null : remembered(message)?.check;
+        const pairs = (saved?.pairs || checkPairs(cognitionStore(), {
+            present, since: lastCheck(cognitionStore())?.at || 0, limit: cs.checkPairs, roster,
+        })).filter(p => roster.has(p.from) && roster.has(p.to));
+        if (!pairs.length) {
+            if (pulled) toastr.info('Nobody here has a relationship to check yet.', PRODUCT_NAME);
+            return null;
+        }
+        const ties = resolveTies(chars, roster);
+        let answer = saved?.answer || null;
+        if (!answer) {
+            const recent = clip(scan.map(m => `${m.name}: ${String(m.mes)}`).join('\n\n'), 6000);
+            const { system, user } = buildCheckPrompt(cognitionStore(), {
+                pairs, roster, ties, recent,
+                about: aboutPeople([...new Set(pairs.flatMap(p => [p.from, p.to]))]),
+            });
+            const raw = await requestOnConnection('cognitionProfileId', system, user, cs.maxTokens);
+            if (getContext()?.chatId !== chatId || (message.swipe_id ?? 0) !== swipeId) return null;
+            answer = parseJsonReply(raw);
+            if (!answer) {
+                console.warn(LOG_PREFIX, 'Cognition: the check was not usable. Full reply:', raw);
+                toastr.warning(`The relationship check could not be read: ${describeBadReply(raw)}.`, PRODUCT_NAME);
+                return null;
+            }
+            remember(message, 'check', { answer, pairs });
+        }
+        const source = sourceOf(messageId, swipeId, message);
+        const result = changeCognition((s) => {
+            const read = beginRead(s, { key, pass: 'check', messageId, swipeId, sendDate: source.sendDate });
+            return applyCheck(s, answer, { pairs, roster, read, source, ties, date: storyDate() });
+        });
+        if (!result) return null;
+        if (result.dropped.length) debugLog('Cognition: check changes not kept', result.dropped);
+        if (saved?.answer && !pulled) return result;
+        if (result.changed.length || pulled) toastr.info(describeCheck(result), 'Relationships');
+        if (result.missing.length) {
+            toastr.warning(`The relationship check gave no answer for ${result.missing.map(m => m.label).join(', ')}. Those stay as they were.`, PRODUCT_NAME);
+        }
+        return result;
+    } catch (err) {
+        console.warn(LOG_PREFIX, 'Cognition check failed', err);
+        toastr.warning(`The relationship check failed: ${err?.message || err}`, PRODUCT_NAME);
+        return null;
+    } finally {
+        busy.delete(flight);
+        redraw(messageId);
+    }
+}
+
+/** The screen's buttons. */
+export const readNewestReply = () => {
+    const id = latestReplyId();
+    if (id < 0) { toastr.info('There is no reply to read yet.', PRODUCT_NAME); return Promise.resolve(null); }
+    return runLightPass(id, { pulled: true, force: true });
+};
+export const checkNow = () => runCheck(latestReplyId(), { pulled: true, force: true });
+
+/* ---- under each reply ---------------------------------------------------------------- */
+
+const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+};
+
+function lineFor(item, roster) {
+    const r = item.record;
+    switch (item.kind) {
+        case 'memory': return `${roster.nameOf(r.holder) || '?'} remembers: ${r.title || r.summary}`;
+        case 'event': return `Happened: ${r.summary}`;
+        case 'moment': return r.text;
+        case 'relationship': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}`;
+        case 'change': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}`;
+        default: return '';
+    }
+}
+
+function iconButton(icon, title, onClick) {
+    const b = el('div', `mes_button fa-solid ${icon}`);
+    b.title = title;
+    b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+    return b;
+}
+
+function place(mesEl, section) {
+    const after = [...mesEl.querySelectorAll('.sillynpc-inventory-section, .sillynpc-vitals-section, .sillynpc-internal-states')].pop()
+        || mesEl.querySelector('.sillynpc-status-box') || mesEl.querySelector('.mes_text');
+    after?.insertAdjacentElement('afterend', section);
+}
+
+/** The short list under a message of what Cognition kept from it, each with its own undo. */
+export function drawSection(mesEl) {
+    if (!mesEl) return;
+    mesEl.querySelector(':scope .snpc-cog-section')?.remove();
+    const cs = cognitionSettings();
+    if (!cs.showSection || !active()) return;
+    const id = Number(mesEl.getAttribute('mesid'));
+    const message = getContext()?.chat?.[id];
+    const store = cognitionStore();
+    if (!message || message.is_system || !store) return;
+    const swipeId = message.swipe_id ?? 0;
+    const key = readKey(id, swipeId);
+    const items = addedByMessage(store, id, swipeId);
+    const working = [...busy].some(k => k.endsWith(`:${key}`) || k.endsWith(`:${key}:check`));
+    const failure = failures.get(key) || '';
+    if (!items.length && !working && !failure) return;
+
+    const roster = cognitionRoster();
+    const section = el('details', 'snpc-cog-section');
+    const counts = {};
+    for (const it of items) counts[it.kind] = (counts[it.kind] || 0) + 1;
+    const words = { memory: 'memory', event: 'event', moment: 'moment', relationship: 'new view', change: 'change' };
+    const plural = { memory: 'memories', event: 'events', moment: 'moments', relationship: 'new views', change: 'changes' };
+    const said = Object.entries(counts).map(([k, n]) => `${n} ${n === 1 ? words[k] : plural[k]}`).join(', ');
+    const summary = el('summary', 'snpc-cog-section-summary');
+    summary.append(el('i', 'fa-solid fa-brain'), el('span', '', ` Cognition${said ? `: ${said}` : ''}`));
+    if (working) summary.append(el('span', 'notes', ' reading…'));
+    else if (failure) summary.append(el('span', 'notes', ` failed: ${failure}`));
+    section.append(summary);
+
+    const list = el('div', 'snpc-cog-section-list');
+    for (const it of items) {
+        const row = el('div', 'snpc-cog-section-row');
+        row.append(el('span', 'snpc-cog-section-text', lineFor(it, roster)));
+        row.append(iconButton('fa-xmark', it.kind === 'change' ? 'Put this relationship back as it was' : 'Remove this', () => {
+            if (it.kind === 'change') undoRelationshipChange(it.key, it.record.id);
+            else undoRecord(it.kind, it.record.id);
+            redraw(id);
+        }));
+        list.append(row);
+    }
+    const tools = el('div', 'snpc-cog-section-tools');
+    tools.append(
+        iconButton('fa-arrows-rotate', 'Read this message again (replaces what it kept)', () => runLightPass(id, { pulled: true, force: true })),
+        iconButton('fa-people-arrows', 'Check relationships now', () => runCheck(id, { pulled: true, force: true })),
+    );
+    list.append(tools);
+    section.append(list);
+    place(mesEl, section);
+}
+
+function redraw(messageId) {
+    try { drawSection(document.querySelector(`#chat .mes[mesid="${messageId}"]`)); } catch (err) { debugLog('Cognition section failed', err); }
+}
+
+function addReadButton(mesEl) {
+    const toolbar = mesEl?.querySelector?.('.extraMesButtons');
+    if (!toolbar) return;
+    const old = toolbar.querySelector('.snpc-cog-read-btn');
+    if (!cognitionSettings().readButton || !active()) { old?.remove(); return; }
+    if (old) return;
+    const btn = el('div', 'mes_button snpc-cog-read-btn fa-solid fa-brain');
+    btn.title = 'Cognition: read this message for what each character will remember';
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = Number(mesEl.getAttribute('mesid'));
+        runLightPass(id, { pulled: true, force: true });
+    });
+    toolbar.insertBefore(btn, toolbar.firstChild);
+}
+
+/* ---- wiring -------------------------------------------------------------------------- */
+
+export function initCognitionExtract() {
+    eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
+        if (dryRun || type !== 'regenerate') return;
+        try {
+            // A regenerate throws the newest reply away, so what was read from it goes too.
+            const id = latestReplyId();
+            const message = getContext()?.chat?.[id];
+            const store = message ? cognitionStore() : null;
+            if (!store) return;
+            const swipeId = message.swipe_id ?? 0;
+            const keys = [...new Set(store.reads.filter(r => r.messageId === id && r.swipeId === swipeId).map(r => r.key))];
+            for (const k of keys) revertRead(store, k);
+            forget(message);
+            if (keys.length) saveCognitionStore();
+        } catch (err) { debugLog('Cognition regenerate cleanup failed', err); }
+    });
+
+    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (messageId, type) => {
+        if (!active()) return;
+        const id = Number(messageId);
+        const message = getContext()?.chat?.[id];
+        if (type === 'continue' && message) forget(message);
+        runLightPass(id, { force: type === 'continue' }).catch(err => console.warn(LOG_PREFIX, err));
+    });
+
+    // Only one swipe is the story: what other swipes of this message added is taken back.
+    eventSource.on(event_types.MESSAGE_SWIPED, (messageId) => {
+        try {
+            const id = Number(messageId);
+            const message = getContext()?.chat?.[id];
+            const store = cognitionStore();
+            if (!message || !store) return;
+            const swipeId = message.swipe_id ?? 0;
+            const gone = readsOfOtherSwipes(store, id, swipeId);
+            for (const k of gone) revertRead(store, k);
+            if (gone.length) saveCognitionStore();
+            if (!active()) return;
+            // A swipe read before brings back what it kept, with no new request.
+            const mem = remembered(message);
+            runLightPass(id).then(() => {
+                if (mem?.check && !findRead(cognitionStore(), readKey(id, swipeId), 'check')) return runCheck(id);
+                return null;
+            }).catch(err => console.warn(LOG_PREFIX, err));
+        } catch (err) { console.warn(LOG_PREFIX, 'Cognition swipe failed', err); }
+    });
+
+    eventSource.on(MESSAGE_RENDERED_EVENT, (mesEl) => {
+        try { addReadButton(mesEl); drawSection(mesEl); } catch (err) { debugLog('Cognition section failed', err); }
+    });
+
+    eventSource.on(COGNITION_CHANGED_EVENT, () => {
+        try {
+            const ids = new Set([...document.querySelectorAll('#chat .mes .snpc-cog-section')].map(s => s.closest('.mes')?.getAttribute('mesid')));
+            const latest = latestReplyId();
+            if (latest >= 0) ids.add(String(latest));
+            for (const id of ids) if (id !== null && id !== undefined) redraw(id);
+        } catch (err) { debugLog('Cognition sections failed', err); }
+    });
+
+    eventSource.on(event_types.CHAT_CHANGED, () => { busy.clear(); failures.clear(); });
+}

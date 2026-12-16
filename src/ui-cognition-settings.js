@@ -3,6 +3,7 @@ import { cognitionSettings, saveCognitionSettings } from './cognition.js';
 import { COGNITION_DEFAULTS, INJECT_POSITIONS, INJECT_ROLES, INJECT_WHO, DEFAULT_WEIGHTS } from './cognition-settings-core.js';
 import { buildCurrentCognition } from './cognition-inject.js';
 import { moduleInUse } from './vectors.js';
+import { readNewestReply, checkNow } from './cognition-extract.js';
 
 /**
  * WorldKit Cognition: the settings box on the Cognition screen (fork). What goes to the story,
@@ -59,6 +60,44 @@ function preview(box) {
         }
     });
     box.append(btn, out);
+}
+
+function actionButton(icon, text, title, run) {
+    const btn = el('button', 'menu_button snpc-cog-btn');
+    btn.type = 'button';
+    btn.title = title;
+    btn.append(el('i', `fa-solid ${icon}`), el('span', '', text));
+    btn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        btn.disabled = true;
+        try { await run(); } finally { btn.disabled = false; }
+    });
+    return btn;
+}
+
+/** The box for reading the story: the light pass after each reply and the relationship check. */
+export function buildCognitionReadingBox() {
+    const box = el('details', 'snpc-cog-settings');
+    box.append(el('summary', 'snpc-cog-settings-summary', 'Reading the story'));
+    const body = el('div', 'snpc-cog-settings-body');
+    body.append(
+        el('p', 'notes', 'WorldKit reads each reply on its own connection (Connections, Cognition), so nothing waits on the story model. What it keeps shows under the reply, each line with its own undo, and a swipe, a regenerate or a delete takes it back. Needs Use Cognition on.'),
+        buildSettingToggle({ store: STORE, key: 'lightPass', label: 'Read Each Reply', help: 'After each reply: what happened, who saw or heard it, each character\'s own memories of it, and moments between two people. The player keeps no memories.' }),
+        buildSettingNumber({ store: STORE, key: 'checkEvery', label: 'Check Relationships Every', suffix: 'replies', help: 'How each character sees the others is judged again after this many replies read. 0: only when you press Check relationships now. Your own side is never changed.' }),
+        buildSettingNumber({ store: STORE, key: 'checkPairs', label: 'Pairs Per Check', suffix: 'pairs', help: 'At most this many one-way views in one check. Pairs who shared a moment since the last check go first, then pairs together now with no view yet. 1 to 30.' }),
+        buildSettingNumber({ store: STORE, key: 'contextMessages', label: 'Earlier Messages Sent', suffix: 'messages', help: 'Messages before the one being read, sent as context. 0 to 20.' }),
+        buildSettingNumber({ store: STORE, key: 'maxTokens', label: 'Reply Budget', suffix: 'tokens', help: 'The most the Cognition connection may write for one pass. Raise it for a thinking model. 200 to 32000.' }),
+        buildSettingToggle({ store: STORE, key: 'showSection', label: 'Show Under Each Reply', help: 'A short, closed list under each reply of what was kept, with undo on each line.' }),
+        buildSettingToggle({ store: STORE, key: 'readButton', label: 'Read Button', help: 'A brain button in each message\'s menu, to read any message, yours too.' }),
+    );
+    const row = el('div', 'snpc-cog-actions');
+    row.append(
+        actionButton('fa-brain', 'Read the newest reply now', 'Reads the newest reply again and replaces what it kept.', readNewestReply),
+        actionButton('fa-people-arrows', 'Check relationships now', 'Judges how the people in the scene see each other now.', checkNow),
+    );
+    body.append(row);
+    box.append(body);
+    return box;
 }
 
 /** The settings box, closed by default. */

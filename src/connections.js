@@ -29,6 +29,8 @@ export const CONNECTION_USES = [
       help: 'Reading each reply to update items and money (Inventory Tracker).' },
     { id: 'threads', label: 'Threads', scope: 'root', key: 'threadsProfileId',
       help: 'Reading each reply for promises, debts, secrets and plans left open, and the catch-up scan. Empty means your main API.' },
+    { id: 'cognition', label: 'Cognition', scope: 'root', key: 'cognitionProfileId',
+      help: 'Reading each reply for what each character will remember, and the relationship check. Gemma 4 E4B through Ollama works well. Empty means your main API.' },
     { id: 'banscan', label: 'Ban scan', scope: 'root', key: 'banScanProfileId',
       help: 'Reading the chat for phrases to ban (Writing Rules, Ban List). Empty means your main API.' },
     { id: 'knives', label: 'Knives', scope: 'root', key: 'knivesProfileId',

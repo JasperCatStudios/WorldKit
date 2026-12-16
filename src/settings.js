@@ -146,6 +146,8 @@ export const defaultSettings = {
     activitiesProfileId: '',
     knivesPrompt: '',
     threadsProfileId: '',
+    /** Cognition (see cognition-extract-core.js): the connection that reads each reply and checks relationships. Empty is the main API. */
+    cognitionProfileId: '',
     /** Threads: things said and done that are not finished with (promises, threats, debts, secrets, deadlines, plans). Off by default. */
     threadsEnabled: false,
     /** How many open threads ride along with each reply (the highest scoring first). */
