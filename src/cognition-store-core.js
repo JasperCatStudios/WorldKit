@@ -45,7 +45,7 @@ export const CAPS = Object.freeze({
 });
 
 export const TEXT = Object.freeze({
-    name: 80, title: 120, summary: 600, short: 160, tag: 40, quote: 300, explanation: 400, date: 80,
+    name: 80, title: 120, summary: 600, narrative: 1500, short: 160, tag: 40, quote: 300, explanation: 400, date: 80,
 });
 
 export const EVENT_KINDS = Object.freeze(['event', 'claim', 'background', 'activity']);
@@ -93,8 +93,27 @@ export function idList(v, max = 40) {
     return out.slice(0, max);
 }
 
-function textList(v, maxItems, maxLen) {
-    return (Array.isArray(v) ? v : []).map(x => str(x, maxLen)).filter(Boolean).slice(0, maxItems);
+/**
+ * Words someone said, kept verbatim for a key moment: { speaker, text }. speaker is a character
+ * ID, or '' when the line is unattributed. A plain string is read as an unattributed quote.
+ */
+export function quoteList(v, max = 4) {
+    const out = [];
+    for (const q of Array.isArray(v) ? v : []) {
+        const item = typeof q === 'string' ? { speaker: '', text: q } : isObj(q) ? { speaker: q.speaker, text: q.text } : null;
+        const text = item ? str(item.text, TEXT.quote) : '';
+        if (!text || out.some(x => x.text === text)) continue;
+        out.push({ speaker: str(item.speaker, 120), text });
+    }
+    return out.slice(0, max);
+}
+
+/** Which messages a record was read from, for records that cover a stretch of the chat (a scene). */
+function spanOf(v) {
+    if (!isObj(v)) return null;
+    const from = Number.isInteger(v.from) && v.from >= 0 ? v.from : null;
+    const to = Number.isInteger(v.to) && v.to >= 0 ? v.to : from;
+    return from === null ? null : { from: Math.min(from, to), to: Math.max(from, to) };
 }
 
 let counter = 0;
@@ -146,6 +165,11 @@ export function normalizeEvent(raw, now = Date.now()) {
         id: str(r.id, 60) || newId('ev'),
         kind: oneOf(r.kind, EVENT_KINDS, 'event'),
         summary: str(r.summary),
+        /** A longer account, when the summary is not enough (a scene read for recall). */
+        narrative: str(r.narrative, TEXT.narrative),
+        quotes: quoteList(r.quotes),
+        /** The messages it was read from, when it covers more than one. */
+        span: spanOf(r.span),
         date: str(r.date, TEXT.date),
         date_precision: oneOf(r.date_precision, DATE_PRECISIONS, r.date ? 'day' : 'unknown'),
         place: str(r.place, TEXT.short),
@@ -187,14 +211,21 @@ export function normalizeMemory(raw, now = Date.now()) {
         id: str(r.id, 60) || newId('mem'),
         holder: str(r.holder, 120),
         event_id: str(r.event_id, 60),
-        title: str(r.title, TEXT.title),
+        title: str(r.title ?? r.name, TEXT.title),
+        /** moment (one turning point), scene (what a stretch of the story meant to the holder), or a word of the reader's own. */
+        type: str(r.type, TEXT.tag).toLowerCase() || 'moment',
         summary: str(r.summary),
+        /** The holder's own fuller account, in the third person from their side. */
+        narrative: str(r.narrative, TEXT.narrative),
         importance: int(r.importance, 0, 100, 50),
         emotional_intensity: int(r.emotional_intensity, 0, 100, 30),
         emotions: tagList(r.emotions),
         triggers: tagList(r.triggers, 12),
-        quotes: textList(r.quotes, 4, TEXT.quote),
-        impact: str(r.impact, TEXT.short),
+        /** Words said at the moment, verbatim, with who said them: the "important quotes" of the original plan. */
+        quotes: quoteList(r.quotes ?? r.important_quotes),
+        /** How the memory still changes the holder (the original plan's persistent impact). */
+        impact: str(r.impact ?? r.persistent_impact, TEXT.short),
+        span: spanOf(r.span),
         place: str(r.place, TEXT.short),
         date: str(r.date, TEXT.date),
         pinned: Boolean(r.pinned),
