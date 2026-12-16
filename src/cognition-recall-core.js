@@ -242,7 +242,11 @@ export function buildCognitionBlock(store, roster, {
             .map(m => ({ m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife }) }))
             .filter(x => eligible(x.m, { similarity: x.similarity, hit: x.hit, threshold }))
             .sort((a, b) => b.score - a.score || b.m.story_order - a.m.story_order);
-        const pool = dedupe(ranked.map(x => x.m)).map(m => ranked.find(x => x.m === m));
+        // A memory summed up in an understanding that ranks above it adds little next to it.
+        const cover = new Map();
+        for (const x of ranked) for (const id of x.m.covers || []) if (!cover.has(id)) cover.set(id, x.score);
+        const lean = ranked.filter(x => !(cover.get(x.m.id) >= x.score));
+        const pool = dedupe(lean.map(x => x.m)).map(m => lean.find(x => x.m === m));
         const head = `## ${name.toUpperCase()}`;
         const relText = rels.length ? `Relationships:\n${rels.join('\n')}` : '';
         // What this person knows that others in the scene may not: only their own rows, and

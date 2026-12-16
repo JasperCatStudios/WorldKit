@@ -3999,3 +3999,8 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-section-text { flex: 1; }
 .snpc-cog-section-tools { display: flex; gap: 6px; justify-content: flex-end; }
 .snpc-cog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.snpc-cog-tidy-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.snpc-cog-tidy-row { border: 1px solid var(--SmartThemeBorderColor); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.snpc-cog-tidy-label { font-weight: 600; }
+.snpc-cog-tidy-items { margin: 0; padding-left: 1.2em; font-size: 0.9em; opacity: 0.85; }
+.snpc-cog-tidy-draft { display: flex; flex-direction: column; gap: 4px; }

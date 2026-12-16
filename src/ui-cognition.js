@@ -2,6 +2,7 @@ import { eventSource } from '../../../../events.js';
 import { Popup } from '../../../../popup.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import { buildCognitionSettingsBox, buildCognitionReadingBox } from './ui-cognition-settings.js';
+import { buildCognitionTidyBox } from './ui-cognition-tidy.js';
 import { findPronouns } from './cognition-names-core.js';
 import { AWARENESS, METHODS, TRUTHS, EVENT_KINDS, findRelationship, momentsOf, isPlayerId } from './cognition-store-core.js';
 import {
@@ -236,8 +237,8 @@ export function renderCognitionView(view) {
     view.append(el('h3', 'sillynpc-section-title', 'Cognition'));
     view.append(el('p', 'notes sillynpc-tab-intro',
         'What each person in this chat remembers, knows and keeps secret, and how each one sees the others. Cognition is kept per chat. '
-        + 'Everything can be added and fixed by hand here, and each person\'s own part goes to the story before each reply; reading it from the story comes in a later update. Records always use names, never he, she or they.'));
-    view.append(buildCognitionSettingsBox(), buildCognitionReadingBox());
+        + 'Each reply is read for it, everything can be added and fixed by hand here, and each person\'s own part goes to the story before each reply. Records always use names, never he, she or they.'));
+    view.append(buildCognitionSettingsBox(), buildCognitionReadingBox(), buildCognitionTidyBox());
 
     const store = cognitionStore();
     if (!store) {

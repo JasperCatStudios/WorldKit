@@ -464,7 +464,7 @@ A person with nothing carries the message **Carrying nothing.**
 
 **What it is.** What each person in the chat remembers, knows and keeps secret, and how each one sees the others. It replaces the old Bond Tracker and Memory. It lives in **Trackers → Cognition**, and it is kept per chat.
 
-**Work in progress.** Cognition now reads the story, keeps who knows what, who keeps which secret, and who believes something untrue, and sends it to the story model before each reply. Merging repeats and tidying old records comes in a later update.
+**Work in progress.** Cognition reads the story, keeps who knows what, who keeps which secret and who believes something untrue, and sends it to the story model before each reply. It is new, so how it reads and what it sends may still change.
 
 **How to use it.**
 
@@ -498,6 +498,12 @@ A person with nothing carries the message **Carrying nothing.**
 - **Names, never pronouns.** Everything kept names each person. A he or she that can only mean one person is replaced with the name; anything less clear is not kept.
 - **Under each reply.** A short, closed list shows what was kept, with an undo on each line, a button to read the message again and a button to check relationships now. The brain button in each message's menu reads any message, yours too.
 - **Swipes, regenerates and deletes** take back what that reply added. Swiping back brings it back without asking the model again.
+
+**Tidying up.** Open **Tidying up** on the Cognition screen and press **Find what to tidy**. Nothing changes until you apply a suggestion, and **Undo the last change** puts back the last one.
+
+- **Merge**: memories of one person that tell the same thing become one, keeping every line said, trigger and feeling. Different people's memories, and memories of two different events, are never merged.
+- **Mark out of date**: an older rumor, suspicion or belief about something the person now knows better stops going to the story, but stays on record. A rumor is never turned into fact.
+- **Sum up**: when one person has many memories of another, **Write a draft** has the Cognition connection write one lasting understanding from that person's side, with up to three lines really said. Look it over, then **Apply this** or **Discard**. The memories it sums up stay; they go to the story only when they matter more than the summary.
 
 **From Activities.** While **Use Cognition** is on, an activity done with someone leaves that person a memory of it, with up to two lines said during it, and a shared moment with your persona. This happens once per person for each day in the story. Tea Time also tells the guest how the guest sees your persona.
 

@@ -226,7 +226,9 @@ export function normalizeMemory(raw, now = Date.now()) {
         emotions: tagList(r.emotions),
         triggers: tagList(r.triggers, 12),
         /** Words said at the moment, verbatim, with who said them: the "important quotes" of the original plan. */
-        quotes: quoteList(r.quotes ?? r.important_quotes),
+        quotes: quoteList(r.quotes ?? r.important_quotes, 8),
+        /** For an understanding: the memories it sums up (they stay as they are). */
+        covers: idList(r.covers),
         /** How the memory still changes the holder (the original plan's persistent impact). */
         impact: str(r.impact ?? r.persistent_impact, TEXT.short),
         span: spanOf(r.span),
@@ -324,6 +326,25 @@ function normalizeRead(raw) {
     };
 }
 
+/* ---- the tidy log ---------------------------------------------------------------------- */
+
+/** How many applied tidy-ups (merges, out-of-date notes, understandings) can be undone. */
+export const TIDY_LOG = 20;
+
+/** The tidy log, repaired: each entry keeps what it removed, what it changed (as before) and what it added. */
+export function normalizeTidy(raw) {
+    return (Array.isArray(raw) ? raw : []).filter(isObj).map(t => ({
+        at: num(t.at, 0),
+        label: str(t.label, TEXT.short),
+        removed: (Array.isArray(t.removed) ? t.removed : []).filter(isObj)
+            .map(x => ({ kind: str(x.kind, 20), record: isObj(x.record) ? x.record : null })).filter(x => x.kind && x.record?.id),
+        changed: (Array.isArray(t.changed) ? t.changed : []).filter(isObj)
+            .map(x => ({ kind: str(x.kind, 20), before: isObj(x.before) ? x.before : null })).filter(x => x.kind && x.before?.id),
+        added: (Array.isArray(t.added) ? t.added : []).filter(isObj)
+            .map(x => ({ kind: str(x.kind, 20), id: str(x.id, 60) })).filter(x => x.kind && x.id),
+    })).slice(-TIDY_LOG);
+}
+
 /* ---- the store ----------------------------------------------------------------------- */
 
 export const KINDS = Object.freeze({
@@ -335,7 +356,7 @@ export const KINDS = Object.freeze({
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], reads: [], lastDate: '' };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], reads: [], tidy: [], lastDate: '' };
 }
 
 /** The whole store, repaired. Safe on undefined and on garbage. Keeps IDs unique per kind. */
@@ -368,6 +389,7 @@ export function normalizeStore(raw, now = Date.now()) {
     out.memories = out.memories.filter(m => m.holder && !isPlayerId(m.holder));
     out.moments = out.moments.filter(m => m.from && m.to && m.from !== m.to);
     out.reads = (Array.isArray(r.reads) ? r.reads : []).map(normalizeRead).filter(x => x.key).slice(-CAPS.reads);
+    out.tidy = normalizeTidy(r.tidy);
     out.order = maxOrder;
     out.lastDate = str(r.lastDate, TEXT.date);
     return out;
