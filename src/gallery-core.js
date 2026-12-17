@@ -364,3 +364,63 @@ export function drawnPictureOptions(ownerId, { mode = 'character', api = '', pro
         gen: { api, workflow, prompt },
     };
 }
+
+/* ---- the phone sending gallery pictures --------------------------------------------- */
+
+export const SEND_DEFAULTS = Object.freeze({ enabled: false, chance: 20, notWithinDays: 3 });
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The phone's "Send gallery pictures" settings as stored: off by default, a chance of 0 to 100, 0 to 30 days. */
+export function normalizeGallerySending(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const whole = (v, lo, hi, d) => {
+        const n = Math.round(Number(v));
+        return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
+    };
+    return {
+        enabled: r.enabled === true,
+        chance: whole(r.chance, 0, 100, SEND_DEFAULTS.chance),
+        notWithinDays: whole(r.notWithinDays, 0, 30, SEND_DEFAULTS.notWithinDays),
+    };
+}
+
+/**
+ * The pictures a character may send now: allowed by the NSFW rule, of the category asked for (any when none is),
+ * and not sent in the last `notWithinDays` days.
+ */
+export function sendablePictures(list, ownerId, nsfwOn, { now = Date.now(), notWithinDays = SEND_DEFAULTS.notWithinDays, category = '' } = {}) {
+    const since = now - Math.max(0, Number(notWithinDays) || 0) * DAY_MS;
+    return (Array.isArray(list) ? list : []).filter(e => e && e.file
+        && (!category || e.category === category)
+        && nsfwAllowed(e, ownerId, nsfwOn)
+        && !(e.sentAt || []).some(t => t > since));
+}
+
+/** One of the sendable pictures, picked at random, or null when there is none. */
+export function pickSendable(list, ownerId, nsfwOn, options = {}, rand = Math.random) {
+    const pool = sendablePictures(list, ownerId, nsfwOn, options);
+    if (!pool.length) return null;
+    return pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))];
+}
+
+/** The entry with one more time it was sent; only the last SENT_KEEP are kept. */
+export function withSent(entry, now = Date.now()) {
+    return { ...entry, sentAt: [...(entry.sentAt || []), now].sort((a, b) => a - b).slice(-SENT_KEEP) };
+}
+
+/**
+ * The phone message for a gallery picture: the photo tag holding what the AI reads of the picture, then the words
+ * the character wrote with it. A photo tag the model wrote itself is replaced, its words kept.
+ */
+export function galleryPhotoText(entry, nameOf, words = '') {
+    const seen = describeForAI(entry, nameOf).replace(/[[\]]/g, '').trim() || 'a photo';
+    const rest = oneLine(words).replace(/\[\s*sent an? (?:photo|picture|pic|image|selfie)[^\]]*\]/gi, '').trim();
+    return rest ? `[sent a photo: ${seen}] ${rest}` : `[sent a photo: ${seen}]`;
+}
+
+/** What the reply prompt tells the model about the picture it is sending. */
+export function galleryPhotoPrompt(entry, nameOf) {
+    const seen = describeForAI(entry, nameOf);
+    return `You are sending a picture from your own phone's gallery with this text. The picture: ${seen} `
+        + 'Write only the words that go with it, as a short text. Do not write a photo tag or describe the picture again: it is attached for you.';
+}

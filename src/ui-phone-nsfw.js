@@ -1,5 +1,5 @@
 import { getSettings } from './settings.js';
-import { normalizeNsfwSwitches } from './gallery-core.js';
+import { normalizeNsfwSwitches, normalizeGallerySending } from './gallery-core.js';
 
 /**
  * The NSFW switch for each character, in the phone settings (fork). Off for everyone by default.
@@ -84,4 +84,60 @@ export function mountNsfwSwitches(host, phone, save) {
         }
     };
     draw();
+}
+
+/**
+ * "Send gallery pictures", in the phone settings (fork). Off by default. With it on, an unprompted text may carry a
+ * picture from the character's WorldKit gallery, and with drawing off a request for a selfie is answered from it.
+ *
+ * @param {HTMLElement} host an empty box in the phone settings
+ * @param {object} phone the phone's live settings object
+ * @param {() => void} save the phone's saveSettings
+ */
+export function mountGallerySending(host, phone, save) {
+    if (!host) return;
+    phone.galleryPictures = normalizeGallerySending(phone.galleryPictures);
+    const cfg = () => phone.galleryPictures;
+    host.replaceChildren();
+    host.append(el('div', 'rph-boxhead', 'Gallery pictures'));
+
+    const label = el('label', 'checkbox_label');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = cfg().enabled;
+    label.append(box, el('span', '', 'Send gallery pictures'));
+    host.append(label);
+    host.append(el('small', 'notes', 'Characters can send pictures from their own WorldKit gallery with an unprompted text. With picture drawing off, asking for a selfie gets one from the gallery. NSFW pictures need the switch below. A picture is not sent again for the number of days set here.'));
+
+    const row = el('div', 'rph-row');
+    const field = (id, text, min, max, key) => {
+        const wrap = el('div');
+        const lab = el('label', '', text);
+        lab.htmlFor = id;
+        const input = el('input', 'text_pole');
+        input.type = 'number';
+        input.id = id;
+        input.min = String(min);
+        input.max = String(max);
+        input.value = String(cfg()[key]);
+        input.addEventListener('change', () => {
+            phone.galleryPictures = normalizeGallerySending({ ...cfg(), [key]: input.value });
+            input.value = String(cfg()[key]);
+            save();
+        });
+        wrap.append(lab, input);
+        return { wrap, input };
+    };
+    const chance = field('rph-gal-chance', 'Chance with each unprompted text, %', 0, 100, 'chance');
+    const days = field('rph-gal-days', 'Not the same picture again within, days', 0, 30, 'notWithinDays');
+    row.append(chance.wrap, days.wrap);
+    host.append(row);
+
+    const sync = () => { chance.input.disabled = days.input.disabled = !cfg().enabled; };
+    box.addEventListener('change', () => {
+        phone.galleryPictures = normalizeGallerySending({ ...cfg(), enabled: box.checked });
+        save();
+        sync();
+    });
+    sync();
 }

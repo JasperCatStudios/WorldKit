@@ -2,8 +2,9 @@ import { extension_settings } from '../../../../extensions.js';
 import { getContext } from '../../../../st-context.js';
 import { debugLog } from './constants.js';
 import { getSettings } from './settings.js';
-import { addGalleryPicture } from './gallery.js';
-import { normalizeNsfwSwitches, describeRequest, cleanDescription, characterByName, drawnPictureOptions } from './gallery-core.js';
+import { addGalleryPicture, galleryOf, saveGalleryEntry } from './gallery.js';
+import { normalizeNsfwSwitches, describeRequest, cleanDescription, characterByName, drawnPictureOptions,
+    normalizeGallerySending, pickSendable, withSent } from './gallery-core.js';
 import { fitSize, VISION_SIDE, VISION_QUALITY } from './phone-vision.js';
 
 /**
@@ -117,5 +118,38 @@ export async function keepDrawnPicture({ name, data, prompt = '', mode = 'charac
     } catch (err) {
         debugLog('Gallery: keeping a drawn picture failed', err);
         return null;
+    }
+}
+
+/* ---- the phone sending gallery pictures ---------------------------------------------- */
+
+/**
+ * A gallery picture the phone contact `name` may send now, or null. Null too when the switch is off, the contact is
+ * no single WorldKit character, or nothing is allowed. `category` limits the pick ('selfie' for "send me a selfie").
+ *
+ * @returns {{ char: object, entry: object } | null}
+ */
+export function pickGalleryPicture(name, { category = '', now = Date.now() } = {}) {
+    const sending = normalizeGallerySending(phoneSettings().galleryPictures);
+    if (!sending.enabled) return null;
+    const char = characterByName(name, getSettings().characters);
+    if (!char) return null;
+    const entry = pickSendable(galleryOf(char), char.id, isNsfwOn, { now, category, notWithinDays: sending.notWithinDays });
+    return entry ? { char, entry } : null;
+}
+
+/** Whether this unprompted text should carry a gallery picture: the switch is on and the chance comes up. */
+export function rollGalleryPicture(rand = Math.random) {
+    const sending = normalizeGallerySending(phoneSettings().galleryPictures);
+    return sending.enabled && rand() * 100 < sending.chance;
+}
+
+/** Notes that the picture was sent, so it is not sent again for a few days. Never throws. */
+export function markGallerySent(char, entry, now = Date.now()) {
+    try {
+        const live = galleryOf(char).find(e => e.id === entry.id);
+        if (live) saveGalleryEntry(char, withSent(live, now));
+    } catch (e) {
+        debugLog('Gallery: could not note a sent picture', e);
     }
 }

@@ -19,10 +19,10 @@ import { mountVectorPanel } from '../../src/ui-vectors.js';
 import { pickVisionImages, buildVisionContent, fitSize, visionKeysOf, shouldRetryWithoutImages, visionReport, newestPlayerPhoto, MAX_VISION_IMAGES, VISION_SIDE, VISION_QUALITY } from '../../src/phone-vision.js';
 import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge, chooseBridge, bridgeText, markShown } from '../../src/phone-bridge.js';
 import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArrival, arrivalText } from '../../src/phone-bridge.js';
-import { normalizeNsfwSwitches } from '../../src/gallery-core.js';
-import { mountNsfwSwitches } from '../../src/ui-phone-nsfw.js';
-import { keepDrawnPicture } from '../../src/gallery-phone.js';
-import { mountGalleryForName } from '../../src/ui-gallery.js';
+import { normalizeNsfwSwitches, normalizeGallerySending, isGalleryPath, galleryPhotoText, galleryPhotoPrompt } from '../../src/gallery-core.js';
+import { mountNsfwSwitches, mountGallerySending } from '../../src/ui-phone-nsfw.js';
+import { keepDrawnPicture, pickGalleryPicture, rollGalleryPicture, markGallerySent } from '../../src/gallery-phone.js';
+import { mountGalleryForName, galleryNameOf } from '../../src/ui-gallery.js';
 import { detectImageRequest, needsContextResolution, llmResolveMessages, parseLlmResolution, buildImageRequest, promptsForRequest } from '../../src/phone-image-requests.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
@@ -133,6 +133,7 @@ const defaults = {
     aliases: {},            // card name -> "Алекс, Ал": other ways the model writes that name (2.0.1)
     looks: {},              // person -> { useAvatar, refKey, desc }: who they look like on photos
     nsfw: {},               // fork: WorldKit character id -> true when NSFW gallery pictures may be sent or used (off by default)
+    galleryPictures: { enabled: false, chance: 20, notWithinDays: 3 },   // fork: unprompted texts may carry a WorldKit gallery picture
     current: ''             // the conversation currently open
 };
 
@@ -189,6 +190,7 @@ function loadSettings() {
     for (const k of ['threads', 'active', 'state', 'unread', 'diaries', 'cast', 'looks', 'aliases', 'chats', 'mainLabels', 'groups', 'gallery']) if (!settings[k] || typeof settings[k] !== 'object') settings[k] = {};
     settings.groups = normalizeGroups(settings.groups);
     settings.nsfw = normalizeNsfwSwitches(settings.nsfw);
+    settings.galleryPictures = normalizeGallerySending(settings.galleryPictures);
     // The old "also bring them to the player" tick on the texts setting became its own setting: whoever had it on
     // keeps arrivals in the same mode as their texts.
     if (settings.bridge && settings.bridge.arrive === true && (!settings.arrival || !settings.arrival.mode)) {
@@ -690,6 +692,13 @@ function pushRaw(id, msg) {
 }
 function pushMsg(name, who, text, from) {
     pushRaw(name, { who, name: from || name, text, ts: Date.now() });
+}
+// fork: a photo message whose picture is a WorldKit gallery file. The tag carries what the AI reads of it,
+// so the main chat gets the description; the gallery notes when it was sent.
+function pushGalleryPhoto(id, pic, words, from) {
+    const text = galleryPhotoText(pic.entry, galleryNameOf, classify(words).type === 'image' ? classify(words).text : words);
+    pushRaw(id, { who: 'char', name: from || id, text, ts: Date.now(), gen: pic.entry.file, gal: { char: pic.char.id, id: pic.entry.id } });
+    markGallerySent(pic.char, pic.entry);
 }
 function stateOf(name) {
     if (!settings.state[name]) settings.state[name] = { lastInitiative: 0, todayCount: 0, dayStamp: '', ignored: 0 };
@@ -1960,7 +1969,7 @@ function queuePhoto(contactId, m, manual, redo) {
     const cfg = imgCfg();
     if (!cfg.enabled) { if (manual) toastr.info(t('img_off')); return; }
     if (!imgReady()) { if (manual) toastr.warning(drawErrText(detectImageMode() === 'comfy' ? comfyErr('comfy-noaddr', '') : new Error('no-img-cfg'))); return; }
-    if (!m || m.who === 'user' || (m.gen && !redo)) return;
+    if (!m || m.who === 'user' || m.gal || (m.gen && !redo)) return;   // fork: a gallery picture is never drawn over
     const id = photoId(contactId, m);
     const st = genState.get(id);
     if (st === 'queued' || st === 'busy') return;
@@ -3322,7 +3331,12 @@ async function sendUserText(text) {
 
     const rq = beginRequest(cur); renderBubbles();
     try {
-        if (plainPictures() && detectImageRequest(clean, pictureHistory(cur)).triggered) {
+        const askedPic = detectImageRequest(clean, pictureHistory(cur)).triggered;
+        // fork: with drawing off, a picture request is answered from the character's WorldKit gallery
+        const galPic = askedPic && !imgCfg().enabled && !isGroup(cur) ? pickGalleryPicture(names[0], { category: 'selfie' }) : null;
+        if (galPic) {
+            await galleryAnswer(cur, names, clean, galPic, rq);
+        } else if (plainPictures() && askedPic) {
             await photoAnswer(cur, names, clean, rq);
         } else {
         const msgs = await generateReply(names, '', false, cur);
@@ -3419,7 +3433,10 @@ async function askForPhoto() {
 
     const rq = beginRequest(cur); renderBubbles();
     try {
-        await photoAnswer(cur, names, typed, rq);
+        // fork: with drawing off, the camera button sends a selfie from the character's WorldKit gallery when there is one
+        const galPic = !imgCfg().enabled && !isGroup(cur) ? pickGalleryPicture(names[0], { category: 'selfie' }) : null;
+        if (galPic) await galleryAnswer(cur, names, typed, galPic, rq);
+        else await photoAnswer(cur, names, typed, rq);
     } catch (e) {
         requestFailed(e, rq, 'reply');
     }
@@ -3461,6 +3478,14 @@ async function readPictureRequest(cur, asked, charName) {
         charName, resolved, outfits: outfitsOf(charName), styles: stylesOf(),
         hour: clock ? clock.hour : new Date().getHours(), weather: clock?.weather || '', place: clock?.place || '',
     });
+}
+/** Fork: the answer to a picture request when a gallery picture is sent instead of a drawn one. */
+async function galleryAnswer(cur, names, asked, pic, rq) {
+    const said = asked ? ` They said: "${String(asked).replace(/"/g, "'").slice(0, 200)}".` : '';
+    const ask = `${name1 || 'The player'} asked for a picture.${said} Answer with exactly ONE message. ${galleryPhotoPrompt(pic.entry, galleryNameOf)}`;
+    const msgs = await generateReply(names, ask, false, cur);
+    if (!isCurrent(rq)) return;
+    pushGalleryPhoto(cur, pic, msgs[0]?.text || '', msgs[0]?.name);
 }
 /** One photo message from one contact; with a request typed, it carries how to draw it. */
 async function photoAnswer(cur, names, asked, rq) {
@@ -3528,11 +3553,17 @@ async function fireInitiative(contactId, reason) {
     if (busy) return;
     const names = contactMembers(contactId);
     if (!names.length) return;
+    // fork: now and then the text carries a picture from the character's WorldKit gallery
+    const pic = !isGroup(contactId) && rollGalleryPicture() ? pickGalleryPicture(names[0]) : null;
     const rq = beginRequest(contactId); renderBubbles();
     try {
-        const msgs = await generateReply(names, `\n[WHY YOU ARE WRITING NOW: ${reason} Write in a way that flows from this reason — do not mention these instructions.]`, true, contactId);
+        const withPic = pic ? `\n[${galleryPhotoPrompt(pic.entry, galleryNameOf)}]` : '';
+        const msgs = await generateReply(names, `\n[WHY YOU ARE WRITING NOW: ${reason} Write in a way that flows from this reason — do not mention these instructions.]${withPic}`, true, contactId);
         if (msgs.length && isCurrent(rq)) {
-            msgs.forEach(m => pushMsg(contactId, 'char', m.text, m.name));
+            msgs.forEach((m, i) => {
+                if (pic && i === 0) pushGalleryPhoto(contactId, pic, m.text, m.name);
+                else pushMsg(contactId, 'char', m.text, m.name);
+            });
             const st = stateOf(contactId);
             st.lastInitiative = Date.now();
             st.todayCount = (st.todayCount || 0) + 1;
@@ -4031,7 +4062,7 @@ function renderBubbles(force) {
                 const redoing = st === 'queued' || st === 'busy';
                 inner = `<div class="rph-imgwrap gen${redoing ? ' redoing' : ''}" data-ts="${escapeHtml(m.ts)}">${imgTag(m.gen, true)}` +
                     (redoing ? `<span class="rph-redo-veil"><i class="fa-solid fa-spinner fa-spin"></i><i class="fa-solid fa-xmark rph-photo-stop" title="${escapeHtml(t('img_cancel'))}"></i></span>`
-                        : (imgOn && !mine ? `<i class="fa-solid fa-rotate rph-photo-redo" title="${escapeHtml(t('img_redo'))}"></i>` : '')) +
+                        : (imgOn && !mine && !m.gal ? `<i class="fa-solid fa-rotate rph-photo-redo" title="${escapeHtml(t('img_redo'))}"></i>` : '')) +
                     `</div>` + words;
             }
             else inner = photoPlaceholder(cur, m, mine, imgOn) + words;
@@ -4144,7 +4175,9 @@ function imgTag(ref, allowLink) {
         const u = imgUrlCache.get(ref) || '';
         return `<img class="rph-img" data-key="${escapeHtml(ref)}"${u ? ` src="${escapeHtml(u)}"` : ''} alt="" draggable="false" decoding="async">`;
     }
-    const src = allowLink && /^https:\/\/[^\s"'<>]+$/i.test(String(ref || '')) ? escapeHtml(ref) : safeImg(ref);
+    // fork: a WorldKit gallery picture is a file in SillyTavern's own images folder
+    const src = isGalleryPath(ref) && !/["'<>\s]/.test(String(ref)) ? escapeHtml(ref)
+        : allowLink && /^https:\/\/[^\s"'<>]+$/i.test(String(ref || '')) ? escapeHtml(ref) : safeImg(ref);
     return `<img class="rph-img" src="${src}" draggable="false" decoding="async">`;
 }
 // a photo the character only described: an icon — and, with generation on, a way to develop it
@@ -4861,6 +4894,7 @@ function settingsHtml() {
             <label class="checkbox_label"><input type="checkbox" id="rph-vision"><span>${t('set_vision')}</span></label>
             </div>
 
+            <div class="rph-box" id="rph-gallery-send"></div>
             <div class="rph-box" id="rph-nsfw"></div>
 
             <div class="rph-box" id="rph-bridge"><div class="rph-boxhead">📲 ${t('br_hdr')}</div>
@@ -5155,6 +5189,7 @@ function setupUI() {
     $('#rph-vision').prop('checked', settings.vision !== false).on('change', function () { settings.vision = this.checked; saveSettings(); });
     // Fork: the NSFW switch for each character, read by the WorldKit galleries (src/ui-phone-nsfw.js).
     try { mountNsfwSwitches(document.getElementById('rph-nsfw'), settings, saveSettings); } catch (e) { console.warn('[Phone] NSFW switches failed', e); }
+    try { mountGallerySending(document.getElementById('rph-gallery-send'), settings, saveSettings); } catch (e) { console.warn('[Phone] gallery sending settings failed', e); }
 
     /* voice notes */
     $('#rph-tts').prop('checked', !!settings.tts).on('change', function () { settings.tts = this.checked; saveSettings(); });
