@@ -19,6 +19,7 @@ import {
 import { resolveImageFolder } from './utils.js';
 import { normalizeCombatPrefs, normalizeTypeLibrary } from './combat-types.js';
 import { normalizeCombatBlock } from './combat-store.js';
+import { normalizeGallery } from './gallery-core.js';
 
 /** statusTracker keys that nothing reads any more. See the migration that removes them from saved settings. */
 const OBSOLETE_TRACKER_KEYS = [
@@ -483,6 +484,8 @@ export const defaultSettings = {
     imgGenContextMessages: 10,
     /** Folder name under user/images/ for generated portraits. */
     imageSaveRoute: 'world-kit',
+    /** Blur NSFW pictures in the character galleries until one is tapped. */
+    galleryBlurNsfw: true,
     /** Picture content key to the file already written for it, so one picture is saved once. */
     imageHashes: {},
     /**
@@ -873,6 +876,11 @@ export function normalizeSettings(settings) {
         char.tags = (Array.isArray(char.tags) ? char.tags : []).map(t => String(t).trim()).filter(Boolean).slice(0, 12);
         // Knives: saved story twists, [{ id, text, used, theme? }] (see knives-core.js).
         if (!Array.isArray(char.knives)) char.knives = [];
+        // Gallery: pictures that are not portraits (see gallery-core.js). Only kept when there is something in it.
+        if ('gallery' in char) {
+            char.gallery = normalizeGallery(char.gallery);
+            if (!char.gallery.length) delete char.gallery;
+        }
     }
 
     // The register, seeded from whoever is already carrying a category name. An existing

@@ -1,0 +1,286 @@
+/**
+ * Character image galleries (fork): the data, without the I/O.
+ *
+ * Each character card may carry a `gallery` list. It holds pictures that are not portraits: uploads and, later,
+ * pictures the image generation API draws. Only paths and labels are stored, never picture data:
+ *
+ *   gallery: [{
+ *     id: 'gi_…',
+ *     file: '/user/images/world-kit-gallery/<character id>_<time>.png',
+ *     category: 'selfie' | 'group' | 'object' | 'location',
+ *     nsfw: false,                       // only Selfie and Group may carry it
+ *     people: [{ id: '<character id>' | 'player:<persona key>', box: { x, y, w, h } | null }],
+ *     description: '',
+ *     describedBy: 'hand' | 'phone',
+ *     source: 'upload' | 'generated',
+ *     gen: { api, workflow, prompt, seed } | null,
+ *     addedAt: 0,
+ *     sentAt: [],                        // the last times the phone sent it, newest last
+ *   }]
+ *
+ * A box says where a person is in the picture, as parts of its width and height (0 to 1). Boxes are never drawn on
+ * the picture: they are shown only in the editor's Tag mode, and the AI gets them as words (peopleLine).
+ *
+ * Pure: no DOM, no SillyTavern imports, so node can test it.
+ */
+
+export const GALLERY_FOLDER = 'world-kit-gallery';
+export const GALLERY_PATH_PREFIX = `/user/images/${GALLERY_FOLDER}/`;
+
+export const GALLERY_CATEGORIES = Object.freeze(['selfie', 'group', 'object', 'location']);
+export const GALLERY_CATEGORY_LABELS = Object.freeze({ selfie: 'Selfie', group: 'Group', object: 'Object', location: 'Location' });
+/** The categories that may carry the NSFW badge. */
+export const NSFW_CATEGORIES = Object.freeze(['selfie', 'group']);
+
+export const DESCRIPTION_MAX = 600;
+export const SENT_KEEP = 20;
+export const PEOPLE_MAX = 12;
+export const GALLERY_MAX = 500;
+/** A box smaller than this, in either direction, is a slip of the pointer and is dropped. */
+export const BOX_MIN = 0.02;
+
+export const PLAYER_PREFIX = 'player:';
+
+const str = (v) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v));
+const oneLine = (v) => str(v).replace(/\s+/g, ' ').trim();
+const num = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+const clamp01 = (v) => Math.min(1, Math.max(0, num(v)));
+
+/** A new id for a gallery entry. */
+export function newGalleryId(now = Date.now(), rand = Math.random) {
+    return `gi_${now.toString(36)}${Math.floor(rand() * 1e8).toString(36)}`;
+}
+
+/** The file name (without extension) a character's gallery picture is written under: one folder, the id first. */
+export function galleryFileName(owner, now = Date.now()) {
+    const base = str(owner?.id || owner?.name || 'character').replace(/[^\w.-]+/g, '_').slice(0, 60) || 'character';
+    return `${base}_${now}`;
+}
+
+export function isGalleryPath(path) {
+    return str(path).startsWith(GALLERY_PATH_PREFIX);
+}
+
+export function canBeNsfw(category) {
+    return NSFW_CATEGORIES.includes(category);
+}
+
+/** A box as stored, or null when it is not one (missing, the wrong shape, or too small to mean anything). */
+export function normalizeBox(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    let x = clamp01(raw.x);
+    let y = clamp01(raw.y);
+    let w = num(raw.w);
+    let h = num(raw.h);
+    // A box dragged up or to the left arrives with a negative size: turn it the right way round.
+    if (w < 0) { x = clamp01(x + w); w = -w; }
+    if (h < 0) { y = clamp01(y + h); h = -h; }
+    w = Math.min(w, 1 - x);
+    h = Math.min(h, 1 - y);
+    if (!(w >= BOX_MIN) || !(h >= BOX_MIN)) return null;
+    const r = (n) => Math.round(n * 10000) / 10000;
+    return { x: r(x), y: r(y), w: r(w), h: r(h) };
+}
+
+/** The box two points make, in either order. */
+export function boxFromPoints(a, b) {
+    return normalizeBox({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
+}
+
+/**
+ * The people in a picture as stored: one entry each, at most PEOPLE_MAX. An old plain list of ids reads as people
+ * with no box. With `isKnown`, ids it does not know are dropped.
+ */
+export function normalizePeople(raw, isKnown = null) {
+    const out = [];
+    const seen = new Set();
+    for (const item of Array.isArray(raw) ? raw : []) {
+        const id = oneLine(typeof item === 'string' ? item : item?.id);
+        if (!id || seen.has(id)) continue;
+        if (isKnown && !isKnown(id)) continue;
+        seen.add(id);
+        out.push({ id, box: typeof item === 'object' && item ? normalizeBox(item.box) : null });
+        if (out.length >= PEOPLE_MAX) break;
+    }
+    return out;
+}
+
+function normalizeGen(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const api = ['comfy', 'openai', 'openrouter'].includes(raw.api) ? raw.api : '';
+    if (!api) return null;
+    return { api, workflow: oneLine(raw.workflow).slice(0, 200), prompt: str(raw.prompt).slice(0, 4000), seed: Math.trunc(num(raw.seed)) };
+}
+
+/**
+ * One entry as stored, or null when it has no picture file. Rules: an unknown category becomes Selfie; the NSFW badge
+ * is cleared on Object and Location; people are deduplicated (and, with `isKnown`, only known ids are kept); sentAt
+ * keeps the last SENT_KEEP times.
+ */
+export function normalizeGalleryEntry(raw, { isKnown = null, now = Date.now() } = {}) {
+    if (!raw || typeof raw !== 'object') return null;
+    const file = str(raw.file).trim();
+    if (!file || !(file.startsWith('/user/images/') || file.startsWith('data:image/'))) return null;
+    const category = GALLERY_CATEGORIES.includes(raw.category) ? raw.category : 'selfie';
+    const sentAt = (Array.isArray(raw.sentAt) ? raw.sentAt : []).map(Number).filter(Number.isFinite).sort((a, b) => a - b).slice(-SENT_KEEP);
+    return {
+        id: /^gi_[\w]+$/.test(str(raw.id)) ? raw.id : newGalleryId(now),
+        file,
+        category,
+        nsfw: canBeNsfw(category) && raw.nsfw === true,
+        people: normalizePeople(raw.people, isKnown),
+        description: str(raw.description).trim().slice(0, DESCRIPTION_MAX),
+        describedBy: raw.describedBy === 'phone' ? 'phone' : 'hand',
+        source: raw.source === 'generated' ? 'generated' : 'upload',
+        gen: normalizeGen(raw.gen),
+        addedAt: num(raw.addedAt, now) || now,
+        sentAt,
+    };
+}
+
+/** A whole gallery as stored: valid entries only, one per id and per file, at most GALLERY_MAX. */
+export function normalizeGallery(raw, options = {}) {
+    const out = [];
+    const ids = new Set();
+    const files = new Set();
+    for (const item of Array.isArray(raw) ? raw : []) {
+        const entry = normalizeGalleryEntry(item, options);
+        if (!entry || files.has(entry.file)) continue;
+        while (ids.has(entry.id)) entry.id = newGalleryId(entry.addedAt + ids.size + 1);
+        ids.add(entry.id);
+        files.add(entry.file);
+        out.push(entry);
+        if (out.length >= GALLERY_MAX) break;
+    }
+    return out;
+}
+
+/** A new entry for a picture just saved. */
+export function makeGalleryEntry(file, { now = Date.now(), category = 'selfie', source = 'upload', gen = null, people = [] } = {}) {
+    return normalizeGalleryEntry({ file, category, source, gen, people, addedAt: now }, { now });
+}
+
+/** The entry with another category; a badge the new one cannot carry is cleared. */
+export function withCategory(entry, category) {
+    const next = GALLERY_CATEGORIES.includes(category) ? category : 'selfie';
+    return { ...entry, category: next, nsfw: canBeNsfw(next) && entry.nsfw === true };
+}
+
+/** The entry with the NSFW badge on or off. Object and Location never take it. */
+export function withNsfw(entry, on) {
+    return { ...entry, nsfw: canBeNsfw(entry.category) && on === true };
+}
+
+/** The entry with a person added (no box), or unchanged when they are already in it or it is full. */
+export function withPerson(entry, id) {
+    const key = oneLine(id);
+    if (!key || entry.people.some(p => p.id === key) || entry.people.length >= PEOPLE_MAX) return entry;
+    return { ...entry, people: [...entry.people, { id: key, box: null }] };
+}
+
+export function withoutPerson(entry, id) {
+    return { ...entry, people: entry.people.filter(p => p.id !== id) };
+}
+
+/** The entry with a person's box set (adding the person when needed) or cleared (box null). */
+export function withBox(entry, id, box) {
+    const key = oneLine(id);
+    if (!key) return entry;
+    const b = box === null ? null : normalizeBox(box);
+    if (box !== null && !b) return entry;
+    const has = entry.people.some(p => p.id === key);
+    if (!has && entry.people.length >= PEOPLE_MAX) return entry;
+    const people = has ? entry.people.map(p => (p.id === key ? { ...p, box: b } : p)) : [...entry.people, { id: key, box: b }];
+    return { ...entry, people };
+}
+
+/* ---- how the picture is told to the AI ----------------------------------------------- */
+
+/** Where a box is across the picture: left, middle or right, by its centre. */
+export function sideOf(box) {
+    const centre = box.x + box.w / 2;
+    if (centre < 0.36) return 'Left';
+    if (centre > 0.64) return 'Right';
+    return 'Middle';
+}
+
+/**
+ * Who is where, as plain words for the AI, people with a box ordered left to right:
+ *   "Left, nearest: Astrid. Right, further back: Agnes. Also in it: Mira."
+ * Nearer means a bigger box. With one boxed person only the side is given. `nameOf(id)` turns an id into the name
+ * the AI should read; an id it gives no name for is left out.
+ */
+export function peopleLine(entry, nameOf) {
+    const named = (entry?.people || []).map(p => ({ ...p, name: oneLine(nameOf?.(p.id)) })).filter(p => p.name);
+    const boxed = named.filter(p => p.box).map(p => ({ ...p, area: p.box.w * p.box.h }));
+    boxed.sort((a, b) => (a.box.x + a.box.w / 2) - (b.box.x + b.box.w / 2));
+    const parts = [];
+    if (boxed.length) {
+        const biggest = Math.max(...boxed.map(p => p.area));
+        const depthMatters = boxed.length > 1 && boxed.some(p => p.area < biggest * 0.6);
+        for (const p of boxed) {
+            const depth = !depthMatters ? '' : p.area >= biggest * 0.85 ? ', nearest' : ', further back';
+            parts.push(`${sideOf(p.box)}${depth}: ${p.name}.`);
+        }
+    }
+    const loose = named.filter(p => !p.box).map(p => p.name);
+    if (loose.length) parts.push(`${boxed.length ? 'Also in it' : 'In it'}: ${loose.join(', ')}.`);
+    return parts.join(' ');
+}
+
+/** The whole picture as the AI reads it: its kind, who is where, and the description. */
+export function describeForAI(entry, nameOf) {
+    if (!entry) return '';
+    const kind = { selfie: 'A selfie', group: 'A group picture', object: 'A picture of an object', location: 'A picture of a place' }[entry.category] || 'A picture';
+    const who = peopleLine(entry, nameOf);
+    const what = oneLine(entry.description);
+    return [`${kind}.`, who, what].filter(Boolean).join(' ');
+}
+
+/* ---- the NSFW rule, in one place --------------------------------------------------- */
+
+/**
+ * Whether a picture may be sent or used. A safe picture always may. An NSFW one only when its owner and every
+ * character tagged in it have NSFW on (`nsfwOn(id)`); the player is never asked.
+ */
+export function nsfwAllowed(entry, ownerId, nsfwOn) {
+    if (!entry?.nsfw) return true;
+    const ids = [ownerId, ...(entry.people || []).map(p => p.id)].filter(id => id && !String(id).startsWith(PLAYER_PREFIX));
+    return ids.every(id => nsfwOn?.(id) === true);
+}
+
+/* ---- the grid ------------------------------------------------------------------------ */
+
+export const GALLERY_FILTERS = Object.freeze(['all', ...GALLERY_CATEGORIES, 'appears']);
+export const NSFW_FILTERS = Object.freeze(['show', 'hide', 'only']);
+
+/**
+ * The pictures to show for a filter. `own` is the character's gallery; `appears` is pictures in other galleries that
+ * tag this character, as [{ owner, entry }]. Newest first.
+ */
+export function filterGallery(own, { category = 'all', nsfw = 'show', appears = [] } = {}) {
+    let list = category === 'appears'
+        ? appears.map(a => ({ entry: a.entry, owner: a.owner, own: false }))
+        : (own || []).map(entry => ({ entry, owner: null, own: true }));
+    if (GALLERY_CATEGORIES.includes(category)) list = list.filter(x => x.entry.category === category);
+    if (nsfw === 'hide') list = list.filter(x => !x.entry.nsfw);
+    else if (nsfw === 'only') list = list.filter(x => x.entry.nsfw);
+    return list.sort((a, b) => b.entry.addedAt - a.entry.addedAt);
+}
+
+/** Pictures in other characters' galleries that tag `id`, as [{ owner, entry }]. */
+export function appearancesOf(id, characters) {
+    const out = [];
+    for (const owner of characters || []) {
+        if (!owner || owner.id === id || !Array.isArray(owner.gallery)) continue;
+        for (const entry of owner.gallery) if (entry?.people?.some(p => p.id === id)) out.push({ owner, entry });
+    }
+    return out;
+}
+
+/** Every gallery file any card points at, so a portrait cleanup never takes one. */
+export function galleryPaths(holders) {
+    const out = new Set();
+    for (const h of holders || []) for (const e of Array.isArray(h?.gallery) ? h.gallery : []) if (e?.file) out.add(String(e.file));
+    return out;
+}
