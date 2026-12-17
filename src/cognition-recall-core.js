@@ -31,6 +31,7 @@ import { DEFAULT_WEIGHTS } from './cognition-settings-core.js';
 import { knowledgeFor } from './cognition-knowledge-core.js';
 import { isPlayerId } from './cognition-store-core.js';
 import { openLoopsFor, loopLine, everyoneKnows } from './cognition-loops-core.js';
+import { memorySearchText } from './cognition-search-core.js';
 
 /** Approx tokens: characters / 4, as vector-core counts them. */
 export const tokens = (text) => Math.ceil(String(text ?? '').length / 4);
@@ -41,22 +42,13 @@ const sentence = (s) => { const t = clean(s); return t && !/[.!?]["”']?$/.test
 /* ---- what is searched, and what is sent ------------------------------------------------ */
 
 /**
- * The text a memory is embedded as: what it is about, with names. No quotes: words said are
- * written with the memory, never searched. Quoted speech inside the holder's account is taken out
- * for the same reason.
+ * The text a memory is embedded as: its summary and its trigger words, nothing else (Jessie's rule,
+ * Dec 16). No quotes: words said are written with the memory, never searched. The same text is
+ * what the word scoring reads (cognition-search-core.js), so both sides look at one thing. The
+ * memory is still sent whole when it is picked (memoryEntryText).
  */
-export function memoryEmbedText(m, roster) {
-    const holder = roster?.nameOf?.(m.holder) || '';
-    return [
-        holder ? `${holder} remembers` : '',
-        sentence(m.title),
-        sentence(m.summary),
-        sentence(withoutQuotes(m.narrative || '').replace(/\s+/g, ' ')),
-        m.impact ? sentence(`It still matters: ${m.impact}`) : '',
-        m.place ? sentence(`At ${m.place}`) : '',
-        m.emotions?.length ? sentence(`Felt ${m.emotions.join(', ')}`) : '',
-        m.triggers?.length ? sentence(`Brought back by ${m.triggers.join(', ')}`) : '',
-    ].filter(Boolean).join(' ').slice(0, 2000);
+export function memoryEmbedText(m, _roster) {
+    return memorySearchText(m).slice(0, 2000);
 }
 
 /** A quote as written in the block: the speaker's name and the words, as said. */

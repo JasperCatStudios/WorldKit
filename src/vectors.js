@@ -24,6 +24,7 @@ import { sceneNames, sceneSet } from './scene-cast.js';
 import { cognitionStore, cognitionRoster, removeByHand, COGNITION_CHANGED_EVENT } from './cognition.js';
 import { memoryEmbedText, similarityById } from './cognition-recall-core.js';
 import { kinVectorEntries } from './cognition-kin.js';
+import { hybridSimilarity } from './cognition-search-core.js';
 
 /**
  * Vectors for Worldkit's histories (fork): SillyTavern wiring.
@@ -531,7 +532,11 @@ async function searchChatModules(type) {
  * How close each of this chat's Cognition memories is to `text`, for cognition-inject.js to
  * blend with its other signals. Never throws.
  *
- * @returns {Promise<{ similarity: Map<string, number>|null, error: string }>} similarity is null
+ * Meaning comes from the vector search and words from scoring every memory's summary and
+ * triggers; the two are blended as VectFox's A2 does (cognition-search-core.js).
+ *
+ * @returns {Promise<{ similarity: Map<string, number>|null, meaning?: Map<string, number>,
+ *   words?: Map<string, number>, error: string }>} similarity is null
  *   when the module is off, nothing is remembered yet, or the search failed: Cognition then picks
  *   by its other signals alone.
  */
@@ -544,18 +549,28 @@ export async function searchCognition(text, { want = 6 } = {}) {
     const collection = collectionFor('cognition', '', manifest);
     const k = overFetch(manifest, Math.max(1, Math.min(100, want)));
     const key = `${collection}|${manifest.lastSync}|${hashString(text)}|${k}|${s.threshold}`;
-    if (cognitionCache.has(key)) return { similarity: cognitionCache.get(key), error: '' };
-    try {
-        const results = await withTimeout(service.query(collection, text, k, s.threshold), s.timeoutMs);
-        const similarity = similarityById(results, manifest);
-        cognitionCache.set(key, similarity);
-        if (cognitionCache.size > CACHE_MAX) cognitionCache.delete(cognitionCache.keys().next().value);
-        return { similarity, error: '' };
-    } catch (err) {
-        const error = String(err?.message || err);
-        warnOnce('search', `Could not search the Cognition memories, so they are picked by trigger words, importance and how recent they are this time. ${error}`);
-        return { similarity: null, error };
+    let meaning = cognitionCache.get(key) || null;
+    if (!meaning) {
+        try {
+            const results = await withTimeout(service.query(collection, text, k, s.threshold), s.timeoutMs);
+            meaning = similarityById(results, manifest);
+            cognitionCache.set(key, meaning);
+            if (cognitionCache.size > CACHE_MAX) cognitionCache.delete(cognitionCache.keys().next().value);
+        } catch (err) {
+            const error = String(err?.message || err);
+            warnOnce('search', `Could not search the Cognition memories, so they are picked by trigger words, importance and how recent they are this time. ${error}`);
+            return { similarity: null, error };
+        }
     }
+    // Words as well as meaning, over every memory of the chat (cognition-search-core.js). The word
+    // side is worked out fresh each time, because memories change between syncs.
+    // Family and circle facts share the collection, so they are word-scored too, by their own text.
+    const open = (id) => { const rec = manifest.entries?.[id]; return !rec || (rec.enabled !== false && !rec.deleted); };
+    let docs = [];
+    try { docs = (cognitionStore()?.memories || []).filter(m => open(m.id)); } catch { /* no store */ }
+    try { docs = docs.concat(kinVectorEntries().filter(f => open(f.id)).map(f => ({ id: f.id, summary: f.text }))); } catch { /* no families or circles */ }
+    const { similarity, words } = hybridSimilarity(docs, text, meaning);
+    return { similarity, meaning, words, error: '' };
 }
 const cognitionCache = new Map();
 

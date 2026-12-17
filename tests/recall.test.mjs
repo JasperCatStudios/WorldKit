@@ -33,7 +33,8 @@ test('quotes are never searched, but always sent with the memory', () => {
     const fire = s.memories.find(m => m.id === 'mem_fire');
     assert.ok(!C.memoryEmbedText(river, roster).includes('bells'));
     assert.ok(!C.memoryEmbedText(fire, roster).includes('child must live'));
-    assert.ok(C.memoryEmbedText(river, roster).startsWith('Jeralt remembers'));
+    assert.equal(C.memoryEmbedText(river, roster), 'Jeralt found Byleth asleep by the river. river');
+    assert.ok(!C.memoryEmbedText(fire, roster).includes('distrusts'), 'only the summary and triggers are searched');
     assert.match(C.memoryEntryText(river, roster), /Said: Byleth: "The monastery bells woke me\."/);
     assert.match(C.memoryEntryText(fire, roster), /In Jeralt's words: .*"the child must live"/);
 });
