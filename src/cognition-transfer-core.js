@@ -15,7 +15,7 @@
  */
 
 import {
-    normalizeStore, KINDS, isPlayerId, nextOrder, findRelationship, newId, normalizeRules, emptyStore,
+    normalizeStore, KINDS, isPlayerId, UNLISTED_PREFIX, nextOrder, findRelationship, newId, normalizeRules, emptyStore,
 } from './cognition-store-core.js';
 
 export const FILE_FORMAT = 'worldkit-cognition';
@@ -29,6 +29,7 @@ function idsIn(kind, r) {
     if (kind === 'event') return [...r.participants, ...r.witnesses.map(w => w.id), ...(r.secret?.owners || [])];
     if (kind === 'knowledge') return [r.holder, r.source_char];
     if (kind === 'memory') return [r.holder];
+    if (kind === 'loop') return [r.owes, r.to, ...r.aware];
     return [r.from, r.to];
 }
 
@@ -53,6 +54,7 @@ export function exportCognition(store, roster, { character = '', memoryId = '', 
         out.knowledge = s.knowledge.filter(k => k.holder === character);
         out.relationships = s.relationships.filter(r => r.from === character || r.to === character);
         out.moments = s.moments.filter(m => m.from === character || m.to === character);
+        out.loops = s.loops.filter(l => l.aware.includes(character));
     } else {
         for (const kind of KIND_NAMES) out[KINDS[kind].list] = s[KINDS[kind].list];
         out.lastDate = s.lastDate;
@@ -90,6 +92,7 @@ function sameRecord(kind, a, b) {
     if (kind === 'knowledge') return a.holder === b.holder && a.event_id === b.event_id;
     if (kind === 'moment') return a.from === b.from && a.to === b.to && lowerText(a.text) === lowerText(b.text);
     if (kind === 'event') return lowerText(a.summary) === lowerText(b.summary) && (a.date || '') === (b.date || '');
+    if (kind === 'loop') return a.kind === b.kind && lowerText(a.text) === lowerText(b.text);
     if (kind === 'kinChange') return ['world', 'op', 'who', 'with', 'name', 'circle', 'kind', 'role'].every(f => lowerText(a[f]) === lowerText(b[f]));
     return false;
 }
@@ -116,6 +119,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
     const unknown = new Set();
     const resolve = (id) => {
         if (!id) return '';
+        if (String(id).startsWith(UNLISTED_PREFIX)) return id;
         if (map.has(id)) return map.get(id);
         let here = '';
         const who = isObj(people[id]) ? people[id] : {};
@@ -137,7 +141,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
     const eventIds = new Map();
 
     // Events first, so the rows that point at them can follow their new IDs.
-    for (const kind of ['event', 'knowledge', 'memory', 'relationship', 'moment', 'kinChange']) {
+    for (const kind of ['event', 'knowledge', 'memory', 'relationship', 'moment', 'kinChange', 'loop']) {
         const list = store[KINDS[kind].list];
         for (const raw of file[KINDS[kind].list]) {
             const r = structuredClone(raw);
@@ -153,6 +157,10 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
                 if (kind === 'knowledge') r.source_char = may(r.source_char);
                 if (r.event_id) r.event_id = eventIds.get(r.event_id) || '';
                 if (kind === 'knowledge' && !r.event_id) missing = true;
+            } else if (kind === 'loop') {
+                r.owes = may(r.owes);
+                r.to = may(r.to);
+                r.aware = r.aware.map(may).filter(Boolean);
             } else if (kind !== 'kinChange') {
                 r.from = need(r.from);
                 r.to = need(r.to);
@@ -191,6 +199,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
         }
     }
     if (!added.kinChange) delete added.kinChange;
+    if (!added.loop) delete added.loop;
     if (mode === 'replace' && file.lastDate) store.lastDate = file.lastDate;
     return { ok: true, added, skipped, unknown: [...unknown].filter(Boolean) };
 }
@@ -205,6 +214,7 @@ export function describeImport(result) {
     if (a.relationship) parts.push(`${a.relationship} ${a.relationship === 1 ? 'relationship' : 'relationships'}`);
     if (a.moment) parts.push(`${a.moment} ${a.moment === 1 ? 'moment' : 'moments'}`);
     if (a.event) parts.push(`${a.event} ${a.event === 1 ? 'event' : 'events'}`);
+    if (a.loop) parts.push(`${a.loop} open ${a.loop === 1 ? 'loop' : 'loops'}`);
     if (a.kinChange) parts.push(`${a.kinChange} ${a.kinChange === 1 ? 'story change' : 'story changes'} to families and circles`);
     let text = parts.length ? `Added ${parts.join(', ')}.` : 'Nothing new to add.';
     if (result.skipped) text += ` ${result.skipped} already here or left out.`;

@@ -82,7 +82,7 @@ test('the light pass keeps events, memories and moments with names, and drops wh
     }
     assert.equal(r.added.length, out.added.length);
     S.revertRead(s, '2:1');
-    assert.deepEqual(S.counts(s), { events: 0, memories: 0, knowledge: 0, relationships: 0, moments: 0 }, 'a swipe takes it all back');
+    assert.deepEqual(S.counts(s), { events: 0, memories: 0, knowledge: 0, relationships: 0, moments: 0, loops: 0 }, 'a swipe takes it all back');
 });
 
 test('the check answers every pair, applies a change with undo, and notices silence', () => {

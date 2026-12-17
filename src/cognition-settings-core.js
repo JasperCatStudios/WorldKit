@@ -40,6 +40,12 @@ export const COGNITION_DEFAULTS = Object.freeze({
     familyTrees: true,
     /** Circles: groups a character belongs to that are not family. */
     circles: true,
+    /** Open loops: promises, threats, debts, deadlines, plans and open questions, kept until the story settles them. */
+    loops: true,
+    /** Most open loops kept; past it the least worth goes (pinned ones and ones written by hand never do). */
+    loopsOpenMax: 20,
+    /** Settled loops kept, so you can see how each ended. */
+    loopsClosedKeep: 10,
     inject: Object.freeze({
         enabled: true,
         position: 'chat',
@@ -59,6 +65,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
         knowledgePerCharacter: 4,
         /** Most Family and Circles lines for one character (whole lines; one that does not fit is left out). */
         kinPerCharacter: 4,
+        /** Most open loops written out for one character (and for the loops everyone knows of). */
+        loopsPerCharacter: 3,
         boundaries: true,
         weights: DEFAULT_WEIGHTS,
     }),
@@ -87,6 +95,7 @@ export function normalizeInject(raw) {
         perCharacter: int(r.perCharacter, 0, 30, d.perCharacter),
         knowledgePerCharacter: int(r.knowledgePerCharacter, 0, 20, d.knowledgePerCharacter),
         kinPerCharacter: int(r.kinPerCharacter, 0, 20, d.kinPerCharacter),
+        loopsPerCharacter: int(r.loopsPerCharacter, 0, 20, d.loopsPerCharacter),
         boundaries: bool(r.boundaries, d.boundaries),
         weights: normalizeWeights(r.weights),
     };
@@ -108,6 +117,9 @@ export function normalizeCognitionSettings(raw) {
         readButton: bool(r.readButton, d.readButton),
         familyTrees: bool(r.familyTrees, d.familyTrees),
         circles: bool(r.circles, d.circles),
+        loops: bool(r.loops, d.loops),
+        loopsOpenMax: int(r.loopsOpenMax, 1, 200, d.loopsOpenMax),
+        loopsClosedKeep: int(r.loopsClosedKeep, 0, 200, d.loopsClosedKeep),
         inject: normalizeInject(r.inject),
     };
 }

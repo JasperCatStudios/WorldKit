@@ -28,7 +28,6 @@ import { renderCombatSection } from './ui-combat-section.js';
 import { renderProfileView } from './ui-profile.js';
 import { renderCharacterExtras, renderInternalStatesSettings } from './ui-character-extras.js';
 import { buildDialogueGradientPanel } from './ui-gradient.js';
-import { renderThreadsView } from './ui-threads.js';
 import { renderAppearanceView, renderWritingRulesView, renderAdvancedView } from './ui-settings-tabs.js';
 import { renderPromptsView } from './ui-prompts.js';
 import { renderConnectionsView } from './connections.js';
@@ -318,8 +317,8 @@ function settingsTabs() {
           render: v => renderAppearanceView(v, reprocessAllMessages, updateManageTheme) },
         { id: 'writing', label: 'Writing Rules', container: 'sillynpc-writing-view',
           render: v => renderWritingRulesView(v, reprocessAllMessages) },
-        { id: 'threads', label: 'Threads', container: 'sillynpc-threads-view',
-          render: v => renderThreadsView(v) },
+        { id: 'cognition', label: 'Cognition', container: 'sillynpc-cognition-view',
+          render: v => renderCognitionView(v) },
         { id: 'status', label: 'Trackers', container: 'sillynpc-status-view',
           render: v => renderTrackerView(v),
           // The search reads these too: they are views of this page.
@@ -327,7 +326,6 @@ function settingsTabs() {
               { sub: 'Internal States', hint: 'What the characters think and feel.', render: v => renderInternalStatesSettings(v, () => {}) },
               { sub: 'Vitals', hint: 'Health, hunger, energy and mood.', render: v => renderVitalsView(v) },
               { sub: 'Inventory', hint: 'Items and money.', render: v => renderInventoryView(v) },
-              { sub: 'Cognition', hint: 'Memories, knowledge, secrets and relationships.', render: v => renderCognitionView(v) },
           ] },
         { id: 'systems', label: 'World Management', container: 'sillynpc-systems-view',
           render: v => renderSystemsView(v) },
@@ -352,7 +350,7 @@ function settingsTabs() {
 let trackerView = 'internal';
 
 /**
- * The Trackers tab: Internal States, Vitals, Inventory and Cognition as views of one page (same pattern as
+ * The Trackers tab: Internal States, Vitals and Inventory as views of one page (same pattern as
  * Systems). The original SillyNPC default tracker has no view here any more.
  *
  * @param {HTMLElement} view
@@ -366,7 +364,6 @@ function renderTrackerView(view) {
         ['internal', 'Internal States', 'What the characters think and feel, written under each reply.'],
         ['vitals', 'Vitals', 'Health, hunger, energy and mood. On or off.'],
         ['inventory', 'Inventory', 'Items and money. Only you by default.'],
-        ['cognition', 'Cognition', 'What each person remembers, knows and keeps secret, and how each sees the others.'],
     ]) {
         const tab = document.createElement('button');
         tab.type = 'button';
@@ -388,7 +385,6 @@ function renderTrackerView(view) {
     try {
         if (trackerView === 'vitals') renderVitalsView(body);
         else if (trackerView === 'inventory') renderInventoryView(body);
-        else if (trackerView === 'cognition') renderCognitionView(body);
         else renderInternalStatesSettings(body, () => renderTrackerView(view));
     } catch (e) {
         console.error(LOG_PREFIX, `Tracker ${trackerView} view failed`, e);

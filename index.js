@@ -42,7 +42,6 @@ import { initCognition } from './src/cognition.js';
 import { initCognitionInject } from './src/cognition-inject.js';
 import { initCognitionExtract } from './src/cognition-extract.js';
 import { initVitals } from './src/vitals.js';
-import { initThreads } from './src/threads-runtime.js';
 import { initResultInjection } from './src/result-runtime.js';
 import { initVitalsSection } from './src/vitals-section.js';
 import { initInventory } from './src/inventory.js';
@@ -296,11 +295,6 @@ jQuery(async () => {
                 initResultInjection();
             } catch (resultErr) {
                 console.error(LOG_PREFIX, 'initResultInjection failed', resultErr);
-            }
-            try {
-                initThreads();
-            } catch (threadsErr) {
-                console.error(LOG_PREFIX, 'initThreads failed', threadsErr);
             }
             // After the trackers and before the modules: its GENERATION_STARTED search is put first,
             // so it finishes before any module reads its picks. Off by default; off changes nothing.

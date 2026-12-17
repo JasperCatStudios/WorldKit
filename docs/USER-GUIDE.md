@@ -18,7 +18,6 @@ Worldkit makes a chat feel like a living world. Characters get their own portrai
    - [Vitals](#vitals)
    - [Inventory](#inventory)
    - [Cognition](#cognition)
-   - [Open Threads](#open-threads)
    - [Looks](#looks)
 6. [Slash commands](#slash-commands)
    - [Chocolate chip cookie tutorial](#chocolate-chip-cookie-tutorial)
@@ -66,7 +65,6 @@ A few words used throughout:
 Most of Worldkit is off until you switch it on. In the code, the main switch for the whole extension is on by default. Individual features are off by default, including:
 
 - the **Inventory** tracker (its master switch is off by default);
-- **Open Threads** (off by default);
 - the **Phone**, **Games** and **Combat** modules;
 - **Vectors** (its master switch, see the [Vectors](#vectors) section, off by default).
 
@@ -90,8 +88,8 @@ The menu has these tabs, in this order:
 | **Modules** | Turns the Phone, Games, Combat, Activities and Scene modules on or off, and holds the Voices settings and the shared context settings. |
 | **Appearance** | How speech looks: dividers, spacing, avatar shapes and sizes, and the faces used for strangers. |
 | **Writing Rules** | How Worldkit reads speaker names and the dialogue format, and the ban list. |
-| **Threads** | Open Threads: promises, debts, secrets and similar things that are still unresolved. |
-| **Trackers** | Internal States, Vitals, Inventory and Cognition. |
+| **Cognition** | What each person remembers, knows, keeps secret and still has open (promises, debts, plans), and how each one sees the others. It took the place of the old Threads tab. |
+| **Trackers** | Internal States, Vitals and Inventory. |
 | **World Management** | Your worlds, saved states, and import and export. |
 | **Connections** | Which AI connection each helper uses. |
 | **Vectors** | Optional memory search over the story. |
@@ -311,13 +309,13 @@ Each tracker:
 - keeps its notes **per chat**, so each chat has its own notes;
 - has its own reader instructions, in the [Prompts tab](#prompts-tab).
 
-There are four trackers: **Internal States**, **Vitals**, **Inventory** and **Open Threads**. The **Look** choice changes how three of them are drawn.
+There are three trackers: **Internal States**, **Vitals** and **Inventory**. The **Look** choice changes how they are drawn. **Cognition** has its own tab and is covered below. It took over Open Threads, which has been removed.
 
 The Bond Tracker has been removed. WorldKit Cognition will bring relationships back. Old bond records in your chats are deleted when you open them, and the old bond looks are removed from your regex scripts.
 
 ### Turn on any tracker
 
-1. Open the Worldkit menu and go to **Trackers** (or **Threads** for Open Threads).
+1. Open the Worldkit menu and go to **Trackers**.
 2. Switch on the tracker's first switch, such as **Track Inventory** or **Track Vitals**.
 3. If you want the tracker to read replies on its own, check **When ... Update** and choose a timing (see below).
 
@@ -462,20 +460,35 @@ A person with nothing carries the message **Carrying nothing.**
 
 ### Cognition
 
-**What it is.** What each person in the chat remembers, knows and keeps secret, and how each one sees the others. It replaces the old Bond Tracker and Memory. It lives in **Trackers → Cognition**, and it is kept per chat.
+**What it is.** What each person in the chat remembers, knows and keeps secret, and how each one sees the others. It replaces the old Bond Tracker and Memory. It has its own **Cognition** tab in the Worldkit menu, where Threads used to be, and it is kept per chat. It also took over Open Threads: promises, debts and plans are its **Open loops**.
 
 **Work in progress.** Cognition reads the story, keeps who knows what, who keeps which secret and who believes something untrue, and sends it to the story model before each reply. It is new, so how it reads and what it sends may still change.
 
 **How to use it.**
 
-1. Open a chat, then open **Trackers → Cognition**.
-2. Pick a person under **Whose mind**.
-3. Use the four tabs:
-   - **Memories**: what this person remembers, with a title, a summary, the words said (one per line as `Name: words`), how much it matters, and what brings it back.
+1. Open a chat, then open the **Cognition** tab.
+2. Pick a person under **Whose mind**: type part of a name or an alias and pick from the list. This chat's cast is offered first.
+3. Use the five tabs:
+   - **Memories**: what this person remembers, with a kind, a title, a summary, the words said, how much it matters, and what brings it back. **Kind** filters the list.
    - **Knowledge**: what this person knows happened, how they know it (saw it, was told, worked it out) and how sure they are. For something someone said, set **Kind** to **Something someone said** and pick **Said by**; **What they believe, if different** keeps a wrong belief.
    - **Relationships**: each pair side by side, one view per direction. **Edit** sets a side's status, feelings and summary; **Put back** returns it to the state before. The **Family**, **Platonic**, **Romance** and **Guidance** switches apply to both sides.
    - **Secrets**: what this person keeps hidden, and who else knows.
+   - **Open loops**: what this person knows of that is not settled yet. See **Open loops** below.
 4. **Export this chat** saves everything as a file. **Import** adds a file to another chat; **Replace** swaps the chat's Cognition for the file's. The button beside **Whose mind** saves one person, and each memory has its own export button.
+
+**Picking people.** Every place that asks for people (**Who took part**, **Whose secret**, **Who else knows of it**) is a search box, so a world with hundreds of characters stays easy: type part of a name or an alias and press **Enter** or click a name. The people picked show as chips; the cross on a chip takes that person off. **Said by**, **Told by** and each line under **Words said** are picked the same way, so a name is always a real character. For someone with no card, type their name and pick the line **someone with no card**. That keeps them as an unlisted name.
+
+**Memory kinds.** Each memory has one kind: **Experience** (something that happened to them), **Bond** (a moment that brought them closer to someone), **Conflict** (a fight or a falling out), **Revelation** (when they learned something that changed things), **Loss**, **Achievement**, **Routine** (something they do again and again), **Belief** (something they hold true about the world or themselves), **Goal** and **Fear**. **Scene** and **Understanding** are the two kept shapes, for a whole scene and for a summed-up view of someone. The reader picks the kind as it reads.
+
+- **Sort old memories.** Memories from before the kinds have a dashed badge with a guess. When there are any, the Cognition screen shows **Sort old memories**: the Cognition connection picks the kind of each, 20 at a time. Only the kind changes, and **Undo the last change** under **Tidying up** puts back each batch.
+
+**Open loops.** Promises, threats, debts, deadlines, plans and open questions that are not settled yet. The reader catches one only when the reply has the words it was made in, and keeps those words.
+
+- **Who knows of it.** Whoever made it, whoever it is toward, and whoever saw or heard it. Each person only gets the loops they know of, in their own section. One that everyone knows of goes once, at the top of the block, for the whole scene. **Loops Per Person** sets how many go, and the **Open Loops** switch under **Sending Cognition to the story** turns them off. **Open Loops Kept** and **Settled Loops Kept** (advanced) set how many a chat keeps; pinned loops and ones you wrote are never trimmed.
+- **How one ends.** When a reply shows it **kept**, **broken**, **dropped** or **ran out**, the reader settles it, with an undo under the reply. By hand, **Settle** on the row does the same, and a settled loop can be opened again. **Pin** always sends it while it is open.
+- **Old threads.** The first time you open a chat that had Open Threads, its threads are moved in as open loops that everyone knows of. The old Threads settings for how many are kept carry over.
+
+**Catching up an older chat.** **Read the last N messages not read yet**, then **Catch up**, reads earlier messages that were never read, oldest first, one request each, on the Cognition connection. Each message keeps its own undo. **Stop** ends it.
 
 **Known ties.** A character's profile has a **Ties** tab for who they already are to others when the story starts: "Byleth is Jeralt's son". The first time the two share a chat, the pair starts as father and son, never as strangers. A family word (son, sister, aunt) also turns on the family lock. Press **Set known ties** in Cognition, or **Set ties in this chat now** on the Ties tab, to start those pairs in the open chat. A pair that already exists is left alone. A tie to your persona is saved by name, so it follows you to a new install.
 
@@ -518,50 +531,6 @@ A person with nothing carries the message **Carrying nothing.**
 **Shared with other modules.** **WorldKit Cognition** is added to the memory that the Phone, Games and other modules send, next to VectFox and Summaryception.
 
 **On the profile.** The **Relationships** card shows how this character and your persona see each other in the open chat, and the character's other relationships.
-
----
-
-### Open Threads
-
-**What it is.** A list of promises, threats, debts, secrets, deadlines and plans that are still open. Each one is caught as it is made, kept with the words it came from, and sent with each message until it is settled.
-
-**Why you might want it.** A summary can drop a small line that matters much later. Open Threads keeps it.
-
-**Turn it on.** Open the **Threads** tab and switch on **Track What Is Not Finished With**. It is off by default.
-
-**How to use it.**
-
-1. Go to **Threads** and switch on **Track What Is Not Finished With**.
-2. Set the connection for threads in **Connections**, under **Threads**. Leave it empty to use your main API.
-3. Send messages as usual. New threads appear in the list as the story goes.
-4. To catch up on an older chat, click **Read the story so far**. Worldkit goes back through the chat and looks for anything still open. A message shows how many were found.
-5. To add one yourself, click **Add by hand**, choose a **What kind**, and type **What is outstanding**.
-6. On each thread row, use **Pin** to keep it at the front, **Settle** to close it, or **Drop** to remove it. A settled thread can be reopened.
-
-**What you will see.** A summary line such as "N open, N settled", and a list of threads. Each row shows the kind, the text, and the line it came from.
-
-**The six kinds.**
-
-- **Promise**: somebody undertook to do something.
-- **Threat**: somebody said what would happen if.
-- **Debt**: somebody owes or is owed.
-- **Secret**: something was told in confidence, or discovered.
-- **Deadline**: something must happen by a time or an event.
-- **Plan**: somebody set out to do something later.
-
-**Settings explained.**
-
-- **Track What Is Not Finished With**: master switch.
-- **Reader Reply Budget**: how much the reader may write back. If scans say the reply was empty, raise it.
-- **How Many Ride Along** (advanced): how many threads are sent with every message. The default is 8. The most valuable go first.
-- **How Many Are Kept** (advanced): open threads kept before the least valuable is deleted. The default is 20. Pinned threads are never deleted.
-- **Settled Ones Kept** (advanced): settled threads kept. The default is 10.
-- **Goes Cold After** (advanced): how many messages a thread can be left alone before it is worth half as much. The default is 60. The count restarts whenever its subject is in a scene again.
-
-**Tips and gotchas.**
-
-- Off by default because it adds a few lines to every message.
-- The list shows exactly what is being sent, so there is no guessing.
 
 ---
 
@@ -1102,7 +1071,7 @@ A **connection** is the AI service a part of Worldkit uses. A **connection profi
 
 - The page title is **Connections**. An introduction explains that anything left on **Main API** uses your chat connection.
 - The trackers' connections sit together in a collapsible group called **Trackers**. It is open by default. Inside it are **Internal states**, **Vitals** and **Inventory**.
-- Below the group are **Combat**, **Threads**, **Cognition**, **Ban scan**, **Phone** and **Games**.
+- Below the group are **Combat**, **Cognition**, **Ban scan**, **Phone** and **Games**.
 
 The **Phone** and **Games** entries use the connection each module already has. Changing them here changes the same setting.
 
@@ -1116,7 +1085,7 @@ The **Phone** and **Games** entries use the connection each module already has. 
 
 - A helper on a different connection may cost a different amount. Check your AI service's prices.
 - If a connection is not available, Worldkit falls back to your main API.
-- Threads and the ban scan say **Empty means your main API**.
+- The ban scan says **Empty means your main API**.
 
 ---
 
@@ -1420,10 +1389,10 @@ Each item says what you may see, and what to try. Items marked (code reading) we
 - **World Management shows "World Management failed" or the star button does nothing.**
   (code reading) The page appears to use two functions for the default world without importing them. This would affect the world list whenever a world exists. Try the other World Management buttons. This has not been tested in a running copy.
 
-- **Threads show "Nothing outstanding yet".**
-  Threads fill up as the story goes. Use **Read the story so far** for an older chat.
+- **Cognition shows nothing for an older chat.**
+  Cognition fills up as the story goes. Use **Catch up** on the Cognition screen to read earlier messages.
 
-- **Threads or trackers are slow.**
+- **Cognition or trackers are slow.**
   Each one adds a request on every message. Turn off trackers you do not need, or set a cheaper connection.
 
 - **A setting is missing.**

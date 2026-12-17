@@ -26,6 +26,8 @@
  * Pure: no DOM, no SillyTavern imports, so node can test it.
  */
 
+import { normalizeLoop } from './cognition-loops-core.js';
+
 export const STORE_KEY = 'worldkit_cognition';
 export const SCHEMA_VERSION = 1;
 
@@ -49,6 +51,32 @@ export const TEXT = Object.freeze({
 });
 
 export const EVENT_KINDS = Object.freeze(['event', 'claim', 'background', 'activity']);
+/**
+ * What a memory is about, picked by the reader from this list. scene (what a stretch of the story
+ * meant to the holder) and understanding (several memories summed up) are shapes rather than
+ * subjects, made by the scene read and the tidy-up, and stay as they are.
+ */
+export const MEMORY_KINDS = Object.freeze(['experience', 'bond', 'conflict', 'revelation', 'loss', 'achievement', 'routine', 'belief', 'goal', 'fear']);
+export const MEMORY_SHAPES = Object.freeze(['scene', 'understanding']);
+/** Words older stores and replies used, and the kind each one is now. */
+const MEMORY_KIND_WORDS = Object.freeze({
+    moment: 'experience', event: 'experience', memory: 'experience', fact: 'belief', habit: 'routine', pattern: 'routine',
+    friendship: 'bond', love: 'bond', romance: 'bond', fight: 'conflict', betrayal: 'conflict', argument: 'conflict',
+    discovery: 'revelation', secret: 'revelation', lesson: 'revelation', grief: 'loss', death: 'loss', win: 'achievement',
+    success: 'achievement', skill: 'achievement', value: 'belief', opinion: 'belief', wish: 'goal', ambition: 'goal', dread: 'fear', trauma: 'fear',
+});
+/** Whether a memory's kind is one from before the ten kinds (or an unknown word), so it was only guessed. */
+export function isOldKind(v) {
+    const w = String(v ?? '').trim().toLowerCase();
+    return Boolean(w) && !MEMORY_KINDS.includes(w) && !MEMORY_SHAPES.includes(w);
+}
+
+/** A memory's kind, repaired: one of MEMORY_KINDS or MEMORY_SHAPES, else experience. */
+export function memoryKind(v) {
+    const w = String(v ?? '').trim().toLowerCase();
+    if (MEMORY_KINDS.includes(w) || MEMORY_SHAPES.includes(w)) return w;
+    return MEMORY_KIND_WORDS[w] || 'experience';
+}
 export const TRUTHS = Object.freeze(['true', 'false', 'unknown']);
 export const DATE_PRECISIONS = Object.freeze(['exact', 'day', 'month', 'year', 'season', 'vague', 'unknown']);
 export const AWARENESS = Object.freeze(['full', 'partial', 'suspicion', 'rumor']);
@@ -61,6 +89,11 @@ export const KIN_OPS = Object.freeze(['birth', 'adopted', 'partner', 'death', 'j
 
 /** Where a player ID starts. The rest is the persona's key (SillyTavern's avatar file name). */
 export const PLAYER_PREFIX = 'player:';
+/**
+ * Someone with no card, named where a record says who said or told something ("npc:The ferryman").
+ * Never a holder: only a name to show.
+ */
+export const UNLISTED_PREFIX = 'npc:';
 
 /* ---- small helpers ------------------------------------------------------------------- */
 
@@ -218,8 +251,10 @@ export function normalizeMemory(raw, now = Date.now()) {
         holder: str(r.holder, 120),
         event_id: str(r.event_id, 60),
         title: str(r.title ?? r.name, TEXT.title),
-        /** moment (one turning point), scene (what a stretch of the story meant to the holder), or a word of the reader's own. */
-        type: str(r.type, TEXT.tag).toLowerCase() || 'moment',
+        /** What it is about (MEMORY_KINDS), or its shape (scene, understanding). See memoryKind. */
+        type: memoryKind(r.type ?? r.kind),
+        /** Kept from before the ten kinds (an old type like moment, fact or habit): "Sort old memories" can sort it. */
+        unsorted: r.unsorted === true || isOldKind(r.type ?? r.kind),
         summary: str(r.summary),
         /** The holder's own fuller account, in the third person from their side. */
         narrative: str(r.narrative, TEXT.narrative),
@@ -350,6 +385,10 @@ function normalizeRead(raw) {
         /** Knowledge rows this read marked out of date (a belief corrected), with the row that replaced each. */
         superseded: (Array.isArray(r.superseded) ? r.superseded : []).filter(isObj)
             .map(x => ({ id: str(x.id, 60), by: str(x.by, 60) })).filter(x => x.id),
+        /** Loops this read settled, with how each stood before. */
+        closed: (Array.isArray(r.closed) ? r.closed : []).filter(isObj)
+            .map(x => ({ id: str(x.id, 60), before: isObj(x.before) ? { status: str(x.before.status, 20) || 'open', why: str(x.before.why, TEXT.short), closed_order: int(x.before.closed_order, 0, 1e9, 0) } : null }))
+            .filter(x => x.id),
     };
 }
 
@@ -374,6 +413,14 @@ export function normalizeTidy(raw) {
 
 /* ---- the store ----------------------------------------------------------------------- */
 
+/** A loop, repaired for the store: an ID and a source of the store's own shapes. */
+function normalizeStoredLoop(raw, now = Date.now()) {
+    const l = normalizeLoop(raw, now);
+    l.id = l.id || newId('lp');
+    l.source = normalizeSource(l.source);
+    return l;
+}
+
 export const KINDS = Object.freeze({
     event: { list: 'events', norm: normalizeEvent, prefix: 'ev' },
     knowledge: { list: 'knowledge', norm: normalizeKnowledge, prefix: 'kn' },
@@ -381,10 +428,11 @@ export const KINDS = Object.freeze({
     relationship: { list: 'relationships', norm: normalizeRelationship, prefix: 'rel' },
     moment: { list: 'moments', norm: normalizeMoment, prefix: 'mo' },
     kinChange: { list: 'kinChanges', norm: normalizeKinChange, prefix: 'kc' },
+    loop: { list: 'loops', norm: normalizeStoredLoop, prefix: 'lp' },
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], reads: [], tidy: [], lastDate: '' };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], reads: [], tidy: [], lastDate: '', threadsMoved: false };
 }
 
 /** The whole store, repaired. Safe on undefined and on garbage. Keeps IDs unique per kind. */
@@ -420,6 +468,7 @@ export function normalizeStore(raw, now = Date.now()) {
     out.tidy = normalizeTidy(r.tidy);
     out.order = maxOrder;
     out.lastDate = str(r.lastDate, TEXT.date);
+    out.threadsMoved = r.threadsMoved === true;
     return out;
 }
 
@@ -549,6 +598,13 @@ export function forgetCharacter(store, id) {
         store[list] = store[list].filter(r => !touches(r));
         n += before - store[list].length;
     }
+    const loops = store.loops.length;
+    store.loops = store.loops.filter(l => l.owes !== id);
+    n += loops - store.loops.length;
+    for (const l of store.loops) {
+        if (l.to === id) l.to = '';
+        l.aware = l.aware.filter(a => a !== id);
+    }
     for (const e of store.events) {
         e.participants = e.participants.filter(p => p !== id);
         e.witnesses = e.witnesses.filter(w => w.id !== id);
@@ -674,6 +730,29 @@ function restoreSuperseded(store, read, by = null) {
     return n;
 }
 
+/** Settles a loop for this read (kept, broken, dropped or expired), so undoing the read opens it again. */
+export function noteClosed(store, read, loopId, how, why = '') {
+    const loop = getRecord(store, 'loop', loopId);
+    if (!loop || loop.status !== 'open') return false;
+    read.closed.push({ id: loopId, before: { status: loop.status, why: loop.why, closed_order: loop.closed_order } });
+    loop.status = how;
+    loop.why = str(why, TEXT.short);
+    loop.closed_order = nextOrder(store);
+    return true;
+}
+
+function reopenClosed(store, read) {
+    let n = 0;
+    for (const x of read.closed) {
+        const loop = getRecord(store, 'loop', x.id);
+        if (!loop || loop.status === 'open' || !x.before) continue;
+        Object.assign(loop, x.before);
+        n++;
+    }
+    read.closed = [];
+    return n;
+}
+
 export function noteChanged(read, relId, before, rules = null) {
     if (read.changed.some(c => c.id === relId)) return;
     read.changed.push({ id: relId, before: before ? normalizeState(before) : null, rules: rules ? normalizeRules(rules) : null });
@@ -704,6 +783,7 @@ export function revertRead(store, key, pass = null) {
             if (c.rules) rel.rules = normalizeRules(c.rules);
         }
         n += restoreSuperseded(store, read);
+        n += reopenClosed(store, read);
         store.reads.splice(store.reads.indexOf(read), 1);
     }
     return n;
@@ -732,6 +812,18 @@ export function undoChange(store, key, relId) {
     return true;
 }
 
+/** Opens one loop again that one read settled (the one-tap undo of a settling). */
+export function undoClose(store, key, loopId) {
+    const read = store.reads.find(r => r.key === key && r.closed.some(c => c.id === loopId));
+    if (!read) return false;
+    const c = read.closed.find(x => x.id === loopId);
+    const loop = getRecord(store, 'loop', loopId);
+    read.closed.splice(read.closed.indexOf(c), 1);
+    if (!loop || !c.before) return false;
+    Object.assign(loop, c.before);
+    return true;
+}
+
 /** Everything one message (one swipe, or every swipe) added, as { kind, record } pairs, newest last. */
 export function addedByMessage(store, messageId, swipeId = null) {
     const out = [];
@@ -744,6 +836,10 @@ export function addedByMessage(store, messageId, swipeId = null) {
         for (const c of read.changed) {
             const rec = getRecord(store, 'relationship', c.id);
             if (rec && rec.changed_by === read.key) out.push({ kind: 'change', record: rec, before: c.before, key: read.key, pass: read.pass });
+        }
+        for (const c of read.closed) {
+            const rec = getRecord(store, 'loop', c.id);
+            if (rec && rec.status !== 'open') out.push({ kind: 'closed', record: rec, before: c.before, key: read.key, pass: read.pass });
         }
     }
     return out;
@@ -786,7 +882,7 @@ export function reconcileWithChat(store, chat) {
             r.key = newKey;
             r.messageId = at;
         }
-        for (const list2 of ['events', 'knowledge', 'memories', 'relationships', 'moments']) {
+        for (const list2 of ['events', 'knowledge', 'memories', 'relationships', 'moments', 'loops']) {
             for (const rec of store[list2]) {
                 if (rec.source?.key === oldKey) { rec.source.key = newKey; rec.source.messageId = at; }
                 if (rec.changed_by === oldKey) rec.changed_by = newKey;
@@ -824,7 +920,7 @@ export function makeRoster(characters, player = null) {
     return {
         people,
         player: people.find(p => p.player) || null,
-        nameOf: (id) => byId.get(id)?.name || '',
+        nameOf: (id) => byId.get(id)?.name || (String(id || '').startsWith(UNLISTED_PREFIX) ? String(id).slice(UNLISTED_PREFIX.length) : ''),
         has: (id) => byId.has(id),
         get: (id) => byId.get(id) || null,
         /** The ID a name in the story belongs to, or '' when it is nobody WorldKit knows. */
@@ -865,5 +961,6 @@ export function counts(store) {
         knowledge: store.knowledge.length,
         relationships: store.relationships.length,
         moments: store.moments.length,
+        loops: store.loops.filter(l => l.status === 'open').length,
     };
 }

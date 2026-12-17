@@ -20,12 +20,13 @@
 
 import {
     str, TEXT, tagList, addRecord, findRelationship, setRelationshipState, noteAdded, noteChanged, noteSuperseded,
-    momentsOf, isPlayerId, AWARENESS,
+    momentsOf, isPlayerId, AWARENESS, MEMORY_KINDS, memoryKind,
 } from './cognition-store-core.js';
 import { AWARE_RANK, currentKnowledge, rowsForEvent } from './cognition-knowledge-core.js';
 import { findPronouns, fixPronouns, namesIn } from './cognition-names-core.js';
 import { relationshipLine } from './cognition-relations-core.js';
 import { KIN_RULES, KIN_SHAPE } from './cognition-kin-story-core.js';
+import { LOOP_RULES, LOOP_SHAPE } from './cognition-loops-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const int = (v, lo, hi, d) => {
@@ -236,6 +237,7 @@ export const LIGHT_SYSTEM = [
     '- Only what happens or is said in the NEW MESSAGE. The earlier messages are context only.',
     '- An event is something that happened. participants: who took part. witnesses: who was there but saw or heard only part of it, with "part" saying which part.',
     '- A memory belongs to one character, never P, written from that character\'s side, and only for something that character took part in, saw or heard. Skip small talk.',
+    `- kind: what the memory is about, one of ${MEMORY_KINDS.join(', ')}. experience: something that happened to them. bond: a moment that brought two people closer. conflict: a fight, a betrayal or a falling out. revelation: finding out something that changes how they see things. loss: a death, a parting or something taken away. achievement: a win, a skill learned or a goal reached. routine: a habit or something that happens again and again. belief: something they now hold true. goal: something they want and mean to get. fear: something they dread or now avoid.`,
     '- importance: 0 to 100 (100 changes a life). emotional_intensity: 0 to 100.',
     '- quotes: up to 4 lines said in the NEW MESSAGE, copied word for word, with the speaker\'s ID.',
     '- A moment is a turning point or a shared moment between two people, from one side ("from") toward the other ("to"). "from" is never P. first_meeting is true only when the message shows the two had never met.',
@@ -247,7 +249,7 @@ export const LIGHT_SYSTEM = [
     '',
     'Shape:',
     '{"events":[{"ref":"e1","summary":"","place":"","participants":["C1"],"witnesses":[{"id":"C2","part":""}],"secret":[],"quotes":[{"speaker":"C1","text":""}]}],',
-    ' "memories":[{"holder":"C1","event":"e1","title":"","summary":"","narrative":"","importance":60,"emotional_intensity":40,"emotions":[""],"triggers":[""],"quotes":[{"speaker":"C1","text":""}],"impact":""}],',
+    ' "memories":[{"holder":"C1","event":"e1","kind":"experience","title":"","summary":"","narrative":"","importance":60,"emotional_intensity":40,"emotions":[""],"triggers":[""],"quotes":[{"speaker":"C1","text":""}],"impact":""}],',
     ' "moments":[{"from":"C1","to":"P","event":"e1","text":"","stance_tags":[""],"first_meeting":false}],',
     ' "learned":[{"who":"C2","event":"K1","from":"C1","awareness":"full","how":"told","what":"","believes":""}],',
     ' "claims":[{"by":"C1","to":["C2"],"said":"","truth":"false","about":"K1","doubted_by":[]}]}',
@@ -259,26 +261,35 @@ export const LIGHT_SYSTEM = [
  *   known: the KNOWN EVENTS lines (knownEventsTable), so the model can say who learned about one.
  *   kin: while family trees or circles are on, the circles of the people's worlds (one line each),
  *   so the model can note a wedding, a birth, a death or someone joining or leaving a circle.
+ *   loops: while open loops are on, { lines } from openLoopsTable (may be empty), so the model can
+ *   say which were settled and note new ones. null leaves loops out of the prompt.
  */
-export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [], kin = null }) {
+export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [], kin = null, loops = null }) {
     const user = [
         `### PEOPLE\n${table.lines().join('\n')}`,
         kin?.circles?.length ? `### CIRCLES\n${kin.circles.join('\n')}` : '',
         known.length ? `### KNOWN EVENTS (for "learned" only)\n${known.join('\n')}` : '',
+        loops?.lines?.length ? `### OPEN LOOPS (for "settled" only)\n${loops.lines.join('\n')}` : '',
         date || place ? `### WHEN AND WHERE\n${[date && `Date: ${date}`, place && `Place: ${place}`].filter(Boolean).join('\n')}` : '',
         earlier ? `### EARLIER (context only)\n${earlier}` : '',
         `### NEW MESSAGE${speaker ? ` (${speaker})` : ''}\n${message}`,
         '### TASK\nReturn the JSON.',
     ].filter(Boolean).join('\n\n');
-    return { system: kin ? lightSystemWithKin() : LIGHT_SYSTEM, user };
+    return { system: lightSystem({ kin: Boolean(kin), loops: Boolean(loops) }), user };
+}
+
+/** The light pass's system prompt, with the family rules and the loop rules (and their lists in its shape) when each is on. */
+export function lightSystem({ kin = false, loops = false } = {}) {
+    let out = LIGHT_SYSTEM;
+    for (const [on, rules, shape] of [[kin, KIN_RULES, KIN_SHAPE], [loops, LOOP_RULES, LOOP_SHAPE]]) {
+        if (!on) continue;
+        out = out.replace('\n- Nothing worth keeping', `\n${rules}\n- Nothing worth keeping`).replace(/\}\]\}$/, `}],\n${shape}}`);
+    }
+    return out;
 }
 
 /** The light pass's system prompt with the family rules and the "family" list in its shape. */
-export function lightSystemWithKin() {
-    return LIGHT_SYSTEM
-        .replace('\n- Nothing worth keeping', `\n${KIN_RULES}\n- Nothing worth keeping`)
-        .replace(/\}\]\}$/, `}],\n${KIN_SHAPE}}`);
-}
+export const lightSystemWithKin = () => lightSystem({ kin: true });
 
 const listOf = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
 
@@ -354,7 +365,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
             holder,
             event_id: ev?.id || '',
             title: field(m.title, TEXT.title) || clip(summary.text, 60),
-            type: str(m.type, TEXT.tag) || 'moment',
+            type: memoryKind(m.kind ?? m.type),
             summary: summary.text,
             narrative: field(m.narrative, TEXT.narrative),
             importance: int(m.importance, 0, 100, 50),

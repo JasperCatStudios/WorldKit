@@ -82,7 +82,7 @@ export async function buildCurrentCognition({ type = 'normal', search = true } =
         recentText: recent.text,
         recentIds: recent.ids,
         similarity,
-        inject,
+        inject: settings.loops ? inject : { ...inject, loopsPerCharacter: 0 },
         threshold: vectorSettings().threshold,
         halfLife: inject.halfLife,
         kin: kinLinesForBlock({ scene, recentText: recent.text, similarity, threshold: vectorSettings().threshold }),

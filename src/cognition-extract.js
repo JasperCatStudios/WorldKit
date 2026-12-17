@@ -12,7 +12,7 @@ import { MESSAGE_RENDERED_EVENT } from './beats.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import {
     cognitionSettings, cognitionStore, saveCognitionStore, changeCognition, cognitionRoster, currentPlayerId,
-    castCharacters, COGNITION_CHANGED_EVENT, undoRecord, undoRelationshipChange,
+    castCharacters, COGNITION_CHANGED_EVENT, undoRecord, undoRelationshipChange, undoLoopClose,
 } from './cognition.js';
 import { readKey, beginRead, revertRead, findRead, addedByMessage, readsOfOtherSwipes } from './cognition-store-core.js';
 import { applyKnownTies, resolveTies } from './cognition-relations-core.js';
@@ -24,6 +24,8 @@ import {
 import { applyKinPass, kinChangeLine } from './cognition-kin-story-core.js';
 import { kinOn, kinTiesForChat, worldOfId, chatWorld, syncKinKnowledge } from './cognition-kin.js';
 import { pathOf } from './cognition-circles-core.js';
+import { openLoopsTable, touchLoops, pruneLoops, loopLine, endedLine } from './cognition-loops-core.js';
+import { applyLoopPass } from './cognition-loops-story-core.js';
 
 /**
  * WorldKit Cognition: reading the story, the SillyTavern side (fork). After each reply the light
@@ -130,7 +132,7 @@ function kinForPrompt(ids) {
  *   screen button), so any message is read, yours too, even with the light pass off. force: read
  *   again, even when an answer was kept.
  */
-export async function runLightPass(messageId, { force = false, pulled = false } = {}) {
+export async function runLightPass(messageId, { force = false, pulled = false, quiet = false } = {}) {
     const cs = cognitionSettings();
     if (!active() || (!cs.lightPass && !pulled)) return null;
     const context = getContext();
@@ -161,21 +163,25 @@ export async function runLightPass(messageId, { force = false, pulled = false } 
         let table;
         let answer;
         let known = new Map();
+        let loopRefs = new Map();
         if (saved?.answer) {
             table = castTableFrom(roster, saved.table);
             answer = saved.answer;
             known = new Map(Object.entries(saved.known || {}));
+            loopRefs = new Map(Object.entries(saved.loops || {}));
         } else {
             const ids = peopleFor(roster, [text, earlier], message.name);
             if (ids.length < 2) {
-                if (pulled) toastr.info('Nobody WorldKit knows is in this message.', PRODUCT_NAME);
+                if (pulled && !quiet) toastr.info('Nobody WorldKit knows is in this message.', PRODUCT_NAME);
                 return null;
             }
             table = castTable(roster, ids);
             const knownEvents = knownEventsTable(store, roster, table.ids);
             known = knownEvents.refs;
+            const open = cs.loops ? openLoopsTable(store, table.ids, { nameOf: roster.nameOf, halfLife: cs.inject.halfLife }) : null;
+            if (open) loopRefs = open.refs;
             const { system, user } = buildLightPrompt({
-                table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids),
+                table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open,
                 speaker: message.is_user ? `${message.name}, the player` : String(message.name || ''),
             });
             const raw = await requestOnConnection('cognitionProfileId', system, user, cs.maxTokens);
@@ -188,7 +194,7 @@ export async function runLightPass(messageId, { force = false, pulled = false } 
                 toastr.warning(`Cognition could not read this reply: ${why}.`, PRODUCT_NAME);
                 return null;
             }
-            remember(message, 'light', { answer, table: table.toJSON(), known: Object.fromEntries(known) });
+            remember(message, 'light', { answer, table: table.toJSON(), known: Object.fromEntries(known), loops: Object.fromEntries(loopRefs) });
         }
         if (!stillHere(text)) return null;
         const source = sourceOf(messageId, swipeId, message);
@@ -201,10 +207,17 @@ export async function runLightPass(messageId, { force = false, pulled = false } 
                 found.added.push(...kin.added);
                 found.dropped.push(...kin.dropped);
             }
+            if (cs.loops) {
+                const loops = applyLoopPass(s, answer, { table, roster, read, source, message: text, refs: loopRefs });
+                found.added.push(...loops.added);
+                found.dropped.push(...loops.dropped);
+                touchLoops(s, text, roster.nameOf, s.order);
+                pruneLoops(s, { openMax: cs.loopsOpenMax, closedKeep: cs.loopsClosedKeep, halfLife: cs.inject.halfLife });
+            }
             return found;
         });
         if (result?.dropped?.length) debugLog('Cognition: not kept from', key, result.dropped);
-        if (pulled && result && !result.added.length) toastr.info('Nothing in this message was worth remembering.', PRODUCT_NAME);
+        if (pulled && !quiet && result && !result.added.length) toastr.info('Nothing in this message was worth remembering.', PRODUCT_NAME);
         if (!pulled) maybeCheck(messageId);
         return result;
     } catch (err) {
@@ -334,6 +347,51 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
     }
 }
 
+/* ---- catching up ----------------------------------------------------------------------- */
+
+let catching = null;
+
+/** Whether a catch-up read is running now. */
+export const catchingUp = () => Boolean(catching);
+
+/** Stops the catch-up read after the message it is on. */
+export function stopCatchUp() { if (catching) catching.stop = true; }
+
+/**
+ * Reads earlier messages that were never read, oldest first, one at a time: the same read as
+ * after each reply, so each message keeps its own undo and a swipe or a delete still takes back
+ * what it added. Messages read before are skipped.
+ * @param {number} count How many of the latest messages to look at.
+ * @param {(done: number, total: number) => void} [onProgress]
+ * @returns {Promise<{ read: number, total: number, stopped: boolean }>}
+ */
+export async function catchUp(count, onProgress = () => {}) {
+    if (catching || !active()) return { read: 0, total: 0, stopped: false };
+    catching = { stop: false };
+    try {
+        const chat = getContext()?.chat || [];
+        const store = cognitionStore();
+        const from = Math.max(0, chat.length - Math.max(1, count));
+        const todo = [];
+        for (let i = from; i < chat.length; i++) {
+            const m = chat[i];
+            if (!m || m.is_system || !hasReadableText(m)) continue;
+            if (store && findRead(store, readKey(i, m.swipe_id ?? 0), 'light')) continue;
+            todo.push(i);
+        }
+        let done = 0;
+        for (const id of todo) {
+            if (catching.stop) return { read: done, total: todo.length, stopped: true };
+            await runLightPass(id, { pulled: true, quiet: true });
+            done++;
+            onProgress(done, todo.length);
+        }
+        return { read: done, total: todo.length, stopped: false };
+    } finally {
+        catching = null;
+    }
+}
+
 /** The screen's buttons. */
 export const readNewestReply = () => {
     const id = latestReplyId();
@@ -362,6 +420,8 @@ function lineFor(item, roster) {
         case 'relationship': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}`;
         case 'change': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}`;
         case 'kinChange': return `In this story: ${kinChangeLine(r)}`;
+        case 'loop': return `Open: ${loopLine(r)}`;
+        case 'closed': return endedLine(r);
         default: return '';
     }
 }
@@ -400,8 +460,8 @@ export function drawSection(mesEl) {
     const section = el('details', 'snpc-cog-section');
     const counts = {};
     for (const it of items) counts[it.kind] = (counts[it.kind] || 0) + 1;
-    const words = { memory: 'memory', event: 'event', moment: 'moment', relationship: 'new view', change: 'change', knowledge: 'thing learned', kinChange: 'story change' };
-    const plural = { memory: 'memories', event: 'events', moment: 'moments', relationship: 'new views', change: 'changes', knowledge: 'things learned', kinChange: 'story changes' };
+    const words = { memory: 'memory', event: 'event', moment: 'moment', relationship: 'new view', change: 'change', knowledge: 'thing learned', kinChange: 'story change', loop: 'open loop', closed: 'loop settled' };
+    const plural = { memory: 'memories', event: 'events', moment: 'moments', relationship: 'new views', change: 'changes', knowledge: 'things learned', kinChange: 'story changes', loop: 'open loops', closed: 'loops settled' };
     const said = Object.entries(counts).map(([k, n]) => `${n} ${n === 1 ? words[k] : plural[k]}`).join(', ');
     const summary = el('summary', 'snpc-cog-section-summary');
     summary.append(el('i', 'fa-solid fa-brain'), el('span', '', ` Cognition${said ? `: ${said}` : ''}`));
@@ -413,8 +473,10 @@ export function drawSection(mesEl) {
     for (const it of items) {
         const row = el('div', 'snpc-cog-section-row');
         row.append(el('span', 'snpc-cog-section-text', lineFor(it, roster)));
-        row.append(iconButton('fa-xmark', it.kind === 'change' ? 'Put this relationship back as it was' : 'Remove this', () => {
+        const undoTitle = it.kind === 'change' ? 'Put this relationship back as it was' : it.kind === 'closed' ? 'Open this loop again' : 'Remove this';
+        row.append(iconButton('fa-xmark', undoTitle, () => {
             if (it.kind === 'change') undoRelationshipChange(it.key, it.record.id);
+            else if (it.kind === 'closed') undoLoopClose(it.key, it.record.id);
             else undoRecord(it.kind, it.record.id);
             redraw(id);
         }));

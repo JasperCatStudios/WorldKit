@@ -129,7 +129,6 @@ export const defaultSettings = {
      * Travels with the system rather than staying global: what counts as slop is a
      * property of the fiction, and a horror world and a comedy one do not agree about it.
      */
-    /** The connection profile Threads reads replies on. Empty is the main API. */
     /** Combat and Games send their result to the story through the prompt (see src/result-injection.js): { combat: {...}, games: {...}, levelup: {...} }. */
     resultInjection: {},
     /** Leveling rules (see combat-level.js): { xpBase, xpStep, xpPerEnemy, maxLevel, difficultyXp }. An empty object is the starting rules. */
@@ -145,21 +144,8 @@ export const defaultSettings = {
     /** Activities (see activity-terms.js, activity-record.js): the connection profile for the talk. Empty is the main API. */
     activitiesProfileId: '',
     knivesPrompt: '',
-    threadsProfileId: '',
     /** Cognition (see cognition-extract-core.js): the connection that reads each reply and checks relationships. Empty is the main API. */
     cognitionProfileId: '',
-    /** Threads: things said and done that are not finished with (promises, threats, debts, secrets, deadlines, plans). Off by default. */
-    threadsEnabled: false,
-    /** How many open threads ride along with each reply (the highest scoring first). */
-    threadsInjectedMax: 8,
-    /** How many open threads are kept at all; past this the lowest scoring is deleted. Pinned ones do not count. */
-    threadsOpenMax: 20,
-    /** How many settled threads stay as a record. Oldest deleted past this. */
-    threadsClosedKeep: 10,
-    /** Messages until a thread is worth half its kind's weight. */
-    threadsHalfLife: 60,
-    /** Tokens the Threads reader may reply with. Thinking models spend part of it on reasoning. */
-    threadsMaxTokens: 4000,
     banListEnabled: false,
     banList: [],
     /** How far back the scan reads when it goes looking for them. */
@@ -1135,13 +1121,15 @@ export function normalizeSettings(settings) {
         }
     }
 
-    // The Threads settings used to live inside statusTracker. They are their own settings now; the old values are
-    // copied over once and the old keys left where they are.
-    if (settings.statusTracker && !settings.threadsMoved) {
-        for (const key of ['threadsEnabled', 'threadsInjectedMax', 'threadsOpenMax', 'threadsClosedKeep', 'threadsHalfLife']) {
-            if (settings.statusTracker[key] !== undefined) settings[key] = settings.statusTracker[key];
-        }
-        settings.threadsMoved = true;
+    // Threads is part of Cognition now (open loops). How many open and settled threads were kept carries over once,
+    // and the Threads connection becomes Cognition's when Cognition had none. The old keys are left where they are.
+    if (!settings.threadsToCognition) {
+        const old = (key) => settings[key] ?? settings.statusTracker?.[key];
+        settings.cognition = settings.cognition && typeof settings.cognition === 'object' ? settings.cognition : {};
+        if (old('threadsOpenMax') !== undefined && settings.cognition.loopsOpenMax === undefined) settings.cognition.loopsOpenMax = old('threadsOpenMax');
+        if (old('threadsClosedKeep') !== undefined && settings.cognition.loopsClosedKeep === undefined) settings.cognition.loopsClosedKeep = old('threadsClosedKeep');
+        if (settings.threadsProfileId && !settings.cognitionProfileId) settings.cognitionProfileId = settings.threadsProfileId;
+        settings.threadsToCognition = true;
     }
 
     // The ban scan used the tracker's extraction connection; it has its own now. A connection somebody chose for the

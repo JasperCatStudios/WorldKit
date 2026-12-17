@@ -8,7 +8,7 @@ import { offerDownload } from './utils.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
 import {
     STORE_KEY, normalizeStore, makeRoster, playerId, addRecord, editRecord, removeRecord, forgetCharacter,
-    setRelationshipState, restoreRelationshipState, getRecord, setRules, reconcileWithChat, applyCaps, undoOne, undoChange, counts,
+    setRelationshipState, restoreRelationshipState, getRecord, setRules, reconcileWithChat, applyCaps, undoOne, undoChange, undoClose, counts, nextOrder,
     normalizeKinChange,
 } from './cognition-store-core.js';
 import { normalizeCognitionSettings } from './cognition-settings-core.js';
@@ -16,6 +16,7 @@ import { applyKnownTies } from './cognition-relations-core.js';
 import { exportCognition, importCognition, describeImport } from './cognition-transfer-core.js';
 import { activityRecords, viewLine, sharedCounts } from './cognition-hookup-core.js';
 import { kinTiesForChat } from './cognition-kin.js';
+import { loopsFromThreads } from './cognition-loops-core.js';
 
 /**
  * WorldKit Cognition, the SillyTavern side (fork): where the store lives (this chat's metadata),
@@ -168,6 +169,18 @@ export const removeByHand = (kind, id) => changeCognition(s => removeRecord(s, k
 export const forgetByHand = (charId) => changeCognition(s => forgetCharacter(s, charId));
 export const undoRecord = (kind, id) => changeCognition(s => undoOne(s, kind, id));
 export const undoRelationshipChange = (key, relId) => changeCognition(s => undoChange(s, key, relId));
+export const undoLoopClose = (key, loopId) => changeCognition(s => undoClose(s, key, loopId));
+/** Settles a loop by hand (kept, broken, dropped or expired), or opens it again with how 'open'. */
+export function settleLoopByHand(loopId, how, why = '') {
+    return changeCognition((s) => {
+        const loop = getRecord(s, 'loop', loopId);
+        if (!loop) return null;
+        if (how === 'open') Object.assign(loop, { status: 'open', why: '', closed_order: 0, touched: nextOrder(s) });
+        else Object.assign(loop, { status: how, why: String(why || '').trim().slice(0, 160), closed_order: nextOrder(s) });
+        loop.source = { type: 'hand' };
+        return loop;
+    });
+}
 
 /** Sets one direction's words by hand. A fix by hand is kept as a moment too, so the history shows it. */
 export function setRelationshipByHand(from, to, state, { asMoment = '' } = {}) {
@@ -266,9 +279,46 @@ function reconcile() {
     }
 }
 
+/* ---- from Threads ---------------------------------------------------------------------- */
+
+/** Where Threads kept a chat's threads, and where it kept them before that. Read here, never changed. */
+const THREADS_KEY = 'sillynpc_threads';
+
+/**
+ * Moves this chat's threads into Cognition as open loops, once per chat. The old threads stay in
+ * the chat file as they are, so nothing is lost if you go back to an older WorldKit.
+ * @returns {number} How many loops were added.
+ */
+export function moveThreadsIn() {
+    const context = getContext();
+    const meta = context?.chatMetadata;
+    if (!meta || !context.chatId) return 0;
+    const old = meta[THREADS_KEY]?.threads ?? meta.sillynpc_status_state?.threads;
+    const raw = meta[STORE_KEY];
+    if (raw?.threadsMoved) return 0;
+    if (!Array.isArray(old) || !old.length) {
+        if (raw) raw.threadsMoved = true;
+        return 0;
+    }
+    const roster = cognitionRoster();
+    return changeCognition((s) => {
+        const loops = loopsFromThreads({ threads: old }, roster.idOf, s.order || 0);
+        for (const l of loops) {
+            if (s.loops.some(x => x.kind === l.kind && x.text.toLowerCase() === l.text.toLowerCase())) continue;
+            addRecord(s, 'loop', l, { keepOrder: true });
+        }
+        s.threadsMoved = true;
+        return loops.length;
+    }) || 0;
+}
+
 export function initCognition() {
     eventSource.on(event_types.CHAT_CHANGED, () => {
         try { reconcile(); } catch (err) { console.warn(LOG_PREFIX, 'Cognition could not line up with this chat', err); }
+        try {
+            const n = moveThreadsIn();
+            if (n) debugLog(`Cognition: moved ${n} threads in as open loops`);
+        } catch (err) { console.warn(LOG_PREFIX, 'Cognition could not move this chat\'s threads in', err); }
         eventSource.emit(COGNITION_CHANGED_EVENT);
     });
     eventSource.on(event_types.MESSAGE_DELETED, () => {

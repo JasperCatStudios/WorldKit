@@ -11,7 +11,7 @@ test('normalizeStore survives garbage and keeps the schema version', () => {
     for (const raw of [undefined, null, 5, 'x', [], { events: 'no', reads: [null, 3] }]) {
         const s = S.normalizeStore(raw);
         assert.equal(s.version, S.SCHEMA_VERSION);
-        assert.deepEqual(S.counts(s), { events: 0, memories: 0, knowledge: 0, relationships: 0, moments: 0 });
+        assert.deepEqual(S.counts(s), { events: 0, memories: 0, knowledge: 0, relationships: 0, moments: 0, loops: 0 });
     }
 });
 
@@ -173,7 +173,7 @@ test('memories keep verbatim quotes with their speaker, and read the original pl
     assert.equal(m.title, 'The warning at the gate');
     assert.deepEqual(m.quotes, [{ speaker: '', text: 'Not a word.' }, { speaker: 'c_jeralt', text: 'Don\'t mention your mother to Lady Rhea.' }]);
     assert.equal(m.impact, 'Jeralt watches Rhea whenever Byleth is near her.');
-    assert.equal(m.type, 'moment');
+    assert.equal(m.type, 'experience');
 });
 
 test('an event can cover a stretch of messages and keep quotes, for scene recall later', () => {

@@ -30,6 +30,7 @@ import { relationshipLine, recentMoments } from './cognition-relations-core.js';
 import { DEFAULT_WEIGHTS } from './cognition-settings-core.js';
 import { knowledgeFor } from './cognition-knowledge-core.js';
 import { isPlayerId } from './cognition-store-core.js';
+import { openLoopsFor, loopLine, everyoneKnows } from './cognition-loops-core.js';
 
 /** Approx tokens: characters / 4, as vector-core counts them. */
 export const tokens = (text) => Math.ceil(String(text ?? '').length / 4);
@@ -190,6 +191,9 @@ export function dedupe(list, textOf = (m) => `${m.title} ${m.summary}`, limit = 
 
 /* ---- the block ------------------------------------------------------------------------- */
 
+/** The heading of the open loops: they were said already, so they are context, not lines to say again. */
+export const LOOPS_HEADING = 'Still open (already said; context, not lines to repeat):';
+
 export const BOUNDARY_LINE = 'Each person below knows only what is written under their own name. Nobody may use, hint at or know what is written under someone else\'s.';
 
 /**
@@ -221,9 +225,14 @@ export function buildCognitionBlock(store, roster, {
     const most = inject?.perCharacter ?? 6;
     const weights = inject?.weights || DEFAULT_WEIGHTS;
 
+    const loopsMost = inject?.loopsPerCharacter ?? 3;
+    // A loop with nobody listed (one moved over from Threads) is everyone's, so it goes once, up top.
+    const shared = loopsMost ? (store.loops || []).filter(l => l.status === 'open' && everyoneKnows(l)) : [];
+    const sharedLines = openLoopsFor({ ...store, loops: shared }, '', { halfLife }).slice(0, loopsMost).map(l => `- ${loopLine(l)}`);
     const header = [
         '[WHAT EACH PERSON IN THE SCENE REMEMBERS, AND HOW EACH SEES THE OTHERS]',
         inject?.boundaries !== false ? BOUNDARY_LINE : '',
+        sharedLines.length ? `${LOOPS_HEADING}\n${sharedLines.join('\n')}` : '',
     ].filter(Boolean).join('\n');
     let used = tokens(header) + 2;
 
@@ -263,9 +272,11 @@ export function buildCognitionBlock(store, roster, {
             known.secrets.length ? `Secrets:\n${known.secrets.map(l => `- ${l}`).join('\n')}` : '',
             known.known.length ? `Knows:\n${known.known.map(l => `- ${l}`).join('\n')}` : '',
         ].filter(Boolean).join('\n');
-        const fixed = tokens([head, relText, kinText, knowText].filter(Boolean).join('\n')) + 1;
+        const loops = loopsMost ? openLoopsFor(store, id, { halfLife }).filter(l => !everyoneKnows(l)).slice(0, loopsMost) : [];
+        const loopText = loops.length ? `${LOOPS_HEADING}\n${loops.map(l => `- ${loopLine(l)}`).join('\n')}` : '';
+        const fixed = tokens([head, relText, kinText, knowText, loopText].filter(Boolean).join('\n')) + 1;
         used += fixed;
-        return { id, name, head, relText, kinText, knowText, pool, kept: [], mem: 0 };
+        return { id, name, head, relText, kinText, knowText, loopText, pool, kept: [], mem: 0 };
     });
 
     const cost = (m) => tokens(memoryEntryText(m, roster)) + 1;
@@ -304,13 +315,14 @@ export function buildCognitionBlock(store, roster, {
         if (p.relText) parts.push(p.relText);
         if (p.kinText) parts.push(p.kinText);
         if (p.knowText) parts.push(p.knowText);
+        if (p.loopText) parts.push(p.loopText);
         if (p.kept.length) {
             const shown = p.kept.map(x => x.m).sort((a, b) => a.story_order - b.story_order);
             parts.push(`Memories:\n${shown.map(m => memoryEntryText(m, roster)).join('\n')}`);
         }
         if (parts.length > 1) sections.push(parts.join('\n'));
     }
-    if (!sections.length) return { text: '', tokens: 0, people: people.map(p => ({ id: p.id, name: p.name, kept: [], left: p.pool.length })) };
+    if (!sections.length && !sharedLines.length) return { text: '', tokens: 0, people: people.map(p => ({ id: p.id, name: p.name, kept: [], left: p.pool.length })) };
     const text = [header, ...sections].join('\n\n');
     return {
         text,
