@@ -9,6 +9,7 @@ import { portableCombat, normalizeCombatBlock } from './combat-store.js';
 import { normalizeKnives } from './knives-core.js';
 import { prefsForExport, prefsFromRecord } from './likes-core.js';
 import { normalizeTies } from './cognition-relations-core.js';
+import { kinForCharacterFile, kinFromCharacterFile } from './cognition-kin.js';
 
 /**
  * Sending one character to somebody else, and taking one in.
@@ -121,7 +122,13 @@ export async function exportCharacters(chars) {
         version: TRANSFER_VERSION,
         exported: new Date().toISOString(),
         characters: records,
+        // Family trees and circles go by name, for each world, only where they touch these characters.
+        ...((families) => (Object.keys(families).length ? { families } : {}))(safeKin(() => kinForCharacterFile(chars), {})),
     };
+}
+
+function safeKin(fn, fallback) {
+    try { return fn(); } catch (err) { debugLog('Transfer: families failed', err); return fallback; }
 }
 
 /* ─── In ──────────────────────────────────────────────────────────────────── */
@@ -274,6 +281,7 @@ async function restoreLore(char, record) {
  */
 export async function importCharacters(payload, { onCollision } = {}) {
     const result = { added: [], overwritten: [], skipped: [], notes: [] };
+    let renamed = false;
 
     for (const record of payload.characters) {
         const wanted = String(record?.name || '').trim();
@@ -304,6 +312,16 @@ export async function importCharacters(payload, { onCollision } = {}) {
         if (loreNote) result.notes.push(`${name}: ${loreNote}`);
 
         (overwriting ? result.overwritten : result.added).push(name);
+        if (name !== wanted) renamed = true;
+    }
+
+    // Families go by name, so they come in only when every character kept its name.
+    if (payload.families && typeof payload.families === 'object') {
+        if (renamed) result.notes.push('Family trees and circles were not brought in, because a character was renamed.');
+        else {
+            const n = safeKin(() => kinFromCharacterFile(payload.families), 0);
+            if (n) result.notes.push(`Added ${n} family ${n === 1 ? 'link' : 'links'}.`);
+        }
     }
 
     // The same repair pass settings loaded at startup go through, for the same reason:

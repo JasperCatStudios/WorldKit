@@ -21,6 +21,9 @@ import {
     castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, describeBadReply,
     checkPairs, buildCheckPrompt, applyCheck, describeCheck,
 } from './cognition-extract-core.js';
+import { applyKinPass, kinChangeLine } from './cognition-kin-story-core.js';
+import { kinOn, kinTiesForChat, worldOfId, chatWorld, syncKinKnowledge } from './cognition-kin.js';
+import { pathOf } from './cognition-circles-core.js';
 
 /**
  * WorldKit Cognition: reading the story, the SillyTavern side (fork). After each reply the light
@@ -101,6 +104,26 @@ const sourceOf = (messageId, swipeId, message) => ({
 /* ---- the light pass ------------------------------------------------------------------ */
 
 /**
+ * The light pass's family part: null while family trees and circles are off. Otherwise the
+ * circles of the people's worlds, as this chat has them, one line each with what they sit in.
+ */
+function kinForPrompt(ids) {
+    const on = kinOn();
+    if (!on.any) return null;
+    const lines = [];
+    if (on.circles) {
+        for (const w of new Set(ids.map(worldOfId))) {
+            const { world } = chatWorld(w);
+            for (const c of world.circles.slice(0, 40)) {
+                const path = pathOf(world.circles, c.id).map(x => x.name);
+                lines.push(path.length ? `${c.name} (inside ${path.join(', inside ')})` : c.name);
+            }
+        }
+    }
+    return { circles: [...new Set(lines)] };
+}
+
+/**
  * Reads one message and keeps what its people will remember.
  * @param {number} messageId
  * @param {{ force?: boolean, pulled?: boolean }} [opts] pulled: you asked (the brain button or a
@@ -152,7 +175,7 @@ export async function runLightPass(messageId, { force = false, pulled = false } 
             const knownEvents = knownEventsTable(store, roster, table.ids);
             known = knownEvents.refs;
             const { system, user } = buildLightPrompt({
-                table, earlier, message: text, date, known: knownEvents.lines,
+                table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids),
                 speaker: message.is_user ? `${message.name}, the player` : String(message.name || ''),
             });
             const raw = await requestOnConnection('cognitionProfileId', system, user, cs.maxTokens);
@@ -170,9 +193,15 @@ export async function runLightPass(messageId, { force = false, pulled = false } 
         if (!stillHere(text)) return null;
         const source = sourceOf(messageId, swipeId, message);
         const result = changeCognition((s) => {
-            applyKnownTies(s, getSettings().characters || [], roster, { only: new Set(table.ids) });
+            applyKnownTies(s, getSettings().characters || [], roster, { only: new Set(table.ids), extra: kinTiesForChat() });
             const read = beginRead(s, { key, pass: 'light', messageId, swipeId, sendDate: source.sendDate });
-            return applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known });
+            const found = applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known });
+            if (kinOn().any && Array.isArray(answer?.family) && answer.family.length) {
+                const kin = applyKinPass(s, answer.family, { table, roster, read, source, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
+                found.added.push(...kin.added);
+                found.dropped.push(...kin.dropped);
+            }
+            return found;
         });
         if (result?.dropped?.length) debugLog('Cognition: not kept from', key, result.dropped);
         if (pulled && result && !result.added.length) toastr.info('Nothing in this message was worth remembering.', PRODUCT_NAME);
@@ -255,7 +284,7 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         const chars = getSettings().characters || [];
         const scan = chat.slice(Math.max(0, messageId - cs.contextMessages), messageId + 1).filter(m => m && !m.is_system);
         const present = peopleFor(roster, scan.map(m => String(m.mes)), message.name);
-        changeCognition(s => applyKnownTies(s, chars, roster, { only: new Set(present) }));
+        changeCognition(s => applyKnownTies(s, chars, roster, { only: new Set(present), extra: kinTiesForChat() }));
         const saved = force ? null : remembered(message)?.check;
         const pairs = (saved?.pairs || checkPairs(cognitionStore(), {
             present, since: lastCheck(cognitionStore())?.at || 0, limit: cs.checkPairs, roster,
@@ -332,6 +361,7 @@ function lineFor(item, roster) {
         case 'moment': return r.text;
         case 'relationship': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}`;
         case 'change': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}`;
+        case 'kinChange': return `In this story: ${kinChangeLine(r)}`;
         default: return '';
     }
 }
@@ -370,8 +400,8 @@ export function drawSection(mesEl) {
     const section = el('details', 'snpc-cog-section');
     const counts = {};
     for (const it of items) counts[it.kind] = (counts[it.kind] || 0) + 1;
-    const words = { memory: 'memory', event: 'event', moment: 'moment', relationship: 'new view', change: 'change', knowledge: 'thing learned' };
-    const plural = { memory: 'memories', event: 'events', moment: 'moments', relationship: 'new views', change: 'changes', knowledge: 'things learned' };
+    const words = { memory: 'memory', event: 'event', moment: 'moment', relationship: 'new view', change: 'change', knowledge: 'thing learned', kinChange: 'story change' };
+    const plural = { memory: 'memories', event: 'events', moment: 'moments', relationship: 'new views', change: 'changes', knowledge: 'things learned', kinChange: 'story changes' };
     const said = Object.entries(counts).map(([k, n]) => `${n} ${n === 1 ? words[k] : plural[k]}`).join(', ');
     const summary = el('summary', 'snpc-cog-section-summary');
     summary.append(el('i', 'fa-solid fa-brain'), el('span', '', ` Cognition${said ? `: ${said}` : ''}`));
@@ -440,6 +470,7 @@ export function initCognitionExtract() {
     eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
         if (dryRun) return;
         syncIdentityKnowledge();
+        syncKinKnowledge();
         if (type !== 'regenerate') return;
         try {
             // A regenerate throws the newest reply away, so what was read from it goes too.
@@ -497,5 +528,5 @@ export function initCognitionExtract() {
         } catch (err) { debugLog('Cognition sections failed', err); }
     });
 
-    eventSource.on(event_types.CHAT_CHANGED, () => { busy.clear(); failures.clear(); syncIdentityKnowledge(); });
+    eventSource.on(event_types.CHAT_CHANGED, () => { busy.clear(); failures.clear(); syncIdentityKnowledge(); syncKinKnowledge(); });
 }

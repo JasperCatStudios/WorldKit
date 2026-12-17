@@ -90,6 +90,7 @@ function sameRecord(kind, a, b) {
     if (kind === 'knowledge') return a.holder === b.holder && a.event_id === b.event_id;
     if (kind === 'moment') return a.from === b.from && a.to === b.to && lowerText(a.text) === lowerText(b.text);
     if (kind === 'event') return lowerText(a.summary) === lowerText(b.summary) && (a.date || '') === (b.date || '');
+    if (kind === 'kinChange') return ['world', 'op', 'who', 'with', 'name', 'circle', 'kind', 'role'].every(f => lowerText(a[f]) === lowerText(b[f]));
     return false;
 }
 
@@ -136,7 +137,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
     const eventIds = new Map();
 
     // Events first, so the rows that point at them can follow their new IDs.
-    for (const kind of ['event', 'knowledge', 'memory', 'relationship', 'moment']) {
+    for (const kind of ['event', 'knowledge', 'memory', 'relationship', 'moment', 'kinChange']) {
         const list = store[KINDS[kind].list];
         for (const raw of file[KINDS[kind].list]) {
             const r = structuredClone(raw);
@@ -152,7 +153,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
                 if (kind === 'knowledge') r.source_char = may(r.source_char);
                 if (r.event_id) r.event_id = eventIds.get(r.event_id) || '';
                 if (kind === 'knowledge' && !r.event_id) missing = true;
-            } else {
+            } else if (kind !== 'kinChange') {
                 r.from = need(r.from);
                 r.to = need(r.to);
                 if (r.event_id) r.event_id = eventIds.get(r.event_id) || '';
@@ -189,6 +190,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
             added[kind]++;
         }
     }
+    if (!added.kinChange) delete added.kinChange;
     if (mode === 'replace' && file.lastDate) store.lastDate = file.lastDate;
     return { ok: true, added, skipped, unknown: [...unknown].filter(Boolean) };
 }
@@ -203,6 +205,7 @@ export function describeImport(result) {
     if (a.relationship) parts.push(`${a.relationship} ${a.relationship === 1 ? 'relationship' : 'relationships'}`);
     if (a.moment) parts.push(`${a.moment} ${a.moment === 1 ? 'moment' : 'moments'}`);
     if (a.event) parts.push(`${a.event} ${a.event === 1 ? 'event' : 'events'}`);
+    if (a.kinChange) parts.push(`${a.kinChange} ${a.kinChange === 1 ? 'story change' : 'story changes'} to families and circles`);
     let text = parts.length ? `Added ${parts.join(', ')}.` : 'Nothing new to add.';
     if (result.skipped) text += ` ${result.skipped} already here or left out.`;
     if (result.unknown.length) text += ` Not in this chat: ${result.unknown.join(', ')}.`;

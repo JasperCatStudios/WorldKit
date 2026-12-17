@@ -1,0 +1,377 @@
+/**
+ * WorldKit Cognition: family trees and circles in one chat's story (fork).
+ *
+ * Canon is one record per world in the extension settings. What happens in one chat's story (a
+ * wedding, a birth, a death, someone joining or leaving a circle) is kept in that chat's
+ * Cognition store as a story change (`kinChanges`), laid over canon whenever the chat reads its
+ * tree. Each chat keeps its own, so one canon can start several stories that go different ways.
+ * A change can be undone like anything else a read kept, saved to a file and brought into
+ * another chat, or made canon with Save to world.
+ *
+ * This file also keeps secrets in step: a secret link, a secret circle or a secret membership
+ * becomes a background event kept by the people it is about, with "knows" rows for the others
+ * listed on it, and a cover story becomes a claim everyone else in the cast believes. It works
+ * the same way as hidden identities (syncIdentities).
+ *
+ * Pure: no DOM, no SillyTavern imports.
+ */
+
+import { addRecord, removeRecord, noteAdded, isPlayerId, normalizeKinChange, KIN_OPS } from './cognition-store-core.js';
+import { findPronouns } from './cognition-names-core.js';
+import {
+    normalizeWorld, ensurePerson, personOf, kinNames, parentProblem, normalizePartnerLink, normalizeParentLink, PARTNER_KINDS, kinWord,
+} from './cognition-kin-core.js';
+import { circleByName, normalizeCircle, setMember, countsIn, isLead, isFormer, membersOf } from './cognition-circles-core.js';
+
+const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const str = (v, max = 200) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const fold = (s) => str(s).toLowerCase();
+const listNames = (names) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+export const STORY_FILE_FORMAT = 'worldkit-story-changes';
+export const STORY_FILE_VERSION = 1;
+
+/* ---- laying story changes over canon --------------------------------------------------- */
+
+/** The person a change names: a person of the world, a card of that name, or a new name-only person. */
+function personFor(world, cards, name, words = 'n') {
+    const n = str(name, 80);
+    if (!n) return null;
+    const { keyOf } = kinNames(world, cards);
+    const key = keyOf(n);
+    if (key) {
+        const had = personOf(world, key);
+        if (had) return had;
+        const card = (cards || []).find(c => key === `c:${c.id}`);
+        if (card) return ensurePerson(world, { id: card.id, name: card.name, words });
+    }
+    return ensurePerson(world, { name: n, words });
+}
+
+/**
+ * Applies one story change to a world record, in place. Returns true when it changed anything.
+ * Each thing it adds or changes is marked with the change's ID (`chat`), so a view can say
+ * "in this chat".
+ */
+export function applyKinChange(world, change, cards = []) {
+    const c = normalizeKinChange(change);
+    const mark = (x) => { if (x && c.id) x.chat = c.id; return x; };
+    switch (c.op) {
+        case 'birth':
+        case 'adopted': {
+            const child = personFor(world, cards, c.name, c.words);
+            const parents = [c.who, c.with].filter(Boolean).map(n => personFor(world, cards, n)).filter(Boolean);
+            if (!child || !parents.length) return false;
+            let did = false;
+            for (const p of parents.slice(0, c.op === 'adopted' ? 1 : 2)) {
+                const kind = c.op === 'adopted' ? 'adoptive' : 'birth';
+                if (parentProblem(world, p.key, child.key, kind)) continue;
+                world.parents.push(mark(normalizeParentLink({ parent: p.key, child: child.key, kind })));
+                did = true;
+            }
+            if (did) mark(child);
+            return did;
+        }
+        case 'partner': {
+            const a = personFor(world, cards, c.who);
+            const b = personFor(world, cards, c.with);
+            if (!a || !b || a.key === b.key) return false;
+            const kind = PARTNER_KINDS.includes(c.kind) ? c.kind : 'spouse';
+            const had = world.partners.find(l => (l.a === a.key && l.b === b.key) || (l.a === b.key && l.b === a.key));
+            if (had) {
+                if (had.kind === kind) return false;
+                had.kind = kind;
+                mark(had);
+                return true;
+            }
+            world.partners.push(mark(normalizePartnerLink({ a: a.key, b: b.key, kind })));
+            return true;
+        }
+        case 'death': {
+            const p = personFor(world, cards, c.who);
+            if (!p || p.died) return false;
+            p.died = true;
+            mark(p);
+            for (const l of world.partners) if ((l.a === p.key || l.b === p.key) && l.kind === 'spouse') { l.kind = 'widowed'; mark(l); }
+            return true;
+        }
+        case 'join':
+        case 'leave': {
+            const p = personFor(world, cards, c.who);
+            if (!p || !c.circle) return false;
+            let circle = circleByName(world.circles, c.circle);
+            if (!circle) {
+                if (c.op === 'leave') return false;
+                circle = mark(normalizeCircle({ name: c.circle }));
+                delete circle._members;
+                world.circles.push(circle);
+            }
+            const had = circle.members.find(m => m.key === p.key);
+            if (c.op === 'leave') {
+                if (!had || isFormer(had.role)) return false;
+                had.role = 'former';
+                mark(had);
+                return true;
+            }
+            const role = c.role || 'member';
+            if (had && fold(had.role) === fold(role)) return false;
+            mark(setMember(circle, p.key, { role, secret: had?.secret || false }));
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+/**
+ * A world as one chat's story has it: canon with that chat's story changes for this world laid
+ * over it, oldest first. Canon itself is not touched.
+ * @returns {{ world: object, applied: string[], idle: string[] }} idle: changes that did nothing
+ *   (already true in canon, or naming someone the tree cannot place).
+ */
+export function storyWorld(canon, changes, worldName, cards = []) {
+    const world = normalizeWorld(structuredClone(canon || {}));
+    const applied = [];
+    const idle = [];
+    const mine = (changes || []).filter(c => fold(c.world) === fold(worldName)).sort((a, b) => (a.story_order || 0) - (b.story_order || 0));
+    for (const c of mine) (applyKinChange(world, c, cards) ? applied : idle).push(c.id);
+    return { world: normalizeWorld(world), applied, idle };
+}
+
+/** One story change in words, for the list under a reply and the story-changes list. */
+export function kinChangeLine(change) {
+    const c = normalizeKinChange(change);
+    const kind = { spouse: 'married', partner: 'became partners', engaged: 'got engaged', ex: 'separated', widowed: 'were widowed' }[c.kind] || 'became partners';
+    switch (c.op) {
+        case 'birth': return `${c.name} was born${c.who ? ` to ${listNames([c.who, c.with].filter(Boolean))}` : ''}.`;
+        case 'adopted': return `${c.who} adopted ${c.name}.`;
+        case 'partner': return `${c.who} and ${c.with} ${kind}.`;
+        case 'death': return `${c.who} died.`;
+        case 'join': return `${c.who} joined ${c.circle}${c.role && fold(c.role) !== 'member' ? ` as ${c.role}` : ''}.`;
+        case 'leave': return `${c.who} left ${c.circle}.`;
+        default: return '';
+    }
+}
+
+/**
+ * Makes one story change canon: applied to the world's record, which is returned (repaired).
+ * The caller removes the change from the chat once canon is saved.
+ */
+export function saveChangeToWorld(canon, change, cards = []) {
+    const world = normalizeWorld(structuredClone(canon || {}));
+    applyKinChange(world, { ...change, id: '' }, cards);
+    return normalizeWorld(world);
+}
+
+/* ---- the reading pass ------------------------------------------------------------------ */
+
+/** Extra rules for the light pass while family trees or circles are on. */
+export const KIN_RULES = [
+    '- family: only when the NEW MESSAGE shows one of these happen, never for something earlier or only talked about.',
+    '  type "wedding" (who and with married), "engaged", "separated" (a break-up or divorce), "birth" (child is the baby\'s name, who is a parent, with is the other parent if the message names one),',
+    '  "adopted" (who adopts child), "death" (who died), "join" or "leave" (who joins or leaves a circle from CIRCLES; role: their role, if said).',
+    '  who and with are IDs from PEOPLE. child is a name. circle is a name from CIRCLES.',
+].join('\n');
+
+export const KIN_SHAPE = ' "family":[{"type":"wedding","who":"C1","with":"C2","child":"","circle":"","role":""}]';
+
+const TYPE_OP = Object.freeze({
+    wedding: ['partner', 'spouse'], married: ['partner', 'spouse'], engaged: ['partner', 'engaged'], separated: ['partner', 'ex'], divorce: ['partner', 'ex'],
+    birth: ['birth', ''], born: ['birth', ''], adopted: ['adopted', ''], death: ['death', ''], died: ['death', ''], join: ['join', ''], leave: ['leave', ''],
+});
+
+/**
+ * Keeps the family changes a light pass found, each as a story change of this chat noted on the
+ * read, so undo, a swipe or a regenerate takes it back.
+ *
+ * @param {object} store
+ * @param {object[]} list The answer's "family" list.
+ * @param {{ table: object, roster: object, read: object, source: object, worldOf: (id: string) => string,
+ *           storyOf: (world: string) => object, circlesOf?: (world: string) => object[], now?: number }} ctx
+ *   worldOf: the world of a roster ID ('' for the player). storyOf: that world as this chat has it now.
+ * @returns {{ added: object[], dropped: object[] }}
+ */
+export function applyKinPass(store, list, { table, roster, read, source, worldOf, storyOf, now = Date.now() }) {
+    const added = [];
+    const dropped = [];
+    for (const f of (Array.isArray(list) ? list : []).filter(isObj).slice(0, 6)) {
+        const [op, kind] = TYPE_OP[fold(f.type)] || [];
+        if (!op) continue;
+        const who = table.real(f.who);
+        const withId = table.real(f.with);
+        if (!who) { dropped.push({ what: `family ${f.type}`, why: 'not someone it was given' }); continue; }
+        if (op === 'partner' && (!withId || withId === who)) { dropped.push({ what: `family ${f.type}`, why: 'needs two people it was given' }); continue; }
+        const child = str(f.child ?? f.name, 80);
+        if ((op === 'birth' || op === 'adopted') && (!child || findPronouns(child).length || roster.idOf(child) === who)) { dropped.push({ what: `family ${f.type}`, why: 'no name for the child' }); continue; }
+        const world = worldOf(who) || (withId ? worldOf(withId) : '');
+        const story = storyOf(world);
+        const circleName = str(f.circle, 80);
+        if (op === 'join' || op === 'leave') {
+            const circle = circleByName(story?.circles || [], circleName);
+            if (!circle) { dropped.push({ what: `family ${f.type} ${circleName}`, why: 'not a circle of this world' }); continue; }
+        }
+        const change = normalizeKinChange({
+            world, op, kind, who: roster.nameOf(who), with: withId ? roster.nameOf(withId) : '', name: child,
+            circle: op === 'join' || op === 'leave' ? circleByName(story.circles, circleName).name : '', role: str(f.role, 60), source,
+        }, now);
+        // Something already true in this chat's story is not a change.
+        const probe = normalizeWorld(structuredClone(story || {}));
+        if (!applyKinChange(probe, change, [])) continue;
+        const rec = addRecord(store, 'kinChange', change, { now });
+        noteAdded(read, 'kinChange', rec.id);
+        added.push({ kind: 'kinChange', id: rec.id, label: kinChangeLine(rec) });
+    }
+    return { added, dropped };
+}
+
+export { KIN_OPS };
+
+/* ---- files ----------------------------------------------------------------------------- */
+
+/** One chat's story changes as a file (all worlds, or one). */
+export function storyChangesToFile(changes, { world = null, now = Date.now() } = {}) {
+    const list = (changes || []).filter(c => world === null || fold(c.world) === fold(world))
+        .sort((a, b) => (a.story_order || 0) - (b.story_order || 0))
+        .map(c => {
+            const { world: w, op, who, with: w2, name, circle, kind, role, words, note } = normalizeKinChange(c);
+            return { world: w, op, who, with: w2, name, circle, kind, role, words, note };
+        });
+    return { format: STORY_FILE_FORMAT, version: STORY_FILE_VERSION, exported: now, world: world ?? '', changes: list };
+}
+
+/**
+ * Brings a story-changes file into a chat. With `world`, every change goes into that world
+ * (worlds can be named differently between installs). A change already here is skipped.
+ * @returns {{ ok: boolean, reason?: string, added: number, skipped: number }}
+ */
+export function storyChangesFromFile(store, data, { world = null, now = Date.now() } = {}) {
+    if (!isObj(data) || data.format !== STORY_FILE_FORMAT) return { ok: false, reason: 'That is not a WorldKit story-changes file.', added: 0, skipped: 0 };
+    if (Number(data.version) > STORY_FILE_VERSION) return { ok: false, reason: 'That file was made by a newer WorldKit. Update WorldKit first.', added: 0, skipped: 0 };
+    let added = 0;
+    let skipped = 0;
+    const same = (a, b) => ['world', 'op', 'who', 'with', 'name', 'circle', 'kind', 'role'].every(f => fold(a[f]) === fold(b[f]));
+    for (const raw of Array.isArray(data.changes) ? data.changes : []) {
+        if (!isObj(raw)) continue;
+        const c = normalizeKinChange({ ...raw, id: '', world: world ?? raw.world, source: { type: 'import' } }, now);
+        if (store.kinChanges.some(x => same(x, c))) { skipped++; continue; }
+        addRecord(store, 'kinChange', c, { now });
+        added++;
+    }
+    return { ok: true, added, skipped };
+}
+
+/* ---- secrets --------------------------------------------------------------------------- */
+
+const KIN_SOURCE = 'kin';
+
+/** The roster ID of a person of the world, or ''. */
+export function rosterIdOf(world, key, roster, nameOf) {
+    const p = personOf(world, key);
+    if (!p) return '';
+    if (p.id && roster.has(p.id)) return p.id;
+    return roster.idOf(nameOf(key)) || '';
+}
+
+/** What a parent link says, from the child's side: "Flayn is Seteth's daughter." */
+function parentSentence(world, l, nameOf) {
+    const child = personOf(world, l.child);
+    const word = kinWord({ rel: 'child', kind: l.kind }, child?.words || 'n');
+    return `${nameOf(l.child)} is ${nameOf(l.parent)}'s ${word}.`;
+}
+
+function partnerSentence(l, nameOf) {
+    const [a, b] = [nameOf(l.a), nameOf(l.b)];
+    return {
+        spouse: `${a} and ${b} are married.`, partner: `${a} and ${b} are partners.`, engaged: `${a} and ${b} are engaged.`,
+        ex: `${a} and ${b} were together once.`, widowed: `${a} and ${b} were married.`,
+    }[l.kind] || `${a} and ${b} are partners.`;
+}
+
+/**
+ * Keeps secret links, secret circles, secret memberships and cover stories in step with this
+ * chat's store, for the people of this chat's cast. What a world no longer holds is taken out.
+ *
+ * @param {object} store
+ * @param {{ name: string, world: object, nameOf: (key: string) => string }[]} worlds This chat's story of each world.
+ * @param {object} roster
+ * @param {{ cast: Set<string>, now?: number }} opts cast: roster IDs whose rows are kept (the player's included or not).
+ * @returns {{ added: number, removed: number }}
+ */
+export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() } = {}) {
+    const inCast = (id) => Boolean(id) && (!cast || cast.has(id)) && !isPlayerId(id);
+    const wanted = new Map();
+    const want = (key, spec) => { if (spec.owners.length) wanted.set(key, spec); };
+
+    for (const { name, world, nameOf } of worlds || []) {
+        const rid = (k) => rosterIdOf(world, k, roster, nameOf);
+        const link = (l, kind, sentence, ends) => {
+            if (!l.secret.on) return;
+            const knowing = [...new Set(l.secret.knownBy.map(rid).filter(inCast))];
+            let owners = ends.map(rid).filter(id => knowing.includes(id));
+            if (!owners.length) owners = knowing;
+            const key = `kin:${kind}:${name}:${l.id}`;
+            want(key, { summary: sentence, owners, knowers: knowing.filter(id => !owners.includes(id)) });
+            if (l.secret.cover && owners.length) {
+                const believers = [...(cast || [])].filter(id => inCast(id) && !knowing.includes(id));
+                wanted.set(`kin:cover:${name}:${l.id}`, { claim: true, summary: l.secret.cover, by: owners[0], about: key, believers, owners: [] });
+            }
+        };
+        for (const l of world.parents) link(l, 'p', parentSentence(world, l, nameOf), [l.parent, l.child]);
+        for (const l of world.partners) link(l, 'r', partnerSentence(l, nameOf), [l.a, l.b]);
+        for (const c of world.circles) {
+            if (c.secret) {
+                const all = membersOf(world.circles, c.id).filter(m => countsIn(world.circles, c.id, m.key));
+                const names = all.map(m => nameOf(m.key)).filter(Boolean);
+                const owners = [...new Set(all.map(m => rid(m.key)).filter(inCast))];
+                if (names.length) want(`kin:c:${name}:${c.id}`, { summary: `${listNames(names)} ${names.length > 1 ? 'are members' : 'is a member'} of ${c.name}, which is kept secret.`, owners, knowers: [] });
+            }
+            for (const m of c.members) {
+                if (!m.secret || c.secret || isFormer(m.role)) continue;
+                const who = rid(m.key);
+                if (!inCast(who)) continue;
+                const leaders = c.members.filter(x => isLead(x.role) && !x.secret && x.key !== m.key).map(x => rid(x.key)).filter(inCast);
+                want(`kin:m:${name}:${c.id}:${m.key}`, { summary: `${nameOf(m.key)} is secretly ${m.role && fold(m.role) !== 'member' ? `the ${m.role}` : 'a member'} of ${c.name}.`, owners: [who], knowers: leaders });
+            }
+        }
+    }
+
+    let added = 0;
+    let removed = 0;
+    const mine = (r) => r.source?.type === KIN_SOURCE;
+    const rowsOf = (e) => store.knowledge.filter(k => k.event_id === e.id && mine(k));
+    const ids = new Map();
+
+    // Secrets first, so a cover story can point at its secret.
+    const order = [...wanted.entries()].sort((a, b) => Number(Boolean(a[1].claim)) - Number(Boolean(b[1].claim)));
+    for (const e of [...store.events.filter(mine)]) {
+        if (!wanted.has(e.source.key)) { removeRecord(store, 'event', e.id); removed++; }
+    }
+    for (const [key, w] of order) {
+        let e = store.events.find(x => mine(x) && x.source.key === key);
+        const about = w.claim ? ids.get(w.about) : null;
+        if (w.claim && !about) { if (e) { removeRecord(store, 'event', e.id); removed++; } continue; }
+        // Someone who found out the truth in the story no longer believes the cover.
+        const learned = (id) => about && store.knowledge.some(k => k.holder === id && k.event_id === about.id && k.status === 'current' && !mine(k) && k.awareness === 'full' && !k.believed_version);
+        const believers = w.claim ? w.believers.filter(id => id !== w.by && !learned(id)) : [];
+        const fields = w.claim
+            ? { kind: 'claim', summary: w.summary, by: w.by, participants: [w.by, ...believers], truth: 'false', about: about.id, secret: null }
+            : { kind: 'background', summary: w.summary, participants: w.owners, secret: { owners: w.owners }, truth: 'true' };
+        if (!e) {
+            e = addRecord(store, 'event', { ...fields, source: { type: KIN_SOURCE, key } }, { now });
+            added++;
+        } else {
+            Object.assign(e, { summary: fields.summary, participants: fields.participants, secret: fields.secret, by: fields.by ?? e.by, about: fields.about ?? e.about });
+        }
+        ids.set(key, e);
+        const holders = w.claim ? believers : w.knowers;
+        for (const k of rowsOf(e)) if (!holders.includes(k.holder)) { removeRecord(store, 'knowledge', k.id); removed++; }
+        for (const id of holders) {
+            if (store.knowledge.some(k => k.holder === id && k.event_id === e.id)) continue;
+            addRecord(store, 'knowledge', w.claim
+                ? { holder: id, event_id: e.id, awareness: 'full', method: 'told', source_char: w.by, confidence: 80, believed_version: w.summary, source: { type: KIN_SOURCE, key } }
+                : { holder: id, event_id: e.id, awareness: 'full', method: 'background', confidence: 100, source: { type: KIN_SOURCE, key } }, { now });
+            added++;
+        }
+    }
+    return { added, removed };
+}

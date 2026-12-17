@@ -36,6 +36,10 @@ export const COGNITION_DEFAULTS = Object.freeze({
     showSection: true,
     /** The brain button in each message's toolbar, to read any message. */
     readButton: true,
+    /** Family trees: the tree in each world sets family ties and sends family facts. A character with none sends nothing. */
+    familyTrees: true,
+    /** Circles: groups a character belongs to that are not family. */
+    circles: true,
     inject: Object.freeze({
         enabled: true,
         position: 'chat',
@@ -53,6 +57,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
         perCharacter: 6,
         /** Most lines about secrets and what one character knows that others may not. */
         knowledgePerCharacter: 4,
+        /** Most Family and Circles lines for one character (whole lines; one that does not fit is left out). */
+        kinPerCharacter: 4,
         boundaries: true,
         weights: DEFAULT_WEIGHTS,
     }),
@@ -80,6 +86,7 @@ export function normalizeInject(raw) {
         halfLife: int(r.halfLife, 1, 1000, d.halfLife),
         perCharacter: int(r.perCharacter, 0, 30, d.perCharacter),
         knowledgePerCharacter: int(r.knowledgePerCharacter, 0, 20, d.knowledgePerCharacter),
+        kinPerCharacter: int(r.kinPerCharacter, 0, 20, d.kinPerCharacter),
         boundaries: bool(r.boundaries, d.boundaries),
         weights: normalizeWeights(r.weights),
     };
@@ -99,6 +106,8 @@ export function normalizeCognitionSettings(raw) {
         maxTokens: int(r.maxTokens, 200, 32000, d.maxTokens),
         showSection: bool(r.showSection, d.showSection),
         readButton: bool(r.readButton, d.readButton),
+        familyTrees: bool(r.familyTrees, d.familyTrees),
+        circles: bool(r.circles, d.circles),
         inject: normalizeInject(r.inject),
     };
 }

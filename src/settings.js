@@ -386,6 +386,12 @@ export const defaultSettings = {
      */
     scene: {},
     /**
+     * WorldKit Cognition family trees and circles: one record per world (a character's category),
+     * { people, parents, partners, circles }. Repaired on read by normalizeWorld in
+     * cognition-kin-core.js. A chat's own story changes are kept in its Cognition store.
+     */
+    worldKin: {},
+    /**
      * Which connection's API key draws portraits on the Gemini backend. Empty means
      * whichever Google key SillyTavern currently has active.
      *

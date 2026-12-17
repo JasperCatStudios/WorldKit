@@ -55,7 +55,9 @@ export const AWARENESS = Object.freeze(['full', 'partial', 'suspicion', 'rumor']
 export const METHODS = Object.freeze(['participant', 'witness', 'told', 'inference', 'document', 'rumor', 'background', 'creator']);
 export const KNOWLEDGE_STATUS = Object.freeze(['current', 'superseded']);
 export const KNOWN_FROM = Object.freeze(['background', 'story']);
-export const SOURCE_TYPES = Object.freeze(['chat', 'hand', 'import', 'activity', 'tie', 'identity']);
+export const SOURCE_TYPES = Object.freeze(['chat', 'hand', 'import', 'activity', 'tie', 'identity', 'kin']);
+/** What a story change to a family tree or a circle can be (cognition-kin-story-core.js). */
+export const KIN_OPS = Object.freeze(['birth', 'adopted', 'partner', 'death', 'join', 'leave']);
 
 /** Where a player ID starts. The rest is the persona's key (SillyTavern's avatar file name). */
 export const PLAYER_PREFIX = 'player:';
@@ -306,6 +308,31 @@ export function normalizeMoment(raw, now = Date.now()) {
     };
 }
 
+/**
+ * A story change to a world's family tree or circles, kept in this chat only and laid over the
+ * world's canon. People and circles go by name, so a change reads the same in another chat or
+ * after a card transfer. See cognition-kin-story-core.js.
+ */
+export function normalizeKinChange(raw, now = Date.now()) {
+    const r = isObj(raw) ? raw : {};
+    return {
+        id: str(r.id, 60) || newId('kc'),
+        world: str(r.world, 120),
+        op: oneOf(r.op, KIN_OPS, 'partner'),
+        who: str(r.who, TEXT.name),
+        with: str(r.with, TEXT.name),
+        name: str(r.name, TEXT.name),
+        circle: str(r.circle, TEXT.name),
+        kind: str(r.kind, 20),
+        role: str(r.role, 60),
+        words: oneOf(r.words, ['m', 'f', 'n'], 'n'),
+        note: str(r.note, TEXT.short),
+        story_order: int(r.story_order, 0, 1e9, 0),
+        source: normalizeSource(r.source),
+        ...stamp(r, now),
+    };
+}
+
 function normalizeRead(raw) {
     const r = isObj(raw) ? raw : {};
     return {
@@ -353,10 +380,11 @@ export const KINDS = Object.freeze({
     memory: { list: 'memories', norm: normalizeMemory, prefix: 'mem' },
     relationship: { list: 'relationships', norm: normalizeRelationship, prefix: 'rel' },
     moment: { list: 'moments', norm: normalizeMoment, prefix: 'mo' },
+    kinChange: { list: 'kinChanges', norm: normalizeKinChange, prefix: 'kc' },
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], reads: [], tidy: [], lastDate: '' };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], reads: [], tidy: [], lastDate: '' };
 }
 
 /** The whole store, repaired. Safe on undefined and on garbage. Keeps IDs unique per kind. */

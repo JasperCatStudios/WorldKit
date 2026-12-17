@@ -25,6 +25,7 @@ import {
 import { AWARE_RANK, currentKnowledge, rowsForEvent } from './cognition-knowledge-core.js';
 import { findPronouns, fixPronouns, namesIn } from './cognition-names-core.js';
 import { relationshipLine } from './cognition-relations-core.js';
+import { KIN_RULES, KIN_SHAPE } from './cognition-kin-story-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const int = (v, lo, hi, d) => {
@@ -254,19 +255,29 @@ export const LIGHT_SYSTEM = [
 
 /**
  * The light pass's prompt.
- * @param {{ table: object, earlier?: string, message: string, speaker?: string, date?: string, place?: string, known?: string[] }} ctx
+ * @param {{ table: object, earlier?: string, message: string, speaker?: string, date?: string, place?: string, known?: string[], kin?: { circles: string[] } | null }} ctx
  *   known: the KNOWN EVENTS lines (knownEventsTable), so the model can say who learned about one.
+ *   kin: while family trees or circles are on, the circles of the people's worlds (one line each),
+ *   so the model can note a wedding, a birth, a death or someone joining or leaving a circle.
  */
-export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [] }) {
+export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [], kin = null }) {
     const user = [
         `### PEOPLE\n${table.lines().join('\n')}`,
+        kin?.circles?.length ? `### CIRCLES\n${kin.circles.join('\n')}` : '',
         known.length ? `### KNOWN EVENTS (for "learned" only)\n${known.join('\n')}` : '',
         date || place ? `### WHEN AND WHERE\n${[date && `Date: ${date}`, place && `Place: ${place}`].filter(Boolean).join('\n')}` : '',
         earlier ? `### EARLIER (context only)\n${earlier}` : '',
         `### NEW MESSAGE${speaker ? ` (${speaker})` : ''}\n${message}`,
         '### TASK\nReturn the JSON.',
     ].filter(Boolean).join('\n\n');
-    return { system: LIGHT_SYSTEM, user };
+    return { system: kin ? lightSystemWithKin() : LIGHT_SYSTEM, user };
+}
+
+/** The light pass's system prompt with the family rules and the "family" list in its shape. */
+export function lightSystemWithKin() {
+    return LIGHT_SYSTEM
+        .replace('\n- Nothing worth keeping', `\n${KIN_RULES}\n- Nothing worth keeping`)
+        .replace(/\}\]\}$/, `}],\n${KIN_SHAPE}}`);
 }
 
 const listOf = (v) => (Array.isArray(v) ? v.filter(isObj) : []);

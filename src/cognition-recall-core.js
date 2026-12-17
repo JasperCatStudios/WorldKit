@@ -204,11 +204,13 @@ export const BOUNDARY_LINE = 'Each person below knows only what is written under
  * @param {object} store
  * @param {object} roster makeRoster(...)
  * @param {{ scene: string[], recentText?: string, recentIds?: Set<number>, similarity?: Map<string, number>|null,
- *           inject: object, threshold?: number, halfLife?: number, moments?: number }} opts
+ *           inject: object, threshold?: number, halfLife?: number, moments?: number,
+ *           kin?: Map<string, { family: string[], circles: string[] }>|null }} opts
+ *   kin: each person's Family and Circles lines (kinBlockLines), already chosen and counted.
  * @returns {{ text: string, tokens: number, people: { id: string, name: string, kept: string[], left: number }[] }}
  */
 export function buildCognitionBlock(store, roster, {
-    scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2,
+    scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2, kin = null,
 } = {}) {
     const ids = [...new Set(scene)].filter(id => roster.has(id));
     const holders = ids.filter(id => !isPlayerId(id));
@@ -249,6 +251,11 @@ export function buildCognitionBlock(store, roster, {
         const pool = dedupe(lean.map(x => x.m)).map(m => lean.find(x => x.m === m));
         const head = `## ${name.toUpperCase()}`;
         const relText = rels.length ? `Relationships:\n${rels.join('\n')}` : '';
+        const mine = kin?.get(id);
+        const kinText = [
+            mine?.family?.length ? `Family:\n${mine.family.map(l => `- ${l}`).join('\n')}` : '',
+            mine?.circles?.length ? `Circles:\n${mine.circles.map(l => `- ${l}`).join('\n')}` : '',
+        ].filter(Boolean).join('\n');
         // What this person knows that others in the scene may not: only their own rows, and
         // someone else's secret only while its keeper is here.
         const known = knowledgeFor(store, roster, id, { scene: ids, recentText, most: inject?.knowledgePerCharacter ?? 4 });
@@ -256,9 +263,9 @@ export function buildCognitionBlock(store, roster, {
             known.secrets.length ? `Secrets:\n${known.secrets.map(l => `- ${l}`).join('\n')}` : '',
             known.known.length ? `Knows:\n${known.known.map(l => `- ${l}`).join('\n')}` : '',
         ].filter(Boolean).join('\n');
-        const fixed = tokens([head, relText, knowText].filter(Boolean).join('\n')) + 1;
+        const fixed = tokens([head, relText, kinText, knowText].filter(Boolean).join('\n')) + 1;
         used += fixed;
-        return { id, name, head, relText, knowText, pool, kept: [], mem: 0 };
+        return { id, name, head, relText, kinText, knowText, pool, kept: [], mem: 0 };
     });
 
     const cost = (m) => tokens(memoryEntryText(m, roster)) + 1;
@@ -295,6 +302,7 @@ export function buildCognitionBlock(store, roster, {
     for (const p of people) {
         const parts = [p.head];
         if (p.relText) parts.push(p.relText);
+        if (p.kinText) parts.push(p.kinText);
         if (p.knowText) parts.push(p.knowText);
         if (p.kept.length) {
             const shown = p.kept.map(x => x.m).sort((a, b) => a.story_order - b.story_order);

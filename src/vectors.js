@@ -23,6 +23,7 @@ import { charactersMentionedIn, mentionsName } from './mentions.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
 import { cognitionStore, cognitionRoster, removeByHand, COGNITION_CHANGED_EVENT } from './cognition.js';
 import { memoryEmbedText, similarityById } from './cognition-recall-core.js';
+import { kinVectorEntries } from './cognition-kin.js';
 
 /**
  * Vectors for Worldkit's histories (fork): SillyTavern wiring.
@@ -213,9 +214,14 @@ const ADAPTERS = {
                 eligible: true,
                 label: `${roster.nameOf(m.holder) || 'Someone'}: ${m.title || String(m.summary || '').slice(0, 60) || 'A memory'}`,
                 sub: [m.date, m.place].filter(Boolean).join(' · '),
-            }));
+            })).concat(kinVectorEntries().map(f => ({
+                // A family or circle fact, so a mention of it in meaning can bring it in.
+                id: f.id, text: f.text, at: 0, importance: 50, eligible: true, label: f.label, sub: 'Family and circles',
+            })));
         },
-        remove: (entry) => removeByHand('memory', entry.id),
+        // A family or circle fact lives on its tree or circle, so deleting it here only takes it out of
+        // the collection: the caller leaves a tombstone instead.
+        remove: (entry) => (String(entry.id).startsWith('kinfact:') ? TOMBSTONE : removeByHand('memory', entry.id)),
     },
 };
 
@@ -365,6 +371,9 @@ export function setEntry(moduleId, scope, id, patch) {
     });
 }
 
+/** What an adapter's remove returns for an entry that is only taken out of the collection. */
+const TOMBSTONE = Symbol('tombstone');
+
 /**
  * Deletes an entry. Rivalry records and games/fight talk are deleted from the history itself,
  * which the next sync follows. Phone messages belong to the phone,
@@ -372,8 +381,7 @@ export function setEntry(moduleId, scope, id, patch) {
  */
 export async function deleteEntry(moduleId, scope, entry) {
     const remove = ADAPTERS[moduleId]?.remove;
-    if (remove) {
-        remove(entry);
+    if (remove && remove(entry) !== TOMBSTONE) {
         return syncModule(moduleId, { mode: 'cleanup', scope, quiet: true });
     }
     return setEntry(moduleId, scope, entry.id, { deleted: true });

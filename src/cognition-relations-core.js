@@ -108,10 +108,11 @@ export function tieWords(tie, roster, side = 'holder') {
  * @param {object} store
  * @param {object[]} characters WorldKit characters (with ties).
  * @param {object} roster makeRoster(...)
- * @param {{ only?: Set<string>|null, now?: number }} [opts] only: just the pairs whose two IDs are both in it (a scene).
+ * @param {{ only?: Set<string>|null, now?: number, extra?: object[] }} [opts] only: just the pairs whose two IDs are both in it (a scene).
+ *   extra: ties the family tree writes (kinTies), each side its own, after the cards' own ties.
  * @returns {{ from: string, to: string, created: object }[]} What was set.
  */
-export function applyKnownTies(store, characters, roster, { only = null, now = Date.now() } = {}) {
+export function applyKnownTies(store, characters, roster, { only = null, now = Date.now(), extra = [] } = {}) {
     const done = [];
     const ties = resolveTies(characters, roster);
     const set = (from, to, words, tie) => {
@@ -119,17 +120,23 @@ export function applyKnownTies(store, characters, roster, { only = null, now = D
         if (only && !(only.has(from) && only.has(to))) return;
         if (findRelationship(store, from, to)) return;
         const { rel } = setRelationshipState(store, from, to, { status: words.status, stance_tags: [], summary: words.summary }, {
-            now, source: { type: 'tie', key: `tie:${tie.from}>${tie.to}` }, knownFrom: 'background',
+            now, source: { type: 'tie', key: tie.key || `tie:${tie.from}>${tie.to}` }, knownFrom: 'background',
         });
         if (tie.family) setRules(store, rel.id, { family: true });
         addRecord(store, 'moment', {
-            from, to, text: words.summary, pinned: true, source: { type: 'tie', key: `tie:${tie.from}>${tie.to}` },
+            from, to, text: words.summary, pinned: true, source: { type: 'tie', key: tie.key || `tie:${tie.from}>${tie.to}` },
         }, { now });
         done.push({ from, to, created: rel });
     };
     // The holder's side first, so a tie on both cards gives each side its own words.
     for (const tie of ties) set(tie.from, tie.to, tieWords(tie, roster, 'holder'), tie);
     for (const tie of ties) set(tie.to, tie.from, tieWords(tie, roster, 'other'), tie);
+    // The family tree's ties: each side is worked out on its own, from what that side knows.
+    for (const tie of extra || []) {
+        if (!tie?.from || !tie?.to || tie.from === tie.to || !roster.has(tie.from) || !roster.has(tie.to)) continue;
+        const words = tieWords(tie, roster, 'holder');
+        set(tie.from, tie.to, { status: words.status, summary: tie.summary || words.summary }, { ...tie, from: tie.from, to: tie.to });
+    }
     return done;
 }
 

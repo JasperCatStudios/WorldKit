@@ -14,6 +14,7 @@ import { normalizeCognitionSettings } from './cognition-settings-core.js';
 import { applyKnownTies } from './cognition-relations-core.js';
 import { exportCognition, importCognition, describeImport } from './cognition-transfer-core.js';
 import { activityRecords, viewLine, sharedCounts } from './cognition-hookup-core.js';
+import { kinTiesForChat } from './cognition-kin.js';
 
 /**
  * WorldKit Cognition, the SillyTavern side (fork): where the store lives (this chat's metadata),
@@ -180,7 +181,7 @@ export function putBackRelationship(relId) {
 export function applyTiesToCast() {
     const roster = cognitionRoster();
     const only = new Set([...castCharacters().map(c => c.id), currentPlayerId()]);
-    return changeCognition(s => applyKnownTies(s, getSettings().characters || [], roster, { only })) || [];
+    return changeCognition(s => applyKnownTies(s, getSettings().characters || [], roster, { only, extra: kinTiesForChat() })) || [];
 }
 
 export function cognitionCounts() {

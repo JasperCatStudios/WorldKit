@@ -1,0 +1,161 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { feWorld } from './kin.test.mjs';
+import { kinNames, kinTies, personKey } from '../src/cognition-kin-core.js';
+import { storyWorld, applyKinPass, kinChangeLine, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets } from '../src/cognition-kin-story-core.js';
+import { kinBlockLines, kinFactRecords, kinNamesForAgent, factId } from '../src/cognition-kin-recall-core.js';
+import { emptyStore, makeRoster, beginRead, revertRead, normalizeStore, findRelationship } from '../src/cognition-store-core.js';
+import { castTable } from '../src/cognition-extract-core.js';
+import { buildCognitionBlock } from '../src/cognition-recall-core.js';
+import { knowledgeFor } from '../src/cognition-knowledge-core.js';
+import { applyKnownTies } from '../src/cognition-relations-core.js';
+import { COGNITION_DEFAULTS } from '../src/cognition-settings-core.js';
+
+const cards = [
+    { id: 'jer', name: 'Jeralt', category: 'FE' }, { id: 'byl', name: 'Byleth', category: 'FE' }, { id: 'set', name: 'Seteth', category: 'FE' },
+    { id: 'fla', name: 'Flayn', category: 'FE' }, { id: 'dim', name: 'Dimitri', category: 'FE' }, { id: 'ded', name: 'Dedue', category: 'FE' },
+];
+const roster = makeRoster(cards, { id: 'player:me', name: 'Jessie' });
+const worldsFor = (world) => {
+    const n = kinNames(world, cards);
+    return new Map([['FE', { world, ...n }]]);
+};
+const worldOf = (id) => cards.find(c => c.id === id)?.category || '';
+
+test('pairs in the scene always go in, an absent relative only when named', () => {
+    const w = feWorld();
+    const worlds = worldsFor(w);
+    const scene = ['jer', 'byl', 'player:me'];
+    let lines = kinBlockLines({ worlds, worldOf, roster, scene, recentText: 'Byleth sharpens a sword.' });
+    assert.deepEqual(lines.get('byl').family, ['Jeralt is Byleth\'s father.']);
+    lines = kinBlockLines({ worlds, worldOf, roster, scene, recentText: 'Jessie: Where is your mother?' });
+    assert.ok(lines.get('byl').family.includes('Sitri was Byleth\'s mother. Sitri died.'), 'the kin word brings Sitri in');
+    assert.ok(lines.get('jer').family.includes('Sitri was Jeralt\'s wife. Sitri died.'), 'Sitri named lately for Jeralt too');
+    const sim = new Map([[factId('FE', personKey('jer'), personKey('', 'Sitri')), 0.8]]);
+    lines = kinBlockLines({ worlds, worldOf, roster, scene: ['jer'], recentText: 'A quiet night.', similarity: sim });
+    assert.deepEqual(lines.get('jer').family, ['Sitri was Jeralt\'s wife. Sitri died.'], 'found by meaning');
+    assert.equal(kinBlockLines({ worlds, worldOf, roster, scene: ['ded'], recentText: 'Hello.' }).size, 0, 'nothing that matters, nothing sent');
+});
+
+test('the block gets Family and Circles lists, whole sentences with names and no IDs', () => {
+    const w = feWorld();
+    const store = emptyStore();
+    const scene = ['dim', 'ded', 'player:me'];
+    const kin = kinBlockLines({ worlds: worldsFor(w), worldOf, roster, scene, recentText: 'Dimitri, the Officers Academy expects you.' });
+    const block = buildCognitionBlock(store, roster, { scene, inject: COGNITION_DEFAULTS.inject, kin });
+    assert.match(block.text, /## DIMITRI\nCircles:\n- Dimitri and Dedue are both in Blue Lions\./);
+    assert.match(block.text, /Dedue is a member of Blue Lions|Dedue and Dimitri are both in Blue Lions\. Dimitri is the house leader\./);
+    assert.doesNotMatch(block.text, /c:|n:|kc_|kp_/);
+    assert.doesNotMatch(block.text, /\b(he|she|his|her)\b/i);
+});
+
+test('a character with no tree and no circles adds nothing', () => {
+    const w = feWorld();
+    const kin = kinBlockLines({ worlds: worldsFor(w), worldOf, roster, scene: ['set'], recentText: 'Hello.' });
+    assert.equal(kin.size, 0);
+    const block = buildCognitionBlock(emptyStore(), roster, { scene: ['set'], inject: COGNITION_DEFAULTS.inject, kin });
+    assert.equal(block.text, '');
+});
+
+test('secrets: the keepers hold the truth, everyone else in the cast the cover story', () => {
+    const w = feWorld();
+    const store = emptyStore();
+    const n = kinNames(w, cards);
+    const cast = new Set(['set', 'fla', 'dim']);
+    syncKinSecrets(store, [{ name: 'FE', world: w, nameOf: n.nameOf }], roster, { cast });
+    const seteth = knowledgeFor(store, roster, 'set', { scene: ['set', 'fla', 'dim'] });
+    assert.ok(seteth.secrets.some(l => /Seteth and Flayn keep this secret from Dimitri: Flayn is Seteth's daughter\./.test(l)));
+    const dimitri = knowledgeFor(store, roster, 'dim', { scene: ['set', 'fla', 'dim'] });
+    const all = [...dimitri.secrets, ...dimitri.known].join(' ');
+    assert.match(all, /Dimitri believes what Seteth said: Flayn is Seteth's younger sister\./);
+    assert.doesNotMatch(all, /daughter/);
+    const before = store.events.length;
+    syncKinSecrets(store, [{ name: 'FE', world: w, nameOf: n.nameOf }], roster, { cast });
+    assert.equal(store.events.length, before, 'a second sync changes nothing');
+    const open = structuredClone(w);
+    open.parents.find(l => l.secret.on).secret.on = false;
+    syncKinSecrets(store, [{ name: 'FE', world: open, nameOf: kinNames(open, cards).nameOf }], roster, { cast });
+    assert.equal(store.events.length, 0, 'a link made public takes its secret and cover out');
+});
+
+test('a secret circle sends nothing to others, and its members keep it', () => {
+    const w = feWorld();
+    w.circles.find(c => c.name === 'Those Who Slither').members.push({ key: personKey('ded'), role: 'agent', secret: false, note: '' });
+    const store = emptyStore();
+    syncKinSecrets(store, [{ name: 'FE', world: w, nameOf: kinNames(w, cards).nameOf }], roster, { cast: new Set(['ded', 'dim']) });
+    assert.match(knowledgeFor(store, roster, 'ded', { scene: ['ded', 'dim'] }).secrets.join(' '), /Dedue is a member of Those Who Slither, which is kept secret/);
+    const kin = kinBlockLines({ worlds: worldsFor(w), worldOf, roster, scene: ['ded', 'dim'], recentText: 'Those Who Slither strike again.' });
+    assert.doesNotMatch(JSON.stringify([...kin.values()]), /Slither/);
+});
+
+test('the tree starts relationships as family, never strangers, and locks romance', () => {
+    const w = feWorld();
+    const store = emptyStore();
+    const extra = kinTies(w, roster, kinNames(w, cards).nameOf);
+    applyKnownTies(store, cards, roster, { extra });
+    const rel = findRelationship(store, 'jer', 'byl');
+    assert.equal(rel.status, 'Jeralt\'s child');
+    assert.equal(rel.rules.family, true);
+    assert.equal(findRelationship(store, 'byl', 'jer').status, 'Byleth\'s father');
+    assert.equal(findRelationship(store, 'dim', 'fla'), null);
+});
+
+test('story changes stay in one chat, can be undone, exported, imported and saved to the world', () => {
+    const canon = feWorld();
+    const store = emptyStore();
+    const table = castTable(roster, ['byl', 'dim', 'ded']);
+    const read = beginRead(store, { key: '5:0' });
+    const story = (world) => storyWorld(canon, store.kinChanges, world, cards).world;
+    const result = applyKinPass(store, [
+        { type: 'wedding', who: 'C1', with: 'C2' },
+        { type: 'birth', who: 'C1', with: 'C2', child: 'Lianna' },
+        { type: 'join', who: 'C1', circle: 'Blue Lions', role: 'teacher' },
+        { type: 'join', who: 'C1', circle: 'A circle nobody made' },
+        { type: 'birth', who: 'C1', child: 'she' },
+    ], { table, roster, read, source: { type: 'chat', key: '5:0' }, worldOf, storyOf: story });
+    assert.equal(result.added.length, 3);
+    assert.equal(result.dropped.length, 2);
+    assert.deepEqual(result.added.map(a => a.label), ['Byleth and Dimitri married.', 'Lianna was born to Byleth and Dimitri.', 'Byleth joined Blue Lions as teacher.']);
+    const s = storyWorld(canon, store.kinChanges, 'FE', cards).world;
+    const n = kinNames(s, cards);
+    const lines = kinBlockLines({ worlds: new Map([['FE', { world: s, ...n }]]), worldOf, roster, scene: ['byl', 'dim'], recentText: 'Lianna giggles.' });
+    assert.ok(lines.get('byl').family.includes('Dimitri is Byleth\'s husband.'));
+    assert.ok(lines.get('byl').family.includes('Lianna is Byleth\'s child.'));
+    assert.equal(canon.partners.length, 1, 'canon is untouched');
+
+    const file = JSON.parse(JSON.stringify(storyChangesToFile(store.kinChanges)));
+    const other = emptyStore();
+    assert.deepEqual(storyChangesFromFile(other, file), { ok: true, added: 3, skipped: 0 });
+    assert.equal(storyChangesFromFile(other, file).skipped, 3, 'the same file twice adds nothing');
+    assert.equal(storyChangesFromFile(other, { format: 'nope' }).ok, false);
+
+    const saved = saveChangeToWorld(canon, store.kinChanges[0], cards);
+    assert.equal(saved.partners.length, 2);
+    assert.equal(normalizeStore(JSON.parse(JSON.stringify(store))).kinChanges.length, 3, 'the store keeps story changes across a save');
+
+    revertRead(store, '5:0');
+    assert.equal(store.kinChanges.length, 0, 'undo takes them back');
+    assert.equal(kinChangeLine({ op: 'death', who: 'Jeralt' }), 'Jeralt died.');
+});
+
+test('fact records for the vector search, and names for the recall agent', () => {
+    const w = feWorld();
+    const n = kinNames(w, cards);
+    const facts = kinFactRecords('FE', w, n.nameOf);
+    assert.ok(facts.some(f => f.text === 'Sitri was Byleth\'s mother. Sitri died.'));
+    assert.ok(!facts.some(f => /daughter/.test(f.text)), 'secrets stay out of the vectors');
+    const names = kinNamesForAgent({ worlds: worldsFor(w), worldOf, roster, scene: ['byl', 'dim'] });
+    assert.ok(names.includes('Sitri') && names.includes('Lambert') && names.includes('Blue Lions') && names.includes('Garreg Mach'));
+});
+
+test('the light pass asks for family changes only while the features are on', async () => {
+    const { buildLightPrompt, LIGHT_SYSTEM } = await import('../src/cognition-extract-core.js');
+    const table = { lines: () => ['C1: Jeralt', 'C2: Sitri'] };
+    const off = buildLightPrompt({ table, message: 'They wed.' });
+    assert.equal(off.system, LIGHT_SYSTEM);
+    assert.ok(!off.user.includes('CIRCLES'));
+    const on = buildLightPrompt({ table, message: 'They wed.', kin: { circles: ['Knights of Seiros (inside Church of Seiros)'] } });
+    assert.ok(on.system.includes('- family:'));
+    assert.ok(on.system.trim().endsWith('"role":""}]}'));
+    assert.ok(on.user.includes('### CIRCLES\nKnights of Seiros (inside Church of Seiros)'));
+});

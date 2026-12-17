@@ -10,6 +10,7 @@ import { buildCognitionBlock, pickScene, recentWindow } from './cognition-recall
 import { vectorSettings } from './vector-service.js';
 import { buildQueryText } from './vector-core.js';
 import { searchCognition, moduleInUse } from './vectors.js';
+import { kinLinesForBlock } from './cognition-kin.js';
 
 /**
  * WorldKit Cognition: putting the block in the story prompt (fork).
@@ -84,6 +85,7 @@ export async function buildCurrentCognition({ type = 'normal', search = true } =
         inject,
         threshold: vectorSettings().threshold,
         halfLife: inject.halfLife,
+        kin: kinLinesForBlock({ scene, recentText: recent.text, similarity, threshold: vectorSettings().threshold }),
     });
     return { ...block, scene, searched, error };
 }

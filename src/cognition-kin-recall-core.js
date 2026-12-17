@@ -1,0 +1,165 @@
+/**
+ * WorldKit Cognition: which family and circle facts go to the story model, and when (fork).
+ *
+ * The story model gets short sentences with names, one fact each, in the person's own section
+ * of the Cognition block, under "Family:" and "Circles:". Never a tree, arrows or IDs. A fact
+ * goes in when the scene or the recall search makes it matter, in this order:
+ *
+ *   1. Pairs in the scene: a family link or a shared circle between two people who are both there.
+ *   2. Named lately: a relative, a circle or a circle's alias named in the last messages (or the
+ *      kin word, so "Where is your mother?" brings in the mother).
+ *   3. Found by meaning: each fact is a small record in the Cognition vector collection, found
+ *      like a memory with the same threshold.
+ *   4. Asked for by the agent: the recall agent (planned) gets the scene's close family and
+ *      circle names (kinNamesForAgent) and its searches go through rule 3.
+ *
+ * Only public facts go here; secrets go under Secrets through syncKinSecrets.
+ *
+ * Pure: no DOM, no SillyTavern imports.
+ */
+
+import { familyLines, personOf, kinWord, personKey } from './cognition-kin-core.js';
+import { circlesOf, membershipSentence, sharedCircleSentence, isFormer, pathOf } from './cognition-circles-core.js';
+import { isPlayerId } from './cognition-store-core.js';
+
+const fold = (s) => String(s ?? '').trim().toLowerCase();
+const escape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const said = (text, word) => {
+    const w = fold(word);
+    if (!w || w.length < 2) return false;
+    return new RegExp(`(^|[^\\p{L}\\p{N}])${escape(w)}($|[^\\p{L}\\p{N}])`, 'iu').test(text);
+};
+
+/** The key a roster ID has in a world, or ''. */
+export function keyInWorld(world, id, roster, keyOf) {
+    if (!id) return '';
+    if (personOf(world, personKey(id))) return personKey(id);
+    const byName = keyOf(roster.nameOf(id));
+    return byName && personOf(world, byName) ? byName : '';
+}
+
+/** The vector record ID of one fact. */
+export const factId = (world, holder, what) => `kinfact:${world}:${holder}:${what}`;
+
+/**
+ * Every public fact of a world, one per person and relative or circle, for the vector collection.
+ * Only people with a card (or the persona, by name) hold facts: a name-only person has no section.
+ * @returns {{ id: string, holder: string, text: string, label: string }[]}
+ */
+export function kinFactRecords(worldName, world, nameOf, { family = true, circles = true } = {}) {
+    const out = [];
+    for (const p of world.people) {
+        if (!p.id) continue;
+        if (family) {
+            for (const f of familyLines(world, p.key, nameOf)) {
+                out.push({ id: factId(worldName, p.key, f.key), holder: p.key, text: f.line, label: `${nameOf(p.key)}: ${f.line}` });
+            }
+        }
+        if (circles) {
+            for (const entry of circlesOf(world.circles, p.key, { viewer: null })) {
+                const line = membershipSentence(nameOf(p.key), entry);
+                const about = entry.circle.about ? ` ${entry.circle.name}: ${entry.circle.about}` : '';
+                out.push({ id: factId(worldName, p.key, `circle:${entry.circle.id}`), holder: p.key, text: `${line}${about}`, label: `${nameOf(p.key)}: ${line}` });
+            }
+        }
+    }
+    return out;
+}
+
+/**
+ * The Family and Circles lines of each person in the scene.
+ *
+ * @param {{ worlds: Map<string, { world: object, nameOf: Function, keyOf: Function }>, worldOf: (id: string) => string,
+ *           roster: object, scene: string[], recentText?: string, similarity?: Map<string, number>|null,
+ *           threshold?: number, most?: number, family?: boolean, circles?: boolean }} opts
+ * @returns {Map<string, { family: string[], circles: string[] }>} By roster ID.
+ */
+export function kinBlockLines({
+    worlds, worldOf, roster, scene = [], recentText = '', similarity = null, threshold = 0.25, most = 4, family = true, circles = true,
+}) {
+    const out = new Map();
+    if (!most || (!family && !circles)) return out;
+    const text = String(recentText || '');
+    // A relative named lately, by name or by what they are to someone here ("your mother"), is
+    // named for everyone in the scene who is related to them.
+    const named = new Map();
+    if (family) {
+        for (const id of scene) {
+            const rec = !isPlayerId(id) && worlds.get(worldOf(id));
+            if (!rec) continue;
+            const me = keyInWorld(rec.world, id, roster, rec.keyOf);
+            if (!me) continue;
+            const set = named.get(worldOf(id)) || new Set();
+            for (const f of familyLines(rec.world, me, rec.nameOf)) {
+                const word = kinWord(f, personOf(rec.world, f.key)?.words || 'n');
+                if (said(text, rec.nameOf(f.key)) || (word && said(text, word))) set.add(f.key);
+            }
+            named.set(worldOf(id), set);
+        }
+    }
+    for (const id of scene) {
+        if (isPlayerId(id) || !roster.has(id)) continue;
+        const name = worldOf(id);
+        const rec = worlds.get(name);
+        if (!rec) continue;
+        const { world, nameOf, keyOf } = rec;
+        const me = keyInWorld(world, id, roster, keyOf);
+        if (!me) continue;
+        const here = new Set(scene.map(x => keyInWorld(world, x, roster, keyOf)).filter(Boolean));
+        here.delete(me);
+        const sim = (what) => (similarity ? similarity.get(factId(name, me, what)) || 0 : 0);
+        const rows = [];
+        if (family) {
+            for (const f of familyLines(world, me, nameOf)) {
+                const s = sim(f.key);
+                const score = here.has(f.key) ? 3 : named.get(name)?.has(f.key) ? 2 : s >= threshold ? 1 + s : 0;
+                if (score) rows.push({ part: 'family', line: f.line, score });
+            }
+        }
+        if (circles) {
+            const shared = new Set();
+            for (const other of here) {
+                const line = sharedCircleSentence(world.circles, me, other, nameOf, null);
+                if (line && !shared.has(line)) { shared.add(line); rows.push({ part: 'circles', line, score: 3 }); }
+            }
+            for (const entry of circlesOf(world.circles, me, { viewer: null })) {
+                const names = [entry.circle, ...entry.path].flatMap(c => [c.name, ...c.aliases]);
+                const named = names.some(n => said(text, n));
+                const s = sim(`circle:${entry.circle.id}`);
+                const score = named ? 2 : s >= threshold ? 1 + s : 0;
+                if (!score) continue;
+                let line = membershipSentence(nameOf(me), entry);
+                if (named && entry.circle.about && !isFormer(entry.role)) line += ` ${entry.circle.name}: ${entry.circle.about.replace(/[.!?]*$/, '.')}`;
+                rows.push({ part: 'circles', line, score });
+            }
+        }
+        rows.sort((a, b) => b.score - a.score);
+        const kept = rows.slice(0, most);
+        if (!kept.length) continue;
+        out.set(id, { family: kept.filter(r => r.part === 'family').map(r => r.line), circles: kept.filter(r => r.part === 'circles').map(r => r.line) });
+    }
+    return out;
+}
+
+/**
+ * The names the recall agent can search for, for the people in the scene: their close family
+ * (parents, children, partners, siblings) and their circles, public facts only.
+ */
+export function kinNamesForAgent({ worlds, worldOf, roster, scene = [] }) {
+    const names = new Set();
+    for (const id of scene) {
+        if (isPlayerId(id)) continue;
+        const rec = worlds.get(worldOf(id));
+        if (!rec) continue;
+        const me = keyInWorld(rec.world, id, roster, rec.keyOf);
+        if (!me) continue;
+        for (const f of familyLines(rec.world, me, rec.nameOf)) {
+            if (['parent', 'child', 'partner', 'sibling', 'half'].includes(f.rel)) names.add(rec.nameOf(f.key));
+        }
+        for (const e of circlesOf(rec.world.circles, me, { viewer: null })) {
+            names.add(e.circle.name);
+            for (const c of pathOf(rec.world.circles, e.circle.id)) names.add(c.name);
+        }
+    }
+    return [...names].filter(Boolean);
+}

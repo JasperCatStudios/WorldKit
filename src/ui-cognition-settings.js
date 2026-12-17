@@ -114,6 +114,9 @@ export function buildCognitionSettingsBox() {
         buildSettingNumber({ store: STORE, key: 'inject.reserveTokens', label: 'Room Kept For Each Person', suffix: 'tokens', help: 'Each person\'s memories get this much first, so nobody is crowded out; the rest of the room goes to the best matches of anyone. 0 to 4000.' }),
         buildSettingNumber({ store: STORE, key: 'inject.perCharacter', label: 'Memories Per Person', suffix: 'memories', help: 'At most this many memories for one person. 0 sends relationships only.' }),
         buildSettingNumber({ store: STORE, key: 'inject.knowledgePerCharacter', label: 'Secrets and Knowledge Per Person', suffix: 'lines', help: 'At most this many lines about secrets and what one person knows that others may not. 0 sends none.' }),
+        buildSettingToggle({ store: STORE, key: 'familyTrees', label: 'Family Trees', help: 'Family links from each world\'s trees (a profile\'s Family tab) start relationships and reach the story as plain lines when they matter: the people are together, one is named, or the talk is close in meaning. Off: no family lines, and characters with no tree are never affected.' }),
+        buildSettingToggle({ store: STORE, key: 'circles', label: 'Circles', help: 'Groups a character belongs to (a profile\'s Circles tab), which can sit inside bigger groups. They reach the story the same way as family. Off: no circle lines.' }),
+        buildSettingNumber({ store: STORE, key: 'inject.kinPerCharacter', label: 'Family and Circles Per Person', suffix: 'lines', help: 'At most this many family and circle lines for one person, the people in the scene first. 0 sends none. 0 to 20.' }),
         buildSettingToggle({ store: STORE, key: 'inject.boundaries', label: 'Say Who Knows What', help: 'Adds a line telling the story that each person knows only what is under their own name.' }),
     );
 
