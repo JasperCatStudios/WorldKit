@@ -137,3 +137,19 @@ test('a world goes to a file by name and back onto other card IDs', () => {
     const t = treeAround(back, personKey('new-byl'), kinNames(back, other).nameOf);
     assert.equal(t.parents.length, 2);
 });
+
+test('a secret parent is not shown as a stepparent to those who do not know', async () => {
+    const { normalizeWorld, familyLines, kinNames } = await import('../src/cognition-kin-core.js');
+    const w = normalizeWorld({
+        people: [{ id: 'jer', name: 'Jeralt' }, { id: 'sit', name: 'Sitri' }, { id: 'bye', name: 'Byleth' }],
+        parents: [
+            { parent: 'c:jer', child: 'c:bye', kind: 'birth', secret: { on: true, knownBy: ['c:jer'] } },
+            { parent: 'c:sit', child: 'c:bye', kind: 'birth' },
+        ],
+        partners: [{ a: 'c:jer', b: 'c:sit', kind: 'spouse' }],
+    });
+    const { nameOf } = kinNames(w, []);
+    const lines = familyLines(w, 'c:bye', nameOf).map(f => f.line);
+    assert.ok(!lines.some(l => l.includes('Jeralt')), lines.join(' | '));
+    assert.ok(familyLines(w, 'c:jer', nameOf, { viewer: 'c:jer' }).some(f => f.rel === 'child' && f.key === 'c:bye'));
+});

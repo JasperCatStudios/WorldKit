@@ -4,7 +4,7 @@ import { offerDownload } from './utils.js';
 import { debugLog } from './constants.js';
 import {
     cognitionSettings, cognitionStore, cognitionRoster, castCharacters, currentPlayerId, saveCognitionStore, changeCognition,
-    COGNITION_CHANGED_EVENT,
+    liveKinChanges, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
 import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWorld, worldHasKin } from './cognition-kin-core.js';
 import {
@@ -60,21 +60,18 @@ export function saveCanonWorld(world, rec) {
 
 /** One world as the open chat's story has it (canon with this chat's story changes). */
 export function chatWorld(world) {
-    const store = cognitionStore();
-    return storyWorld(canonWorld(world), store?.kinChanges || [], world || '', cardsOf(world));
+    return storyWorld(canonWorld(world), liveKinChanges(), world || '', cardsOf(world));
 }
 
 /** The open chat's story changes for one world (every world with null), oldest first. */
 export function storyChanges(world = null) {
-    const store = cognitionStore();
-    return (store?.kinChanges || []).filter(c => world === null || (c.world || '') === (world || '')).sort((a, b) => a.story_order - b.story_order);
+    return liveKinChanges().filter(c => world === null || (c.world || '') === (world || '')).sort((a, b) => a.story_order - b.story_order);
 }
 
 /** Every world that has a tree or circles, as this chat has it: name to { world, nameOf, keyOf }. */
 export function chatWorlds() {
     const out = new Map();
-    const store = cognitionStore();
-    const names = new Set([...Object.keys(getSettings().worldKin || {}), ...(store?.kinChanges || []).map(c => c.world || '')]);
+    const names = new Set([...Object.keys(getSettings().worldKin || {}), ...liveKinChanges().map(c => c.world || '')]);
     for (const name of names) {
         const { world } = chatWorld(name);
         if (!worldHasKin(world) && !world.circles.length) continue;
@@ -135,8 +132,6 @@ export function kinVectorEntries() {
 export function syncKinKnowledge() {
     try {
         if (!cognitionSettings().enabled) return null;
-        const store = cognitionStore();
-        if (!store) return null;
         const on = kinOn();
         const worlds = on.any ? [...chatWorlds()].map(([name, rec]) => {
             const world = structuredClone(rec.world);
@@ -145,6 +140,9 @@ export function syncKinKnowledge() {
             return { name, world, nameOf: rec.nameOf };
         }) : [];
         const cast = new Set([...castCharacters().map(c => String(c.id)), currentPlayerId()]);
+        // Taken last: reading the worlds must not replace the store this changes.
+        const store = cognitionStore();
+        if (!store) return null;
         const result = syncKinSecrets(store, worlds, cognitionRoster(), { cast });
         if (result.added || result.removed) saveCognitionStore();
         return result;

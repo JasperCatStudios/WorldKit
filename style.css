@@ -3986,6 +3986,30 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-ties .snpc-cog-tie input.text_pole { flex: 1 1 120px; margin: 0; }
 .snpc-cog-ties .snpc-cog-tie.is-new { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--sillynpc-border, rgba(128,128,128,.4)); }
 
+/* Cognition: family trees and circles */
+.snpc-kin .snpc-kin-tree { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 8px; border: 1px solid var(--sillynpc-border, rgba(128,128,128,.4)); border-radius: var(--sillynpc-radius-md, 6px); }
+.snpc-kin .snpc-kin-gen { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.snpc-kin .snpc-kin-gen + .snpc-kin-gen::before { content: ''; width: 1px; height: 8px; background: var(--sillynpc-border, rgba(128,128,128,.5)); }
+.snpc-kin .snpc-kin-gen-title { font-size: 0.8em; opacity: 0.75; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 6px; }
+.snpc-kin .snpc-kin-gen-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.snpc-kin .snpc-kin-chip { display: inline-flex; flex-direction: column; align-items: center; min-width: 90px; padding: 4px 10px; margin: 0; border-radius: var(--sillynpc-radius-md, 6px); border: 1px solid var(--sillynpc-border, rgba(128,128,128,.5)); background: var(--black30a, rgba(0,0,0,.15)); color: inherit; font: inherit; position: relative; }
+.snpc-kin button.snpc-kin-chip { cursor: pointer; }
+.snpc-kin button.snpc-kin-chip:hover { border-color: var(--SmartThemeQuoteColor, #e18a24); }
+.snpc-kin .snpc-kin-chip.is-me { border-width: 2px; font-weight: 600; }
+.snpc-kin .snpc-kin-chip.is-died { opacity: 0.65; font-style: italic; }
+.snpc-kin .snpc-kin-chip.is-secret { border-style: dashed; }
+.snpc-kin .snpc-kin-chip-label { font-size: 0.78em; opacity: 0.8; font-weight: normal; }
+.snpc-kin .snpc-kin-chip-lock { position: absolute; top: 3px; right: 4px; font-size: 0.7em; opacity: 0.8; }
+.snpc-kin .snpc-kin-view .is-active { border-color: var(--SmartThemeQuoteColor, #e18a24); }
+.snpc-kin .snpc-kin-picker { display: inline-flex; flex-wrap: wrap; gap: 6px; flex: 1 1 200px; }
+.snpc-kin .snpc-kin-secret { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.snpc-kin .snpc-kin-changes { margin: 10px 0; }
+.snpc-kin .snpc-kin-change-text { flex: 1 1 200px; }
+.snpc-kin .snpc-kin-circle-path { flex: 1 1 200px; font-weight: 600; }
+.snpc-kin .snpc-kin-person { margin: 2px 0; }
+.snpc-kin .snpc-kin-circle { margin: 4px 0; }
+.snpc-kin .snpc-kin-circle > summary { cursor: pointer; }
+
 /* Cognition: sending to the story */
 .snpc-cog-settings { margin: 8px 0 12px; border: 1px solid var(--SmartThemeBorderColor, #555); border-radius: 6px; padding: 4px 8px; }
 .snpc-cog-settings-summary { cursor: pointer; font-weight: 600; padding: 4px 0; }

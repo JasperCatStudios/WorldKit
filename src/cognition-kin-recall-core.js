@@ -91,8 +91,9 @@ export function kinBlockLines({
             if (!me) continue;
             const set = named.get(worldOf(id)) || new Set();
             for (const f of familyLines(rec.world, me, rec.nameOf)) {
-                const word = kinWord(f, personOf(rec.world, f.key)?.words || 'n');
-                if (said(text, rec.nameOf(f.key)) || (word && said(text, word))) set.add(f.key);
+                // Any form of the word counts: the story may say "mother" of someone the tree calls a parent.
+                const words = new Set(['m', 'f', 'n'].map(w => kinWord(f, w)).filter(Boolean));
+                if (said(text, rec.nameOf(f.key)) || [...words].some(w => said(text, w))) set.add(f.key);
             }
             named.set(worldOf(id), set);
         }

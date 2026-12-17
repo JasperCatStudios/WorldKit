@@ -275,7 +275,13 @@ export function relativesOf(world, key, { visible = () => true } = {}) {
     }
     for (const s of sibs) for (const x of partnersOf(s.key, BOUND)) add({ key: x, rel: 'siblinginlaw', via: s.key });
     for (const c of down(key)) for (const x of partnersOf(c, BOUND)) add({ key: x, rel: 'childinlaw', via: c });
-    return out;
+    // Two people joined by a link the viewer may not see are not shown as related some other way
+    // either: a secret father married to the mother is not "a stepfather" to those who do not know.
+    const hidden = new Set([
+        ...world.parents.filter(l => !visible(l) && (l.parent === key || l.child === key)).map(l => (l.parent === key ? l.child : l.parent)),
+        ...world.partners.filter(l => !visible(l) && (l.a === key || l.b === key)).map(l => (l.a === key ? l.b : l.a)),
+    ]);
+    return hidden.size ? out.filter(r => !hidden.has(r.key)) : out;
 }
 
 const W = (m, f, n) => ({ m, f, n });

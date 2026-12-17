@@ -9,6 +9,7 @@ import { LOG_PREFIX, debugLog } from './constants.js';
 import {
     STORE_KEY, normalizeStore, makeRoster, playerId, addRecord, editRecord, removeRecord, forgetCharacter,
     setRelationshipState, restoreRelationshipState, getRecord, setRules, reconcileWithChat, applyCaps, undoOne, undoChange, counts,
+    normalizeKinChange,
 } from './cognition-store-core.js';
 import { normalizeCognitionSettings } from './cognition-settings-core.js';
 import { applyKnownTies } from './cognition-relations-core.js';
@@ -75,6 +76,17 @@ export function cognitionStore() {
     const store = normalizeStore(meta[STORE_KEY]);
     meta[STORE_KEY] = store;
     return store;
+}
+
+/**
+ * This chat's story changes to family trees and circles, read without replacing the store.
+ * cognitionStore() puts a repaired copy in place each call, so code that runs while a change holds
+ * the store (changeCognition) reads through this instead.
+ */
+export function liveKinChanges() {
+    const context = getContext();
+    const raw = context?.chatId ? context.chatMetadata?.[STORE_KEY]?.kinChanges : null;
+    return Array.isArray(raw) ? raw.map(c => normalizeKinChange(c)) : [];
 }
 
 export function saveCognitionStore() {
