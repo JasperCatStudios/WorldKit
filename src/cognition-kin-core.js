@@ -461,7 +461,8 @@ export function worldToFile(world, nameOf) {
         partners: world.partners.map(l => ({ a: name(l.a), b: name(l.b), kind: l.kind, note: l.note, secret: fileSecret(l.secret, name) })),
         circles: world.circles.map(c => ({
             name: c.name, kind: c.kind, inside: world.circles.find(x => x.id === c.parentId)?.name || '', about: c.about, aliases: c.aliases, secret: c.secret,
-            members: c.members.map(m => ({ name: name(m.key), role: m.role, secret: m.secret, note: m.note })),
+            ...(c.ranked ? { ranked: true } : {}),
+            members: c.members.map(m => ({ name: name(m.key), role: m.role, secret: m.secret, note: m.note, ...(m.rank ? { rank: m.rank } : {}) })),
         })),
         conflicts: conflictsToFile(world),
     };
@@ -502,7 +503,7 @@ export function worldFromFile(file, cards = []) {
     const circles = (Array.isArray(f.circles) ? f.circles : []).filter(isObj).map(c => ({ ...c, id: kinId('kc') }));
     for (const c of circles) {
         c.parentId = circles.find(x => fold(x.name) === fold(c.inside) && x !== c)?.id || '';
-        c.members = (Array.isArray(c.members) ? c.members : []).map(m => ({ key: keyFor(m?.name), role: m?.role, secret: m?.secret, note: m?.note }));
+        c.members = (Array.isArray(c.members) ? c.members : []).map(m => ({ key: keyFor(m?.name), role: m?.role, secret: m?.secret, note: m?.note, rank: m?.rank }));
     }
     world.circles = circles;
     world.conflicts = conflictsFromFile(f.conflicts, normalizeCircles(structuredClone(circles)));

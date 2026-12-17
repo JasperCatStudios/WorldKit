@@ -12,6 +12,8 @@
  * Pure: no DOM, no SillyTavern imports.
  */
 
+import { rankedMembers } from './cognition-circles-core.js';
+
 export const TREE = Object.freeze({ cardW: 150, cardH: 60, gapIn: 26, gapOut: 56, rowH: 130, pad: 30 });
 
 const SOLID_PARENT = new Set(['birth', 'adoptive']);
@@ -204,13 +206,29 @@ export function treeLayout(world, nameOf = (k) => k) {
 
 /* ---- circles ------------------------------------------------------------------------------ */
 
-export const CIRCLES = Object.freeze({ smallMax: 8, portrait: 44, smallMin: 150, ringBorder: 16, ringPad: 26, gap: 22, depth: 2 });
+export const CIRCLES = Object.freeze({
+    smallMax: 8, portrait: 28, titleRoom: 36, smallMin: 128,
+    ringBorder: 10, ringPad: 16, labelH: 34, gap: 14, depth: 2,
+});
+
+/**
+ * How big a small circle with `n` portraits is: the portraits sit on a ring with room between
+ * them, and the middle keeps `titleRoom` free all round for the name, so faces never cover it.
+ */
+export function smallCircleSize(n, C = CIRCLES) {
+    const onRing = (Math.max(1, n) * (C.portrait + 6)) / (2 * Math.PI);
+    const ring = Math.max(onRing, C.titleRoom + C.portrait / 2 + 4);
+    return Math.max(C.smallMin, Math.ceil((ring + C.portrait / 2 + 3) * 2));
+}
 
 /**
  * The circles to draw inside one (or at the top, for ''), each sized:
  *   { circle, big, size, members, children, closed }
- * members: the people shown as portraits (a small circle's own members); closed: how many
- * circles sit inside a ring drawn too deep to open.
+ * members: the people shown as portraits (a small circle's own members, in rank order when the
+ * circle is ranked); closed: how many circles sit inside a ring drawn too deep to open.
+ * A ring's label sits on the top of its border, and the ring keeps a band of `labelH` free just
+ * inside it, so the label of a ring inside a ring never sits on its parent's; labelW is how wide
+ * the label may be.
  * @param {object[]} circles
  * @param {string} focusId The circle the view is inside, or '' for every top circle.
  * @param {(id: string) => object[]} membersOf Everyone counted in a circle.
@@ -218,35 +236,52 @@ export const CIRCLES = Object.freeze({ smallMax: 8, portrait: 44, smallMin: 150,
 export function circleLayout(circles, focusId, membersOf, { depth = CIRCLES.depth } = {}) {
     const C = CIRCLES;
     const kids = (id) => circles.filter(c => (c.parentId || '') === (id || '') && c.id !== id);
-    const smallSize = (n) => Math.max(C.smallMin, Math.ceil((n * (C.portrait + 10)) / Math.PI) + C.portrait + 24);
     const build = (c, level) => {
         const inner = kids(c.id);
         const everyone = membersOf(c.id);
         const big = inner.length > 0 || everyone.length > C.smallMax;
         if (!big) {
-            return { circle: c, big: false, size: smallSize(c.members.length), members: c.members, children: [], closed: 0 };
+            return { circle: c, big: false, size: smallCircleSize(c.members.length), members: rankedMembers(c), children: [], closed: 0 };
         }
         if (level >= depth) {
-            return { circle: c, big: true, size: C.smallMin, members: [], children: [], closed: inner.length, count: everyone.length };
+            const size = C.smallMin + C.labelH;
+            return { circle: c, big: true, size, members: [], children: [], closed: inner.length, count: everyone.length, labelW: bandWidth(size) };
         }
         const children = inner.map(x => build(x, level + 1));
         const { rows, width, height, reach } = packRows(children.map(x => x.size));
-        const size = Math.ceil(reach * 2) + C.ringPad + C.ringBorder * 2;
+        const size = Math.ceil(reach * 2 + C.labelH + C.ringPad) + C.ringBorder * 2;
         let at = 0;
         const grouped = rows.map(n => children.slice(at, (at += n)));
-        return { circle: c, big: true, size, members: [], children, rows: grouped, closed: 0, count: everyone.length, innerW: width, innerH: height };
+        return { circle: c, big: true, size, members: [], children, rows: grouped, closed: 0, count: everyone.length, innerW: width, innerH: height, labelW: bandWidth(size) };
     };
     return kids(focusId).map(c => build(c, 0));
 }
 
+/** How wide a ring's label may be: a little narrower than the ring, and never very wide. */
+function bandWidth(size) {
+    return Math.max(90, Math.min(240, Math.floor(size * 0.85)));
+}
+
 /**
- * Circles of the given sizes in rows, as near square as they go, each row centred: how many go
- * in each row, the width and height of the whole, and how far from its middle the farthest edge
- * of any circle is (the radius a ring needs to hold them all).
+ * The whole board: the top circles in rows, wider than tall so it suits a screen, with the
+ * width and height to scale it by.
  */
-export function packRows(sizes, gap = CIRCLES.gap) {
+export function circleBoard(nodes, pad = 18) {
+    const sizes = nodes.map(n => n.size);
+    const cols = Math.max(1, Math.ceil(Math.sqrt(sizes.length * 1.8)));
+    const { rows, width, height } = packRows(sizes, Math.round(CIRCLES.gap * 1.6), cols);
+    let at = 0;
+    return { rows: rows.map(n => nodes.slice(at, (at += n))), width: Math.ceil(width) + pad * 2, height: Math.ceil(height) + pad * 2, pad };
+}
+
+/**
+ * Circles of the given sizes in rows, as near square as they go (or `cols` to a row), each row
+ * centred: how many go in each row, the width and height of the whole, and how far from its
+ * middle the farthest edge of any circle is (the radius a ring needs to hold them all).
+ */
+export function packRows(sizes, gap = CIRCLES.gap, cols = 0) {
     if (!sizes.length) return { rows: [], width: 0, height: 0, reach: 0 };
-    const cols = Math.max(1, Math.ceil(Math.sqrt(sizes.length)));
+    cols = cols || Math.max(1, Math.ceil(Math.sqrt(sizes.length)));
     const rows = [];
     for (let i = 0; i < sizes.length; i += cols) rows.push(sizes.slice(i, i + cols));
     const rowW = rows.map(r => r.reduce((s, x) => s + x, 0) + (r.length - 1) * gap);

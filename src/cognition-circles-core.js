@@ -6,7 +6,10 @@
  * location map, never inside itself or one of its own smaller circles. Each world keeps one
  * list, inside its family record (cognition-kin-core.js).
  *
- *   { id, name, kind, parentId, about, aliases, secret, members: [{ key, role, secret, note }] }
+ *   { id, name, kind, parentId, about, aliases, secret, ranked, members: [{ key, role, secret, note, rank }] }
+ *
+ * Ranks are optional: a circle with `ranked` on orders its members by `rank` (1 is the highest,
+ * two members can share a rank, 0 means no rank given). A group of friends leaves it off.
  *
  * Joining a circle also counts as being in every circle above it, shown as "via Blue Lions",
  * and never the other way round.
@@ -38,7 +41,13 @@ const circleId = () => {
 
 export function normalizeMember(raw) {
     const m = isObj(raw) ? raw : {};
-    return { key: str(m.key, 200), role: str(m.role, 60), secret: Boolean(m.secret), note: str(m.note, 300) };
+    return { key: str(m.key, 200), role: str(m.role, 60), secret: Boolean(m.secret), note: str(m.note, 300), rank: rankOf(m.rank) };
+}
+
+/** A rank as a whole number from 1 (the highest) to 999, or 0 for none. */
+export function rankOf(v) {
+    const n = Math.floor(Number(v));
+    return Number.isFinite(n) && n >= 1 ? Math.min(n, 999) : 0;
 }
 
 export function normalizeCircle(raw) {
@@ -52,6 +61,7 @@ export function normalizeCircle(raw) {
         about: str(c.about, 300),
         aliases,
         secret: Boolean(c.secret),
+        ranked: Boolean(c.ranked),
         members: [],
         _members: Array.isArray(c.members) ? c.members : [],
     };
@@ -150,7 +160,8 @@ export function countsIn(circles, id, key) {
 /**
  * Everyone who counts as a member of a circle: its own members, then those of every circle
  * inside it, each once, with `via` naming the smaller circle they are in.
- * @returns {{ key: string, role: string, via: string, viaId: string, secret: boolean }[]}
+ * Own members come in rank order when the circle is ranked, with `rank` (0 otherwise).
+ * @returns {{ key: string, role: string, via: string, viaId: string, secret: boolean, rank: number }[]}
  */
 export function membersOf(circles, id, { viewer = undefined } = {}) {
     const circle = circleById(circles, id);
@@ -158,10 +169,10 @@ export function membersOf(circles, id, { viewer = undefined } = {}) {
     const out = [];
     const seen = new Set();
     const take = (c, via) => {
-        for (const m of c.members) {
+        for (const m of rankedMembers(c)) {
             if (seen.has(m.key) || (viewer !== undefined && !canSee(circles, c, m, viewer))) continue;
             seen.add(m.key);
-            out.push({ key: m.key, role: via ? '' : m.role, via: via ? c.name : '', viaId: via ? c.id : '', secret: m.secret || c.secret });
+            out.push({ key: m.key, role: via ? '' : m.role, via: via ? c.name : '', viaId: via ? c.id : '', secret: m.secret || c.secret, rank: !via && c.ranked ? m.rank : 0 });
         }
     };
     take(circle, false);
@@ -182,7 +193,7 @@ export function circlesOf(circles, key, { viewer = undefined } = {}) {
         const m = c.members.find(x => x.key === key);
         if (!m) continue;
         if (viewer !== undefined && !canSee(circles, c, m, viewer)) continue;
-        out.push({ circle: c, role: m.role, secret: m.secret || c.secret, path: pathOf(circles, c.id) });
+        out.push({ circle: c, role: m.role, secret: m.secret || c.secret, path: pathOf(circles, c.id), member: m });
     }
     return out;
 }
@@ -206,7 +217,8 @@ export function membershipSentence(who, entry) {
     const { circle, role, path } = entry;
     if (!who || !circle) return '';
     if (isFormer(role)) return `${who} was a member of ${circle.name}${pathWords(circle, path)}.`;
-    return `${who} is ${roleWords(role)} of ${circle.name}${pathWords(circle, path)}.`;
+    const rank = rankSentence(circle, entry.member);
+    return `${who} is ${roleWords(role)} of ${circle.name}${pathWords(circle, path)}.${rank ? ` ${rank}` : ''}`;
 }
 
 /**
@@ -234,14 +246,41 @@ export function sharedCircleSentence(circles, a, b, nameOf, viewer = a) {
     return line;
 }
 
-/** Puts someone in a circle (or changes their role). Returns the member. */
-export function setMember(circle, key, { role = '', secret = false, note = '' } = {}) {
+/** Puts someone in a circle (or changes their role). Returns the member. A rank left out stays as it was. */
+export function setMember(circle, key, { role = '', secret = false, note = '', rank = undefined } = {}) {
     let m = circle.members.find(x => x.key === key);
     if (!m) { m = normalizeMember({ key }); circle.members.push(m); }
     m.role = str(role, 60);
     m.secret = Boolean(secret);
     if (note) m.note = str(note, 300);
+    if (rank !== undefined) m.rank = rankOf(rank);
     return m;
+}
+
+/**
+ * A circle's own members in the order to show them: by rank when the circle is ranked (highest
+ * first, those with no rank last, former members after everyone), otherwise as listed.
+ */
+export function rankedMembers(circle) {
+    const list = [...(circle?.members || [])];
+    if (!circle?.ranked) return list;
+    const at = new Map(list.map((m, i) => [m, i]));
+    const score = (m) => (isFormer(m.role) ? 2000 : m.rank || 1000);
+    return list.sort((a, b) => score(a) - score(b) || at.get(a) - at.get(b));
+}
+
+/** The lowest rank given in a ranked circle (the "of 4" in "rank 2 of 4"), or 0. */
+export function lowestRank(circle) {
+    if (!circle?.ranked) return 0;
+    return Math.max(0, ...circle.members.filter(m => !isFormer(m.role)).map(m => m.rank || 0));
+}
+
+/** "Rank 2 of 4 there, where 1 is the highest." or '' for an unranked circle or member. */
+export function rankSentence(circle, member) {
+    if (!circle?.ranked || !member?.rank || isFormer(member.role)) return '';
+    const low = lowestRank(circle);
+    if (low <= 1) return '';
+    return `Rank ${member.rank} of ${low} there, where 1 is the highest.`;
 }
 
 /** Removes a circle. Its smaller circles move up to where it was. */

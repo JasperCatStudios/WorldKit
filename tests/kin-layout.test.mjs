@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { normalizeWorld, kinNames } from '../src/cognition-kin-core.js';
-import { membersOf } from '../src/cognition-circles-core.js';
-import { treeLayout, treePeople, lineStyle, circleLayout, packRows, portraitSpots, initials, removeWarning, TREE, CIRCLES } from '../src/cognition-kin-layout-core.js';
+import { membersOf, rankedMembers, rankSentence, setMember, circlesOf, membershipSentence } from '../src/cognition-circles-core.js';
+import { worldToFile, worldFromFile, mergeWorld } from '../src/cognition-kin-core.js';
+import { circleNoteText } from '../src/cognition-kin-recall-core.js';
+import { treeLayout, treePeople, lineStyle, circleLayout, circleBoard, smallCircleSize, packRows, portraitSpots, initials, removeWarning, TREE, CIRCLES } from '../src/cognition-kin-layout-core.js';
 
 const world = () => normalizeWorld(JSON.parse(readFileSync(new URL('./fixtures/brindlemoor-kin.json', import.meta.url), 'utf8')));
 const names = (w) => kinNames(w, []).nameOf;
@@ -128,9 +130,71 @@ test('the removal warning says what moves up and who leaves', () => {
 test('rows of circles: a ring holds them all and no more than it needs', () => {
     const one = packRows([150]);
     assert.equal(one.reach, 75);
-    const two = packRows([150, 150]);
+    const two = packRows([150, 150], 22);
     assert.deepEqual(two.rows, [2]);
     assert.ok(two.reach >= 161 && two.reach < 200);
     const five = packRows([150, 150, 150, 150, 150]);
     assert.deepEqual(five.rows, [3, 2]);
+});
+
+test('small circles leave the middle free for the name, and rings keep a band for their label', () => {
+    for (const n of [0, 1, 3, 8]) {
+        const size = smallCircleSize(n);
+        const p = CIRCLES.portrait;
+        // The inner edge of every portrait stays outside the title room.
+        for (const s of portraitSpots(n, size, p)) {
+            const cx = s.left + p / 2 - size / 2;
+            const cy = s.top + p / 2 - size / 2;
+            assert.ok(Math.hypot(cx, cy) - p / 2 >= CIRCLES.titleRoom - 0.5, `n=${n}`);
+        }
+        assert.ok(size < 150, `n=${n} is ${size}`);
+    }
+    const w = world();
+    const { nameOf } = kinNames(w, []);
+    const top = circleLayout(w.circles, '', (id) => membersOf(w.circles, id));
+    const ring = top.find(n => n.big && n.children.length);
+    assert.ok(ring, 'a ring with circles inside');
+    assert.ok(ring.labelW >= 60);
+    // The children, moved down by half the band, still fit inside the ring.
+    const r = ring.size / 2 - CIRCLES.ringBorder;
+    const { reach } = packRows(ring.children.map(x => x.size));
+    assert.ok(reach + CIRCLES.labelH / 2 <= r);
+    const board = circleBoard(top);
+    assert.equal(board.rows.flat().length, top.length);
+    assert.ok(board.width >= board.rows[0].reduce((s, n) => s + n.size, 0));
+    assert.ok(nameOf);
+});
+
+test('ranks: optional, shown highest first, kept in files, and told to the story', () => {
+    const w = world();
+    const c = w.circles[0];
+    assert.equal(c.ranked, false);
+    const keys = c.members.map(m => m.key);
+    assert.deepEqual(rankedMembers(c).map(m => m.key), keys, 'an unranked circle keeps its order');
+    c.ranked = true;
+    c.members.forEach((m, i) => { m.rank = c.members.length - i; });
+    assert.deepEqual(rankedMembers(c).map(m => m.key), [...keys].reverse());
+    setMember(c, keys[0], { role: c.members[0].role });
+    assert.equal(c.members[0].rank, c.members.length, 'a rank left out stays');
+    const { nameOf } = kinNames(w, []);
+    const file = worldToFile(w, nameOf);
+    const back = worldFromFile(file);
+    const c2 = back.circles.find(x => x.name === c.name);
+    assert.equal(c2.ranked, true);
+    const backNames = kinNames(back, []).nameOf;
+    assert.deepEqual(rankedMembers(c2).map(m => backNames(m.key)), [...keys].reverse().map(k => nameOf(k)));
+    if (c.members.length > 1) {
+        const top = rankedMembers(c)[0];
+        assert.match(rankSentence(c, top), /^Rank 1 of \d+ there, where 1 is the highest\.$/);
+        const entry = circlesOf(w.circles, top.key).find(e => e.circle.id === c.id);
+        assert.match(membershipSentence(nameOf(top.key), entry), /Rank 1 of/);
+        if (!c.secret) assert.match(circleNoteText(w, c.id, nameOf), /highest rank first/);
+    }
+    // A merge keeps what is already here.
+    const merged = mergeWorld(back, file);
+    assert.equal(merged.circles.find(x => x.name === c.name).ranked, true);
+    // Bad ranks are dropped.
+    const odd = worldFromFile({ circles: [{ name: 'Friends', members: [{ name: 'A', rank: 'high' }, { name: 'B', rank: -3 }] }], people: [{ name: 'A' }, { name: 'B' }] });
+    assert.deepEqual(odd.circles[0].members.map(m => m.rank), [0, 0]);
+    assert.equal(odd.circles[0].ranked, false);
 });

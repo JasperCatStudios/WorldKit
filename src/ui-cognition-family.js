@@ -5,9 +5,9 @@ import {
     PARENT_KINDS, PARTNER_KINDS, ensurePerson, personKey, personOf, kinNames, parentProblem,
     normalizeParentLink, normalizePartnerLink, relativesOf, kinLabel, removePerson,
 } from './cognition-kin-core.js';
-import { normalizeCircle, circleById, canNest, pathOf, setMember, removeCircle, membersOf, countsIn, isFormer } from './cognition-circles-core.js';
+import { normalizeCircle, circleById, canNest, pathOf, setMember, removeCircle, membersOf, countsIn, isFormer, rankedMembers } from './cognition-circles-core.js';
 import { canonWorld, chatWorld, cardsOf, storyChanges, worldList } from './cognition-kin.js';
-import { treeLayout, circleLayout, portraitSpots, initials, removeWarning, TREE, CIRCLES } from './cognition-kin-layout-core.js';
+import { treeLayout, circleLayout, circleBoard, portraitSpots, initials, removeWarning, TREE, CIRCLES } from './cognition-kin-layout-core.js';
 import { changeCanon, linkEditor } from './ui-cognition-kin.js';
 import { personPicker } from './ui-cognition-pick.js';
 import { isUnlisted } from './cognition-pick-core.js';
@@ -417,6 +417,9 @@ let crFind = '';
 let newInside = '';
 /** Whether the board draws lines between circles in conflict. */
 let crLines = false;
+/** How far the board is zoomed (null until it is first fitted to the view), and where it was scrolled. */
+let crZoom = null;
+let crScroll = { left: 0, top: 0, key: '' };
 
 export function renderCirclesTab(body, ctx) {
     const w = shownWorld(ctx);
@@ -458,16 +461,95 @@ export function renderCirclesTab(body, ctx) {
     tools.append(crumbs, find, button('fa-plus', 'New circle', crFocus ? 'A new circle inside the one you are in' : 'A new circle', () => { crSel = '__new__'; ctx.redraw(); }, 'is-primary'));
     main.append(tools);
 
-    const board = el('div', 'snpc-cr-board');
     const nodes = circleLayout(rec.circles, crFocus, (id) => membersOf(rec.circles, id));
-    if (!nodes.length) board.append(el('p', 'notes', crFocus ? 'No circles inside this one yet. Press New circle to add one.' : 'No circles yet: a house, an order, a crew, a club. Press New circle to add one.'));
-    for (const n of nodes) board.append(drawCircle(w, rec, n, nameOf, ctx));
-    main.append(board);
-    if (crLines) drawConflictLines(board, rec);
+    const B = circleBoard(nodes);
+    const viewport = el('div', 'snpc-ft-viewport snpc-cr-viewport');
+    const stage = el('div', 'snpc-ft-stage');
+    const board = el('div', 'snpc-cr-board');
+    const zoom = () => crZoom ?? 1;
+    const zoomText = el('span', 'snpc-ft-zoom', `${Math.round(zoom() * 100)}%`);
+    const size = () => {
+        stage.style.width = `${B.width * zoom()}px`;
+        stage.style.height = `${B.height * zoom()}px`;
+        board.style.transform = `scale(${zoom()})`;
+        zoomText.textContent = `${Math.round(zoom() * 100)}%`;
+    };
+    const setZoom = (z) => {
+        const before = zoom();
+        crZoom = Math.max(0.3, Math.min(2, Math.round(z * 100) / 100));
+        const cx = (viewport.scrollLeft + viewport.clientWidth / 2) / before;
+        const cy = (viewport.scrollTop + viewport.clientHeight / 2) / before;
+        size();
+        viewport.scrollLeft = cx * crZoom - viewport.clientWidth / 2;
+        viewport.scrollTop = cy * crZoom - viewport.clientHeight / 2;
+    };
+    const fit = () => {
+        if (!viewport.clientWidth || !viewport.clientHeight) return;
+        setZoom(Math.min(1, (viewport.clientWidth - 8) / (B.width || 1), (viewport.clientHeight - 8) / (B.height || 1)));
+    };
+    const zoomBar = el('div', 'snpc-cog-bar snpc-ft-tools');
+    zoomBar.append(
+        button('fa-minus', '', 'Zoom out', () => setZoom(zoom() - 0.1)),
+        zoomText,
+        button('fa-plus', '', 'Zoom in', () => setZoom(zoom() + 0.1)),
+        button('fa-expand', 'Fit all', 'Shows every circle on this layer at once', fit),
+        circleLegend(rec),
+    );
+    main.append(zoomBar);
+
+    board.style.width = `${B.width}px`;
+    board.style.height = `${B.height}px`;
+    board.style.padding = `${B.pad}px`;
+    if (!nodes.length) {
+        board.append(el('p', 'notes', crFocus ? 'No circles inside this one yet. Press New circle to add one.' : 'No circles yet: a house, an order, a crew, a club. Press New circle to add one.'));
+        board.style.width = board.style.height = '';
+        board.classList.add('is-empty');
+    }
+    const gap = `${Math.round(CIRCLES.gap * 1.6)}px`;
+    board.style.gap = gap;
+    for (const row of B.rows) {
+        const line = el('div', 'snpc-cr-row');
+        line.style.gap = gap;
+        for (const n of row) line.append(drawCircle(w, rec, n, nameOf, ctx));
+        board.append(line);
+    }
+    stage.append(board);
+    viewport.append(stage);
+    if (nodes.length) size();
+    viewport.addEventListener('scroll', () => { crScroll = { left: viewport.scrollLeft, top: viewport.scrollTop, key: `${w}|${crFocus}` }; });
+    viewport.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        setZoom(zoom() * (e.deltaY < 0 ? 1.1 : 0.9));
+    }, { passive: false });
+    main.append(viewport);
+    if (crLines) drawConflictLines(board, rec, zoom);
     main.append(el('p', 'notes snpc-cr-hint',
-        `A small circle shows each member's portrait around its name. A circle with more than ${CIRCLES.smallMax} people, or with circles inside it, is a thick ring: press it to see who is in it, and Open to go inside. Dashed portrait: no card.`));
+        `A small circle shows each member's portrait around its name. A circle with more than ${CIRCLES.smallMax} people, or with circles inside it, is a ring: press its name to see who is in it, and Open to go inside. Ctrl and the mouse wheel zoom, and the bottom corner of the board drags to make it taller.`));
+    const later = globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0));
+    later(() => {
+        if (!viewport.isConnected) return;
+        if (crZoom === null && nodes.length) fit();
+        else if (crScroll.key === `${w}|${crFocus}`) { viewport.scrollLeft = crScroll.left; viewport.scrollTop = crScroll.top; }
+    });
     wrap.append(main, circleSide(w, rec, nameOf, source, ctx));
     body.append(wrap);
+}
+
+/** What the marks on the board mean. */
+function circleLegend(rec) {
+    const legend = el('span', 'snpc-ft-legend snpc-cr-legend notes');
+    const item = (cls, text, mark = null) => {
+        const x = el('span', `snpc-cr-key ${cls}`);
+        x.append(mark || el('i'), document.createTextNode(text));
+        legend.append(x);
+    };
+    item('is-secret', 'secret circle');
+    item('is-nocard', 'no card');
+    item('is-former', 'former member');
+    if (rec.circles.some(c => c.ranked)) item('is-rank', 'rank', el('b', '', '1'));
+    if (rec.conflicts.length) item('is-clash', 'in a conflict', swords('in a conflict'));
+    return legend;
 }
 
 function hitClass(rec, c) {
@@ -513,13 +595,16 @@ function drawCircle(w, rec, n, nameOf, ctx) {
         node.addEventListener('click', pick);
         node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') pick(e); });
         const title = el('div', 'snpc-cr-title');
+        const room = CIRCLES.titleRoom * 2;
+        title.style.width = `${Math.round(room * 0.92)}px`;
+        title.style.height = `${Math.round(room * 0.8)}px`;
         title.append(el('span', 'snpc-cr-name', c.name));
         if (c.kind || c.secret) title.append(el('span', 'snpc-cr-kind', [c.kind, c.secret ? 'secret' : ''].filter(Boolean).join(' · ')));
         const mark = clashMark(rec, c);
         if (mark) title.prepend(mark);
         node.dataset.circle = c.id;
         node.append(title);
-        const spots = portraitSpots(n.members.length, n.size);
+        const spots = portraitSpots(n.members.length, n.size, CIRCLES.portrait);
         n.members.forEach((m, i) => {
             const face = portrait(w, rec, m.key, nameOf, CIRCLES.portrait);
             face.classList.add('snpc-cr-face');
@@ -527,13 +612,21 @@ function drawCircle(w, rec, n, nameOf, ctx) {
             if (m.secret) face.classList.add('is-secret');
             face.style.left = `${spots[i].left}px`;
             face.style.top = `${spots[i].top}px`;
-            face.title = `${nameOf(m.key)}${m.role ? `, ${m.role}` : ''}${m.secret ? ' (secret)' : ''}`;
-            node.append(face);
+            const rank = c.ranked && m.rank && !isFormer(m.role) ? m.rank : 0;
+            face.title = `${nameOf(m.key)}${m.role ? `, ${m.role}` : ''}${rank ? `, rank ${rank}` : ''}${m.secret ? ' (secret)' : ''}`;
+            if (rank) {
+                const badge = el('b', 'snpc-cr-rank', String(rank));
+                badge.style.left = `${spots[i].left + CIRCLES.portrait - 12}px`;
+                badge.style.top = `${spots[i].top - 3}px`;
+                node.append(face, badge);
+            } else node.append(face);
         });
         return node;
     }
     const ring = el('div', `snpc-cr-ring${c.secret ? ' is-secret' : ''}${crSel === c.id ? ' is-picked' : ''}${hitClass(rec, c)}`);
     ring.style.width = ring.style.height = `${n.size}px`;
+    ring.style.borderWidth = `${CIRCLES.ringBorder}px`;
+    ring.style.paddingTop = `${CIRCLES.labelH}px`;
     ring.tabIndex = 0;
     ring.setAttribute('role', 'button');
     ring.setAttribute('aria-label', `${c.name}, ${n.count} people`);
@@ -541,12 +634,16 @@ function drawCircle(w, rec, n, nameOf, ctx) {
     ring.addEventListener('dblclick', open);
     ring.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(e); else if (e.key === ' ') pick(e); });
     const inside = rec.circles.filter(x => x.parentId === c.id).length;
-    const label = el('button', 'snpc-cr-ring-label', `${c.name} · ${n.count} ${n.count === 1 ? 'person' : 'people'}${inside ? ` · ${inside} inside` : ''}${c.secret ? ' · secret' : ''}`);
+    const label = el('button', 'snpc-cr-ring-label');
+    label.append(el('span', 'snpc-cr-ring-name', c.name),
+        el('span', 'snpc-cr-ring-meta', [`${n.count} ${n.count === 1 ? 'person' : 'people'}`, inside ? `${inside} inside` : '', c.kind, c.secret ? 'secret' : ''].filter(Boolean).join(' · ')));
+    label.style.maxWidth = `${n.labelW}px`;
+    label.style.top = `${-CIRCLES.ringBorder / 2}px`;
     label.type = 'button';
     label.title = 'Press to see who is in it. Double-press the ring, or press Open, to go inside.';
     label.addEventListener('click', pick);
     const mark = clashMark(rec, c);
-    if (mark) label.prepend(mark);
+    if (mark) label.firstChild.prepend(mark);
     ring.dataset.circle = c.id;
     ring.append(label);
     if (n.closed) {
@@ -556,8 +653,10 @@ function drawCircle(w, rec, n, nameOf, ctx) {
         ring.append(more);
     } else if (n.children.length) {
         const holder = el('div', 'snpc-cr-inner');
+        holder.style.gap = `${CIRCLES.gap}px`;
         for (const row of n.rows) {
             const line = el('div', 'snpc-cr-row');
+            line.style.gap = `${CIRCLES.gap}px`;
             for (const k of row) line.append(drawCircle(w, rec, k, nameOf, ctx));
             holder.append(line);
         }
@@ -575,20 +674,22 @@ function drawCircle(w, rec, n, nameOf, ctx) {
  * Lines between the circles in conflict that this board shows, drawn once the board is laid out.
  * A circle at odds with everyone outside it gets a marked edge instead.
  */
-function drawConflictLines(board, rec) {
+function drawConflictLines(board, rec, zoom = () => 1) {
     const draw = () => {
         board.querySelector('.snpc-cr-lines')?.remove();
         const box = board.getBoundingClientRect();
+        const z = zoom() || 1;
         const ns = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(ns, 'svg');
         svg.setAttribute('class', 'snpc-cr-lines');
-        svg.setAttribute('width', String(board.scrollWidth));
-        svg.setAttribute('height', String(board.scrollHeight));
+        svg.setAttribute('width', String(board.offsetWidth || board.scrollWidth));
+        svg.setAttribute('height', String(board.offsetHeight || board.scrollHeight));
         const at = (id) => {
             const node = [...board.querySelectorAll('[data-circle]')].find(x => x.dataset.circle === id);
             if (!node) return null;
             const r = node.getBoundingClientRect();
-            return { x: r.left - box.left + board.scrollLeft + r.width / 2, y: r.top - box.top + board.scrollTop + r.height / 2, node };
+            // The board is scaled, so a place on screen is z times its place on the board.
+            return { x: (r.left - box.left + r.width / 2) / z, y: (r.top - box.top + r.height / 2) / z, node };
         };
         for (const c of rec.conflicts) {
             const a = at(c.a);
@@ -775,9 +876,26 @@ function circleSide(w, rec, nameOf, source, ctx) {
     const all = membersOf(rec.circles, c.id);
     const through = all.filter(m => m.via);
     side.append(el('div', 'snpc-kin-gen-title', `${c.members.length} ${c.members.length === 1 ? 'member' : 'members'}${through.length ? `, and ${through.length} through circles inside` : ''}`));
+    // Ranks are optional: a group of friends has none.
+    const rankBox = el('label', 'snpc-cog-field-check snpc-cr-ranked');
+    const ranked = el('input');
+    ranked.type = 'checkbox';
+    ranked.checked = c.ranked;
+    ranked.addEventListener('change', () => edit((x) => {
+        x.ranked = ranked.checked;
+        // Turning ranks on for the first time: number everyone in the order they are listed.
+        if (x.ranked && !x.members.some(m => m.rank)) x.members.filter(m => !isFormer(m.role)).forEach((m, i) => { m.rank = i + 1; });
+        return true;
+    }));
+    rankBox.append(ranked, el('span', '', 'Ranked: members have a rank, 1 the highest'));
+    rankBox.title = 'Leave this off for a group of friends. Two members can share a rank.';
+    side.append(rankBox);
     const list = el('div', 'snpc-cr-members');
-    for (const m of c.members.slice().sort((a, b) => nameOf(a.key).localeCompare(nameOf(b.key)))) {
-        const row = el('div', 'snpc-cr-member');
+    const order = c.ranked ? rankedMembers(c) : c.members.slice().sort((a, b) => nameOf(a.key).localeCompare(nameOf(b.key)));
+    for (const m of order) {
+        const row = el('div', `snpc-cr-member${isFormer(m.role) ? ' is-former' : ''}`);
+        const top = el('div', 'snpc-cr-member-top');
+        const bits = el('div', 'snpc-cr-member-bits');
         const role = el('input', 'text_pole');
         role.placeholder = 'member';
         role.value = m.role;
@@ -786,13 +904,35 @@ function circleSide(w, rec, nameOf, source, ctx) {
         sec.type = 'checkbox';
         sec.checked = m.secret;
         sec.title = 'A secret member: only they and the circle\'s leaders know.';
-        const save = () => edit((x) => { setMember(x, m.key, { role: role.value, secret: sec.checked, note: m.note }); return true; });
+        let rank = null;
+        if (c.ranked) {
+            rank = el('input', 'text_pole snpc-cr-rank-input');
+            rank.type = 'number';
+            rank.min = '1';
+            rank.max = '999';
+            rank.value = m.rank ? String(m.rank) : '';
+            rank.placeholder = '–';
+            rank.title = 'Rank: 1 is the highest. Leave it empty for no rank.';
+            rank.setAttribute('aria-label', `Rank of ${nameOf(m.key)}`);
+        }
+        const save = () => edit((x) => { setMember(x, m.key, { role: role.value, secret: sec.checked, note: m.note, rank: rank ? rank.value : undefined }); return true; });
         role.addEventListener('change', save);
         sec.addEventListener('change', save);
+        rank?.addEventListener('change', save);
         const secLabel = el('label', 'snpc-cr-member-secret');
-        secLabel.append(sec, el('i', 'fa-solid fa-lock'));
-        row.append(portrait(w, rec, m.key, nameOf, 26), el('span', 'snpc-cr-member-name', nameOf(m.key)), role, secLabel,
+        secLabel.title = sec.title;
+        secLabel.append(sec, el('i', 'fa-solid fa-lock'), el('span', '', 'secret'));
+        const name = el('span', 'snpc-cr-member-name', nameOf(m.key));
+        name.title = nameOf(m.key);
+        top.append(portrait(w, rec, m.key, nameOf, 26), name,
             button('fa-xmark', '', `Take ${nameOf(m.key)} out of ${c.name}`, () => edit((x) => { x.members = x.members.filter(y => y.key !== m.key); return true; })));
+        if (rank) {
+            const r = el('label', 'snpc-cr-member-rank');
+            r.append(el('span', 'notes', 'Rank'), rank);
+            bits.append(r);
+        }
+        bits.append(role, secLabel);
+        row.append(top, bits);
         list.append(row);
     }
     if (!c.members.length) list.append(el('p', 'notes', 'Nobody in it directly yet.'));
@@ -845,6 +985,6 @@ export const familyTabsOn = () => ({ family: Boolean(cognitionSettings().familyT
 
 /** For tests: forget what was picked. */
 export function resetFamilyTabs() {
-    world = null; famSel = ''; famEdit = ''; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: '' };
+    world = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: '' };
     crSel = ''; crFocus = ''; crFind = ''; newInside = ''; crLines = false;
 }

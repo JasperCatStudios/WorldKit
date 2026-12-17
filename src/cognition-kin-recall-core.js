@@ -75,11 +75,13 @@ export function circleNoteText(world, circleId, nameOf) {
         const n = nameOf(m.key);
         if (!n) return '';
         if (m.via) return `${n} (through ${m.via})`;
-        return m.role && !/^member$/i.test(m.role) ? `${n} (${m.role})` : n;
+        const bits = [m.role && !/^member$/i.test(m.role) ? m.role : '', m.rank ? `rank ${m.rank}` : ''].filter(Boolean);
+        return bits.length ? `${n} (${bits.join(', ')})` : n;
     }).filter(Boolean);
     if (named.length) {
         const more = now.length - named.length;
-        parts.push(`Its members: ${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}.`);
+        const ranked = circle.ranked && now.some(m => m.rank);
+        parts.push(`${ranked ? 'Its members, highest rank first (1 is the highest)' : 'Its members'}: ${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}.`);
     } else {
         parts.push('It has no members listed.');
     }
