@@ -85,7 +85,7 @@ export const KNOWLEDGE_STATUS = Object.freeze(['current', 'superseded']);
 export const KNOWN_FROM = Object.freeze(['background', 'story']);
 export const SOURCE_TYPES = Object.freeze(['chat', 'hand', 'import', 'activity', 'tie', 'identity', 'kin']);
 /** What a story change to a family tree or a circle can be (cognition-kin-story-core.js). */
-export const KIN_OPS = Object.freeze(['birth', 'adopted', 'partner', 'death', 'join', 'leave']);
+export const KIN_OPS = Object.freeze(['birth', 'adopted', 'partner', 'death', 'join', 'leave', 'conflict', 'truce']);
 
 /** Where a player ID starts. The rest is the persona's key (SillyTavern's avatar file name). */
 export const PLAYER_PREFIX = 'player:';
@@ -360,6 +360,8 @@ export function normalizeKinChange(raw, now = Date.now()) {
         circle: str(r.circle, TEXT.name),
         kind: str(r.kind, 20),
         role: str(r.role, 60),
+        // A conflict's heat (op 'conflict'): low, medium or high.
+        heat: oneOf(r.heat, ['low', 'medium', 'high', ''], ''),
         words: oneOf(r.words, ['m', 'f', 'n'], 'n'),
         note: str(r.note, TEXT.short),
         story_order: int(r.story_order, 0, 1e9, 0),

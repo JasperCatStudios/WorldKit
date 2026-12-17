@@ -15,7 +15,7 @@ import { normalizeCognitionSettings } from './cognition-settings-core.js';
 import { applyKnownTies } from './cognition-relations-core.js';
 import { exportCognition, importCognition, describeImport } from './cognition-transfer-core.js';
 import { activityRecords, viewLine, sharedCounts } from './cognition-hookup-core.js';
-import { kinTiesForChat } from './cognition-kin.js';
+import { kinTiesForChat, kinForChatFile, kinForCharacterFile, mergeFamilies } from './cognition-kin.js';
 import { loopsFromThreads } from './cognition-loops-core.js';
 
 /**
@@ -227,7 +227,17 @@ export function exportCognitionFile({ character = '', memoryId = '' } = {}) {
     if (!store) throw new Error('Open a chat first.');
     const roster = cognitionRoster();
     const data = exportCognition(store, roster, { character, memoryId });
-    const n = data.events.length + data.knowledge.length + data.memories.length + data.relationships.length + data.moments.length;
+    // The trees, circles and conflicts go with it, by name, so another install can take them in.
+    if (!memoryId) {
+        let families = {};
+        try {
+            const card = character && (getSettings().characters || []).find(c => String(c?.id) === String(character));
+            families = character ? (card ? kinForCharacterFile([card]) : {}) : kinForChatFile();
+        } catch (err) { debugLog('Cognition export: families left out', err); }
+        if (Object.keys(families).length) data.families = families;
+    }
+    const kin = Object.values(data.families || {}).reduce((a, f) => a + (f.circles?.length || 0) + (f.parents?.length || 0) + (f.partners?.length || 0), 0);
+    const n = data.events.length + data.knowledge.length + data.memories.length + data.relationships.length + data.moments.length + kin;
     if (!n) return 0;
     const who = memoryId ? 'memory' : character ? roster.nameOf(character) || 'character' : 'chat';
     offerDownload(data, `worldkit-cognition-${fileSlug(who)}-${new Date().toISOString().slice(0, 10)}.json`);
@@ -241,8 +251,29 @@ export function importCognitionText(text, mode = 'merge') {
     let data;
     try { data = JSON.parse(text); } catch { return { ok: false, reason: 'That file is not JSON.', message: 'That file is not JSON.' }; }
     const result = importCognition(store, data, cognitionRoster(), { mode });
-    if (result.ok) saveCognitionStore();
-    return { ...result, message: describeImport(result) };
+    if (!result.ok) return { ...result, message: describeImport(result) };
+    // A file's trees, circles and conflicts are laid over canon: what is missing is added, nothing
+    // here is changed or removed, in either mode (canon is every story's, not this chat's).
+    let kin = null;
+    if (data.families && typeof data.families === 'object') {
+        try { kin = mergeFamilies(data.families); } catch (err) { debugLog('Cognition import: families left out', err); }
+        if (kin && (kin.people || kin.links || kin.circles || kin.conflicts)) saveSettings();
+    }
+    saveCognitionStore();
+    const words = familiesWords(kin);
+    const base = describeImport(result);
+    return { ...result, families: kin, message: words && base.startsWith('Nothing new to add.') ? `${base.replace('Nothing new to add.', '').trim()} ${words}`.trim() : `${base} ${words}`.trim() };
+}
+
+/** What an import added to the trees and circles, as words after the rest. */
+function familiesWords(kin) {
+    if (!kin) return '';
+    const parts = [];
+    if (kin.people) parts.push(`${kin.people} ${kin.people === 1 ? 'person' : 'people'}`);
+    if (kin.links) parts.push(`${kin.links} family ${kin.links === 1 ? 'link' : 'links'}`);
+    if (kin.circles) parts.push(`${kin.circles} ${kin.circles === 1 ? 'circle' : 'circles'}`);
+    if (kin.conflicts) parts.push(`${kin.conflicts} ${kin.conflicts === 1 ? 'conflict' : 'conflicts'}`);
+    return parts.length ? `Families and circles: added ${parts.join(', ')}.` : '';
 }
 
 /** Asks for a file and imports it. Resolves with the result, or null when none was picked. */

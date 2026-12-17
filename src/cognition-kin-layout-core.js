@@ -289,7 +289,7 @@ export function initials(name) {
 }
 
 /** What removing a circle does, in words, for the warning. */
-export function removeWarning(circles, id, membersOfCircle, nameOf) {
+export function removeWarning(circles, id, membersOfCircle, nameOf, extra = '') {
     const c = circles.find(x => x.id === id);
     if (!c) return '';
     const parent = circles.find(x => x.id === c.parentId);
@@ -301,6 +301,7 @@ export function removeWarning(circles, id, membersOfCircle, nameOf) {
         const names = listWords(inner.map(x => x.name));
         bits.push(`${names} ${inner.length === 1 ? 'sits' : 'sit'} inside it, so ${inner.length === 1 ? 'it moves' : 'they move'} up ${parent ? `into ${parent.name}` : 'to the top layer'}, with ${inner.length === 1 ? 'its' : 'their'} members still in ${inner.length === 1 ? 'it' : 'them'}.`);
     }
+    if (extra) bits.push(extra);
     bits.push('Story changes in chats that already mention it stay as they are. This cannot be undone.');
     return bits.join(' ');
 }

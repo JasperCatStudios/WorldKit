@@ -19,6 +19,7 @@
  */
 
 import { familyLines, personOf, kinWord, personKey } from './cognition-kin-core.js';
+import { conflictLinesFor, conflictNoteLines } from './cognition-conflicts-core.js';
 import { circlesOf, membershipSentence, sharedCircleSentence, isFormer, pathOf, membersOf, insideOf } from './cognition-circles-core.js';
 import { isPlayerId } from './cognition-store-core.js';
 
@@ -86,6 +87,7 @@ export function circleNoteText(world, circleId, nameOf) {
     if (former.length) parts.push(`Former members: ${former.join(', ')}.`);
     const inside = insideOf(circles, circle.id).filter(c => c.parentId === circle.id && !c.secret).map(c => c.name);
     if (inside.length) parts.push(`Circles inside it: ${inside.join(', ')}.`);
+    parts.push(...conflictNoteLines(world, circle.id));
     return parts.join(' ');
 }
 
@@ -200,6 +202,11 @@ export function kinBlockLines({
                 if ((named || note >= threshold) && entry.circle.about && current) line += ` ${entry.circle.name}: ${entry.circle.about.replace(/[.!?]*$/, '.')}`;
                 if (note >= threshold && current && !entry.circle.secret && !entry.secret) line += othersIn(world, entry.circle.id, me, nameOf);
                 rows.push({ part: 'circles', line, score });
+            }
+            // Conflicts between circles, or with everyone outside one (cognition-conflicts-core.js).
+            const sceneKeys = scene.filter(x => x !== id).map(x => keyInWorld(world, x, roster, keyOf) || null);
+            for (const c of conflictLinesFor(world, { me, sceneKeys, said: (n) => said(text, n) })) {
+                if (!shared.has(c.line)) { shared.add(c.line); rows.push({ part: 'circles', line: c.line, score: c.score }); }
             }
         }
         rows.sort((a, b) => b.score - a.score);

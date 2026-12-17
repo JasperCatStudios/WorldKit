@@ -93,7 +93,7 @@ function sameRecord(kind, a, b) {
     if (kind === 'moment') return a.from === b.from && a.to === b.to && lowerText(a.text) === lowerText(b.text);
     if (kind === 'event') return lowerText(a.summary) === lowerText(b.summary) && (a.date || '') === (b.date || '');
     if (kind === 'loop') return a.kind === b.kind && lowerText(a.text) === lowerText(b.text);
-    if (kind === 'kinChange') return ['world', 'op', 'who', 'with', 'name', 'circle', 'kind', 'role'].every(f => lowerText(a[f]) === lowerText(b[f]));
+    if (kind === 'kinChange') return ['world', 'op', 'who', 'with', 'name', 'circle', 'kind', 'role', 'heat'].every(f => lowerText(a[f]) === lowerText(b[f]));
     return false;
 }
 

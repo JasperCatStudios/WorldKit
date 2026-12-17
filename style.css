@@ -3976,3 +3976,24 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cr-member .text_pole { flex: 0 1 110px; min-width: 60px; margin: 0; }
 .snpc-cr-member-secret { display: inline-flex; align-items: center; gap: 3px; font-size: 0.8em; cursor: pointer; }
 .snpc-cr-add { display: flex; flex-direction: column; gap: 6px; }
+
+/* Cognition: conflicts between circles */
+.snpc-cr-clash { width: 16px; height: 16px; flex: none; fill: none; stroke: #d9534f; stroke-width: 2.2; stroke-linecap: round; vertical-align: -3px; }
+.snpc-cr-ring-label .snpc-cr-clash { margin-right: 5px; }
+.snpc-cr-board { position: relative; }
+.snpc-cr-board > * { position: relative; z-index: 1; }
+.snpc-cr-board > .snpc-cr-lines { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; overflow: visible; }
+.snpc-cr-lines .snpc-cr-line { stroke: #d9534f; stroke-width: 3; stroke-linecap: round; pointer-events: stroke; opacity: 0.8; }
+.snpc-cr-lines .snpc-cr-line.is-rivals { stroke: #e0a03a; }
+.snpc-cr-lines .snpc-cr-line.is-distrust { stroke: #9b8cc9; stroke-dasharray: 8 6; }
+.snpc-cr-lines .snpc-cr-line.is-allied { stroke: #5cb85c; }
+.snpc-cr-lines .snpc-cr-line.heat-high { stroke-width: 5; }
+.snpc-cr-lines .snpc-cr-line.heat-low { stroke-width: 2; opacity: 0.55; }
+.snpc-cr-lines .snpc-cr-line.is-secret { stroke-dasharray: 2 6; }
+.snpc-cr-small.has-outsider-clash, .snpc-cr-ring.has-outsider-clash { box-shadow: 0 0 0 3px rgba(217, 83, 79, 0.55); }
+.snpc-cr-small.has-outsider-clash.is-allied, .snpc-cr-ring.has-outsider-clash.is-allied { box-shadow: 0 0 0 3px rgba(92, 184, 92, 0.55); }
+.snpc-cr-conflicts { display: flex; flex-direction: column; gap: 8px; }
+.snpc-cr-conflict { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--SmartThemeBorderColor, #555); border-radius: 8px; }
+.snpc-cr-conflict-head { display: flex; align-items: center; gap: 6px; }
+.snpc-cr-conflict-name { flex: 1; font-weight: 600; }
+.snpc-cr-conflict .snpc-cog-bar select { flex: 1; min-width: 0; }

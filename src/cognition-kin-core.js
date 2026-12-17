@@ -27,6 +27,7 @@
  */
 
 import { normalizeCircles } from './cognition-circles-core.js';
+import { normalizeConflicts, conflictsToFile, conflictsFromFile, conflictBetween } from './cognition-conflicts-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const str = (v, max = 200) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -89,7 +90,7 @@ export function normalizePartnerLink(raw) {
 }
 
 export function emptyWorld() {
-    return { people: [], parents: [], partners: [], circles: [] };
+    return { people: [], parents: [], partners: [], circles: [], conflicts: [] };
 }
 
 /** Whether `a` is an ancestor of `b` through any parent link (or is `b`). */
@@ -147,6 +148,7 @@ export function normalizeWorld(raw) {
         if (out.partners.length >= KIN_CAPS.partners) break;
     }
     out.circles = normalizeCircles(r.circles, keys);
+    out.conflicts = normalizeConflicts(r.conflicts, out.circles);
     return out;
 }
 
@@ -461,6 +463,7 @@ export function worldToFile(world, nameOf) {
             name: c.name, kind: c.kind, inside: world.circles.find(x => x.id === c.parentId)?.name || '', about: c.about, aliases: c.aliases, secret: c.secret,
             members: c.members.map(m => ({ name: name(m.key), role: m.role, secret: m.secret, note: m.note })),
         })),
+        conflicts: conflictsToFile(world),
     };
 }
 const fileSecret = (s, name) => (s.on ? { on: true, knownBy: s.knownBy.map(name).filter(Boolean), cover: s.cover } : undefined);
@@ -502,6 +505,7 @@ export function worldFromFile(file, cards = []) {
         c.members = (Array.isArray(c.members) ? c.members : []).map(m => ({ key: keyFor(m?.name), role: m?.role, secret: m?.secret, note: m?.note }));
     }
     world.circles = circles;
+    world.conflicts = conflictsFromFile(f.conflicts, normalizeCircles(structuredClone(circles)));
     return normalizeWorld(world);
 }
 
@@ -529,5 +533,11 @@ export function mergeWorld(into, add) {
         }
     }
     for (const c of out.circles) if (ids.has(c.parentId)) c.parentId = ids.get(c.parentId);
+    for (const x of extra.conflicts) {
+        const a = ids.get(x.a);
+        const b = x.b ? ids.get(x.b) : '';
+        if (!a || (x.b && !b) || conflictBetween(out.conflicts, a, b)) continue;
+        out.conflicts.push({ ...x, a, b });
+    }
     return normalizeWorld(out);
 }

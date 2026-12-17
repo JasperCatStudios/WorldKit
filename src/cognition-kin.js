@@ -250,6 +250,8 @@ export function kinForCharacterFile(characters) {
             partners: rec.partners.filter(l => keys.has(l.a) || keys.has(l.b)),
             circles: rec.circles.map(c => ({ ...c, members: c.members.filter(m => keys.has(m.key)) }))
                 .filter(c => c.members.length || rec.circles.some(x => x.parentId === c.id)),
+            // The conflicts between the circles that go out (normalizing drops the rest).
+            conflicts: rec.conflicts,
         });
         const used = new Set([...part.parents.flatMap(l => [l.parent, l.child]), ...part.partners.flatMap(l => [l.a, l.b]), ...part.circles.flatMap(c => c.members.map(m => m.key))]);
         part.people = part.people.filter(p => used.has(p.key) || keys.has(p.key));
@@ -259,15 +261,42 @@ export function kinForCharacterFile(characters) {
     return out;
 }
 
-/** Brings the families part of a character file in, after its characters were added. */
-export function kinFromCharacterFile(data) {
-    let n = 0;
-    for (const [world, file] of Object.entries(data && typeof data === 'object' ? data : {})) {
+/**
+ * Lays the families part of a file ({ [world]: worldToFile(...) }) over each world's canon: what
+ * is missing is added, nothing is changed. Does not save the settings.
+ * @returns {{ people: number, links: number, circles: number, conflicts: number }} what was added
+ */
+export function mergeFamilies(data) {
+    const n = { people: 0, links: 0, circles: 0, conflicts: 0 };
+    for (const [world, file] of Object.entries(data && typeof data === 'object' && !Array.isArray(data) ? data : {})) {
         const before = canonWorld(world);
         const merged = mergeWorld(before, worldFromFile(file, cardsOf(world)));
-        n += merged.parents.length + merged.partners.length - before.parents.length - before.partners.length;
+        n.people += merged.people.length - before.people.length;
+        n.links += merged.parents.length + merged.partners.length - before.parents.length - before.partners.length;
+        n.circles += merged.circles.length - before.circles.length;
+        n.conflicts += merged.conflicts.length - before.conflicts.length;
         getSettings().worldKin[world || ''] = merged;
     }
-    if (n) eventSource.emit(COGNITION_CHANGED_EVENT);
+    if (n.people || n.links || n.circles || n.conflicts) eventSource.emit(COGNITION_CHANGED_EVENT);
     return n;
+}
+
+/** Brings the families part of a character file in, after its characters were added. */
+export function kinFromCharacterFile(data) {
+    return mergeFamilies(data).links;
+}
+
+/**
+ * The families part of a whole chat's Cognition file: the canon tree, circles and conflicts of
+ * every world of this chat's cast, by name. The chat's own story changes travel as records.
+ */
+export function kinForChatFile() {
+    const out = {};
+    const worlds = new Set([...castCharacters().map(c => c.category || ''), ...liveKinChanges().map(c => c.world || '')]);
+    for (const world of worlds) {
+        const rec = canonWorld(world);
+        if (!rec.people.length && !rec.circles.length) continue;
+        out[world] = worldToFile(rec, kinNames(rec, cardsOf(world)).nameOf);
+    }
+    return out;
 }

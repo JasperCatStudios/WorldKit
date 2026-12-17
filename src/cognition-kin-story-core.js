@@ -22,6 +22,7 @@ import {
     normalizeWorld, ensurePerson, personOf, kinNames, parentProblem, normalizePartnerLink, normalizeParentLink, PARTNER_KINDS, kinWord,
 } from './cognition-kin-core.js';
 import { circleByName, normalizeCircle, setMember, countsIn, isLead, isFormer, membersOf } from './cognition-circles-core.js';
+import { conflictBetween, normalizeConflict, conflictKind, CONFLICT_KINDS } from './cognition-conflicts-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const str = (v, max = 200) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -118,6 +119,30 @@ export function applyKinChange(world, change, cards = []) {
             mark(setMember(circle, p.key, { role, secret: had?.secret || false }));
             return true;
         }
+        case 'conflict':
+        case 'truce': {
+            const a = circleByName(world.circles, c.circle);
+            const b = c.with ? circleByName(world.circles, c.with) : null;
+            if (!a || (c.with && !b) || a === b) return false;
+            if (!Array.isArray(world.conflicts)) world.conflicts = [];
+            const had = conflictBetween(world.conflicts, a.id, b?.id || '');
+            if (c.op === 'truce') {
+                if (!had) return false;
+                world.conflicts = world.conflicts.filter(x => x !== had);
+                return true;
+            }
+            const kind = conflictKind(c.kind) || had?.kind || 'rivals';
+            const heat = c.heat || had?.heat || 'medium';
+            const about = c.note || had?.about || '';
+            if (had && had.kind === kind && had.heat === heat && had.about === about) return false;
+            if (had) {
+                Object.assign(had, { kind, heat, about });
+                mark(had);
+            } else {
+                world.conflicts.push(mark(normalizeConflict({ a: a.id, b: b?.id || '', kind, heat, about })));
+            }
+            return true;
+        }
         default:
             return false;
     }
@@ -149,6 +174,13 @@ export function kinChangeLine(change) {
         case 'death': return `${c.who} died.`;
         case 'join': return `${c.who} joined ${c.circle}${c.role && fold(c.role) !== 'member' ? ` as ${c.role}` : ''}.`;
         case 'leave': return `${c.who} left ${c.circle}.`;
+        case 'conflict': {
+            const words = { rivals: 'became rivals', feud: 'started a feud', war: 'went to war', distrust: 'came to distrust each other', allied: 'became allies' }[conflictKind(c.kind) || 'rivals'];
+            const heat = c.heat === 'high' ? ' Feelings are running high.' : c.heat === 'low' ? ' It is quiet for now.' : '';
+            const about = c.note ? ` (${c.note.replace(/[.!?]*$/, '')})` : '';
+            return c.with ? `${c.circle} and ${c.with} ${words}${about}.${heat}` : `${c.circle} and everyone outside it ${words}${about}.${heat}`;
+        }
+        case 'truce': return c.with ? `${c.circle} and ${c.with} made peace.` : `${c.circle} made peace with everyone outside it.`;
         default: return '';
     }
 }
@@ -170,14 +202,18 @@ export const KIN_RULES = [
     '- family: only when the NEW MESSAGE shows one of these happen, never for something earlier or only talked about.',
     '  type "wedding" (who and with married), "engaged", "separated" (a break-up or divorce), "birth" (child is the baby\'s name, who is a parent, with is the other parent if the message names one),',
     '  "adopted" (who adopts child), "death" (who died), "join" or "leave" (who joins or leaves a circle from CIRCLES; role: their role, if said).',
+    '  type "conflict" when two circles from CIRCLES fall out, go to war, become rivals or allies, or a quarrel changes (circle and against are circle names, against is "outsiders" for everyone outside the circle;',
+    `  kind: one of ${CONFLICT_KINDS.join(', ')}; heat: low, medium or high; about: a few words), or "truce" when they make peace. who may be empty for these.`,
     '  who and with are IDs from PEOPLE. child is a name. circle is a name from CIRCLES.',
 ].join('\n');
 
-export const KIN_SHAPE = ' "family":[{"type":"wedding","who":"C1","with":"C2","child":"","circle":"","role":""}]';
+export const KIN_SHAPE = ' "family":[{"type":"wedding","who":"C1","with":"C2","child":"","circle":"","role":""},{"type":"conflict","circle":"","against":"","kind":"","heat":"","about":""}]';
 
 const TYPE_OP = Object.freeze({
     wedding: ['partner', 'spouse'], married: ['partner', 'spouse'], engaged: ['partner', 'engaged'], separated: ['partner', 'ex'], divorce: ['partner', 'ex'],
     birth: ['birth', ''], born: ['birth', ''], adopted: ['adopted', ''], death: ['death', ''], died: ['death', ''], join: ['join', ''], leave: ['leave', ''],
+    conflict: ['conflict', ''], war: ['conflict', 'war'], feud: ['conflict', 'feud'], rivals: ['conflict', 'rivals'], alliance: ['conflict', 'allied'],
+    truce: ['truce', ''], peace: ['truce', ''],
 });
 
 /**
@@ -197,6 +233,16 @@ export function applyKinPass(store, list, { table, roster, read, source, worldOf
     for (const f of (Array.isArray(list) ? list : []).filter(isObj).slice(0, 6)) {
         const [op, kind] = TYPE_OP[fold(f.type)] || [];
         if (!op) continue;
+        if (op === 'conflict' || op === 'truce') {
+            const change = conflictChange(f, op, kind, { table, worldOf, storyOf, source, now });
+            if (!change.ok) { dropped.push({ what: `family ${f.type} ${str(f.circle, 80)}`, why: change.why }); continue; }
+            const probe = normalizeWorld(structuredClone(storyOf(change.change.world) || {}));
+            if (!applyKinChange(probe, change.change, [])) continue;
+            const rec = addRecord(store, 'kinChange', change.change, { now });
+            noteAdded(read, 'kinChange', rec.id);
+            added.push({ kind: 'kinChange', id: rec.id, label: kinChangeLine(rec) });
+            continue;
+        }
         const who = table.real(f.who);
         const withId = table.real(f.with);
         if (!who) { dropped.push({ what: `family ${f.type}`, why: 'not someone it was given' }); continue; }
@@ -224,6 +270,34 @@ export function applyKinPass(store, list, { table, roster, read, source, worldOf
     return { added, dropped };
 }
 
+/**
+ * A conflict or truce the pass found, as a story change, or why it was dropped. The circles must
+ * be circles of one world: the world of who, when given, or the world of the cast that has them.
+ */
+function conflictChange(f, op, kind, { table, worldOf, storyOf, source, now }) {
+    const name = str(f.circle, 80);
+    const against = str(f.against ?? f.with, 80);
+    const outsiders = !against || /^(outsiders?|everyone( else)?|others|everyone outside)$/i.test(against);
+    const worlds = new Set();
+    const who = table.real(f.who);
+    if (who) worlds.add(worldOf(who));
+    for (const id of table.ids || []) worlds.add(worldOf(id));
+    for (const w of worlds) {
+        const story = storyOf(w);
+        const a = circleByName(story?.circles || [], name);
+        const b = outsiders ? null : circleByName(story?.circles || [], against);
+        if (!a || (!outsiders && !b) || a === b) continue;
+        return {
+            ok: true,
+            change: normalizeKinChange({
+                world: w, op, circle: a.name, with: b?.name || '', kind: conflictKind(f.kind) || kind || '',
+                heat: ['low', 'medium', 'high'].includes(fold(f.heat)) ? fold(f.heat) : '', note: str(f.about, 300), source,
+            }, now),
+        };
+    }
+    return { ok: false, why: 'not circles of this world' };
+}
+
 export { KIN_OPS };
 
 /* ---- files ----------------------------------------------------------------------------- */
@@ -233,8 +307,8 @@ export function storyChangesToFile(changes, { world = null, now = Date.now() } =
     const list = (changes || []).filter(c => world === null || fold(c.world) === fold(world))
         .sort((a, b) => (a.story_order || 0) - (b.story_order || 0))
         .map(c => {
-            const { world: w, op, who, with: w2, name, circle, kind, role, words, note } = normalizeKinChange(c);
-            return { world: w, op, who, with: w2, name, circle, kind, role, words, note };
+            const { world: w, op, who, with: w2, name, circle, kind, role, heat, words, note } = normalizeKinChange(c);
+            return { world: w, op, who, with: w2, name, circle, kind, role, heat, words, note };
         });
     return { format: STORY_FILE_FORMAT, version: STORY_FILE_VERSION, exported: now, world: world ?? '', changes: list };
 }
@@ -249,7 +323,7 @@ export function storyChangesFromFile(store, data, { world = null, now = Date.now
     if (Number(data.version) > STORY_FILE_VERSION) return { ok: false, reason: 'That file was made by a newer WorldKit. Update WorldKit first.', added: 0, skipped: 0 };
     let added = 0;
     let skipped = 0;
-    const same = (a, b) => ['world', 'op', 'who', 'with', 'name', 'circle', 'kind', 'role'].every(f => fold(a[f]) === fold(b[f]));
+    const same = (a, b) => ['world', 'op', 'who', 'with', 'name', 'circle', 'kind', 'role', 'heat'].every(f => fold(a[f]) === fold(b[f]));
     for (const raw of Array.isArray(data.changes) ? data.changes : []) {
         if (!isObj(raw)) continue;
         const c = normalizeKinChange({ ...raw, id: '', world: world ?? raw.world, source: { type: 'import' } }, now);
