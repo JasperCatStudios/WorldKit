@@ -107,7 +107,7 @@ export function normalizePeople(raw, isKnown = null) {
 
 function normalizeGen(raw) {
     if (!raw || typeof raw !== 'object') return null;
-    const api = ['comfy', 'openai', 'openrouter'].includes(raw.api) ? raw.api : '';
+    const api = ['comfy', 'openai', 'openrouter', 'sd'].includes(raw.api) ? raw.api : '';
     if (!api) return null;
     return { api, workflow: oneLine(raw.workflow).slice(0, 200), prompt: str(raw.prompt).slice(0, 4000), seed: Math.trunc(num(raw.seed)) };
 }
@@ -335,4 +335,32 @@ export function cleanDescription(text) {
         t = end > DESCRIPTION_MAX / 2 ? cut.slice(0, end + 1) : cut.trim();
     }
     return t;
+}
+
+/* ---- pictures the phone draws --------------------------------------------------------- */
+
+/**
+ * The WorldKit character a phone contact is, by name: the one character whose name matches, case
+ * ignored. null when no one or more than one matches, so a picture never lands in the wrong gallery.
+ */
+export function characterByName(name, characters) {
+    const want = oneLine(name).toLowerCase();
+    if (!want) return null;
+    const hits = (characters || []).filter(c => c && c.id && oneLine(c.name).toLowerCase() === want);
+    return hits.length === 1 ? hits[0] : null;
+}
+
+/**
+ * How a picture the phone drew is filed: a picture of the character is a Selfie with them in it; a
+ * picture of a thing or a drawing is an Object. It is never marked NSFW here (phase 4 marks pictures
+ * from an NSFW workflow).
+ */
+export function drawnPictureOptions(ownerId, { mode = 'character', api = '', prompt = '', workflow = '' } = {}) {
+    const ofThem = mode !== 'object' && mode !== 'creative';
+    return {
+        category: ofThem ? 'selfie' : 'object',
+        source: 'generated',
+        people: ofThem && ownerId ? [{ id: String(ownerId), box: null }] : [],
+        gen: { api, workflow, prompt },
+    };
 }

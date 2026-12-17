@@ -3972,3 +3972,4 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .wk-nsfw-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .wk-nsfw-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 12px; }
 .wk-nsfw-chip .menu_button { padding: 2px 6px; margin: 0; min-height: 24px; }
+.wk-gallery-gen-prompt { white-space: pre-wrap; word-break: break-word; max-height: 12em; overflow: auto; font-size: 0.85em; user-select: text; }

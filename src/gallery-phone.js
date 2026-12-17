@@ -1,13 +1,15 @@
 import { extension_settings } from '../../../../extensions.js';
 import { getContext } from '../../../../st-context.js';
 import { debugLog } from './constants.js';
-import { normalizeNsfwSwitches, describeRequest, cleanDescription } from './gallery-core.js';
+import { getSettings } from './settings.js';
+import { addGalleryPicture } from './gallery.js';
+import { normalizeNsfwSwitches, describeRequest, cleanDescription, characterByName, drawnPictureOptions } from './gallery-core.js';
 import { fitSize, VISION_SIDE, VISION_QUALITY } from './phone-vision.js';
 
 /**
  * The gallery's links to the phone (fork): the NSFW switch for each character, which lives in
- * the phone's settings, and Describe, which writes a picture's description through the phone's
- * connection profile.
+ * the phone's settings; Describe, which writes a picture's description through the phone's
+ * connection profile; and keeping every picture the phone draws in its character's gallery.
  */
 
 const PHONE_KEY = 'sillynpc_phone';
@@ -85,4 +87,35 @@ export async function describePicture(entry, nameOf) {
     const text = cleanDescription(typeof result === 'string' ? result : result?.content);
     if (!text) throw new Error('The model wrote no description. It may not see pictures through this connection profile: Test vision in the phone\'s prompt viewer checks that.');
     return text;
+}
+
+/** A drawn picture as a data URL, whatever the drawing path handed back. */
+async function asDataUrl(data) {
+    if (typeof data === 'string' && data.startsWith('data:image/')) return data;
+    const blob = data instanceof Blob ? data : await (await fetch(String(data))).blob();
+    return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error || new Error('The picture could not be read.'));
+        reader.readAsDataURL(blob);
+    });
+}
+
+/**
+ * Saves a picture the phone drew to disk and to the gallery of the WorldKit character who sent it.
+ * A contact with no single matching character is skipped. Never throws.
+ *
+ * @param {{ name: string, data: string|Blob, prompt?: string, mode?: string, api?: string, workflow?: string }} drawn
+ * @returns {Promise<object|null>} the new gallery entry, or null
+ */
+export async function keepDrawnPicture({ name, data, prompt = '', mode = 'character', api = '', workflow = '' }) {
+    try {
+        const char = characterByName(name, getSettings().characters);
+        if (!char) { debugLog(`Gallery: no single WorldKit character is named "${name}", so the drawn picture stays in the phone only.`); return null; }
+        const url = await asDataUrl(data);
+        return await addGalleryPicture(char, url, drawnPictureOptions(char.id, { mode, api, prompt, workflow }));
+    } catch (err) {
+        debugLog('Gallery: keeping a drawn picture failed', err);
+        return null;
+    }
 }

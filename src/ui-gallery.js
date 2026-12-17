@@ -453,6 +453,22 @@ function buildEditor(char, start, { say, onClose }) {
         if (entry.describedBy === 'phone' && entry.description) describeRow.append(el('small', 'notes', 'Written by the phone\'s model.'));
         fields.append(describeRow, suggestion);
 
+        // How a drawn picture was made.
+        if (entry.gen) {
+            const made = el('details', 'wk-gallery-gen');
+            const api = { comfy: 'ComfyUI', openai: 'OpenAI-style', openrouter: 'OpenRouter', sd: 'SillyTavern image generation' }[entry.gen.api] || entry.gen.api;
+            made.append(el('summary', '', `Drawn by the phone with ${api}${entry.gen.workflow ? `, ${entry.gen.workflow}` : ''}`));
+            if (entry.gen.prompt) {
+                made.append(el('pre', 'wk-gallery-gen-prompt', entry.gen.prompt));
+                const copy = button('Copy prompt', { icon: 'fa-copy' });
+                copy.addEventListener('click', async () => {
+                    try { await navigator.clipboard.writeText(entry.gen.prompt); say('Prompt copied.'); } catch { say('The browser did not allow copying.'); }
+                });
+                made.append(copy);
+            }
+            fields.append(made);
+        }
+
         // Actions.
         const actions = el('div', 'wk-gallery-row');
         const view = button('Full size', { icon: 'fa-expand' });
