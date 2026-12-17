@@ -29,6 +29,8 @@ export const CONNECTION_USES = [
       help: 'Reading each reply to update items and money (Inventory Tracker).' },
     { id: 'cognition', label: 'Cognition', scope: 'root', key: 'cognitionProfileId',
       help: 'Reading each reply for what each character will remember, what is left open, and the relationship check. Gemma 4 E4B through Ollama works well. Empty means your main API.' },
+    { id: 'cognitionRecall', label: 'Cognition recall', scope: 'root', key: 'cognitionRecallProfileId', fallback: 'None (the recall agent is off)',
+      help: 'The recall agent: before each story reply it writes a few searches of the Cognition memories and adds what they find. It runs only on a profile chosen here, never on your main API, so it does not slow the story model. A small fast model is enough.' },
     { id: 'banscan', label: 'Ban scan', scope: 'root', key: 'banScanProfileId',
       help: 'Reading the chat for phrases to ban (Writing Rules, Ban List). Empty means your main API.' },
     { id: 'knives', label: 'Knives', scope: 'root', key: 'knivesProfileId',
@@ -126,9 +128,9 @@ export function renderConnectionsView(view) {
         groupFor(use).append(buildConnectionProfilePicker(null, {
             key: use.key,
             labelText: use.label,
-            fallbackLabel: 'Main API (same as chat)',
+            fallbackLabel: use.fallback || 'Main API (same as chat)',
             noteText: use.help,
-            unavailableText: `${use.help} Connection Manager is not available, so the main API is used.`,
+            unavailableText: use.fallback ? `${use.help} Connection Manager is not available, so the recall agent is off.` : `${use.help} Connection Manager is not available, so the main API is used.`,
         }));
     }
 }

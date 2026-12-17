@@ -11,6 +11,7 @@ import { vectorSettings } from './vector-service.js';
 import { buildQueryText } from './vector-core.js';
 import { searchCognition, moduleInUse } from './vectors.js';
 import { kinLinesForBlock } from './cognition-kin.js';
+import { runRecallAgent } from './cognition-agent.js';
 
 /**
  * WorldKit Cognition: putting the block in the story prompt (fork).
@@ -42,10 +43,12 @@ export const lastCognitionSent = () => lastSent;
  * The block as it would be sent now.
  *
  * @param {{ type?: string, search?: boolean }} [opts] search: false skips the vector search
- * @returns {Promise<{ text: string, tokens: number, people: object[], scene: string[], searched: boolean, error: string }>}
+ * @returns {Promise<{ text: string, tokens: number, people: object[], scene: string[], searched: boolean, error: string,
+ *                     agent: object|null }>}
+ *   agent: what the recall agent did (cognition-agent.js), with `added` naming which memories it put in
  */
 export async function buildCurrentCognition({ type = 'normal', search = true } = {}) {
-    const none = { text: '', tokens: 0, people: [], scene: [], searched: false, error: '' };
+    const none = { text: '', tokens: 0, people: [], scene: [], searched: false, error: '', agent: null };
     const store = cognitionStore();
     if (!store) return none;
     const settings = cognitionSettings();
@@ -69,13 +72,17 @@ export async function buildCurrentCognition({ type = 'normal', search = true } =
     let similarity = null;
     let error = '';
     let searched = false;
+    let agent = null;
     if (search && moduleInUse('cognition')) {
         const v = vectorSettings();
         const text = buildQueryText(chat, { count: v.queryMessages, skipLastReply });
+        // The recall agent runs beside the normal search, on its own connection (cognition-agent.js).
+        const agentRun = runRecallAgent({ chat, skipLastReply, scene: scene.map(id => roster.nameOf(id)).filter(Boolean), threshold: v.threshold });
         const r = await searchCognition(text, { want: Math.max(v.topK, inject.perCharacter * holders.length) });
         similarity = r.similarity;
         error = r.error;
         searched = similarity !== null;
+        agent = await agentRun;
     }
     const block = buildCognitionBlock(store, roster, {
         scene,
@@ -86,8 +93,9 @@ export async function buildCurrentCognition({ type = 'normal', search = true } =
         threshold: vectorSettings().threshold,
         halfLife: inject.halfLife,
         kin: kinLinesForBlock({ scene, recentText: recent.text, similarity, threshold: vectorSettings().threshold }),
+        agent: agent?.ran ? { lists: agent.lists, extra: agent.extra } : null,
     });
-    return { ...block, scene, searched, error };
+    return { ...block, scene, searched, error, agent: agent ? { ...agent, added: block.agent || [] } : null };
 }
 
 function clear() {

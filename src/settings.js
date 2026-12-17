@@ -146,6 +146,8 @@ export const defaultSettings = {
     knivesPrompt: '',
     /** Cognition (see cognition-extract-core.js): the connection that reads each reply and checks relationships. Empty is the main API. */
     cognitionProfileId: '',
+    /** The Cognition recall agent's own connection profile. Empty: the agent does not run. */
+    cognitionRecallProfileId: '',
     banListEnabled: false,
     banList: [],
     /** How far back the scan reads when it goes looking for them. */

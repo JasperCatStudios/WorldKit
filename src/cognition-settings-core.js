@@ -4,6 +4,8 @@
  * Pure: no DOM, no SillyTavern imports.
  */
 
+import { RECALL_AGENT_DEFAULTS, normalizeRecallAgent } from './cognition-agent-core.js';
+
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const bool = (v, d) => (v === undefined ? d : Boolean(v));
 const int = (v, lo, hi, d) => {
@@ -46,6 +48,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
     loopsOpenMax: 20,
     /** Settled loops kept, so you can see how each ended. */
     loopsClosedKeep: 10,
+    /** The recall agent (cognition-agent-core.js): a few searches of its own before each reply, on its own connection. */
+    recall: RECALL_AGENT_DEFAULTS,
     inject: Object.freeze({
         enabled: true,
         position: 'chat',
@@ -120,6 +124,7 @@ export function normalizeCognitionSettings(raw) {
         loops: bool(r.loops, d.loops),
         loopsOpenMax: int(r.loopsOpenMax, 1, 200, d.loopsOpenMax),
         loopsClosedKeep: int(r.loopsClosedKeep, 0, 200, d.loopsClosedKeep),
+        recall: normalizeRecallAgent(r.recall),
         inject: normalizeInject(r.inject),
     };
 }

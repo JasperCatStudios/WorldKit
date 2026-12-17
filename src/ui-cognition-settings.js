@@ -4,6 +4,7 @@ import { COGNITION_DEFAULTS, INJECT_POSITIONS, INJECT_ROLES, INJECT_WHO, DEFAULT
 import { buildCurrentCognition } from './cognition-inject.js';
 import { moduleInUse } from './vectors.js';
 import { readNewestReply, checkNow } from './cognition-extract.js';
+import { recallAgentReady } from './cognition-agent.js';
 
 /**
  * WorldKit Cognition: the settings box on the Cognition screen (fork). What goes to the story,
@@ -52,6 +53,7 @@ function preview(box) {
             out.append(el('p', 'notes', `About ${r.tokens} tokens, ${how}. `
                 + r.people.map(p => `${p.name}: ${p.kept.length} ${p.kept.length === 1 ? 'memory' : 'memories'}${p.left ? `, ${p.left} left out` : ''}`).join('; ') + '.'));
             if (r.error) out.append(el('p', 'notes', `The search failed: ${r.error}`));
+            agentNotes(out, r);
             out.append(el('pre', 'snpc-cog-preview-text', r.text));
         } catch (err) {
             out.replaceChildren(el('p', 'notes', `Could not build it: ${err?.message || err}`));
@@ -60,6 +62,31 @@ function preview(box) {
         }
     });
     box.append(btn, out);
+}
+
+/** What the recall agent did for the preview: its searches, its reason, and what each search added. */
+function agentNotes(out, r) {
+    const a = r.agent;
+    if (!a) {
+        const ready = recallAgentReady();
+        if (!ready.ok) out.append(el('p', 'notes', `Recall agent: ${ready.why}`));
+        return;
+    }
+    if (!a.ran) {
+        out.append(el('p', 'notes', `Recall agent: ${a.error ? `it failed, so the normal search was used alone. ${a.error}` : a.why}`));
+        return;
+    }
+    const nameOf = new Map(r.people.flatMap(p => p.agent.map(id => [id, p.name])));
+    const box = el('div', 'notes snpc-cog-agent');
+    box.append(el('div', '', `Recall agent, ${(a.ms / 1000).toFixed(1)} s${a.reason ? `: ${a.reason}` : ''}`));
+    const list = el('ol', 'snpc-cog-agent-list');
+    a.searches.forEach((q, i) => {
+        const added = a.added.filter(x => x.search === i).map(x => nameOf.get(x.id)).filter(Boolean);
+        const found = a.lists[i]?.length || 0;
+        list.append(el('li', '', `${q} (${found} found, ${added.length ? `${added.length} added: ${added.join(', ')}` : 'none added'})`));
+    });
+    box.append(list);
+    out.append(box);
 }
 
 function actionButton(icon, text, title, run) {
@@ -120,6 +147,9 @@ export function buildCognitionSettingsBox() {
         buildSettingToggle({ store: STORE, key: 'circles', label: 'Circles', help: 'Groups a character belongs to (a profile\'s Circles tab), which can sit inside bigger groups. They reach the story the same way as family. Off: no circle lines.' }),
         buildSettingNumber({ store: STORE, key: 'inject.kinPerCharacter', label: 'Family and Circles Per Person', suffix: 'lines', help: 'At most this many family and circle lines for one person, the people in the scene first. 0 sends none. 0 to 20.' }),
         buildSettingToggle({ store: STORE, key: 'inject.boundaries', label: 'Say Who Knows What', help: 'Adds a line telling the story that each person knows only what is under their own name.' }),
+        buildSettingToggle({ store: STORE, key: 'recall.enabled', label: 'Recall Agent', help: 'Before each reply a second model, on its own connection profile (Connections, Cognition recall), reads your message and the last few turns and writes a few searches of the memories. What they find is added on top of the normal pick, under the same rules. It runs only once a profile is chosen there, and only with the Cognition vectors on. If it fails or runs out of time, the normal search is used alone.' }),
+        buildSettingNumber({ store: STORE, key: 'recall.searches', label: 'Agent Searches', suffix: 'searches', help: 'At most this many searches the agent may write for one reply. 1 to 6.' }),
+        buildSettingNumber({ store: STORE, key: 'recall.extra', label: 'Agent Memories Added', suffix: 'memories', help: 'At most this many memories the agent adds, one per search in turn, on top of Memories Per Person. 0 to 10.' }),
     );
 
     const adv = el('details', 'snpc-vec-advanced');
@@ -136,7 +166,11 @@ export function buildCognitionSettingsBox() {
         ...Object.keys(DEFAULT_WEIGHTS).map(k => buildSettingNumber({
             store: STORE, key: `inject.weights.${k}`, label: `Weight: ${k[0].toUpperCase()}${k.slice(1)}`, help: `${WEIGHT_HELP[k]} 0 to 100.`,
         })),
-        el('p', 'notes', 'With Vectors on and the Cognition module switched on (Vectors menu), each memory is searched by what it is about: its title, summary, the holder\'s account, place, feelings and trigger words. Never by its quotes. A picked memory is still sent whole, quotes included.'),
+        buildSettingNumber({ store: STORE, key: 'recall.turns', label: 'Agent Reads', suffix: 'messages', help: 'The recall agent reads your newest message and this many before it. 1 to 12.' }),
+        buildSettingNumber({ store: STORE, key: 'recall.timeoutMs', label: 'Agent Time Limit', suffix: 'ms', help: 'All of the recall agent\'s work for one reply, planning and searching. Past it, the reply goes on without it. 2000 to 60000.' }),
+        buildSettingNumber({ store: STORE, key: 'recall.searchTimeoutMs', label: 'Agent Search Time Limit', suffix: 'ms', help: 'One of the agent\'s searches. 500 to 20000.' }),
+        buildSettingNumber({ store: STORE, key: 'recall.maxTokens', label: 'Agent Reply Budget', suffix: 'tokens', help: 'The most the agent\'s model may write. Raise it for a thinking model. 100 to 8000.' }),
+        el('p', 'notes', 'With Vectors on and the Cognition module switched on (Vectors menu), each memory is searched by its summary and trigger words, by meaning and by its words. Never by its quotes. A picked memory is still sent whole, quotes included.'),
     );
     adv.append(inner);
     body.append(adv);

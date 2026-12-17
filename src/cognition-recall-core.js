@@ -32,6 +32,7 @@ import { knowledgeFor } from './cognition-knowledge-core.js';
 import { isPlayerId } from './cognition-store-core.js';
 import { openLoopsFor, loopLine, everyoneKnows } from './cognition-loops-core.js';
 import { memorySearchText } from './cognition-search-core.js';
+import { roundRobin } from './cognition-agent-core.js';
 
 /** Approx tokens: characters / 4, as vector-core counts them. */
 export const tokens = (text) => Math.ceil(String(text ?? '').length / 4);
@@ -203,10 +204,15 @@ export const BOUNDARY_LINE = 'Each person below knows only what is written under
  *           inject: object, threshold?: number, halfLife?: number, moments?: number,
  *           kin?: Map<string, { family: string[], circles: string[] }>|null }} opts
  *   kin: each person's Family and Circles lines (kinBlockLines), already chosen and counted.
- * @returns {{ text: string, tokens: number, people: { id: string, name: string, kept: string[], left: number }[] }}
+ *   agent: the recall agent's finds (cognition-agent-core.js), { lists: [{ id }][], extra }. After the two rounds,
+ *   up to `extra` more memories go in, one per search in turn, each under the same rules as the rest: its holder
+ *   is in the scene, it is not in view, not a near-copy of one kept and not summed up in one kept, and it fits.
+ * @returns {{ text: string, tokens: number, people: { id: string, name: string, kept: string[], left: number, agent: string[] }[],
+ *             agent: { id: string, search: number }[] }}
  */
 export function buildCognitionBlock(store, roster, {
     scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2, kin = null,
+    agent = null,
 } = {}) {
     const ids = [...new Set(scene)].filter(id => roster.has(id));
     const holders = ids.filter(id => !isPlayerId(id));
@@ -300,6 +306,16 @@ export function buildCognitionBlock(store, roster, {
         // A person's memories go in order: once one is left out, theirs after it are too.
         if (!add(p, x)) stopped.add(p.id);
     }
+    // Round three: what the recall agent found, on top of the rest, one per search in turn.
+    const agentAdded = !agent?.lists?.length || !(agent.extra > 0) ? [] : roundRobin(agent.lists, (memId) => {
+        const m = store.memories.find(x => x.id === memId);
+        const p = m && people.find(q => q.id === m.holder);
+        if (!p || p.kept.some(x => x.m === m) || stillVisible(m, recentIds)) return false;
+        const shown = p.kept.map(x => x.m);
+        if (shown.some(k => (k.covers || []).includes(m.id) || overlap(`${k.title} ${k.summary}`, `${m.title} ${m.summary}`) >= 0.8)) return false;
+        const x = { m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife }), agent: true };
+        return add(p, x);
+    }, agent.extra);
 
     const sections = [];
     for (const p of people) {
@@ -314,12 +330,16 @@ export function buildCognitionBlock(store, roster, {
         }
         if (parts.length > 1) sections.push(parts.join('\n'));
     }
-    if (!sections.length && !sharedLines.length) return { text: '', tokens: 0, people: people.map(p => ({ id: p.id, name: p.name, kept: [], left: p.pool.length })) };
+    if (!sections.length && !sharedLines.length) return { text: '', tokens: 0, people: people.map(p => ({ id: p.id, name: p.name, kept: [], left: p.pool.length, agent: [] })), agent: [] };
     const text = [header, ...sections].join('\n\n');
     return {
         text,
         tokens: tokens(text),
-        people: people.map(p => ({ id: p.id, name: p.name, kept: p.kept.map(x => x.m.id), left: p.pool.length - p.kept.length })),
+        people: people.map(p => ({
+            id: p.id, name: p.name, kept: p.kept.map(x => x.m.id), left: p.pool.filter(x => !p.kept.includes(x)).length,
+            agent: p.kept.filter(x => x.agent).map(x => x.m.id),
+        })),
+        agent: agentAdded,
     };
 }
 
