@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { feWorld } from './kin.test.mjs';
 import { kinNames, kinTies, personKey } from '../src/cognition-kin-core.js';
 import { storyWorld, applyKinPass, kinChangeLine, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets } from '../src/cognition-kin-story-core.js';
-import { kinBlockLines, kinFactRecords, kinNamesForAgent, factId } from '../src/cognition-kin-recall-core.js';
+import { kinBlockLines, kinFactRecords, kinNamesForAgent, factId, circleNoteId, circleNoteText } from '../src/cognition-kin-recall-core.js';
 import { emptyStore, makeRoster, beginRead, revertRead, normalizeStore, findRelationship } from '../src/cognition-store-core.js';
 import { castTable } from '../src/cognition-extract-core.js';
 import { buildCognitionBlock } from '../src/cognition-recall-core.js';
@@ -158,4 +158,28 @@ test('the light pass asks for family changes only while the features are on', as
     assert.ok(on.system.includes('- family:'));
     assert.ok(on.system.trim().endsWith('"role":""}]}'));
     assert.ok(on.user.includes('### CIRCLES\nKnights of Seiros (inside Church of Seiros)'));
+});
+
+test('each public circle has one note saying what it is and who is in it', () => {
+    const w = feWorld();
+    const { nameOf } = kinNames(w, cards);
+    assert.equal(circleNoteText(w, 'bl', nameOf),
+        'Blue Lions is a house inside Officers Academy, inside Garreg Mach. Its members: Dimitri (house leader), Dedue.');
+    assert.equal(circleNoteText(w, 'oa', nameOf),
+        'Officers Academy is a school inside Garreg Mach. Its members: Dimitri (through Blue Lions), Dedue (through Blue Lions). Circles inside it: Blue Lions.');
+    assert.equal(circleNoteText(w, 'tws', nameOf), '', 'a secret circle has no note anyone can find');
+    const recs = kinFactRecords('FE', w, nameOf);
+    const notes = recs.filter(r => r.id.startsWith('kinfact:FE:circle:'));
+    assert.deepEqual(notes.map(r => r.id).sort(), ['bl', 'gm', 'oa'].map(id => circleNoteId('FE', id)).sort());
+    assert.equal(new Set(recs.map(r => r.id)).size, recs.length, 'no two records share an ID');
+    assert.equal(kinFactRecords('FE', w, nameOf, { circles: false }).some(r => r.id.includes(':circle:')), false);
+});
+
+test('a circle note found by meaning brings that circle in for its members, with who else is in it', () => {
+    const w = feWorld();
+    const sim = new Map([[circleNoteId('FE', 'oa'), 0.7]]);
+    const lines = kinBlockLines({ worlds: worldsFor(w), worldOf, roster, scene: ['dim'], recentText: 'The students gather.', similarity: sim });
+    assert.deepEqual(lines.get('dim').circles, ['Dimitri is the house leader of Blue Lions, a house inside Officers Academy, inside Garreg Mach. Others in it: Dedue.']);
+    const none = kinBlockLines({ worlds: worldsFor(w), worldOf, roster, scene: ['dim'], recentText: 'The students gather.', similarity: new Map([[circleNoteId('FE', 'oa'), 0.1]]) });
+    assert.equal(none.size, 0, 'below the threshold, nothing');
 });

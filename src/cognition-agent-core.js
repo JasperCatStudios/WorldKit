@@ -131,6 +131,34 @@ export function hitsOf(similarity, { threshold = 0.25, limit = 12 } = {}) {
 }
 
 /**
+ * The family and circle facts one or more searches found (`kinfact:` ids, a circle's own note
+ * among them), each at its best score, for the Family and Circles lines. Kept apart from the
+ * memory hits, because those lines choose their own facts and count them on their own.
+ *
+ * @param {(Map<string, number> | null)[]} maps
+ * @returns {Map<string, number>}
+ */
+export function kinHitsOf(maps, { threshold = 0.25 } = {}) {
+    const out = new Map();
+    for (const m of maps) {
+        if (!(m instanceof Map)) continue;
+        for (const [id, score] of m) {
+            if (!String(id).startsWith('kinfact:') || !(score >= threshold)) continue;
+            if (score > (out.get(id) || 0)) out.set(id, score);
+        }
+    }
+    return out;
+}
+
+/** Two similarity Maps as one, each ID at its higher score; null when both are null. */
+export function bestOf(a, b) {
+    if (!(a instanceof Map) && !(b instanceof Map)) return null;
+    const out = new Map(a instanceof Map ? a : []);
+    if (b instanceof Map) for (const [id, score] of b) if (score > (out.get(id) || 0)) out.set(id, score);
+    return out;
+}
+
+/**
  * The memories the agent adds, chosen one per search in turn (VectFox's round robin), skipping
  * what is taken already or not allowed. `canAdd(id)` says whether a memory may go in now and puts
  * it in when it may; it is asked at most once per id.

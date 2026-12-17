@@ -4,6 +4,7 @@ import { redrawWhenIdle } from './ui-edit-guard.js';
 import { buildCognitionSettingsBox, buildCognitionReadingBox } from './ui-cognition-settings.js';
 import { buildCognitionTidyBox } from './ui-cognition-tidy.js';
 import { buildFamiliesBox } from './ui-cognition-kin.js';
+import { renderFamilyTab, renderCirclesTab, familyTabsOn } from './ui-cognition-family.js';
 import { findPronouns } from './cognition-names-core.js';
 import { AWARENESS, METHODS, TRUTHS, EVENT_KINDS, MEMORY_KINDS, findRelationship, momentsOf, isPlayerId } from './cognition-store-core.js';
 import { MEMORY_KIND_WORDS, kindLabel, unsortedMemories } from './cognition-sort-core.js';
@@ -57,6 +58,39 @@ const TABS = [
     ['secrets', 'Secrets', 'fa-user-secret', 'What this person keeps hidden, and who else knows.'],
     ['loops', 'Open loops', 'fa-hourglass-half', 'Promises, threats, debts, deadlines, plans and questions this person knows of that are not settled yet.'],
 ];
+/** The world's tabs, shown when Family Trees or Circles is on. They are the same whoever is picked. */
+const WORLD_TABS = [
+    ['family', 'Family tree', 'fa-sitemap', 'Everyone in this world\'s family tree, with zoom. Press someone to see and add to their family.', 'family'],
+    ['circles', 'Circles', 'fa-circle-nodes', 'This world\'s circles: houses, orders, crews, clubs, and the circles inside them.', 'circles'],
+];
+const worldTabs = () => { const on = familyTabsOn(); return WORLD_TABS.filter(t => on[t[4]]); };
+
+/** The tab row. */
+function tabBar(view, list) {
+    const bar = el('div', 'sillynpc-charview-tabs snpc-cog-tabs');
+    for (const [id, label, icon, hint] of list) {
+        const t = el('button', `sillynpc-charview-tab${tab === id ? ' active' : ''}`);
+        t.type = 'button';
+        t.title = hint;
+        t.append(el('i', `fa-solid ${icon}`), document.createTextNode(` ${label}`));
+        t.addEventListener('click', () => { if (tab !== id) { tab = id; renderCognitionView(view); } });
+        bar.append(t);
+    }
+    return bar;
+}
+
+/** Draws a world tab into body; false when `tab` is not one. */
+function renderWorldTab(body, ctx) {
+    try {
+        if (tab === 'family') renderFamilyTab(body, ctx);
+        else if (tab === 'circles') renderCirclesTab(body, ctx);
+        else return false;
+    } catch (err) {
+        console.error('[Worldkit] Cognition view failed', tab, err);
+        body.append(el('p', 'notes', 'This part could not be drawn.'));
+    }
+    return true;
+}
 
 let picked = '';
 let tab = 'memories';
@@ -229,8 +263,18 @@ export function renderCognitionView(view) {
     view.append(buildCognitionSettingsBox(), buildCognitionReadingBox(), buildCognitionTidyBox(), buildFamiliesBox());
 
     const store = cognitionStore();
+    const shownWorldTabs = worldTabs();
+    if (!shownWorldTabs.some(t => t[0] === tab) && ['family', 'circles'].includes(tab)) tab = 'memories';
     if (!store) {
         view.append(el('p', 'notes', 'Open a chat to see its Cognition.'));
+        // A world's family tree and circles are canon, so they can be edited with no chat open.
+        if (shownWorldTabs.length) {
+            if (!shownWorldTabs.some(t => t[0] === tab)) tab = shownWorldTabs[0][0];
+            view.append(tabBar(view, shownWorldTabs));
+            const body = el('div', 'snpc-cog-body');
+            view.append(body);
+            renderWorldTab(body, { store: null, roster: null, people: null, who: '', name: '', redraw: () => renderCognitionView(view) });
+        }
         return;
     }
     const roster = cognitionRoster();
@@ -263,20 +307,16 @@ export function renderCognitionView(view) {
     }
     view.append(pickRow);
 
-    const bar = el('div', 'sillynpc-charview-tabs snpc-cog-tabs');
-    for (const [id, label, icon, hint] of TABS) {
-        const t = el('button', `sillynpc-charview-tab${tab === id ? ' active' : ''}`);
-        t.type = 'button';
-        t.title = hint;
-        t.append(el('i', `fa-solid ${icon}`), document.createTextNode(` ${label}`));
-        t.addEventListener('click', () => { if (tab !== id) { tab = id; renderCognitionView(view); } });
-        bar.append(t);
-    }
-    view.append(bar);
+    view.append(tabBar(view, [...TABS, ...shownWorldTabs]));
 
     const body = el('div', 'snpc-cog-body');
     view.append(body);
     const ctx = { store, roster, people, who: picked, name: roster.nameOf(picked), redraw: () => renderCognitionView(view) };
+    if (renderWorldTab(body, ctx)) {
+        const panel = view.closest('.sillynpc-tab-panel');
+        if (panel) panel.scrollTop = scroll;
+        return;
+    }
     try {
         if (tab === 'knowledge') renderKnowledge(body, ctx);
         else if (tab === 'relationships') renderRelationships(body, ctx);

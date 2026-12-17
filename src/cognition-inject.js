@@ -12,6 +12,7 @@ import { buildQueryText } from './vector-core.js';
 import { searchCognition, moduleInUse } from './vectors.js';
 import { kinLinesForBlock } from './cognition-kin.js';
 import { runRecallAgent } from './cognition-agent.js';
+import { bestOf } from './cognition-agent-core.js';
 
 /**
  * WorldKit Cognition: putting the block in the story prompt (fork).
@@ -92,7 +93,8 @@ export async function buildCurrentCognition({ type = 'normal', search = true } =
         inject: settings.loops ? inject : { ...inject, loopsPerCharacter: 0 },
         threshold: vectorSettings().threshold,
         halfLife: inject.halfLife,
-        kin: kinLinesForBlock({ scene, recentText: recent.text, similarity, threshold: vectorSettings().threshold }),
+        // The recall agent's searches can find a circle's note or a family fact too: they count with the normal search's.
+        kin: kinLinesForBlock({ scene, recentText: recent.text, similarity: agent?.ran ? bestOf(similarity, agent.kin) : similarity, threshold: vectorSettings().threshold }),
         agent: agent?.ran ? { lists: agent.lists, extra: agent.extra } : null,
     });
     return { ...block, scene, searched, error, agent: agent ? { ...agent, added: block.agent || [] } : null };

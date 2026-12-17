@@ -3,9 +3,9 @@ import { eventSource } from '../../../../events.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import {
     PARENT_KINDS, PARTNER_KINDS, normalizeWorld, ensurePerson, personKey, personOf, kinNames, treeAround, parentProblem,
-    normalizeParentLink, normalizePartnerLink, pruneNameOnly, worldHasKin, relativesOf, kinLabel,
+    normalizeParentLink, normalizePartnerLink, pruneNameOnly, worldHasKin,
 } from './cognition-kin-core.js';
-import { normalizeCircle, circlesOf, circleById, canNest, pathOf, setMember, removeCircle, membersOf } from './cognition-circles-core.js';
+import { normalizeCircle, circlesOf, circleById, pathOf, setMember } from './cognition-circles-core.js';
 import { kinChangeLine } from './cognition-kin-story-core.js';
 import {
     canonWorld, saveCanonWorld, chatWorld, cardsOf, storyChanges, removeStoryChange, saveStoryChangeToWorld, worldList,
@@ -15,9 +15,9 @@ import {
 /**
  * WorldKit Cognition: family trees and circles on screen (fork). The profile's Family tab draws
  * the tree around one character, a generation to a row, and edits the world's canon; its Circles
- * tab lists the groups they belong to. The Cognition screen's "Families and circles" box shows a
- * whole world: everyone in its tree, its circles nested, and this chat's story changes, with
- * export and import.
+ * tab lists the groups they belong to. The Cognition screen's "Families and circles" box holds a
+ * world's family files and this chat's story changes, with export and import; the whole tree and
+ * every circle are on that screen's own tabs (ui-cognition-family.js).
  *
  * What the story gets is plain sentences (cognition-kin-recall-core.js); none of this layout
  * reaches the model.
@@ -65,7 +65,7 @@ function follow(node, draw) {
 }
 
 /** Changes one world's canon: a copy is changed, repaired and saved. */
-function changeCanon(world, change) {
+export function changeCanon(world, change) {
     const rec = normalizeWorld(structuredClone(canonWorld(world)));
     const result = change(rec);
     if (result === false) return false;
@@ -199,7 +199,7 @@ function drawTree(host, rec, key, nameOf, { onPick = null, extraUnknown = true }
 }
 
 /** The edit panel for one link, under the tree. */
-function linkEditor(world, rec, entry, nameOf, keyOf, close) {
+export function linkEditor(world, rec, entry, nameOf, keyOf, close) {
     const box = el('div', 'snpc-cog-editing');
     const parent = rec.parents.find(l => l.id === entry.linkId);
     const partner = rec.partners.find(l => l.id === entry.linkId);
@@ -488,7 +488,7 @@ export function buildCirclesCard(char) {
         });
         add.append(pick, newName, inside, role, go, said);
         card.append(add);
-        card.append(el('p', 'notes', 'What a circle is, its other names and where it sits are set on the Cognition screen, under Families and circles.'));
+        card.append(el('p', 'notes', 'What a circle is, its other names and where it sits are set on the Cognition screen\'s Circles tab.'));
     };
     draw();
     follow(card, draw);
@@ -499,106 +499,6 @@ export function buildCirclesCard(char) {
 
 let openWorld = null;
 let boxOpen = false;
-
-/** Everyone in a world's tree, each with their closest family in words. */
-function peopleList(rec, nameOf) {
-    const box = el('div', 'snpc-kin-people');
-    const people = rec.people.filter(p => rec.parents.some(l => l.parent === p.key || l.child === p.key) || rec.partners.some(l => l.a === p.key || l.b === p.key));
-    if (!people.length) { box.append(el('p', 'notes', 'Nobody in this world has family links yet. Add them on a character\'s Family tab.')); return box; }
-    for (const p of people.sort((a, b) => nameOf(a.key).localeCompare(nameOf(b.key)))) {
-        const row = el('div', 'snpc-kin-person');
-        const close = relativesOf(rec, p.key).filter(r => ['parent', 'child', 'partner', 'sibling', 'half'].includes(r.rel));
-        row.append(el('strong', '', `${nameOf(p.key)}${p.died ? ' (died)' : ''}${p.id ? '' : ' (no card)'}`));
-        row.append(el('span', 'notes', close.length ? `: ${close.map(r => `${kinLabel(r, personOf(rec, r.key)?.words || 'n')} ${nameOf(r.key)}`).join(', ')}` : ''));
-        box.append(row);
-    }
-    return box;
-}
-
-/** The circles of a world, nested, each editable. */
-function circleTree(world, rec, nameOf) {
-    const box = el('div', 'snpc-kin-circles');
-    if (!rec.circles.length) { box.append(el('p', 'notes', 'No circles yet. Add one on a character\'s Circles tab, or here.')); }
-    const drawCircle = (c, depth) => {
-        const item = el('details', 'snpc-kin-circle');
-        item.style.marginLeft = `${depth * 16}px`;
-        const members = membersOf(rec.circles, c.id);
-        const sum = el('summary', '', `${c.name}${c.kind ? ` (${c.kind})` : ''} · ${members.length} ${members.length === 1 ? 'member' : 'members'}${c.secret ? ' · secret' : ''}`);
-        item.append(sum);
-        const body = el('div', 'snpc-cog-form');
-        const field = (label, value, placeholder, apply) => {
-            const input = el('input', 'text_pole');
-            input.value = value;
-            input.placeholder = placeholder;
-            input.addEventListener('change', () => changeCanon(world, (r) => {
-                const x = circleById(r.circles, c.id);
-                if (!x) return false;
-                return apply(x, input.value, r);
-            }));
-            const f = el('label', 'snpc-cog-field');
-            f.append(el('span', 'notes', label), input);
-            return f;
-        };
-        body.append(
-            field('Name', c.name, 'Circle name', (x, v, r) => {
-                const n = v.trim();
-                if (!n || r.circles.some(o => o.id !== x.id && o.name.toLowerCase() === n.toLowerCase())) return false;
-                x.name = n;
-                return true;
-            }),
-            field('What kind', c.kind, 'house, order, crew, club', (x, v) => { x.kind = v.trim(); return true; }),
-            field('About', c.about, 'One line about it (optional)', (x, v) => { x.about = v.trim(); return true; }),
-            field('Other names', c.aliases.join(', '), 'Names the story may use for it, with commas', (x, v) => {
-                x.aliases = v.split(',').map(s => s.trim()).filter(Boolean).slice(0, 10);
-                return true;
-            }),
-        );
-        const parent = el('select', 'text_pole');
-        parent.append(new Option('Inside no other circle', ''));
-        for (const o of rec.circles) if (o.id !== c.id && canNest(rec.circles, c.id, o.id)) parent.append(new Option(`Inside ${o.name}`, o.id));
-        parent.value = c.parentId;
-        parent.addEventListener('change', () => changeCanon(world, (r) => {
-            const x = circleById(r.circles, c.id);
-            if (!x || !canNest(r.circles, c.id, parent.value)) return false;
-            x.parentId = parent.value;
-            return true;
-        }));
-        const secretBox = el('label', 'snpc-cog-field-check');
-        const secret = el('input');
-        secret.type = 'checkbox';
-        secret.checked = c.secret;
-        secret.addEventListener('change', () => changeCanon(world, (r) => { const x = circleById(r.circles, c.id); if (!x) return false; x.secret = secret.checked; return true; }));
-        secretBox.append(secret, el('span', '', 'Secret circle (only its members know it exists)'));
-        body.append(parent, secretBox);
-        body.append(el('p', 'notes', members.length
-            ? `Members: ${members.map(m => `${nameOf(m.key)}${m.role && m.role !== 'member' ? ` (${m.role})` : ''}${m.via ? ` (through ${m.via})` : ''}`).join(', ')}.`
-            : 'No members yet.'));
-        body.append(button('fa-trash', 'Delete this circle', 'Its smaller circles move up to where it was.', () => changeCanon(world, (r) => { r.circles = removeCircle(r.circles, c.id); return true; }), 'is-danger'));
-        item.append(body);
-        box.append(item);
-        for (const child of rec.circles.filter(x => x.parentId === c.id)) drawCircle(child, depth + 1);
-    };
-    for (const c of rec.circles.filter(x => !x.parentId)) drawCircle(c, 0);
-    const add = el('div', 'snpc-cog-bar');
-    const name = el('input', 'text_pole');
-    name.placeholder = 'New circle name';
-    const inside = el('select', 'text_pole');
-    inside.append(new Option('Inside no other circle', ''));
-    for (const c of rec.circles) inside.append(new Option(`Inside ${c.name}`, c.id));
-    add.append(name, inside, button('fa-plus', 'Add circle', '', () => {
-        const n = name.value.trim();
-        if (!n) return;
-        changeCanon(world, (r) => {
-            if (r.circles.some(c => c.name.toLowerCase() === n.toLowerCase())) { toastr.info('A circle of that name is already in this world.', 'WorldKit'); return false; }
-            const c = normalizeCircle({ name: n, parentId: inside.value });
-            delete c._members;
-            r.circles.push(c);
-            return true;
-        });
-    }));
-    box.append(add);
-    return box;
-}
 
 /** The "Families and circles" box on the Cognition screen. */
 export function buildFamiliesBox() {
@@ -624,12 +524,7 @@ export function buildFamiliesBox() {
         body.append(top);
 
         const world = openWorld;
-        const rec = canonWorld(world);
-        const { nameOf } = kinNames(rec, cardsOf(world));
-        body.append(el('div', 'snpc-kin-gen-title', 'Family'));
-        body.append(peopleList(rec, nameOf));
-        body.append(el('div', 'snpc-kin-gen-title', 'Circles'));
-        body.append(circleTree(world, rec, nameOf));
+        body.append(el('p', 'notes', 'The tree and the circles themselves are on the Family tree and Circles tabs below. Here are the files, to share a world\'s families or carry a story into another chat.'));
 
         const files = el('div', 'snpc-cog-bar');
         files.append(

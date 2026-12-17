@@ -1,0 +1,701 @@
+import { Popup } from '../../../../popup.js';
+import { cognitionSettings, cognitionStore } from './cognition.js';
+import { getSettings } from './settings.js';
+import {
+    PARENT_KINDS, PARTNER_KINDS, ensurePerson, personKey, personOf, kinNames, parentProblem,
+    normalizeParentLink, normalizePartnerLink, relativesOf, kinLabel, removePerson,
+} from './cognition-kin-core.js';
+import { normalizeCircle, circleById, canNest, pathOf, setMember, removeCircle, membersOf, countsIn, isFormer } from './cognition-circles-core.js';
+import { canonWorld, chatWorld, cardsOf, storyChanges, worldList } from './cognition-kin.js';
+import { treeLayout, circleLayout, portraitSpots, initials, removeWarning, TREE, CIRCLES } from './cognition-kin-layout-core.js';
+import { changeCanon, linkEditor } from './ui-cognition-kin.js';
+import { personPicker } from './ui-cognition-pick.js';
+import { isUnlisted } from './cognition-pick-core.js';
+import { circleNoteText } from './cognition-kin-recall-core.js';
+
+/**
+ * WorldKit Cognition: the Family tree and Circles tabs (fork).
+ *
+ * Family tree: everyone in a world's tree on one chart, a generation to a row, with zoom. Press
+ * someone to see their family and add to it; anyone in the cast can be added with a search, and
+ * someone with no card by name.
+ *
+ * Circles: each small circle is its members' portraits around its name; a big one (more than
+ * eight people, or holding other circles) is a thick ring with its smaller circles inside. Press
+ * a circle to change it or its members; Open goes inside a ring. Removing one always asks first.
+ *
+ * Both edit the world's canon, which every chat starts from. The layout rules are in
+ * cognition-kin-layout-core.js; none of this reaches the story model.
+ */
+
+const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+};
+
+function button(icon, text, title, run, extra = '') {
+    const b = el('button', `menu_button snpc-cog-btn${extra ? ` ${extra}` : ''}`);
+    b.type = 'button';
+    if (title) b.title = title;
+    if (icon) b.append(el('i', `fa-solid ${icon}`));
+    if (text) b.append(el('span', '', text));
+    b.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        b.disabled = true;
+        try { await run(); } catch (err) { globalThis.toastr?.error(String(err?.message || err), 'WorldKit'); } finally { b.disabled = false; }
+    });
+    return b;
+}
+
+const KIND_WORDS = {
+    birth: 'birth', adoptive: 'adoptive', step: 'step', guardian: 'guardian',
+    spouse: 'married', partner: 'partners', engaged: 'engaged', ex: 'separated', widowed: 'widowed',
+};
+const CLOSE_RELS = ['parent', 'stepparent', 'partner', 'sibling', 'half', 'stepsibling', 'child', 'stepchild', 'grandparent', 'grandchild'];
+
+/* ---- shared --------------------------------------------------------------------------------- */
+
+let world = null;
+
+/** The world the tabs show: the one picked, else the shown person's, else the first. */
+function shownWorld(ctx) {
+    const worlds = worldList();
+    if (world !== null && (worlds.includes(world) || world === '')) return world;
+    const char = (getSettings().characters || []).find(c => c?.id === ctx?.who);
+    world = char ? (char.category || '') : (worlds[0] ?? '');
+    return world;
+}
+
+function worldPicker(ctx, extra = []) {
+    const bar = el('div', 'snpc-cog-bar snpc-ft-top');
+    const pick = el('select', 'text_pole');
+    const worlds = worldList();
+    if (!worlds.includes('')) pick.append(new Option('Characters with no world', ''));
+    for (const w of worlds) pick.append(new Option(w || 'Characters with no world', w));
+    pick.value = shownWorld(ctx);
+    pick.addEventListener('change', () => { world = pick.value; famSel = ''; famEdit = ''; crSel = ''; crFocus = ''; crFind = ''; ctx.redraw(); });
+    bar.append(el('span', 'notes', 'World:'), pick, ...extra);
+    return bar;
+}
+
+/** Everyone a search can offer in a world: its cards, then the people of its tree with no card. */
+function sourceFor(w, rec, ctx) {
+    const cards = cardsOf(w);
+    const people = cards.map(c => ({ id: personKey(c.id, c.name), name: c.name, aliases: c.aliases || [] }));
+    for (const p of rec.people) if (!p.id) people.push({ id: p.key, name: p.name });
+    const first = [...(ctx?.people?.first || [])].map(id => cards.find(c => c.id === id)).filter(Boolean).map(c => personKey(c.id, c.name));
+    const { nameOf } = kinNames(rec, cards);
+    return { people, first, nameOf: (id) => nameOf(id) || people.find(p => p.id === id)?.name || (isUnlisted(id) ? id.slice(id.indexOf(':') + 1) : '') };
+}
+
+/** A picked value as a person of `rec`, added when new: a card, a person with no card, or a typed name. */
+function takePick(w, rec, value) {
+    if (!value) return null;
+    if (isUnlisted(value)) {
+        const name = value.slice(value.indexOf(':') + 1).trim();
+        const card = cardsOf(w).find(c => c.name.toLowerCase() === name.toLowerCase());
+        return ensurePerson(rec, card ? { id: card.id, name: card.name } : { name });
+    }
+    const had = personOf(rec, value);
+    if (had) return had;
+    const card = cardsOf(w).find(c => personKey(c.id, c.name) === value);
+    return card ? ensurePerson(rec, { id: card.id, name: card.name }) : null;
+}
+
+/** A round portrait: the card's picture, or initials; dashed for someone with no card. */
+function portrait(w, rec, key, nameOf, size = 36) {
+    const p = personOf(rec, key);
+    const card = p?.id ? cardsOf(w).find(c => c.id === p.id) : (key.startsWith('c:') ? cardsOf(w).find(c => `c:${c.id}` === key) : null);
+    const name = nameOf(key) || p?.name || '';
+    const box = el('span', `snpc-portrait${card ? '' : ' is-nocard'}${p?.died ? ' is-died' : ''}`);
+    box.style.width = box.style.height = `${size}px`;
+    box.style.fontSize = `${Math.round(size * 0.34)}px`;
+    const letters = el('span', 'snpc-portrait-initials', initials(name));
+    box.append(letters);
+    if (card?.imageUrl) {
+        const img = el('img');
+        img.alt = '';
+        img.loading = 'lazy';
+        img.src = card.imageUrl;
+        img.addEventListener('error', () => img.remove());
+        box.append(img);
+    }
+    return box;
+}
+
+/* ---- the Family tree tab ------------------------------------------------------------------- */
+
+let famSel = '';
+let famEdit = '';
+let famZoom = 1;
+let famView = 'canon';
+let famScroll = { left: 0, top: 0, key: '' };
+
+export function renderFamilyTab(body, ctx) {
+    const w = shownWorld(ctx);
+    const changes = cognitionStore() ? storyChanges(w) : [];
+    if (!changes.length) famView = 'canon';
+    const extra = [];
+    if (changes.length) {
+        for (const [id, label, hint] of [['canon', 'World canon', 'The tree every story starts from. Edits go here.'], ['story', `This chat's story (${changes.length})`, 'Canon with what happened in this chat laid over it.']]) {
+            const b = el('button', `menu_button snpc-cog-btn${famView === id ? ' is-active' : ''}`, label);
+            b.type = 'button';
+            b.title = hint;
+            b.addEventListener('click', () => { famView = id; famEdit = ''; ctx.redraw(); });
+            extra.push(b);
+        }
+    }
+    body.append(worldPicker(ctx, extra));
+    if (!cognitionSettings().familyTrees) body.append(el('p', 'notes', 'Family Trees is off in the Cognition settings, so nothing here reaches the story for now.'));
+
+    const canon = canonWorld(w);
+    const rec = famView === 'story' ? chatWorld(w).world : canon;
+    const cards = cardsOf(w);
+    const { nameOf, keyOf } = kinNames(rec, cards);
+    const L = treeLayout(rec, nameOf);
+
+    const wrap = el('div', 'snpc-ft');
+    const chart = el('div', 'snpc-ft-chart');
+    const tools = el('div', 'snpc-cog-bar snpc-ft-tools');
+    const viewport = el('div', 'snpc-ft-viewport');
+    const zoomText = el('span', 'snpc-ft-zoom', `${Math.round(famZoom * 100)}%`);
+    const setZoom = (z) => {
+        const before = famZoom;
+        famZoom = Math.max(0.3, Math.min(2, Math.round(z * 100) / 100));
+        // Zoom about the middle of what is shown.
+        const cx = (viewport.scrollLeft + viewport.clientWidth / 2) / before;
+        const cy = (viewport.scrollTop + viewport.clientHeight / 2) / before;
+        stage.style.width = `${L.width * famZoom}px`;
+        stage.style.height = `${L.height * famZoom}px`;
+        inner.style.transform = `scale(${famZoom})`;
+        zoomText.textContent = `${Math.round(famZoom * 100)}%`;
+        viewport.scrollLeft = cx * famZoom - viewport.clientWidth / 2;
+        viewport.scrollTop = cy * famZoom - viewport.clientHeight / 2;
+    };
+    const fit = () => setZoom(Math.min(1, (viewport.clientWidth - 8) / (L.width || 1), (viewport.clientHeight - 8) / (L.height || 1)));
+    tools.append(
+        button('fa-minus', '', 'Zoom out', () => setZoom(famZoom - 0.1)),
+        zoomText,
+        button('fa-plus', '', 'Zoom in', () => setZoom(famZoom + 0.1)),
+        button('fa-expand', 'Fit all', 'Shows the whole tree at once', fit),
+    );
+    const legend = el('span', 'snpc-ft-legend notes');
+    for (const [cls, text] of [['is-solid', 'birth or married'], ['is-dashed', 'step, former or late'], ['is-secret', 'secret'], ['is-nocard', 'no card']]) {
+        const item = el('span', `snpc-ft-key ${cls}`);
+        item.append(el('i'), document.createTextNode(text));
+        legend.append(item);
+    }
+    tools.append(legend);
+
+    const stage = el('div', 'snpc-ft-stage');
+    const inner = el('div', 'snpc-ft-inner');
+    stage.style.width = `${L.width * famZoom}px`;
+    stage.style.height = `${L.height * famZoom}px`;
+    inner.style.width = `${L.width}px`;
+    inner.style.height = `${L.height}px`;
+    inner.style.transform = `scale(${famZoom})`;
+
+    if (L.nodes.length) {
+        const NS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('width', String(L.width));
+        svg.setAttribute('height', String(L.height));
+        svg.setAttribute('class', 'snpc-ft-lines');
+        svg.setAttribute('aria-hidden', 'true');
+        for (const line of L.lines) {
+            const path = document.createElementNS(NS, 'path');
+            path.setAttribute('d', line.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' '));
+            path.setAttribute('class', `is-${line.style}`);
+            svg.append(path);
+        }
+        inner.append(svg);
+        for (const n of L.nodes) {
+            const p = personOf(rec, n.key);
+            const card = el('button', `snpc-ft-card${p?.id ? '' : ' is-nocard'}${p?.died ? ' is-died' : ''}${famSel === n.key ? ' is-picked' : ''}`);
+            card.type = 'button';
+            card.style.left = `${n.x}px`;
+            card.style.top = `${n.y}px`;
+            card.style.width = `${TREE.cardW}px`;
+            card.style.height = `${TREE.cardH}px`;
+            const text = el('span', 'snpc-ft-card-text');
+            text.append(el('span', 'snpc-ft-card-name', nameOf(n.key)));
+            const sub = [p?.died ? 'died' : '', p?.id ? '' : 'no card'].filter(Boolean).join(' · ');
+            if (sub) text.append(el('span', 'snpc-ft-card-sub', sub));
+            card.append(portrait(w, rec, n.key, nameOf, 34), text);
+            card.title = `${nameOf(n.key)}: press to see and change this family`;
+            card.addEventListener('click', () => { famSel = n.key; famEdit = ''; ctx.redraw(); });
+            inner.append(card);
+        }
+    } else {
+        inner.append(el('p', 'notes snpc-ft-empty', 'Nobody in this world has family links yet. Pick someone on the right to start the tree.'));
+        stage.style.width = stage.style.height = '';
+    }
+    stage.append(inner);
+    viewport.append(stage);
+    viewport.addEventListener('scroll', () => { famScroll = { left: viewport.scrollLeft, top: viewport.scrollTop, key: w }; });
+    viewport.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        setZoom(famZoom * (e.deltaY < 0 ? 1.1 : 0.9));
+    }, { passive: false });
+    chart.append(tools, viewport);
+
+    wrap.append(chart, familySide(ctx, w, canon, rec, nameOf, keyOf));
+    body.append(wrap);
+    if (famScroll.key === w) { viewport.scrollLeft = famScroll.left; viewport.scrollTop = famScroll.top; }
+}
+
+/** The panel beside the tree: the person pressed, or adding someone. */
+function familySide(ctx, w, canon, rec, nameOf, keyOf) {
+    const side = el('aside', 'snpc-ft-side');
+    const editable = famView === 'canon';
+    const source = sourceFor(w, rec, ctx);
+
+    if (!famSel) {
+        side.append(el('h4', 'snpc-ft-side-title', 'Add to the tree'));
+        side.append(el('p', 'notes', 'Pick anyone in the cast, or type a name for someone with no card. Then add their parents, partners or children.'));
+        side.append(personPicker(source, '', {
+            allowUnlisted: true, placeholder: 'Type a name…',
+            onChange: (v) => {
+                if (!v) return;
+                if (isUnlisted(v)) {
+                    // A name with no card joins the tree once a link is made, so it is kept as typed.
+                    famSel = v;
+                } else famSel = v;
+                famEdit = '';
+                ctx.redraw();
+            },
+        }));
+        if (!editable) side.append(el('p', 'notes', 'This is the tree as this chat\'s story has it. Switch to World canon to change it.'));
+        return side;
+    }
+
+    const typed = isUnlisted(famSel) ? famSel.slice(famSel.indexOf(':') + 1).trim() : '';
+    const key = typed ? (keyOf(typed) || personKey('', typed)) : famSel;
+    const me = personOf(rec, key);
+    const card = cardsOf(w).find(c => personKey(c.id, c.name) === key);
+    const name = nameOf(key) || card?.name || typed || '?';
+    const head = el('div', 'snpc-ft-side-head');
+    head.append(portrait(w, me ? rec : { people: [] }, key, () => name, 44));
+    const who = el('div');
+    who.append(el('h4', 'snpc-ft-side-title', name));
+    who.append(el('span', 'notes', [me?.died ? 'Died' : '', card ? '' : 'No card'].filter(Boolean).join(' · ')));
+    head.append(who, button('fa-xmark', '', 'Close', () => { famSel = ''; famEdit = ''; ctx.redraw(); }));
+    side.append(head);
+
+    const rels = me ? relativesOf(rec, key).filter(r => CLOSE_RELS.includes(r.rel)) : [];
+    const list = el('div', 'snpc-ft-rels');
+    if (!rels.length) list.append(el('p', 'notes', me ? 'No close family in the tree.' : 'Not in the tree yet. Add a parent, partner or child to place them.'));
+    for (const r of rels) {
+        const row = el('button', 'snpc-ft-rel');
+        row.type = 'button';
+        const link = rec.parents.find(l => (l.parent === r.key && l.child === key) || (l.parent === key && l.child === r.key))
+            || rec.partners.find(l => (l.a === key && l.b === r.key) || (l.b === key && l.a === r.key));
+        row.append(portrait(w, rec, r.key, nameOf, 26), el('span', 'snpc-ft-rel-name', nameOf(r.key)));
+        const status = r.rel === 'partner' && ['engaged', 'ex', 'widowed'].includes(r.kind) ? KIND_WORDS[r.kind] : '';
+        const bits = [kinLabel(r, personOf(rec, r.key)?.words || 'n'), status, personOf(rec, r.key)?.died ? 'died' : ''].filter(Boolean);
+        row.append(el('span', 'snpc-ft-rel-label notes', bits.join(' · ')));
+        if (link?.secret?.on) {
+            row.classList.add('is-secret');
+            row.append(el('i', 'fa-solid fa-lock'));
+        }
+        row.title = link && editable ? 'Press to change this link' : `Press to show ${nameOf(r.key)}`;
+        row.addEventListener('click', () => {
+            if (link && editable) famEdit = famEdit === link.id ? '' : link.id;
+            else { famSel = r.key; famEdit = ''; }
+            ctx.redraw();
+        });
+        list.append(row);
+        if (link && famEdit === link.id) {
+            list.append(linkEditor(w, canon, { linkId: link.id }, nameOf, keyOf, () => { famEdit = ''; ctx.redraw(); }));
+            const go = button('fa-arrow-right', `Show ${nameOf(r.key)}`, '', () => { famSel = r.key; famEdit = ''; ctx.redraw(); });
+            list.append(go);
+        }
+    }
+    side.append(list);
+
+    if (!editable) {
+        side.append(el('p', 'notes', 'This is the tree as this chat\'s story has it. Switch to World canon to change it.'));
+        return side;
+    }
+
+    const ensureMe = (r) => (card ? ensurePerson(r, { id: card.id, name: card.name }) : ensurePerson(r, { name }));
+
+    if (me) {
+        const about = el('div', 'snpc-cog-bar');
+        const died = el('label', 'snpc-cog-field-check');
+        const dead = el('input');
+        dead.type = 'checkbox';
+        dead.checked = Boolean(me.died);
+        died.append(dead, el('span', '', 'Has died'));
+        dead.addEventListener('change', () => changeCanon(w, (r) => { ensureMe(r).died = dead.checked; return true; }));
+        const words = el('select', 'text_pole');
+        for (const [v, label] of [['n', 'parent, sibling'], ['f', 'mother, sister'], ['m', 'father, brother']]) words.append(new Option(label, v));
+        words.value = me.words || 'n';
+        words.title = `The family words used for ${name}`;
+        words.addEventListener('change', () => changeCanon(w, (r) => { ensureMe(r).words = words.value; return true; }));
+        about.append(died, words);
+        side.append(about);
+    }
+
+    // Adding someone to this person's family.
+    const add = el('div', 'snpc-ft-add');
+    add.append(el('div', 'snpc-kin-gen-title', `Add to ${name}'s family`));
+    const rel = el('select', 'text_pole');
+    for (const [v, label] of [['parent', 'a parent'], ['partner', 'a partner'], ['child', 'a child'], ['sibling', 'a sibling (shares a parent)']]) rel.append(new Option(label, v));
+    const kind = el('select', 'text_pole');
+    const fillKinds = () => {
+        kind.replaceChildren();
+        for (const k of rel.value === 'partner' ? PARTNER_KINDS : PARENT_KINDS) kind.append(new Option(KIND_WORDS[k], k));
+    };
+    fillKinds();
+    rel.addEventListener('change', fillKinds);
+    const pick = personPicker(source, '', { allowUnlisted: true, placeholder: 'Who: type a name…' });
+    const said = el('small', 'notes');
+    const row = el('div', 'snpc-cog-bar');
+    row.append(rel, kind);
+    add.append(row, pick, said, button('fa-plus', 'Add', '', () => {
+        said.textContent = '';
+        let placed = '';
+        const ok = changeCanon(w, (r) => {
+            const self = ensureMe(r);
+            const other = takePick(w, r, pick.value);
+            if (!other) { said.textContent = ' Pick someone, or type a name.'; return false; }
+            if (other.key === self.key) { said.textContent = ' Pick someone else.'; return false; }
+            if (rel.value === 'partner') {
+                if (r.partners.some(l => (l.a === self.key && l.b === other.key) || (l.b === self.key && l.a === other.key))) { said.textContent = ' Those two are already partners.'; return false; }
+                r.partners.push(normalizePartnerLink({ a: self.key, b: other.key, kind: kind.value }));
+            } else if (rel.value === 'sibling') {
+                // A sibling is someone who shares a parent: they get this person's parents.
+                const mine = r.parents.filter(l => l.child === self.key);
+                if (!mine.length) { said.textContent = ` Add a parent for ${name} first: siblings are joined through a parent.`; return false; }
+                for (const l of mine) {
+                    if (r.parents.some(x => x.parent === l.parent && x.child === other.key)) continue;
+                    const why = parentProblem(r, l.parent, other.key, l.kind);
+                    if (why) { said.textContent = ` ${why}`; return false; }
+                    r.parents.push(normalizeParentLink({ parent: l.parent, child: other.key, kind: l.kind }));
+                }
+            } else {
+                const [p, c] = rel.value === 'parent' ? [other.key, self.key] : [self.key, other.key];
+                const why = parentProblem(r, p, c, kind.value);
+                if (why) { said.textContent = ` ${why}`; return false; }
+                r.parents.push(normalizeParentLink({ parent: p, child: c, kind: kind.value }));
+            }
+            placed = self.key;
+            return true;
+        });
+        if (ok !== false) { famSel = placed || famSel; ctx.redraw(); }
+    }));
+    side.append(add);
+
+    if (me) {
+        side.append(button('fa-user-minus', 'Take out of the tree', `Takes ${name} and every family link of theirs out of this world's tree. Their card stays.`, async () => {
+            const yes = await Popup.show.confirm(`Take ${name} out of the family tree?`,
+                `Every family link and circle membership ${name} has in this world goes. Their card stays, and so do story changes already made in chats.`);
+            if (!yes) return;
+            changeCanon(w, (r) => { removePerson(r, key); return true; });
+            famSel = '';
+            famEdit = '';
+            ctx.redraw();
+        }, 'is-danger'));
+    }
+    return side;
+}
+
+/* ---- the Circles tab ----------------------------------------------------------------------- */
+
+let crSel = '';
+let crFocus = '';
+let crFind = '';
+/** The circle a "Circle inside" press is for, picked in the New circle form. */
+let newInside = '';
+
+export function renderCirclesTab(body, ctx) {
+    const w = shownWorld(ctx);
+    const rec = canonWorld(w);
+    const cards = cardsOf(w);
+    const { nameOf } = kinNames(rec, cards);
+    if (crFocus && !circleById(rec.circles, crFocus)) crFocus = '';
+    if (crSel && crSel !== '__new__' && !circleById(rec.circles, crSel)) crSel = '';
+    const source = sourceFor(w, rec, ctx);
+
+    body.append(worldPicker(ctx));
+    if (!cognitionSettings().circles) body.append(el('p', 'notes', 'Circles is off in the Cognition settings, so nothing here reaches the story for now.'));
+
+    const wrap = el('div', 'snpc-cr');
+    const main = el('div', 'snpc-cr-main');
+    const tools = el('div', 'snpc-cog-bar snpc-cr-tools');
+    const crumbs = el('div', 'snpc-cr-crumbs');
+    const crumb = (text, id) => {
+        const b = el('button', 'snpc-cr-crumb', text);
+        b.type = 'button';
+        b.addEventListener('click', () => { crFocus = id; crSel = id; ctx.redraw(); });
+        return b;
+    };
+    crumbs.append(crumb('All circles', ''));
+    if (crFocus) {
+        for (const c of [...pathOf(rec.circles, crFocus)].reverse()) crumbs.append(el('span', 'snpc-cr-sep', '›'), crumb(c.name, c.id));
+        crumbs.append(el('span', 'snpc-cr-sep', '›'), crumb(circleById(rec.circles, crFocus).name, crFocus));
+    }
+    const find = personPicker(source, crFind, {
+        blank: '', placeholder: 'Show the circles of: type a name…',
+        onChange: (v) => { crFind = isUnlisted(v) ? '' : v; ctx.redraw(); },
+    });
+    find.classList.add('snpc-cr-find');
+    tools.append(crumbs, find, button('fa-plus', 'New circle', crFocus ? 'A new circle inside the one you are in' : 'A new circle', () => { crSel = '__new__'; ctx.redraw(); }, 'is-primary'));
+    main.append(tools);
+
+    const board = el('div', 'snpc-cr-board');
+    const nodes = circleLayout(rec.circles, crFocus, (id) => membersOf(rec.circles, id));
+    if (!nodes.length) board.append(el('p', 'notes', crFocus ? 'No circles inside this one yet. Press New circle to add one.' : 'No circles yet: a house, an order, a crew, a club. Press New circle to add one.'));
+    for (const n of nodes) board.append(drawCircle(w, rec, n, nameOf, ctx));
+    main.append(board);
+    main.append(el('p', 'notes snpc-cr-hint',
+        `A small circle shows each member's portrait around its name. A circle with more than ${CIRCLES.smallMax} people, or with circles inside it, is a thick ring: press it to see who is in it, and Open to go inside. Dashed portrait: no card.`));
+    wrap.append(main, circleSide(w, rec, nameOf, source, ctx));
+    body.append(wrap);
+}
+
+function hitClass(rec, c) {
+    if (!crFind) return '';
+    return countsIn(rec.circles, c.id, crFind) ? ' is-hit' : ' is-dim';
+}
+
+function drawCircle(w, rec, n, nameOf, ctx) {
+    const c = n.circle;
+    const pick = (e) => { e.stopPropagation(); crSel = c.id; ctx.redraw(); };
+    const open = (e) => { e.stopPropagation(); crFocus = c.id; crSel = c.id; ctx.redraw(); };
+    if (!n.big) {
+        const node = el('div', `snpc-cr-small${c.secret ? ' is-secret' : ''}${crSel === c.id ? ' is-picked' : ''}${hitClass(rec, c)}`);
+        node.style.width = node.style.height = `${n.size}px`;
+        node.tabIndex = 0;
+        node.setAttribute('role', 'button');
+        node.setAttribute('aria-label', c.name);
+        node.addEventListener('click', pick);
+        node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') pick(e); });
+        const title = el('div', 'snpc-cr-title');
+        title.append(el('span', 'snpc-cr-name', c.name));
+        if (c.kind || c.secret) title.append(el('span', 'snpc-cr-kind', [c.kind, c.secret ? 'secret' : ''].filter(Boolean).join(' · ')));
+        node.append(title);
+        const spots = portraitSpots(n.members.length, n.size);
+        n.members.forEach((m, i) => {
+            const face = portrait(w, rec, m.key, nameOf, CIRCLES.portrait);
+            face.classList.add('snpc-cr-face');
+            if (isFormer(m.role)) face.classList.add('is-former');
+            if (m.secret) face.classList.add('is-secret');
+            face.style.left = `${spots[i].left}px`;
+            face.style.top = `${spots[i].top}px`;
+            face.title = `${nameOf(m.key)}${m.role ? `, ${m.role}` : ''}${m.secret ? ' (secret)' : ''}`;
+            node.append(face);
+        });
+        return node;
+    }
+    const ring = el('div', `snpc-cr-ring${c.secret ? ' is-secret' : ''}${crSel === c.id ? ' is-picked' : ''}${hitClass(rec, c)}`);
+    ring.style.width = ring.style.height = `${n.size}px`;
+    ring.tabIndex = 0;
+    ring.setAttribute('role', 'button');
+    ring.setAttribute('aria-label', `${c.name}, ${n.count} people`);
+    ring.addEventListener('click', pick);
+    ring.addEventListener('dblclick', open);
+    ring.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(e); else if (e.key === ' ') pick(e); });
+    const inside = rec.circles.filter(x => x.parentId === c.id).length;
+    const label = el('button', 'snpc-cr-ring-label', `${c.name} · ${n.count} ${n.count === 1 ? 'person' : 'people'}${inside ? ` · ${inside} inside` : ''}${c.secret ? ' · secret' : ''}`);
+    label.type = 'button';
+    label.title = 'Press to see who is in it. Double-press the ring, or press Open, to go inside.';
+    label.addEventListener('click', pick);
+    ring.append(label);
+    if (n.closed) {
+        const more = el('button', 'snpc-cr-more', `Open: ${n.closed} ${n.closed === 1 ? 'circle' : 'circles'} inside`);
+        more.type = 'button';
+        more.addEventListener('click', open);
+        ring.append(more);
+    } else if (n.children.length) {
+        const holder = el('div', 'snpc-cr-inner');
+        for (const row of n.rows) {
+            const line = el('div', 'snpc-cr-row');
+            for (const k of row) line.append(drawCircle(w, rec, k, nameOf, ctx));
+            holder.append(line);
+        }
+        ring.append(holder);
+    } else {
+        const more = el('button', 'snpc-cr-more', `See all ${n.count}`);
+        more.type = 'button';
+        more.addEventListener('click', pick);
+        ring.append(more);
+    }
+    return ring;
+}
+
+/** The panel beside the circles: the one pressed, or a new one. */
+function circleSide(w, rec, nameOf, source, ctx) {
+    const side = el('aside', 'snpc-ft-side snpc-cr-side');
+    if (crSel !== '__new__') newInside = '';
+    if (crSel === '__new__') {
+        side.append(el('h4', 'snpc-ft-side-title', 'New circle'));
+        const name = el('input', 'text_pole');
+        name.placeholder = 'Name: The Lantern Society';
+        const kind = el('input', 'text_pole');
+        kind.placeholder = 'What kind: house, order, crew, club (optional)';
+        const inside = el('select', 'text_pole');
+        inside.append(new Option('Inside no other circle (a top layer)', ''));
+        for (const c of rec.circles.slice().sort((a, b) => a.name.localeCompare(b.name))) inside.append(new Option(`Inside ${c.name}`, c.id));
+        inside.value = newInside || crFocus;
+        const said = el('small', 'notes');
+        side.append(name, kind, inside, said, button('fa-plus', 'Add circle', '', () => {
+            const n = name.value.trim();
+            if (!n) { said.textContent = 'Name the circle.'; return; }
+            let made = '';
+            changeCanon(w, (r) => {
+                if (r.circles.some(c => c.name.toLowerCase() === n.toLowerCase())) { said.textContent = 'A circle of that name is already in this world.'; return false; }
+                const c = normalizeCircle({ name: n, kind: kind.value, parentId: inside.value });
+                delete c._members;
+                r.circles.push(c);
+                made = c.id;
+                return true;
+            });
+            if (made) { crSel = made; ctx.redraw(); }
+        }, 'is-primary'), button('fa-xmark', 'Cancel', '', () => { crSel = ''; ctx.redraw(); }));
+        name.addEventListener('keydown', (e) => { if (e.key === 'Enter') side.querySelector('.is-primary')?.click(); });
+        setTimeout(() => name.focus(), 0);
+        return side;
+    }
+    const c = circleById(rec.circles, crSel);
+    if (!c) {
+        side.append(el('h4', 'snpc-ft-side-title', 'Circles'));
+        side.append(el('p', 'notes', 'Press a circle to see who is in it and change it. A circle can sit inside a bigger one, and a member of the smaller one counts as in the bigger one too.'));
+        side.append(el('p', 'notes', 'The story gets a circle only when it matters: two members are in the scene, or the circle is named.'));
+        return side;
+    }
+    const path = pathOf(rec.circles, c.id).reverse();
+    if (path.length) side.append(el('div', 'notes snpc-cr-path', [...path.map(p => p.name), c.name].join(' › ')));
+    const head = el('div', 'snpc-ft-side-head');
+    head.append(el('h4', 'snpc-ft-side-title', c.name), button('fa-xmark', '', 'Close', () => { crSel = ''; ctx.redraw(); }));
+    side.append(head);
+
+    const edit = (apply) => changeCanon(w, (r) => { const x = circleById(r.circles, c.id); return x ? apply(x, r) : false; });
+    const field = (label, value, placeholder, apply) => {
+        const input = el('input', 'text_pole');
+        input.value = value;
+        input.placeholder = placeholder;
+        input.addEventListener('change', () => edit((x, r) => apply(x, input.value, r)));
+        const f = el('label', 'snpc-cog-field');
+        f.append(el('span', 'notes', label), input);
+        return f;
+    };
+    const details = el('details', 'snpc-cr-details');
+    details.append(el('summary', '', 'Name, kind and where it sits'));
+    details.append(
+        field('Name', c.name, 'Circle name', (x, v, r) => {
+            const n = v.trim();
+            if (!n || r.circles.some(o => o.id !== x.id && o.name.toLowerCase() === n.toLowerCase())) return false;
+            x.name = n;
+            return true;
+        }),
+        field('What kind', c.kind, 'house, order, crew, club', (x, v) => { x.kind = v.trim(); return true; }),
+        field('About', c.about, 'One line about it (optional)', (x, v) => { x.about = v.trim(); return true; }),
+        field('Other names', c.aliases.join(', '), 'Names the story may use for it, with commas', (x, v) => {
+            x.aliases = v.split(',').map(s => s.trim()).filter(Boolean).slice(0, 10);
+            return true;
+        }),
+    );
+    const parent = el('select', 'text_pole');
+    parent.append(new Option('Inside no other circle (a top layer)', ''));
+    for (const o of rec.circles) if (o.id !== c.id && canNest(rec.circles, c.id, o.id)) parent.append(new Option(`Inside ${o.name}`, o.id));
+    parent.value = c.parentId;
+    parent.addEventListener('change', () => edit((x, r) => { if (!canNest(r.circles, c.id, parent.value)) return false; x.parentId = parent.value; return true; }));
+    const secretBox = el('label', 'snpc-cog-field-check');
+    const secret = el('input');
+    secret.type = 'checkbox';
+    secret.checked = c.secret;
+    secret.addEventListener('change', () => edit((x) => { x.secret = secret.checked; return true; }));
+    secretBox.append(secret, el('span', '', 'Secret circle (only its members know it exists)'));
+    details.append(parent, secretBox);
+    if (!c.name || !c.members.length) details.open = true;
+    side.append(details);
+
+    // The note the search and the recall agent can find for this circle (cognition-kin-recall-core.js).
+    const noteBox = el('details', 'snpc-cr-details');
+    noteBox.append(el('summary', '', 'What the recall agent can find'));
+    const note = circleNoteText(rec, c.id, nameOf);
+    noteBox.append(el('div', 'notes snpc-cr-note', note
+        || 'Nothing: this circle is secret, or sits inside a secret circle, so it has no note anyone can find. Its members still have it in mind.'));
+    side.append(noteBox);
+
+    // Members.
+    const all = membersOf(rec.circles, c.id);
+    const through = all.filter(m => m.via);
+    side.append(el('div', 'snpc-kin-gen-title', `${c.members.length} ${c.members.length === 1 ? 'member' : 'members'}${through.length ? `, and ${through.length} through circles inside` : ''}`));
+    const list = el('div', 'snpc-cr-members');
+    for (const m of c.members.slice().sort((a, b) => nameOf(a.key).localeCompare(nameOf(b.key)))) {
+        const row = el('div', 'snpc-cr-member');
+        const role = el('input', 'text_pole');
+        role.placeholder = 'member';
+        role.value = m.role;
+        role.title = 'Their role: member, captain, leader, former member…';
+        const sec = el('input');
+        sec.type = 'checkbox';
+        sec.checked = m.secret;
+        sec.title = 'A secret member: only they and the circle\'s leaders know.';
+        const save = () => edit((x) => { setMember(x, m.key, { role: role.value, secret: sec.checked, note: m.note }); return true; });
+        role.addEventListener('change', save);
+        sec.addEventListener('change', save);
+        const secLabel = el('label', 'snpc-cr-member-secret');
+        secLabel.append(sec, el('i', 'fa-solid fa-lock'));
+        row.append(portrait(w, rec, m.key, nameOf, 26), el('span', 'snpc-cr-member-name', nameOf(m.key)), role, secLabel,
+            button('fa-xmark', '', `Take ${nameOf(m.key)} out of ${c.name}`, () => edit((x) => { x.members = x.members.filter(y => y.key !== m.key); return true; })));
+        list.append(row);
+    }
+    if (!c.members.length) list.append(el('p', 'notes', 'Nobody in it directly yet.'));
+    side.append(list);
+    if (through.length) {
+        const more = el('details', 'snpc-cr-through');
+        more.append(el('summary', 'notes', `Through circles inside (${through.length})`));
+        more.append(el('p', 'notes', through.map(m => `${nameOf(m.key)} (${m.via})`).join(', ')));
+        side.append(more);
+    }
+    const add = el('div', 'snpc-cr-add');
+    const who = personPicker(source, '', { allowUnlisted: true, placeholder: 'Add a member: type a name…' });
+    const role = el('input', 'text_pole');
+    role.placeholder = 'Role (member)';
+    const said = el('small', 'notes');
+    add.append(who, role, said, button('fa-plus', 'Add member', '', () => {
+        said.textContent = '';
+        changeCanon(w, (r) => {
+            const x = circleById(r.circles, c.id);
+            const p = takePick(w, r, who.value);
+            if (!x) return false;
+            if (!p) { said.textContent = 'Pick someone, or type a name.'; return false; }
+            setMember(x, p.key, { role: role.value.trim() || 'member' });
+            return true;
+        });
+    }));
+    side.append(add);
+
+    // Inside it, and taking it away.
+    const inner = el('div', 'snpc-cog-bar');
+    const kids = rec.circles.filter(x => x.parentId === c.id);
+    if (kids.length) inner.append(button('fa-right-to-bracket', 'Open', `Go inside ${c.name}`, () => { crFocus = c.id; ctx.redraw(); }));
+    inner.append(button('fa-circle-plus', 'Circle inside', `A new circle inside ${c.name}`, () => { crSel = '__new__'; newInside = c.id; ctx.redraw(); }));
+    side.append(inner);
+    side.append(button('fa-trash', 'Remove circle', 'Asks first, and says what happens to the circles inside it.', async () => {
+        const yes = await Popup.show.confirm(`Remove ${c.name}?`, removeWarning(rec.circles, c.id, (x) => x.members, nameOf));
+        if (!yes) return;
+        changeCanon(w, (r) => { r.circles = removeCircle(r.circles, c.id); return true; });
+        if (crFocus === c.id) crFocus = c.parentId || '';
+        crSel = '';
+        ctx.redraw();
+    }, 'is-danger'));
+    return side;
+}
+
+/** Whether either tab is shown. */
+export const familyTabsOn = () => ({ family: Boolean(cognitionSettings().familyTrees), circles: Boolean(cognitionSettings().circles) });
+
+/** For tests: forget what was picked. */
+export function resetFamilyTabs() {
+    world = null; famSel = ''; famEdit = ''; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: '' };
+    crSel = ''; crFocus = ''; crFind = ''; newInside = '';
+}

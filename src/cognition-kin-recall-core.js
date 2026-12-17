@@ -19,7 +19,7 @@
  */
 
 import { familyLines, personOf, kinWord, personKey } from './cognition-kin-core.js';
-import { circlesOf, membershipSentence, sharedCircleSentence, isFormer, pathOf } from './cognition-circles-core.js';
+import { circlesOf, membershipSentence, sharedCircleSentence, isFormer, pathOf, membersOf, insideOf } from './cognition-circles-core.js';
 import { isPlayerId } from './cognition-store-core.js';
 
 const fold = (s) => String(s ?? '').trim().toLowerCase();
@@ -41,6 +41,63 @@ export function keyInWorld(world, id, roster, keyOf) {
 /** The vector record ID of one fact. */
 export const factId = (world, holder, what) => `kinfact:${world}:${holder}:${what}`;
 
+/** The vector record ID of one circle's own note (what it is and who is in it). */
+export const circleNoteId = (world, circleId) => `kinfact:${world}:circle:${circleId}`;
+
+/** Names listed in a circle's note; the rest are counted. */
+const NOTE_NAMES = 30;
+
+const listWords = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/**
+ * One circle's note for the vector collection and the recall agent: what it is, where it sits,
+ * what it is about and who is in it, public facts only. '' for a secret circle, or one inside a
+ * secret circle, since the note is for anyone to find.
+ */
+export function circleNoteText(world, circleId, nameOf) {
+    const circles = world.circles || [];
+    const circle = circles.find(c => c.id === circleId);
+    if (!circle || circle.secret) return '';
+    const path = pathOf(circles, circle.id);
+    if (path.some(c => c.secret)) return '';
+    const a = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
+    let what = circle.name;
+    if (circle.kind) what += ` is ${a(circle.kind)} ${circle.kind}`;
+    else what += ' is a circle';
+    if (path.length) what += ` inside ${path.map(c => c.name).join(', inside ')}`;
+    const parts = [`${what}.`];
+    if (circle.about) parts.push(circle.about.replace(/[.!?]*$/, '.'));
+    if (circle.aliases?.length) parts.push(`It is also called ${listWords(circle.aliases)}.`);
+    const people = membersOf(circles, circle.id, { viewer: null });
+    const now = people.filter(m => !isFormer(m.role));
+    const named = now.slice(0, NOTE_NAMES).map(m => {
+        const n = nameOf(m.key);
+        if (!n) return '';
+        if (m.via) return `${n} (through ${m.via})`;
+        return m.role && !/^member$/i.test(m.role) ? `${n} (${m.role})` : n;
+    }).filter(Boolean);
+    if (named.length) {
+        const more = now.length - named.length;
+        parts.push(`Its members: ${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}.`);
+    } else {
+        parts.push('It has no members listed.');
+    }
+    const former = people.filter(m => isFormer(m.role)).map(m => nameOf(m.key)).filter(Boolean).slice(0, 10);
+    if (former.length) parts.push(`Former members: ${former.join(', ')}.`);
+    const inside = insideOf(circles, circle.id).filter(c => c.parentId === circle.id && !c.secret).map(c => c.name);
+    if (inside.length) parts.push(`Circles inside it: ${inside.join(', ')}.`);
+    return parts.join(' ');
+}
+
+/** Other members of a circle to name in a line, public and current, without `me`. */
+function othersIn(world, circleId, me, nameOf, most = 5) {
+    const now = membersOf(world.circles, circleId, { viewer: null }).filter(m => m.key !== me && !isFormer(m.role));
+    const names = now.slice(0, most).map(m => nameOf(m.key)).filter(Boolean);
+    if (!names.length) return '';
+    const more = now.length - names.length;
+    return ` Others in it: ${names.join(', ')}${more > 0 ? `, and ${more} more` : ''}.`;
+}
+
 /**
  * Every public fact of a world, one per person and relative or circle, for the vector collection.
  * Only people with a card (or the persona, by name) hold facts: a name-only person has no section.
@@ -61,6 +118,12 @@ export function kinFactRecords(worldName, world, nameOf, { family = true, circle
                 const about = entry.circle.about ? ` ${entry.circle.name}: ${entry.circle.about}` : '';
                 out.push({ id: factId(worldName, p.key, `circle:${entry.circle.id}`), holder: p.key, text: `${line}${about}`, label: `${nameOf(p.key)}: ${line}` });
             }
+        }
+    }
+    if (circles) {
+        for (const c of world.circles || []) {
+            const text = circleNoteText(world, c.id, nameOf);
+            if (text) out.push({ id: circleNoteId(worldName, c.id), holder: '', text, label: `Circle: ${c.name}` });
         }
     }
     return out;
@@ -109,6 +172,7 @@ export function kinBlockLines({
         const here = new Set(scene.map(x => keyInWorld(world, x, roster, keyOf)).filter(Boolean));
         here.delete(me);
         const sim = (what) => (similarity ? similarity.get(factId(name, me, what)) || 0 : 0);
+        const noteSim = (circleId) => (similarity ? similarity.get(circleNoteId(name, circleId)) || 0 : 0);
         const rows = [];
         if (family) {
             for (const f of familyLines(world, me, nameOf)) {
@@ -126,11 +190,15 @@ export function kinBlockLines({
             for (const entry of circlesOf(world.circles, me, { viewer: null })) {
                 const names = [entry.circle, ...entry.path].flatMap(c => [c.name, ...c.aliases]);
                 const named = names.some(n => said(text, n));
-                const s = sim(`circle:${entry.circle.id}`);
+                // A circle's own note found by meaning counts for everyone in it, also through a circle inside it.
+                const note = [entry.circle, ...entry.path].reduce((m, c) => Math.max(m, noteSim(c.id)), 0);
+                const s = Math.max(sim(`circle:${entry.circle.id}`), note);
                 const score = named ? 2 : s >= threshold ? 1 + s : 0;
                 if (!score) continue;
+                const current = !isFormer(entry.role);
                 let line = membershipSentence(nameOf(me), entry);
-                if (named && entry.circle.about && !isFormer(entry.role)) line += ` ${entry.circle.name}: ${entry.circle.about.replace(/[.!?]*$/, '.')}`;
+                if ((named || note >= threshold) && entry.circle.about && current) line += ` ${entry.circle.name}: ${entry.circle.about.replace(/[.!?]*$/, '.')}`;
+                if (note >= threshold && current && !entry.circle.secret && !entry.secret) line += othersIn(world, entry.circle.id, me, nameOf);
                 rows.push({ part: 'circles', line, score });
             }
         }

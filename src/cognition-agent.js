@@ -3,7 +3,7 @@ import { getSettings } from './settings.js';
 import { debugLog } from './constants.js';
 import { warnOnce } from './vector-service.js';
 import { searchCognition, moduleInUse } from './vectors.js';
-import { normalizeRecallAgent, plannerPrompt, parsePlan, hitsOf } from './cognition-agent-core.js';
+import { normalizeRecallAgent, plannerPrompt, parsePlan, hitsOf, kinHitsOf } from './cognition-agent-core.js';
 
 /**
  * WorldKit Cognition: the recall agent, the browser side (fork). The rules are in
@@ -72,12 +72,13 @@ async function askPlanner(profileId, system, user, maxTokens, signal) {
  * @param {{ chat: object[], skipLastReply?: boolean, scene: string[], threshold?: number }} input
  *   scene: the names of who is in the scene
  * @returns {Promise<{ ran: boolean, searches: string[], reason: string, lists: { id: string, score: number }[][],
- *                     extra: number, error: string, ms: number, why: string }>}
+ *                     kin: Map<string, number>|null, extra: number, error: string, ms: number, why: string }>}
+ *   kin: the family and circle facts the searches found, for the Family and Circles lines.
  */
 export async function runRecallAgent({ chat, skipLastReply = false, scene = [], threshold = 0.25 }) {
     const started = Date.now();
     const s = recallAgentSettings();
-    const none = { ran: false, searches: [], reason: '', lists: [], extra: s.extra, error: '', ms: 0, why: '' };
+    const none = { ran: false, searches: [], reason: '', lists: [], kin: null, extra: s.extra, error: '', ms: 0, why: '' };
     const ready = recallAgentReady();
     if (!ready.ok) return { ...none, why: ready.why };
     if (!s.extra) return { ...none, why: 'The recall agent may add no memories (More memories is 0).' };
@@ -92,22 +93,22 @@ export async function runRecallAgent({ chat, skipLastReply = false, scene = [], 
             const raw = await askPlanner(getSettings()[PROFILE_KEY], system, user, s.maxTokens, controller.signal);
             const plan = parsePlan(raw, s.searches);
             if (!plan) throw new Error('The recall agent\'s answer held no searches it could read.');
-            const lists = await Promise.all(plan.searches.map(async (q) => {
+            const found = await Promise.all(plan.searches.map(async (q) => {
                 const one = deadline(s.searchTimeoutMs, null, 'One recall search');
                 try {
                     const r = await Promise.race([searchCognition(q, { want: Math.max(6, s.extra * 3) }), one.promise]);
-                    return hitsOf(r?.similarity, { threshold });
+                    return { hits: hitsOf(r?.similarity, { threshold }), similarity: r?.similarity ?? null };
                 } catch (err) {
                     debugLog('Cognition recall agent: a search failed', err);
-                    return [];
+                    return { hits: [], similarity: null };
                 } finally {
                     one.stop();
                 }
             }));
-            return { plan, lists };
+            return { plan, lists: found.map(f => f.hits), kin: kinHitsOf(found.map(f => f.similarity), { threshold }) };
         })();
-        const { plan, lists } = await Promise.race([work, limit.promise]);
-        return { ...none, ran: true, searches: plan.searches, reason: plan.reason, lists, ms: Date.now() - started };
+        const { plan, lists, kin } = await Promise.race([work, limit.promise]);
+        return { ...none, ran: true, searches: plan.searches, reason: plan.reason, lists, kin, ms: Date.now() - started };
     } catch (err) {
         const error = String(err?.message || err);
         warnOnce('recall-agent', `The recall agent did not help this time, so the normal search was used alone. ${error}`);

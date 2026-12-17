@@ -82,3 +82,11 @@ test('the block: the agent adds memories on top of the normal pick, under the sa
     const capped = C.buildCognitionBlock(world(), roster, { scene: ['c_jeralt', P], similarity, inject, threshold: 0.25, agent: { ...agent, extra: 1 } });
     assert.deepEqual(capped.agent.map(a => a.id), ['mem_sword']);
 });
+
+test('the agent keeps family and circle facts apart from memories, each at its best score', () => {
+    const one = new Map([['a', 0.9], ['kinfact:W:circle:x', 0.4], ['kinfact:W:c:1:circle:y', 0.1]]);
+    const two = new Map([['kinfact:W:circle:x', 0.6]]);
+    assert.deepEqual([...A.kinHitsOf([one, null, two], { threshold: 0.25 })], [['kinfact:W:circle:x', 0.6]]);
+    assert.deepEqual([...A.bestOf(new Map([['a', 0.2], ['b', 0.5]]), new Map([['a', 0.4]]))].sort(), [['a', 0.4], ['b', 0.5]]);
+    assert.equal(A.bestOf(null, null), null);
+});
