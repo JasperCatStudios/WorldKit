@@ -284,3 +284,55 @@ export function galleryPaths(holders) {
     for (const h of holders || []) for (const e of Array.isArray(h?.gallery) ? h.gallery : []) if (e?.file) out.add(String(e.file));
     return out;
 }
+
+/* ---- the NSFW switch per character (kept in the phone's settings) -------------------- */
+
+/** The phone's NSFW switches: character id → true. Anything else is off, so off is the default. */
+export function normalizeNsfwSwitches(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const [id, on] of Object.entries(raw)) {
+        const key = String(id || '').trim();
+        if (key && on === true && !key.startsWith(PLAYER_PREFIX)) out[key] = true;
+    }
+    return out;
+}
+
+/* ---- Describe: the phone's connection writes the description ------------------------ */
+
+/**
+ * The request Describe sends with the picture. The model is given who is where as words, so it
+ * writes the names it is told and no pronouns.
+ */
+export function describeRequest(entry, nameOf) {
+    const kind = { selfie: 'a selfie', group: 'a group picture', object: 'a picture of an object', location: 'a picture of a place' }[entry?.category] || 'a picture';
+    const who = peopleLine(entry, nameOf);
+    const system = 'You describe pictures for a story app. Do not roleplay, do not use a character voice, and do not add anything you cannot see.';
+    const user = [
+        `This is ${kind}.`,
+        who ? `Who is in it, from the person who tagged it: ${who}` : '',
+        'Describe what is in the attached picture in one to three plain sentences, at most 80 words.',
+        who ? 'Use the names given, never he, she or they in their place, and say what each named person is doing.' : 'Do not guess anyone\'s name.',
+        'Write only the description. If you cannot see an attached picture, answer exactly: NO IMAGE VISIBLE.',
+    ].filter(Boolean).join('\n');
+    return { system, user };
+}
+
+/**
+ * The model's answer as a description: reasoning blocks and wrapping quotes taken off, one line,
+ * at most DESCRIPTION_MAX characters. '' when the model says it saw no picture.
+ */
+export function cleanDescription(text) {
+    let t = String(text ?? '')
+        .replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '')
+        .replace(/^[\s\S]*<\/(think|thinking|reasoning)>/i, '')
+        .replace(/^\s*(description|here is (a|the) description)\s*:\s*/i, '');
+    t = oneLine(t).replace(/^["“'](.*)["”']$/s, '$1').trim();
+    if (!t || /NO IMAGE VISIBLE/i.test(t)) return '';
+    if (t.length > DESCRIPTION_MAX) {
+        const cut = t.slice(0, DESCRIPTION_MAX);
+        const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+        t = end > DESCRIPTION_MAX / 2 ? cut.slice(0, end + 1) : cut.trim();
+    }
+    return t;
+}

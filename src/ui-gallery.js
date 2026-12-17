@@ -7,10 +7,11 @@ import { getActiveCharacters } from './characters.js';
 import { pickAndProcessImages } from './utils.js';
 import { openLightbox } from './ui-portrait.js';
 import { galleryOf, addGalleryPicture, saveGalleryEntry, removeGalleryPicture } from './gallery.js';
+import { isNsfwOn, describeReady, describePicture } from './gallery-phone.js';
 import {
     GALLERY_CATEGORIES, GALLERY_CATEGORY_LABELS, DESCRIPTION_MAX, PEOPLE_MAX, PLAYER_PREFIX,
     canBeNsfw, withCategory, withNsfw, withPerson, withoutPerson, withBox, boxFromPoints,
-    describeForAI, filterGallery, appearancesOf,
+    describeForAI, filterGallery, appearancesOf, nsfwAllowed,
 } from './gallery-core.js';
 
 /**
@@ -21,7 +22,8 @@ import {
  * person marks them. The boxes are saved with the picture's details, never drawn on the file, and shown nowhere but
  * Tag mode. The AI reads them as words (see "What the AI reads" in the editor).
  *
- * Phase 1: no phone changes. The phone keeps its own Pictures page until phase 2.
+ * Phase 2 adds Describe, which writes the description through the phone's connection profile (shown to keep or
+ * drop, never saved by itself), and shows whether the NSFW switches in the phone settings let a picture go out.
  */
 
 const el = (tag, className, text) => {
@@ -336,6 +338,13 @@ function buildEditor(char, start, { say, onClose }) {
             row.append(nsfwLabel);
         }
         fields.append(row);
+        if (entry.nsfw) {
+            const blocked = [char.id, ...entry.people.map(p => p.id)]
+                .filter((id, i, all) => id && !String(id).startsWith(PLAYER_PREFIX) && all.indexOf(id) === i && !isNsfwOn(id));
+            fields.append(el('small', 'notes wk-gallery-nsfw-note', nsfwAllowed(entry, char.id, isNsfwOn)
+                ? 'NSFW is on in the phone settings for everyone in this picture, so it may be sent and used.'
+                : `This picture is never sent or used until NSFW is turned on in the phone settings for: ${blocked.map(id => galleryNameOf(id) || 'someone removed').join(', ')}.`));
+        }
 
         // Who is in it.
         const who = el('div', 'wk-gallery-people');
@@ -406,6 +415,43 @@ function buildEditor(char, start, { say, onClose }) {
         });
         descLabel.append(desc);
         fields.append(descLabel);
+
+        // Describe: the phone's connection writes one. It is shown to keep or drop, and only Keep saves it.
+        const describeRow = el('div', 'wk-gallery-row');
+        const describe = button('Describe', { icon: 'fa-wand-magic-sparkles', title: 'Write a description through the phone\'s connection profile. You see it before it is kept.' });
+        const ready = describeReady();
+        if (!ready.ok) describe.title = ready.why;
+        const suggestion = el('div', 'wk-gallery-suggestion');
+        describe.addEventListener('click', async () => {
+            const now = describeReady();
+            if (!now.ok) { say(now.why); return; }
+            describe.disabled = true;
+            suggestion.replaceChildren(el('small', 'notes', 'Asking the phone\'s model…'));
+            try {
+                const text = await describePicture(entry, galleryNameOf);
+                suggestion.replaceChildren();
+                suggestion.append(el('strong', '', 'Suggested description'));
+                suggestion.append(el('div', 'wk-gallery-preview-text', text));
+                const keep = button('Keep', { icon: 'fa-check', title: 'Use this description. You can still edit it.' });
+                keep.addEventListener('click', () => {
+                    clearTimeout(timer);
+                    suggestion.replaceChildren();
+                    commit({ ...entry, description: text, describedBy: 'phone' });
+                });
+                const drop = button('Drop', { icon: 'fa-xmark', title: 'Keep the description as it was.' });
+                drop.addEventListener('click', () => suggestion.replaceChildren());
+                const bar = el('div', 'wk-gallery-row');
+                bar.append(keep, drop);
+                suggestion.append(bar);
+            } catch (err) {
+                suggestion.replaceChildren(el('small', 'notes', String(err?.message || err)));
+            } finally {
+                describe.disabled = false;
+            }
+        });
+        describeRow.append(describe);
+        if (entry.describedBy === 'phone' && entry.description) describeRow.append(el('small', 'notes', 'Written by the phone\'s model.'));
+        fields.append(describeRow, suggestion);
 
         // Actions.
         const actions = el('div', 'wk-gallery-row');

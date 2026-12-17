@@ -19,6 +19,8 @@ import { mountVectorPanel } from '../../src/ui-vectors.js';
 import { pickVisionImages, buildVisionContent, fitSize, visionKeysOf, shouldRetryWithoutImages, visionReport, newestPlayerPhoto, MAX_VISION_IMAGES, VISION_SIDE, VISION_QUALITY } from '../../src/phone-vision.js';
 import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge, chooseBridge, bridgeText, markShown } from '../../src/phone-bridge.js';
 import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArrival, arrivalText } from '../../src/phone-bridge.js';
+import { normalizeNsfwSwitches } from '../../src/gallery-core.js';
+import { mountNsfwSwitches } from '../../src/ui-phone-nsfw.js';
 import { detectImageRequest, needsContextResolution, llmResolveMessages, parseLlmResolution, buildImageRequest, promptsForRequest } from '../../src/phone-image-requests.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
@@ -128,6 +130,7 @@ const defaults = {
     cast: {},               // card name -> "Sam Lee, Mark, Анна": people who live inside one RP card
     aliases: {},            // card name -> "Алекс, Ал": other ways the model writes that name (2.0.1)
     looks: {},              // person -> { useAvatar, refKey, desc }: who they look like on photos
+    nsfw: {},               // fork: WorldKit character id -> true when NSFW gallery pictures may be sent or used (off by default)
     current: ''             // the conversation currently open
 };
 
@@ -183,6 +186,7 @@ function loadSettings() {
     } catch (e) { /* damaged settings are handled below */ }
     for (const k of ['threads', 'active', 'state', 'unread', 'diaries', 'cast', 'looks', 'aliases', 'chats', 'mainLabels', 'groups', 'gallery']) if (!settings[k] || typeof settings[k] !== 'object') settings[k] = {};
     settings.groups = normalizeGroups(settings.groups);
+    settings.nsfw = normalizeNsfwSwitches(settings.nsfw);
     // The old "also bring them to the player" tick on the texts setting became its own setting: whoever had it on
     // keeps arrivals in the same mode as their texts.
     if (settings.bridge && settings.bridge.arrive === true && (!settings.arrival || !settings.arrival.mode)) {
@@ -4847,6 +4851,8 @@ function settingsHtml() {
             <label class="checkbox_label"><input type="checkbox" id="rph-vision"><span>${t('set_vision')}</span></label>
             </div>
 
+            <div class="rph-box" id="rph-nsfw"></div>
+
             <div class="rph-box" id="rph-bridge"><div class="rph-boxhead">📲 ${t('br_hdr')}</div>
             <small>${t('br_mode_hint')}</small>
             <label for="rph-br-mode">${t('br_mode')}</label>
@@ -5137,6 +5143,8 @@ function setupUI() {
     $('#rph-lite').prop('checked', !!settings.lite).on('change', function () { settings.lite = this.checked; saveSettings(); renderBubbles(true); });
 
     $('#rph-vision').prop('checked', settings.vision !== false).on('change', function () { settings.vision = this.checked; saveSettings(); });
+    // Fork: the NSFW switch for each character, read by the WorldKit galleries (src/ui-phone-nsfw.js).
+    try { mountNsfwSwitches(document.getElementById('rph-nsfw'), settings, saveSettings); } catch (e) { console.warn('[Phone] NSFW switches failed', e); }
 
     /* voice notes */
     $('#rph-tts').prop('checked', !!settings.tts).on('change', function () { settings.tts = this.checked; saveSettings(); });

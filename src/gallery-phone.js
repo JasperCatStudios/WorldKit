@@ -1,0 +1,88 @@
+import { extension_settings } from '../../../../extensions.js';
+import { getContext } from '../../../../st-context.js';
+import { debugLog } from './constants.js';
+import { normalizeNsfwSwitches, describeRequest, cleanDescription } from './gallery-core.js';
+import { fitSize, VISION_SIDE, VISION_QUALITY } from './phone-vision.js';
+
+/**
+ * The gallery's links to the phone (fork): the NSFW switch for each character, which lives in
+ * the phone's settings, and Describe, which writes a picture's description through the phone's
+ * connection profile.
+ */
+
+const PHONE_KEY = 'sillynpc_phone';
+const DESCRIBE_TIMEOUT_MS = 90_000;
+const DESCRIBE_TOKENS = 400;
+
+/** The phone's settings as saved. Read only: the phone writes them. */
+function phoneSettings() {
+    return extension_settings[PHONE_KEY] || {};
+}
+
+/** Whether a character's NSFW switch is on in the phone settings. Off by default. */
+export function isNsfwOn(id) {
+    return normalizeNsfwSwitches(phoneSettings().nsfw)[String(id || '')] === true;
+}
+
+/** Whether Describe can run, and if not, why, in plain words. */
+export function describeReady() {
+    const s = phoneSettings();
+    if (!s.profileId) return { ok: false, why: 'Describe sends the picture through the phone\'s connection profile. Choose one in the phone settings first.' };
+    if (!getContext()?.ConnectionManagerRequestService) return { ok: false, why: 'SillyTavern\'s Connection Manager is not available, so Describe cannot send the picture.' };
+    return { ok: true, why: '' };
+}
+
+/** The picture as a JPEG data URL, its longest side fitted into the vision size. */
+async function pictureForModel(file) {
+    const img = new Image();
+    img.decoding = 'async';
+    await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => reject(new Error('The picture file could not be read.'));
+        img.src = file;
+    });
+    const { w, h } = fitSize(img.naturalWidth, img.naturalHeight, VISION_SIDE);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', VISION_QUALITY);
+}
+
+/**
+ * Writes a description of a gallery picture through the phone's connection profile, with who is
+ * where given as words. Nothing is saved here: the editor shows the answer to keep or drop.
+ *
+ * @returns {Promise<string>} the description
+ * @throws {Error} with a plain reason
+ */
+export async function describePicture(entry, nameOf) {
+    const ready = describeReady();
+    if (!ready.ok) throw new Error(ready.why);
+    const url = await pictureForModel(entry.file);
+    const { system, user } = describeRequest(entry, nameOf);
+    const messages = [
+        { role: 'system', content: system },
+        { role: 'user', content: [{ type: 'text', text: user }, { type: 'image_url', image_url: { url } }] },
+    ];
+    const work = getContext().ConnectionManagerRequestService.sendRequest(
+        phoneSettings().profileId, messages, DESCRIBE_TOKENS, { extractData: true, includePreset: false }, {},
+    );
+    Promise.resolve(work).catch(() => { /* reported below, or abandoned after the time limit */ });
+    let timer = null;
+    const late = new Promise((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('The phone\'s model did not answer in time.')), DESCRIBE_TIMEOUT_MS);
+    });
+    let result;
+    try {
+        result = await Promise.race([work, late]);
+    } catch (err) {
+        debugLog('Gallery: Describe failed', err);
+        throw new Error(String(err?.message || err) || 'The request failed. This model may not accept pictures.');
+    } finally {
+        clearTimeout(timer);
+    }
+    const text = cleanDescription(typeof result === 'string' ? result : result?.content);
+    if (!text) throw new Error('The model wrote no description. It may not see pictures through this connection profile: Test vision in the phone\'s prompt viewer checks that.');
+    return text;
+}

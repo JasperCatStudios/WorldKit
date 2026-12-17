@@ -3966,3 +3966,9 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .wk-gallery-person .menu_button { padding: 2px 6px; margin: 0; min-height: 24px; }
 .wk-gallery-preview { padding: 6px 8px; border-left: 3px solid var(--SmartThemeQuoteColor); background: var(--black30a); border-radius: 4px; }
 .wk-gallery-preview-text { margin: 2px 0; }
+.wk-gallery-suggestion:not(:empty) { padding: 6px 8px; border-left: 3px solid var(--SmartThemeQuoteColor); background: var(--black30a); border-radius: 4px; display: flex; flex-direction: column; gap: 4px; }
+.wk-gallery-nsfw-note { display: block; }
+/* The NSFW switch for each character, in the phone settings. */
+.wk-nsfw-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.wk-nsfw-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 12px; }
+.wk-nsfw-chip .menu_button { padding: 2px 6px; margin: 0; min-height: 24px; }
