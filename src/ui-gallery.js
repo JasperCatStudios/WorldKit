@@ -8,6 +8,7 @@ import { pickAndProcessImages } from './utils.js';
 import { openLightbox } from './ui-portrait.js';
 import { galleryOf, addGalleryPicture, saveGalleryEntry, removeGalleryPicture } from './gallery.js';
 import { isNsfwOn, describeReady, describePicture } from './gallery-phone.js';
+import { characterByName } from './gallery-core.js';
 import {
     GALLERY_CATEGORIES, GALLERY_CATEGORY_LABELS, DESCRIPTION_MAX, PEOPLE_MAX, PLAYER_PREFIX,
     canBeNsfw, withCategory, withNsfw, withPerson, withoutPerson, withBox, boxFromPoints,
@@ -503,4 +504,18 @@ function buildEditor(char, start, { say, onClose }) {
     wrap.append(head, tagBar, stage, fields, preview);
     redraw();
     return wrap;
+}
+
+/**
+ * The phone's Pictures page shows the same gallery (fork, phase 2): the gallery card of the one
+ * WorldKit character with this contact's name, mounted in `host`. Returns that character, or null
+ * when no single character has the name (the phone then shows only its own pictures).
+ */
+export function mountGalleryForName(host, name) {
+    if (!host) return null;
+    const char = characterByName(name, getSettings().characters);
+    host.replaceChildren();
+    if (!char) return null;
+    host.append(buildGalleryCard(char));
+    return char;
 }

@@ -22,6 +22,7 @@ import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArr
 import { normalizeNsfwSwitches } from '../../src/gallery-core.js';
 import { mountNsfwSwitches } from '../../src/ui-phone-nsfw.js';
 import { keepDrawnPicture } from '../../src/gallery-phone.js';
+import { mountGalleryForName } from '../../src/ui-gallery.js';
 import { detectImageRequest, needsContextResolution, llmResolveMessages, parseLlmResolution, buildImageRequest, promptsForRequest } from '../../src/phone-image-requests.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
@@ -2131,6 +2132,8 @@ function openGallery(id) {
                 <div class="rph-gal-olist"></div>
                 <button type="button" class="rph-gal-btn rph-gal-oadd"><i class="fa-solid fa-plus"></i> Add outfit</button>
             </div></details>
+        <div class="rph-gal-wk"></div>
+        <div class="rph-gal-oldhead" hidden><b>Older phone pictures</b><small>Kept only in this browser. Pictures drawn from now on are in the gallery above.</small></div>
         <div class="rph-gal-grid"></div>
         <div class="rph-gal-empty" hidden>No pictures yet. Ask for one with the camera.</div>
     </div>
@@ -2149,6 +2152,9 @@ function openGallery(id) {
     document.body.appendChild(root);
     const q = (sel) => root.querySelector(sel);
     q('.rph-gal-title').textContent = `Gallery · ${who}`;
+    // Fork: the character's WorldKit gallery is this page's gallery; the phone's own list stays below it.
+    let wkGallery = null;
+    if (!isGroup(id)) { try { wkGallery = mountGalleryForName(q('.rph-gal-wk'), who); } catch (e) { console.warn('[Phone] the WorldKit gallery could not be shown', e); } }
     let sort = 'new';
     let shown = [];
     let at = -1;
@@ -2243,8 +2249,9 @@ function openGallery(id) {
         shown = sorted();
         const grid = q('.rph-gal-grid');
         grid.replaceChildren();
-        q('.rph-gal-count').textContent = shown.length ? String(shown.length) : '';
-        q('.rph-gal-empty').hidden = shown.length > 0;
+        q('.rph-gal-count').textContent = shown.length && !wkGallery ? String(shown.length) : '';
+        q('.rph-gal-empty').hidden = shown.length > 0 || !!wkGallery;
+        q('.rph-gal-oldhead').hidden = !wkGallery || !shown.length;
         shown.forEach((entry, i) => {
             const card = document.createElement('button');
             card.type = 'button';
