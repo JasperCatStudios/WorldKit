@@ -100,7 +100,7 @@ test('loops travel in a Cognition file and the light prompt only asks for them w
     const res = T.importCognition(target, JSON.parse(JSON.stringify(file)), roster);
     assert.equal(res.added.loop, 1);
     assert.deepEqual(target.loops[0].aware.sort(), ['c_jeralt', 'c_rhea']);
-    assert.match(T.describeImport(res), /1 open loop/);
+    assert.match(T.describeImport(res), /1 unfinished business/);
 
     const table = X.castTable(roster, ['c_jeralt', P]);
     assert.doesNotMatch(X.buildLightPrompt({ table, message: 'x' }).system, /"settled"/);
