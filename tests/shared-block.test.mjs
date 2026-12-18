@@ -121,3 +121,24 @@ test('the whole block sends at most Most Memories, a shared one counting once, a
     assert.equal(normalizeCognitionSettings({ inject: { budgetTokens: 1200 } }).inject.budgetTokens, 4000, 'the old default grows to VectFox\'s size');
     assert.equal(normalizeCognitionSettings({ inject: { budgetTokens: 1200, sized: true } }).inject.budgetTokens, 1200, 'a size chosen after that stays');
 });
+
+test('a card marked as a persona with the player\'s name is the player, named once', () => {
+    const cards = [...cast.characters, { id: 'c_byleth_card', name: 'Byleth', category: 'OC' }, { id: 'c_other', name: 'Byleth', isPersona: false }];
+    const r = S.makeRoster(cards.filter(c => c.id !== 'c_other'), cast.player);
+    assert.equal(r.canon('c_byleth_card'), P);
+    assert.equal(r.idOf('Byleth'), P, 'reading names the player');
+    assert.equal(r.nameOf('c_byleth_card'), 'Byleth');
+    assert.ok(!r.people.some(p => p.id === 'c_byleth_card'));
+    const unmarked = S.makeRoster([...cast.characters, { id: 'c_b2', name: 'Byleth', isPersona: false }], cast.player);
+    assert.equal(unmarked.canon('c_b2'), 'c_b2', 'a card not marked as a persona stays its own person');
+
+    const s = S.emptyStore();
+    const ev = S.addRecord(s, 'event', { summary: 'Jeralt hid the letter.', participants: ['c_jeralt', 'c_byleth_card'], secret: { owners: ['c_jeralt'] } });
+    S.addRecord(s, 'memory', { holder: 'c_byleth_card', event_id: ev.id, title: 'The letter', summary: 'Byleth saw Jeralt hide the letter.', importance: 70 });
+    S.addRecord(s, 'relationship', { from: 'c_jeralt', to: 'c_byleth_card', label: 'child', summary: 'Jeralt would do anything for Byleth.' });
+    const out = R.buildCognitionBlock(s, r, { scene: ['c_jeralt', 'c_byleth_card', P], inject });
+    assert.match(out.text, /Kept by Jeralt\. Also knows: Byleth\.$/m);
+    assert.match(out.text, /## BYLETH \(THE PLAYER/);
+    assert.equal(out.text.match(/## BYLETH/g).length, 1);
+    assert.match(out.text, /JERALT'S VIEW OF BYLETH/);
+});

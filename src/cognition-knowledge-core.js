@@ -39,7 +39,7 @@ export const uniqueNames = (names, skip = []) => {
 const EMPTY_PART_WORDS = new Set(['the', 'and', 'of', 'a', 'an', 'it', 'its', 'this', 'that', 'these', 'those', 'was', 'were', 'is', 'all', 'full',
     'fully', 'whole', 'part', 'partial', 'partly', 'some', 'most', 'everything', 'anything', 'nothing', 'none', 'yes', 'no', 'event', 'scene',
     'saw', 'seen', 'heard', 'with', 'group', 'others', 'everyone', 'what', 'happened', 'there', 'thing', 'things', 'rest', 'end', 'start', 'beginning', 'fight', 'talk',
-    'conversation', 'moment', 'aftermath', 'only', 'just']);
+    'conversation', 'moment', 'aftermath', 'only', 'just', 'interaction', 'interactions', 'exchange', 'encounter', 'situation', 'incident', 'events', 'whole', 'entire', 'parts', 'bits', 'some']);
 
 /**
  * The part of an event a witness saw, worth keeping, or '' when it says nothing (a reader once

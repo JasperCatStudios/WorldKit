@@ -1072,10 +1072,22 @@ export function reconcileWithChat(store, chat) {
  * @param {{ id: string, name: string, aliases?: {pattern: string, isRegex?: boolean}[] }[]} characters
  * @param {{ id: string, name: string }|null} player
  */
+/**
+ * Whether a card is marked as a persona: its profile's persona box, or, never marked either way,
+ * the "OC" category (as combat-access.js reads it).
+ */
+export const isPersonaCard = (c) => Boolean(c) && !c.isPlayer && (typeof c.isPersona === 'boolean' ? c.isPersona : String(c.category || '').trim().toLowerCase() === 'oc');
+
 export function makeRoster(characters, player = null) {
     const people = [];
+    const lowerName = (s) => String(s || '').trim().toLowerCase();
+    const playerName = player?.id ? lowerName(str(player.name, TEXT.name)) : '';
+    // A card marked as a persona with the player's name is the player (Jessie, Dec 18): one
+    // person, the player's ID, whatever is kept under the card's.
+    const merged = new Map();
     for (const c of Array.isArray(characters) ? characters : []) {
         if (!c?.id || !str(c.name, TEXT.name)) continue;
+        if (playerName && isPersonaCard(c) && lowerName(c.name) === playerName) { merged.set(String(c.id), player.id); continue; }
         people.push({
             id: String(c.id),
             name: str(c.name, TEXT.name),
@@ -1085,10 +1097,15 @@ export function makeRoster(characters, player = null) {
     }
     if (player?.id && str(player.name, TEXT.name)) people.push({ id: player.id, name: str(player.name, TEXT.name), aliases: [], player: true });
     const byId = new Map(people.map(p => [p.id, p]));
-    const lower = (s) => String(s || '').trim().toLowerCase();
+    for (const [card, to] of merged) if (byId.has(to)) byId.set(card, byId.get(to));
+    const lower = lowerName;
     return {
         people,
         player: people.find(p => p.player) || null,
+        /** Card IDs that are the player (a persona card with the player's name), to the player's ID. */
+        merged,
+        /** The one ID someone goes by: the player's for a persona card that is the player. */
+        canon: (id) => merged.get(String(id)) || id,
         nameOf: (id) => byId.get(id)?.name || (String(id || '').startsWith(UNLISTED_PREFIX) ? String(id).slice(UNLISTED_PREFIX.length) : ''),
         has: (id) => byId.has(id),
         get: (id) => byId.get(id) || null,
@@ -1106,6 +1123,30 @@ export function makeRoster(characters, player = null) {
             }
             return '';
         },
+    };
+}
+
+/**
+ * A copy of the store with every ID in `merged` (card to player) written as the one it goes by, so
+ * a persona card and the player are one person in what is sent. Nothing in it is saved.
+ */
+export function withMergedIds(store, merged) {
+    if (!merged?.size) return store;
+    const c = (id) => (merged.has(String(id)) ? merged.get(String(id)) : id);
+    const list = (a) => (Array.isArray(a) ? [...new Set(a.map(c))] : a);
+    return {
+        ...store,
+        memories: store.memories.map(m => (merged.has(String(m.holder)) || m.quotes?.some(q => merged.has(String(q.speaker)))
+            ? { ...m, holder: c(m.holder), quotes: (m.quotes || []).map(q => ({ ...q, speaker: c(q.speaker) })) } : m)),
+        relationships: store.relationships.map(r => (merged.has(String(r.from)) || merged.has(String(r.to)) ? { ...r, from: c(r.from), to: c(r.to) } : r))
+            .filter(r => r.from !== r.to),
+        knowledge: store.knowledge.map(k => (merged.has(String(k.holder)) || merged.has(String(k.source_char)) ? { ...k, holder: c(k.holder), source_char: c(k.source_char) } : k)),
+        events: store.events.map(e => ({
+            ...e, by: c(e.by), participants: list(e.participants), witnesses: (e.witnesses || []).map(w => ({ ...w, id: c(w.id) })),
+            secret: e.secret ? { ...e.secret, owners: list(e.secret.owners) } : e.secret,
+        })),
+        loops: (store.loops || []).map(l => ({ ...l, owes: c(l.owes), to: c(l.to), aware: list(l.aware || []) })),
+        moments: Array.isArray(store.moments) ? store.moments.map(m => ({ ...m, from: c(m.from), to: c(m.to) })) : store.moments,
     };
 }
 

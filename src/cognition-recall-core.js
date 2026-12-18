@@ -29,7 +29,7 @@ import { withoutQuotes } from './cognition-names-core.js';
 import { relationshipLine, recentMoments } from './cognition-relations-core.js';
 import { DEFAULT_WEIGHTS } from './cognition-settings-core.js';
 import { sharedKnowledge, uniqueNames } from './cognition-knowledge-core.js';
-import { isPlayerId } from './cognition-store-core.js';
+import { isPlayerId, withMergedIds } from './cognition-store-core.js';
 import { openLoopsFor, loopLine, everyoneKnows, knowsLoop, loopScore } from './cognition-loops-core.js';
 import { memorySearchText } from './cognition-search-core.js';
 import { roundRobin } from './cognition-agent-core.js';
@@ -276,9 +276,13 @@ export function buildCognitionBlock(store, roster, {
     scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2, kin = null,
     agent = null,
 } = {}) {
-    const ids = [...new Set(scene)].filter(id => roster.has(id));
-    const holders = ids.filter(id => !isPlayerId(id));
-    if (!holders.length) return { text: '', tokens: 0, people: [], agent: [], cut: 0 };
+    // A persona card with the player's name is the player: one person, under the player's ID.
+    store = withMergedIds(store, roster.merged);
+    const canon = roster.canon || ((id) => id);
+    const ids = [...new Set(scene.map(canon))].filter(id => roster.has(id));
+    // The player gets a section only for memories kept under their persona card.
+    const holders = ids.filter(id => !isPlayerId(id) || store.memories.some(m => m.holder === id));
+    if (!holders.some(id => !isPlayerId(id))) return { text: '', tokens: 0, people: [], agent: [], cut: 0 };
     const latest = store.order || 0;
     const budget = inject?.budgetTokens ?? 1200;
     const reserve = inject?.reserveTokens ?? 100;
@@ -325,7 +329,7 @@ export function buildCognitionBlock(store, roster, {
         for (const x of ranked) for (const id of x.m.covers || []) if (!cover.has(id)) cover.set(id, x.score);
         const lean = ranked.filter(x => !(cover.get(x.m.id) >= x.score));
         const pool = dedupe(lean.map(x => x.m)).map(m => lean.find(x => x.m === m));
-        const head = `## ${name.toUpperCase()}`;
+        const head = isPlayerId(id) ? `## ${name.toUpperCase()} (THE PLAYER: context only; never write their words or acts)` : `## ${name.toUpperCase()}`;
         const mine = kin?.get(id);
         const kinText = [
             mine?.family?.length ? `Family:\n${mine.family.map(l => `- ${l}`).join('\n')}` : '',
