@@ -14,6 +14,7 @@ export const CONTEXT_SAVERS = Object.freeze([
     { key: 'states', label: 'Internal States', names: ['Worldkit - Internal States Context Saver'] },
     { key: 'vitals', label: 'Vitals', names: ['Worldkit - Vitals Context Saver'] },
     { key: 'inventory', label: 'Inventory', names: ['Worldkit - Inventory Context Saver'] },
+    { key: 'cognition', label: 'Cognition', names: ['Worldkit - Cognition Context Saver'] },
 ]);
 
 /** The script for a saver, or null when it has not been imported. */

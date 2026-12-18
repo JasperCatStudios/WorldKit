@@ -28,6 +28,7 @@ export const COGNITION_DEFAULTS = Object.freeze({
     /** Before a reading is kept, its notes that say he, she or they go back to the model once to be written with names. */
     fixPronouns: true,
     dropPronouns: false,
+    sendStates: true,
     /** The relationship check, every this many replies (0: only when asked). */
     checkEvery: 4,
     /** At most this many pairs (one direction each) in one check. */
@@ -131,6 +132,7 @@ export function normalizeCognitionSettings(raw) {
         lightPass: bool(r.lightPass, d.lightPass),
         fixPronouns: bool(r.fixPronouns, d.fixPronouns),
         dropPronouns: bool(r.dropPronouns, d.dropPronouns),
+        sendStates: bool(r.sendStates, d.sendStates),
         checkEvery: int(r.checkEvery, 0, 50, d.checkEvery),
         checkPairs: int(r.checkPairs, 1, 30, d.checkPairs),
         slowEvery: int(r.slowEvery, 0, 200, d.slowEvery),

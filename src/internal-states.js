@@ -129,6 +129,50 @@ function store(message, record) {
     saveChatDebounced();
 }
 
+/** How long Cognition waits for a block that is still being written for the message it reads. */
+const STATES_WAIT_MS = 90000;
+/** The most of a block sent with a message (characters). */
+const STATES_TEXT_MAX = 6000;
+
+/**
+ * The plain text of one message's Internal States block: the one kept on the message, else one written in its text.
+ * '' when it has none.
+ */
+export function statesTextOf(message) {
+    const record = stored(message);
+    let html = record?.html || '';
+    if (!html) {
+        const mes = String(message?.mes ?? '');
+        const start = mes.indexOf(GFX_START);
+        const end = mes.lastIndexOf(GFX_END);
+        if (start !== -1 && end > start) html = mes.slice(start, end + GFX_END.length);
+    }
+    const text = htmlToText(html);
+    return text.length > STATES_TEXT_MAX ? `${text.slice(0, STATES_TEXT_MAX)}…` : text;
+}
+
+/**
+ * The block for a message once it is written: waits while one is being written for it (After the reply mode), for at most
+ * a minute and a half, then gives whatever there is.
+ */
+export async function statesTextWhenReady(messageId) {
+    const context = getContext();
+    const message = context.chat?.[messageId];
+    if (!message || message.is_user || message.is_system || mode() === 'off') return '';
+    if (mode() === 'after') {
+        const key = () => `${getContext().chatId}:${messageId}:${message.swipe_id ?? 0}`;
+        const began = Date.now();
+        // Both start on the same event, so give the writer a moment to begin before deciding none is coming.
+        while (Date.now() - began < STATES_WAIT_MS) {
+            if (stored(message)) break;
+            if (failures.has(key())) break;
+            if (!inFlight.has(key()) && Date.now() - began > 2500) break;
+            await sleep(500);
+        }
+    }
+    return statesTextOf(message);
+}
+
 /** The newest stored state before a given message, for continuity. */
 function previousState(chat, beforeId) {
     for (let i = beforeId - 1; i >= 0; i--) {

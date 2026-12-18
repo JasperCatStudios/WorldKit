@@ -13,6 +13,7 @@ import { charactersMentionedIn } from './mentions.js';
 import { sceneClock } from '../modules/shim.js';
 import { profileText } from './profile-text.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
+import { statesTextOf, statesTextWhenReady } from './internal-states.js';
 import { DOMPurify } from '../../../../../lib.js';
 import { getRegexedString, regex_placement } from '../../../regex/engine.js';
 import { dressWithTheme, TRACKER_LOOK_CHANGED_EVENT } from './tracker-theme-setting.js';
@@ -245,8 +246,14 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
             known = knownEvents.refs;
             const open = cs.loops ? openLoopsTable(store, table.ids, { nameOf: roster.nameOf, halfLife: cs.inject.halfLife, text: `${earlier}\n\n${text}`, messageId, canon: roster.canon }) : null;
             if (open) loopRefs = open.refs;
+            // The message's Internal States go with it; a live reply waits for a block still being written, a re-read takes what is kept.
+            let states = '';
+            if (cs.sendStates) {
+                try { states = request ? statesTextOf(message) : await statesTextWhenReady(messageId); } catch (err) { debugLog('Cognition: Internal States not read', err); }
+                if (!stillHere(text)) return null;
+            }
             const { system, user } = buildLightPrompt({
-                table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open,
+                table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open, states,
                 speaker: message.is_user ? `${message.name}, the player` : String(message.name || ''),
             });
             // request: the re-read's own connection, with no fallback to the main API (rereadChat).

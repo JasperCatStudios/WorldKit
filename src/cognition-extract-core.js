@@ -300,7 +300,7 @@ export const LIGHT_SYSTEM = [
  *   loops: while open loops are on, { lines } from openLoopsTable (may be empty), so the model can
  *   say which were settled and note new ones. null leaves loops out of the prompt.
  */
-export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [], kin = null, loops = null }) {
+export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [], kin = null, loops = null, states = '' }) {
     const user = [
         `### PEOPLE\n${table.lines().join('\n')}`,
         kin?.circles?.length ? `### CIRCLES\n${kin.circles.join('\n')}` : '',
@@ -309,6 +309,7 @@ export function buildLightPrompt({ table, earlier = '', message, speaker = '', d
         date || place ? `### WHEN AND WHERE\n${[date && `Date: ${date}`, place && `Place: ${place}`].filter(Boolean).join('\n')}` : '',
         earlier ? `### EARLIER (context only)\n${earlier}` : '',
         `### NEW MESSAGE${speaker ? ` (${speaker})` : ''}\n${message}`,
+        states ? `### INTERNAL STATES AFTER THE NEW MESSAGE (context only)\nThe tracker's notes on thoughts, moods, agendas and whereabouts. Use them to tell who feels what, who is where and who is aware of what. A private thought is known only to its thinker, and nothing here happened unless the NEW MESSAGE shows it.\n${states}` : '',
         '### TASK\nReturn the JSON.',
     ].filter(Boolean).join('\n\n');
     return { system: lightSystem({ kin: Boolean(kin), loops: Boolean(loops) }), user };
@@ -728,6 +729,8 @@ const OOC_START = /^\s*(?:\(\(|\[\s*OOC\b|\(\s*OOC\b|OOC\s*[:\-–—]|\{\{\s*OO
  */
 export function storyTextOf(text, cards = [], { open = '⟦', close = '⟧' } = {}) {
     let t = String(text ?? '');
+    // An Internal States block written in the reply is not story; it is sent on its own when that setting is on.
+    t = t.replace(/<!-- GFX_START -->[\s\S]*?<!-- GFX_END -->/g, '').replace(/<internal_states>[\s\S]*?<\/internal_states>/gi, '');
     t = t.split(/\n[ \t]*\n/).filter(p => !OOC_START.test(p)).join('\n\n');
     t = t.replace(/\(\([\s\S]*?\)\)/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     const list = (cards || []).filter(c => c?.name);

@@ -1,5 +1,5 @@
 /**
- * The three tracker context savers, shipped with the extension so nothing has to be imported first. They are the same
+ * The tracker context savers, shipped with the extension so nothing has to be imported first. They are the same
  * scripts as regex/<tracker>/Worldkit-*-Context-Saver.json (and the Content Kit copies): same ids, names and patterns.
  * Each removes a tracker's block from messages older than minDepth, in the prompt only, never in the chat.
  */
@@ -24,6 +24,7 @@ export const TRACKER_SAVER_SCRIPTS = Object.freeze([
     { ...base, id: '05b65ab4-d80f-46a3-a433-691f34f84030', scriptName: 'Worldkit - Internal States Context Saver', findRegex: '/<!-- GFX_START -->\\s*<internal_states>[\\s\\S]*?<!-- GFX_END -->/g' },
     { ...base, id: 'e5029501-9d13-456a-a9da-aec9b31594d8', scriptName: 'Worldkit - Vitals Context Saver', findRegex: detailsBlock('VITALS') },
     { ...base, id: 'b73860a6-376e-4e7f-a951-ea9ccce1b0b3', scriptName: 'Worldkit - Inventory Context Saver', findRegex: detailsBlock('INVENTORY') },
+    { ...base, id: 'd50c7a79-12b3-4491-a192-b74b4948fd90', scriptName: 'Worldkit - Cognition Context Saver', findRegex: detailsBlock('COGNITION') },
 ]);
 
 /** Old names that count as "already there" for a saver. None at present. */
