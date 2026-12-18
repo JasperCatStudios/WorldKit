@@ -8,7 +8,7 @@ import { extension_settings, getContext } from '../../../../../extensions.js';
 // Fork: the phone's people are Worldkit's characters, not SillyTavern's cards.
 import { phoneCharacters as characters, isInChat, factionOf, factionOrder, isUserName, sceneNames, messageInvolves, recordOf, save as saveChars, primeLore, sceneClock } from '../shim.js';
 import { buildMarkerRegex, getMarkerPair } from '../../src/speaker-marker.js';
-import { Popup, POPUP_TYPE } from '../../../../../popup.js';
+import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../../../../popup.js';
 import { speakNamed } from '../../src/tts.js';
 import { toneForCaption, phoneToneRuleText } from '../../src/spoken-line.js';
 import { getSettings as getWorldkitSettings } from '../../src/settings.js';
@@ -21,7 +21,8 @@ import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge
 import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArrival, arrivalText } from '../../src/phone-bridge.js';
 import { normalizeNsfwSwitches, normalizeGallerySending, isGalleryPath, galleryPhotoText, galleryPhotoPrompt } from '../../src/gallery-core.js';
 import { mountNsfwSwitches, mountGallerySending } from '../../src/ui-phone-nsfw.js';
-import { keepDrawnPicture, pickGalleryPicture, rollGalleryPicture, markGallerySent, nsfwOnForName } from '../../src/gallery-phone.js';
+import { keepDrawnPicture, pickGalleryPicture, rollGalleryPicture, markGallerySent, nsfwOnForName, galleryCharacterFor, galleryFor } from '../../src/gallery-phone.js';
+import { movablePictures, keptCopy, moveOfferText } from '../../src/phone-picture-move-core.js';
 import { normalizeRandomPictures, normalizeImageCheck, randomReady, underDailyCap, countRandom, pickWorkflow, RANDOM_PICTURE_PROMPT } from '../../src/phone-random-pictures-core.js';
 import { mountRandomPictures } from '../../src/ui-phone-random-pictures.js';
 import { mountGalleryForName, galleryNameOf } from '../../src/ui-gallery.js';
@@ -138,6 +139,7 @@ const defaults = {
     galleryPictures: { enabled: false, chance: 20, notWithinDays: 3 },   // fork: unprompted texts may carry a WorldKit gallery picture
     randomPictures: { enabled: false, chance: 10, perDay: 3, pool: [] },  // fork: unprompted texts may come with a picture drawn just now
     imageCheck: { mode: '', ok: false, at: 0 },                          // fork: the last check of the picture connection
+    galleryMove: '',                                                      // fork: '' until the offer to move older pictures was answered
     current: ''             // the conversation currently open
 };
 
@@ -197,6 +199,7 @@ function loadSettings() {
     settings.galleryPictures = normalizeGallerySending(settings.galleryPictures);
     settings.randomPictures = normalizeRandomPictures(settings.randomPictures);
     settings.imageCheck = normalizeImageCheck(settings.imageCheck);
+    if (!['', 'declined', 'done'].includes(settings.galleryMove)) settings.galleryMove = '';
     // The old "also bring them to the player" tick on the texts setting became its own setting: whoever had it on
     // keeps arrivals in the same mode as their texts.
     if (settings.bridge && settings.bridge.arrive === true && (!settings.arrival || !settings.arrival.mode)) {
@@ -1182,6 +1185,72 @@ async function migratePhotos() {
     if (moved) { saveSettings(); lastSig = ''; renderBubbles(); }
     return moved;
 }
+/* Fork: pictures the phone drew before WorldKit galleries existed live only in the browser's storage. With a yes,
+   each moves to disk, into the gallery of the character who sent it (phone-picture-move-core.js). */
+function movableNow() {
+    return movablePictures(settings.threads, settings.gallery, IMG_PREFIX)
+        .map(p => ({ ...p, char: galleryCharacterFor(p.name || baseName(p.contactId)) }))
+        .filter(p => p.char);
+}
+async function moveOldPictures(list) {
+    const store = imgStore();
+    let moved = 0, failed = 0;
+    const drop = [];
+    if (!store) return { moved, failed: list.length };
+    for (const p of list) {
+        try {
+            if (p.msg.gen !== p.key) continue;                     // the message changed meanwhile
+            let file = keptCopy(galleryFor(p.char), p.prompt)?.file || '';
+            if (!file) {
+                const v = await store.getItem(p.key);
+                if (!v) { failed++; continue; }
+                const entry = await keepDrawnPicture({ name: p.char.name, data: v, prompt: p.prompt, mode: p.mode, at: Number(p.msg.ts) || 0 });
+                file = entry?.file || '';
+            }
+            if (!file || p.msg.gen !== p.key) { failed++; continue; }
+            p.msg.gen = file;                                       // the message now shows the file on disk
+            p.msg.wkKept = true;
+            drop.push(p.key);
+            moved++;
+        } catch (e) { failed++; console.warn('[Phone] moving a picture to the gallery failed', e); }
+    }
+    if (moved) { saveSettings(); dropImages(drop); lastSig = ''; renderBubbles(); }   // the browser's copy goes only once the file is in place
+    return { moved, failed };
+}
+/** Asks once, after load; `manual` is the button in the settings, which asks every time. Nothing moves without a yes. */
+async function offerPictureMove(manual) {
+    if (!manual && settings.galleryMove) return;
+    const list = movableNow();
+    if (!list.length) { if (manual) toastr.info('No older phone pictures are left to move.'); refreshMoveBox(); return; }
+    const names = [...new Set(list.map(p => p.char.name))];
+    const answer = await new Popup(moveOfferText(list.length, names), POPUP_TYPE.CONFIRM, '', { okButton: 'Move them', cancelButton: 'Not now' }).show();
+    if (answer !== POPUP_RESULT.AFFIRMATIVE) {
+        if (!manual) { settings.galleryMove = 'declined'; saveSettings(); toastr.info('You can move them later from the phone settings, under Gallery pictures.'); }
+        return;
+    }
+    const r = await moveOldPictures(list);
+    settings.galleryMove = 'done';
+    saveSettings();
+    if (r.failed) toastr.warning(`Moved ${r.moved} pictures. ${r.failed} could not be moved and stay in the browser's storage.`);
+    else toastr.success(`Moved ${r.moved} pictures into the WorldKit galleries.`);
+    refreshMoveBox();
+}
+function refreshMoveBox() {
+    const host = document.getElementById('rph-gallery-move');
+    if (!host) return;
+    const n = movableNow().length;
+    host.style.display = n ? '' : 'none';
+    host.replaceChildren();
+    if (!n) return;
+    const note = document.createElement('small');
+    note.className = 'notes';
+    note.textContent = `${n === 1 ? '1 picture' : `${n} pictures`} the phone drew before WorldKit galleries existed are still only in the browser's storage.`;
+    const btn = document.createElement('div');
+    btn.className = 'menu_button';
+    btn.textContent = 'Move them to the gallery';
+    btn.addEventListener('click', () => { offerPictureMove(true).catch(e => console.warn('[Phone] picture move failed', e)); });
+    host.append(note, btn);
+}
 
 /* ============================================================
    PHOTO GENERATION — the Rabbit Hole's engine, carried over
@@ -2081,7 +2150,8 @@ async function runGenQueue() {
                     if (stored) { live.gen = key; galleryAdd(job.contactId, { key, prompt: promptUsed, mode: live.req?.mode || 'character', title: photoTitle(live) }); }
                     else live.gen = typeof data === 'string' ? data : await blobToDataUrl(data);  // no storage: the old way
                     // Fork: every drawn picture is also kept on disk, in the WorldKit gallery of whoever sent it.
-                    keepDrawnPicture({ name: live.name, data, prompt: promptUsed, mode: live.req?.mode || 'character', api: detectImageMode(), nsfw: !!(poolWf && live.rnd.nsfw), workflow: detectImageMode() !== 'comfy' ? '' : (poolWf ? poolWf.replace(/\.json$/i, '') : extras.selfie ? 'selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'general workflow' : 'built-in graph')) });
+                    keepDrawnPicture({ name: live.name, data, prompt: promptUsed, mode: live.req?.mode || 'character', api: detectImageMode(), nsfw: !!(poolWf && live.rnd?.nsfw), workflow: detectImageMode() !== 'comfy' ? '' : (poolWf ? poolWf.replace(/\.json$/i, '') : extras.selfie ? 'selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'general workflow' : 'built-in graph')) })
+                        .then(entry => { if (entry) { live.wkKept = true; saveSettings(); } });
                     saveSettings();
                     if (old && old !== live.gen) dropImages([old]);
                 } else if (stored) dropImages([key]);
@@ -4949,6 +5019,7 @@ function settingsHtml() {
             </div>
 
             <div class="rph-box" id="rph-gallery-send"></div>
+            <div class="rph-box" id="rph-gallery-move" style="display:none"></div>
             <div class="rph-box" id="rph-random-pics"></div>
             <div class="rph-box" id="rph-nsfw"></div>
 
@@ -5149,7 +5220,7 @@ function setupUI() {
     $('.rph-settings .rph-drawer-toggle').on('click', function () {
         $('#rph-drawer').slideToggle();
         $(this).find('.inline-drawer-icon').toggleClass('down up');
-        try { document.getElementById('rph-random-pics')?.wkRefresh?.(); } catch { /* fork: random pictures box */ }
+        try { document.getElementById('rph-random-pics')?.wkRefresh?.(); refreshMoveBox(); } catch { /* fork: random pictures and moving older pictures */ }
     });
     $('.rph-settings .rph-subtoggle').on('click', function () {
         $(this).next('.inline-drawer-content').slideToggle();
@@ -5589,7 +5660,11 @@ jQuery(() => {
     // the lorebook entries linked to characters become their profile on the phone
     eventSource.on('sillynpc-profile-updated', () => { lastSig = ''; renderBubbles(); });
     // photos from older versions leave settings.json for the browser's own storage
-    setTimeout(() => { migratePhotos().catch(e => console.warn('[Phone] photo move failed', e)); }, 1500);
+    setTimeout(() => {
+        migratePhotos().catch(e => console.warn('[Phone] photo move failed', e))
+            // fork: then, once, the offer to move the phone's older pictures into the WorldKit galleries
+            .then(() => offerPictureMove(false)).catch(e => console.warn('[Phone] picture move offer failed', e));
+    }, 1500);
 
     const unlock = () => { actx(); window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
     window.addEventListener('pointerdown', unlock);

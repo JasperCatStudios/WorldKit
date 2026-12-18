@@ -112,15 +112,17 @@ async function asDataUrl(data) {
  * Saves a picture the phone drew to disk and to the gallery of the WorldKit character who sent it.
  * A contact with no single matching character is skipped. Never throws.
  *
- * @param {{ name: string, data: string|Blob, prompt?: string, mode?: string, api?: string, workflow?: string }} drawn
+ * @param {{ name: string, data: string|Blob, prompt?: string, mode?: string, api?: string, workflow?: string, nsfw?: boolean, at?: number }} drawn
+ *   at: when it was drawn, for a picture kept later (the gallery's added date)
  * @returns {Promise<object|null>} the new gallery entry, or null
  */
-export async function keepDrawnPicture({ name, data, prompt = '', mode = 'character', api = '', workflow = '', nsfw = false }) {
+export async function keepDrawnPicture({ name, data, prompt = '', mode = 'character', api = '', workflow = '', nsfw = false, at = 0 }) {
     try {
         const char = characterByName(name, getSettings().characters);
         if (!char) { debugLog(`Gallery: no single WorldKit character is named "${name}", so the drawn picture stays in the phone only.`); return null; }
         const url = await asDataUrl(data);
-        return await addGalleryPicture(char, url, drawnPictureOptions(char.id, { mode, api, prompt, workflow, nsfw }));
+        const options = drawnPictureOptions(char.id, { mode, api, prompt, workflow, nsfw });
+        return await addGalleryPicture(char, url, at > 0 ? { ...options, now: at } : options);
     } catch (err) {
         debugLog('Gallery: keeping a drawn picture failed', err);
         return null;
@@ -158,4 +160,16 @@ export function markGallerySent(char, entry, now = Date.now()) {
     } catch (e) {
         debugLog('Gallery: could not note a sent picture', e);
     }
+}
+
+/* ---- moving the phone's older pictures ------------------------------------------------ */
+
+/** The WorldKit character a phone contact name stands for, or null when none or more than one has that name. */
+export function galleryCharacterFor(name) {
+    return characterByName(name, getSettings().characters) || null;
+}
+
+/** The character's gallery as stored, for checking what is already kept. */
+export function galleryFor(char) {
+    return char ? galleryOf(char) : [];
 }
