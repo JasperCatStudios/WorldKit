@@ -22,7 +22,7 @@ import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArr
 import { normalizeNsfwSwitches, normalizeGallerySending, isGalleryPath, galleryPhotoText, galleryPhotoPrompt } from '../../src/gallery-core.js';
 import { mountNsfwSwitches, mountGallerySending } from '../../src/ui-phone-nsfw.js';
 import { keepDrawnPicture, pickGalleryPicture, rollGalleryPicture, markGallerySent, nsfwOnForName, galleryCharacterFor, galleryFor } from '../../src/gallery-phone.js';
-import { movablePictures, keptCopy, moveOfferText } from '../../src/phone-picture-move-core.js';
+import { movablePictures, movePictures, moveOfferText, elsewhereText } from '../../src/phone-picture-move-core.js';
 import { normalizeRandomPictures, normalizeImageCheck, randomReady, underDailyCap, countRandom, pickWorkflow, RANDOM_PICTURE_PROMPT } from '../../src/phone-random-pictures-core.js';
 import { mountRandomPictures } from '../../src/ui-phone-random-pictures.js';
 import { mountGalleryForName, galleryNameOf } from '../../src/ui-gallery.js';
@@ -139,7 +139,6 @@ const defaults = {
     galleryPictures: { enabled: false, chance: 20, notWithinDays: 3 },   // fork: unprompted texts may carry a WorldKit gallery picture
     randomPictures: { enabled: false, chance: 10, perDay: 3, pool: [] },  // fork: unprompted texts may come with a picture drawn just now
     imageCheck: { mode: '', ok: false, at: 0 },                          // fork: the last check of the picture connection
-    galleryMove: '',                                                      // fork: '' until the offer to move older pictures was answered
     current: ''             // the conversation currently open
 };
 
@@ -199,7 +198,6 @@ function loadSettings() {
     settings.galleryPictures = normalizeGallerySending(settings.galleryPictures);
     settings.randomPictures = normalizeRandomPictures(settings.randomPictures);
     settings.imageCheck = normalizeImageCheck(settings.imageCheck);
-    if (!['', 'declined', 'done'].includes(settings.galleryMove)) settings.galleryMove = '';
     // The old "also bring them to the player" tick on the texts setting became its own setting: whoever had it on
     // keeps arrivals in the same mode as their texts.
     if (settings.bridge && settings.bridge.arrive === true && (!settings.arrival || !settings.arrival.mode)) {
@@ -1192,64 +1190,81 @@ function movableNow() {
         .map(p => ({ ...p, char: galleryCharacterFor(p.name || baseName(p.contactId)) }))
         .filter(p => p.char);
 }
+/** Splits the list into pictures whose bytes are in this browser's storage and those kept in another browser. */
+async function splitByBrowser(list) {
+    const store = imgStore();
+    const here = [], elsewhere = [];
+    for (const p of list) {
+        let v = null;
+        try { v = store ? await store.getItem(p.key) : null; } catch (e) { v = null; }
+        (v ? here : elsewhere).push(p);
+    }
+    return { here, elsewhere };
+}
 async function moveOldPictures(list) {
     const store = imgStore();
-    let moved = 0, failed = 0;
-    const drop = [];
-    if (!store) return { moved, failed: list.length };
-    for (const p of list) {
-        try {
-            if (p.msg.gen !== p.key) continue;                     // the message changed meanwhile
-            let file = keptCopy(galleryFor(p.char), p.prompt)?.file || '';
-            if (!file) {
-                const v = await store.getItem(p.key);
-                if (!v) { failed++; continue; }
-                const entry = await keepDrawnPicture({ name: p.char.name, data: v, prompt: p.prompt, mode: p.mode, at: Number(p.msg.ts) || 0 });
-                file = entry?.file || '';
-            }
-            if (!file || p.msg.gen !== p.key) { failed++; continue; }
-            p.msg.gen = file;                                       // the message now shows the file on disk
-            p.msg.wkKept = true;
-            drop.push(p.key);
-            moved++;
-        } catch (e) { failed++; console.warn('[Phone] moving a picture to the gallery failed', e); }
-    }
-    if (moved) { saveSettings(); dropImages(drop); lastSig = ''; renderBubbles(); }   // the browser's copy goes only once the file is in place
-    return { moved, failed };
+    return movePictures(list, {
+        read: async (key) => (store ? store.getItem(key) : null),
+        save: async (p, data) => (await keepDrawnPicture({ name: p.char.name, data, prompt: p.prompt, mode: p.mode, at: Number(p.msg.ts) || 0 }))?.file || '',
+        // the browser's copy goes only once the gallery lists the file and the file loads as a picture
+        verify: async (p, file) => {
+            const char = galleryCharacterFor(p.char.name) || p.char;
+            if (!galleryFor(char).some(e => e.file === file)) return false;
+            const r = await fetch(file, { cache: 'no-store' });
+            return r.ok && /^image\//i.test(r.headers.get('content-type') || '') && (await r.blob()).size > 0;
+        },
+        point: (p, file) => { p.msg.gen = file; p.msg.wkKept = true; saveSettings(); },
+        drop: (keys) => { dropImages(keys); lastSig = ''; renderBubbles(); },
+    });
 }
-/** Asks once, after load; `manual` is the button in the settings, which asks every time. Nothing moves without a yes. */
+// the once-only offer is remembered per browser, because each browser keeps the pictures it drew
+const MOVE_OFFER_KEY = 'worldkit_phone_picture_move_offer';
+function moveOfferAnswered() { try { return !!localStorage.getItem(MOVE_OFFER_KEY); } catch (e) { return false; } }
+function answerMoveOffer(v) { try { localStorage.setItem(MOVE_OFFER_KEY, v); } catch (e) { /* private mode: it may ask again */ } }
+/** Asks once per browser, after load; `manual` is the button in the settings, which asks every time. Nothing moves without a yes. */
 async function offerPictureMove(manual) {
-    if (!manual && settings.galleryMove) return;
-    const list = movableNow();
-    if (!list.length) { if (manual) toastr.info('No older phone pictures are left to move.'); refreshMoveBox(); return; }
-    const names = [...new Set(list.map(p => p.char.name))];
-    const answer = await new Popup(moveOfferText(list.length, names), POPUP_TYPE.CONFIRM, '', { okButton: 'Move them', cancelButton: 'Not now' }).show();
-    if (answer !== POPUP_RESULT.AFFIRMATIVE) {
-        if (!manual) { settings.galleryMove = 'declined'; saveSettings(); toastr.info('You can move them later from the phone settings, under Gallery pictures.'); }
+    if (!manual && moveOfferAnswered()) return;
+    const { here, elsewhere } = await splitByBrowser(movableNow());
+    if (!here.length) {
+        if (manual) toastr.info(elsewhere.length ? elsewhereText(elsewhere.length) : 'No older phone pictures are left to move.');
+        refreshMoveBox();
         return;
     }
-    const r = await moveOldPictures(list);
-    settings.galleryMove = 'done';
-    saveSettings();
-    if (r.failed) toastr.warning(`Moved ${r.moved} pictures. ${r.failed} could not be moved and stay in the browser's storage.`);
-    else toastr.success(`Moved ${r.moved} pictures into the WorldKit galleries.`);
+    const names = [...new Set(here.map(p => p.char.name))];
+    const answer = await new Popup(moveOfferText(here.length, names), POPUP_TYPE.CONFIRM, '', { okButton: 'Move them', cancelButton: 'Not now' }).show();
+    if (answer !== POPUP_RESULT.AFFIRMATIVE) {
+        if (!manual) { answerMoveOffer('declined'); toastr.info('You can move them later from the phone settings, under Gallery pictures.'); }
+        return;
+    }
+    answerMoveOffer('done');
+    const r = await moveOldPictures(here);
+    const pics = (n) => (n === 1 ? '1 picture' : `${n} pictures`);
+    if (r.failed || r.elsewhere) toastr.warning(`Moved ${pics(r.moved)}. ${pics(r.failed + r.elsewhere)} could not be moved and stay where they were, in the browser's storage.`);
+    else toastr.success(`Moved ${pics(r.moved)} into the WorldKit galleries.`);
     refreshMoveBox();
 }
-function refreshMoveBox() {
+async function refreshMoveBox() {
     const host = document.getElementById('rph-gallery-move');
     if (!host) return;
-    const n = movableNow().length;
-    host.style.display = n ? '' : 'none';
+    const { here, elsewhere } = await splitByBrowser(movableNow());
+    host.style.display = here.length || elsewhere.length ? '' : 'none';
     host.replaceChildren();
-    if (!n) return;
-    const note = document.createElement('small');
-    note.className = 'notes';
-    note.textContent = `${n === 1 ? '1 picture' : `${n} pictures`} the phone drew before WorldKit galleries existed are still only in the browser's storage.`;
-    const btn = document.createElement('div');
-    btn.className = 'menu_button';
-    btn.textContent = 'Move them to the gallery';
-    btn.addEventListener('click', () => { offerPictureMove(true).catch(e => console.warn('[Phone] picture move failed', e)); });
-    host.append(note, btn);
+    if (here.length) {
+        const note = document.createElement('small');
+        note.className = 'notes';
+        note.textContent = `${here.length === 1 ? '1 picture' : `${here.length} pictures`} the phone drew before WorldKit galleries existed are still only in this browser's storage.`;
+        const btn = document.createElement('div');
+        btn.className = 'menu_button';
+        btn.textContent = 'Move them to the gallery';
+        btn.addEventListener('click', () => { offerPictureMove(true).catch(e => console.warn('[Phone] picture move failed', e)); });
+        host.append(note, btn);
+    }
+    if (elsewhere.length) {
+        const note = document.createElement('small');
+        note.className = 'notes';
+        note.textContent = elsewhereText(elsewhere.length);
+        host.append(note);
+    }
 }
 
 /* ============================================================
@@ -2397,7 +2412,7 @@ function openGallery(id) {
             card.append(img, cap, kind);
             card.addEventListener('click', () => openBig(i));
             grid.append(card);
-            imageUrl(entry.key).then(u => { if (u) img.src = u; else card.classList.add('is-lost'); });
+            imageUrl(entry.key).then(u => { if (u) img.src = u; else { card.classList.add('is-lost'); card.title = 'This picture is kept in the storage of another browser, the one that drew it.'; } });
         });
     };
 
@@ -4317,7 +4332,7 @@ function photoPlaceholder(cur, m, mine, imgOn) {
     }
     return `<div class="rph-photo can-gen" data-ts="${escapeHtml(m.ts)}"><i class="fa-regular fa-image"></i><span class="rph-develop"><i class="fa-solid fa-camera"></i> ${escapeHtml(t('img_develop'))}</span></div>`;
 }
-function msgKey(cur, m) { return cur + '\u0001' + m.ts + '\u0001' + m.who + '\u0001' + m.text + '\u0001' + (m.imgKey || '') + (m.gen ? '\u0001g' : ''); }
+function msgKey(cur, m) { return cur + '\u0001' + m.ts + '\u0001' + m.who + '\u0001' + m.text + '\u0001' + (m.imgKey || '') + (m.gen ? '\u0001g' + (String(m.gen).startsWith('data:') ? '' : m.gen) : ''); }
 function msgByTs(cur, ts, type) {
     return threadOf(cur).find(x => x.ts === ts && (!type || classify(x.text).type === type)) || null;
 }
@@ -5220,7 +5235,7 @@ function setupUI() {
     $('.rph-settings .rph-drawer-toggle').on('click', function () {
         $('#rph-drawer').slideToggle();
         $(this).find('.inline-drawer-icon').toggleClass('down up');
-        try { document.getElementById('rph-random-pics')?.wkRefresh?.(); refreshMoveBox(); } catch { /* fork: random pictures and moving older pictures */ }
+        try { document.getElementById('rph-random-pics')?.wkRefresh?.(); refreshMoveBox().catch(() => {}); } catch { /* fork: random pictures and moving older pictures */ }
     });
     $('.rph-settings .rph-subtoggle').on('click', function () {
         $(this).next('.inline-drawer-content').slideToggle();
