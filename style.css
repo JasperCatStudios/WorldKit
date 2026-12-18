@@ -4027,3 +4027,8 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-ft-fill-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
 .snpc-ft-fill-list .snpc-cog-field-check { align-items: flex-start; }
 .snpc-ft-fill-said { font-size: 0.9em; }
+/* Cognition: the compare view beside VectFox (fork, phase R3) */
+.snpc-cog-compare { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.snpc-cog-compare-head { font-weight: bold; }
+.snpc-cog-compare-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.snpc-cog-compare-col { min-width: 0; }

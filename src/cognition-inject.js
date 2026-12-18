@@ -5,7 +5,7 @@ import { getSettings } from './settings.js';
 import { debugLog } from './constants.js';
 import { sceneNames } from './scene-cast.js';
 import { charactersMentionedIn } from './mentions.js';
-import { cognitionSettings, cognitionStore, cognitionRoster, castCharacters } from './cognition.js';
+import { cognitionSettings, cognitionStore, cognitionRoster, castCharacters, playerName } from './cognition.js';
 import { buildCognitionBlock, pickScene, recentWindow } from './cognition-recall-core.js';
 import { vectorSettings } from './vector-service.js';
 import { buildQueryText } from './vector-core.js';
@@ -43,20 +43,23 @@ export const lastCognitionSent = () => lastSent;
 /**
  * The block as it would be sent now.
  *
- * @param {{ type?: string, search?: boolean }} [opts] search: false skips the vector search
+ * @param {{ type?: string, search?: boolean, testMessage?: string }} [opts] search: false skips the vector search;
+ *   testMessage: built as if the player had just sent this message (the compare view), nothing is set
  * @returns {Promise<{ text: string, tokens: number, people: object[], scene: string[], searched: boolean, error: string,
  *                     agent: object|null }>}
  *   agent: what the recall agent did (cognition-agent.js), with `added` naming which memories it put in
  */
-export async function buildCurrentCognition({ type = 'normal', search = true } = {}) {
+export async function buildCurrentCognition({ type = 'normal', search = true, testMessage = '' } = {}) {
     const none = { text: '', tokens: 0, people: [], scene: [], searched: false, error: '', agent: null };
     const store = cognitionStore();
     if (!store) return none;
     const settings = cognitionSettings();
     const inject = settings.inject;
     const roster = cognitionRoster();
-    const chat = getContext()?.chat || [];
-    const skipLastReply = type === 'regenerate' || type === 'swipe';
+    const said = String(testMessage || '').trim();
+    const chat = [...(getContext()?.chat || [])];
+    if (said) chat.push({ is_user: true, is_system: false, name: playerName(), mes: said });
+    const skipLastReply = !said && (type === 'regenerate' || type === 'swipe');
     const recent = recentWindow(chat, { count: inject.scanDepth, skipLastReply });
 
     const known = getSettings().characters || [];
