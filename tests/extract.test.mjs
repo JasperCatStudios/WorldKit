@@ -57,7 +57,7 @@ test('the light pass keeps events, memories and moments with names, and drops wh
             { from: 'C2', to: 'C1', text: 'Rhea noticed something hidden.', first_meeting: false },
         ],
     };
-    const out = X.applyLightPass(s, answer, { table, roster, read: r, source, text: MESSAGE, date: 'Day 1' });
+    const out = X.applyLightPass(s, answer, { table, roster, read: r, source, text: MESSAGE, date: 'Day 1', strict: true });
     assert.equal(s.events.length, 1);
     const ev = s.events[0];
     assert.deepEqual(ev.participants, ['c_jeralt', P]);

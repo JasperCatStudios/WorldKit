@@ -80,7 +80,7 @@ test('a wrong belief without a lie, and claims that cannot be kept', () => {
     const out = X.applyLightPass(s, {
         learned: [{ who: 'C1', event: 'K1', awareness: 'full', how: 'inference', believes: 'Flayn was kidnapped in the night.' }],
         claims: [{ by: 'C9', to: ['C1'], said: 'Nothing.' }, { by: 'P', to: ['C2'], said: 'He did it.' }, { by: 'P', to: ['C1'], said: 'Byleth never left the dorm.', truth: 'maybe' }],
-    }, { table, roster, read: read(s, 7), source: src(7), text: 'z', known: known.refs });
+    }, { table, roster, read: read(s, 7), source: src(7), text: 'z', known: known.refs, strict: true });
     const kinds = out.added.map(a => a.kind);
     assert.deepEqual(kinds, ['event', 'knowledge']);
     const claim = s.events.find(e => e.kind === 'claim');
