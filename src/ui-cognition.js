@@ -17,6 +17,24 @@ import {
     undoRecord, setRelationshipByHand, setRulesByHand, putBackRelationship, applyTiesToCast, cognitionCounts,
     exportCognitionFile, importCognitionFile, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
+import { allArchivedMemories } from './cognition-archive.js';
+
+/**
+ * Saves a file of the chat or of one character, with the older memories from the chat's memory file
+ * read whole. If that file cannot be read, the rest is still saved, and the gap is said.
+ */
+async function exportWhole(opts = {}) {
+    let archived = [];
+    if (!opts.memoryId) {
+        try {
+            const store = cognitionStore();
+            archived = (await allArchivedMemories(store)).filter(m => !opts.character || m.holder === opts.character);
+        } catch (err) {
+            say('warning', `This chat's older memories could not be read from its memory file, so the saved file leaves them out. ${err?.message || err}`);
+        }
+    }
+    return exportCognitionFile({ ...opts, archived });
+}
 
 /**
  * The Cognition screen (fork), its own tab: what each person in this chat remembers, knows,
@@ -293,8 +311,8 @@ export function renderCognitionView(view) {
         required: true, placeholder: 'Show someone else: type a name…',
         onChange: (id) => { if (id) { picked = id; renderCognitionView(view); } },
     }));
-    pickRow.append(button('', () => {
-        const n = exportCognitionFile({ character: picked });
+    pickRow.append(button('', async () => {
+        const n = await exportWhole({ character: picked });
         if (!n) say('info', `Nothing is recorded for ${roster.nameOf(picked)} yet.`);
     }, { icon: 'fa-file-export', title: `Save what ${roster.nameOf(picked)} remembers, knows and feels as a file` }));
     if (!isPlayerId(picked)) {
@@ -336,11 +354,11 @@ function renderOverview(view) {
     const c = cognitionCounts() || {};
     const box = el('div', 'snpc-cog-overview');
     box.append(el('div', 'snpc-cog-counts',
-        `${c.memories || 0} memories · ${c.knowledge || 0} things known · ${c.relationships || 0} relationship sides · ${c.moments || 0} moments · ${c.events || 0} events · ${c.loops || 0} open loops`));
+        `${c.memories || 0} memories${c.archived ? ` (and ${c.archived} older in the memory file)` : ''} · ${c.knowledge || 0} things known · ${c.relationships || 0} relationship sides · ${c.moments || 0} moments · ${c.events || 0} events · ${c.loops || 0} open loops`));
     const bar = el('div', 'snpc-cog-bar');
     bar.append(
-        button('Export this chat', () => {
-            const n = exportCognitionFile();
+        button('Export this chat', async () => {
+            const n = await exportWhole();
             if (!n) say('info', 'Nothing is recorded in this chat yet.');
         }, { icon: 'fa-file-export', title: 'Save all of this chat\'s Cognition as a file, to bring into another chat' }),
         button('Import', async () => {
@@ -449,8 +467,12 @@ function renderMemories(body, { store, roster, people, who, name }) {
         top.after(host);
     }, { icon: 'fa-plus' }), filter);
     body.append(top);
+    const older = (store.archive?.index || []).filter(e => e.holder === who).length;
+    if (older) {
+        body.append(el('p', 'notes', `${older} older ${older === 1 ? 'memory' : 'memories'} of ${name} ${older === 1 ? 'is' : 'are'} kept in this chat's memory file, to keep the chat small. ${older === 1 ? 'It comes' : 'They come'} back whole when the story calls for ${older === 1 ? 'it' : 'them'}, and Export this chat includes ${older === 1 ? 'it' : 'them'}.`));
+    }
     if (!list.length) {
-        body.append(el('p', 'notes', all.length ? `${name} has no ${kindLabel(memoryKindFilter).toLowerCase()} memories.` : `${name} has no memories in this chat yet.`));
+        if (all.length || !older) body.append(el('p', 'notes', all.length ? `${name} has no ${kindLabel(memoryKindFilter).toLowerCase()} memories.` : `${name} has no memories in this chat yet.`));
         return;
     }
     for (const m of list) {

@@ -8,7 +8,7 @@ import { offerDownload } from './utils.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
 import {
     STORE_KEY, normalizeStore, makeRoster, playerId, addRecord, editRecord, removeRecord, forgetCharacter,
-    setRelationshipState, restoreRelationshipState, getRecord, setRules, reconcileWithChat, applyCaps, undoOne, undoChange, undoClose, counts, nextOrder,
+    setRelationshipState, restoreRelationshipState, getRecord, setRules, reconcileWithChat, applyCaps, undoOne, undoChange, undoClose, counts, nextOrder, CAPS,
     normalizeKinChange,
 } from './cognition-store-core.js';
 import { normalizeCognitionSettings } from './cognition-settings-core.js';
@@ -93,7 +93,9 @@ export function liveKinChanges() {
 export function saveCognitionStore() {
     const store = getContext()?.chatMetadata?.[STORE_KEY];
     if (store) {
-        const dropped = applyCaps(store);
+        // Older memories move to the chat's memory file (cognition-archive.js); only when it cannot be
+        // written do they stay here, up to the hard limit.
+        const dropped = applyCaps(store, { memoryCap: CAPS.memoriesInChatAtMost });
         const n = Object.values(dropped).reduce((a, b) => a + b.length, 0);
         if (n) debugLog('Cognition: over a cap, dropped', dropped);
     }
@@ -211,7 +213,8 @@ export function applyTiesToCast() {
 
 export function cognitionCounts() {
     const store = cognitionStore();
-    return store ? counts(store) : null;
+    // archived: older memories kept in the chat's memory file (cognition-archive.js).
+    return store ? { ...counts(store), archived: store.archive.index.length } : null;
 }
 
 /* ---- files --------------------------------------------------------------------------- */
@@ -220,11 +223,13 @@ const fileSlug = (s) => String(s || 'all').toLowerCase().replace(/[^a-z0-9]+/g, 
 
 /**
  * Saves this chat's Cognition as a file: the whole chat, one character, or one memory.
+ * archived: whole memories from the chat's memory file (cognition-archive.js), to go in with the rest.
  * @returns {number} How many records the file holds.
  */
-export function exportCognitionFile({ character = '', memoryId = '' } = {}) {
-    const store = cognitionStore();
-    if (!store) throw new Error('Open a chat first.');
+export function exportCognitionFile({ character = '', memoryId = '', archived = [] } = {}) {
+    const live = cognitionStore();
+    if (!live) throw new Error('Open a chat first.');
+    const store = archived.length ? { ...live, memories: live.memories.concat(archived) } : live;
     const roster = cognitionRoster();
     const data = exportCognition(store, roster, { character, memoryId });
     // The trees, circles and conflicts go with it, by name, so another install can take them in.

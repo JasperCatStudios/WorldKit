@@ -39,6 +39,7 @@ import { primeLore } from './src/profile-text.js';
 import { initInternalStates } from './src/internal-states.js';
 import { initOldBondsCleanup } from './src/old-bonds-cleanup.js';
 import { initCognition } from './src/cognition.js';
+import { initCognitionArchive } from './src/cognition-archive.js';
 import { initCognitionInject } from './src/cognition-inject.js';
 import { initCognitionExtract } from './src/cognition-extract.js';
 import { initVitals } from './src/vitals.js';
@@ -259,6 +260,7 @@ jQuery(async () => {
             }
             try {
                 initCognition();
+                initCognitionArchive();
                 initCognitionInject();
                 initCognitionExtract();
             } catch (cognitionErr) {

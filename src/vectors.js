@@ -206,7 +206,9 @@ const ADAPTERS = {
             const store = cognitionStore();
             if (!store) return [];
             const roster = cognitionRoster();
-            return store.memories.map(m => ({
+            // The older memories kept in the chat's memory file are searched by their index line, which holds
+            // the same summary and triggers, so their vectors stay as they were (cognition-archive-core.js).
+            return store.memories.concat(store.archive?.index || []).map(m => ({
                 id: m.id,
                 // What the memory is about, with names; never its quotes (see memoryEmbedText).
                 text: memoryEmbedText(m, roster),
@@ -567,7 +569,8 @@ export async function searchCognition(text, { want = 6 } = {}) {
     // Family and circle facts share the collection, so they are word-scored too, by their own text.
     const open = (id) => { const rec = manifest.entries?.[id]; return !rec || (rec.enabled !== false && !rec.deleted); };
     let docs = [];
-    try { docs = (cognitionStore()?.memories || []).filter(m => open(m.id)); } catch { /* no store */ }
+    // The memory file's older memories are word-scored by their index line: the same summary and triggers.
+    try { const st = cognitionStore(); docs = (st?.memories || []).concat(st?.archive?.index || []).filter(m => open(m.id)); } catch { /* no store */ }
     try { docs = docs.concat(kinVectorEntries().filter(f => open(f.id)).map(f => ({ id: f.id, summary: f.text }))); } catch { /* no families or circles */ }
     const { similarity, words } = hybridSimilarity(docs, text, meaning);
     return { similarity, meaning, words, error: '' };

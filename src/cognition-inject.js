@@ -13,6 +13,8 @@ import { searchCognition, moduleInUse } from './vectors.js';
 import { kinLinesForBlock } from './cognition-kin.js';
 import { runRecallAgent } from './cognition-agent.js';
 import { bestOf } from './cognition-agent-core.js';
+import { archivedCandidates, withMemories } from './cognition-archive-core.js';
+import { archivedMemories } from './cognition-archive.js';
 
 /**
  * WorldKit Cognition: putting the block in the story prompt (fork).
@@ -88,7 +90,18 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         searched = similarity !== null;
         agent = await agentRun;
     }
-    const block = buildCognitionBlock(store, roster, {
+    // A long chat's older memories wait in its memory file: the ones this turn's searches or trigger
+    // words found are read whole and ranked with the rest, under the same rules.
+    let recallStore = store;
+    if (store.archive?.index?.length) {
+        const want = archivedCandidates(store, {
+            holders, similarity, recentText: recent.text, threshold: vectorSettings().threshold,
+            agentIds: agent?.ran ? agent.lists.flat().map(h => h.id) : [],
+            most: Math.min(40, Math.max(8, (inject.perCharacter || 4) * holders.length * 2)),
+        });
+        if (want.length) recallStore = withMemories(store, await archivedMemories(store, want));
+    }
+    const block = buildCognitionBlock(recallStore, roster, {
         scene,
         recentText: recent.text,
         recentIds: recent.ids,

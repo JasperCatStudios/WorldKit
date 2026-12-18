@@ -39,7 +39,13 @@ export const SCHEMA_VERSION = 1;
  */
 export const CAPS = Object.freeze({
     events: 1000,
+    /** Past this, a character's oldest memories move out to the chat's memory file (cognition-archive-core.js). */
     memoriesPerHolder: 150,
+    /**
+     * Only when that file cannot be written do memories stay in the chat past the cap, and only up to
+     * this many: then the least important, oldest go, as they always did before the file.
+     */
+    memoriesInChatAtMost: 400,
     knowledgePerHolder: 200,
     momentsPerDirection: 40,
     historyPerRelationship: 20,
@@ -434,7 +440,69 @@ export const KINDS = Object.freeze({
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], reads: [], tidy: [], lastDate: '', threadsMoved: false };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], reads: [], tidy: [], archive: emptyArchive(), lastDate: '', threadsMoved: false };
+}
+
+/* ---- the memory file's index ---------------------------------------------------------- */
+
+/*
+ * A long chat's older memories live in a file of their own (cognition-archive-core.js). The chat
+ * keeps a line for each of them here: what they are searched by (the summary and triggers, the same
+ * text as before, so their vectors stay as they are) and what ranks them. The whole memory, with its
+ * account and quotes, is read from the file when the story needs it.
+ */
+export function emptyArchive() {
+    return { file: '', index: [] };
+}
+
+/** One memory's line in the index. */
+export function normalizeIndexEntry(raw) {
+    const r = isObj(raw) ? raw : {};
+    return {
+        id: str(r.id, 60),
+        holder: str(r.holder, 120),
+        title: str(r.title, TEXT.title),
+        summary: str(r.summary),
+        triggers: tagList(r.triggers, 12),
+        importance: int(r.importance, 0, 100, 50),
+        emotional_intensity: int(r.emotional_intensity, 0, 100, 30),
+        story_order: int(r.story_order, 0, 1e9, 0),
+        updated_at: num(r.updated_at, 0),
+        date: str(r.date, TEXT.date),
+        place: str(r.place, TEXT.short),
+        /** Kept or changed by hand: a taken-back read leaves it, as it does in the chat. */
+        hand: r.hand === true,
+    };
+}
+
+/** The index line of a whole memory. */
+export function indexEntryOf(m) {
+    return normalizeIndexEntry({ ...m, hand: m?.source?.type === 'hand' });
+}
+
+/** The file's name and its index, repaired. Index lines are unique, and never the player's. */
+export function normalizeArchive(raw) {
+    const r = isObj(raw) ? raw : {};
+    const file = /^[A-Za-z0-9_-]+\.json$/.test(String(r.file || '')) ? String(r.file) : '';
+    const seen = new Set();
+    const index = [];
+    for (const item of Array.isArray(r.index) ? r.index : []) {
+        const e = normalizeIndexEntry(item);
+        if (!e.id || !e.holder || isPlayerId(e.holder) || seen.has(e.id)) continue;
+        seen.add(e.id);
+        index.push(e);
+    }
+    return { file, index };
+}
+
+/** Takes one memory out of the index. Returns whether it was there. */
+export function dropFromIndex(store, id) {
+    const index = store?.archive?.index;
+    if (!Array.isArray(index)) return false;
+    const at = index.findIndex(e => e.id === id);
+    if (at === -1) return false;
+    index.splice(at, 1);
+    return true;
 }
 
 /** The whole store, repaired. Safe on undefined and on garbage. Keeps IDs unique per kind. */
@@ -468,6 +536,11 @@ export function normalizeStore(raw, now = Date.now()) {
     out.moments = out.moments.filter(m => m.from && m.to && m.from !== m.to);
     out.reads = (Array.isArray(r.reads) ? r.reads : []).map(normalizeRead).filter(x => x.key).slice(-CAPS.reads);
     out.tidy = normalizeTidy(r.tidy);
+    // A memory both in the chat and in the file's index is the one in the chat.
+    out.archive = normalizeArchive(r.archive);
+    const inChat = new Set(out.memories.map(m => m.id));
+    out.archive.index = out.archive.index.filter(e => !inChat.has(e.id));
+    for (const e of out.archive.index) maxOrder = Math.max(maxOrder, e.story_order || 0);
     out.order = maxOrder;
     out.lastDate = str(r.lastDate, TEXT.date);
     out.threadsMoved = r.threadsMoved === true;
@@ -504,11 +577,15 @@ function trimByHolder(list, holder, cap, weight) {
     return [...drop];
 }
 
-/** Applies every cap. Returns what was dropped, by kind, so a caller can log it. */
-export function applyCaps(store) {
+/**
+ * Applies every cap. Returns what was dropped, by kind, so a caller can log it.
+ * memoryCap: memories per character kept in the chat. Where the memory file takes the older ones,
+ * the caller passes CAPS.memoriesInChatAtMost, so that only a file that cannot be written drops any.
+ */
+export function applyCaps(store, { memoryCap = CAPS.memoriesPerHolder } = {}) {
     const dropped = { event: [], knowledge: [], memory: [], moment: [] };
     for (const holder of new Set(store.memories.map(m => m.holder))) {
-        dropped.memory.push(...trimByHolder(store.memories, holder, CAPS.memoriesPerHolder, m => m.importance + m.emotional_intensity / 2));
+        dropped.memory.push(...trimByHolder(store.memories, holder, memoryCap, m => m.importance + m.emotional_intensity / 2));
     }
     for (const holder of new Set(store.knowledge.map(k => k.holder))) {
         dropped.knowledge.push(...trimByHolder(store.knowledge, holder, CAPS.knowledgePerHolder, k => (k.status === 'current' ? 100 : 0) + k.confidence / 2));
@@ -579,7 +656,8 @@ export function removeRecord(store, kind, id) {
     const k = KINDS[kind];
     const list = store[k.list];
     const at = list.findIndex(r => r.id === id);
-    if (at === -1) return false;
+    // A memory kept in the chat's memory file goes from its index; the file forgets it on its next write.
+    if (at === -1) return kind === 'memory' ? dropFromIndex(store, id) : false;
     const [rec] = list.splice(at, 1);
     if (kind === 'event') {
         store.knowledge = store.knowledge.filter(r => r.event_id !== id);
@@ -599,6 +677,11 @@ export function forgetCharacter(store, id) {
         const before = store[list].length;
         store[list] = store[list].filter(r => !touches(r));
         n += before - store[list].length;
+    }
+    if (Array.isArray(store.archive?.index)) {
+        const before = store.archive.index.length;
+        store.archive.index = store.archive.index.filter(e => e.holder !== id);
+        n += before - store.archive.index.length;
     }
     const loops = store.loops.length;
     store.loops = store.loops.filter(l => l.owes !== id);
@@ -773,7 +856,12 @@ export function revertRead(store, key, pass = null) {
             const k = KINDS[a.kind];
             if (!k) continue;
             const rec = getRecord(store, a.kind, a.id);
-            if (!rec) continue;
+            if (!rec) {
+                // A memory moved to the chat's memory file is taken back from its index, unless kept by hand.
+                const line = a.kind === 'memory' && store.archive?.index?.find(e => e.id === a.id);
+                if (line && !line.hand && dropFromIndex(store, a.id)) n++;
+                continue;
+            }
             // A record changed by hand since is the player's own now: unlink it rather than lose it.
             if (rec.source?.type === 'hand') continue;
             if (removeRecord(store, a.kind, a.id)) n++;

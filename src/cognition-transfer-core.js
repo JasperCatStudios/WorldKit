@@ -46,6 +46,8 @@ export function exportCognition(store, roster, { character = '', memoryId = '', 
     const out = emptyStore();
     delete out.reads;
     delete out.order;
+    // The memory file's memories come in whole, through store.memories (see exportCognitionFile).
+    delete out.archive;
     if (memoryId) {
         const m = s.memories.find(x => x.id === memoryId);
         if (m) out.memories.push(m);
@@ -133,6 +135,8 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
 
     if (mode === 'replace') {
         for (const kind of KIND_NAMES) store[KINDS[kind].list] = [];
+        // The memory file's older memories go too: its next write leaves out what the index no longer lists.
+        if (store.archive) store.archive.index = [];
         store.reads = [];
     }
 
