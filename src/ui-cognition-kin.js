@@ -8,7 +8,7 @@ import {
 import { normalizeCircle, circlesOf, circleById, pathOf, setMember } from './cognition-circles-core.js';
 import { kinChangeLine } from './cognition-kin-story-core.js';
 import {
-    canonWorld, saveCanonWorld, chatWorld, cardsOf, storyChanges, removeStoryChange, saveStoryChangeToWorld, worldList,
+    canonWorld, saveCanonWorld, chatWorld, cardsOf, storyChanges, removeStoryChange, saveStoryChangeToWorld,
     exportStoryChanges, importStoryChanges, exportWorldKin, importWorldKin,
 } from './cognition-kin.js';
 
@@ -50,7 +50,6 @@ const KIND_WORDS = {
     spouse: 'married', partner: 'partners', engaged: 'engaged', ex: 'separated', widowed: 'widowed',
 };
 const WORD_LABELS = { n: 'Neutral words (parent, sibling)', f: 'Female words (mother, sister)', m: 'Male words (father, brother)' };
-const worldLabel = (w) => (w ? `the world "${w}"` : 'characters with no world');
 
 /**
  * Repeats a draw whenever Cognition or a world's tree changes, while the node is on the page, and
@@ -75,7 +74,7 @@ export function changeCanon(world, change) {
 }
 
 /**
- * A picker of someone in this world: its cards, the name-only people of its tree, and "someone
+ * A picker of someone: every card, the name-only people of its tree, and "someone
  * without a card", which shows a name box.
  */
 function personPicker(world, rec, { except = '', placeholder = 'Pick someone…' } = {}) {
@@ -133,7 +132,7 @@ function secretEditor(world, rec, link, nameOf, keyOf, onSave) {
         const names = known.value.split(',').map(s => s.trim()).filter(Boolean);
         const keys = names.map(keyOf).filter(Boolean);
         const missing = names.filter(n => !keyOf(n));
-        said.textContent = missing.length ? ` Not in this world's tree or cards: ${missing.join(', ')}.` : '';
+        said.textContent = missing.length ? ` Not in the tree or the cards: ${missing.join(', ')}.` : '';
         onSave({ on: on.checked, knownBy: keys, cover: cover.value });
     };
     on.addEventListener('change', () => {
@@ -267,11 +266,11 @@ export function buildFamilyCard(char) {
     const draw = () => {
         card.replaceChildren();
         if (!char?.id) { card.append(el('p', 'notes', 'Family trees are for characters with a card.')); return; }
-        const world = char.category || '';
+        const world = '';
         const key = personKey(char.id, char.name);
         const name = char.name || 'This character';
         card.append(el('p', 'notes',
-            `${name}'s family in ${worldLabel(world)}. Each world has one tree, so a link added here shows on the other person's tab too. `
+            `${name}'s family. Everyone is in one tree, whatever their group, so a link added here shows on the other person's tab too. `
             + 'Cognition sends a family link to the story only when it matters: the two are together, one is named, or the talk is close to it. '
             + 'Optional: a character with no tree is not affected.'));
         if (!cognitionSettings().familyTrees) card.append(el('p', 'notes', 'Family Trees is off in the Cognition settings, so nothing here reaches the story for now.'));
@@ -404,11 +403,11 @@ export function buildCirclesCard(char) {
     const draw = () => {
         card.replaceChildren();
         if (!char?.id) { card.append(el('p', 'notes', 'Circles are for characters with a card.')); return; }
-        const world = char.category || '';
+        const world = '';
         const key = personKey(char.id, char.name);
         const name = char.name || 'This character';
         card.append(el('p', 'notes',
-            `The groups ${name} belongs to in ${worldLabel(world)}: a house, an order, a crew, a club. A circle can sit inside a bigger one, `
+            `The circles ${name} belongs to: a house, an order, a crew, a club. A circle can sit inside a bigger one, `
             + 'and a member of the smaller circle counts as in the bigger one too. Optional, like the family tree.'));
         if (!cognitionSettings().circles) card.append(el('p', 'notes', 'Circles is off in the Cognition settings, so nothing here reaches the story for now.'));
         const rec = canonWorld(world);
@@ -474,7 +473,7 @@ export function buildCirclesCard(char) {
                 if (pick.value === '__new__') {
                     const n = newName.value.trim();
                     if (!n) { said.textContent = ' Name the circle.'; return false; }
-                    if (r.circles.some(c => c.name.toLowerCase() === n.toLowerCase())) { said.textContent = ' A circle of that name is already in this world.'; return false; }
+                    if (r.circles.some(c => c.name.toLowerCase() === n.toLowerCase())) { said.textContent = ' A circle of that name is already there.'; return false; }
                     circle = normalizeCircle({ name: n, parentId: inside.value });
                     delete circle._members;
                     r.circles.push(circle);
@@ -497,7 +496,6 @@ export function buildCirclesCard(char) {
 
 /* ---- the world box on the Cognition screen -------------------------------------------------- */
 
-let openWorld = null;
 let boxOpen = false;
 
 /** The "Families and circles" box on the Cognition screen. */
@@ -509,27 +507,16 @@ export function buildFamiliesBox() {
     const draw = () => {
         body.replaceChildren();
         body.append(el('p', 'notes',
-            'Each world has one family tree and its circles: the canon every story starts from. What happens in a story (a wedding, a birth, a death, '
+            'Everyone is in one family tree with its circles: the canon every story starts from. What happens in a story (a wedding, a birth, a death, '
             + 'someone joining a circle) stays in that chat as a story change, so two stories from the same canon can go their own ways. '
             + 'Save to world makes a change canon for every story.'));
-        const worlds = worldList();
-        if (openWorld === null || !worlds.includes(openWorld)) openWorld = worlds[0] ?? '';
-        const pick = el('select', 'text_pole');
-        if (!worlds.includes('')) pick.append(new Option('Characters with no world', ''));
-        for (const w of worlds) pick.append(new Option(w || 'Characters with no world', w));
-        pick.value = openWorld;
-        pick.addEventListener('change', () => { openWorld = pick.value; draw(); });
-        const top = el('div', 'snpc-cog-bar');
-        top.append(el('span', 'notes', 'World:'), pick);
-        body.append(top);
-
-        const world = openWorld;
-        body.append(el('p', 'notes', 'The tree and the circles themselves are on the Family tree and Circles tabs below. Here are the files, to share a world\'s families or carry a story into another chat.'));
+        const world = '';
+        body.append(el('p', 'notes', 'The tree and the circles themselves are on the Family tree and Circles tabs below, where Group shows one group at a time. Here are the files, to share the families or carry a story into another chat.'))
 
         const files = el('div', 'snpc-cog-bar');
         files.append(
-            button('fa-file-export', 'Export families', 'Saves this world\'s tree and circles as a file, by name, to share or keep.', () => exportWorldKin(world)),
-            button('fa-file-import', 'Import families', 'Adds what a families file has that this world is missing. Nothing already here is changed.', async () => {
+            button('fa-file-export', 'Export families', 'Saves the family tree and circles as a file, by name, to share or keep.', () => exportWorldKin(world)),
+            button('fa-file-import', 'Import families', 'Adds what a families file has that the tree is missing. Nothing already here is changed.', async () => {
                 const r = await importWorldKin(world);
                 if (!r) return;
                 if (!r.ok) toastr.warning(r.reason, 'WorldKit');
@@ -552,11 +539,11 @@ export function buildFamiliesBox() {
         } else body.append(el('p', 'notes', 'Nothing has changed in this chat\'s story yet. Changes are found as replies are read, and each shows under its reply with its own undo.'));
         const io = el('div', 'snpc-cog-bar');
         io.append(
-            button('fa-file-export', 'Export story changes', 'Saves this chat\'s story changes for this world as a file, to carry into another chat.', () => {
+            button('fa-file-export', 'Export story changes', 'Saves this chat\'s story changes as a file, to carry into another chat.', () => {
                 const n = exportStoryChanges(world);
-                if (!n) toastr.info('This chat has no story changes for this world.', 'WorldKit');
+                if (!n) toastr.info('This chat has no story changes.', 'WorldKit');
             }),
-            button('fa-file-import', 'Import story changes', 'Brings a story-changes file into this chat, for this world. Changes already here are skipped. Canon is not touched.', async () => {
+            button('fa-file-import', 'Import story changes', 'Brings a story-changes file into this chat. Changes already here are skipped. Canon is not touched.', async () => {
                 const r = await importStoryChanges(world);
                 if (!r) return;
                 if (!r.ok) toastr.warning(r.reason || 'That file could not be read.', 'WorldKit');

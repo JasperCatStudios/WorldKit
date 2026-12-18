@@ -3,7 +3,7 @@ import { cognitionSettings, cognitionStore } from './cognition.js';
 import { getSettings } from './settings.js';
 import {
     PARENT_KINDS, PARTNER_KINDS, ensurePerson, personKey, personOf, kinNames, parentProblem,
-    normalizeParentLink, normalizePartnerLink, relativesOf, kinLabel, removePerson,
+    normalizeParentLink, normalizePartnerLink, relativesOf, kinLabel, removePerson, groupView, groupCircles,
 } from './cognition-kin-core.js';
 import { normalizeCircle, circleById, canNest, pathOf, setMember, removeCircle, membersOf, countsIn, isFormer, rankedMembers } from './cognition-circles-core.js';
 import { canonWorld, chatWorld, cardsOf, storyChanges, worldList } from './cognition-kin.js';
@@ -23,7 +23,7 @@ import {
 /**
  * WorldKit Cognition: the Family tree and Circles tabs (fork).
  *
- * Family tree: everyone in a world's tree on one chart, a generation to a row, with zoom. Press
+ * Family tree: everyone in the one tree on one chart (a group filter narrows it), a generation to a row, with zoom. Press
  * someone to see their family and add to it; anyone in the cast can be added with a search, and
  * someone with no card by name.
  *
@@ -31,7 +31,7 @@ import {
  * eight people, or holding other circles) is a thick ring with its smaller circles inside. Press
  * a circle to change it or its members; Open goes inside a ring. Removing one always asks first.
  *
- * Both edit the world's canon, which every chat starts from. The layout rules are in
+ * Both edit the tree's canon, which every chat starts from. The layout rules are in
  * cognition-kin-layout-core.js; none of this reaches the story model.
  */
 
@@ -65,30 +65,34 @@ const CLOSE_RELS = ['parent', 'stepparent', 'partner', 'sibling', 'half', 'steps
 
 /* ---- shared --------------------------------------------------------------------------------- */
 
-let world = null;
+/** Everyone is in one tree; the group filter (a character's category) only narrows what shows. */
+let group = null;
+const EVERYONE = '\u0000everyone';
 
-/** The world the tabs show: the one picked, else the shown person's, else the first. */
-function shownWorld(ctx) {
-    const worlds = worldList();
-    if (world !== null && (worlds.includes(world) || world === '')) return world;
-    const char = (getSettings().characters || []).find(c => c?.id === ctx?.who);
-    world = char ? (char.category || '') : (worlds[0] ?? '');
-    return world;
+/** The one tree's key: the tabs always edit the whole tree. */
+function shownWorld() { return ''; }
+
+/** The group the tabs show, or null for everyone. */
+function shownGroup() {
+    if (group !== null && group !== '' && !worldList().includes(group)) group = null;
+    return group;
 }
 
 function worldPicker(ctx, extra = []) {
     const bar = el('div', 'snpc-cog-bar snpc-ft-top');
     const pick = el('select', 'text_pole');
-    const worlds = worldList();
-    if (!worlds.includes('')) pick.append(new Option('Characters with no world', ''));
-    for (const w of worlds) pick.append(new Option(w || 'Characters with no world', w));
-    pick.value = shownWorld(ctx);
-    pick.addEventListener('change', () => { world = pick.value; famSel = ''; famEdit = ''; crSel = ''; crFocus = ''; crFind = ''; ctx.redraw(); });
-    bar.append(el('span', 'notes', 'World:'), pick, ...extra);
+    pick.title = 'Everyone is in one tree. Pick a group to show only its people and their close family.';
+    pick.append(new Option('Everyone', EVERYONE));
+    for (const g of worldList()) pick.append(new Option(g, g));
+    if ((getSettings().characters || []).some(c => c?.id && !c.category)) pick.append(new Option('No group', ''));
+    const now = shownGroup();
+    pick.value = now === null ? EVERYONE : now;
+    pick.addEventListener('change', () => { group = pick.value === EVERYONE ? null : pick.value; famSel = ''; famEdit = ''; crSel = ''; crFocus = ''; crFind = ''; ctx.redraw(); });
+    bar.append(el('span', 'notes', 'Group:'), pick, ...extra);
     return bar;
 }
 
-/** Everyone a search can offer in a world: its cards, then the people of its tree with no card. */
+/** Everyone a search can offer: every card, then the people of its tree with no card. */
 function sourceFor(w, rec, ctx) {
     const cards = cardsOf(w);
     const people = cards.map(c => ({ id: personKey(c.id, c.name), name: c.name, aliases: c.aliases || [] }));
@@ -164,7 +168,7 @@ export function renderFamilyTab(body, ctx) {
     const rec = famView === 'story' ? chatWorld(w).world : canon;
     const cards = cardsOf(w);
     const { nameOf, keyOf } = kinNames(rec, cards);
-    const L = treeLayout(rec, nameOf);
+    const L = treeLayout(groupView(rec, cards, shownGroup()), nameOf);
 
     const wrap = el('div', 'snpc-ft');
     const chart = el('div', 'snpc-ft-chart');
@@ -239,7 +243,9 @@ export function renderFamilyTab(body, ctx) {
             inner.append(card);
         }
     } else {
-        inner.append(el('p', 'notes snpc-ft-empty', 'Nobody in this world has family links yet. Pick someone on the right to start the tree.'));
+        inner.append(el('p', 'notes snpc-ft-empty', shownGroup() === null
+            ? 'Nobody has family links yet. Pick someone on the right to start the tree.'
+            : 'Nobody in this group has family links yet. Pick someone on the right, or show Everyone.'));
         stage.style.width = stage.style.height = '';
     }
     stage.append(inner);
@@ -403,9 +409,9 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     if (card) side.append(fillBox(w, rec, card, key, ctx));
 
     if (me) {
-        side.append(button('fa-user-minus', 'Take out of the tree', `Takes ${name} and every family link of theirs out of this world's tree. Their card stays.`, async () => {
+        side.append(button('fa-user-minus', 'Take out of the tree', `Takes ${name} and every family link of theirs out of the family tree. Their card stays.`, async () => {
             const yes = await Popup.show.confirm(`Take ${name} out of the family tree?`,
-                `Every family link and circle membership ${name} has in this world goes. Their card stays, and so do story changes already made in chats.`);
+                `Every family link and circle membership ${name} has goes. Their card stays, and so do story changes already made in chats.`);
             if (!yes) return;
             changeCanon(w, (r) => { removePerson(r, key); return true; });
             famSel = '';
@@ -474,7 +480,7 @@ function fillBox(w, rec, card, key, ctx) {
             row.append(tick, el('span', '', s.text));
             rows.append(row);
         }
-        box.append(rows, button('fa-plus', 'Add ticked', 'Adds only the ticked lines to this world\'s tree and circles', () => {
+        box.append(rows, button('fa-plus', 'Add ticked', 'Adds only the ticked lines to the family tree and circles', () => {
             const picks = mine.list.filter(x => mine.ticked.has(x.id));
             if (!picks.length) { mine.said = 'Tick at least one line.'; ctx.redraw(); return; }
             let res = { added: 0, problems: [] };
@@ -540,7 +546,8 @@ export function renderCirclesTab(body, ctx) {
     tools.append(crumbs, find, button('fa-plus', 'New circle', crFocus ? 'A new circle inside the one you are in' : 'A new circle', () => { crSel = '__new__'; ctx.redraw(); }, 'is-primary'));
     main.append(tools);
 
-    const nodes = circleLayout(rec.circles, crFocus, (id) => membersOf(rec.circles, id));
+    const shownCircles = groupCircles(rec, cards, shownGroup());
+    const nodes = circleLayout(shownCircles, crFocus, (id) => membersOf(rec.circles, id));
     const B = circleBoard(nodes);
     const viewport = el('div', 'snpc-ft-viewport snpc-cr-viewport');
     const stage = el('div', 'snpc-ft-stage');
@@ -580,7 +587,7 @@ export function renderCirclesTab(body, ctx) {
     board.style.height = `${B.height}px`;
     board.style.padding = `${B.pad}px`;
     if (!nodes.length) {
-        board.append(el('p', 'notes', crFocus ? 'No circles inside this one yet. Press New circle to add one.' : 'No circles yet: a house, an order, a crew, a club. Press New circle to add one.'));
+        board.append(el('p', 'notes', shownGroup() !== null && rec.circles.length ? 'No circle here has anyone from this group. Show Everyone to see them all.' : crFocus ? 'No circles inside this one yet. Press New circle to add one.' : 'No circles yet: a house, an order, a crew, a club. Press New circle to add one.'));
         board.style.width = board.style.height = '';
         board.classList.add('is-empty');
     }
@@ -595,7 +602,7 @@ export function renderCirclesTab(body, ctx) {
     stage.append(board);
     viewport.append(stage);
     if (nodes.length) size();
-    viewport.addEventListener('scroll', () => { crScroll = { left: viewport.scrollLeft, top: viewport.scrollTop, key: `${w}|${crFocus}` }; });
+    viewport.addEventListener('scroll', () => { crScroll = { left: viewport.scrollLeft, top: viewport.scrollTop, key: `${w}|${shownGroup()}|${crFocus}` }; });
     viewport.addEventListener('wheel', (e) => {
         if (!e.ctrlKey) return;
         e.preventDefault();
@@ -609,7 +616,7 @@ export function renderCirclesTab(body, ctx) {
     later(() => {
         if (!viewport.isConnected) return;
         if (crZoom === null && nodes.length) fit();
-        else if (crScroll.key === `${w}|${crFocus}`) { viewport.scrollLeft = crScroll.left; viewport.scrollTop = crScroll.top; }
+        else if (crScroll.key === `${w}|${shownGroup()}|${crFocus}`) { viewport.scrollLeft = crScroll.left; viewport.scrollTop = crScroll.top; }
     });
     wrap.append(main, circleSide(w, rec, nameOf, source, ctx));
     body.append(wrap);
@@ -876,7 +883,7 @@ function circleSide(w, rec, nameOf, source, ctx) {
             if (!n) { said.textContent = 'Name the circle.'; return; }
             let made = '';
             changeCanon(w, (r) => {
-                if (r.circles.some(c => c.name.toLowerCase() === n.toLowerCase())) { said.textContent = 'A circle of that name is already in this world.'; return false; }
+                if (r.circles.some(c => c.name.toLowerCase() === n.toLowerCase())) { said.textContent = 'A circle of that name is already there.'; return false; }
                 const c = normalizeCircle({ name: n, kind: kind.value, parentId: inside.value });
                 delete c._members;
                 r.circles.push(c);
@@ -1064,6 +1071,6 @@ export const familyTabsOn = () => ({ family: Boolean(cognitionSettings().familyT
 
 /** For tests: forget what was picked. */
 export function resetFamilyTabs() {
-    world = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famFill = null; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: '' };
+    group = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famFill = null; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: '' };
     crSel = ''; crFocus = ''; crFind = ''; newInside = ''; crLines = false;
 }

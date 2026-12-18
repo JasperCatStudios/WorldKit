@@ -542,3 +542,50 @@ export function mergeWorld(into, add) {
     }
     return normalizeWorld(out);
 }
+
+/* ---- one tree for everyone (Jessie, Dec 18: "one family tree for everyone with groups as a filter") ---- */
+
+/**
+ * Every world's record laid into one: the record kept under '' first, then the others by name.
+ * People are matched by card (or by name for someone with no card), circles by name.
+ */
+export function oneWorldOf(worldKin) {
+    const all = isObj(worldKin) ? worldKin : {};
+    const names = Object.keys(all).filter(k => k !== '').sort((a, b) => a.localeCompare(b));
+    let out = normalizeWorld(all['']);
+    for (const name of names) out = mergeWorld(out, all[name]);
+    return out;
+}
+
+/**
+ * The part of the tree a group filter shows: the group's cards and their close family (parents,
+ * partners and children), with only the links between them. `group` null shows everyone.
+ */
+export function groupView(world, cards, group) {
+    if (group === null || group === undefined) return world;
+    const inGroup = new Set((cards || []).filter(c => c?.id && (c.category || '') === group).map(c => String(c.id)));
+    const mine = new Set(world.people.filter(p => p.id && inGroup.has(String(p.id))).map(p => p.key));
+    const keep = new Set(mine);
+    for (const l of world.parents) if (mine.has(l.parent) || mine.has(l.child)) { keep.add(l.parent); keep.add(l.child); }
+    for (const l of world.partners) if (mine.has(l.a) || mine.has(l.b)) { keep.add(l.a); keep.add(l.b); }
+    return {
+        ...world,
+        people: world.people.filter(p => keep.has(p.key)),
+        parents: world.parents.filter(l => keep.has(l.parent) && keep.has(l.child)),
+        partners: world.partners.filter(l => keep.has(l.a) && keep.has(l.b)),
+    };
+}
+
+/** The circles a group filter shows: those with a member of the group, and the circles they sit inside. */
+export function groupCircles(world, cards, group) {
+    if (group === null || group === undefined) return world.circles;
+    const inGroup = new Set((cards || []).filter(c => c?.id && (c.category || '') === group).map(c => String(c.id)));
+    const keys = new Set(world.people.filter(p => p.id && inGroup.has(String(p.id))).map(p => p.key));
+    const byId = new Map(world.circles.map(c => [c.id, c]));
+    const keep = new Set();
+    for (const c of world.circles) {
+        if (!c.members.some(m => keys.has(m.key))) continue;
+        for (let at = c, n = 0; at && !keep.has(at.id) && n < 50; at = byId.get(at.parentId), n++) keep.add(at.id);
+    }
+    return world.circles.filter(c => keep.has(c.id));
+}

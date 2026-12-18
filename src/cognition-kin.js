@@ -6,7 +6,7 @@ import {
     cognitionSettings, cognitionStore, cognitionRoster, castCharacters, currentPlayerId, saveCognitionStore, changeCognition,
     liveKinChanges, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
-import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWorld, worldHasKin } from './cognition-kin-core.js';
+import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWorld, worldHasKin, oneWorldOf } from './cognition-kin-core.js';
 import {
     storyWorld, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets,
 } from './cognition-kin-story-core.js';
@@ -26,71 +26,77 @@ export function kinOn() {
     return { family: s.familyTrees, circles: s.circles, any: s.familyTrees || s.circles };
 }
 
-/** The worlds characters can be in (the category register), with "" for no world. */
+/*
+ * Everyone is in one family tree, with its circles (Jessie, Dec 18: "one family tree for
+ * everyone with groups as a filter"). A character's category is a group the tabs can filter by,
+ * not a world of its own. The `world` arguments below are kept for the callers and not used.
+ * Trees saved per category before are laid into the one tree the first time it is read.
+ */
+const ALL = '';
+
+/** Lays trees kept per category into the one tree, once. Returns whether anything moved. */
+function oneTree() {
+    const s = getSettings();
+    if (!s.worldKin || typeof s.worldKin !== 'object' || Array.isArray(s.worldKin)) s.worldKin = {};
+    if (!Object.keys(s.worldKin).some(k => k !== ALL)) return false;
+    s.worldKin = { [ALL]: oneWorldOf(s.worldKin) };
+    saveSettings();
+    return true;
+}
+
+/** The groups characters can be in (the category register), for the group filter. */
 export function worldList() {
     const s = getSettings();
     const names = new Set((s.categories || []).filter(Boolean));
     for (const c of s.characters || []) if (c?.category) names.add(c.category);
-    for (const w of Object.keys(s.worldKin || {})) if (w) names.add(w);
     return [...names].sort((a, b) => a.localeCompare(b));
 }
 
-/** The characters of one world. */
-export function cardsOf(world) {
-    return (getSettings().characters || []).filter(c => c?.id && c.name && (c.category || '') === (world || ''));
+/** Every character, since everyone is in the one tree. */
+export function cardsOf(_world) {
+    return (getSettings().characters || []).filter(c => c?.id && c.name);
 }
 
-/** One world's canon, repaired. */
-export function canonWorld(world) {
+/** The tree's canon, repaired. */
+export function canonWorld(_world) {
+    oneTree();
     const s = getSettings();
-    if (!s.worldKin || typeof s.worldKin !== 'object' || Array.isArray(s.worldKin)) s.worldKin = {};
-    const rec = normalizeWorld(s.worldKin[world || '']);
-    s.worldKin[world || ''] = rec;
+    const rec = normalizeWorld(s.worldKin[ALL]);
+    s.worldKin[ALL] = rec;
     return rec;
 }
 
-/** Saves one world's canon, and lets the open chat follow (ties, secrets, the vectors). */
-export function saveCanonWorld(world, rec) {
-    const s = getSettings();
-    if (!s.worldKin || typeof s.worldKin !== 'object') s.worldKin = {};
-    s.worldKin[world || ''] = normalizeWorld(rec);
+/** Saves the tree's canon, and lets the open chat follow (ties, secrets, the vectors). */
+export function saveCanonWorld(_world, rec) {
+    oneTree();
+    getSettings().worldKin[ALL] = normalizeWorld(rec);
     saveSettings();
     eventSource.emit(COGNITION_CHANGED_EVENT);
 }
 
-/** One world as the open chat's story has it (canon with this chat's story changes). */
-export function chatWorld(world) {
-    return storyWorld(canonWorld(world), liveKinChanges(), world || '', cardsOf(world));
+/** The tree as the open chat's story has it (canon with this chat's story changes). */
+export function chatWorld(_world) {
+    // A change read before the one tree may still name its group; it goes in all the same.
+    const changes = liveKinChanges().map(c => ((c.world || '') === ALL ? c : { ...c, world: ALL }));
+    return storyWorld(canonWorld(ALL), changes, ALL, cardsOf(ALL));
 }
 
-/** The open chat's story changes for one world (every world with null), oldest first. */
-export function storyChanges(world = null) {
-    return liveKinChanges().filter(c => world === null || (c.world || '') === (world || '')).sort((a, b) => a.story_order - b.story_order);
+/** The open chat's story changes, oldest first. */
+export function storyChanges(_world = null) {
+    return liveKinChanges().slice().sort((a, b) => a.story_order - b.story_order);
 }
 
-/** Every world that has a tree or circles, as this chat has it: name to { world, nameOf, keyOf }. */
+/** The tree when it has anything, as this chat has it: '' to { world, nameOf, keyOf }. */
 export function chatWorlds() {
     const out = new Map();
-    const names = new Set([...Object.keys(getSettings().worldKin || {}), ...liveKinChanges().map(c => c.world || '')]);
-    for (const name of names) {
-        const { world } = chatWorld(name);
-        if (!worldHasKin(world) && !world.circles.length) continue;
-        out.set(name, { world, ...kinNames(world, cardsOf(name)) });
-    }
+    const { world } = chatWorld(ALL);
+    if (worldHasKin(world) || world.circles.length) out.set(ALL, { world, ...kinNames(world, cardsOf(ALL)) });
     return out;
 }
 
-/**
- * The world of someone in this chat: a card's category. The player has none of their own, so
- * the player belongs to the world most of the cast is in.
- */
-export function worldOfId(id) {
-    if (id === currentPlayerId()) {
-        const count = new Map();
-        for (const c of castCharacters()) count.set(c.category || '', (count.get(c.category || '') || 0) + 1);
-        return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-    }
-    return (getSettings().characters || []).find(c => c?.id === id)?.category || '';
+/** Where someone is in the trees: everyone is in the one tree. */
+export function worldOfId(_id) {
+    return ALL;
 }
 
 /** The ties the trees write, for applyKnownTies. Empty while family trees are off. */
@@ -159,22 +165,20 @@ export function saveStoryChangeToWorld(id) {
     const store = cognitionStore();
     const change = store?.kinChanges.find(c => c.id === id);
     if (!change) return false;
-    const world = change.world || '';
-    saveCanonWorld(world, saveChangeToWorld(canonWorld(world), change, cardsOf(world)));
+    saveCanonWorld(ALL, saveChangeToWorld(canonWorld(ALL), { ...change, world: ALL }, cardsOf(ALL)));
     changeCognition(s => removeRecord(s, 'kinChange', id));
     return true;
 }
 
-const slug = (s) => String(s || 'world').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'world';
 const date = () => new Date().toISOString().slice(0, 10);
 
 /** Saves this chat's story changes (one world's, or all) as a file. Returns how many. */
 export function exportStoryChanges(world = null) {
     const store = cognitionStore();
     if (!store) throw new Error('Open a chat first.');
-    const file = storyChangesToFile(store.kinChanges, { world });
+    const file = storyChangesToFile(store.kinChanges, { world: null });
     if (!file.changes.length) return 0;
-    offerDownload(file, `worldkit-story-changes-${slug(world ?? 'all')}-${date()}.json`);
+    offerDownload(file, `worldkit-story-changes-${date()}.json`);
     return file.changes.length;
 }
 
@@ -200,7 +204,7 @@ export async function importStoryChanges(world = null) {
     if (text === null) return null;
     let data;
     try { data = JSON.parse(text); } catch { return { ok: false, reason: 'That file is not JSON.', added: 0, skipped: 0 }; }
-    const result = changeCognition(s => storyChangesFromFile(s, data, { world }));
+    const result = changeCognition(s => storyChangesFromFile(s, data, { world: ALL }));
     return result;
 }
 
@@ -210,8 +214,8 @@ export async function importStoryChanges(world = null) {
 export function exportWorldKin(world) {
     const rec = canonWorld(world);
     const { nameOf } = kinNames(rec, cardsOf(world));
-    const data = { format: 'worldkit-families', version: 1, exported: Date.now(), world: world || '', ...worldToFile(rec, nameOf) };
-    offerDownload(data, `worldkit-families-${slug(world)}-${date()}.json`);
+    const data = { format: 'worldkit-families', version: 1, exported: Date.now(), world: '', ...worldToFile(rec, nameOf) };
+    offerDownload(data, `worldkit-families-${date()}.json`);
 }
 
 /** Lays a families file over one world's canon: what is missing is added, nothing is changed. */
@@ -239,7 +243,7 @@ export async function importWorldKin(world) {
 export function kinForCharacterFile(characters) {
     const out = {};
     const ids = new Set(characters.map(c => c.id));
-    for (const world of new Set(characters.map(c => c.category || ''))) {
+    for (const world of [ALL]) {
         const rec = canonWorld(world);
         const keys = new Set(rec.people.filter(p => p.id && ids.has(p.id)).map(p => p.key));
         if (!keys.size) continue;
@@ -268,14 +272,14 @@ export function kinForCharacterFile(characters) {
  */
 export function mergeFamilies(data) {
     const n = { people: 0, links: 0, circles: 0, conflicts: 0 };
-    for (const [world, file] of Object.entries(data && typeof data === 'object' && !Array.isArray(data) ? data : {})) {
-        const before = canonWorld(world);
-        const merged = mergeWorld(before, worldFromFile(file, cardsOf(world)));
+    for (const [, file] of Object.entries(data && typeof data === 'object' && !Array.isArray(data) ? data : {})) {
+        const before = canonWorld(ALL);
+        const merged = mergeWorld(before, worldFromFile(file, cardsOf(ALL)));
         n.people += merged.people.length - before.people.length;
         n.links += merged.parents.length + merged.partners.length - before.parents.length - before.partners.length;
         n.circles += merged.circles.length - before.circles.length;
         n.conflicts += merged.conflicts.length - before.conflicts.length;
-        getSettings().worldKin[world || ''] = merged;
+        getSettings().worldKin[ALL] = merged;
     }
     if (n.people || n.links || n.circles || n.conflicts) eventSource.emit(COGNITION_CHANGED_EVENT);
     return n;
@@ -292,8 +296,7 @@ export function kinFromCharacterFile(data) {
  */
 export function kinForChatFile() {
     const out = {};
-    const worlds = new Set([...castCharacters().map(c => c.category || ''), ...liveKinChanges().map(c => c.world || '')]);
-    for (const world of worlds) {
+    for (const world of [ALL]) {
         const rec = canonWorld(world);
         if (!rec.people.length && !rec.circles.length) continue;
         out[world] = worldToFile(rec, kinNames(rec, cardsOf(world)).nameOf);
