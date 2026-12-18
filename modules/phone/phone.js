@@ -2030,9 +2030,9 @@ async function runGenQueue() {
                 if (live) {
                     const old = live.gen;                 // a redraw replaces the photo only once the new one is here
                     if (stored) { live.gen = key; galleryAdd(job.contactId, { key, prompt: promptUsed, mode: live.req?.mode || 'character', title: photoTitle(live) }); }
+                    else live.gen = typeof data === 'string' ? data : await blobToDataUrl(data);  // no storage: the old way
                     // Fork: every drawn picture is also kept on disk, in the WorldKit gallery of whoever sent it.
                     keepDrawnPicture({ name: live.name, data, prompt: promptUsed, mode: live.req?.mode || 'character', api: detectImageMode(), workflow: detectImageMode() !== 'comfy' ? '' : (extras.selfie ? 'selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'general workflow' : 'built-in graph')) });
-                    else live.gen = typeof data === 'string' ? data : await blobToDataUrl(data);  // no storage: the old way
                     saveSettings();
                     if (old && old !== live.gen) dropImages([old]);
                 } else if (stored) dropImages([key]);
