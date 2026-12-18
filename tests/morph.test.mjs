@@ -38,3 +38,14 @@ test('a busy container is gone into, never put in another node\'s place', () => 
     const news = [d('ov:4', { shape: 'div.ov' }), d('body:2', { shape: 'div.body', container: true })];
     assert.deepEqual(planChildren(olds, news), [{ fresh: 0, at: 0 }, { old: 1, at: 1, patch: true }]);
 });
+
+test('a row with the focus in it is never moved into another row\'s place', () => {
+    const d = (sig, shape, extra = {}) => ({ sig, shape, ...extra });
+    // Old: the overview, Whose mind (focus in its name box), the tabs. New: all three redrawn, the overview changed.
+    const olds = [d('A1', 'DIV.over'), d('P1', 'DIV.pick', { busy: true, form: false }), d('T', 'DIV.tabs')];
+    const news = [d('A2', 'DIV.over'), d('P2', 'DIV.pick'), d('T', 'DIV.tabs')];
+    assert.deepEqual(planChildren(olds, news), [{ fresh: 0, at: 0 }, { old: 1, at: 1 }, { old: 2, at: 2 }]);
+    // A focused row with nothing drawn for it goes; an open form with nothing drawn for it stays.
+    assert.deepEqual(planChildren([d('P1', 'DIV.pick', { busy: true, form: false }), d('T', 'DIV.tabs')], [d('T', 'DIV.tabs')]), [{ old: 1, at: 0 }]);
+    assert.deepEqual(planChildren([d('F', 'DIV.edit', { busy: true, form: true }), d('T', 'DIV.tabs')], [d('T', 'DIV.tabs')]), [{ old: 0, at: null }, { old: 1, at: 0 }]);
+});

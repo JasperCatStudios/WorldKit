@@ -280,6 +280,8 @@ function buildForm(fields, values, { onSave, onCancel, saveLabel = 'Save', peopl
         }
         try {
             onSave(data);
+            // A saved form closes: an open form is kept through a redraw, so it would stay over the list.
+            onCancel?.();
         } catch (err) {
             warn.hidden = false;
             warn.textContent = String(err?.message || err);
@@ -729,6 +731,8 @@ function whoKnewEditor(ev, { store, roster, people }, back) {
                 `${[...new Set(lost.map(m => roster.nameOf(m.holder)))].join(', ')} did not know it happened, so a memory of it is wrong. Cancel keeps the memories and still saves who knew.`,
             ));
         }
+        // Close the editor first: an open form is kept through a redraw, so it would stay over the list.
+        back();
         setEventAwarenessByHand(ev.id, changes, { dropMemories });
     }, { icon: 'fa-check' }));
     if (ev.source?.type === 'chat') {
@@ -739,7 +743,7 @@ function whoKnewEditor(ev, { store, roster, people }, back) {
             if (b) b.disabled = true;
             const out = await checkEventAgain(ev.id);
             if (b) b.disabled = false;
-            if (out.ok) globalThis.toastr?.success('Read again.', 'WorldKit');
+            if (out.ok) { back(); globalThis.toastr?.success('Read again.', 'WorldKit'); }
             else globalThis.toastr?.warning(out.why, 'WorldKit');
         }, { icon: 'fa-rotate', title: 'Read the message this came from again' });
         acts.append(again);

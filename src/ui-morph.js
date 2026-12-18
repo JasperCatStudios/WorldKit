@@ -18,6 +18,7 @@ function describe(node) {
         sig: node.outerHTML.replace(/\sopen(="[^"]*")?(?=[\s>/])/g, ''),
         shape: `${node.tagName}.${node.className}`,
         busy: node.matches(BUSY) || Boolean(node.querySelector(BUSY)) || isEditingIn(node),
+        form: node.matches(BUSY) || Boolean(node.querySelector(BUSY)),
         container: node.hasAttribute('data-morph'),
     };
 }
