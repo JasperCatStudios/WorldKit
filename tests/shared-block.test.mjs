@@ -81,7 +81,7 @@ test('a memory of one event held by several people goes once, with each side und
     S.addRecord(s, 'memory', { holder: 'c_jeralt', event_id: ev.id, title: 'The tower', summary: 'The tower fell on the square.', narrative: 'Jeralt pulled Rhea clear.', quotes: [q], importance: 90 });
     S.addRecord(s, 'memory', { holder: 'c_rhea', event_id: ev.id, title: 'The tower', summary: 'The tower fell on the square.', narrative: 'Rhea froze until Jeralt grabbed her.', quotes: [q], impact: 'Rhea owes Jeralt her life.', importance: 90 });
     const out = R.buildCognitionBlock(s, roster, { scene: ['c_jeralt', 'c_rhea', P], inject });
-    assert.match(out.text, new RegExp(`${R.TOGETHER_HEADING}\\n- The tower: The tower fell on the square\\. Remembered by Jeralt and Rhea\\.`));
+    assert.match(out.text, new RegExp(`${R.TOGETHER_HEADING}\\n- The tower: The tower fell on the square\\. Remembered by (Jeralt and Rhea|Rhea and Jeralt)\\.`));
     assert.equal(out.text.split('The tower fell').length, 2, 'written once');
     assert.equal(out.text.split('"Run!"').length, 2, 'a quote both hold is written once');
     assert.match(out.text, /  Jeralt: Jeralt pulled Rhea clear\./);
@@ -104,4 +104,20 @@ test('a busy scene still leaves room for memories', () => {
     const kept = out.people.reduce((a, p) => a + p.kept.length, 0);
     assert.ok(kept > 0, 'some memories go in');
     assert.ok(out.cut > 0, 'something else was cut to make room');
+});
+
+test('the whole block sends at most Most Memories, a shared one counting once, and the recall agent\'s finds first', () => {
+    const s = S.emptyStore();
+    for (const [i, a] of PEOPLE.entries()) {
+        const what = ['the rain at the gate', 'a lost silver ring', 'singing in the cathedral'];
+        for (let j = 0; j < 3; j++) S.addRecord(s, 'memory', { holder: a, title: `Day ${i}.${j}`, summary: `${roster.nameOf(a)} remembers ${what[j]}.`, importance: 50 + j, story_order: i * 3 + j });
+    }
+    const out = R.buildCognitionBlock(s, roster, { scene: [...PEOPLE, P], inject: { ...inject, budgetTokens: 20000, mostMemories: 5 } });
+    assert.equal(out.people.reduce((a, p) => a + p.kept.length, 0), 5);
+    const pick = s.memories.find(m => m.title === 'Day 8.0');
+    const withAgent = R.buildCognitionBlock(s, roster, { scene: [...PEOPLE, P], inject: { ...inject, budgetTokens: 20000, mostMemories: 5 }, agent: { lists: [[{ id: pick.id }]], extra: 2 } });
+    assert.ok(withAgent.people.some(p => p.kept.includes(pick.id)), 'the agent\'s find goes in');
+    assert.equal(withAgent.people.reduce((a, p) => a + p.kept.length, 0), 5);
+    assert.equal(normalizeCognitionSettings({ inject: { budgetTokens: 1200 } }).inject.budgetTokens, 4000, 'the old default grows to VectFox\'s size');
+    assert.equal(normalizeCognitionSettings({ inject: { budgetTokens: 1200, sized: true } }).inject.budgetTokens, 1200, 'a size chosen after that stays');
 });

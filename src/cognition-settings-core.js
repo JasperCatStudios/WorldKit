@@ -65,8 +65,10 @@ export const COGNITION_DEFAULTS = Object.freeze({
         role: 'system',
         who: 'scene',
         scanDepth: 6,
-        /** Approx tokens for the whole block. */
-        budgetTokens: 1200,
+        /** Approx tokens for the whole block: about what VectFox sends (Jessie, Dec 18). */
+        budgetTokens: 4000,
+        /** Most memories in the whole block, as VectFox caps its events; a memory several people share counts once. 0: no cap. */
+        mostMemories: 10,
         /** Each present character's own room for memories before the rest goes by relevance (their best one always goes when the block has room). */
         reserveTokens: 300,
         /** Recency halves every this many steps of story order. */
@@ -101,7 +103,10 @@ export function normalizeInject(raw) {
         role: pick(r.role, INJECT_ROLES, d.role),
         who: pick(r.who, INJECT_WHO, d.who),
         scanDepth: int(r.scanDepth, 1, 50, d.scanDepth),
-        budgetTokens: int(r.budgetTokens, 100, 20000, d.budgetTokens),
+        // 1200 was the old default; a block that size sent no memories in a full scene (Dec 18).
+        budgetTokens: r.sized ? int(r.budgetTokens, 100, 20000, d.budgetTokens) : (Number(r.budgetTokens) === 1200 ? d.budgetTokens : int(r.budgetTokens, 100, 20000, d.budgetTokens)),
+        sized: true,
+        mostMemories: int(r.mostMemories, 0, 100, d.mostMemories),
         reserveTokens: int(r.reserveTokens, 0, 4000, d.reserveTokens),
         halfLife: int(r.halfLife, 1, 1000, d.halfLife),
         perCharacter: int(r.perCharacter, 0, 30, d.perCharacter),

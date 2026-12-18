@@ -149,13 +149,14 @@ export function scoreMemory(m, { similarity = null, recentText = '', latest = 0,
 
 /**
  * Whether a memory may be sent at all this turn. With a vector search, a memory must be close in
- * meaning (at least `threshold`), name a trigger, be pinned, or matter a great deal (80 or more):
- * otherwise an unrelated memory would fill the room. Without one, every memory may go and the
- * ranking decides.
+ * meaning (at least `threshold`), be pinned, or matter a great deal (80 or more): otherwise an
+ * unrelated memory would fill the room. A trigger word alone never lets one in while vectors are
+ * on (Jessie, Dec 18); it still lifts one that is in. Without a search, every memory may go and
+ * the ranking decides, trigger words included.
  */
-export function eligible(m, { similarity = null, hit = false, threshold = 0.25 } = {}) {
+export function eligible(m, { similarity = null, threshold = 0.25 } = {}) {
     if (similarity === null) return true;
-    return similarity >= threshold || hit || m.pinned || (m.importance || 0) >= 80;
+    return similarity >= threshold || m.pinned || (m.importance || 0) >= 80;
 }
 
 /** Whether a memory was read from a message the story can still see (in `recentIds`). */
@@ -317,7 +318,7 @@ export function buildCognitionBlock(store, roster, {
         const ranked = store.memories
             .filter(m => m.holder === id && !stillVisible(m, recentIds))
             .map(m => ({ m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife }) }))
-            .filter(x => eligible(x.m, { similarity: x.similarity, hit: x.hit, threshold }))
+            .filter(x => eligible(x.m, { similarity: x.similarity, threshold }))
             .sort((a, b) => b.score - a.score || b.m.story_order - a.m.story_order);
         // A memory summed up in an understanding that ranks above it adds little next to it.
         const cover = new Map();
@@ -379,7 +380,11 @@ export function buildCognitionBlock(store, roster, {
     };
     const memoriesHeading = tokens('Memories:') + 1;
     const price = (p, x) => cost(x.m) + (p.kept.length || holdersOf(x.m).length ? 0 : memoriesHeading);
+    // The whole block's cap on memories, as VectFox caps its events: one shared by several counts once.
+    const cap = inject?.mostMemories ?? 0;
+    const shownCount = () => new Set(people.flatMap(p => p.kept.map(x => x.m.event_id || x.m.id))).size;
     const add = (p, x) => {
+        if (cap > 0 && !holdersOf(x.m).length && shownCount() >= cap) return false;
         const c = price(p, x);
         if (used + c > budget) return false;
         p.kept.push(x);
@@ -390,23 +395,21 @@ export function buildCognitionBlock(store, roster, {
     };
     // Round one: each person's best memories within their own reserve, and always their best one
     // when the room allows, so nobody in the scene is crowded out by someone with more to remember.
-    for (const p of people) {
+    // With a cap on the whole block, round one gives each person only their best, best first, and
+    // stops at half the cap, so the rest still goes by relevance.
+    const firstRound = cap > 0
+        ? [...people].filter(p => p.pool.length).sort((a, b) => b.pool[0].score - a.pool[0].score)
+        : people;
+    for (const p of firstRound) {
+        if (cap > 0 && shownCount() >= Math.ceil(cap / 2)) break;
         for (const x of p.pool) {
             if (p.kept.length >= most) break;
-            if (p.kept.length && p.mem + price(p, x) > reserve) break;
+            if (p.kept.length && (cap > 0 || p.mem + price(p, x) > reserve)) break;
             if (!add(p, x)) break;
         }
     }
-    // Round two: the rest of the room by relevance, across everyone.
-    const rest = people.flatMap(p => p.pool.filter(x => !p.kept.includes(x)).map(x => ({ p, x })))
-        .sort((a, b) => b.x.score - a.x.score);
-    const stopped = new Set();
-    for (const { p, x } of rest) {
-        if (stopped.has(p.id) || p.kept.length >= most) continue;
-        // A person's memories go in order: once one is left out, theirs after it are too.
-        if (!add(p, x)) stopped.add(p.id);
-    }
-    // Round three: what the recall agent found, on top of the rest, one per search in turn.
+    // Round two: what the recall agent found, one per search in turn, so its finds are among the
+    // memories that go even when the cap would be filled by the ranking alone.
     const agentAdded = !agent?.lists?.length || !(agent.extra > 0) ? [] : roundRobin(agent.lists, (memId) => {
         const m = store.memories.find(x => x.id === memId);
         const p = m && people.find(q => q.id === m.holder);
@@ -416,6 +419,15 @@ export function buildCognitionBlock(store, roster, {
         const x = { m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife }), agent: true };
         return add(p, x);
     }, agent.extra);
+    // Round three: the rest of the room by relevance, across everyone.
+    const rest = people.flatMap(p => p.pool.filter(x => !p.kept.some(k => k.m === x.m)).map(x => ({ p, x })))
+        .sort((a, b) => b.x.score - a.x.score);
+    const stopped = new Set();
+    for (const { p, x } of rest) {
+        if (stopped.has(p.id) || p.kept.length >= most) continue;
+        // A person's memories go in order: once one is left out, theirs after it are too.
+        if (!add(p, x)) stopped.add(p.id);
+    }
 
     const together = [...byEvent.values()].filter(g => g.length > 1);
     const inGroup = new Set(together.flat());
@@ -436,7 +448,7 @@ export function buildCognitionBlock(store, roster, {
         : '';
     const top = header();
     const summary = () => people.map(p => ({
-        id: p.id, name: p.name, kept: p.kept.map(x => x.m.id), left: p.pool.filter(x => !p.kept.includes(x)).length,
+        id: p.id, name: p.name, kept: p.kept.map(x => x.m.id), left: p.pool.filter(x => !p.kept.some(k => k.m === x.m)).length,
         agent: p.kept.filter(x => x.agent).map(x => x.m.id),
     }));
     if (!sections.length && !togetherText && !facts.length && !loopItems.length) return { text: '', tokens: 0, people: summary(), agent: [], cut };

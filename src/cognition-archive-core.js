@@ -152,7 +152,8 @@ export function archivedCandidates(store, { holders = [], similarity = null, rec
         if (!here.has(e.holder)) continue;
         const sim = similarity ? (similarity.get(e.id) || 0) : 0;
         const hit = triggerHit(e, recentText);
-        if (sim < threshold && !hit && !agent.has(e.id)) continue;
+        // A trigger word alone brings one back only while vectors are off.
+        if (sim < threshold && !(hit && !similarity) && !agent.has(e.id)) continue;
         picked.push({ id: e.id, rank: sim + (hit ? 0.5 : 0) + (agent.has(e.id) ? 1 : 0) + e.importance / 1000 });
     }
     return picked.sort((a, b) => b.rank - a.rank).slice(0, Math.max(0, most)).map(x => x.id);

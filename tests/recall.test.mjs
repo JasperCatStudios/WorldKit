@@ -76,11 +76,12 @@ test('a memory both close in meaning and named by a trigger gets the dual bonus;
     assert.ok(Math.abs(pinned.score - plain.score - C.PINNED_BONUS) < 1e-9);
 });
 
-test('with vectors, an unrelated memory stays out unless it matters a great deal, is pinned or named', () => {
+test('with vectors, an unrelated memory stays out unless it matters a great deal or is pinned; a trigger word alone is not enough', () => {
     const m = { importance: 50, pinned: false };
     assert.equal(C.eligible(m, { similarity: 0.1, hit: false, threshold: 0.25 }), false);
     assert.equal(C.eligible(m, { similarity: 0.3, hit: false, threshold: 0.25 }), true);
-    assert.equal(C.eligible(m, { similarity: 0.1, hit: true, threshold: 0.25 }), true);
+    assert.equal(C.eligible(m, { similarity: 0.1, hit: true, threshold: 0.25 }), false, 'a trigger word alone does not let it in while vectors are on');
+    assert.equal(C.eligible({ ...m, pinned: true }, { similarity: 0.1, threshold: 0.25 }), true);
     assert.equal(C.eligible({ importance: 85 }, { similarity: 0, threshold: 0.25 }), true);
     assert.equal(C.eligible(m, { similarity: null }), true);
 });
