@@ -27,6 +27,12 @@ export function isNsfwOn(id) {
     return normalizeNsfwSwitches(phoneSettings().nsfw)[String(id || '')] === true;
 }
 
+/** Whether the phone contact `name` is one WorldKit character with its NSFW switch on. */
+export function nsfwOnForName(name) {
+    const char = characterByName(name, getSettings().characters);
+    return Boolean(char) && isNsfwOn(char.id);
+}
+
 /** Whether Describe can run, and if not, why, in plain words. */
 export function describeReady() {
     const s = phoneSettings();
@@ -109,12 +115,12 @@ async function asDataUrl(data) {
  * @param {{ name: string, data: string|Blob, prompt?: string, mode?: string, api?: string, workflow?: string }} drawn
  * @returns {Promise<object|null>} the new gallery entry, or null
  */
-export async function keepDrawnPicture({ name, data, prompt = '', mode = 'character', api = '', workflow = '' }) {
+export async function keepDrawnPicture({ name, data, prompt = '', mode = 'character', api = '', workflow = '', nsfw = false }) {
     try {
         const char = characterByName(name, getSettings().characters);
         if (!char) { debugLog(`Gallery: no single WorldKit character is named "${name}", so the drawn picture stays in the phone only.`); return null; }
         const url = await asDataUrl(data);
-        return await addGalleryPicture(char, url, drawnPictureOptions(char.id, { mode, api, prompt, workflow }));
+        return await addGalleryPicture(char, url, drawnPictureOptions(char.id, { mode, api, prompt, workflow, nsfw }));
     } catch (err) {
         debugLog('Gallery: keeping a drawn picture failed', err);
         return null;

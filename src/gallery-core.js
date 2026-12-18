@@ -156,8 +156,8 @@ export function normalizeGallery(raw, options = {}) {
 }
 
 /** A new entry for a picture just saved. */
-export function makeGalleryEntry(file, { now = Date.now(), category = 'selfie', source = 'upload', gen = null, people = [] } = {}) {
-    return normalizeGalleryEntry({ file, category, source, gen, people, addedAt: now }, { now });
+export function makeGalleryEntry(file, { now = Date.now(), category = 'selfie', source = 'upload', gen = null, people = [], nsfw = false } = {}) {
+    return normalizeGalleryEntry({ file, category, source, gen, people, nsfw: nsfw === true, addedAt: now }, { now });
 }
 
 /** The entry with another category; a badge the new one cannot carry is cleared. */
@@ -355,10 +355,12 @@ export function characterByName(name, characters) {
  * picture of a thing or a drawing is an Object. It is never marked NSFW here (phase 4 marks pictures
  * from an NSFW workflow).
  */
-export function drawnPictureOptions(ownerId, { mode = 'character', api = '', prompt = '', workflow = '' } = {}) {
+export function drawnPictureOptions(ownerId, { mode = 'character', api = '', prompt = '', workflow = '', nsfw = false } = {}) {
     const ofThem = mode !== 'object' && mode !== 'creative';
     return {
         category: ofThem ? 'selfie' : 'object',
+        // the NSFW mark of the workflow that drew it; an object picture never carries it
+        nsfw: ofThem && nsfw === true,
         source: 'generated',
         people: ofThem && ownerId ? [{ id: String(ownerId), box: null }] : [],
         gen: { api, workflow, prompt },

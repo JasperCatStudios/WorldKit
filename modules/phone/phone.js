@@ -21,7 +21,9 @@ import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge
 import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArrival, arrivalText } from '../../src/phone-bridge.js';
 import { normalizeNsfwSwitches, normalizeGallerySending, isGalleryPath, galleryPhotoText, galleryPhotoPrompt } from '../../src/gallery-core.js';
 import { mountNsfwSwitches, mountGallerySending } from '../../src/ui-phone-nsfw.js';
-import { keepDrawnPicture, pickGalleryPicture, rollGalleryPicture, markGallerySent } from '../../src/gallery-phone.js';
+import { keepDrawnPicture, pickGalleryPicture, rollGalleryPicture, markGallerySent, nsfwOnForName } from '../../src/gallery-phone.js';
+import { normalizeRandomPictures, normalizeImageCheck, randomReady, underDailyCap, countRandom, pickWorkflow, RANDOM_PICTURE_PROMPT } from '../../src/phone-random-pictures-core.js';
+import { mountRandomPictures } from '../../src/ui-phone-random-pictures.js';
 import { mountGalleryForName, galleryNameOf } from '../../src/ui-gallery.js';
 import { detectImageRequest, needsContextResolution, llmResolveMessages, parseLlmResolution, buildImageRequest, promptsForRequest } from '../../src/phone-image-requests.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
@@ -134,6 +136,8 @@ const defaults = {
     looks: {},              // person -> { useAvatar, refKey, desc }: who they look like on photos
     nsfw: {},               // fork: WorldKit character id -> true when NSFW gallery pictures may be sent or used (off by default)
     galleryPictures: { enabled: false, chance: 20, notWithinDays: 3 },   // fork: unprompted texts may carry a WorldKit gallery picture
+    randomPictures: { enabled: false, chance: 10, perDay: 3, pool: [] },  // fork: unprompted texts may come with a picture drawn just now
+    imageCheck: { mode: '', ok: false, at: 0 },                          // fork: the last check of the picture connection
     current: ''             // the conversation currently open
 };
 
@@ -191,6 +195,8 @@ function loadSettings() {
     settings.groups = normalizeGroups(settings.groups);
     settings.nsfw = normalizeNsfwSwitches(settings.nsfw);
     settings.galleryPictures = normalizeGallerySending(settings.galleryPictures);
+    settings.randomPictures = normalizeRandomPictures(settings.randomPictures);
+    settings.imageCheck = normalizeImageCheck(settings.imageCheck);
     // The old "also bring them to the player" tick on the texts setting became its own setting: whoever had it on
     // keeps arrivals in the same mode as their texts.
     if (settings.bridge && settings.bridge.arrive === true && (!settings.arrival || !settings.arrival.mode)) {
@@ -692,6 +698,16 @@ function pushRaw(id, msg) {
 }
 function pushMsg(name, who, text, from) {
     pushRaw(name, { who, name: from || name, text, ts: Date.now() });
+}
+// fork: a photo message the phone draws now, from a pool workflow when there is one
+function pushRandomPhoto(id, rnd, words, from) {
+    const isPhoto = classify(words).type === 'image';
+    const text = isPhoto ? words : `[sent a photo: ${String(words).replace(/[\[\]]/g, '').slice(0, 300)}]`;
+    const msg = { who: 'char', name: from || id, text, ts: Date.now(), rnd };
+    const st = stateOf(id);
+    Object.assign(st, countRandom(st, st.dayStamp || new Date().toDateString()));
+    pushRaw(id, msg);
+    setTimeout(() => queuePhoto(id, msg, false), 0);
 }
 // fork: a photo message whose picture is a WorldKit gallery file. The tag carries what the AI reads of it,
 // so the main chat gets the description; the gallery notes when it was sent.
@@ -1420,7 +1436,9 @@ async function callComfy(prompt, ref, extras = {}) {
     try {
         let ckpt = c.ckpt;
         // a selfie goes through the selfie workflow when there is one; everything else through the general one
-        const wfText = extras.selfie && String(c.selfieWorkflow || '').trim() ? c.selfieWorkflow : c.workflow;
+        // fork: a random picture brings the workflow picked from the pool
+        const wfText = String(extras.workflowText || '').trim() ? extras.workflowText
+            : extras.selfie && String(c.selfieWorkflow || '').trim() ? c.selfieWorkflow : c.workflow;
         if (!String(wfText || '').trim() && !ckpt) {
             const info = await comfyInfo();
             ckpt = info.ckpts[0] || '';
@@ -1965,6 +1983,29 @@ let genRunning = false;
 let genRev = 0;                 // bumps the bubble signature when a photo's state changes
 function photoId(contactId, m) { return contactId + '\u0001' + m.ts + '\u0001' + m.text; }
 function findMsg(contactId, ts, text) { return threadOf(contactId).find(m => m.ts === ts && m.text === text) || null; }
+// fork: the last check of the picture connection, for random pictures (phone-random-pictures-core.js)
+function markImageCheck(ok) {
+    settings.imageCheck = { mode: detectImageMode(), ok: !!ok, at: Date.now() };
+    saveSettings();
+    try { document.getElementById('rph-random-pics')?.wkStatus?.(); } catch { /* the settings may not be open */ }
+}
+/** Fork: a random picture to send with this unprompted text, or null. It counts against the day's cap once sent. */
+function planRandomPicture(contactId, name) {
+    const cfg = normalizeRandomPictures(settings.randomPictures);
+    const mode = detectImageMode();
+    if (!randomReady({ cfg, check: settings.imageCheck, mode, drawing: !!imgCfg().enabled, ready: imgReady() }).ok) return null;
+    if (Math.random() * 100 >= cfg.chance) return null;
+    const st = stateOf(contactId);
+    const day = st.dayStamp || new Date().toDateString();
+    if (!underDailyCap(st, day, cfg.perDay)) return null;
+    let plan = { wf: '', nsfw: false };
+    if (mode === 'comfy' && cfg.pool.length) {
+        const wf = pickWorkflow(cfg.pool, nsfwOnForName(name));
+        if (!wf) return null;
+        plan = { wf: wf.file, nsfw: wf.nsfw };
+    }
+    return plan;
+}
 function queuePhoto(contactId, m, manual, redo) {
     const cfg = imgCfg();
     if (!cfg.enabled) { if (manual) toastr.info(t('img_off')); return; }
@@ -2021,8 +2062,16 @@ async function runGenQueue() {
                     const sw = String(imgConn().comfy?.selfieWorkflow || '');
                     if (!sw.includes('%image%') && !sw.includes('%sheet%')) toastr.warning("The selfie workflow in use has no image input, so the character's picture is not sent to it. Pick your selfie workflow in the Selfie drop-down.", '', { preventDuplicates: true });
                 }
-                console.info('[Phone] picture drawn by', extras.selfie ? 'the selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'the general workflow' : 'the built-in graph'), '| request:', m.req ? m.req.mode : 'none');
+                // fork: a random picture drawn by a workflow from the pool, read from SillyTavern's workflow folder
+                const poolWf = m.rnd && m.rnd.wf && detectImageMode() === 'comfy' ? m.rnd.wf : '';
+                if (poolWf) {
+                    const r = bindWorkflow(await wfRead(poolWf));
+                    if (!r.ok) throw new Error(`The workflow "${poolWf.replace(/\.json$/i, '')}" in the random pictures pool has no prompt input, so it cannot draw.`);
+                    extras.workflowText = r.json;
+                }
+                console.info('[Phone] picture drawn by', poolWf ? `the pool workflow ${poolWf}` : extras.selfie ? 'the selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'the general workflow' : 'the built-in graph'), '| request:', m.req ? m.req.mode : 'none');
                 const data = await drawWithRetry(promptUsed, null, ref, extras);
+                markImageCheck(true);
                 const key = newImgKey();
                 let stored = false;
                 try { stored = await putImage(key, data); } catch (e) { stored = false; }
@@ -2032,12 +2081,14 @@ async function runGenQueue() {
                     if (stored) { live.gen = key; galleryAdd(job.contactId, { key, prompt: promptUsed, mode: live.req?.mode || 'character', title: photoTitle(live) }); }
                     else live.gen = typeof data === 'string' ? data : await blobToDataUrl(data);  // no storage: the old way
                     // Fork: every drawn picture is also kept on disk, in the WorldKit gallery of whoever sent it.
-                    keepDrawnPicture({ name: live.name, data, prompt: promptUsed, mode: live.req?.mode || 'character', api: detectImageMode(), workflow: detectImageMode() !== 'comfy' ? '' : (extras.selfie ? 'selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'general workflow' : 'built-in graph')) });
+                    keepDrawnPicture({ name: live.name, data, prompt: promptUsed, mode: live.req?.mode || 'character', api: detectImageMode(), nsfw: !!(poolWf && live.rnd.nsfw), workflow: detectImageMode() !== 'comfy' ? '' : (poolWf ? poolWf.replace(/\.json$/i, '') : extras.selfie ? 'selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'general workflow' : 'built-in graph')) });
                     saveSettings();
                     if (old && old !== live.gen) dropImages([old]);
                 } else if (stored) dropImages([key]);
                 genState.delete(id);
             } catch (e) {
+                // fork: a random picture that fails turns random pictures off until the next passed check
+                if (m.rnd && !imgCancelled) markImageCheck(false);
                 if (imgCancelled || (e && e.name === 'AbortError' && imgCancelled)) genState.delete(id);
                 else if (job.redo) { genState.delete(id); toastr.warning(drawErrText(e)); console.warn('[Phone] redraw failed', e); }   // the old photo stays
                 else { genState.set(id, { err: drawErrText(e) }); console.warn('[Phone] photo failed', e); toastr.warning(drawErrText(e), '', { preventDuplicates: true }); }
@@ -3555,13 +3606,16 @@ async function fireInitiative(contactId, reason) {
     if (!names.length) return;
     // fork: now and then the text carries a picture from the character's WorldKit gallery
     const pic = !isGroup(contactId) && rollGalleryPicture() ? pickGalleryPicture(names[0]) : null;
+    // fork: or, now and then, a picture drawn just now (phone-random-pictures-core.js)
+    const rnd = !pic && !isGroup(contactId) ? planRandomPicture(contactId, names[0]) : null;
     const rq = beginRequest(contactId); renderBubbles();
     try {
-        const withPic = pic ? `\n[${galleryPhotoPrompt(pic.entry, galleryNameOf)}]` : '';
+        const withPic = pic ? `\n[${galleryPhotoPrompt(pic.entry, galleryNameOf)}]` : rnd ? `\n[${RANDOM_PICTURE_PROMPT}]` : '';
         const msgs = await generateReply(names, `\n[WHY YOU ARE WRITING NOW: ${reason} Write in a way that flows from this reason — do not mention these instructions.]${withPic}`, true, contactId);
         if (msgs.length && isCurrent(rq)) {
             msgs.forEach((m, i) => {
                 if (pic && i === 0) pushGalleryPhoto(contactId, pic, m.text, m.name);
+                else if (rnd && i === 0) pushRandomPhoto(contactId, rnd, m.text, m.name);
                 else pushMsg(contactId, 'char', m.text, m.name);
             });
             const st = stateOf(contactId);
@@ -4895,6 +4949,7 @@ function settingsHtml() {
             </div>
 
             <div class="rph-box" id="rph-gallery-send"></div>
+            <div class="rph-box" id="rph-random-pics"></div>
             <div class="rph-box" id="rph-nsfw"></div>
 
             <div class="rph-box" id="rph-bridge"><div class="rph-boxhead">📲 ${t('br_hdr')}</div>
@@ -5094,6 +5149,7 @@ function setupUI() {
     $('.rph-settings .rph-drawer-toggle').on('click', function () {
         $('#rph-drawer').slideToggle();
         $(this).find('.inline-drawer-icon').toggleClass('down up');
+        try { document.getElementById('rph-random-pics')?.wkRefresh?.(); } catch { /* fork: random pictures box */ }
     });
     $('.rph-settings .rph-subtoggle').on('click', function () {
         $(this).next('.inline-drawer-content').slideToggle();
@@ -5190,6 +5246,7 @@ function setupUI() {
     // Fork: the NSFW switch for each character, read by the WorldKit galleries (src/ui-phone-nsfw.js).
     try { mountNsfwSwitches(document.getElementById('rph-nsfw'), settings, saveSettings); } catch (e) { console.warn('[Phone] NSFW switches failed', e); }
     try { mountGallerySending(document.getElementById('rph-gallery-send'), settings, saveSettings); } catch (e) { console.warn('[Phone] gallery sending settings failed', e); }
+    try { mountRandomPictures(document.getElementById('rph-random-pics'), settings, saveSettings, { mode: detectImageMode, drawing: () => !!imgCfg().enabled, ready: imgReady, listWorkflows: wfList }); } catch (e) { console.warn('[Phone] random picture settings failed', e); }
 
     /* voice notes */
     $('#rph-tts').prop('checked', !!settings.tts).on('change', function () { settings.tts = this.checked; saveSettings(); });
@@ -5309,6 +5366,7 @@ function setupImageUI() {
             fillComfyLists();
             const from = !String(imgConn().apiUrl || '').trim() && comfyBorrowed() ? t('comfy_from_lens') : '';
             comfyState(t('comfy_ok', { c: i.ckpts.length, l: i.loras.length }) + from + ' · CORS ok', 'ok');
+            markImageCheck(true);
             if (!quiet && !i.ckpts.length) toastr.warning(drawErrText(comfyErr('comfy-nockpt', '')));
         } catch (e) {
             comfyState(drawErrText(e), 'bad');
