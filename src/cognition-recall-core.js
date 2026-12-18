@@ -33,6 +33,7 @@ import { isPlayerId, withMergedIds } from './cognition-store-core.js';
 import { openLoopsFor, loopLine, everyoneKnows, knowsLoop, loopScore } from './cognition-loops-core.js';
 import { memorySearchText } from './cognition-search-core.js';
 import { roundRobin } from './cognition-agent-core.js';
+import { feelingMatches, FEELING_BONUS } from './cognition-emotion-core.js';
 
 /** Approx tokens: characters / 4, as vector-core counts them. */
 export const tokens = (text) => Math.ceil(String(text ?? '').length / 4);
@@ -130,7 +131,7 @@ export const PINNED_BONUS = 0.1;
  * A memory's score, 0 to about 1.2. `similarity` is a Map from a vector search, or null when
  * vectors are off or failed: then its weight is spread over the other signals.
  */
-export function scoreMemory(m, { similarity = null, recentText = '', latest = 0, weights = DEFAULT_WEIGHTS, halfLife = 40 } = {}) {
+export function scoreMemory(m, { similarity = null, recentText = '', latest = 0, weights = DEFAULT_WEIGHTS, halfLife = 40, feeling = '' } = {}) {
     const w = { ...DEFAULT_WEIGHTS, ...weights };
     const sim = similarity ? (similarity.get(m.id) || 0) : null;
     const hit = triggerHit(m, recentText);
@@ -145,7 +146,10 @@ export function scoreMemory(m, { similarity = null, recentText = '', latest = 0,
     let score = parts.reduce((a, [wt, v]) => a + wt * v, 0) / total;
     if (sim !== null && hit && sim > 0) score += DUAL_BONUS;
     if (m.pinned) score += PINNED_BONUS;
-    return { score, similarity: sim, hit };
+    // A memory that felt the way its holder feels now comes to mind a little sooner.
+    const felt = feelingMatches(feeling, m.emotions);
+    if (felt) score += FEELING_BONUS;
+    return { score, similarity: sim, hit, felt };
 }
 
 /**
@@ -278,7 +282,7 @@ function perspectiveLines(group, roster) {
  */
 export function buildCognitionBlock(store, roster, {
     scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2, kin = null,
-    agent = null,
+    agent = null, feelings = null,
 } = {}) {
     // A persona card with the player's name is the player: one person, under the player's ID.
     store = withMergedIds(store, roster.merged);
@@ -326,7 +330,7 @@ export function buildCognitionBlock(store, roster, {
         }
         const ranked = store.memories
             .filter(m => m.holder === id && !stillVisible(m, recentIds))
-            .map(m => ({ m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife }) }))
+            .map(m => ({ m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife, feeling: feelings?.[m.holder]?.label || '' }) }))
             .filter(x => eligible(x.m, { similarity: x.similarity, threshold }))
             .sort((a, b) => b.score - a.score || b.m.story_order - a.m.story_order);
         // A memory summed up in an understanding that ranks above it adds little next to it.
@@ -425,7 +429,7 @@ export function buildCognitionBlock(store, roster, {
         if (!p || p.kept.some(x => x.m === m) || stillVisible(m, recentIds)) return false;
         const shown = p.kept.map(x => x.m);
         if (shown.some(k => (k.covers || []).includes(m.id) || overlap(`${k.title} ${k.summary}`, `${m.title} ${m.summary}`) >= 0.8)) return false;
-        const x = { m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife }), agent: true };
+        const x = { m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife, feeling: feelings?.[m.holder]?.label || '' }), agent: true };
         return add(p, x);
     }, agent.extra);
     // Round three: the rest of the room by relevance, across everyone.

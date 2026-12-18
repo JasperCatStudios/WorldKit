@@ -15,6 +15,7 @@ import { runRecallAgent } from './cognition-agent.js';
 import { bestOf } from './cognition-agent-core.js';
 import { archivedCandidates, withMemories } from './cognition-archive-core.js';
 import { archivedMemories } from './cognition-archive.js';
+import { feelingsForRecall, feelingLines } from './cognition-emotion-core.js';
 
 /**
  * WorldKit Cognition: putting the block in the story prompt (fork).
@@ -74,6 +75,10 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
     });
     const holders = scene.filter(id => id !== roster.player?.id);
     if (!holders.length) return { ...none, scene };
+    // How each person feels now (cognition-emotion.js), leaving out the reply being swiped or regenerated.
+    const feelings = settings.emotions
+        ? feelingsForRecall(store.feelings, roster.canon || ((id) => id), skipLastReply ? chat.length - 1 : -1)
+        : null;
 
     let similarity = null;
     let error = '';
@@ -83,7 +88,10 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         const v = vectorSettings();
         const text = buildQueryText(chat, { count: v.queryMessages, skipLastReply });
         // The recall agent runs beside the normal search, on its own connection (cognition-agent.js).
-        const agentRun = runRecallAgent({ chat, skipLastReply, scene: scene.map(id => roster.nameOf(id)).filter(Boolean), threshold: v.threshold });
+        const agentRun = runRecallAgent({
+            chat, skipLastReply, scene: scene.map(id => roster.nameOf(id)).filter(Boolean), threshold: v.threshold,
+            feelings: feelings ? feelingLines(feelings, scene, (id) => roster.nameOf(id)) : [],
+        });
         const r = await searchCognition(text, { want: Math.max(v.topK, inject.perCharacter * holders.length) });
         similarity = r.similarity;
         error = r.error;
@@ -112,6 +120,7 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         // The recall agent's searches can find a circle's note or a family fact too: they count with the normal search's.
         kin: kinLinesForBlock({ scene, recentText: recent.text, similarity: agent?.ran ? bestOf(similarity, agent.kin) : similarity, threshold: vectorSettings().threshold }),
         agent: agent?.ran ? { lists: agent.lists, extra: agent.extra } : null,
+        feelings,
     });
     return { ...block, scene, searched, error, agent: agent ? { ...agent, added: block.agent || [] } : null };
 }

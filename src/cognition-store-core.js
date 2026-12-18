@@ -27,6 +27,7 @@
  */
 
 import { normalizeLoop } from './cognition-loops-core.js';
+import { normalizeFeelings } from './cognition-emotion-core.js';
 
 export const STORE_KEY = 'worldkit_cognition';
 export const SCHEMA_VERSION = 1;
@@ -448,7 +449,7 @@ export const KINDS = Object.freeze({
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {} };
 }
 
 /* ---- the memory file's index ---------------------------------------------------------- */
@@ -611,6 +612,7 @@ export function normalizeStore(raw, now = Date.now()) {
     out.clock = isPlainClock(r.clock) ? { day: r.clock.day, kind: r.clock.kind } : { day: '', kind: '' };
     out.lastDate = str(r.lastDate, TEXT.date);
     out.threadsMoved = r.threadsMoved === true;
+    out.feelings = normalizeFeelings(r.feelings);
     return out;
 }
 

@@ -75,7 +75,7 @@ async function askPlanner(profileId, system, user, maxTokens, signal) {
  *                     kin: Map<string, number>|null, extra: number, error: string, ms: number, why: string }>}
  *   kin: the family and circle facts the searches found, for the Family and Circles lines.
  */
-export async function runRecallAgent({ chat, skipLastReply = false, scene = [], threshold = 0.25 }) {
+export async function runRecallAgent({ chat, skipLastReply = false, scene = [], threshold = 0.25, feelings = [] }) {
     const started = Date.now();
     const s = recallAgentSettings();
     const none = { ran: false, searches: [], reason: '', lists: [], kin: null, extra: s.extra, error: '', ms: 0, why: '' };
@@ -89,7 +89,7 @@ export async function runRecallAgent({ chat, skipLastReply = false, scene = [], 
     const limit = deadline(s.timeoutMs, controller, 'The recall agent');
     try {
         const work = (async () => {
-            const { system, user } = plannerPrompt({ message, turns, scene, max: s.searches });
+            const { system, user } = plannerPrompt({ message, turns, scene, max: s.searches, feelings });
             const raw = await askPlanner(getSettings()[PROFILE_KEY], system, user, s.maxTokens, controller.signal);
             const plan = parsePlan(raw, s.searches);
             if (!plan) throw new Error('The recall agent\'s answer held no searches it could read.');

@@ -42,6 +42,7 @@ import { initCognition } from './src/cognition.js';
 import { initCognitionArchive } from './src/cognition-archive.js';
 import { initCognitionInject } from './src/cognition-inject.js';
 import { initCognitionExtract } from './src/cognition-extract.js';
+import { initCognitionEmotion } from './src/cognition-emotion.js';
 import { initVitals } from './src/vitals.js';
 import { initResultInjection } from './src/result-runtime.js';
 import { initVitalsSection } from './src/vitals-section.js';
@@ -263,6 +264,7 @@ jQuery(async () => {
                 initCognitionArchive();
                 initCognitionInject();
                 initCognitionExtract();
+                initCognitionEmotion();
             } catch (cognitionErr) {
                 console.error(LOG_PREFIX, 'initCognition failed', cognitionErr);
             }
