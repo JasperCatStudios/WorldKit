@@ -60,6 +60,8 @@ export function buildSoundSettings(rerender) {
     document.addEventListener(SOUND_MAP_EVENT, refreshStatus, { once: true });
     loadSoundMap().then(refreshStatus, refreshStatus);
     wrap.append(status);
+    const chosen = cfg.packs.flatMap(p => p.groups);
+    if (chosen.length) wrap.append(el('p', 'notes', `Added from the sound library: ${chosen.join(', ')}. Change them with Update on it in the Content Kit.`));
 
     const url = el('input', 'text_pole');
     url.type = 'text';

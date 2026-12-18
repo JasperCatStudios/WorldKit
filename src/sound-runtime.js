@@ -7,6 +7,7 @@ import { MESSAGE_RENDERED_EVENT } from './beats.js';
 import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from './content-kit.js';
 import {
     normalizeSoundSettings, parseSoundMap, soundFileUrl, pickFile, findSfxTags, chipLabel, sfxPromptText, soundKey, SOUND_ROLES,
+    mergeSoundPacks,
 } from './sound-core.js';
 
 /**
@@ -22,6 +23,7 @@ let map = null;
 let mapUrl = '';
 let status = 'Not loaded.';
 let loading = null;
+let loadedFrom = '';   // the main address and the chosen library categories the loaded map was built from
 let lastFile = '';
 let playing = new Set();
 let generationEndedAt = 0;
@@ -55,30 +57,44 @@ export function effectiveMapUrl() {
 /** Reads the map. Safe to call as often as wanted; a second call while one is running waits for it. */
 export function loadSoundMap(force = false) {
     const url = effectiveMapUrl();
-    if (!force && map && mapUrl === url) return Promise.resolve(map);
-    if (loading && mapUrl === url) return loading;
+    const packs = soundSettings().packs;
+    const from = JSON.stringify([url, packs]);
+    if (!force && map && loadedFrom === from) return Promise.resolve(map);
+    if (!force && loading && loadedFrom === from) return loading;
+    loadedFrom = from;
     mapUrl = url;
     status = 'Loading the sound map...';
-    loading = (async () => {
+    const run = (async () => {
+        let main = null;
+        let problem = '';
         try {
-            const response = await fetch(url, { cache: 'no-store' });
-            if (!response.ok) throw new Error(response.status === 404 ? 'no map file there (download the Content Kit, or type another address)' : `the server answered ${response.status}`);
-            const parsed = parseSoundMap(await response.text());
-            if (!parsed) throw new Error('that file is not a Worldkit sound map');
-            map = parsed;
-            status = `${parsed.sounds.size} sounds loaded from "${parsed.name}".`;
+            main = await fetchMap(url);
         } catch (err) {
-            map = null;
-            status = `No sounds: ${err.message || err}.`;
+            problem = err.message || String(err);
             debugLog('Sound map failed', err);
-        } finally {
-            loading = null;
-            applySfxPrompt();
-            document.dispatchEvent(new Event(SOUND_MAP_EVENT));
         }
+        const libraries = await Promise.all(packs.map(async p => ({ ...p, map: await fetchMap(p.url).catch(() => null) })));
+        // A newer load has started since: its answer is the one that counts.
+        if (loadedFrom !== from) return loading;
+        map = mergeSoundPacks(main, libraries);
+        status = map
+            ? `${map.sounds.size} sounds loaded${main ? ` (main map "${main.name}")` : ''}.`
+            : `No sounds: ${problem}.`;
+        loading = null;
+        applySfxPrompt();
+        document.dispatchEvent(new Event(SOUND_MAP_EVENT));
         return map;
     })();
-    return loading;
+    loading = run;
+    return run;
+}
+
+async function fetchMap(url) {
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) throw new Error(response.status === 404 ? 'no map file there (download the Content Kit, or type another address)' : `the server answered ${response.status}`);
+    const parsed = parseSoundMap(await response.text());
+    if (!parsed) throw new Error('that file is not a Worldkit sound map');
+    return parsed;
 }
 
 /** Extra sound maps a module brings along (its own private folder), by address: url -> Promise of the parsed map or null. */
@@ -107,7 +123,7 @@ export function loadMapAt(url) {
 async function findSound(name, extraUrl = '') {
     const key = soundKey(name);
     const own = map?.sounds.get(key);
-    if (own) return { sound: own, base: mapUrl };
+    if (own) return { sound: own, base: own.base || mapUrl };
     if (!extraUrl) return null;
     const extra = await loadMapAt(extraUrl);
     const sound = extra?.sounds.get(key);
