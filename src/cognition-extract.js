@@ -2,7 +2,10 @@ import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { substituteParams } from '../../../../../script.js';
 import { getSettings } from './settings.js';
-import { requestOnConnection } from './connections.js';
+import { requestOnConnection, requestOnProfile, profileDetails } from './connections.js';
+import {
+    REREAD_DEFAULTS, estimateTokens, isRemoteProfile, contextSizeOf, runsOf, planBatches, replyBudget, batchSystem, buildBatchPrompt, splitBatchAnswer,
+} from './cognition-reread-core.js';
 import { hasReadableText } from './message-content.js';
 import { sceneNames } from './scene-cast.js';
 import { charactersMentionedIn } from './mentions.js';
@@ -132,7 +135,7 @@ function kinForPrompt(ids) {
  *   screen button), so any message is read, yours too, even with the light pass off. force: read
  *   again, even when an answer was kept.
  */
-export async function runLightPass(messageId, { force = false, pulled = false, quiet = false } = {}) {
+export async function runLightPass(messageId, { force = false, pulled = false, quiet = false, request = null } = {}) {
     const cs = cognitionSettings();
     if (!active() || (!cs.lightPass && !pulled)) return null;
     const context = getContext();
@@ -184,19 +187,44 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
                 table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open,
                 speaker: message.is_user ? `${message.name}, the player` : String(message.name || ''),
             });
-            const raw = await requestOnConnection('cognitionProfileId', system, user, cs.maxTokens);
+            // request: the re-read's own connection, with no fallback to the main API (rereadChat).
+            const raw = await (request ? request(system, user, cs.maxTokens) : requestOnConnection('cognitionProfileId', system, user, cs.maxTokens));
             if (!stillHere(text)) return null;
             answer = parseJsonReply(raw);
             if (!answer) {
                 console.warn(LOG_PREFIX, 'Cognition: the reading was not usable. Full reply:', raw);
                 const why = describeBadReply(raw);
                 failures.set(key, why);
-                toastr.warning(`Cognition could not read this reply: ${why}.`, PRODUCT_NAME);
+                if (!request) toastr.warning(`Cognition could not read this reply: ${why}.`, PRODUCT_NAME);
                 return null;
             }
             remember(message, 'light', { answer, table: table.toJSON(), known: Object.fromEntries(known), loops: Object.fromEntries(loopRefs) });
         }
         if (!stillHere(text)) return null;
+        const result = keepReading(messageId, message, answer, { table, roster, earlier, text, date, known, loopRefs });
+        if (pulled && !quiet && result && !result.added.length) toastr.info('Nothing in this message was worth remembering.', PRODUCT_NAME);
+        if (!pulled) maybeCheck(messageId);
+        return result;
+    } catch (err) {
+        console.warn(LOG_PREFIX, 'Cognition read failed', err);
+        failures.set(key, String(err?.message || err));
+        if (!request) toastr.warning(`Cognition could not read this reply: ${err?.message || err}`, PRODUCT_NAME);
+        return null;
+    } finally {
+        busy.delete(flight);
+        redraw(messageId);
+    }
+}
+
+/**
+ * Keeps one message's reading as its own read, so its undo, a swipe and a delete take back exactly
+ * this: what runLightPass and the re-read both do once they have an answer.
+ */
+function keepReading(messageId, message, answer, { table, roster, earlier, text, date, known, loopRefs }) {
+    const cs = cognitionSettings();
+    const swipeId = message.swipe_id ?? 0;
+    const key = readKey(messageId, swipeId);
+    {
         const source = sourceOf(messageId, swipeId, message);
         const result = changeCognition((s) => {
             applyKnownTies(s, getSettings().characters || [], roster, { only: new Set(table.ids), extra: kinTiesForChat() });
@@ -217,17 +245,7 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
             return found;
         });
         if (result?.dropped?.length) debugLog('Cognition: not kept from', key, result.dropped);
-        if (pulled && !quiet && result && !result.added.length) toastr.info('Nothing in this message was worth remembering.', PRODUCT_NAME);
-        if (!pulled) maybeCheck(messageId);
         return result;
-    } catch (err) {
-        console.warn(LOG_PREFIX, 'Cognition read failed', err);
-        failures.set(key, String(err?.message || err));
-        toastr.warning(`Cognition could not read this reply: ${err?.message || err}`, PRODUCT_NAME);
-        return null;
-    } finally {
-        busy.delete(flight);
-        redraw(messageId);
     }
 }
 
@@ -347,46 +365,228 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
     }
 }
 
-/* ---- catching up ----------------------------------------------------------------------- */
+/* ---- re-reading a chat that already exists --------------------------------------------- */
 
 let catching = null;
 
-/** Whether a catch-up read is running now. */
+/** Whether a re-read is running now. */
 export const catchingUp = () => Boolean(catching);
 
-/** Stops the catch-up read after the message it is on. */
+/** Stops the re-read after the request it is on. */
 export function stopCatchUp() { if (catching) catching.stop = true; }
 
 /**
- * Reads earlier messages that were never read, oldest first, one at a time: the same read as
- * after each reply, so each message keeps its own undo and a swipe or a delete still takes back
- * what it added. Messages read before are skipped.
- * @param {number} count How many of the latest messages to look at.
- * @param {(done: number, total: number) => void} [onProgress]
- * @returns {Promise<{ read: number, total: number, stopped: boolean }>}
+ * The connection a re-read runs on: the Cognition re-read profile, else the Cognition one. Never
+ * the main API, since a whole chat can be hundreds of requests. Works with any model: the batch
+ * size comes from the profile's own context size.
  */
-export async function catchUp(count, onProgress = () => {}) {
-    if (catching || !active()) return { read: 0, total: 0, stopped: false };
-    catching = { stop: false };
+export function rereadConnection() {
+    const s = getSettings();
+    const id = s.cognitionRereadProfileId || s.cognitionProfileId || '';
+    if (!id) return { ok: false, why: 'Pick a connection profile for Cognition re-read (or for Cognition) under Connections first. A chat is not re-read on your main API.' };
+    const profile = profileDetails(id);
+    if (!profile) return { ok: false, why: 'The chosen connection profile was not found, or Connection Manager is off. Pick it again under Connections.' };
+    const cs = cognitionSettings();
+    const fromPreset = contextSizeOf(profile.preset);
+    return {
+        ok: true,
+        id,
+        name: profile.name,
+        remote: isRemoteProfile(profile),
+        contextTokens: cs.rereadContext || fromPreset || REREAD_DEFAULTS.contextTokens,
+        contextFrom: cs.rereadContext ? 'setting' : fromPreset ? 'profile' : 'guess',
+    };
+}
+
+/** The messages among the latest count (Infinity: the whole chat) that were never read, oldest first. */
+function unreadIds(chat, count) {
+    const store = cognitionStore();
+    const from = Number.isFinite(count) ? Math.max(0, chat.length - Math.max(1, count)) : 0;
+    const out = [];
+    for (let i = from; i < chat.length; i++) {
+        const m = chat[i];
+        if (!m || m.is_system || !hasReadableText(m)) continue;
+        if (store && findRead(store, readKey(i, m.swipe_id ?? 0), 'light')) continue;
+        out.push(i);
+    }
+    return out;
+}
+
+const speakerOf = (m) => (m.is_user ? `${m.name}, the player` : String(m.name || ''));
+
+/** What a batch's prompt costs before its messages: the rules, the people and the earlier messages. */
+function overheadFor(chat, firstId, cs) {
+    const system = estimateTokens(batchSystem({ kin: kinOn().any, loops: cs.loops }));
+    return system + 1500 + Math.ceil(estimateTokens(earlierText(chat, firstId, cs.contextMessages)) * 1.5);
+}
+
+/**
+ * What a re-read of the latest count messages (Infinity: the whole chat) would do: on which
+ * profile, how many messages, in how many requests.
+ */
+export function planReread(count) {
+    const conn = rereadConnection();
+    if (!conn.ok) return conn;
+    const chat = getContext()?.chat || [];
+    const cs = cognitionSettings();
+    const ids = unreadIds(chat, count);
+    const batches = [];
+    for (const run of runsOf(ids)) {
+        batches.push(...planBatches([run.map(id => ({ id, tokens: estimateTokens(chat[id].mes) + 20 }))], {
+            contextTokens: conn.contextTokens,
+            overheadTokens: overheadFor(chat, run[0], cs),
+            perBatch: cs.rereadPerBatch,
+        }));
+    }
+    return { ...conn, messages: ids.length, requests: batches.length, batches };
+}
+
+/**
+ * Reads one batch in one request and keeps each message's reading as its own read. A message the
+ * answer leaves out, or a batch whose answer cannot be used, is read again one message at a time.
+ * @returns {Promise<{ read: number, added: number, failed: string }>} failed: why, when nothing could be read
+ */
+async function readBatch(batchIds, { chat, chatId, plan, request, cs }) {
+    const store = cognitionStore();
+    const ids = batchIds.filter((id) => {
+        const m = chat[id];
+        return m && !m.is_system && hasReadableText(m) && !(store && findRead(store, readKey(id, m.swipe_id ?? 0), 'light'))
+            && !busy.has(`${chatId}:${readKey(id, m.swipe_id ?? 0)}`);
+    });
+    if (!ids.length) return { read: batchIds.length, added: 0, failed: '' };
+    const one = async (id) => {
+        const m = chat[id];
+        const key = readKey(id, m.swipe_id ?? 0);
+        const result = await runLightPass(id, { pulled: true, quiet: true, request });
+        return { added: result?.added?.length || 0, failed: failures.get(key) || '' };
+    };
+    if (ids.length === 1) {
+        const r = await one(ids[0]);
+        return { read: batchIds.length, added: r.added, failed: r.failed };
+    }
+
+    const roster = cognitionRoster();
+    const snapshot = ids.map(id => ({ id, message: chat[id], swipeId: chat[id].swipe_id ?? 0, text: String(chat[id].mes) }));
+    const earlier = earlierText(chat, ids[0], cs.contextMessages);
+    const people = peopleFor(roster, [earlier, ...snapshot.map(x => x.text)], '');
+    for (const x of snapshot) {
+        const id = roster.idOf(x.message.name);
+        if (id && roster.has(id) && !people.includes(id) && people.length < PEOPLE_PER_READ) people.push(id);
+    }
+    if (people.length < 2) return { read: batchIds.length, added: 0, failed: '' };
+    const table = castTable(roster, people);
+    const knownEvents = knownEventsTable(store, roster, table.ids);
+    const open = cs.loops ? openLoopsTable(store, table.ids, { nameOf: roster.nameOf, halfLife: cs.inject.halfLife }) : null;
+    const loopRefs = open ? open.refs : new Map();
+    const date = storyDate();
+    const { system, user } = buildBatchPrompt({
+        table, earlier, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open,
+        items: snapshot.map((x, i) => ({ n: i + 1, speaker: speakerOf(x.message), text: x.text })),
+    });
+    const maxTokens = replyBudget(snapshot.length, {
+        contextTokens: plan.contextTokens,
+        promptTokens: estimateTokens(system) + estimateTokens(user),
+        perMessage: Math.max(cs.maxTokens, REREAD_DEFAULTS.replyPerMessage),
+    });
+    const flights = snapshot.map(x => `${chatId}:${readKey(x.id, x.swipeId)}`);
+    flights.forEach(f => busy.add(f));
+    snapshot.forEach(x => redraw(x.id));
+    let parts = new Map();
     try {
-        const chat = getContext()?.chat || [];
-        const store = cognitionStore();
-        const from = Math.max(0, chat.length - Math.max(1, count));
-        const todo = [];
-        for (let i = from; i < chat.length; i++) {
-            const m = chat[i];
-            if (!m || m.is_system || !hasReadableText(m)) continue;
-            if (store && findRead(store, readKey(i, m.swipe_id ?? 0), 'light')) continue;
-            todo.push(i);
+        const raw = await request(system, user, maxTokens);
+        if (getContext()?.chatId !== chatId) return { read: 0, added: 0, failed: '' };
+        const answer = parseJsonReply(raw);
+        parts = splitBatchAnswer(answer, snapshot.length);
+        if (!parts.size) console.warn(LOG_PREFIX, 'Cognition re-read: the batch reading was not usable, reading each message on its own. Full reply:', raw);
+    } catch (err) {
+        console.warn(LOG_PREFIX, 'Cognition re-read: the request failed', err);
+        return { read: 0, added: 0, failed: String(err?.message || err) };
+    } finally {
+        flights.forEach(f => busy.delete(f));
+    }
+
+    let added = 0;
+    const missing = [];
+    snapshot.forEach((x, i) => {
+        const reading = parts.get(i + 1);
+        const m = x.message;
+        if (chat[x.id] !== m || (m.swipe_id ?? 0) !== x.swipeId || String(m.mes) !== x.text) return;
+        if (!reading) { missing.push(x.id); return; }
+        try {
+            remember(m, 'light', { answer: reading, table: table.toJSON(), known: Object.fromEntries(knownEvents.refs), loops: Object.fromEntries(loopRefs) });
+            const result = keepReading(x.id, m, reading, {
+                table, roster, earlier: earlierText(chat, x.id, cs.contextMessages), text: x.text, date, known: knownEvents.refs, loopRefs,
+            });
+            added += result?.added?.length || 0;
+        } catch (err) {
+            console.warn(LOG_PREFIX, 'Cognition re-read: keeping a reading failed', err);
+            missing.push(x.id);
+        } finally {
+            redraw(x.id);
         }
-        let done = 0;
-        for (const id of todo) {
-            if (catching.stop) return { read: done, total: todo.length, stopped: true };
-            await runLightPass(id, { pulled: true, quiet: true });
-            done++;
-            onProgress(done, todo.length);
+    });
+    let failed = '';
+    let readAlone = 0;
+    for (const id of missing) {
+        if (catching?.stop || getContext()?.chatId !== chatId) break;
+        if (plan.remote) await sleep(REREAD_DEFAULTS.remotePauseMs);
+        const r = await one(id);
+        added += r.added;
+        if (r.failed) failed = r.failed; else readAlone++;
+    }
+    // A failure counts only when nothing in the batch could be read.
+    const anyRead = snapshot.length - missing.length + readAlone > 0;
+    return { read: batchIds.length, added, failed: anyRead ? '' : failed };
+}
+
+/**
+ * Re-reads earlier messages that were never read, oldest first, in batches sized to the profile's
+ * context: the same read as after each reply, and each message keeps its own undo, so a swipe or a
+ * delete still takes back what it added. Stops on Stop, when the chat changes, and after three
+ * failed requests in a row. Waits between requests to an online API.
+ * @param {number} count How many of the latest messages to look at (Infinity: the whole chat).
+ * @param {(done: number, total: number) => void} [onProgress]
+ * @returns {Promise<{ read: number, total: number, added: number, requests: number, stopped: boolean, why: string }>}
+ */
+export async function rereadChat(count, onProgress = () => {}) {
+    const none = (why) => ({ read: 0, total: 0, added: 0, requests: 0, stopped: Boolean(why), why });
+    if (catching) return none('a re-read is running already');
+    if (!active()) return none('Cognition is off');
+    const plan = planReread(count);
+    if (!plan.ok) return none(plan.why);
+    if (!plan.messages) return none('');
+    const context = getContext();
+    const chatId = context.chatId;
+    const chat = context.chat;
+    const cs = cognitionSettings();
+    const request = (system, user, maxTokens) => requestOnProfile(plan.id, system, user, maxTokens);
+    catching = { stop: false };
+    let read = 0;
+    let added = 0;
+    let requests = 0;
+    let inRow = 0;
+    let why = '';
+    try {
+        for (let b = 0; b < plan.batches.length; b++) {
+            if (b > 0 && plan.remote) {
+                for (let w = 0; w < REREAD_DEFAULTS.remotePauseMs && !catching.stop; w += 250) await sleep(250);
+            }
+            if (catching.stop) { why = 'stopped'; break; }
+            if (getContext()?.chatId !== chatId) { why = 'the chat changed'; break; }
+            const r = await readBatch(plan.batches[b], { chat, chatId, plan, request, cs });
+            requests++;
+            if (getContext()?.chatId !== chatId) { why = 'the chat changed'; break; }
+            if (r.failed) {
+                inRow++;
+                if (inRow >= 3) { why = `the connection failed three times in a row (${r.failed})`; break; }
+                continue;
+            }
+            inRow = 0;
+            read += r.read;
+            added += r.added;
+            onProgress(read, plan.messages);
         }
-        return { read: done, total: todo.length, stopped: false };
+        return { read, total: plan.messages, added, requests, stopped: Boolean(why), why };
     } finally {
         catching = null;
     }

@@ -488,7 +488,13 @@ A person with nothing carries the message **Carrying nothing.**
 - **How one ends.** When a reply shows it **kept**, **broken**, **dropped** or **ran out**, the reader settles it, with an undo under the reply. By hand, **Settle** on the row does the same, and a settled loop can be opened again. **Pin** always sends it while it is open.
 - **Old threads.** The first time you open a chat that had Open Threads, its threads are moved in as open loops that everyone knows of. The old Threads settings for how many are kept carry over.
 
-**Catching up an older chat.** **Read the last N messages not read yet**, then **Catch up**, reads earlier messages that were never read, oldest first, one request each, on the Cognition connection. Each message keeps its own undo. **Stop** ends it.
+**Re-reading an older chat.** **Read the last N messages not read yet**, then **Catch up**, reads the latest messages that were never read, oldest first. **Whole chat** reads every message of the chat that was never read. Each message keeps its own undo, as if it had been read after its reply.
+
+- **Its own connection.** It runs on **Connections → Cognition re-read**, or on the Cognition profile when that is empty. It never runs on your main API, since a whole chat can be many requests. Any model works.
+- **Batches.** Several messages go in one request, as many as the profile's context size holds (from its preset), up to **Re-read Messages per Request**. When the preset gives no size, set **Re-read Context Size** under Reading the story. A message the model leaves out is read again on its own.
+- **Online APIs.** When the profile looks like an online API, WorldKit tells you how many requests it will take and asks first, since they can cost money and count toward rate limits. It waits a few seconds between requests.
+- **Stopping.** **Stop** ends it after the request it is on. It also stops when you open another chat, and after three failed requests in a row.
+- **One limit.** In a chat that was read partway, the older messages read now count as recent for a while, because they are kept after the newer ones.
 
 **Known ties.** A character's profile has a **Ties** tab for who they already are to others when the story starts: "Byleth is Jeralt's son". The first time the two share a chat, the pair starts as father and son, never as strangers. A family word (son, sister, aunt) also turns on the family lock. Press **Set known ties** in Cognition, or **Set ties in this chat now** on the Ties tab, to start those pairs in the open chat. A pair that already exists is left alone. A tie to your persona is saved by name, so it follows you to a new install.
 
@@ -514,7 +520,7 @@ A person with nothing carries the message **Carrying nothing.**
 - **Secrets and what each person knows.** A person's section also lists the secrets that person keeps, with who in the scene it is kept from, and what that person knows that others may not: what someone told them, what they saw only part of, what they suspect or heard as a rumor. Someone else's secret is listed only while one of its keepers is in the scene. **Secrets and Knowledge Per Person** sets how many lines each person gets; 0 sends none.
 - **Preview what is sent** shows the block exactly as the next reply would get it.
 
-**Reading the story.** Open **Reading the story** on the Cognition screen. With **Use Cognition** on, WorldKit reads each reply on its own connection (**Connections → Cognition**), so nothing waits on the story model. A small local model such as Gemma 4 E4B through Ollama works well.
+**Reading the story.** Open **Reading the story** on the Cognition screen. With **Use Cognition** on, WorldKit reads each reply on its own connection (**Connections → Cognition**), so nothing waits on the story model. A small, fast model is enough, local or online; pick whichever you like.
 
 - **Read Each Reply.** After each reply it notes what happened, who took part and who saw or heard which part, each character's own memories of it with the words said, and moments between two people. Your persona keeps no memories.
 - **The relationship check.** Every few replies (**Check Relationships Every**), and when you press **Check relationships now**, it judges how each person sees the others they were with. Every pair gets an answer, even "no change", so a model that says nothing is noticed. A pair with a known tie starts from it and never becomes strangers, and a family or platonic pair never turns romantic. Your own side is never changed.

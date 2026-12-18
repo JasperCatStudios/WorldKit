@@ -34,6 +34,10 @@ export const COGNITION_DEFAULTS = Object.freeze({
     /** Earlier messages sent with the one being read, for context. */
     contextMessages: 3,
     maxTokens: 1500,
+    /** Re-reading a chat that already exists: the context size to plan batches by (tokens). 0: the re-read profile's own. */
+    rereadContext: 0,
+    /** At most this many messages in one re-read request. */
+    rereadPerBatch: 10,
     /** A short list under each reply of what was kept, with undo. */
     showSection: true,
     /** The brain button in each message's toolbar, to read any message. */
@@ -117,6 +121,8 @@ export function normalizeCognitionSettings(raw) {
         slowEvery: int(r.slowEvery, 0, 200, d.slowEvery),
         contextMessages: int(r.contextMessages, 0, 20, d.contextMessages),
         maxTokens: int(r.maxTokens, 200, 32000, d.maxTokens),
+        rereadContext: Number(r.rereadContext) <= 0 ? 0 : int(r.rereadContext, 512, 2000000, d.rereadContext),
+        rereadPerBatch: int(r.rereadPerBatch, 1, 40, d.rereadPerBatch),
         showSection: bool(r.showSection, d.showSection),
         readButton: bool(r.readButton, d.readButton),
         familyTrees: bool(r.familyTrees, d.familyTrees),

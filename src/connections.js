@@ -28,7 +28,10 @@ export const CONNECTION_USES = [
     { id: 'inventory', label: 'Inventory', scope: 'root', key: 'inventoryProfileId',
       help: 'Reading each reply to update items and money (Inventory Tracker).' },
     { id: 'cognition', label: 'Cognition', scope: 'root', key: 'cognitionProfileId',
-      help: 'Reading each reply for what each character will remember, what is left open, and the relationship check. Gemma 4 E4B through Ollama works well. Empty means your main API.' },
+      help: 'Reading each reply for what each character will remember, what is left open, and the relationship check. A small, fast model is enough. Empty means your main API.' },
+    { id: 'cognitionReread', label: 'Cognition re-read', scope: 'root', key: 'cognitionRereadProfileId', fallback: 'Same as Cognition',
+      unavailable: 'Connection Manager is not available, so chats cannot be re-read.',
+      help: 'Re-reading the messages of a chat that already exists (Catch up and Whole chat on the Cognition screen), several messages a request, as many as this profile\'s context size holds. It runs only on a profile, never on your main API.' },
     { id: 'cognitionRecall', label: 'Cognition recall', scope: 'root', key: 'cognitionRecallProfileId', fallback: 'None (the recall agent is off)',
       help: 'The recall agent: before each story reply it writes a few searches of the Cognition memories and adds what they find. It runs only on a profile chosen here, never on your main API, so it does not slow the story model. A small fast model is enough.' },
     { id: 'banscan', label: 'Ban scan', scope: 'root', key: 'banScanProfileId',
@@ -130,7 +133,7 @@ export function renderConnectionsView(view) {
             labelText: use.label,
             fallbackLabel: use.fallback || 'Main API (same as chat)',
             noteText: use.help,
-            unavailableText: use.fallback ? `${use.help} Connection Manager is not available, so the recall agent is off.` : `${use.help} Connection Manager is not available, so the main API is used.`,
+            unavailableText: use.unavailable ? `${use.help} ${use.unavailable}` : use.fallback ? `${use.help} Connection Manager is not available, so the recall agent is off.` : `${use.help} Connection Manager is not available, so the main API is used.`,
         }));
     }
 }
@@ -140,6 +143,40 @@ export function renderConnectionsView(view) {
  * @param {string} settingKey Root setting holding the profile id, e.g. 'combatProfileId'.
  * @returns {Promise<string>}
  */
+/**
+ * One request on one profile, with no fallback: an error means it did not run. For work that must
+ * not move to the main API without asking, such as re-reading a whole chat.
+ */
+export async function requestOnProfile(profileId, system, user, maxTokens = 1200, signal = null) {
+    const context = getContext();
+    if (!profileId) throw new Error('No connection profile is chosen.');
+    if (!context?.ConnectionManagerRequestService) throw new Error('Connection Manager is not available.');
+    const result = await context.ConnectionManagerRequestService.sendRequest(
+        profileId,
+        [{ role: 'system', content: system }, { role: 'user', content: user }],
+        maxTokens,
+        { extractData: true, includePreset: false, signal },
+    );
+    return (typeof result === 'string' ? result : (result?.content ?? '')) || '';
+}
+
+/**
+ * What WorldKit can tell of a profile: its name, its API and address, and its preset (where the
+ * context size is). Null when there is no such profile or no Connection Manager.
+ */
+export function profileDetails(profileId) {
+    const context = getContext();
+    let profile = null;
+    try { profile = context?.ConnectionManagerRequestService?.getProfile?.(profileId) || null; } catch { profile = null; }
+    if (!profile) return null;
+    let preset = null;
+    try {
+        const manager = context.getPresetManager?.(profile.mode === 'tc' ? 'textgenerationwebui' : 'openai');
+        preset = profile.preset ? manager?.getCompletionPresetByName?.(profile.preset) || null : null;
+    } catch { preset = null; }
+    return { id: profile.id, name: String(profile.name || profile.id), api: String(profile.api || ''), 'api-url': String(profile['api-url'] || ''), preset };
+}
+
 export async function requestOnConnection(settingKey, system, user, maxTokens = 1200) {
     const context = getContext();
     const profileId = getSettings()[settingKey];

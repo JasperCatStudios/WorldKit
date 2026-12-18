@@ -11,7 +11,7 @@ import { MEMORY_KIND_WORDS, kindLabel, unsortedMemories } from './cognition-sort
 import { personPicker, peoplePicker, quotesEditor } from './ui-cognition-pick.js';
 import { renderLoops } from './ui-cognition-loops.js';
 import { sortOldMemories, sorting, stopSorting } from './cognition-sort.js';
-import { catchUp, catchingUp, stopCatchUp } from './cognition-extract.js';
+import { rereadChat, planReread, rereadConnection, catchingUp, stopCatchUp } from './cognition-extract.js';
 import {
     cognitionStore, cognitionRoster, castCharacters, currentPlayerId, addByHand, editByHand, removeByHand, forgetByHand,
     undoRecord, setRelationshipByHand, setRulesByHand, putBackRelationship, applyTiesToCast, cognitionCounts,
@@ -382,25 +382,53 @@ function renderOverview(view) {
 
 /** Reading earlier messages that were never read: the same read as after each reply, one message at a time. */
 function catchUpRow() {
-    const row = el('div', 'snpc-cog-bar snpc-cog-catchup');
+    const box = el('div', 'snpc-cog-catchup');
+    const row = el('div', 'snpc-cog-bar');
     const n = el('input', 'text_pole');
     n.type = 'number';
     n.min = '1';
-    n.max = '2000';
+    n.max = '100000';
     n.value = String(catchUpCount);
     n.title = 'How many of the latest messages to look at. Messages read before are skipped.';
-    n.addEventListener('change', () => { catchUpCount = Math.max(1, Math.min(2000, Number(n.value) || 30)); n.value = String(catchUpCount); });
+    n.addEventListener('change', () => { catchUpCount = Math.max(1, Math.min(100000, Number(n.value) || 30)); n.value = String(catchUpCount); });
+    const conn = rereadConnection();
+    const where = el('small', 'notes', conn.ok
+        ? `On ${conn.name}${conn.remote ? ' (an online API)' : ''}, ${conn.contextTokens.toLocaleString()} tokens of context${conn.contextFrom === 'guess' ? ' (its preset gives none, so this is a guess; you can set it in Reading)' : ''}. Several messages go in each request.`
+        : conn.why);
     const status = el('small', 'notes');
-    const go = button(catchingUp() ? 'Stop' : 'Catch up', async () => {
-        if (catchingUp()) { stopCatchUp(); status.textContent = 'Stopping after this message…'; return; }
-        go.querySelector('span').textContent = 'Stop';
-        status.textContent = 'Reading…';
-        const r = await catchUp(catchUpCount, (done, total) => { status.textContent = `Read ${done} of ${total}.`; });
-        go.querySelector('span').textContent = 'Catch up';
-        status.textContent = r.total ? `${r.stopped ? 'Stopped' : 'Done'}: read ${r.read} of ${r.total} messages.` : 'Every one of those messages was read already, or Cognition is off.';
-    }, { icon: 'fa-forward', title: 'Read earlier messages that were never read, oldest first, one request each, on the Cognition connection. Each message keeps its own undo.' });
-    row.append(el('span', '', 'Read the last'), n, el('span', '', 'messages not read yet'), go, status);
-    return row;
+    const buttons = [];
+    const setRunning = (on) => buttons.forEach(b => {
+        b.button.querySelector('span').textContent = on ? 'Stop' : b.label;
+    });
+    const start = async (count) => {
+        if (catchingUp()) { stopCatchUp(); status.textContent = 'Stopping after this request…'; return; }
+        const plan = planReread(count);
+        if (!plan.ok) { status.textContent = plan.why; return; }
+        if (!plan.messages) { status.textContent = 'Every one of those messages was read already.'; return; }
+        if (plan.remote) {
+            const ok = await Popup.show.confirm('Re-read on an online API?',
+                `${plan.name} looks like an online API. Re-reading ${plan.messages} ${plan.messages === 1 ? 'message' : 'messages'} takes about ${plan.requests} ${plan.requests === 1 ? 'request' : 'requests'}, which can cost money and count toward its rate limits. WorldKit waits a few seconds between requests. You can stop at any time.`);
+            if (!ok) return;
+        }
+        setRunning(true);
+        status.textContent = `Reading ${plan.messages} messages in about ${plan.requests} requests…`;
+        const r = await rereadChat(count, (done, total) => { status.textContent = `Read ${done} of ${total}.`; });
+        setRunning(false);
+        const kept = r.added ? ` Kept ${r.added} ${r.added === 1 ? 'thing' : 'things'}.` : '';
+        status.textContent = r.why && r.why !== 'stopped'
+            ? `Stopped: ${r.why}. Read ${r.read} of ${r.total}.${kept}`
+            : r.total ? `${r.why ? 'Stopped' : 'Done'}: read ${r.read} of ${r.total} messages in ${r.requests} ${r.requests === 1 ? 'request' : 'requests'}.${kept}` : 'Every one of those messages was read already.';
+    };
+    for (const [label, count, icon, title] of [
+        ['Catch up', () => catchUpCount, 'fa-forward', 'Read the latest messages that were never read, oldest first. Each message keeps its own undo.'],
+        ['Whole chat', () => Infinity, 'fa-book-open', 'Read every message of this chat that was never read, oldest first. Each message keeps its own undo.'],
+    ]) {
+        const b = button(catchingUp() ? 'Stop' : label, () => start(count()), { icon, title });
+        buttons.push({ button: b, label });
+    }
+    row.append(el('span', '', 'Read the last'), n, el('span', '', 'messages not read yet'), ...buttons.map(b => b.button));
+    box.append(row, where, status);
+    return box;
 }
 
 /** Sorting memories kept before the ten kinds. */
