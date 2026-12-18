@@ -4024,3 +4024,6 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cr-rank { position: absolute; z-index: 1; pointer-events: none; }
 .snpc-cr-ranked { font-size: 0.9em; }
 .snpc-cr-board.is-empty { position: static; padding: 22px 12px; }
+.snpc-ft-fill-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
+.snpc-ft-fill-list .snpc-cog-field-check { align-items: flex-start; }
+.snpc-ft-fill-said { font-size: 0.9em; }

@@ -12,6 +12,10 @@ import { changeCanon, linkEditor } from './ui-cognition-kin.js';
 import { personPicker } from './ui-cognition-pick.js';
 import { isUnlisted } from './cognition-pick-core.js';
 import { circleNoteText } from './cognition-kin-recall-core.js';
+import { fillPrompt, parseFillReply, fillSuggestions, applyFill } from './cognition-kin-fill-core.js';
+import { describeBadReply } from './cognition-extract-core.js';
+import { readLoreEntry } from './character-fill.js';
+import { requestOnConnection } from './connections.js';
 import {
     conflictsOf, conflictSentence, conflictBetween, normalizeConflict, conflictsGoWarning, CONFLICT_KINDS, CONFLICT_KIND_LABELS, HEATS, HEAT_LABELS,
 } from './cognition-conflicts-core.js';
@@ -134,6 +138,8 @@ function portrait(w, rec, key, nameOf, size = 36) {
 let famSel = '';
 let famEdit = '';
 let famZoom = 1;
+/** Suggestions read from a character's lore: { key, busy, list, ticked: Set, said }. */
+let famFill = null;
 let famView = 'canon';
 let famScroll = { left: 0, top: 0, key: '' };
 
@@ -394,6 +400,8 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     }));
     side.append(add);
 
+    if (card) side.append(fillBox(w, rec, card, key, ctx));
+
     if (me) {
         side.append(button('fa-user-minus', 'Take out of the tree', `Takes ${name} and every family link of theirs out of this world's tree. Their card stays.`, async () => {
             const yes = await Popup.show.confirm(`Take ${name} out of the family tree?`,
@@ -406,6 +414,77 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
         }, 'is-danger'));
     }
     return side;
+}
+
+/**
+ * Fill from lore: reads the character's linked lorebook entry with the Cognition connection and
+ * lists the family links and circles it states, to tick. Only ticked ones are added.
+ */
+function fillBox(w, rec, card, key, ctx) {
+    const box = el('details', 'snpc-cr-details snpc-ft-fill');
+    const mine = famFill?.key === key ? famFill : null;
+    box.open = Boolean(mine);
+    box.append(el('summary', '', 'Fill from lore'));
+    if (!card.lorebook?.world) {
+        box.append(el('p', 'notes', `${card.name} has no linked lorebook entry, so there is nothing to read. Link one on the character's profile first.`));
+        return box;
+    }
+    box.append(el('p', 'notes', `Reads ${card.name}'s lorebook entry with the Cognition connection and lists the family and circles it states. Nothing is added until you tick it and press Add ticked.`));
+    const me = { id: card.id, name: card.name };
+    if (mine?.busy) {
+        box.append(el('p', 'notes', 'Reading the lore…'));
+        return box;
+    }
+    box.append(button('fa-wand-magic-sparkles', mine?.list ? 'Read it again' : 'Read the lore', 'Asks the Cognition connection. It can take a moment.', async () => {
+        famFill = { key, busy: true, list: null, ticked: new Set(), said: '' };
+        ctx.redraw();
+        let said = '';
+        let list = null;
+        try {
+            const text = await readLoreEntry(card);
+            if (!text.trim()) said = `${card.name}'s lorebook entry is empty.`;
+            else {
+                const fresh = canonWorld(w);
+                const { nameOf } = kinNames(fresh, cardsOf(w));
+                const people = [...new Set([...cardsOf(w).map(c => c.name), ...fresh.people.map(p => nameOf(p.key))].filter(n => n && n !== card.name))];
+                const { system, user } = fillPrompt({ name: card.name, text, people, circles: fresh.circles.map(c => c.name) });
+                const raw = await requestOnConnection('cognitionProfileId', system, user, Math.max(800, cognitionSettings().maxTokens || 0));
+                const parsed = parseFillReply(raw);
+                if (!parsed) said = `The reply could not be read: ${describeBadReply(raw)}.`;
+                else {
+                    list = fillSuggestions(fresh, me, parsed, cardsOf(w));
+                    if (!list.length) said = (parsed.family.length || parsed.circles.length) ? 'Everything the lore states is already in the tree.' : 'The lore names no family or circles.';
+                }
+            }
+        } catch (err) {
+            said = `The lore could not be read: ${err?.message || err}.`;
+        }
+        famFill = { key, busy: false, list, ticked: new Set((list || []).map(x => x.id)), said };
+        if (famSel === key) ctx.redraw();
+    }));
+    if (mine?.said) box.append(el('p', 'notes snpc-ft-fill-said', mine.said));
+    if (mine?.list?.length) {
+        const rows = el('div', 'snpc-ft-fill-list');
+        for (const s of mine.list) {
+            const row = el('label', 'snpc-cog-field-check');
+            const tick = el('input');
+            tick.type = 'checkbox';
+            tick.checked = mine.ticked.has(s.id);
+            tick.addEventListener('change', () => { if (tick.checked) mine.ticked.add(s.id); else mine.ticked.delete(s.id); });
+            row.append(tick, el('span', '', s.text));
+            rows.append(row);
+        }
+        box.append(rows, button('fa-plus', 'Add ticked', 'Adds only the ticked lines to this world\'s tree and circles', () => {
+            const picks = mine.list.filter(x => mine.ticked.has(x.id));
+            if (!picks.length) { mine.said = 'Tick at least one line.'; ctx.redraw(); return; }
+            let res = { added: 0, problems: [] };
+            changeCanon(w, (r) => { res = applyFill(r, me, picks); return res.added > 0; });
+            const left = mine.list.filter(x => !mine.ticked.has(x.id));
+            famFill = { key, busy: false, list: left, ticked: new Set(), said: [`Added ${res.added}.`, ...res.problems].join(' ') };
+            ctx.redraw();
+        }, 'is-primary'));
+    }
+    return box;
 }
 
 /* ---- the Circles tab ----------------------------------------------------------------------- */
@@ -985,6 +1064,6 @@ export const familyTabsOn = () => ({ family: Boolean(cognitionSettings().familyT
 
 /** For tests: forget what was picked. */
 export function resetFamilyTabs() {
-    world = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: '' };
+    world = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famFill = null; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: '' };
     crSel = ''; crFocus = ''; crFind = ''; newInside = ''; crLines = false;
 }
