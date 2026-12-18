@@ -2,6 +2,7 @@ import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { substituteParams } from '../../../../../script.js';
 import { getSettings } from './settings.js';
+import { getMarkerPair } from './speaker-marker.js';
 import { requestOnConnection, requestOnProfile, profileDetails } from './connections.js';
 import {
     REREAD_DEFAULTS, estimateTokens, isRemoteProfile, contextSizeOf, runsOf, planBatches, replyBudget, batchSystem, buildBatchPrompt, splitBatchAnswer,
@@ -22,7 +23,7 @@ import { applyKnownTies, resolveTies } from './cognition-relations-core.js';
 import { knownEventsTable, syncIdentities, claimLine } from './cognition-knowledge-core.js';
 import {
     castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, describeBadReply,
-    checkPairs, buildCheckPrompt, applyCheck, describeCheck,
+    checkPairs, buildCheckPrompt, applyCheck, describeCheck, storyTextOf,
 } from './cognition-extract-core.js';
 import { applyKinPass, kinChangeLine } from './cognition-kin-story-core.js';
 import { kinOn, kinTiesForChat, worldOfId, chatWorld, syncKinKnowledge } from './cognition-kin.js';
@@ -94,7 +95,14 @@ const storyDate = () => { try { return String(sceneClock()?.dateText || ''); } c
 function earlierText(chat, messageId, count) {
     return chat.slice(Math.max(0, messageId - count), messageId)
         .filter(m => m && !m.is_system && hasReadableText(m))
-        .map(m => `${m.name}: ${String(m.mes)}`).join('\n\n');
+        .map(m => `${m.name}: ${storyText(m.mes)}`).join('\n\n');
+}
+
+/** A message as the reader reads it: out-of-character notes out, short speaker tags made full names. */
+function storyText(mes) {
+    let marker = {};
+    try { marker = getMarkerPair(); } catch { /* defaults */ }
+    return storyTextOf(String(mes ?? ''), getSettings().characters || [], marker);
 }
 
 /** Who a pass may name: the player, the scene, whoever the messages name, and the speaker. */
@@ -202,11 +210,12 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
     failures.delete(key);
     redraw(messageId);
     const chatId = context.chatId;
-    const stillHere = (text) => getContext()?.chatId === chatId && (message.swipe_id ?? 0) === swipeId && String(message.mes) === text;
+    const raw = String(message.mes);
+    const stillHere = () => getContext()?.chatId === chatId && (message.swipe_id ?? 0) === swipeId && String(message.mes) === raw;
     try {
         if (!pulled) await waitUntilIdle();
         if ((message.swipe_id ?? 0) !== swipeId || !hasReadableText(message)) return null;
-        const text = String(message.mes);
+        const text = storyText(raw);
         const roster = cognitionRoster();
         const earlier = earlierText(chat, messageId, cs.contextMessages);
         // A re-read is of an older message: the scene clock's date now is not that message's date.
@@ -281,7 +290,7 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
         const result = changeCognition((s) => {
             applyKnownTies(s, getSettings().characters || [], roster, { only: new Set(table.ids), extra: kinTiesForChat() });
             const read = beginRead(s, { key, pass: 'light', messageId, swipeId, sendDate: source.sendDate });
-            const found = applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known });
+            const found = applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known, strict: cognitionSettings().dropPronouns });
             if (kinOn().any && Array.isArray(answer?.family) && answer.family.length) {
                 const kin = applyKinPass(s, answer.family, { table, roster, read, source, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
                 found.added.push(...kin.added);
@@ -290,7 +299,7 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
             // The story day this message is on, for when a loop was made and when it runs out.
             s.clock = advanceClock(s.clock, { scene: date, text, sent: source.sendDate });
             if (cs.loops) {
-                const loops = applyLoopPass(s, answer, { table, roster, read, source, message: text, refs: loopRefs, day: s.clock.day, clock: s.clock.kind });
+                const loops = applyLoopPass(s, answer, { table, roster, read, source, message: text, refs: loopRefs, day: s.clock.day, clock: s.clock.kind, strict: cognitionSettings().dropPronouns });
                 found.added.push(...loops.added);
                 found.dropped.push(...loops.dropped);
                 if (s.clock.day) found.added.push(...expireLoops(s, s.clock.day, read, s.clock.kind));
@@ -371,7 +380,7 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         const roster = cognitionRoster();
         const chars = getSettings().characters || [];
         const scan = chat.slice(Math.max(0, messageId - cs.contextMessages), messageId + 1).filter(m => m && !m.is_system);
-        const present = peopleFor(roster, scan.map(m => String(m.mes)), message.name);
+        const present = peopleFor(roster, scan.map(m => storyText(m.mes)), message.name);
         changeCognition(s => applyKnownTies(s, chars, roster, { only: new Set(present), extra: kinTiesForChat() }));
         const saved = force ? null : remembered(message)?.check;
         const pairs = (saved?.pairs || checkPairs(cognitionStore(), {
@@ -384,7 +393,7 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         const ties = resolveTies(chars, roster);
         let answer = saved?.answer || null;
         if (!answer) {
-            const recent = clip(scan.map(m => `${m.name}: ${String(m.mes)}`).join('\n\n'), 6000);
+            const recent = clip(scan.map(m => `${m.name}: ${storyText(m.mes)}`).join('\n\n'), 6000);
             const { system, user } = buildCheckPrompt(cognitionStore(), {
                 pairs, roster, ties, recent,
                 about: aboutPeople([...new Set(pairs.flatMap(p => [p.from, p.to]))]),
@@ -402,7 +411,7 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         const source = sourceOf(messageId, swipeId, message);
         const result = changeCognition((s) => {
             const read = beginRead(s, { key, pass: 'check', messageId, swipeId, sendDate: source.sendDate });
-            return applyCheck(s, answer, { pairs, roster, read, source, ties, date: request ? '' : storyDate() });
+            return applyCheck(s, answer, { pairs, roster, read, source, ties, date: request ? "" : storyDate(), strict: cognitionSettings().dropPronouns });
         });
         if (!result) return null;
         if (result.dropped.length) debugLog('Cognition: check changes not kept', result.dropped);
@@ -546,7 +555,7 @@ async function readBatch(batchIds, { chat, chatId, plan, request, cs, again = fa
     }
 
     const roster = cognitionRoster();
-    const snapshot = ids.map(id => ({ id, message: chat[id], swipeId: chat[id].swipe_id ?? 0, text: String(chat[id].mes) }));
+    const snapshot = ids.map(id => ({ id, message: chat[id], swipeId: chat[id].swipe_id ?? 0, raw: String(chat[id].mes), text: storyText(chat[id].mes) }));
     const earlier = earlierText(chat, ids[0], cs.contextMessages);
     const people = peopleFor(roster, [earlier, ...snapshot.map(x => x.text)], '');
     for (const x of snapshot) {
@@ -595,7 +604,7 @@ async function readBatch(batchIds, { chat, chatId, plan, request, cs, again = fa
     snapshot.forEach((x, i) => {
         const reading = parts.get(i + 1);
         const m = x.message;
-        if (chat[x.id] !== m || (m.swipe_id ?? 0) !== x.swipeId || String(m.mes) !== x.text) return;
+        if (chat[x.id] !== m || (m.swipe_id ?? 0) !== x.swipeId || String(m.mes) !== x.raw) return;
         if (!reading) { missing.push(x.id); return; }
         try {
             remember(m, 'light', { answer: reading, table: table.toJSON(), known: Object.fromEntries(knownEvents.refs), loops: Object.fromEntries(loopRefs) });

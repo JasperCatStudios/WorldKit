@@ -38,7 +38,7 @@ const endOf = (v) => {
  *   message: the NEW MESSAGE only (quotes must be in it). refs: L1… to loop IDs, from openLoopsTable.
  * @returns {{ added: { kind: string, id: string, label: string }[], dropped: { what: string, why: string }[] }}
  */
-export function applyLoopPass(store, answer, { table, roster, read, source, message, refs = new Map(), day = '', clock = 'scene', now = Date.now() }) {
+export function applyLoopPass(store, answer, { table, roster, read, source, message, refs = new Map(), day = '', clock = 'scene', now = Date.now(), strict = false }) {
     const added = [];
     const dropped = [];
     const a = isObj(answer) ? answer : {};
@@ -58,7 +58,7 @@ export function applyLoopPass(store, answer, { table, roster, read, source, mess
         const own = [owes, to].filter(Boolean).map(nameOf);
         const said = namedText(str(l.text, 300), own, allNames, { genderOf });
         if (!said.text) { drop(quote, 'no text'); continue; }
-        if (!said.ok) { drop(said.text, `pronouns (${said.pronouns.join(', ')})`); continue; }
+        if (!said.ok && strict) { drop(said.text, `pronouns (${said.pronouns.join(', ')})`); continue; }
         const due = namedText(str(l.due, 80), own, allNames, { genderOf });
         const days = l.due_days === null || l.due_days === undefined || l.due_days === '' ? null : Number(l.due_days);
         const loop = normalizeLoop({
@@ -85,7 +85,7 @@ export function applyLoopPass(store, answer, { table, roster, read, source, mess
         if (!loop || !isOpen(loop)) continue;
         const own = [loop.owes, loop.to].filter(Boolean).map(nameOf);
         const why = namedText(str(x.why, TEXT.short), own, allNames, { genderOf });
-        if (!noteClosed(store, read, id, endOf(x.how), why.ok ? why.text : '')) continue;
+        if (!noteClosed(store, read, id, endOf(x.how), why.ok || !strict ? why.text : '')) continue;
         added.push({ kind: 'closed', id, label: endedLine(loop) });
     }
     return { added, dropped };

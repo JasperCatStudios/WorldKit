@@ -5,6 +5,7 @@ import * as S from '../src/cognition-store-core.js';
 import * as K from '../src/cognition-knowledge-core.js';
 import * as R from '../src/cognition-recall-core.js';
 import * as L from '../src/cognition-loops-core.js';
+import * as X from '../src/cognition-extract-core.js';
 import { normalizeCognitionSettings } from '../src/cognition-settings-core.js';
 
 const cast = JSON.parse(readFileSync(new URL('./fixtures/cast.json', import.meta.url)));
@@ -200,4 +201,25 @@ test('a loop made in the message just before is offered to the reader first, so 
     const t = L.openLoopsTable(store, ['c_jeralt', 'c_rhea'], { nameOf: roster.nameOf, messageId: 345, most: 12 });
     assert.equal(t.refs.get('L1'), 'call');
     assert.match(t.lines[0], /just made/);
+});
+
+test('the reader reads the story without OOC notes, with short speaker tags as full names', () => {
+    const { storyTextOf } = X;
+    const cards = [{ name: 'Toshiro Hitsugaya' }, { name: 'Rukia Kuchiki' }, { name: 'Byakuya Kuchiki' }];
+    const out = storyTextOf('He looked up.\n\n⟦Toshiro⟧ "Two details."\n\n⟦Kuchiki⟧ "Brother."\n\nOOC: Vex holds the teapot. Director\'s note.', cards);
+    assert.equal(out, 'He looked up.\n\n⟦Toshiro Hitsugaya⟧ "Two details."\n\n⟦Kuchiki⟧ "Brother."');
+});
+
+test('a note with a he or she WorldKit cannot place is kept as written unless dropping is on', () => {
+    const s = S.emptyStore();
+    const table = X.castTable(roster, ['c_jeralt', 'c_rhea', 'c_seteth']);
+    const ref = (id) => table.refOf ? table.refOf(id) : [...table.ids].indexOf(id);
+    const answer = { events: [{ summary: 'Jeralt told Rhea that he would leave at dawn with Seteth.', participants: table.ids.filter(id => id !== P).map(id => table.toJSON ? Object.entries(table.toJSON()).find(([, v]) => v === id)?.[0] : id) }] };
+    const read = S.beginRead(s, { key: '5:0', messageId: 5, swipeId: 0, pass: 'light' });
+    const kept = X.applyLightPass(s, answer, { table, roster, read, source: { type: 'chat', messageId: 5, swipeId: 0, key: '5:0' }, text: 'x' });
+    assert.equal(kept.added.filter(a => a.kind === 'event').length, 1, JSON.stringify(kept.dropped));
+    const s2 = S.emptyStore();
+    const read2 = S.beginRead(s2, { key: '5:0', messageId: 5, swipeId: 0, pass: 'light' });
+    const strict = X.applyLightPass(s2, answer, { table, roster, read: read2, source: { type: 'chat', messageId: 5, swipeId: 0, key: '5:0' }, text: 'x', strict: true });
+    assert.equal(strict.added.filter(a => a.kind === 'event').length, 0);
 });

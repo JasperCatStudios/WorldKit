@@ -266,6 +266,7 @@ export const LIGHT_SYSTEM = [
     '- Use only the IDs from PEOPLE. Anyone not listed is ignored.',
     '- Write every text in the third person with names. Never write he, she, they, him, her, his, their, I, me, my, we, you or your. Write "Jeralt warned Byleth", not "He warned me".',
     '- Only what happens or is said in the NEW MESSAGE. The earlier messages are context only.',
+    '- A line that starts with a name in brackets, such as ⟦Rukia Kuchiki⟧, is said or thought by that person. Use those tags to tell who speaks and who acts, and write their names, never he or she.',
     '- An event is something that happened. participants: who took part. witnesses: who was there but saw or heard only part of it, with "part" saying which part.',
     '- unaware: on an event, who it was done to or near but who did not know it happened: asleep, unconscious, hidden from, looking away. Never in participants or witnesses, no memory of it, and never told it unless a later message shows them finding out.',
     '- pronouns: for each person in PEOPLE whose pronouns the messages show, "he", "she" or "they". It only helps fix a stray pronoun; still write names.',
@@ -342,7 +343,7 @@ const listOf = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
  *   known: K1… to event IDs, from knownEventsTable, for what someone learned about an older event.
  * @returns {{ added: { kind: string, id: string, label: string }[], dropped: { what: string, why: string }[] }}
  */
-export function applyLightPass(store, answer, { table, roster, read, source, text, date = '', now = Date.now(), known = new Map() }) {
+export function applyLightPass(store, answer, { table, roster, read, source, text, date = '', now = Date.now(), known = new Map(), strict = false }) {
     const added = [];
     const dropped = [];
     const allNames = roster.people.map(p => p.name);
@@ -367,10 +368,12 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const own = [...participants, ...witnesses.map(w => w.id)].map(nameOf);
         const summary = namedText(str(e.summary), own, allNames, { genderOf });
         if (!summary.text) { drop('an event', 'no summary'); continue; }
-        if (!summary.ok) { drop(summary.text, `pronouns (${summary.pronouns.join(', ')})`); continue; }
+        // A he or she WorldKit cannot place is kept as written (Jessie, Dec 18): who took part is
+        // in the note's own fields. Only the Drop Unclear Pronouns setting drops it.
+        if (!summary.ok && strict) { drop(summary.text, `pronouns (${summary.pronouns.join(', ')})`); continue; }
         for (const w of witnesses) {
             const part = namedText(w.part, own, allNames, { genderOf });
-            w.part = part.ok ? usefulPart(part.text) : '';
+            w.part = part.ok || !strict ? usefulPart(part.text) : '';
         }
         const keepers = [...new Set((Array.isArray(e.secret) ? e.secret : []).map(table.real).filter(id => id && (participants.includes(id) || witnesses.some(w => w.id === id))))];
         const ev = addRecord(store, 'event', {
@@ -398,11 +401,13 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const own = [nameOf(holder)];
         const summary = namedText(str(m.summary ?? m.memory), own, allNames, { genderOf, firstPerson: nameOf(holder) });
         if (!summary.text) { drop(`memory for ${nameOf(holder)}`, 'no summary'); continue; }
-        if (!summary.ok) { drop(summary.text, `pronouns (${summary.pronouns.join(', ')})`); continue; }
+        // A he or she WorldKit cannot place is kept as written (Jessie, Dec 18): who took part is
+        // in the note's own fields. Only the Drop Unclear Pronouns setting drops it.
+        if (!summary.ok && strict) { drop(summary.text, `pronouns (${summary.pronouns.join(', ')})`); continue; }
         const key = `${holder}|${summary.text.toLowerCase()}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        const field = (v, max) => { const r = namedText(str(v, max), own, allNames, { genderOf, firstPerson: nameOf(holder) }); return r.ok ? r.text : ''; };
+        const field = (v, max) => { const r = namedText(str(v, max), own, allNames, { genderOf, firstPerson: nameOf(holder) }); return r.ok || !strict ? r.text : ''; };
         const ev = eventFor(m.event ?? m.event_ref);
         const mem = addRecord(store, 'memory', {
             holder,
@@ -437,7 +442,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const own = [nameOf(from), nameOf(to)];
         const said = namedText(str(m.text ?? m.summary), own, allNames, { genderOf });
         if (!said.text) continue;
-        if (!said.ok) { drop(said.text, `pronouns (${said.pronouns.join(', ')})`); continue; }
+        if (!said.ok && strict) { drop(said.text, `pronouns (${said.pronouns.join(', ')})`); continue; }
         const key = `${from}>${to}|${said.text.toLowerCase()}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -460,7 +465,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const said = { text: str(c.said ?? c.claim ?? c.summary) };
         if (!said.text) continue;
         const stray = findPronouns(said.text);
-        if (stray.length) { drop(said.text, `pronouns (${stray.join(', ')})`); continue; }
+        if (stray.length && strict) { drop(said.text, `pronouns (${stray.join(', ')})`); continue; }
         const about = eventFor(c.about) || (c.about !== undefined && known.has(String(c.about)) ? store.events.find(x => x.id === known.get(String(c.about))) : null);
         const truth = c.truth === 'false' || c.truth === false ? 'false' : 'unknown';
         const ev = addRecord(store, 'event', {
@@ -494,7 +499,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         if (ev.secret?.owners?.includes(who) || (ev.kind === 'claim' && ev.by === who)) continue;
         const name = nameOf(who);
         const wrong = namedText(str(l.believes ?? l.believed_version, TEXT.summary), [name], allNames, { genderOf });
-        const believes = wrong.ok ? wrong.text : '';
+        const believes = wrong.ok || !strict ? wrong.text : '';
         const mine = store.knowledge.filter(k => k.holder === who && k.event_id === ev.id && k.status === 'current');
         // Finding out the truth puts an old belief about it out of date (kept, marked, undone with the read).
         const corrects = !believes && awareness === 'full' ? mine.filter(k => k.believed_version) : [];
@@ -504,7 +509,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const fromId = table.real(l.from ?? l.source);
         const teller = fromId && fromId !== who ? nameOf(fromId) : '';
         const said = namedText(str(l.what ?? l.summary, TEXT.explanation), [name], allNames, { genderOf });
-        let explanation = said.ok ? said.text : '';
+        let explanation = said.ok || !strict ? said.text : '';
         if (explanation && !explanation.toLowerCase().startsWith(name.toLowerCase())) explanation = `${name} learned${teller ? ` from ${teller}` : ''}: ${explanation}`;
         const kn = addRecord(store, 'knowledge', {
             holder: who, event_id: ev.id, awareness, method: LEARNED_HOW[l.how] || (teller ? 'told' : 'inference'),
@@ -636,7 +641,7 @@ const yes = (v) => v === true || /^(?:true|yes|changed)$/i.test(String(v ?? '').
  * @param {{ pairs: {from,to}[], roster: object, read: object, source: object, ties?: object[], date?: string, now?: number }} ctx
  * @returns {{ changed: object[], unchanged: object[], missing: object[], dropped: { what: string, why: string }[] }}
  */
-export function applyCheck(store, answer, { pairs, roster, read, source, ties = [], date = '', now = Date.now() }) {
+export function applyCheck(store, answer, { pairs, roster, read, source, ties = [], date = '', now = Date.now(), strict = false }) {
     const out = { changed: [], unchanged: [], missing: [], dropped: [] };
     const allNames = roster.people.map(p => p.name);
     const genderOf = genderLookup(store, roster);
@@ -658,7 +663,7 @@ export function applyCheck(store, answer, { pairs, roster, read, source, ties = 
         if (!changed) { out.unchanged.push({ ...p, label }); return; }
         const own = [a, b];
         const status = namedText(str(x.status, TEXT.short), own, allNames, { genderOf });
-        if (!status.text || !status.ok) { out.dropped.push({ what: label, why: status.text ? `pronouns (${status.pronouns.join(', ')})` : 'no status' }); return; }
+        if (!status.text || (!status.ok && strict)) { out.dropped.push({ what: label, why: status.text ? `pronouns (${status.pronouns.join(', ')})` : 'no status' }); return; }
         const summary = namedText(str(x.summary), own, allNames, { genderOf });
         const reason = namedText(str(x.reason, TEXT.explanation), own, allNames, { genderOf });
         const tags = tagList(x.stance_tags ?? x.tags);
@@ -705,3 +710,39 @@ export function describeCheck(result) {
 /** Whether a read added anything a reader would want to see. */
 export const addedAnything = (r) => Boolean(r && (r.added?.length || r.changed?.length));
 
+
+/* ---- the story part of a message ---------------------------------------------------------- */
+
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const OOC_START = /^\s*(?:\(\(|\[\s*OOC\b|\(\s*OOC\b|OOC\s*[:\-–—]|\{\{\s*OOC\b)/i;
+
+/**
+ * What the reader reads of a message (Jessie, Dec 18): out-of-character notes taken out (a
+ * paragraph that opens with "OOC:", "(OOC", "[OOC" or "((", to the end of that paragraph, and
+ * ((asides)) inside a line), and each speaker tag with a short name, such as ⟦Toshiro⟧, written
+ * with the card's full name when only one card fits, so who is speaking is never a guess.
+ *
+ * @param {string} text The message as written.
+ * @param {{ name: string, aliases?: ({ pattern?: string, isRegex?: boolean }|string)[] }[]} cards
+ * @param {{ open?: string, close?: string }} marker The speaker tag's brackets.
+ */
+export function storyTextOf(text, cards = [], { open = '⟦', close = '⟧' } = {}) {
+    let t = String(text ?? '');
+    t = t.split(/\n[ \t]*\n/).filter(p => !OOC_START.test(p)).join('\n\n');
+    t = t.replace(/\(\([\s\S]*?\)\)/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const list = (cards || []).filter(c => c?.name);
+    const fits = (said) => {
+        const n = said.trim().toLowerCase();
+        if (!n) return [];
+        const exact = list.filter(c => c.name.toLowerCase() === n);
+        if (exact.length) return exact;
+        const alias = list.filter(c => (c.aliases || []).some(a => { const p = typeof a === 'string' ? a : (!a?.isRegex && a?.pattern); return p && String(p).trim().toLowerCase() === n; }));
+        if (alias.length) return alias;
+        return list.filter(c => c.name.toLowerCase().split(/\s+/).includes(n));
+    };
+    const tag = new RegExp(`${escapeRe(open)}([^${escapeRe(close)}\\n]{1,80})${escapeRe(close)}`, 'g');
+    return t.replace(tag, (whole, said) => {
+        const found = fits(said);
+        return found.length === 1 && found[0].name !== said.trim() ? `${open}${found[0].name}${close}` : whole;
+    });
+}
