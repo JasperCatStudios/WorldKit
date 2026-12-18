@@ -142,3 +142,13 @@ test('a card marked as a persona with the player\'s name is the player, named on
     assert.equal(out.text.match(/## BYLETH/g).length, 1);
     assert.match(out.text, /JERALT'S VIEW OF BYLETH/);
 });
+
+test('a memory carries what led to it and what came of it, unless switched off', () => {
+    const s = S.emptyStore();
+    S.addRecord(s, 'memory', { holder: 'c_jeralt', title: 'The gate', summary: 'Jeralt held the gate.', cause: 'Bandits came at dusk', result: 'The village was safe', importance: 70 });
+    assert.equal(s.memories[0].cause, 'Bandits came at dusk');
+    const on = R.buildCognitionBlock(s, roster, { scene: ['c_jeralt', P], inject });
+    assert.match(on.text, /\n  Because: Bandits came at dusk\. Then: The village was safe\./);
+    const off = R.buildCognitionBlock(s, roster, { scene: ['c_jeralt', P], inject: { ...inject, causes: false } });
+    assert.doesNotMatch(off.text, /Because:/);
+});

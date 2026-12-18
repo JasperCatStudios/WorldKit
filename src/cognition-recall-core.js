@@ -62,12 +62,13 @@ export function quoteLine(q, roster) {
  * One memory as it is sent, whole: every part it has, never cut. `sameDate`: the entry before it
  * in its list has the same date, so it is not written again.
  */
-export function memoryEntryText(m, roster, { sameDate = false } = {}) {
+export function memoryEntryText(m, roster, { sameDate = false, causes = true } = {}) {
     const holder = roster?.nameOf?.(m.holder) || 'They';
     const head = clean(m.title) || clean(m.summary).slice(0, 80) || 'A memory';
     const date = m.date && !sameDate ? ` (${m.date})` : '';
     const lines = [`- ${head}${date}${m.place ? ` at ${m.place}` : ''}: ${sentence(m.summary)}`.replace(/: $/, '')];
     if (m.narrative) lines.push(`  In ${holder}'s words: ${clean(m.narrative)}`);
+    if (causes && (m.cause || m.result)) lines.push(`  ${[m.cause ? `Because: ${sentence(m.cause)}` : '', m.result ? `Then: ${sentence(m.result)}` : ''].filter(Boolean).join(' ')}`);
     if (m.quotes?.length) lines.push(`  Said: ${m.quotes.map(q => quoteLine(q, roster)).join(' ')}`);
     if (m.impact) lines.push(`  Still: ${sentence(m.impact)}`);
     if (m.emotions?.length) lines.push(`  Felt: ${m.emotions.join(', ')}`);
@@ -210,11 +211,14 @@ export const MEMORY_SHARE = 0.4;
 const listNames = (names) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 /** A memory held by more than one person in the scene, written once: each holder's own words under it. */
-export function togetherEntryText(group, roster) {
+export function togetherEntryText(group, roster, { causes = true } = {}) {
     const [first] = group;
     const names = uniqueNames(group.map(m => roster?.nameOf?.(m.holder) || ''));
     const head = clean(first.title) || clean(first.summary).slice(0, 80) || 'A memory';
     const lines = [`- ${head}${first.date ? ` (${first.date})` : ''}${first.place ? ` at ${first.place}` : ''}: ${sentence(first.summary)} Remembered by ${listNames(names)}.`];
+    const cause = group.map(m => m.cause).find(Boolean);
+    const result = group.map(m => m.result).find(Boolean);
+    if (causes && (cause || result)) lines.push(`  ${[cause ? `Because: ${sentence(cause)}` : '', result ? `Then: ${sentence(result)}` : ''].filter(Boolean).join(' ')}`);
     lines.push(...perspectiveLines(group, roster));
     const quotes = [];
     const seenQuote = new Set();
@@ -288,6 +292,7 @@ export function buildCognitionBlock(store, roster, {
     const reserve = inject?.reserveTokens ?? 100;
     const most = inject?.perCharacter ?? 6;
     const weights = inject?.weights || DEFAULT_WEIGHTS;
+    const causes = inject?.causes !== false;
     const nameOf = (id) => roster.nameOf(id) || '';
 
     // What is known: each fact once. What is still open: each loop once, naming who knows of it.
@@ -378,9 +383,9 @@ export function buildCognitionBlock(store, roster, {
     const holdersOf = (m) => (m.event_id ? byEvent.get(m.event_id) || [] : []);
     const cost = (m) => {
         const others = holdersOf(m);
-        if (!others.length) return tokens(memoryEntryText(m, roster)) + 1;
+        if (!others.length) return tokens(memoryEntryText(m, roster, { causes })) + 1;
         const all = [...others, m];
-        return Math.max(1, tokens(togetherEntryText(all, roster)) - tokens(togetherEntryText(others, roster)) + 1);
+        return Math.max(1, tokens(togetherEntryText(all, roster, { causes })) - tokens(togetherEntryText(others, roster, { causes })) + 1);
     };
     const memoriesHeading = tokens('Memories:') + 1;
     const price = (p, x) => cost(x.m) + (p.kept.length || holdersOf(x.m).length ? 0 : memoriesHeading);
@@ -444,11 +449,11 @@ export function buildCognitionBlock(store, roster, {
         const o = ownText(p);
         if (o) parts.push(o);
         const alone = p.kept.map(x => x.m).filter(m => !inGroup.has(m)).sort((a, b) => a.story_order - b.story_order);
-        if (alone.length) parts.push(`Memories:\n${alone.map((m, i) => memoryEntryText(m, roster, { sameDate: i > 0 && Boolean(m.date) && m.date === alone[i - 1].date })).join('\n')}`);
+        if (alone.length) parts.push(`Memories:\n${alone.map((m, i) => memoryEntryText(m, roster, { causes, sameDate: i > 0 && Boolean(m.date) && m.date === alone[i - 1].date })).join('\n')}`);
         if (parts.length > 1) sections.push(parts.join('\n'));
     }
     const togetherText = together.length
-        ? `${TOGETHER_HEADING}\n${together.sort((a, b) => a[0].story_order - b[0].story_order).map(g => togetherEntryText(g, roster)).join('\n')}`
+        ? `${TOGETHER_HEADING}\n${together.sort((a, b) => a[0].story_order - b[0].story_order).map(g => togetherEntryText(g, roster, { causes })).join('\n')}`
         : '';
     const top = header();
     const summary = () => people.map(p => ({

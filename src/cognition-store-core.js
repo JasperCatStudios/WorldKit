@@ -276,6 +276,10 @@ export function normalizeMemory(raw, now = Date.now()) {
         covers: idList(r.covers),
         /** How the memory still changes the holder (the original plan's persistent impact). */
         impact: str(r.impact ?? r.persistent_impact, TEXT.short),
+        /** What led to it, in one line (Jessie, Dec 18: VectFox shows cause and result). */
+        cause: str(r.cause, TEXT.short),
+        /** What came of it right after, in one line. */
+        result: str(r.result, TEXT.short),
         span: spanOf(r.span),
         place: str(r.place, TEXT.short),
         date: str(r.date, TEXT.date),

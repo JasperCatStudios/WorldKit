@@ -82,6 +82,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
         /** Most open loops written out for one character (and for the loops everyone knows of). */
         loopsPerCharacter: 3,
         boundaries: true,
+        /** Each memory's cause and result ("Because:", "Then:"), when the reader wrote them. */
+        causes: true,
         weights: DEFAULT_WEIGHTS,
     }),
 });
@@ -114,6 +116,7 @@ export function normalizeInject(raw) {
         kinPerCharacter: int(r.kinPerCharacter, 0, 20, d.kinPerCharacter),
         loopsPerCharacter: int(r.loopsPerCharacter, 0, 20, d.loopsPerCharacter),
         boundaries: bool(r.boundaries, d.boundaries),
+        causes: bool(r.causes, d.causes),
         weights: normalizeWeights(r.weights),
     };
 }

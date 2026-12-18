@@ -532,10 +532,12 @@ const MEMORY_FIELDS = [
     { key: 'narrative', kind: 'textarea', label: 'In the holder\'s words', rows: 3, hint: 'Optional: the fuller account, still in the third person and with names.' },
     { key: 'quotes', kind: 'quotes', label: 'Words said', hint: 'Pick who said it, then the words, kept as said. Someone with no card can be typed in by name.' },
     { key: 'impact', kind: 'text', label: 'How it still changes them' },
+    { key: 'cause', kind: 'text', label: 'What led to it' },
+    { key: 'result', kind: 'text', label: 'What came of it' },
     { key: 'importance', kind: 'number', label: 'Importance (0 to 100)' },
     { key: 'emotional_intensity', kind: 'number', label: 'Feeling (0 to 100)', fallback: 30 },
     { key: 'emotions', kind: 'tags', label: 'Emotions', placeholder: 'relief, fear' },
-    { key: 'triggers', kind: 'tags', label: 'Brought back by', placeholder: 'river, the old sword', hint: 'Words that bring the memory back when the story mentions them.' },
+    { key: 'triggers', kind: 'tags', label: 'Brought back by', placeholder: 'river, the old sword', hint: 'Words that bring the memory back when the story mentions them. With vectors on, they only lift a memory that is already close in meaning.' },
     { key: 'place', kind: 'text', label: 'Place' },
     { key: 'date', kind: 'text', label: 'When' },
     { key: 'pinned', kind: 'check', label: 'Always keep (never trimmed)' },
@@ -593,6 +595,8 @@ function renderMemories(body, { store, roster, people, who, name }) {
             const who = roster.nameOf(q.speaker) || q.speaker;
             row.append(el('div', 'snpc-cog-quote', who ? `${who}: “${q.text}”` : `“${q.text}”`));
         }
+        if (m.cause) row.append(el('div', 'notes', `Because: ${m.cause}`));
+        if (m.result) row.append(el('div', 'notes', `Then: ${m.result}`));
         if (m.impact) row.append(el('div', 'notes', `Still: ${m.impact}`));
         const foot = el('div', 'snpc-cog-row-foot');
         foot.append(el('small', 'notes', [sourceWords(m), m.place, m.date, m.triggers.length ? `brought back by ${m.triggers.join(', ')}` : ''].filter(Boolean).join(' · ')));
