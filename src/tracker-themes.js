@@ -30,7 +30,7 @@ export const TRACKER_THEMES = Object.freeze({
     [THEME_CUSTOM]: 'Custom (my own regexes)',
 });
 /** The trackers that have a look. `states` is the Internal States template, the rest are regex-dressed. */
-export const THEMED_TRACKERS = Object.freeze(['states', 'vitals', 'inventory']);
+export const THEMED_TRACKERS = Object.freeze(['states', 'vitals', 'inventory', 'cognition']);
 
 export const THEME_FONTS_URL = 'https://fonts.googleapis.com/css2?family=Anton&family=Crimson+Pro:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap';
 
@@ -155,6 +155,55 @@ function invItem(theme) {
     return `<div style="background:${PE.ink};border:1px solid ${PE.edge};border-top:none;border-left:5px solid ${PE.edge};padding:3px 8px;display:flex;justify-content:space-between;align-items:center;gap:6px;font-family:${PE.sans};font-size:.78em;color:${PE.white};"><span><strong>$1</strong> <span style="color:${PE.yellow};font-weight:800;font-size:.9em;">x$2</span> <span style="background:${PE.red};color:${PE.white};font-size:.74em;font-weight:800;padding:0 5px;margin-left:3px;text-transform:uppercase;">$3</span></span><span style="color:${PE.mute};font-style:italic;font-size:.85em;text-align:right;">$4</span></div>`;
 }
 
+// Cognition: a line per group (what closed, what opened, what was remembered...), then a line per row underneath it.
+// The row's REF goes into an empty slot the extension fills with that row's undo button.
+const COG_OTHER = 'memory|event|knowledge|views|moment|story';
+export const COG_GROUP_FIND = (kinds) => `/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(${kinds})\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi`;
+export const COG_ROW_FIND = '/-?[ \\t]{0,8}COGROW:\\s{0,8}([^|\\n<]{1,120}?)\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi';
+export const COG_NOTE_FIND = '/-?[ \\t]{0,8}COGNOTE:\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi';
+export const cogUndoSlot = (ref) => `<span class="snpc-cog-undo" data-cog-ref="${ref}"></span>`;
+
+const cogColors = {
+    [THEME_PARCHMENT]: { closed: PA.green, loop: PA.gold, other: PA.plum },
+    [THEME_TACTICAL]: { closed: TG.green, loop: TG.amber, other: TG.sky },
+    [THEME_PERSONA]: { closed: '#4ade80', loop: PE.yellow, other: PE.sky },
+};
+
+function cogGroup(theme, color) {
+    if (theme === THEME_TACTICAL) {
+        return `<div style="display:flex;align-items:center;gap:6px;margin:8px 0 4px;font-family:${TG.mono};font-size:.72em;letter-spacing:.08em;text-transform:uppercase;color:${color};"><span>$1</span><span style="background:rgba(${hexRgb(color)},.14);border:1px solid rgba(${hexRgb(color)},.35);border-radius:999px;padding:0 7px;">$3</span></div>`;
+    }
+    if (theme === THEME_PARCHMENT) {
+        return `<div style="display:flex;align-items:baseline;gap:6px;margin:8px 0 4px;font-family:${PA.serif};font-weight:700;font-size:.95em;color:${color};border-bottom:1px dashed ${PA.edge};padding-bottom:2px;"><span>$1</span><span style="font-family:${PA.mono};font-size:.72em;color:${PA.soft};">($3)</span></div>`;
+    }
+    return `<div style="margin:8px 0 4px;">${skew('$1 <span style="opacity:.7;">$3</span>', `font-family:${PE.head};letter-spacing:.8px;font-size:.9em;background:${color};color:${PE.ink};padding:1px 10px;`)}</div>`;
+}
+
+function cogRow(theme, withWho) {
+    const text = withWho ? '$2' : '$1';
+    const ref = withWho ? '$3' : '$2';
+    const T = theme === THEME_TACTICAL;
+    const P = theme === THEME_PARCHMENT;
+    const whoStyle = T ? `color:${TG.sky};font-weight:700;` : P ? `color:${PA.red};font-weight:700;` : `color:${PE.yellow};font-weight:800;`;
+    const inner = `<span style="flex:1;min-width:0;overflow-wrap:anywhere;">${withWho ? `<span style="${whoStyle}">$1</span> ` : ''}${text}</span>${cogUndoSlot(ref)}`;
+    if (T) return `<div style="display:flex;align-items:flex-start;gap:6px;background:rgba(30,41,59,.65);border:1px solid rgba(148,163,184,.18);border-radius:6px;padding:4px 8px;margin-bottom:4px;font-family:${TG.sans};font-size:.82em;line-height:1.4;color:${TG.text};">${inner}</div>`;
+    if (P) return `<div style="display:flex;align-items:flex-start;gap:6px;background:${PA.row};border:1px solid ${PA.edge};border-left:3px solid ${PA.edge};border-radius:4px;padding:4px 8px;margin-bottom:4px;font-family:${PA.serif};font-size:.92em;line-height:1.4;color:${PA.ink};">${inner}</div>`;
+    return `<div style="display:flex;align-items:flex-start;gap:6px;background:${PE.row};border:1px solid ${PE.edge};border-left:4px solid ${PE.white};padding:4px 8px;margin-bottom:4px;font-family:${PE.sans};font-size:.8em;line-height:1.45;color:${PE.white};">${inner}</div>`;
+}
+
+function cognitionThemeRegexes(theme, label) {
+    const colors = cogColors[theme];
+    const c = card(theme, theme === THEME_PERSONA ? { bg: PE.violet, fg: PE.white, edge: PE.yellow } : theme === THEME_TACTICAL ? '#c084fc' : PA.plum);
+    return [
+        { name: `Worldkit - Cognition ${label} Frame`, find: headerRegex('COGNITION'), replace: `${c.open}${c.summary('$1')}` },
+        { name: `Worldkit - Cognition ${label} Closed`, find: COG_GROUP_FIND('closed'), replace: cogGroup(theme, colors.closed) },
+        { name: `Worldkit - Cognition ${label} Opened`, find: COG_GROUP_FIND('loop'), replace: cogGroup(theme, colors.loop) },
+        { name: `Worldkit - Cognition ${label} Groups`, find: COG_GROUP_FIND(COG_OTHER), replace: cogGroup(theme, colors.other) },
+        { name: `Worldkit - Cognition ${label} Row`, find: COG_ROW_FIND, replace: cogRow(theme, true) },
+        { name: `Worldkit - Cognition ${label} Note`, find: COG_NOTE_FIND, replace: cogRow(theme, false) },
+    ];
+}
+
 /* --------------------------------------------------------------------- the registry */
 
 const accents = {
@@ -171,6 +220,7 @@ export function themeRegexes(tracker, theme) {
     if (theme !== THEME_PARCHMENT && theme !== THEME_PERSONA && theme !== THEME_TACTICAL) return [];
     if (tracker === 'states') return statesThemeRegexes(theme);
     const label = { [THEME_PARCHMENT]: 'Parchment', [THEME_PERSONA]: 'Persona', [THEME_TACTICAL]: 'Tactical' }[theme];
+    if (tracker === 'cognition') return cognitionThemeRegexes(theme, label);
     const c = card(theme, accents[tracker]?.[theme]);
     const nice = { vitals: 'Vitals', inventory: 'Inventory' }[tracker];
     if (!nice) return [];
@@ -207,7 +257,7 @@ export function applyThemeRegexes(html, tracker, theme) {
  * exactly that, and a person who has imported nothing still sees a styled block.
  *
  * @param {string} html
- * @param {'states'|'vitals'|'inventory'} tracker
+ * @param {'states'|'vitals'|'inventory'|'cognition'} tracker
  */
 export function applyDefaultRegexes(html, tracker) {
     let out = String(html ?? '');

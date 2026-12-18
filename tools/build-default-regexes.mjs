@@ -51,9 +51,31 @@ const states = [
     display('Worldkit - Internal States Collapse Spacing', '/<\\/details>(?:\\s|<br\\s?\\/?>|<p>|<\\/p>|[\\r\\n]){1,100}<details/g', '</details><details'),
 ];
 
+// Cognition: a navy card, a coloured line per group (green for what closed, gold for what opened, blue for the rest) and a row per item.
+// The row's last part is an empty slot the extension fills with the row's undo button.
+const COG_GROUP = (kinds) => `/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(${kinds})\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi`;
+const cogGroup = (accent, rgb) => `<div style="display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(${rgb},0.22), rgba(${rgb},0.02));border-left:3px solid ${accent};border-radius:3px;font-weight:bold;font-size:0.85em;color:${accent};text-transform:uppercase;letter-spacing:0.5px;"><span>$1</span><span style="font-size:0.85em;color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;">$3</span></div>`;
+const cogRowStyle = 'display:flex;align-items:flex-start;gap:8px;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:4px;padding:5px 12px;margin-bottom:4px;font-size:0.9em;line-height:1.45;color:#bac2de;';
+const cogSlot = (ref) => `<span class="snpc-cog-undo" data-cog-ref="${ref}"></span>`;
+const cognition = [
+    display('Worldkit - Cognition Frame',
+        '/<details>\\s{0,8}<summary>([^<]{0,20}COGNITION[^<]{0,40})<\\/summary>/gi',
+        '<details open style="background:rgba(24,24,37,0.6);border:1px solid #313244;border-left:4px solid #cba6f7;border-radius:4px;margin:3px 0;padding:0 8px 6px;"><summary style="background:linear-gradient(90deg, rgba(203,166,247,0.25), rgba(203,166,247,0.04));margin:0 -8px 4px;padding:10px 14px;font-weight:bold;color:#cba6f7;cursor:pointer;text-transform:uppercase;letter-spacing:0.5px;list-style:none;">$1</summary>'),
+    display('Worldkit - Cognition Closed', COG_GROUP('closed'), cogGroup('#a6e3a1', '166,227,161')),
+    display('Worldkit - Cognition Opened', COG_GROUP('loop'), cogGroup('#f9e2af', '249,226,175')),
+    display('Worldkit - Cognition Groups', COG_GROUP('memory|event|knowledge|views|moment|story'), cogGroup('#89b4fa', '137,180,250')),
+    display('Worldkit - Cognition Row',
+        '/-?[ \\t]{0,8}COGROW:\\s{0,8}([^|\\n<]{1,120}?)\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi',
+        `<div style="${cogRowStyle}"><span style="flex:1;min-width:0;overflow-wrap:anywhere;"><b style="color:#cdd6f4;">$1</b> $2</span>${cogSlot('$3')}</div>`),
+    display('Worldkit - Cognition Note',
+        '/-?[ \\t]{0,8}COGNOTE:\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi',
+        `<div style="${cogRowStyle}"><span style="flex:1;min-width:0;overflow-wrap:anywhere;">$1</span>${cogSlot('$2')}</div>`),
+];
+
 const files = {
     'vitals/Worldkit-Vitals-Frame.json': vitalsFrame,
 };
+for (const s of cognition) files[`cognition/${s.scriptName.replace(/^Worldkit - /, 'Worldkit-').replace(/[^A-Za-z0-9-]+/g, '-')}.json`] = s;
 for (const s of states) files[`internal-states/${s.scriptName.replace(/^Worldkit - /, 'Worldkit-').replace(/[^A-Za-z0-9-]+/g, '-')}.json`] = s;
 // the notebook menu moved into the purple group, so its old file goes
 const stale = ['internal-states/Worldkit-Internal-States-Menu-Notebook-World-Sim-and-Physics.json'];
@@ -69,6 +91,7 @@ const order = {
     vitals: ['vitals/Worldkit-Vitals-Frame.json', 'vitals/Worldkit-Vitals-Bars.json'],
     inventory: ['inventory/Worldkit-Inventory-Frame.json', 'inventory/Worldkit-Inventory-Person.json', 'inventory/Worldkit-Inventory-Item.json'],
     states: Object.keys(files).filter(f => f.startsWith('internal-states/') && !f.includes('Context-Saver')),
+    cognition: Object.keys(files).filter(f => f.startsWith('cognition/')),
 };
 const out = {};
 for (const [tracker, list] of Object.entries(order)) {

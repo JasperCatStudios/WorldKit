@@ -3,15 +3,22 @@ import { getRegexScripts, runRegexScript } from '../../../regex/engine.js';
 import { TRACKER_THEMES, THEMED_TRACKERS, THEME_PLAIN, THEME_CUSTOM, THEME_FONTS_URL, CUSTOM_REGEX_PREFIX_DEFAULT, applyThemeRegexes, dressDefault, customScripts, applyCustomScripts } from './tracker-themes.js';
 
 /**
- * Which look each tracker uses, kept in the settings as { states, vitals, inventory }.
+ * Which look each tracker uses, kept in the settings as { states, vitals, inventory, cognition }.
  *
  * Choosing a look in one tracker's menu chooses it for all of them, so the blocks under a reply
  * always match; each can be changed back on its own afterwards.
  */
 
+/** Sent when a Look is picked, so every tracker drawn under the replies can redraw itself in it. */
+export const TRACKER_LOOK_CHANGED_EVENT = 'sillynpc-tracker-look-changed';
+
 export function getTrackerTheme(tracker) {
-    const stored = getSettings().trackerThemes?.[tracker];
-    return Object.prototype.hasOwnProperty.call(TRACKER_THEMES, stored) ? stored : THEME_PLAIN;
+    const themes = getSettings().trackerThemes || {};
+    const known = (v) => Object.prototype.hasOwnProperty.call(TRACKER_THEMES, v);
+    if (known(themes[tracker])) return themes[tracker];
+    // A tracker added later (Cognition) follows the look already picked for the others until it is picked for it too.
+    const other = THEMED_TRACKERS.map(t => themes[t]).find(known);
+    return other || THEME_PLAIN;
 }
 
 /** Sets the look for every tracker. */
@@ -46,7 +53,7 @@ export function customRegexScripts() {
  * regexes), so a person who never picks one sees exactly what they saw before.
  *
  * @param {string} html
- * @param {'vitals'|'inventory'} tracker
+ * @param {'vitals'|'inventory'|'cognition'} tracker
  * @param {(html: string) => string} fallback
  */
 export function dressWithTheme(html, tracker, fallback) {

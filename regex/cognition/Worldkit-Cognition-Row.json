@@ -1,0 +1,17 @@
+{
+  "id": "13138200-3e86-45f9-a1c5-78b9c0615a4d",
+  "scriptName": "Worldkit - Cognition Row",
+  "findRegex": "/-?[ \\t]{0,8}COGROW:\\s{0,8}([^|\\n<]{1,120}?)\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
+  "replaceString": "<div style=\"display:flex;align-items:flex-start;gap:8px;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:4px;padding:5px 12px;margin-bottom:4px;font-size:0.9em;line-height:1.45;color:#bac2de;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\"><b style=\"color:#cdd6f4;\">$1</b> $2</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$3\"></span></div>",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

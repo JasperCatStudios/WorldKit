@@ -1,0 +1,17 @@
+{
+  "id": "00d12780-3830-4ee0-a6f3-0089f2ca5835",
+  "scriptName": "Worldkit - Cognition Frame",
+  "findRegex": "/<details>\\s{0,8}<summary>([^<]{0,20}COGNITION[^<]{0,40})<\\/summary>/gi",
+  "replaceString": "<details open style=\"background:rgba(24,24,37,0.6);border:1px solid #313244;border-left:4px solid #cba6f7;border-radius:4px;margin:3px 0;padding:0 8px 6px;\"><summary style=\"background:linear-gradient(90deg, rgba(203,166,247,0.25), rgba(203,166,247,0.04));margin:0 -8px 4px;padding:10px 14px;font-weight:bold;color:#cba6f7;cursor:pointer;text-transform:uppercase;letter-spacing:0.5px;list-style:none;\">$1</summary>",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

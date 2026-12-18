@@ -1,0 +1,17 @@
+{
+  "id": "96cdb661-a46e-402e-a438-1eff8c851634",
+  "scriptName": "Worldkit - Cognition Closed",
+  "findRegex": "/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(closed)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
+  "replaceString": "<div style=\"display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(166,227,161,0.22), rgba(166,227,161,0.02));border-left:3px solid #a6e3a1;border-radius:3px;font-weight:bold;font-size:0.85em;color:#a6e3a1;text-transform:uppercase;letter-spacing:0.5px;\"><span>$1</span><span style=\"font-size:0.85em;color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;\">$3</span></div>",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

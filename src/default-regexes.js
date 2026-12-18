@@ -67,5 +67,37 @@ export const DEFAULT_REGEXES = Object.freeze({
             "find": "/<\\/details>(?:\\s|<br\\s?\\/?>|<p>|<\\/p>|[\\r\\n]){1,100}<details/g",
             "replace": "</details><details"
         }
+    ],
+    "cognition": [
+        {
+            "name": "Worldkit - Cognition Frame",
+            "find": "/<details>\\s{0,8}<summary>([^<]{0,20}COGNITION[^<]{0,40})<\\/summary>/gi",
+            "replace": "<details open style=\"background:rgba(24,24,37,0.6);border:1px solid #313244;border-left:4px solid #cba6f7;border-radius:4px;margin:3px 0;padding:0 8px 6px;\"><summary style=\"background:linear-gradient(90deg, rgba(203,166,247,0.25), rgba(203,166,247,0.04));margin:0 -8px 4px;padding:10px 14px;font-weight:bold;color:#cba6f7;cursor:pointer;text-transform:uppercase;letter-spacing:0.5px;list-style:none;\">$1</summary>"
+        },
+        {
+            "name": "Worldkit - Cognition Closed",
+            "find": "/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(closed)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
+            "replace": "<div style=\"display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(166,227,161,0.22), rgba(166,227,161,0.02));border-left:3px solid #a6e3a1;border-radius:3px;font-weight:bold;font-size:0.85em;color:#a6e3a1;text-transform:uppercase;letter-spacing:0.5px;\"><span>$1</span><span style=\"font-size:0.85em;color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;\">$3</span></div>"
+        },
+        {
+            "name": "Worldkit - Cognition Opened",
+            "find": "/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(loop)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
+            "replace": "<div style=\"display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(249,226,175,0.22), rgba(249,226,175,0.02));border-left:3px solid #f9e2af;border-radius:3px;font-weight:bold;font-size:0.85em;color:#f9e2af;text-transform:uppercase;letter-spacing:0.5px;\"><span>$1</span><span style=\"font-size:0.85em;color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;\">$3</span></div>"
+        },
+        {
+            "name": "Worldkit - Cognition Groups",
+            "find": "/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(memory|event|knowledge|views|moment|story)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
+            "replace": "<div style=\"display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(137,180,250,0.22), rgba(137,180,250,0.02));border-left:3px solid #89b4fa;border-radius:3px;font-weight:bold;font-size:0.85em;color:#89b4fa;text-transform:uppercase;letter-spacing:0.5px;\"><span>$1</span><span style=\"font-size:0.85em;color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;\">$3</span></div>"
+        },
+        {
+            "name": "Worldkit - Cognition Row",
+            "find": "/-?[ \\t]{0,8}COGROW:\\s{0,8}([^|\\n<]{1,120}?)\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
+            "replace": "<div style=\"display:flex;align-items:flex-start;gap:8px;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:4px;padding:5px 12px;margin-bottom:4px;font-size:0.9em;line-height:1.45;color:#bac2de;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\"><b style=\"color:#cdd6f4;\">$1</b> $2</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$3\"></span></div>"
+        },
+        {
+            "name": "Worldkit - Cognition Note",
+            "find": "/-?[ \\t]{0,8}COGNOTE:\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
+            "replace": "<div style=\"display:flex;align-items:flex-start;gap:8px;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:4px;padding:5px 12px;margin-bottom:4px;font-size:0.9em;line-height:1.45;color:#bac2de;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\">$1</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$2\"></span></div>"
+        }
     ]
 });

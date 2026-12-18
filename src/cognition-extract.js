@@ -13,6 +13,10 @@ import { charactersMentionedIn } from './mentions.js';
 import { sceneClock } from '../modules/shim.js';
 import { profileText } from './profile-text.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
+import { DOMPurify } from '../../../../../lib.js';
+import { getRegexedString, regex_placement } from '../../../regex/engine.js';
+import { dressWithTheme, TRACKER_LOOK_CHANGED_EVENT } from './tracker-theme-setting.js';
+import { cognitionBlockHtml } from './cognition-section-core.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import {
     cognitionSettings, cognitionStore, saveCognitionStore, changeCognition, cognitionRoster, currentPlayerId,
@@ -755,14 +759,14 @@ function place(mesEl, section) {
 
 /** How each kind is grouped under a message, in this order: what closed comes first. */
 const SECTION_GROUPS = [
-    { kinds: ['closed'], title: 'Closed this turn', icon: 'fa-circle-check', one: 'loop closed', many: 'loops closed' },
-    { kinds: ['loop'], title: 'Opened', icon: 'fa-circle-dot', one: 'loop opened', many: 'loops opened' },
-    { kinds: ['memory'], title: 'Remembered', icon: 'fa-brain', one: 'memory', many: 'memories' },
-    { kinds: ['event'], title: 'Happened', icon: 'fa-bolt', one: 'event', many: 'events' },
-    { kinds: ['knowledge'], title: 'Learned', icon: 'fa-eye', one: 'thing learned', many: 'things learned' },
-    { kinds: ['relationship', 'change'], title: 'Views', icon: 'fa-people-arrows', one: 'view', many: 'views' },
-    { kinds: ['moment'], title: 'Lately', icon: 'fa-clock-rotate-left', one: 'moment', many: 'moments' },
-    { kinds: ['kinChange'], title: 'Story changes', icon: 'fa-sitemap', one: 'story change', many: 'story changes' },
+    { kinds: ['closed'], block: 'closed', title: 'Closed this turn', icon: 'fa-circle-check', one: 'loop closed', many: 'loops closed' },
+    { kinds: ['loop'], block: 'loop', title: 'Opened', icon: 'fa-circle-dot', one: 'loop opened', many: 'loops opened' },
+    { kinds: ['memory'], block: 'memory', title: 'Remembered', icon: 'fa-brain', one: 'memory', many: 'memories' },
+    { kinds: ['event'], block: 'event', title: 'Happened', icon: 'fa-bolt', one: 'event', many: 'events' },
+    { kinds: ['knowledge'], block: 'knowledge', title: 'Learned', icon: 'fa-eye', one: 'thing learned', many: 'things learned' },
+    { kinds: ['relationship', 'change'], block: 'views', title: 'Views', icon: 'fa-people-arrows', one: 'view', many: 'views' },
+    { kinds: ['moment'], block: 'moment', title: 'Lately', icon: 'fa-clock-rotate-left', one: 'moment', many: 'moments' },
+    { kinds: ['kinChange'], block: 'story', title: 'Story changes', icon: 'fa-sitemap', one: 'story change', many: 'story changes' },
 ];
 /** Sections opened or closed by hand, by "id:swipe": true open, false closed. */
 const sectionOpen = new Map();
@@ -780,6 +784,32 @@ function rowParts(item, roster) {
         case 'kinChange': return { who: '', text: kinChangeLine(r) };
         default: return { who: '', text: lineFor(item, roster) };
     }
+}
+
+/** The block in the chosen look (the same one as Internal States, Vitals and Inventory), made safe to insert. */
+function dressBlock(html) {
+    const out = dressWithTheme(html, 'cognition', (h) => {
+        try {
+            return getRegexedString(h, regex_placement.AI_OUTPUT, { isMarkdown: true });
+        } catch (err) {
+            debugLog('Preset regexes failed on the Cognition block', err);
+            return h;
+        }
+    });
+    return DOMPurify.sanitize(out, { ADD_TAGS: ['details', 'summary'] });
+}
+
+/** A row's undo: put a changed view back, open a closed loop again, or remove what was kept. */
+function undoButton(it, messageId) {
+    const title = it.kind === 'change' ? 'Put this relationship back as it was' : it.kind === 'closed' ? 'Open this loop again' : 'Remove this';
+    const b = iconButton(it.kind === 'closed' ? 'fa-rotate-left' : 'fa-xmark', title, () => {
+        if (it.kind === 'change') undoRelationshipChange(it.key, it.record.id);
+        else if (it.kind === 'closed') undoLoopClose(it.key, it.record.id);
+        else undoRecord(it.kind, it.record.id);
+        redraw(messageId);
+    });
+    b.classList.add('snpc-cog-undo-btn');
+    return b;
 }
 
 /** The tracker under a message of what Cognition kept from it, in the look of the other trackers, each line with its own undo. */
@@ -823,31 +853,22 @@ export function drawSection(mesEl) {
     section.append(bar);
 
     if (open && groups.length) {
-        const body = el('div', 'sillynpc-is-body snpc-cog-body');
-        for (const g of groups) {
-            const box = el('div', `snpc-cog-group${g.kinds.includes('closed') ? ' is-closed' : ''}`);
-            const gt = el('div', 'snpc-cog-group-title');
-            gt.append(el('i', `fa-solid ${g.icon}`), el('span', '', ` ${g.title}`), el('span', 'snpc-cog-group-count', String(g.items.length)));
-            box.append(gt);
-            for (const it of g.items) {
-                const row = el('div', 'snpc-cog-section-row');
-                const text = el('span', 'snpc-cog-section-text');
-                const { who, text: what } = rowParts(it, roster);
-                if (who) text.append(el('b', '', who), document.createTextNode(': '));
-                text.append(document.createTextNode(what));
-                row.append(text);
-                const undoTitle = it.kind === 'change' ? 'Put this relationship back as it was' : it.kind === 'closed' ? 'Open this loop again' : 'Remove this';
-                row.append(iconButton(it.kind === 'closed' ? 'fa-rotate-left' : 'fa-xmark', undoTitle, () => {
-                    if (it.kind === 'change') undoRelationshipChange(it.key, it.record.id);
-                    else if (it.kind === 'closed') undoLoopClose(it.key, it.record.id);
-                    else undoRecord(it.kind, it.record.id);
-                    redraw(id);
-                }));
-                box.append(row);
+        // A plain block like the other trackers', dressed in the chosen look; each row's slot then gets its undo button.
+        const { html, rows } = cognitionBlockHtml(groups.map(g => ({
+            title: g.title,
+            kind: g.block,
+            rows: g.items.map(it => ({ ...rowParts(it, roster), item: it })),
+        })));
+        if (html) {
+            const body = el('div', 'sillynpc-is-body snpc-cog-body');
+            body.innerHTML = dressBlock(html);
+            for (const slot of body.querySelectorAll('[data-cog-ref]')) {
+                const it = rows[Number(slot.getAttribute('data-cog-ref'))]?.item;
+                if (it) slot.replaceWith(undoButton(it, id));
+                else slot.remove();
             }
-            body.append(box);
+            section.append(body);
         }
-        section.append(body);
     }
     place(mesEl, section);
 }
@@ -948,6 +969,11 @@ export function initCognitionExtract() {
             if (latest >= 0) ids.add(String(latest));
             for (const id of ids) if (id !== null && id !== undefined) redraw(id);
         } catch (err) { debugLog('Cognition sections failed', err); }
+    });
+
+    // A Look picked in any tracker's menu redraws every Cognition tracker in it.
+    eventSource.on(TRACKER_LOOK_CHANGED_EVENT, () => {
+        try { document.querySelectorAll('#chat .mes').forEach(drawSection); } catch (err) { debugLog('Cognition sections failed', err); }
     });
 
     eventSource.on(event_types.CHAT_CHANGED, () => { busy.clear(); failures.clear(); syncIdentityKnowledge(); syncKinKnowledge(); });

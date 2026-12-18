@@ -99,7 +99,7 @@ The menu has these tabs, in this order:
 
 ### What the Look, Connections and Prompts tabs are for
 
-- **Look**: how the trackers are drawn. It is a choice near the top of the Internal States, Vitals and Inventory pages, and one choice applies to all three. See [Looks](#looks).
+- **Look**: how the trackers are drawn. It is a choice near the top of the Internal States, Vitals and Inventory pages and in Cognition's **Reading the story** box, and one choice applies to all of them, Cognition's tracker included. See [Looks](#looks).
 - **Connections**: which AI connection each helper uses. Leave an entry on **Main API (same as chat)** and the helper uses the connection you are already chatting with. See [Connections tab](#connections-tab).
 - **Prompts**: the text Worldkit sends to a model. You can read it, change it, or go back to the built-in text. See [Prompts tab](#prompts-tab).
 
@@ -540,7 +540,7 @@ A person with nothing carries the message **Carrying nothing.**
 - **Names, never pronouns.** Everything kept names each person. The reader also says each person's pronouns, so a he or she that can only mean one person named there is replaced with the name. With **Fix He And She** on, the notes that are still unclear go back to the same model in one short request, to be written with names; only a rewrite with no he, she or they left is used. Anything still unclear is not kept.
 - **Asleep or unaware.** Someone something is done to or near while asleep, unconscious or not noticing is never counted as knowing it, and keeps no memory of it, until a later message shows them finding out.
 - **Speaker tags and OOC notes.** The reader goes by WorldKit's speaker tags to tell who speaks: a short tag such as ⟦Toshiro⟧ is read as the one card it fits (Toshiro Hitsugaya). A paragraph that opens with **OOC:**, **(OOC**, **[OOC** or **((**, and any ((aside)) in a line, is not part of the story and is not read. A note whose he or she WorldKit still cannot place is kept as written, since who it is about is in its own fields; **Drop Unclear Pronouns** in the settings drops such notes instead.
-- **Under each message.** A **Cognition** tracker, laid out like Internal States, Vitals and Inventory, shows what was kept from that message, grouped: **Closed this turn** first (loops that message settled or that ran out), then **Opened**, **Remembered**, **Happened**, **Learned**, **Views**, **Lately** and **Story changes**. Its title line counts each group. The newest message's tracker is open; press the title of any to fold or open it. Each line has its own undo (a closed loop opens again), and the bar has buttons to read the message again and to check relationships now. A loop made in the few messages before is offered to the reader first, and a request meant for right now ("call her for me") closes as soon as the next reply shows it being done. The brain button in each message's menu reads any message, yours too.
+- **Under each message.** A **Cognition** tracker, laid out like Internal States, Vitals and Inventory, shows what was kept from that message, grouped: **Closed this turn** first (loops that message settled or that ran out), then **Opened**, **Remembered**, **Happened**, **Learned**, **Views**, **Lately** and **Story changes**. Its title line counts each group. The newest message's tracker is open; press the title of any to fold or open it. It is drawn in the same **Look** as the other trackers (see [Looks](#looks)): Cozy Parchment, Persona HUD, Tactical Glass or the default, and the **Look** choice is in **Reading the story** too. Each line has its own undo (a closed loop opens again), and the bar has buttons to read the message again and to check relationships now. A loop made in the few messages before is offered to the reader first, and a request meant for right now ("call her for me") closes as soon as the next reply shows it being done. The brain button in each message's menu reads any message, yours too.
 - **Swipes, regenerates and deletes** take back what that reply added. Swiping back brings it back without asking the model again.
 
 **Tidying up.** Open **Tidying up** on the Cognition screen and press **Find what to tidy**. Nothing changes until you apply a suggestion, and **Undo the last change** puts back the last one.
@@ -572,13 +572,13 @@ A person with nothing carries the message **Carrying nothing.**
 - **Persona HUD**: a heads-up display look.
 - **Tactical Glass Telemetry**: a glassy, instrument-panel look.
 
-**Turn it on.** Open any of **Internal States**, **Vitals** or **Inventory**. Find the **Look** picker at the top of the page.
+**Turn it on.** Open any of **Internal States**, **Vitals** or **Inventory** and find the **Look** picker at the top of the page, or open **Cognition**, **Reading the story**, and find **Look** under **Show Under Each Reply**.
 
 **How to use it.**
 
 1. Open **Trackers**.
-2. Choose a look from the **Look** dropdown on any one of the four pages.
-3. The change applies to all four trackers at once, and the blocks already under your replies are redrawn.
+2. Choose a look from the **Look** dropdown on any one of these pages.
+3. The change applies to every tracker at once (Internal States, Vitals, Inventory and the Cognition tracker), and the blocks already under your replies are redrawn.
 
 **What you will see.** The tracker blocks change colour, border and font. Non-default looks load a few fonts from the web (Anton, Crimson Pro, Inter and JetBrains Mono). If your computer is offline, the fonts may not load.
 

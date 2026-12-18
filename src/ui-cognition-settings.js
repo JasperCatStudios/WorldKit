@@ -8,6 +8,7 @@ import { recallAgentReady } from './cognition-agent.js';
 import { vectfoxSide } from './vectfox-compare.js';
 import { compareSummary } from './vectfox-compare-core.js';
 import { cognitionRoster } from './cognition.js';
+import { buildThemePicker } from './ui-tracker-theme.js';
 
 /**
  * WorldKit Cognition: the settings box on the Cognition screen (fork). What goes to the story,
@@ -169,6 +170,12 @@ function actionButton(icon, text, title, run) {
     return btn;
 }
 
+/** The tracker's Look: the same choice as in Internal States, Vitals and Inventory, so changing it here changes them all. */
+function lookPicker() {
+    const picker = buildThemePicker('cognition', { onChange: () => picker.replaceWith(lookPicker()) });
+    return picker;
+}
+
 /** The box for reading the story: the light pass after each reply and the relationship check. */
 export function buildCognitionReadingBox() {
     const box = el('details', 'snpc-cog-settings');
@@ -185,7 +192,8 @@ export function buildCognitionReadingBox() {
         buildSettingNumber({ store: STORE, key: 'maxTokens', label: 'Reply Budget', suffix: 'tokens', help: 'The most the Cognition connection may write for one pass. Raise it for a thinking model. 200 to 32000.' }),
         buildSettingNumber({ store: STORE, key: 'rereadContext', label: 'Re-read Context Size', suffix: 'tokens', help: 'Catch up and Whole chat put as many messages in one request as this holds. 0 uses the re-read profile\'s own context size, from its preset.' }),
         buildSettingNumber({ store: STORE, key: 'rereadPerBatch', label: 'Re-read Messages per Request', suffix: 'messages', help: 'At most this many messages in one re-read request, however big the context. A small model keeps track better with fewer. 1 to 40.' }),
-        buildSettingToggle({ store: STORE, key: 'showSection', label: 'Show Under Each Reply', help: 'A tracker under each message, like the other trackers, of what was kept from it, grouped, with what closed that turn first. The newest one is open; press its title to fold or open any. Each line has its own undo.' }),
+        buildSettingToggle({ store: STORE, key: 'showSection', label: 'Show Under Each Reply', help: 'A tracker under each message, like the other trackers, of what was kept from it, grouped, with what closed that turn first. The newest one is open; press its title to fold or open any. Each line has its own undo. It is drawn in the Look below, the same one as the other trackers.' }),
+        lookPicker(),
         buildSettingToggle({ store: STORE, key: 'readButton', label: 'Read Button', help: 'A brain button in each message\'s menu, to read any message, yours too.' }),
     );
     const row = el('div', 'snpc-cog-actions');
