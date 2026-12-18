@@ -103,7 +103,7 @@ function compare(box) {
         try {
             const [c, v] = await Promise.all([
                 buildCurrentCognition({ type: 'normal', testMessage: message }).catch(err => ({ failed: err?.message || String(err) })),
-                vectfoxSide(message),
+                vectfoxSide(message).catch(err => ({ source: 'none', text: '', events: 0, why: `VectFox failed: ${err?.message || err}` })),
             ]);
             if (c.failed) cog.note.textContent = `Could not build it: ${c.failed}`;
             else {
@@ -118,7 +118,9 @@ function compare(box) {
             vf.pre.textContent = v.text || '';
             let names = [];
             try { names = (c.scene || []).map(id => cognitionRoster().nameOf(id)); } catch { names = []; }
-            summary.textContent = compareSummary({ cognition: c.text || '', vectfox: v.text || '', names });
+            summary.textContent = v.text
+                ? compareSummary({ cognition: c.text || '', vectfox: v.text, names })
+                : `VectFox gave nothing to compare, so only Cognition's side is shown. You can still judge it on its own: does it name the right people and bring back the right moments?`;
         } catch (err) {
             summary.textContent = `Could not compare: ${err?.message || err}`;
         } finally {

@@ -16,7 +16,18 @@ const SEARCH_TIMEOUT_MS = 30_000;
  *   source: 'search' is VectFox's answer for this message, 'last' what it sent with the last reply
  */
 export async function vectfoxSide(message) {
-    const api = globalThis.VectFox;
+    // VectFox is another extension: whatever goes wrong inside it, this never throws, so Cognition's side still shows.
+    try {
+        return await vectfoxSideOf(message);
+    } catch (err) {
+        debugLog('VectFox compare: VectFox failed', err);
+        return { source: 'none', text: '', events: 0, why: `VectFox failed: ${err?.message || err}` };
+    }
+}
+
+async function vectfoxSideOf(message) {
+    let api = null;
+    try { api = globalThis.VectFox; } catch { api = null; }
     const last = () => {
         let text = '';
         try { text = slotTextOf(getContext()?.extensionPrompts); } catch { text = ''; }
@@ -40,7 +51,7 @@ export async function vectfoxSide(message) {
             why = r.why;
         } catch (err) {
             debugLog('VectFox compare: its search failed', err);
-            why = err?.message === 'timeout' ? 'VectFox\'s search took longer than 30 seconds.' : 'VectFox\'s search failed.';
+            why = err?.message === 'timeout' ? 'VectFox\'s search took longer than 30 seconds.' : `VectFox's search failed: ${err?.message || err}.`;
         }
     } else {
         why = 'This VectFox version has no search for other extensions.';
