@@ -161,6 +161,7 @@ export function relationshipLine(rel, roster, { withRules = true } = {}) {
         else if (rel.rules.platonic) parts.push(`${a}'s feelings for ${b} stay platonic.`);
         else if (rel.rules.romance.on && rel.rules.romance.stage) parts.push(`Romance: ${rel.rules.romance.stage}.`);
         if (rel.rules.gates.on && rel.rules.gates.text) parts.push(`What fits now: ${rel.rules.gates.text}`);
+        if (rel.rules.notMutual) parts.push(`Not mutual: ${b} does not see ${a} the same way.`);
     }
     return parts.join(' ').replace(/\s+/g, ' ').trim();
 }

@@ -614,6 +614,11 @@ export function buildCheckPrompt(store, { pairs, roster, ties = [], about = new 
         const lines = [`R${i + 1}: how ${a} sees ${b}.`];
         if (rel?.rules.family) lines.push('  FAMILY.');
         else if (rel?.rules.platonic) lines.push('  PLATONIC.');
+        if (rel?.rules.notMutual) {
+            const other = findRelationship(store, p.to, p.from);
+            lines.push(`  NOT MUTUAL: ${a} and ${b} feel differently about each other. Keep ${a}'s side as ${a} feels it; do not make it match ${b}'s.`);
+            if (other?.status) lines.push(`  ${b}'s side, for contrast: ${other.status}.`);
+        }
         lines.push(rel && (rel.status || rel.summary) ? `  Now: ${relationshipLine(rel, roster, { withRules: false }).replace(/^[^:]+:\s*/, '')}` : '  Now: no status yet.');
         const tie = ties.find(t => (t.from === p.from && t.to === p.to) || (t.from === p.to && t.to === p.from));
         if (tie) lines.push(`  Known tie: ${roster.nameOf(tie.to)} is ${roster.nameOf(tie.from)}'s ${tie.label}.`);

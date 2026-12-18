@@ -20,6 +20,8 @@ import {
     exportCognitionFile, importCognitionFile, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
 import { allArchivedMemories } from './cognition-archive.js';
+import { whoKnowsEvent, rememberedBy, pairSummary, AWARENESS_WORDS, METHOD_WORDS } from './cognition-view-core.js';
+import { peopleChips, tagChips, meter, facts, card } from './ui-cognition-cards.js';
 
 /**
  * Saves a file of the chat or of one character, with the older memories from the chat's memory file
@@ -418,7 +420,7 @@ function renderOverview(view) {
     const c = cognitionCounts() || {};
     const box = el('div', 'snpc-cog-overview');
     box.append(el('div', 'snpc-cog-counts',
-        `${c.memories || 0} memories${c.archived ? ` (and ${c.archived} older in the memory file)` : ''} · ${c.knowledge || 0} things known · ${c.relationships || 0} relationship sides · ${c.moments || 0} moments · ${c.events || 0} events · ${c.loops || 0} open loops`));
+        `${c.memories || 0} memories${c.archived ? ` (and ${c.archived} older in the memory file)` : ''} · ${c.knowledge || 0} things known · ${c.relationships || 0} relationship sides · ${c.moments || 0} moments · ${c.events || 0} events · ${c.loops || 0} unfinished business`));
     const bar = el('div', 'snpc-cog-bar');
     bar.append(
         button('Export this chat', async () => {
@@ -580,27 +582,40 @@ function renderMemories(body, { store, roster, people, who, name }) {
         if (all.length || !older) body.append(el('p', 'notes', all.length ? `${name} has no ${kindLabel(memoryKindFilter).toLowerCase()} memories.` : `${name} has no memories in this chat yet.`));
         return;
     }
+    const canon = roster.canon || ((x) => x);
     for (const m of list) {
-        const row = el('div', `snpc-cog-row${m.pinned ? ' is-pinned' : ''}`);
+        const row = card(m.pinned ? 'is-pinned' : '');
         const head = el('div', 'snpc-cog-row-head');
-        head.append(el('b', '', m.title || m.summary.slice(0, 60) || '(untitled)'));
+        if (m.pinned) head.append(el('i', 'fa-solid fa-thumbtack snpc-cog-pin', ''));
+        head.append(el('b', 'snpc-cog-card-title', m.title || m.summary.slice(0, 60) || '(untitled)'));
         const badge = el('span', `snpc-cog-badge is-kind-${m.type}`, kindLabel(m.type));
         badge.title = m.unsorted ? `${MEMORY_KIND_WORDS[m.type]?.[1] || ''}. Kept before the ten kinds, so this kind is a guess: edit it, or use Sort old memories.` : MEMORY_KIND_WORDS[m.type]?.[1] || '';
         if (m.unsorted) badge.classList.add('is-guess');
         head.append(badge);
-        head.append(el('span', 'notes', `importance ${m.importance}${m.emotions.length ? ` · ${m.emotions.join(', ')}` : ''}`));
         row.append(head);
+        const gauges = el('div', 'snpc-cog-gauges');
+        gauges.append(meter('Importance', m.importance, 'How much this memory matters to them'), meter('Feeling', m.emotional_intensity, 'How strongly they felt it'));
+        if (m.emotions.length) gauges.append(tagChips(m.emotions, 'feeling'));
+        row.append(gauges);
         if (m.summary) row.append(el('div', 'snpc-cog-text', m.summary));
-        if (m.narrative) row.append(el('div', 'snpc-cog-text notes', m.narrative));
+        if (m.narrative) {
+            const more = el('details', 'snpc-cog-more');
+            more.append(el('summary', '', 'In their words'), el('div', 'snpc-cog-text', m.narrative));
+            row.append(more);
+        }
         for (const q of m.quotes) {
             const who = roster.nameOf(q.speaker) || q.speaker;
-            row.append(el('div', 'snpc-cog-quote', who ? `${who}: “${q.text}”` : `“${q.text}”`));
+            const line = el('div', 'snpc-cog-quote');
+            if (who) line.append(el('b', '', `${who}: `));
+            line.append(document.createTextNode(`“${q.text}”`));
+            row.append(line);
         }
-        if (m.cause) row.append(el('div', 'notes', `Because: ${m.cause}`));
-        if (m.result) row.append(el('div', 'notes', `Then: ${m.result}`));
-        if (m.impact) row.append(el('div', 'notes', `Still: ${m.impact}`));
+        const grid = facts([['Because', m.cause], ['Then', m.result], ['Still', m.impact], ['Where', m.place], ['When', m.date]]);
+        if (grid) row.append(grid);
+        const also = rememberedBy(store, m, canon).map(id => ({ name: roster.nameOf(id), stand: 'knows', words: '' })).filter(p => p.name);
+        if (also.length) row.append(peopleChips('Also remembered by', also));
         const foot = el('div', 'snpc-cog-row-foot');
-        foot.append(el('small', 'notes', [sourceWords(m), m.place, m.date, m.triggers.length ? `brought back by ${m.triggers.join(', ')}` : ''].filter(Boolean).join(' · ')));
+        foot.append(el('small', 'notes', [sourceWords(m), m.triggers.length ? `brought back by ${m.triggers.join(', ')}` : ''].filter(Boolean).join(' · ')));
         const acts = el('span', 'snpc-cog-acts');
         acts.append(button('', () => swapIn(row, back => buildForm(MEMORY_FIELDS, m, {
             people, onSave: (data) => editByHand('memory', m.id, { ...data, unsorted: false }), onCancel: back,
@@ -785,18 +800,31 @@ function renderKnowledge(body, { store, roster, people, who, name }) {
         body.append(el('p', 'notes', `Nothing is recorded as known to ${name} in this chat yet.`));
         return;
     }
+    const canon = roster.canon || ((x) => x);
     for (const k of rows) {
         const { ev, text } = eventLine(store, roster, k.event_id);
-        const row = el('div', 'snpc-cog-row');
+        const row = card(ev?.secret ? 'is-secret' : '');
         const head = el('div', 'snpc-cog-row-head');
-        head.append(el('b', '', text));
+        head.append(el('b', 'snpc-cog-card-title', text));
         if (ev?.secret) head.append(el('span', 'snpc-cog-badge is-secret', 'secret'));
-        if (ev && ev.truth !== 'true') head.append(el('span', 'snpc-cog-badge', ev.truth === 'false' ? 'not true' : 'unsure'));
+        if (ev && ev.truth !== 'true') head.append(el('span', 'snpc-cog-badge is-untrue', ev.truth === 'false' ? 'not true' : 'unsure'));
         row.append(head);
-        const how = [`${k.awareness === 'full' ? 'knows it' : k.awareness}`, k.method, k.source_char ? `told by ${roster.nameOf(k.source_char) || 'someone'}` : '', `${k.confidence}% sure`];
-        row.append(el('div', 'notes', how.filter(Boolean).join(' · ')));
-        if (k.believed_version) row.append(el('div', 'snpc-cog-text', `Believes: ${k.believed_version}`));
+        const how = el('div', 'snpc-cog-gauges');
+        const aware = el('span', `snpc-cog-chip is-${k.awareness === 'full' ? 'knows' : k.awareness === 'partial' ? 'part' : k.awareness === 'suspicion' ? 'suspects' : 'rumor'}`);
+        aware.append(el('b', '', AWARENESS_WORDS[k.awareness] || k.awareness));
+        const means = [METHOD_WORDS[k.method] || k.method, k.source_char ? `from ${roster.nameOf(k.source_char) || 'someone'}` : ''].filter(Boolean).join(', ');
+        if (means) aware.append(el('span', '', means));
+        how.append(aware, meter('Sure', k.confidence, 'How sure they are'));
+        row.append(how);
+        if (k.believed_version) {
+            const b = el('div', 'snpc-cog-believes');
+            b.append(el('b', '', 'Believes instead: '), document.createTextNode(k.believed_version));
+            row.append(b);
+        }
         if (k.explanation) row.append(el('div', 'notes', k.explanation));
+        const others = whoKnowsEvent(store, ev, canon).filter(p => p.id !== canon(who))
+            .map(p => ({ name: roster.nameOf(p.id), stand: p.stand, title: p.part ? `Saw: ${p.part}` : '' })).filter(p => p.name);
+        if (others.length) row.append(peopleChips('Others', others));
         const foot = el('div', 'snpc-cog-row-foot');
         foot.append(el('small', 'notes', sourceWords(k)));
         const acts = el('span', 'snpc-cog-acts');
@@ -844,14 +872,20 @@ function renderSecrets(body, { store, roster, people, who, name }) {
     const draw = (list, heading, empty) => {
         body.append(el('h4', 'sillynpc-combat-heading', heading));
         if (!list.length) { body.append(el('p', 'notes', empty)); return; }
+        const canon = roster.canon || ((x) => x);
         for (const e of list) {
-            const row = el('div', 'snpc-cog-row');
-            row.append(el('b', '', e.summary || '(no words)'));
-            const owners = [...new Set(e.secret.owners.map(id => roster.nameOf(id)).filter(Boolean))];
-            const knowers = [...new Set(store.knowledge.filter(k => k.event_id === e.id && k.status === 'current' && !e.secret.owners.includes(k.holder))
-                .map(k => `${roster.nameOf(k.holder) || 'someone'}${k.awareness !== 'full' ? ` (${k.awareness})` : ''}`))].filter(n => !owners.includes(n));
-            const unaware = [...new Set((e.unaware || []).map(id => roster.nameOf(id)).filter(Boolean))];
-            row.append(el('div', 'notes', `Kept by ${owners.join(', ') || 'nobody'}. ${knowers.length ? `Also known to ${knowers.join(', ')}.` : 'Nobody else knows.'}${unaware.length ? ` Did not know it happened: ${unaware.join(', ')}.` : ''}`));
+            const row = card('is-secret');
+            const head = el('div', 'snpc-cog-row-head');
+            head.append(el('i', 'fa-solid fa-user-secret snpc-cog-pin'), el('b', 'snpc-cog-card-title', e.summary || '(no words)'));
+            if (e.truth !== 'true') head.append(el('span', 'snpc-cog-badge is-untrue', e.truth === 'false' ? 'not true' : 'unsure'));
+            row.append(head);
+            const all = whoKnowsEvent(store, e, canon).map(p => ({ name: roster.nameOf(p.id), stand: p.stand, title: p.part ? `Saw: ${p.part}` : '' })).filter(p => p.name);
+            const keeps = all.filter(p => p.stand === 'keeps');
+            const knows = all.filter(p => p.stand !== 'keeps' && p.stand !== 'unaware');
+            const unaware = all.filter(p => p.stand === 'unaware');
+            row.append(peopleChips('Kept by', keeps.length ? keeps.map(p => ({ ...p, words: '' })) : [{ name: 'nobody', words: '' }]));
+            row.append(knows.length ? peopleChips('Also known to', knows) : el('div', 'notes', 'Nobody else knows.'));
+            if (unaware.length) row.append(peopleChips('Did not know it happened', unaware.map(p => ({ ...p, words: '' }))));
             const foot = el('div', 'snpc-cog-row-foot');
             foot.append(el('small', 'notes', sourceWords(e)));
             const acts = el('span', 'snpc-cog-acts');
@@ -890,14 +924,14 @@ function renderSide(ctx, from, to) {
     const { store, roster, people } = ctx;
     const rel = findRelationship(store, from, to);
     const col = el('div', 'snpc-cog-side');
-    col.append(el('div', 'snpc-cog-side-title', `${roster.nameOf(from)}'s view of ${roster.nameOf(to)}`));
+    col.append(el('div', 'snpc-cog-side-title', `${roster.nameOf(from)} → ${roster.nameOf(to)}`));
     const body = el('div');
     col.append(body);
     if (!rel) {
         body.append(el('p', 'notes', isPlayerId(from) ? 'Your side is yours: the reader never sets it.' : 'Nothing yet.'));
     } else {
-        const tags = rel.stance_tags.length ? ` (${rel.stance_tags.join(', ')})` : '';
-        body.append(el('div', 'snpc-cog-status', `${rel.status || 'No status yet'}${tags}`));
+        body.append(el('div', 'snpc-cog-status', rel.status || 'No status yet'));
+        if (rel.stance_tags.length) body.append(tagChips(rel.stance_tags, 'feeling'));
         if (rel.summary) body.append(el('div', 'snpc-cog-text', rel.summary));
         const notes = [rel.known_from === 'background' ? 'known from before the story' : '', sourceWords(rel)].filter(Boolean);
         body.append(el('small', 'notes', notes.join(' · ')));
@@ -927,34 +961,30 @@ function renderSide(ctx, from, to) {
     return col;
 }
 
-function renderRules(ctx, a, b) {
-    const { store } = ctx;
-    const sides = [findRelationship(store, a, b), findRelationship(store, b, a)].filter(Boolean);
-    const box = el('div', 'snpc-cog-rules');
-    if (!sides.length) return box;
+/** The lock and guidance boxes of one side, or of both at once (`sides` holds one or two records). */
+function ruleBoxes(sides, { family = true } = {}) {
+    const box = el('div', 'snpc-cog-rule-set');
     const r = sides[0].rules;
-    const setBoth = (patch) => { for (const s of sides) setRulesByHand(s.id, patch); };
+    const setAll = (patch) => { for (const s of sides) setRulesByHand(s.id, patch); };
     const check = (label, on, patch, title) => {
         const lab = el('label', 'checkbox_label');
         const box2 = el('input');
         box2.type = 'checkbox';
         box2.checked = on;
-        box2.addEventListener('change', () => setBoth(patch(box2.checked)));
+        box2.addEventListener('change', () => setAll(patch(box2.checked)));
         lab.title = title;
         lab.append(box2, el('span', '', label));
         return lab;
     };
-    box.append(
-        check('Family (no romance)', r.family, v => ({ family: v }), 'A lock: nothing romantic between these two.'),
-        check('Platonic', r.platonic, v => ({ platonic: v }), 'A lock: their feelings stay platonic.'),
-    );
+    if (family) box.append(check('Family (no romance)', r.family, v => ({ family: v }), 'A lock: nothing romantic between these two.'));
+    if (!r.family) box.append(check('Platonic', r.platonic, v => ({ platonic: v }), sides.length > 1 ? 'A lock: their feelings stay platonic.' : 'A lock: this side\'s feelings stay platonic.'));
     if (!r.family && !r.platonic) {
         box.append(check('Romance', r.romance.on, v => ({ romance: { on: v } }), 'Lets the romance stage be sent with this pair.'));
         if (r.romance.on) {
             const stage = el('input', 'text_pole');
             stage.placeholder = 'Stage, like first spark or courting';
             stage.value = r.romance.stage;
-            stage.addEventListener('change', () => setBoth({ romance: { stage: stage.value } }));
+            stage.addEventListener('change', () => setAll({ romance: { stage: stage.value } }));
             box.append(stage);
         }
     }
@@ -963,9 +993,44 @@ function renderRules(ctx, a, b) {
         const gate = el('input', 'text_pole');
         gate.placeholder = 'Byleth and Dimitri are allies, nothing more yet.';
         gate.value = r.gates.text;
-        gate.addEventListener('change', () => setBoth({ gates: { text: gate.value } }));
+        gate.addEventListener('change', () => setAll({ gates: { text: gate.value } }));
         box.append(gate);
     }
+    return box;
+}
+
+function renderRules(ctx, a, b) {
+    const { store, roster } = ctx;
+    const ab = findRelationship(store, a, b);
+    const ba = findRelationship(store, b, a);
+    const sides = [ab, ba].filter(Boolean);
+    const box = el('div', 'snpc-cog-rules');
+    if (!sides.length) return box;
+    const notMutual = sides.some(s => s.rules.notMutual);
+    const lab = el('label', 'checkbox_label snpc-cog-notmutual');
+    const tick = el('input');
+    tick.type = 'checkbox';
+    tick.checked = notMutual;
+    tick.addEventListener('change', () => { for (const s of sides) setRulesByHand(s.id, { notMutual: tick.checked }); });
+    lab.title = `The two sides feel differently on purpose, like one longing for the other while the other sees a friend. Each side keeps its own Platonic, Romance and Guidance, the reader keeps the sides apart, and the story is told it is not mutual.`;
+    lab.append(tick, el('span', '', 'Not mutual'));
+    box.append(lab);
+    if (!notMutual) {
+        box.append(ruleBoxes(sides));
+        return box;
+    }
+    // Family holds for both; the rest is each side's own.
+    box.append(ruleBoxes(sides, { family: true }).firstChild);
+    const split = el('div', 'snpc-cog-rule-sides');
+    for (const [rel, from, to] of [[ab, a, b], [ba, b, a]]) {
+        const col = el('div', 'snpc-cog-rule-side');
+        col.append(el('div', 'snpc-cog-side-title', `${roster.nameOf(from)} toward ${roster.nameOf(to)}`));
+        if (!rel) col.append(el('small', 'notes', 'Set this side first.'));
+        else if (rel.rules.family) col.append(el('small', 'notes', 'Family: nothing romantic.'));
+        else col.append(ruleBoxes([rel], { family: false }));
+        split.append(col);
+    }
+    box.append(split);
     return box;
 }
 
@@ -996,12 +1061,17 @@ function renderRelationships(body, ctx) {
 
 function renderPair(ctx, other) {
     const { who, roster } = ctx;
-    const card = el('div', 'snpc-cog-pair');
-    card.append(el('div', 'snpc-cog-pair-title', `${roster.nameOf(who)} and ${roster.nameOf(other)}`));
+    const { store } = ctx;
+    const box = el('div', 'snpc-cog-pair');
+    const title = el('div', 'snpc-cog-pair-title', `${roster.nameOf(who)} and ${roster.nameOf(other)}`);
+    const sum = pairSummary(store, who, other, (id) => roster.nameOf(id));
+    if (sum.notMutual) title.append(el('span', 'snpc-cog-badge is-notmutual', 'Not mutual'));
+    box.append(title);
+    if (sum.notMutual) box.classList.add('is-notmutual');
     const cols = el('div', 'snpc-cog-sides');
     cols.append(renderSide(ctx, who, other), renderSide(ctx, other, who));
-    card.append(cols, renderRules(ctx, who, other));
-    return card;
+    box.append(cols, renderRules(ctx, who, other));
+    return box;
 }
 
 /* ------------------------------------------------------------------ on the character profile */

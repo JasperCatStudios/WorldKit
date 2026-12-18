@@ -4035,3 +4035,39 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-compare-head { font-weight: bold; }
 .snpc-cog-compare-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
 .snpc-cog-compare-col { min-width: 0; }
+
+/* ---- Cognition screen: records as cards (memories, knowledge, secrets, unfinished business) ---- */
+.snpc-cog-row.snpc-cog-card-row { gap: 6px; padding: 8px 10px; margin: 8px 0; border: 1px solid var(--sillynpc-border, rgba(128,128,128,.35)); border-radius: var(--sillynpc-radius-md, 8px); background: var(--sillynpc-bg-secondary, rgba(128,128,128,.06)); }
+.snpc-cog-row.snpc-cog-card-row.is-pinned { border-left: 3px solid var(--SmartThemeQuoteColor, #c9a227); padding-left: 10px; }
+.snpc-cog-row.snpc-cog-card-row.is-secret { border-left: 3px solid var(--sillynpc-danger, #e5534b); }
+.snpc-cog-card-title { flex: 1 1 200px; line-height: 1.35; }
+.snpc-cog-pin { opacity: 0.7; }
+.snpc-cog-gauges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.snpc-cog-meter { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8em; opacity: 0.9; }
+.snpc-cog-meter-bar { display: inline-block; width: 64px; height: 6px; border-radius: 999px; background: rgba(128,128,128,.25); overflow: hidden; }
+.snpc-cog-meter-fill { display: block; height: 100%; border-radius: 999px; background: var(--SmartThemeQuoteColor, #c9a227); }
+.snpc-cog-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.snpc-cog-chips:empty { display: none; }
+.snpc-cog-chips-label { font-size: 0.8em; opacity: 0.7; margin-right: 2px; }
+.snpc-cog-chip { display: inline-flex; align-items: baseline; gap: 5px; font-size: 0.8em; padding: 1px 8px; border-radius: 999px; border: 1px solid rgba(128,128,128,.45); }
+.snpc-cog-chip > span { opacity: 0.8; }
+.snpc-cog-chip.is-feeling, .snpc-cog-chip.is-tag { border-style: dotted; }
+.snpc-cog-chip.is-keeps { border-color: var(--sillynpc-danger, #e5534b); }
+.snpc-cog-chip.is-took_part, .snpc-cog-chip.is-knows { border-color: rgba(166,227,161,.8); }
+.snpc-cog-chip.is-saw_part, .snpc-cog-chip.is-part, .snpc-cog-chip.is-suspects { border-color: rgba(249,226,175,.8); }
+.snpc-cog-chip.is-rumor { border-color: rgba(249,226,175,.6); border-style: dashed; }
+.snpc-cog-chip.is-unaware { opacity: 0.7; border-style: dashed; }
+.snpc-cog-chip.is-unaware > b { text-decoration: line-through; }
+.snpc-cog-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; font-size: 0.9em; }
+.snpc-cog-fact-label { opacity: 0.65; }
+.snpc-cog-believes { padding: 4px 8px; border-radius: 6px; background: rgba(249,226,175,.12); }
+.snpc-cog-more > summary { cursor: pointer; font-size: 0.85em; opacity: 0.75; }
+.snpc-cog-badge.is-untrue { border-color: rgba(249,226,175,.8); }
+.snpc-cog-badge.is-notmutual { margin-left: 8px; border-color: rgba(245,194,231,.9); }
+.snpc-cog-pair.is-notmutual { border-color: rgba(245,194,231,.6); }
+.snpc-cog-notmutual { font-weight: 600; }
+.snpc-cog-rule-set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.snpc-cog-rule-set input.text_pole { flex: 1 1 200px; margin: 0; }
+.snpc-cog-rule-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; width: 100%; }
+.snpc-cog-rule-side { display: flex; flex-direction: column; gap: 4px; }
+@media (max-width: 600px) { .snpc-cog-facts { grid-template-columns: 1fr; } .snpc-cog-fact-label { margin-top: 2px; } }

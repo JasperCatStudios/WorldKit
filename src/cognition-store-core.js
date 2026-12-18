@@ -298,6 +298,8 @@ export function normalizeRules(raw) {
     return {
         platonic: Boolean(r.platonic),
         family: Boolean(r.family),
+        /** The two sides feel differently on purpose (Ichigo longs for Reina; Reina sees a friend): each keeps its own locks. */
+        notMutual: Boolean(r.notMutual),
         romance: { on: Boolean(r.romance?.on), stage: str(r.romance?.stage, TEXT.short) },
         gates: { on: Boolean(r.gates?.on), text: str(r.gates?.text, TEXT.summary) },
     };

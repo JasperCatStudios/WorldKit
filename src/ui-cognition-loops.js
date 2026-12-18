@@ -1,9 +1,10 @@
 import { getContext } from '../../../../st-context.js';
 import { addByHand, editByHand, removeByHand, undoRecord, settleLoopByHand, keepLoopOpen, cognitionSettings } from './cognition.js';
+import { peopleChips, facts, card } from './ui-cognition-cards.js';
 import { LOOP_KIND_LIST, LOOP_ENDS, LOOP_END_WORDS, loopLabel, knowsLoop, everyoneKnows, loopScore, isStaleLoop, loopSilence } from './cognition-loops-core.js';
 
 /**
- * WorldKit Cognition: the Open loops tab (fork). What one person knows of that is not settled:
+ * WorldKit Cognition: the Unfinished business tab (fork). What one person knows of that is not settled:
  * promises, threats, debts, deadlines, plans and open questions, best first, then how the last
  * few settled ones ended. Each can be added, settled, opened again, pinned or fixed by hand.
  */
@@ -72,11 +73,11 @@ export function renderLoops(body, { store, roster, people, who, name, buildForm,
     body.append(el('p', 'notes', `Only what ${name} knows of shows here, and only that goes to the story under ${name}'s name. One everyone knows of goes once for the whole scene.`));
 
     const draw = (loop) => {
-        const row = el('div', `snpc-cog-row${loop.pinned ? ' is-pinned' : ''}${loop.status !== 'open' ? ' is-settled' : ''}`);
+        const row = card(`${loop.pinned ? 'is-pinned' : ''}${loop.status !== 'open' ? ' is-settled' : ''}`.trim());
         const head = el('div', 'snpc-cog-row-head');
         head.append(el('span', `snpc-cog-badge is-loop-${loop.kind}`, loopLabel(loop.kind)));
-        head.append(el('b', '', loop.text || '(no words)'));
-        if (loop.status !== 'open') head.append(el('span', 'snpc-cog-badge', LOOP_END_WORDS[loop.status]));
+        head.append(el('b', 'snpc-cog-card-title', loop.text || '(no words)'));
+        if (loop.status !== 'open') head.append(el('span', `snpc-cog-badge is-end-${loop.status}`, LOOP_END_WORDS[loop.status]));
         const quiet = stale(loop) ? loopSilence(loop, lastMessage) : null;
         if (quiet !== null) head.append(el('span', 'snpc-cog-badge is-stale', 'Maybe stale'));
         row.append(head);
@@ -87,15 +88,19 @@ export function renderLoops(body, { store, roster, people, who, name, buildForm,
             row.append(note);
         }
         if (loop.quote) row.append(el('div', 'snpc-cog-quote', `“${loop.quote}”`));
-        const people2 = [
-            loop.owes ? `made by ${roster.nameOf(loop.owes) || 'someone'}` : '',
-            loop.to ? `toward ${roster.nameOf(loop.to) || 'someone'}` : '',
-            loop.about ? `about ${loop.about}` : '',
-            loop.due ? `due ${loop.due}` : '',
-            everyoneKnows(loop) ? 'everyone knows of it' : `known to ${loop.aware.map(id => roster.nameOf(id)).filter(Boolean).join(', ')}`,
-        ].filter(Boolean);
-        row.append(el('div', 'notes', people2.join(' · ')));
-        if (loop.why) row.append(el('div', 'snpc-cog-text', loop.why));
+        const grid = facts([
+            ['Made by', loop.owes ? roster.nameOf(loop.owes) || 'someone' : ''],
+            ['Toward', loop.to ? roster.nameOf(loop.to) || 'someone' : ''],
+            ['About', loop.about],
+            ['Due', loop.due],
+        ]);
+        if (grid) row.append(grid);
+        if (everyoneKnows(loop)) row.append(peopleChips('Known to', [{ name: 'everyone in the scene', words: '', stand: 'knows' }]));
+        else {
+            const aware = [...new Set(loop.aware)].map(id => ({ name: roster.nameOf(id), stand: 'knows', words: '' })).filter(p => p.name);
+            if (aware.length) row.append(peopleChips('Known to', aware));
+        }
+        if (loop.why) row.append(el('div', 'snpc-cog-text', loop.status === 'open' ? loop.why : `How it ended: ${loop.why}`));
         const foot = el('div', 'snpc-cog-row-foot');
         foot.append(el('small', 'notes', sourceWords(loop)));
         const acts = el('span', 'snpc-cog-acts');
