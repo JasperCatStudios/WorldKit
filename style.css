@@ -3852,11 +3852,20 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-preview-text { white-space: pre-wrap; max-height: 360px; overflow: auto; font-size: 0.85em; padding: 6px; border-radius: 4px; background: var(--black30a, rgba(0,0,0,0.3)); }
 
 /* Cognition: what a reply kept, under the reply */
-.snpc-cog-section { margin: 4px 0; font-size: 0.85em; border-left: 2px solid var(--SmartThemeQuoteColor, #888); padding-left: 6px; opacity: 0.9; }
-.snpc-cog-section-summary { cursor: pointer; }
-.snpc-cog-section-row { display: flex; align-items: flex-start; gap: 6px; justify-content: space-between; }
-.snpc-cog-section-text { flex: 1; }
-.snpc-cog-section-tools { display: flex; gap: 6px; justify-content: flex-end; }
+.snpc-cog-section .snpc-cog-head { display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
+.snpc-cog-section .snpc-cog-caret { font-size: 0.8em; width: 1em; opacity: 0.7; }
+.snpc-cog-section .sillynpc-is-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snpc-cog-body { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 2px; }
+.snpc-cog-group { border-left: 2px solid var(--SmartThemeBorderColor, #555); padding-left: 8px; }
+.snpc-cog-group.is-closed { border-left-color: var(--SmartThemeQuoteColor, #6a6); }
+.snpc-cog-group-title { display: flex; align-items: center; gap: 4px; font-weight: bold; color: var(--sillynpc-accent, inherit); font-size: 0.95em; }
+.snpc-cog-group.is-closed .snpc-cog-group-title { color: var(--SmartThemeQuoteColor, inherit); }
+.snpc-cog-group-count { margin-left: 4px; font-weight: normal; font-size: 0.85em; opacity: 0.7; padding: 0 6px; border-radius: 8px; background: var(--sillynpc-bg-secondary, rgba(128,128,128,.15)); }
+.snpc-cog-section-row { display: flex; align-items: flex-start; gap: 6px; justify-content: space-between; padding: 1px 0; }
+.snpc-cog-section-row .mes_button { opacity: 0.5; font-size: 0.85em; }
+.snpc-cog-section-row:hover .mes_button { opacity: 1; }
+.snpc-cog-section-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.snpc-cog-section-text b { color: var(--SmartThemeEmColor, inherit); }
 .snpc-cog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .snpc-cog-tidy-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .snpc-cog-tidy-row { border: 1px solid var(--SmartThemeBorderColor); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }

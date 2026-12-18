@@ -230,7 +230,7 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
             table = castTable(roster, ids);
             const knownEvents = knownEventsTable(store, roster, table.ids);
             known = knownEvents.refs;
-            const open = cs.loops ? openLoopsTable(store, table.ids, { nameOf: roster.nameOf, halfLife: cs.inject.halfLife, text: `${earlier}\n\n${text}` }) : null;
+            const open = cs.loops ? openLoopsTable(store, table.ids, { nameOf: roster.nameOf, halfLife: cs.inject.halfLife, text: `${earlier}\n\n${text}`, messageId, canon: roster.canon }) : null;
             if (open) loopRefs = open.refs;
             const { system, user } = buildLightPrompt({
                 table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open,
@@ -556,7 +556,7 @@ async function readBatch(batchIds, { chat, chatId, plan, request, cs, again = fa
     if (people.length < 2) return { read: batchIds.length, added: 0, failed: '' };
     const table = castTable(roster, people);
     const knownEvents = knownEventsTable(store, roster, table.ids);
-    const open = cs.loops ? openLoopsTable(store, table.ids, { nameOf: roster.nameOf, halfLife: cs.inject.halfLife, text: [earlier, ...snapshot.map(x => x.text)].join('\n\n') }) : null;
+    const open = cs.loops ? openLoopsTable(store, table.ids, { nameOf: roster.nameOf, halfLife: cs.inject.halfLife, text: [earlier, ...snapshot.map(x => x.text)].join('\n\n'), messageId: snapshot[0]?.id, canon: roster.canon }) : null;
     const loopRefs = open ? open.refs : new Map();
     const date = '';
     const { system, user } = buildBatchPrompt({
@@ -744,7 +744,36 @@ function place(mesEl, section) {
     after?.insertAdjacentElement('afterend', section);
 }
 
-/** The short list under a message of what Cognition kept from it, each with its own undo. */
+/** How each kind is grouped under a message, in this order: what closed comes first. */
+const SECTION_GROUPS = [
+    { kinds: ['closed'], title: 'Closed this turn', icon: 'fa-circle-check', one: 'loop closed', many: 'loops closed' },
+    { kinds: ['loop'], title: 'Opened', icon: 'fa-circle-dot', one: 'loop opened', many: 'loops opened' },
+    { kinds: ['memory'], title: 'Remembered', icon: 'fa-brain', one: 'memory', many: 'memories' },
+    { kinds: ['event'], title: 'Happened', icon: 'fa-bolt', one: 'event', many: 'events' },
+    { kinds: ['knowledge'], title: 'Learned', icon: 'fa-eye', one: 'thing learned', many: 'things learned' },
+    { kinds: ['relationship', 'change'], title: 'Views', icon: 'fa-people-arrows', one: 'view', many: 'views' },
+    { kinds: ['moment'], title: 'Lately', icon: 'fa-clock-rotate-left', one: 'moment', many: 'moments' },
+    { kinds: ['kinChange'], title: 'Story changes', icon: 'fa-sitemap', one: 'story change', many: 'story changes' },
+];
+/** Sections opened or closed by hand, by "id:swipe": true open, false closed. */
+const sectionOpen = new Map();
+
+/** One row under a group: who, in bold, and what. */
+function rowParts(item, roster) {
+    const r = item.record;
+    const name = (id) => roster.nameOf(id) || '?';
+    switch (item.kind) {
+        case 'memory': return { who: name(r.holder), text: r.title || r.summary };
+        case 'knowledge': return r.believed_version ? { who: name(r.holder), text: `believes ${r.believed_version}` } : { who: '', text: lineFor(item, roster) };
+        case 'relationship': return { who: `${name(r.from)} → ${name(r.to)}`, text: r.status };
+        case 'change': return { who: `${name(r.from)} → ${name(r.to)}`, text: `${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}` };
+        case 'loop': return { who: '', text: loopLine(r) };
+        case 'kinChange': return { who: '', text: kinChangeLine(r) };
+        default: return { who: '', text: lineFor(item, roster) };
+    }
+}
+
+/** The tracker under a message of what Cognition kept from it, in the look of the other trackers, each line with its own undo. */
 export function drawSection(mesEl) {
     if (!mesEl) return;
     mesEl.querySelector(':scope .snpc-cog-section')?.remove();
@@ -762,38 +791,55 @@ export function drawSection(mesEl) {
     if (!items.length && !working && !failure) return;
 
     const roster = cognitionRoster();
-    const section = el('details', 'snpc-cog-section');
-    const counts = {};
-    for (const it of items) counts[it.kind] = (counts[it.kind] || 0) + 1;
-    const words = { memory: 'memory', event: 'event', moment: 'moment', relationship: 'new view', change: 'change', knowledge: 'thing learned', kinChange: 'story change', loop: 'open loop', closed: 'loop settled' };
-    const plural = { memory: 'memories', event: 'events', moment: 'moments', relationship: 'new views', change: 'changes', knowledge: 'things learned', kinChange: 'story changes', loop: 'open loops', closed: 'loops settled' };
-    const said = Object.entries(counts).map(([k, n]) => `${n} ${n === 1 ? words[k] : plural[k]}`).join(', ');
-    const summary = el('summary', 'snpc-cog-section-summary');
-    summary.append(el('i', 'fa-solid fa-brain'), el('span', '', ` Cognition${said ? `: ${said}` : ''}`));
-    if (working) summary.append(el('span', 'notes', ' reading…'));
-    else if (failure) summary.append(el('span', 'notes', ` failed: ${failure}`));
-    section.append(summary);
+    const section = el('div', 'snpc-cog-section sillynpc-tracker-section');
+    const groups = SECTION_GROUPS.map(g => ({ ...g, items: items.filter(it => g.kinds.includes(it.kind)) })).filter(g => g.items.length);
+    // The newest message opens by itself; older ones stay folded unless opened by hand.
+    const latest = id === (getContext()?.chat?.length ?? 0) - 1 || id === latestReplyId();
+    const open = sectionOpen.has(key) ? sectionOpen.get(key) : latest;
 
-    const list = el('div', 'snpc-cog-section-list');
-    for (const it of items) {
-        const row = el('div', 'snpc-cog-section-row');
-        row.append(el('span', 'snpc-cog-section-text', lineFor(it, roster)));
-        const undoTitle = it.kind === 'change' ? 'Put this relationship back as it was' : it.kind === 'closed' ? 'Open this loop again' : 'Remove this';
-        row.append(iconButton('fa-xmark', undoTitle, () => {
-            if (it.kind === 'change') undoRelationshipChange(it.key, it.record.id);
-            else if (it.kind === 'closed') undoLoopClose(it.key, it.record.id);
-            else undoRecord(it.kind, it.record.id);
-            redraw(id);
-        }));
-        list.append(row);
+    const bar = el('div', 'sillynpc-is-bar snpc-cog-bar-row');
+    const caret = el('i', `fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'} snpc-cog-caret`);
+    const title = el('span', 'sillynpc-is-title', 'Cognition');
+    const said = groups.map(g => `${g.items.length} ${g.items.length === 1 ? g.one : g.many}`).join(' · ');
+    const status = el('span', 'sillynpc-is-status notes', working ? 'reading…' : failure ? `failed: ${failure}` : said);
+    const head = el('div', 'snpc-cog-head');
+    head.append(caret, title, status);
+    head.title = open ? 'Fold' : 'Show what Cognition kept from this message';
+    if (groups.length) head.addEventListener('click', (e) => { e.stopPropagation(); sectionOpen.set(key, !open); redraw(id); });
+    const again = iconButton('fa-arrows-rotate', 'Read this message again (replaces what it kept)', () => runLightPass(id, { pulled: true, force: true }));
+    const check = iconButton('fa-people-arrows', 'Check relationships now', () => runCheck(id, { pulled: true, force: true }));
+    check.style.marginLeft = 'auto';
+    again.style.marginLeft = '0';
+    bar.append(head, check, again);
+    section.append(bar);
+
+    if (open && groups.length) {
+        const body = el('div', 'sillynpc-is-body snpc-cog-body');
+        for (const g of groups) {
+            const box = el('div', `snpc-cog-group${g.kinds.includes('closed') ? ' is-closed' : ''}`);
+            const gt = el('div', 'snpc-cog-group-title');
+            gt.append(el('i', `fa-solid ${g.icon}`), el('span', '', ` ${g.title}`), el('span', 'snpc-cog-group-count', String(g.items.length)));
+            box.append(gt);
+            for (const it of g.items) {
+                const row = el('div', 'snpc-cog-section-row');
+                const text = el('span', 'snpc-cog-section-text');
+                const { who, text: what } = rowParts(it, roster);
+                if (who) text.append(el('b', '', who), document.createTextNode(': '));
+                text.append(document.createTextNode(what));
+                row.append(text);
+                const undoTitle = it.kind === 'change' ? 'Put this relationship back as it was' : it.kind === 'closed' ? 'Open this loop again' : 'Remove this';
+                row.append(iconButton(it.kind === 'closed' ? 'fa-rotate-left' : 'fa-xmark', undoTitle, () => {
+                    if (it.kind === 'change') undoRelationshipChange(it.key, it.record.id);
+                    else if (it.kind === 'closed') undoLoopClose(it.key, it.record.id);
+                    else undoRecord(it.kind, it.record.id);
+                    redraw(id);
+                }));
+                box.append(row);
+            }
+            body.append(box);
+        }
+        section.append(body);
     }
-    const tools = el('div', 'snpc-cog-section-tools');
-    tools.append(
-        iconButton('fa-arrows-rotate', 'Read this message again (replaces what it kept)', () => runLightPass(id, { pulled: true, force: true })),
-        iconButton('fa-people-arrows', 'Check relationships now', () => runCheck(id, { pulled: true, force: true })),
-    );
-    list.append(tools);
-    section.append(list);
     place(mesEl, section);
 }
 

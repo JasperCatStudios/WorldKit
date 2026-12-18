@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as S from '../src/cognition-store-core.js';
 import * as K from '../src/cognition-knowledge-core.js';
 import * as R from '../src/cognition-recall-core.js';
+import * as L from '../src/cognition-loops-core.js';
 import { normalizeCognitionSettings } from '../src/cognition-settings-core.js';
 
 const cast = JSON.parse(readFileSync(new URL('./fixtures/cast.json', import.meta.url)));
@@ -186,4 +187,17 @@ test('who knew can be changed to told, with who told them, and back to took part
     K.setEventAwareness(s, ev.id, 'c_seteth', { state: 'none' });
     assert.equal(K.awarenessOf(s, ev, 'c_seteth').state, 'none');
     assert.ok(!K.peopleOfEvent(s, ev).includes('c_seteth'));
+});
+
+test('a loop made in the message just before is offered to the reader first, so the next reply can close it', () => {
+    const s = S.emptyStore();
+    for (let i = 0; i < 14; i++) {
+        s.loops.push({ id: `old${i}`, kind: 'promise', text: `Jeralt will see Rhea about thing ${i}.`, status: 'open', owes: 'c_jeralt', to: 'c_rhea', aware: ['c_jeralt', 'c_rhea'], story_order: 100 + i, touched: 100 + i, source: { type: 'chat', messageId: 10 + i } });
+    }
+    s.loops.push({ id: 'call', kind: 'request', text: 'Jeralt will call Flayn for Rhea.', status: 'open', owes: 'c_jeralt', to: 'c_rhea', aware: ['c_jeralt', 'c_rhea'], story_order: 1, touched: 1, source: { type: 'chat', messageId: 344 } });
+    const store = S.normalizeStore(s);
+    store.order = 200;
+    const t = L.openLoopsTable(store, ['c_jeralt', 'c_rhea'], { nameOf: roster.nameOf, messageId: 345, most: 12 });
+    assert.equal(t.refs.get('L1'), 'call');
+    assert.match(t.lines[0], /just made/);
 });

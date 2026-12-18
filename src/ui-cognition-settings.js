@@ -184,7 +184,7 @@ export function buildCognitionReadingBox() {
         buildSettingNumber({ store: STORE, key: 'maxTokens', label: 'Reply Budget', suffix: 'tokens', help: 'The most the Cognition connection may write for one pass. Raise it for a thinking model. 200 to 32000.' }),
         buildSettingNumber({ store: STORE, key: 'rereadContext', label: 'Re-read Context Size', suffix: 'tokens', help: 'Catch up and Whole chat put as many messages in one request as this holds. 0 uses the re-read profile\'s own context size, from its preset.' }),
         buildSettingNumber({ store: STORE, key: 'rereadPerBatch', label: 'Re-read Messages per Request', suffix: 'messages', help: 'At most this many messages in one re-read request, however big the context. A small model keeps track better with fewer. 1 to 40.' }),
-        buildSettingToggle({ store: STORE, key: 'showSection', label: 'Show Under Each Reply', help: 'A short, closed list under each reply of what was kept, with undo on each line.' }),
+        buildSettingToggle({ store: STORE, key: 'showSection', label: 'Show Under Each Reply', help: 'A tracker under each message, like the other trackers, of what was kept from it, grouped, with what closed that turn first. The newest one is open; press its title to fold or open any. Each line has its own undo.' }),
         buildSettingToggle({ store: STORE, key: 'readButton', label: 'Read Button', help: 'A brain button in each message\'s menu, to read any message, yours too.' }),
     );
     const row = el('div', 'snpc-cog-actions');

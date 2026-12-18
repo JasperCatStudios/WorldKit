@@ -202,6 +202,7 @@ export const LOOP_RULES = [
     `- loops: things started in the NEW MESSAGE that are not finished: ${LOOP_KIND_LIST.map(k => `${k.id} (${k.hint})`).join(', ')}. Only acts the message shows, never guesses.`,
     '- Each loop: kind; text: what is outstanding, in one line with names; quote: the words from the NEW MESSAGE it was said in, copied exactly (no quote, no loop); owes: who made it, from PEOPLE; to: who it is toward, from PEOPLE, if anyone; heard_by: others from PEOPLE who heard it; due: by when, if said; due_days: when due says a time, how many days after this message it runs out (0 later the same day, 1 tomorrow, 7 in a week), else null.',
     '- An open loop is settled when the NEW MESSAGE shows it done, failed, given up, or its time passed (a day in OPEN LOOPS that the story is now past).',
+    '- A request or errand meant for right now (call someone, fetch something, answer a question) is settled as kept as soon as the NEW MESSAGE shows it being done, even if it is not finished yet: a phone ringing for the call settles "call her". Loops marked [just made] were made in the messages right before, so check those first.',
     '- settled: loops from OPEN LOOPS that the NEW MESSAGE settles. how: kept, broken, dropped or expired. why: one line with names.',
 ].join('\n');
 export const LOOP_SHAPE = ' "loops":[{"kind":"promise","text":"","quote":"","owes":"C1","to":"C2","heard_by":[],"due":"","due_days":null}],\n "settled":[{"ref":"L1","how":"kept","why":""}]';
@@ -210,15 +211,18 @@ export const LOOP_SHAPE = ' "loops":[{"kind":"promise","text":"","quote":"","owe
  * The OPEN LOOPS lines for the prompt (the open loops of the people being read), and the refs
  * to loop IDs. At most `most`, the best first.
  */
-export function openLoopsTable(store, ids, { nameOf = () => '', most = 12, halfLife = 60, text = '' } = {}) {
+export function openLoopsTable(store, ids, { nameOf = () => '', most = 12, halfLife = 60, text = '', messageId = null, canon = (x) => x } = {}) {
     const latest = store.order || 0;
-    const want = new Set(ids);
-    // A loop whose words come up in the messages read goes first, however old, so the read can settle it.
+    const want = new Set(ids.map(canon));
+    // A loop made in the few messages just before goes first (a request is often settled by the
+    // very next reply), then one whose words come up in the messages read, however old.
     const words = fold(text);
     const hit = (l) => Boolean(words) && loopWords(l).some(w => words.includes(w));
-    const list = (store.loops || []).filter(l => isOpen(l) && (everyoneKnows(l) || l.aware.some(id => want.has(id))))
-        .map(l => ({ l, hit: hit(l), score: loopScore(l, latest, halfLife) }))
-        .sort((a, b) => Number(b.hit) - Number(a.hit) || b.score - a.score)
+    const made = (l) => (Number.isInteger(l.source?.messageId) ? l.source.messageId : (Number.isInteger(l.seen_msg) ? l.seen_msg : -1));
+    const fresh = (l) => Number.isInteger(messageId) && made(l) >= 0 && made(l) < messageId && messageId - made(l) <= 3;
+    const list = (store.loops || []).filter(l => isOpen(l) && (everyoneKnows(l) || l.aware.some(id => want.has(canon(id))) || [l.owes, l.to].some(id => id && want.has(canon(id)))))
+        .map(l => ({ l, fresh: fresh(l), hit: hit(l), score: loopScore(l, latest, halfLife) }))
+        .sort((a, b) => Number(b.fresh) - Number(a.fresh) || Number(b.hit) - Number(a.hit) || b.score - a.score)
         .slice(0, most)
         .map(x => x.l);
     const refs = new Map();
@@ -226,7 +230,7 @@ export function openLoopsTable(store, ids, { nameOf = () => '', most = 12, halfL
         const ref = `L${i + 1}`;
         refs.set(ref, l.id);
         const who = [l.owes && nameOf(l.owes), l.to && `to ${nameOf(l.to)}`].filter(Boolean).join(' ');
-        const when = [l.start_day && `made ${l.start_day}`, l.due_days !== null && l.start_day && `runs out ${addDays(l.start_day, l.due_days)}`].filter(Boolean).join(', ');
+        const when = [fresh(l) && 'just made', l.start_day && `made ${l.start_day}`, l.due_days !== null && l.start_day && `runs out ${addDays(l.start_day, l.due_days)}`].filter(Boolean).join(', ');
         return `${ref}: ${l.kind}${who ? ` (${who})` : ''}: ${l.text}${when ? ` [${when}]` : ''}`;
     });
     return { lines, refs };
