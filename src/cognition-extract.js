@@ -766,8 +766,8 @@ function place(mesEl, section) {
 
 /** How each kind is grouped under a message, in this order: what closed comes first. */
 const SECTION_GROUPS = [
-    { kinds: ['closed'], block: 'closed', title: 'Closed this turn', icon: 'fa-circle-check', one: 'loop closed', many: 'loops closed' },
-    { kinds: ['loop'], block: 'loop', title: 'Opened', icon: 'fa-circle-dot', one: 'loop opened', many: 'loops opened' },
+    { kinds: ['closed'], block: 'closed', title: 'Settled this turn', icon: 'fa-circle-check', one: 'settled', many: 'settled' },
+    { kinds: ['loop'], block: 'loop', title: 'Unfinished business', icon: 'fa-circle-dot', one: 'unfinished', many: 'unfinished' },
     { kinds: ['memory'], block: 'memory', title: 'Remembered', icon: 'fa-brain', one: 'memory', many: 'memories' },
     { kinds: ['event'], block: 'event', title: 'Happened', icon: 'fa-bolt', one: 'event', many: 'events' },
     { kinds: ['knowledge'], block: 'knowledge', title: 'Learned', icon: 'fa-eye', one: 'thing learned', many: 'things learned' },
@@ -808,7 +808,7 @@ function dressBlock(html) {
 
 /** A row's undo: put a changed view back, open a closed loop again, or remove what was kept. */
 function undoButton(it, messageId) {
-    const title = it.kind === 'change' ? 'Put this relationship back as it was' : it.kind === 'closed' ? 'Open this loop again' : 'Remove this';
+    const title = it.kind === 'change' ? 'Put this relationship back as it was' : it.kind === 'closed' ? 'Make this unfinished again' : 'Remove this';
     const b = iconButton(it.kind === 'closed' ? 'fa-rotate-left' : 'fa-xmark', title, () => {
         if (it.kind === 'change') undoRelationshipChange(it.key, it.record.id);
         else if (it.kind === 'closed') undoLoopClose(it.key, it.record.id);

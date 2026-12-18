@@ -55,7 +55,7 @@ export function renderLoops(body, { store, roster, people, who, name, buildForm,
     const settled = mine.filter(l => l.status !== 'open').sort((a, b) => b.closed_order - a.closed_order);
 
     const top = el('div', 'snpc-cog-bar');
-    top.append(button('Add an open loop', () => {
+    top.append(button('Add unfinished business', () => {
         const host = el('div', 'snpc-cog-editing');
         host.append(buildForm(LOOP_FIELDS, { kind: 'promise', owes: who }, {
             people,

@@ -4,7 +4,7 @@
  * blocks already drawn, and the same block can be dressed by a person's own regexes.
  *
  *   <details><summary>COGNITION</summary>
- *   - COGGROUP: Closed this turn | KIND: closed | COUNT: 1
+ *   - COGGROUP: Settled this turn | KIND: closed | COUNT: 1
  *   - COGROW: Ichigo | called Orihime on speaker | REF: 0
  *   - COGNOTE: A line with no one in front | REF: 1
  *   </details>

@@ -218,7 +218,7 @@ export function describeImport(result) {
     if (a.relationship) parts.push(`${a.relationship} ${a.relationship === 1 ? 'relationship' : 'relationships'}`);
     if (a.moment) parts.push(`${a.moment} ${a.moment === 1 ? 'moment' : 'moments'}`);
     if (a.event) parts.push(`${a.event} ${a.event === 1 ? 'event' : 'events'}`);
-    if (a.loop) parts.push(`${a.loop} open ${a.loop === 1 ? 'loop' : 'loops'}`);
+    if (a.loop) parts.push(`${a.loop} unfinished business`);
     if (a.kinChange) parts.push(`${a.kinChange} ${a.kinChange === 1 ? 'story change' : 'story changes'} to families and circles`);
     let text = parts.length ? `Added ${parts.join(', ')}.` : 'Nothing new to add.';
     if (result.skipped) text += ` ${result.skipped} already here or left out.`;

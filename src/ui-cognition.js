@@ -76,7 +76,7 @@ const TABS = [
     ['knowledge', 'Knowledge', 'fa-book-open', 'What this person knows happened, and how they came to know it.'],
     ['relationships', 'Relationships', 'fa-people-arrows', 'How this person sees each of the others, and how each sees them.'],
     ['secrets', 'Secrets', 'fa-user-secret', 'What this person keeps hidden, and who else knows.'],
-    ['loops', 'Open loops', 'fa-hourglass-half', 'Promises, threats, debts, deadlines, plans and questions this person knows of that are not settled yet.'],
+    ['loops', 'Unfinished business', 'fa-hourglass-half', 'Promises, threats, debts, deadlines, plans and questions this person knows of that are not settled yet.'],
 ];
 /** The world's tabs, shown when Family Trees or Circles is on. They are the same whoever is picked. */
 const WORLD_TABS = [
@@ -807,7 +807,7 @@ function renderKnowledge(body, { store, roster, people, who, name }) {
             acts.append(button('', () => swapIn(row, back => buildForm(EVENT_FIELDS, ev, {
                 people, onSave: (data) => editByHand('event', ev.id, data), onCancel: back,
             })), { icon: 'fa-pen-to-square', title: 'Edit the event itself (everyone who knows it sees the change)' }));
-            acts.append(button('', () => swapIn(row, back => whoKnewEditor(ev, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
+            acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(ev, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
         }
         if (k.source.type === 'chat') acts.append(button('', () => undoRecord('knowledge', k.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
         acts.append(button('', () => removeByHand('knowledge', k.id), { icon: 'fa-trash', title: `${name} no longer knows this`, danger: true }));
@@ -863,7 +863,7 @@ function renderSecrets(body, { store, roster, people, who, name }) {
                 },
                 onCancel: back,
             })), { icon: 'fa-pen', title: 'Edit' }));
-            acts.append(button('', () => swapIn(row, back => whoKnewEditor(e, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
+            acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(e, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
             acts.append(button('', async () => {
                 const ok = await Popup.show.confirm('Delete this secret?', 'The event goes, and so does everyone\'s knowledge of it.');
                 if (ok) removeByHand('event', e.id);
