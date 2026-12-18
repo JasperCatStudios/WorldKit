@@ -22,7 +22,7 @@ import {
     str, TEXT, tagList, addRecord, findRelationship, setRelationshipState, noteAdded, noteChanged, noteSuperseded,
     momentsOf, isPlayerId, AWARENESS, MEMORY_KINDS, memoryKind, learnPronouns, genderLookup,
 } from './cognition-store-core.js';
-import { AWARE_RANK, currentKnowledge, rowsForEvent } from './cognition-knowledge-core.js';
+import { AWARE_RANK, currentKnowledge, rowsForEvent, usefulPart } from './cognition-knowledge-core.js';
 import { findPronouns, fixPronouns, fixPronounsBy, namesIn } from './cognition-names-core.js';
 import { relationshipLine } from './cognition-relations-core.js';
 import { KIN_RULES, KIN_SHAPE } from './cognition-kin-story-core.js';
@@ -369,7 +369,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         if (!summary.ok) { drop(summary.text, `pronouns (${summary.pronouns.join(', ')})`); continue; }
         for (const w of witnesses) {
             const part = namedText(w.part, own, allNames, { genderOf });
-            w.part = part.ok ? part.text : '';
+            w.part = part.ok ? usefulPart(part.text) : '';
         }
         const keepers = [...new Set((Array.isArray(e.secret) ? e.secret : []).map(table.real).filter(id => id && (participants.includes(id) || witnesses.some(w => w.id === id))))];
         const ev = addRecord(store, 'event', {

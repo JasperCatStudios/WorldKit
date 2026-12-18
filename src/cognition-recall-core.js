@@ -28,9 +28,9 @@
 import { withoutQuotes } from './cognition-names-core.js';
 import { relationshipLine, recentMoments } from './cognition-relations-core.js';
 import { DEFAULT_WEIGHTS } from './cognition-settings-core.js';
-import { knowledgeFor } from './cognition-knowledge-core.js';
+import { sharedKnowledge, uniqueNames } from './cognition-knowledge-core.js';
 import { isPlayerId } from './cognition-store-core.js';
-import { openLoopsFor, loopLine, everyoneKnows } from './cognition-loops-core.js';
+import { openLoopsFor, loopLine, everyoneKnows, knowsLoop, loopScore } from './cognition-loops-core.js';
 import { memorySearchText } from './cognition-search-core.js';
 import { roundRobin } from './cognition-agent-core.js';
 
@@ -58,11 +58,15 @@ export function quoteLine(q, roster) {
     return who ? `${who}: "${q.text}"` : `"${q.text}"`;
 }
 
-/** One memory as it is sent, whole: every part it has, never cut. */
-export function memoryEntryText(m, roster) {
+/**
+ * One memory as it is sent, whole: every part it has, never cut. `sameDate`: the entry before it
+ * in its list has the same date, so it is not written again.
+ */
+export function memoryEntryText(m, roster, { sameDate = false } = {}) {
     const holder = roster?.nameOf?.(m.holder) || 'They';
     const head = clean(m.title) || clean(m.summary).slice(0, 80) || 'A memory';
-    const lines = [`- ${head}${m.date ? ` (${m.date})` : ''}${m.place ? ` at ${m.place}` : ''}: ${sentence(m.summary)}`.replace(/: $/, '')];
+    const date = m.date && !sameDate ? ` (${m.date})` : '';
+    const lines = [`- ${head}${date}${m.place ? ` at ${m.place}` : ''}: ${sentence(m.summary)}`.replace(/: $/, '')];
     if (m.narrative) lines.push(`  In ${holder}'s words: ${clean(m.narrative)}`);
     if (m.quotes?.length) lines.push(`  Said: ${m.quotes.map(q => quoteLine(q, roster)).join(' ')}`);
     if (m.impact) lines.push(`  Still: ${sentence(m.impact)}`);
@@ -187,16 +191,73 @@ export function dedupe(list, textOf = (m) => `${m.title} ${m.summary}`, limit = 
 /** The heading of the open loops: they were said already, so they are context, not lines to say again. */
 export const LOOPS_HEADING = 'Still open (already said; context, not lines to repeat):';
 
-export const BOUNDARY_LINE = 'Each person below knows only what is written under their own name. Nobody may use, hint at or know what is written under someone else\'s.';
+/** The heading of what several people know: each line names who. */
+export const SHARED_HEADING = 'Known in the scene (only the people a line names know it):';
+
+/** The heading of memories more than one person holds. */
+export const TOGETHER_HEADING = 'Remembered together:';
+
+export const BOUNDARY_LINE = 'Each person knows only what is written under their own name, or on a line that names them. Nobody may use, hint at or know anything else.';
+
+/**
+ * The share of the room kept for memories whatever else there is: what is known and still open
+ * is cut, least wanted first, until memories have at least this much (her block once sent none,
+ * Dec 18, because every person's lists filled the room first).
+ */
+export const MEMORY_SHARE = 0.4;
+
+const listNames = (names) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** A memory held by more than one person in the scene, written once: each holder's own words under it. */
+export function togetherEntryText(group, roster) {
+    const [first] = group;
+    const names = uniqueNames(group.map(m => roster?.nameOf?.(m.holder) || ''));
+    const head = clean(first.title) || clean(first.summary).slice(0, 80) || 'A memory';
+    const lines = [`- ${head}${first.date ? ` (${first.date})` : ''}${first.place ? ` at ${first.place}` : ''}: ${sentence(first.summary)} Remembered by ${listNames(names)}.`];
+    lines.push(...perspectiveLines(group, roster));
+    const quotes = [];
+    const seenQuote = new Set();
+    for (const m of group) for (const q of m.quotes || []) {
+        const key = clean(q.text).toLowerCase();
+        if (!key || seenQuote.has(key)) continue;
+        seenQuote.add(key);
+        quotes.push(quoteLine(q, roster));
+    }
+    if (quotes.length) lines.push(`  Said: ${quotes.join(' ')}`);
+    return lines.join('\n');
+}
+
+/** Each holder's own side of a shared memory: their words, what it still changes, what they felt. */
+function perspectiveLines(group, roster) {
+    const [first] = group;
+    const out = [];
+    for (const m of group) {
+        const who = roster?.nameOf?.(m.holder) || 'They';
+        const words = clean(m.narrative) || (m === first || overlap(m.summary, first.summary) >= 0.5 ? '' : clean(m.summary));
+        const bits = [];
+        if (words) bits.push(words);
+        if (m.impact) bits.push(`Still: ${sentence(m.impact)}`);
+        if (m.emotions?.length) bits.push(`Felt: ${m.emotions.join(', ')}.`);
+        if (bits.length) out.push(`  ${who}: ${bits.join(' ')}`);
+    }
+    return out;
+}
 
 /**
  * Builds the Cognition block for the people in the scene.
  *
- * Every person in the scene who is not the player gets a section: their view of each other person
- * there (one line each, with the last few moments), then their memories. Relationship lines always
- * go in. Memories go in whole, in two rounds: first each person's best within their own reserve, so
- * nobody is crowded out, then the rest of the room goes to whoever has the most relevant memories
- * left, up to `perCharacter` each. A memory that does not fit is left out, never cut.
+ * Written to spend as few tokens as it can (Jessie, Dec 18): a fact, a secret or an open loop that
+ * several people know goes once, near the top, naming who knows it; a memory several people in
+ * the scene hold of one event goes once, with each person's own side under it. What is only one
+ * person's (their view of the others, a belief, a lie they told, a memory nobody else here holds)
+ * goes under their name.
+ *
+ * Memories keep at least MEMORY_SHARE of the room: what is known and still open is cut first,
+ * least wanted first, then "Lately" moments, then secrets, then how people see each other. How
+ * someone sees the player always goes in. Memories go in whole, in two rounds: first each
+ * person's best within their own reserve, so nobody is crowded out, then the rest of the room goes
+ * to whoever has the most relevant memories left, up to `perCharacter` each. A memory that does
+ * not fit is left out, never cut.
  *
  * @param {object} store
  * @param {object} roster makeRoster(...)
@@ -208,7 +269,7 @@ export const BOUNDARY_LINE = 'Each person below knows only what is written under
  *   up to `extra` more memories go in, one per search in turn, each under the same rules as the rest: its holder
  *   is in the scene, it is not in view, not a near-copy of one kept and not summed up in one kept, and it fits.
  * @returns {{ text: string, tokens: number, people: { id: string, name: string, kept: string[], left: number, agent: string[] }[],
- *             agent: { id: string, search: number }[] }}
+ *             agent: { id: string, search: number }[], cut: number }}
  */
 export function buildCognitionBlock(store, roster, {
     scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2, kin = null,
@@ -216,35 +277,42 @@ export function buildCognitionBlock(store, roster, {
 } = {}) {
     const ids = [...new Set(scene)].filter(id => roster.has(id));
     const holders = ids.filter(id => !isPlayerId(id));
-    if (!holders.length) return { text: '', tokens: 0, people: [] };
+    if (!holders.length) return { text: '', tokens: 0, people: [], agent: [], cut: 0 };
     const latest = store.order || 0;
     const budget = inject?.budgetTokens ?? 1200;
     const reserve = inject?.reserveTokens ?? 100;
     const most = inject?.perCharacter ?? 6;
     const weights = inject?.weights || DEFAULT_WEIGHTS;
+    const nameOf = (id) => roster.nameOf(id) || '';
 
+    // What is known: each fact once. What is still open: each loop once, naming who knows of it.
+    const known = sharedKnowledge(store, roster, ids, { recentText, most: inject?.knowledgePerCharacter ?? 4 });
     const loopsMost = inject?.loopsPerCharacter ?? 3;
-    // A loop with nobody listed (one moved over from Threads) is everyone's, so it goes once, up top.
-    const shared = loopsMost ? (store.loops || []).filter(l => l.status === 'open' && everyoneKnows(l)) : [];
-    const sharedLines = openLoopsFor({ ...store, loops: shared }, '', { halfLife }).slice(0, loopsMost).map(l => `- ${loopLine(l)}`);
-    const header = [
-        '[WHAT EACH PERSON IN THE SCENE REMEMBERS, AND HOW EACH SEES THE OTHERS]',
-        inject?.boundaries !== false ? BOUNDARY_LINE : '',
-        sharedLines.length ? `${LOOPS_HEADING}\n${sharedLines.join('\n')}` : '',
-    ].filter(Boolean).join('\n');
-    let used = tokens(header) + 2;
+    const loopPick = new Map();
+    if (loopsMost) {
+        const everyone = (store.loops || []).filter(l => l.status === 'open' && everyoneKnows(l));
+        for (const l of openLoopsFor({ ...store, loops: everyone }, '', { halfLife }).slice(0, loopsMost)) loopPick.set(l.id, l);
+        for (const id of holders) {
+            for (const l of openLoopsFor(store, id, { halfLife }).filter(l => !everyoneKnows(l)).slice(0, loopsMost)) loopPick.set(l.id, l);
+        }
+    }
+    const loopItems = [...loopPick.values()].map((l) => {
+        const who = everyoneKnows(l) ? [] : uniqueNames(ids.filter(id => knowsLoop(l, id)).map(nameOf));
+        const score = Math.min(loopScore(l, latest, halfLife), 5) / 5 + 0.5;
+        return { line: `${loopLine(l)}${who.length ? ` Knows: ${listNames(who)}.` : ''}`, score, loop: true };
+    });
+    const facts = known.shared.map(f => ({ line: f.line, score: f.score, loop: false }));
+    const ownOf = (id) => known.own.get(id) || { secrets: [], known: [] };
 
     const people = holders.map((id) => {
-        const name = roster.nameOf(id);
+        const name = nameOf(id);
         const rels = [];
         for (const other of ids) {
             if (other === id) continue;
             const rel = store.relationships.find(r => r.from === id && r.to === other);
             if (!rel) continue;
-            let line = `- ${relationshipLine(rel, roster)}`;
             const lately = recentMoments(store, id, other, moments).map(m => clean(m.text)).filter(Boolean);
-            if (lately.length) line += `\n  Lately: ${lately.join(' ')}`;
-            rels.push(line);
+            rels.push({ line: `- ${relationshipLine(rel, roster)}`, lately: lately.length ? `  Lately: ${lately.join(' ')}` : '', toPlayer: isPlayerId(other) });
         }
         const ranked = store.memories
             .filter(m => m.holder === id && !stillVisible(m, recentIds))
@@ -257,35 +325,67 @@ export function buildCognitionBlock(store, roster, {
         const lean = ranked.filter(x => !(cover.get(x.m.id) >= x.score));
         const pool = dedupe(lean.map(x => x.m)).map(m => lean.find(x => x.m === m));
         const head = `## ${name.toUpperCase()}`;
-        const relText = rels.length ? `Relationships:\n${rels.join('\n')}` : '';
         const mine = kin?.get(id);
         const kinText = [
             mine?.family?.length ? `Family:\n${mine.family.map(l => `- ${l}`).join('\n')}` : '',
             mine?.circles?.length ? `Circles:\n${mine.circles.map(l => `- ${l}`).join('\n')}` : '',
         ].filter(Boolean).join('\n');
-        // What this person knows that others in the scene may not: only their own rows, and
-        // someone else's secret only while its keeper is here.
-        const known = knowledgeFor(store, roster, id, { scene: ids, recentText, most: inject?.knowledgePerCharacter ?? 4 });
-        const knowText = [
-            known.secrets.length ? `Secrets:\n${known.secrets.map(l => `- ${l}`).join('\n')}` : '',
-            known.known.length ? `Knows:\n${known.known.map(l => `- ${l}`).join('\n')}` : '',
-        ].filter(Boolean).join('\n');
-        const loops = loopsMost ? openLoopsFor(store, id, { halfLife }).filter(l => !everyoneKnows(l)).slice(0, loopsMost) : [];
-        const loopText = loops.length ? `${LOOPS_HEADING}\n${loops.map(l => `- ${loopLine(l)}`).join('\n')}` : '';
-        const fixed = tokens([head, relText, kinText, knowText, loopText].filter(Boolean).join('\n')) + 1;
-        used += fixed;
-        return { id, name, head, relText, kinText, knowText, loopText, pool, kept: [], mem: 0 };
+        const own = ownOf(id);
+        return { id, name, head, rels, kinText, own: [...own.secrets.map(x => ({ ...x, secret: true })), ...own.known.map(x => ({ ...x, secret: false }))], pool, kept: [], mem: 0 };
     });
 
-    const cost = (m) => tokens(memoryEntryText(m, roster)) + 1;
+    const relText = (p) => (p.rels.length ? `Relationships:\n${p.rels.map(r => (r.lately ? `${r.line}\n${r.lately}` : r.line)).join('\n')}` : '');
+    const ownText = (p) => [
+        p.own.some(x => x.secret) ? `Secrets:\n${p.own.filter(x => x.secret).map(x => `- ${x.line}`).join('\n')}` : '',
+        p.own.some(x => !x.secret) ? `Knows:\n${p.own.filter(x => !x.secret).map(x => `- ${x.line}`).join('\n')}` : '',
+    ].filter(Boolean).join('\n');
+    const header = () => [
+        '[WHAT EACH PERSON IN THE SCENE REMEMBERS, AND HOW EACH SEES THE OTHERS]',
+        inject?.boundaries !== false ? BOUNDARY_LINE : '',
+        facts.length ? `${SHARED_HEADING}\n${facts.map(f => `- ${f.line}`).join('\n')}` : '',
+        loopItems.length ? `${LOOPS_HEADING}\n${loopItems.map(f => `- ${f.line}`).join('\n')}` : '',
+    ].filter(Boolean).join('\n');
+    const fixedCost = () => tokens(header()) + 2 + people.reduce((a, p) => a + tokens([p.head, relText(p), p.kinText, ownText(p)].filter(Boolean).join('\n')) + 2, 0);
+
+    // Keep room for memories. Cut, least wanted first: what is known and still open, then the
+    // "Lately" moments, then secrets, then how people see each other (never how they see the player).
+    let cut = 0;
+    const floor = Math.floor(budget * MEMORY_SHARE);
+    if (people.some(p => p.pool.length)) {
+        const drop = (list, x) => () => { const at = list.indexOf(x); if (at >= 0) { list.splice(at, 1); cut++; } };
+        const steps = [
+            ...[...facts.map(x => ({ x, list: facts })), ...loopItems.map(x => ({ x, list: loopItems })), ...people.flatMap(p => p.own.map(x => ({ x, list: p.own })))]
+                .sort((a, b) => (Number(a.x.secret) - Number(b.x.secret)) || a.x.score - b.x.score)
+                .map(c => ({ rank: c.x.secret ? 2 : 0, run: drop(c.list, c.x) })),
+            ...people.flatMap(p => p.rels.filter(r => r.lately).map(r => ({ rank: 1, run: () => { r.lately = ''; cut++; } }))),
+            ...people.flatMap(p => p.rels.filter(r => !r.toPlayer).map(r => ({ rank: 3, run: drop(p.rels, r) }))).reverse(),
+        ].sort((a, b) => a.rank - b.rank);
+        for (const step of steps) {
+            if (budget - fixedCost() >= floor) break;
+            step.run();
+        }
+    }
+    let used = fixedCost();
+
+    // A memory of an event someone else here also keeps is written once: after the first, only
+    // the new holder's own side costs anything.
+    const byEvent = new Map();
+    const holdersOf = (m) => (m.event_id ? byEvent.get(m.event_id) || [] : []);
+    const cost = (m) => {
+        const others = holdersOf(m);
+        if (!others.length) return tokens(memoryEntryText(m, roster)) + 1;
+        const all = [...others, m];
+        return Math.max(1, tokens(togetherEntryText(all, roster)) - tokens(togetherEntryText(others, roster)) + 1);
+    };
     const memoriesHeading = tokens('Memories:') + 1;
-    const price = (p, x) => cost(x.m) + (p.kept.length ? 0 : memoriesHeading);
+    const price = (p, x) => cost(x.m) + (p.kept.length || holdersOf(x.m).length ? 0 : memoriesHeading);
     const add = (p, x) => {
         const c = price(p, x);
         if (used + c > budget) return false;
         p.kept.push(x);
         p.mem += c;
         used += c;
+        if (x.m.event_id) byEvent.set(x.m.event_id, [...holdersOf(x.m), x.m]);
         return true;
     };
     // Round one: each person's best memories within their own reserve, and always their best one
@@ -317,30 +417,31 @@ export function buildCognitionBlock(store, roster, {
         return add(p, x);
     }, agent.extra);
 
+    const together = [...byEvent.values()].filter(g => g.length > 1);
+    const inGroup = new Set(together.flat());
     const sections = [];
     for (const p of people) {
         const parts = [p.head];
-        if (p.relText) parts.push(p.relText);
+        const r = relText(p);
+        if (r) parts.push(r);
         if (p.kinText) parts.push(p.kinText);
-        if (p.knowText) parts.push(p.knowText);
-        if (p.loopText) parts.push(p.loopText);
-        if (p.kept.length) {
-            const shown = p.kept.map(x => x.m).sort((a, b) => a.story_order - b.story_order);
-            parts.push(`Memories:\n${shown.map(m => memoryEntryText(m, roster)).join('\n')}`);
-        }
+        const o = ownText(p);
+        if (o) parts.push(o);
+        const alone = p.kept.map(x => x.m).filter(m => !inGroup.has(m)).sort((a, b) => a.story_order - b.story_order);
+        if (alone.length) parts.push(`Memories:\n${alone.map((m, i) => memoryEntryText(m, roster, { sameDate: i > 0 && Boolean(m.date) && m.date === alone[i - 1].date })).join('\n')}`);
         if (parts.length > 1) sections.push(parts.join('\n'));
     }
-    if (!sections.length && !sharedLines.length) return { text: '', tokens: 0, people: people.map(p => ({ id: p.id, name: p.name, kept: [], left: p.pool.length, agent: [] })), agent: [] };
-    const text = [header, ...sections].join('\n\n');
-    return {
-        text,
-        tokens: tokens(text),
-        people: people.map(p => ({
-            id: p.id, name: p.name, kept: p.kept.map(x => x.m.id), left: p.pool.filter(x => !p.kept.includes(x)).length,
-            agent: p.kept.filter(x => x.agent).map(x => x.m.id),
-        })),
-        agent: agentAdded,
-    };
+    const togetherText = together.length
+        ? `${TOGETHER_HEADING}\n${together.sort((a, b) => a[0].story_order - b[0].story_order).map(g => togetherEntryText(g, roster)).join('\n')}`
+        : '';
+    const top = header();
+    const summary = () => people.map(p => ({
+        id: p.id, name: p.name, kept: p.kept.map(x => x.m.id), left: p.pool.filter(x => !p.kept.includes(x)).length,
+        agent: p.kept.filter(x => x.agent).map(x => x.m.id),
+    }));
+    if (!sections.length && !togetherText && !facts.length && !loopItems.length) return { text: '', tokens: 0, people: summary(), agent: [], cut };
+    const text = [top, togetherText, ...sections].filter(Boolean).join('\n\n');
+    return { text, tokens: tokens(text), people: summary(), agent: agentAdded, cut };
 }
 
 /* ---- who the block is for --------------------------------------------------------------- */

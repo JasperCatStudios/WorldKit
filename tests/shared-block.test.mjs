@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as S from '../src/cognition-store-core.js';
+import * as K from '../src/cognition-knowledge-core.js';
+import * as R from '../src/cognition-recall-core.js';
+import { normalizeCognitionSettings } from '../src/cognition-settings-core.js';
+
+const cast = JSON.parse(readFileSync(new URL('./fixtures/cast.json', import.meta.url)));
+const P = cast.player.id;
+const roster = S.makeRoster(cast.characters, cast.player);
+const inject = normalizeCognitionSettings({}).inject;
+const PEOPLE = ['c_jeralt', 'c_rhea', 'c_seteth', 'c_flayn', 'c_edelgard', 'c_hubert', 'c_dimitri', 'c_claude', 'c_alois'];
+
+test('a witness part that only says how much was seen is dropped', () => {
+    for (const junk of ['all', 'full', 'Kisuke all', 'Orihime the fight', 'everything', '', 'the whole conversation']) {
+        assert.equal(K.usefulPart(junk, junk.split(' ')[0]), '', junk);
+    }
+    assert.equal(K.usefulPart('Byakuya the arrival of the group', 'Byakuya'), 'the arrival of the group');
+    assert.equal(K.usefulPart('heard the splash.'), 'heard the splash');
+    const ev = { id: 'e', participants: ['c_alois'], witnesses: [{ id: 'c_flayn', part: 'full' }, { id: 'c_rhea', part: 'heard the splash' }] };
+    const rows = K.rowsForEvent(ev, roster);
+    const flayn = rows.find(r => r.holder === 'c_flayn');
+    assert.equal(flayn.awareness, 'full');
+    assert.equal(flayn.explanation, '');
+    assert.equal(rows.find(r => r.holder === 'c_rhea').explanation, 'Rhea heard the splash');
+});
+
+test('a secret is written once, with its keeper once and nobody listed twice', () => {
+    const s = S.emptyStore();
+    S.addRecord(s, 'event', { summary: 'Jeralt hid the letter.', participants: ['c_jeralt'], secret: { owners: ['c_jeralt'] } });
+    const twin = S.makeRoster([...cast.characters, { id: 'c_byleth_card', name: 'Byleth' }], cast.player);
+    const out = R.buildCognitionBlock(s, twin, { scene: ['c_jeralt', 'c_rhea', 'c_byleth_card', P], inject });
+    const lines = out.text.split('\n').filter(l => l.includes('hid the letter'));
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0], '- Secret: Jeralt hid the letter. Kept by Jeralt.');
+    // The older per-person line names each person once too, and never the keeper.
+    const old = K.knowledgeFor(s, twin, 'c_jeralt', { scene: ['c_jeralt', 'c_rhea', 'c_byleth_card', P] });
+    assert.equal(old.secrets[0], 'Jeralt keeps this secret from Rhea and Byleth: Jeralt hid the letter.');
+});
+
+test('an event several people know goes once, saying who took part, who saw part and who was told', () => {
+    const s = S.emptyStore();
+    const ev = S.addRecord(s, 'event', {
+        summary: 'Alois fell into the moat.', participants: ['c_alois'],
+        witnesses: [{ id: 'c_flayn', part: 'the splash' }, { id: 'c_rhea', part: 'the splash' }, { id: 'c_hubert', part: 'all' }],
+        secret: { owners: ['c_alois'] },
+    });
+    S.addRecord(s, 'knowledge', { holder: 'c_seteth', event_id: ev.id, method: 'told', awareness: 'full', source_char: 'c_flayn' });
+    S.addRecord(s, 'knowledge', { holder: 'c_jeralt', event_id: ev.id, method: 'rumor', awareness: 'rumor' });
+    const out = R.buildCognitionBlock(s, roster, { scene: ['c_alois', 'c_flayn', 'c_rhea', 'c_hubert', 'c_seteth', 'c_jeralt', P], inject });
+    const lines = out.text.split('\n').filter(l => l.includes('moat'));
+    assert.equal(lines.length, 1, out.text);
+    assert.equal(lines[0], '- Secret: Alois fell into the moat. Kept by Alois. Also knows: Hubert and Seteth (told by Flayn). '
+        + 'Saw part: Flayn and Rhea (the splash). Heard a rumor: Jeralt.');
+});
+
+test('an open loop goes once, naming who knows of it', () => {
+    const s = S.emptyStore();
+    s.loops.push({ id: 'l1', kind: 'promise', text: 'Jeralt will show Rhea the old map.', status: 'open', owes: 'c_jeralt', to: 'c_rhea', aware: ['c_jeralt', 'c_rhea'], story_order: 1, touched: 1 });
+    const out = R.buildCognitionBlock(S.normalizeStore(s), roster, { scene: ['c_jeralt', 'c_rhea', 'c_seteth', P], inject });
+    assert.equal(out.text.split('old map').length, 2, out.text);
+    assert.match(out.text, /- Promise: Jeralt will show Rhea the old map\. Knows: Jeralt and Rhea\./);
+});
+
+test('the same view held by several people is written once', () => {
+    const s = S.emptyStore();
+    const claim = S.addRecord(s, 'event', { kind: 'claim', summary: 'The bridge is safe.', by: 'c_hubert', participants: ['c_hubert', 'c_rhea', 'c_seteth'], truth: 'unknown' });
+    for (const h of ['c_rhea', 'c_seteth']) {
+        S.addRecord(s, 'knowledge', { holder: h, event_id: claim.id, method: 'told', awareness: 'full', explanation: `${roster.nameOf(h)} does not believe Hubert about the bridge.` });
+    }
+    const out = R.buildCognitionBlock(s, roster, { scene: ['c_rhea', 'c_seteth', 'c_hubert', P], inject });
+    assert.equal(out.text.split('does not believe Hubert').length, 2, out.text);
+    assert.match(out.text, /- Rhea and Seteth: does not believe Hubert about the bridge\./);
+});
+
+test('a memory of one event held by several people goes once, with each side under it', () => {
+    const s = S.emptyStore();
+    const ev = S.addRecord(s, 'event', { summary: 'The tower fell.', participants: ['c_jeralt', 'c_rhea'] });
+    const q = { speaker: 'c_jeralt', text: 'Run!' };
+    S.addRecord(s, 'memory', { holder: 'c_jeralt', event_id: ev.id, title: 'The tower', summary: 'The tower fell on the square.', narrative: 'Jeralt pulled Rhea clear.', quotes: [q], importance: 90 });
+    S.addRecord(s, 'memory', { holder: 'c_rhea', event_id: ev.id, title: 'The tower', summary: 'The tower fell on the square.', narrative: 'Rhea froze until Jeralt grabbed her.', quotes: [q], impact: 'Rhea owes Jeralt her life.', importance: 90 });
+    const out = R.buildCognitionBlock(s, roster, { scene: ['c_jeralt', 'c_rhea', P], inject });
+    assert.match(out.text, new RegExp(`${R.TOGETHER_HEADING}\\n- The tower: The tower fell on the square\\. Remembered by Jeralt and Rhea\\.`));
+    assert.equal(out.text.split('The tower fell').length, 2, 'written once');
+    assert.equal(out.text.split('"Run!"').length, 2, 'a quote both hold is written once');
+    assert.match(out.text, /  Jeralt: Jeralt pulled Rhea clear\./);
+    assert.match(out.text, /  Rhea: Rhea froze until Jeralt grabbed her\. Still: Rhea owes Jeralt her life\./);
+    assert.ok(!/## JERALT\nMemories/.test(out.text));
+});
+
+test('a busy scene still leaves room for memories', () => {
+    // Her block once sent no memories: every person's lists filled the room first.
+    const s = S.emptyStore();
+    for (const [i, a] of PEOPLE.entries()) {
+        for (const b of PEOPLE) if (a !== b) S.addRecord(s, 'relationship', { from: a, to: b, label: 'ally', summary: `${roster.nameOf(a)} trusts ${roster.nameOf(b)} with most things, though not everything.` });
+        const ev = S.addRecord(s, 'event', { summary: `${roster.nameOf(a)} hid a long and complicated secret about the war number ${i} and the old ledger.`, participants: [a], secret: { owners: [a] } });
+        S.addRecord(s, 'knowledge', { holder: a, event_id: ev.id, awareness: 'full', method: 'participant' });
+        s.loops.push({ id: `l${i}`, kind: 'promise', text: `${roster.nameOf(a)} will repay a long debt to everyone at the inn, number ${i}.`, status: 'open', owes: a, aware: PEOPLE, story_order: i, touched: i });
+        S.addRecord(s, 'memory', { holder: a, title: `Day ${i}`, summary: `${roster.nameOf(a)} remembers the rain on day ${i}.`, importance: 60, story_order: i });
+    }
+    const budget = 1200;
+    const out = R.buildCognitionBlock(S.normalizeStore(s), roster, { scene: [...PEOPLE, P], inject: { ...inject, budgetTokens: budget, reserveTokens: 300, loopsPerCharacter: 3 } });
+    const kept = out.people.reduce((a, p) => a + p.kept.length, 0);
+    assert.ok(kept > 0, 'some memories go in');
+    assert.ok(out.cut > 0, 'something else was cut to make room');
+});

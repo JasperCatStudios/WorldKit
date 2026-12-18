@@ -22,6 +22,38 @@ const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const dot = (s) => { const t = clean(s); return !t || /[.!?…"”]$/.test(t) ? t : `${t}.`; };
 const listNames = (names) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
+/** Names once each, in order, leaving out empty ones and any in `skip`. */
+export const uniqueNames = (names, skip = []) => {
+    const out = [];
+    const seen = new Set(skip.map(n => clean(n).toLowerCase()));
+    for (const n of names) {
+        const k = clean(n).toLowerCase();
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        out.push(clean(n));
+    }
+    return out;
+};
+
+/** Words that say how much was seen, never what: "full", "all", "the fight". */
+const EMPTY_PART_WORDS = new Set(['the', 'and', 'of', 'a', 'an', 'it', 'its', 'this', 'that', 'these', 'those', 'was', 'were', 'is', 'all', 'full',
+    'fully', 'whole', 'part', 'partial', 'partly', 'some', 'most', 'everything', 'anything', 'nothing', 'none', 'yes', 'no', 'event', 'scene',
+    'saw', 'seen', 'heard', 'with', 'group', 'others', 'everyone', 'what', 'happened', 'there', 'thing', 'things', 'rest', 'end', 'start', 'beginning', 'fight', 'talk',
+    'conversation', 'moment', 'aftermath', 'only', 'just']);
+
+/**
+ * The part of an event a witness saw, worth keeping, or '' when it says nothing (a reader once
+ * wrote "full", "all" or "the fight" there). The holder's own name in front, which reading put
+ * there, is taken off: the line names them already.
+ */
+export function usefulPart(part, name = '') {
+    let t = clean(part);
+    const n = clean(name);
+    if (n && t.toLowerCase().startsWith(`${n.toLowerCase()} `)) t = t.slice(n.length + 1);
+    const content = t.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(w => w.length > 2 && !EMPTY_PART_WORDS.has(w));
+    return content.length >= 1 ? t.replace(/[.!?]+$/, '') : '';
+}
+
 /** The current rows of one holder, strongest per event. */
 export function currentKnowledge(store, holder) {
     const best = new Map();
@@ -113,8 +145,8 @@ export function knowledgeFor(store, roster, holder, { scene = [], recentText = '
     // Secrets this person keeps, whether or not a knowledge row says so.
     for (const e of store.events) {
         if (!e.secret?.owners?.includes(holder)) continue;
-        const from = [...here].filter(id => id !== holder && !e.secret.owners.includes(id) && !knows(store, id, e)).map(id => roster.nameOf(id)).filter(Boolean);
-        const others = e.secret.owners.filter(id => id !== holder).map(id => roster.nameOf(id)).filter(Boolean);
+        const others = uniqueNames(e.secret.owners.filter(id => id !== holder).map(id => roster.nameOf(id)), [roster.nameOf(holder)]);
+        const from = uniqueNames([...here].filter(id => id !== holder && !e.secret.owners.includes(id) && !knows(store, id, e)).map(id => roster.nameOf(id)), [roster.nameOf(holder), ...others]);
         const who = others.length ? `${roster.nameOf(holder)} and ${listNames(others)} keep` : `${roster.nameOf(holder)} keeps`;
         const line = `${who} this secret${from.length ? ` from ${listNames(from)}` : ''}: ${dot(e.summary)}`;
         rows.push({ kind: 'secret', line, score: 3 + e.story_order / 1e9 });
@@ -174,8 +206,8 @@ export function rowsForEvent(event, roster, { date = '' } = {}) {
     for (const w of event.witnesses) {
         if (isPlayerId(w.id) || !roster.has(w.id) || event.participants.includes(w.id)) continue;
         const name = roster.nameOf(w.id);
-        let part = clean(w.part);
-        if (part && !part.toLowerCase().startsWith(name.toLowerCase())) part = `${name} ${part[0].toLowerCase()}${part.slice(1)}`;
+        const bare = usefulPart(w.part, name);
+        const part = bare ? `${name} ${bare[0].toLowerCase()}${bare.slice(1)}` : '';
         out.push({
             holder: w.id, event_id: event.id, awareness: part ? 'partial' : 'full', method: 'witness', confidence: 90,
             explanation: str(part, TEXT.explanation), since: { date },
@@ -269,4 +301,169 @@ export function syncIdentities(store, characters, roster, { now = Date.now() } =
         }
     }
     return { added, removed };
+}
+
+/* ---- what the people in the scene know, each fact once --------------------------------- */
+
+/**
+ * What the people in the scene know, written once per fact with who knows it (Jessie, Dec 18:
+ * "if it shows an event with multiple people involved share it once"). Each person still picks
+ * their own best `most` facts, as knowledgeFor does; a fact picked by anyone is then written once,
+ * naming everyone in the scene who knows it and how.
+ *
+ * What only one person holds as their own view (a lie they told, a wrong belief, what they were
+ * told in their own words) is a perspective, so it stays under that person's name in `own`: a
+ * shared line must never tell the story model that a belief is wrong.
+ *
+ * @param {object} store
+ * @param {object} roster
+ * @param {string[]} scene everyone in the scene, the player too
+ * @param {{ recentText?: string, most?: number }} opts
+ * @returns {{ shared: { line: string, score: number, secret: boolean, event: string }[],
+ *             own: Map<string, { secrets: { line: string, score: number }[], known: { line: string, score: number }[] }> }}
+ */
+export function sharedKnowledge(store, roster, scene, { recentText = '', most = 4 } = {}) {
+    const here = new Set(scene);
+    const holders = [...here].filter(id => !isPlayerId(id));
+    const own = new Map();
+    if (!most) return { shared: [], own };
+    const events = new Map(store.events.map(e => [e.id, e]));
+    const recent = words(recentText);
+    const picked = new Map();
+    for (const holder of holders) {
+        const remembered = new Set(store.memories.filter(m => m.holder === holder && m.event_id).map(m => m.event_id));
+        const rows = [];
+        for (const e of store.events) {
+            if (!e.secret?.owners?.includes(holder)) continue;
+            rows.push({ event: e.id, secret: true, score: 3 + e.story_order / 1e9 });
+        }
+        for (const e of store.events) {
+            if (e.kind !== 'claim' || e.truth !== 'false' || e.by !== holder) continue;
+            const fooled = uniqueNames([...here].filter(id => id !== holder && believesClaim(store, id, e)).map(id => roster.nameOf(id)));
+            const line = `${claimLine(e, roster, 'lied to')}${fooled.length ? ` ${listNames(fooled)} ${fooled.length > 1 ? 'believe' : 'believes'} it.` : ''}`;
+            rows.push({ line, secret: true, score: 2.5 + e.story_order / 1e9 });
+        }
+        for (const k of currentKnowledge(store, holder)) {
+            const e = events.get(k.event_id);
+            if (!e || e.secret?.owners?.includes(holder)) continue;
+            if (e.kind === 'claim' && e.by === holder) continue;
+            const keepers = e.secret?.owners || [];
+            if (keepers.length && !keepers.some(id => here.has(id))) continue;
+            const there = k.method === 'participant' || k.method === 'witness';
+            const part = there ? usefulPart(k.explanation, roster.nameOf(holder)) : '';
+            const extra = Boolean(keepers.length || k.believed_version);
+            const aware = there && !part ? 'full' : k.awareness;
+            if (there && !extra && (aware === 'full' || remembered.has(e.id))) continue;
+            const touches = [...e.participants, ...e.witnesses.map(w => w.id)].some(id => id !== holder && here.has(id));
+            const hit = [...words(e.summary)].some(w => recent.has(w));
+            const score = (keepers.length ? 2 : 0) + (extra || !there ? 0.5 : 0) + (touches ? 0.5 : 0) + (hit ? 0.3 : 0) + k.story_order / 1e9;
+            // A belief, a claim heard or what someone was told in their own words is theirs alone.
+            const mine = Boolean(k.believed_version) || e.kind === 'claim' || (!there && k.explanation);
+            if (mine) {
+                const line = knowledgeLine(k, e, roster);
+                if (line) rows.push({ line, secret: keepers.length > 0, score });
+            } else rows.push({ event: e.id, secret: keepers.length > 0, score });
+        }
+        rows.sort((a, b) => b.score - a.score);
+        const mineNow = { secrets: [], known: [] };
+        for (const r of rows.slice(0, most)) {
+            if (r.event) picked.set(r.event, Math.max(picked.get(r.event) ?? -Infinity, r.score));
+            else (r.secret ? mineNow.secrets : mineNow.known).push({ line: r.line, score: r.score });
+        }
+        if (mineNow.secrets.length || mineNow.known.length) own.set(holder, mineNow);
+    }
+    // The same view held by several people here ("Reina does not believe what Mayuri said: …",
+    // the same words after each name) is written once, naming them.
+    const alike = new Map();
+    for (const [holder, mine] of own) {
+        const name = roster.nameOf(holder) || '';
+        for (const kind of ['known', 'secrets']) for (const r of mine[kind]) {
+            if (!name || !r.line.startsWith(`${name} `)) continue;
+            const key = `${kind}|${r.line.slice(name.length + 1).toLowerCase()}`;
+            if (!alike.has(key)) alike.set(key, { tail: r.line.slice(name.length + 1), kind, rows: [] });
+            alike.get(key).rows.push({ holder, name, r });
+        }
+    }
+    const views = [];
+    for (const g of alike.values()) {
+        const names = uniqueNames(g.rows.map(x => x.name));
+        if (names.length < 2) continue;
+        for (const x of g.rows) {
+            const list = own.get(x.holder)[g.kind];
+            list.splice(list.indexOf(x.r), 1);
+        }
+        views.push({ line: `${listNames(names)}: ${g.tail}`, score: Math.max(...g.rows.map(x => x.r.score)), secret: g.kind === 'secrets', event: '' });
+    }
+    for (const [holder, mine] of [...own]) if (!mine.secrets.length && !mine.known.length) own.delete(holder);
+    const shared = [...picked].map(([id, score]) => {
+        const e = events.get(id);
+        return { line: factLine(store, roster, e, here), score, secret: Boolean(e.secret?.owners?.length), event: id };
+    }).filter(x => x.line).concat(views).sort((a, b) => b.score - a.score);
+    return { shared, own };
+}
+
+/**
+ * One fact as a line, with who in the scene knows it and how: "Secret: … Kept by Ichigo. Knows:
+ * Rukia (told by Renji). Saw part: Byakuya (the arrival of the group)." Everyone is named once.
+ */
+export function factLine(store, roster, e, here) {
+    if (!e) return '';
+    const name = (id) => roster.nameOf(id) || '';
+    const keepers = (e.secret?.owners || []).filter(id => here.has(id));
+    const seen = [];
+    const take = (list) => { const out = uniqueNames(list, seen); seen.push(...out); return out; };
+    const kept = take(keepers.map(name));
+    const knowers = [];
+    const parts = [];
+    const partial = [];
+    const suspects = [];
+    const rumor = [];
+    for (const id of e.participants || []) if (here.has(id)) knowers.push(name(id));
+    for (const w of e.witnesses || []) {
+        if (!here.has(w.id)) continue;
+        const bit = usefulPart(w.part, name(w.id));
+        if (bit) parts.push({ who: name(w.id), bit });
+        else knowers.push(name(w.id));
+    }
+    for (const id of here) {
+        if (isPlayerId(id)) continue;
+        const k = currentKnowledge(store, id).find(r => r.event_id === e.id);
+        if (!k || k.believed_version) continue;
+        if (k.method === 'participant' || k.method === 'witness') continue;
+        const teller = k.source_char && k.source_char !== id ? name(k.source_char) : '';
+        const who = teller ? `${name(id)} (told by ${teller})` : name(id);
+        if (k.awareness === 'full') knowers.push(who);
+        else if (k.awareness === 'partial') partial.push(who);
+        else if (k.awareness === 'suspicion') suspects.push(who);
+        else if (k.awareness === 'rumor') rumor.push(who);
+    }
+    // Once per person: the first way they are named wins (kept, then knows, then part).
+    const base = (s) => s.replace(/ \(told by .*\)$/, '');
+    const once = (list) => {
+        const out = [];
+        for (const n of list) {
+            if (seen.some(x => x.toLowerCase() === base(n).toLowerCase())) continue;
+            seen.push(base(n));
+            out.push(n);
+        }
+        return out;
+    };
+    const knows = once(knowers);
+    // People who saw the same part are named together: "Saw part (the arrival): A and B."
+    const byBit = new Map();
+    for (const p of parts) {
+        if (!once([p.who]).length) continue;
+        const key = p.bit.toLowerCase();
+        if (!byBit.has(key)) byBit.set(key, { bit: p.bit, who: [] });
+        byBit.get(key).who.push(p.who);
+    }
+    const saw = [...byBit.values()].map(g => (g.who.length > 1 ? `${listNames(g.who)} (${g.bit})` : `${g.who[0]} (${g.bit})`));
+    const bits = [`${kept.length ? 'Secret: ' : ''}${dot(e.summary)}`];
+    if (kept.length) bits.push(`Kept by ${listNames(kept)}.`);
+    if (knows.length) bits.push(`${kept.length ? 'Also knows' : 'Knows'}: ${listNames(knows)}.`);
+    if (saw.length) bits.push(`Saw part: ${saw.join('; ')}.`);
+    const p = once(partial); if (p.length) bits.push(`Knows part: ${listNames(p)}.`);
+    const s = once(suspects); if (s.length) bits.push(`Suspects: ${listNames(s)}.`);
+    const r = once(rumor); if (r.length) bits.push(`Heard a rumor: ${listNames(r)}.`);
+    return bits.length > 1 ? bits.join(' ') : '';
 }

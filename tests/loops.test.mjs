@@ -40,7 +40,9 @@ test('settling a loop is undone with its read, and the block shows open loops on
     applyLoopPass(s, { loops: [{ kind: 'promise', text: 'Jeralt promised Byleth to be back before the full moon.', quote: 'You have my word.', owes: 'C1', to: 'P' }] },
         { table, roster, read: read(s), source, message: MESSAGE });
     const block = buildCognitionBlock(s, roster, { scene: ['c_jeralt', 'c_rhea', P], inject: { budgetTokens: 2000 } });
-    assert.match(block.text, /## JERALT[\s\S]*Still open[\s\S]*Promise: Jeralt promised/);
+    // Written once, naming who knows of it, and never Rhea, who was not told.
+    assert.match(block.text, /Still open[\s\S]*- Promise: Jeralt promised[^\n]* Knows: Jeralt and Byleth\./);
+    assert.equal(block.text.split('Promise:').length, 2);
     assert.doesNotMatch(block.text.split('## RHEA')[1] || '', /Promise/);
 
     const { lines, refs } = L.openLoopsTable(s, ['c_jeralt'], { nameOf: roster.nameOf });

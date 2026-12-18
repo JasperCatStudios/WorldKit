@@ -47,9 +47,13 @@ test('the block carries each person\'s own secrets and knowledge, permission fir
     const { s, ev, told } = secretStore();
     S.addRecord(s, 'knowledge', { holder: 'c_rhea', event_id: told.id, awareness: 'rumor', method: 'rumor' });
     const block = buildCognitionBlock(s, roster, { scene: ['c_jeralt', 'c_rhea', P], inject });
-    assert.match(block.text, /## JERALT\nSecrets:\n- Jeralt keeps this secret from Rhea and Byleth: Jeralt hid/);
+    // Each fact once, near the top, naming who knows it; a secret names only its keeper.
+    const secret = block.text.split('\n').find(l => l.includes('Jeralt hid'));
+    assert.match(secret, /^- Secret: Jeralt hid[^\n]* Kept by Jeralt\.$/);
+    assert.ok(!/Rhea|Byleth/.test(secret.replace(/^- Secret: [^.]*\./, '')), 'nobody it is kept from is named on it');
+    assert.equal(block.text.split('Jeralt hid').length, 2, 'written once');
     assert.ok(K.knows(s, 'c_jeralt', ev) && !K.knows(s, 'c_rhea', ev));
-    assert.match(block.text, /## RHEA\nKnows:\n- Rhea has heard a rumor: Seteth found an old letter/);
+    assert.match(block.text, /- Seteth found an old letter[^\n]*Heard a rumor: Rhea\./);
     const rheaPart = block.text.slice(block.text.indexOf('## RHEA'));
     assert.ok(!rheaPart.includes(ev.summary), 'the secret is never under Rhea');
     const none = buildCognitionBlock(s, roster, { scene: ['c_jeralt', 'c_rhea', P], inject: { ...inject, knowledgePerCharacter: 0 } });
