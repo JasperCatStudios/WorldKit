@@ -20,10 +20,10 @@
 
 import {
     str, TEXT, tagList, addRecord, findRelationship, setRelationshipState, noteAdded, noteChanged, noteSuperseded,
-    momentsOf, isPlayerId, AWARENESS, MEMORY_KINDS, memoryKind,
+    momentsOf, isPlayerId, AWARENESS, MEMORY_KINDS, memoryKind, learnPronouns, genderLookup,
 } from './cognition-store-core.js';
 import { AWARE_RANK, currentKnowledge, rowsForEvent } from './cognition-knowledge-core.js';
-import { findPronouns, fixPronouns, namesIn } from './cognition-names-core.js';
+import { findPronouns, fixPronouns, fixPronounsBy, namesIn } from './cognition-names-core.js';
 import { relationshipLine } from './cognition-relations-core.js';
 import { KIN_RULES, KIN_SHAPE } from './cognition-kin-story-core.js';
 import { LOOP_RULES, LOOP_SHAPE } from './cognition-loops-core.js';
@@ -174,7 +174,38 @@ const familyOf = (p) => (MASC.has(p) ? 'm' : FEM.has(p) ? 'f' : '');
  * @param {string[]} allNames Everyone WorldKit can name.
  * @returns {{ text: string, ok: boolean, pronouns: string[] }}
  */
-export function namedText(text, own, allNames) {
+export function namedText(text, own, allNames, opts = {}) {
+    const first = byNames(text, own, allNames);
+    if (first.ok || !opts.genderOf) return first;
+    return byGender(String(text ?? '').trim(), own, allNames, opts) || first;
+}
+
+/**
+ * The second try, when WorldKit knows people's pronouns (genderOf: a name to 'm', 'f' or '').
+ * Each he or she is rewritten when exactly one person the text names, or the record's own, has
+ * those pronouns. I, me and my mean the holder when firstPerson names one (a memory, written
+ * from the holder's side). They, we and you are never guessed.
+ * @returns {{ text: string, ok: boolean, pronouns: string[] } | null} null: no sure rewrite
+ */
+function byGender(t, own, allNames, { genderOf, firstPerson = '' }) {
+    const found = findPronouns(t);
+    if (!found.length) return null;
+    const firstOk = Boolean(firstPerson) && found.every(p => familyOf(p) || FIRST_SINGULAR.has(p));
+    if (!found.every(p => familyOf(p) || (firstOk && FIRST_SINGULAR.has(p)))) return null;
+    const people = [...new Set([...namesIn(t, allNames), ...(own || []).map(n => String(n || '').trim()).filter(Boolean)])];
+    const byFamily = firstOk ? { first: firstPerson } : {};
+    for (const fam of new Set(found.map(familyOf).filter(Boolean))) {
+        const match = people.filter(n => genderOf(n) === fam);
+        if (match.length !== 1) return null;
+        byFamily[fam] = match[0];
+    }
+    const fixed = fixPronounsBy(t, byFamily);
+    return fixed.unresolved.length ? null : { text: fixed.text, ok: true, pronouns: [] };
+}
+
+const FIRST_SINGULAR = new Set(['i', 'me', 'my', 'mine', 'myself']);
+
+function byNames(text, own, allNames) {
     let t = String(text ?? '').trim();
     const found = findPronouns(t);
     if (!t || !found.length) return { text: t, ok: true, pronouns: [] };
@@ -236,6 +267,8 @@ export const LIGHT_SYSTEM = [
     '- Write every text in the third person with names. Never write he, she, they, him, her, his, their, I, me, my, we, you or your. Write "Jeralt warned Byleth", not "He warned me".',
     '- Only what happens or is said in the NEW MESSAGE. The earlier messages are context only.',
     '- An event is something that happened. participants: who took part. witnesses: who was there but saw or heard only part of it, with "part" saying which part.',
+    '- unaware: on an event, who it was done to or near but who did not know it happened: asleep, unconscious, hidden from, looking away. Never in participants or witnesses, no memory of it, and never told it unless a later message shows them finding out.',
+    '- pronouns: for each person in PEOPLE whose pronouns the messages show, "he", "she" or "they". It only helps fix a stray pronoun; still write names.',
     '- A memory belongs to one character, never P, written from that character\'s side, and only for something that character took part in, saw or heard. Skip small talk.',
     `- kind: what the memory is about, one of ${MEMORY_KINDS.join(', ')}. experience: something that happened to them. bond: a moment that brought two people closer. conflict: a fight, a betrayal or a falling out. revelation: finding out something that changes how they see things. loss: a death, a parting or something taken away. achievement: a win, a skill learned or a goal reached. routine: a habit or something that happens again and again. belief: something they now hold true. goal: something they want and mean to get. fear: something they dread or now avoid.`,
     '- importance: 0 to 100 (100 changes a life). emotional_intensity: 0 to 100.',
@@ -248,7 +281,8 @@ export const LIGHT_SYSTEM = [
     '- Nothing worth keeping: {"events":[],"memories":[],"moments":[],"learned":[],"claims":[]}',
     '',
     'Shape:',
-    '{"events":[{"ref":"e1","summary":"","place":"","participants":["C1"],"witnesses":[{"id":"C2","part":""}],"secret":[],"quotes":[{"speaker":"C1","text":""}]}],',
+    '{"pronouns":{"C1":"he","P":"she"},',
+    ' "events":[{"ref":"e1","summary":"","place":"","participants":["C1"],"witnesses":[{"id":"C2","part":""}],"unaware":[],"secret":[],"quotes":[{"speaker":"C1","text":""}]}],',
     ' "memories":[{"holder":"C1","event":"e1","kind":"experience","title":"","summary":"","narrative":"","importance":60,"emotional_intensity":40,"emotions":[""],"triggers":[""],"quotes":[{"speaker":"C1","text":""}],"impact":""}],',
     ' "moments":[{"from":"C1","to":"P","event":"e1","text":"","stance_tags":[""],"first_meeting":false}],',
     ' "learned":[{"who":"C2","event":"K1","from":"C1","awareness":"full","how":"told","what":"","believes":""}],',
@@ -315,21 +349,26 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
     const drop = (what, why) => dropped.push({ what: clip(what, 80), why });
     const a = isObj(answer) ? answer : {};
     const refs = new Map();
+    const unawareOf = new Map();
+    learnPronouns(store, a.pronouns, table);
+    const genderOf = genderLookup(store, roster);
 
     for (const e of listOf(a.events).slice(0, PER_READ.events * 2)) {
         if (added.filter(x => x.kind === 'event').length >= PER_READ.events) break;
-        const participants = [...new Set((Array.isArray(e.participants) ? e.participants : []).map(table.real).filter(Boolean))];
+        // Someone asleep or unaware is never one who knows, whatever else the reading says.
+        const unaware = new Set((Array.isArray(e.unaware) ? e.unaware : []).map(table.real).filter(Boolean));
+        const participants = [...new Set((Array.isArray(e.participants) ? e.participants : []).map(table.real).filter(Boolean))].filter(id => !unaware.has(id));
         const witnesses = listOf(e.witnesses).map(w => ({ id: table.real(w.id ?? w.who), part: str(w.part, TEXT.short) }))
-            .filter(w => w.id && !participants.includes(w.id));
+            .filter(w => w.id && !participants.includes(w.id) && !unaware.has(w.id));
         const unknown = (Array.isArray(e.participants) ? e.participants : []).filter(x => !table.real(x));
         if (unknown.length) drop(`event people ${unknown.join(', ')}`, 'not someone it was given');
         if (!participants.length && !witnesses.length) { drop(e.summary || 'an event', 'nobody it was given took part'); continue; }
         const own = [...participants, ...witnesses.map(w => w.id)].map(nameOf);
-        const summary = namedText(str(e.summary), own, allNames);
+        const summary = namedText(str(e.summary), own, allNames, { genderOf });
         if (!summary.text) { drop('an event', 'no summary'); continue; }
         if (!summary.ok) { drop(summary.text, `pronouns (${summary.pronouns.join(', ')})`); continue; }
         for (const w of witnesses) {
-            const part = namedText(w.part, own, allNames);
+            const part = namedText(w.part, own, allNames, { genderOf });
             w.part = part.ok ? part.text : '';
         }
         const keepers = [...new Set((Array.isArray(e.secret) ? e.secret : []).map(table.real).filter(id => id && (participants.includes(id) || witnesses.some(w => w.id === id))))];
@@ -342,9 +381,11 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         for (const row of rowsForEvent(ev, roster, { date })) addRecord(store, 'knowledge', { ...row, source }, { now });
         added.push({ kind: 'event', id: ev.id, label: ev.summary });
         if (e.ref !== undefined) refs.set(String(e.ref), ev);
+        if (e.ref !== undefined && unaware.size) unawareOf.set(String(e.ref), unaware);
     }
 
     const eventFor = (ref) => (ref === undefined || ref === null || ref === '' ? null : refs.get(String(ref)) || null);
+    const wasUnaware = (ref, id) => Boolean(ref !== undefined && ref !== null && unawareOf.get(String(ref))?.has(id));
     const seen = new Set();
 
     for (const m of listOf(a.memories)) {
@@ -352,14 +393,15 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const holder = table.real(m.holder ?? m.character ?? m.name);
         if (!holder) { drop(`memory for ${m.holder ?? 'nobody'}`, 'not someone it was given'); continue; }
         if (isPlayerId(holder)) { drop(`memory for ${nameOf(holder)}`, 'the player keeps no memories'); continue; }
+        if (wasUnaware(m.event ?? m.event_ref, holder)) { drop(`memory for ${nameOf(holder)}`, 'did not know it happened'); continue; }
         const own = [nameOf(holder)];
-        const summary = namedText(str(m.summary ?? m.memory), own, allNames);
+        const summary = namedText(str(m.summary ?? m.memory), own, allNames, { genderOf, firstPerson: nameOf(holder) });
         if (!summary.text) { drop(`memory for ${nameOf(holder)}`, 'no summary'); continue; }
         if (!summary.ok) { drop(summary.text, `pronouns (${summary.pronouns.join(', ')})`); continue; }
         const key = `${holder}|${summary.text.toLowerCase()}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        const field = (v, max) => { const r = namedText(str(v, max), own, allNames); return r.ok ? r.text : ''; };
+        const field = (v, max) => { const r = namedText(str(v, max), own, allNames, { genderOf, firstPerson: nameOf(holder) }); return r.ok ? r.text : ''; };
         const ev = eventFor(m.event ?? m.event_ref);
         const mem = addRecord(store, 'memory', {
             holder,
@@ -390,7 +432,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         if (from === to) continue;
         if (isPlayerId(from)) { drop(`moment from ${nameOf(from)}`, 'the player\'s side is set by hand'); continue; }
         const own = [nameOf(from), nameOf(to)];
-        const said = namedText(str(m.text ?? m.summary), own, allNames);
+        const said = namedText(str(m.text ?? m.summary), own, allNames, { genderOf });
         if (!said.text) continue;
         if (!said.ok) { drop(said.text, `pronouns (${said.pronouns.join(', ')})`); continue; }
         const key = `${from}>${to}|${said.text.toLowerCase()}`;
@@ -448,7 +490,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const awareness = AWARENESS.includes(l.awareness) ? l.awareness : 'full';
         if (ev.secret?.owners?.includes(who) || (ev.kind === 'claim' && ev.by === who)) continue;
         const name = nameOf(who);
-        const wrong = namedText(str(l.believes ?? l.believed_version, TEXT.summary), [name], allNames);
+        const wrong = namedText(str(l.believes ?? l.believed_version, TEXT.summary), [name], allNames, { genderOf });
         const believes = wrong.ok ? wrong.text : '';
         const mine = store.knowledge.filter(k => k.holder === who && k.event_id === ev.id && k.status === 'current');
         // Finding out the truth puts an old belief about it out of date (kept, marked, undone with the read).
@@ -458,7 +500,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         if (believes && mine.some(k => k.believed_version.toLowerCase() === believes.toLowerCase())) continue;
         const fromId = table.real(l.from ?? l.source);
         const teller = fromId && fromId !== who ? nameOf(fromId) : '';
-        const said = namedText(str(l.what ?? l.summary, TEXT.explanation), [name], allNames);
+        const said = namedText(str(l.what ?? l.summary, TEXT.explanation), [name], allNames, { genderOf });
         let explanation = said.ok ? said.text : '';
         if (explanation && !explanation.toLowerCase().startsWith(name.toLowerCase())) explanation = `${name} learned${teller ? ` from ${teller}` : ''}: ${explanation}`;
         const kn = addRecord(store, 'knowledge', {
@@ -594,6 +636,7 @@ const yes = (v) => v === true || /^(?:true|yes|changed)$/i.test(String(v ?? '').
 export function applyCheck(store, answer, { pairs, roster, read, source, ties = [], date = '', now = Date.now() }) {
     const out = { changed: [], unchanged: [], missing: [], dropped: [] };
     const allNames = roster.people.map(p => p.name);
+    const genderOf = genderLookup(store, roster);
     const list = Array.isArray(answer?.pairs) ? answer.pairs.filter(isObj) : (Array.isArray(answer) ? answer.filter(isObj) : []);
     const byId = new Map();
     list.forEach((x, i) => {
@@ -611,10 +654,10 @@ export function applyCheck(store, answer, { pairs, roster, read, source, ties = 
         const changed = x.change === undefined ? Boolean(x.status || x.summary) : yes(x.change);
         if (!changed) { out.unchanged.push({ ...p, label }); return; }
         const own = [a, b];
-        const status = namedText(str(x.status, TEXT.short), own, allNames);
+        const status = namedText(str(x.status, TEXT.short), own, allNames, { genderOf });
         if (!status.text || !status.ok) { out.dropped.push({ what: label, why: status.text ? `pronouns (${status.pronouns.join(', ')})` : 'no status' }); return; }
-        const summary = namedText(str(x.summary), own, allNames);
-        const reason = namedText(str(x.reason, TEXT.explanation), own, allNames);
+        const summary = namedText(str(x.summary), own, allNames, { genderOf });
+        const reason = namedText(str(x.reason, TEXT.explanation), own, allNames, { genderOf });
         const tags = tagList(x.stance_tags ?? x.tags);
         const rel = findRelationship(store, p.from, p.to);
         const rules = rel?.rules;

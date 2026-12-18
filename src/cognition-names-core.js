@@ -75,7 +75,23 @@ export function fixPronouns(text, candidates = []) {
     if (!found.length) return { text: src, changed: false, unresolved: [] };
     const people = [...new Set((candidates || []).map(c => String(c || '').trim()).filter(Boolean))];
     if (people.length !== 1) return { text: src, changed: false, unresolved: found };
-    const name = people[0];
+    return fixPronounsBy(src, { m: people[0], f: people[0] });
+}
+
+const MASC_WORDS = new Set(['he', 'him', 'his', 'himself', "he's", "he'd", "he'll"]);
+const FEM_WORDS = new Set(['she', 'her', 'hers', 'herself', "she's", "she'd", "she'll"]);
+const FIRST_WORDS = new Set(['i', 'me', 'my', 'mine', 'myself', "i'm", "i've", "i'd", "i'll"]);
+
+/**
+ * Replaces pronouns with names by kind: he and the rest with byFamily.m, she and the rest with
+ * byFamily.f, and I, me and my with byFamily.first (only for a record written from its holder's
+ * side). A kind with no name given is left, and reported back as unresolved.
+ * @param {string} text
+ * @param {{ m?: string, f?: string, first?: string }} byFamily
+ * @returns {{ text: string, changed: boolean, unresolved: string[] }}
+ */
+export function fixPronounsBy(text, byFamily = {}) {
+    const src = String(text || '');
     const quoted = withoutQuotes(src);
     let out = '';
     let last = 0;
@@ -85,20 +101,23 @@ export function fixPronouns(text, candidates = []) {
     while ((m = re.exec(quoted))) {
         const word = m[0];
         const w = word.toLowerCase();
+        const first = FIRST_WORDS.has(w) && (!w.startsWith('i') || word[0] === 'I');
+        const name = MASC_WORDS.has(w) ? byFamily.m : FEM_WORDS.has(w) ? byFamily.f : first ? byFamily.first : '';
+        if (!name) continue;
         let rep = null;
-        if (w === 'he' || w === 'she' || w === 'him' || w === 'himself' || w === 'herself') rep = name;
-        else if (w === 'his' || w === 'hers') rep = possessive(name);
-        else if (w === "he's" || w === "she's") rep = `${name} is`;
-        else if (w === "he'd" || w === "she'd") rep = `${name} would`;
-        else if (w === "he'll" || w === "she'll") rep = `${name} will`;
+        if (['he', 'she', 'him', 'himself', 'herself', 'i', 'me', 'myself'].includes(w)) rep = name;
+        else if (['his', 'hers', 'my', 'mine'].includes(w)) rep = possessive(name);
+        else if (w === "he's" || w === "she's" || w === "i'm") rep = `${name} is`;
+        else if (w === "i've") rep = `${name} has`;
+        else if (w === "he'd" || w === "she'd" || w === "i'd") rep = `${name} would`;
+        else if (w === "he'll" || w === "she'll" || w === "i'll") rep = `${name} will`;
         else if (w === 'her') {
             const next = quoted.slice(m.index + word.length).match(/^\s+([\p{L}']+)/u)?.[1]?.toLowerCase() || '';
             rep = next && !NOT_A_NOUN.has(next) && !/(?:ed|ly)$/.test(next) ? possessive(name) : name;
         }
         if (rep === null) continue;
-        const start = m.index;
-        out += src.slice(last, start) + rep;
-        last = start + word.length;
+        out += src.slice(last, m.index) + rep;
+        last = m.index + word.length;
         changed = true;
     }
     out += src.slice(last);

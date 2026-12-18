@@ -10,9 +10,9 @@
  * Pure: no DOM, no SillyTavern imports.
  */
 
-import { addRecord, noteAdded, noteClosed, str, TEXT } from './cognition-store-core.js';
+import { addRecord, noteAdded, noteClosed, str, TEXT, genderLookup } from './cognition-store-core.js';
 import { namedText } from './cognition-extract-core.js';
-import { loopKind, LOOP_ENDS, sameLoop, quoteIn, isOpen, loopLine, endedLine, normalizeLoop } from './cognition-loops-core.js';
+import { loopKind, LOOP_ENDS, sameLoop, quoteIn, isOpen, loopLine, endedLine, normalizeLoop, loopsRunOut } from './cognition-loops-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const listOf = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
@@ -38,11 +38,12 @@ const endOf = (v) => {
  *   message: the NEW MESSAGE only (quotes must be in it). refs: L1… to loop IDs, from openLoopsTable.
  * @returns {{ added: { kind: string, id: string, label: string }[], dropped: { what: string, why: string }[] }}
  */
-export function applyLoopPass(store, answer, { table, roster, read, source, message, refs = new Map(), now = Date.now() }) {
+export function applyLoopPass(store, answer, { table, roster, read, source, message, refs = new Map(), day = '', clock = 'scene', now = Date.now() }) {
     const added = [];
     const dropped = [];
     const a = isObj(answer) ? answer : {};
     const allNames = roster.people.map(p => p.name);
+    const genderOf = genderLookup(store, roster);
     const nameOf = (id) => roster.nameOf(id);
     const drop = (what, why) => dropped.push({ what: clip(what, 80), why });
 
@@ -55,11 +56,15 @@ export function applyLoopPass(store, answer, { table, roster, read, source, mess
         const quote = str(l.quote, 300);
         if (!quoteIn(quote, message)) { drop(l.text || quote || 'a loop', 'no words from the message'); continue; }
         const own = [owes, to].filter(Boolean).map(nameOf);
-        const said = namedText(str(l.text, 300), own, allNames);
+        const said = namedText(str(l.text, 300), own, allNames, { genderOf });
         if (!said.text) { drop(quote, 'no text'); continue; }
         if (!said.ok) { drop(said.text, `pronouns (${said.pronouns.join(', ')})`); continue; }
-        const due = namedText(str(l.due, 80), own, allNames);
-        const loop = normalizeLoop({ kind: loopKind(l.kind), text: said.text, quote, owes, to: to && to !== owes ? to : '', aware: heard, due: due.ok ? due.text : '' }, now);
+        const due = namedText(str(l.due, 80), own, allNames, { genderOf });
+        const days = l.due_days === null || l.due_days === undefined || l.due_days === '' ? null : Number(l.due_days);
+        const loop = normalizeLoop({
+            kind: loopKind(l.kind), text: said.text, quote, owes, to: to && to !== owes ? to : '', aware: heard, due: due.ok ? due.text : '',
+            start_day: day, start_clock: clock, due_days: day && Number.isFinite(days) && days >= 0 ? days : null,
+        }, now);
         const already = store.loops.find(x => isOpen(x) && sameLoop(x, loop));
         if (already) { already.touched = Math.max(already.touched, store.order || 0); continue; }
         const rec = addRecord(store, 'loop', { ...loop, source }, { now });
@@ -74,9 +79,23 @@ export function applyLoopPass(store, answer, { table, roster, read, source, mess
         const loop = store.loops.find(l => l.id === id);
         if (!loop || !isOpen(loop)) continue;
         const own = [loop.owes, loop.to].filter(Boolean).map(nameOf);
-        const why = namedText(str(x.why, TEXT.short), own, allNames);
+        const why = namedText(str(x.why, TEXT.short), own, allNames, { genderOf });
         if (!noteClosed(store, read, id, endOf(x.how), why.ok ? why.text : '')) continue;
         added.push({ kind: 'closed', id, label: endedLine(loop) });
     }
     return { added, dropped };
+}
+
+/**
+ * Closes the open loops whose time ran out by `day` (a story day, YYYY-MM-DD), as "ran out", on
+ * this read, so its undo, a swipe or a delete opens them again.
+ * @returns {{ kind: 'closed', id: string, label: string }[]}
+ */
+export function expireLoops(store, day, read, clock = 'scene') {
+    const out = [];
+    for (const loop of loopsRunOut(store, day, clock)) {
+        const why = `Its time ran out: ${loop.due || `${loop.due_days} ${loop.due_days === 1 ? 'day' : 'days'}`} from ${loop.start_day}, and the story is at ${day}.`;
+        if (noteClosed(store, read, loop.id, 'expired', why)) out.push({ kind: 'closed', id: loop.id, label: endedLine(loop) });
+    }
+    return out;
 }

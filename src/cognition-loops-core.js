@@ -80,6 +80,12 @@ export function normalizeLoop(raw, now = Date.now(), { source = null } = {}) {
         everyone: r.everyone === true,
         about: str(r.about, 80),
         due: str(r.due, 80),
+        // The story day it was made on (YYYY-MM-DD), and how many days after that it runs out: it
+        // closes as "ran out" once the story is past that day. No day, or no days given: never by time.
+        start_day: storyDayOk(r.start_day) ? r.start_day : '',
+        // Which clock that day is on: 'scene' (the story's own date) or 'real' (when the message was sent).
+        start_clock: r.start_clock === 'real' ? 'real' : 'scene',
+        due_days: Number.isFinite(Number(r.due_days)) && r.due_days !== null && r.due_days !== '' ? int(r.due_days, 0, 3650, 0) : null,
         status,
         why: status === 'open' ? '' : str(r.why, 300),
         pinned: Boolean(r.pinned),
@@ -190,29 +196,110 @@ export function endedLine(loop) {
 /** What the light pass is told about loops (added to its rules). */
 export const LOOP_RULES = [
     `- loops: things started in the NEW MESSAGE that are not finished: ${LOOP_KIND_LIST.map(k => `${k.id} (${k.hint})`).join(', ')}. Only acts the message shows, never guesses.`,
-    '- Each loop: kind; text: what is outstanding, in one line with names; quote: the words from the NEW MESSAGE it was said in, copied exactly (no quote, no loop); owes: who made it, from PEOPLE; to: who it is toward, from PEOPLE, if anyone; heard_by: others from PEOPLE who heard it; due: by when, if said.',
+    '- Each loop: kind; text: what is outstanding, in one line with names; quote: the words from the NEW MESSAGE it was said in, copied exactly (no quote, no loop); owes: who made it, from PEOPLE; to: who it is toward, from PEOPLE, if anyone; heard_by: others from PEOPLE who heard it; due: by when, if said; due_days: when due says a time, how many days after this message it runs out (0 later the same day, 1 tomorrow, 7 in a week), else null.',
+    '- An open loop is settled when the NEW MESSAGE shows it done, failed, given up, or its time passed (a day in OPEN LOOPS that the story is now past).',
     '- settled: loops from OPEN LOOPS that the NEW MESSAGE settles. how: kept, broken, dropped or expired. why: one line with names.',
 ].join('\n');
-export const LOOP_SHAPE = ' "loops":[{"kind":"promise","text":"","quote":"","owes":"C1","to":"C2","heard_by":[],"due":""}],\n "settled":[{"ref":"L1","how":"kept","why":""}]';
+export const LOOP_SHAPE = ' "loops":[{"kind":"promise","text":"","quote":"","owes":"C1","to":"C2","heard_by":[],"due":"","due_days":null}],\n "settled":[{"ref":"L1","how":"kept","why":""}]';
 
 /**
  * The OPEN LOOPS lines for the prompt (the open loops of the people being read), and the refs
  * to loop IDs. At most `most`, the best first.
  */
-export function openLoopsTable(store, ids, { nameOf = () => '', most = 12, halfLife = 60 } = {}) {
+export function openLoopsTable(store, ids, { nameOf = () => '', most = 12, halfLife = 60, text = '' } = {}) {
     const latest = store.order || 0;
     const want = new Set(ids);
+    // A loop whose words come up in the messages read goes first, however old, so the read can settle it.
+    const words = fold(text);
+    const hit = (l) => Boolean(words) && loopWords(l).some(w => words.includes(w));
     const list = (store.loops || []).filter(l => isOpen(l) && (everyoneKnows(l) || l.aware.some(id => want.has(id))))
-        .sort((a, b) => loopScore(b, latest, halfLife) - loopScore(a, latest, halfLife))
-        .slice(0, most);
+        .map(l => ({ l, hit: hit(l), score: loopScore(l, latest, halfLife) }))
+        .sort((a, b) => Number(b.hit) - Number(a.hit) || b.score - a.score)
+        .slice(0, most)
+        .map(x => x.l);
     const refs = new Map();
     const lines = list.map((l, i) => {
         const ref = `L${i + 1}`;
         refs.set(ref, l.id);
         const who = [l.owes && nameOf(l.owes), l.to && `to ${nameOf(l.to)}`].filter(Boolean).join(' ');
-        return `${ref}: ${l.kind}${who ? ` (${who})` : ''}: ${l.text}`;
+        const when = [l.start_day && `made ${l.start_day}`, l.due_days !== null && l.start_day && `runs out ${addDays(l.start_day, l.due_days)}`].filter(Boolean).join(', ');
+        return `${ref}: ${l.kind}${who ? ` (${who})` : ''}: ${l.text}${when ? ` [${when}]` : ''}`;
     });
     return { lines, refs };
+}
+
+const STOP_WORDS = new Set(['will', 'wants', 'want', 'owes', 'must', 'have', 'with', 'from', 'that', 'this', 'about', 'into', 'their', 'there', 'after', 'before', 'again', 'other', 'others', 'what', 'when', 'which', 'would', 'could', 'should', 'proper', 'someone', 'something']);
+/** The words of a loop worth looking for in a message: its longer words, names aside. */
+function loopWords(l) {
+    return [...new Set(String(l.text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+        .filter(w => w.length >= 5 && !STOP_WORDS.has(w)).map(fold))]
+        .slice(0, 8);
+}
+
+/* ---- story days ---------------------------------------------------------------------------- */
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const pad = (n) => String(n).padStart(2, '0');
+const storyDayOk = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/**
+ * The first date a text gives, as YYYY-MM-DD: "September 20, 2012", "20 September 2012",
+ * "Sep 20 2012" or "2012-09-20". '' when it gives none, or a date without a year.
+ */
+export function storyDay(text) {
+    const t = String(text || '');
+    let m = t.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/);
+    if (m) return valid(+m[1], +m[2], +m[3]);
+    const month = `(${MONTHS.map(x => `${x.slice(0, 3)}(?:${x.slice(3)})?`).join('|')})\.?`;
+    m = t.match(new RegExp(`\\b${month}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'i'));
+    if (m) return valid(+m[3], monthOf(m[1]), +m[2]);
+    m = t.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month},?\\s+(\\d{4})\\b`, 'i'));
+    if (m) return valid(+m[3], monthOf(m[2]), +m[1]);
+    return '';
+}
+const monthOf = (w) => MONTHS.findIndex(x => x.startsWith(String(w).toLowerCase().slice(0, 3))) + 1;
+function valid(y, mo, d) {
+    if (!(y >= 1 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return '';
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    return dt.getUTCMonth() === mo - 1 ? `${String(y).padStart(4, '0')}-${pad(mo)}-${pad(d)}` : '';
+}
+const dayMs = (day) => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10));
+/** Whole days from one story day to another (negative when b is earlier). */
+export const daysBetween = (a, b) => (storyDayOk(a) && storyDayOk(b) ? Math.round((dayMs(b) - dayMs(a)) / 86400000) : 0);
+export function addDays(day, n) {
+    if (!storyDayOk(day)) return '';
+    const dt = new Date(dayMs(day) + n * 86400000);
+    return `${String(dt.getUTCFullYear()).padStart(4, '0')}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+}
+
+/** The open loops whose time is up on `day`: made on a known day, with days given, and past them. */
+export function loopsRunOut(store, day, clock = 'scene') {
+    if (!storyDayOk(day)) return [];
+    return (store.loops || []).filter(l => isOpen(l) && !l.pinned && l.start_day && l.due_days !== null
+        && (l.start_clock || 'scene') === clock && daysBetween(l.start_day, day) > l.due_days);
+}
+
+/**
+ * Moves the chat's story clock on with one message. The scene's own date wins: the scene clock, or
+ * a date the message gives that is not before the story's day and at most 90 days on (a date in
+ * talk, like a birthday, is not taken for today). Once a chat has a scene date it keeps counting on
+ * that, and never falls back to when messages were sent, since the two would not compare. A chat
+ * that never gives one counts by the day each message was sent.
+ * @param {{ day?: string, kind?: string }} clock The store's clock now.
+ * @param {{ scene?: string, text?: string, sent?: string }} from
+ * @returns {{ day: string, kind: '' | 'scene' | 'real' }}
+ */
+export function advanceClock(clock, { scene = '', text = '', sent = '' } = {}) {
+    const now = { day: storyDayOk(clock?.day) ? clock.day : '', kind: clock?.kind === 'scene' || clock?.kind === 'real' ? clock.kind : '' };
+    const onScene = now.kind === 'scene' ? now.day : '';
+    const fromScene = storyDay(scene);
+    const fromText = storyDay(text);
+    const plausible = fromText && (!onScene || (daysBetween(onScene, fromText) >= 0 && daysBetween(onScene, fromText) <= 90));
+    const next = fromScene || (plausible ? fromText : '');
+    if (next) return { day: onScene && daysBetween(onScene, next) < 0 ? onScene : next, kind: 'scene' };
+    if (now.kind === 'scene') return now;
+    const sentDay = storyDay(sent);
+    return sentDay ? { day: sentDay, kind: 'real' } : now;
 }
 
 /** Whether the quote is words of `text` (spacing and case aside). */

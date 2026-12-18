@@ -50,6 +50,8 @@ export const CAPS = Object.freeze({
     momentsPerDirection: 40,
     historyPerRelationship: 20,
     reads: 400,
+    /** Messages read whose undo was let go: only that they were read, so a re-read skips them. */
+    readKeys: 20000,
 });
 
 export const TEXT = Object.freeze({
@@ -440,7 +442,7 @@ export const KINDS = Object.freeze({
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], reads: [], tidy: [], archive: emptyArchive(), lastDate: '', threadsMoved: false };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false };
 }
 
 /* ---- the memory file's index ---------------------------------------------------------- */
@@ -451,6 +453,58 @@ export function emptyStore() {
  * text as before, so their vectors stay as they are) and what ranks them. The whole memory, with its
  * account and quotes, is read from the file when the story needs it.
  */
+/* ---- pronouns ------------------------------------------------------------------------ */
+
+/*
+ * Each person's pronouns as the story shows them ('m' he, 'f' she, 'n' they), by ID. The light pass
+ * notes them, and they let a stray he or she in a reading be rewritten as the one name it can mean,
+ * so the reading is kept instead of dropped. Saved texts still name everyone.
+ */
+/** The story clock a chat counts loop days by (see advanceClock). */
+const isPlainClock = (c) => Boolean(c) && typeof c.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.day) && (c.kind === 'scene' || c.kind === 'real');
+
+const PRONOUN_KEYS = Object.freeze({ he: 'm', him: 'm', his: 'm', m: 'm', male: 'm', she: 'f', her: 'f', hers: 'f', f: 'f', female: 'f', they: 'n', them: 'n', n: 'n' });
+
+/** 'm', 'f', 'n' or '' from "he", "she/her", "they" and the like. */
+export function pronounKey(v) {
+    const w = String(v ?? '').trim().toLowerCase().split(/[\s/,]+/)[0] || '';
+    return PRONOUN_KEYS[w] || '';
+}
+
+export function normalizePronouns(raw) {
+    const out = {};
+    if (!isObj(raw)) return out;
+    for (const [id, v] of Object.entries(raw)) {
+        const k = pronounKey(v);
+        if (id && k) out[id] = k;
+    }
+    return out;
+}
+
+/** Notes the pronouns a reading gave ({ C1: "he", P: "she" }), for the people of its table. */
+export function learnPronouns(store, given, table) {
+    if (!isObj(given) || !table) return 0;
+    if (!isObj(store.pronouns)) store.pronouns = {};
+    let n = 0;
+    for (const [short, v] of Object.entries(given)) {
+        const id = table.real(short);
+        const k = pronounKey(v);
+        if (!id || !k || store.pronouns[id] === k) continue;
+        store.pronouns[id] = k;
+        n++;
+    }
+    return n;
+}
+
+/** A name to 'm', 'f' or '' (they, or not known), for the pronoun check. */
+export function genderLookup(store, roster) {
+    return (name) => {
+        const id = roster?.idOf?.(name);
+        const k = id ? store?.pronouns?.[id] : '';
+        return k === 'm' || k === 'f' ? k : '';
+    };
+}
+
 export function emptyArchive() {
     return { file: '', index: [] };
 }
@@ -534,7 +588,12 @@ export function normalizeStore(raw, now = Date.now()) {
     out.knowledge = out.knowledge.filter(k => k.holder && !isPlayerId(k.holder));
     out.memories = out.memories.filter(m => m.holder && !isPlayerId(m.holder));
     out.moments = out.moments.filter(m => m.from && m.to && m.from !== m.to);
-    out.reads = (Array.isArray(r.reads) ? r.reads : []).map(normalizeRead).filter(x => x.key).slice(-CAPS.reads);
+    const reads = (Array.isArray(r.reads) ? r.reads : []).map(normalizeRead).filter(x => x.key);
+    out.readKeys = [...new Set([
+        ...(Array.isArray(r.readKeys) ? r.readKeys : []).filter(k => typeof k === 'string' && k.length <= 80),
+        ...reads.slice(0, Math.max(0, reads.length - CAPS.reads)).map(markOf),
+    ])].slice(-CAPS.readKeys);
+    out.reads = reads.slice(-CAPS.reads);
     out.tidy = normalizeTidy(r.tidy);
     // A memory both in the chat and in the file's index is the one in the chat.
     out.archive = normalizeArchive(r.archive);
@@ -542,6 +601,8 @@ export function normalizeStore(raw, now = Date.now()) {
     out.archive.index = out.archive.index.filter(e => !inChat.has(e.id));
     for (const e of out.archive.index) maxOrder = Math.max(maxOrder, e.story_order || 0);
     out.order = maxOrder;
+    out.pronouns = normalizePronouns(r.pronouns);
+    out.clock = isPlainClock(r.clock) ? { day: r.clock.day, kind: r.clock.kind } : { day: '', kind: '' };
     out.lastDate = str(r.lastDate, TEXT.date);
     out.threadsMoved = r.threadsMoved === true;
     return out;
@@ -782,8 +843,24 @@ export function beginRead(store, { key, pass = 'light', messageId = null, swipeI
     revertRead(store, k, pass);
     const read = normalizeRead({ key: k, pass, messageId, swipeId, sendDate, at: now });
     store.reads.push(read);
-    if (store.reads.length > CAPS.reads) store.reads.splice(0, store.reads.length - CAPS.reads);
+    if (!Array.isArray(store.readKeys)) store.readKeys = [];
+    const mark = markOf(read);
+    if (store.readKeys.includes(mark)) store.readKeys = store.readKeys.filter(x => x !== mark);
+    if (store.reads.length > CAPS.reads) {
+        // The oldest reads' undo is let go, but they stay marked as read, so a re-read never reads
+        // (and keeps) those messages twice.
+        const gone = store.reads.splice(0, store.reads.length - CAPS.reads);
+        store.readKeys.push(...gone.map(markOf));
+        if (store.readKeys.length > CAPS.readKeys) store.readKeys.splice(0, store.readKeys.length - CAPS.readKeys);
+    }
     return read;
+}
+
+const markOf = (read) => `${read.key}|${read.pass}`;
+
+/** Whether a message's pass was read, even if its undo was let go since. */
+export function wasRead(store, key, pass) {
+    return Boolean(findRead(store, key, pass)) || (Array.isArray(store.readKeys) && store.readKeys.includes(`${key}|${pass}`));
 }
 
 export function findRead(store, key, pass = null) {
@@ -850,6 +927,8 @@ export function noteChanged(read, relId, before, rules = null) {
  */
 export function revertRead(store, key, pass = null) {
     let n = 0;
+    // A read whose undo was let go can no longer be taken back, but it no longer counts as read.
+    if (Array.isArray(store.readKeys)) store.readKeys = store.readKeys.filter(m => !(m.startsWith(`${key}|`) && (pass === null || m === `${key}|${pass}`)));
     const mine = store.reads.filter(r => r.key === key && (pass === null || r.pass === pass));
     for (const read of mine.reverse()) {
         for (const a of [...read.added].reverse()) {
