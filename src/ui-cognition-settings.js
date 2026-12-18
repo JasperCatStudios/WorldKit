@@ -230,6 +230,7 @@ export function buildCognitionSettingsBox() {
         buildSettingNumber({ store: STORE, key: 'inject.depth', label: 'Messages Back', suffix: 'messages', help: 'For "In the chat": 0 is right after the newest message. 0 to 100.' }),
         buildSettingSelect({ store: STORE, key: 'inject.role', label: 'Role', options: opts(INJECT_ROLES), help: 'Who the block is said by.' }),
         buildSettingNumber({ store: STORE, key: 'loopsOpenMax', label: 'Open Loops Kept', suffix: 'loops', help: 'Past this many open loops in a chat, the least pressing goes. Pinned ones and ones you wrote never do. 1 to 200.' }),
+        buildSettingNumber({ store: STORE, key: 'loopsStaleAfter', label: 'Maybe Stale After', suffix: 'messages', help: 'An open loop nobody has talked about for this many messages is marked as maybe stale in the Open loops tab, with a button to close it. It stays open until you do. A loop that runs out on a story day, and a pinned one, never is. 0 never marks one. 0 to 5000.' }),
         buildSettingNumber({ store: STORE, key: 'loopsClosedKeep', label: 'Settled Loops Kept', suffix: 'loops', help: 'How many settled loops stay, so you can see how each ended. 0 to 200.' }),
         buildSettingNumber({ store: STORE, key: 'inject.halfLife', label: 'Recency Half-Life', suffix: 'steps', help: 'A memory counts half as recent after this many steps of story order. 1 to 1000.' }),
         el('p', 'notes', 'How memories are ranked. Each is a share of 100; only the shares in use count.'),

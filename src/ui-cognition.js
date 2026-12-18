@@ -1,6 +1,7 @@
 import { eventSource } from '../../../../events.js';
 import { Popup } from '../../../../popup.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
+import { morphChildren } from './ui-morph.js';
 import { buildCognitionSettingsBox, buildCognitionReadingBox } from './ui-cognition-settings.js';
 import { buildCognitionTidyBox } from './ui-cognition-tidy.js';
 import { buildFamiliesBox } from './ui-cognition-kin.js';
@@ -119,18 +120,19 @@ let catchUpCount = 30;
 /** What the last re-read came to, so a redraw does not lose it. */
 let rereadStatus = '';
 const settingBoxes = new WeakMap();
+const liveOf = new WeakMap();
 let redrawTimer = null;
 
 /**
- * A change to the chat's Cognition redraws the screen, but not at every one: a re-read saves after
- * each message, and redrawing that often closed what you had open under your click.
+ * A change to the chat's Cognition redraws the screen, gathered up: a re-read saves after each
+ * message. The redraw itself only changes what changed (renderCognitionView).
  */
 function laterRedraw() {
     if (!currentView?.isConnected || redrawTimer) return;
     redrawTimer = setTimeout(() => {
         redrawTimer = null;
         if (currentView?.isConnected) redrawWhenIdle(currentView, () => renderCognitionView(currentView));
-    }, catchingUp() ? 2500 : 300);
+    }, catchingUp() ? 1000 : 250);
 }
 
 /** Which open folds the view has, by their headings (the settings boxes keep their own). */
@@ -305,36 +307,59 @@ export function renderCognitionView(view) {
     }
     clearTimeout(redrawTimer);
     redrawTimer = null;
-    const scroll = view.closest('.sillynpc-tab-panel')?.scrollTop ?? 0;
-    const wasOpen = openDetailKeys(view);
+    const panel = view.closest('.sillynpc-tab-panel');
+    const scroll = panel?.scrollTop ?? 0;
+    const live = staticPart(view);
+    const wasOpen = openDetailKeys(live);
+    // The new drawing is made off screen, then only what changed goes on screen: an unchanged row
+    // keeps its open folds, its buttons and any form open on it (ui-morph.js).
+    const next = el('div');
+    drawLive(view, next);
+    morphChildren(live, next);
+    reopenDetails(live, wasOpen, []);
+    if (panel) panel.scrollTop = scroll;
+}
+
+/**
+ * The part of the screen that holds nothing of the chat (the heading, the intro and the settings
+ * boxes), made once per view, and the box everything else is drawn in.
+ */
+function staticPart(view) {
+    const have = liveOf.get(view);
+    if (have && have.parentNode === view) return have;
     view.replaceChildren();
     view.classList.add('snpc-cognition');
-
     view.append(el('h3', 'sillynpc-section-title', 'Cognition'));
     view.append(el('p', 'notes sillynpc-tab-intro',
         'What each person in this chat remembers, knows and keeps secret, and how each one sees the others. Cognition is kept per chat. '
         + 'Each reply is read for it, everything can be added and fixed by hand here, and each person\'s own part goes to the story before each reply. Records always use names, never he, she or they.'));
-    // The settings boxes hold nothing of the chat, so the same ones come back after each redraw,
-    // still open, with what was typed and what Compare showed.
     let boxes = settingBoxes.get(view);
     if (!boxes) {
         boxes = [buildCognitionSettingsBox(), buildCognitionReadingBox(), buildCognitionTidyBox(), buildFamiliesBox()];
         settingBoxes.set(view, boxes);
     }
     view.append(...boxes);
-    queueMicrotask(() => reopenDetails(view, wasOpen, boxes));
+    const live = el('div', 'snpc-cog-live');
+    live.setAttribute('data-morph', '');
+    view.append(live);
+    liveOf.set(view, live);
+    return live;
+}
 
+/** Everything of the open chat, drawn into `next` (off screen). */
+function drawLive(view, next) {
     const store = cognitionStore();
     const shownWorldTabs = worldTabs();
     if (!shownWorldTabs.some(t => t[0] === tab) && ['family', 'circles'].includes(tab)) tab = 'memories';
     if (!store) {
-        view.append(el('p', 'notes', 'Open a chat to see its Cognition.'));
+        next.append(el('p', 'notes', 'Open a chat to see its Cognition.'));
         // A world's family tree and circles are canon, so they can be edited with no chat open.
         if (shownWorldTabs.length) {
             if (!shownWorldTabs.some(t => t[0] === tab)) tab = shownWorldTabs[0][0];
-            view.append(tabBar(view, shownWorldTabs));
+            next.append(tabBar(view, shownWorldTabs));
             const body = el('div', 'snpc-cog-body');
-            view.append(body);
+            body.setAttribute('data-morph', '');
+            next.append(body);
             renderWorldTab(body, { store: null, roster: null, people: null, who: '', name: '', redraw: () => renderCognitionView(view) });
         }
         return;
@@ -343,9 +368,9 @@ export function renderCognitionView(view) {
     const people = pickSource(store, roster);
     if (!roster.has(picked)) picked = people.first.find(id => !isPlayerId(id)) || people.first[0] || '';
 
-    renderOverview(view);
+    renderOverview(next);
     if (!picked) {
-        view.append(el('p', 'notes', 'Nobody to show yet: add characters to this chat\'s cast first.'));
+        next.append(el('p', 'notes', 'Nobody to show yet: add characters to this chat\'s cast first.'));
         return;
     }
 
@@ -367,18 +392,15 @@ export function renderCognitionView(view) {
             if (ok) forgetByHand(picked);
         }, { icon: 'fa-eraser', title: 'Forget this person in this chat', danger: true }));
     }
-    view.append(pickRow);
+    next.append(pickRow);
 
-    view.append(tabBar(view, [...TABS, ...shownWorldTabs]));
+    next.append(tabBar(view, [...TABS, ...shownWorldTabs]));
 
     const body = el('div', 'snpc-cog-body');
-    view.append(body);
+    body.setAttribute('data-morph', '');
+    next.append(body);
     const ctx = { store, roster, people, who: picked, name: roster.nameOf(picked), redraw: () => renderCognitionView(view) };
-    if (renderWorldTab(body, ctx)) {
-        const panel = view.closest('.sillynpc-tab-panel');
-        if (panel) panel.scrollTop = scroll;
-        return;
-    }
+    if (renderWorldTab(body, ctx)) return;
     try {
         if (tab === 'knowledge') renderKnowledge(body, ctx);
         else if (tab === 'relationships') renderRelationships(body, ctx);
@@ -389,9 +411,6 @@ export function renderCognitionView(view) {
         console.error('[Worldkit] Cognition view failed', tab, err);
         body.append(el('p', 'notes', 'This part could not be drawn.'));
     }
-
-    const panel = view.closest('.sillynpc-tab-panel');
-    if (panel) panel.scrollTop = scroll;
 }
 
 function renderOverview(view) {

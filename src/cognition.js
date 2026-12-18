@@ -173,6 +173,16 @@ export const undoRecord = (kind, id) => changeCognition(s => undoOne(s, kind, id
 export const undoRelationshipChange = (key, relId) => changeCognition(s => undoChange(s, key, relId));
 export const undoLoopClose = (key, loopId) => changeCognition(s => undoClose(s, key, loopId));
 /** Settles a loop by hand (kept, broken, dropped or expired), or opens it again with how 'open'. */
+/** Keeps a maybe-stale loop open, counting its quiet messages again from messageId. */
+export function keepLoopOpen(loopId, messageId) {
+    return changeCognition((s) => {
+        const loop = getRecord(s, 'loop', loopId);
+        if (!loop || !Number.isInteger(messageId)) return null;
+        loop.seen_msg = Math.max(loop.seen_msg ?? -1, messageId);
+        return loop;
+    });
+}
+
 export function settleLoopByHand(loopId, how, why = '') {
     return changeCognition((s) => {
         const loop = getRecord(s, 'loop', loopId);

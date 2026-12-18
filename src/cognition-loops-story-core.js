@@ -63,10 +63,15 @@ export function applyLoopPass(store, answer, { table, roster, read, source, mess
         const days = l.due_days === null || l.due_days === undefined || l.due_days === '' ? null : Number(l.due_days);
         const loop = normalizeLoop({
             kind: loopKind(l.kind), text: said.text, quote, owes, to: to && to !== owes ? to : '', aware: heard, due: due.ok ? due.text : '',
+            seen_msg: Number.isInteger(source?.messageId) ? source.messageId : -1,
             start_day: day, start_clock: clock, due_days: day && Number.isFinite(days) && days >= 0 ? days : null,
         }, now);
         const already = store.loops.find(x => isOpen(x) && sameLoop(x, loop));
-        if (already) { already.touched = Math.max(already.touched, store.order || 0); continue; }
+        if (already) {
+            already.touched = Math.max(already.touched, store.order || 0);
+            if (Number.isInteger(source?.messageId) && source.messageId > (already.seen_msg ?? -1)) already.seen_msg = source.messageId;
+            continue;
+        }
         const rec = addRecord(store, 'loop', { ...loop, source }, { now });
         rec.touched = rec.story_order;
         noteAdded(read, 'loop', rec.id);

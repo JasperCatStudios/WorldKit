@@ -90,6 +90,10 @@ export function normalizeLoop(raw, now = Date.now(), { source = null } = {}) {
         why: status === 'open' ? '' : str(r.why, 300),
         pinned: Boolean(r.pinned),
         touched: int(r.touched, 0, 1e9, int(r.story_order, 0, 1e9, 0)),
+        // The last message that talked about it (its own words, or it was made there): -1 when not
+        // known, as for one written by hand. A loop silent for long enough is shown as maybe stale.
+        seen_msg: Number.isInteger(r.seen_msg) && r.seen_msg >= 0 ? r.seen_msg
+            : Number.isInteger(r.source?.messageId) && r.source.messageId >= 0 ? r.source.messageId : -1,
         closed_order: status === 'open' ? 0 : int(r.closed_order, 0, 1e9, 0),
         story_order: int(r.story_order, 0, 1e9, 0),
         source: source ?? r.source,
@@ -234,6 +238,41 @@ function loopWords(l) {
     return [...new Set(String(l.text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)
         .filter(w => w.length >= 5 && !STOP_WORDS.has(w)).map(fold))]
         .slice(0, 8);
+}
+
+/**
+ * Notes the open loops a message talks about: at least two of a loop's own words (its people's
+ * names aside, since they come up all the time), or its one word when it has only one.
+ * @returns {number} how many
+ */
+export function noteLoopsSeen(store, text, messageId, nameOf = () => '') {
+    const words = fold(text);
+    if (!words || !Number.isInteger(messageId)) return 0;
+    let n = 0;
+    for (const l of store.loops || []) {
+        if (!isOpen(l)) continue;
+        const names = new Set([l.owes, l.to].filter(Boolean).flatMap(id => fold(nameOf(id) || '').split(/\s+/)).filter(Boolean));
+        const own = loopWords(l).filter(w => !names.has(w));
+        const hits = own.filter(w => words.includes(w)).length;
+        if (own.length && hits >= Math.min(2, own.length) && messageId > (l.seen_msg ?? -1)) { l.seen_msg = messageId; n++; }
+    }
+    return n;
+}
+
+/** How many messages an open loop has gone without being talked about, or null when not known. */
+export function loopSilence(loop, lastMessageId) {
+    if (!isOpen(loop) || !Number.isInteger(loop.seen_msg) || loop.seen_msg < 0 || !Number.isInteger(lastMessageId)) return null;
+    return Math.max(0, lastMessageId - loop.seen_msg);
+}
+
+/**
+ * Open loops that may be stale: not talked about for `after` messages or more (0: never). A pinned
+ * loop, and one that runs out on a story day, never is: the day closes that one.
+ */
+export function isStaleLoop(loop, lastMessageId, after) {
+    if (!after || loop.pinned || (loop.start_day && loop.due_days !== null)) return false;
+    const quiet = loopSilence(loop, lastMessageId);
+    return quiet !== null && quiet >= after;
 }
 
 /* ---- story days ---------------------------------------------------------------------------- */

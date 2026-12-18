@@ -52,6 +52,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
     loops: true,
     /** Most open loops kept; past it the least worth goes (pinned ones and ones written by hand never do). */
     loopsOpenMax: 20,
+    /** An open loop not talked about for this many messages is shown as maybe stale, with a Close button. 0: never. */
+    loopsStaleAfter: 50,
     /** Settled loops kept, so you can see how each ended. */
     loopsClosedKeep: 10,
     /** The recall agent (cognition-agent-core.js): a few searches of its own before each reply, on its own connection. */
@@ -132,6 +134,7 @@ export function normalizeCognitionSettings(raw) {
         circles: bool(r.circles, d.circles),
         loops: bool(r.loops, d.loops),
         loopsOpenMax: int(r.loopsOpenMax, 1, 200, d.loopsOpenMax),
+        loopsStaleAfter: int(r.loopsStaleAfter, 0, 5000, d.loopsStaleAfter),
         loopsClosedKeep: int(r.loopsClosedKeep, 0, 200, d.loopsClosedKeep),
         recall: normalizeRecallAgent(r.recall),
         inject: normalizeInject(r.inject),

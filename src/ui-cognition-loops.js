@@ -1,5 +1,6 @@
-import { addByHand, editByHand, removeByHand, undoRecord, settleLoopByHand } from './cognition.js';
-import { LOOP_KIND_LIST, LOOP_ENDS, LOOP_END_WORDS, loopLabel, knowsLoop, everyoneKnows, loopScore } from './cognition-loops-core.js';
+import { getContext } from '../../../../st-context.js';
+import { addByHand, editByHand, removeByHand, undoRecord, settleLoopByHand, keepLoopOpen, cognitionSettings } from './cognition.js';
+import { LOOP_KIND_LIST, LOOP_ENDS, LOOP_END_WORDS, loopLabel, knowsLoop, everyoneKnows, loopScore, isStaleLoop, loopSilence } from './cognition-loops-core.js';
 
 /**
  * WorldKit Cognition: the Open loops tab (fork). What one person knows of that is not settled:
@@ -46,6 +47,9 @@ function settleRow(loop, button, onDone) {
  */
 export function renderLoops(body, { store, roster, people, who, name, buildForm, button, swapIn, sourceWords }) {
     const latest = store.order || 0;
+    const lastMessage = Math.max(0, (getContext()?.chat?.length || 1) - 1);
+    const staleAfter = cognitionSettings().loopsStaleAfter;
+    const stale = (l) => isStaleLoop(l, lastMessage, staleAfter);
     const mine = (store.loops || []).filter(l => knowsLoop(l, who));
     const open = mine.filter(l => l.status === 'open').sort((a, b) => loopScore(b, latest) - loopScore(a, latest) || b.story_order - a.story_order);
     const settled = mine.filter(l => l.status !== 'open').sort((a, b) => b.closed_order - a.closed_order);
@@ -73,7 +77,15 @@ export function renderLoops(body, { store, roster, people, who, name, buildForm,
         head.append(el('span', `snpc-cog-badge is-loop-${loop.kind}`, loopLabel(loop.kind)));
         head.append(el('b', '', loop.text || '(no words)'));
         if (loop.status !== 'open') head.append(el('span', 'snpc-cog-badge', LOOP_END_WORDS[loop.status]));
+        const quiet = stale(loop) ? loopSilence(loop, lastMessage) : null;
+        if (quiet !== null) head.append(el('span', 'snpc-cog-badge is-stale', 'Maybe stale'));
         row.append(head);
+        if (quiet !== null) {
+            const note = el('div', 'snpc-cog-stale notes', `Nobody has talked about this for ${quiet} messages. `);
+            note.append(button('Close it', () => settleLoopByHand(loop.id, 'dropped', `Let go: nobody talked about it for ${quiet} messages.`), { icon: 'fa-check', title: 'Settle it as dropped. You can open it again.' }),
+                button('Keep it', () => keepLoopOpen(loop.id, lastMessage), { icon: 'fa-hand', title: 'Keep it open, and count again from now' }));
+            row.append(note);
+        }
         if (loop.quote) row.append(el('div', 'snpc-cog-quote', `“${loop.quote}”`));
         const people2 = [
             loop.owes ? `made by ${roster.nameOf(loop.owes) || 'someone'}` : '',

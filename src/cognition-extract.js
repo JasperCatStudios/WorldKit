@@ -27,7 +27,7 @@ import {
 import { applyKinPass, kinChangeLine } from './cognition-kin-story-core.js';
 import { kinOn, kinTiesForChat, worldOfId, chatWorld, syncKinKnowledge } from './cognition-kin.js';
 import { pathOf } from './cognition-circles-core.js';
-import { openLoopsTable, touchLoops, pruneLoops, loopLine, endedLine, advanceClock } from './cognition-loops-core.js';
+import { openLoopsTable, touchLoops, pruneLoops, loopLine, endedLine, advanceClock, noteLoopsSeen } from './cognition-loops-core.js';
 import { applyLoopPass, expireLoops } from './cognition-loops-story-core.js';
 import { pronounJobs, buildRewritePrompt, applyRewrites, rewriteBudget } from './cognition-pronoun-fix-core.js';
 import { namedText } from './cognition-extract-core.js';
@@ -295,6 +295,7 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
                 found.dropped.push(...loops.dropped);
                 if (s.clock.day) found.added.push(...expireLoops(s, s.clock.day, read, s.clock.kind));
                 touchLoops(s, text, roster.nameOf, s.order);
+                noteLoopsSeen(s, text, messageId, roster.nameOf);
                 pruneLoops(s, { openMax: cs.loopsOpenMax, closedKeep: cs.loopsClosedKeep, halfLife: cs.inject.halfLife });
             }
             return found;
