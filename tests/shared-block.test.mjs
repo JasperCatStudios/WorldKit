@@ -152,3 +152,38 @@ test('a memory carries what led to it and what came of it, unless switched off',
     const off = R.buildCognitionBlock(s, roster, { scene: ['c_jeralt', P], inject: { ...inject, causes: false } });
     assert.doesNotMatch(off.text, /Because:/);
 });
+
+test('someone who was there but asleep can be set as unaware without leaving the event', () => {
+    const s = S.emptyStore();
+    const ev = S.addRecord(s, 'event', { summary: 'Jeralt kissed the sleeping Rhea.', participants: ['c_jeralt', 'c_rhea'], secret: { owners: ['c_jeralt', 'c_rhea'] } });
+    S.addRecord(s, 'knowledge', { holder: 'c_rhea', event_id: ev.id, method: 'participant', awareness: 'full' });
+    S.addRecord(s, 'memory', { holder: 'c_rhea', event_id: ev.id, summary: 'Jeralt kissed me.', importance: 50 });
+    S.addRecord(s, 'memory', { holder: 'c_jeralt', event_id: ev.id, summary: 'I kissed Rhea while she slept.', importance: 50 });
+    assert.equal(K.knows(s, 'c_rhea', ev), true);
+    const out = K.setEventAwareness(s, ev.id, 'c_rhea', { state: 'unaware', name: 'Rhea' });
+    assert.equal(out.ok, true);
+    assert.equal(out.memories.length, 1);
+    assert.equal(K.knows(s, 'c_rhea', ev), false);
+    assert.equal(K.awarenessOf(s, ev, 'c_rhea').state, 'unaware');
+    assert.ok(K.peopleOfEvent(s, ev).includes('c_rhea'));
+    assert.deepEqual(ev.secret.owners, ['c_jeralt']);
+    assert.equal(s.knowledge.filter(k => k.holder === 'c_rhea' && k.status === 'current').length, 0);
+    const block = R.buildCognitionBlock(s, roster, { scene: ['c_jeralt', 'c_rhea', P], inject });
+    const line = block.text.split('\n').find(l => l.includes('sleeping Rhea'));
+    assert.equal(line, '- Secret: Jeralt kissed the sleeping Rhea. Kept by Jeralt.');
+    // The unaware mark survives a save and load.
+    assert.deepEqual(S.normalizeStore(JSON.parse(JSON.stringify(s))).events[0].unaware, ['c_rhea']);
+});
+
+test('who knew can be changed to told, with who told them, and back to took part', () => {
+    const s = S.emptyStore();
+    const ev = S.addRecord(s, 'event', { summary: 'Alois lost the key.', participants: ['c_alois'] });
+    K.setEventAwareness(s, ev.id, 'c_seteth', { state: 'told', from: 'c_flayn' });
+    assert.deepEqual(K.awarenessOf(s, ev, 'c_seteth'), { state: 'told', part: '', from: 'c_flayn' });
+    K.setEventAwareness(s, ev.id, 'c_seteth', { state: 'saw_part', part: 'heard the clatter', name: 'Seteth' });
+    assert.deepEqual(K.awarenessOf(s, ev, 'c_seteth'), { state: 'saw_part', part: 'heard the clatter', from: '' });
+    assert.equal(s.knowledge.filter(k => k.holder === 'c_seteth' && k.status === 'current').length, 1);
+    K.setEventAwareness(s, ev.id, 'c_seteth', { state: 'none' });
+    assert.equal(K.awarenessOf(s, ev, 'c_seteth').state, 'none');
+    assert.ok(!K.peopleOfEvent(s, ev).includes('c_seteth'));
+});

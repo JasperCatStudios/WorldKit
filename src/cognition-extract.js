@@ -430,6 +430,26 @@ let catching = null;
 export const catchingUp = () => Boolean(catching);
 
 /** Stops the re-read after the request it is on. */
+/**
+ * Reads the message an event came from once more, with today's rules (someone asleep is never
+ * one who knows): what was read from it is put back and read anew. For the "Who knew" editor's
+ * Check again. Returns { ok, why }.
+ */
+export async function checkEventAgain(eventId) {
+    const store = cognitionStore();
+    const ev = store?.events.find(e => e.id === eventId);
+    if (!ev) return { ok: false, why: 'The event is gone.' };
+    const src = ev.source || {};
+    if (src.type !== 'chat' || !Number.isFinite(Number(src.messageId))) return { ok: false, why: 'It was not read from a message, so there is nothing to read again.' };
+    const id = Number(src.messageId);
+    const message = getContext()?.chat?.[id];
+    if (!message || message.is_system) return { ok: false, why: `Message ${id} is gone or hidden.` };
+    if ((message.swipe_id ?? 0) !== (src.swipeId ?? 0)) return { ok: false, why: `Message ${id} shows another swipe now.` };
+    if (!findRead(store, readKey(id, src.swipeId ?? 0), 'light')) return { ok: false, why: `The first read of message ${id} is too old to replace. Use the hand edit.` };
+    const out = await runLightPass(id, { force: true, pulled: true });
+    return out ? { ok: true, why: '' } : { ok: false, why: `Message ${id} could not be read just now.` };
+}
+
 export function stopCatchUp() { if (catching) catching.stop = true; }
 
 /**

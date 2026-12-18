@@ -374,7 +374,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         }
         const keepers = [...new Set((Array.isArray(e.secret) ? e.secret : []).map(table.real).filter(id => id && (participants.includes(id) || witnesses.some(w => w.id === id))))];
         const ev = addRecord(store, 'event', {
-            kind: 'event', summary: summary.text, place: str(e.place, TEXT.short), date, participants, witnesses,
+            kind: 'event', summary: summary.text, place: str(e.place, TEXT.short), date, participants, witnesses, unaware: [...unaware],
             secret: keepers.length ? { owners: keepers } : null,
             quotes: keptQuotes(e.quotes, table, roster, text), source,
         }, { now });

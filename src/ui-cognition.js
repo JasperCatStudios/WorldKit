@@ -12,9 +12,10 @@ import { MEMORY_KIND_WORDS, kindLabel, unsortedMemories } from './cognition-sort
 import { personPicker, peoplePicker, quotesEditor } from './ui-cognition-pick.js';
 import { renderLoops } from './ui-cognition-loops.js';
 import { sortOldMemories, sorting, stopSorting } from './cognition-sort.js';
-import { rereadChat, planReread, rereadConnection, catchingUp, stopCatchUp } from './cognition-extract.js';
+import { rereadChat, planReread, rereadConnection, catchingUp, stopCatchUp, checkEventAgain } from './cognition-extract.js';
+import { AWARE_STATES, awarenessOf, peopleOfEvent } from './cognition-knowledge-core.js';
 import {
-    cognitionStore, cognitionRoster, castCharacters, currentPlayerId, addByHand, editByHand, removeByHand, forgetByHand,
+    cognitionStore, cognitionRoster, castCharacters, currentPlayerId, addByHand, editByHand, removeByHand, forgetByHand, setEventAwarenessByHand,
     undoRecord, setRelationshipByHand, setRulesByHand, putBackRelationship, applyTiesToCast, cognitionCounts,
     exportCognitionFile, importCognitionFile, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
@@ -649,6 +650,90 @@ function eventLine(store, roster, eventId) {
     return { ev, text: ev.summary || '(no words)' };
 }
 
+/* ------------------------------------------------------------------ who knew */
+
+/**
+ * The "Who knew" editor of one event: a row per person it touches, each with how they stand to
+ * it (took part and knows, was there but did not know, saw part, was told, does not know), and a
+ * row to add someone. Save keeps them all at once. Check again reads the event's message anew.
+ */
+function whoKnewEditor(ev, { store, roster, people }, back) {
+    const host = el('div', 'snpc-cog-editing snpc-cog-whoknew');
+    host.append(el('b', '', 'Who knew'));
+    host.append(el('p', 'notes', 'Someone asleep, knocked out or hidden from was there but did not know: they keep no knowledge or memory of it, and the story is never told they know.'));
+    const rows = [];
+    const list = el('div');
+    const addRow = (id, stand = null) => {
+        if (!id || rows.some(r => r.id === id)) return;
+        const now = stand || awarenessOf(store, ev, id);
+        const line = el('div', 'snpc-cog-bar');
+        const pick = el('select', 'text_pole');
+        for (const st of AWARE_STATES) pick.append(new Option(st.label, st.id));
+        pick.value = now.state;
+        const part = el('input', 'text_pole');
+        part.placeholder = 'Which part';
+        part.value = now.part;
+        const from = el('select', 'text_pole');
+        from.append(new Option('(told by nobody in particular)', ''));
+        for (const p of people?.people || []) if (p.id !== id) from.append(new Option(`told by ${p.name}`, p.id));
+        from.value = now.from;
+        const show = () => { part.style.display = pick.value === 'saw_part' ? '' : 'none'; from.style.display = pick.value === 'told' ? '' : 'none'; };
+        pick.addEventListener('change', show);
+        show();
+        line.append(el('span', 'snpc-cog-field-label', roster.nameOf(id) || id), pick, part, from);
+        list.append(line);
+        rows.push({ id, start: now, pick, part, from });
+    };
+    // A persona card that is the player is listed once, as the player.
+    const canon = roster.canon || ((x) => x);
+    const merged = [...(roster.merged || [])].reduce((m, [card, to]) => m.set(to, [...(m.get(to) || []), card]), new Map());
+    const standOf = (id) => {
+        const own = awarenessOf(store, ev, id);
+        if (own.state !== 'none') return own;
+        for (const card of merged.get(id) || []) { const a = awarenessOf(store, ev, card); if (a.state !== 'none') return a; }
+        return own;
+    };
+    for (const id of [...new Set(peopleOfEvent(store, ev).map(canon))]) addRow(id, standOf(id));
+    host.append(list);
+    const more = el('select', 'text_pole');
+    more.append(new Option('Add someone…', ''));
+    for (const p of people?.people || []) more.append(new Option(p.name, p.id));
+    more.addEventListener('change', () => { addRow(more.value); more.value = ''; });
+    host.append(more);
+    const acts = el('div', 'snpc-cog-bar');
+    acts.append(button('Save', async () => {
+        const changes = rows.map(r => ({ id: r.id, state: r.pick.value, part: r.part.value.trim(), from: r.from.value }))
+            .filter((c, i) => c.state !== rows[i].start.state || c.part !== rows[i].start.part || c.from !== rows[i].start.from);
+        if (!changes.length) { back(); return; }
+        const lost = changes.filter(c => c.state === 'unaware' || c.state === 'none')
+            .flatMap(c => store.memories.filter(m => canon(m.holder) === c.id && m.event_id === ev.id));
+        let dropMemories = false;
+        if (lost.length) {
+            dropMemories = Boolean(await Popup.show.confirm(
+                `Also delete ${lost.length} ${lost.length === 1 ? 'memory' : 'memories'} of it?`,
+                `${[...new Set(lost.map(m => roster.nameOf(m.holder)))].join(', ')} did not know it happened, so a memory of it is wrong. Cancel keeps the memories and still saves who knew.`,
+            ));
+        }
+        setEventAwarenessByHand(ev.id, changes, { dropMemories });
+    }, { icon: 'fa-check' }));
+    if (ev.source?.type === 'chat') {
+        const again = button('Check again', async () => {
+            const b = again;
+            const ok = await Popup.show.confirm('Read this message again?', `Message ${ev.source.messageId} is read anew with today's rules, so someone asleep is no longer one who knows. What was read from it before is replaced, edits by hand included. It costs one request on the Cognition connection.`);
+            if (!ok) return;
+            if (b) b.disabled = true;
+            const out = await checkEventAgain(ev.id);
+            if (b) b.disabled = false;
+            if (out.ok) globalThis.toastr?.success('Read again.', 'WorldKit');
+            else globalThis.toastr?.warning(out.why, 'WorldKit');
+        }, { icon: 'fa-rotate', title: 'Read the message this came from again' });
+        acts.append(again);
+    }
+    acts.append(button('Cancel', back));
+    host.append(acts);
+    return host;
+}
+
 /* ------------------------------------------------------------------ knowledge */
 
 function renderKnowledge(body, { store, roster, people, who, name }) {
@@ -722,6 +807,7 @@ function renderKnowledge(body, { store, roster, people, who, name }) {
             acts.append(button('', () => swapIn(row, back => buildForm(EVENT_FIELDS, ev, {
                 people, onSave: (data) => editByHand('event', ev.id, data), onCancel: back,
             })), { icon: 'fa-pen-to-square', title: 'Edit the event itself (everyone who knows it sees the change)' }));
+            acts.append(button('', () => swapIn(row, back => whoKnewEditor(ev, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
         }
         if (k.source.type === 'chat') acts.append(button('', () => undoRecord('knowledge', k.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
         acts.append(button('', () => removeByHand('knowledge', k.id), { icon: 'fa-trash', title: `${name} no longer knows this`, danger: true }));
@@ -761,10 +847,11 @@ function renderSecrets(body, { store, roster, people, who, name }) {
         for (const e of list) {
             const row = el('div', 'snpc-cog-row');
             row.append(el('b', '', e.summary || '(no words)'));
-            const owners = e.secret.owners.map(id => roster.nameOf(id)).filter(Boolean);
-            const knowers = store.knowledge.filter(k => k.event_id === e.id && k.status === 'current' && !e.secret.owners.includes(k.holder))
-                .map(k => `${roster.nameOf(k.holder) || 'someone'}${k.awareness !== 'full' ? ` (${k.awareness})` : ''}`);
-            row.append(el('div', 'notes', `Kept by ${owners.join(', ') || 'nobody'}. ${knowers.length ? `Also known to ${knowers.join(', ')}.` : 'Nobody else knows.'}`));
+            const owners = [...new Set(e.secret.owners.map(id => roster.nameOf(id)).filter(Boolean))];
+            const knowers = [...new Set(store.knowledge.filter(k => k.event_id === e.id && k.status === 'current' && !e.secret.owners.includes(k.holder))
+                .map(k => `${roster.nameOf(k.holder) || 'someone'}${k.awareness !== 'full' ? ` (${k.awareness})` : ''}`))].filter(n => !owners.includes(n));
+            const unaware = [...new Set((e.unaware || []).map(id => roster.nameOf(id)).filter(Boolean))];
+            row.append(el('div', 'notes', `Kept by ${owners.join(', ') || 'nobody'}. ${knowers.length ? `Also known to ${knowers.join(', ')}.` : 'Nobody else knows.'}${unaware.length ? ` Did not know it happened: ${unaware.join(', ')}.` : ''}`));
             const foot = el('div', 'snpc-cog-row-foot');
             foot.append(el('small', 'notes', sourceWords(e)));
             const acts = el('span', 'snpc-cog-acts');
@@ -776,6 +863,7 @@ function renderSecrets(body, { store, roster, people, who, name }) {
                 },
                 onCancel: back,
             })), { icon: 'fa-pen', title: 'Edit' }));
+            acts.append(button('', () => swapIn(row, back => whoKnewEditor(e, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
             acts.append(button('', async () => {
                 const ok = await Popup.show.confirm('Delete this secret?', 'The event goes, and so does everyone\'s knowledge of it.');
                 if (ok) removeByHand('event', e.id);

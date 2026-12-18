@@ -72,7 +72,7 @@ export function currentKnowledge(store, holder) {
  * secret is still kept from them (and the keeper is not told that they suspect).
  */
 export function knows(store, holder, event) {
-    if (!event) return false;
+    if (!event || event.unaware?.includes(holder)) return false;
     if (event.secret?.owners?.includes(holder) || event.participants?.includes(holder)) return true;
     if (event.witnesses?.some(w => w.id === holder && !w.part)) return true;
     return store.knowledge.some(k => k.holder === holder && k.event_id === event.id && k.status === 'current' && k.awareness === 'full' && !k.believed_version);
@@ -466,4 +466,79 @@ export function factLine(store, roster, e, here) {
     const s = once(suspects); if (s.length) bits.push(`Suspects: ${listNames(s)}.`);
     const r = once(rumor); if (r.length) bits.push(`Heard a rumor: ${listNames(r)}.`);
     return bits.length > 1 ? bits.join(' ') : '';
+}
+
+/* ---- who knew of an event, set by hand -------------------------------------------------- */
+
+/** How one person can stand to an event, as the "Who knew" editor offers it. */
+export const AWARE_STATES = Object.freeze([
+    { id: 'took_part', label: 'Took part, and knows' },
+    { id: 'unaware', label: 'Was there but did not know (asleep, hidden from)' },
+    { id: 'saw_part', label: 'Saw or heard part of it' },
+    { id: 'told', label: 'Was told or found out later' },
+    { id: 'none', label: 'Does not know' },
+]);
+
+/**
+ * Where one person stands to an event now: { state, part, from }.
+ */
+export function awarenessOf(store, event, id) {
+    if (!event) return { state: 'none', part: '', from: '' };
+    if (event.unaware?.includes(id)) return { state: 'unaware', part: '', from: '' };
+    if (event.participants?.includes(id) || event.secret?.owners?.includes(id)) return { state: 'took_part', part: '', from: '' };
+    const w = event.witnesses?.find(x => x.id === id);
+    if (w) return w.part ? { state: 'saw_part', part: w.part, from: '' } : { state: 'took_part', part: '', from: '' };
+    const k = currentKnowledge(store, id).find(r => r.event_id === event.id);
+    if (k) return { state: 'told', part: '', from: k.source_char || '' };
+    return { state: 'none', part: '', from: '' };
+}
+
+/** Everyone an event touches, in the order the editor lists them. */
+export function peopleOfEvent(store, event) {
+    if (!event) return [];
+    const ids = [...(event.secret?.owners || []), ...(event.participants || []), ...(event.witnesses || []).map(w => w.id), ...(event.unaware || []),
+        ...store.knowledge.filter(k => k.event_id === event.id && k.status === 'current').map(k => k.holder)];
+    return [...new Set(ids.filter(Boolean))];
+}
+
+/**
+ * Sets how one person stands to an event (Jessie, Dec 18: "make her unaware of this secret
+ * without removing her from being involved"). Their old rows for it go and the new one is kept;
+ * someone who did not know of it stops keeping it as a secret. Returns the IDs of their memories
+ * of the event, which the caller may take away for someone who did not know or does not know.
+ *
+ * @param {{ state: string, part?: string, from?: string, name?: string, source?: object, now?: number }} opts
+ * @returns {{ ok: boolean, memories: string[] }}
+ */
+export function setEventAwareness(store, eventId, id, { state, part = '', from = '', name = '', source = { type: 'hand' }, now = Date.now() } = {}) {
+    const e = store.events.find(x => x.id === eventId);
+    if (!e || !id || !AWARE_STATES.some(s => s.id === state)) return { ok: false, memories: [] };
+    e.participants = e.participants.filter(x => x !== id);
+    e.witnesses = e.witnesses.filter(w => w.id !== id);
+    e.unaware = (e.unaware || []).filter(x => x !== id);
+    for (const k of store.knowledge.filter(r => r.holder === id && r.event_id === e.id)) removeRecord(store, 'knowledge', k.id);
+    if ((state === 'unaware' || state === 'none' || state === 'told') && e.secret?.owners?.includes(id)) {
+        e.secret.owners = e.secret.owners.filter(x => x !== id);
+    }
+    const player = isPlayerId(id);
+    const bit = clean(part);
+    if (state === 'took_part') {
+        e.participants.push(id);
+        if (!player) addRecord(store, 'knowledge', { holder: id, event_id: e.id, awareness: 'full', method: 'participant', confidence: 100, source }, { now });
+    } else if (state === 'saw_part') {
+        e.witnesses.push({ id, part: bit });
+        if (!player) {
+            addRecord(store, 'knowledge', {
+                holder: id, event_id: e.id, awareness: bit ? 'partial' : 'full', method: 'witness', confidence: 90,
+                explanation: bit && name ? `${name} ${bit[0].toLowerCase()}${bit.slice(1)}` : bit, source,
+            }, { now });
+        }
+    } else if (state === 'told') {
+        if (!player) addRecord(store, 'knowledge', { holder: id, event_id: e.id, awareness: 'full', method: 'told', source_char: from, confidence: 90, source }, { now });
+    } else if (state === 'unaware') {
+        e.unaware.push(id);
+    }
+    const memories = state === 'unaware' || state === 'none'
+        ? store.memories.filter(m => m.holder === id && m.event_id === e.id).map(m => m.id) : [];
+    return { ok: true, memories };
 }

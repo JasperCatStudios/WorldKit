@@ -17,6 +17,7 @@ import { exportCognition, importCognition, describeImport } from './cognition-tr
 import { activityRecords, viewLine, sharedCounts } from './cognition-hookup-core.js';
 import { kinTiesForChat, kinForChatFile, kinForCharacterFile, mergeFamilies } from './cognition-kin.js';
 import { loopsFromThreads } from './cognition-loops-core.js';
+import { setEventAwareness } from './cognition-knowledge-core.js';
 
 /**
  * WorldKit Cognition, the SillyTavern side (fork): where the store lives (this chat's metadata),
@@ -169,6 +170,27 @@ export const addByHand = (kind, raw) => changeCognition(s => addRecord(s, kind, 
 export const editByHand = (kind, id, patch) => changeCognition(s => editRecord(s, kind, id, { ...patch, source: HAND }));
 export const removeByHand = (kind, id) => changeCognition(s => removeRecord(s, kind, id));
 export const forgetByHand = (charId) => changeCognition(s => forgetCharacter(s, charId));
+
+/**
+ * Sets who knew of an event, by hand: `changes` is [{ id, state, part, from }]. With `dropMemories`,
+ * the memories of it held by someone who did not know of it go too.
+ */
+export function setEventAwarenessByHand(eventId, changes, { dropMemories = false } = {}) {
+    const roster = cognitionRoster();
+    return changeCognition((s) => {
+        for (const c of changes || []) {
+            // A persona card that is the player is the same person: it is set under the player's ID.
+            const id = roster.canon(c.id);
+            const aliases = [...roster.merged].filter(([, to]) => to === id).map(([card]) => card);
+            for (const a of aliases) {
+                const gone = setEventAwareness(s, eventId, a, { state: 'none', source: HAND });
+                if (dropMemories && (c.state === 'unaware' || c.state === 'none')) for (const m of gone.memories) removeRecord(s, 'memory', m);
+            }
+            const out = setEventAwareness(s, eventId, id, { state: c.state, part: c.part, from: roster.canon(c.from), name: roster.nameOf(id), source: HAND });
+            if (dropMemories) for (const m of out.memories) removeRecord(s, 'memory', m);
+        }
+    });
+}
 export const undoRecord = (kind, id) => changeCognition(s => undoOne(s, kind, id));
 export const undoRelationshipChange = (key, relId) => changeCognition(s => undoChange(s, key, relId));
 export const undoLoopClose = (key, loopId) => changeCognition(s => undoClose(s, key, loopId));

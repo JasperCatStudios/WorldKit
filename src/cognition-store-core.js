@@ -220,6 +220,8 @@ export function normalizeEvent(raw, now = Date.now()) {
         witnesses: (Array.isArray(r.witnesses) ? r.witnesses : []).filter(isObj).map(w => ({
             id: str(w.id, 120), part: str(w.part, TEXT.short),
         })).filter(w => w.id).slice(0, 40),
+        /** Who it was done to or near but who did not know it happened (asleep, hidden from). */
+        unaware: idList(r.unaware),
         secret: r.secret && (secretOwners.length || r.secret === true || isObj(r.secret)) ? { owners: secretOwners } : null,
         truth: oneOf(r.truth, TRUTHS, 'true'),
         /** For a claim: who said it. */
@@ -1146,7 +1148,7 @@ export function withMergedIds(store, merged) {
             .filter(r => r.from !== r.to),
         knowledge: store.knowledge.map(k => (merged.has(String(k.holder)) || merged.has(String(k.source_char)) ? { ...k, holder: c(k.holder), source_char: c(k.source_char) } : k)),
         events: store.events.map(e => ({
-            ...e, by: c(e.by), participants: list(e.participants), witnesses: (e.witnesses || []).map(w => ({ ...w, id: c(w.id) })),
+            ...e, by: c(e.by), participants: list(e.participants), witnesses: (e.witnesses || []).map(w => ({ ...w, id: c(w.id) })), unaware: list(e.unaware || []),
             secret: e.secret ? { ...e.secret, owners: list(e.secret.owners) } : e.secret,
         })),
         loops: (store.loops || []).map(l => ({ ...l, owes: c(l.owes), to: c(l.to), aware: list(l.aware || []) })),
