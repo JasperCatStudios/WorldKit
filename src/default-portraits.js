@@ -1,5 +1,6 @@
 import { getSettings, saveSettings } from './settings.js';
 import { persistGeneratedImage } from './api.js';
+import { canonicalPortraitPath } from './portraits-core.js';
 import { debugLog } from './constants.js';
 import { getContext } from '../../../../st-context.js';
 
@@ -299,7 +300,8 @@ export function faceForCard(char, { random } = {}) {
     // Still in the pool? A face that was removed has to be replaced rather than left
     // pointing at a file that is gone.
     const pool = getPool();
-    if (char.defaultPortrait && pool.some(entry => entry.src === char.defaultPortrait)) {
+    const kept = canonicalPortraitPath(char.defaultPortrait);
+    if (kept && pool.some(entry => canonicalPortraitPath(entry.src) === kept)) {
         return char.defaultPortrait;
     }
 

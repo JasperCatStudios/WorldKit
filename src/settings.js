@@ -22,6 +22,8 @@ import { normalizeCombatBlock } from './combat-store.js';
 import { normalizeGallery } from './gallery-core.js';
 import { normalizeGenericLibrary } from './combat-generic.js';
 import { normalizePortraits } from './portraits-core.js';
+import { normalizeFacePool } from './face-pool-core.js';
+import { loadFacePool, scheduleFacePoolSave } from './face-pool-store.js';
 
 /** statusTracker keys that nothing reads any more. See the migration that removes them from saved settings. */
 const OBSOLETE_TRACKER_KEYS = [
@@ -272,7 +274,7 @@ export const defaultSettings = {
      * stranger in the story wore the same face. Each entry is { src, tags }, and the tags
      * are matched against the speaker's name so a guard draws from the guards.
      *
-     * @type {Array<{ src: string, tags: string[] }>}
+     * @type {Array<{ src: string, tags: string[], gender: string, at?: number }>}
      */
     defaultImages: [],
     /**
@@ -945,16 +947,14 @@ export function normalizeSettings(settings) {
         }
         delete settings.defaultImage;
     }
-    settings.defaultImages = settings.defaultImages
-        .filter(entry => entry && typeof entry.src === 'string' && entry.src)
-        .map(entry => ({
-            src: entry.src,
-            tags: (Array.isArray(entry.tags) ? entry.tags : [])
-                .map(tag => String(tag).trim()).filter(Boolean),
-            // Was dropped here, so a gender chosen in the face pool vanished at the next load.
-            gender: entry.gender === 'female' || entry.gender === 'male' ? entry.gender : '',
-        }));
-
+    // Each picture once, written one way, and gender and tags kept (gender used to be dropped here, so a gender chosen
+    // in the face pool vanished at the next load). A face taken out of the pool is remembered in removedFaces, so a
+    // second open tab cannot bring it back (face-pool-core.js).
+    {
+        const faces = normalizeFacePool(settings.defaultImages, settings.removedFaces);
+        settings.defaultImages.splice(0, settings.defaultImages.length, ...faces.pool);
+        if (faces.removed.length) settings.removedFaces = faces.removed; else delete settings.removedFaces;
+    }
 
     if (typeof settings.speakerIgnoreList !== 'string') settings.speakerIgnoreList = '';
 
@@ -1262,6 +1262,8 @@ export function saveSettings() {
     saveSettingsDebounced();
     // The characters are kept in their own file, not in settings.json (see character-store.js).
     scheduleCharacterSave();
+    // The faces for strangers are also copied to their own file, so a second open tab cannot lose one (face-pool-store.js).
+    scheduleFacePoolSave();
 }
 
 /**
@@ -1271,6 +1273,8 @@ export function saveSettings() {
 export async function loadCharacters() {
     const settings = getSettings();
     const kept = await loadCharacterStore(settings);
+    // Merges in faces another tab saved that this settings.json lost.
+    await loadFacePool(settings);
     normalizeSettings(settings);
     return kept;
 }

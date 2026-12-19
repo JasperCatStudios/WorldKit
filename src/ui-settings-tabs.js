@@ -23,6 +23,7 @@ import { getSecretLabelById } from '../../../../secrets.js';
 import { getRequestHeaders } from '../../../../../script.js';
 import { getContext } from '../../../../extensions.js';
 import { clearRuns } from './default-portraits.js';
+import { addFace, removeFace, touchFace } from './face-pool-core.js';
 import { triggerReprocess } from './chat.js';
 import { renderForkSettings, buildStrangerVoices } from './ui-character-extras.js';
 import { renderFactionSettings } from './ui-faction.js';
@@ -620,6 +621,7 @@ export function renderDefaultView(view, rerender) {
         tags.value = (entry.tags || []).join(', ');
         tags.addEventListener('change', () => {
             entry.tags = tags.value.split(',').map(t => t.trim()).filter(Boolean);
+            touchFace(entry);
             saveSettings();
         });
         cell.appendChild(tags);
@@ -634,6 +636,7 @@ export function renderDefaultView(view, rerender) {
         gender.value = entry.gender || '';
         gender.addEventListener('change', () => {
             entry.gender = gender.value;
+            touchFace(entry);
             saveSettings();
             rerender?.();
         });
@@ -645,8 +648,12 @@ export function renderDefaultView(view, rerender) {
         remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
         remove.title = 'Take this face out of the pool.';
         remove.addEventListener('click', () => {
-            const at = getSettings().defaultImages.indexOf(entry);
-            if (at !== -1) getSettings().defaultImages.splice(at, 1);
+            // Remembered as taken out, so another open tab cannot put it back. The picture's file stays on disk.
+            const settings = getSettings();
+            const faces = { pool: [...settings.defaultImages], removed: settings.removedFaces || [] };
+            removeFace(faces, entry.src);
+            settings.defaultImages.splice(0, settings.defaultImages.length, ...faces.pool);
+            settings.removedFaces = faces.removed;
             saveSettings();
             // Anybody already wearing it is given another the next time they are drawn;
             // faceForCard checks that the face it remembers is still in the pool.
@@ -674,11 +681,16 @@ export function renderDefaultView(view, rerender) {
         try {
             const settings = getSettings();
             if (!Array.isArray(settings.defaultImages)) settings.defaultImages = [];
+            let same = 0;
             for (const dataUri of picked) {
                 const stored = await persistGeneratedImage(dataUri, 'default');
-                settings.defaultImages.push({ src: stored, tags: [], gender: '' });
+                // The same picture added twice is one face: the writer hands back the file it already has.
+                const faces = { pool: settings.defaultImages, removed: settings.removedFaces || [] };
+                if (!addFace(faces, stored).added) same++;
+                settings.removedFaces = faces.removed;
             }
             saveSettings();
+            if (same) toastr.info(`${same} of those ${same === 1 ? 'is' : 'are'} already in the pool, so ${same === 1 ? 'it was' : 'they were'} not added again.`, PRODUCT_NAME);
         } catch (err) {
             console.error(LOG_PREFIX, 'Could not add fallback portraits', err);
             toastr.error(String(err.message || err), PRODUCT_NAME);
