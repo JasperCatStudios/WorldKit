@@ -1,6 +1,6 @@
 # Make your own activity
 
-You can add a completely new activity to the Activities hub with one `.js` file. It shows up as a tile in the tab you choose, and it gets the same partner choice, energy cost, streaks and Customize card as the built-in activities. You write only the game; Worldkit does the bookkeeping (XP, items, the story report).
+You can add a completely new activity to the Activities hub with one `.js` file. It shows up as a tile in the tab you choose, and it gets the same partner choice, energy cost, streaks and Customize card as the built-in activities. You write only the game; Worldkit does the bookkeeping (XP, items, the story report, and the partner's memory of it in Cognition).
 
 > An activity file runs like a SillyTavern extension and can do anything one can. Only add files you trust.
 
@@ -57,13 +57,21 @@ window.WorldkitActivities.register({
 | `preset`, `term(key)` | The active world preset and its wording, for example `api.term('knowledge')`. |
 | `settings` | The Activities settings (`difficulty`, `assist`, `actionKey`, ...). |
 | `talk(beat, { state, player, outcome, event })` | The partner says something short. `beat` is `'start'`, `'moment'`, `'end'` or `'chat'`; the details say in plain words what is happening. Never blocks and never throws. |
-| `settle({ grade, summary, levelXp, profXp, subject, items, consume, winners })` | Ends the activity: records it, pays XP, hands out items, writes the story report. Call it once. Returns the lines to show. `grade` is `perfect`, `good`, `fair`, `poor` or `failed`. |
+| `settle({ grade, summary, levelXp, profXp, partnerProfXp, subject, items, consume, winners })` | Ends the activity: records it, pays XP, hands out items, writes the story report, and gives the partner a memory of it in Cognition (see below). Call it once. Returns the lines to show. `grade` is `perfect`, `good`, `fair`, `poor` or `failed`. `partnerProfXp` is skill XP for the partner in `subject`. |
 | `result({ title, grade, extra, lines, again })` | Shows the result card with **Play again** and **Back to the hub** buttons. |
 | `sfx(tag)`, `music(tag)` | Play a sound tag, or start (`music(tag)`) or stop (`music('')`) a loop. They follow the player's music and volume settings. |
 | `loadArt(img, key, vars, onMissing)` | Put a picture by manifest key in an `<img>`, searching the world, user and Content Kit folders. See [ASSETS-README.md](ASSETS-README.md). |
 | `inventory` | `{ active, items(), give(items), take(name, qty) }`. Use the pack only when `active` is true. |
 | `leave()`, `restart()` | Back to the hub, or run again. |
 | `rng` | A random function (`Math.random`). |
+
+## The partner remembers it (Cognition)
+
+The Bond Tracker is gone, and Cognition keeps relationships now. You don't call anything for it: when an activity played with a partner reaches `api.settle(...)`, Worldkit gives that partner a memory of it and a shared moment with the player, with up to two lines said during it from `api.talk(...)`. It happens once per partner for each day in the story, and only while **Use Cognition** is on. When it happens, the lines `settle` returns include "*Name* will remember this."
+
+Played alone, nothing goes to Cognition.
+
+**Older activity files.** Files written before the change may still pass `bonds: [...]` to `settle`. That field now does nothing, and the file still works. You can delete it.
 
 ## Looping music
 

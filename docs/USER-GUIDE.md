@@ -311,7 +311,7 @@ Each tracker:
 
 There are three trackers: **Internal States**, **Vitals** and **Inventory**. The **Look** choice changes how they are drawn. **Cognition** has its own tab and is covered below. It took over Open Threads, which has been removed.
 
-The Bond Tracker has been removed. WorldKit Cognition will bring relationships back. Old bond records in your chats are deleted when you open them, and the old bond looks are removed from your regex scripts.
+The Bond Tracker has been removed. Relationships are now kept by Cognition, below. Old bond records in your chats are deleted when you open them, and the old bond looks are removed from your regex scripts.
 
 ### Turn on any tracker
 
@@ -1364,6 +1364,7 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 - **Fishing and Gardening:** wait for a bite and reel it in, or tend beds over several days.
 - **Crafting:** alchemy and smithing.
 - **Study:** a matching-pairs game that builds what a character knows.
+- **Done with someone:** the partner remembers it in Cognition, once a day in the story. See [From Activities](#cognition) under Cognition.
 - **Your own activities:** see `docs/MAKE-AN-ACTIVITY.md`. **Customize** renames activities and terms for a world; see `docs/ASSETS-README.md` for art and sounds.
 
 ### Settings
