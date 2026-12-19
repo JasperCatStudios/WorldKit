@@ -4140,3 +4140,39 @@ body.wk-tag-filter-on #chat .wk-stray-tag,
 body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
     display: none !important;
 }
+
+/* Portraits (fork): "Find lost" under the two portrait buttons, and its picker. */
+.sillynpc-editor-image-buttons .lost-btn {
+    grid-column: 1 / -1;
+}
+
+.sillynpc-lost-portraits-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: var(--sillynpc-space-sm, 8px);
+    max-height: 60vh;
+    overflow-y: auto;
+    margin-top: var(--sillynpc-space-md, 12px);
+}
+
+.sillynpc-lost-portrait {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    text-align: center;
+}
+
+.sillynpc-lost-portrait img {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.sillynpc-lost-portrait .notes {
+    font-size: 0.8em;
+    min-height: 1.2em;
+}

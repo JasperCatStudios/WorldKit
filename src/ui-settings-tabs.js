@@ -447,6 +447,36 @@ export function renderAdvancedView(view, handlers = {}) {
         + 'and the faces for strangers, stay.';
     view.append(portraitNote);
 
+    const checkNote = document.createElement('p');
+    checkNote.className = 'notes sillynpc-tab-intro';
+    checkNote.textContent = 'Check portraits puts back portrait files a character lost from its list, moves any portrait '
+        + 'still kept inside the settings onto disk, and takes exact copies off each list. It deletes nothing. To put '
+        + 'back an older portrait by hand, use Find lost under the portrait in the character editor.';
+    view.append(checkNote);
+
+    const checkBtn = document.createElement('button');
+    checkBtn.type = 'button';
+    checkBtn.className = 'menu_button';
+    checkBtn.innerHTML = '<i class="fa-solid fa-stethoscope"></i> <span>Check portraits</span>';
+    checkBtn.addEventListener('click', async () => {
+        checkBtn.disabled = true;
+        try {
+            const { checkAllPortraits } = await import('./portraits.js');
+            const r = await checkAllPortraits();
+            const parts = [];
+            if (r.recovered) parts.push(`${r.recovered} put back`);
+            if (r.moved) parts.push(`${r.moved} moved to disk`);
+            if (r.folded) parts.push(`${r.folded} exact ${r.folded === 1 ? 'copy' : 'copies'} taken off`);
+            toastr.success(parts.length ? `Portraits: ${parts.join(', ')}.` : 'All portraits are in order.', PRODUCT_NAME);
+        } catch (err) {
+            console.error(LOG_PREFIX, 'Could not check portraits', err);
+            toastr.error(String(err.message || err), PRODUCT_NAME);
+        } finally {
+            checkBtn.disabled = false;
+        }
+    });
+    view.append(checkBtn);
+
     const wipeBtn = document.createElement('button');
     wipeBtn.type = 'button';
     wipeBtn.className = 'menu_button';

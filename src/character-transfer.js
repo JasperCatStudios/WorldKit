@@ -2,6 +2,7 @@ import { normalizeGradient, legacyGradient } from './gradient-style.js';
 import { getSettings, saveSettings, normalizeSettings } from './settings.js';
 import { createCharacter } from './characters.js';
 import { adoptImageForCharacter, createLoreEntry, saveLoreContent } from './api.js';
+import { setCurrentPortrait } from './portraits-core.js';
 import { tryAutoSyncLorebook, getChatLorebookName } from './lorebook.js';
 import { loadWorldInfo } from '../../../../world-info.js';
 import { debugLog } from './constants.js';
@@ -218,22 +219,24 @@ function applyRecord(char, record, name) {
     if (record.combat && typeof record.combat === 'object') char.combat = normalizeCombatBlock(record.combat);
 }
 
-/** Writes the inlined portraits back to disk and points the card at the right one. */
+/**
+ * Writes the inlined portraits back to disk and points the card at the right one.
+ *
+ * Added to what the card already has, never in place of it. Files written by this version carry no portraits at all,
+ * and overwriting a character from one used to empty its portrait list: every portrait it had fell off the card.
+ */
 async function restoreImages(char, record) {
-    char.images = [];
-    char.imageUrl = '';
-
     const wanted = Number(record.portrait);
     const stored = [];
     for (const dataUri of Array.isArray(record.images) ? record.images : []) {
         if (typeof dataUri !== 'string' || !dataUri.startsWith('data:')) continue;
-        // Writes the file, adds it to the list and points imageUrl at it - the same path a
-        // portrait chosen from disk takes, so an imported one behaves like any other.
-        stored.push(await adoptImageForCharacter(char, dataUri));
+        // Writes the file (named after this card's id) and lists it - the same path a portrait chosen from disk
+        // takes, so an imported one behaves like any other.
+        stored.push(await adoptImageForCharacter(char, dataUri, { use: false }));
     }
 
     if (stored.length) {
-        char.imageUrl = stored[wanted >= 0 && wanted < stored.length ? wanted : 0];
+        setCurrentPortrait(char, stored[wanted >= 0 && wanted < stored.length ? wanted : 0]);
     }
 }
 
