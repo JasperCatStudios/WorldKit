@@ -137,7 +137,7 @@ It makes a group scene easy to follow at a glance, because each speaker has a di
    - If you click **your own portrait**, your player sheet opens.
    - If the speaker has a **card**, the character editor opens.
    - If the speaker has **no card**, you are asked whether to **create a character card**. Alternatively, you can link the name to a character that already exists (this is called an **alias**).
-4. In the character editor, you can upload a portrait image, choose an accent colour, and save.
+4. In the character editor, you can upload a portrait image, choose an accent colour, and save. A character can keep several portraits: the arrows on the picture step through them. **Find lost**, under the picture, shows portrait files that no character uses (for example from a character you deleted and made again) and puts back the ones you tick.
 5. Go to **Characters** to see every character, sort them into categories, and edit their details.
 
 ### What you will see
@@ -1349,8 +1349,11 @@ Open the Worldkit menu and go to **Advanced**.
 4. To save a full backup, click **Backup Export everything**.
 5. To restore a backup, click **Import a backup** and choose the file. Read the warning first.
 6. To clear every character's pictures, click **Delete all character portraits** under **Portraits**. It says how many files will go and asks first. Cards and their text stay, and so do the faces for strangers.
+7. To tidy portraits, click **Check portraits** under **Portraits**. It puts back portrait files a character lost from its list, moves any portrait still kept inside the settings onto disk, and takes exact copies off each character's list. It deletes no files.
 
-Portraits are saved in `user/images/world-kit`. Pictures saved by older versions sit in `user/images/sillynpc` or `user/images/worldkit`; they keep working and are included when you delete all portraits.
+Portraits are saved in `user/images/world-kit`, named after the character's id (`<id>_portrait_<time>.png`), so renaming a character, or two characters sharing a name, never mixes up whose portrait is whose. Pictures saved by older versions are named after the character's name, or sit in `user/images/sillynpc` or `user/images/worldkit`; they stay where they are, keep working and are included when you delete all portraits.
+
+With SillyTavern open in two places at once (two tabs, or a phone and a computer), a portrait added in one is no longer lost when the other saves: before saving, Worldkit merges in the portraits the other one saved.
 
 Your Worldkit characters are kept in their own file, `user/files/worldkit-characters.json` in your profile's folder, rather than inside SillyTavern's `settings.json`. A profile from an older version is moved over automatically the first time it loads. **Export everything** still includes the characters.
 

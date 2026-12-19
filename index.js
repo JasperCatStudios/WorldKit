@@ -5,6 +5,7 @@ import { LOG_PREFIX, extensionName, debugLog, PRODUCT_NAME } from './src/constan
 import { getContext } from '../../../st-context.js';
 import { initSettings, loadCharacters, saveSettings, getSettings } from './src/settings.js';
 import { repairDefaultImages } from './src/default-portraits.js';
+import { repairPortraits } from './src/portraits.js';
 import { 
     openManagePopup
 } from './src/ui-manage.js';
@@ -242,6 +243,9 @@ jQuery(async () => {
         // as it is, so nothing needs to wait for it to become a file on disk. Failures are
         // logged and tried again next time.
         repairDefaultImages().catch(err => console.warn(LOG_PREFIX, 'Portrait repair failed', err));
+        // Also not awaited: portraits still held as data go to disk, and a character gets back any portrait file named
+        // after its id that its list lost. Nothing is deleted.
+        repairPortraits().catch(err => console.warn(LOG_PREFIX, 'Character portrait repair failed', err));
         initStatusLogic();
         // Narrator Rules was removed: take out whatever an earlier version left in the prompt or the prompt list.
         try { placeWritingPrompt('sillynpc-narrator-rules', '', { inList: false }); } catch (err) { debugLog('Narrator rules cleanup failed', err); }

@@ -4130,3 +4130,39 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .wk-nsfw-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 12px; }
 .wk-nsfw-chip .menu_button { padding: 2px 6px; margin: 0; min-height: 24px; }
 .wk-gallery-gen-prompt { white-space: pre-wrap; word-break: break-word; max-height: 12em; overflow: auto; font-size: 0.85em; user-select: text; }
+
+/* Portraits (fork): "Find lost" under the two portrait buttons, and its picker. */
+.sillynpc-editor-image-buttons .lost-btn {
+    grid-column: 1 / -1;
+}
+
+.sillynpc-lost-portraits-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: var(--sillynpc-space-sm, 8px);
+    max-height: 60vh;
+    overflow-y: auto;
+    margin-top: var(--sillynpc-space-md, 12px);
+}
+
+.sillynpc-lost-portrait {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    text-align: center;
+}
+
+.sillynpc-lost-portrait img {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.sillynpc-lost-portrait .notes {
+    font-size: 0.8em;
+    min-height: 1.2em;
+}

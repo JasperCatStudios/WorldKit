@@ -5,6 +5,8 @@ import { triggerReprocess } from './reprocess.js';
 import { saveSettings } from './settings.js';
 import { pickAndProcessImage } from './utils.js';
 import { adoptImageForCharacter, removeCharacterImage } from './api.js';
+import { setCurrentPortrait } from './portraits-core.js';
+import { pickLostPortraits } from './portraits.js';
 import { generateCharacterImage } from './ui-api.js';
 import { makeActivatable } from './utils.js';
 
@@ -74,7 +76,7 @@ export function buildPortraitBlock(char, { onChange }) {
             // somewhere sensible rather than appearing to do nothing.
             const from = at >= 0 ? at : 0;
             const next = (from + delta + gallery.length) % gallery.length;
-            char.imageUrl = gallery[next];
+            setCurrentPortrait(char, gallery[next]);
             saveSettings();
             triggerReprocess();
             onChange();
@@ -195,13 +197,33 @@ export function buildPortraitBlock(char, { onChange }) {
     if (!char.imageUrl) clearImgBtn.disabled = true;
     clearImgBtn.innerHTML = '<i class="fa-solid fa-xmark"></i> Clear';
     clearImgBtn.addEventListener('click', () => {
-        char.imageUrl = '';
+        // The portrait stays in the list; only which one is shown is cleared.
+        setCurrentPortrait(char, '');
         saveSettings();
         triggerReprocess();
         onChange();
     });
     
-    imgBtns.append(browseBtn, clearImgBtn);
+    // Portraits that fell off a card (an older version, a second open tab, a deleted and re-made character) are still
+    // on disk; this shows them and puts back the ones you pick. It never deletes anything.
+    const lostBtn = document.createElement('button');
+    lostBtn.type = 'button';
+    lostBtn.className = 'menu_button lost-btn';
+    lostBtn.title = 'Show portrait files that no character uses, and put back the ones you pick.';
+    lostBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> Find lost';
+    lostBtn.addEventListener('click', async () => {
+        lostBtn.disabled = true;
+        try {
+            if (await pickLostPortraits(char)) {
+                triggerReprocess();
+                onChange();
+            }
+        } finally {
+            lostBtn.disabled = false;
+        }
+    });
+
+    imgBtns.append(browseBtn, clearImgBtn, lostBtn);
 
     return { preview, buttons: imgBtns };
 }

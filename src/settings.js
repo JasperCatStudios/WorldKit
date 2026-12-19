@@ -20,6 +20,7 @@ import { resolveImageFolder } from './utils.js';
 import { normalizeCombatPrefs, normalizeTypeLibrary } from './combat-types.js';
 import { normalizeCombatBlock } from './combat-store.js';
 import { normalizeGallery } from './gallery-core.js';
+import { normalizePortraits } from './portraits-core.js';
 
 /** statusTracker keys that nothing reads any more. See the migration that removes them from saved settings. */
 const OBSOLETE_TRACKER_KEYS = [
@@ -834,11 +835,10 @@ export function normalizeSettings(settings) {
         if (!Array.isArray(char.aliases)) char.aliases = [];
         // Repaired where it exists; never added to a character that has no combat data.
         if (char.combat !== undefined) char.combat = normalizeCombatBlock(char.combat);
-        // Portraits predate the list. One rule covers both seeding it for a character
-        // that never had one and adopting a portrait set outside it - and, because it
-        // checks first, running twice does not duplicate.
-        if (!Array.isArray(char.images)) char.images = [];
-        if (char.imageUrl && !char.images.includes(char.imageUrl)) char.images.push(char.imageUrl);
+        // Portraits predate the list. One rule covers seeding it for a character that never had one, adopting a
+        // portrait set outside it, and writing every path the one way, so one file is never listed twice under two
+        // spellings. Running it twice changes nothing (portraits-core.js).
+        normalizePortraits(char);
         if (!('lorebook' in char)) char.lorebook = null;
         if (typeof char.color !== 'string') char.color = '';
         // Optional extras on top of the main colour. Empty means "use the main colour".
@@ -1179,6 +1179,10 @@ export function normalizeSettings(settings) {
 
     if (!settings.personaData) {
         settings.personaData = {};
+    }
+    // The player's card keeps its portraits the same way a character's does; only a record that has some is touched.
+    for (const record of Object.values(settings.personaData)) {
+        if (record && typeof record === 'object' && (record.imageUrl || Array.isArray(record.images))) normalizePortraits(record);
     }
     if (!settings.master_items) {
         settings.master_items = {};

@@ -1,6 +1,7 @@
 import { getRequestHeaders } from '../../../../../script.js';
 import { LOG_PREFIX, PRODUCT_NAME, debugLog } from './constants.js';
 import { STORE_FILE, STORE_URL, packStore, parseStore, chooseCharacters, digest, toBase64 } from './character-store-core.js';
+import { mergeStoredPortraits } from './portraits-core.js';
 
 /**
  * Keeps the characters in their own file, out of settings.json (fork).
@@ -16,12 +17,17 @@ import { STORE_FILE, STORE_URL, packStore, parseStore, chooseCharacters, digest,
  * Safety nets: nothing is written until the file has been read (a failed read must never save an empty list over the
  * file); and if a write fails, the list is put back into settings.json until a write succeeds again, so a failed
  * write can never be the only place where the characters are missing.
+ *
+ * Two open copies (two tabs, or a phone and a computer): each writes its whole list. A copy that had not seen a
+ * portrait the other one added used to write its older list over it, and the portrait fell off the card. Before
+ * writing, the file is checked, and when another copy has written since, its portraits are merged in first (by card
+ * id, the newer change winning; see mergeStoredPortraits). Only portraits are merged.
  */
 
 const SAVE_DELAY_MS = 400;
 const WATCH_MS = 20000;
 
-const state = { settings: null, loaded: false, timer: null, lastDigest: '', failed: false, warned: false, watching: false, writing: Promise.resolve() };
+const state = { settings: null, loaded: false, timer: null, lastDigest: '', failed: false, warned: false, watching: false, writing: Promise.resolve(), fileVersion: '' };
 
 /** Shows or hides the list from JSON.stringify, keeping the same array. */
 function setVisible(settings, visible) {
@@ -36,6 +42,44 @@ async function upload(text) {
         body: JSON.stringify({ name: STORE_FILE, data: toBase64(text) }),
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
+}
+
+/** What the server says about the file's version (its ETag, or when it changed), or '' when it says nothing. */
+function versionOf(response) {
+    return response?.headers?.get?.('etag') || response?.headers?.get?.('last-modified') || '';
+}
+
+async function currentFileVersion() {
+    try {
+        const response = await fetch(STORE_URL, { method: 'HEAD', cache: 'no-store' });
+        return response.ok ? versionOf(response) : '';
+    } catch {
+        return '';
+    }
+}
+
+/**
+ * Merges in the portraits another copy saved since this one last read or wrote the file. Never throws: when the
+ * file cannot be read, the write goes ahead as it always did.
+ *
+ * @returns {Promise<number>} how many cards changed
+ */
+async function mergePortraitsFromFile(list) {
+    try {
+        const version = await currentFileVersion();
+        if (version && version === state.fileVersion) return 0;
+        const response = await fetch(STORE_URL, { cache: 'no-store' });
+        if (!response.ok) return 0;
+        const fromFile = parseStore(await response.text());
+        if (!fromFile) return 0;
+        state.fileVersion = versionOf(response);
+        const changed = mergeStoredPortraits(list, fromFile);
+        if (changed) debugLog(`Merged portraits saved by another tab into ${changed} character(s)`);
+        return changed;
+    } catch (err) {
+        debugLog('Could not check the characters file before saving', err);
+        return 0;
+    }
 }
 
 function warnOnce(text) {
@@ -60,6 +104,7 @@ export async function loadCharacterStore(settings) {
     try {
         const response = await fetch(STORE_URL, { cache: 'no-store' });
         if (response.ok) {
+            state.fileVersion = versionOf(response);
             fromFile = parseStore(await response.text());
             if (!fromFile) throw new Error('the characters file could not be read');
         } else if (response.status !== 404) {
@@ -98,8 +143,13 @@ export async function loadCharacterStore(settings) {
     return true;
 }
 
-/** Writes the list now, if it changed. Never throws. */
-export function flushCharacterSave() {
+/**
+ * Writes the list now, if it changed. Never throws.
+ *
+ * @param {{ quick?: boolean }} [options] quick: write at once without checking the file first, for when the page is
+ *   closing and there may be no time for more than one request.
+ */
+export function flushCharacterSave({ quick = false } = {}) {
     clearTimeout(state.timer);
     state.timer = null;
     const settings = state.settings;
@@ -109,9 +159,11 @@ export function flushCharacterSave() {
         const same = digest(packStore(settings.characters, 0)) === state.lastDigest;
         if (same && !state.failed) return;
         try {
+            if (!quick) await mergePortraitsFromFile(settings.characters);
             const text = packStore(settings.characters);
             await upload(text);
             state.lastDigest = digest(packStore(settings.characters, 0));
+            state.fileVersion = await currentFileVersion();
             if (state.failed) { state.failed = false; setVisible(settings, false); }
         } catch (err) {
             console.error(LOG_PREFIX, 'Could not save the characters file; keeping them in settings until it works again', err);
@@ -137,6 +189,6 @@ function startWatching() {
     setInterval(() => scheduleCharacterSave(), WATCH_MS);
     try {
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushCharacterSave(); });
-        window.addEventListener('pagehide', () => { flushCharacterSave(); });
+        window.addEventListener('pagehide', () => { flushCharacterSave({ quick: true }); });
     } catch (err) { debugLog('No page events to flush on', err); }
 }
