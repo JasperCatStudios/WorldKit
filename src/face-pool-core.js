@@ -119,16 +119,28 @@ export const FACES_VERSION = 1;
 export const FACES_FILE = 'worldkit-faces.json';
 export const FACES_URL = `/user/files/${FACES_FILE}`;
 
-export function packFaces(state, now = Date.now()) {
-    return JSON.stringify({ format: FACES_FORMAT, version: FACES_VERSION, savedAt: now, pool: state?.pool || [], removed: state?.removed || [] }, null, 1);
+/**
+ * The file holds one pool per system (Settings, Systems), because each system has a face pool of its own: switching
+ * systems swaps the pool, and merging one system's faces into another's would mix the two worlds' crowds.
+ *
+ *   { format, version, savedAt, systems: { <system name, or '' for none>: { pool, removed } } }
+ */
+export function packFaces(systems, now = Date.now()) {
+    const out = {};
+    for (const [name, state] of Object.entries(systems || {})) out[name] = { pool: state?.pool || [], removed: state?.removed || [] };
+    return JSON.stringify({ format: FACES_FORMAT, version: FACES_VERSION, savedAt: now, systems: out }, null, 1);
 }
 
-/** The pool in a file's text, or null when it is not this file. */
+/** Every system's pool in a file's text, or null when it is not this file. */
 export function parseFaces(text) {
     let data;
     try { data = JSON.parse(String(text)); } catch { return null; }
     if (!data || typeof data !== 'object' || data.format !== FACES_FORMAT) return null;
     if (Number(data.version) > FACES_VERSION) return null;
-    if (!Array.isArray(data.pool)) return null;
-    return normalizeFacePool(data.pool, data.removed);
+    if (!data.systems || typeof data.systems !== 'object' || Array.isArray(data.systems)) return null;
+    const out = {};
+    for (const [name, state] of Object.entries(data.systems)) {
+        if (state && typeof state === 'object') out[name] = normalizeFacePool(state.pool, state.removed);
+    }
+    return out;
 }

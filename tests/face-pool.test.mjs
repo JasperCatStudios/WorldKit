@@ -56,10 +56,11 @@ test('removeFace takes it out and remembers it; the file is never touched', () =
     assert.deepEqual(state.removed, [{ src: P('a.png'), at: 7 }]);
 });
 
-test('the faces file round-trips and refuses anything else', () => {
-    const state = F.normalizeFacePool([face('a.png', { gender: 'female', at: 3 })], [{ src: P('x.png'), at: 2 }]);
-    assert.deepEqual(F.parseFaces(F.packFaces(state)), state);
-    for (const bad of ['', 'nope', '{"format":"other","pool":[]}', '{"format":"worldkit-faces","version":99,"pool":[]}']) assert.equal(F.parseFaces(bad), null);
+test('the faces file keeps one pool per system and refuses anything else', () => {
+    const a = F.normalizeFacePool([face('a.png', { gender: 'female', at: 3 })], [{ src: P('x.png'), at: 2 }]);
+    const b = F.normalizeFacePool([face('b.png')]);
+    assert.deepEqual(F.parseFaces(F.packFaces({ Bleach: a, '': b })), { Bleach: a, '': b });
+    for (const bad of ['', 'nope', '{"format":"other","systems":{}}', '{"format":"worldkit-faces","version":99,"systems":{}}', '{"format":"worldkit-faces","pool":[]}']) assert.equal(F.parseFaces(bad), null);
 });
 
 test('removals are capped', () => {
