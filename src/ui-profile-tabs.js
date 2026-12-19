@@ -7,6 +7,7 @@ import { buildTiesCard } from './ui-cognition-ties.js';
 import { buildFamilyCard, buildCirclesCard } from './ui-cognition-kin.js';
 import { buildKnivesCard } from './ui-knives.js';
 import { buildLikesCard } from './ui-profile-likes.js';
+import { buildGalleryCard } from './ui-gallery.js';
 
 /**
  * The profile page's tab row (fork): Combat, Equipment, Voice and Visual Prompt, and above it
@@ -17,6 +18,7 @@ import { buildLikesCard } from './ui-profile-likes.js';
  *   Combat         the sheet: details, level, condition, abilities, stats and ranks
  *   Equipment      weapons and tools
  *   Voice          the character's voice and phone skin
+ *   Gallery        pictures that are not portraits (ui-gallery.js)
  *   Visual Prompt  the positive and negative picture prompts
  *   Family         the family tree around them, shared across their world (ui-cognition-kin.js)
  *   Circles        the groups they belong to, which can sit inside bigger ones
@@ -32,6 +34,7 @@ export const PROFILE_TABS = Object.freeze([
     ['ties', 'Ties', 'fa-people-arrows', 'Who they already are to others when the story starts: a son, a sister, an old friend.'],
     ['family', 'Family', 'fa-sitemap', 'Their family tree: parents, partners, siblings and children, shared across their world.'],
     ['circles', 'Circles', 'fa-circle-nodes', 'The groups they belong to, which can sit inside bigger groups.'],
+    ['gallery', 'Gallery', 'fa-images', 'Pictures of this character that are not portraits, with who is in each and where.'],
     ['visual', 'Visual Prompt', 'fa-image', 'Picture prompts for this character.'],
 ]);
 
@@ -131,6 +134,7 @@ export function buildProfileTabs(char, options = {}) {
             else if (current === 'ties') host.append(buildTiesCard(char));
             else if (current === 'family') host.append(buildFamilyCard(char));
             else if (current === 'circles') host.append(buildCirclesCard(char));
+            else if (current === 'gallery') host.append(buildGalleryCard(char));
             else renderCharacterExtras(char, host, { part: 'visual' });
         } catch (err) {
             console.error('[Worldkit] profile tab failed', current, err);

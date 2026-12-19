@@ -1271,3 +1271,6 @@ body[data-rph-skin="lace"] #rph-btn { background: radial-gradient(circle at 35% 
 .rph-roster-count { opacity: .7; font-size: .85em; white-space: nowrap; }
 .rph-roster-letter { margin: 8px 4px 2px; font-weight: 700; opacity: .7; letter-spacing: .08em; }
 .rph-here { opacity: .6; font-size: .75em; font-weight: 400; margin-left: 4px; }
+/* Fork: the WorldKit gallery on the Pictures page, above the phone's own older pictures. */
+.rph-gal-wk:not(:empty) { margin-bottom: 12px; }
+.rph-gal-oldhead { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }

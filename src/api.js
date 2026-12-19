@@ -15,6 +15,7 @@ import { contentKey, findStoredCopy } from './image-dedupe.js';
 import { syncEntryIdentity, mergeKeywords } from './lorebook.js';
 import { escapeRegExp, describeConnection, resolveImageFolder, imageFolders } from './utils.js';
 import { loadStateFromMetadata } from './status-logic.js';
+import { galleryPaths } from './gallery-core.js';
 
 /**
  * Creates a new entry in a lorebook.
@@ -743,6 +744,8 @@ export function referencedImagePaths(settings = getSettings()) {
         for (const image of holder?.images || []) add(image);
     }
     for (const entry of settings.defaultImages || []) add(entry?.src);
+    // Gallery pictures are not portraits, but a portrait folder set to the gallery's must still never sweep them.
+    for (const path of galleryPaths([...(settings.characters || []), ...Object.values(settings.personaData || {})])) add(path);
 
     return keep;
 }
@@ -779,6 +782,8 @@ export async function findAllPortraits() {
     const settings = getSettings();
     const holders = [...(settings.characters || []), ...Object.values(settings.personaData || {})];
     const pool = new Set((settings.defaultImages || []).map(e => String(e?.src ?? '').trim()).filter(Boolean));
+    // Gallery pictures are never portraits, so "delete them all" leaves them alone.
+    for (const path of galleryPaths(holders)) pool.add(path);
     const paths = new Set();
     for (const h of holders) {
         for (const p of [h?.imageUrl, h?.defaultPortrait, ...(h?.images || [])]) {
