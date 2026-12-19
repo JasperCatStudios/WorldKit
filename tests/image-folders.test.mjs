@@ -60,3 +60,17 @@ test('artwork off, an empty path or a path that climbs out asks for nothing', ()
     assert.deepEqual(artworkUrls('', normalizeFactionSettings({}), kit), []);
     assert.deepEqual(artworkUrls('../secret.png', normalizeFactionSettings({}), kit), []);
 });
+
+test('the Content Kit: found for this user, shared by all, or not there', async () => {
+    const { kitPlace } = await import('../src/content-kit.js');
+    const list = [
+        { type: 'system', name: 'vectors' },
+        { type: 'local', name: 'third-party/WorldKit' },
+        { type: 'global', name: 'third-party/Worldkit-Content' },
+    ];
+    assert.equal(kitPlace(list, 'Worldkit-Content'), 'global');
+    assert.equal(kitPlace([{ type: 'local', name: 'third-party/worldkit-content' }], 'Worldkit-Content'), 'local');
+    assert.equal(kitPlace(list, 'Other-Kit'), '');
+    assert.equal(kitPlace(null, 'Worldkit-Content'), '');
+    assert.equal(kitPlace(list, ''), '');
+});

@@ -2,6 +2,7 @@ import { getRequestHeaders, saveSettingsDebounced } from '../../../../../script.
 import { extension_settings } from '../../../../extensions.js';
 import { importWorldInfo, deleteWorldInfo, world_names } from '../../../../world-info.js';
 import { Popup } from '../../../../popup.js';
+import { isAdmin } from '../../../../user.js';
 import { getSettings, saveSettings } from './settings.js';
 import { LOG_PREFIX, PRODUCT_NAME } from './constants.js';
 import { parseTransferFile, importCharacters } from './character-transfer.js';
@@ -15,7 +16,7 @@ import { chooseSoundCategories } from './ui-sound-library.js';
 import { soundSettings, saveSoundSettings, loadSoundMap } from './sound-runtime.js';
 import {
     DEFAULT_KIT_URL, isKitUrl, kitFolderName, kitFileUrl, normalizeCatalog, groupCatalog, scriptsFromFile, mergeRegexScripts,
-    formatBytes, githubRepoOf,
+    formatBytes, githubRepoOf, kitPlace,
 } from './content-kit.js';
 
 /**
@@ -25,6 +26,10 @@ import {
  *
  * Installing needs the repository to carry a manifest.json, as any SillyTavern extension does; the kit has one that
  * loads nothing, so it shows in SillyTavern's extension list but does nothing there.
+ *
+ * The kit can be downloaded for this user only (data/<user>/extensions/) or, by an admin, once for every user
+ * (public/scripts/extensions/third-party/). SillyTavern serves both at the same address, this user's copy first, so
+ * every user reads a shared copy with nothing more to do, and Download is only offered when neither copy is there.
  */
 
 const el = (tag, className, text) => {
@@ -35,7 +40,7 @@ const el = (tag, className, text) => {
 };
 
 /** 'unknown' until checked, then 'missing' (not installed), 'ready' (catalog read) or 'broken' (installed, no catalog). */
-const state = { status: 'unknown', catalog: null, busy: '', message: '', open: new Set(['world']), remote: null, found: new Map(), scanned: false, scanning: false };
+const state = { status: 'unknown', place: '', sharedToo: false, forAll: null, catalog: null, busy: '', message: '', open: new Set(['world']), remote: null, found: new Map(), scanned: false, scanning: false };
 
 /**
  * What the kit weighs before it is downloaded: GitHub says how big the repository is, and the catalog file in it lists
@@ -92,10 +97,38 @@ async function fetchKitText(file) {
     return response.text();
 }
 
+/** Whether the current account may install, update or delete for every user (SillyTavern's own rule). */
+const admin = () => { try { return Boolean(isAdmin()); } catch { return false; } };
+
+/**
+ * Where the kit is: this user's copy or the shared one (see kitPlace), and, when this user has their own, whether a
+ * shared copy sits behind it too (SillyTavern's list leaves a shared copy out when the user has one of the same name).
+ */
+async function findPlace() {
+    state.place = '';
+    state.sharedToo = false;
+    try {
+        const response = await fetch('/api/extensions/discover', { headers: getRequestHeaders() });
+        if (response.ok) state.place = kitPlace(await response.json(), folder());
+    } catch (err) {
+        console.warn(LOG_PREFIX, 'Content Kit: could not ask where extensions are', err);
+    }
+    if (state.place !== 'local') return;
+    try {
+        // Answers 404 when there is no shared copy. (It also asks GitHub whether one is current, which takes a moment.)
+        const response = await fetch('/api/extensions/version', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ extensionName: folder(), global: true }) });
+        state.sharedToo = response.ok;
+    } catch { /* unknown: treated as no shared copy */ }
+}
+
+/** The global flag SillyTavern's update and delete need for the copy this user is reading. */
+const isShared = () => state.place === 'global';
+
 /** Looks for the installed kit's catalog and records what it found. */
 async function check() {
     state.status = 'unknown';
     state.catalog = null;
+    await findPlace();
     try {
         const response = await fetch(kitFileUrl(folder(), 'catalog.json'), { cache: 'no-store' });
         if (response.status === 404) {
@@ -122,15 +155,42 @@ async function post(path, body) {
 async function install() {
     const url = savedUrl();
     if (!isKitUrl(url)) throw new Error('That is not a web address SillyTavern can clone. It looks like https://github.com/owner/repository.git');
-    const result = await post('/api/extensions/install', { url, global: false });
+    const forAll = Boolean(state.forAll ?? admin()) && admin();
+    const result = await post('/api/extensions/install', { url, global: forAll });
     if (result.status === 409) return 'It is already installed. Press Update to get the newest version.';
+    if (result.status === 403) throw new Error('Only an admin account can download for all users. Untick "For all users" to download it for this user only.');
     if (!result.ok) throw new Error(`The download failed (${result.status}). ${result.text || 'Check the SillyTavern console for the reason.'}`);
     state.scanned = false;
-    return 'Downloaded.';
+    return forAll ? 'Downloaded for all users.' : 'Downloaded.';
+}
+
+/** Turns this user's copy into the one every user shares (SillyTavern's own move; admins only). */
+async function share() {
+    const ok = await Popup.show.confirm('Share the Content Kit with all users?',
+        'This user\'s download moves to SillyTavern\'s shared extensions folder, so every user reads the same copy and nobody downloads it again. '
+        + 'Other users who downloaded their own copy keep it until they press "Use the shared copy". Your imports stay as they are.');
+    if (!ok) return '';
+    const result = await post('/api/extensions/move', { extensionName: folder(), source: 'local', destination: 'global' });
+    if (result.status === 409) throw new Error('A shared copy is already there. Press "Use the shared copy" to drop this user\'s own one instead.');
+    if (!result.ok) throw new Error(`The move failed (${result.status}). ${result.text || 'Check the SillyTavern console for the reason.'}`);
+    dropStExtensionRow();
+    return 'Shared with all users.';
+}
+
+/** Deletes this user's own copy when a shared one is there, so the shared one is read instead. */
+async function useShared() {
+    const ok = await Popup.show.confirm('Use the shared Content Kit?',
+        'This user\'s own download is deleted from this computer, and the copy every user shares is read in its place. Your imports stay as they are.');
+    if (!ok) return '';
+    const result = await post('/api/extensions/delete', { extensionName: folder(), global: false });
+    if (!result.ok) throw new Error(`The delete failed (${result.status}). ${result.text || 'Check the SillyTavern console for the reason.'}`);
+    dropStExtensionRow();
+    state.scanned = false;
+    return 'Now using the shared copy.';
 }
 
 async function update() {
-    const result = await post('/api/extensions/update', { extensionName: folder(), global: false });
+    const result = await post('/api/extensions/update', { extensionName: folder(), global: isShared() });
     if (!result.ok) throw new Error(`The update failed (${result.status}). ${result.text || 'Check the SillyTavern console for the reason.'}`);
     let upToDate = false;
     try { upToDate = Boolean(JSON.parse(result.text).isUpToDate); } catch { /* not JSON */ }
@@ -380,9 +440,11 @@ async function removeItem(item) {
 
 /** Deletes the downloaded repository itself (the folder SillyTavern's own Extensions list shows). Imports stay where they are. */
 async function uninstall() {
-    const ok = await Popup.show.confirm('Delete the downloaded Content Kit?', 'The folder is removed from this computer. Whatever you imported from it stays in Worldkit; use Remove on each item first if you want that gone too.');
+    const ok = await Popup.show.confirm('Delete the downloaded Content Kit?', isShared()
+        ? 'The shared folder is removed from this computer, for every user. Whatever anyone imported from it stays in Worldkit; use Remove on each item first if you want that gone too.'
+        : 'The folder is removed from this computer. Whatever you imported from it stays in Worldkit; use Remove on each item first if you want that gone too.');
     if (!ok) return '';
-    const result = await post('/api/extensions/delete', { extensionName: folder(), global: false });
+    const result = await post('/api/extensions/delete', { extensionName: folder(), global: isShared() });
     if (!result.ok) throw new Error(`The delete failed (${result.status}). ${result.text || 'Check the SillyTavern console for the reason.'}`);
     state.remote = null;
     state.found = new Map();
@@ -572,24 +634,49 @@ export function renderContentKitView(view) {
     };
     const working = Boolean(state.busy) && ['download', 'update'].includes(state.busy);
     if (state.status === 'unknown') statusLine.textContent = 'Checking...';
-    else if (state.status === 'ready') statusLine.textContent = 'Downloaded. Choose what to import below.';
+    else if (state.status === 'ready') statusLine.textContent = `${state.place === 'global' ? 'Downloaded for all users.' : state.place === 'local' ? 'Downloaded for this user only.' : 'Downloaded.'} Choose what to import below.`;
     else if (state.status === 'broken') statusLine.textContent = 'It is downloaded but has no catalog.json, so there is nothing to list. Press Update to get the newest version.';
     else statusLine.textContent = 'Not downloaded yet.';
     if (working) statusLine.textContent = state.busy === 'download' ? 'Downloading...' : 'Updating...';
     if (state.message) statusLine.textContent += ` ${state.message}`;
     view.append(statusLine);
 
+    const installed = state.status === 'ready' || state.status === 'broken';
+    // A shared copy belongs to every user, so only an admin may change it (SillyTavern refuses anyone else).
+    const locked = isShared() && !admin();
+    const lockedWhy = 'This copy is shared by every user; only an admin account can update or delete it.';
     if (state.status === 'missing' || state.status === 'unknown') {
         actions.append(button('Download', 'fa-cloud-arrow-down', run('download', install), { disabled: working, title: 'Clone the repository with git' }));
     }
-    if (state.status === 'ready' || state.status === 'broken') {
-        actions.append(button('Update', 'fa-rotate', run('update', update), { disabled: working, title: 'Pull the newest version' }));
+    if (installed) {
+        actions.append(button('Update', 'fa-rotate', run('update', update), { disabled: working || locked, title: locked ? lockedWhy : 'Pull the newest version' }));
     }
     actions.append(button('Check again', 'fa-magnifying-glass', async () => { state.scanned = false; await check(); rerender(); }, { disabled: working }));
-    if (state.status === 'ready' || state.status === 'broken') {
-        actions.append(button('Delete download', 'fa-trash', run('delete', uninstall), { disabled: working, title: 'Remove the downloaded folder from this computer. Imports stay until you Remove them.' }));
+    if (installed && state.place === 'local' && state.sharedToo) {
+        actions.append(button('Use the shared copy', 'fa-users', run('use-shared', useShared), { disabled: working, title: 'Delete this user\'s own download and read the one every user shares' }));
+    } else if (installed && state.place === 'local' && admin()) {
+        actions.append(button('Share with all users', 'fa-users', run('share', share), { disabled: working, title: 'Move this download to SillyTavern\'s shared extensions folder so every user reads it' }));
+    }
+    if (installed) {
+        actions.append(button('Delete download', 'fa-trash', run('delete', uninstall), { disabled: working || locked, title: locked ? lockedWhy : 'Remove the downloaded folder from this computer. Imports stay until you Remove them.' }));
     }
     view.append(actions);
+    if (state.status === 'missing') {
+        // One download every SillyTavern user reads, instead of one each. Admins only, as SillyTavern's own installer.
+        const row = el('label', 'checkbox_label');
+        const box = el('input');
+        box.type = 'checkbox';
+        box.checked = admin() && (state.forAll ?? true);
+        box.disabled = !admin() || working;
+        box.addEventListener('change', () => { state.forAll = box.checked; });
+        row.append(box, el('span', '', 'For all users (one shared copy)'));
+        view.append(row, el('small', 'notes', admin()
+            ? 'Ticked, it goes in SillyTavern\'s shared extensions folder and every user reads it, so it is downloaded once.'
+            : 'Only an admin account can download for all users. If an admin downloads it for everyone, it shows up here by itself.'));
+    }
+    if (installed && state.place === 'local' && state.sharedToo) {
+        view.append(el('small', 'notes', 'A shared copy is also there, but this user\'s own download is read first. "Use the shared copy" deletes this one.'));
+    }
 
     if (state.status === 'missing') {
         if (!state.remote || state.remote.url !== savedUrl()) loadRemote().finally(() => { if (view.isConnected) rerender(); });

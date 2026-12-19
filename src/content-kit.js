@@ -46,6 +46,21 @@ export function kitFolderName(address) {
     }
 }
 
+/**
+ * Where SillyTavern has the kit, from its /api/extensions/discover answer: 'local' (this user's data/<user>/extensions),
+ * 'global' (public/scripts/extensions/third-party, one copy every user shares) or '' (not installed). The same web path
+ * serves either one, this user's copy first, so reading the kit never needs to know; updating and deleting do.
+ * @param {{ type?: string, name?: string }[]} discovered
+ * @param {string} folder the kit's folder name (kitFolderName)
+ * @returns {'local'|'global'|''}
+ */
+export function kitPlace(discovered, folder) {
+    const want = `third-party/${String(folder || '')}`.toLowerCase();
+    if (!folder || !Array.isArray(discovered)) return '';
+    const hit = discovered.find(e => String(e?.name || '').toLowerCase() === want && (e.type === 'local' || e.type === 'global'));
+    return hit ? hit.type : '';
+}
+
 /** Where a file of the installed kit is served from. */
 export function kitFileUrl(folder, file) {
     return `/scripts/extensions/third-party/${encodeURIComponent(folder)}/${String(file).split('/').map(encodeURIComponent).join('/')}`;
