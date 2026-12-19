@@ -30,8 +30,8 @@ export async function chooseSoundCategories(title, categories, chosen) {
         return box;
     };
 
-    const all = row(\`All (\${categories.reduce((n, c) => n + c.count, 0)} sounds)\`, false);
-    const boxes = categories.map(c => row(\`\${c.name} (\${c.count})\`, !chosen || chosen.includes(c.name)));
+    const all = row(`All (${categories.reduce((n, c) => n + c.count, 0)} sounds)`, false);
+    const boxes = categories.map(c => row(`${c.name} (${c.count})`, !chosen || chosen.includes(c.name)));
     const syncAll = () => {
         all.checked = boxes.every(b => b.checked);
         all.indeterminate = !all.checked && boxes.some(b => b.checked);
