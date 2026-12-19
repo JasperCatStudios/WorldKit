@@ -172,3 +172,76 @@
 .sillynpc-weather-cost-heavy { color: #e05555; }
 .sillynpc-weather-cap { font-size: 0.8em; opacity: 0.75; }
 .sillynpc-weather-applied:empty { display: none; }
+
+/* ---- Scene sprites (src/scene-sprites.js): a row of expression sprites outside the chat ---- */
+/* Above the chat background (#bg1 sits at z-index -1), below the chat (#sheld at 30), where SillyTavern's own sprite sits. */
+#worldkit-sprite-stage {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: var(--topBarBlockSize, 0px);
+    pointer-events: none;
+    z-index: 2;
+    overflow: hidden;
+}
+#worldkit-sprite-stage .wk-sprite {
+    position: absolute;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    transition: left .4s ease, bottom .4s ease, width .3s ease, height .3s ease, opacity .25s ease, filter .25s ease;
+    filter: drop-shadow(2px 2px 2px #51515199);
+}
+#worldkit-sprite-stage .wk-sprite img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: bottom;
+    user-select: none;
+}
+#worldkit-sprite-stage .wk-sprite-new,
+#worldkit-sprite-stage .wk-sprite-leaving { opacity: 0; }
+#worldkit-sprite-stage .wk-sprite-dim { filter: drop-shadow(2px 2px 2px #51515199) brightness(var(--wk-sprite-dim, .7)); }
+#worldkit-sprite-stage .wk-sprite-name { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    #worldkit-sprite-stage .wk-sprite { transition: opacity .2s ease; }
+}
+
+/* Placing by hand: the sprites take the mouse, show an outline and their name, and can be dragged. */
+#worldkit-sprite-stage.wk-placing .wk-sprite {
+    pointer-events: auto;
+    cursor: grab;
+    outline: 2px dashed var(--SmartThemeQuoteColor, #7aa7d9);
+    outline-offset: -2px;
+    transition: opacity .25s ease, filter .25s ease;
+}
+#worldkit-sprite-stage.wk-placing .wk-sprite-dragging { cursor: grabbing; }
+#worldkit-sprite-stage.wk-placing .wk-sprite-name {
+    display: block;
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, .65);
+    color: #fff;
+    font-size: .8em;
+    white-space: nowrap;
+}
+
+/* SillyTavern's own Character Expressions sprite steps aside while these show (a switch in the Scene pane). */
+body.wk-sprites-hide-st #expression-wrapper,
+body.wk-sprites-hide-st #visual-novel-wrapper { display: none !important; }
+
+.sillynpc-sprite-cast { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.sillynpc-sprite-row { border: 1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.35)); border-radius: 6px; padding: 6px 8px; }
+.sillynpc-sprite-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sillynpc-sprite-row-head b { min-width: 8em; }
+.sillynpc-sprite-row-head input.text_pole { width: 12em; margin: 0; }
+.sillynpc-sprite-row .notes { display: block; margin-top: 2px; }
+.sillynpc-sprite-slider { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.sillynpc-sprite-slider label { min-width: 9em; }
+.sillynpc-sprite-slider input[type="range"] { flex: 1; }
+.sillynpc-sprite-slider output { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }

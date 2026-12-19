@@ -7,6 +7,7 @@ import { sceneFromChat, deviceScene } from './scene-header.js';
 import { repairSceneSettings, backgroundFor } from './scene-locations.js';
 import { repairWeatherSettings, isTouchDevice } from './weather-settings.js';
 import { classifyWeather } from './weather-kind.js';
+import { repairSpriteSettings } from './scene-sprites-core.js';
 import {
     SCENE_META_KEY, BG_MARK_KEY, SCENE_CHANGED_EVENT, backgroundCss, standAside, resolveLocation, sceneChanges, sceneKey,
 } from './scene-core.js';
@@ -42,6 +43,7 @@ export function sceneSettings() {
     if (!settings.scene || typeof settings.scene !== 'object' || Array.isArray(settings.scene)) settings.scene = {};
     const s = repairSceneSettings(settings.scene);
     s.weather = repairWeatherSettings(s.weather, { touch: isTouchDevice() });
+    s.sprites = repairSpriteSettings(s.sprites);
     return s;
 }
 

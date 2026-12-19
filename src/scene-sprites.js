@@ -1,0 +1,489 @@
+import { eventSource, event_types } from '../../../../events.js';
+import { getContext } from '../../../../st-context.js';
+import { getSettings } from './settings.js';
+import { LOG_PREFIX, debugLog } from './constants.js';
+import { sceneSettings, saveSceneSettings } from './scene-state.js';
+import { sceneNames } from './scene-cast.js';
+import { findCardForName } from './status-logic.js';
+import { getMarkerPair } from './speaker-marker.js';
+import { COGNITION_CHANGED_EVENT, cognitionStore } from './cognition.js';
+import { emotionsActive, expressionsModule, classifierApi, waitUntilIdle } from './cognition-emotion.js';
+import { splitBySpeaker, cleanLabel, normalizeFeelings, withFeelings, withoutReply } from './cognition-emotion-core.js';
+import {
+    folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,
+    latestSpeaker, repairPlacement, isDefaultPlacement,
+} from './scene-sprites-core.js';
+
+/**
+ * Scene sprites, the SillyTavern side (fork). The rules are in scene-sprites-core.js, the settings in ui-scene-sprites.js.
+ *
+ * A row of expression sprites outside the chat, one for each person WorldKit has in the scene (scene-cast.js), drawn
+ * the way SillyTavern's Character Expressions draws its sprite: on the page beside the chat column, standing on the
+ * bottom edge. Each sprite is a file in a SillyTavern sprite folder (characters/<folder>/), read and never written.
+ *
+ * The expression is each person's own: with Cognition's Check Emotions on, its label for them (SillyTavern's own
+ * classifier, already asked once per speaker per reply); otherwise this asks the same classifier for each scene
+ * member who speaks in a reply; and a delivery tag in their newest lines ([excited], [cry]) counts too.
+ *
+ * Off by default, and needs the Scene module on. Off means off: no listeners, no requests, nothing on the page.
+ */
+
+const STAGE_ID = 'worldkit-sprite-stage';
+const HIDE_ST_CLASS = 'wk-sprites-hide-st';
+const MOODS_KEY = 'worldkit_sprite_moods';
+/** With an LLM classifying, each label is one more request on the main API, so fewer are asked per reply. */
+const LLM_LABELS_MAX = 3;
+const LABELS_MAX = 6;
+
+let attached = false;
+let drawTimer = 0;
+let generation = 0;
+let placing = false;
+/** folder -> Promise of its sprite list */
+const folders = new Map();
+/** image path -> { w, h } */
+const sizes = new Map();
+/** The last draw, for the status line and the settings section. */
+let lastReport = { lines: [], shown: [] };
+const statusListeners = new Set();
+
+/** The sprite settings, live. */
+export function spriteSettings() {
+    return sceneSettings().sprites;
+}
+
+/** Whether sprites are drawn: WorldKit on, the Scene module on and Show sprites on. */
+export function spritesActive() {
+    try {
+        const s = sceneSettings();
+        return Boolean(getSettings().enabled && s.enabled && s.sprites.enabled);
+    } catch {
+        return false;
+    }
+}
+
+export function onSpriteStatus(fn) {
+    statusListeners.add(fn);
+    return () => statusListeners.delete(fn);
+}
+
+function notify() {
+    for (const fn of [...statusListeners]) {
+        try { fn(lastReport); } catch (err) { debugLog('Sprite status listener failed', err); }
+    }
+}
+
+/** What the last draw showed and why, one line per person in the scene. */
+export function spriteReport() {
+    return lastReport;
+}
+
+/* ---- sprite folders ------------------------------------------------------------------------------------------ */
+
+/** A folder's sprites ({ label, path }[]), read once per session. An unknown folder is an empty list. */
+function listSprites(folder) {
+    if (!folder) return Promise.resolve([]);
+    if (!folders.has(folder)) {
+        const p = fetch(`/api/sprites/get?name=${encodeURIComponent(folder)}`)
+            .then(r => (r.ok ? r.json() : []))
+            .then(list => (Array.isArray(list) ? list.filter(x => x && x.label && x.path) : []))
+            .catch(err => { debugLog('Sprites: could not list', folder, err); return []; });
+        folders.set(folder, p);
+    }
+    return folders.get(folder);
+}
+
+/** Reads the folders again (after sprites were added or removed in Character Expressions). */
+export function forgetSpriteFolders() {
+    folders.clear();
+    sizes.clear();
+    scheduleDraw(0);
+}
+
+/** How many sprites a folder has, and which labels, for the settings section. */
+export async function describeFolder(folder) {
+    const list = await listSprites(folder);
+    return { count: list.length, labels: [...new Set(list.map(s => String(s.label).toLowerCase()))] };
+}
+
+/** An image's natural size, loaded once. */
+function sizeOf(path) {
+    if (sizes.has(path)) return Promise.resolve(sizes.get(path));
+    return new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => { const s = { w: img.naturalWidth || 1, h: img.naturalHeight || 1 }; sizes.set(path, s); resolve(s); };
+        img.onerror = () => resolve({ w: 2, h: 3 });
+        img.src = path;
+    });
+}
+
+/* ---- labels ---------------------------------------------------------------------------------------------------- */
+
+function chatMeta() {
+    const context = getContext();
+    return context?.chatId && context.chatMetadata ? context.chatMetadata : null;
+}
+
+function moods() {
+    const meta = chatMeta();
+    return meta ? normalizeFeelings(meta[MOODS_KEY]) : {};
+}
+
+function saveMoods(next) {
+    const meta = chatMeta();
+    if (!meta) return;
+    meta[MOODS_KEY] = next;
+    getContext()?.saveMetadataDebounced?.();
+}
+
+/** The classifier's newest label for a card id: Cognition's when it is labelling, this module's own otherwise. */
+function classifiedFor(id) {
+    if (spriteSettings().source !== 'classifier') return null;
+    try {
+        if (emotionsActive()) {
+            const f = cognitionStore()?.feelings?.[id];
+            return f?.label ? { label: f.label, messageId: f.messageId } : null;
+        }
+    } catch { /* no Cognition store */ }
+    const f = moods()[id];
+    return f?.label ? { label: f.label, messageId: f.messageId } : null;
+}
+
+const resolveCard = (name) => {
+    const card = findCardForName(name);
+    return card?.id && card.name ? card : null;
+};
+
+const running = new Set();
+
+/**
+ * Asks SillyTavern's classifier for the expression of each scene member who speaks in one reply, when Cognition is
+ * not already doing so. Never throws.
+ */
+async function classifyReply(messageId) {
+    const s = spriteSettings();
+    if (!spritesActive() || s.source !== 'classifier' || emotionsActive() || running.has(messageId)) return;
+    const api = classifierApi();
+    if (api === '') return;
+    running.add(messageId);
+    try {
+        await waitUntilIdle();
+        const context = getContext();
+        const chatId = context?.chatId;
+        const message = context?.chat?.[messageId];
+        if (!message || message.is_system) return;
+        const mod = await expressionsModule();
+        if (!mod?.getExpressionLabel) return;
+        let marker = {};
+        try { marker = getMarkerPair(); } catch { /* defaults */ }
+        const here = new Set(sceneNames().map(n => String(n).toLowerCase()));
+        const isLlm = Number(api) === 2 || Number(api) === 3;
+        const parts = splitBySpeaker(String(message.mes ?? ''), marker, '')
+            .map(p => ({ ...p, card: resolveCard(p.name) }))
+            .filter(p => p.card && here.has(p.card.name.toLowerCase()) && String(p.text).trim().length >= 4)
+            .slice(0, isLlm ? LLM_LABELS_MAX : LABELS_MAX);
+        const labels = [];
+        for (const p of parts) {
+            try {
+                const label = cleanLabel(await mod.getExpressionLabel(String(p.text).slice(0, 1500)));
+                if (label) labels.push({ id: p.card.id, label });
+            } catch (err) { debugLog('Sprites: one expression label failed', err); }
+            if (getContext()?.chatId !== chatId || getContext()?.chat?.[messageId] !== message) return;
+        }
+        if (!labels.length) return;
+        saveMoods(withFeelings(withoutReply(moods(), messageId), labels, messageId));
+        debugLog('Sprites: expressions', labels);
+        scheduleDraw(0);
+    } catch (err) {
+        console.warn(LOG_PREFIX, 'Sprites could not classify a reply', err);
+    } finally {
+        running.delete(messageId);
+    }
+}
+
+/* ---- drawing --------------------------------------------------------------------------------------------------- */
+
+function stage() {
+    let el = document.getElementById(STAGE_ID);
+    if (!el) {
+        el = document.createElement('div');
+        el.id = STAGE_ID;
+        el.setAttribute('aria-hidden', 'true');
+        document.body.append(el);
+    }
+    el.classList.toggle('wk-placing', placing);
+    return el;
+}
+
+function removeStage() {
+    document.getElementById(STAGE_ID)?.remove();
+    document.body.classList.remove(HIDE_ST_CLASS);
+}
+
+/** The chat column's edges, for the area beside it. */
+function chatBox() {
+    const sheld = document.getElementById('sheld');
+    const r = sheld?.getBoundingClientRect?.();
+    const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    return { viewport: vw, chatLeft: r ? r.left : vw / 2, chatRight: r ? r.right : vw / 2 };
+}
+
+export function scheduleDraw(ms = 60) {
+    clearTimeout(drawTimer);
+    drawTimer = setTimeout(() => { draw().catch(err => console.warn(LOG_PREFIX, 'Sprites failed to draw', err)); }, ms);
+}
+
+/** Who is in the scene with a card, in the order they joined. */
+function sceneCards() {
+    const out = [];
+    const seen = new Set();
+    for (const name of sceneNames()) {
+        const card = resolveCard(name);
+        if (!card || seen.has(card.id)) continue;
+        seen.add(card.id);
+        out.push({ id: card.id, name: card.name, card });
+    }
+    return out;
+}
+
+async function draw() {
+    const gen = ++generation;
+    if (!spritesActive() || !chatMeta()) {
+        removeStage();
+        lastReport = { lines: spritesActive() ? ['No chat is open.'] : [], shown: [] };
+        notify();
+        return;
+    }
+    const s = spriteSettings();
+    const context = getContext();
+    let marker = {};
+    try { marker = getMarkerPair(); } catch { /* defaults */ }
+    const people = sceneCards();
+    const parts = latestParts(context.chat, { marker, resolve: n => resolveCard(n)?.name || '' });
+    const lastSpoke = new Map();
+    for (const p of people) {
+        const part = parts.get(p.name.toLowerCase());
+        if (part) lastSpoke.set(p.id, part.at);
+    }
+
+    const lines = [];
+    const strangers = sceneNames().filter(n => !resolveCard(n));
+    if (!people.length && !strangers.length) lines.push('Nobody is in the scene yet. A speaker tag (⟦Name⟧) in a reply puts someone in it.');
+    for (const n of strangers) lines.push(`${n}: in the scene, but has no WorldKit card, so no sprite.`);
+
+    const ordered = orderCast(people, s, lastSpoke);
+    const shownIds = new Set(ordered.map(p => p.id));
+    for (const p of people) if (!shownIds.has(p.id)) lines.push(`${p.name}: in the scene, not shown (more than ${s.maxShown} people).`);
+
+    const items = [];
+    for (const p of ordered) {
+        const folder = folderFor(p.card);
+        const list = await listSprites(folder);
+        if (gen !== generation) return;
+        if (!list.length) {
+            lines.push(`${p.name}: in the scene, but the sprite folder "${folder}" has no sprites.`);
+            continue;
+        }
+        const part = parts.get(p.name.toLowerCase());
+        const tagged = s.source === 'none' ? null : (part ? { label: labelFromTags(part.text), messageId: part.messageId } : null);
+        const classified = classifiedFor(p.id);
+        const label = s.source === 'none' ? s.fallback : pickLabel({ classified, tagged: tagged?.label ? tagged : null, fallback: s.fallback });
+        const file = chooseSprite(list, label, s.fallback);
+        if (!file) continue;
+        const why = s.source === 'none' ? 'always the fallback'
+            : classified && (!tagged?.label || classified.messageId > tagged.messageId) && cleanLabel(classified.label) === label ? `the classifier, message #${classified.messageId}`
+                : tagged?.label === label ? `a tag in message #${tagged.messageId}` : 'the fallback';
+        lines.push(`${p.name}: in the scene, folder "${folder}" (${list.length} sprites), showing ${file.label} (from ${why}).`);
+        items.push({ p, folder, file });
+    }
+
+    const size = await Promise.all(items.map(i => sizeOf(i.file.path)));
+    if (gen !== generation) return;
+
+    const host = stage();
+    // The stage runs from under SillyTavern's top bar to the bottom of the window (scene.css), so its own height is the room.
+    const areaHeight = Math.max(100, host.getBoundingClientRect?.().height || window.innerHeight || 0);
+    const area = spriteArea(s.area, chatBox());
+    const sized = items.map((i, n) => {
+        const place = repairPlacement(s.place[i.p.id]);
+        const h = areaHeight * (s.heightPct / 100) * (place.scale / 100);
+        return { key: i.p.id, width: h * (size[n].w / size[n].h), height: h };
+    });
+    const spots = layoutSprites({ area, items: sized, spacing: s.spacing, align: s.align, offsetX: s.offsetX, offsetY: s.offsetY, place: s.place });
+    const z = stackOrder(items.map(i => i.p.id), lastSpoke);
+    const focus = s.focusLatest && items.length > 1 ? latestSpeaker(items.map(i => i.p.id), lastSpoke) : '';
+
+    const keep = new Set();
+    items.forEach((item, n) => {
+        const spot = spots[n];
+        keep.add(item.p.id);
+        let holder = host.querySelector(`.wk-sprite[data-id="${CSS.escape(item.p.id)}"]`);
+        if (!holder) {
+            holder = document.createElement('div');
+            holder.className = 'wk-sprite wk-sprite-new';
+            holder.dataset.id = item.p.id;
+            const img = document.createElement('img');
+            img.alt = '';
+            img.draggable = false;
+            const tag = document.createElement('span');
+            tag.className = 'wk-sprite-name';
+            holder.append(img, tag);
+            host.append(holder);
+            wireDrag(holder);
+            requestAnimationFrame(() => holder.classList.remove('wk-sprite-new'));
+        }
+        holder.classList.remove('wk-sprite-leaving');
+        const img = holder.querySelector('img');
+        if (img.getAttribute('src') !== item.file.path) img.setAttribute('src', item.file.path);
+        const place = repairPlacement(s.place[item.p.id]);
+        img.style.transform = place.flip ? 'scaleX(-1)' : '';
+        holder.title = `${item.p.name}: ${item.file.label}`;
+        holder.dataset.expression = item.file.label;
+        holder.querySelector('.wk-sprite-name').textContent = `${item.p.name} · ${item.file.label}`;
+        Object.assign(holder.style, {
+            left: `${spot.left}px`, bottom: `${spot.bottom}px`, width: `${spot.width}px`, height: `${spot.height}px`,
+            zIndex: String(z.get(item.p.id) || 1),
+        });
+        holder.classList.toggle('wk-sprite-dim', Boolean(focus) && focus !== item.p.id);
+        holder.style.setProperty('--wk-sprite-dim', String(1 - s.dim / 100));
+    });
+    for (const holder of host.querySelectorAll('.wk-sprite')) {
+        if (keep.has(holder.dataset.id) || holder.classList.contains('wk-sprite-leaving')) continue;
+        holder.classList.add('wk-sprite-leaving');
+        setTimeout(() => { if (holder.classList.contains('wk-sprite-leaving')) holder.remove(); }, 300);
+    }
+    document.body.classList.toggle(HIDE_ST_CLASS, Boolean(s.hideSillyTavern && items.length));
+
+    lastReport = { lines, shown: items.map((i, n) => ({ id: i.p.id, name: i.p.name, folder: i.folder, label: i.file.label, ...spots[n] })) };
+    notify();
+}
+
+/* ---- placing by hand ------------------------------------------------------------------------------------------- */
+
+/** Whether the sprites can be dragged and resized on the page. Not saved: it is off again after a reload. */
+export function isPlacing() {
+    return placing;
+}
+
+export function setPlacing(on) {
+    placing = !!on;
+    if (spritesActive()) {
+        stage();
+        scheduleDraw(0);
+    }
+    notify();
+}
+
+function savePlace(id, place) {
+    const s = spriteSettings();
+    const fixed = repairPlacement(place);
+    if (isDefaultPlacement(fixed)) delete s.place[id];
+    else s.place[id] = fixed;
+    saveSceneSettings();
+}
+
+/** Drag moves one sprite and keeps the move as that person's nudge; the wheel makes them bigger or smaller. */
+function wireDrag(holder) {
+    holder.addEventListener('pointerdown', (e) => {
+        if (!placing || e.button !== 0) return;
+        e.preventDefault();
+        const id = holder.dataset.id;
+        const start = repairPlacement(spriteSettings().place[id]);
+        const from = { x: e.clientX, y: e.clientY, left: parseFloat(holder.style.left) || 0, bottom: parseFloat(holder.style.bottom) || 0 };
+        holder.setPointerCapture?.(e.pointerId);
+        holder.classList.add('wk-sprite-dragging');
+        const move = (ev) => {
+            holder.style.left = `${from.left + ev.clientX - from.x}px`;
+            holder.style.bottom = `${from.bottom - (ev.clientY - from.y)}px`;
+        };
+        const up = (ev) => {
+            holder.removeEventListener('pointermove', move);
+            holder.removeEventListener('pointerup', up);
+            holder.removeEventListener('pointercancel', up);
+            holder.classList.remove('wk-sprite-dragging');
+            savePlace(id, { ...start, x: start.x + Math.round(ev.clientX - from.x), y: start.y - Math.round(ev.clientY - from.y) });
+            scheduleDraw(0);
+        };
+        holder.addEventListener('pointermove', move);
+        holder.addEventListener('pointerup', up);
+        holder.addEventListener('pointercancel', up);
+    });
+    holder.addEventListener('wheel', (e) => {
+        if (!placing) return;
+        e.preventDefault();
+        const id = holder.dataset.id;
+        const p = repairPlacement(spriteSettings().place[id]);
+        savePlace(id, { ...p, scale: p.scale + (e.deltaY < 0 ? 5 : -5) });
+        scheduleDraw(0);
+    }, { passive: false });
+}
+
+/* ---- switching on and off -------------------------------------------------------------------------------------- */
+
+const onCast = () => scheduleDraw();
+const onReply = (messageId) => {
+    scheduleDraw();
+    const id = Number(messageId);
+    if (Number.isInteger(id)) classifyReply(id).catch(err => debugLog('Sprites: classify failed', err));
+};
+const onSwiped = (messageId) => {
+    const id = Number(messageId);
+    if (Number.isInteger(id)) {
+        const before = moods();
+        const after = withoutReply(before, id);
+        if (Object.keys(after).length !== Object.keys(before).length) saveMoods(after);
+    }
+    scheduleDraw();
+};
+const onChat = () => {
+    const host = document.getElementById(STAGE_ID);
+    if (host) host.replaceChildren();
+    scheduleDraw(800);
+};
+const onResize = () => scheduleDraw(120);
+
+const HANDLERS = [
+    ['sillynpc-status-updated', onCast],
+    [COGNITION_CHANGED_EVENT, onCast],
+    [event_types.CHARACTER_MESSAGE_RENDERED, onReply],
+    [event_types.USER_MESSAGE_RENDERED, onCast],
+    [event_types.MESSAGE_SWIPED, onSwiped],
+    [event_types.MESSAGE_EDITED, onCast],
+    [event_types.MESSAGE_UPDATED, onCast],
+    [event_types.MESSAGE_DELETED, onCast],
+    [event_types.CHAT_CHANGED, onChat],
+];
+
+function attach() {
+    if (attached) return;
+    for (const [name, fn] of HANDLERS) if (name) eventSource.on(name, fn);
+    window.addEventListener('resize', onResize);
+    attached = true;
+}
+
+function detach() {
+    if (!attached) return;
+    for (const [name, fn] of HANDLERS) if (name) eventSource.removeListener(name, fn);
+    window.removeEventListener('resize', onResize);
+    attached = false;
+}
+
+/** Starts or stops the sprites to match the settings, and redraws. Call after any change to them. */
+export function syncSceneSprites() {
+    if (spritesActive()) {
+        attach();
+        scheduleDraw(0);
+    } else {
+        detach();
+        clearTimeout(drawTimer);
+        generation++;
+        placing = false;
+        removeStage();
+        lastReport = { lines: [], shown: [] };
+        notify();
+    }
+}
+
+export function initSceneSprites() {
+    syncSceneSprites();
+}

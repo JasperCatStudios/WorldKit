@@ -1,3 +1,4 @@
+import { cleanFolder } from './scene-sprites-core.js';
 import { normalizeGradient, legacyGradient } from './gradient-style.js';
 import { getSettings, saveSettings, normalizeSettings } from './settings.js';
 import { createCharacter } from './characters.js';
@@ -81,6 +82,8 @@ export async function serialiseCharacter(char) {
         aliases: Array.isArray(char.aliases) ? structuredClone(char.aliases) : [],
         imagePrompt: String(char.imagePrompt || ''),
         imageNegative: String(char.imageNegative || ''),
+        // The SillyTavern sprite folder for the Scene module's expression sprites: a folder name, not a file, so it travels.
+        ...(char.spriteFolder ? { spriteFolder: cleanFolder(char.spriteFolder) } : {}),
         // A secret identity travels by the other card's name (ids are not the same on another install).
         // Known ties travel by the other person's name too; a name that is no card here is the player.
         ties: normalizeTies(char.ties).map(t => ({ name: t.name, label: t.label, note: t.note })),
@@ -192,6 +195,11 @@ function applyRecord(char, record, name) {
     char.imageFit = String(record.imageFit || '');
     char.imagePrompt = String(record.imagePrompt || '');
     char.imageNegative = String(record.imageNegative || '');
+    // A sprite folder only when the file names one; a file without it leaves the card's own alone.
+    if (typeof record.spriteFolder === 'string') {
+        const folder = cleanFolder(record.spriteFolder);
+        if (folder) char.spriteFolder = folder; else delete char.spriteFolder;
+    }
     char.identity = record.identity && typeof record.identity === 'object'
         ? { withId: '', withName: String(record.identity.withName || ''), prompt: String(record.identity.prompt || ''), knownBy: (Array.isArray(record.identity.knownBy) ? record.identity.knownBy : []).map(n => ({ id: '', name: String(n || '') })).filter(k => k.name) }
         : null;

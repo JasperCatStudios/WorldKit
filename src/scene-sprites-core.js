@@ -1,0 +1,341 @@
+import { splitBySpeaker, cleanLabel, FEELING_FAMILIES, stemOf } from './cognition-emotion-core.js';
+
+/**
+ * Scene sprites, the rules (fork). Pure: no DOM and no SillyTavern imports, so node can test it. The browser side is
+ * scene-sprites.js, the settings section ui-scene-sprites.js.
+ *
+ * SillyTavern's Character Expressions shows one sprite for the card you are chatting with, beside the chat. WorldKit's
+ * cast is many people voiced by one card, so this shows a sprite for each of them who is in the scene (scene-cast.js,
+ * from the speaker tags), side by side, with their expression from their own newest lines.
+ *
+ * The pictures are SillyTavern's own sprite folders (characters/<folder>/<label>.png, read with /api/sprites/get), so a
+ * folder is never copied: any number of WorldKit characters can name the same one, as the Seraphina test cast does.
+ * WorldKit never writes, renames or deletes a sprite file; adding and removing sprites stays in Character Expressions.
+ */
+
+/** SillyTavern's 28 default expression labels, the ones Seraphina's sprites are named after. */
+export const SPRITE_LABELS = Object.freeze([
+    'admiration', 'amusement', 'anger', 'annoyance', 'approval', 'caring', 'confusion', 'curiosity', 'desire',
+    'disappointment', 'disapproval', 'disgust', 'embarrassment', 'excitement', 'fear', 'gratitude', 'grief', 'joy',
+    'love', 'nervousness', 'optimism', 'pride', 'realization', 'relief', 'remorse', 'sadness', 'surprise', 'neutral',
+]);
+
+export const SPRITE_AREAS = Object.freeze(['left', 'right', 'screen']);
+export const SPRITE_ALIGNS = Object.freeze(['center', 'start', 'end']);
+export const SPRITE_ORDERS = Object.freeze(['joined', 'name', 'custom']);
+/** Where an expression comes from: SillyTavern's classifier (or Cognition's, which is the same one), delivery tags, or always the fallback. */
+export const SPRITE_SOURCES = Object.freeze(['classifier', 'tags', 'none']);
+
+/** How far back the chat is read for each person's newest lines. */
+export const LINES_LOOKBACK = 40;
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const num = (v, lo, hi, dflt) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return dflt;
+    return Math.min(hi, Math.max(lo, Math.round(n)));
+};
+const pick = (v, list, dflt) => (list.includes(v) ? v : dflt);
+
+/** One character's own placement: a nudge from their place in the row, a size and a mirror. */
+export function repairPlacement(raw) {
+    const p = isObj(raw) ? raw : {};
+    return { x: num(p.x, -3000, 3000, 0), y: num(p.y, -2000, 2000, 0), scale: num(p.scale, 20, 300, 100), flip: p.flip === true };
+}
+
+/** Whether a placement is the default one (and so need not be kept). */
+export const isDefaultPlacement = (p) => !p || (p.x === 0 && p.y === 0 && p.scale === 100 && !p.flip);
+
+/**
+ * The settings, repaired in place (a reference taken earlier stays live). An empty object is every default, which is off.
+ * Kept under settings.scene.sprites.
+ */
+export function repairSpriteSettings(raw) {
+    const s = isObj(raw) ? raw : {};
+    s.enabled = s.enabled === true;
+    s.area = pick(s.area, SPRITE_AREAS, 'left');
+    s.align = pick(s.align, SPRITE_ALIGNS, 'center');
+    s.heightPct = num(s.heightPct, 15, 100, 55);
+    s.spacing = num(s.spacing, -600, 600, 0);
+    s.offsetX = num(s.offsetX, -3000, 3000, 0);
+    s.offsetY = num(s.offsetY, -2000, 2000, 0);
+    s.maxShown = num(s.maxShown, 1, 12, 6);
+    s.order = pick(s.order, SPRITE_ORDERS, 'joined');
+    s.customOrder = Array.isArray(s.customOrder) ? [...new Set(s.customOrder.filter(id => typeof id === 'string' && id))] : [];
+    s.source = pick(s.source, SPRITE_SOURCES, 'classifier');
+    s.fallback = SPRITE_LABELS.includes(s.fallback) ? s.fallback : 'neutral';
+    s.focusLatest = s.focusLatest !== false;
+    s.dim = num(s.dim, 0, 90, 30);
+    s.hideSillyTavern = s.hideSillyTavern !== false;
+    const place = isObj(s.place) ? s.place : {};
+    s.place = {};
+    for (const [id, p] of Object.entries(place)) {
+        if (!id || id.length > 80) continue;
+        const fixed = repairPlacement(p);
+        if (!isDefaultPlacement(fixed)) s.place[id] = fixed;
+    }
+    return s;
+}
+
+/** A fresh, repaired copy (for tests and for reading without touching). */
+export function normalizeSpriteSettings(raw) {
+    return repairSpriteSettings(isObj(raw) ? JSON.parse(JSON.stringify(raw)) : {});
+}
+
+/**
+ * The SillyTavern sprite folder a card uses: its own Sprite folder field, or else a folder named after the card, the
+ * way SillyTavern names a character's own folder. "Seraphina" and "Seraphina/winter" (a subfolder) are both folders.
+ */
+export function folderFor(card) {
+    const own = String(card?.spriteFolder ?? '').trim().replace(/^\/+|\/+$/g, '');
+    if (own) return own;
+    return String(card?.name ?? '').trim();
+}
+
+/** A sprite folder name as typed, cleaned: no leading or trailing slashes, no "..", at most 200 characters. */
+export function cleanFolder(raw) {
+    const s = String(raw ?? '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (s.split('/').some(part => part === '..' || part === '.')) return '';
+    return s.slice(0, 200);
+}
+
+/* ---- which expression -------------------------------------------------------------------------------------- */
+
+/** Delivery tags (and ElevenLabs' emotion tags) that are no word of a feeling family, to the nearest label. */
+const TAG_WORDS = Object.freeze({
+    shout: 'anger', snarl: 'anger', seething: 'anger', mad: 'anger', aggressive: 'anger', ominous: 'anger',
+    sneer: 'disapproval', critical: 'disapproval', bite: 'annoyance', bitter: 'annoyance', stressed: 'nervousness',
+    cry: 'sadness', sobbing: 'sadness', wistful: 'sadness', resigned: 'disappointment', sigh: 'disappointment',
+    pleading: 'fear', trembling: 'fear', threatened: 'fear', vulnerable: 'nervousness', uncertain: 'confusion',
+    flirtatious: 'desire', intimate: 'love', reverent: 'admiration', defiant: 'pride', powerful: 'pride', command: 'pride',
+    repelled: 'disgust', laugh: 'amusement', giggle: 'amusement', dreamy: 'joy', startled: 'surprise', amazed: 'surprise',
+    steady: 'neutral', deadpan: 'neutral', bored: 'neutral', tired: 'neutral', busy: 'neutral',
+});
+
+/** The label nearest a word: one of the 28 itself, a delivery tag's, or the feeling family it belongs to. '' when none. */
+export function labelForWord(word) {
+    const w = cleanLabel(word);
+    if (!w) return '';
+    if (SPRITE_LABELS.includes(w)) return w;
+    if (TAG_WORDS[w]) return TAG_WORDS[w];
+    const stem = stemOf(w);
+    if (stem.length < 3) return '';
+    for (const [label, words] of Object.entries(FEELING_FAMILIES)) {
+        if (words.some(x => stemOf(x) === stem)) return label;
+    }
+    return '';
+}
+
+/**
+ * The feeling a person's lines show by their tags: the last opening tag, [excited] or [anger], that names one.
+ * Closing tags ([/excited]) and tags that name no feeling ([whisper]) are passed over.
+ */
+export function labelFromTags(text) {
+    const tags = [...String(text ?? '').matchAll(/\[([A-Za-z][A-Za-z _-]{0,30})\]/g)].map(m => m[1]);
+    for (let i = tags.length - 1; i >= 0; i--) {
+        const label = labelForWord(tags[i]);
+        if (label) return label;
+    }
+    return '';
+}
+
+/**
+ * Each person's newest lines in the chat: for every name a speaker tag gives (resolved to their card name by
+ * `resolve`), the text of their part in the newest message they speak in.
+ *
+ * @param {object[]} chat SillyTavern's chat array
+ * @param {{ marker?: { open: string, close: string }, resolve?: (name: string) => string, lookback?: number }} [options]
+ * @returns {Map<string, { name: string, text: string, messageId: number, at: number }>} keyed by the lower-cased card name
+ */
+export function latestParts(chat, { marker = {}, resolve = (n) => n, lookback = LINES_LOOKBACK } = {}) {
+    const out = new Map();
+    const list = Array.isArray(chat) ? chat : [];
+    const stop = Math.max(0, list.length - Math.max(1, lookback));
+    for (let i = list.length - 1; i >= stop; i--) {
+        const m = list[i];
+        if (!m || m.is_system) continue;
+        // Text before the first tag belongs to nobody in the cast (the narrator card, or you).
+        const parts = splitBySpeaker(String(m.mes ?? ''), marker, '');
+        parts.forEach((part, n) => {
+            const name = String(resolve(part.name) || '').trim();
+            const key = name.toLowerCase();
+            if (!name || out.has(key)) return;
+            // `at` orders speakers within one message too: whoever speaks later in it spoke more recently.
+            out.set(key, { name, text: part.text, messageId: i, at: i + (n + 1) / (parts.length + 1) });
+        });
+    }
+    return out;
+}
+
+/**
+ * Which label to show: the newer of what the classifier said and what the tags say, else the fallback.
+ * A classified label and a tagged one from the same message: the tag's, since the story model chose it for that line.
+ *
+ * @param {{ classified?: { label: string, messageId: number }|null, tagged?: { label: string, messageId: number }|null, fallback?: string }} input
+ */
+export function pickLabel({ classified = null, tagged = null, fallback = 'neutral' } = {}) {
+    const c = classified?.label ? { label: cleanLabel(classified.label), at: Number(classified.messageId ?? -1) } : null;
+    const t = tagged?.label ? { label: cleanLabel(tagged.label), at: Number(tagged.messageId ?? -1) } : null;
+    if (c?.label && t?.label) return t.at >= c.at ? t.label : c.label;
+    return c?.label || t?.label || fallback || 'neutral';
+}
+
+/**
+ * The sprite to show for a label from a folder's list ({ label, path }[], as /api/sprites/get gives it). A label the
+ * folder lacks falls back to its feeling family's label, then to the fallback, then to neutral, then to the first
+ * sprite there is. Of several sprites for one label, the one named exactly after it is the main one.
+ *
+ * @returns {{ label: string, path: string }|null}
+ */
+export function chooseSprite(sprites, label, fallback = 'neutral') {
+    const list = (Array.isArray(sprites) ? sprites : []).filter(s => s && s.label && s.path);
+    if (!list.length) return null;
+    const of = (l) => {
+        const all = list.filter(s => String(s.label).toLowerCase() === l);
+        if (!all.length) return null;
+        const base = (p) => String(p).split('?')[0].split('/').pop().replace(/\.[^.]+$/, '').toLowerCase();
+        return all.find(s => base(s.path) === l) || all[0];
+    };
+    const wanted = cleanLabel(label);
+    for (const l of [wanted, labelForWord(wanted), cleanLabel(fallback), 'neutral']) {
+        if (!l) continue;
+        const hit = of(l);
+        if (hit) return { label: l, path: hit.path };
+    }
+    return { label: String(list[0].label).toLowerCase(), path: list[0].path };
+}
+
+/** A message number from a map or a plain object of them, or undefined. */
+const spokeAt = (m, k) => {
+    const v = m instanceof Map ? m.get(k) : m?.[k];
+    return Number.isFinite(v) ? v : undefined;
+};
+
+/* ---- who shows, in which order ----------------------------------------------------------------------------- */
+
+/**
+ * The people to draw, in order from left to right: everyone in the scene who has a card, in the order they joined,
+ * by name, or in your own order; at most `maxShown` of them, keeping whoever spoke most recently when there are more.
+ *
+ * @param {{ id: string, name: string }[]} people the scene's cast with their cards, in the order they joined
+ * @param {{ order: string, customOrder: string[], maxShown: number }} settings
+ * @param {Map<string, number>|Record<string, number>} [lastSpoke] lower-cased name to the message they last spoke in
+ */
+export function orderCast(people, settings, lastSpoke = new Map()) {
+    const spoke = (p) => {
+        const v = spokeAt(lastSpoke, p.id) ?? spokeAt(lastSpoke, String(p.name).toLowerCase());
+        return Number.isFinite(v) ? v : -1;
+    };
+    const list = (people || []).filter(p => p?.id && p?.name);
+    let kept = list;
+    const max = Math.max(1, settings?.maxShown ?? 6);
+    if (list.length > max) {
+        const recent = list.map((p, i) => ({ p, i, at: spoke(p) })).sort((a, b) => b.at - a.at || a.i - b.i).slice(0, max);
+        const keep = new Set(recent.map(r => r.p.id));
+        kept = list.filter(p => keep.has(p.id));
+    }
+    if (settings?.order === 'name') return [...kept].sort((a, b) => a.name.localeCompare(b.name));
+    if (settings?.order === 'custom') {
+        const rank = new Map((settings.customOrder || []).map((id, i) => [id, i]));
+        return kept.map((p, i) => ({ p, i })).sort((a, b) => (rank.get(a.p.id) ?? 1e6 + a.i) - (rank.get(b.p.id) ?? 1e6 + b.i)).map(x => x.p);
+    }
+    return kept;
+}
+
+/** The order the custom list should hold after moving one person a step left (-1) or right (+1). */
+export function moveInOrder(customOrder, ids, id, step) {
+    const order = [...(customOrder || []).filter(x => ids.includes(x)), ...ids.filter(x => !(customOrder || []).includes(x))];
+    const i = order.indexOf(id);
+    const j = i + step;
+    if (i < 0 || j < 0 || j >= order.length) return order;
+    [order[i], order[j]] = [order[j], order[i]];
+    return order;
+}
+
+/* ---- where each one goes ----------------------------------------------------------------------------------- */
+
+/**
+ * The area beside the chat that the row of sprites sits in, from the window's width and the chat column's edges.
+ * When the chosen side has no room (a phone, or a chat as wide as the window), the whole width is used.
+ *
+ * @param {'left'|'right'|'screen'} area
+ * @param {{ viewport: number, chatLeft: number, chatRight: number }} box
+ * @returns {{ left: number, width: number, side: string }}
+ */
+export function spriteArea(area, { viewport, chatLeft, chatRight }) {
+    const vw = Math.max(0, Number(viewport) || 0);
+    const left = Math.max(0, Math.min(vw, Number(chatLeft) || 0));
+    const right = Math.max(left, Math.min(vw, Number(chatRight) || vw));
+    const room = (w) => w >= 120;
+    if (area === 'left' && room(left)) return { left: 0, width: left, side: 'left' };
+    if (area === 'right' && room(vw - right)) return { left: right, width: vw - right, side: 'right' };
+    return { left: 0, width: vw, side: 'screen' };
+}
+
+/**
+ * Where each sprite goes. The row is laid out left to right with `spacing` pixels between sprites (negative overlaps
+ * them), aligned in the area, then moved by the row's offset and each sprite's own nudge. A row wider than the area is
+ * squeezed to fit by overlapping, the way SillyTavern's group sprites do, before any offset or nudge is added.
+ *
+ * @param {{ area: { left: number, width: number }, items: { key: string, width: number, height: number }[],
+ *   spacing?: number, align?: string, offsetX?: number, offsetY?: number,
+ *   place?: Record<string, { x: number, y: number }> }} input sizes already scaled
+ * @returns {{ key: string, left: number, bottom: number, width: number, height: number, squeezed: boolean }[]}
+ */
+export function layoutSprites({ area, items, spacing = 0, align = 'center', offsetX = 0, offsetY = 0, place = {} }) {
+    const list = (items || []).filter(i => i && i.key);
+    if (!list.length) return [];
+    const widths = list.map(i => Math.max(0, Number(i.width) || 0));
+    const sum = widths.reduce((a, b) => a + b, 0);
+    let gap = Number(spacing) || 0;
+    let total = sum + gap * (list.length - 1);
+    let squeezed = false;
+    const aw = Math.max(0, Number(area?.width) || 0);
+    if (total > aw && list.length > 1) {
+        gap = (aw - sum) / (list.length - 1);
+        total = aw;
+        squeezed = true;
+    }
+    const a = Number(area?.left) || 0;
+    let x = align === 'start' ? a : align === 'end' ? a + aw - total : a + (aw - total) / 2;
+    if (squeezed) x = a;
+    x += Number(offsetX) || 0;
+    const out = [];
+    list.forEach((item, i) => {
+        const nudge = place?.[item.key] || {};
+        out.push({
+            key: item.key,
+            left: Math.round(x + (Number(nudge.x) || 0)),
+            bottom: Math.round((Number(offsetY) || 0) + (Number(nudge.y) || 0)),
+            width: Math.round(widths[i]),
+            height: Math.round(Math.max(0, Number(item.height) || 0)),
+            squeezed,
+        });
+        x += widths[i] + gap;
+    });
+    return out;
+}
+
+/**
+ * Which sprite is drawn over which: whoever spoke most recently on top, then the others by how recently they spoke.
+ * @returns {Map<string, number>} key to a z-index from 1
+ */
+export function stackOrder(keys, lastSpoke = new Map()) {
+    const at = (k) => {
+        const v = spokeAt(lastSpoke, k) ?? spokeAt(lastSpoke, String(k).toLowerCase());
+        return Number.isFinite(v) ? v : -1;
+    };
+    const sorted = (keys || []).map((k, i) => ({ k, i, t: at(k) })).sort((a, b) => a.t - b.t || a.i - b.i);
+    return new Map(sorted.map((x, i) => [x.k, i + 1]));
+}
+
+/** The key of whoever spoke last among those shown, or ''. */
+export function latestSpeaker(keys, lastSpoke = new Map()) {
+    let best = '';
+    let bestAt = -1;
+    for (const k of keys || []) {
+        const v = spokeAt(lastSpoke, k) ?? spokeAt(lastSpoke, String(k).toLowerCase());
+        if (Number.isFinite(v) && v > bestAt) { best = k; bestAt = v; }
+    }
+    return best;
+}

@@ -1070,6 +1070,37 @@ The **Weather effects** part of the Scene pane draws the scene's weather over th
 **Turn off the ones my phone struggles with** (in the Scene pane) applies the last saved test: weathers that were poor at every density are switched off, and weathers that were only smooth at a lower density get a limit. It tells you what it changed in the line below the button. You can switch any of them back on in the list.
 
 
+### Expression sprites
+
+The **Expression sprites** part of the Scene pane shows a sprite outside the chat for everyone in the scene, the way SillyTavern's Character Expressions shows the sprite of the card you chat with, except that a group scene gets one sprite per person, side by side. It needs the Scene module on, and it is off by default; while **Show expression sprites for everyone in the scene** is off nothing is drawn, read or asked.
+
+**Who shows.** The people in the scene, as Worldkit tracks them for everything else: a speaker tag (`⟦Seraphina⟧`, or `[[Seraphina]]`) in a reply puts that person in, an alias in the tag counts as the card, and and someone who has not spoken for three messages steps out. Only people with a Worldkit card get a sprite; the status line under the switch says, for each person in the scene, which folder their sprite comes from, which expression is shown and why, or why nobody is drawn.
+
+**Where the pictures come from.** Each card uses a SillyTavern sprite folder, the same folders Character Expressions uploads to (`characters/<folder>/` in your SillyTavern data). Set it under **Each person**, **Sprite folder**; left empty, the folder named after the character is used. Any number of characters can use one folder. Worldkit only reads these folders: adding, replacing and deleting sprites stays in Character Expressions, and a character file you export or import carries the folder's name, not the pictures. After changing sprites in Character Expressions press **Read the sprite folders again**.
+
+**Which expression.** Each person's own newest lines decide it:
+- **Each person's own lines, by SillyTavern's classifier, and their delivery tags** asks the classifier Character Expressions is set to use (Local, Extras, LLM or WebLLM) about each person in the scene who speaks in a reply. With Cognition's **Check Emotions** on, its label for each speaker is used instead, so nothing is asked twice. With an LLM classifier at most three speakers are asked per reply, since each is one more request. A delivery tag in the same lines (`[excited]`, `[cry]`, `[anger]`) wins over the classifier, since the story model chose it for that line.
+- **Delivery tags only** reads the tags and asks nothing.
+- **Always the fallback** shows the fallback expression (neutral unless you pick another).
+
+A label the folder has no sprite for falls back to the nearest one of the 28 (happy becomes joy), then to the fallback, then to neutral.
+
+**Placing them.** **Side** puts the row left of the chat, right of the chat, or across the whole width behind the chat; a side with no room (a phone) uses the whole width. **Line up**, **Height**, **Spacing** (below zero they overlap; a row too wide for its side is squeezed to fit), **Move the row sideways** and **Raise the row** place the row as a whole. **Order** is the order they joined, by name, or your own order, set with the arrows under **Each person**. **Most shown at once** keeps whoever spoke most recently. Whoever spoke last is drawn on top, and **Brighten whoever spoke last** dims the others.
+
+Each person also has their own **Size**, **Move sideways**, **Move up** and **Mirror**. **Place them by hand** lets you drag a sprite on the page and turn the mouse wheel over it to resize it; each person keeps the place you give them until you press **Reset** (theirs) or **Reset everyone's place**. Press **Done placing** when finished. **Hide SillyTavern's own expression sprite while these show** (on by default) stops the card you chat with being drawn twice when Character Expressions is on too.
+
+**Trying it with Seraphina.** SillyTavern installs its sample character Seraphina with 28 expression sprites. `docs/examples/seraphina-sprite-cast.characters.json` is a test cast of four people who all use them: Seraphina, Elowen (alias "Elowen the Herbalist"), Thalia ("Sir Thalia") and Mira ("Mira the Bard"). Import it under **Characters, Import characters**, add them to a chat's cast, turn on the Scene module and **Show expression sprites**, then have the story model write a reply such as this one (or edit the last reply into it):
+
+```
+⟦Seraphina⟧ [caring]"You're hurt. Sit, let me look at that."[/caring]
+⟦Elowen the Herbalist⟧ [excited]"A visitor! I brought willow bark!"[/excited]
+⟦Sir Thalia⟧ (Another stranger in the glade.)
+⟦Mira the Bard⟧ [laugh]"Don't mind Thalia."[/laugh]
+```
+
+All four stand beside the chat, each with their own expression from the same 28 pictures.
+
+
 ## Prompts tab
 
 ### What a prompt is

@@ -3,6 +3,7 @@ import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { mayJoinScene, resolveCanonicalName } from './status-logic.js';
 import { debugLog } from './constants.js';
+import { normalizeCastStore as normalizeStore, stepCast } from './scene-cast-core.js';
 
 /**
  * Who is in the scene right now (fork). This used to be a side effect of the original SillyNPC tracker, which
@@ -16,18 +17,6 @@ import { debugLog } from './constants.js';
  */
 
 const META_KEY = 'sillynpc_scene';
-
-function normalizeStore(raw) {
-    const s = raw && typeof raw === 'object' ? raw : {};
-    return {
-        tick: Number.isFinite(s.tick) ? s.tick : 0,
-        messageId: s.messageId ?? null,
-        seen: Array.isArray(s.seen) ? s.seen.filter(n => typeof n === 'string') : [],
-        present: Array.isArray(s.present)
-            ? s.present.filter(p => p && typeof p.name === 'string').map(p => ({ name: p.name, lastSeenTick: Number.isFinite(p.lastSeenTick) ? p.lastSeenTick : 0 }))
-            : [],
-    };
-}
 
 function store() {
     const context = getContext();
@@ -70,35 +59,9 @@ export function noteSpeakers(names, messageId) {
         if (name && !incoming.some(n => n.toLowerCase() === name.toLowerCase())) incoming.push(name);
     }
 
-    const key = String(messageId);
-    let changed = false;
-    if (s.messageId !== key) {
-        s.tick += 1;
-        s.messageId = key;
-        s.seen = [];
-        changed = true;
-    }
-    for (const name of incoming) {
-        if (!s.seen.some(n => n.toLowerCase() === name.toLowerCase())) { s.seen.push(name); changed = true; }
-    }
-
     const grace = Math.max(0, Number(getSettings().statusTracker?.castGraceMessages ?? 3));
-    const seenLower = new Set(s.seen.map(n => n.toLowerCase()));
-    for (const name of s.seen) {
-        const have = s.present.find(p => p.name.toLowerCase() === name.toLowerCase());
-        if (have) {
-            if (have.lastSeenTick !== s.tick) { have.lastSeenTick = s.tick; changed = true; }
-        } else {
-            s.present.push({ name, lastSeenTick: s.tick });
-            changed = true;
-        }
-    }
-    const kept = s.present.filter(p => seenLower.has(p.name.toLowerCase()) || (s.tick - p.lastSeenTick) < grace);
-    if (kept.length !== s.present.length) {
-        debugLog('Scene cast: leaving', s.present.filter(p => !kept.includes(p)).map(p => p.name));
-        s.present = kept;
-        changed = true;
-    }
+    const { changed, left } = stepCast(s, incoming, messageId, grace);
+    if (left.length) debugLog('Scene cast: leaving', left);
 
     if (!changed) return false;
     getContext()?.saveMetadataDebounced?.();

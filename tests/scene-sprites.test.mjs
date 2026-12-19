@@ -1,0 +1,199 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as S from '../src/scene-sprites-core.js';
+import { normalizeCastStore, stepCast } from '../src/scene-cast-core.js';
+import { splitBySpeaker } from '../src/cognition-emotion-core.js';
+
+/*
+ * Scene sprites: four WorldKit characters who all use SillyTavern's own Seraphina sprites (one folder, 28 expressions),
+ * put in and out of the scene by the speaker tags in a short chat, then laid out beside the chat.
+ */
+
+const fixture = JSON.parse(readFileSync(new URL('./fixtures/seraphina-sprites.json', import.meta.url), 'utf8'));
+const pack = JSON.parse(readFileSync(new URL('../docs/examples/seraphina-sprite-cast.characters.json', import.meta.url), 'utf8'));
+const marker = { open: '⟦', close: '⟧' };
+
+/** Name or alias to the card, the way status-logic's findCardForName does it (plain aliases only here). */
+const cardFor = (name) => {
+    const n = String(name || '').trim().toLowerCase();
+    return fixture.cast.find(c => c.name.toLowerCase() === n)
+        || fixture.cast.find(c => (c.aliases || []).some(a => a.pattern.toLowerCase() === n)) || null;
+};
+/** What chat.js hands the scene cast for one message: the tagged speakers, as their card names (strangers as written). */
+const speakersOf = (message) => splitBySpeaker(message.mes, marker, '').map(p => cardFor(p.name)?.name || p.name);
+
+/** The cast after each message, as scene-cast.js keeps it (grace of three messages, the default). */
+function castAfterEach(chat) {
+    const store = normalizeCastStore({});
+    return chat.map((m, i) => { stepCast(store, speakersOf(m), i, 3); return store.present.map(p => p.name); });
+}
+
+test('Seraphina\'s folder has SillyTavern\'s 28 default expressions, and every one is found for every character', () => {
+    assert.equal(S.SPRITE_LABELS.length, 28);
+    assert.deepEqual(fixture.sprites.map(s => s.label).sort(), [...S.SPRITE_LABELS].sort());
+    const sharing = fixture.cast.filter(c => c.spriteFolder);
+    assert.equal(sharing.length, 4);
+    for (const card of sharing) {
+        assert.equal(S.folderFor(card), 'Seraphina');
+        for (const label of S.SPRITE_LABELS) {
+            const hit = S.chooseSprite(fixture.sprites, label);
+            assert.equal(hit.label, label);
+            assert.equal(hit.path, `/characters/Seraphina/${label}.png?t=20261219`);
+        }
+    }
+    // A card with no folder of its own uses the folder named after it, as SillyTavern names a character's folder.
+    assert.equal(S.folderFor({ name: 'Vesper' }), 'Vesper');
+    assert.equal(S.folderFor({ name: 'Vesper', spriteFolder: '/Seraphina/winter/' }), 'Seraphina/winter');
+});
+
+test('the speaker tags put people in the scene and take them out after three messages away', () => {
+    const casts = castAfterEach(fixture.chat);
+    assert.deepEqual(casts[0], [], 'a reply with no tags puts nobody in');
+    assert.deepEqual(casts[2], ['Seraphina']);
+    assert.deepEqual(casts[3], ['Seraphina'], 'your own message does not take her out');
+    // An alias in the tag is the card: "Elowen the Herbalist" and "Sir Thalia" join as Elowen and Thalia.
+    assert.deepEqual(casts[4], ['Seraphina', 'Elowen', 'Thalia', 'Guard']);
+    assert.deepEqual(casts[5], ['Seraphina', 'Elowen', 'Thalia', 'Guard', 'Mira']);
+    assert.deepEqual(casts[7], ['Seraphina', 'Thalia', 'Mira'], 'Elowen and the guard have been away three messages');
+    assert.deepEqual(casts[8], ['Seraphina']);
+});
+
+test('drawing the same message again does not move the clock', () => {
+    const store = normalizeCastStore({});
+    stepCast(store, ['Seraphina'], 0);
+    for (let i = 0; i < 5; i++) assert.equal(stepCast(store, ['Seraphina'], 0).changed, false);
+    assert.equal(store.tick, 1);
+    stepCast(store, [], 1); stepCast(store, [], 2);
+    assert.deepEqual(store.present.map(p => p.name), ['Seraphina']);
+    assert.deepEqual(stepCast(store, [], 3).left, ['Seraphina']);
+});
+
+test('only people with a card get a sprite; a stranger in the scene is passed over', () => {
+    const present = castAfterEach(fixture.chat)[5];
+    const people = present.map(n => cardFor(n)).filter(Boolean).map(c => ({ id: c.id, name: c.name, card: c }));
+    assert.deepEqual(people.map(p => p.name), ['Seraphina', 'Elowen', 'Thalia', 'Mira']);
+    const shown = S.orderCast(people, S.normalizeSpriteSettings({}));
+    assert.deepEqual(shown.map(p => p.name), ['Seraphina', 'Elowen', 'Thalia', 'Mira']);
+});
+
+test('each person\'s expression comes from their own newest lines', () => {
+    const upTo = (n) => fixture.chat.slice(0, n + 1);
+    const resolve = (n) => cardFor(n)?.name || '';
+    const parts = S.latestParts(upTo(5), { marker, resolve });
+    const label = (name) => {
+        const part = parts.get(name.toLowerCase());
+        return S.pickLabel({ tagged: part ? { label: S.labelFromTags(part.text), messageId: part.messageId } : null });
+    };
+    assert.equal(parts.get('elowen').messageId, 4);
+    assert.equal(parts.get('thalia').messageId, 5, 'her line in message 5, not her thought in message 4');
+    assert.equal(parts.has('guard'), false, 'a stranger has no card to resolve to');
+    assert.ok(parts.get('mira').at < parts.get('thalia').at, 'Thalia speaks after Mira in message 5, so she spoke last');
+    assert.equal(S.latestSpeaker(['c_mira', 'c_thalia'], new Map([['c_mira', parts.get('mira').at], ['c_thalia', parts.get('thalia').at]])), 'c_thalia');
+    assert.equal(label('Elowen'), 'excitement');
+    assert.equal(label('Thalia'), 'sadness');
+    assert.equal(label('Mira'), 'amusement');
+    assert.equal(label('Seraphina'), 'neutral', 'her newest lines (message 4) carry no tag');
+    assert.equal(S.pickLabel({ tagged: { label: S.labelFromTags(S.latestParts(upTo(2), { marker, resolve }).get('seraphina').text), messageId: 2 } }), 'caring');
+});
+
+test('the newer of the classifier\'s label and a tag wins, a tag in the same message too; with neither, the fallback', () => {
+    assert.equal(S.pickLabel({ classified: { label: 'joy', messageId: 4 }, tagged: { label: 'anger', messageId: 6 } }), 'anger');
+    assert.equal(S.pickLabel({ classified: { label: 'joy', messageId: 6 }, tagged: { label: 'anger', messageId: 4 } }), 'joy');
+    assert.equal(S.pickLabel({ classified: { label: 'joy', messageId: 6 }, tagged: { label: 'anger', messageId: 6 } }), 'anger', 'a tag in the same message was chosen for that line');
+    assert.equal(S.pickLabel({}), 'neutral');
+    assert.equal(S.pickLabel({ fallback: 'curiosity' }), 'curiosity');
+});
+
+test('tags and classifier words map onto the 28 labels', () => {
+    assert.equal(S.labelFromTags('[whisper]"Quiet."[/whisper] [scared]"Run!"[/scared]'), 'fear');
+    assert.equal(S.labelFromTags('[whisper]"Quiet."[/whisper]'), '', 'a delivery that is no feeling');
+    assert.equal(S.labelFromTags('[/excited]'), '', 'a closing tag is not read');
+    assert.equal(S.labelForWord('happy'), 'joy');
+    assert.equal(S.labelForWord('embarrassed'), 'embarrassment');
+    assert.equal(S.labelForWord('shout'), 'anger');
+    // A label the folder lacks falls back to its family, then the fallback, then neutral, then any sprite.
+    assert.equal(S.chooseSprite(fixture.sprites, 'happy').label, 'joy');
+    assert.equal(S.chooseSprite(fixture.sprites, 'zzz', 'relief').label, 'relief');
+    const two = [{ label: 'pout', path: '/characters/X/pout.png' }, { label: 'neutral', path: '/characters/X/neutral-2.png' }, { label: 'neutral', path: '/characters/X/neutral.png' }];
+    assert.equal(S.chooseSprite(two, 'joy').path, '/characters/X/neutral.png', 'the file named exactly after the label is the main one');
+    assert.equal(S.chooseSprite([{ label: 'pout', path: '/p.png' }], 'joy').path, '/p.png');
+    assert.equal(S.chooseSprite([], 'joy'), null);
+});
+
+test('spacing, alignment, offsets and each person\'s nudge place the row', () => {
+    const area = { left: 0, width: 1000 };
+    const items = ['a', 'b', 'c'].map(key => ({ key, width: 200, height: 300 }));
+    const at = (o) => S.layoutSprites({ area, items, ...o }).map(p => p.left);
+    assert.deepEqual(at({ spacing: 50 }), [150, 400, 650], 'centred: 700 wide in 1000');
+    assert.deepEqual(at({ spacing: 50, align: 'start' }), [0, 250, 500]);
+    assert.deepEqual(at({ spacing: 50, align: 'end' }), [300, 550, 800]);
+    assert.deepEqual(at({ spacing: -100 }), [300, 400, 500], 'below zero they overlap');
+    assert.deepEqual(at({ spacing: 50, offsetX: 40 }), [190, 440, 690]);
+    const nudged = S.layoutSprites({ area, items, spacing: 50, offsetY: 10, place: { b: { x: -30, y: 25 } } });
+    assert.equal(nudged[1].left, 370);
+    assert.equal(nudged[1].bottom, 35);
+    assert.equal(nudged[0].bottom, 10);
+    // Too wide for the side: squeezed to fit by overlapping, starting at the side's edge.
+    const wide = S.layoutSprites({ area: { left: 100, width: 500 }, items, spacing: 80 });
+    assert.equal(wide[0].left, 100);
+    assert.equal(wide[2].left + wide[2].width, 600);
+    assert.ok(wide.every(p => p.squeezed));
+});
+
+test('the side beside the chat, and the whole width when that side has no room', () => {
+    const box = { viewport: 1920, chatLeft: 560, chatRight: 1360 };
+    assert.deepEqual(S.spriteArea('left', box), { left: 0, width: 560, side: 'left' });
+    assert.deepEqual(S.spriteArea('right', box), { left: 1360, width: 560, side: 'right' });
+    assert.deepEqual(S.spriteArea('screen', box), { left: 0, width: 1920, side: 'screen' });
+    assert.equal(S.spriteArea('left', { viewport: 400, chatLeft: 0, chatRight: 400 }).side, 'screen', 'a phone');
+});
+
+test('order: as they joined, by name, your own; and whoever spoke last is kept when there are too many', () => {
+    const people = fixture.cast.slice(0, 4).map(c => ({ id: c.id, name: c.name }));
+    const names = (o, spoke) => S.orderCast(people, S.normalizeSpriteSettings(o), spoke).map(p => p.name);
+    assert.deepEqual(names({}), ['Seraphina', 'Elowen', 'Thalia', 'Mira']);
+    assert.deepEqual(names({ order: 'name' }), ['Elowen', 'Mira', 'Seraphina', 'Thalia']);
+    assert.deepEqual(names({ order: 'custom', customOrder: ['c_mira', 'c_seraphina'] }), ['Mira', 'Seraphina', 'Elowen', 'Thalia']);
+    const spoke = new Map([['c_seraphina', 8], ['c_thalia', 5], ['c_mira', 5], ['c_elowen', 4]]);
+    assert.deepEqual(names({ maxShown: 2 }, spoke), ['Seraphina', 'Thalia']);
+    const ids = people.map(p => p.id);
+    assert.deepEqual(S.moveInOrder([], ids, 'c_mira', -1), ['c_seraphina', 'c_elowen', 'c_mira', 'c_thalia']);
+    assert.deepEqual(S.moveInOrder([], ids, 'c_seraphina', -1), ids, 'the first cannot go further left');
+    const z = S.stackOrder(ids, spoke);
+    assert.equal(z.get('c_seraphina'), 4, 'the last to speak is on top');
+    assert.equal(z.get('c_elowen'), 1);
+    assert.equal(S.latestSpeaker(ids, spoke), 'c_seraphina');
+});
+
+test('settings: an empty object is every default (off), and numbers are kept in range', () => {
+    const d = S.normalizeSpriteSettings({});
+    assert.equal(d.enabled, false);
+    assert.equal(d.area, 'left');
+    assert.equal(d.heightPct, 55);
+    assert.equal(d.source, 'classifier');
+    assert.equal(d.fallback, 'neutral');
+    const odd = S.normalizeSpriteSettings({ enabled: true, area: 'up', heightPct: 400, spacing: -9999, maxShown: 0, fallback: 'smug',
+        place: { c_mira: { x: 12.4, scale: 1000, flip: true }, c_elowen: { x: 0, y: 0, scale: 100 } } });
+    assert.equal(odd.enabled, true);
+    assert.equal(odd.area, 'left');
+    assert.equal(odd.heightPct, 100);
+    assert.equal(odd.spacing, -600);
+    assert.equal(odd.maxShown, 1);
+    assert.equal(odd.fallback, 'neutral');
+    assert.deepEqual(odd.place, { c_mira: { x: 12, y: 0, scale: 300, flip: true } }, 'a placement left at its default is not kept');
+    assert.equal(S.cleanFolder('../secrets'), '');
+    assert.equal(S.cleanFolder(' \\Seraphina\\winter\\ '), 'Seraphina/winter');
+});
+
+test('the example cast file imports as four characters who share the Seraphina sprites', () => {
+    assert.equal(pack.format, 'worldkit-characters');
+    assert.equal(pack.version, 1);
+    assert.deepEqual(pack.characters.map(c => c.name), ['Seraphina', 'Elowen', 'Thalia', 'Mira']);
+    assert.ok(pack.characters.every(c => S.folderFor(c) === 'Seraphina'));
+    // The fixture's cast is the same four, with the same aliases.
+    for (const c of pack.characters) {
+        const f = fixture.cast.find(x => x.name === c.name);
+        assert.deepEqual(c.aliases.map(a => a.pattern), f.aliases.map(a => a.pattern));
+    }
+});

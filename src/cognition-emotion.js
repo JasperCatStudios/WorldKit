@@ -21,14 +21,15 @@ import { splitBySpeaker, partsToLabel, withFeelings, withoutReply, cleanLabel, E
 /** With an LLM labelling, each label is one more request on the main API, so fewer are asked. */
 const LLM_PARTS_MAX = 3;
 
-const active = () => Boolean(getSettings().enabled && cognitionSettings().enabled && cognitionSettings().emotions);
+/** Whether Cognition's Check Emotions is labelling each speaker (scene-sprites.js reads its labels instead of asking again). */
+export const emotionsActive = () => Boolean(getSettings().enabled && cognitionSettings().enabled && cognitionSettings().emotions);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 let expressions = null;
 let warned = false;
 
 /** SillyTavern's Expressions module, or null when it is not there. */
-async function expressionsModule() {
+export async function expressionsModule() {
     if (expressions) return expressions;
     try {
         expressions = await import('../../../expressions/index.js');
@@ -40,7 +41,7 @@ async function expressionsModule() {
 }
 
 /** The Expressions classifier SillyTavern is set to use, or '' when none. */
-function classifierApi() {
+export function classifierApi() {
     const s = extension_settings?.expressions;
     if (!s || s.api === undefined || s.api === null) return '';
     // EXPRESSION_API.none is 99 in SillyTavern; a missing or none setting means no classifier.
@@ -48,7 +49,7 @@ function classifierApi() {
 }
 
 /** Waits while SillyTavern is still writing a reply, so a label never races the story model. */
-async function waitUntilIdle() {
+export async function waitUntilIdle() {
     await sleep(400);
     for (let i = 0; i < 240; i++) {
         const stop = document.getElementById('mes_stop');
@@ -61,7 +62,7 @@ const running = new Set();
 
 /** Labels each speaker of one reply and keeps the labels. Never throws. */
 export async function checkEmotions(messageId) {
-    if (!active() || running.has(messageId)) return 0;
+    if (!emotionsActive() || running.has(messageId)) return 0;
     const api = classifierApi();
     if (api === '') return 0;
     running.add(messageId);
@@ -116,7 +117,7 @@ function forgetReply(messageId) {
 
 export function initCognitionEmotion() {
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (messageId) => {
-        if (!active()) return;
+        if (!emotionsActive()) return;
         checkEmotions(Number(messageId)).catch(err => console.warn(LOG_PREFIX, err));
     });
     eventSource.on(event_types.MESSAGE_SWIPED, (messageId) => {

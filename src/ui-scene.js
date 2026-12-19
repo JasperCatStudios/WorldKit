@@ -12,6 +12,8 @@ import {
 import { describeScene } from './scene-core.js';
 import { renderWeatherSection } from './ui-scene-weather.js';
 import { syncSceneWeather } from './scene-weather.js';
+import { renderSpriteSection } from './ui-scene-sprites.js';
+import { syncSceneSprites } from './scene-sprites.js';
 
 /**
  * The Scene pane on the Modules tab (fork). Draws only: the rules are in scene-locations.js and scene-core.js, the
@@ -65,7 +67,7 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     let drawStatus = () => {};
     if (head && typeof makeSwitch === 'function') {
         // The weather follows this switch too: it starts or stops with it.
-        head.append(makeSwitch(s.enabled, (on) => { setSceneEnabled(on); syncSceneWeather(); drawStatus(); }));
+        head.append(makeSwitch(s.enabled, (on) => { setSceneEnabled(on); syncSceneWeather(); syncSceneSprites(); drawStatus(); }));
     }
 
     // Where the scene comes from, said first: nothing here is typed in, and nothing is asked in a separate request.
@@ -84,7 +86,7 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
         + 'a world label only sorts them.'));
 
     if (!live) {
-        for (const title of ['Status', 'Test a place', 'Location map']) pane.append(el('h4', 'sillynpc-combat-heading', title));
+        for (const title of ['Status', 'Test a place', 'Location map', 'Expression sprites']) pane.append(el('h4', 'sillynpc-combat-heading', title));
         return;
     }
 
@@ -110,6 +112,9 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     if (typeof makeSwitch === 'function') {
         try { renderWeatherSection(pane, { makeSwitch }); } catch (err) {
             pane.append(el('p', 'notes', `The weather section failed to draw: ${err?.message || err}`));
+        }
+        try { renderSpriteSection(pane, { makeSwitch }); } catch (err) {
+            pane.append(el('p', 'notes', `The sprites section failed to draw: ${err?.message || err}`));
         }
     }
 

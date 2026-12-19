@@ -1,0 +1,210 @@
+{
+  "note": "A test of the Scene module's expression sprites: four characters sharing SillyTavern's Seraphina sprites (one folder, 28 expressions), and a short chat with speaker tags. Not real chat data.",
+  "cast": [
+    {
+      "id": "c_seraphina",
+      "name": "Seraphina",
+      "aliases": [],
+      "spriteFolder": "Seraphina"
+    },
+    {
+      "id": "c_elowen",
+      "name": "Elowen",
+      "aliases": [
+        {
+          "pattern": "Elowen the Herbalist",
+          "isRegex": false
+        }
+      ],
+      "spriteFolder": "Seraphina"
+    },
+    {
+      "id": "c_thalia",
+      "name": "Thalia",
+      "aliases": [
+        {
+          "pattern": "Sir Thalia",
+          "isRegex": false
+        }
+      ],
+      "spriteFolder": "Seraphina"
+    },
+    {
+      "id": "c_mira",
+      "name": "Mira",
+      "aliases": [
+        {
+          "pattern": "Mira the Bard",
+          "isRegex": false
+        }
+      ],
+      "spriteFolder": "Seraphina"
+    },
+    {
+      "id": "c_vesper",
+      "name": "Vesper",
+      "aliases": []
+    }
+  ],
+  "sprites": [
+    {
+      "label": "admiration",
+      "path": "/characters/Seraphina/admiration.png?t=20261219"
+    },
+    {
+      "label": "amusement",
+      "path": "/characters/Seraphina/amusement.png?t=20261219"
+    },
+    {
+      "label": "anger",
+      "path": "/characters/Seraphina/anger.png?t=20261219"
+    },
+    {
+      "label": "annoyance",
+      "path": "/characters/Seraphina/annoyance.png?t=20261219"
+    },
+    {
+      "label": "approval",
+      "path": "/characters/Seraphina/approval.png?t=20261219"
+    },
+    {
+      "label": "caring",
+      "path": "/characters/Seraphina/caring.png?t=20261219"
+    },
+    {
+      "label": "confusion",
+      "path": "/characters/Seraphina/confusion.png?t=20261219"
+    },
+    {
+      "label": "curiosity",
+      "path": "/characters/Seraphina/curiosity.png?t=20261219"
+    },
+    {
+      "label": "desire",
+      "path": "/characters/Seraphina/desire.png?t=20261219"
+    },
+    {
+      "label": "disappointment",
+      "path": "/characters/Seraphina/disappointment.png?t=20261219"
+    },
+    {
+      "label": "disapproval",
+      "path": "/characters/Seraphina/disapproval.png?t=20261219"
+    },
+    {
+      "label": "disgust",
+      "path": "/characters/Seraphina/disgust.png?t=20261219"
+    },
+    {
+      "label": "embarrassment",
+      "path": "/characters/Seraphina/embarrassment.png?t=20261219"
+    },
+    {
+      "label": "excitement",
+      "path": "/characters/Seraphina/excitement.png?t=20261219"
+    },
+    {
+      "label": "fear",
+      "path": "/characters/Seraphina/fear.png?t=20261219"
+    },
+    {
+      "label": "gratitude",
+      "path": "/characters/Seraphina/gratitude.png?t=20261219"
+    },
+    {
+      "label": "grief",
+      "path": "/characters/Seraphina/grief.png?t=20261219"
+    },
+    {
+      "label": "joy",
+      "path": "/characters/Seraphina/joy.png?t=20261219"
+    },
+    {
+      "label": "love",
+      "path": "/characters/Seraphina/love.png?t=20261219"
+    },
+    {
+      "label": "nervousness",
+      "path": "/characters/Seraphina/nervousness.png?t=20261219"
+    },
+    {
+      "label": "optimism",
+      "path": "/characters/Seraphina/optimism.png?t=20261219"
+    },
+    {
+      "label": "pride",
+      "path": "/characters/Seraphina/pride.png?t=20261219"
+    },
+    {
+      "label": "realization",
+      "path": "/characters/Seraphina/realization.png?t=20261219"
+    },
+    {
+      "label": "relief",
+      "path": "/characters/Seraphina/relief.png?t=20261219"
+    },
+    {
+      "label": "remorse",
+      "path": "/characters/Seraphina/remorse.png?t=20261219"
+    },
+    {
+      "label": "sadness",
+      "path": "/characters/Seraphina/sadness.png?t=20261219"
+    },
+    {
+      "label": "surprise",
+      "path": "/characters/Seraphina/surprise.png?t=20261219"
+    },
+    {
+      "label": "neutral",
+      "path": "/characters/Seraphina/neutral.png?t=20261219"
+    }
+  ],
+  "chat": [
+    {
+      "name": "Narrator",
+      "is_user": false,
+      "mes": "The glade is quiet. Moonlight lies on the moss."
+    },
+    {
+      "name": "Jessie",
+      "is_user": true,
+      "mes": "\"Hello? Is anyone here?\""
+    },
+    {
+      "name": "Narrator",
+      "is_user": false,
+      "mes": "A soft glow gathers between the trees.\n⟦Seraphina⟧ [caring]\"You're hurt. Sit, let me look at that.\"[/caring]"
+    },
+    {
+      "name": "Jessie",
+      "is_user": true,
+      "mes": "\"Who else lives in this forest?\""
+    },
+    {
+      "name": "Narrator",
+      "is_user": false,
+      "mes": "⟦Seraphina⟧ \"A few friends. They should be along.\"\n⟦Elowen the Herbalist⟧ [excited]\"A visitor! I brought willow bark!\"[/excited]\n⟦Sir Thalia⟧ (Another stranger in the glade. I will watch this one.)\n⟦Guard⟧ \"Halt.\""
+    },
+    {
+      "name": "Narrator",
+      "is_user": false,
+      "mes": "⟦Mira the Bard⟧ [laugh]\"Don't mind Thalia, she frowns at everyone.\"[/laugh]\n⟦Thalia⟧ [cry]\"I do not.\"[/cry]"
+    },
+    {
+      "name": "Narrator",
+      "is_user": false,
+      "mes": "⟦Seraphina⟧ \"Rest now. The night is long.\""
+    },
+    {
+      "name": "Narrator",
+      "is_user": false,
+      "mes": "⟦Seraphina⟧ [sigh]\"They have all gone to sleep, I think.\"[/sigh]"
+    },
+    {
+      "name": "Narrator",
+      "is_user": false,
+      "mes": "⟦Seraphina⟧ \"Only the two of us now.\""
+    }
+  ]
+}
