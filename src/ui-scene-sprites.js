@@ -12,7 +12,7 @@ import {
 } from './scene-sprites.js';
 import {
     SPRITE_FILE_TYPES, folderFor, cleanFolder, repairPlacement, isDefaultPlacement, moveInOrder,
-    expressionSlots, planUploads, spriteNameFor, sharingFolder, extensionOf,
+    expressionSlots, planUploads, spriteNameFor, sharingFolder, extensionOf, MAX_SHOWN_DEFAULT, MAX_SHOWN_PHONE,
 } from './scene-sprites-core.js';
 
 /**
@@ -381,9 +381,12 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         slider('Spacing', { min: -600, max: 600, step: 5, value: s.spacing, unit: 'px', hint: 'The gap between sprites. Below zero they overlap. A row too wide for its side is squeezed to fit.' }, (v) => { s.spacing = v; change(); }),
         slider('Move the row sideways', { min: -1500, max: 1500, step: 5, value: s.offsetX, unit: 'px' }, (v) => { s.offsetX = v; change(); }),
         slider('Raise the row', { min: -600, max: 1000, step: 5, value: s.offsetY, unit: 'px' }, (v) => { s.offsetY = v; change(); }),
-        slider('Most shown at once', { min: 1, max: 12, value: s.maxShown, hint: 'With more people in the scene, whoever spoke most recently is shown.' }, (v) => { s.maxShown = v; change(); }),
+        slider('Most shown at once', { min: 1, max: 12, value: s.maxShown, hint: 'With more people in the scene, whoever spoke most recently is shown.' }, (v) => { s.maxShown = v; s.maxShownSet = true; change(); }),
     ];
     for (const sl of sliders) pane.append(sl.row);
+    pane.append(el('small', 'notes', `Most shown at once: ${MAX_SHOWN_DEFAULT} by default, and ${MAX_SHOWN_PHONE} is recommended on a phone, `
+        + 'where more get too narrow to make out. With more people in the scene, whoever spoke most recently shows; '
+        + 'Who\'s showing above picks them by hand.'));
 
     const orderRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
     orderRow.append(el('label', '', 'Order, left to right'), select([

@@ -171,6 +171,10 @@ test('settings: an empty object is every default (off), and numbers are kept in 
     assert.equal(d.enabled, false);
     assert.equal(d.area, 'left');
     assert.equal(d.heightPct, 55);
+    assert.equal(d.maxShown, 5, 'five at once by default');
+    assert.equal(S.normalizeSpriteSettings({ maxShown: 6 }).maxShown, 5, 'the first version\'s default of 6 becomes 5');
+    assert.equal(S.normalizeSpriteSettings({ maxShown: 6, maxShownSet: true }).maxShown, 6, 'a 6 you chose stays');
+    assert.equal(S.normalizeSpriteSettings({ maxShown: 9 }).maxShown, 9);
     assert.equal(d.source, 'classifier');
     assert.equal(d.fallback, 'neutral');
     const odd = S.normalizeSpriteSettings({ enabled: true, area: 'up', heightPct: 400, spacing: -9999, maxShown: 0, fallback: 'smug',

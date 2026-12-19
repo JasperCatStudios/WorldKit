@@ -56,6 +56,10 @@ export const SPRITE_ORDERS = Object.freeze(['joined', 'name', 'custom']);
 /** Where an expression comes from: SillyTavern's classifier (or Cognition's, which is the same one), delivery tags, or always the fallback. */
 export const SPRITE_SOURCES = Object.freeze(['classifier', 'tags', 'none']);
 
+/** How many sprites show at once unless you choose otherwise, and how many a phone has room for. */
+export const MAX_SHOWN_DEFAULT = 5;
+export const MAX_SHOWN_PHONE = 5;
+
 /** How far back the chat is read for each person's newest lines. */
 export const LINES_LOOKBACK = 40;
 
@@ -89,7 +93,11 @@ export function repairSpriteSettings(raw) {
     s.spacing = num(s.spacing, -600, 600, 0);
     s.offsetX = num(s.offsetX, -3000, 3000, 0);
     s.offsetY = num(s.offsetY, -2000, 2000, 0);
-    s.maxShown = num(s.maxShown, 1, 12, 6);
+    // Five by default, which is also what a phone has room for. A 6 nobody chose is the first version's default, so it
+    // becomes 5; a number you set yourself (maxShownSet) stays.
+    s.maxShownSet = s.maxShownSet === true;
+    if (!s.maxShownSet && s.maxShown === 6) s.maxShown = MAX_SHOWN_DEFAULT;
+    s.maxShown = num(s.maxShown, 1, 12, MAX_SHOWN_DEFAULT);
     s.order = pick(s.order, SPRITE_ORDERS, 'joined');
     s.customOrder = Array.isArray(s.customOrder) ? [...new Set(s.customOrder.filter(id => typeof id === 'string' && id))] : [];
     s.source = pick(s.source, SPRITE_SOURCES, 'classifier');
@@ -262,7 +270,7 @@ export function orderCast(people, settings, lastSpoke = new Map()) {
     };
     const list = (people || []).filter(p => p?.id && p?.name);
     let kept = list;
-    const max = Math.max(1, settings?.maxShown ?? 6);
+    const max = Math.max(1, settings?.maxShown ?? MAX_SHOWN_DEFAULT);
     if (list.length > max) {
         const recent = list.map((p, i) => ({ p, i, at: spoke(p) })).sort((a, b) => b.at - a.at || a.i - b.i).slice(0, max);
         const keep = new Set(recent.map(r => r.p.id));
