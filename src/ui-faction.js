@@ -1,9 +1,10 @@
 import { getSettings, saveSettings } from './settings.js';
 import {
-    NEUTRAL_ICON, normalizeFactionSettings, paletteFor, themeStyle, artworkUrl, iconFor, abilityPicture, BUILTIN_FACTIONS, foldFaction,
+    NEUTRAL_ICON, normalizeFactionSettings, paletteFor, themeStyle, artworkUrls, iconFor, abilityPicture, BUILTIN_FACTIONS, foldFaction,
     FACTION_WORLDS, worldGroupOf,
 } from './faction-theme.js';
 import { Popup } from '../../../../popup.js';
+import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from './content-kit.js';
 
 /**
  * Faction colours, banners and icons on screen (fork). The rules are in faction-theme.js; this
@@ -59,15 +60,34 @@ const el = (tag, className, text) => {
     return node;
 };
 
-/** A picture that removes itself if it cannot load, leaving whatever is behind it. */
-function pictureOrNothing(src, className, alt = '') {
+/** The web path of the installed Content Kit's art folder (served by SillyTavern like any extension's files). */
+function kitArtBase() {
+    const folder = kitFolderName(String(getSettings().contentKitUrl || '').trim() || DEFAULT_KIT_URL);
+    return folder ? kitFileUrl(folder, 'art/') : '';
+}
+
+/** The addresses to try for a picture under the artwork folder: the user's folder, then the installed Content Kit. */
+const pictureUrls = (relative) => artworkUrls(relative, factionSettings(), kitArtBase());
+
+/**
+ * A picture that tries each address in turn and removes itself if none loads, leaving whatever is behind it.
+ * The 'gone' event tells the caller it gave up (an 'error' fires for every address that missed).
+ */
+function pictureOrNothing(srcs, className, alt = '') {
+    const list = (Array.isArray(srcs) ? srcs : [srcs]).filter(Boolean);
     const img = document.createElement('img');
     img.className = className;
     img.alt = alt;
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.addEventListener('error', () => img.remove(), { once: true });
-    img.src = src;
+    let at = 0;
+    img.addEventListener('error', () => {
+        at += 1;
+        if (at < list.length) { img.src = list[at]; return; }
+        img.dispatchEvent(new Event('gone'));
+        img.remove();
+    });
+    img.src = list[0] || '';
     return img;
 }
 
@@ -80,8 +100,8 @@ export function buildFactionBanner(category, world = null) {
     const palette = factionPalette(category, world);
     const banner = el('div', 'sillynpc-fx-banner');
     banner.style.cssText = `background:linear-gradient(135deg, ${palette.panel}, ${palette.bg});border-color:${palette.accent}`;
-    const url = artworkUrl(palette.banner, factionSettings());
-    if (url) banner.append(pictureOrNothing(url, 'sillynpc-fx-banner-img'));
+    const urls = pictureUrls(palette.banner);
+    if (urls.length) banner.append(pictureOrNothing(urls, 'sillynpc-fx-banner-img'));
     const label = el('span', 'sillynpc-fx-banner-label', category || palette.label);
     label.style.color = palette.text;
     banner.append(label);
@@ -103,9 +123,9 @@ export function buildArtIcon(worldId, id, { kind = 'prof', title = '', quiet = f
     if (title) wrap.title = title;
     const fallback = el('i', `fa-solid ${found.icon}`);
     wrap.append(fallback);
-    const url = artworkUrl(found.src, factionSettings());
-    if (url) {
-        const img = pictureOrNothing(url, 'sillynpc-art-icon-img');
+    const urls = pictureUrls(found.src);
+    if (urls.length) {
+        const img = pictureOrNothing(urls, 'sillynpc-art-icon-img');
         img.addEventListener('load', () => fallback.remove(), { once: true });
         wrap.append(img);
     }
@@ -118,12 +138,12 @@ export function buildArtIcon(worldId, id, { kind = 'prof', title = '', quiet = f
  * @returns {HTMLElement|null}
  */
 export function buildAbilityIcon(world, ability) {
-    const url = artworkUrl(abilityPicture(world, ability), factionSettings());
-    if (!url) return null;
+    const urls = pictureUrls(abilityPicture(world, ability));
+    if (!urls.length) return null;
     const wrap = el('span', 'sillynpc-art-icon sillynpc-art-ability');
     wrap.title = ability?.label || '';
-    const img = pictureOrNothing(url, 'sillynpc-art-icon-img');
-    img.addEventListener('error', () => wrap.remove(), { once: true });
+    const img = pictureOrNothing(urls, 'sillynpc-art-icon-img');
+    img.addEventListener('gone', () => wrap.remove(), { once: true });
     wrap.append(img);
     return wrap;
 }
@@ -168,7 +188,8 @@ export function renderFactionSettings(view, rerender) {
     // The section's own header (Faction Themes) is drawn by the Appearance tab, above this group.
     wrap.append(el('p', 'notes sillynpc-tab-intro',
         'A character\'s faction (their category) decides the colours of their page. Pictures are optional: banners, weapon icons and crests '
-        + 'come from the Worldkit-Content download: put its art folder at data/<your user>/user/images/worldkit-art/. Turn artwork off to use only built-in icons.'));
+        + 'come from the Worldkit-Content download and are used straight from it once it is installed (Content Kit, Download), with nothing to copy. '
+        + 'To use your own pictures instead, put files with the same names in data/<your user>/user/images/worldkit-art/: those win. Turn artwork off to use only built-in icons.'));
 
     const settings = factionSettings();
 
@@ -187,7 +208,7 @@ export function renderFactionSettings(view, rerender) {
     base.type = 'text';
     base.value = settings.artworkBase;
     base.placeholder = '/user/images/worldkit-art/';
-    base.title = 'The web path of the artwork folder. SillyTavern only serves /user/images/ and /user/files/, so put the folder at data/<your user>/user/images/worldkit-art/ and it is /user/images/worldkit-art/.';
+    base.title = 'The web path of your own artwork folder, looked at before the installed Content Kit. SillyTavern only serves /user/images/ and /user/files/, so put the folder at data/<your user>/user/images/worldkit-art/ and it is /user/images/worldkit-art/.';
     base.addEventListener('change', () => { settings.artworkBase = base.value; saveFactionSettings(); rerender?.(); });
     baseRow.append(el('span', 'sillynpc-setting-label', 'Artwork folder'), base);
     wrap.append(baseRow);

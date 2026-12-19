@@ -185,6 +185,27 @@ export function artworkUrl(relative, settings = normalizeFactionSettings()) {
     return `${settings.artworkBase}${path}`;
 }
 
+/**
+ * Every address to try for a picture, best first: the artwork folder (the user's own pictures win), then the same path
+ * in the installed Content Kit's art folder, so the kit's banners, weapon icons and crests show straight after Install
+ * with nothing copied. Empty when artwork is off or the path is not usable.
+ * @param {string} relative a path under the artwork folder, e.g. "fire-emblem/banners/blue-lions.png"
+ * @param {object} settings normalizeFactionSettings output
+ * @param {string} [kitArtBase] the web path of the installed kit's art folder, with a trailing slash
+ * @returns {string[]}
+ */
+export function artworkUrls(relative, settings = normalizeFactionSettings(), kitArtBase = '') {
+    const first = artworkUrl(relative, settings);
+    if (!first) return [];
+    const out = [first];
+    const kit = typeof kitArtBase === 'string' ? kitArtBase.trim() : '';
+    if (kit) {
+        const second = `${kit.endsWith('/') ? kit : `${kit}/`}${String(relative).replace(/^\/+/, '')}`;
+        if (!out.includes(second)) out.push(second);
+    }
+    return out;
+}
+
 /* ------------------------------------------------------------------ a world's own artwork */
 
 const cleanPath = (v) => {

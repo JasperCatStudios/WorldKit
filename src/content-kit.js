@@ -8,7 +8,7 @@
 
 export const DEFAULT_KIT_URL = 'https://github.com/JasperCatStudios/Worldkit-Content.git';
 
-/** What a catalog entry may be. `art` is listed for information; it is copied by hand, not imported. */
+/** What a catalog entry may be. `art` is listed for information; it is read straight from the download, not imported. */
 export const KIT_TYPES = Object.freeze({
     world: 'Worlds',
     characters: 'Character packs',

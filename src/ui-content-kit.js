@@ -427,9 +427,14 @@ function itemRow(item, rerender) {
     text.style.flex = '1';
     text.append(el('b', '', item.name));
     if (item.size) text.append(el('small', 'notes', ` (${formatBytes(item.size)})`));
-    if (item.description) text.append(document.createElement('br'), el('small', 'notes', item.description));
+    // Art is used straight from the download, so the kit's older advice to copy it by hand is not shown.
+    const said = item.type === 'art'
+        ? 'Used straight from this download: nothing to copy. The pictures show as soon as the download is here. To use '
+            + 'your own instead, put files with the same names under data/<your user>/user/images/worldkit-art/.'
+        : item.description;
+    if (said) text.append(document.createElement('br'), el('small', 'notes', said));
     row.append(text);
-    if (item.type === 'art') return row;   // copied by hand; the description says where
+    if (item.type === 'art') return row;   // nothing to import: WorldKit reads it from the download
     const copies = item.type === 'workflow';
     const mark = state.found.get(item.file) || (isRegexInstalled(item) ? {} : null);
     const installed = Boolean(mark);

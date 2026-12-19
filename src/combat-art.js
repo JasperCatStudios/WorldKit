@@ -1,6 +1,8 @@
 import { getRequestHeaders } from '../../../../../script.js';
 import { getSettings, saveSettings } from './settings.js';
 import { debugLog } from './constants.js';
+import { folderExists } from './image-folders-core.js';
+import { existingImageFolders } from './image-folders.js';
 import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from './content-kit.js';
 import { playSound, loadSoundMap, loadedMap, loadMapAt, effectiveMapUrl } from './sound-runtime.js';
 import {
@@ -44,12 +46,14 @@ export function loadArtIndex(force = false) {
     if (!force && readAt && Date.now() - readAt < 60000) return Promise.resolve(index);
     reading = (async () => {
         try {
-            const response = await fetch('/api/images/list', {
+            // Listing makes the folder, so a folder that is not there yet is not asked about: it appears with the first picture.
+            const there = folderExists(ART_FOLDER, await existingImageFolders());
+            const response = there ? await fetch('/api/images/list', {
                 method: 'POST',
                 headers: getRequestHeaders(),
                 body: JSON.stringify({ folder: ART_FOLDER, sortField: 'name', sortOrder: 'asc' }),
-            });
-            const files = response.ok ? await response.json() : [];
+            }) : null;
+            const files = response?.ok ? await response.json() : [];
             const built = buildArtIndex(Array.isArray(files) ? files : []);
             index = built.index;
             indexFiles = built.files;

@@ -14,6 +14,8 @@ import { recordUsage } from './usage.js';
 import { contentKey, findStoredCopy } from './image-dedupe.js';
 import { syncEntryIdentity, mergeKeywords } from './lorebook.js';
 import { escapeRegExp, describeConnection, resolveImageFolder, imageFolders } from './utils.js';
+import { foldersToRead } from './image-folders-core.js';
+import { existingImageFolders } from './image-folders.js';
 import { loadStateFromMetadata } from './status-logic.js';
 import { galleryPaths } from './gallery-core.js';
 import {
@@ -588,13 +590,16 @@ export function characterImagePrefix(name) {
  * @returns {Promise<{ scanned: number, added: number, characters: number }>}
  */
 /**
- * The files in the portrait folder and in the old one it replaced, each with the folder it is in.
- * A folder that cannot be read is skipped; it throws only when none could be.
+ * The files in the portrait folder and in the old ones it replaced, each with the folder it is in.
+ * Only folders that are there are listed: SillyTavern's list request makes a folder it is asked about, and asking about
+ * the old names made empty sillynpc and worldkit folders on every new install (see image-folders-core.js). No folder
+ * yet is no files, not an error. A folder that cannot be read is skipped; it throws only when none could be.
  *
  * @returns {Promise<{ folder: string, file: string }[]>}
  */
 export async function listPortraitFiles() {
-    const folders = imageFolders(getSettings().imageSaveRoute);
+    const folders = foldersToRead(imageFolders(getSettings().imageSaveRoute), await existingImageFolders());
+    if (!folders.length) return [];
     const out = [];
     let readable = 0;
     for (const folder of folders) {
