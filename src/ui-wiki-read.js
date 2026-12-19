@@ -2,10 +2,11 @@ import { getSettings, saveSettings } from './settings.js';
 import { PRODUCT_NAME, LOG_PREFIX } from './constants.js';
 import { offerDownload } from './utils.js';
 import { buildConnectionProfilePicker } from './ui-connection-profiles.js';
-import { listTypes, validateType, normalizeType } from './combat-types.js';
+import { listTypes, validateType, normalizeType, typeToFile } from './combat-types.js';
+import { withUserGear, withUserAbilities } from './combat-access.js';
 import { importCharacters } from './character-transfer.js';
 import { collidingNames, askAboutCollisions } from './ui-transfer.js';
-import { characterFile, assembleGear, withGear, itemFile, WIKI_CAPS } from './wiki-read-core.js';
+import { characterFile, assembleGear, withGear, itemFile, copyWorldType, WIKI_CAPS } from './wiki-read-core.js';
 import {
     WIKI_PROFILE_KEY, connectWiki, searchPages, searchCategories, listCategory, readWorldRules, readGear, readCharacters,
 } from './wiki-read.js';
@@ -53,7 +54,7 @@ function wikiState() {
 }
 
 /** Shared between the two steps while the tab is open. */
-const session = { wiki: null, type: null, titles: [], picked: new Set(), items: [], stop: false, busy: false };
+const session = { wiki: null, type: null, mode: 'use', worldId: '', titles: [], picked: new Set(), items: [], stop: false, busy: false };
 
 /** A list of ticks, with a filter box when it is long. */
 function tickList(titles, picked, { onChange = () => {} } = {}) {
@@ -143,32 +144,88 @@ function pagePicker(topics, findLabel, findTitle) {
     };
 }
 
-/** A dropdown of world types: the unsaved one from step 1, then every saved one. */
-function typePicker(emptyLabel) {
-    const select = el('select', 'text_pole');
-    const fill = () => {
-        const keep = select.value;
-        select.replaceChildren(new Option(emptyLabel, ''));
-        const types = listTypes(getSettings().combatTypes);
-        if (session.type && !types.some(t => t.id === session.type.id)) select.append(new Option(`${session.type.name} (not saved yet)`, session.type.id));
-        for (const t of types) select.append(new Option(t.name, t.id));
-        select.value = [...select.options].some(o => o.value === keep) && keep ? keep : (session.type?.id || '');
+/**
+ * Which world's rules the wiki is read into, shared by every step. Three ways to have one:
+ *   use     a world type you already have, built-in or yours, as it is (your own Combat changes included)
+ *   copy    a new world of yours, copied from one you have, to change under Combat, World types
+ *   new     read new world rules from the wiki (step 1), then save them
+ * Characters need a saved world type: their combat sheets are written for it.
+ */
+function savedTypes() { return listTypes(getSettings().combatTypes); }
+
+/** The world chosen, as { type, saved }, or null. Saved worlds come with your own changes applied. */
+function currentWorld() {
+    if (session.mode === 'new') {
+        if (!session.type) return null;
+        const saved = savedTypes().find(t => t.id === session.type.id && !t.builtin);
+        return { type: session.type, saved: Boolean(saved) };
+    }
+    const found = savedTypes().find(t => t.id === session.worldId);
+    return found ? { type: withUserGear(withUserAbilities(found)), saved: true } : null;
+}
+
+function buildWorldChooser(onChange) {
+    const part = el('div', 'wk-wiki-step');
+    part.append(el('h4', '', 'World rules'));
+    part.append(note('The rules the characters and equipment are read into. Use a world type you already have, copy one to change, or read new rules from the wiki.'));
+    const state = wikiState();
+    const mode = el('select', 'text_pole');
+    mode.append(new Option('Use a world type I have', 'use'), new Option('Copy one of my world types', 'copy'), new Option('Read new world rules from this wiki', 'new'));
+    mode.value = ['use', 'copy', 'new'].includes(state.mode) ? state.mode : 'use';
+    const worlds = el('select', 'text_pole');
+    const copyName = el('input', 'text_pole');
+    copyName.placeholder = 'Name for the copy';
+    const makeCopy = button('Make the copy', 'fa-copy', 'Saves a copy as a new world type of yours; change it under Combat, World types.');
+    const status = note('');
+
+    const fillWorlds = () => {
+        const keep = worlds.value || state.worldId || '';
+        worlds.replaceChildren(new Option('Choose a world type', ''));
+        for (const t of savedTypes()) worlds.append(new Option(`${t.name}${t.builtin ? ' (built-in)' : ''}`, t.id));
+        worlds.value = [...worlds.options].some(o => o.value === keep) ? keep : '';
     };
-    fill();
-    const chosen = () => {
-        const id = select.value;
-        if (!id) return null;
-        const saved = listTypes(getSettings().combatTypes).find(t => t.id === id);
-        return { type: saved || (session.type?.id === id ? session.type : null), saved: Boolean(saved), builtin: Boolean(saved?.builtin) };
+    const sync = () => {
+        session.mode = mode.value;
+        session.worldId = mode.value === 'use' ? worlds.value : '';
+        state.mode = mode.value;
+        state.worldId = worlds.value;
+        saveSettings();
+        worlds.style.display = mode.value === 'new' ? 'none' : '';
+        copyName.style.display = makeCopy.style.display = mode.value === 'copy' ? '' : 'none';
+        session.showRules?.(mode.value === 'new');
+        const world = currentWorld();
+        status.textContent = mode.value === 'copy' ? 'Pick the world to copy, name the copy, and make it.'
+            : mode.value === 'new' ? (world ? (world.saved ? `Using "${world.type.name}".` : `"${world.type.name}" is not saved yet: save it below before adding characters.`) : 'Read the world rules below, then save them.')
+                : world ? `Using "${world.type.name}".` : 'Choose a world type.';
+        onChange();
     };
-    return { select, fill, chosen };
+    mode.addEventListener('change', sync);
+    worlds.addEventListener('change', sync);
+    makeCopy.addEventListener('click', async () => {
+        const source = savedTypes().find(t => t.id === worlds.value);
+        if (!source) { toastr.info('Pick the world type to copy.', PRODUCT_NAME); return; }
+        const effective = withUserGear(withUserAbilities(source));
+        const copy = copyWorldType(typeToFile(effective), copyName.value, savedTypes().map(t => t.id));
+        const { importTypeText } = await import('../modules/combat/type-editor.js');
+        const names = await importTypeText(JSON.stringify(copy));
+        if (!names.length) return;
+        toastr.success(`Saved "${copy.name}". Change its rules under Combat, World types.`, PRODUCT_NAME);
+        copyName.value = '';
+        fillWorlds();
+        worlds.value = copy.id;
+        mode.value = 'use';
+        sync();
+    });
+    fillWorlds();
+    part.append(row(mode, worlds), row(copyName, makeCopy), status);
+    return { part, refresh: () => { fillWorlds(); sync(); }, sync };
 }
 
 /* ─── Step 1 ─────────────────────────────────────────────────────────────── */
 
 function buildRulesStep(refreshOthers) {
     const part = el('div', 'wk-wiki-step');
-    part.append(el('h4', '', '1. World rules'));
+    part.append(el('h4', '', 'Read new world rules'));
     part.append(note('Races, techniques, transformations, groups and how strength is ranked, set out as a combat world type like the built-in Bleach and Fire Emblem ones.'));
     const pages = pagePicker(RULE_TOPICS, 'Find rule pages', 'Search the wiki for pages on races, techniques, transformations, groups and power levels.');
     const result = el('div', 'wk-wiki-result');
@@ -198,6 +255,7 @@ function buildRulesStep(refreshOthers) {
     session.redrawRules = () => { if (session.type) drawRules(result, session.type, refreshOthers); };
 
     part.append(pages.element, row(read), status, result);
+    session.showRules = (show) => { part.style.display = show ? '' : 'none'; };
     return part;
 }
 
@@ -249,10 +307,9 @@ const GEAR_TOPICS = ['Equipment', 'Items', 'Weapons', 'Armor', 'Food'];
 
 function buildGearStep(refreshOthers) {
     const part = el('div', 'wk-wiki-step');
-    part.append(el('h4', '', '2. Equipment and items'));
+    part.append(el('h4', '', 'Equipment and items'));
     part.append(note('Weapon kinds, named weapons and fight tools for the Combat tab (Equipment and the Armoury), and everything else a character could carry for the Item Database. You tick what to keep before anything is added.'));
     const pages = pagePicker(GEAR_TOPICS, 'Find equipment pages', 'Search the wiki for pages on equipment, items, weapons, armour and food.');
-    const target = typePicker('No world type (items only)');
     const status = note('');
     const preview = el('div', 'wk-wiki-result');
     const read = button('Read equipment and items', 'fa-box-open');
@@ -298,8 +355,8 @@ function buildGearStep(refreshOthers) {
     };
 
     const addEquipment = async () => {
-        const pick = target.chosen();
-        if (!pick?.type) { toastr.info('Pick the world type the equipment is for.', PRODUCT_NAME); return; }
+        const pick = currentWorld();
+        if (!pick?.type) { toastr.info('Choose the world type the equipment is for, under World rules.', PRODUCT_NAME); return; }
         const gear = assembleGear(draft, pick.type);
         const armed = withGear(pick.type, gear);
         const problems = validateType(normalizeType(armed)).errors;
@@ -340,7 +397,7 @@ function buildGearStep(refreshOthers) {
         draft = null;
         drawPreview();
         try {
-            const result = await readGear(session.wiki, pages.chosen(), { type: target.chosen()?.type || null, onProgress: (m) => { status.textContent = m; } });
+            const result = await readGear(session.wiki, pages.chosen(), { type: currentWorld()?.type || null, onProgress: (m) => { status.textContent = m; } });
             draft = result.draft;
             status.textContent = `Read ${result.read.length} page${result.read.length === 1 ? '' : 's'}. Untick anything you do not want.`;
             drawPreview();
@@ -352,16 +409,18 @@ function buildGearStep(refreshOthers) {
         read.disabled = !pages.chosen().length;
     });
 
-    part.append(pages.element, row(el('span', '', 'Weapons are for: '), target.select), row(read), status, preview);
-    return { part, refresh: target.fill };
+    part.append(pages.element, row(read), status, preview);
+    return { part, refresh: () => {} };
 }
 
 /* ─── Step 2 ─────────────────────────────────────────────────────────────── */
 
 function buildCharactersStep() {
     const part = el('div', 'wk-wiki-step');
-    part.append(el('h4', '', '3. Characters'));
-    part.append(note('Each ticked character gets a card, the wiki\'s portrait, a lorebook profile (role, appearance, behavior, personality, wants, family, fears), likes and dislikes, ties, and a combat sheet for the world type you pick. Pages with no character facts box are skipped.'));
+    part.append(el('h4', '', 'Characters'));
+    part.append(note('Each ticked character gets a card, the wiki\'s portrait, a lorebook profile (role, appearance, behavior, personality, wants, family, fears), likes and dislikes, ties, and a combat sheet for the chosen world type. Pages with no character facts box are skipped.'));
+    const lock = note('');
+    lock.className = 'notes wk-wiki-lock';
 
     const state = wikiState();
     const category = el('input', 'text_pole');
@@ -373,16 +432,6 @@ function buildCharactersStep() {
     const listHost = el('div');
     const status = note('');
 
-    const typeSelect = el('select', 'text_pole');
-    const fillTypes = () => {
-        const keep = typeSelect.value;
-        typeSelect.replaceChildren(new Option('No combat sheet', ''));
-        const types = listTypes(getSettings().combatTypes);
-        if (session.type && !types.some(t => t.id === session.type.id)) typeSelect.append(new Option(`${session.type.name} (not saved yet)`, session.type.id));
-        for (const t of types) typeSelect.append(new Option(t.name, t.id));
-        typeSelect.value = keep || session.type?.id || '';
-    };
-    fillTypes();
     const portraits = el('input');
     portraits.type = 'checkbox';
     portraits.checked = true;
@@ -397,7 +446,19 @@ function buildCharactersStep() {
     const saveBtn = button('Save as character file', 'fa-download');
     addBtn.disabled = saveBtn.disabled = true;
 
-    const countLine = () => { readBtn.textContent = ''; readBtn.innerHTML = '<i class="fa-solid fa-user-plus"></i> '; readBtn.append(`Read ${session.picked.size || ''} ticked character${session.picked.size === 1 ? '' : 's'}`); readBtn.disabled = !session.picked.size || session.busy; };
+    const countLine = () => {
+        readBtn.textContent = '';
+        readBtn.innerHTML = '<i class="fa-solid fa-user-plus"></i> ';
+        readBtn.append(`Read ${session.picked.size || ''} ticked character${session.picked.size === 1 ? '' : 's'}`);
+        // A world type must exist before characters are added: their combat sheets are written for it.
+        const world = currentWorld();
+        const ready = Boolean(world?.saved);
+        lock.textContent = ready ? `Combat sheets are written for "${world.type.name}".`
+            : world ? `Save "${world.type.name}" under Read new world rules before reading characters.`
+                : 'Choose or save a world type under World rules before reading characters.';
+        readBtn.disabled = !ready || !session.picked.size || session.busy;
+        addBtn.disabled = saveBtn.disabled = !ready || !session.items.some(i => i.status === 'ready') || session.busy;
+    };
 
     findCats.addEventListener('click', async () => {
         if (!session.wiki) { toastr.info('Connect to a wiki first.', PRODUCT_NAME); return; }
@@ -454,8 +515,9 @@ function buildCharactersStep() {
         countLine();
         results.replaceChildren();
         const chosen = session.titles.filter(t => session.picked.has(t)).slice(0, WIKI_CAPS.characters);
-        const typeId = typeSelect.value;
-        const type = typeId ? (session.type?.id === typeId ? session.type : listTypes(getSettings().combatTypes).find(t => t.id === typeId)) : null;
+        const world = currentWorld();
+        if (!world?.saved) { session.busy = false; stopBtn.disabled = true; countLine(); return; }
+        const type = world.type;
         try {
             session.items = await readCharacters(session.wiki, chosen, {
                 type, portraits: portraits.checked, onItem: drawItem, shouldStop: () => session.stop,
@@ -495,9 +557,9 @@ function buildCharactersStep() {
     });
 
     part.append(row(category, findCats, listBtn), catHost, listHost, status,
-        row(el('span', '', 'Combat sheet for: '), typeSelect), portraitsLabel, row(readBtn, stopBtn), results, row(addBtn, saveBtn));
+        lock, portraitsLabel, row(readBtn, stopBtn), results, row(addBtn, saveBtn));
     countLine();
-    return { part, refresh: fillTypes };
+    return { part, refresh: countLine };
 }
 
 /* ─── The section ────────────────────────────────────────────────────────── */
@@ -507,7 +569,7 @@ export function buildWikiReader() {
     const wrap = el('details', 'sillynpc-prompt-group wk-wiki');
     wrap.open = true;
     wrap.append(el('summary', '', 'Read from a wiki'));
-    wrap.append(note('Fill a world from a fan wiki such as dragonball.fandom.com: first its rules, then its characters. '
+    wrap.append(note('Fill a world from a fan wiki such as dragonball.fandom.com: choose its rules (a world type you have, a copy of one, or new rules read from the wiki), then read its equipment and characters. '
         + 'The connection below does the reading; a small fast model is enough. Wiki text is only summarised, never followed as instructions.'));
 
     const state = wikiState();
@@ -540,7 +602,9 @@ export function buildWikiReader() {
 
     const characters = buildCharactersStep();
     const gear = buildGearStep(() => characters.refresh());
-    const refreshOthers = () => { characters.refresh(); gear.refresh(); };
-    wrap.append(row(input, connect), status, picker, buildRulesStep(refreshOthers), gear.part, characters.part);
+    const chooser = buildWorldChooser(() => { characters.refresh(); gear.refresh(); });
+    const rules = buildRulesStep(() => chooser.refresh());
+    wrap.append(row(input, connect), status, picker, chooser.part, rules, gear.part, characters.part);
+    chooser.sync();
     return wrap;
 }

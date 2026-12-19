@@ -308,3 +308,18 @@ test('a world with gear of its own keeps it when the wiki gear is added', () => 
     assert.equal(armed.gear.catalogue.find(i => i.name === 'Power Pole').kind, 'staff_2');
     assert.equal(parseGearReply('{"items":[]}'), null);
 });
+
+import { copyWorldType } from '../src/wiki-read-core.js';
+import { BUILTIN_TYPES, BUILTIN_IDS } from '../src/combat-builtins.js';
+
+test('a copy of a built-in world is a world of your own that passes the checker', () => {
+    const copy = copyWorldType(BUILTIN_TYPES.bleach, 'My Bleach', [...BUILTIN_IDS]);
+    assert.equal(copy.id, 'my_bleach');
+    assert.equal(copy.dataKey, 'my_bleach');
+    assert.equal(copy.builtin, false);
+    assert.match(copy.description, /Copied from Bleach/);
+    assert.deepEqual(validateType(normalizeType(copy)).errors, []);
+    assert.equal(BUILTIN_TYPES.bleach.id, 'bleach');
+    assert.equal(copyWorldType(BUILTIN_TYPES.bleach, 'My Bleach', ['my_bleach']).id, 'my_bleach_2');
+    assert.equal(copyWorldType(BUILTIN_TYPES.fe, '', []).name, `${BUILTIN_TYPES.fe.name} (copy)`);
+});

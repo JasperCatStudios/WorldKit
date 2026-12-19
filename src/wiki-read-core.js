@@ -886,3 +886,27 @@ export function itemFile(draft, { wikiName = 'wiki' } = {}) {
     });
     return { format: 'worldkit-items', version: 1, name: `${clip(wikiName, 60)} items`, items, presets: [] };
 }
+
+/* ─── Starting from a world type you already have ────────────────────────── */
+
+/**
+ * A copy of a world type under a new name, ready to save as one of yours: its own id and data key (so
+ * characters' sheets under the original stay where they are), never marked built-in.
+ * @param {object} type the world type to copy, with your own changes already applied
+ * @param {string} name the copy's name
+ * @param {string[]} takenIds ids already in use (built-ins and yours)
+ */
+export function copyWorldType(type, name, takenIds = []) {
+    const copy = structuredClone(type);
+    const wanted = clip(name, 60) || `${clip(type?.name, 50) || 'World'} (copy)`;
+    const taken = new Set(list(takenIds));
+    const base = slug(wanted, 'world').slice(0, 34);
+    let id = base;
+    for (let i = 2; taken.has(id); i++) id = `${base}_${i}`;
+    copy.id = id;
+    copy.dataKey = id;
+    copy.name = wanted;
+    copy.builtin = false;
+    copy.description = clip([clip(type?.description, 500), `Copied from ${clip(type?.name, 60)}.`].filter(Boolean).join(' '), 600);
+    return copy;
+}
