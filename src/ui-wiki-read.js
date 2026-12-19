@@ -5,9 +5,9 @@ import { buildConnectionProfilePicker } from './ui-connection-profiles.js';
 import { listTypes, validateType, normalizeType } from './combat-types.js';
 import { importCharacters } from './character-transfer.js';
 import { collidingNames, askAboutCollisions } from './ui-transfer.js';
-import { characterFile, WIKI_CAPS } from './wiki-read-core.js';
+import { characterFile, assembleGear, withGear, itemFile, WIKI_CAPS } from './wiki-read-core.js';
 import {
-    WIKI_PROFILE_KEY, connectWiki, searchPages, searchCategories, listCategory, readWorldRules, readCharacters,
+    WIKI_PROFILE_KEY, connectWiki, searchPages, searchCategories, listCategory, readWorldRules, readGear, readCharacters,
 } from './wiki-read.js';
 
 /**
@@ -17,7 +17,9 @@ import {
  *                    the useful ones, and the chosen connection sets out a combat world type in the same
  *                    format as the built-in Bleach and Fire Emblem worlds. Save it, then edit it under
  *                    Combat, World types, like any other.
- *   2. Characters    list a category, tick characters, and each becomes a WorldKit character: card, portrait,
+ *   2. Equipment     weapon kinds, named weapons and fight tools for the Combat tab, and an Item Database file,
+ *                    each entry ticked before anything is added.
+ *   3. Characters    list a category, tick characters, and each becomes a WorldKit character: card, portrait,
  *                    lorebook profile, likes, ties and a combat sheet for the chosen world type. They go in
  *                    through the same importer as a character file, so a name already in use is asked about.
  *
@@ -89,76 +91,113 @@ function tickList(titles, picked, { onChange = () => {} } = {}) {
     return wrap;
 }
 
-/* ─── Step 1 ─────────────────────────────────────────────────────────────── */
+/* ─── Finding pages ──────────────────────────────────────────────────────── */
 
-function buildRulesStep(refreshCharacters) {
-    const part = el('div', 'wk-wiki-step');
-    part.append(el('h4', '', '1. World rules'));
-    part.append(note('Races, techniques, transformations, groups and how strength is ranked, set out as a combat world type like the built-in Bleach and Fire Emblem ones.'));
+/**
+ * Search the wiki for some topics and tick pages to read: the first result for each topic is ticked,
+ * and any page can be added by its title. Shared by the world rules and the equipment steps.
+ */
+function pagePicker(topics, findLabel, findTitle) {
+    const host = el('div');
     const listHost = el('div');
-    const result = el('div', 'wk-wiki-result');
     const status = note('');
     const picked = new Set();
     let titles = [];
+    let onChange = () => {};
+    const draw = () => { listHost.replaceChildren(tickList(titles, picked, { onChange: () => onChange() })); onChange(); };
 
-    const find = button('Find rule pages', 'fa-magnifying-glass', 'Search the wiki for pages on races, techniques, transformations, groups and power levels.');
-    const extra = el('input', 'text_pole');
-    extra.placeholder = 'Add a page by its title';
-    const addBtn = button('Add', 'fa-plus');
-    const read = button('Read world rules', 'fa-book-open');
-    read.disabled = true;
-
-    const drawList = () => {
-        listHost.replaceChildren(tickList(titles, picked, { onChange: () => { read.disabled = !picked.size; } }));
-        read.disabled = !picked.size;
-    };
+    const find = button(findLabel, 'fa-magnifying-glass', findTitle);
     find.addEventListener('click', async () => {
         if (!session.wiki) { toastr.info('Connect to a wiki first.', PRODUCT_NAME); return; }
         find.disabled = true;
         status.textContent = 'Searching the wiki';
         try {
-            const found = [];
-            for (const topic of RULE_TOPICS) {
+            for (const topic of topics) {
                 const hits = await searchPages(session.wiki, topic);
-                hits.slice(0, 4).forEach((h, i) => { if (!found.includes(h.title)) found.push(h.title); if (i === 0) picked.add(h.title); });
+                hits.slice(0, 4).forEach((h, i) => { if (!titles.includes(h.title)) titles.push(h.title); if (i === 0) picked.add(h.title); });
             }
-            titles = found;
-            status.textContent = found.length ? `${found.length} pages found. The first result for each topic is ticked; read at most ${WIKI_CAPS.rulesPages}.` : 'Nothing found. Add pages by their titles.';
-            drawList();
+            status.textContent = titles.length ? `${titles.length} pages found. The first result for each topic is ticked; at most ${WIKI_CAPS.rulesPages} are read.` : 'Nothing found. Add pages by their titles.';
+            draw();
         } catch (err) {
             status.textContent = String(err.message || err);
         }
         find.disabled = false;
     });
+    const extra = el('input', 'text_pole');
+    extra.placeholder = 'Add a page by its title';
+    const addBtn = button('Add', 'fa-plus');
     addBtn.addEventListener('click', () => {
         const t = extra.value.trim();
         if (!t) return;
         if (!titles.includes(t)) titles.push(t);
         picked.add(t);
         extra.value = '';
-        drawList();
+        draw();
     });
+    extra.addEventListener('keydown', (e) => { if (e.key === 'Enter') addBtn.click(); });
+    host.append(row(find), listHost, row(extra, addBtn), status);
+    return {
+        element: host,
+        chosen: () => titles.filter(t => picked.has(t)).slice(0, WIKI_CAPS.rulesPages),
+        onChange: (fn) => { onChange = fn; },
+    };
+}
+
+/** A dropdown of world types: the unsaved one from step 1, then every saved one. */
+function typePicker(emptyLabel) {
+    const select = el('select', 'text_pole');
+    const fill = () => {
+        const keep = select.value;
+        select.replaceChildren(new Option(emptyLabel, ''));
+        const types = listTypes(getSettings().combatTypes);
+        if (session.type && !types.some(t => t.id === session.type.id)) select.append(new Option(`${session.type.name} (not saved yet)`, session.type.id));
+        for (const t of types) select.append(new Option(t.name, t.id));
+        select.value = [...select.options].some(o => o.value === keep) && keep ? keep : (session.type?.id || '');
+    };
+    fill();
+    const chosen = () => {
+        const id = select.value;
+        if (!id) return null;
+        const saved = listTypes(getSettings().combatTypes).find(t => t.id === id);
+        return { type: saved || (session.type?.id === id ? session.type : null), saved: Boolean(saved), builtin: Boolean(saved?.builtin) };
+    };
+    return { select, fill, chosen };
+}
+
+/* ─── Step 1 ─────────────────────────────────────────────────────────────── */
+
+function buildRulesStep(refreshOthers) {
+    const part = el('div', 'wk-wiki-step');
+    part.append(el('h4', '', '1. World rules'));
+    part.append(note('Races, techniques, transformations, groups and how strength is ranked, set out as a combat world type like the built-in Bleach and Fire Emblem ones.'));
+    const pages = pagePicker(RULE_TOPICS, 'Find rule pages', 'Search the wiki for pages on races, techniques, transformations, groups and power levels.');
+    const result = el('div', 'wk-wiki-result');
+    const status = note('');
+    const read = button('Read world rules', 'fa-book-open');
+    read.disabled = true;
+    pages.onChange(() => { read.disabled = !pages.chosen().length || session.busy; });
+
     read.addEventListener('click', async () => {
         if (session.busy) return;
         session.busy = true;
         read.disabled = true;
         result.replaceChildren();
         try {
-            const chosen = titles.filter(t => picked.has(t)).slice(0, WIKI_CAPS.rulesPages);
-            const { type, read: done } = await readWorldRules(session.wiki, chosen, { onProgress: (m) => { status.textContent = m; } });
+            const { type, read: done } = await readWorldRules(session.wiki, pages.chosen(), { onProgress: (m) => { status.textContent = m; } });
             session.type = type;
             status.textContent = `Read ${done.length} page${done.length === 1 ? '' : 's'}.`;
-            drawRules(result, type, refreshCharacters);
-            refreshCharacters();
+            drawRules(result, type, refreshOthers);
+            refreshOthers();
         } catch (err) {
             console.error(LOG_PREFIX, 'Reading world rules failed', err);
             status.textContent = String(err.message || err);
         }
         session.busy = false;
-        read.disabled = !picked.size;
+        read.disabled = !pages.chosen().length;
     });
+    session.redrawRules = () => { if (session.type) drawRules(result, session.type, refreshOthers); };
 
-    part.append(row(find), listHost, row(extra, addBtn), row(read), status, result);
+    part.append(pages.element, row(read), status, result);
     return part;
 }
 
@@ -180,6 +219,9 @@ function drawRules(host, type, refreshCharacters) {
     line('Factions', (type.meta.find(m => m.id === 'faction')?.options || []).filter(o => o !== 'None'));
     line('Forms', type.abilities.filter(a => a.form).map(a => a.label));
     line('Techniques', type.abilities.filter(a => !a.form).map(a => a.label));
+    line('Weapon kinds', (type.gear?.kinds || []).map(k => k.label));
+    line('Armoury', (type.gear?.catalogue || []).map(i => i.name));
+    line('Fight tools', (type.gear?.tools || []).map(t => t.label));
     for (const e of found.errors) host.append(note(`Problem: ${e}`));
 
     const exists = Boolean(getSettings().combatTypes?.[type.id]);
@@ -201,11 +243,124 @@ function drawRules(host, type, refreshCharacters) {
     host.append(row(save, download));
 }
 
+/* ─── Equipment and items ────────────────────────────────────────────────── */
+
+const GEAR_TOPICS = ['Equipment', 'Items', 'Weapons', 'Armor', 'Food'];
+
+function buildGearStep(refreshOthers) {
+    const part = el('div', 'wk-wiki-step');
+    part.append(el('h4', '', '2. Equipment and items'));
+    part.append(note('Weapon kinds, named weapons and fight tools for the Combat tab (Equipment and the Armoury), and everything else a character could carry for the Item Database. You tick what to keep before anything is added.'));
+    const pages = pagePicker(GEAR_TOPICS, 'Find equipment pages', 'Search the wiki for pages on equipment, items, weapons, armour and food.');
+    const target = typePicker('No world type (items only)');
+    const status = note('');
+    const preview = el('div', 'wk-wiki-result');
+    const read = button('Read equipment and items', 'fa-box-open');
+    read.disabled = true;
+    pages.onChange(() => { read.disabled = !pages.chosen().length || session.busy; });
+    let draft = null;
+
+    const group = (title, rows, label, detail) => {
+        if (!rows.length) return;
+        preview.append(el('div', 'wk-wiki-title', title));
+        const box = el('div', 'wk-wiki-list');
+        for (const r of rows) {
+            const tick = el('label', 'wk-wiki-tick');
+            const cb = el('input');
+            cb.type = 'checkbox';
+            cb.checked = r.ticked !== false;
+            cb.addEventListener('change', () => { r.ticked = cb.checked; });
+            const extra = detail(r);
+            tick.append(cb, document.createTextNode(` ${label(r)}${extra ? ` · ${extra}` : ''}`));
+            box.append(tick);
+        }
+        preview.append(box);
+    };
+
+    const drawPreview = () => {
+        preview.replaceChildren();
+        if (!draft) return;
+        group('Weapon kinds (Combat, Equipment)', draft.weaponKinds, r => r.label, r => `${r.hands === 2 ? 'two hands' : 'one hand'}, ${r.range}${r.skill ? `, ${r.skill}` : ''}`);
+        group('Named weapons (the Armoury)', draft.weapons, r => r.name, r => [r.kind, r.quality !== 'common' ? r.quality : '', r.owner].filter(Boolean).join(', '));
+        group('Fight tools (used during a fight)', draft.tools, r => r.label, r => `${r.effect}, ${r.uses} use${r.uses === 1 ? '' : 's'}`);
+        group('Item Database', draft.items, r => r.name, r => [r.category, r.stats].filter(Boolean).join(', '));
+
+        const addGear = button('Add equipment to the world type', 'fa-shield-halved',
+            'Adds the ticked weapon kinds, named weapons and fight tools to the world type picked above.');
+        addGear.disabled = !(draft.weaponKinds.length || draft.weapons.length || draft.tools.length);
+        addGear.addEventListener('click', () => addEquipment());
+        const addItems = button('Add ticked items to the Item Database', 'fa-boxes-stacked');
+        addItems.disabled = !draft.items.length;
+        addItems.addEventListener('click', () => addToDatabase());
+        const dlItems = button('Download items file', 'fa-download');
+        dlItems.addEventListener('click', () => offerDownload(itemFile(draft, { wikiName: session.wiki?.siteName }), `${session.wiki?.name || 'wiki'}.items.json`));
+        preview.append(row(addGear, addItems, dlItems));
+    };
+
+    const addEquipment = async () => {
+        const pick = target.chosen();
+        if (!pick?.type) { toastr.info('Pick the world type the equipment is for.', PRODUCT_NAME); return; }
+        const gear = assembleGear(draft, pick.type);
+        const armed = withGear(pick.type, gear);
+        const problems = validateType(normalizeType(armed)).errors;
+        if (problems.length) { toastr.error(problems.join(' '), PRODUCT_NAME); return; }
+        if (!pick.saved) {
+            session.type = armed;
+            session.redrawRules?.();
+            toastr.success(`Added to "${armed.name}". Save the world type in step 1 to keep it.`, PRODUCT_NAME);
+            return;
+        }
+        // A saved world, built-in or yours: the same place your own changes on the Combat tab go, so they can be edited or reset there.
+        const access = await import('./combat-access.js');
+        for (const k of gear.kinds) access.saveUserKind(pick.type.id, k);
+        for (const t of gear.tools) access.saveUserTool(pick.type.id, t);
+        for (const i of gear.catalogue) access.saveArmouryItem(pick.type.id, { ...i, id: '' });
+        toastr.success(`Added ${gear.kinds.length} weapon kinds, ${gear.catalogue.length} named weapons and ${gear.tools.length} fight tools to "${pick.type.name}".`, PRODUCT_NAME);
+    };
+
+    const addToDatabase = async () => {
+        const file = itemFile(draft, { wikiName: session.wiki?.siteName });
+        if (!file.items.length) { toastr.info('No items are ticked.', PRODUCT_NAME); return; }
+        try {
+            const { mergeItemFile } = await import('./item-database.js');
+            const { saveItemDatabase } = await import('./inventory.js');
+            const { database, added, replaced } = mergeItemFile(getSettings().itemDatabase, file);
+            getSettings().itemDatabase = database;
+            saveItemDatabase();
+            toastr.success(`${added} added, ${replaced} updated. Find them in the Inventory tab, under Item Database.`, PRODUCT_NAME);
+        } catch (err) {
+            toastr.error(String(err.message || err), PRODUCT_NAME);
+        }
+    };
+
+    read.addEventListener('click', async () => {
+        if (session.busy) return;
+        session.busy = true;
+        read.disabled = true;
+        draft = null;
+        drawPreview();
+        try {
+            const result = await readGear(session.wiki, pages.chosen(), { type: target.chosen()?.type || null, onProgress: (m) => { status.textContent = m; } });
+            draft = result.draft;
+            status.textContent = `Read ${result.read.length} page${result.read.length === 1 ? '' : 's'}. Untick anything you do not want.`;
+            drawPreview();
+        } catch (err) {
+            console.error(LOG_PREFIX, 'Reading equipment failed', err);
+            status.textContent = String(err.message || err);
+        }
+        session.busy = false;
+        read.disabled = !pages.chosen().length;
+    });
+
+    part.append(pages.element, row(el('span', '', 'Weapons are for: '), target.select), row(read), status, preview);
+    return { part, refresh: target.fill };
+}
+
 /* ─── Step 2 ─────────────────────────────────────────────────────────────── */
 
 function buildCharactersStep() {
     const part = el('div', 'wk-wiki-step');
-    part.append(el('h4', '', '2. Characters'));
+    part.append(el('h4', '', '3. Characters'));
     part.append(note('Each ticked character gets a card, the wiki\'s portrait, a lorebook profile (role, appearance, behavior, personality, wants, family, fears), likes and dislikes, ties, and a combat sheet for the world type you pick. Pages with no character facts box are skipped.'));
 
     const state = wikiState();
@@ -384,6 +539,8 @@ export function buildWikiReader() {
     });
 
     const characters = buildCharactersStep();
-    wrap.append(row(input, connect), status, picker, buildRulesStep(() => characters.refresh()), characters.part);
+    const gear = buildGearStep(() => characters.refresh());
+    const refreshOthers = () => { characters.refresh(); gear.refresh(); };
+    wrap.append(row(input, connect), status, picker, buildRulesStep(refreshOthers), gear.part, characters.part);
     return wrap;
 }

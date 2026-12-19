@@ -5,6 +5,7 @@ import {
     wikiFromInput, apiUrl, params, readCategoryMembers, readSearch, readParse, apiError, rosterTitles, cleanText,
     fullImageUrl, portraitDownloadUrl, looksLikeCharacter, pageNotes, pageUrl, rulesPrompt, parseRulesReply,
     assembleWorldType, characterPrompt, parseCharacterReply, recordFromAnswer, clip, WIKI_CAPS,
+    gearPrompt, parseGearReply,
 } from './wiki-read-core.js';
 import { describeBadReply } from './cognition-extract-core.js';
 
@@ -217,11 +218,8 @@ export async function fetchPortrait(src) {
 
 /* ─── The two steps ───────────────────────────────────────────────────────── */
 
-/**
- * Reads the ticked pages and asks the connection for a draft, then builds the world type.
- * @returns {Promise<{ type: object, draft: object, read: string[] }>}
- */
-export async function readWorldRules(wiki, titles, { onProgress = () => {}, shouldStop = () => false } = {}) {
+/** Reads ticked pages as plain text for a prompt. Pages that fail are reported and left out. */
+async function readPagesAsText(wiki, titles, { onProgress = () => {}, shouldStop = () => false } = {}) {
     const pages = [];
     for (const title of titles.slice(0, WIKI_CAPS.rulesPages)) {
         if (shouldStop()) throw new Error('Stopped.');
@@ -236,13 +234,38 @@ export async function readWorldRules(wiki, titles, { onProgress = () => {}, shou
         await pause();
     }
     if (!pages.length) throw new Error('None of the pages could be read.');
-    onProgress('Asking the connection to set out the world\'s rules');
+    return pages;
+}
+
+/**
+ * Reads the ticked pages and asks the connection for a draft, then builds the world type.
+ * @returns {Promise<{ type: object, draft: object, read: string[] }>}
+ */
+export async function readWorldRules(wiki, titles, opts = {}) {
+    const pages = await readPagesAsText(wiki, titles, opts);
+    (opts.onProgress || (() => {}))('Asking the connection to set out the world\'s rules');
     const { system, user } = rulesPrompt({ wikiName: wiki.siteName, pages });
     const raw = await requestOnConnection(WIKI_PROFILE_KEY, system, user, 3000);
     const draft = parseRulesReply(raw);
     if (!draft) throw new Error(`The connection's answer could not be used: ${describeBadReply(raw)}.`);
     const type = assembleWorldType(draft, { source: wiki.siteName });
     return { type, draft, read: pages.map(p => p.title) };
+}
+
+/**
+ * Reads the ticked equipment and item pages and asks the connection for weapon kinds, named weapons,
+ * fight tools and items. Nothing is assembled yet: the person ticks what to keep first.
+ * @param {{ type?: object|null }} opts the world type the weapons are for, so their skills can be named
+ * @returns {Promise<{ draft: object, read: string[] }>}
+ */
+export async function readGear(wiki, titles, opts = {}) {
+    const pages = await readPagesAsText(wiki, titles, opts);
+    (opts.onProgress || (() => {}))('Asking the connection to list the equipment and items');
+    const { system, user } = gearPrompt({ wikiName: wiki.siteName, pages, type: opts.type || null });
+    const raw = await requestOnConnection(WIKI_PROFILE_KEY, system, user, 3500);
+    const draft = parseGearReply(raw);
+    if (!draft) throw new Error(`The connection's answer could not be used: ${describeBadReply(raw)}.`);
+    return { draft, read: pages.map(p => p.title) };
 }
 
 /**

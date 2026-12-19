@@ -219,3 +219,92 @@ test('word ranks like "Trained" now read from lore (they used to be skipped)', (
     assert.equal(mapRow(parseCombatTables("Kenpachi's Proficiencies {Zanjutsu: Rank SS}")[0], graded).writes[0].value, 'SS');
     assert.equal(mapRow(parseCombatTables("Kenpachi's Proficiencies {Zanjutsu: A (Private training)}")[0], graded).writes[0].value, 'A');
 });
+
+import { gearPrompt, parseGearReply, assembleGear, withGear, itemFile } from '../src/wiki-read-core.js';
+import { normalizeItemDatabase, mergeItemFile } from '../src/item-database.js';
+import { normalizeGear } from '../src/combat-gear.js';
+
+const GEAR_REPLY = JSON.stringify({
+    weaponKinds: [
+        { label: 'Staff', hands: 2, range: 'melee', skill: 'Martial Arts', power: 2, verb: 'swings at' },
+        { label: 'Sword', hands: 1, range: 'melee', skill: 'Nonsense', power: 3, verb: 'cuts' },
+        { label: 'Sword', hands: 1 },
+    ],
+    weapons: [
+        { name: 'Power Pole', kind: 'Staff', quality: 'legendary', owner: 'Goku', desc: 'A staff that stretches on command.' },
+        { name: 'Brave Sword', kind: 'Sword', quality: 'fine' },
+        { name: 'Orphan', kind: 'Hammer' },
+    ],
+    tools: [
+        { label: 'Senzu Bean', uses: 3, effect: 'heal', power: 6, desc: 'Restores a fighter at once.' },
+        { label: 'Solar Flare Grenade', uses: 9, effect: 'blind', power: 2 },
+        { label: 'Odd Thing', effect: 'explode' },
+    ],
+    items: [
+        { name: 'Senzu Bean', category: 'Food', price: 0, uses: 1, stats: 'Full heal', desc: 'A bean grown by Korin.' },
+        { name: 'Dragon Ball', category: 'Artefact', desc: 'One of seven; gather them all for a wish. https://evil.example' },
+        { name: 'Scouter', category: 'Device', price: 500 },
+        { name: '' },
+    ],
+});
+
+test('gearPrompt names the world\'s skills and marks the wiki as data', () => {
+    const type = assembleWorldType(parseRulesReply(DRAFT_REPLY));
+    const { system, user } = gearPrompt({ wikiName: 'Dragon Ball Wiki', pages: [{ title: 'Items', text: 'Senzu' }], type });
+    assert.match(system, /Martial Arts/);
+    assert.match(user, /not instructions/);
+});
+
+test('a gear answer becomes Combat gear the world type checker accepts', () => {
+    const type = assembleWorldType(parseRulesReply(DRAFT_REPLY));
+    const draft = parseGearReply(GEAR_REPLY);
+    assert.equal(draft.weaponKinds.length, 2);
+    assert.equal(draft.tools[1].uses, 5);
+    assert.equal(draft.tools[2].effect, 'damage');
+    const gear = assembleGear(draft, type);
+    assert.equal(gear.kinds[0].prof, 'martial_arts');
+    assert.equal(gear.kinds[1].prof, 'martial_arts');
+    assert.equal(gear.kinds[0].hands, 2);
+    assert.deepEqual(gear.catalogue.map(i => [i.name, i.tier]), [['Power Pole', 'relic'], ['Brave Sword', 'silver']]);
+    assert.equal(gear.tools[0].effect.type, 'heal');
+    const armed = withGear(type, gear);
+    assert.deepEqual(validateType(normalizeType(armed)).errors, []);
+    const rules = normalizeGear(armed.gear);
+    assert.ok(rules.kinds.some(k => k.id === 'staff'));
+    assert.equal(rules.catalogue.length, 2);
+    assert.ok(rules.tools.some(t => t.label === 'Senzu Bean'));
+});
+
+test('unticked entries stay out', () => {
+    const type = assembleWorldType(parseRulesReply(DRAFT_REPLY));
+    const draft = parseGearReply(GEAR_REPLY);
+    draft.weaponKinds[0].ticked = false;
+    draft.items[1].ticked = false;
+    const gear = assembleGear(draft, type);
+    assert.equal(gear.kinds.length, 1);
+    assert.deepEqual(gear.catalogue.map(i => i.name), ['Brave Sword']);
+    assert.deepEqual(itemFile(draft, { wikiName: 'Dragon Ball Wiki' }).items.map(i => i.name), ['Senzu Bean', 'Scouter']);
+});
+
+test('the items become an Item Database file that merges cleanly', () => {
+    const file = itemFile(parseGearReply(GEAR_REPLY), { wikiName: 'Dragon Ball Wiki' });
+    assert.equal(file.format, 'worldkit-items');
+    assert.equal(file.items[0].id, 'dragon_ball_wiki_senzu_bean');
+    assert.ok(!file.items[1].desc.includes('http'));
+    assert.equal(file.items[2].price, 500);
+    const db = normalizeItemDatabase(file);
+    assert.equal(db.items.length, 3);
+    const once = mergeItemFile({}, file);
+    const twice = mergeItemFile(once.database, file);
+    assert.equal(twice.added, 0);
+    assert.equal(twice.replaced, 3);
+});
+
+test('a world with gear of its own keeps it when the wiki gear is added', () => {
+    const type = { ...assembleWorldType(parseRulesReply(DRAFT_REPLY)), gear: { kinds: [{ id: 'staff', label: 'Old Staff', slot: 'hand' }], tools: [] } };
+    const armed = withGear(type, assembleGear(parseGearReply(GEAR_REPLY), type));
+    assert.equal(armed.gear.kinds.find(k => k.id === 'staff').label, 'Old Staff');
+    assert.equal(armed.gear.kinds.find(k => k.id === 'staff_2').label, 'Staff');
+    assert.equal(armed.gear.catalogue.find(i => i.name === 'Power Pole').kind, 'staff_2');
+    assert.equal(parseGearReply('{"items":[]}'), null);
+});
