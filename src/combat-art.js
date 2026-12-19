@@ -1,0 +1,261 @@
+import { getRequestHeaders } from '../../../../../script.js';
+import { getSettings, saveSettings } from './settings.js';
+import { debugLog } from './constants.js';
+import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from './content-kit.js';
+import { playSound, loadSoundMap, loadedMap, loadMapAt, effectiveMapUrl } from './sound-runtime.js';
+import {
+    ART_FOLDER, ANYONE, artSlug, normalizeArtSettings, buildArtIndex, cuesForTurn, resolveCue, soundForCue, cueMs, ART_KIND_LABELS,
+} from './combat-art-core.js';
+
+/**
+ * Combat art at run time (fork): reads the art folder, turns each turn of a fight into its moments, and plays the ones
+ * that have a picture as a cut-in over the screen, each with its sound. A moment with no picture shows and plays
+ * nothing. The rules are in combat-art-core.js, the settings view is ui-combat-art.js.
+ */
+
+let index = new Map();
+let indexFiles = [];
+let ignoredFiles = [];
+let status = 'Not read yet.';
+let reading = null;
+let readAt = 0;
+
+/** The settings, repaired in place so a screen's reference stays the live one. */
+export function artSettings() {
+    const settings = getSettings();
+    if (!settings.combatArt || typeof settings.combatArt !== 'object' || Array.isArray(settings.combatArt)) settings.combatArt = {};
+    Object.assign(settings.combatArt, normalizeArtSettings(settings.combatArt));
+    return settings.combatArt;
+}
+
+export function saveArtSettings() {
+    artSettings();
+    saveSettings();
+}
+
+export const artIndex = () => index;
+export const artFiles = () => indexFiles;
+export const artIgnored = () => ignoredFiles;
+export const artStatus = () => status;
+
+/** Reads the folder's file list (one request). Kept for a minute unless forced; a second call waits for the first. */
+export function loadArtIndex(force = false) {
+    if (reading) return reading;
+    if (!force && readAt && Date.now() - readAt < 60000) return Promise.resolve(index);
+    reading = (async () => {
+        try {
+            const response = await fetch('/api/images/list', {
+                method: 'POST',
+                headers: getRequestHeaders(),
+                body: JSON.stringify({ folder: ART_FOLDER, sortField: 'name', sortOrder: 'asc' }),
+            });
+            const files = response.ok ? await response.json() : [];
+            const built = buildArtIndex(Array.isArray(files) ? files : []);
+            index = built.index;
+            indexFiles = built.files;
+            ignoredFiles = built.ignored;
+            status = indexFiles.length
+                ? `${indexFiles.length} picture${indexFiles.length === 1 ? '' : 's'} in user/images/${ART_FOLDER}/.`
+                : `No pictures in user/images/${ART_FOLDER}/ yet.`;
+        } catch (err) {
+            index = new Map();
+            indexFiles = [];
+            ignoredFiles = [];
+            status = `Could not read user/images/${ART_FOLDER}/ (${err.message || err}).`;
+            debugLog('Combat art folder not read', err);
+        } finally {
+            readAt = Date.now();
+            reading = null;
+        }
+        return index;
+    })();
+    return reading;
+}
+
+/* ---- sounds ------------------------------------------------------------------------- */
+
+/** The sound maps a cut-in may play from: the one picked under Sound effects, then the Content Kit's two. */
+function kitMapUrls() {
+    const folder = kitFolderName(String(getSettings().contentKitUrl || '').trim() || DEFAULT_KIT_URL);
+    return [kitFileUrl(folder, 'sounds/effects/map.json'), kitFileUrl(folder, 'sounds/common/map.json')];
+}
+
+/** Every sound a cut-in can play: name -> { map, group, description }. */
+export async function availableSounds() {
+    const out = new Map();
+    try { await loadSoundMap(); } catch { /* no main map */ }
+    const add = (parsed, url) => {
+        for (const s of parsed?.sounds?.values?.() || []) {
+            if (s.loop || out.has(s.key)) continue;
+            out.set(s.key, { map: url, group: s.group || parsed.name || '', description: s.description || '' });
+        }
+    };
+    add(loadedMap(), effectiveMapUrl());
+    for (const url of kitMapUrls()) {
+        try { add(await loadMapAt(url), url); } catch { /* missing map */ }
+    }
+    return out;
+}
+
+let soundCache = null;
+let soundCacheAt = 0;
+async function soundsNow() {
+    if (!soundCache || Date.now() - soundCacheAt > 60000) {
+        soundCache = await availableSounds();
+        soundCacheAt = Date.now();
+    }
+    return soundCache;
+}
+
+async function playCueSound(name) {
+    if (!name) return;
+    const sounds = await soundsNow();
+    const where = sounds.get(name);
+    if (!where) return;
+    try { await playSound(name, { mapUrl: where.map }); } catch (err) { debugLog('Combat art sound failed', err); }
+}
+
+/* ---- pictures ----------------------------------------------------------------------- */
+
+const loaded = new Map();
+
+/** Loads a picture once; resolves true when it can be shown, false when it is missing or broken. */
+function preload(url, timeoutMs = 2500) {
+    if (!loaded.has(url)) {
+        loaded.set(url, new Promise((resolve) => {
+            const img = new Image();
+            const timer = setTimeout(() => resolve(false), timeoutMs);
+            img.onload = () => { clearTimeout(timer); resolve(true); };
+            img.onerror = () => { clearTimeout(timer); loaded.delete(url); resolve(false); };
+            img.src = url;
+        }));
+    }
+    return loaded.get(url);
+}
+
+/** Reads the folder and loads the pictures of these people, so their first cut-in is instant. */
+export async function primeArt(names) {
+    if (!artSettings().enabled) return;
+    await loadArtIndex(true);
+    const want = new Set((names || []).map(artSlug).filter(Boolean));
+    for (const f of indexFiles) if (f.who === ANYONE || want.has(f.who)) preload(f.url, 10000);
+    soundsNow().catch(() => {});
+}
+
+/* ---- the stage -------------------------------------------------------------------- */
+
+const queue = [];
+let playingNow = false;
+let stage = null;
+let skip = null;
+
+const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+};
+
+function ensureStage() {
+    if (stage?.isConnected) return stage;
+    stage = el('div', 'wk-cutin');
+    stage.setAttribute('aria-hidden', 'true');
+    stage.addEventListener('click', () => skip?.());
+    document.body.append(stage);
+    return stage;
+}
+
+const wait = (ms) => new Promise(resolve => { const t = setTimeout(resolve, ms); skip = () => { clearTimeout(t); resolve(); }; });
+
+/** Whether cut-ins are playing or waiting (a watched fight waits for them before its next turn). */
+export const artBusy = () => playingNow || queue.length > 0;
+
+/** Stops what is playing and drops what is waiting. */
+export function stopArt() {
+    queue.length = 0;
+    skip?.();
+    if (stage) stage.replaceChildren();
+    stage?.classList.remove('is-on');
+}
+
+/** Shows one moment: { url, sound, kind, name, label, side }. */
+async function showOne(item) {
+    if (!await preload(item.url)) return;   // a file that will not load shows nothing and plays nothing
+    const s = artSettings();
+    const host = ensureStage();
+    const ms = cueMs(item.kind, s.speed);
+    host.style.setProperty('--wk-cutin-ms', `${ms}ms`);
+    host.className = `wk-cutin is-on is-${item.kind} is-${item.side === 'foe' ? 'foe' : 'player'}`;
+    const band = el('div', 'wk-cutin-band');
+    band.append(el('div', 'wk-cutin-lines'));
+    const art = el('img', 'wk-cutin-art');
+    art.src = item.url;
+    art.alt = '';
+    const text = el('div', 'wk-cutin-text');
+    if (item.name) text.append(el('span', 'wk-cutin-name', item.name));
+    if (item.label) text.append(el('span', 'wk-cutin-label', item.label));
+    host.replaceChildren(band, art, text);
+    playCueSound(item.sound);
+    await wait(ms);
+    host.classList.remove('is-on');
+    host.replaceChildren();
+    await new Promise(resolve => setTimeout(resolve, 60));
+}
+
+async function run() {
+    if (playingNow) return;
+    playingNow = true;
+    try {
+        while (queue.length) await showOne(queue.shift());
+    } catch (err) {
+        debugLog('Combat art failed', err);
+    } finally {
+        playingNow = false;
+        skip = null;
+    }
+}
+
+/**
+ * Plays the cut-ins of one turn. Moments with no picture are left out, so a fight with no art shows and plays nothing.
+ * @param {{ events?: object[] }} turn
+ * @param {{ fighters: Record<string, object>, namesOf?: (id: string) => string[], watched?: boolean }} ctx
+ */
+export async function playTurnArt(turn, { fighters = {}, namesOf, watched = false } = {}) {
+    const s = artSettings();
+    if (!s.enabled || (watched && !s.watched) || !turn?.events?.length) return 0;
+    await loadArtIndex();
+    if (!index.size) return 0;
+    const sounds = s.sound ? await soundsNow() : new Map();
+    let added = 0;
+    for (const cue of cuesForTurn(turn, fighters)) {
+        const f = fighters[cue.actor];
+        const names = namesOf ? namesOf(cue.actor) : [f?.name];
+        const match = resolveCue(index, cue, names);
+        if (!match) continue;
+        queue.push({
+            url: match.url, kind: cue.kind, side: cue.side, name: f?.name || '', label: cue.label,
+            sound: soundForCue(cue, match, s, (n) => sounds.has(n)),
+        });
+        added++;
+    }
+    // A long backlog (a fast watched fight) keeps only the newest moments.
+    if (queue.length > 8) queue.splice(0, queue.length - 8);
+    run();
+    return added;
+}
+
+/** Plays one picture from the settings view, with the sound a fight would give it. */
+export async function previewArt(file) {
+    const s = artSettings();
+    const kind = Object.prototype.hasOwnProperty.call(ART_KIND_LABELS, file.what) ? file.what : 'attack';
+    const cue = { kind, keys: kind === file.what ? [] : [file.what] };
+    const sounds = s.sound ? await availableSounds() : new Map();
+    soundCache = sounds;
+    soundCacheAt = Date.now();
+    queue.push({
+        url: file.url, kind, side: 'player', name: file.who === ANYONE ? '' : (file.whoName || file.who),
+        label: kind === file.what ? ART_KIND_LABELS[kind] : (file.whatName || file.what),
+        sound: soundForCue(cue, { who: file.who, what: file.what }, s, (n) => sounds.has(n)),
+    });
+    run();
+}

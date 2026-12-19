@@ -980,6 +980,37 @@ Fights give experience points (XP), and enough XP raises a character's level. Th
 - **Stats, sections and gear lists** in the type editor: what each world type measures, and what each character can carry (exact stat names are set by you).
 - **Result injection**: see [Games](#games).
 
+#### Combat art
+
+A picture can play over the fight, with a sound, when someone attacks, lands a critical hit, is hurt, defends, evades or protects a friend, or uses an ability that has its own picture. **A moment with no picture shows nothing and plays nothing**, so a fight without art is just as it was. Tap a picture to skip it.
+
+Everything is under **Modules**, **Combat**, **Combat Art**:
+
+- **Show Combat Art In Fights**, **Play A Sound With Each Picture**, **Also In Fights You Watch** and **Speed**.
+- **Add a picture**: pick who it is for (a character, your persona, a generic enemy class, or Anyone), when it plays (a moment, or an ability, action or weapon of the world), and the file. It is saved under the right name for you.
+- **Pictures**: every picture found, with **Play** to try it and a sound list to pick its sound (or **No sound**).
+- **Sound of each moment**: the sound a moment plays when its picture has none picked.
+
+The pictures live in your SillyTavern data at `data/<your user>/user/images/worldkit-combat-art/`, so they are part of your data backup. You can also copy files there yourself, named `WHO.WHAT.webp` (png, gif, jpg and avif work too; animated webp and gif play):
+
+| File | When it plays |
+| --- | --- |
+| `Reina.attack.webp` | Reina attacks |
+| `Reina.crit.webp` | Reina lands a critical hit (without one, her attack picture is used) |
+| `Reina.hurt.webp` | Reina is hit |
+| `Reina.defend.webp` | Reina braces, or a blow is blocked by her shield ability |
+| `Reina.evade.webp` | Reina dodges, or a blow misses her because she dodged |
+| `Reina.protect.webp` | Reina guards a friend, or steps in front of a blow meant for them |
+| `Reina.Bolganone.webp` | Reina uses Bolganone (instead of her attack picture); works for any ability, action or weapon name |
+| `any.Bolganone.webp` | anyone uses Bolganone and has no picture of their own for it |
+| `any.hurt.webp` | anyone is hurt and has no hurt picture of their own |
+| `Reina.attack.2.webp` | a second attack picture: one of them is picked each time |
+| `Brigand.attack.webp` | a generic enemy, by its class name |
+
+Case, spaces, dashes and accents in the name do not matter (`Kidō Bolt`, `kido bolt` and `kido_bolt` are the same). A passive that fires on a blow (for example Astra) uses its own picture if there is one.
+
+The sounds come from the sound maps: the one picked under **Writing Rules**, **Sound Effects**, then the Content Kit's sound effects library and common sounds. Without a pick, an ability whose name says what it is gets a sound that fits (fire, thunder, wind, dark, heal, bow, lance, axe, sword, punch, kidō, cero), and otherwise the moment's sound: attack `sword_swing`, critical hit `critical_hit`, hurt `punch_hit`, defend `sword_on_shield`, evade `cloth_fast_movement`, protect `shield_block`.
+
 ### Tips and gotchas
 
 - The type editor is for building your own rules. You do not need it for the built-in worlds.

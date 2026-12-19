@@ -13,6 +13,7 @@ import { renderMigrationList, openLegacyMigration } from './migration-ui.js';
 import { renderAbilityEditor } from '../../src/ui-abilities.js';
 import { renderArmoury } from '../../src/ui-armoury.js';
 import { renderHistoryView } from '../../src/ui-history-inject.js';
+import { renderCombatArt } from '../../src/ui-combat-art.js';
 import { renderGenericEnemies } from '../../src/ui-generic-enemies.js';
 import { renderCombatButton } from './combat-window.js';
 import { renderTypeEditor, startDraft, deleteCustomType, importTypeFile, exportTypeFile, exportTemplateFile } from './type-editor.js';
@@ -434,6 +435,7 @@ const VIEWS = [
     { id: 'armoury', label: 'Armoury', render: renderArmoury },
     { id: 'enemies', label: 'Generic Enemies', render: renderGenericEnemies },
     { id: 'history', label: 'History', render: renderHistoryView },
+    { id: 'art', label: 'Combat Art', render: renderCombatArt },
 ];
 let activeView = 'settings';
 
