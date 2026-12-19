@@ -10,7 +10,8 @@ import { mergeItemFile, normalizeItemDatabase } from './item-database.js';
 import { parseLocationFile, mergeLocations, removeLocation } from './scene-locations.js';
 import { sceneSettings, saveSceneSettings, notifyLocationsChanged } from './scene-state.js';
 import { saveItemDatabase } from './inventory.js';
-import { parseSoundMap } from './sound-core.js';
+import { parseSoundMap, soundCategories } from './sound-core.js';
+import { chooseSoundCategories } from './ui-sound-library.js';
 import { soundSettings, saveSoundSettings, loadSoundMap } from './sound-runtime.js';
 import {
     DEFAULT_KIT_URL, isKitUrl, kitFolderName, kitFileUrl, normalizeCatalog, groupCatalog, scriptsFromFile, mergeRegexScripts,
@@ -197,6 +198,20 @@ async function importItem(item) {
             // The audio stays in the downloaded kit and is played from there; this points the Sound Effects setting at its map.
             const parsed = parseSoundMap(text);
             if (!parsed) throw new Error(`${item.name} is not a Worldkit sound map.`);
+            if (parsed.selectable) {
+                const url = kitFileUrl(folder(), item.file);
+                const others = soundSettings().packs.filter(p => p.url !== url);
+                const had = soundSettings().packs.find(p => p.url === url);
+                const categories = soundCategories(parsed);
+                const groups = await chooseSoundCategories(item.name, categories, had?.groups);
+                if (!groups) return '';   // cancelled
+                if (!groups.length) return 'No category was ticked, so nothing changed.';
+                Object.assign(soundSettings(), { enabled: true, packs: [...others, { url, groups }] });
+                saveSoundSettings();
+                await loadSoundMap(true);
+                const count = categories.filter(c => groups.includes(c.name)).reduce((n, c) => n + c.count, 0);
+                return `${count} sounds added from ${groups.length} of ${categories.length} categories. Sound Effects is switched on (Writing Rules, Sound Effects).`;
+            }
             Object.assign(soundSettings(), { enabled: true, mapUrl: kitFileUrl(folder(), item.file) });
             saveSoundSettings();
             await loadSoundMap(true);
@@ -244,7 +259,20 @@ async function footprint(item) {
         };
     }
     if (item.type === 'sounds') {
-        if (soundSettings().mapUrl !== kitFileUrl(folder(), item.file)) return null;
+        const url = kitFileUrl(folder(), item.file);
+        const pack = soundSettings().packs.find(p => p.url === url);
+        if (pack) {
+            return {
+                names: pack.groups.map(g => `${g} sounds`),
+                remove: async () => {
+                    Object.assign(soundSettings(), { packs: soundSettings().packs.filter(p => p.url !== url) });
+                    saveSoundSettings();
+                    await loadSoundMap(true);
+                    return 'Those categories are no longer in your sounds.';
+                },
+            };
+        }
+        if (soundSettings().mapUrl !== url) return null;
         return {
             names: ['Sound Effects map'],
             remove: async () => {
