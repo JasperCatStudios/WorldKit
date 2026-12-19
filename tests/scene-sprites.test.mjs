@@ -180,7 +180,7 @@ test('settings: an empty object is every default (off), and numbers are kept in 
     assert.equal(odd.heightPct, 100);
     assert.equal(odd.spacing, -600);
     assert.equal(odd.maxShown, 1);
-    assert.equal(odd.fallback, 'neutral');
+    assert.equal(odd.fallback, 'smug', 'a custom expression can be the fallback');
     assert.deepEqual(odd.place, { c_mira: { x: 12, y: 0, scale: 300, flip: true } }, 'a placement left at its default is not kept');
     assert.equal(S.cleanFolder('../secrets'), '');
     assert.equal(S.cleanFolder(' \\Seraphina\\winter\\ '), 'Seraphina/winter');
@@ -218,6 +218,8 @@ test('uploading: a file goes to the expression its name says, and replacements a
 test('the 28 tiles of a folder, and who else a change to it reaches', () => {
     const slots = S.expressionSlots([...fixture.sprites.filter(x => x.label !== 'grief'), { label: 'joy', path: '/characters/Seraphina/joy-2.png' }, { label: 'smirk', path: '/characters/Seraphina/smirk.png' }]);
     assert.equal(slots.length, 29, 'the 28, then a label of the folder\'s own');
+    const withCustom = S.expressionSlots(fixture.sprites, ['smug', 'pout']);
+    assert.deepEqual(withCustom.slice(28).map(x => [x.label, x.path, x.custom]), [['smug', '', true], ['pout', '', true]], 'custom expressions get empty tiles after the 28');
     assert.equal(slots.find(x => x.label === 'grief').path, '', 'an empty slot');
     const joy = slots.find(x => x.label === 'joy');
     assert.equal(joy.count, 2);
@@ -226,4 +228,26 @@ test('the 28 tiles of a folder, and who else a change to it reaches', () => {
     const cards = fixture.cast;
     assert.deepEqual(S.sharingFolder(cards, 'Seraphina', 'c_elowen'), ['Seraphina', 'Thalia', 'Mira']);
     assert.deepEqual(S.sharingFolder(cards, 'Vesper', 'c_vesper'), []);
+});
+
+test('custom expressions: SillyTavern\'s naming rules, tags, uploads and the kept labels', () => {
+    assert.deepEqual(S.spriteLabels(['Smug', 'smug', 'joy', 'bad!name', 'pout_2']).slice(28), ['smug', 'pout_2']);
+    assert.equal(S.checkCustomName('smug', []).ok, true);
+    assert.equal(S.checkCustomName('Smug', ['smug']).ok, false, 'already there');
+    assert.equal(S.checkCustomName('joyful', []).ok, false, 'starts with one of the 28, which SillyTavern refuses');
+    assert.equal(S.checkCustomName('smug face', []).ok, false, 'no spaces');
+    const labels = S.spriteLabels(['smug', 'pout_2']);
+    assert.equal(S.labelFromTags('[smug]"Of course."[/smug]', labels), 'smug');
+    assert.equal(S.labelFromTags('[smug]"Of course."[/smug]'), 'pride', 'without the custom one, smug is the nearest of the 28');
+    assert.equal(S.labelFromTags('[pout_2]"Fine."', labels), 'pout_2');
+    const plan = S.planUploads([{ name: 'smug.png' }, { name: 'smug-2.png' }, { name: 'pout.png' }], [], labels);
+    assert.deepEqual(plan.uploads.map(u => u.label), ['smug']);
+    assert.deepEqual(plan.skipped.map(x => x.name), ['smug-2.png', 'pout.png']);
+    const sprites = [...fixture.sprites, { label: 'smug', path: '/characters/Seraphina/smug.png' }];
+    assert.equal(S.chooseSprite(sprites, 'smug').path, '/characters/Seraphina/smug.png');
+    assert.equal(S.chooseSprite(fixture.sprites, 'smug', 'smug').label, 'pride', 'a folder without a smug picture shows the nearest of the 28');
+    assert.equal(S.pickLabel({ classified: { label: 'Smug', messageId: 3 } }), 'smug');
+    const moods = S.withMoods({}, [{ id: 'c_mira', label: 'pout_2' }], 5, 1);
+    assert.deepEqual(moods, { c_mira: { label: 'pout_2', messageId: 5, at: 1 } }, 'a custom label is kept as it is');
+    assert.deepEqual(S.withMoods(moods, [], 5), {}, 'a swiped reply takes its labels with it');
 });

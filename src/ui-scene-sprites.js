@@ -1,14 +1,16 @@
 import { POPUP_TYPE, POPUP_RESULT, Popup } from '../../../../popup.js';
 import { saveSettings, getSettings } from './settings.js';
 import { getActiveCharacters } from './characters.js';
+import { cardHaystack } from './ui-grid-filter.js';
 import { sceneNames } from './scene-cast.js';
 import { saveSceneSettings } from './scene-state.js';
 import {
     spriteSettings, syncSceneSprites, scheduleDraw, spriteReport, onSpriteStatus, isPlacing, setPlacing,
     forgetSpriteFolders, describeFolder, readFolderNow, uploadSprite, deleteSprite,
+    customExpressions, offeredLabels, addCustomExpression, removeCustomExpression,
 } from './scene-sprites.js';
 import {
-    SPRITE_LABELS, SPRITE_FILE_TYPES, folderFor, cleanFolder, repairPlacement, isDefaultPlacement, moveInOrder,
+    SPRITE_FILE_TYPES, folderFor, cleanFolder, repairPlacement, isDefaultPlacement, moveInOrder,
     expressionSlots, planUploads, spriteNameFor, sharingFolder, extensionOf,
 } from './scene-sprites-core.js';
 
@@ -61,6 +63,9 @@ function slider(label, { min, max, step = 1, value, unit = '', hint = '' }, onIn
  * @param {HTMLElement} pane
  * @param {{ makeSwitch: (checked: boolean, onChange: (on: boolean) => void) => HTMLElement }} ctx
  */
+/** What the Each person list is filtered to: kept across redraws, so the list never forgets it while you work in it. */
+let castFilter = '';
+
 /** Which people's sprite panels are open, kept across redraws for the session. */
 const openPanels = new Set();
 /** True while pictures are being sent, so a redraw does not take the progress line away. */
@@ -113,7 +118,8 @@ function spritePanel(c, { onFolderChange }) {
 
     const intro = el('small', 'notes');
     intro.textContent = `Pictures go into the SillyTavern sprite folder "${folder}", the same place Character Expressions puts them. `
-        + 'Tap an expression to add its picture or replace it. Nothing is replaced or deleted without asking first.';
+        + 'Tap an expression to add its picture or replace it; your custom expressions come after the 28. '
+        + 'Nothing is replaced or deleted without asking first.';
     panel.append(intro);
     if (others.length) {
         const shared = el('div', 'notes sillynpc-sprite-shared');
@@ -130,7 +136,7 @@ function spritePanel(c, { onFolderChange }) {
 
     const tools = el('div', 'sillynpc-scene-toolbar');
     tools.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;';
-    const many = button('Upload several', 'Pick many pictures at once. Each goes to the expression its file is named after: joy.png to joy, anger.png to anger.', 'fa-images');
+    const many = button('Upload several', 'Pick many pictures at once. Each goes to the expression its file is named after: joy.png to joy, smug.png to a custom smug.', 'fa-images');
     tools.append(many);
     panel.append(tools, line);
     const grid = el('div', 'sillynpc-sprite-grid');
@@ -141,8 +147,8 @@ function spritePanel(c, { onFolderChange }) {
     async function drawGrid() {
         const list = await readFolderNow(folder);
         grid.replaceChildren();
-        for (const slot of expressionSlots(list)) {
-            const tile = el('div', `sillynpc-sprite-tile${slot.path ? '' : ' sillynpc-sprite-tile-empty'}`);
+        for (const slot of expressionSlots(list, customExpressions())) {
+            const tile = el('div', `sillynpc-sprite-tile${slot.path ? '' : ' sillynpc-sprite-tile-empty'}${slot.custom ? ' sillynpc-sprite-tile-custom' : ''}`);
             const pick = el('button', 'sillynpc-sprite-tile-pick');
             pick.type = 'button';
             pick.title = slot.path ? `Replace ${slot.label}, or add another picture for it` : `Add a picture for ${slot.label}`;
@@ -226,7 +232,7 @@ function spritePanel(c, { onFolderChange }) {
         busy = true;
         try {
             const now = await readFolderNow(folder);
-            const plan = planUploads(files, now);
+            const plan = planUploads(files, now, offeredLabels());
             const skippedLines = plan.skipped.map(x => `Left out: ${x.name}, ${x.reason}.`);
             if (!plan.uploads.length) { say(skippedLines.join(' ') || 'Nothing to send.'); return; }
             let replace = true;
@@ -334,8 +340,68 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         ['tags', 'Delivery tags only ([excited], [cry]): no classifier requests'],
         ['none', 'Always the fallback'],
     ], s.source, (v) => { s.source = v; change(); }));
-    sourceRow.append(el('label', '', 'Fallback'), select(SPRITE_LABELS.map(l => [l, l]), s.fallback, (v) => { s.fallback = v; change(); }));
+    const fallbackHost = el('span');
+    const drawFallback = () => {
+        const labels = offeredLabels();
+        if (!labels.includes(s.fallback)) labels.push(s.fallback);
+        fallbackHost.replaceChildren(select(labels.map(l => [l, l]), s.fallback, (v) => { s.fallback = v; change(); }));
+    };
+    drawFallback();
+    sourceRow.append(el('label', '', 'Fallback'), fallbackHost);
     pane.append(sourceRow);
+
+    /* ---- custom expressions: Character Expressions' own list ---- */
+    const customBox = el('div', 'sillynpc-sprite-custom');
+    customBox.append(el('small', 'notes',
+        'Custom expressions are Character Expressions\' own list, shared with it: a custom expression added here shows there '
+        + 'too (after SillyTavern next redraws its settings). Each one gets a tile in every person\'s Sprites, a tag such as '
+        + '[smug] picks it, and an LLM classifier is offered it the way Character Expressions offers it. '
+        + 'The Local classifier only knows the 28.'));
+    const chips = el('div', 'sillynpc-sprite-custom-list');
+    const addRow = el('div', 'sillynpc-sprite-custom-add');
+    const nameBox = el('input', 'text_pole');
+    nameBox.type = 'text';
+    nameBox.placeholder = 'New custom expression, such as smug';
+    nameBox.autocomplete = 'off';
+    const addBtn = button('Add', 'Adds it to Character Expressions\' custom expressions.', 'fa-plus');
+    const customLine = el('small', 'notes sillynpc-sprite-custom-status');
+    addRow.append(nameBox, addBtn);
+    customBox.append(chips, addRow, customLine);
+    pane.append(customBox);
+    const drawCustom = () => {
+        chips.replaceChildren();
+        const list = customExpressions();
+        if (!list.length) chips.append(el('small', 'notes', 'No custom expressions yet.'));
+        for (const name of list) {
+            const chip = el('span', 'sillynpc-sprite-chip', name);
+            const x = el('button', 'sillynpc-sprite-chip-remove');
+            x.type = 'button';
+            x.title = `Remove the custom expression ${name}`;
+            x.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+            x.addEventListener('click', async () => {
+                const answer = await ask(`Remove the custom expression ${name}?`, [
+                    `${name} stops being an expression that Character Expressions and WorldKit offer. Its pictures stay in every sprite folder, so adding ${name} again brings them back.`,
+                    s.fallback === name ? `It is the fallback now, which goes back to neutral.` : '',
+                ], [['remove', `Remove ${name}`]]);
+                if (answer !== 'remove') { customLine.textContent = 'Nothing was removed.'; return; }
+                removeCustomExpression(name);
+                customLine.textContent = `Removed ${name}.`;
+                drawCustom(); drawFallback(); drawCast();
+            });
+            chip.append(x);
+            chips.append(chip);
+        }
+    };
+    const addCustom = () => {
+        const r = addCustomExpression(nameBox.value);
+        customLine.textContent = r.ok ? `Added ${r.name}.` : r.reason;
+        if (!r.ok) return;
+        nameBox.value = '';
+        drawCustom(); drawFallback(); drawCast();
+    };
+    addBtn.addEventListener('click', addCustom);
+    nameBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
+    drawCustom();
     pane.append(el('small', 'notes',
         'The classifier is the one Character Expressions is set to use (Local, Extras, LLM or WebLLM). With Cognition\'s Check '
         + 'Emotions on, its label for each speaker is used, so nothing is asked twice. With an LLM classifier each label is '
@@ -370,8 +436,31 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         'The people in this chat\'s cast, the ones in the scene first. A sprite folder is the name of a folder SillyTavern '
         + 'keeps sprites in (Character Expressions shows it as the character\'s name). Left empty, the folder named after '
         + 'the character is used. "Seraphina" uses SillyTavern\'s own Seraphina sprites.'));
+    const find = el('input', 'text_pole sillynpc-sprite-find');
+    find.type = 'search';
+    find.placeholder = 'Find someone by name, other name or category';
+    find.setAttribute('aria-label', 'Find someone in the list');
+    find.autocomplete = 'off';
+    find.value = castFilter;
+    const findCount = el('small', 'notes sillynpc-sprite-find-count');
     const cast = el('div', 'sillynpc-sprite-cast');
-    pane.append(cast);
+    pane.append(find, findCount, cast);
+
+    /** Hides the rows that do not answer the search, rather than redrawing, so typing never loses the box. */
+    function applyCastFilter() {
+        const needle = castFilter.trim().toLowerCase();
+        const byId = new Map((getSettings().characters || []).map(c => [c.id, c]));
+        const rows = [...cast.querySelectorAll('.sillynpc-sprite-row')];
+        let shown = 0;
+        for (const row of rows) {
+            const c = byId.get(row.dataset.id);
+            const match = !needle || (c && cardHaystack(c).includes(needle));
+            row.style.display = match ? '' : 'none';
+            if (match) shown++;
+        }
+        findCount.textContent = needle ? (shown ? `${shown} of ${rows.length} shown` : `Nobody in this chat's cast matches "${castFilter.trim()}".`) : '';
+    }
+    find.addEventListener('input', () => { castFilter = find.value; applyCastFilter(); });
 
     function drawCast() {
         const here = new Set(sceneNames().map(n => String(n).toLowerCase()));
@@ -383,6 +472,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         const ids = people.map(p => p.c.id);
         for (const { c, here: inScene } of people) {
             const row = el('div', 'sillynpc-sprite-row');
+            row.dataset.id = c.id;
             const head = el('div', 'sillynpc-sprite-row-head');
             head.append(el('b', '', c.name), el('span', 'notes', inScene ? 'in the scene' : 'not in the scene'));
             const folder = el('input', 'text_pole');
@@ -456,6 +546,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
             cast.append(row);
             countFor();
         }
+        applyCastFilter();
     }
     drawCast();
 

@@ -1,6 +1,7 @@
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
-import { getRequestHeaders } from '../../../../../script.js';
+import { getRequestHeaders, saveSettingsDebounced } from '../../../../../script.js';
+import { extension_settings } from '../../../../extensions.js';
 import { getSettings } from './settings.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
 import { sceneSettings, saveSceneSettings } from './scene-state.js';
@@ -9,10 +10,10 @@ import { findCardForName } from './status-logic.js';
 import { getMarkerPair } from './speaker-marker.js';
 import { COGNITION_CHANGED_EVENT, cognitionStore } from './cognition.js';
 import { emotionsActive, expressionsModule, classifierApi, waitUntilIdle } from './cognition-emotion.js';
-import { splitBySpeaker, cleanLabel, normalizeFeelings, withFeelings, withoutReply } from './cognition-emotion-core.js';
+import { splitBySpeaker } from './cognition-emotion-core.js';
 import {
     folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,
-    latestSpeaker, repairPlacement, isDefaultPlacement,
+    latestSpeaker, repairPlacement, isDefaultPlacement, normLabel, spriteLabels, checkCustomName, normalizeMoods, withMoods,
 } from './scene-sprites-core.js';
 
 /**
@@ -164,7 +165,54 @@ function chatMeta() {
 
 function moods() {
     const meta = chatMeta();
-    return meta ? normalizeFeelings(meta[MOODS_KEY]) : {};
+    return meta ? normalizeMoods(meta[MOODS_KEY]) : {};
+}
+
+/* ---- custom expressions: SillyTavern's own list ---------------------------------------------------------------- */
+
+/** Character Expressions' custom expressions (extension_settings.expressions.custom), as they stand now. */
+export function customExpressions() {
+    const list = extension_settings?.expressions?.custom;
+    return Array.isArray(list) ? list.map(normLabel).filter(Boolean) : [];
+}
+
+/** Every expression on offer: the 28, then the custom ones. */
+export function offeredLabels() {
+    return spriteLabels(customExpressions());
+}
+
+/**
+ * Adds a custom expression to Character Expressions' own list, by its rules, so both see it. SillyTavern's own
+ * Expressions settings show it after their next redraw (a reload at the latest).
+ * @returns {{ ok: boolean, name: string, reason: string }}
+ */
+export function addCustomExpression(raw) {
+    const check = checkCustomName(raw, customExpressions());
+    if (!check.ok) return check;
+    if (!extension_settings.expressions || typeof extension_settings.expressions !== 'object') extension_settings.expressions = {};
+    if (!Array.isArray(extension_settings.expressions.custom)) extension_settings.expressions.custom = [];
+    extension_settings.expressions.custom.push(check.name);
+    saveSettingsDebounced();
+    scheduleDraw(0);
+    return check;
+}
+
+/**
+ * Takes a custom expression off the list, as Character Expressions' Remove does: its pictures stay in every folder.
+ * A fallback that was this expression goes back to SillyTavern's (joy) and WorldKit's (neutral) defaults.
+ */
+export function removeCustomExpression(name) {
+    const list = extension_settings?.expressions?.custom;
+    if (!Array.isArray(list)) return false;
+    const i = list.findIndex(x => String(x).toLowerCase() === String(name).toLowerCase());
+    if (i < 0) return false;
+    list.splice(i, 1);
+    if (extension_settings.expressions.fallback_expression === name) extension_settings.expressions.fallback_expression = 'joy';
+    const s = spriteSettings();
+    if (s.fallback === name) { s.fallback = 'neutral'; saveSceneSettings(); }
+    saveSettingsDebounced();
+    scheduleDraw(0);
+    return true;
 }
 
 function saveMoods(next) {
@@ -223,13 +271,13 @@ async function classifyReply(messageId) {
         const labels = [];
         for (const p of parts) {
             try {
-                const label = cleanLabel(await mod.getExpressionLabel(String(p.text).slice(0, 1500)));
+                const label = normLabel(await mod.getExpressionLabel(String(p.text).slice(0, 1500)));
                 if (label) labels.push({ id: p.card.id, label });
             } catch (err) { debugLog('Sprites: one expression label failed', err); }
             if (getContext()?.chatId !== chatId || getContext()?.chat?.[messageId] !== message) return;
         }
         if (!labels.length) return;
-        saveMoods(withFeelings(withoutReply(moods(), messageId), labels, messageId));
+        saveMoods(withMoods(moods(), labels, messageId));
         debugLog('Sprites: expressions', labels);
         scheduleDraw(0);
     } catch (err) {
@@ -309,6 +357,7 @@ async function draw() {
     if (!people.length && !strangers.length) lines.push('Nobody is in the scene yet. A speaker tag (⟦Name⟧) in a reply puts someone in it.');
     for (const n of strangers) lines.push(`${n}: in the scene, but has no WorldKit card, so no sprite.`);
 
+    const labels = offeredLabels();
     const ordered = orderCast(people, s, lastSpoke);
     const shownIds = new Set(ordered.map(p => p.id));
     for (const p of people) if (!shownIds.has(p.id)) lines.push(`${p.name}: in the scene, not shown (more than ${s.maxShown} people).`);
@@ -323,13 +372,13 @@ async function draw() {
             continue;
         }
         const part = parts.get(p.name.toLowerCase());
-        const tagged = s.source === 'none' ? null : (part ? { label: labelFromTags(part.text), messageId: part.messageId } : null);
+        const tagged = s.source === 'none' ? null : (part ? { label: labelFromTags(part.text, labels), messageId: part.messageId } : null);
         const classified = classifiedFor(p.id);
         const label = s.source === 'none' ? s.fallback : pickLabel({ classified, tagged: tagged?.label ? tagged : null, fallback: s.fallback });
         const file = chooseSprite(list, label, s.fallback);
         if (!file) continue;
         const why = s.source === 'none' ? 'always the fallback'
-            : classified && (!tagged?.label || classified.messageId > tagged.messageId) && cleanLabel(classified.label) === label ? `the classifier, message #${classified.messageId}`
+            : classified && (!tagged?.label || classified.messageId > tagged.messageId) && normLabel(classified.label) === label ? `the classifier, message #${classified.messageId}`
                 : tagged?.label === label ? `a tag in message #${tagged.messageId}` : 'the fallback';
         lines.push(`${p.name}: in the scene, folder "${folder}" (${list.length} sprites), showing ${file.label} (from ${why}).`);
         items.push({ p, folder, file });
@@ -468,7 +517,7 @@ const onSwiped = (messageId) => {
     const id = Number(messageId);
     if (Number.isInteger(id)) {
         const before = moods();
-        const after = withoutReply(before, id);
+        const after = withMoods(before, [], id);
         if (Object.keys(after).length !== Object.keys(before).length) saveMoods(after);
     }
     scheduleDraw();

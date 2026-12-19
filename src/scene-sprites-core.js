@@ -1,4 +1,4 @@
-import { splitBySpeaker, cleanLabel, FEELING_FAMILIES, stemOf } from './cognition-emotion-core.js';
+import { splitBySpeaker, FEELING_FAMILIES, stemOf } from './cognition-emotion-core.js';
 
 /**
  * Scene sprites, the rules (fork). Pure: no DOM and no SillyTavern imports, so node can test it. The browser side is
@@ -20,6 +20,35 @@ export const SPRITE_LABELS = Object.freeze([
     'disappointment', 'disapproval', 'disgust', 'embarrassment', 'excitement', 'fear', 'gratitude', 'grief', 'joy',
     'love', 'nervousness', 'optimism', 'pride', 'realization', 'relief', 'remorse', 'sadness', 'surprise', 'neutral',
 ]);
+
+/**
+ * A label as kept: lower case, and only what SillyTavern allows in a custom expression's name (a to z, 0 to 9, - and
+ * _), or '' for anything else. A classifier that answers in words ("Joy") is read the same way.
+ */
+export function normLabel(raw) {
+    const s = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '_');
+    return /^[a-z0-9_-]{1,40}$/.test(s) ? s : '';
+}
+
+/** The expressions on offer: the 28, then your custom expressions from Character Expressions, each once. */
+export function spriteLabels(custom = []) {
+    const extra = (Array.isArray(custom) ? custom : []).map(normLabel).filter(l => l && !SPRITE_LABELS.includes(l));
+    return [...SPRITE_LABELS, ...new Set(extra)];
+}
+
+/**
+ * Whether a name can be a new custom expression, by SillyTavern's own rules: a to z, 0 to 9, - and _ only; not one of
+ * the 28 and not starting with one (SillyTavern reads "joyful.png" as joy); not one already there.
+ * @returns {{ ok: boolean, name: string, reason: string }}
+ */
+export function checkCustomName(raw, custom = []) {
+    const name = String(raw ?? '').trim().toLowerCase();
+    if (!name) return { ok: false, name, reason: 'Type a name first.' };
+    if (!/^[a-z0-9_-]+$/.test(name)) return { ok: false, name, reason: 'Use only letters a to z, numbers, - and _ (no spaces).' };
+    if (SPRITE_LABELS.includes(name) || SPRITE_LABELS.some(x => name.startsWith(x))) return { ok: false, name, reason: `"${name}" is one of the 28 expressions or starts with one, which SillyTavern does not allow for a custom expression.` };
+    if ((custom || []).map(x => String(x).toLowerCase()).includes(name)) return { ok: false, name, reason: `"${name}" is already a custom expression.` };
+    return { ok: true, name, reason: '' };
+}
 
 export const SPRITE_AREAS = Object.freeze(['left', 'right', 'screen']);
 export const SPRITE_ALIGNS = Object.freeze(['center', 'start', 'end']);
@@ -64,7 +93,8 @@ export function repairSpriteSettings(raw) {
     s.order = pick(s.order, SPRITE_ORDERS, 'joined');
     s.customOrder = Array.isArray(s.customOrder) ? [...new Set(s.customOrder.filter(id => typeof id === 'string' && id))] : [];
     s.source = pick(s.source, SPRITE_SOURCES, 'classifier');
-    s.fallback = SPRITE_LABELS.includes(s.fallback) ? s.fallback : 'neutral';
+    // Any label, a custom expression's too; a fallback with no picture in a folder falls to neutral there (chooseSprite).
+    s.fallback = normLabel(s.fallback) || 'neutral';
     s.focusLatest = s.focusLatest !== false;
     s.dim = num(s.dim, 0, 90, 30);
     s.hideSillyTavern = s.hideSillyTavern !== false;
@@ -113,11 +143,14 @@ const TAG_WORDS = Object.freeze({
     steady: 'neutral', deadpan: 'neutral', bored: 'neutral', tired: 'neutral', busy: 'neutral',
 });
 
-/** The label nearest a word: one of the 28 itself, a delivery tag's, or the feeling family it belongs to. '' when none. */
-export function labelForWord(word) {
-    const w = cleanLabel(word);
+/**
+ * The label nearest a word: one of the 28 or of `labels` (your custom expressions) itself, a delivery tag's, or the
+ * feeling family it belongs to. '' when none.
+ */
+export function labelForWord(word, labels = SPRITE_LABELS) {
+    const w = normLabel(word);
     if (!w) return '';
-    if (SPRITE_LABELS.includes(w)) return w;
+    if (SPRITE_LABELS.includes(w) || (labels || []).includes(w)) return w;
     if (TAG_WORDS[w]) return TAG_WORDS[w];
     const stem = stemOf(w);
     if (stem.length < 3) return '';
@@ -128,13 +161,13 @@ export function labelForWord(word) {
 }
 
 /**
- * The feeling a person's lines show by their tags: the last opening tag, [excited] or [anger], that names one.
+ * The feeling a person's lines show by their tags: the last opening tag, [excited], [anger] or a custom [smug], that names one.
  * Closing tags ([/excited]) and tags that name no feeling ([whisper]) are passed over.
  */
-export function labelFromTags(text) {
-    const tags = [...String(text ?? '').matchAll(/\[([A-Za-z][A-Za-z _-]{0,30})\]/g)].map(m => m[1]);
+export function labelFromTags(text, labels = SPRITE_LABELS) {
+    const tags = [...String(text ?? '').matchAll(/\[([A-Za-z][A-Za-z0-9 _-]{0,30})\]/g)].map(m => m[1]);
     for (let i = tags.length - 1; i >= 0; i--) {
-        const label = labelForWord(tags[i]);
+        const label = labelForWord(tags[i], labels);
         if (label) return label;
     }
     return '';
@@ -175,8 +208,8 @@ export function latestParts(chat, { marker = {}, resolve = (n) => n, lookback = 
  * @param {{ classified?: { label: string, messageId: number }|null, tagged?: { label: string, messageId: number }|null, fallback?: string }} input
  */
 export function pickLabel({ classified = null, tagged = null, fallback = 'neutral' } = {}) {
-    const c = classified?.label ? { label: cleanLabel(classified.label), at: Number(classified.messageId ?? -1) } : null;
-    const t = tagged?.label ? { label: cleanLabel(tagged.label), at: Number(tagged.messageId ?? -1) } : null;
+    const c = classified?.label ? { label: normLabel(classified.label), at: Number(classified.messageId ?? -1) } : null;
+    const t = tagged?.label ? { label: normLabel(tagged.label), at: Number(tagged.messageId ?? -1) } : null;
     if (c?.label && t?.label) return t.at >= c.at ? t.label : c.label;
     return c?.label || t?.label || fallback || 'neutral';
 }
@@ -197,8 +230,8 @@ export function chooseSprite(sprites, label, fallback = 'neutral') {
         const base = (p) => String(p).split('?')[0].split('/').pop().replace(/\.[^.]+$/, '').toLowerCase();
         return all.find(s => base(s.path) === l) || all[0];
     };
-    const wanted = cleanLabel(label);
-    for (const l of [wanted, labelForWord(wanted), cleanLabel(fallback), 'neutral']) {
+    const wanted = normLabel(label);
+    for (const l of [wanted, labelForWord(wanted), normLabel(fallback), 'neutral']) {
         if (!l) continue;
         const hit = of(l);
         if (hit) return { label: l, path: hit.path };
@@ -364,12 +397,12 @@ export const extensionOf = (name) => {
 
 /**
  * The expression a sprite file is for, read from its name the way SillyTavern reads it (joy.png, joy-2.png and
- * joy.smile.png are all joy), or '' when the name is none of the 28.
+ * joy.smile.png are all joy), or '' when the name is none of the 28 nor of `labels` (your custom expressions).
  */
-export function labelFromFileName(name) {
+export function labelFromFileName(name, labels = SPRITE_LABELS) {
     const base = stemOfFile(name).toLowerCase().trim();
     const label = base.match(/^(.+?)(?:[-\\.].*?)?$/)?.[1] ?? base;
-    return SPRITE_LABELS.includes(label) ? label : '';
+    return SPRITE_LABELS.includes(label) || (labels || []).includes(label) ? label : '';
 }
 
 /** The file name (without extension) a sprite is kept under: the label to replace, or the next free "label-N" to add one. */
@@ -381,13 +414,14 @@ export function spriteNameFor(label, existingPaths, mode = 'replace') {
 }
 
 /**
- * The 28 expressions as slots for a folder: each with its main sprite (or none) and how many files it has, followed by
- * any other labels the folder holds.
+ * The expressions as slots for a folder: the 28, then your custom expressions (each with its main sprite, or none, and
+ * how many files it has), then any other labels the folder holds.
  * @returns {{ label: string, path: string, count: number, custom: boolean }[]}
  */
-export function expressionSlots(sprites) {
+export function expressionSlots(sprites, custom = []) {
     const list = (Array.isArray(sprites) ? sprites : []).filter(s => s && s.label && s.path);
-    const labels = [...SPRITE_LABELS, ...[...new Set(list.map(s => String(s.label).toLowerCase()))].filter(l => !SPRITE_LABELS.includes(l)).sort()];
+    const offered = spriteLabels(custom);
+    const labels = [...offered, ...[...new Set(list.map(s => String(s.label).toLowerCase()))].filter(l => !offered.includes(l)).sort()];
     return labels.map(label => {
         const files = list.filter(s => String(s.label).toLowerCase() === label);
         const main = files.find(s => stemOfFile(String(s.path).split('?')[0]).toLowerCase() === label) || files[0];
@@ -404,7 +438,7 @@ export function expressionSlots(sprites) {
  * @param {{ label: string, path: string }[]} existing the folder's sprites now
  * @returns {{ uploads: { index: number, name: string, label: string }[], skipped: { name: string, reason: string }[], replacing: string[] }}
  */
-export function planUploads(files, existing) {
+export function planUploads(files, existing, labels = SPRITE_LABELS) {
     const have = new Set((existing || []).filter(s => s?.label).map(s => String(s.label).toLowerCase()));
     const uploads = [];
     const skipped = [];
@@ -412,8 +446,8 @@ export function planUploads(files, existing) {
     (files || []).forEach((f, index) => {
         const name = String(f?.name ?? '');
         if (!SPRITE_FILE_TYPES.includes(extensionOf(name))) { skipped.push({ name, reason: 'not a picture SillyTavern takes' }); return; }
-        const label = labelFromFileName(name);
-        if (!label) { skipped.push({ name, reason: 'the name is none of the 28 expressions (name it joy.png, anger.png and so on)' }); return; }
+        const label = labelFromFileName(name, labels);
+        if (!label) { skipped.push({ name, reason: 'the name is no expression (name it joy.png, anger.png, or after a custom expression)' }); return; }
         if (used.has(label)) { skipped.push({ name, reason: `another file in this batch is already for ${label}` }); return; }
         used.add(label);
         uploads.push({ index, name, label });
@@ -425,4 +459,30 @@ export function planUploads(files, existing) {
 export function sharingFolder(cards, folder, exceptId = '') {
     const f = String(folder ?? '').toLowerCase();
     return (cards || []).filter(c => c?.name && c.id !== exceptId && folderFor(c).toLowerCase() === f).map(c => c.name);
+}
+
+/* ---- the classifier's labels, kept with the chat ------------------------------------------------------------ */
+
+/** The kept labels, repaired: `{ [cardId]: { label, messageId, at } }`, the newest 60. Custom labels survive. */
+export function normalizeMoods(raw) {
+    if (!isObj(raw)) return {};
+    const rows = [];
+    for (const [id, v] of Object.entries(raw)) {
+        if (!id || id.length > 80 || !isObj(v)) continue;
+        const label = normLabel(v.label);
+        if (!label) continue;
+        rows.push([id, { label, messageId: Number.isInteger(v.messageId) && v.messageId >= 0 ? v.messageId : -1, at: Number.isFinite(v.at) ? v.at : 0 }]);
+    }
+    rows.sort((a, b) => b[1].at - a[1].at);
+    return Object.fromEntries(rows.slice(0, 60));
+}
+
+/** The labels with one reply's added (`[{ id, label }]`), after dropping what that reply said before. */
+export function withMoods(moods, labels, messageId, at = Date.now()) {
+    const out = Object.fromEntries(Object.entries(moods || {}).filter(([, v]) => v?.messageId !== messageId));
+    for (const { id, label } of labels || []) {
+        const l = normLabel(label);
+        if (id && l) out[id] = { label: l, messageId, at };
+    }
+    return normalizeMoods(out);
 }
