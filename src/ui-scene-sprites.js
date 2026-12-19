@@ -8,11 +8,12 @@ import {
     spriteSettings, syncSceneSprites, scheduleDraw, spriteReport, onSpriteStatus, isPlacing, setPlacing,
     forgetSpriteFolders, describeFolder, readFolderNow, uploadSprite, deleteSprite,
     customExpressions, offeredLabels, addCustomExpression, removeCustomExpression,
-    sceneSpriteList, setHiddenInChat, showEveryone, spritesActive,
+    sceneSpriteList, setHiddenInChat, showEveryone, spritesActive, overlayFolderSprites,
 } from './scene-sprites.js';
 import {
     SPRITE_FILE_TYPES, folderFor, cleanFolder, repairPlacement, isDefaultPlacement, moveInOrder,
     expressionSlots, planUploads, spriteNameFor, sharingFolder, extensionOf, MAX_SHOWN_DEFAULT, MAX_SHOWN_PHONE,
+    OVERLAY_KINDS, OVERLAYS, BUILTIN_OVERLAYS, normLabel,
 } from './scene-sprites-core.js';
 
 /**
@@ -309,6 +310,110 @@ function whoIsShowingList() {
     return box;
 }
 
+/**
+ * The marks above the head: one tile per kind, showing your own picture from the overlay folder or the built-in one.
+ * Tap to use your own; the bin takes yours away so the built-in one shows again. A picture named after a feeling
+ * (smug.png) is used for that feeling alone.
+ */
+function overlayPanel(fx) {
+    const panel = el('div', 'sillynpc-sprite-panel');
+    const line = el('div', 'notes sillynpc-sprite-panel-status');
+    const grid = el('div', 'sillynpc-sprite-grid');
+    const tools = el('div', 'sillynpc-scene-toolbar');
+    tools.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;';
+    const many = button('Upload several', 'Each picture is used for the mark or the feeling its file is named after: heart.png, tear.png, smug.png.', 'fa-images');
+    tools.append(many);
+    panel.append(el('small', 'notes', `Your own marks go into the SillyTavern sprite folder "${fx.overlayFolder}". Use transparent pictures `
+        + '(PNG or WebP). A mark you have not replaced is the built-in one. A picture named after a feeling (smug.png) is used '
+        + 'for that feeling only, ahead of its kind.'), tools, line, grid);
+    const say = (t) => { line.textContent = t; };
+    const folder = fx.overlayFolder;
+
+    async function drawGrid() {
+        const own = await overlayFolderSprites();
+        grid.replaceChildren();
+        const names = [...OVERLAY_KINDS, ...[...new Set(own.map(x => String(x.label).toLowerCase()))].filter(l => !OVERLAY_KINDS.includes(l)).sort()];
+        for (const kind of names) {
+            const mine = own.find(x => String(x.label).toLowerCase() === kind);
+            const tile = el('div', `sillynpc-sprite-tile${mine ? '' : ' sillynpc-sprite-tile-builtin'}`);
+            const pick = el('button', 'sillynpc-sprite-tile-pick');
+            pick.type = 'button';
+            pick.title = OVERLAYS[kind] ? `${kind}: for ${OVERLAYS[kind].join(', ')}. Tap to use your own picture.` : `For the feeling ${kind}. Tap to replace it.`;
+            const img = el('img');
+            img.src = mine?.path || BUILTIN_OVERLAYS[kind] || '';
+            img.alt = kind;
+            pick.append(img, el('span', 'sillynpc-sprite-tile-label', mine ? kind : `${kind} (built in)`));
+            pick.addEventListener('click', () => addOwn(kind, Boolean(mine)));
+            tile.append(pick);
+            if (mine) {
+                const del = el('button', 'sillynpc-sprite-tile-delete');
+                del.type = 'button';
+                del.title = OVERLAYS[kind] ? `Delete your ${kind} picture; the built-in one shows again` : `Delete the ${kind} picture`;
+                del.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
+                del.addEventListener('click', () => removeOwn(kind, mine.path));
+                tile.append(del);
+            }
+            grid.append(tile);
+        }
+    }
+    async function addOwn(kind, has) {
+        if (busy) return;
+        const [file] = await pickFiles();
+        if (!file) return;
+        if (!SPRITE_FILE_TYPES.includes(extensionOf(file.name))) { say(`${file.name} is not a picture SillyTavern takes.`); return; }
+        if (has) {
+            const answer = await ask(`Replace your ${kind} mark?`, [`Replacing deletes the ${kind} picture you have in "${folder}".`], [['replace', `Replace ${kind}`]]);
+            if (answer !== 'replace') { say('Nothing was changed.'); return; }
+        }
+        busy = true;
+        try { await uploadSprite(folder, kind, file, kind); say(`Your ${kind} mark is in.`); } catch (err) { say(`Not added: ${err?.message || err}`); }
+        finally { busy = false; drawGrid(); }
+    }
+    async function removeOwn(kind, path) {
+        if (busy) return;
+        const file = String(path).split('?')[0].split('/').pop();
+        const answer = await ask(`Delete ${file}?`, [`This deletes ${file} from "${folder}" for good.${OVERLAYS[kind] ? ' The built-in mark shows again.' : ''}`], [['delete', 'Delete permanently']]);
+        if (answer !== 'delete') { say('Nothing was deleted.'); return; }
+        busy = true;
+        try { await deleteSprite(folder, kind, file.replace(/\.[^.]+$/, '')); say(`Deleted ${file}.`); } catch (err) { say(`Nothing was deleted: ${err?.message || err}`); }
+        finally { busy = false; drawGrid(); }
+    }
+    many.addEventListener('click', async () => {
+        if (busy) return;
+        const files = await pickFiles({ multiple: true });
+        if (!files.length) return;
+        busy = true;
+        try {
+            const own = await overlayFolderSprites();
+            const have = new Set(own.map(x => String(x.label).toLowerCase()));
+            const plan = [];
+            const skipped = [];
+            for (const f of files) {
+                const name = normLabel(String(f.name).replace(/\.[^.]+$/, '').split(/[-.]/)[0]);
+                if (!SPRITE_FILE_TYPES.includes(extensionOf(f.name)) || !name) { skipped.push(f.name); continue; }
+                if (plan.some(x => x.name === name)) { skipped.push(f.name); continue; }
+                plan.push({ name, f });
+            }
+            const replacing = plan.filter(x => have.has(x.name)).map(x => x.name);
+            let replace = true;
+            if (replacing.length) {
+                const answer = await ask(`Replace ${replacing.length} of your marks?`, [`"${folder}" already has: ${replacing.join(', ')}. Replacing deletes those pictures.`],
+                    [['replace', 'Replace them'], ...(plan.length > replacing.length ? [['skip', 'Only add the new ones']] : [])]);
+                if (!answer) { say('Nothing was changed.'); return; }
+                replace = answer === 'replace';
+            }
+            let done = 0;
+            for (const x of plan.filter(x => replace || !replacing.includes(x.name))) {
+                say(`Sending ${x.f.name}…`);
+                try { await uploadSprite(folder, x.name, x.f, x.name); done++; } catch { skipped.push(x.f.name); }
+            }
+            say(`Added or replaced ${done}.${skipped.length ? ` Left out: ${skipped.join(', ')}.` : ''}`);
+        } finally { busy = false; drawGrid(); }
+    });
+    drawGrid();
+    return panel;
+}
+
 /** The quick list on its own, from the wand menu beside the chat box. */
 export async function openWhoIsShowing() {
     const body = el('div');
@@ -474,6 +579,58 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     pane.append(dim.row);
     pane.append(opt('Hide SillyTavern\'s own expression sprite while these show', s.hideSillyTavern, (on) => { s.hideSillyTavern = on; change(); },
         'So the card you chat with is not drawn twice when Character Expressions is on too.'));
+
+    /* ---- effects ---- */
+    const fx = s.fx;
+    pane.append(el('b', '', 'Effects'));
+    pane.append(el('small', 'notes', 'Each effect has its own switch. They are light (no loops; a move plays once when an expression '
+        + 'changes), and with reduced motion on, on the device or in SillyTavern, only fades are kept.'));
+    pane.append(opt('Whoever spoke last steps forward, the others sit back a little', fx.stepForward, (on) => { fx.stepForward = on; change(); }));
+    pane.append(opt('Everyone turns to face whoever spoke last', fx.faceSpeaker, (on) => { fx.faceSpeaker = on; change(); },
+        'Sprites left of the speaker look right, sprites right of them look left. A pair keeps facing each other.'));
+    const facingRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
+    facingRow.append(el('label', '', 'The pictures are drawn looking'), select([['right', 'To the right'], ['left', 'To the left']], fx.drawnFacing, (v) => { fx.drawnFacing = v; change(); }));
+    facingRow.title = 'If people look away from the speaker, change this. Someone whose pictures look the other way gets Mirror under Each person.';
+    pane.append(facingRow);
+    pane.append(opt('A small move when the expression changes', fx.moves, (on) => { fx.moves = on; change(); },
+        'A hop for joy and excitement, a shake for anger, a slow sink for sadness and grief, a lean for admiration and love, a jolt for surprise and fear.'));
+    pane.append(opt('A mark above the head for the feeling', fx.overlays, (on) => { fx.overlays = on; change(); },
+        'A heart for love, sparkles for joy, a sweat drop for nerves, an anger mark, a question mark, an exclamation mark, a tear.'));
+    pane.append(opt('Keep the marks showing (otherwise they fade after a few seconds)', fx.overlayStay, (on) => { fx.overlayStay = on; change(); }));
+    for (const sl of [
+        slider('Mark size', { min: 6, max: 40, value: fx.overlaySize, unit: '%' }, (v) => { fx.overlaySize = v; change(); }),
+        slider('Mark height', { min: -20, max: 80, value: fx.overlayY, unit: '%', hint: 'From the top of the sprite: raise or lower it to sit above the head.' }, (v) => { fx.overlayY = v; change(); }),
+    ]) pane.append(sl.row);
+    const markRow = el('div', 'sillynpc-sprite-row-head');
+    const markFolder = el('input', 'text_pole');
+    markFolder.type = 'text';
+    markFolder.value = fx.overlayFolder;
+    markFolder.title = 'The SillyTavern sprite folder your own marks are kept in. One set for every character.';
+    const markBtn = button('Marks: use my own pictures', 'See the marks and swap in your own.', 'fa-icons');
+    let markPanel = null;
+    markBtn.addEventListener('click', () => {
+        if (markPanel) { markPanel.remove(); markPanel = null; return; }
+        markPanel = overlayPanel(fx);
+        markRow.after(markPanel);
+    });
+    markFolder.addEventListener('change', () => {
+        fx.overlayFolder = cleanFolder(markFolder.value) || 'WorldKit overlays';
+        markFolder.value = fx.overlayFolder;
+        change();
+        if (markPanel) { markPanel.remove(); markPanel = overlayPanel(fx); markRow.after(markPanel); }
+    });
+    markRow.append(el('span', '', 'Marks folder'), markFolder, markBtn);
+    pane.append(markRow);
+
+    pane.append(el('b', '', 'Pairs'));
+    pane.append(el('small', 'notes', 'Two people side by side, each showing their own half of one action, such as a kiss or holding '
+        + 'hands. The story model starts one with a tag in the lead\'s lines naming the partner: [kiss:Elowen]. Each half is a '
+        + 'picture in that person\'s folder named action_lead_right and action_follow_left (the one on the left looks right). '
+        + 'A half with no picture shows that person\'s own expression.'));
+    pane.append(opt('Show pairs', fx.pairs, (on) => { fx.pairs = on; change(); }));
+    pane.append(slider('Gap between a pair', { min: -400, max: 200, step: 5, value: fx.pairGap, unit: 'px', hint: 'Below zero they stand closer, overlapping.' }, (v) => { fx.pairGap = v; change(); }).row);
+    pane.append(opt('Mirror a half drawn for the other side only', fx.pairMirror, (on) => { fx.pairMirror = on; change(); },
+        'Off by default: most halves are drawn for their own side, so a mirrored one looks wrong.'));
 
     /* ---- by hand ---- */
     const tools = el('div', 'sillynpc-scene-toolbar');

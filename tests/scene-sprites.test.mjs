@@ -270,3 +270,95 @@ test('switching people off in a crowded scene makes room for the others under th
     assert.deepEqual(hidden, ['c_seraphina'], 'switched back on');
     assert.deepEqual(S.normalizeHidden(['a', 'a', 7, '', 'b']), ['a', 'b']);
 });
+
+/* ---- pairs and effects ---- */
+
+const half = (folder, label) => ({ label, path: `/characters/${folder}/${label}.png` });
+
+test('a pair tag names the partner, and each person is in one pair at most (the newest lines win)', () => {
+    assert.deepEqual(S.pairTags('[kiss:Elowen]"Hello."'), [{ action: 'kiss', partner: 'Elowen' }]);
+    assert.deepEqual(S.pairTags('[hold_hand: Elowen the Herbalist] [whisper]"Come."[/whisper]'), [{ action: 'hold_hand', partner: 'Elowen the Herbalist' }]);
+    assert.deepEqual(S.pairTags('[OOC: x] [12:30] [sfx:thunder]'), [], 'a note, a time and a sound tag are no pairs');
+    const keyOf = (n) => cardFor(n)?.id || '';
+    const people = [
+        { key: 'c_seraphina', text: '[kiss:Elowen the Herbalist]"Hush."', at: 6.3 },
+        { key: 'c_mira', text: '[dance:Elowen]', at: 5.5 },
+        { key: 'c_thalia', text: '[hug:Thalia] [punch:Guard]', at: 6.6 },
+    ];
+    assert.deepEqual(S.findPairs(people, keyOf), [{ lead: 'c_seraphina', follow: 'c_elowen', action: 'kiss' }],
+        'Mira\'s older dance loses Elowen to the kiss; Thalia cannot pair with herself or with someone not shown');
+});
+
+test('each half is its own picture; the pair stands the way round that has its pictures', () => {
+    const lead = [...fixture.sprites, half('Seraphina', 'kiss_lead_right'), half('Seraphina', 'dance_lead_left')];
+    const follow = [...fixture.sprites, half('Elowen', 'kiss_follow_left'), half('Elowen', 'dance_follow_right')];
+    const kiss = S.planPair('kiss', lead, follow);
+    assert.equal(kiss.leadLeft, true);
+    assert.equal(kiss.lead.path, '/characters/Seraphina/kiss_lead_right.png');
+    assert.equal(kiss.follow.path, '/characters/Elowen/kiss_follow_left.png');
+    const dance = S.planPair('dance', lead, follow);
+    assert.equal(dance.leadLeft, false, 'only the lead-on-the-right halves were drawn');
+    assert.equal(dance.lead.label, 'dance_lead_left');
+    // A missing half: that person keeps their own expression; nothing is mirrored unless asked.
+    const hug = S.planPair('hug', [half('S', 'hug_lead_right')], [half('E', 'hug_follow_right')]);
+    assert.equal(hug.leadLeft, true);
+    assert.equal(hug.follow, null);
+    const mirrored = S.planPair('hug', [half('S', 'hug_lead_right')], [half('E', 'hug_follow_right')], { mirror: true });
+    assert.deepEqual(mirrored.follow, { label: 'hug_follow_left', path: '/characters/E/hug_follow_right.png', mirrored: true });
+    assert.deepEqual(S.pairAction('kiss_cheek_follow_left'), { action: 'kiss_cheek', role: 'follow', facing: 'left' });
+    assert.equal(S.chooseSprite(fixture.sprites, 'kiss_lead_right', 'neutral').label, 'neutral', 'no half and no family: the fallback');
+});
+
+test('a pair stands together with its own gap, closer than the rest of the row', () => {
+    const row = S.arrangePairs(['c_elowen', 'c_thalia', 'c_seraphina', 'c_mira'], [{ lead: 'c_seraphina', follow: 'c_elowen', leadLeft: true }]);
+    assert.deepEqual(row, ['c_thalia', 'c_seraphina', 'c_elowen', 'c_mira']);
+    assert.deepEqual(S.arrangePairs(['a', 'b', 'c'], [{ lead: 'c', follow: 'a', leadLeft: false }]), ['b', 'a', 'c'], 'lead on the right');
+    const items = row.map(key => ({ key, width: 200, height: 300 }));
+    const spots = S.layoutSprites({ area: { left: 0, width: 2000 }, items, spacing: 40, align: 'start', gaps: new Map([['c_seraphina', -60]]) });
+    assert.deepEqual(spots.map(p => p.left), [0, 240, 380, 620]);
+    const tight = S.layoutSprites({ area: { left: 0, width: 600 }, items, spacing: 40, gaps: new Map([['c_seraphina', -60]]) });
+    const gap = (i) => tight[i + 1].left - (tight[i].left + tight[i].width);
+    assert.ok(gap(1) < gap(0) && gap(1) < gap(2), 'still the closest two when squeezed');
+    assert.equal(tight[3].left + tight[3].width, 600);
+});
+
+test('turning to face whoever spoke last, with the pair left facing each other', () => {
+    const spots = [{ key: 'a', left: 0, width: 100 }, { key: 'b', left: 150, width: 100 }, { key: 'c', left: 300, width: 100 }, { key: 'd', left: 450, width: 100 }];
+    const want = S.faceToward(spots, 'b', new Set(['d']));
+    assert.deepEqual([...want], [['a', 'right'], ['c', 'left']]);
+    assert.equal(S.faceToward(spots, '').size, 0);
+});
+
+test('moves and marks by feeling, and your own mark pictures ahead of the built-in ones', () => {
+    assert.equal(S.moveFor('joy'), 'hop');
+    assert.equal(S.moveFor('anger'), 'shake');
+    assert.equal(S.moveFor('grief'), 'sink');
+    assert.equal(S.moveFor('love'), 'lean');
+    assert.equal(S.moveFor('surprise'), 'jolt');
+    assert.equal(S.moveFor('neutral'), '');
+    assert.equal(S.moveFor('dance_lead_right'), 'hop', 'a pair half moves by its action');
+    assert.equal(S.overlayFor('love'), 'heart');
+    assert.equal(S.overlayFor('kiss'), 'heart');
+    assert.equal(S.overlayFor('nervousness'), 'sweat');
+    assert.equal(S.overlayFor('neutral'), '');
+    const builtIn = S.overlayPicture('sadness', []);
+    assert.equal(builtIn.kind, 'tear');
+    assert.ok(builtIn.src.startsWith('data:image/svg+xml'));
+    assert.equal(builtIn.own, false);
+    const own = [{ label: 'tear', path: '/characters/WorldKit overlays/tear.png' }, { label: 'smug', path: '/characters/WorldKit overlays/smug.png' }];
+    assert.deepEqual(S.overlayPicture('grief', own), { kind: 'tear', src: '/characters/WorldKit overlays/tear.png', own: true });
+    assert.deepEqual(S.overlayPicture('smug', own), { kind: 'smug', src: '/characters/WorldKit overlays/smug.png', own: true }, 'a picture named after the feeling itself');
+    assert.equal(S.overlayPicture('neutral', own), null);
+    for (const kind of S.OVERLAY_KINDS) assert.ok(S.BUILTIN_OVERLAYS[kind], `a built-in ${kind}`);
+});
+
+test('effect switches: stepping forward and pairs on, the rest off, until you choose', () => {
+    const fx = S.normalizeSpriteSettings({}).fx;
+    assert.deepEqual(
+        { stepForward: fx.stepForward, faceSpeaker: fx.faceSpeaker, moves: fx.moves, overlays: fx.overlays, pairs: fx.pairs, pairMirror: fx.pairMirror, pairGap: fx.pairGap, overlayFolder: fx.overlayFolder },
+        { stepForward: true, faceSpeaker: false, moves: false, overlays: false, pairs: true, pairMirror: false, pairGap: -40, overlayFolder: 'WorldKit overlays' },
+    );
+    assert.equal(S.normalizeSpriteSettings({ fx: { overlayFolder: '../x', pairGap: -9999, drawnFacing: 'up' } }).fx.overlayFolder, 'WorldKit overlays');
+    assert.equal(S.normalizeSpriteSettings({ fx: { pairGap: -9999 } }).fx.pairGap, -400);
+    assert.equal(S.normalizeSpriteSettings({ fx: { drawnFacing: 'up' } }).fx.drawnFacing, 'right');
+});

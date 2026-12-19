@@ -1099,6 +1099,22 @@ A label the folder has no sprite for falls back to the nearest one of the 28 (ha
 
 Each person also has their own **Size**, **Move sideways**, **Move up** and **Mirror**. **Place them by hand** lets you drag a sprite on the page and turn the mouse wheel over it to resize it; each person keeps the place you give them until you press **Reset** (theirs) or **Reset everyone's place**. Press **Done placing** when finished. **Hide SillyTavern's own expression sprite while these show** (on by default) stops the card you chat with being drawn twice when Character Expressions is on too.
 
+**Effects.** Each has its own switch under **Effects**. They are light: nothing loops, and a move plays once when an expression changes. With reduced motion on (on the device, or in SillyTavern's settings) only fades are kept.
+- **Whoever spoke last steps forward** (on by default): the speaker comes forward a little and the others sit back.
+- **Everyone turns to face whoever spoke last**: sprites left of the speaker look right, sprites right of them look left. Set **The pictures are drawn looking** to the way your sprites face as drawn; someone whose pictures face the other way gets **Mirror** under **Each person**.
+- **A small move when the expression changes**: a hop for joy and excitement, a shake for anger, a slow sink for sadness and grief, a lean for admiration and love, a jolt for surprise and fear.
+- **A mark above the head**: a heart for love, sparkles for joy, a sweat drop for nerves, an anger mark, a question mark, an exclamation mark or a tear. It fades after a few seconds unless **Keep the marks showing** is on; **Mark size** and **Mark height** place it. The marks are built in and work for every character. To use your own, press **Marks: use my own pictures** and tap a mark: your pictures go into one sprite folder (**Marks folder**, "WorldKit overlays" unless you change it), named after the mark (`heart.png`, `tear.png`). A picture named after a feeling (`smug.png`) is used for that feeling alone. The bin takes your picture away and the built-in mark shows again.
+
+**Pairs.** Two people side by side, each showing their own half of one action: a kiss where one has a hand on the other's cheek, holding hands, a dance. The halves are two different pictures that fit together, not one picture mirrored. Name them in each person's sprite folder like this:
+
+| Picture | Who | Stands |
+|---|---|---|
+| `kiss_lead_right` | the one who does it | on the left, looking right |
+| `kiss_follow_left` | the partner | on the right, looking left |
+| `kiss_lead_left` and `kiss_follow_right` | the same, the other way round | lead on the right |
+
+Any action name works (`hold_hand_lead_right`, `dance_follow_left`, `kiss_cheek_lead_right`); add each name as a custom expression so the tiles and uploads offer it. The story model starts a pair with a tag in the lead's lines naming the partner, by name or other name: `⟦Seraphina⟧ [kiss:Elowen]"Goodnight."`. The two then stand together, with **Gap between a pair** between them (closer than the rest of the row), facing each other. The pair lasts while the tag is in the lead's newest lines. A pair stands the way round that has both pictures (lead on the left first); a person with no picture for their half shows their own expression, and the status line says which picture is missing. **Mirror a half drawn for the other side only** (off by default) uses a half drawn for the other side mirrored, for poses where that looks right. A person is in one pair at a time; the newest tag wins.
+
 **Trying it with Seraphina.** SillyTavern installs its sample character Seraphina with 28 expression sprites. `docs/examples/seraphina-sprite-cast.characters.json` is a test cast of four people who all use them: Seraphina, Elowen (alias "Elowen the Herbalist"), Thalia ("Sir Thalia") and Mira ("Mira the Bard"). Import it under **Characters, Import characters**, add them to a chat's cast, turn on the Scene module and **Show expression sprites**, then have the story model write a reply such as this one (or edit the last reply into it):
 
 ```

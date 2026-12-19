@@ -15,7 +15,9 @@ import {
     folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,
     latestSpeaker, repairPlacement, isDefaultPlacement, normLabel, spriteLabels, checkCustomName, normalizeMoods, withMoods,
     normalizeHidden, withHidden, splitHidden,
+    findPairs, planPair, pairLabel, arrangePairs, faceToward, moveFor, overlayPicture,
 } from './scene-sprites-core.js';
+import { power_user } from '../../../../power-user.js';
 
 /**
  * Scene sprites, the SillyTavern side (fork). The rules are in scene-sprites-core.js, the settings in ui-scene-sprites.js.
@@ -417,14 +419,42 @@ async function draw() {
         const why = s.source === 'none' ? 'always the fallback'
             : classified && (!tagged?.label || classified.messageId > tagged.messageId) && normLabel(classified.label) === label ? `the classifier, message #${classified.messageId}`
                 : tagged?.label === label ? `a tag in message #${tagged.messageId}` : 'the fallback';
-        lines.push(`${p.name}: in the scene, folder "${folder}" (${list.length} sprites), showing ${file.label} (from ${why}).`);
-        items.push({ p, folder, file });
+        items.push({ p, folder, list, part, file, why, pair: null });
     }
 
+    /* Pairs: [kiss:Elowen] in the lead's newest lines puts the two side by side, each showing their own half. */
+    const fx = s.fx;
+    const pairs = [];
+    if (fx.pairs && items.length > 1) {
+        const byId = new Map(items.map(i => [i.p.id, i]));
+        const keyOf = (name) => { const c = resolveCard(name); return c && byId.has(c.id) ? c.id : ''; };
+        const found = findPairs(items.map(i => ({ key: i.p.id, text: i.part?.text || '', at: i.part?.at ?? -1 })), keyOf);
+        for (const f of found) {
+            const lead = byId.get(f.lead);
+            const follow = byId.get(f.follow);
+            const plan = planPair(f.action, lead.list, follow.list, { mirror: fx.pairMirror });
+            pairs.push({ ...f, leadLeft: plan.leadLeft });
+            for (const [item, half, role] of [[lead, plan.lead, 'lead'], [follow, plan.follow, 'follow']]) {
+                item.pair = { action: f.action, role, with: role === 'lead' ? follow.p.name : lead.p.name };
+                if (half) { item.file = half; item.why = `the pair tag [${f.action}:${follow.p.name}]`; }
+                else lines.push(`${item.p.name}: has no ${pairLabel(f.action, role, (role === 'lead') === plan.leadLeft ? 'right' : 'left')} picture, so shows their own expression in the ${f.action} pair.`);
+            }
+        }
+    }
+    const rowKeys = arrangePairs(items.map(i => i.p.id), pairs);
+    items.sort((a, b) => rowKeys.indexOf(a.p.id) - rowKeys.indexOf(b.p.id));
+    for (const item of items) {
+        const pairNote = item.pair ? `, in a ${item.pair.action} pair with ${item.pair.with}` : '';
+        lines.push(`${item.p.name}: in the scene, folder "${item.folder}" (${item.list.length} sprites), showing ${item.file.label}${item.file.mirrored ? ' mirrored' : ''} (from ${item.why})${pairNote}.`);
+    }
+    const gaps = new Map(pairs.map(p => [p.leadLeft ? p.lead : p.follow, fx.pairGap]));
+
     const size = await Promise.all(items.map(i => sizeOf(i.file.path)));
+    const overlayList = fx.overlays ? await listSprites(fx.overlayFolder) : [];
     if (gen !== generation) return;
 
     const host = stage();
+    host.classList.toggle('wk-reduced', Boolean(power_user?.reduced_motion));
     // The stage runs from under SillyTavern's top bar to the bottom of the window (scene.css), so its own height is the room.
     const areaHeight = Math.max(100, host.getBoundingClientRect?.().height || window.innerHeight || 0);
     const area = spriteArea(s.area, chatBox());
@@ -433,9 +463,12 @@ async function draw() {
         const h = areaHeight * (s.heightPct / 100) * (place.scale / 100);
         return { key: i.p.id, width: h * (size[n].w / size[n].h), height: h };
     });
-    const spots = layoutSprites({ area, items: sized, spacing: s.spacing, align: s.align, offsetX: s.offsetX, offsetY: s.offsetY, place: s.place });
+    const spots = layoutSprites({ area, items: sized, spacing: s.spacing, align: s.align, offsetX: s.offsetX, offsetY: s.offsetY, place: s.place, gaps });
     const z = stackOrder(items.map(i => i.p.id), lastSpoke);
-    const focus = s.focusLatest && items.length > 1 ? latestSpeaker(items.map(i => i.p.id), lastSpoke) : '';
+    const speaker = latestSpeaker(items.map(i => i.p.id), lastSpoke);
+    const focus = s.focusLatest && items.length > 1 ? speaker : '';
+    const inPair = new Set(pairs.flatMap(p => [p.lead, p.follow]));
+    const facing = fx.faceSpeaker && items.length > 1 ? faceToward(spots, speaker, inPair) : new Map();
 
     const keep = new Set();
     items.forEach((item, n) => {
@@ -446,21 +479,35 @@ async function draw() {
             holder = document.createElement('div');
             holder.className = 'wk-sprite wk-sprite-new';
             holder.dataset.id = item.p.id;
+            const body = document.createElement('div');
+            body.className = 'wk-sprite-body';
             const img = document.createElement('img');
             img.alt = '';
             img.draggable = false;
+            body.append(img);
+            const mark = document.createElement('div');
+            mark.className = 'wk-sprite-mark';
+            mark.append(document.createElement('img'));
             const tag = document.createElement('span');
             tag.className = 'wk-sprite-name';
-            holder.append(img, tag);
+            holder.append(body, mark, tag);
             host.append(holder);
             wireDrag(holder);
             requestAnimationFrame(() => holder.classList.remove('wk-sprite-new'));
         }
         holder.classList.remove('wk-sprite-leaving');
-        const img = holder.querySelector('img');
+        const before = holder.dataset.expression || '';
+        const changed = before !== item.file.label;
+        const img = holder.querySelector('.wk-sprite-body img');
         if (img.getAttribute('src') !== item.file.path) img.setAttribute('src', item.file.path);
         const place = repairPlacement(s.place[item.p.id]);
-        img.style.transform = place.flip ? 'scaleX(-1)' : '';
+        // Mirrored: a pair half uses its own picture's way (mirrored only when drawn for the other side); anyone else
+        // keeps your Mirror switch, or turns toward whoever spoke last when that effect is on.
+        let mirror;
+        if (item.pair && item.file.label.includes(`_${item.pair.role}_`)) mirror = Boolean(item.file.mirrored);
+        else if (facing.has(item.p.id)) mirror = facing.get(item.p.id) !== (place.flip ? (fx.drawnFacing === 'right' ? 'left' : 'right') : fx.drawnFacing);
+        else mirror = place.flip;
+        img.style.transform = mirror ? 'scaleX(-1)' : '';
         holder.title = `${item.p.name}: ${item.file.label}`;
         holder.dataset.expression = item.file.label;
         holder.querySelector('.wk-sprite-name').textContent = `${item.p.name} · ${item.file.label}`;
@@ -469,7 +516,37 @@ async function draw() {
             zIndex: String(z.get(item.p.id) || 1),
         });
         holder.classList.toggle('wk-sprite-dim', Boolean(focus) && focus !== item.p.id);
+        holder.classList.toggle('wk-sprite-speaking', Boolean(fx.stepForward && items.length > 1 && speaker === item.p.id));
+        holder.classList.toggle('wk-sprite-back', Boolean(fx.stepForward && items.length > 1 && speaker && speaker !== item.p.id));
         holder.style.setProperty('--wk-sprite-dim', String(1 - s.dim / 100));
+
+        // A small move when the expression changes (once, not on a loop).
+        const body = holder.querySelector('.wk-sprite-body');
+        const move = fx.moves && changed && before ? moveFor(item.file.label) : '';
+        if (move) {
+            body.className = 'wk-sprite-body';
+            void body.offsetWidth;
+            body.classList.add(`wk-move-${move}`);
+            body.addEventListener('animationend', () => { body.className = 'wk-sprite-body'; }, { once: true });
+        }
+
+        // The mark above the head: shown when the expression changes, for a few seconds, or kept on.
+        const mark = holder.querySelector('.wk-sprite-mark');
+        const pic = fx.overlays ? overlayPicture(item.pair ? item.pair.action : item.file.label, overlayList)
+            || (item.pair ? overlayPicture(item.file.label, overlayList) : null) : null;
+        mark.style.setProperty('--wk-mark-size', `${fx.overlaySize}%`);
+        mark.style.setProperty('--wk-mark-top', `${fx.overlayY}%`);
+        if (!pic) { mark.classList.remove('wk-mark-show'); mark.dataset.kind = ''; }
+        else if (changed || fx.overlayStay || mark.dataset.kind !== pic.kind) {
+            const mi = mark.querySelector('img');
+            if (mi.getAttribute('src') !== pic.src) mi.setAttribute('src', pic.src);
+            mark.dataset.kind = pic.kind;
+            mark.classList.remove('wk-mark-show');
+            void mark.offsetWidth;
+            mark.classList.add('wk-mark-show');
+            clearTimeout(Number(mark.dataset.timer) || 0);
+            if (!fx.overlayStay) mark.dataset.timer = String(setTimeout(() => mark.classList.remove('wk-mark-show'), 4000));
+        }
     });
     for (const holder of host.querySelectorAll('.wk-sprite')) {
         if (keep.has(holder.dataset.id) || holder.classList.contains('wk-sprite-leaving')) continue;
@@ -478,8 +555,13 @@ async function draw() {
     }
     document.body.classList.toggle(HIDE_ST_CLASS, Boolean(s.hideSillyTavern && items.length));
 
-    lastReport = { lines, shown: items.map((i, n) => ({ id: i.p.id, name: i.p.name, folder: i.folder, label: i.file.label, ...spots[n] })) };
+    lastReport = { lines, shown: items.map((i, n) => ({ id: i.p.id, name: i.p.name, folder: i.folder, label: i.file.label, mirrored: Boolean(i.file.mirrored), pair: i.pair, ...spots[n] })) };
     notify();
+}
+
+/** The overlay folder's pictures, for the Overlays panel. */
+export function overlayFolderSprites() {
+    return readFolderNow(spriteSettings().fx.overlayFolder);
 }
 
 /* ---- placing by hand ------------------------------------------------------------------------------------------- */
