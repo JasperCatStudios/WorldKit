@@ -14,6 +14,7 @@ import { splitBySpeaker } from './cognition-emotion-core.js';
 import {
     folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,
     latestSpeaker, repairPlacement, isDefaultPlacement, normLabel, spriteLabels, checkCustomName, normalizeMoods, withMoods,
+    normalizeHidden, withHidden, splitHidden,
 } from './scene-sprites-core.js';
 
 /**
@@ -34,6 +35,8 @@ import {
 const STAGE_ID = 'worldkit-sprite-stage';
 const HIDE_ST_CLASS = 'wk-sprites-hide-st';
 const MOODS_KEY = 'worldkit_sprite_moods';
+const HIDDEN_KEY = 'worldkit_sprite_hidden';
+const WAND_ID = 'worldkit_sprites_wand';
 /** With an LLM classifying, each label is one more request on the main API, so fewer are asked per reply. */
 const LLM_LABELS_MAX = 3;
 const LABELS_MAX = 6;
@@ -166,6 +169,38 @@ function chatMeta() {
 function moods() {
     const meta = chatMeta();
     return meta ? normalizeMoods(meta[MOODS_KEY]) : {};
+}
+
+/* ---- who you switched off, in this chat ---------------------------------------------------------------------- */
+
+/** The card ids you switched off in this chat. */
+export function hiddenInChat() {
+    const meta = chatMeta();
+    return meta ? normalizeHidden(meta[HIDDEN_KEY]) : [];
+}
+
+/** Switches one person's sprite off (true) or back on (false) in this chat. */
+export function setHiddenInChat(id, off) {
+    const meta = chatMeta();
+    if (!meta || !id) return;
+    meta[HIDDEN_KEY] = withHidden(meta[HIDDEN_KEY], id, off);
+    getContext()?.saveMetadataDebounced?.();
+    scheduleDraw(0);
+}
+
+/** Everyone back on in this chat. */
+export function showEveryone() {
+    const meta = chatMeta();
+    if (!meta || !normalizeHidden(meta[HIDDEN_KEY]).length) return;
+    meta[HIDDEN_KEY] = [];
+    getContext()?.saveMetadataDebounced?.();
+    scheduleDraw(0);
+}
+
+/** The people in the scene with a card, and whether each is switched off here, for the quick list. */
+export function sceneSpriteList() {
+    const off = new Set(hiddenInChat());
+    return sceneCards().map(p => ({ id: p.id, name: p.name, off: off.has(p.id) }));
 }
 
 /* ---- custom expressions: SillyTavern's own list ---------------------------------------------------------------- */
@@ -358,9 +393,11 @@ async function draw() {
     for (const n of strangers) lines.push(`${n}: in the scene, but has no WorldKit card, so no sprite.`);
 
     const labels = offeredLabels();
-    const ordered = orderCast(people, s, lastSpoke);
+    const { on, off } = splitHidden(people, hiddenInChat());
+    for (const p of off) lines.push(`${p.name}: in the scene, switched off in this chat.`);
+    const ordered = orderCast(on, s, lastSpoke);
     const shownIds = new Set(ordered.map(p => p.id));
-    for (const p of people) if (!shownIds.has(p.id)) lines.push(`${p.name}: in the scene, not shown (more than ${s.maxShown} people).`);
+    for (const p of on) if (!shownIds.has(p.id)) lines.push(`${p.name}: in the scene, not shown (more than ${s.maxShown} people).`);
 
     const items = [];
     for (const p of ordered) {
@@ -541,7 +578,29 @@ const HANDLERS = [
     [event_types.CHAT_CHANGED, onChat],
 ];
 
+/** "Who's showing" in the wand menu beside the chat box, so the quick list is a tap away on a phone too. */
+function addWandEntry() {
+    try {
+        const menu = document.getElementById('extensionsMenu');
+        if (!(menu instanceof HTMLElement) || document.getElementById(WAND_ID)) return;
+        const item = document.createElement('div');
+        item.id = WAND_ID;
+        item.classList.add('list-group-item', 'flex-container', 'flexGap5');
+        item.title = 'Switch the sprites of the people in this scene on and off';
+        const icon = document.createElement('div');
+        icon.classList.add('fa-solid', 'fa-users-viewfinder', 'extensionsMenuExtensionButton');
+        const label = document.createElement('span');
+        label.textContent = 'Who\'s showing';
+        item.append(icon, label);
+        item.addEventListener('click', () => {
+            import('./ui-scene-sprites.js').then(m => m.openWhoIsShowing()).catch(err => console.warn(LOG_PREFIX, 'Who\'s showing failed to open', err));
+        });
+        menu.append(item);
+    } catch (err) { debugLog('Sprites: no wand entry', err); }
+}
+
 function attach() {
+    addWandEntry();
     if (attached) return;
     for (const [name, fn] of HANDLERS) if (name) eventSource.on(name, fn);
     window.addEventListener('resize', onResize);
@@ -549,6 +608,7 @@ function attach() {
 }
 
 function detach() {
+    document.getElementById(WAND_ID)?.remove();
     if (!attached) return;
     for (const [name, fn] of HANDLERS) if (name) eventSource.removeListener(name, fn);
     window.removeEventListener('resize', onResize);

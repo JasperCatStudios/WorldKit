@@ -275,3 +275,6 @@ body.wk-sprites-hide-st #visual-novel-wrapper { display: none !important; }
 .sillynpc-sprite-custom-add input.text_pole { flex: 1; margin: 0; }
 .sillynpc-sprite-custom-status:empty { display: none; }
 .sillynpc-sprite-tile-custom .sillynpc-sprite-tile-pick { border-color: var(--SmartThemeQuoteColor, #7aa7d9); }
+.sillynpc-sprite-who-list { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+.sillynpc-sprite-who-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; min-height: 36px; }
+.sillynpc-sprite-who-row small { margin-left: auto; }

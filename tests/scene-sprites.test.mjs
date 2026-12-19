@@ -251,3 +251,18 @@ test('custom expressions: SillyTavern\'s naming rules, tags, uploads and the kep
     assert.deepEqual(moods, { c_mira: { label: 'pout_2', messageId: 5, at: 1 } }, 'a custom label is kept as it is');
     assert.deepEqual(S.withMoods(moods, [], 5), {}, 'a swiped reply takes its labels with it');
 });
+
+test('switching people off in a crowded scene makes room for the others under the most-shown limit', () => {
+    const people = fixture.cast.slice(0, 4).map(c => ({ id: c.id, name: c.name }));
+    const settings = S.normalizeSpriteSettings({ maxShown: 2 });
+    const spoke = new Map([['c_seraphina', 8], ['c_thalia', 5], ['c_mira', 5.5], ['c_elowen', 4]]);
+    assert.deepEqual(S.orderCast(S.splitHidden(people, []).on, settings, spoke).map(p => p.name), ['Seraphina', 'Mira']);
+    let hidden = S.withHidden([], 'c_mira', true);
+    hidden = S.withHidden(hidden, 'c_seraphina', true);
+    const { on, off } = S.splitHidden(people, hidden);
+    assert.deepEqual(off.map(p => p.name), ['Seraphina', 'Mira']);
+    assert.deepEqual(S.orderCast(on, settings, spoke).map(p => p.name), ['Elowen', 'Thalia'], 'the two switched off make room');
+    hidden = S.withHidden(hidden, 'c_mira', false);
+    assert.deepEqual(hidden, ['c_seraphina'], 'switched back on');
+    assert.deepEqual(S.normalizeHidden(['a', 'a', 7, '', 'b']), ['a', 'b']);
+});

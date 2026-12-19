@@ -8,6 +8,7 @@ import {
     spriteSettings, syncSceneSprites, scheduleDraw, spriteReport, onSpriteStatus, isPlacing, setPlacing,
     forgetSpriteFolders, describeFolder, readFolderNow, uploadSprite, deleteSprite,
     customExpressions, offeredLabels, addCustomExpression, removeCustomExpression,
+    sceneSpriteList, setHiddenInChat, showEveryone, spritesActive,
 } from './scene-sprites.js';
 import {
     SPRITE_FILE_TYPES, folderFor, cleanFolder, repairPlacement, isDefaultPlacement, moveInOrder,
@@ -269,6 +270,58 @@ function spritePanel(c, { onFolderChange }) {
     return panel;
 }
 
+/**
+ * Who's showing: everyone in the scene with a switch each. A switch takes effect at once and is kept with this chat,
+ * since who crowds one scene says nothing about another story. Show everyone puts them all back.
+ */
+function whoIsShowingList() {
+    const box = el('div', 'sillynpc-sprite-who');
+    const list = el('div', 'sillynpc-sprite-who-list');
+    const tools = el('div', 'sillynpc-scene-toolbar');
+    tools.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;';
+    const all = button('Show everyone', 'Switches every sprite in this chat back on.', 'fa-eye');
+    const none = button('Switch everyone off', 'Then switch on just the ones you want.', 'fa-eye-slash');
+    tools.append(all, none);
+    box.append(list, tools);
+    const draw = () => {
+        const people = sceneSpriteList();
+        list.replaceChildren();
+        all.disabled = !people.some(p => p.off);
+        none.disabled = !people.some(p => !p.off);
+        if (!people.length) { list.append(el('small', 'notes', 'Nobody with a card is in the scene right now.')); return; }
+        for (const p of people) {
+            const row = el('label', 'sillynpc-sprite-who-row checkbox_label');
+            const tick = el('input');
+            tick.type = 'checkbox';
+            tick.checked = !p.off;
+            tick.addEventListener('change', () => { setHiddenInChat(p.id, !tick.checked); draw(); });
+            row.append(tick, el('span', '', p.name), el('small', 'notes', p.off ? 'off in this chat' : ''));
+            list.append(row);
+        }
+    };
+    all.addEventListener('click', () => { showEveryone(); draw(); });
+    none.addEventListener('click', () => { for (const p of sceneSpriteList()) setHiddenInChat(p.id, true); draw(); });
+    draw();
+    const stop = onSpriteStatus(() => {
+        if (!box.isConnected) { stop(); return; }
+        if (!box.contains(document.activeElement)) draw();
+    });
+    return box;
+}
+
+/** The quick list on its own, from the wand menu beside the chat box. */
+export async function openWhoIsShowing() {
+    const body = el('div');
+    body.append(el('h3', '', 'Who\'s showing'));
+    if (!spritesActive()) {
+        body.append(el('p', '', 'Expression sprites are off. Switch them on in WorldKit, Modules, Scene, Expression sprites (the Scene module needs to be on too).'));
+    } else {
+        body.append(el('small', 'notes', 'Untick someone to take their sprite off. This is kept for this chat only; new people who join the scene show.'));
+        body.append(whoIsShowingList());
+    }
+    await new Popup(body, POPUP_TYPE.TEXT, '', { okButton: 'Done', cancelButton: false }).show();
+}
+
 export function renderSpriteSection(pane, { makeSwitch }) {
     const s = spriteSettings();
     const change = () => { saveSceneSettings(); scheduleDraw(0); };
@@ -305,6 +358,12 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         if (!pane.isConnected) { stopListening(); return; }
         drawStatus(r);
     });
+
+    /* ---- who is showing, in this chat ---- */
+    pane.append(el('b', '', 'Who\'s showing in this scene'));
+    pane.append(el('small', 'notes', 'Untick someone to take their sprite off, for this chat only. The same list opens from '
+        + '"Who\'s showing" in the wand menu beside the chat box, handy on a phone.'));
+    pane.append(whoIsShowingList());
 
     /* ---- where the row goes ---- */
     pane.append(el('b', '', 'Where they stand'));

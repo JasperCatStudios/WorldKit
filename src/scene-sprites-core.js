@@ -486,3 +486,29 @@ export function withMoods(moods, labels, messageId, at = Date.now()) {
     }
     return normalizeMoods(out);
 }
+
+/* ---- who you switched off --------------------------------------------------------------------------------- */
+
+/**
+ * The people you switched off, kept with the chat (a big scene in one story says nothing about another): card ids,
+ * each once, at most 500.
+ */
+export function normalizeHidden(raw) {
+    return [...new Set((Array.isArray(raw) ? raw : []).filter(id => typeof id === 'string' && id && id.length <= 80))].slice(0, 500);
+}
+
+/** The hidden list with one person switched on (false) or off (true). */
+export function withHidden(hidden, id, off) {
+    const list = normalizeHidden(hidden).filter(x => x !== id);
+    if (off && id) list.push(id);
+    return list;
+}
+
+/**
+ * The scene's people split into the ones that may show and the ones you switched off. The most-shown limit is applied
+ * afterwards to the first group only, so switching someone off makes room for someone else.
+ */
+export function splitHidden(people, hidden) {
+    const off = new Set(normalizeHidden(hidden));
+    return { on: (people || []).filter(p => !off.has(p.id)), off: (people || []).filter(p => off.has(p.id)) };
+}
