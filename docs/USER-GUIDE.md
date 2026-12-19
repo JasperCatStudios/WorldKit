@@ -1384,7 +1384,7 @@ Open the Worldkit menu and go to **Advanced**.
 
 Portraits are saved in `user/images/world-kit`, named after the character's id (`<id>_portrait_<time>.png`), so renaming a character, or two characters sharing a name, never mixes up whose portrait is whose. Pictures saved by older versions are named after the character's name, or sit in `user/images/sillynpc` or `user/images/worldkit`; they stay where they are, keep working and are included when you delete all portraits.
 
-With SillyTavern open in two places at once (two tabs, or a phone and a computer), a portrait added in one is no longer lost when the other saves: before saving, Worldkit merges in the portraits the other one saved.
+With SillyTavern open in two places at once (two tabs, or a phone and a computer), a portrait added in one is no longer lost when the other saves: before saving, Worldkit merges in the portraits the other one saved. The same goes for the faces for strangers: a copy of the pool is kept in `user/files/worldkit-faces.json`, so a face added in one place is not lost and a face taken out does not come back. Adding a picture that is already in the pool does not add it twice.
 
 Your Worldkit characters are kept in their own file, `user/files/worldkit-characters.json` in your profile's folder, rather than inside SillyTavern's `settings.json`. A profile from an older version is moved over automatically the first time it loads. **Export everything** still includes the characters.
 

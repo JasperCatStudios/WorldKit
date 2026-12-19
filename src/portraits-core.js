@@ -174,7 +174,11 @@ export function dropPortrait(card, path, now = Date.now()) {
  */
 export function mergePortraits(mine, theirs) {
     if (!mine || !theirs) return false;
-    const before = JSON.stringify([mine.imageUrl, mine.images, mine.droppedImages, mine.portraitsAt]);
+    const before = JSON.stringify([mine.imageUrl, mine.images, mine.droppedImages, mine.portraitsAt, mine.defaultPortrait]);
+
+    // The face from the strangers' pool a card wears while it has no portrait is drawn once and kept for good; a copy
+    // that never drew one must not wipe the other's, or the card would draw a different face.
+    if (!mine.defaultPortrait && theirs.defaultPortrait) mine.defaultPortrait = canonicalPortraitPath(theirs.defaultPortrait);
 
     const mineAt = Number(mine.portraitsAt) || 0;
     const theirsAt = Number(theirs.portraitsAt) || 0;
@@ -198,7 +202,7 @@ export function mergePortraits(mine, theirs) {
     if (newer.portraitsAt !== undefined) mine.portraitsAt = newer.portraitsAt;
     normalizePortraits(mine);
 
-    return JSON.stringify([mine.imageUrl, mine.images, mine.droppedImages, mine.portraitsAt]) !== before;
+    return JSON.stringify([mine.imageUrl, mine.images, mine.droppedImages, mine.portraitsAt, mine.defaultPortrait]) !== before;
 }
 
 /**
