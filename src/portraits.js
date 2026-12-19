@@ -7,7 +7,7 @@ import { contentKey } from './image-dedupe.js';
 import { galleryPaths } from './gallery-core.js';
 import {
     canonicalPortraitPath, normalizePortraits, recoverOwnPortraits, lostPortraitCandidates, addPortrait,
-    setCurrentPortrait, dropPortrait, duplicatePortraits, baseName,
+    setCurrentPortrait, dropPortrait, duplicatePortraits, baseName, portraitHolders,
 } from './portraits-core.js';
 
 /**
@@ -15,8 +15,9 @@ import {
  * the portrait. The rules are in portraits-core.js. Nothing here deletes a file.
  */
 
+/** Every portrait holder: the characters, the player's records and the generic enemy classes. */
 function holders(settings = getSettings()) {
-    return [...(settings.characters || []), ...Object.values(settings.personaData || {})].filter(h => h && typeof h === 'object');
+    return portraitHolders(settings);
 }
 
 async function filesOnDisk() {
@@ -58,7 +59,9 @@ export async function repairPortraits() {
     try {
         const files = await filesOnDisk();
         const exclude = galleryPaths(holders(settings));
-        ({ added: recovered, characters } = recoverOwnPortraits(settings.characters || [], files, { exclude }));
+        // The generic enemy classes' records are named by id the same way ("enemy-<world>-<class>_portrait_..."), so
+        // they get back what they lost too.
+        ({ added: recovered, characters } = recoverOwnPortraits([...(settings.characters || []), ...Object.values(settings.enemyPortraits || {})], files, { exclude }));
     } catch (err) {
         debugLog('No portrait folder to look through yet', err);
     }
@@ -155,7 +158,7 @@ export async function pickLostPortraits(char) {
     body.className = 'sillynpc-lost-portraits';
     const intro = document.createElement('p');
     intro.className = 'notes';
-    intro.textContent = `These portrait files are on disk but no character uses them. Tick the ones that are ${char.name || 'this character'} and they go back on the card. Nothing is deleted.`;
+    intro.textContent = `These portrait files are on disk but nothing uses them. Tick the ones that are ${char.name || 'this character'} and they go back on. Nothing is deleted.`;
     body.append(intro);
 
     const grid = document.createElement('div');

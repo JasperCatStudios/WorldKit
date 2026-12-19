@@ -166,3 +166,46 @@ test('removals are capped so a card does not grow without end', () => {
     assert.equal(c.droppedImages.length, P.DROPPED_KEEP);
     assert.equal(c.droppedImages[0], F('5.png'), 'the oldest fall off');
 });
+
+test('a generic enemy class keeps its portraits under its world and class id, not its name', () => {
+    assert.equal(P.enemyPortraitKey('bleach', 'hollow'), 'enemy-bleach-hollow');
+    assert.notEqual(P.enemyPortraitKey('bleach', 'hollow'), P.enemyPortraitKey('fire-emblem', 'hollow'), 'two worlds, two keys');
+    const holder = { id: P.enemyPortraitKey('bleach', 'hollow'), name: 'Hollow', images: [], imageUrl: '' };
+    assert.equal(P.portraitFileName(holder, 7), 'enemy-bleach-hollow_portrait_7');
+});
+
+test('enemy portrait records normalize, drop empty ones, and merge like a character\'s', () => {
+    const raw = {
+        'enemy-bleach-hollow': { name: ' Hollow ', imageUrl: 'user/images/world-kit/h.png', images: [] },
+        'enemy-bleach-empty': { name: 'Nobody', images: [] },
+        junk: 5,
+    };
+    const clean = P.normalizeEnemyPortraits(raw);
+    assert.deepEqual(Object.keys(clean), ['enemy-bleach-hollow']);
+    assert.deepEqual(clean['enemy-bleach-hollow'], { id: 'enemy-bleach-hollow', name: 'Hollow', imageUrl: F('h.png'), images: [F('h.png')] });
+
+    // A second tab added one portrait to the Hollow and made a new class's portrait: both survive this tab's save.
+    const mine = clean;
+    const holder = mine['enemy-bleach-hollow'];
+    const theirs = {
+        'enemy-bleach-hollow': { name: 'Hollow', imageUrl: F('h2.png'), images: [F('h.png'), F('h2.png')], portraitsAt: 50 },
+        'enemy-bleach-adjuchas': { name: 'Adjuchas', imageUrl: F('a.png'), images: [F('a.png')] },
+    };
+    assert.equal(P.mergeEnemyPortraitMaps(mine, theirs), 2);
+    assert.equal(mine['enemy-bleach-hollow'], holder, 'the record shown on screen stays the same object');
+    assert.deepEqual(holder.images, [F('h.png'), F('h2.png')]);
+    assert.equal(holder.imageUrl, F('h2.png'));
+    assert.equal(mine['enemy-bleach-adjuchas'].imageUrl, F('a.png'));
+});
+
+test('enemy portraits are protected like everything else: in use, never a lost file, recovered by id', () => {
+    const enemy = { id: 'enemy-bleach-hollow', name: 'Hollow', images: [F('enemy-bleach-hollow_portrait_1.png')], imageUrl: F('enemy-bleach-hollow_portrait_1.png') };
+    const char = card({ images: [F('enemy-bleach-hollow_portrait_1.png')] });
+    const settings = { characters: [char], enemyPortraits: { [enemy.id]: enemy } };
+    assert.equal(P.portraitUsedElsewhere(F('enemy-bleach-hollow_portrait_1.png'), char, settings), true, 'deleting it from a character keeps the file');
+    assert.ok(P.referencedPortraitPaths(settings).has(F('enemy-bleach-hollow_portrait_1.png')));
+    assert.deepEqual(P.lostPortraitCandidates(char, [F('enemy-bleach-hollow_portrait_1.png')], settings), [], 'not offered as a lost file');
+    const r = P.recoverOwnPortraits([enemy], [F('enemy-bleach-hollow_portrait_1.png'), F('enemy-bleach-hollow_portrait_2.png')]);
+    assert.equal(r.added, 1);
+    assert.deepEqual(P.portraitHolders(settings).length, 2);
+});

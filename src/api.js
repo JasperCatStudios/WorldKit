@@ -17,7 +17,7 @@ import { escapeRegExp, describeConnection, resolveImageFolder, imageFolders } fr
 import { loadStateFromMetadata } from './status-logic.js';
 import { galleryPaths } from './gallery-core.js';
 import {
-    portraitFileName, ownedHashKey, canonicalPortraitPath, addPortrait, dropPortrait, portraitUsedElsewhere,
+    portraitFileName, ownedHashKey, canonicalPortraitPath, addPortrait, dropPortrait, portraitUsedElsewhere, referencedPortraitPaths,
     characterImagePrefix as namePrefix,
 } from './portraits-core.js';
 
@@ -740,23 +740,9 @@ export async function deleteImageFile(path) {
  * @returns {Set<string>} Paths, exactly as they are stored.
  */
 export function referencedImagePaths(settings = getSettings()) {
-    const keep = new Set();
-    const add = (value) => {
-        const path = String(value ?? '').trim();
-        if (path) keep.add(path);
-    };
-
-    for (const holder of [...(settings.characters || []),
-                          ...Object.values(settings.personaData || {})]) {
-        add(holder?.imageUrl);
-        add(holder?.defaultPortrait);
-        for (const image of holder?.images || []) add(image);
-    }
-    for (const entry of settings.defaultImages || []) add(entry?.src);
-    // Gallery pictures are not portraits, but a portrait folder set to the gallery's must still never sweep them.
-    for (const path of galleryPaths([...(settings.characters || []), ...Object.values(settings.personaData || {})])) add(path);
-
-    return keep;
+    // One list for every holder (cards, the player, generic enemy classes, the face pool and galleries), each path
+    // written the one stored way, so a second spelling of a file in use is never taken for a loose file.
+    return referencedPortraitPaths(settings);
 }
 
 /**
@@ -790,19 +776,23 @@ export async function findOrphanedImages() {
 export async function findAllPortraits() {
     const settings = getSettings();
     const holders = [...(settings.characters || []), ...Object.values(settings.personaData || {})];
-    const pool = new Set((settings.defaultImages || []).map(e => String(e?.src ?? '').trim()).filter(Boolean));
+    const pool = new Set((settings.defaultImages || []).map(e => canonicalPortraitPath(e?.src)).filter(Boolean));
     // Gallery pictures are never portraits, so "delete them all" leaves them alone.
-    for (const path of galleryPaths(holders)) pool.add(path);
+    for (const path of galleryPaths(holders)) pool.add(canonicalPortraitPath(path));
+    // Nor are the generic enemies' portraits: they are not characters, and the files are still in use.
+    for (const h of Object.values(settings.enemyPortraits || {})) {
+        for (const p of [h?.imageUrl, ...(h?.images || [])]) if (p) pool.add(canonicalPortraitPath(p));
+    }
     const paths = new Set();
     for (const h of holders) {
         for (const p of [h?.imageUrl, h?.defaultPortrait, ...(h?.images || [])]) {
-            const path = String(p ?? '').trim();
+            const path = canonicalPortraitPath(p);
             if (path.startsWith('/user/images/') && !pool.has(path)) paths.add(path);
         }
     }
     try {
         for (const f of await listPortraitFiles()) {
-            const path = `/user/images/${f.folder}/${f.file}`;
+            const path = canonicalPortraitPath(`/user/images/${f.folder}/${f.file}`);
             if (!pool.has(path)) paths.add(path);
         }
     } catch (err) {

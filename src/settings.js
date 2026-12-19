@@ -21,7 +21,8 @@ import { normalizeCombatPrefs, normalizeTypeLibrary } from './combat-types.js';
 import { normalizeCombatBlock } from './combat-store.js';
 import { normalizeGallery } from './gallery-core.js';
 import { normalizeGenericLibrary } from './combat-generic.js';
-import { normalizePortraits } from './portraits-core.js';
+import { normalizePortraits, normalizeEnemyPortraits } from './portraits-core.js';
+import { loadEnemyPortraits, scheduleEnemyPortraitSave } from './enemy-portrait-store.js';
 import { normalizeFacePool } from './face-pool-core.js';
 import { loadFacePool, scheduleFacePoolSave } from './face-pool-store.js';
 
@@ -354,6 +355,11 @@ export const defaultSettings = {
     combatGear: {},
     /** Generic enemies with no character card, per world type: classes with their own stats. See combat-generic.js. */
     combatEnemies: {},
+    /**
+     * The generic enemies' portraits, kept beside the classes rather than on them: { 'enemy-<type>-<class>':
+     * { id, name, imageUrl, images, droppedImages?, portraitsAt? } }. See portraits-core.js, enemyPortraitKey.
+     */
+    enemyPortraits: {},
     /** How the shared history of fights and games goes into the story prompt. See rivalry-inject-core.js. */
     historyInject: {},
     /**
@@ -844,6 +850,7 @@ export function normalizeSettings(settings) {
     settings.combat = normalizeCombatPrefs(settings.combat);
     settings.combatTypes = normalizeTypeLibrary(settings.combatTypes);
     settings.combatEnemies = normalizeGenericLibrary(settings.combatEnemies);
+    settings.enemyPortraits = normalizeEnemyPortraits(settings.enemyPortraits);
     // The Memory module was removed (Dec 2026); WorldKit Cognition replaces it. Its settings and connection go.
     delete settings.memory;
     delete settings.memoryProfileId;
@@ -1264,6 +1271,8 @@ export function saveSettings() {
     scheduleCharacterSave();
     // The faces for strangers are also copied to their own file, so a second open tab cannot lose one (face-pool-store.js).
     scheduleFacePoolSave();
+    // So are the generic enemies' portraits (enemy-portrait-store.js).
+    scheduleEnemyPortraitSave();
 }
 
 /**
@@ -1275,6 +1284,7 @@ export async function loadCharacters() {
     const kept = await loadCharacterStore(settings);
     // Merges in faces another tab saved that this settings.json lost.
     await loadFacePool(settings);
+    await loadEnemyPortraits(settings);
     normalizeSettings(settings);
     return kept;
 }

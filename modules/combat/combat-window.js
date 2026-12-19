@@ -22,7 +22,7 @@ import { tallyText } from '../../src/rivalry-core.js';
 import { openRivalryEditor } from '../../src/ui-rivalry.js';
 import { rate, calibrate, SPAR_SHARE } from '../../src/combat-pace.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
-import { activeCombatType, combatPrefs, personaRecordFor, isPersonaChar, isCombatDisabled, genericClasses } from '../../src/combat-access.js';
+import { activeCombatType, combatPrefs, personaRecordFor, isPersonaChar, isCombatDisabled, genericClasses, enemyPortraitUrl } from '../../src/combat-access.js';
 import { expandGenericPicks, tidyGenericPicks, genericCount, genericSummary, isGeneric, MAX_GENERIC_COUNT, MAX_GENERIC_SIDE } from '../../src/combat-generic.js';
 import { lastTaggedSpeaker, sceneClock } from '../shim.js';
 import { recordTalk } from '../../src/talk-store.js';
@@ -721,7 +721,7 @@ function drawSetup(body) {
     // Generic enemies fill the far side up to MAX_GENERIC_SIDE, after the characters on it.
     const genericRoom = () => Math.max(0, MAX_GENERIC_SIDE - (cardFoe() ? 1 : 0) - playPick.foes.length);
     const genericRecords = () => expandGenericPicks(playPick.generic, classes, type,
-        { taken: [player.name, ...foes.map(f => f.name)], limit: genericRoom() });
+        { taken: [player.name, ...foes.map(f => f.name)], limit: genericRoom(), imageOf: (classId) => enemyPortraitUrl(type.id, classId) });
     // Who is on the other side: the first character picked (or, with none, the first other one), then the rest.
     const lineup = () => {
         const more = playPick.foes.map(id => byId.get(id)).filter(Boolean);

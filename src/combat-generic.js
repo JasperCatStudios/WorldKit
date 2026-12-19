@@ -164,8 +164,9 @@ export function genericCount(picks) {
  * @param {{classId:string,count:number}[]} picks
  * @param {object[]} classes The world's classes.
  * @param {object} type The world type (for its dataKey).
- * @param {{ taken?: string[], limit?: number }} [opts]
- * @returns {object[]} Records: { id, name, generic: true, classId, className, note, combat }
+ * @param {{ taken?: string[], limit?: number, imageOf?: (classId: string) => string }} [opts] imageOf: the class's
+ *   portrait, so each enemy of a class fights with it.
+ * @returns {object[]} Records: { id, name, generic: true, classId, className, note, imageUrl, combat }
  */
 export function expandGenericPicks(picks, classes, type, opts = {}) {
     const byId = new Map((classes || []).map(c => [c.id, normalizeGenericClass(c)]));
@@ -196,6 +197,7 @@ export function expandGenericPicks(picks, classes, type, opts = {}) {
                 classId: cls.id,
                 className: cls.name,
                 note: cls.note,
+                imageUrl: typeof opts.imageOf === 'function' ? String(opts.imageOf(cls.id) || '') : '',
                 combat: { version: 2, types: { [dataKey]: genericSheet(cls) }, conditions: [], dead: false },
             });
         }

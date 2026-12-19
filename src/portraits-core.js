@@ -260,11 +260,64 @@ export function recoverOwnPortraits(cards, paths, { exclude = new Set(), now = D
     return { added, characters };
 }
 
-/** Every path a card, a persona, the face pool or a gallery points at, written the stored way. */
+/* ---- generic enemies --------------------------------------------------------------- */
+
+/**
+ * The id a generic enemy class's portraits are kept under: its world type and its class id, both of which stay the
+ * same when the class is renamed. Portraits are kept beside the class (settings.enemyPortraits[key]) rather than on
+ * it, so saving the class's numbers can never write an older portrait list over a newer one, and deleting a class
+ * and making it again under the same name gets its portraits back.
+ */
+export function enemyPortraitKey(typeId, classId) {
+    return `enemy-${String(typeId ?? '')}-${String(classId ?? '')}`.replace(/[^\w-]+/g, '_').slice(0, 80);
+}
+
+/** The enemies' portrait records as stored: { key: { id: key, name, imageUrl, images, droppedImages?, portraitsAt? } }. */
+export function normalizeEnemyPortraits(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const [key, value] of Object.entries(raw)) {
+        if (!value || typeof value !== 'object') continue;
+        const holder = {
+            id: key,
+            name: str(value.name).replace(/\s+/g, ' ').trim().slice(0, 80),
+            imageUrl: value.imageUrl,
+            images: value.images,
+        };
+        if (value.droppedImages) holder.droppedImages = value.droppedImages;
+        if (Number.isFinite(Number(value.portraitsAt)) && value.portraitsAt) holder.portraitsAt = Number(value.portraitsAt);
+        normalizePortraits(holder);
+        if (holder.imageUrl || holder.images.length || holder.droppedImages) out[key] = holder;
+    }
+    return out;
+}
+
+/**
+ * Merges another copy of the enemies' portrait records into this one (changed in place), record by record, the same
+ * way a character's portraits are merged.
+ *
+ * @returns {number} how many records changed or were added
+ */
+export function mergeEnemyPortraitMaps(mine, theirs) {
+    let changed = 0;
+    for (const [key, value] of Object.entries(normalizeEnemyPortraits(theirs))) {
+        if (mine[key]) { if (mergePortraits(mine[key], value)) changed++; }
+        else { mine[key] = value; changed++; }
+    }
+    return changed;
+}
+
+/** Everything that holds portraits: the characters, the player's records and the generic enemy classes. */
+export function portraitHolders(settings) {
+    return [...(settings?.characters || []), ...Object.values(settings?.personaData || {}), ...Object.values(settings?.enemyPortraits || {})]
+        .filter(h => h && typeof h === 'object');
+}
+
+/** Every path a card, a persona, an enemy class, the face pool or a gallery points at, written the stored way. */
 export function referencedPortraitPaths(settings) {
     const out = new Set();
     const add = (v) => { const p = canonicalPortraitPath(v); if (p) out.add(p); };
-    const holders = [...(settings?.characters || []), ...Object.values(settings?.personaData || {})];
+    const holders = portraitHolders(settings);
     for (const h of holders) {
         if (!h || typeof h !== 'object') continue;
         add(h.imageUrl);
@@ -284,7 +337,7 @@ export function referencedPortraitPaths(settings) {
 export function portraitUsedElsewhere(path, card, settings) {
     const p = canonicalPortraitPath(path);
     if (!p) return false;
-    const holders = [...(settings?.characters || []), ...Object.values(settings?.personaData || {})];
+    const holders = portraitHolders(settings);
     for (const h of holders) {
         if (!h || typeof h !== 'object') continue;
         if (canonicalPortraitPath(h.defaultPortrait) === p) return true;

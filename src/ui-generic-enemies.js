@@ -1,5 +1,6 @@
 import { getSettings } from './settings.js';
-import { activeCombatType, genericClasses, saveGenericClassFor, addGenericClassFor, removeGenericClassFor, isCombatDisabled, personaRecordFor } from './combat-access.js';
+import { activeCombatType, genericClasses, saveGenericClassFor, addGenericClassFor, removeGenericClassFor, isCombatDisabled, personaRecordFor, enemyPortraitHolder } from './combat-access.js';
+import { buildPortraitBlock } from './ui-portrait.js';
 import { blankGenericClass, normalizeGenericClass, MAX_GENERIC_CLASSES } from './combat-generic.js';
 import { ladderOf, project } from './combat-roles.js';
 import { detectLegacy, legacyPreviewData } from './combat-migrate.js';
@@ -137,6 +138,15 @@ function classEditor(type, saved, rerender, sources = []) {
         .map(s => `${s.abbr || s.label} ${draft.stats[s.id]}`).join(', ');
     summary.append(el('b', '', saved.name), el('small', 'notes', shown ? ` ${shown}` : ' world defaults'));
     box.append(summary);
+
+    // The class's portrait, worn by every enemy of the class in a fight. The same block a character has (Browse,
+    // generate, the arrows, Remove, Find lost), saved at once and kept apart from the class's numbers, so Save below
+    // never touches it (portraits-core.js, enemyPortraitKey).
+    const holder = enemyPortraitHolder(type.id, saved);
+    const portrait = el('div', 'snpc-generic-portrait');
+    const block = buildPortraitBlock(holder, { onChange: rerender });
+    portrait.append(block.preview, block.buttons);
+    box.append(portrait);
 
     // Fill this class from a character: saved at once, so the numbers stay when you look away.
     if (sources.length) {

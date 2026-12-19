@@ -952,6 +952,10 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 2. Add stats, sections, and lists of abilities and gear.
 3. Save the type. It is available to choose when you start a fight.
 
+**Portraits for generic enemies**
+
+Under **Modules, Combat, Generic Enemies**, open a class: its portrait is at the top, with the same buttons a character's has (**Browse...**, the wand to generate, the arrows, the bin, **Find lost**). Every enemy of that class fights with it. A class's portraits are kept by its world and its id, not its name, so renaming the class keeps them, and deleting a class and making it again under the same name brings them back. Saving the class's numbers never changes its portrait. They are protected like character portraits: two open copies of SillyTavern do not lose each other's, and **Delete all character portraits** leaves them alone.
+
 **Sending the result to the story**
 
 1. Use the **Result injection** panel, as described under [Games](#games).

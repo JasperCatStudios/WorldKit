@@ -52,7 +52,8 @@ export function saveGalleryEntry(char, entry) {
 /** Whether anything other than this entry still points at the file: another gallery, a portrait or the face pool. */
 function fileStillUsed(path, char, id) {
     const s = getSettings();
-    const holders = [...(s.characters || []), ...Object.values(s.personaData || {})];
+    // The generic enemy classes hold portraits too (settings.enemyPortraits).
+    const holders = [...(s.characters || []), ...Object.values(s.personaData || {}), ...Object.values(s.enemyPortraits || {})];
     for (const h of holders) {
         if (!h || typeof h !== 'object') continue;
         if (h.imageUrl === path || h.defaultPortrait === path || (h.images || []).includes(path)) return true;

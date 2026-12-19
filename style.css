@@ -4194,3 +4194,9 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .sillynpc-fx-world > summary { text-align: left; }
 .sillynpc-fx-world { margin: 4px 0; }
 .sillynpc-dstyle-menu { margin-top: 8px; }
+
+/* Generic enemies (fork): a class's portrait, the same block a character has, kept small. */
+.snpc-generic-portrait {
+    max-width: 220px;
+    margin: 8px 0;
+}

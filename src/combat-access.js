@@ -8,6 +8,7 @@ import {
 } from './combat-gear-overlay.js';
 import { normalizeGear } from './combat-gear.js';
 import { normalizeGenericList, saveGenericClass, addGenericClass, removeGenericClass } from './combat-generic.js';
+import { enemyPortraitKey } from './portraits-core.js';
 
 /**
  * The combat module's view of the shared settings (fork).
@@ -223,6 +224,28 @@ export function addGenericClassFor(typeId, cls) {
     return enemyStore()[typeId].at(-1);
 }
 
+/**
+ * The record a generic enemy class keeps its portraits in, shaped like a character card (id, name, imageUrl,
+ * images), so the portrait block, the writer and every protection characters have work on it unchanged. Made on
+ * first use; the class's current name is written onto it, so Find lost can suggest files by name.
+ */
+export function enemyPortraitHolder(typeId, cls) {
+    const settings = getSettings();
+    if (!settings.enemyPortraits || typeof settings.enemyPortraits !== 'object' || Array.isArray(settings.enemyPortraits)) settings.enemyPortraits = {};
+    const key = enemyPortraitKey(typeId, cls?.id);
+    if (!settings.enemyPortraits[key]) settings.enemyPortraits[key] = { id: key, name: '', imageUrl: '', images: [] };
+    const holder = settings.enemyPortraits[key];
+    holder.id = key;
+    if (cls?.name) holder.name = String(cls.name);
+    return holder;
+}
+
+/** The portrait a generic enemy class fights with, or '' when it has none. */
+export function enemyPortraitUrl(typeId, classId) {
+    return getSettings().enemyPortraits?.[enemyPortraitKey(typeId, classId)]?.imageUrl || '';
+}
+
+/** Taking a class away keeps its portraits: making it again under the same name gets them back. */
 export function removeGenericClassFor(typeId, id) {
     const left = removeGenericClass(enemyStore()[typeId], id);
     if (left.length) enemyStore()[typeId] = left;
