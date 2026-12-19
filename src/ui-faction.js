@@ -165,8 +165,8 @@ const COLOR_FIELDS = [['bg', 'Background'], ['panel', 'Panels'], ['accent', 'Hig
  */
 export function renderFactionSettings(view, rerender) {
     const wrap = el('div', 'sillynpc-setting-group sillynpc-fx-settings');
-    wrap.append(el('h4', 'sillynpc-combat-heading', 'Faction colours and artwork'));
-    wrap.append(el('p', 'notes',
+    // The section's own header (Faction Themes) is drawn by the Appearance tab, above this group.
+    wrap.append(el('p', 'notes sillynpc-tab-intro',
         'A character\'s faction (their category) decides the colours of their page. Pictures are optional: banners, weapon icons and crests '
         + 'come from the Worldkit-Content download: put its art folder at data/<your user>/user/images/worldkit-art/. Turn artwork off to use only built-in icons.'));
 
@@ -261,6 +261,7 @@ export function renderFactionSettings(view, rerender) {
         return box;
     };
 
+    wrap.append(el('div', 'sillynpc-fx-groups-label', 'Palettes by world'));
     for (const group of factionGroups()) {
         const section = el('details', 'sillynpc-fx-world');
         section.append(el('summary', '', `${group.label} (${group.names.length})`));

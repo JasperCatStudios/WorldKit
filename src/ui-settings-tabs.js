@@ -43,12 +43,27 @@ export function renderAppearanceView(view, onReprocessMessages, updateExtensionT
     const reprocess = () => onReprocessMessages();
     const rerender = () => renderAppearanceView(view, onReprocessMessages, updateExtensionTheme);
 
-    const title = document.createElement('h3');
-    title.className = 'sillynpc-section-title';
-    title.textContent = 'Chat & Menu Styling';
-    view.appendChild(title);
+    // Each part of the page sits under a header of its own, styled like Colour below, so the faction
+    // palettes and the typography menu no longer read as loose rows under the artwork settings.
+    const heading = (text, first = false) => {
+        const h = document.createElement('h3');
+        h.className = 'sillynpc-section-title';
+        if (!first) h.style.marginTop = '20px';
+        h.textContent = text;
+        view.append(h);
+    };
+
+    heading('Faction Themes', true);
     try { renderFactionSettings(view, rerender); } catch (err) { console.warn('[Worldkit] faction settings failed', err); }
+
+    heading('Tonal Typography');
+    const typographyIntro = document.createElement('small');
+    typographyIntro.className = 'notes';
+    typographyIntro.textContent = 'How each delivery tag ([whisper], [shout], ...) looks in the chat. Open the list to change a tag\'s size, weight, font and effects.';
+    view.append(typographyIntro);
     try { renderDeliveryStyles(view, rerender); } catch (err) { console.warn('[Worldkit] delivery styles failed', err); }
+
+    heading('Chat & Menu Styling');
 
     view.append(buildSettingSlider({
         key: 'menuFontScale',

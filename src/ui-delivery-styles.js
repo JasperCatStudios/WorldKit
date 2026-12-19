@@ -227,7 +227,8 @@ export function renderDeliveryStyles(container, rerender) {
 
     const menu = el('details', 'sillynpc-dstyle-menu');
     menu.open = view.open;
-    menu.append(el('summary', 'sillynpc-subsection-title', `Tonal Typography (${count} tags)`));
+    // The section's header (Tonal Typography) is drawn by the Appearance tab; this is its collapsible list.
+    menu.append(el('summary', 'sillynpc-subsection-title', `Tag styles (${count} tags)`));
     const wrap = el('div', 'sillynpc-dstyle');
     menu.append(wrap);
     let built = false;
