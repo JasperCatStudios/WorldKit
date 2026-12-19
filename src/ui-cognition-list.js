@@ -135,6 +135,8 @@ export function listDetail(body, { id, items, sorts = [], filters = [], detail, 
             const b = el('button', `snpc-cog-list-item${item.dim ? ' is-dim' : ''}`);
             b.type = 'button';
             b.dataset.key = item.key;
+            // A title longer than three lines is cut in the list; the whole of it shows on hover and on the right.
+            b.title = item.title || '';
             b.setAttribute('role', 'listitem');
             const top = el('span', 'snpc-cog-list-top');
             top.append(el('span', 'snpc-cog-list-title', item.title || '(untitled)'));
