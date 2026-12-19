@@ -7,7 +7,7 @@ import { getTypeData, hasTypeData, emptyTypeData } from '../../src/combat-store.
 import { detectLegacy, legacyPreviewData } from '../../src/combat-migrate.js';
 import {
     combatPrefs, allTypes, activeCombatType, setActiveCombatType, setCombatEnabled,
-    personaRecordFor, isCombatDisabled, isCombatHidden,
+    personaRecordFor, isCombatDisabled, isCombatHidden, pendingTypeDraft,
 } from '../../src/combat-access.js';
 import { renderMigrationList, openLegacyMigration } from './migration-ui.js';
 import { renderAbilityEditor } from '../../src/ui-abilities.js';
@@ -108,6 +108,12 @@ function badge(text, kind) {
 /* --------------------------------------------------------------- settings view */
 
 function renderSettings(host, rerender) {
+    // A world type you were making and have not saved or discarded comes back exactly as you left it.
+    const pending = pendingTypeDraft();
+    if (pending) {
+        openEditor(host, rerender, { start: pending.draft, editing: pending.editing });
+        return;
+    }
     const prefs = combatPrefs();
     const types = allTypes();
 

@@ -2287,6 +2287,8 @@ const SYSTEM_EXCLUDED_ROOT = new Set([
     'wikiProfileId', 'wikiRead',
     // Custom combat world types are a library, like the systems themselves: shared by all of them.
     'combatTypes', 'combatAbilities', 'combatEnemies',
+    // The world type you are in the middle of making: switching System must not throw it away.
+    'combatTypeDraft',
     // Your window, not your world.
     'popupWidth', 'popupHeight',
     // The Bond Tracker was removed: a system saved before then must not bring its settings back.

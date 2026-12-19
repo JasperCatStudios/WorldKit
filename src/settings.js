@@ -193,6 +193,8 @@ export const defaultSettings = {
     combat: { enabled: false, activeType: '', reviewGrowth: true, trackerMap: { health: '', condition: '' }, migrations: [] },
     /** Custom combat world types, by id. Global: the type library is shared by every System. */
     combatTypes: {},
+    /** The world type being made or edited and not saved yet, kept as you type so nothing is lost. Global, like the library. */
+    combatTypeDraft: null,
     contextPersonaMaxChars: 3000,
     /** Extension prompt slots to send: any whose name starts with one of these. */
     contextMemoryKeys: '3_vectfox, summaryception, worldkit_cognition',

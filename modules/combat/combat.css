@@ -803,3 +803,7 @@
 .sillynpc-combat-art-buttons { display: flex; gap: 4px; }
 .sillynpc-combat-art-buttons .menu_button { flex: 1; margin: 0; padding: 3px 6px; }
 .sillynpc-combat-art-kinds .sillynpc-combat-field { max-width: 420px; }
+
+/* The world type editor's Save stays in reach at the top of a long form, with the one thing still stopping it. */
+.sillynpc-te-topbar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    padding: 6px 0; background: var(--SmartThemeBlurTintColor, rgba(0, 0, 0, 0.6)); backdrop-filter: blur(4px); }

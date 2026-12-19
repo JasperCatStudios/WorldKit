@@ -8,6 +8,7 @@ import {
     blankDraft, draftFromType, buildType, POOL_KEYS, ROLE_KEYS,
 } from '../../src/combat-type-draft.js';
 import { buildDataSections, COVERED_KEYS } from './type-editor-sections.js';
+import { keepTypeDraft, dropTypeDraft } from '../../src/combat-access.js';
 
 /**
  * The world type editor (fork): a guided form for making your own combat world, or copying a
@@ -95,6 +96,9 @@ export function renderTypeEditor(host, { start, editing, onDone }) {
         return out;
     };
 
+    // Everything typed is kept at once (and survives a reload), so the draft is never only on the screen.
+    const keep = () => keepTypeDraft({ ...draft, extra: { ...draft.extra, ...leftover } }, editing);
+
     const refresh = () => {
         const out = take();
         status.replaceChildren();
@@ -102,14 +106,28 @@ export function renderTypeEditor(host, { start, editing, onDone }) {
         for (const message of out.errors) status.append(el('small', 'sillynpc-combat-problem', message));
         for (const message of out.warnings) status.append(el('small', 'notes', message));
         saveButton.disabled = out.errors.length > 0;
+        topSave.disabled = saveButton.disabled;
+        topNote.textContent = out.errors.length ? `To save: ${out.errors[0]}` : 'Ready to save.';
     };
-    const touch = () => refresh();
+    const touch = () => { keep(); refresh(); };
+    host.addEventListener('input', keep);
+    host.addEventListener('change', keep);
 
+    // The Save button at the top as well as the bottom, with the one thing still stopping it, so a long form never
+    // leaves you looking for where to save.
+    const topBar = el('div', 'sillynpc-actions sillynpc-te-topbar');
+    const topSave = el('button', 'menu_button', editing ? 'Save changes' : 'Save world type');
+    topSave.type = 'button';
+    topSave.addEventListener('click', () => saveButton.click());
+    const topNote = el('small', 'notes', '');
     host.append(el('h4', 'sillynpc-combat-heading', editing ? `Editing ${draft.name}` : 'New world type'));
+    topBar.append(topSave, topNote);
+    host.append(topBar);
     host.append(el('p', 'notes',
         'A world type is a rulebook for fights: which stats a character has, how an attack is rolled and how much damage it does. '
         + 'Fields marked with an example are safe to change one at a time; the box at the bottom checks your work live. '
-        + 'Nothing is saved until you press Save, and built-in worlds are never changed.'));
+        + 'What you type is kept as you go, even if you leave this screen or close the window, and you come back to it here. '
+        + 'It joins your world types when you press Save. Built-in worlds are never changed.'));
 
     /* -------------------------------------------------------------- basics */
     const basics = section('1. The world', 'Its name and a line to remind you what it is.');
@@ -382,12 +400,19 @@ export function renderTypeEditor(host, { start, editing, onDone }) {
         const settings = getSettings();
         settings.combatTypes = settings.combatTypes && typeof settings.combatTypes === 'object' ? settings.combatTypes : {};
         settings.combatTypes[out.type.id] = out.type;
+        settings.combatTypeDraft = null;
         saveSettings();
+        toastr.success(`Saved "${out.type.name}". It is in the World types list now.`, PRODUCT_NAME);
         onDone();
     });
-    const cancel = el('button', 'menu_button', 'Cancel');
+    const cancel = el('button', 'menu_button', 'Discard');
     cancel.type = 'button';
-    cancel.addEventListener('click', onDone);
+    cancel.title = 'Throw this draft away. Your saved world types are not touched.';
+    cancel.addEventListener('click', () => {
+        if (!window.confirm(editing ? `Throw away your unsaved changes to ${draft.name || 'this world type'}?` : 'Throw away this new world type? It has not been saved.')) return;
+        dropTypeDraft();
+        onDone();
+    });
     footer.append(saveButton, cancel);
     host.append(footer);
     refresh();

@@ -1,5 +1,6 @@
 import { getSettings, saveSettings } from './settings.js';
 import { getType, listTypes, normalizeCombatPrefs, validateType } from './combat-types.js';
+import { normalizePendingDraft, pendingDraftRecord } from './combat-type-draft.js';
 import { normalizeOverlay, mergeAbilities, saveInOverlay, removeFromOverlay, resetInOverlay } from './combat-ability-overlay.js';
 import {
     normalizeGearOverlay, isGearOverlayEmpty, mergeGear, setLadder, resetLadder, saveKind, removeKind, resetKind,
@@ -25,6 +26,26 @@ export function combatLibrary() {
     const settings = getSettings();
     if (!settings.combatTypes || typeof settings.combatTypes !== 'object') settings.combatTypes = {};
     return settings.combatTypes;
+}
+
+/**
+ * The world type you are making or editing and have not saved yet. Kept in the settings on every change, so leaving the
+ * editor, switching tabs, closing the window or reloading SillyTavern never loses it. Only Save or Discard clears it.
+ */
+export function pendingTypeDraft() {
+    return normalizePendingDraft(getSettings().combatTypeDraft);
+}
+
+export function keepTypeDraft(draft, editing) {
+    getSettings().combatTypeDraft = pendingDraftRecord(draft, editing);
+    saveSettings();
+}
+
+export function dropTypeDraft() {
+    const settings = getSettings();
+    if (settings.combatTypeDraft == null) return;
+    settings.combatTypeDraft = null;
+    saveSettings();
 }
 
 /** Your abilities and edits, per type id. */
