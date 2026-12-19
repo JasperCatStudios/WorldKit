@@ -1,5 +1,6 @@
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
+import { getRequestHeaders } from '../../../../../script.js';
 import { getSettings } from './settings.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
 import { sceneSettings, saveSceneSettings } from './scene-state.js';
@@ -19,7 +20,8 @@ import {
  *
  * A row of expression sprites outside the chat, one for each person WorldKit has in the scene (scene-cast.js), drawn
  * the way SillyTavern's Character Expressions draws its sprite: on the page beside the chat column, standing on the
- * bottom edge. Each sprite is a file in a SillyTavern sprite folder (characters/<folder>/), read and never written.
+ * bottom edge. Each sprite is a file in a SillyTavern sprite folder (characters/<folder>/). Pictures are added and
+ * deleted only through SillyTavern's own sprite endpoints, from the Sprites panel, after asking.
  *
  * The expression is each person's own: with Cognition's Check Emotions on, its label for them (SillyTavern's own
  * classifier, already asked once per speaker per reply); otherwise this asks the same classifier for each scene
@@ -97,6 +99,42 @@ function listSprites(folder) {
 export function forgetSpriteFolders() {
     folders.clear();
     sizes.clear();
+    scheduleDraw(0);
+}
+
+/** A folder's sprites read now, never from the session's copy (before a change, so a file added in another tab counts). */
+export async function readFolderNow(folder) {
+    folders.delete(folder);
+    return listSprites(folder);
+}
+
+/**
+ * Adds one sprite to a folder through SillyTavern's own upload, the one Character Expressions uses. SillyTavern
+ * replaces a file of the same name without asking, so the caller asks first (ui-scene-sprites.js). The folder is
+ * made if it is not there yet.
+ * @param {string} folder
+ * @param {string} label one of the expressions
+ * @param {File|Blob} file
+ * @param {string} spriteName the file name to keep it under, without extension: the label, or label-2 to add another
+ */
+export async function uploadSprite(folder, label, file, spriteName = label) {
+    if (!folder || !label || !file) throw new Error('A folder, an expression and a picture are needed.');
+    const form = new FormData();
+    form.append('name', folder);
+    form.append('label', label);
+    form.append('avatar', file);
+    form.append('spriteName', spriteName);
+    const r = await fetch('/api/sprites/upload', { method: 'POST', headers: getRequestHeaders({ omitContentType: true }), body: form, cache: 'no-cache' });
+    if (!r.ok) throw new Error(`SillyTavern did not take the picture (HTTP ${r.status}).`);
+    folders.delete(folder);
+    scheduleDraw(0);
+}
+
+/** Deletes one sprite file (by its name without extension) from a folder, through SillyTavern's own delete. */
+export async function deleteSprite(folder, label, spriteName = label) {
+    const r = await fetch('/api/sprites/delete', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ name: folder, label, spriteName }) });
+    if (!r.ok) throw new Error(`SillyTavern could not delete the sprite (HTTP ${r.status}).`);
+    folders.delete(folder);
     scheduleDraw(0);
 }
 

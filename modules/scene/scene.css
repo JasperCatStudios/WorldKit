@@ -245,3 +245,20 @@ body.wk-sprites-hide-st #visual-novel-wrapper { display: none !important; }
 .sillynpc-sprite-slider label { min-width: 9em; }
 .sillynpc-sprite-slider input[type="range"] { flex: 1; }
 .sillynpc-sprite-slider output { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.sillynpc-sprite-panel { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--SmartThemeBorderColor, rgba(128,128,128,.35)); }
+.sillynpc-sprite-shared { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.sillynpc-sprite-panel-status:empty { display: none; }
+.sillynpc-sprite-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+.sillynpc-sprite-tile { position: relative; }
+.sillynpc-sprite-tile-pick {
+    width: 100%; aspect-ratio: 2 / 3; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+    padding: 2px; border: 1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.35)); border-radius: 6px;
+    background: rgba(128, 128, 128, .08); color: inherit; cursor: pointer; overflow: hidden;
+}
+.sillynpc-sprite-tile-pick img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+.sillynpc-sprite-tile-empty .sillynpc-sprite-tile-pick { border-style: dashed; opacity: .7; justify-content: center; gap: 4px; }
+.sillynpc-sprite-tile-label { font-size: .75em; line-height: 1.2; word-break: break-word; text-align: center; }
+.sillynpc-sprite-tile-delete {
+    position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 50%; border: none;
+    background: rgba(0, 0, 0, .6); color: #fff; cursor: pointer; font-size: .75em;
+}

@@ -197,3 +197,33 @@ test('the example cast file imports as four characters who share the Seraphina s
         assert.deepEqual(c.aliases.map(a => a.pattern), f.aliases.map(a => a.pattern));
     }
 });
+
+test('uploading: a file goes to the expression its name says, and replacements are listed before anything is sent', () => {
+    assert.equal(S.labelFromFileName('joy.png'), 'joy');
+    assert.equal(S.labelFromFileName('Anger-2.PNG'), 'anger');
+    assert.equal(S.labelFromFileName('photos/love.smile.webp'), 'love');
+    assert.equal(S.labelFromFileName('IMG_2041.jpg'), '');
+    const existing = fixture.sprites.filter(x => ['joy', 'anger'].includes(x.label));
+    const plan = S.planUploads([{ name: 'joy.png' }, { name: 'fear.png' }, { name: 'joy-2.png' }, { name: 'IMG_2041.jpg' }, { name: 'notes.txt' }, { name: 'anger.webp' }], existing);
+    assert.deepEqual(plan.uploads.map(u => [u.index, u.label]), [[0, 'joy'], [1, 'fear'], [5, 'anger']]);
+    assert.deepEqual(plan.replacing, ['joy', 'anger'], 'joy and anger already have pictures, so they are asked about');
+    assert.deepEqual(plan.skipped.map(x => x.name), ['joy-2.png', 'IMG_2041.jpg', 'notes.txt']);
+    // Replace keeps the expression's own name; Add as another takes the next free number.
+    const paths = ['/characters/Seraphina/joy.png?t=1', '/characters/Seraphina/joy-2.png?t=1'];
+    assert.equal(S.spriteNameFor('joy', paths, 'replace'), 'joy');
+    assert.equal(S.spriteNameFor('joy', paths, 'add'), 'joy-3');
+    assert.equal(S.spriteNameFor('fear', paths, 'add'), 'fear');
+});
+
+test('the 28 tiles of a folder, and who else a change to it reaches', () => {
+    const slots = S.expressionSlots([...fixture.sprites.filter(x => x.label !== 'grief'), { label: 'joy', path: '/characters/Seraphina/joy-2.png' }, { label: 'smirk', path: '/characters/Seraphina/smirk.png' }]);
+    assert.equal(slots.length, 29, 'the 28, then a label of the folder\'s own');
+    assert.equal(slots.find(x => x.label === 'grief').path, '', 'an empty slot');
+    const joy = slots.find(x => x.label === 'joy');
+    assert.equal(joy.count, 2);
+    assert.equal(joy.path, '/characters/Seraphina/joy.png?t=20261219', 'the main file is shown');
+    assert.deepEqual(slots.at(-1), { label: 'smirk', path: '/characters/Seraphina/smirk.png', count: 1, custom: true });
+    const cards = fixture.cast;
+    assert.deepEqual(S.sharingFolder(cards, 'Seraphina', 'c_elowen'), ['Seraphina', 'Thalia', 'Mira']);
+    assert.deepEqual(S.sharingFolder(cards, 'Vesper', 'c_vesper'), []);
+});

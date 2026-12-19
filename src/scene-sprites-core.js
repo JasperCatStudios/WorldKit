@@ -10,7 +10,8 @@ import { splitBySpeaker, cleanLabel, FEELING_FAMILIES, stemOf } from './cognitio
  *
  * The pictures are SillyTavern's own sprite folders (characters/<folder>/<label>.png, read with /api/sprites/get), so a
  * folder is never copied: any number of WorldKit characters can name the same one, as the Seraphina test cast does.
- * WorldKit never writes, renames or deletes a sprite file; adding and removing sprites stays in Character Expressions.
+ * Pictures are added and deleted only through SillyTavern's own sprite endpoints, and only after asking (see the end of
+ * this file); WorldKit never renames or moves a sprite file.
  */
 
 /** SillyTavern's 28 default expression labels, the ones Seraphina's sprites are named after. */
@@ -338,4 +339,90 @@ export function latestSpeaker(keys, lastSpoke = new Map()) {
         if (Number.isFinite(v) && v > bestAt) { best = k; bestAt = v; }
     }
     return best;
+}
+
+/* ---- adding and removing sprites --------------------------------------------------------------------------- */
+
+/*
+ * Uploads go through SillyTavern's own sprite endpoint (/api/sprites/upload), the one Character Expressions uses, so a
+ * sprite added here is the same file Character Expressions shows. That endpoint replaces a file of the same name
+ * without asking, so the asking happens before: every replacement is listed and confirmed first, and nothing is
+ * deleted except by a Delete that names the file and everyone who uses the folder.
+ */
+
+/** The image types SillyTavern takes as sprites. */
+export const SPRITE_FILE_TYPES = Object.freeze(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.bmp']);
+
+/** A file name without its folder and extension. */
+const stemOfFile = (name) => String(name ?? '').split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+
+/** A file's extension, lower-cased with its dot, or ''. */
+export const extensionOf = (name) => {
+    const m = /\.[^.\\/]+$/.exec(String(name ?? ''));
+    return m ? m[0].toLowerCase() : '';
+};
+
+/**
+ * The expression a sprite file is for, read from its name the way SillyTavern reads it (joy.png, joy-2.png and
+ * joy.smile.png are all joy), or '' when the name is none of the 28.
+ */
+export function labelFromFileName(name) {
+    const base = stemOfFile(name).toLowerCase().trim();
+    const label = base.match(/^(.+?)(?:[-\\.].*?)?$/)?.[1] ?? base;
+    return SPRITE_LABELS.includes(label) ? label : '';
+}
+
+/** The file name (without extension) a sprite is kept under: the label to replace, or the next free "label-N" to add one. */
+export function spriteNameFor(label, existingPaths, mode = 'replace') {
+    if (mode !== 'add') return label;
+    const taken = new Set((existingPaths || []).map(p => stemOfFile(String(p).split('?')[0]).toLowerCase()));
+    if (!taken.has(label)) return label;
+    for (let n = 2; ; n++) if (!taken.has(`${label}-${n}`)) return `${label}-${n}`;
+}
+
+/**
+ * The 28 expressions as slots for a folder: each with its main sprite (or none) and how many files it has, followed by
+ * any other labels the folder holds.
+ * @returns {{ label: string, path: string, count: number, custom: boolean }[]}
+ */
+export function expressionSlots(sprites) {
+    const list = (Array.isArray(sprites) ? sprites : []).filter(s => s && s.label && s.path);
+    const labels = [...SPRITE_LABELS, ...[...new Set(list.map(s => String(s.label).toLowerCase()))].filter(l => !SPRITE_LABELS.includes(l)).sort()];
+    return labels.map(label => {
+        const files = list.filter(s => String(s.label).toLowerCase() === label);
+        const main = files.find(s => stemOfFile(String(s.path).split('?')[0]).toLowerCase() === label) || files[0];
+        return { label, path: main?.path || '', count: files.length, custom: !SPRITE_LABELS.includes(label) };
+    });
+}
+
+/**
+ * What uploading several files at once would do, before anything is sent: each file goes to the expression its name
+ * says (joy.png to joy), a second file for one expression in the same batch and a file whose name is no expression
+ * are left out with the reason, and the expressions that already have a sprite are listed as the ones it would replace.
+ *
+ * @param {{ name: string }[]} files
+ * @param {{ label: string, path: string }[]} existing the folder's sprites now
+ * @returns {{ uploads: { index: number, name: string, label: string }[], skipped: { name: string, reason: string }[], replacing: string[] }}
+ */
+export function planUploads(files, existing) {
+    const have = new Set((existing || []).filter(s => s?.label).map(s => String(s.label).toLowerCase()));
+    const uploads = [];
+    const skipped = [];
+    const used = new Set();
+    (files || []).forEach((f, index) => {
+        const name = String(f?.name ?? '');
+        if (!SPRITE_FILE_TYPES.includes(extensionOf(name))) { skipped.push({ name, reason: 'not a picture SillyTavern takes' }); return; }
+        const label = labelFromFileName(name);
+        if (!label) { skipped.push({ name, reason: 'the name is none of the 28 expressions (name it joy.png, anger.png and so on)' }); return; }
+        if (used.has(label)) { skipped.push({ name, reason: `another file in this batch is already for ${label}` }); return; }
+        used.add(label);
+        uploads.push({ index, name, label });
+    });
+    return { uploads, skipped, replacing: uploads.filter(u => have.has(u.label)).map(u => u.label) };
+}
+
+/** The other characters (by name) who use the same sprite folder, so a change to it is said to reach them too. */
+export function sharingFolder(cards, folder, exceptId = '') {
+    const f = String(folder ?? '').toLowerCase();
+    return (cards || []).filter(c => c?.name && c.id !== exceptId && folderFor(c).toLowerCase() === f).map(c => c.name);
 }

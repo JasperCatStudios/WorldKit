@@ -1,12 +1,16 @@
-import { saveSettings } from './settings.js';
+import { POPUP_TYPE, POPUP_RESULT, Popup } from '../../../../popup.js';
+import { saveSettings, getSettings } from './settings.js';
 import { getActiveCharacters } from './characters.js';
 import { sceneNames } from './scene-cast.js';
 import { saveSceneSettings } from './scene-state.js';
 import {
     spriteSettings, syncSceneSprites, scheduleDraw, spriteReport, onSpriteStatus, isPlacing, setPlacing,
-    forgetSpriteFolders, describeFolder,
+    forgetSpriteFolders, describeFolder, readFolderNow, uploadSprite, deleteSprite,
 } from './scene-sprites.js';
-import { SPRITE_LABELS, folderFor, cleanFolder, repairPlacement, isDefaultPlacement, moveInOrder } from './scene-sprites-core.js';
+import {
+    SPRITE_LABELS, SPRITE_FILE_TYPES, folderFor, cleanFolder, repairPlacement, isDefaultPlacement, moveInOrder,
+    expressionSlots, planUploads, spriteNameFor, sharingFolder, extensionOf,
+} from './scene-sprites-core.js';
 
 /**
  * The Expression sprites section of the Scene pane (fork). Draws only: the rules are in scene-sprites-core.js, the
@@ -57,6 +61,208 @@ function slider(label, { min, max, step = 1, value, unit = '', hint = '' }, onIn
  * @param {HTMLElement} pane
  * @param {{ makeSwitch: (checked: boolean, onChange: (on: boolean) => void) => HTMLElement }} ctx
  */
+/** Which people's sprite panels are open, kept across redraws for the session. */
+const openPanels = new Set();
+/** True while pictures are being sent, so a redraw does not take the progress line away. */
+let busy = false;
+
+/** Asks with a few buttons; Cancel (or closing) answers ''. */
+async function ask(title, lines, choices) {
+    const body = el('div');
+    body.append(el('h3', '', title));
+    for (const line of lines) if (line) body.append(el('p', '', line));
+    let answer = '';
+    const popup = new Popup(body, POPUP_TYPE.TEXT, '', {
+        okButton: false,
+        cancelButton: false,
+        customButtons: [
+            ...choices.map(([value, text]) => ({ text, result: POPUP_RESULT.AFFIRMATIVE, action: () => { answer = value; } })),
+            { text: 'Cancel', result: POPUP_RESULT.NEGATIVE, action: () => { answer = ''; } },
+        ],
+    });
+    await popup.show();
+    return answer;
+}
+
+/** Opens the device's file picker (on a phone, the photo library or files) and gives back what was picked. */
+function pickFiles({ multiple = false } = {}) {
+    return new Promise(resolve => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = ['image/*', ...SPRITE_FILE_TYPES].join(',');
+        input.multiple = multiple;
+        input.style.display = 'none';
+        document.body.append(input);
+        input.addEventListener('change', () => { resolve([...(input.files || [])]); input.remove(); }, { once: true });
+        input.addEventListener('cancel', () => { resolve([]); input.remove(); }, { once: true });
+        input.click();
+    });
+}
+
+const whoElse = (names) => (names.length ? `${names.join(', ')} ${names.length === 1 ? 'uses' : 'use'} this folder too, so ${names.length === 1 ? 'they see' : 'they all see'} the change.` : '');
+
+/**
+ * One person's sprites: the 28 expressions as tiles, each with its picture or an empty slot. Tap a tile to add or
+ * replace that expression's picture, or Upload several to send many at once (each named after its expression).
+ */
+function spritePanel(c, { onFolderChange }) {
+    const panel = el('div', 'sillynpc-sprite-panel');
+    const folder = folderFor(c);
+    const others = sharingFolder(getSettings().characters || [], folder, c.id);
+    const line = el('div', 'notes sillynpc-sprite-panel-status');
+
+    const intro = el('small', 'notes');
+    intro.textContent = `Pictures go into the SillyTavern sprite folder "${folder}", the same place Character Expressions puts them. `
+        + 'Tap an expression to add its picture or replace it. Nothing is replaced or deleted without asking first.';
+    panel.append(intro);
+    if (others.length) {
+        const shared = el('div', 'notes sillynpc-sprite-shared');
+        shared.append(document.createTextNode(`${others.join(', ')} ${others.length === 1 ? 'uses' : 'use'} "${folder}" too: a picture added here shows for ${others.length === 1 ? 'them' : 'all of them'} as well. `));
+        const own = button(`Give ${c.name} a folder of their own`, `Sets ${c.name}'s sprite folder to "${c.name}". The pictures in "${folder}" stay as they are.`, 'fa-folder-plus');
+        own.addEventListener('click', () => {
+            c.spriteFolder = cleanFolder(c.name);
+            saveSettings();
+            onFolderChange();
+        });
+        shared.append(own);
+        panel.append(shared);
+    }
+
+    const tools = el('div', 'sillynpc-scene-toolbar');
+    tools.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;';
+    const many = button('Upload several', 'Pick many pictures at once. Each goes to the expression its file is named after: joy.png to joy, anger.png to anger.', 'fa-images');
+    tools.append(many);
+    panel.append(tools, line);
+    const grid = el('div', 'sillynpc-sprite-grid');
+    panel.append(grid);
+
+    const say = (text) => { line.textContent = text; };
+
+    async function drawGrid() {
+        const list = await readFolderNow(folder);
+        grid.replaceChildren();
+        for (const slot of expressionSlots(list)) {
+            const tile = el('div', `sillynpc-sprite-tile${slot.path ? '' : ' sillynpc-sprite-tile-empty'}`);
+            const pick = el('button', 'sillynpc-sprite-tile-pick');
+            pick.type = 'button';
+            pick.title = slot.path ? `Replace ${slot.label}, or add another picture for it` : `Add a picture for ${slot.label}`;
+            if (slot.path) {
+                const img = el('img');
+                img.src = slot.path;
+                img.alt = slot.label;
+                img.loading = 'lazy';
+                pick.append(img);
+            } else {
+                pick.append(el('i', 'fa-solid fa-plus'));
+            }
+            pick.append(el('span', 'sillynpc-sprite-tile-label', slot.count > 1 ? `${slot.label} (${slot.count})` : slot.label));
+            pick.addEventListener('click', () => addOne(slot.label));
+            tile.append(pick);
+            if (slot.path) {
+                const del = el('button', 'sillynpc-sprite-tile-delete');
+                del.type = 'button';
+                del.title = `Delete the ${slot.label} picture`;
+                del.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
+                del.addEventListener('click', () => removeOne(slot.label, slot.path));
+                tile.append(del);
+            }
+            grid.append(tile);
+        }
+    }
+
+    async function addOne(label) {
+        if (busy) return;
+        const [file] = await pickFiles();
+        if (!file) return;
+        if (!SPRITE_FILE_TYPES.includes(extensionOf(file.name))) { say(`${file.name} is not a picture SillyTavern takes (${SPRITE_FILE_TYPES.join(', ')}).`); return; }
+        busy = true;
+        try {
+            const now = await readFolderNow(folder);
+            const existing = now.filter(x => String(x.label).toLowerCase() === label);
+            let mode = 'replace';
+            if (existing.length) {
+                mode = await ask(`${label} already has a picture`, [
+                    `"${folder}" already has a picture for ${label}. Replacing it deletes the old picture; adding keeps both, and the old one stays the one shown.`,
+                    whoElse(others),
+                ], [['replace', `Replace ${label}`], ['add', 'Add as another']]);
+                if (!mode) { say('Nothing was changed.'); return; }
+            }
+            const name = spriteNameFor(label, now.map(x => x.path), mode);
+            say(`Sending ${file.name}…`);
+            await uploadSprite(folder, label, file, name);
+            say(mode === 'add' && existing.length ? `Added another ${label} picture (${name}).` : existing.length ? `Replaced the ${label} picture.` : `Added the ${label} picture.`);
+        } catch (err) {
+            say(`The picture was not added: ${err?.message || err}`);
+        } finally {
+            busy = false;
+            drawGrid();
+        }
+    }
+
+    async function removeOne(label, path) {
+        if (busy) return;
+        const file = String(path).split('?')[0].split('/').pop();
+        const answer = await ask(`Delete ${file}?`, [
+            `This deletes ${file} from the sprite folder "${folder}" for good. It cannot be undone from WorldKit.`,
+            whoElse(others),
+        ], [['delete', 'Delete permanently']]);
+        if (answer !== 'delete') { say('Nothing was deleted.'); return; }
+        busy = true;
+        try {
+            await deleteSprite(folder, label, file.replace(/\.[^.]+$/, ''));
+            say(`Deleted ${file}.`);
+        } catch (err) {
+            say(`Nothing was deleted: ${err?.message || err}`);
+        } finally {
+            busy = false;
+            drawGrid();
+        }
+    }
+
+    many.addEventListener('click', async () => {
+        if (busy) return;
+        const files = await pickFiles({ multiple: true });
+        if (!files.length) return;
+        busy = true;
+        try {
+            const now = await readFolderNow(folder);
+            const plan = planUploads(files, now);
+            const skippedLines = plan.skipped.map(x => `Left out: ${x.name}, ${x.reason}.`);
+            if (!plan.uploads.length) { say(skippedLines.join(' ') || 'Nothing to send.'); return; }
+            let replace = true;
+            if (plan.replacing.length) {
+                const fresh = plan.uploads.length - plan.replacing.length;
+                const answer = await ask(`Replace ${plan.replacing.length} ${plan.replacing.length === 1 ? 'picture' : 'pictures'}?`, [
+                    `"${folder}" already has pictures for: ${plan.replacing.join(', ')}. Replacing deletes those old pictures.`,
+                    fresh ? `${fresh} other ${fresh === 1 ? 'expression is' : 'expressions are'} new and ${fresh === 1 ? 'is' : 'are'} added either way.` : '',
+                    whoElse(others),
+                    ...skippedLines,
+                ], [['replace', 'Replace them'], ...(fresh ? [['skip', 'Only add the new ones']] : [])]);
+                if (!answer) { say('Nothing was changed.'); return; }
+                replace = answer === 'replace';
+            }
+            const todo = plan.uploads.filter(u => replace || !plan.replacing.includes(u.label));
+            let done = 0;
+            const failed = [];
+            for (const u of todo) {
+                say(`Sending ${done + 1} of ${todo.length}: ${u.name}…`);
+                try { await uploadSprite(folder, u.label, files[u.index], u.label); done++; } catch { failed.push(u.name); }
+            }
+            const kept = replace ? [] : plan.replacing;
+            say([`Added or replaced ${done} of ${todo.length}.`, kept.length ? `Kept the old pictures for: ${kept.join(', ')}.` : '',
+                failed.length ? `Not sent: ${failed.join(', ')}.` : '', ...skippedLines].filter(Boolean).join(' '));
+        } catch (err) {
+            say(`The pictures were not sent: ${err?.message || err}`);
+        } finally {
+            busy = false;
+            drawGrid();
+        }
+    });
+
+    drawGrid();
+    return panel;
+}
+
 export function renderSpriteSection(pane, { makeSwitch }) {
     const s = spriteSettings();
     const change = () => { saveSceneSettings(); scheduleDraw(0); };
@@ -66,8 +272,9 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         'Shows an expression sprite outside the chat for everyone WorldKit has in the scene, the way SillyTavern\'s Character '
         + 'Expressions shows the sprite of the card you chat with. Who is in the scene comes from the speaker tags (⟦Name⟧) in '
         + 'the replies; someone who has not spoken for a few messages steps off. The pictures are SillyTavern\'s own sprite '
-        + 'folders, so add sprites with Character Expressions; WorldKit only reads them and never changes or deletes a file. '
-        + 'Any number of characters can use the same folder. Off by default, and it needs the Scene module on.'));
+        + 'folders, the ones Character Expressions uses, and any number of characters can use the same folder. Add pictures '
+        + 'here under each person\'s Sprites, or in Character Expressions. Nothing is replaced or deleted without asking first. '
+        + 'Off by default, and it needs the Scene module on.'));
 
     const opt = (label, checked, onChange, hint) => {
         const row = el('label', 'sillynpc-pane-opt sillynpc-scene-opt');
@@ -198,6 +405,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
                 saveSettings();
                 countFor();
                 scheduleDraw(0);
+                if (openPanels.has(c.id)) drawCast();
             });
             head.append(el('span', '', 'Sprite folder'), folder, count);
 
@@ -230,7 +438,21 @@ export function renderSpriteSection(pane, { makeSwitch }) {
                 delete s.place[c.id]; change();
                 size.set(100); nx.set(0); ny.set(0); flipBox.checked = false;
             });
-            row.append(size.row, nx.row, ny.row, flip, reset);
+            const spritesBtn = button(openPanels.has(c.id) ? 'Hide the sprites' : 'Sprites: add or change pictures',
+                'See this person\'s 28 expressions and upload pictures for them from this device.', 'fa-image');
+            row.append(size.row, nx.row, ny.row, flip, reset, spritesBtn);
+            let panel = null;
+            const showPanel = () => {
+                panel?.remove();
+                panel = spritePanel(c, { onFolderChange: () => { folder.value = String(c.spriteFolder || ''); countFor(); scheduleDraw(0); showPanel(); } });
+                row.append(panel);
+            };
+            if (openPanels.has(c.id)) showPanel();
+            spritesBtn.addEventListener('click', () => {
+                if (openPanels.has(c.id)) { openPanels.delete(c.id); panel?.remove(); panel = null; }
+                else { openPanels.add(c.id); showPanel(); }
+                spritesBtn.lastChild.textContent = openPanels.has(c.id) ? 'Hide the sprites' : 'Sprites: add or change pictures';
+            });
             cast.append(row);
             countFor();
         }
@@ -242,7 +464,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     const stopCast = onSpriteStatus((report) => {
         if (!pane.isConnected) { stopCast(); return; }
         const key = JSON.stringify(Object.keys(s.place).sort().map(k => [k, s.place[k]])) + report.shown.map(x => x.id).join(',');
-        if (key === lastShown || pane.contains(document.activeElement)) return;
+        if (key === lastShown || busy || pane.contains(document.activeElement)) return;
         lastShown = key;
         drawCast();
     });
