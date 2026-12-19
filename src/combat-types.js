@@ -280,3 +280,17 @@ export function normalizeCombatPrefs(raw) {
         migrations: list(p.migrations).filter(m => m && typeof m === 'object' && m.id).slice(0, 50),
     };
 }
+
+/**
+ * Which saved worlds use each set of rules: { typeId: [world names] }. The world in use is read from the live settings
+ * (`liveType`), since its saved copy can be behind; every other world from what it was saved with.
+ */
+export function worldsUsingTypes(presets, activeSystem, liveType) {
+    const out = {};
+    const add = (id, name) => { if (id) (out[id] ||= []).push(name); };
+    for (const [name, profile] of Object.entries(obj(presets))) {
+        add(name === activeSystem ? text(liveType) : text(profile?.config?.combat?.activeType), name);
+    }
+    if (activeSystem && !hasOwn(presets, activeSystem)) add(text(liveType), activeSystem);
+    return out;
+}

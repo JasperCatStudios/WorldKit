@@ -42,7 +42,7 @@ export const MODULES = [
         id: 'combat',
         name: 'Combat',
         icon: 'fa-khanda',
-        blurb: 'Duels and sparring by the rules of a world type: Fire Emblem, Bleach, Black Clover, or your own.',
+        blurb: 'Duels and sparring by a world\'s rules: Fire Emblem, Bleach, Black Clover, or your own (made in World Management).',
         // Drawn by modules/combat/combat.js through registerModulePane, not borrowed from a drawer.
         render: true,
     },

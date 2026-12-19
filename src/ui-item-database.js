@@ -2,16 +2,20 @@ import { PRODUCT_NAME } from './constants.js';
 import {
     inventoryStore, playerName, itemDatabase, saveItemDatabase, databaseItems, databasePresets, giveDbItemFor, givePresetFor,
 } from './inventory.js';
-import { normalizeDbItem, normalizePreset } from './item-database.js';
+import {
+    normalizeDbItem, normalizePreset, saveDbItem, removeDbItem, savePreset, removePreset, editsBuiltIn, freeItemId,
+    filterDbItems, itemCategories,
+} from './item-database.js';
 
 /**
- * The Item Database screen (fork), under the Inventory tracker: the presets (bundles of items and money),
- * and every item the database knows, with a search box. The Fire Emblem items are built in and cannot be
- * deleted; your own can. "Give to me" writes to the open chat's inventory, the same store the tracker and
- * the slash commands use, so a chat has to be open.
+ * The Item Database screen (fork), in World Management: every item this world knows and the presets (bundles of items
+ * and money), as a list beside an editor. It is part of the world, not of the Inventory tracker, so it can be read and
+ * changed whether the tracker is on or off. The example items are built in; editing one keeps your version in its place,
+ * and "Undo my edit" brings the original back. "Give to me" writes to the open chat's inventory, the same store the
+ * tracker and the slash commands use, so a chat has to be open for that one button.
  *
- * The preset form is drawn once and kept until it is saved, and the search only redraws its own list, so
- * typing is never interrupted.
+ * What you are typing lives in `memory`, not in the boxes, so a redraw (giving an item redraws the Inventory screen) never
+ * throws it away.
  */
 
 const el = (tag, className, text) => {
@@ -21,13 +25,14 @@ const el = (tag, className, text) => {
     return node;
 };
 
-// Kept across redraws: giving an item redraws the Inventory screen, and the search and open groups must survive it.
-const memory = { search: '', open: new Set() };
+// Kept across redraws.
+const memory = { search: '', category: '', selected: '', draft: null, preset: '', presetDraft: null };
 
 const NO_CHAT = 'Open a chat first: an inventory belongs to a chat.';
+const hasChat = () => Boolean(inventoryStore());
 
-function button(label, onClick, { title = '', disabled = false } = {}) {
-    const b = el('button', 'menu_button', label);
+function button(label, onClick, { title = '', disabled = false, primary = false } = {}) {
+    const b = el('button', `menu_button${primary ? ' snpc-idb-primary' : ''}`, label);
     b.type = 'button';
     b.title = title;
     b.disabled = disabled;
@@ -35,17 +40,33 @@ function button(label, onClick, { title = '', disabled = false } = {}) {
     return b;
 }
 
-function box(placeholder, value = '', type = 'text', width = '') {
-    const i = el('input', 'text_pole');
-    i.type = type;
-    i.placeholder = placeholder;
-    i.title = placeholder;
-    i.value = value ?? '';
-    if (width) i.style.width = width;
-    return i;
+/** A labelled box bound to one key of an object, saved into it as it is typed. */
+function field(label, obj, key, { type = 'text', placeholder = '', min, list, wide = false, note = '' } = {}) {
+    const wrap = el('label', `snpc-idb-field${wide ? ' is-wide' : ''}`);
+    wrap.append(el('span', '', label));
+    const input = el('input', 'text_pole');
+    input.type = type;
+    input.placeholder = placeholder;
+    if (min !== undefined) input.min = String(min);
+    if (list) input.setAttribute('list', list);
+    input.value = obj[key] ?? '';
+    input.addEventListener('input', () => { obj[key] = input.value; });
+    wrap.append(input);
+    if (note) wrap.append(el('small', 'notes', note));
+    return wrap;
 }
 
-const hasChat = () => Boolean(inventoryStore());
+function tick(label, obj, key, note) {
+    const wrap = el('label', 'snpc-idb-tick');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = obj[key] === true;
+    input.addEventListener('change', () => { obj[key] = input.checked; });
+    const text = el('span', '');
+    text.append(el('b', '', label), document.createTextNode(` ${note}`));
+    wrap.append(input, text);
+    return wrap;
+}
 
 /** "Vulnerary x3" or "Vulnerary, 3" or just "Vulnerary", one per line. */
 export function parsePresetLines(text) {
@@ -57,190 +78,238 @@ export function parsePresetLines(text) {
 
 const presetLines = (preset) => preset.items.map(i => `${i.ref} x${i.qty}`).join('\n');
 
-function presetForm(existing, { onSave, onCancel }) {
-    const form = el('div', 'snpc-inv-add');
-    form.style.cssText = 'display:flex; flex-direction:column; gap:4px; margin:6px 0; padding:6px; border:1px solid var(--SmartThemeBorderColor, #444); border-radius:6px;';
-    const name = box('Preset name', existing?.name);
-    const desc = box('A line about it (optional)', existing?.desc);
-    const gold = box('Money it includes', existing?.gold || '', 'number', '10em');
-    gold.min = '0';
-    const items = el('textarea', 'text_pole');
-    items.rows = 5;
-    items.placeholder = 'One item per line, with a number: Vulnerary x3\nNames from the database are filled in with their kind and note.';
-    items.value = existing ? presetLines(existing) : '';
-    const row = el('div');
-    row.style.cssText = 'display:flex; gap:6px;';
-    row.append(button(existing ? 'Save preset' : 'Add preset', () => {
-        const made = normalizePreset({ id: existing?.id, name: name.value, desc: desc.value, gold: gold.value, items: parsePresetLines(items.value) });
-        if (!made) { toastr.info('Give the preset a name first.', PRODUCT_NAME); return; }
-        onSave(made);
-    }));
-    if (onCancel) row.append(button('Cancel', onCancel));
-    form.append(name, desc, gold, items, row);
-    return form;
-}
-
-function itemForm(onAdd) {
-    const form = el('div', 'snpc-inv-add');
-    form.style.cssText = 'display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin:6px 0;';
-    const name = box('Item name'); name.style.cssText = 'flex:2; min-width:9em;';
-    const category = box('Category (Weapon, Potion...)'); category.style.cssText = 'flex:1; min-width:8em;';
-    const price = box('Price', '', 'number', '6em');
-    const uses = box('Uses', '', 'number', '5em');
-    const desc = box('Description'); desc.style.cssText = 'flex:3; min-width:10em;';
-    price.min = '0'; uses.min = '1';
-    const tick = (text, title) => {
-        const label = el('label', 'checkbox_label');
-        label.title = title;
-        const input = document.createElement('input');
-        input.type = 'checkbox';
-        label.append(input, el('span', '', text));
-        return { label, input };
-    };
-    const locked = tick('Locked', 'Awarded only by an activity (a certification exam). Cannot be given or taken by hand.');
-    const illegal = tick('Illegal', 'Contraband in the story. The narrative sees the label; nothing stops you holding it.');
-    const submit = () => {
-        const made = normalizeDbItem({ name: name.value, category: category.value, price: price.value, uses: uses.value, desc: desc.value, locked: locked.input.checked, illegal: illegal.input.checked });
-        if (!made) { toastr.info('Give the item a name first.', PRODUCT_NAME); return; }
-        onAdd(made);
-    };
-    for (const b of [name, category, price, uses, desc]) b.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-    form.append(name, category, price, uses, desc, locked.label, illegal.label, button('Add to the database', submit));
-    return form;
-}
-
-function itemSummary(item) {
+function itemFacts(item) {
     const bits = [];
-    if (item.locked) bits.push('🔒 awarded only (exam)');
-    if (item.illegal) bits.push('⚠ illegal');
-    if (item.stats) bits.push(item.stats);
     if (item.price !== undefined) bits.push(`${item.price} gold`);
-    if (item.sell !== undefined) bits.push(`sells ${item.sell}`);
     if (item.uses !== undefined) bits.push(`${item.uses} uses`);
-    if (item.grade) bits.push(`${'★'.repeat(Math.min(item.grade, 5))}`);
-    if (item.owner) bits.push(`belongs to ${item.owner}`);
-    if (item.desc) bits.push(item.desc);
+    if (item.locked) bits.push('awarded only');
+    if (item.illegal) bits.push('illegal');
     return bits.join(' · ');
+}
+
+const tagFor = (item) => (item.builtIn ? 'built in' : editsBuiltIn(item.id) ? 'edited' : 'yours');
+
+/** The form's working copy of an item: plain strings, so half-typed numbers survive. */
+function draftOf(item) {
+    const d = { id: item?.id || '', name: item?.name || '', category: item?.category || '', desc: item?.desc || '', stats: item?.stats || '', owner: item?.owner || '',
+        locked: item?.locked === true, illegal: item?.illegal === true, isNew: !item };
+    for (const k of ['price', 'sell', 'uses', 'grade']) d[k] = item?.[k] === undefined ? '' : String(item[k]);
+    return d;
 }
 
 /**
  * @param {HTMLElement} host
- * @param {() => void} rerender redraws the whole screen after a change
+ * @param {() => void} rerender redraws the screen it sits in after a change
  */
 export function renderItemDatabase(host, rerender) {
-    const wrap = el('div', 'snpc-itemdb');
+    const wrap = el('div', 'snpc-idb');
     host.append(wrap);
-    wrap.append(el('h4', 'sillynpc-combat-heading', 'Item Database'));
-    wrap.append(el('p', 'notes', 'Named items to give from a character\'s Inventory tab or with /inventory-add, and presets: bundles of items and money handed over in one go with /inventory-preset (list them with /inventory-presets). The Fire Emblem items are built in; add your own beside them.'));
+    const redraw = () => { wrap.remove(); renderItemDatabase(host, rerender); };
 
-    /* ---- presets ---- */
-    wrap.append(el('div', 'sillynpc-combat-group', 'Presets'));
-    const presetHost = el('div');
-    wrap.append(presetHost);
-    let editing = '';
-    const drawPresets = () => {
-        presetHost.replaceChildren();
-        for (const preset of databasePresets()) {
-            if (editing === preset.id) {
-                presetHost.append(presetForm(preset, {
-                    onSave: (made) => {
-                        const db = itemDatabase();
-                        db.presets = [...db.presets.filter(p => p.id !== preset.id), made];
-                        editing = '';
-                        saveItemDatabase();
-                        rerender();
-                    },
-                    onCancel: () => { editing = ''; drawPresets(); },
-                }));
-                continue;
-            }
-            const row = el('div', 'snpc-armoury-row');
-            row.append(el('strong', '', preset.name));
-            const what = preset.items.map(i => `${i.ref}${i.qty > 1 ? ` x${i.qty}` : ''}`).join(', ');
-            row.append(el('small', 'notes', `${what || 'no items'}${preset.gold ? `; ${preset.gold} gold` : ''}${preset.desc ? `. ${preset.desc}` : ''}`));
-            row.append(button('Give to me', () => {
-                const result = givePresetFor(playerName(), preset, 1);
-                if (result) toastr.success(`${preset.name}: ${result.count} item${result.count === 1 ? '' : 's'} added.`, PRODUCT_NAME);
-            }, { title: hasChat() ? `Gives ${preset.name} to ${playerName()} in this chat.` : NO_CHAT, disabled: !hasChat() }));
-            if (preset.builtIn) {
-                row.append(el('small', 'notes', 'built in'));
-            } else {
-                row.append(button('Edit', () => { editing = preset.id; drawPresets(); }));
-                row.append(button('Delete', () => {
-                    const db = itemDatabase();
-                    db.presets = db.presets.filter(p => p.id !== preset.id);
-                    saveItemDatabase();
-                    rerender();
-                }));
-            }
-            presetHost.append(row);
-        }
-        if (!editing) {
-            const newForm = presetForm(null, {
-                onSave: (made) => {
-                    const db = itemDatabase();
-                    db.presets = [...db.presets, made];
-                    saveItemDatabase();
-                    rerender();
-                },
-            });
-            const details = el('details', 'snpc-gear-more');
-            details.append(el('summary', '', '+ Make a preset'), newForm);
-            presetHost.append(details);
-        }
-    };
-    drawPresets();
+    wrap.append(el('h3', 'sillynpc-section-title', 'Item Database'));
+    wrap.append(el('p', 'notes sillynpc-tab-intro', 'The items and bundles this world knows. Give them from a character\'s Inventory tab, or with /inventory-add and /inventory-preset. '
+        + 'You can read and change them here whether inventory tracking is on or off. Bigger lists can be imported from the Content Kit or read from a wiki.'));
 
-    /* ---- items ---- */
-    wrap.append(el('div', 'sillynpc-combat-group', 'Items'));
-    const search = box('Search the items', memory.search);
+    /* ---------------------------------------------------------------- items */
+    const all = databaseItems();
+    const cats = itemCategories(all);
+    if (memory.category && !cats.some(c => c.name === memory.category)) memory.category = '';
+
+    wrap.append(el('h4', 'sillynpc-subsection-title', `Items (${all.length})`));
+    const bar = el('div', 'snpc-idb-bar');
+    const search = el('input', 'text_pole');
     search.type = 'search';
-    wrap.append(search);
-    const listHost = el('div');
-    wrap.append(listHost);
-    const drawItems = () => {
-        listHost.replaceChildren();
-        const want = search.value.trim().toLowerCase();
-        const all = databaseItems().filter(i => !want || i.name.toLowerCase().includes(want) || i.category.toLowerCase().includes(want) || String(i.desc).toLowerCase().includes(want));
-        const groups = new Map();
-        for (const item of all) {
-            const key = item.builtIn ? item.category : `Yours: ${item.category}`;
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key).push(item);
-        }
-        if (!all.length) listHost.append(el('p', 'notes', 'Nothing matches.'));
-        for (const [name, list] of [...groups.entries()].sort((a, b) => (a[0].startsWith('Yours') ? -1 : 0) - (b[0].startsWith('Yours') ? -1 : 0))) {
-            const details = el('details', 'snpc-gear-more');
-            details.open = memory.open.has(name) || (Boolean(want) && list.length <= 30);
-            details.addEventListener('toggle', () => { if (details.open) memory.open.add(name); else memory.open.delete(name); });
-            details.append(el('summary', '', `${name} (${list.length})`));
-            for (const item of list.slice(0, 200)) {
-                const row = el('div', 'snpc-armoury-row');
-                row.append(el('strong', '', item.name), el('small', 'notes', itemSummary(item)));
-                row.append(button('Give to me', () => {
-                    if (giveDbItemFor(playerName(), item, 1)) toastr.success(`${item.name} added.`, PRODUCT_NAME);
-                }, { title: item.locked ? 'Awarded by a professor for passing a certification exam: it cannot be given by hand.' : (hasChat() ? `Gives one ${item.name} to ${playerName()} in this chat.` : NO_CHAT), disabled: !hasChat() || item.locked === true }));
-                if (!item.builtIn) {
-                    row.append(button('Delete', () => {
-                        const db = itemDatabase();
-                        db.items = db.items.filter(i => i.id !== item.id);
-                        saveItemDatabase();
-                        rerender();
-                    }));
-                }
-                details.append(row);
-            }
-            listHost.append(details);
-        }
-    };
-    search.addEventListener('input', () => { memory.search = search.value; drawItems(); });
-    drawItems();
+    search.placeholder = 'Search the items';
+    search.setAttribute('aria-label', 'Search the items');
+    search.value = memory.search;
+    const cat = el('select', 'text_pole');
+    cat.setAttribute('aria-label', 'Category');
+    cat.append(new Option(`Every category (${all.length})`, ''));
+    for (const c of cats) cat.append(new Option(`${c.name} (${c.count})`, c.name));
+    cat.value = memory.category;
+    const add = button('+ New item', () => { memory.selected = ''; memory.draft = draftOf(null); if (memory.category) memory.draft.category = memory.category; redraw(); }, { primary: true });
+    bar.append(search, cat, add);
+    wrap.append(bar);
 
-    wrap.append(el('div', 'sillynpc-combat-group', 'Add your own item'));
-    wrap.append(itemForm((made) => {
-        const db = itemDatabase();
-        db.items = [...db.items, made];
-        saveItemDatabase();
-        rerender();
-    }));
+    const datalist = el('datalist');
+    datalist.id = 'snpc-idb-categories';
+    for (const c of cats) datalist.append(new Option(c.name));
+    wrap.append(datalist);
+
+    const cols = el('div', 'snpc-idb-cols');
+    const list = el('div', 'snpc-idb-list');
+    list.setAttribute('role', 'list');
+    const detail = el('div', 'snpc-idb-detail');
+    cols.append(list, detail);
+    wrap.append(cols);
+
+    const drawList = () => {
+        list.replaceChildren();
+        const shown = filterDbItems(all, { search: memory.search, category: memory.category });
+        if (!shown.length) { list.append(el('p', 'notes', 'Nothing matches.')); return; }
+        let group = '';
+        for (const item of shown.slice(0, 400)) {
+            if (item.category !== group) { group = item.category; list.append(el('div', 'snpc-idb-group', group)); }
+            const row = el('button', `snpc-idb-row${item.id === memory.selected ? ' is-selected' : ''}`);
+            row.type = 'button';
+            row.append(el('span', 'snpc-idb-name', item.name), el('span', 'snpc-idb-tag', tagFor(item)));
+            const facts = itemFacts(item);
+            if (facts) row.append(el('small', 'snpc-idb-facts', facts));
+            row.addEventListener('click', () => { memory.selected = item.id; memory.draft = draftOf(item); drawList(); drawDetail(); });
+            list.append(row);
+        }
+        if (shown.length > 400) list.append(el('p', 'notes', `Showing 400 of ${shown.length}. Search to narrow it down.`));
+    };
+
+    const drawDetail = () => {
+        detail.replaceChildren();
+        const d = memory.draft;
+        const current = d && !d.isNew ? all.find(i => i.id === d.id) : null;
+        if (!d || (!d.isNew && !current)) {
+            memory.draft = null;
+            detail.append(el('p', 'notes', 'Pick an item to see and change it, or make a new one.'));
+            return;
+        }
+        detail.append(el('div', 'snpc-idb-detail-title', d.isNew ? 'New item' : `${current.name}`));
+        if (current?.builtIn) detail.append(el('small', 'notes', 'Built in. Saving keeps your version in its place; you can undo that later.'));
+        const grid = el('div', 'snpc-idb-grid');
+        grid.append(
+            field('Name', d, 'name', { placeholder: 'e.g. Healing Potion', wide: true }),
+            field('Category', d, 'category', { placeholder: 'Weapon, Potion, Food...', list: 'snpc-idb-categories' }),
+            field('Belongs to', d, 'owner', { placeholder: 'Optional' }),
+            field('Price', d, 'price', { type: 'number', min: 0, placeholder: 'gold' }),
+            field('Sells for', d, 'sell', { type: 'number', min: 0, placeholder: 'gold' }),
+            field('Uses', d, 'uses', { type: 'number', min: 1, placeholder: 'unlimited' }),
+            field('Grade', d, 'grade', { type: 'number', min: 0, placeholder: '0 to 9' }),
+            field('Stats', d, 'stats', { placeholder: 'e.g. Mt 5, Hit 90', wide: true }),
+        );
+        const descWrap = el('label', 'snpc-idb-field is-wide');
+        descWrap.append(el('span', '', 'Description'));
+        const desc = el('textarea', 'text_pole');
+        desc.rows = 3;
+        desc.placeholder = 'What it is and what it does, in a line or two.';
+        desc.value = d.desc;
+        desc.addEventListener('input', () => { d.desc = desc.value; });
+        descWrap.append(desc);
+        grid.append(descWrap);
+        detail.append(grid);
+        detail.append(tick('Locked:', d, 'locked', 'only an activity (a certification exam) hands it out; it cannot be given or taken by hand.'));
+        detail.append(tick('Illegal:', d, 'illegal', 'contraband in the story. The story sees the label; nothing stops anyone holding it.'));
+
+        const actions = el('div', 'snpc-idb-actions');
+        actions.append(button(d.isNew ? 'Add to the database' : 'Save item', () => {
+            const id = d.isNew ? freeItemId(all, d.name) : d.id;
+            const made = normalizeDbItem({ ...d, id });
+            if (!made) { toastr.info('Give the item a name first.', PRODUCT_NAME); return; }
+            const db = itemDatabase();
+            Object.assign(db, saveDbItem(db, made));
+            memory.selected = made.id;
+            memory.draft = null;
+            saveItemDatabase();
+            toastr.success(`Saved ${made.name}.`, PRODUCT_NAME);
+            redraw();
+        }, { primary: true }));
+        if (current) {
+            actions.append(button('Give to me', () => {
+                if (giveDbItemFor(playerName(), current, 1)) toastr.success(`${current.name} added.`, PRODUCT_NAME);
+            }, {
+                title: current.locked ? 'Awarded by an activity: it cannot be given by hand.' : (hasChat() ? `Gives one ${current.name} to ${playerName()} in this chat.` : NO_CHAT),
+                disabled: !hasChat() || current.locked === true,
+            }));
+            if (!current.builtIn) {
+                const edited = editsBuiltIn(current.id);
+                actions.append(button(edited ? 'Undo my edit' : 'Delete', () => {
+                    if (!edited && !window.confirm(`Delete ${current.name} from the database? Packs that hold one keep it.`)) return;
+                    const db = itemDatabase();
+                    Object.assign(db, removeDbItem(db, current.id));
+                    memory.draft = null;
+                    if (!edited) memory.selected = '';
+                    saveItemDatabase();
+                    redraw();
+                }, { title: edited ? 'Brings back the built-in version.' : 'Packs that already hold one keep it.' }));
+            }
+        }
+        actions.append(button('Close', () => { memory.draft = null; memory.selected = ''; drawList(); drawDetail(); }));
+        detail.append(actions);
+    };
+
+    search.addEventListener('input', () => { memory.search = search.value; drawList(); });
+    cat.addEventListener('change', () => { memory.category = cat.value; drawList(); });
+    drawList();
+    drawDetail();
+
+    /* -------------------------------------------------------------- presets */
+    const presets = databasePresets();
+    wrap.append(el('h4', 'sillynpc-subsection-title', `Presets (${presets.length})`));
+    wrap.append(el('p', 'notes', 'Bundles of items and money handed over in one go. List them in a chat with /inventory-presets.'));
+    const pbar = el('div', 'snpc-idb-bar');
+    pbar.append(button('+ New preset', () => { memory.preset = 'new'; memory.presetDraft = { name: '', desc: '', gold: '', lines: '' }; redraw(); }, { primary: true }));
+    wrap.append(pbar);
+    const grid = el('div', 'snpc-idb-presets');
+    wrap.append(grid);
+
+    const presetForm = (existing) => {
+        const d = memory.presetDraft;
+        const form = el('div', 'snpc-idb-card is-editing');
+        form.append(field('Name', d, 'name', { placeholder: 'e.g. Traveller\'s Pack', wide: true }));
+        form.append(field('A line about it', d, 'desc', { placeholder: 'Optional', wide: true }));
+        form.append(field('Money it includes', d, 'gold', { type: 'number', min: 0, placeholder: '0' }));
+        const linesWrap = el('label', 'snpc-idb-field is-wide');
+        linesWrap.append(el('span', '', 'Items, one per line'));
+        const lines = el('textarea', 'text_pole');
+        lines.rows = 5;
+        lines.placeholder = 'Healing Potion x3\nRope';
+        lines.value = d.lines;
+        lines.addEventListener('input', () => { d.lines = lines.value; });
+        linesWrap.append(lines, el('small', 'notes', 'Names from the database are filled in with their category and description.'));
+        form.append(linesWrap);
+        const row = el('div', 'snpc-idb-actions');
+        row.append(button(existing ? 'Save preset' : 'Add preset', () => {
+            const made = normalizePreset({ id: existing?.id, name: d.name, desc: d.desc, gold: d.gold, items: parsePresetLines(d.lines) });
+            if (!made) { toastr.info('Give the preset a name first.', PRODUCT_NAME); return; }
+            const db = itemDatabase();
+            Object.assign(db, savePreset(db, made));
+            memory.preset = '';
+            memory.presetDraft = null;
+            saveItemDatabase();
+            redraw();
+        }, { primary: true }));
+        row.append(button('Cancel', () => { memory.preset = ''; memory.presetDraft = null; redraw(); }));
+        form.append(row);
+        return form;
+    };
+
+    if (memory.preset === 'new' && memory.presetDraft) grid.append(presetForm(null));
+    for (const preset of presets) {
+        if (memory.preset === preset.id && memory.presetDraft) { grid.append(presetForm(preset)); continue; }
+        const card = el('div', 'snpc-idb-card');
+        const head = el('div', 'snpc-idb-card-head');
+        head.append(el('b', '', preset.name), el('span', 'snpc-idb-tag', tagFor(preset)));
+        card.append(head);
+        if (preset.desc) card.append(el('small', 'notes', preset.desc));
+        const what = preset.items.map(i => `${i.ref}${i.qty > 1 ? ` x${i.qty}` : ''}`).join(', ');
+        card.append(el('div', 'snpc-idb-card-items', `${what || 'No items'}${preset.gold ? `; ${preset.gold} gold` : ''}`));
+        const row = el('div', 'snpc-idb-actions');
+        row.append(button('Give to me', () => {
+            const result = givePresetFor(playerName(), preset, 1);
+            if (result) toastr.success(`${preset.name}: ${result.count} item${result.count === 1 ? '' : 's'} added.`, PRODUCT_NAME);
+        }, { title: hasChat() ? `Gives ${preset.name} to ${playerName()} in this chat.` : NO_CHAT, disabled: !hasChat() }));
+        row.append(button('Edit', () => {
+            memory.preset = preset.id;
+            memory.presetDraft = { name: preset.name, desc: preset.desc, gold: preset.gold ? String(preset.gold) : '', lines: presetLines(preset) };
+            redraw();
+        }));
+        if (!preset.builtIn) {
+            const edited = editsBuiltIn(preset.id);
+            row.append(button(edited ? 'Undo my edit' : 'Delete', () => {
+                if (!edited && !window.confirm(`Delete the preset ${preset.name}?`)) return;
+                const db = itemDatabase();
+                Object.assign(db, removePreset(db, preset.id));
+                saveItemDatabase();
+                redraw();
+            }));
+        }
+        card.append(row);
+        grid.append(card);
+    }
 }

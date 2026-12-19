@@ -65,7 +65,7 @@ export function abilityPicker(type, held, onChange) {
 
     const top = el('div', 'snpc-abil-top');
     const search = el('input', 'text_pole');
-    search.placeholder = 'Find an ability';
+    search.placeholder = 'Find a technique';
     const count = el('small', 'notes');
     top.append(search, count);
     root.append(top);
@@ -109,7 +109,7 @@ export function abilityPicker(type, held, onChange) {
             group.append(grid);
             body.append(group);
         }
-        if (!body.childElementCount) body.append(el('p', 'notes', list.length ? 'No ability matches.' : 'This world type has no abilities yet. Make some in the Combat tab.'));
+        if (!body.childElementCount) body.append(el('p', 'notes', list.length ? 'No ability matches.' : 'These world rules have no techniques yet. Add one with + New technique.'));
     };
     search.addEventListener('input', draw);
     draw();
@@ -136,23 +136,20 @@ function typeOptions() {
 
 /** Renders the ability editor into a host. `rerender` redraws the whole Combat pane. */
 export function renderAbilityEditor(host, rerender) {
-    const types = typeOptions();
-    if (!types.length) { host.append(el('p', 'notes', 'No usable world types.')); return; }
-    if (!types.some(t => t.id === editingType)) editingType = (activeCombatType() || types[0]).id;
-    const type = types.find(t => t.id === editingType);
+    // Follows the world rules in use, like every Combat tab; they are picked in World Management.
+    const active = activeCombatType();
+    const type = active && typeOptions().find(t => t.id === active.id);
+    if (!type) { host.append(el('p', 'notes', 'Pick world rules for this world in World Management first. Each set of rules keeps its own techniques.')); return; }
+    if (editingType !== type.id) { editingType = type.id; selected = ''; draft = null; }
     const list = type.abilities || [];
 
     const redraw = () => { host.replaceChildren(); renderAbilityEditor(host, rerender); };
 
     const bar = el('div', 'snpc-aed-bar');
-    const typeSel = el('select', 'text_pole');
-    for (const t of types) typeSel.append(new Option(`${t.name}${t.builtin ? ' (built-in)' : ''}`, t.id));
-    typeSel.value = type.id;
-    typeSel.addEventListener('change', () => { editingType = typeSel.value; selected = ''; draft = null; redraw(); });
     const search = el('input', 'text_pole');
     search.placeholder = 'Find an ability';
     search.value = filter;
-    const add = el('button', 'menu_button', '+ New ability');
+    const add = el('button', 'menu_button', '+ New technique');
     add.type = 'button';
     add.addEventListener('click', () => {
         selected = '';
@@ -160,7 +157,7 @@ export function renderAbilityEditor(host, rerender) {
         draft.__new = true;
         redraw();
     });
-    bar.append(typeSel, search, add);
+    bar.append(search, add);
     host.append(bar);
 
     const cols = el('div', 'snpc-aed');

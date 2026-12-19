@@ -300,7 +300,7 @@ async function footprint(item) {
             remove: async () => {
                 const { deleteCustomType } = await import('../modules/combat/type-editor.js');
                 for (const t of mine) deleteCustomType(t.id);
-                return `Removed ${mine.length} world type${mine.length === 1 ? '' : 's'}. Characters keep their combat numbers in case you bring it back.`;
+                return `Removed ${mine.length} set${mine.length === 1 ? '' : 's'} of world rules. Characters keep their combat numbers in case you bring it back.`;
             },
         };
     }

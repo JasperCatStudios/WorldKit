@@ -112,7 +112,7 @@ export function renderCombatSection(record, container, options = {}) {
 
     const valid = allTypes().filter(t => t.errors.length === 0).map(t => t.type);
     if (!valid.length) {
-        container.append(el('small', 'notes', 'No usable combat world types.'));
+        container.append(el('small', 'notes', 'No usable world rules.'));
         return;
     }
 
@@ -123,7 +123,7 @@ export function renderCombatSection(record, container, options = {}) {
 
     if (!shown.length) {
         container.append(el('small', 'notes',
-            'Pick a combat world type under Modules, Combat, or add one here to give this character combat stats.'));
+            'Pick world rules for this world in World Management, or add a set here to give this character combat stats.'));
         container.append(typePicker(valid, key, () => renderCombatSection(record, container, options)));
         return;
     }
@@ -147,7 +147,7 @@ export function renderCombatSection(record, container, options = {}) {
 
 function typePicker(types, key, rerender) {
     const select = el('select', 'text_pole sillynpc-combat-add');
-    select.append(new Option('+ add a world type', ''));
+    select.append(new Option('+ add world rules', ''));
     for (const t of types) select.append(new Option(t.name, t.id));
     select.addEventListener('change', () => {
         if (!select.value) return;

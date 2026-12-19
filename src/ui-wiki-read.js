@@ -17,11 +17,11 @@ import {
  *   1. World rules   find the wiki's pages on races, techniques, transformations, groups and power, tick
  *                    the useful ones, and the chosen connection sets out a combat world type in the same
  *                    format as the built-in Bleach and Fire Emblem worlds. Save it, then edit it under
- *                    Combat, World types, like any other.
+ *                    World Management, World rules, like any other.
  *   2. Equipment     weapon kinds, named weapons and fight tools for the Combat tab, and an Item Database file,
  *                    each entry ticked before anything is added.
  *   3. Characters    list a category, tick characters, and each becomes a WorldKit character: card, portrait,
- *                    lorebook profile, likes, ties and a combat sheet for the chosen world type. They go in
+ *                    lorebook profile, likes, ties and a combat sheet for the chosen world rules. They go in
  *                    through the same importer as a character file, so a name already in use is asked about.
  *
  * Nothing is written until Save or Add is pressed. Portraits belong to the wiki and the franchise: they are
@@ -147,7 +147,7 @@ function pagePicker(topics, findLabel, findTitle) {
 /**
  * Which world's rules the wiki is read into, shared by every step. Three ways to have one:
  *   use     a world type you already have, built-in or yours, as it is (your own Combat changes included)
- *   copy    a new world of yours, copied from one you have, to change under Combat, World types
+ *   copy    a new world of yours, copied from one you have, to change under World Management, World rules
  *   new     read new world rules from the wiki (step 1), then save them
  * Characters need a saved world type: their combat sheets are written for it.
  */
@@ -167,20 +167,20 @@ function currentWorld() {
 function buildWorldChooser(onChange) {
     const part = el('div', 'wk-wiki-step');
     part.append(el('h4', '', 'World rules'));
-    part.append(note('The rules the characters and equipment are read into. Use a world type you already have, copy one to change, or read new rules from the wiki.'));
+    part.append(note('The rules the characters and equipment are read into. Use world rules you already have, copy a set to change, or read new rules from the wiki.'));
     const state = wikiState();
     const mode = el('select', 'text_pole');
-    mode.append(new Option('Use a world type I have', 'use'), new Option('Copy one of my world types', 'copy'), new Option('Read new world rules from this wiki', 'new'));
+    mode.append(new Option('Use world rules I have', 'use'), new Option('Copy world rules I have', 'copy'), new Option('Read new world rules from this wiki', 'new'));
     mode.value = ['use', 'copy', 'new'].includes(state.mode) ? state.mode : 'use';
     const worlds = el('select', 'text_pole');
     const copyName = el('input', 'text_pole');
     copyName.placeholder = 'Name for the copy';
-    const makeCopy = button('Make the copy', 'fa-copy', 'Saves a copy as a new world type of yours; change it under Combat, World types.');
+    const makeCopy = button('Make the copy', 'fa-copy', 'Saves a copy as world rules of your own; change them under World rules.');
     const status = note('');
 
     const fillWorlds = () => {
         const keep = worlds.value || state.worldId || '';
-        worlds.replaceChildren(new Option('Choose a world type', ''));
+        worlds.replaceChildren(new Option('Choose world rules', ''));
         for (const t of savedTypes()) worlds.append(new Option(`${t.name}${t.builtin ? ' (built-in)' : ''}`, t.id));
         worlds.value = [...worlds.options].some(o => o.value === keep) ? keep : '';
     };
@@ -196,20 +196,20 @@ function buildWorldChooser(onChange) {
         const world = currentWorld();
         status.textContent = mode.value === 'copy' ? 'Pick the world to copy, name the copy, and make it.'
             : mode.value === 'new' ? (world ? (world.saved ? `Using "${world.type.name}".` : `"${world.type.name}" is not saved yet: save it below before adding characters.`) : 'Read the world rules below, then save them.')
-                : world ? `Using "${world.type.name}".` : 'Choose a world type.';
+                : world ? `Using "${world.type.name}".` : 'Choose world rules.';
         onChange();
     };
     mode.addEventListener('change', sync);
     worlds.addEventListener('change', sync);
     makeCopy.addEventListener('click', async () => {
         const source = savedTypes().find(t => t.id === worlds.value);
-        if (!source) { toastr.info('Pick the world type to copy.', PRODUCT_NAME); return; }
+        if (!source) { toastr.info('Pick the world rules to copy.', PRODUCT_NAME); return; }
         const effective = withUserGear(withUserAbilities(source));
         const copy = copyWorldType(typeToFile(effective), copyName.value, savedTypes().map(t => t.id));
         const { importTypeText } = await import('../modules/combat/type-editor.js');
         const names = await importTypeText(JSON.stringify(copy));
         if (!names.length) return;
-        toastr.success(`Saved "${copy.name}". Change its rules under Combat, World types.`, PRODUCT_NAME);
+        toastr.success(`Saved "${copy.name}". Change it under World rules.`, PRODUCT_NAME);
         copyName.value = '';
         fillWorlds();
         worlds.value = copy.id;
@@ -226,7 +226,7 @@ function buildWorldChooser(onChange) {
 function buildRulesStep(refreshOthers) {
     const part = el('div', 'wk-wiki-step');
     part.append(el('h4', '', 'Read new world rules'));
-    part.append(note('Races, techniques, transformations, groups and how strength is ranked, set out as a combat world type like the built-in Bleach and Fire Emblem ones.'));
+    part.append(note('Races, techniques, transformations, groups and how strength is ranked, set out as world rules like the built-in Bleach and Fire Emblem ones.'));
     const pages = pagePicker(RULE_TOPICS, 'Find rule pages', 'Search the wiki for pages on races, techniques, transformations, groups and power levels.');
     const result = el('div', 'wk-wiki-result');
     const status = note('');
@@ -283,14 +283,14 @@ function drawRules(host, type, refreshCharacters) {
     for (const e of found.errors) host.append(note(`Problem: ${e}`));
 
     const exists = Boolean(getSettings().combatTypes?.[type.id]);
-    const save = button(exists ? `Replace the world type "${type.name}"` : 'Save as world type', 'fa-floppy-disk',
-        'Adds it to Combat, World types, where it can be edited like any other.');
+    const save = button(exists ? `Replace the world rules "${type.name}"` : 'Save as world rules', 'fa-floppy-disk',
+        'Adds it to World rules, where it can be edited like any other.');
     save.disabled = found.errors.length > 0;
     save.addEventListener('click', async () => {
         try {
             const { importTypeText } = await import('../modules/combat/type-editor.js');
             const names = await importTypeText(JSON.stringify(type));
-            if (names.length) toastr.success(`Saved "${names[0]}". Pick it under Combat, World types.`, PRODUCT_NAME);
+            if (names.length) toastr.success(`Saved "${names[0]}". It is in World rules now.`, PRODUCT_NAME);
             refreshCharacters();
         } catch (err) {
             toastr.error(String(err.message || err), PRODUCT_NAME);
@@ -308,7 +308,7 @@ const GEAR_TOPICS = ['Equipment', 'Items', 'Weapons', 'Armor', 'Food'];
 function buildGearStep(refreshOthers) {
     const part = el('div', 'wk-wiki-step');
     part.append(el('h4', '', 'Equipment and items'));
-    part.append(note('Weapon kinds, named weapons and fight tools for the Combat tab (Equipment and the Armoury), and everything else a character could carry for the Item Database. You tick what to keep before anything is added.'));
+    part.append(note('Weapon kinds, named weapons and fight tools for Combat, Equipment, and everything else a character could carry for the Item Database. You tick what to keep before anything is added.'));
     const pages = pagePicker(GEAR_TOPICS, 'Find equipment pages', 'Search the wiki for pages on equipment, items, weapons, armour and food.');
     const status = note('');
     const preview = el('div', 'wk-wiki-result');
@@ -342,8 +342,8 @@ function buildGearStep(refreshOthers) {
         group('Fight tools (used during a fight)', draft.tools, r => r.label, r => `${r.effect}, ${r.uses} use${r.uses === 1 ? '' : 's'}`);
         group('Item Database', draft.items, r => r.name, r => [r.category, r.stats].filter(Boolean).join(', '));
 
-        const addGear = button('Add equipment to the world type', 'fa-shield-halved',
-            'Adds the ticked weapon kinds, named weapons and fight tools to the world type picked above.');
+        const addGear = button('Add equipment to the world rules', 'fa-shield-halved',
+            'Adds the ticked weapon kinds, named weapons and fight tools to the world rules picked above.');
         addGear.disabled = !(draft.weaponKinds.length || draft.weapons.length || draft.tools.length);
         addGear.addEventListener('click', () => addEquipment());
         const addItems = button('Add ticked items to the Item Database', 'fa-boxes-stacked');
@@ -356,7 +356,7 @@ function buildGearStep(refreshOthers) {
 
     const addEquipment = async () => {
         const pick = currentWorld();
-        if (!pick?.type) { toastr.info('Choose the world type the equipment is for, under World rules.', PRODUCT_NAME); return; }
+        if (!pick?.type) { toastr.info('Choose the world rules the equipment is for, under World rules above.', PRODUCT_NAME); return; }
         const gear = assembleGear(draft, pick.type);
         const armed = withGear(pick.type, gear);
         const problems = validateType(normalizeType(armed)).errors;
@@ -364,7 +364,7 @@ function buildGearStep(refreshOthers) {
         if (!pick.saved) {
             session.type = armed;
             session.redrawRules?.();
-            toastr.success(`Added to "${armed.name}". Save the world type in step 1 to keep it.`, PRODUCT_NAME);
+            toastr.success(`Added to "${armed.name}". Save the world rules in step 1 to keep them.`, PRODUCT_NAME);
             return;
         }
         // A saved world, built-in or yours: the same place your own changes on the Combat tab go, so they can be edited or reset there.
@@ -455,7 +455,7 @@ function buildCharactersStep() {
         const ready = Boolean(world?.saved);
         lock.textContent = ready ? `Combat sheets are written for "${world.type.name}".`
             : world ? `Save "${world.type.name}" under Read new world rules before reading characters.`
-                : 'Choose or save a world type under World rules before reading characters.';
+                : 'Choose or save world rules above before reading characters.';
         readBtn.disabled = !ready || !session.picked.size || session.busy;
         addBtn.disabled = saveBtn.disabled = !ready || !session.items.some(i => i.status === 'ready') || session.busy;
     };
@@ -569,7 +569,7 @@ export function buildWikiReader() {
     const wrap = el('details', 'sillynpc-prompt-group wk-wiki');
     wrap.open = true;
     wrap.append(el('summary', '', 'Read from a wiki'));
-    wrap.append(note('Fill a world from a fan wiki such as dragonball.fandom.com: choose its rules (a world type you have, a copy of one, or new rules read from the wiki), then read its equipment and characters. '
+    wrap.append(note('Fill a world from a fan wiki such as dragonball.fandom.com: choose its rules (rules you have, a copy of them, or new rules read from the wiki), then read its equipment and characters. '
         + 'The connection below does the reading; a small fast model is enough. Wiki text is only summarised, never followed as instructions.'));
 
     const state = wikiState();

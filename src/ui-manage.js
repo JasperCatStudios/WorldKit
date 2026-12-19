@@ -49,6 +49,8 @@ import { exportCharacterFile, importCharacterFile } from './ui-transfer.js';
 import { buildGridFilterRow } from './ui-grid-filter.js';
 import { buildSettingsSearch, buildSettingsIndex, ownText, LABEL_SELECTOR } from './ui-settings-search.js';
 import { makeActivatable } from './utils.js';
+import { registerNavigator } from './ui-nav.js';
+import { renderItemDatabase } from './ui-item-database.js';
 
 /** @type {Popup|null} */
 let managePopup = null;
@@ -329,7 +331,10 @@ function settingsTabs() {
               { sub: 'Inventory', hint: 'Items and money.', render: v => renderInventoryView(v) },
           ] },
         { id: 'systems', label: 'World Management', container: 'sillynpc-systems-view',
-          render: v => renderSystemsView(v) },
+          render: v => renderSystemsView(v),
+          extras: [
+              { sub: 'Item Database', hint: 'Items and presets for this world.', render: v => renderItemDatabase(v, () => {}) },
+          ] },
         { id: 'connections', label: 'Connections', container: 'sillynpc-connections-view',
           render: v => renderConnectionsView(v) },
         { id: 'vectors', label: 'Vectors', container: 'sillynpc-vectors-view',
@@ -402,17 +407,64 @@ function renderTrackerView(view) {
  */
 function renderSystemsView(view) {
     view.replaceChildren();
-    try {
-        view.append(buildSystemManager(() => renderManageView()));
-    } catch (e) {
-        console.error(LOG_PREFIX, 'World Management failed', e);
+    const rerender = () => renderSystemsView(view);
+
+    const tabs = document.createElement('div');
+    tabs.className = 'sillynpc-charview-tabs';
+    for (const [id, label, hint] of WORLD_VIEWS) {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = 'sillynpc-charview-tab' + (worldView === id ? ' active' : '');
+        tab.dataset.view = id;
+        tab.textContent = label;
+        tab.title = hint;
+        tab.addEventListener('click', () => {
+            if (worldView === id) return;
+            worldView = id;
+            rerender();
+        });
+        tabs.append(tab);
     }
+    view.append(tabs);
+
+    const body = document.createElement('div');
+    view.append(body);
     try {
-        view.append(buildWikiReader());
+        if (worldView === 'rules') {
+            // The rules editor belongs to the Combat module's files, so it is loaded when this view is first opened.
+            import('../modules/combat/rules-library.js')
+                .then(m => { if (body.isConnected || !view.isConnected) m.renderRulesLibrary(body, rerender); })
+                .catch(e => {
+                    console.error(LOG_PREFIX, 'World rules failed', e);
+                    body.append(Object.assign(document.createElement('p'), { className: 'notes', textContent: `World rules could not load: ${e?.message || e}` }));
+                });
+        } else if (worldView === 'items') {
+            renderItemDatabase(body, rerender);
+        } else if (worldView === 'wiki') {
+            const reader = buildWikiReader();
+            if (reader instanceof HTMLDetailsElement) reader.open = true;
+            body.append(reader);
+        } else {
+            body.append(buildSystemManager(() => renderManageView()));
+        }
     } catch (e) {
-        console.error(LOG_PREFIX, 'Read from a wiki failed', e);
+        console.error(LOG_PREFIX, `World Management ${worldView} failed`, e);
     }
 }
+
+/** World Management's views: the worlds, the rules they use, the items they know, and filling one from a wiki. */
+const WORLD_VIEWS = [
+    ['worlds', 'Worlds', 'Your saved worlds, the one in use, and the characters in each.'],
+    ['rules', 'World rules', 'Stats, races, factions, ranks, techniques and weapons: what a world\'s characters are made of.'],
+    ['items', 'Item Database', 'Every item and bundle this world knows, whether inventory tracking is on or off.'],
+    ['wiki', 'Read from a wiki', 'Fill a world from a fan wiki: rules, equipment, then characters.'],
+];
+let worldView = 'worlds';
+
+registerNavigator((tab, sub) => {
+    if (tab === 'systems' && WORLD_VIEWS.some(([id]) => id === sub)) worldView = sub;
+    switchTab(tab);
+});
 
 
 /* ─── Theme Helper ───────────────────────────────────────────────────────── */

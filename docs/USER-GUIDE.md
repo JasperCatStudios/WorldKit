@@ -434,15 +434,16 @@ A person with nothing carries the message **Carrying nothing.**
 
 **What comes with Worldkit.** Ten example items (Healing Potion, Antidote, Torch, Rope, Lockpick, Waterskin, Bread Loaf, Iron Key, Silver Ring, Old Map) and three example presets (**Traveller's Pack**, **Healer's Satchel**, **Thief's Tools**). They are small on purpose, and they cannot be deleted.
 
-**Where it is.** **Trackers**, then **Inventory**, then scroll to **Item Database** at the bottom of the page.
+**Where it is.** **World Management**, then **Item Database**. It belongs to the world, so it is there whether inventory tracking is on or off. **Trackers, Inventory** has an **Open the Item Database** button that goes straight to it.
 
 **How to use it.**
 
-1. Under **Presets**, click **Give to me** beside a preset. Its items and money go into your pack in the open chat. (The button is greyed out when no chat is open.)
-2. Under **Items**, type in the **Search the items** box to narrow the list. Items are grouped by category; click a group to open it. Click **Give to me** beside an item to add one.
-3. To add your own item, fill in **Add your own item** (name, category, price, uses, description) and click **Add to the database**. Your items show under **Yours** and have a **Delete** button.
-4. To make a preset, click **+ Make a preset**. Type a name, an optional line about it, an optional amount of money, and one item per line with a number after it, for example `Healing Potion x3`. Names that exist in the database get their kind and note filled in; other names are added as plain items. Click **Add preset**. Your presets have **Edit** and **Delete** buttons.
-5. On a character's profile, open the **Inventory** tab. Below the item boxes, type a name in **From the item database** and press Enter (or click the book button) to give that item. The **Give a preset...** dropdown hands over a whole preset. This works for any character, not only you.
+1. **Items** is a list beside an editor. Type in **Search the items**, or pick a category, to narrow the list. Click an item to see and change it on the right.
+2. Change any field and click **Save item**. A built-in item you change keeps your version in its place, tagged **edited**; **Undo my edit** brings the original back. Your own items have **Delete**.
+3. Click **+ New item** to add one: name, category, price, what it sells for, uses, grade, stats, who it belongs to and a description, plus **Locked** (only an activity hands it out) and **Illegal**. Click **Add to the database**.
+4. **Give to me** on an item, or on a preset card, puts it into your pack in the open chat. (It is greyed out when no chat is open.)
+5. Under **Presets**, click **+ New preset**. Type a name, an optional line about it, an optional amount of money, and one item per line with a number after it, for example `Healing Potion x3`. Names that exist in the database get their kind and note filled in; other names are added as plain items. Click **Add preset**. Every preset has **Edit**; yours have **Delete**, and an edited built-in has **Undo my edit**.
+6. On a character's profile, open the **Inventory** tab. Below the item boxes, type a name in **From the item database** and press Enter (or click the book button) to give that item. The **Give a preset...** dropdown hands over a whole preset. This works for any character, not only you.
 
 **Big item lists come from the Content Kit.** The large item list in the content pack (hundreds of items and several presets) is not built in. Open the **Content Kit** tab, download the kit, then under **Item databases** click **Import**. The items are added to **Yours** and can be searched, given and deleted like your own. Importing again replaces them in place; it never makes copies.
 
@@ -911,7 +912,7 @@ The result of a game or fight can be sent to the story. The panel offers these m
 
 ### What it is
 
-A system for fights and sparring, run by the rules of a **world type**. Worldkit ships with rules inspired by Fire Emblem, Bleach and Black Clover, and you can write your own.
+A system for fights and sparring, run by a world's **world rules** (once called world types). Worldkit ships with rules inspired by Fire Emblem, Bleach and Black Clover, and you can write your own.
 
 ### Why you might want it
 
@@ -946,15 +947,23 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 - **Guard (name)**: shown once for each ally who is still standing. You stand in front of them. Until your next turn, every blow aimed at that ally is rolled against **you** instead: the attacker's attack against your defense, your defending abilities, and your brace, exactly as if they had chosen you. The first blow is braced as well, and the ally is untouched. A fighter card shows **Guarding (name)** while it holds. Guard counts as a brace or dodge, so you cannot use it twice in a row or more than twice in five turns.
 - **Tools** from your belt, and **Run** (real fights only).
 
-**Your own world type**
+**World rules, and making your own**
 
-1. Open the type editor from the combat settings.
-2. Add stats, sections, and lists of abilities and gear.
-3. Save the type. It is available to choose when you start a fight.
+World rules live in **World Management**, under **World rules**: one list of every set, built-in and yours. Each world uses one set, and several worlds can share it. The Combat tab's **Overview** shows which rules this world uses, with a button to change them.
+
+1. In **World Management, World rules**, click **Use in this world** on a set to pick it for the world you are in.
+2. To make your own, click **+ New world rules** and choose where they start: a blank starter, a copy of rules you have, **Read from a wiki**, or a file someone shared. Give them a name and click **Start editing**.
+3. Fill in the parts: the world, stats, damage kinds, roles, pools, ranks and skills, techniques, weapons and tools, and factions with their colours. **Save world rules** sits at the top and the bottom of the editor, and the line beside the top one says what still stops it from saving.
+4. What you type is kept as you go. Leaving the editor, switching tabs, closing the window or reloading never loses it: World rules shows **Not saved yet** with **Continue** and **Discard** until you save or throw it away.
+5. **Undo my changes** on a set takes back your techniques, weapon rules and Armoury items for it, made on the Combat tab.
+
+**The Combat tab**
+
+**Overview** (rules in use, fight defaults for stakes and difficulty, old numbers to copy over, how the rules fill each role), **Roster**, **Techniques**, **Equipment** (weapon rules and the Armoury), **Enemies**, **Combat art** and **Story results**. Every tab follows the rules this world uses.
 
 **Portraits for generic enemies**
 
-Under **Modules, Combat, Generic Enemies**, open a class: its portrait is at the top, with the same buttons a character's has (**Browse...**, the wand to generate, the arrows, the bin, **Find lost**). Every enemy of that class fights with it. A class's portraits are kept by its world and its id, not its name, so renaming the class keeps them, and deleting a class and making it again under the same name brings them back. Saving the class's numbers never changes its portrait. They are protected like character portraits: two open copies of SillyTavern do not lose each other's, and **Delete all character portraits** leaves them alone.
+Under **Modules, Combat, Enemies**, open a class: its portrait is at the top, with the same buttons a character's has (**Browse...**, the wand to generate, the arrows, the bin, **Find lost**). Every enemy of that class fights with it. A class's portraits are kept by its world and its id, not its name, so renaming the class keeps them, and deleting a class and making it again under the same name brings them back. Saving the class's numbers never changes its portrait. They are protected like character portraits: two open copies of SillyTavern do not lose each other's, and **Delete all character portraits** leaves them alone.
 
 **Sending the result to the story**
 
@@ -969,7 +978,7 @@ A combat window with the people in the fight, their stats, and the turn order. W
 
 - **Enable Combat**: the switch in **Modules**.
 - **Connection**: the connection used for generating combat stats from lore, and for the table talk during a fight. Choose it on **Connections**, under **Combat**.
-- **World type**: the rules a fight follows. The built-in ones are Fire Emblem, Bleach and Black Clover.
+- **World rules**: the rules a fight follows, picked in **World Management, World rules**. The built-in ones are Fire Emblem, Bleach and Black Clover.
 
 #### Leveling
 

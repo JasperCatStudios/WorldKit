@@ -89,7 +89,7 @@ export function renderGenericEnemies(host, rerender) {
     const type = activeCombatType();
     host.append(el('h4', 'sillynpc-combat-heading', 'Generic Enemies'));
     if (!type) {
-        host.append(el('p', 'notes', 'Pick a world type under Settings first. Each world keeps its own enemies.'));
+        host.append(el('p', 'notes', 'Pick world rules for this world in World Management first. Each set of rules keeps its own enemies.'));
         return;
     }
     host.append(el('small', 'notes',

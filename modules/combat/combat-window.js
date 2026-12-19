@@ -572,7 +572,7 @@ function drawBattle(body) {
     }
     const row = el('div', 'snpc-fight-actions');
     const mine = offeredActions(type, actor.view, actor.weapon, activeAbilities(actor), state.mode, actor.loadout, { generic: true, fighter: actor });
-    if (!mine.length) row.append(el('p', 'notes', 'This world type has no actions.'));
+    if (!mine.length) row.append(el('p', 'notes', 'These world rules have no actions.'));
     for (const action of mine) {
         let affordable = canPay(actor.view, action);
         const fullHealth = action.key === 'heal' && actor.view.pools.health && actor.view.pools.health.cur >= actor.view.pools.health.max;
@@ -661,7 +661,7 @@ function drawBattle(body) {
 function drawSetup(body) {
     const type = activeCombatType();
     if (!type) {
-        body.append(el('p', 'notes', 'Pick a world type under Modules, Combat, then come back.'));
+        body.append(el('p', 'notes', 'Pick world rules for this world in World Management, then come back.'));
         return;
     }
     const { player, foes, suggested } = roster();

@@ -72,7 +72,7 @@ const statNames = (draft) => draft.stats.map(s => s.id || s.label).filter(Boolea
  * @param {HTMLElement} host
  * @param {{ start: object, editing: boolean, onDone: () => void }} opts start is a draft
  */
-export function renderTypeEditor(host, { start, editing, onDone }) {
+export function renderTypeEditor(host, { start, editing, onDone, onLeave }) {
     const draft = start;
     // The forms edit draft.extra in place. Anything else a file carried that no form covers is kept as it is and saved
     // back with the type, so editing never drops data.
@@ -83,7 +83,7 @@ export function renderTypeEditor(host, { start, editing, onDone }) {
     host.replaceChildren();
 
     const status = el('div', 'sillynpc-te-status');
-    const saveButton = el('button', 'menu_button', editing ? 'Save changes' : 'Save world type');
+    const saveButton = el('button', 'menu_button', editing ? 'Save changes' : 'Save world rules');
     saveButton.type = 'button';
 
     const take = () => {
@@ -116,22 +116,30 @@ export function renderTypeEditor(host, { start, editing, onDone }) {
     // The Save button at the top as well as the bottom, with the one thing still stopping it, so a long form never
     // leaves you looking for where to save.
     const topBar = el('div', 'sillynpc-actions sillynpc-te-topbar');
-    const topSave = el('button', 'menu_button', editing ? 'Save changes' : 'Save world type');
+    const topSave = el('button', 'menu_button snpc-idb-primary', editing ? 'Save changes' : 'Save world rules');
     topSave.type = 'button';
     topSave.addEventListener('click', () => saveButton.click());
     const topNote = el('small', 'notes', '');
-    host.append(el('h4', 'sillynpc-combat-heading', editing ? `Editing ${draft.name}` : 'New world type'));
-    topBar.append(topSave, topNote);
+    host.append(el('h3', 'sillynpc-section-title', editing ? `Editing ${draft.name}` : 'New world rules'));
+    topBar.append(topSave);
+    if (onLeave) {
+        const leave = el('button', 'menu_button', 'Leave for now');
+        leave.type = 'button';
+        leave.title = 'Back to the list. What you typed is kept, and you can carry on from there.';
+        leave.addEventListener('click', onLeave);
+        topBar.append(leave);
+    }
+    topBar.append(topNote);
     host.append(topBar);
     host.append(el('p', 'notes',
-        'A world type is a rulebook for fights: which stats a character has, how an attack is rolled and how much damage it does. '
+        'World rules say what a character is made of here and how a fight goes: which stats a sheet has, how an attack is rolled and how much damage it does. '
         + 'Fields marked with an example are safe to change one at a time; the box at the bottom checks your work live. '
         + 'What you type is kept as you go, even if you leave this screen or close the window, and you come back to it here. '
-        + 'It joins your world types when you press Save. Built-in worlds are never changed.'));
+        + 'It joins your world rules when you press Save. Built-in rules are never changed.'));
 
     /* -------------------------------------------------------------- basics */
     const basics = section('1. The world', 'Its name and a line to remind you what it is.');
-    basics.append(field('Name', 'Shown in the world type list and on every combat screen.',
+    basics.append(field('Name', 'Shown in World rules and on every combat screen.',
         input(draft.name, 'e.g. Lantern Coast Skirmishes', (v) => { draft.name = v; touch(); })));
     basics.append(field('Description', 'Optional. One or two sentences about what kind of fights this world is for.',
         input(draft.description, 'e.g. Quick sword and spell duels, d20 rolls, stats from 0 to 100', (v) => { draft.description = v; touch(); })));
@@ -402,14 +410,14 @@ export function renderTypeEditor(host, { start, editing, onDone }) {
         settings.combatTypes[out.type.id] = out.type;
         settings.combatTypeDraft = null;
         saveSettings();
-        toastr.success(`Saved "${out.type.name}". It is in the World types list now.`, PRODUCT_NAME);
+        toastr.success(`Saved "${out.type.name}". It is in World rules now.`, PRODUCT_NAME);
         onDone();
     });
     const cancel = el('button', 'menu_button', 'Discard');
     cancel.type = 'button';
-    cancel.title = 'Throw this draft away. Your saved world types are not touched.';
+    cancel.title = 'Throw this draft away. Your saved world rules are not touched.';
     cancel.addEventListener('click', () => {
-        if (!window.confirm(editing ? `Throw away your unsaved changes to ${draft.name || 'this world type'}?` : 'Throw away this new world type? It has not been saved.')) return;
+        if (!window.confirm(editing ? `Throw away your unsaved changes to ${draft.name || 'these rules'}?` : 'Throw away these new world rules? They have not been saved.')) return;
         dropTypeDraft();
         onDone();
     });
@@ -478,7 +486,7 @@ export function exportTemplateFile(fromId) {
     let type;
     if (fromId) {
         const source = getType(getSettings().combatTypes, fromId);
-        if (!source) { toastr.error('That world type was not found.', PRODUCT_NAME); return; }
+        if (!source) { toastr.error('Those world rules were not found.', PRODUCT_NAME); return; }
         type = typeToFile(source);
     } else {
         const draft = blankDraft();
@@ -493,7 +501,7 @@ export function exportTemplateFile(fromId) {
     type.name = fromId ? `${type.name} (template)` : 'My world (template)';
     type.builtin = false;
     offerDownload(type, `worldkit-world-${id}.json`);
-    toastr.success(`Saved the ${fromId ? type.name : 'blank'} template. Edit the file, then use Import a world type file.`, PRODUCT_NAME);
+    toastr.success(`Saved the ${fromId ? type.name : 'blank'} template. Edit the file, then use Import a file under World rules.`, PRODUCT_NAME);
 }
 
 /** Saves a custom type as a file anybody can import. */

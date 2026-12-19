@@ -50,3 +50,15 @@ test('a new blank world says what stops it saving', () => {
     named.name = 'Mine';
     assert.deepEqual(buildType(named, { takenIds: [], builtinIds: BUILTIN_IDS, editingId: '' }).errors, []);
 });
+
+import { worldsUsingTypes } from '../src/combat-types.js';
+
+test('which worlds use which rules, the world in use read live', () => {
+    const presets = {
+        'Soul Society': { config: { combat: { activeType: 'old_saved' } } },
+        Hueco: { config: { combat: { activeType: 'bleach' } } },
+        Empty: { config: {} },
+    };
+    assert.deepEqual(worldsUsingTypes(presets, 'Soul Society', 'bleach'), { bleach: ['Soul Society', 'Hueco'] });
+    assert.deepEqual(worldsUsingTypes({}, '', ''), {});
+});

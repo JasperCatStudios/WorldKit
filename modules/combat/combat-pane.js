@@ -6,8 +6,8 @@ import { STATUS_RUNGS, STATUS_DEFAULT } from '../../src/combat-status.js';
 import { getTypeData, hasTypeData, emptyTypeData } from '../../src/combat-store.js';
 import { detectLegacy, legacyPreviewData } from '../../src/combat-migrate.js';
 import {
-    combatPrefs, allTypes, activeCombatType, setActiveCombatType, setCombatEnabled,
-    personaRecordFor, isCombatDisabled, isCombatHidden, pendingTypeDraft,
+    combatPrefs, activeCombatType, setCombatEnabled,
+    personaRecordFor, isCombatDisabled, isCombatHidden,
 } from '../../src/combat-access.js';
 import { renderMigrationList, openLegacyMigration } from './migration-ui.js';
 import { renderAbilityEditor } from '../../src/ui-abilities.js';
@@ -16,13 +16,13 @@ import { renderHistoryView } from '../../src/ui-history-inject.js';
 import { renderCombatArt } from '../../src/ui-combat-art.js';
 import { renderGenericEnemies } from '../../src/ui-generic-enemies.js';
 import { renderCombatButton } from './combat-window.js';
-import { renderTypeEditor, startDraft, deleteCustomType, importTypeFile, exportTypeFile, exportTemplateFile } from './type-editor.js';
+import { goTo } from '../../src/ui-nav.js';
 
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 /**
- * The Combat tab (fork), base module: pick a world type, see how it maps roles to its own
- * stats, and read every character's numbers under it. Read-only: nothing here writes to a
+ * The Combat tab (fork), base module: the world rules in use (picked in World Management), the fight defaults, how the
+ * rules map roles to their own stats, and read every character's numbers under it. Read-only: nothing here writes to a
  * character. Numbers found in the old places (the flat statusOverrides keys) are shown in
  * italics and marked legacy until a later step migrates them.
  *
@@ -105,126 +105,74 @@ function badge(text, kind) {
     return el('span', `sillynpc-combat-badge is-${kind}`, text);
 }
 
-/* --------------------------------------------------------------- settings view */
+/* --------------------------------------------------------------- overview */
 
-function renderSettings(host, rerender) {
-    // A world type you were making and have not saved or discarded comes back exactly as you left it.
-    const pending = pendingTypeDraft();
-    if (pending) {
-        openEditor(host, rerender, { start: pending.draft, editing: pending.editing });
-        return;
-    }
+/** The fight levels a world offers: its own difficulty table, or one even level. */
+function difficultyRows(type) {
+    const rows = type?.resolution?.difficulty;
+    return Array.isArray(rows) && rows.length ? rows : [{ level: 2, mod: 0 }];
+}
+
+/**
+ * Overview: which world rules this world uses (picked and changed in World Management), the fight defaults, the old
+ * numbers to copy over, and how the rules fill each role. Every other Combat tab follows the rules in use.
+ */
+function renderOverview(host, rerender) {
     const prefs = combatPrefs();
-    const types = allTypes();
-
-    const row = el('div', 'sillynpc-setting-row');
-    row.append(el('label', '', 'World type'));
-    const select = el('select', 'text_pole');
-    const none = el('option', '', '- pick a world type -');
-    none.value = '';
-    select.append(none);
-    for (const { type, errors } of types) {
-        const option = el('option', '', `${type.name}${type.builtin ? ' (built-in)' : ''}${errors.length ? ' - has errors' : ''}`);
-        option.value = type.id;
-        if (errors.length) option.disabled = true;
-        select.append(option);
-    }
-    select.value = prefs.activeType;
-    select.addEventListener('change', () => { setActiveCombatType(select.value); renderCombatButton(); rerender(); });
-    row.append(select);
-    host.append(row);
-
-    const note = el('small', 'notes',
-        'Each System remembers its own world type. A new System starts with none picked.');
-    host.append(note);
-
     const type = activeCombatType();
-    if (prefs.activeType && !type) {
-        host.append(el('p', 'notes', 'The picked world type is missing or invalid, so nothing is shown. Pick another.'));
-    }
-    if (type) host.append(renderRoleTable(type));
-    if (type) renderMigrationList(host, type, rerender);
+    const toRules = () => { if (!goTo('systems', 'rules')) toastr.info('Open World Management, then World rules.', PRODUCT_NAME); };
 
-    host.append(el('h4', 'sillynpc-combat-heading', 'World types'));
-    host.append(renderTypeToolbar(host, types, rerender));
-    const list = el('div', 'sillynpc-combat-types');
-    for (const { type: t, errors, warnings } of types) {
-        const item = el('div', 'sillynpc-combat-type');
-        const head = el('div', 'sillynpc-combat-type-head');
-        head.append(el('b', '', t.name));
-        head.append(badge(t.builtin ? 'built-in' : 'custom', t.builtin ? 'muted' : 'info'));
-        head.append(badge(errors.length ? `${errors.length} error${errors.length === 1 ? '' : 's'}` : 'valid',
-            errors.length ? 'bad' : 'good'));
-        item.append(head);
-        if (t.description) item.append(el('small', 'notes', t.description));
-        item.append(el('small', 'notes',
-            `${t.stats.length} stats, ${t.proficiencies.length} proficiencies, ${t.channels.map(c => c.label).join(' / ')} damage.`));
-        for (const message of [...errors, ...warnings]) {
-            item.append(el('small', errors.includes(message) ? 'sillynpc-combat-problem' : 'notes', message));
+    const top = el('div', 'snpc-combat-overview');
+    const rules = el('div', 'snpc-idb-card');
+    rules.append(el('b', '', 'World rules in use'));
+    if (type) {
+        rules.append(el('div', 'snpc-combat-inuse', type.name));
+        rules.append(el('small', 'notes', `${type.stats.length} stats, ${type.proficiencies.length} skills, ${(type.abilities || []).length} techniques. Each world remembers its own rules.`));
+    } else if (prefs.activeType) {
+        rules.append(el('small', 'sillynpc-combat-problem', 'The rules this world used are missing or have a problem, so nothing is shown.'));
+    } else {
+        rules.append(el('small', 'notes', 'This world has no rules picked yet. Pick some, or make your own, in World Management.'));
+    }
+    const change = el('button', 'menu_button', type ? 'Change in World Management' : 'Pick in World Management');
+    change.type = 'button';
+    change.addEventListener('click', toRules);
+    rules.append(change);
+    top.append(rules);
+
+    if (type) {
+        const defaults = el('div', 'snpc-idb-card');
+        defaults.append(el('b', '', 'Fight defaults'));
+        defaults.append(el('small', 'notes', 'What a new fight starts with. You can still change both when you set one up.'));
+        const stakes = el('select', 'text_pole');
+        stakes.append(new Option('Spar: guard first, then yield', 'spar'), new Option('Fight: straight to health', 'fight'));
+        const hasGuard = type.pools.some(p => p.role === 'guard');
+        if (!hasGuard) stakes.options[0].disabled = true;
+        stakes.value = prefs.playStakes && (hasGuard || prefs.playStakes === 'fight') ? prefs.playStakes : (hasGuard ? 'spar' : 'fight');
+        stakes.addEventListener('change', () => { combatPrefs().playStakes = stakes.value; saveSettings(); });
+        const level = el('select', 'text_pole');
+        for (const row of difficultyRows(type)) {
+            const mod = Number(row.mod) || 0;
+            const option = new Option(`Level ${row.level}${mod ? ` (${mod > 0 ? '+' : ''}${mod})` : ' (even)'}`, String(row.level));
+            option.dataset.mod = String(mod);
+            level.append(option);
         }
-        item.append(renderTypeActions(host, t, rerender));
-        list.append(item);
+        const even = [...level.options].find(o => o.dataset.mod === '0');
+        if (even) level.value = even.value;
+        if (prefs.playDifficulty && [...level.options].some(o => o.value === prefs.playDifficulty)) level.value = prefs.playDifficulty;
+        level.addEventListener('change', () => { combatPrefs().playDifficulty = level.value; saveSettings(); });
+        for (const [label, control] of [['Stakes', stakes], ['Difficulty', level]]) {
+            const f = el('label', 'snpc-idb-field');
+            f.append(el('span', '', label), control);
+            defaults.append(f);
+        }
+        top.append(defaults);
     }
-    host.append(list);
-}
+    host.append(top);
 
-/** Opens the world type editor in place of the settings view; Save or Cancel brings the view back. */
-function openEditor(host, rerender, { start, editing }) {
-    host.replaceChildren();
-    renderTypeEditor(host, { start, editing, onDone: () => { host.replaceChildren(); rerender(); } });
-}
-
-/** Make your own world type: from a small starter, or from a copy of any existing one. */
-function renderTypeToolbar(host, types, rerender) {
-    const bar = el('div', 'sillynpc-te-toolbar');
-    bar.append(el('small', 'notes',
-        'Make your own world type with its own stats, roles and rules. Start from a small blank starter, or copy a world that is already here and change it. Each field in the editor shows an example. You can also export a template file, edit it in a text editor and import it back.'));
-    const row = el('div', 'sillynpc-actions');
-    const pick = el('select', 'text_pole');
-    pick.append(new Option('Blank starter', ''));
-    for (const { type } of types) pick.append(new Option(`Copy of ${type.name}`, type.id));
-    const make = el('button', 'menu_button', 'Create a world type');
-    make.type = 'button';
-    make.addEventListener('click', () => openEditor(host, rerender, { start: startDraft(pick.value), editing: false }));
-    const load = el('button', 'menu_button', 'Import a world type file');
-    load.type = 'button';
-    load.title = 'Add a world type someone shared with you (a .json file)';
-    load.addEventListener('click', () => importTypeFile(rerender));
-    const template = el('button', 'menu_button', 'Export as a template file');
-    template.type = 'button';
-    template.title = 'Save the chosen world (or the blank starter) as a .json file you can edit in a text editor and import back as a world of its own';
-    template.addEventListener('click', () => exportTemplateFile(pick.value));
-    row.append(pick, make, load, template);
-    bar.append(row);
-    return bar;
-}
-
-/** Copy, and for custom types edit and delete. */
-function renderTypeActions(host, type, rerender) {
-    const row = el('div', 'sillynpc-actions');
-    const button = (label, title, onClick) => {
-        const b = el('button', 'menu_button', label);
-        b.type = 'button';
-        b.title = title;
-        b.addEventListener('click', onClick);
-        row.append(b);
-    };
-    if (!type.builtin) {
-        button('Edit', 'Change this world type', () => openEditor(host, rerender, { start: startDraft(type.id), editing: true }));
+    if (type) {
+        renderMigrationList(host, type, rerender);
+        host.append(renderRoleTable(type));
     }
-    if (!type.builtin) button('Export', 'Save this world type as a file to share', () => exportTypeFile(type));
-    else button('Export template', 'Save this world as a file to edit and import back as a world of its own', () => exportTemplateFile(type.id));
-    button('Copy', 'Make an editable copy', () => openEditor(host, rerender, { start: startDraft(type.id), editing: false }));
-    if (!type.builtin) {
-        button('Delete', 'Remove this world type. Characters keep their numbers for it.', () => {
-            if (!window.confirm(`Delete ${type.name}? Characters keep their saved numbers for it.`)) return;
-            deleteCustomType(type.id);
-            if (combatPrefs().activeType === type.id) setActiveCombatType('');
-            renderCombatButton();
-            rerender();
-        });
-    }
-    return row;
 }
 
 /** Which stat or formula fills each role, in the world's own words. */
@@ -306,7 +254,7 @@ function rosterRecords() {
 function renderRoster(host, rerender) {
     const type = activeCombatType();
     if (!type) {
-        host.append(el('p', 'notes', 'Pick a world type in Settings to see the roster.'));
+        host.append(el('p', 'notes', 'Pick world rules for this world in World Management to see the roster.'));
         return;
     }
 
@@ -435,15 +383,15 @@ function renderRoster(host, rerender) {
 /* ------------------------------------------------------------------------ pane */
 
 const VIEWS = [
-    { id: 'settings', label: 'Settings', render: renderSettings },
+    { id: 'overview', label: 'Overview', render: renderOverview },
     { id: 'roster', label: 'Roster', render: renderRoster },
-    { id: 'abilities', label: 'Abilities', render: renderAbilityEditor },
-    { id: 'armoury', label: 'Armoury', render: renderArmoury },
-    { id: 'enemies', label: 'Generic Enemies', render: renderGenericEnemies },
-    { id: 'history', label: 'History', render: renderHistoryView },
-    { id: 'art', label: 'Combat Art', render: renderCombatArt },
+    { id: 'abilities', label: 'Techniques', render: renderAbilityEditor },
+    { id: 'armoury', label: 'Equipment', render: renderArmoury },
+    { id: 'enemies', label: 'Enemies', render: renderGenericEnemies },
+    { id: 'art', label: 'Combat art', render: renderCombatArt },
+    { id: 'history', label: 'Story results', render: renderHistoryView },
 ];
-let activeView = 'settings';
+let activeView = 'overview';
 
 /**
  * @param {HTMLElement} pane
