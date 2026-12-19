@@ -40,6 +40,7 @@ import { applyFactionTheme, buildFactionBanner, factionPalette, safeWorld } from
 import { activeCombatType } from './combat-access.js';
 import { renderModulesView } from './ui-modules.js';
 import { buildSystemManager } from './ui-system-manager.js';
+import { buildWikiReader } from './ui-wiki-read.js';
 import { loadStateFromMetadata, hasOpenChat } from './status-logic.js';
 import { renderCollectionUI, attachCollectionListeners, resolveCollectionTarget, persistCollectionEdit, updateExtensionTheme, repositionCloseButton, hideEmptySections } from './ui-shared.js';
 import { buildBulkBar, buildBulkCheckbox, spliceIndexes } from './ui-bulk-select.js';
@@ -405,6 +406,11 @@ function renderSystemsView(view) {
         view.append(buildSystemManager(() => renderManageView()));
     } catch (e) {
         console.error(LOG_PREFIX, 'World Management failed', e);
+    }
+    try {
+        view.append(buildWikiReader());
+    } catch (e) {
+        console.error(LOG_PREFIX, 'Read from a wiki failed', e);
     }
 }
 

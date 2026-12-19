@@ -110,6 +110,21 @@ function rankText(value) {
 }
 
 /**
+ * Where a lore value sits on a ladder: a whole word rung first ("Trained", "Master (self-taught)"),
+ * then a letter grade ("Rank SS", "A (Private training)"). Word ladders such as Novice to Master
+ * used to fail here, because only one or two letters were read.
+ */
+function rungOf(ladder, value) {
+    if (!ladder) return -1;
+    const raw = String(value ?? '').replace(/^\s*Rank\s+/i, '').trim();
+    const word = /^([^(,;]+?)\s*(?:[(,;]|$)/.exec(raw)?.[1] || '';
+    const byWord = word ? rungIndex(ladder, word) : -1;
+    if (byWord >= 0) return byWord;
+    const text = rankText(raw);
+    return text ? rungIndex(ladder, text) : -1;
+}
+
+/**
  * One table row, as writes onto a world type.
  *
  * Attribute names are matched through the type's loreImport.statMap (lore name -> the type's
@@ -150,8 +165,7 @@ export function mapRow(row, type, { rescaleValues = true } = {}) {
         const prof = id && type.proficiencies.find(p => p.id === id);
         if (!prof) { unknown.push({ key, value, reason: 'no matching proficiency' }); continue; }
         const ladder = ladderOf(type, prof.ladder);
-        const text = rankText(value);
-        const idx = text ? rungIndex(ladder, text) : -1;
+        const idx = rungOf(ladder, value);
         if (idx < 0) { unknown.push({ key, value, reason: 'rank is not on the ladder' }); continue; }
         writes.push({ target: `profs.${id}`, value: ladder.rungs[idx], key });
     }

@@ -4176,3 +4176,15 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
     font-size: 0.8em;
     min-height: 1.2em;
 }
+
+/* Read from a wiki (World Management) */
+.wk-wiki .wk-wiki-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.wk-wiki .wk-wiki-row .text_pole { flex: 1 1 200px; min-width: 0; }
+.wk-wiki .wk-wiki-step { border-top: 1px solid var(--SmartThemeBorderColor, #444); margin-top: 10px; padding-top: 6px; }
+.wk-wiki .wk-wiki-list { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 4px; border: 1px solid var(--SmartThemeBorderColor, #444); border-radius: 6px; }
+.wk-wiki .wk-wiki-list:empty { display: none; }
+.wk-wiki .wk-wiki-tick { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.wk-wiki .wk-wiki-cats { display: flex; flex-wrap: wrap; gap: 4px; }
+.wk-wiki .wk-wiki-title { font-weight: bold; margin-top: 6px; }
+.wk-wiki .wk-wiki-line { margin: 2px 0; }
+.wk-wiki .wk-wiki-item { line-height: 1.5; }
