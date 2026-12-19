@@ -36,6 +36,8 @@ import {
     activeAbilities, toolActions, fleeChance, attemptFlee, defensiveLocked,
 } from '../../src/combat-fight.js';
 
+import { playTurnArt, primeArt, artBusy, stopArt } from '../../src/combat-art.js';
+
 import { PRODUCT_NAME } from '../../src/constants.js';
 /**
  * The combat button, in the same corner row as the phone and the games (fork).
@@ -258,6 +260,25 @@ function playOneFoe() {
     const turn = autoTurn(session.type, session.state);
     persistAll();
     return turn;
+}
+
+/**
+ * Combat art (fork): the cut-ins of a turn, each with its sound. A moment with no picture shows and plays nothing.
+ * Never in the way of the fight: the turn has already been played when its pictures show.
+ */
+function showArt(turn, watched = false) {
+    if (!session || !turn?.events?.length) return;
+    const { state, records } = session;
+    const namesOf = (id) => [state.fighters[id]?.name, records?.get(id)?.className].filter(Boolean);
+    playTurnArt(turn, { fighters: state.fighters, namesOf, watched }).catch(err => console.warn('[Worldkit] combat art failed', err));
+}
+
+/** Reads the art folder as a fight starts and loads its fighters' pictures, so the first cut-in is not late. */
+function primeFightArt() {
+    if (!session) return;
+    const names = [];
+    for (const [id, f] of Object.entries(session.state.fighters)) names.push(f.name, session.records?.get(id)?.className);
+    primeArt(names.filter(Boolean)).catch(() => {});
 }
 
 /** Puts these characters back to full health (status S+), for a fresh test. Sheets they do not have stay unmade. */
@@ -528,7 +549,7 @@ function drawBattle(body) {
         body.append(el('p', 'snpc-fight-turn', first ? `${who} goes first.` : `${who}'s turn.`));
         const go = el('button', 'menu_button', first ? 'Begin' : 'Continue');
         go.type = 'button';
-        go.addEventListener('click', () => { const turn = playOneFoe(); draw(); lineAfterTurn(turn); watcherLine(turn); });
+        go.addEventListener('click', () => { const turn = playOneFoe(); draw(); showArt(turn); lineAfterTurn(turn); watcherLine(turn); });
         const row = el('div', 'snpc-fight-actions');
         row.append(go);
         body.append(row);
@@ -569,6 +590,7 @@ function drawBattle(body) {
             if (!result.ok) { toastr.warning(result.reason, PRODUCT_NAME); return; }
             persistAll();
             draw();
+            showArt({ actor, events: result.events || [] });
             watcherLine({ actor, events: result.events || [] });
         });
         row.append(button);
@@ -585,6 +607,7 @@ function drawBattle(body) {
             if (!result.ok) { toastr.warning(result.reason, PRODUCT_NAME); return; }
             persistAll();
             draw();
+            showArt({ actor, events: result.events || [] });
             watcherLine({ actor, events: result.events || [] });
         });
         row.append(button);
@@ -600,6 +623,7 @@ function drawBattle(body) {
             if (!result.ok) { toastr.warning(result.reason, PRODUCT_NAME); return; }
             persistAll();
             draw();
+            showArt({ actor, events: result.events || [] });
             watcherLine({ actor, events: result.events || [] });
         });
         row.append(button);
@@ -616,6 +640,7 @@ function drawBattle(body) {
             persistAll();
             draw();
             const turn = { actor, events: result.events || [] };
+            showArt(turn);
             fleeReaction(turn);
             watcherLine(turn);
         });
@@ -1042,6 +1067,7 @@ function beginFight() {
         posting: false,
         failed: false,
     };
+    primeFightArt();
     draw();
 }
 
@@ -1238,6 +1264,7 @@ function beginWatch() {
         type, state, pace: null, records, chat: openingChat, talkTo: '', talking: false, saved: false, reported: false, posting: false, failed: false,
         spectators: watchers, spectator: true, auto: false, speed: SPEEDS[1][1], chatter: 'notable', timer: null,
     };
+    primeFightArt();
     draw();
 }
 
@@ -1253,6 +1280,7 @@ function watchStep() {
     const turn = autoTurn(session.type, session.state);
     persistAll();
     draw();
+    if (turn) showArt(turn, true);
     if (turn && worthAWord(turn)) lineAfterTurn(turn);
     if (turn) watcherLine(turn);
 }
@@ -1269,8 +1297,8 @@ function scheduleAuto() {
     if (!session?.auto || session.state.over) return;
     session.timer = setTimeout(() => {
         if (!session?.auto) return;
-        // Wait while someone is speaking (the reply to the viewer, or a fighter's line).
-        if (!session.talking) watchStep();
+        // Wait while someone is speaking (the reply to the viewer, or a fighter's line), and while combat art plays.
+        if (!session.talking && !artBusy()) watchStep();
         scheduleAuto();
     }, session.speed);
 }
@@ -1859,7 +1887,7 @@ function openPanel() {
         const close = el('button', 'snpc-fight-close', '×');
         close.type = 'button';
         close.title = 'Close';
-        close.addEventListener('click', () => { if (session?.auto) { stopAuto(); draw(); } panel.classList.remove('is-open'); });
+        close.addEventListener('click', () => { if (session?.auto) { stopAuto(); draw(); } stopArt(); panel.classList.remove('is-open'); });
         // History is always one click away, in a fight or out of one: narrowed to the opponent when there is one.
         const hist = el('button', 'snpc-fight-histbtn', 'History');
         hist.type = 'button';
@@ -1903,6 +1931,7 @@ export function renderCombatButton() {
 
 function endSession() {
     stopAuto();
+    stopArt();
     session = null;
     ready = null;
     // A new chat has other people in it: the team picks start over.

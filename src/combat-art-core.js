@@ -1,0 +1,337 @@
+/**
+ * Combat art, the rules (fork). Pure, so node can test it; the runtime is combat-art.js, the settings view ui-combat-art.js.
+ *
+ * A picture plays as a short cut-in over the fight when something happens in it, with a sound from the sound maps. A
+ * moment that has no picture shows nothing and plays nothing.
+ *
+ * The pictures are files in one folder, user/images/worldkit-combat-art/ (SillyTavern lists and serves one folder there),
+ * named WHO.WHAT.ext:
+ *
+ *   WHO    a character's name as the fight shows it ("Reina", "Ichigo Kurosaki"), a generic enemy's class name, or
+ *          "any" for anyone
+ *   WHAT   a moment:  attack  crit  hurt  defend  evade  protect
+ *          or the name of an ability, a weapon or an action ("Bolganone", "Killing Edge", "Getsuga Tensho"), which is
+ *          shown in place of the attack (or the defend or evade) picture whenever it is used
+ *   ext    webp, png, gif, jpg, jpeg or avif (animated webp and gif play)
+ *
+ * A number before the extension makes a variant ("Reina.attack.2.webp"); one of them is picked each time. Case, spaces,
+ * dashes and accents do not matter: "kido_bolt", "Kidō Bolt" and "kido-bolt" are the same WHAT.
+ *
+ * Which picture a moment uses, best first:
+ *   1. the person's own picture for the ability, weapon or action used        Reina.bolganone.webp
+ *   2. the person's own picture for the moment (a crit falls back to attack)  Reina.crit.webp, Reina.attack.webp
+ *   3. a picture of the ability, weapon or action for anyone                  any.bolganone.webp
+ *   4. a picture of the moment for anyone                                     any.hurt.webp
+ * With none of these, nothing is shown and nothing is played.
+ *
+ * Which sound plays with it, best first: your pick for that picture (who and what), your pick for the ability for
+ * anyone, a sound that fits the ability's name (fire, thunder, bow, lance...), your pick for the moment, the moment's
+ * default. "none" is silence. A sound the maps do not have is skipped.
+ */
+
+export const ART_FOLDER = 'worldkit-combat-art';
+export const ART_BASE = `/user/images/${ART_FOLDER}/`;
+export const ANYONE = 'any';
+
+export const ART_KINDS = Object.freeze(['attack', 'crit', 'hurt', 'defend', 'evade', 'protect']);
+export const ART_KIND_LABELS = Object.freeze({
+    attack: 'Attack', crit: 'Critical hit', hurt: 'Hurt', defend: 'Defend', evade: 'Evade', protect: 'Protect',
+});
+export const ART_EXTENSIONS = Object.freeze(['webp', 'png', 'gif', 'jpg', 'jpeg', 'avif']);
+
+/** The sound each moment plays when nothing better is picked: names in the Content Kit's sound maps. */
+export const DEFAULT_KIND_SOUNDS = Object.freeze({
+    attack: 'sword_swing',
+    crit: 'critical_hit',
+    hurt: 'punch_hit',
+    defend: 'sword_on_shield',
+    evade: 'cloth_fast_movement',
+    protect: 'shield_block',
+});
+
+/** How long each moment stays up, in milliseconds, at normal speed. */
+export const KIND_MS = Object.freeze({ attack: 1100, crit: 1500, hurt: 800, defend: 950, evade: 900, protect: 1000 });
+export const SPEEDS = Object.freeze({ slow: 1.4, normal: 1, fast: 0.6 });
+
+/** Most cut-ins one turn can show (a turn with follow-ups and counters can have many moments). */
+export const MAX_CUES = 6;
+
+export const ART_DEFAULTS = Object.freeze({
+    enabled: true,       // nothing shows without pictures, so on costs nothing
+    sound: true,         // play a sound with each picture
+    watched: true,       // in fights you only watch, too
+    speed: 'normal',
+    kindSounds: {},      // moment -> sound name ('' is the default, 'none' is silence)
+    picks: {},           // "who|what" -> sound name, for one picture or (who "any") an ability for anyone
+});
+
+const SOUND_NAME = /^[a-z0-9_]{1,60}$/;
+
+/** A file-safe key: lower case, accents gone, anything else one underscore. Matches the ability ids of a world type. */
+export function artSlug(name) {
+    return String(name ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+}
+
+/** A sound name as the sound maps compare it ('' when it is not one). 'none' stays 'none'. */
+function soundName(v) {
+    const s = String(v ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    return SOUND_NAME.test(s) ? s : '';
+}
+
+export function normalizeArtSettings(raw) {
+    const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const kindSounds = {};
+    for (const kind of ART_KINDS) {
+        const s = soundName(r.kindSounds?.[kind]);
+        if (s) kindSounds[kind] = s;
+    }
+    const picks = {};
+    const rawPicks = r.picks && typeof r.picks === 'object' && !Array.isArray(r.picks) ? r.picks : {};
+    for (const [key, value] of Object.entries(rawPicks).slice(0, 2000)) {
+        const [who, what, extra] = String(key).split('|');
+        const k = `${artSlug(who)}|${artSlug(what)}`;
+        const s = soundName(value);
+        if (extra === undefined && artSlug(who) && artSlug(what) && s) picks[k] = s;
+    }
+    return {
+        enabled: r.enabled !== false,
+        sound: r.sound !== false,
+        watched: r.watched !== false,
+        speed: Object.prototype.hasOwnProperty.call(SPEEDS, r.speed) ? r.speed : ART_DEFAULTS.speed,
+        kindSounds,
+        picks,
+    };
+}
+
+/**
+ * Reads one file name. Returns { who, what, whoName, whatName, variant, ext } (who and what as slugs, the names as written) or null when the name does not follow
+ * WHO.WHAT[.N].ext. A name with dots in it ("Dr. Mori.attack.webp") keeps them in WHO.
+ */
+export function parseArtFileName(file) {
+    const name = String(file ?? '').split('/').pop();
+    const m = /^(.+)\.([A-Za-z0-9]+)$/.exec(name);
+    if (!m || !ART_EXTENSIONS.includes(m[2].toLowerCase())) return null;
+    const parts = m[1].split('.');
+    let variant = 1;
+    if (parts.length >= 3 && /^\d{1,3}$/.test(parts[parts.length - 1])) variant = Number(parts.pop());
+    if (parts.length < 2) return null;
+    const whatName = parts.pop().trim();
+    const whoName = parts.join('.').trim();
+    const what = artSlug(whatName);
+    const who = artSlug(whoName);
+    if (!who || !what) return null;
+    return { who, what, whoName, whatName, variant, ext: m[2].toLowerCase() };
+}
+
+/** The address of a file in the art folder. */
+export function artFileUrl(file, base = ART_BASE) {
+    return `${base}${encodeURIComponent(String(file))}`;
+}
+
+/**
+ * The index of the folder: "who|what" -> [addresses], variants in order. Files that do not follow the naming are
+ * listed in `ignored`, so the settings view can say why a picture never shows.
+ * @param {string[]} files file names as SillyTavern lists them
+ */
+export function buildArtIndex(files, base = ART_BASE) {
+    const byKey = new Map();
+    const ignored = [];
+    const found = [];
+    for (const file of Array.isArray(files) ? files : []) {
+        if (typeof file !== 'string') continue;
+        const p = parseArtFileName(file);
+        if (!p) { ignored.push(file); continue; }
+        const key = `${p.who}|${p.what}`;
+        if (!byKey.has(key)) byKey.set(key, []);
+        byKey.get(key).push({ variant: p.variant, url: artFileUrl(file, base), file });
+        found.push({ ...p, file, url: artFileUrl(file, base) });
+    }
+    const index = new Map();
+    for (const [key, list] of byKey) index.set(key, list.sort((a, b) => a.variant - b.variant).map(x => x.url));
+    return { index, files: found, ignored };
+}
+
+/** The file name a picture is saved under, without its extension: the name as typed (made safe), then the moment. */
+export function artFileStem(whoName, what, variant = 1) {
+    const who = String(whoName ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || ANYONE;
+    const w = artSlug(what);
+    return `${who}.${w}${variant > 1 ? `.${variant}` : ''}`;
+}
+
+/** The next free variant number for who and what, given the folder's index. */
+export function nextVariant(index, whoName, what) {
+    const have = index?.get?.(`${artSlug(whoName)}|${artSlug(what)}`) || [];
+    return have.length + 1;
+}
+
+/* ---- from a turn to its moments ---------------------------------------------------- */
+
+const uniq = (list) => [...new Set(list.filter(Boolean))];
+
+/** Labels of the passives of one trigger that a fighter has, as slugs. */
+function passiveSlugs(fighter, trigger) {
+    const own = Array.isArray(fighter?.abilities) ? fighter.abilities : [];
+    return new Set(own.filter(a => a?.kind === 'passive' && a.trigger === trigger).map(a => artSlug(a.label)));
+}
+
+/** What an action can be found under: the ability's id, the label shown (a weapon's name), the proficiency. */
+function actionKeys(event) {
+    const key = String(event?.action ?? '');
+    const id = key.startsWith('ability:') ? key.slice(8) : (key && key !== 'weapon' && key !== 'unarmed' ? key : '');
+    return uniq([artSlug(id), artSlug(event?.label), artSlug(event?.prof)]);
+}
+
+/**
+ * The moments of one turn, in the order they happen: { kind, actor, keys, label, side }. `keys` are what the moment can
+ * be found under besides its kind, best first (a fired passive like "Astra" before the attack it rode on).
+ *
+ * @param {{ events?: object[] }} turn what takeTurn or autoTurn returned
+ * @param {Record<string, object>} fighters the fight's fighters by id
+ */
+export function cuesForTurn(turn, fighters = {}) {
+    const out = [];
+    const sideOf = (id) => fighters?.[id]?.side || '';
+    for (const e of Array.isArray(turn?.events) ? turn.events : []) {
+        if (!e || e.skip || e.flee || e.tool || e.passive) continue;
+        if (e.guard) {
+            out.push({ kind: 'protect', actor: e.actor, keys: ['guard'], label: e.label || 'Guard', side: sideOf(e.actor) });
+            continue;
+        }
+        if (e.actor === e.target) {
+            // Something done to oneself: a brace, a dodge, a defensive ability. Healing alone has no moment.
+            const keys = e.action === 'defend' || e.action === 'evade' || e.action === 'heal' ? [] : actionKeys(e);
+            const evading = e.evading > 0 || e.action === 'evade';
+            const bracing = e.braced > 0 || e.action === 'defend';
+            const kind = evading ? 'evade' : (bracing || keys.length ? 'defend' : '');
+            // A defensive ability that only heals or changes form shows its own picture, never the plain defend one.
+            if (kind) out.push({ kind, actor: e.actor, keys, label: e.label || '', side: sideOf(e.actor), ...(evading || bracing ? {} : { keysOnly: true }) });
+            continue;
+        }
+        // A strike: the one who struck, then the one struck.
+        const attacker = fighters?.[e.actor];
+        const target = fighters?.[e.target];
+        const passives = (Array.isArray(e.passives) ? e.passives : []).map(artSlug);
+        const firedAttack = passives.filter(p => passiveSlugs(attacker, 'attack').has(p));
+        const firedDefend = passives.filter(p => passiveSlugs(target, 'defend').has(p));
+        const crit = e.band === 'crit';
+        out.push({
+            kind: crit ? 'crit' : 'attack', actor: e.actor,
+            keys: uniq([...firedAttack, ...(e.riposte ? ['riposte'] : []), ...(e.counter && !e.riposte ? [artSlug(e.label), 'counter'] : []), ...actionKeys(e)]),
+            label: crit ? 'Critical!' : (e.label || ''), side: sideOf(e.actor),
+        });
+        if (e.guarded) out.push({ kind: 'protect', actor: e.target, keys: ['guard'], label: 'Protect', side: sideOf(e.target) });
+        if (e.evaded) out.push({ kind: 'evade', actor: e.target, keys: [], label: 'Evaded', side: sideOf(e.target) });
+        else if (Number(e.blocked) > 0 && Number(e.damage) <= 0) out.push({ kind: 'defend', actor: e.target, keys: firedDefend, label: firedDefend.length ? labelOf(target, firedDefend[0]) : 'Blocked', side: sideOf(e.target) });
+        else if (Number(e.taken) > 0 || Number(e.damage) > 0) {
+            // A blow that still landed after a brace or a shield passive: the defend picture if one fired by name, else hurt.
+            if (firedDefend.length) out.push({ kind: 'defend', actor: e.target, keys: firedDefend, label: labelOf(target, firedDefend[0]), side: sideOf(e.target) });
+            out.push({ kind: 'hurt', actor: e.target, keys: [], label: e.down ? 'Down' : '', side: sideOf(e.target) });
+        }
+    }
+    return out.slice(0, MAX_CUES);
+}
+
+function labelOf(fighter, slug) {
+    const a = (fighter?.abilities || []).find(x => artSlug(x?.label) === slug);
+    return a?.label || slug.replace(/_/g, ' ');
+}
+
+/* ---- from a moment to its picture and sound --------------------------------------- */
+
+/**
+ * The picture for one moment, or null.
+ * @param {Map<string, string[]>} index from buildArtIndex
+ * @param {{ kind: string, keys?: string[], keysOnly?: boolean }} cue
+ * @param {string[]} names the person's names, best first (their name, then a generic enemy's class)
+ * @param {() => number} [rng]
+ * @returns {{ url: string, who: string, what: string } | null}
+ */
+export function resolveCue(index, cue, names = [], rng = Math.random) {
+    if (!index || !cue?.kind) return null;
+    const who = uniq(names.map(artSlug));
+    const keys = uniq((cue.keys || []).map(artSlug));
+    const kinds = cue.keysOnly ? [] : cue.kind === 'crit' ? ['crit', 'attack'] : [cue.kind];
+    const tries = [];
+    for (const w of who) for (const k of keys) tries.push([w, k]);
+    for (const w of who) for (const k of kinds) tries.push([w, k]);
+    for (const k of keys) tries.push([ANYONE, k]);
+    for (const k of kinds) tries.push([ANYONE, k]);
+    for (const [w, k] of tries) {
+        const list = index.get(`${w}|${k}`);
+        if (list?.length) return { url: list[Math.floor(rng() * list.length) % list.length], who: w, what: k };
+    }
+    return null;
+}
+
+/** Words in an ability's name and the sound in the Content Kit that fits them. First match wins. */
+export const SOUND_HINTS = Object.freeze([
+    [['heal', 'cure', 'recover', 'physic', 'mend', 'staff', 'restore'], 'healing_staff'],
+    [['fire', 'flame', 'blaze', 'bolganone', 'ragnarok', 'ember', 'inferno', 'burn'], 'fire_magic'],
+    [['thunder', 'lightning', 'bolt', 'thoron', 'spark', 'storm'], 'thunder_magic'],
+    [['wind', 'gale', 'excalibur', 'cyclone', 'tornado', 'gust'], 'wind_magic'],
+    [['dark', 'miasma', 'shadow', 'nosferatu', 'luna', 'void', 'curse'], 'dark_magic'],
+    [['kido', 'hado', 'bakudo', 'spell', 'magic', 'mana'], 'kido_spell_cast'],
+    [['cero', 'bala', 'blast', 'beam', 'getsuga', 'wave'], 'energy_blast_fire'],
+    [['arrow', 'bow', 'shot', 'archery'], 'bow_draw_fire'],
+    [['lance', 'spear', 'pike', 'javelin', 'thrust'], 'lance_thrust'],
+    [['axe', 'hatchet', 'halberd', 'cleave'], 'battle_axe_hit'],
+    [['gun', 'pistol', 'rifle', 'revolver'], 'pistol_shot'],
+    [['punch', 'fist', 'strike', 'blow', 'hakuda', 'unarmed', 'hand', 'kick', 'brawl'], 'punch_hit'],
+    [['sword', 'blade', 'edge', 'katana', 'slash', 'zanjutsu', 'zanpakuto', 'saber', 'rapier', 'cut'], 'sword_swing'],
+    [['dragon'], 'dragon_roar'],
+]);
+
+/** A sound that fits one of these names, or ''. Only attacks and defending abilities get a hint. */
+export function hintedSound(keys, kind) {
+    if (kind === 'hurt' || kind === 'evade') return '';
+    for (const key of keys || []) {
+        const words = artSlug(key).split('_');
+        for (const [hints, sound] of SOUND_HINTS) if (hints.some(h => words.includes(h))) return sound;
+    }
+    return '';
+}
+
+/**
+ * The sound for a moment whose picture was found, or '' for none.
+ * @param {{ kind: string, keys?: string[] }} cue
+ * @param {{ who: string, what: string }} match from resolveCue
+ * @param {object} settings normalizeArtSettings
+ * @param {(name: string) => boolean} has whether the sound maps have a sound
+ */
+export function soundForCue(cue, match, settings, has = () => true) {
+    const s = normalizeArtSettings(settings);
+    if (!s.sound || !match) return '';
+    const keys = uniq((cue?.keys || []).map(artSlug));
+    // Your picks can say 'none'; a fitting sound comes before your pick for the whole moment, so a sword sound picked
+    // for every attack does not drown out a fire spell.
+    const order = [
+        s.picks[`${match.who}|${match.what}`],
+        ...keys.map(k => s.picks[`${ANYONE}|${k}`]),
+        hintedSound(keys, cue.kind),
+        s.kindSounds[cue.kind],
+        DEFAULT_KIND_SOUNDS[cue.kind],
+    ];
+    for (const p of order) {
+        if (p === 'none') return '';
+        if (p && has(p)) return p;
+    }
+    return '';
+}
+
+/** How long a moment stays up. */
+export function cueMs(kind, speed = 'normal') {
+    return Math.round((KIND_MS[kind] || 1000) * (SPEEDS[speed] || 1));
+}
+
+/** Pictures in the index for one person (and for anyone), grouped for the settings view: [{ who, whats: [what] }]. */
+export function indexSummary(index) {
+    const by = new Map();
+    for (const key of index?.keys?.() || []) {
+        const [who, what] = key.split('|');
+        if (!by.has(who)) by.set(who, []);
+        by.get(who).push(what);
+    }
+    return [...by.entries()].sort((a, b) => (a[0] === ANYONE) - (b[0] === ANYONE) || a[0].localeCompare(b[0]))
+        .map(([who, whats]) => ({ who, whats: whats.sort((a, b) => (ART_KINDS.indexOf(a) + 1 || 99) - (ART_KINDS.indexOf(b) + 1 || 99) || a.localeCompare(b)) }));
+}

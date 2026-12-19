@@ -662,3 +662,144 @@
 .snpc-hi-recent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.5)); border-radius: 6px; }
 .snpc-hi-recent-text { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
 .snpc-hi-send { white-space: nowrap; margin: 0; }
+
+/* ---- Combat art (fork): the cut-in that plays over a fight, and the settings view ------------------------------ */
+
+.wk-cutin {
+    --wk-cutin-ms: 1100ms;
+    --wk-cutin-tint: 70, 130, 230;
+    position: fixed;
+    inset: 0;
+    z-index: 3010;
+    display: none;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.wk-cutin.is-on {
+    display: block;
+    pointer-events: auto;
+    cursor: pointer;
+    animation: wk-cutin-veil var(--wk-cutin-ms) ease-out both;
+    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.15) 0%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+.wk-cutin.is-foe { --wk-cutin-tint: 220, 70, 70; }
+.wk-cutin.is-crit { --wk-cutin-tint: 240, 190, 60; }
+.wk-cutin.is-defend,
+.wk-cutin.is-protect { --wk-cutin-tint: 90, 190, 150; }
+.wk-cutin.is-evade { --wk-cutin-tint: 170, 150, 240; }
+
+/* A slanted band across the middle, the art in front of it on the actor's side. */
+.wk-cutin-band {
+    position: absolute;
+    left: -10%;
+    right: -10%;
+    top: 34%;
+    height: 32%;
+    transform: skewY(-7deg);
+    background: linear-gradient(90deg, rgba(var(--wk-cutin-tint), 0.05) 0%, rgba(var(--wk-cutin-tint), 0.75) 45%, rgba(var(--wk-cutin-tint), 0.05) 100%);
+    border-top: 3px solid rgba(255, 255, 255, 0.85);
+    border-bottom: 3px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 40px rgba(var(--wk-cutin-tint), 0.6);
+    animation: wk-cutin-band var(--wk-cutin-ms) cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.wk-cutin-lines {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.0) 0 22px, rgba(255, 255, 255, 0.22) 22px 24px);
+    animation: wk-cutin-lines calc(var(--wk-cutin-ms) / 2) linear infinite;
+}
+
+.wk-cutin.is-foe .wk-cutin-lines { animation-direction: reverse; }
+
+.wk-cutin-art {
+    position: absolute;
+    bottom: 0;
+    left: 4%;
+    height: 82vh;
+    max-width: 62vw;
+    object-fit: contain;
+    object-position: bottom;
+    filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.6));
+    animation: wk-cutin-in-left var(--wk-cutin-ms) cubic-bezier(.15, .85, .25, 1) both;
+}
+
+.wk-cutin.is-foe .wk-cutin-art {
+    left: auto;
+    right: 4%;
+    animation-name: wk-cutin-in-right;
+}
+
+.wk-cutin.is-crit .wk-cutin-art { height: 90vh; }
+
+.wk-cutin.is-hurt .wk-cutin-art {
+    animation-name: wk-cutin-shake;
+    filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.6)) sepia(0.3) saturate(1.6) hue-rotate(-20deg);
+}
+
+.wk-cutin.is-hurt .wk-cutin-band { display: none; }
+.wk-cutin.is-hurt { background: radial-gradient(ellipse at center, rgba(160, 0, 0, 0.1) 0%, rgba(120, 0, 0, 0.5) 100%); }
+
+.wk-cutin-text {
+    position: absolute;
+    top: 40%;
+    right: 6%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    color: #fff;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), 0 0 18px rgba(var(--wk-cutin-tint), 0.9);
+    font-style: italic;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    animation: wk-cutin-text var(--wk-cutin-ms) ease-out both;
+}
+
+.wk-cutin.is-foe .wk-cutin-text { right: auto; left: 6%; align-items: flex-start; }
+.wk-cutin-name { font-size: clamp(14px, 2.2vw, 24px); opacity: 0.9; }
+.wk-cutin-label { font-size: clamp(26px, 5.5vw, 64px); font-weight: 800; line-height: 1; }
+.wk-cutin.is-hurt .wk-cutin-text { display: none; }
+
+@keyframes wk-cutin-veil { 0% { opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wk-cutin-band { 0% { transform: skewY(-7deg) scaleY(0); } 14% { transform: skewY(-7deg) scaleY(1); } 86% { transform: skewY(-7deg) scaleY(1); opacity: 1; } 100% { transform: skewY(-7deg) scaleY(0.2); opacity: 0; } }
+@keyframes wk-cutin-lines { from { background-position: 0 0; } to { background-position: 240px 0; } }
+@keyframes wk-cutin-in-left { 0% { transform: translateX(-60%) scale(1.08); opacity: 0; } 18% { transform: translateX(0) scale(1); opacity: 1; } 80% { transform: translateX(3%) scale(1); opacity: 1; } 100% { transform: translateX(12%) scale(0.98); opacity: 0; } }
+@keyframes wk-cutin-in-right { 0% { transform: translateX(60%) scale(1.08); opacity: 0; } 18% { transform: translateX(0) scale(1); opacity: 1; } 80% { transform: translateX(-3%) scale(1); opacity: 1; } 100% { transform: translateX(-12%) scale(0.98); opacity: 0; } }
+@keyframes wk-cutin-shake { 0%, 100% { transform: translateX(0); opacity: 0; } 8% { opacity: 1; } 12% { transform: translateX(-3%); } 20% { transform: translateX(3%); } 28% { transform: translateX(-2%); } 36% { transform: translateX(1%); } 44%, 85% { transform: translateX(0); opacity: 1; } }
+@keyframes wk-cutin-text { 0%, 12% { opacity: 0; transform: translateX(20px); } 26% { opacity: 1; transform: translateX(0); } 85% { opacity: 1; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .wk-cutin.is-on, .wk-cutin-band, .wk-cutin-lines, .wk-cutin-art, .wk-cutin-text { animation: wk-cutin-veil var(--wk-cutin-ms) linear both; }
+    .wk-cutin-band { transform: skewY(-7deg); }
+}
+
+@media (max-width: 700px) {
+    .wk-cutin-art { height: 62vh; max-width: 92vw; left: 0; }
+    .wk-cutin.is-foe .wk-cutin-art { right: 0; }
+    .wk-cutin-text { top: 18%; }
+}
+
+.sillynpc-combat-art-examples { margin: 4px 0 8px 18px; }
+.sillynpc-combat-art-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0 12px; }
+.sillynpc-combat-art-add > .sillynpc-combat-heading { flex-basis: 100%; margin: 0; }
+.sillynpc-combat-art-person { margin: 8px 0 14px; }
+.sillynpc-combat-art-name { font-weight: 600; margin-bottom: 6px; }
+.sillynpc-combat-art-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.sillynpc-combat-art-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 160px;
+    padding: 6px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3));
+    border-radius: 8px;
+}
+.sillynpc-combat-art-card img { width: 100%; height: 140px; object-fit: contain; background: rgba(0, 0, 0, 0.15); border-radius: 4px; }
+.sillynpc-combat-art-card select { width: 100%; font-size: 0.85em; }
+.sillynpc-combat-art-what { font-size: 0.9em; }
+.sillynpc-combat-art-buttons { display: flex; gap: 4px; }
+.sillynpc-combat-art-buttons .menu_button { flex: 1; margin: 0; padding: 3px 6px; }
+.sillynpc-combat-art-kinds .sillynpc-combat-field { max-width: 420px; }
