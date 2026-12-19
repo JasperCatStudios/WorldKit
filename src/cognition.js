@@ -10,6 +10,7 @@ import {
     STORE_KEY, normalizeStore, makeRoster, playerId, addRecord, editRecord, removeRecord, forgetCharacter,
     setRelationshipState, restoreRelationshipState, getRecord, setRules, reconcileWithChat, applyCaps, undoOne, undoChange, undoClose, counts, nextOrder, CAPS,
     normalizeKinChange,
+    mergeDuplicateRelationships,
 } from './cognition-store-core.js';
 import { normalizeCognitionSettings } from './cognition-settings-core.js';
 import { applyKnownTies } from './cognition-relations-core.js';
@@ -94,6 +95,11 @@ export function liveKinChanges() {
 export function saveCognitionStore() {
     const store = getContext()?.chatMetadata?.[STORE_KEY];
     if (store) {
+        // One relationship per pair: a persona card that is the player counts as the player.
+        try {
+            const n = mergeDuplicateRelationships(store, cognitionRoster().canon);
+            if (n) debugLog(`Cognition: folded ${n} doubled relationships into one`);
+        } catch (err) { debugLog('Cognition: could not fold doubled relationships', err); }
         // Older memories move to the chat's memory file (cognition-archive.js); only when it cannot be
         // written do they stay here, up to the hard limit.
         const dropped = applyCaps(store, { memoryCap: CAPS.memoriesInChatAtMost });
@@ -218,6 +224,10 @@ export function settleLoopByHand(loopId, how, why = '') {
 
 /** Sets one direction's words by hand. A fix by hand is kept as a moment too, so the history shows it. */
 export function setRelationshipByHand(from, to, state, { asMoment = '' } = {}) {
+    // The one ID each person goes by, so a pair set by hand never becomes a second copy.
+    const canon = cognitionRoster().canon || ((id) => id);
+    from = canon(from) || from;
+    to = canon(to) || to;
     return changeCognition(s => {
         const { rel } = setRelationshipState(s, from, to, state, { source: HAND });
         if (asMoment) addRecord(s, 'moment', { from, to, text: asMoment, stance_tags: rel.stance_tags, pinned: true, source: HAND });
@@ -341,7 +351,9 @@ function reconcile() {
     if (!meta?.[STORE_KEY] || !context.chatId) return;
     const store = cognitionStore();
     const { moved, reverted } = reconcileWithChat(store, context.chat || []);
-    if (moved || reverted) {
+    let folded = 0;
+    try { folded = mergeDuplicateRelationships(store, cognitionRoster().canon); } catch { /* no roster yet */ }
+    if (moved || reverted || folded) {
         debugLog('Cognition: lined up with the chat', { moved, reverted });
         saveCognitionStore();
     }

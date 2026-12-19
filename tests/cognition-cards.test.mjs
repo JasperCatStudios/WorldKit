@@ -54,3 +54,27 @@ test('the list keeps the filters and sort, and the search matches every word', a
     });
     assert.deepEqual(out.map(x => x.n), [2, 1]);
 });
+
+test('a pair kept twice (a persona card and the player) folds into one, keeping both sides\' details', async () => {
+    const { mergeDuplicateRelationships } = await import('../src/cognition-store-core.js');
+    const store = normalizeStore({
+        relationships: [
+            { id: 'r1', from: 'ich', to: 'player:me', status: 'Friend', stance_tags: ['loyal'], summary: 'Old summary.', created_at: 100, updated_at: 100, rules: { notMutual: true } },
+            { id: 'r2', from: 'ich', to: 'card-reina', status: 'Longs for her', created_at: 200, updated_at: 200, rules: { romance: { on: true, stage: 'quiet longing' } } },
+            { id: 'r3', from: 'card-reina', to: 'player:me', status: 'self', created_at: 50, updated_at: 50 },
+        ],
+        moments: [{ id: 'm1', from: 'ich', to: 'card-reina', text: 'Ichigo kept quiet.' }],
+    });
+    const canon = (id) => (id === 'card-reina' ? 'player:me' : id);
+    assert.equal(mergeDuplicateRelationships(store, canon), 2);
+    assert.equal(store.relationships.length, 1);
+    const rel = store.relationships[0];
+    assert.equal(rel.status, 'Longs for her');
+    assert.equal(rel.summary, 'Old summary.');
+    assert.deepEqual(rel.stance_tags, ['loyal']);
+    assert.equal(rel.rules.notMutual, true);
+    assert.equal(rel.rules.romance.on, true);
+    assert.equal(rel.history.at(-1).status, 'Friend');
+    assert.equal(store.moments[0].to, 'player:me');
+    assert.equal(mergeDuplicateRelationships(store, canon), 0);
+});

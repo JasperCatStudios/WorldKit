@@ -1184,3 +1184,54 @@ export function counts(store) {
         loops: store.loops.filter(l => l.status === 'open').length,
     };
 }
+
+/* ---- one relationship per pair ----------------------------------------------------------- */
+
+/**
+ * Puts each relationship under its people's one ID (a persona card that is the player is the
+ * player), so a pair is never kept twice: Jessie, Dec 19, "only one should be allowed". Where two
+ * records of the same direction meet, the one changed last is kept as it is; the other's state goes
+ * into its history and its summary, feelings and locks fill what the kept one lacks. Not mutual
+ * holds if either had it. Moments are moved over too. Changes the store in place.
+ *
+ * @param {object} store
+ * @param {(id: string) => string} canon
+ * @returns {number} how many records were folded into another
+ */
+export function mergeDuplicateRelationships(store, canon = (id) => id) {
+    const c = (id) => canon(id) || id;
+    let folded = 0;
+    const byPair = new Map();
+    const kept = [];
+    const newer = (a, b) => (a.updated_at || 0) - (b.updated_at || 0) || (a.story_order || 0) - (b.story_order || 0);
+    for (const rel of store.relationships || []) {
+        const from = c(rel.from);
+        const to = c(rel.to);
+        if (!from || !to || from === to) { folded += 1; continue; }
+        rel.from = from;
+        rel.to = to;
+        const key = `${from}>${to}`;
+        const have = byPair.get(key);
+        if (!have) { byPair.set(key, rel); kept.push(rel); continue; }
+        folded += 1;
+        const [win, lose] = newer(rel, have) > 0 ? [rel, have] : [have, rel];
+        win.history = [...(lose.history || []), ...(win.history || []),
+            ...(lose.status && lose.status !== win.status ? [{ status: lose.status, stance_tags: lose.stance_tags, summary: lose.summary, reason: 'Folded in: the same pair was kept twice.', story_order: lose.story_order, source: lose.source, at: lose.updated_at }] : [])]
+            .sort((x, y) => (x.story_order || 0) - (y.story_order || 0)).slice(-CAPS.historyPerRelationship);
+        if (!win.summary && lose.summary) win.summary = lose.summary;
+        if (!win.stance_tags?.length && lose.stance_tags?.length) win.stance_tags = lose.stance_tags;
+        const lr = lose.rules || {};
+        const wr = win.rules;
+        wr.notMutual = Boolean(wr.notMutual || lr.notMutual);
+        wr.family = Boolean(wr.family || lr.family);
+        wr.platonic = Boolean(wr.platonic || lr.platonic) && !wr.romance?.on;
+        if (!wr.romance?.on && lr.romance?.on && !wr.platonic && !wr.family) wr.romance = { ...lr.romance };
+        if (!wr.gates?.on && lr.gates?.on) wr.gates = { ...lr.gates };
+        if (win.known_from !== 'background' && lose.known_from === 'background') win.known_from = 'background';
+        if (win !== have) { kept[kept.indexOf(have)] = win; byPair.set(key, win); }
+    }
+    store.relationships = kept;
+    for (const m of store.moments || []) { m.from = c(m.from); m.to = c(m.to); }
+    store.moments = (store.moments || []).filter(m => m.from && m.to && m.from !== m.to);
+    return folded;
+}

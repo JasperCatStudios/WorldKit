@@ -371,6 +371,7 @@ function drawLive(view, next) {
     }
     const roster = cognitionRoster();
     const people = pickSource(store, roster);
+    if (roster.canon && picked) picked = roster.canon(picked) || picked;
     if (!roster.has(picked)) picked = people.first.find(id => !isPlayerId(id)) || people.first[0] || '';
 
     renderOverview(next);
@@ -1104,16 +1105,18 @@ function renderRules(ctx, a, b) {
 
 function renderRelationships(body, ctx) {
     const { store, roster, people, who, name } = ctx;
+    // One row per person: a persona card that is the player counts as the player.
+    const canon = roster.canon || ((x) => x);
     const others = new Set();
     for (const r of store.relationships) {
-        if (r.from === who) others.add(r.to);
-        if (r.to === who) others.add(r.from);
+        if (canon(r.from) === canon(who) && canon(r.to) !== canon(who)) others.add(canon(r.to));
+        if (canon(r.to) === canon(who) && canon(r.from) !== canon(who)) others.add(canon(r.from));
     }
     const top = el('div', 'snpc-cog-bar');
     const host = el('div', 'snpc-cog-add-pair');
-    const draw = () => host.replaceChildren(personPicker({ ...people, people: people.people.filter(p => p.id !== who && !others.has(p.id)) }, '', {
+    const draw = () => host.replaceChildren(personPicker({ ...people, people: people.people.filter(p => canon(p.id) !== canon(who) && !others.has(canon(p.id))) }, '', {
         blank: '', placeholder: 'Add a relationship: type a name…',
-        onChange: (id) => { if (!id) return; others.add(id); top.after(renderPair({ ...ctx }, id)); draw(); },
+        onChange: (id) => { if (!id) return; id = canon(id); if (others.has(id)) return; others.add(id); top.after(renderPair({ ...ctx }, id)); draw(); },
     }));
     draw();
     top.append(host);
