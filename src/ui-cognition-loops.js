@@ -1,6 +1,7 @@
 import { getContext } from '../../../../st-context.js';
 import { addByHand, editByHand, removeByHand, undoRecord, settleLoopByHand, keepLoopOpen, cognitionSettings } from './cognition.js';
 import { peopleChips, facts, card } from './ui-cognition-cards.js';
+import { listDetail } from './ui-cognition-list.js';
 import { LOOP_KIND_LIST, LOOP_ENDS, LOOP_END_WORDS, loopLabel, knowsLoop, everyoneKnows, loopScore, isStaleLoop, loopSilence } from './cognition-loops-core.js';
 
 /**
@@ -120,11 +121,30 @@ export function renderLoops(body, { store, roster, people, who, name, buildForm,
         return row;
     };
 
-    body.append(el('h4', 'sillynpc-combat-heading', 'Still open'));
-    if (!open.length) body.append(el('p', 'notes', `Nothing ${name} knows of is left open in this chat.`));
-    for (const l of open) body.append(draw(l));
-    if (settled.length) {
-        body.append(el('h4', 'sillynpc-combat-heading', 'Settled'));
-        for (const l of settled) body.append(draw(l));
-    }
+    const byId = new Map(mine.map((l, i) => [l.id, i]));
+    const rank = new Map([...open, ...settled].map((l, i) => [l.id, i]));
+    listDetail(body, {
+        id: `loops:${who}`,
+        empty: `Nothing ${name} knows of is left open in this chat.`,
+        items: mine.map(l => ({
+            key: l.id, l,
+            title: l.text || '(no words)',
+            badge: l.status === 'open' ? (stale(l) ? 'maybe stale' : loopLabel(l.kind)) : LOOP_END_WORDS[l.status],
+            badgeClass: l.status === 'open' ? (stale(l) ? 'is-stale' : `is-loop-${l.kind}`) : `is-end-${l.status}`,
+            dim: l.status !== 'open',
+            meta: [l.status === 'open' ? '' : loopLabel(l.kind), l.owes ? `by ${roster.nameOf(l.owes) || 'someone'}` : '', l.to ? `to ${roster.nameOf(l.to) || 'someone'}` : '', l.due ? `due ${l.due}` : '', l.pinned ? 'pinned' : ''].filter(Boolean).join(' · '),
+            text: [l.quote, l.about, l.why, l.aware.map(id => roster.nameOf(id)).join(' ')].join(' '),
+        })),
+        sorts: [
+            { id: 'best', label: 'Most pressing first', compare: (a, b) => rank.get(a.l.id) - rank.get(b.l.id) },
+            { id: 'new', label: 'Newest first', compare: (a, b) => b.l.story_order - a.l.story_order },
+            { id: 'old', label: 'Oldest first', compare: (a, b) => a.l.story_order - b.l.story_order || byId.get(a.l.id) - byId.get(b.l.id) },
+        ],
+        filters: [
+            { id: 'status', label: 'Open or settled', options: [['', 'Open and settled'], ['open', 'Still open'], ['settled', 'Settled'], ['stale', 'Maybe stale']],
+                test: (it, v) => (v === 'open' ? it.l.status === 'open' : v === 'settled' ? it.l.status !== 'open' : it.l.status === 'open' && stale(it.l)) },
+            { id: 'kind', label: 'Kind', options: [['', 'Every kind'], ...LOOP_KIND_LIST.map(k => [k.id, k.label])], test: (it, v) => it.l.kind === v },
+        ],
+        detail: (it) => draw(it.l),
+    });
 }

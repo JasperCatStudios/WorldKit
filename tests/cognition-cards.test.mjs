@@ -40,3 +40,17 @@ test('Not mutual keeps each side its own locks and tells the story and the reade
     assert.deepEqual(sum.lines, ['Ichigo → Reina: Longs for her (romantic)', 'Reina → Ichigo: Close friend']);
     assert.equal(normalizeStore(store).relationships.find(r => r.from === 'ich').rules.notMutual, true);
 });
+
+test('the list keeps the filters and sort, and the search matches every word', async () => {
+    const { matchesQuery, arrange } = await import('../src/ui-cognition-list.js');
+    assert.ok(matchesQuery('Reina shields Ichigo from the hollow', 'ichigo HOLLOW'));
+    assert.ok(!matchesQuery('Reina shields Ichigo', 'ichigo orihime'));
+    const items = [{ n: 2, k: 'a' }, { n: 5, k: 'b' }, { n: 1, k: 'a' }];
+    const view = { sort: 'big', filters: { kind: 'a' } };
+    const out = arrange(items, {
+        sorts: [{ id: 'small', compare: (x, y) => x.n - y.n }, { id: 'big', compare: (x, y) => y.n - x.n }],
+        filters: [{ id: 'kind', test: (it, v) => it.k === v }],
+        view,
+    });
+    assert.deepEqual(out.map(x => x.n), [2, 1]);
+});

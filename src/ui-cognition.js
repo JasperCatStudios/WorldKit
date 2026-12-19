@@ -22,6 +22,7 @@ import {
 import { allArchivedMemories } from './cognition-archive.js';
 import { whoKnowsEvent, rememberedBy, pairSummary, AWARENESS_WORDS, METHOD_WORDS } from './cognition-view-core.js';
 import { peopleChips, tagChips, meter, facts, card } from './ui-cognition-cards.js';
+import { listDetail } from './ui-cognition-list.js';
 
 /**
  * Saves a file of the chat or of one character, with the older memories from the chat's memory file
@@ -118,7 +119,6 @@ let picked = '';
 let tab = 'memories';
 let currentView = null;
 let listening = false;
-let memoryKindFilter = '';
 let catchUpCount = 30;
 /** What the last re-read came to, so a redraw does not lose it. */
 let rereadStatus = '';
@@ -534,9 +534,9 @@ const MEMORY_FIELDS = [
     { key: 'title', kind: 'text', label: 'Title', placeholder: 'Jeralt finds Byleth by the river' },
     { key: 'type', kind: 'select', label: 'Kind', options: [...MEMORY_KINDS, 'scene', 'understanding'].map(k => [k, `${MEMORY_KIND_WORDS[k][0]}: ${MEMORY_KIND_WORDS[k][1]}`]) },
     { key: 'summary', kind: 'textarea', label: 'Summary', hint: 'One or two sentences, from the holder\'s side, with names.' },
-    { key: 'narrative', kind: 'textarea', label: 'In the holder\'s words', rows: 3, hint: 'Optional: the fuller account, still in the third person and with names.' },
+    { key: 'narrative', kind: 'textarea', label: 'Full account', rows: 3, hint: 'Optional: what happened in more detail, from the holder\'s side, in the third person and with names. The exact words said go under Words said.' },
     { key: 'quotes', kind: 'quotes', label: 'Words said', hint: 'Pick who said it, then the words, kept as said. Someone with no card can be typed in by name.' },
-    { key: 'impact', kind: 'text', label: 'How it still changes them' },
+    { key: 'impact', kind: 'text', label: 'Still affects them', hint: 'How it changes them now.' },
     { key: 'cause', kind: 'text', label: 'What led to it' },
     { key: 'result', kind: 'text', label: 'What came of it' },
     { key: 'importance', kind: 'number', label: 'Importance (0 to 100)' },
@@ -544,7 +544,7 @@ const MEMORY_FIELDS = [
     { key: 'emotions', kind: 'tags', label: 'Emotions', placeholder: 'relief, fear' },
     { key: 'triggers', kind: 'tags', label: 'Brought back by', placeholder: 'river, the old sword', hint: 'Words that bring the memory back when the story mentions them. With vectors on, they only lift a memory that is already close in meaning.' },
     { key: 'place', kind: 'text', label: 'Place' },
-    { key: 'date', kind: 'text', label: 'When' },
+    { key: 'date', kind: 'text', label: 'Story date', hint: 'When it happened in the story.' },
     { key: 'pinned', kind: 'check', label: 'Always keep (never trimmed)' },
 ];
 
@@ -554,17 +554,7 @@ function renderMemories(body, { store, roster, people, who, name }) {
         return;
     }
     const all = store.memories.filter(m => m.holder === who);
-    const list = all.filter(m => !memoryKindFilter || m.type === memoryKindFilter).sort((a, b) => b.story_order - a.story_order);
     const top = el('div', 'snpc-cog-bar');
-    const filter = el('select', 'text_pole snpc-cog-filter');
-    filter.title = 'Show only one kind';
-    filter.append(new Option(`Every kind (${all.length})`, ''));
-    for (const k of [...MEMORY_KINDS, 'scene', 'understanding']) {
-        const n = all.filter(m => m.type === k).length;
-        if (n || memoryKindFilter === k) filter.append(new Option(`${kindLabel(k)} (${n})`, k));
-    }
-    filter.value = memoryKindFilter;
-    filter.addEventListener('change', () => { memoryKindFilter = filter.value; renderCognitionView(currentView); });
     top.append(button('Add a memory', () => {
         const host = el('div', 'snpc-cog-editing');
         host.append(buildForm(MEMORY_FIELDS, { type: 'experience', importance: 50 }, {
@@ -574,18 +564,18 @@ function renderMemories(body, { store, roster, people, who, name }) {
             onCancel: () => host.remove(),
         }));
         top.after(host);
-    }, { icon: 'fa-plus' }), filter);
+    }, { icon: 'fa-plus' }));
     body.append(top);
     const older = (store.archive?.index || []).filter(e => e.holder === who).length;
     if (older) {
         body.append(el('p', 'notes', `${older} older ${older === 1 ? 'memory' : 'memories'} of ${name} ${older === 1 ? 'is' : 'are'} kept in this chat's memory file, to keep the chat small. ${older === 1 ? 'It comes' : 'They come'} back whole when the story calls for ${older === 1 ? 'it' : 'them'}, and Export this chat includes ${older === 1 ? 'it' : 'them'}.`));
     }
-    if (!list.length) {
-        if (all.length || !older) body.append(el('p', 'notes', all.length ? `${name} has no ${kindLabel(memoryKindFilter).toLowerCase()} memories.` : `${name} has no memories in this chat yet.`));
+    if (!all.length) {
+        if (!older) body.append(el('p', 'notes', `${name} has no memories in this chat yet.`));
         return;
     }
     const canon = roster.canon || ((x) => x);
-    for (const m of list) {
+    const build = (m) => {
         const row = card(m.pinned ? 'is-pinned' : '');
         const head = el('div', 'snpc-cog-row-head');
         if (m.pinned) head.append(el('i', 'fa-solid fa-thumbtack snpc-cog-pin', ''));
@@ -602,7 +592,7 @@ function renderMemories(body, { store, roster, people, who, name }) {
         if (m.summary) row.append(el('div', 'snpc-cog-text', m.summary));
         if (m.narrative) {
             const more = el('details', 'snpc-cog-more');
-            more.append(el('summary', '', 'In their words'), el('div', 'snpc-cog-text', m.narrative));
+            more.append(el('summary', '', 'Full account'), el('div', 'snpc-cog-text', m.narrative));
             row.append(more);
         }
         for (const q of m.quotes) {
@@ -612,7 +602,7 @@ function renderMemories(body, { store, roster, people, who, name }) {
             line.append(document.createTextNode(`“${q.text}”`));
             row.append(line);
         }
-        const grid = facts([['Because', m.cause], ['Then', m.result], ['Still', m.impact], ['Where', m.place], ['When', m.date]]);
+        const grid = facts([['What led to it', m.cause], ['What came of it', m.result], ['Still affects them', m.impact], ['Place', m.place], ['Story date', m.date]]);
         if (grid) row.append(grid);
         const also = rememberedBy(store, m, canon).map(id => ({ name: roster.nameOf(id), stand: 'knows', words: '' })).filter(p => p.name);
         if (also.length) row.append(peopleChips('Also remembered by', also));
@@ -627,8 +617,33 @@ function renderMemories(body, { store, roster, people, who, name }) {
         acts.append(button('', () => removeByHand('memory', m.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
         foot.append(acts);
         row.append(foot);
-        body.append(row);
-    }
+        return row;
+    };
+    const byTitle = (m) => (m.title || m.summary || '').toLowerCase();
+    listDetail(body, {
+        id: `memories:${who}`,
+        empty: `${name} has no memories in this chat yet.`,
+        items: all.map(m => ({
+            key: m.id, m,
+            title: m.title || m.summary.slice(0, 60) || '(untitled)',
+            badge: kindLabel(m.type), badgeClass: `is-kind-${m.type}${m.unsorted ? ' is-guess' : ''}`,
+            meta: [m.pinned ? 'pinned' : '', `importance ${m.importance}`, m.emotions.slice(0, 3).join(', '), m.date || m.place].filter(Boolean).join(' · '),
+            text: [m.summary, m.narrative, m.place, m.date, m.emotions.join(' '), m.triggers.join(' '), (m.quotes || []).map(q => q.text).join(' ')].join(' '),
+        })),
+        sorts: [
+            { id: 'new', label: 'Newest first', compare: (a, b) => b.m.story_order - a.m.story_order },
+            { id: 'old', label: 'Oldest first', compare: (a, b) => a.m.story_order - b.m.story_order },
+            { id: 'important', label: 'Most important', compare: (a, b) => b.m.importance - a.m.importance || b.m.story_order - a.m.story_order },
+            { id: 'felt', label: 'Felt most strongly', compare: (a, b) => b.m.emotional_intensity - a.m.emotional_intensity || b.m.story_order - a.m.story_order },
+            { id: 'title', label: 'By title, A to Z', compare: (a, b) => byTitle(a.m).localeCompare(byTitle(b.m)) },
+        ],
+        filters: [
+            { id: 'kind', label: 'Kind', options: [['', 'Every kind'], ...[...MEMORY_KINDS, 'scene', 'understanding'].map(k => [k, kindLabel(k)])], test: (it, v) => it.m.type === v },
+            { id: 'with', label: 'Who else remembers', options: [['', 'Anyone or nobody'], ['shared', 'Others remember it too'], ['pinned', 'Pinned only']],
+                test: (it, v) => (v === 'pinned' ? it.m.pinned : rememberedBy(store, it.m, canon).length > 0) },
+        ],
+        detail: (it) => build(it.m),
+    });
 }
 
 /* ------------------------------------------------------------------ events (shared by knowledge and secrets) */
@@ -644,7 +659,7 @@ const EVENT_FIELDS = [
     { key: 'quotes', kind: 'quotes', label: 'Words said', hint: 'Pick who said it, then the words, kept as said.' },
     { key: 'participants', kind: 'people', label: 'Who took part', hint: 'Type part of a name or an alias and pick. This chat\'s cast is offered first.' },
     { key: 'place', kind: 'text', label: 'Place' },
-    { key: 'date', kind: 'text', label: 'When' },
+    { key: 'date', kind: 'text', label: 'Story date', hint: 'When it happened in the story.' },
 ];
 
 const SECRET_FIELDS = [
@@ -800,12 +815,8 @@ function renderKnowledge(body, { store, roster, people, who, name }) {
         top.after(host);
     }, { icon: 'fa-plus' }));
     body.append(top);
-    if (!rows.length) {
-        body.append(el('p', 'notes', `Nothing is recorded as known to ${name} in this chat yet.`));
-        return;
-    }
     const canon = roster.canon || ((x) => x);
-    for (const k of rows) {
+    const build = (k) => {
         const { ev, text } = eventLine(store, roster, k.event_id);
         const row = card(ev?.secret ? 'is-secret' : '');
         const head = el('div', 'snpc-cog-row-head');
@@ -845,8 +856,36 @@ function renderKnowledge(body, { store, roster, people, who, name }) {
         acts.append(button('', () => removeByHand('knowledge', k.id), { icon: 'fa-trash', title: `${name} no longer knows this`, danger: true }));
         foot.append(acts);
         row.append(foot);
-        body.append(row);
-    }
+        return row;
+    };
+    const AWARE_SHORT = { full: 'Knows all', partial: 'Knows part', suspicion: 'Suspects', rumor: 'Rumour' };
+    listDetail(body, {
+        id: `knowledge:${who}`,
+        empty: `Nothing is recorded as known to ${name} in this chat yet.`,
+        items: rows.map(k => {
+            const ev = store.events.find(e => e.id === k.event_id);
+            return {
+                key: k.id, k, ev,
+                title: ev?.summary || '(the event is gone)',
+                badge: ev?.secret ? 'secret' : AWARE_SHORT[k.awareness] || k.awareness,
+                badgeClass: ev?.secret ? 'is-secret' : '',
+                meta: [ev?.secret ? AWARE_SHORT[k.awareness] : '', METHOD_WORDS[k.method] || k.method, k.source_char ? `from ${roster.nameOf(k.source_char) || 'someone'}` : '', `${k.confidence}% sure`].filter(Boolean).join(' · '),
+                text: [ev?.narrative, ev?.place, ev?.date, k.believed_version, k.explanation, (ev?.participants || []).map(id => roster.nameOf(id)).join(' ')].join(' '),
+            };
+        }),
+        sorts: [
+            { id: 'new', label: 'Newest first', compare: (a, b) => b.k.story_order - a.k.story_order },
+            { id: 'old', label: 'Oldest first', compare: (a, b) => a.k.story_order - b.k.story_order },
+            { id: 'sure', label: 'Surest first', compare: (a, b) => b.k.confidence - a.k.confidence || b.k.story_order - a.k.story_order },
+            { id: 'unsure', label: 'Least sure first', compare: (a, b) => a.k.confidence - b.k.confidence || b.k.story_order - a.k.story_order },
+        ],
+        filters: [
+            { id: 'aware', label: 'How much they know', options: [['', 'Any amount'], ['full', 'Knows all of it'], ['partial', 'Knows part of it'], ['suspicion', 'Suspects it'], ['rumor', 'Heard a rumour']], test: (it, v) => it.k.awareness === v },
+            { id: 'what', label: 'Which', options: [['', 'Everything'], ['secret', 'Secrets only'], ['wrong', 'Believes something else'], ['untrue', 'Not true or unsure']],
+                test: (it, v) => (v === 'secret' ? Boolean(it.ev?.secret) : v === 'wrong' ? Boolean(it.k.believed_version) : Boolean(it.ev && it.ev.truth !== 'true')) },
+        ],
+        detail: (it) => build(it.k),
+    });
 }
 
 /* ------------------------------------------------------------------ secrets */
@@ -873,11 +912,9 @@ function renderSecrets(body, { store, roster, people, who, name }) {
     }, { icon: 'fa-plus' }));
     body.append(top);
 
-    const draw = (list, heading, empty) => {
-        body.append(el('h4', 'sillynpc-combat-heading', heading));
-        if (!list.length) { body.append(el('p', 'notes', empty)); return; }
-        const canon = roster.canon || ((x) => x);
-        for (const e of list) {
+    const canon = roster.canon || ((x) => x);
+    const build = (e) => {
+        {
             const row = card('is-secret');
             const head = el('div', 'snpc-cog-row-head');
             head.append(el('i', 'fa-solid fa-user-secret snpc-cog-pin'), el('b', 'snpc-cog-card-title', e.summary || '(no words)'));
@@ -908,11 +945,38 @@ function renderSecrets(body, { store, roster, people, who, name }) {
             }, { icon: 'fa-trash', title: 'Delete', danger: true }));
             foot.append(acts);
             row.append(foot);
-            body.append(row);
+            return row;
         }
     };
-    draw(mine, `${name}'s secrets`, `${name} keeps no secrets in this chat yet.`);
-    draw(known, 'Other people\'s secrets they know', `${name} knows nobody else's secret yet.`);
+    const stands = (e) => whoKnowsEvent(store, e, canon);
+    listDetail(body, {
+        id: `secrets:${who}`,
+        empty: `${name} keeps no secrets and knows nobody else's in this chat yet.`,
+        items: [...mine.map(e => ({ e, own: true })), ...known.map(e => ({ e, own: false }))].map(({ e, own }) => {
+            const st = stands(e);
+            const keepers = st.filter(p => p.stand === 'keeps').map(p => roster.nameOf(p.id)).filter(Boolean);
+            const others = st.filter(p => p.stand !== 'keeps' && p.stand !== 'unaware').length;
+            return {
+                key: e.id, e, own,
+                title: e.summary || '(no words)',
+                badge: own ? 'theirs' : 'someone else\'s',
+                badgeClass: own ? 'is-secret' : '',
+                meta: [`kept by ${keepers.join(', ') || 'nobody'}`, others ? `${others} more ${others === 1 ? 'knows' : 'know'}` : 'nobody else knows', st.some(p => p.stand === 'unaware') ? 'someone did not know' : ''].filter(Boolean).join(' · '),
+                text: [e.narrative, e.place, e.date, st.map(p => roster.nameOf(p.id)).join(' ')].join(' '),
+            };
+        }),
+        sorts: [
+            { id: 'new', label: 'Newest first', compare: (a, b) => b.e.story_order - a.e.story_order },
+            { id: 'old', label: 'Oldest first', compare: (a, b) => a.e.story_order - b.e.story_order },
+            { id: 'widest', label: 'Most people know', compare: (a, b) => stands(b.e).length - stands(a.e).length },
+        ],
+        filters: [
+            { id: 'whose', label: 'Whose secret', options: [['', 'Theirs and others\''], ['own', `${name}'s own`], ['other', 'Other people\'s']], test: (it, v) => (v === 'own' ? it.own : !it.own) },
+            { id: 'who', label: 'Who knows', options: [['', 'Anyone'], ['alone', 'Nobody else knows'], ['unaware', 'Someone did not know']],
+                test: (it, v) => (v === 'unaware' ? stands(it.e).some(p => p.stand === 'unaware') : !stands(it.e).some(p => p.stand !== 'keeps' && p.stand !== 'unaware')) },
+        ],
+        detail: (it) => build(it.e),
+    });
 }
 
 /* ------------------------------------------------------------------ relationships */
@@ -1054,13 +1118,39 @@ function renderRelationships(body, ctx) {
     draw();
     top.append(host);
     body.append(top);
-    if (!others.size) {
-        body.append(el('p', 'notes', `No relationships for ${name} in this chat yet. Pick someone above, or use Set known ties.`));
-        return;
-    }
-    for (const other of [...others].filter(id => roster.has(id)).sort((x, y) => roster.nameOf(x).localeCompare(roster.nameOf(y)))) {
-        body.append(renderPair(ctx, other));
-    }
+    const sideText = (rel) => (rel ? `${rel.status || 'no status yet'}` : 'nothing yet');
+    const changed = (id) => Math.max(findRelationship(store, who, id)?.story_order || 0, findRelationship(store, id, who)?.story_order || 0);
+    listDetail(body, {
+        id: `relationships:${who}`,
+        empty: `No relationships for ${name} in this chat yet. Pick someone above, or use Set known ties.`,
+        items: [...others].filter(id => roster.has(id)).map(id => {
+            const ab = findRelationship(store, who, id);
+            const ba = findRelationship(store, id, who);
+            const notMutual = Boolean(ab?.rules?.notMutual || ba?.rules?.notMutual);
+            return {
+                key: id, other: id, ab, ba, notMutual,
+                title: roster.nameOf(id),
+                badge: notMutual ? 'Not mutual' : '', badgeClass: 'is-notmutual',
+                meta: `${name}: ${sideText(ab)} · ${roster.nameOf(id)}: ${sideText(ba)}`,
+                text: [ab?.summary, ba?.summary, (ab?.stance_tags || []).join(' '), (ba?.stance_tags || []).join(' ')].join(' '),
+            };
+        }),
+        sorts: [
+            { id: 'name', label: 'By name, A to Z', compare: (a, b) => a.title.localeCompare(b.title) },
+            { id: 'recent', label: 'Changed most lately', compare: (a, b) => changed(b.other) - changed(a.other) },
+        ],
+        filters: [
+            { id: 'kind', label: 'Which', options: [['', 'Everyone'], ['notmutual', 'Not mutual'], ['romance', 'Romance on'], ['family', 'Family'], ['player', 'You']],
+                test: (it, v) => {
+                    const rules = [it.ab?.rules, it.ba?.rules].filter(Boolean);
+                    if (v === 'notmutual') return it.notMutual;
+                    if (v === 'romance') return rules.some(r => r.romance?.on);
+                    if (v === 'family') return rules.some(r => r.family);
+                    return isPlayerId(it.other);
+                } },
+        ],
+        detail: (it) => renderPair(ctx, it.other),
+    });
 }
 
 function renderPair(ctx, other) {
