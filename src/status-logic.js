@@ -2285,11 +2285,13 @@ const SYSTEM_EXCLUDED_ROOT = new Set([
     'imageBackend', 'geminiImageModel', 'imageSaveRoute',
     'loreProfileId', 'imageProfileId', 'combatProfileId', 'internalStatesProfileId', 'vitalsProfileId', 'inventoryProfileId', 'knivesProfileId', 'activitiesProfileId', 'cognitionProfileId', 'cognitionRecallProfileId', 'cognitionRereadProfileId',
     // Custom combat world types are a library, like the systems themselves: shared by all of them.
-    'combatTypes', 'combatAbilities',
+    'combatTypes', 'combatAbilities', 'combatEnemies',
     // Your window, not your world.
     'popupWidth', 'popupHeight',
     // The Bond Tracker was removed: a system saved before then must not bring its settings back.
     'bonds', 'bondProfileId',
+    // The Memory module was removed: a system saved before then must not bring its settings back.
+    'memory', 'memoryProfileId',
 ]);
 
 const SYSTEM_EXCLUDED_TRACKER = new Set([

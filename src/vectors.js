@@ -25,6 +25,8 @@ import { cognitionStore, cognitionRoster, removeByHand, COGNITION_CHANGED_EVENT 
 import { memoryEmbedText, similarityById } from './cognition-recall-core.js';
 import { kinVectorEntries } from './cognition-kin.js';
 import { hybridSimilarity } from './cognition-search-core.js';
+import { whenLabel, nowLine } from './phone-bridge.js';
+import { sceneClock } from '../modules/shim.js';
 
 /**
  * Vectors for Worldkit's histories (fork): SillyTavern wiring.
@@ -187,7 +189,8 @@ const ADAPTERS = {
                 // The texts themselves, as they are now: a recalled memory is rebuilt from these,
                 // whole, never from the (shortened) text that was stored for the search.
                 messages: c.messages,
-                label: new Date(c.start).toLocaleString(),
+                // When it was sent, story date first (fork): "3 days ago (from February 04, 1182, 07:24 AM, story time)".
+                label: whenLabel(c.messages, phoneTime()) || new Date(c.start).toLocaleString(),
                 sub: `${c.messages.length} text${c.messages.length === 1 ? '' : 's'}${c.complete ? '' : ' · still open'}`,
             }));
         },
@@ -610,8 +613,16 @@ function sceneRelevance(chat, scanDepth) {
  * is built later, with the room the shared total gives it (currentTalkInjection).
  * @returns {Promise<null | { key: string, name: string, items: object[] }[]>} best first per contact
  */
+/** The clock texts are dated against: the story's when it has one, the real one otherwise. */
+function phoneTime() {
+    let clock = null;
+    try { clock = sceneClock(); } catch { /* no chat open */ }
+    return { clock, nowMs: Date.now() };
+}
+
 async function searchPhone(text, chat, s) {
     try {
+        const time = phoneTime();
         const threads = phoneSettings().threads || {};
         const chats = phoneSettings().chats || {};
         const keys = phoneRecallTargets({
@@ -639,9 +650,10 @@ async function searchPhone(text, chat, s) {
             const items = r.ids.map(id => byId.get(id)).filter(Boolean).map(e => ({
                 id: e.id,
                 start: e.start,
-                label: new Date(e.start).toLocaleDateString(),
-                // Rebuilt from the live thread: every text, at full length.
-                text: phoneMemoryText(e.messages, { player: you, contact: name }),
+                // How long ago, by the story clock when there is one (fork): "3 days ago to 2 days ago".
+                label: whenLabel(e.messages, time) || new Date(e.start).toLocaleDateString(),
+                // Rebuilt from the live thread: every text, at full length, each with how long ago it was sent.
+                text: phoneMemoryText(e.messages, { player: you, contact: name, time }),
             }));
             return { key, name, items };
         }));
@@ -699,7 +711,7 @@ export function currentTalkInjection({ record = false } = {}) {
     }
     const phoneGroups = active.includes('phone') ? phoneRecall : null;
     if (Array.isArray(phoneGroups) && phoneGroups.length) {
-        build.phone = (room) => buildPhoneRecall(phoneGroups, { budgetTokens: room, recall: s.modules.phone.recall });
+        build.phone = (room) => buildPhoneRecall(phoneGroups, { budgetTokens: room, recall: s.modules.phone.recall, now: nowLine(phoneTime()) });
     }
     const total = historyTotal();
     const share = shareHistory({ total, active, settings: s, build });

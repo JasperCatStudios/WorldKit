@@ -1,4 +1,5 @@
 import { asRecords, sideNames, sidesText, winnerText } from './rivalry-core.js';
+import { agoText, agoSpan, sentStamp } from './phone-bridge.js';
 /**
  * Vectors for Worldkit's histories (fork): the decisions, without the I/O.
  *
@@ -625,9 +626,14 @@ export const TEMPLATES = Object.freeze({
         if (r.note) bits.push(r.note);
         return bits.join(' ');
     },
+    /** A chunk of texts, with when it was sent (fork), so a recalled chunk keeps its time. */
     phone(c, player = 'the player') {
-        const lines = (c.messages || []).map(m => `${m.who === 'user' ? player : (m.name || c.contact)}: ${m.text}`);
-        return `Text messages between ${player} and ${c.contact}:\n${lines.join('\n')}`;
+        const msgs = c.messages || [];
+        const lines = msgs.map(m => `${m.who === 'user' ? player : (m.name || c.contact)}: ${m.text}`);
+        const from = sentStamp(msgs[0]);
+        const to = sentStamp(msgs[msgs.length - 1]);
+        const when = from ? `, sent ${from}${to && to !== from ? ` to ${to}` : ''}` : '';
+        return `Text messages between ${player} and ${c.contact}${when}:\n${lines.join('\n')}`;
     },
 });
 
@@ -1162,13 +1168,17 @@ export function memoryVisibleIn(messages, visible) {
     return texts.length > 0 && texts.every(t => hay.includes(t));
 }
 
-/** One memory as recalled: every text in it, whole, "Name: text" per line. Inline images read [image]. */
-export function phoneMemoryText(messages, { player = 'the player', contact = '' } = {}) {
+/**
+ * One memory as recalled: every text in it, whole, "Name: text" per line. Inline images read [image].
+ * With time ({ clock, nowMs }), each line says how long ago it was sent: "Mira (3 days ago): text".
+ */
+export function phoneMemoryText(messages, { player = 'the player', contact = '', time = null } = {}) {
     return (messages || [])
         .map(m => {
             const text = String(m?.text ?? '').replace(/data:[^\s)\]]+/g, '[image]').trim();
             if (!text) return '';
-            return `${m.who === 'user' ? player : (m.name || contact)}: ${text}`;
+            const ago = time ? agoText(m, time) : '';
+            return `${m.who === 'user' ? player : (m.name || contact)}${ago ? ` (${ago})` : ''}: ${text}`;
         })
         .filter(Boolean)
         .join('\n');
@@ -1186,10 +1196,10 @@ export const phoneHeading = (name) => `[EARLIER TEXTS WITH ${name} THAT MAY MATT
  * A memory is in the block once, however many of its pieces matched.
  *
  * @param {{ key: string, name: string, items: { id: string, start?: number, label?: string, text: string }[] }[]} groups
- * @param {{ budgetTokens?: number, recall?: number }} [opts]
+ * @param {{ budgetTokens?: number, recall?: number, now?: string }} [opts]
  * @returns {{ text: string, kept: object[], dropped: object[], tokens: number, over: boolean }}
  */
-export function buildPhoneRecall(groups, { budgetTokens = Infinity, recall = 3 } = {}) {
+export function buildPhoneRecall(groups, { budgetTokens = Infinity, recall = 3, now = '' } = {}) {
     const lists = (groups || []).map(g => {
         const seen = new Set();
         const items = (g?.items || []).filter(i => String(i?.text ?? '').trim() && !seen.has(i.id) && seen.add(i.id));
@@ -1221,7 +1231,8 @@ export function buildPhoneRecall(groups, { budgetTokens = Infinity, recall = 3 }
         return [phoneHeading(g.name), ...mine.map(formatRecalledItem)].join('\n');
     });
     const strip = ({ group, ...rest }) => ({ ...rest, contact: group.key });
-    const text = blocks.join('\n\n');
+    // now: "It is now ..." (fork), once above the blocks, so "3 days ago" on each text has a point to count from.
+    const text = blocks.length && String(now).trim() ? `${String(now).trim()}\n${blocks.join('\n\n')}` : blocks.join('\n\n');
     return {
         text,
         kept: fit.kept.map(strip),

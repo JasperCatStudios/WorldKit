@@ -22,7 +22,8 @@ import { tallyText } from '../../src/rivalry-core.js';
 import { openRivalryEditor } from '../../src/ui-rivalry.js';
 import { rate, calibrate, SPAR_SHARE } from '../../src/combat-pace.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
-import { activeCombatType, combatPrefs, personaRecordFor, isPersonaChar, isCombatDisabled } from '../../src/combat-access.js';
+import { activeCombatType, combatPrefs, personaRecordFor, isPersonaChar, isCombatDisabled, genericClasses } from '../../src/combat-access.js';
+import { expandGenericPicks, tidyGenericPicks, genericCount, genericSummary, isGeneric, MAX_GENERIC_COUNT, MAX_GENERIC_SIDE } from '../../src/combat-generic.js';
 import { lastTaggedSpeaker, sceneClock } from '../shim.js';
 import { recordTalk } from '../../src/talk-store.js';
 import { andList, sidesOfFight, talkEntry, fightRecord } from '../../src/combat-talk.js';
@@ -56,7 +57,7 @@ let setupMode = 'play';
 /** Who is on each team on the watch setup screen, as character ids, and the two opt-in rules. */
 let watchPick = { a: [], b: [], mode: 'fight', crowding: false, aiFlee: false };
 /** Playing with a team (fork): allies at your side and foes beyond the first, as character ids, and the rules. */
-let playPick = { allies: [], foes: [], crowding: false, aiFlee: false };
+let playPick = { allies: [], foes: [], generic: [], crowding: false, aiFlee: false };
 /** Whose equipment panels are open on the watch equipment screen. */
 const openWho = new Set();
 /** People chosen to look on, as character ids (fork). */
@@ -123,7 +124,8 @@ function startData(record, type) {
 }
 
 function persist(type, fighter, record) {
-    if (!record || !hasTypeData(record, type.dataKey)) return;
+    // A generic enemy (no card) keeps nothing after the fight.
+    if (!record || isGeneric(record) || !hasTypeData(record, type.dataKey)) return;
     const health = fighter.view.pools.health;
     if (!health || !(health.max > 0)) return;
     // Health becomes a grade: that is the whole of what a fight leaves behind.
@@ -150,6 +152,7 @@ function awardXp() {
     for (const fighter of Object.values(state.fighters)) {
         const enemies = Object.values(state.fighters).filter(f => f.side !== fighter.side).length;
         const record = session.records.get(fighter.id);
+        if (isGeneric(record)) continue;   // a generic enemy has no sheet to keep XP on, and needs no line saying so
         if (!record || !hasTypeData(record, type.dataKey)) {
             session.xp.push({ name: fighter.name, none: true });
             continue;
@@ -186,7 +189,7 @@ function awardProfXp() {
     session.profXp = [];
     for (const fighter of Object.values(state.fighters)) {
         const record = session.records.get(fighter.id);
-        if (!record || !hasTypeData(record, type.dataKey)) continue;
+        if (!record || isGeneric(record) || !hasTypeData(record, type.dataKey)) continue;
         const won = !state.over || state.over.loser !== fighter.side;
         const xp = combatProfXp(uses[fighter.id], passiveProfsFor(getTypeData(record, type.dataKey), type), { won }, rules);
         const rankUps = [];
@@ -261,7 +264,7 @@ function playOneFoe() {
 function resetStatus(type, records) {
     let reset = 0;
     for (const r of records) {
-        if (!r || !hasTypeData(r, type.dataKey)) continue;
+        if (!r || isGeneric(r) || !hasTypeData(r, type.dataKey)) continue;
         if (setStatus(r, type, STATUS_DEFAULT).ok) reset++;
     }
     if (reset) saveSettings();
@@ -641,8 +644,10 @@ function drawSetup(body) {
         body.append(el('p', 'notes', 'There is no persona to fight as yet.'));
         return;
     }
-    if (!foes.length) {
-        body.append(el('p', 'notes', 'There are no characters to fight.'));
+    // Generic enemies (fork): classes with no character card, picked by how many of each.
+    const classes = genericClasses(type.id);
+    if (!foes.length && !classes.length) {
+        body.append(el('p', 'notes', 'There are no characters to fight. You can also add generic enemies under Modules, Combat, Generic Enemies.'));
         return;
     }
 
@@ -667,6 +672,7 @@ function drawSetup(body) {
     foeBox.append(el('div', 'snpc-fight-team-title', 'Against'));
     const select = el('select', 'text_pole');
     select.dataset.chars = '1';   // the search and sort bar above the teams orders and filters this list
+    if (classes.length) select.append(new Option('No character: generic enemies only', ''));
     for (const foe of foes) {
         const option = el('option', '', foe.name + (hasTypeData(foe, type.dataKey) ? '' : ' (defaults)'));
         option.value = foe.id;
@@ -674,8 +680,9 @@ function drawSetup(body) {
     }
     const suggestedFoe = foes.find(f => f.name === suggested);
     if (suggestedFoe) select.value = suggestedFoe.id;
-    // Coming back from the equipment screen: the same first foe as before.
-    if (playPick.first && foes.some(f => f.id === playPick.first)) select.value = playPick.first;
+    else if (foes.length) select.value = foes[0].id;
+    // Coming back from the equipment screen: the same first foe as before (or none, for generic enemies only).
+    if (playPick.first !== undefined && (playPick.first === '' ? classes.length : foes.some(f => f.id === playPick.first))) select.value = playPick.first;
     const firstRow = el('div', 'snpc-fight-team-row');
     firstRow.append(select);
     foeBox.append(firstRow);
@@ -685,6 +692,62 @@ function drawSetup(body) {
 
     // Fighting with a team (fork): more foes, and allies at your side, who act on their own.
     const byId = new Map(foes.map(r => [r.id, r]));
+    const cardFoe = () => byId.get(select.value) || null;
+    // Generic enemies fill the far side up to MAX_GENERIC_SIDE, after the characters on it.
+    const genericRoom = () => Math.max(0, MAX_GENERIC_SIDE - (cardFoe() ? 1 : 0) - playPick.foes.length);
+    const genericRecords = () => expandGenericPicks(playPick.generic, classes, type,
+        { taken: [player.name, ...foes.map(f => f.name)], limit: genericRoom() });
+    // Who is on the other side: the first character picked (or, with none, the first other one), then the rest.
+    const lineup = () => {
+        const more = playPick.foes.map(id => byId.get(id)).filter(Boolean);
+        const gens = genericRecords();
+        const first = cardFoe();
+        if (first) return { foe: first, more: [...more, ...gens] };
+        const all = [...more, ...gens];
+        return { foe: all[0] || null, more: all.slice(1) };
+    };
+    const genericBox = el('div', 'snpc-fight-team-box is-b snpc-fight-generic');
+    const drawGeneric = () => {
+        genericBox.replaceChildren();
+        genericBox.append(el('div', 'snpc-fight-team-title', 'Generic enemies (no card)'));
+        if (!classes.length) {
+            genericBox.append(el('small', 'notes', 'None for this world yet. Add classes, like a Hollow or a Titan, under Modules, Combat, Generic Enemies.'));
+            return;
+        }
+        playPick.generic = tidyGenericPicks(playPick.generic, classes);
+        playPick.generic.forEach((pick, slot) => {
+            const row = el('div', 'snpc-fight-generic-row');
+            const kind = el('select', 'text_pole');
+            for (const c of classes) kind.append(new Option(c.name, c.id));
+            kind.value = pick.classId;
+            kind.addEventListener('change', () => { playPick.generic[slot].classId = kind.value; drawGeneric(); showPace(); });
+            const count = el('input', 'text_pole');
+            count.type = 'number';
+            count.min = '1';
+            count.max = String(MAX_GENERIC_COUNT);
+            count.value = String(pick.count);
+            count.title = 'How many of them';
+            count.addEventListener('change', () => { playPick.generic[slot].count = Number(count.value) || 1; drawGeneric(); drawTeams(); showPace(); });
+            const del = el('button', 'menu_button', '×');
+            del.type = 'button';
+            del.title = 'Take them out';
+            del.addEventListener('click', () => { playPick.generic.splice(slot, 1); drawGeneric(); drawTeams(); showPace(); });
+            row.append(kind, el('span', '', '×'), count, del);
+            genericBox.append(row);
+        });
+        const want = genericCount(playPick.generic);
+        if (want < genericRoom()) {
+            const add = el('button', 'menu_button', '+ Add generic enemies');
+            add.type = 'button';
+            add.addEventListener('click', () => { playPick.generic.push({ classId: classes[0].id, count: 1 }); drawGeneric(); drawTeams(); showPace(); });
+            genericBox.append(add);
+        }
+        if (want) {
+            const names = genericRecords().map(r => r.name);
+            const cut = want > names.length ? ` Only ${names.length} can join: at most ${MAX_GENERIC_SIDE} on that side.` : '';
+            genericBox.append(el('small', 'notes', `${genericSummary(playPick.generic, classes)}: ${andList(names)}.${cut}`));
+        }
+    };
     const teamBox = el('div', 'snpc-fight-teams-setup snpc-fight-playteams');
     const drawTeams = () => {
         teamBox.replaceChildren();
@@ -733,14 +796,17 @@ function drawSetup(body) {
             }
             if (key === 'allies') teamBox.append(box);
         }
-        if (playPick.allies.length || playPick.foes.length) {
+        const generics = genericRecords().length;
+        if (playPick.allies.length || playPick.foes.length || generics > 1 || (generics && cardFoe())) {
             const n = 1 + playPick.allies.length;
-            const m = 1 + playPick.foes.length;
+            const m = (cardFoe() ? 1 : 0) + playPick.foes.length + generics;
             teamBox.append(el('small', 'snpc-fight-pace', `${n} against ${m}.${n !== m ? ' The side with fewer fighters has its back to the wall: a small edge for each foe more than it has friends.' : ''}`));
         }
     };
-    select.addEventListener('change', () => { drawTeams(); });
+    select.addEventListener('change', () => { drawTeams(); drawGeneric(); });
     drawTeams();
+    drawGeneric();
+    body.append(genericBox);
     body.append(teamBox);
     body.append(ruleChecks(playPick));
 
@@ -787,20 +853,20 @@ function drawSetup(body) {
     check.type = 'button';
     const teamRecords = () => [...playPick.allies, ...playPick.foes].map(id => byId.get(id)).filter(Boolean);
     check.addEventListener('click', () => {
-        const foe = foes.find(f => f.id === select.value) || foes[0];
+        const foe = cardFoe();
         statusBox.replaceChildren();
-        for (const [who, rec] of [[player.name || 'You', player], [foe.name, foe], ...teamRecords().map(r => [r.name, r])]) {
+        for (const [who, rec] of [[player.name || 'You', player], ...(foe ? [[foe.name, foe]] : []), ...teamRecords().map(r => [r.name, r])]) {
             const grade = getTypeData(rec, type.dataKey).status || STATUS_DEFAULT;
             const pct = Math.round(fractionFromStatus(grade) * 100);
             statusBox.append(el('div', 'snpc-fight-status-row', `${who}: ${grade} (about ${pct}% health)`));
         }
+        if (genericCount(playPick.generic)) statusBox.append(el('div', 'snpc-fight-status-row', 'Generic enemies always start at full health.'));
     });
     const reset = el('button', 'menu_button', 'Reset status');
     reset.type = 'button';
     reset.title = 'Puts you and the opponent back to full health (S+). For when you are testing.';
     reset.addEventListener('click', () => {
-        const foe = foes.find(f => f.id === select.value) || foes[0];
-        const n = resetStatus(type, [player, foe, ...teamRecords()]);
+        const n = resetStatus(type, [player, cardFoe(), ...teamRecords()]);
         check.click();
     });
     body.append(check, reset, statusBox);
@@ -809,24 +875,31 @@ function drawSetup(body) {
     const historyText = el('small', 'snpc-fight-pace');
     const historyBtn = el('button', 'menu_button', 'History');
     historyBtn.type = 'button';
-    const currentFoe = () => foes.find(f => f.id === select.value) || foes[0];
-    const showHistory = () => { historyText.textContent = `Against ${currentFoe().name}: ${tallyText(tallyAgainst(currentFoe().name))}.`; };
-    historyBtn.addEventListener('click', () => openRivalryEditor(currentFoe().name));
+    const currentFoe = () => cardFoe();
+    const showHistory = () => {
+        const foe = currentFoe();
+        historyRow.style.display = foe ? '' : 'none';
+        if (foe) historyText.textContent = `Against ${foe.name}: ${tallyText(tallyAgainst(foe.name))}.`;
+    };
+    historyBtn.addEventListener('click', () => { const foe = currentFoe(); if (foe) openRivalryEditor(foe.name); });
     historyRow.append(historyText, historyBtn);
     showHistory();
     select.addEventListener('change', showHistory);
     body.append(historyRow);
 
     const peopleNow = () => {
-        const foe = foes.find(f => f.id === select.value) || foes[0];
+        const { foe, more } = lineup();
+        if (!foe) return null;
         const pick = (ids) => ids.map(id => byId.get(id)).filter(Boolean);
-        return peopleFor(type, player, foe, pick(playPick.allies), pick(playPick.foes));
+        return peopleFor(type, player, foe, pick(playPick.allies), more);
     };
 
     // How hard this fight is, from level and the gap between their stats and yours.
     const paceLine = el('small', 'snpc-fight-pace');
     const showPace = () => {
-        const r = rate(type, peopleNow());
+        const people = peopleNow();
+        if (!people) { paceLine.textContent = 'Pick a character, or add generic enemies, to fight.'; return; }
+        const r = rate(type, people);
         const turns = modeSelect.value === 'spar' ? Math.max(2, Math.round(r.turns * SPAR_SHARE)) : Math.round(r.turns);
         paceLine.textContent = `${r.label}: about ${turns} turns (each side's action counts as one).`;
     };
@@ -841,10 +914,10 @@ function drawSetup(body) {
     const start = el('button', 'menu_button snpc-fight-start', 'Next: equipment');
     start.type = 'button';
     start.addEventListener('click', () => {
-        const foe = foes.find(f => f.id === select.value) || foes[0];
+        const { foe, more } = lineup();
+        if (!foe) { toastr.info('Pick a character, or add generic enemies, to fight.', PRODUCT_NAME); return; }
         const allies = playPick.allies.map(id => byId.get(id)).filter(Boolean);
-        const more = playPick.foes.map(id => byId.get(id)).filter(Boolean);
-        playPick.first = foe.id;
+        playPick.first = cardFoe()?.id ?? '';
         ready = {
             type, player, foe, allies, more, mode: modeSelect.value, diffMod: Number(diffSelect.selectedOptions[0]?.dataset.mod) || 0, diffLevel: Number(diffSelect.value) || 0,
             crowding: playPick.crowding, aiFlee: playPick.aiFlee,
@@ -888,7 +961,7 @@ function drawReady(body) {
     for (const [record, title] of [[player, player.name || 'You'], [foe, foe.name]]) {
         const box = el('div', 'snpc-fight-weapon-edit');
         box.append(el('div', 'snpc-fight-weapon-title', title));
-        box.append(renderLoadoutPicker(record, type, { mode, onChange: () => draw() }));
+        box.append(isGeneric(record) ? genericGearNote(record, type) : renderLoadoutPicker(record, type, { mode, onChange: () => draw() }));
         columns.append(box);
     }
     body.append(columns);
@@ -901,7 +974,7 @@ function drawReady(body) {
             box.open = openWho.has(record.id);
             box.addEventListener('toggle', () => { if (box.open) openWho.add(record.id); else openWho.delete(record.id); });
             box.append(el('summary', 'snpc-fight-weapon-title', record.name));
-            box.append(renderLoadoutPicker(record, type, { mode, onChange: () => draw() }));
+            box.append(isGeneric(record) ? genericGearNote(record, type) : renderLoadoutPicker(record, type, { mode, onChange: () => draw() }));
             body.append(box);
         }
     }
@@ -931,6 +1004,13 @@ function drawReady(body) {
     body.append(row);
 }
 
+/** What a generic enemy fights with: its class's own numbers, with nothing to equip. */
+function genericGearNote(record, type) {
+    const weapon = getTypeData(record, type.dataKey).weapon;
+    const what = weapon?.name ? `its ${weapon.name}` : 'its basic attacks';
+    return el('small', 'notes', `A ${record.className || 'generic enemy'} with no character card. It fights with ${what} and its class's numbers, at full health, and nothing about it is kept after the fight.${record.note ? ` ${record.note}` : ''}`);
+}
+
 /** Starts the fight set up on the equipment screen. */
 function beginFight() {
     if (!ready || ready.talking) return;
@@ -939,7 +1019,7 @@ function beginFight() {
     const more = ready.more || [];
     const watchers = (ready.spectators || []).map(r => r.name);
     const people = peopleFor(type, player, foe, allies, more);
-    rememberJoiners([foe, ...allies, ...more].map(r => r?.name));   // for the "Picked lately first" order
+    rememberJoiners([foe, ...allies, ...more].filter(r => r && !isGeneric(r)).map(r => r.name));   // for the "Picked lately first" order
     // The two opt-in rules (fork), off unless ticked on the setup screen.
     const rules = { crowding: Boolean(ready.crowding), aiFlee: Boolean(ready.aiFlee) };
     const pace = calibrate(type, people, { mode, diff: diffMod, ...rules });
@@ -1124,7 +1204,7 @@ function drawWatchReady(body) {
             box.open = openWho.has(record.id);
             box.addEventListener('toggle', () => { if (box.open) openWho.add(record.id); else openWho.delete(record.id); });
             box.append(el('summary', 'snpc-fight-weapon-title', record.name));
-            box.append(renderLoadoutPicker(record, type, { mode, onChange: () => draw() }));
+            box.append(isGeneric(record) ? genericGearNote(record, type) : renderLoadoutPicker(record, type, { mode, onChange: () => draw() }));
             body.append(box);
         }
     }
@@ -1622,7 +1702,7 @@ async function answerReadyTalk(name) {
     try {
         const records = current.watch ? [...current.a, ...current.b, ...(current.spectators || [])] : [current.foe, ...(current.allies || []), ...(current.more || []), ...(current.spectators || [])];
         const record = records.find(r => r.name === name);
-        const profile = record ? String(profileText(record) || '').slice(0, 2500) : '';
+        const profile = record ? String(profileText(record) || (isGeneric(record) ? `A ${record.className}. ${record.note || ''}` : '') || '').slice(0, 2500) : '';
         const history = current.chat.slice(-8).map(m => `${m.who}: ${m.text}`).join('\n');
         const prompt = [...contextBlocks('combat'), `You are ${name}, preparing for a ${current.mode === 'spar' ? 'spar' : 'fight'} in ${current.type.name}. The fight has not started. Respond in character without deciding the outcome. ${DIALOGUE_RULE}`, profile ? `[ABOUT ${name}:\n${profile}\n]` : ''].filter(Boolean).join('\n\n');
         const reply = await requestOnConnection('combatProfileId', prompt, `${history}\n${name}:`, 300);
@@ -1826,7 +1906,7 @@ function endSession() {
     session = null;
     ready = null;
     // A new chat has other people in it: the team picks start over.
-    playPick = { allies: [], foes: [], crowding: false, aiFlee: false };
+    playPick = { allies: [], foes: [], generic: [], crowding: false, aiFlee: false };
     if (panel) panel.classList.remove('is-open');
 }
 

@@ -17,7 +17,7 @@ import { fixModelNames } from '../../src/comfy-model-names.js';
 import { personaBlock as corePersona, extensionMemoryBlock as coreMemory } from '../../src/context-blocks.js';
 import { mountVectorPanel } from '../../src/ui-vectors.js';
 import { pickVisionImages, buildVisionContent, fitSize, visionKeysOf, shouldRetryWithoutImages, visionReport, newestPlayerPhoto, MAX_VISION_IMAGES, VISION_SIDE, VISION_QUALITY } from '../../src/phone-vision.js';
-import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge, chooseBridge, bridgeText, markShown } from '../../src/phone-bridge.js';
+import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge, chooseBridge, bridgeText, markShown, agoText } from '../../src/phone-bridge.js';
 import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArrival, arrivalText } from '../../src/phone-bridge.js';
 import { normalizeNsfwSwitches, normalizeGallerySending, isGalleryPath, galleryPhotoText, galleryPhotoPrompt } from '../../src/gallery-core.js';
 import { mountNsfwSwitches, mountGallerySending } from '../../src/ui-phone-nsfw.js';
@@ -1020,7 +1020,13 @@ function threadContext(name, limit = Math.max(2, settings.threadMemory || 24)) {
     const th = threadOf(name).slice(-limit);
     if (!th.length) return '';
     const you = name1 || 'You';
-    return th.map(m => `${m.who === 'user' ? you : m.name}: ${m.text}`).join('\n');
+    // Fork: each text says how long ago it was sent, by the story's clock first, so the replies know
+    // whether a message is from a minute or a week ago: "Mira (22 minutes ago): ...".
+    const time = bridgeTime();
+    return th.map(m => {
+        const ago = agoText(m, time);
+        return `${m.who === 'user' ? you : m.name}${ago ? ` (${ago})` : ''}: ${m.text}`;
+    }).join('\n');
 }
 
 /* ============================================================
@@ -3190,7 +3196,7 @@ function buildRequest(names, reasonLine, isInitiative, contactId) {
     ];
     const build = (mainN, thN) => {
         const th = threadContext(primary, thN);
-        return head.concat([mainChatContext(names, mainN), th ?`[YOUR TEXT CONVERSATION SO FAR]\n${th}` : ''], tail)
+        return head.concat([mainChatContext(names, mainN), th ?`[YOUR TEXT CONVERSATION SO FAR. The time in brackets after a name is how long ago that text was sent; it is not part of the text, so never write it in your reply.]\n${th}` : ''], tail)
             .filter(Boolean).join('\n\n');
     };
     // BUG FIX (1.9.0): «Контекст (токенов)» was in the panel but used nowhere. It is now

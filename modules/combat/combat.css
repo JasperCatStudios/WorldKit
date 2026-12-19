@@ -403,35 +403,82 @@
 /* Sized outright rather than inset: 0 - on a phone the page root has no height of its own, the
    overlay came out zero tall and the panel (and its close button) sat above the top of the screen. */
 .snpc-hist-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 3100; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; }
+/* The history window wears the fight window's dark frame, so the two read as one place. */
 .snpc-hist {
-    width: 720px; max-width: 94vw; max-height: 86vh; overflow: auto;
-    display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 16px;
-    color: #33312c; background: #f4ecda; border: 1px solid #d8ccae; border-radius: 12px;
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55); font-family: "Segoe UI", system-ui, sans-serif;
+    width: 760px; max-width: 94vw; max-height: 86vh; overflow: auto; box-sizing: border-box;
+    display: flex; flex-direction: column; gap: 10px; padding: 14px 18px 16px;
+    color: #eee7da; background: linear-gradient(145deg, #373532, #1b1b1d 45%, #252320);
+    border: 1px solid #b5a58d; border-radius: 8px;
+    box-shadow: inset 0 0 0 3px #201f20, inset 0 0 0 4px #756c5e, 0 18px 48px #0009;
+    font-family: "Segoe UI", system-ui, sans-serif; font-size: 0.95rem; line-height: 1.35;
 }
-.snpc-hist .text_pole, .snpc-hist select, .snpc-hist input { color: #33312c; background: rgba(255, 252, 244, 0.9); border: 1px solid #c9bb98; border-radius: 6px; }
-.snpc-hist .menu_button { color: #33312c; background: #efe2c0; border: 1px solid #b9a679; border-radius: 6px; }
-.snpc-hist .notes { color: #6b6354; }
-.snpc-hist-head { display: flex; justify-content: space-between; font-family: var(--rpg-type, monospace); font-size: 1.2rem; text-transform: uppercase; border-bottom: 2px dashed rgba(90, 70, 40, 0.35); padding-bottom: 6px; }
-.snpc-hist-close { background: none; border: none; font-size: 1.5rem; color: #6b1f1f; cursor: pointer; }
-.snpc-hist-bar { display: flex; align-items: center; gap: 10px; }
-.snpc-hist-bar select { max-width: 220px; }
-.snpc-hist-list { display: flex; flex-direction: column; gap: 8px; }
-.snpc-hist-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: rgba(255, 252, 244, 0.7); border: 1px solid #d3c49f; border-left: 4px solid #b9a679; border-radius: 8px; }
-.snpc-hist-row.is-won { border-left-color: #3a7d44; }
-.snpc-hist-row.is-lost { border-left-color: #8a2c2c; }
-.snpc-hist-row.is-fled { border-left-color: #8a6a2c; }
-.snpc-hist-top { display: flex; align-items: center; gap: 8px; }
-.snpc-hist-top b { flex: 1; }
-.snpc-hist-addtitle { font-family: var(--rpg-type, monospace); color: #6b1f1f; margin-top: 6px; }
-.snpc-hist-add { display: grid; grid-template-columns: auto 1fr auto 2fr auto; gap: 6px; }
+.snpc-hist :is(.text_pole, input, select, textarea) {
+    width: 100%; min-width: 0; max-width: none; box-sizing: border-box; margin: 0;
+    color: #eee7da; background: #282727; border: 1px solid #7d715f; border-radius: 6px;
+}
+.snpc-hist :is(input, select, textarea)::placeholder { color: #9d9486; }
+.snpc-hist select option { color: #eee7da; background: #282727; }
+.snpc-hist :is(button, input, select, textarea):focus-visible { outline: 2px solid #ead4ae; outline-offset: 2px; }
+.snpc-hist .menu_button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    width: auto; min-width: 0; margin: 0; padding: 5px 12px; white-space: nowrap;
+    color: #eee7da; background: linear-gradient(#504b43, #34312d); border: 1px solid #a4947d; border-radius: 6px;
+    box-shadow: inset 0 1px #ffffff20;
+}
+.snpc-hist .menu_button:hover { color: #fff; background: #665340; }
+.snpc-hist .notes { color: #c8bfb2; }
+.snpc-hist-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: Georgia, serif; font-size: 1.2rem; letter-spacing: 0.06em; text-transform: uppercase;
+    color: #eee7da; border-bottom: 1px solid #a4947d; padding-bottom: 6px;
+}
+.snpc-hist-close { background: none; border: none; font-size: 1.5rem; color: #e8d6b9; cursor: pointer; }
+.snpc-hist-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.snpc-hist-bar select { flex: 0 1 220px; }
+.snpc-hist-tally { color: #c8bfb2; }
+.snpc-hist-list { display: flex; flex-direction: column; gap: 10px; }
+.snpc-hist-row {
+    display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+    background: linear-gradient(145deg, #34312e, #252426); border: 1px solid #5f574b; border-left: 4px solid #8d826f;
+    border-radius: 6px; box-shadow: inset 0 1px 0 #ffffff14;
+}
+.snpc-hist-row.is-won { border-left-color: #5fa86b; }
+.snpc-hist-row.is-lost { border-left-color: #c2554f; }
+.snpc-hist-row.is-fled { border-left-color: #c89b45; }
+.snpc-hist-row.is-draw { border-left-color: #8fa3b8; }
+.snpc-hist-rowhead { display: flex; flex-direction: column; gap: 4px; }
+.snpc-hist-title { display: block; font-size: 1rem; color: #f3e7cf; overflow-wrap: anywhere; }
+.snpc-hist-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 0.82rem; color: #c8bfb2; }
+.snpc-hist-badge { padding: 1px 8px; border-radius: 999px; border: 1px solid #8d826f; color: #eee7da; background: #3d3934; }
+.snpc-hist-badge.is-won { border-color: #5fa86b; background: #2c4130; }
+.snpc-hist-badge.is-lost { border-color: #c2554f; background: #4a2a28; }
+.snpc-hist-badge.is-fled { border-color: #c89b45; background: #4a3c22; }
+.snpc-hist-badge.is-draw { border-color: #8fa3b8; background: #2d3540; }
+.snpc-hist-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.snpc-hist-actions .snpc-hist-winner { flex: 1 1 200px; width: auto; }
+.snpc-hist-actions .menu_button { flex: 0 0 auto; }
+.snpc-hist-del:hover { background: #6b2a27 !important; }
+.snpc-hist-sides { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 12em); align-items: end; gap: 6px 8px; }
+.snpc-hist-side, .snpc-hist-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; }
+.snpc-hist-label { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: #b3a995; }
+.snpc-hist-sideline { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.snpc-hist-sideline input { flex: 1 1 auto; }
+.snpc-hist-you { flex: 0 0 auto; padding: 3px 8px; border-radius: 999px; background: #4a4237; border: 1px solid #a4947d; color: #f3e7cf; font-size: 0.85rem; white-space: nowrap; }
+.snpc-hist-vs { align-self: end; padding-bottom: 6px; color: #c8bfb2; font-family: Georgia, serif; font-style: italic; }
+.snpc-hist-addtitle { font-family: Georgia, serif; text-transform: uppercase; letter-spacing: 0.06em; color: #e8d6b9; margin-top: 6px; border-top: 1px solid #5f574b; padding-top: 8px; }
+.snpc-hist-add { display: grid; grid-template-columns: minmax(0, 8em) minmax(0, 1fr) minmax(0, 12em) minmax(0, 2fr) auto; gap: 6px; }
 .snpc-hist-addwrap { display: flex; flex-direction: column; gap: 6px; }
-.snpc-hist-sides { display: grid; grid-template-columns: 1fr auto 1fr auto; align-items: center; gap: 6px; }
 @media (max-width: 700px) {
-    .snpc-hist-add, .snpc-hist-sides { grid-template-columns: 1fr; }
+    .snpc-hist { padding: 12px; }
+    .snpc-hist-sides { grid-template-columns: minmax(0, 1fr); }
+    .snpc-hist-vs { align-self: center; padding: 0; }
+    .snpc-hist-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .snpc-hist-add .menu_button { grid-column: 1 / -1; }
+    .snpc-hist-actions .snpc-hist-winner { flex-basis: 100%; }
+    .snpc-hist-actions .menu_button { flex: 1 1 0; }
     .snpc-hist-overlay { align-items: flex-start; padding-top: 48px; box-sizing: border-box; }
     .snpc-hist { max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px); }
-    .snpc-hist-head { position: sticky; top: -14px; background: #f4ecda; z-index: 1; }
+    .snpc-hist-head { position: sticky; top: -12px; background: #2a2826; z-index: 1; }
 }
 
 /* ---- ability picker on the character page ---- */
@@ -592,3 +639,26 @@
 .snpc-fight :is(input,select,textarea) { color: #eee7da; background: #282727; border-color: #a4947d; }
 .snpc-fight :is(input,select,textarea) option { color: #eee7da; background: #282727; }
 .snpc-fight :is(button,input,select,textarea):focus-visible { outline: 2px solid #ead4ae; outline-offset: 2px; }
+
+/* Generic enemies (fork): the class editor under Combat, and the picker in the fight window. */
+.snpc-generic-add { flex-wrap: wrap; gap: 4px; }
+.snpc-generic-add input, .snpc-generic-add select { flex: 1; min-width: 140px; }
+.snpc-generic-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.snpc-generic-class { border: 1px solid var(--SmartThemeBorderColor, #555); border-radius: 6px; padding: 4px 8px; }
+.snpc-generic-summary { cursor: pointer; }
+.snpc-generic-heading { font-weight: bold; margin-top: 6px; }
+.snpc-generic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px 8px; }
+.snpc-generic-field { display: flex; flex-direction: column; gap: 2px; font-size: 0.9em; }
+.snpc-generic-field .text_pole { margin: 0; }
+.snpc-generic-label { opacity: 0.8; }
+.snpc-generic-more { margin-top: 6px; }
+.snpc-generic-more > summary { cursor: pointer; }
+.snpc-fight-generic-row { display: flex; gap: 4px; align-items: center; }
+.snpc-fight-generic-row select { flex: 1; min-width: 0; }
+.snpc-fight-generic-row input[type="number"] { width: 4.5em; }
+
+/* Combat, History: the newest results, each with Send to story. Wraps on a phone. */
+.snpc-hi-recent { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.snpc-hi-recent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.5)); border-radius: 6px; }
+.snpc-hi-recent-text { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+.snpc-hi-send { white-space: nowrap; margin: 0; }

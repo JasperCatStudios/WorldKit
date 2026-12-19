@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { STATES_TIDY_RULES } from '../src/internal-states-format.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const regexDir = path.join(root, 'regex');
@@ -49,6 +50,8 @@ const states = [
     menu('Worldkit - Internal States Menu Notebook World Sim and Physics', 'WORLD SIM|PLOT MOMENTUM|DND TASK SIM|PHYSICS, ENGINE &(?:amp;)? WORLD', ...ORANGE),
     menu('Worldkit - Internal States Menu Body Scale', 'BODY SCALE', ...PINK),
     display('Worldkit - Internal States Collapse Spacing', '/<\\/details>(?:\\s|<br\\s?\\/?>|<p>|<\\/p>|[\\r\\n]){1,100}<details/g', '</details><details'),
+    // every agenda field, Chekhov bullet and thought field on its own line (src/internal-states-format.js holds the rules)
+    ...STATES_TIDY_RULES.map(r => display(r.name, r.find, r.replace)),
 ];
 
 // Cognition: a navy card, a coloured line per group (green for what closed, gold for what opened, blue for the rest) and a row per item.

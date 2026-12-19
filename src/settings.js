@@ -20,6 +20,7 @@ import { resolveImageFolder } from './utils.js';
 import { normalizeCombatPrefs, normalizeTypeLibrary } from './combat-types.js';
 import { normalizeCombatBlock } from './combat-store.js';
 import { normalizeGallery } from './gallery-core.js';
+import { normalizeGenericLibrary } from './combat-generic.js';
 
 /** statusTracker keys that nothing reads any more. See the migration that removes them from saved settings. */
 const OBSOLETE_TRACKER_KEYS = [
@@ -101,8 +102,11 @@ export const defaultSettings = {
     deliveryTestVoice: '',
     deliveryTestLine: '',
     /** Take the tags out of what is sent back to the model (older messages), starting this many messages back. */
+    contextSaverOptions: {},
     deliverySaverOn: true,
     deliverySaverDepth: 2,
+    /** Hide bracket tags that are not on the delivery or sound lists and name no character (tag-filter-core.js), on screen and in every reply sent to the model. Off until switched on. */
+    strayTagFilter: false,
     /** How the lists of characters (who joins you in combat, games and activities) are ordered: scene, name, recent or faction. */
     findSort: 'scene',
     /** Who was picked lately, newest first, for the "Picked lately first" order. */
@@ -242,7 +246,7 @@ export const defaultSettings = {
     mimoMigrated: 0,
     /**
      * Internal States (fork): 'after' writes the preset's hidden state block with a second
-     * request and shows it under the reply, 'inline' leaves it to the preset, 'off' is off.
+     * request, 'manual' makes that request on demand, 'inline' leaves it to the preset, and 'off' disables the tracker.
      */
     internalStatesMode: 'after',
     internalStatesProfileId: '',
@@ -253,6 +257,8 @@ export const defaultSettings = {
     /** Tell the story model the last known state, and not to write one. */
     internalStatesInject: true,
     internalStatesInjectDepth: 1,
+    /** Put each agenda field, Chekhov bullet and thought field on its own line when the block is drawn and sent to the story. */
+    internalStatesTidy: true,
     /**
      * Faces for speakers who have no card, or a card with no portrait.
      *
@@ -338,6 +344,8 @@ export const defaultSettings = {
     combatAbilities: {},
     /** Your changes to a world's weapon tiers, kinds and tools, and its Armoury, per world type. See combat-gear-overlay.js. */
     combatGear: {},
+    /** Generic enemies with no character card, per world type: classes with their own stats. See combat-generic.js. */
+    combatEnemies: {},
     /** How the shared history of fights and games goes into the story prompt. See rivalry-inject-core.js. */
     historyInject: {},
     /**
@@ -827,6 +835,10 @@ export function normalizeSettings(settings) {
 
     settings.combat = normalizeCombatPrefs(settings.combat);
     settings.combatTypes = normalizeTypeLibrary(settings.combatTypes);
+    settings.combatEnemies = normalizeGenericLibrary(settings.combatEnemies);
+    // The Memory module was removed (Dec 2026); WorldKit Cognition replaces it. Its settings and connection go.
+    delete settings.memory;
+    delete settings.memoryProfileId;
 
     debugLog('Processing characters');
     if (!Array.isArray(settings.characters)) settings.characters = [];

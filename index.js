@@ -29,7 +29,7 @@ import { noteActivatedLore } from './src/activated-lore.js';
 import { setDebugLogging } from './src/constants.js';
 import { describeChatConnection } from './src/utils.js';
 import { applyDialogueFormatPrompt } from './src/dialogue-format.js';
-import { applyDeliveryPrompt, syncDeliveryScripts, applyDeliveryStyle, ensureDeliveryScriptsOn } from './src/delivery.js';
+import { applyDeliveryPrompt, syncDeliveryScripts, syncContextSavers, applyDeliveryStyle, ensureDeliveryScriptsOn } from './src/delivery.js';
 import { reloadCurrentChat } from '../../../../script.js';
 import { placeWritingPrompt } from './src/prompt-slot.js';
 import { applyBanList } from './src/banlist.js';
@@ -43,6 +43,7 @@ import { initCognitionArchive } from './src/cognition-archive.js';
 import { initCognitionInject } from './src/cognition-inject.js';
 import { initCognitionExtract } from './src/cognition-extract.js';
 import { initCognitionEmotion } from './src/cognition-emotion.js';
+import { initOldMemoryCleanup } from './src/old-memory-cleanup.js';
 import { initVitals } from './src/vitals.js';
 import { initResultInjection } from './src/result-runtime.js';
 import { initVitalsSection } from './src/vitals-section.js';
@@ -50,6 +51,7 @@ import { initInventory } from './src/inventory.js';
 import { initIdentity } from './src/identity.js';
 import { initSceneHeaderPrompt } from './src/scene-header-inject.js';
 import { initSound } from './src/sound-runtime.js';
+import { initTagFilter } from './src/tag-filter.js';
 import { initInventorySection } from './src/inventory-section.js';
 import { initVectors } from './src/vectors.js';
 import { recordModuleLoad } from './src/module-panes.js';
@@ -269,6 +271,12 @@ jQuery(async () => {
                 console.error(LOG_PREFIX, 'initCognition failed', cognitionErr);
             }
             try {
+                // The Memory module was removed: this takes what it left out of each opened chat.
+                initOldMemoryCleanup();
+            } catch (cleanupErr) {
+                console.error(LOG_PREFIX, 'Old memory cleanup failed', cleanupErr);
+            }
+            try {
                 initVitals();
                 initVitalsSection();
             } catch (vitalsErr) {
@@ -294,6 +302,11 @@ jQuery(async () => {
                 initSound();
             } catch (soundErr) {
                 console.error(LOG_PREFIX, 'initSound failed', soundErr);
+            }
+            try {
+                initTagFilter();
+            } catch (tagErr) {
+                console.error(LOG_PREFIX, 'initTagFilter failed', tagErr);
             }
             try {
                 initResultInjection();
@@ -384,10 +397,14 @@ jQuery(async () => {
         });
 
         // A connection profile can carry a Regex preset, which switches off every script not in it, ours included. Put the
-        // delivery scripts back on and redraw the chat, which was drawn while they were off.
+        // savers and delivery scripts back into their Worldkit configuration.
         eventSource.on(event_types.CONNECTION_PROFILE_LOADED, async () => {
-            try { if (ensureDeliveryScriptsOn()) await reloadCurrentChat(); } catch (err) { debugLog('Delivery scripts not restored after a profile change', err); }
+            try {
+                syncContextSavers();
+                if (ensureDeliveryScriptsOn()) await reloadCurrentChat();
+            } catch (err) { debugLog('Worldkit regex scripts not restored after a profile change', err); }
         });
+        eventSource.on(event_types.CHAT_CHANGED, syncContextSavers);
         eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, onMessageRendered);
         eventSource.on(event_types.USER_MESSAGE_RENDERED, onMessageRendered);
         eventSource.on(event_types.MESSAGE_UPDATED, onMessageRendered);

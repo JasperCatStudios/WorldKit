@@ -3,6 +3,7 @@ import { pickAndProcessImages, resolveImageFolder, describeSaveDestination } fro
 import { promptListAvailable } from './prompt-slot.js';
 import { applyDialogueFormatPrompt } from './dialogue-format.js';
 import { applyDelivery, syncDeliveryScripts } from './delivery.js';
+import { applyTagFilter } from './tag-filter.js';
 import { buildDeliveryPlacement, buildDeliveryChecker } from './ui-delivery-check.js';
 import { buildIdentitySettings } from './ui-identity.js';
 import { buildSceneHeaderSettings } from './ui-scene-header-prompt.js';
@@ -222,6 +223,16 @@ export function renderWritingRulesView(view, onReprocessMessages) {
             + 'of each is set under Appearance. A voice that understands them (Eleven v4, v4 Turbo, v3) is told the delivery with the '
             + 'closing tag dropped; any other voice reads only the words. Smaller models sometimes forget a tag, and then the line shows plain.',
         onChange: () => { applyDelivery({ force: true }); rerender(); },
+    }));
+    view.append(buildSettingToggle({
+        key: 'strayTagFilter',
+        label: 'Hide Tags That Are Not On Your Lists',
+        help: 'Hides any [tag] the model makes up that is not a delivery tag on your Tonal Typography list or a sound in your sound map, '
+            + 'like [giggles nervously] or [sfx:thunder_far]. A tag that names a character (of this world, you or the card) is kept, '
+            + 'and so is anything that is not a tag, like [OOC: ...] or a time. While this is on, those tags are hidden in the chat and '
+            + 'taken out of every reply sent back to the model, older ones too, so it stops copying them. Your saved messages are not '
+            + 'changed: switch this off and the tags show again.',
+        onChange: () => { applyTagFilter(); },
     }));
     if (getSettings().deliveryTagsEnabled) {
         view.append(buildPromptEditor(promptById('deliveryTags')));

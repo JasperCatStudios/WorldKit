@@ -16,6 +16,7 @@
  */
 
 import { DEFAULT_REGEXES } from './default-regexes.js';
+import { STATES_TIDY_RULES } from './internal-states-format.js';
 
 export const THEME_PLAIN = 'plain';
 export const THEME_PARCHMENT = 'parchment';
@@ -351,5 +352,7 @@ function statesThemeRegexes(theme) {
     // Parchment is one colour, so one script covers every section; the others colour each group.
     if (!look.accents) out.push({ name: `Worldkit - Internal States ${label} Sections`, find: statesSectionFind(Object.values(STATE_SECTION_GROUPS).join('|')), replace: look.section() });
     else for (const [key, words] of Object.entries(STATE_SECTION_GROUPS)) out.push({ name: `Worldkit - Internal States ${label} Sections ${key.toUpperCase()}`, find: statesSectionFind(words), replace: look.section(look.accents[key]) });
+    // Last, so a look's sections are drawn first: every agenda field, Chekhov bullet and thought field on its own line.
+    for (const r of STATES_TIDY_RULES) out.push({ name: r.name.replace('Internal States', `Internal States ${label}`), find: r.find, replace: r.replace });
     return out;
 }

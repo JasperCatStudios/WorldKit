@@ -129,6 +129,67 @@ export function agoText(msg, { clock = null, nowMs = Date.now() } = {}) {
     return plural(Math.floor(m / 43200), 'month');
 }
 
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/**
+ * When a text was sent, as a fixed stamp (fork): the story's date and time when it was sent under a
+ * story clock, the real ones otherwise. Written the same on every machine and every day, so the
+ * texts it goes into are embedded once and kept: "February 07, 1182, 07:24 AM (story time)"
+ * or "2026-12-13 21:05 (real time)". '' when the text carries neither.
+ * @param {{ ts?: number, sc?: number|null }} msg
+ */
+export function sentStamp(msg) {
+    const p = stampParts(msg);
+    return p ? `${p.when} (${p.kind} time)` : '';
+}
+
+/**
+ * The parts of sentStamp: { when: "February 07, 1182, 07:24 AM", kind: 'story' } from the story clock
+ * the text was sent under, else { when: "2026-12-13 21:05", kind: 'real' }; null when it has neither.
+ */
+export function stampParts(msg) {
+    if (msg && msg.sc !== undefined && msg.sc !== null && Number.isFinite(Number(msg.sc))) {
+        const d = new Date(Number(msg.sc));
+        if (Number.isFinite(d.getTime())) {
+            const h = d.getHours();
+            // No weekday: a story calendar names its own, which the real calendar would contradict.
+            return { when: `${MONTH_NAMES[d.getMonth()]} ${pad2(d.getDate())}, ${d.getFullYear()}, `
+                + `${pad2(h % 12 || 12)}:${pad2(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`, kind: 'story' };
+        }
+    }
+    if (msg && Number.isFinite(Number(msg.ts)) && Number(msg.ts) > 0) {
+        const d = new Date(Number(msg.ts));
+        return { when: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`, kind: 'real' };
+    }
+    return null;
+}
+
+/**
+ * How long ago and when, for people and prompts (fork): "22 minutes ago (February 07, 1182, 07:24 AM,
+ * story time)". The story's clock first, the real one when the text has no story time. For a run of
+ * texts, the span and when the first was sent. '' when it cannot be told.
+ */
+export function whenLabel(messages, time = {}) {
+    const list = (Array.isArray(messages) ? messages : [messages]).filter(Boolean);
+    if (!list.length) return '';
+    const ago = agoSpan(list, time);
+    const p = stampParts(list[0]);
+    const stamp = p ? `${list.length > 1 ? 'from ' : ''}${p.when}, ${p.kind} time` : '';
+    if (ago && stamp) return `${ago} (${stamp})`;
+    return ago || (p ? `${p.when} (${p.kind} time)` : '');
+}
+
+/** "3 days ago", or "3 days ago to 2 days ago" for texts spread over time; '' when it cannot be told. */
+export function agoSpan(messages, time = {}) {
+    const list = (messages || []).filter(Boolean);
+    if (!list.length) return '';
+    const first = agoText(list[0], time);
+    const last = agoText(list[list.length - 1], time);
+    if (!first) return last;
+    return !last || first === last ? first : `${first} to ${last}`;
+}
+
 /** "It is now ...": the story's date and time, or the real ones when the story has none. */
 export function nowLine({ clock = null, nowMs = Date.now() } = {}) {
     if (clock && (clock.dateText || clock.timeText)) return `It is now ${[clock.dateText, clock.timeText].filter(Boolean).join(', ')} (story time).`;
@@ -151,7 +212,7 @@ export function bridgeText({ picks, user = 'the player', instruction = DEFAULT_B
         let how = String(instruction || DEFAULT_BRIDGE_INSTRUCTION).replace(/<<contact>>/gi, p.name).replace(/<<user>>/gi, user);
         // texted, but not here: the story is told to bring them over
         if (arrive && p.inScene === false) how += ` ${p.name} is not with ${user} right now. In this reply, have ${p.name} come to ${user} and arrive in the scene, as these texts suggest.`;
-        const last = time ? agoText(p.messages[p.messages.length - 1], time) : '';
+        const last = time ? whenLabel(p.messages[p.messages.length - 1], time) : '';
         const when = time ? `${nowLine(time)}${last ? ` The last text was sent ${last}.` : ''}\n` : '';
         return `[PHONE TEXTS between ${p.name} and ${user}, newest last:\n${when}${lines.join('\n')}\n${how}]`;
     }).join('\n\n');

@@ -1,0 +1,17 @@
+{
+  "id": "c2cefc81-0433-4bde-affd-c08106b15477",
+  "scriptName": "Worldkit - Internal States Tidy Sub Lines",
+  "findRegex": "/(?<=\\S)(?<!<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>|&nbsp;)[ \\t]*\\n[ \\t]*(?=•)/g",
+  "replaceString": "<br>&nbsp;&nbsp;",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

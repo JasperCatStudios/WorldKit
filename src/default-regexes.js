@@ -66,6 +66,36 @@ export const DEFAULT_REGEXES = Object.freeze({
             "name": "Worldkit - Internal States Collapse Spacing",
             "find": "/<\\/details>(?:\\s|<br\\s?\\/?>|<p>|<\\/p>|[\\r\\n]){1,100}<details/g",
             "replace": "</details><details"
+        },
+        {
+            "name": "Worldkit - Internal States Tidy Thoughts",
+            "find": "/(?<!(?:•|<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>)\\s*)(?<=\\S)[ \\t]*(?:—|–|-{1,2}|\\|)?[ \\t]*\\n?[ \\t]*(?=<b>\\s*(?:Body\\s*\\/\\s*Mood|Thought|Stance\\s*Lock)\\s*:?\\s*<\\/b>)/gi",
+            "replace": "<br>&nbsp;&nbsp;• "
+        },
+        {
+            "name": "Worldkit - Internal States Tidy Chekhov Bullets",
+            "find": "/(?<!•\\s*|<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>)(?<=\\S)[ \\t]*(?:[,;]|-(?=[ \\t]*\\[))?[ \\t]*\\n?[ \\t]*(?=\\[(?:BULLET|SEED)\\b)/gi",
+            "replace": "<br>&nbsp;&nbsp;• "
+        },
+        {
+            "name": "Worldkit - Internal States Tidy Agenda Step",
+            "find": "/[ \\t]*\\|[ \\t]*(\\(\\s*Step\\b[^)]*\\))/gi",
+            "replace": " $1"
+        },
+        {
+            "name": "Worldkit - Internal States Tidy Agenda Fields",
+            "find": "/[ \\t]*\\|[ \\t]*(?=(?:Agenda|Aware|Fibs|Circle|Goal|Plan)\\s*:)/gi",
+            "replace": "<br>&nbsp;&nbsp;• "
+        },
+        {
+            "name": "Worldkit - Internal States Tidy Sub Lines",
+            "find": "/(?<=\\S)(?<!<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>|&nbsp;)[ \\t]*\\n[ \\t]*(?=•)/g",
+            "replace": "<br>&nbsp;&nbsp;"
+        },
+        {
+            "name": "Worldkit - Internal States Tidy Entry Lines",
+            "find": "/(?<=\\S)(?<!<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>)([ \\t]*\\n?[ \\t]*)(?=-[ \\t]*(?:<b>|\\[[RTD]\\]))/g",
+            "replace": "<br>$1"
         }
     ],
     "cognition": [

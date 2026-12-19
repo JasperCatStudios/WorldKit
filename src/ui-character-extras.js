@@ -5,7 +5,7 @@ import { previewVoice, voiceChoices, ttsStatus, VOICE_KEYS } from './tts.js';
 import { generateFromCard, DEFAULT_IMAGE_INJECT_TEMPLATE } from './image-prompts.js';
 import { buildSettingSelect } from './ui-shared.js';
 import { engineOf, ENGINES, ELEVEN_MODELS } from './tts-engines.js';
-import { INTERNAL_STATES_SYSTEM, drawSection } from './internal-states.js';
+import { internalStatesMode, usesSeparateInternalStates, drawSection } from './internal-states.js';
 import { buildThemePicker } from './ui-tracker-theme.js';
 
 import { PRODUCT_NAME } from './constants.js';
@@ -391,52 +391,51 @@ export function renderInternalStatesSettings(container, rerender) {
     heading.textContent = 'Internal States';
     container.append(heading);
 
-    const redraw = () => document.querySelectorAll('#chat .mes').forEach(drawSection);
-
-    // An on/off switch like Vitals and Inventory. It is stored in internalStatesMode: off is "off", on is
-    // "after" (a second request writes the block) or "inline" (the story model writes it, see below).
-    const toggleWrap = document.createElement('div');
-    toggleWrap.className = 'sillynpc-setting';
-    toggleWrap.dataset.setting = 'internalStatesMode';
-    const toggleRow = document.createElement('label');
-    toggleRow.className = 'checkbox_label sillynpc-setting-row';
-    toggleRow.style.cursor = 'pointer';
-    const toggleLabel = document.createElement('span');
-    toggleLabel.className = 'sillynpc-setting-label';
-    toggleLabel.style.fontWeight = '500';
-    toggleLabel.textContent = 'Internal States';
-    const toggleBox = document.createElement('input');
-    toggleBox.type = 'checkbox';
-    toggleBox.checked = getSettings().internalStatesMode !== 'off';
-    toggleBox.addEventListener('change', () => {
-        getSettings().internalStatesMode = toggleBox.checked ? 'after' : 'off';
-        saveSettings();
-        redraw();
-        rerender();
-    });
-    toggleRow.append(toggleLabel, toggleBox);
-    const toggleHelp = document.createElement('small');
-    toggleHelp.className = 'notes';
-    toggleHelp.style.cssText = 'margin-top:4px; display:block;';
-    toggleHelp.textContent = 'A second request writes the state block (agendas, thoughts, body scale, Chekhov, GM '
-        + 'notebook, world sim) and it is shown in its own section under the message. '
-        + 'It uses the connection chosen for Internal states in Connections (the Main API until you pick one), '
-        + 'and its instructions are in Prompts, under Tracker prompts.';
-    toggleWrap.append(toggleRow, toggleHelp);
-    container.append(toggleWrap);
+    const options = [
+        { value: 'after', label: 'After The Reply' },
+        { value: 'manual', label: 'Only When I Press Update' },
+        { value: 'off', label: 'Off' },
+    ];
+    if (internalStatesMode() === 'inline') {
+        options.unshift({ value: 'inline', label: 'In The Reply' });
+    }
+    container.append(buildSettingSelect({
+        key: 'internalStatesMode',
+        label: 'When Internal States Update',
+        options,
+        help: 'After The Reply reads each new reply on the Internal States connection. In manual mode, use the Update Internal States button under a reply.',
+        onChange: () => {
+            document.querySelectorAll('#chat .mes').forEach(drawSection);
+            rerender();
+        },
+    }));
     container.append(buildThemePicker('states', { onChange: rerender }));
 
-    if (getSettings().internalStatesMode === 'off') return;
+    if (!usesSeparateInternalStates()) {
+        if (internalStatesMode() === 'inline') {
+            container.append(Object.assign(document.createElement('small'), {
+                className: 'notes',
+                textContent: 'In The Reply mode is drawn by SillyTavern\'s regexes. To tidy the agendas, Chekhov bullets and thoughts there too, '
+                    + 'import the "Worldkit - Internal States Tidy" scripts from the extension\'s regex/internal-states folder.',
+            }));
+        }
+        return;
+    }
 
-    // A save that still has the old In The Reply choice keeps it (nothing is written here, the preset and
-    // its regexes handle it), so the settings below only apply to the written-after kind.
-    if (getSettings().internalStatesMode !== 'after') return;
+    container.append(buildSettingToggle({
+        key: 'internalStatesTidy',
+        label: 'Tidy Lines',
+        help: 'Puts each NPC agenda field, each Chekhov bullet and each internal-thought field on its own line, and splits entries a '
+            + 'model ran together, so the block never reads as a wall of text. Only the display and what the story model is sent change; '
+            + 'the block is stored as it was written.',
+        onChange: () => document.querySelectorAll('#chat .mes').forEach(drawSection),
+    }));
 
     container.append(buildSettingNumber({
         key: 'internalStatesMaxTokens',
         label: 'Reply Budget',
         suffix: 'tokens',
-        help: 'The whole block is rewritten every message, so give it room: 3000 or more.',
+        help: 'Each update rewrites the whole block. Allow 3000 tokens or more.',
     }));
     container.append(buildSettingNumber({
         key: 'internalStatesContextMessages',
