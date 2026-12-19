@@ -335,3 +335,43 @@ export function indexSummary(index) {
     return [...by.entries()].sort((a, b) => (a[0] === ANYONE) - (b[0] === ANYONE) || a[0].localeCompare(b[0]))
         .map(([who, whats]) => ({ who, whats: whats.sort((a, b) => (ART_KINDS.indexOf(a) + 1 || 99) - (ART_KINDS.indexOf(b) + 1 || 99) || a.localeCompare(b)) }));
 }
+
+/* ---- adding pictures --------------------------------------------------------------- */
+
+/** The pictures already in one slot (who and what), as files from buildArtIndex. */
+export function slotFiles(files, whoName, what) {
+    const who = artSlug(whoName);
+    const w = artSlug(what);
+    return (files || []).filter(f => f.who === who && f.what === w).sort((a, b) => a.variant - b.variant);
+}
+
+/**
+ * What a batch of picked files would be saved as, before anything is saved. A file named after a moment or an ability
+ * ("attack.png", "Bolganone.webp", "hurt 2.png") goes to the person picked; one already named WHO.WHAT ("Reina.crit.png")
+ * keeps its own WHO. Names that match nothing this world knows are skipped, so a typo never sits there unused.
+ *
+ * @param {string[]} names the picked files' names
+ * @param {string} whoName the person picked ('any' for anyone)
+ * @param {object[]} files the folder's files (buildArtIndex)
+ * @param {Iterable<string>} known what a picture can be for besides the moments: ability, action and weapon names
+ * @returns {{ name: string, who: string, whoName: string, what: string, status: 'new'|'taken'|'skip', reason?: string }[]}
+ */
+export function planUploads(names, whoName, files = [], known = []) {
+    const knownSet = new Set([...ART_KINDS, ...[...known].map(artSlug)].filter(Boolean));
+    const seen = new Set();
+    return (names || []).map((name) => {
+        const raw = String(name ?? '');
+        const m = /^(.+)\.([A-Za-z0-9]+)$/.exec(raw.split('/').pop());
+        if (!m || !ART_EXTENSIONS.includes(m[2].toLowerCase())) return { name: raw, who: '', whoName: '', what: '', status: 'skip', reason: 'not a webp, png, gif, jpg or avif picture' };
+        let who = whoName;
+        let whatName = m[1].replace(/[\s_-]*\d{1,3}$/, '').trim() || m[1];
+        const full = parseArtFileName(raw);
+        if (full && !knownSet.has(artSlug(m[1])) && knownSet.has(full.what)) { who = full.whoName; whatName = full.whatName; }
+        const what = artSlug(whatName);
+        if (!knownSet.has(what)) return { name: raw, who: artSlug(who), whoName: who, what, status: 'skip', reason: 'not a moment, ability, action or weapon of this world' };
+        const key = `${artSlug(who)}|${what}`;
+        const taken = seen.has(key) || slotFiles(files, who, what).length > 0;
+        seen.add(key);
+        return { name: raw, who: artSlug(who), whoName: who, what, status: taken ? 'taken' : 'new' };
+    });
+}

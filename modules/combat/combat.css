@@ -783,27 +783,77 @@
 }
 
 .sillynpc-combat-art-examples { margin: 4px 0 8px 18px; }
-.sillynpc-combat-art-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0 12px; }
-.sillynpc-combat-art-add > .sillynpc-combat-heading { flex-basis: 100%; margin: 0; }
-.sillynpc-combat-art-person { margin: 8px 0 14px; }
-.sillynpc-combat-art-name { font-weight: 600; margin-bottom: 6px; }
-.sillynpc-combat-art-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.sillynpc-combat-art-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.sillynpc-combat-art-bar .sillynpc-combat-field { flex: 1 1 220px; }
+.sillynpc-combat-art-sub { font-weight: 600; margin: 12px 0 6px; }
+.sillynpc-combat-art-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .sillynpc-combat-art-card {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    width: 160px;
+    min-width: 0;
     padding: 6px;
     border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3));
     border-radius: 8px;
 }
-.sillynpc-combat-art-card img { width: 100%; height: 140px; object-fit: contain; background: rgba(0, 0, 0, 0.15); border-radius: 4px; }
-.sillynpc-combat-art-card select { width: 100%; font-size: 0.85em; }
-.sillynpc-combat-art-what { font-size: 0.9em; }
+.sillynpc-combat-art-face {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    height: 140px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.15);
+    color: inherit;
+    cursor: pointer;
+    overflow: hidden;
+}
+.sillynpc-combat-art-card.is-empty .sillynpc-combat-art-face {
+    border: 2px dashed var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.5));
+    background: transparent;
+    opacity: 0.8;
+}
+.sillynpc-combat-art-card.is-empty .sillynpc-combat-art-face i { font-size: 1.6em; }
+.sillynpc-combat-art-face img { width: 100%; height: 100%; object-fit: contain; }
+.sillynpc-combat-art-count {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    min-width: 22px;
+    padding: 1px 6px;
+    border-radius: 11px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    font-size: 0.8em;
+}
+.sillynpc-combat-art-what { font-size: 0.9em; font-weight: 600; overflow-wrap: anywhere; }
+.sillynpc-combat-art-sound { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.sillynpc-combat-art-sound select { flex: 1; min-width: 0; font-size: 0.85em; margin: 0; }
+.sillynpc-combat-art-play { flex: 0 0 auto; margin: 0; padding: 6px 9px; }
 .sillynpc-combat-art-buttons { display: flex; gap: 4px; }
-.sillynpc-combat-art-buttons .menu_button { flex: 1; margin: 0; padding: 3px 6px; }
-.sillynpc-combat-art-kinds .sillynpc-combat-field { max-width: 420px; }
+.sillynpc-combat-art-buttons .menu_button { flex: 1; margin: 0; padding: 6px; }
+.sillynpc-combat-art-other { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.sillynpc-combat-art-other select, .sillynpc-combat-art-other input { flex: 1 1 200px; margin: 0; }
+.sillynpc-combat-art-fold { margin: 10px 0; }
+.sillynpc-combat-art-fold > summary { cursor: pointer; }
+.sillynpc-combat-art-soundlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 14px; }
+.sillynpc-combat-art-soundlist .sillynpc-combat-field { margin: 0; }
+.sillynpc-combat-art-ask { text-align: left; }
+.sillynpc-combat-art-pair { display: flex; gap: 12px; justify-content: center; }
+.sillynpc-combat-art-pair figure { margin: 0; flex: 1; max-width: 220px; text-align: center; }
+.sillynpc-combat-art-pair img { width: 100%; height: 180px; object-fit: contain; background: rgba(0, 0, 0, 0.15); border-radius: 6px; }
+.sillynpc-combat-art-plan { margin: 6px 0 6px 18px; max-height: 40vh; overflow: auto; }
+.sillynpc-combat-art-plan .is-skip { opacity: 0.65; }
 
+@media (max-width: 700px) {
+    .sillynpc-combat-art-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sillynpc-combat-art-face { height: 120px; }
+}
 /* The world type editor's Save stays in reach at the top of a long form, with the one thing still stopping it. */
 .sillynpc-te-topbar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
     padding: 6px 0; background: var(--SmartThemeBlurTintColor, rgba(0, 0, 0, 0.6)); backdrop-filter: blur(4px); }

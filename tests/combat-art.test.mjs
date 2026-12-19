@@ -1,0 +1,171 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as A from '../src/combat-art-core.js';
+
+const files = [
+    'Reina.attack.webp',
+    'Reina.attack.2.webp',
+    'Reina.hurt.png',
+    'Reina.Bolganone.gif',
+    'Ichigo Kurosaki.crit.webp',
+    'Dr. Mori.evade.webp',
+    'any.Kidō Bolt.webp',
+    'Brigand.attack.webp',
+    'notes.txt',
+    'portrait.webp',
+];
+const { index, files: found, ignored } = A.buildArtIndex(files);
+
+const fighters = {
+    player: { id: 'player', name: 'Reina', side: 'player', abilities: [{ label: 'Astra', kind: 'passive', trigger: 'attack' }] },
+    ichigo: { id: 'ichigo', name: 'Ichigo Kurosaki', side: 'foe', abilities: [{ label: 'Pavise', kind: 'passive', trigger: 'defend' }] },
+    b2: { id: 'b2', name: 'Brigand 2', side: 'foe', abilities: [] },
+};
+
+test('reads WHO.WHAT[.N].ext names and ignores the rest', () => {
+    assert.deepEqual(A.parseArtFileName('Reina.attack.2.webp'), { who: 'reina', what: 'attack', whoName: 'Reina', whatName: 'attack', variant: 2, ext: 'webp' });
+    assert.equal(A.parseArtFileName('Dr. Mori.evade.webp').who, 'dr_mori');
+    assert.equal(A.parseArtFileName('any.Kidō Bolt.webp').what, 'kido_bolt');
+    assert.equal(A.parseArtFileName('portrait.webp'), null);
+    assert.equal(A.parseArtFileName('Reina.attack.mp3'), null);
+    assert.deepEqual(ignored, ['notes.txt', 'portrait.webp']);
+    assert.equal(found.length, 8);
+    assert.deepEqual(index.get('reina|attack'), ['/user/images/worldkit-combat-art/Reina.attack.webp', '/user/images/worldkit-combat-art/Reina.attack.2.webp']);
+});
+
+test('slugs match the ability ids of a world type', () => {
+    assert.equal(A.artSlug('Kidō Bolt'), 'kido_bolt');
+    assert.equal(A.artSlug('Killing Edge'), 'killing_edge');
+    assert.equal(A.artSlug('  Getsuga-Tenshō '), 'getsuga_tensho');
+});
+
+test('a strike makes an attack moment, then the target\'s hurt', () => {
+    const cues = A.cuesForTurn({ events: [{ actor: 'player', target: 'ichigo', action: 'ability:bolganone', label: 'Bolganone', prof: 'anima', band: 'hit', damage: 9, taken: 9, passives: [] }] }, fighters);
+    assert.deepEqual(cues.map(c => [c.kind, c.actor]), [['attack', 'player'], ['hurt', 'ichigo']]);
+    assert.deepEqual(cues[0].keys, ['bolganone', 'anima']);
+});
+
+test('a crit, a dodge, a brace, a guard and a fired passive each get their moment', () => {
+    const crit = A.cuesForTurn({ events: [{ actor: 'player', target: 'ichigo', action: 'weapon', label: 'Killing Edge', band: 'crit', damage: 20, taken: 20, passives: ['Astra'] }] }, fighters);
+    assert.equal(crit[0].kind, 'crit');
+    assert.deepEqual(crit[0].keys, ['astra', 'killing_edge']);
+    const dodge = A.cuesForTurn({ events: [{ actor: 'ichigo', target: 'player', action: 'slash', label: 'Slash', band: 'hit', damage: 0, taken: 0, evaded: true, passives: ['evaded'] }] }, fighters);
+    assert.deepEqual(dodge.map(c => c.kind), ['attack', 'evade']);
+    const shield = A.cuesForTurn({ events: [{ actor: 'player', target: 'ichigo', action: 'weapon', label: 'Iron Sword', band: 'hit', damage: 4, taken: 4, blocked: 50, passives: ['Pavise'] }] }, fighters);
+    assert.deepEqual(shield.map(c => c.kind), ['attack', 'defend', 'hurt']);
+    assert.deepEqual(shield[1].keys, ['pavise']);
+    assert.equal(shield[1].label, 'Pavise');
+    const guarded = A.cuesForTurn({ events: [{ actor: 'ichigo', target: 'b2', guarded: 'player', action: 'slash', label: 'Slash', band: 'hit', damage: 3, taken: 3, passives: [] }] }, fighters);
+    assert.deepEqual(guarded.map(c => [c.kind, c.actor]), [['attack', 'ichigo'], ['protect', 'b2'], ['hurt', 'b2']]);
+    const guard = A.cuesForTurn({ events: [{ actor: 'player', target: 'b2', action: 'guard', guard: true, label: 'Guard' }] }, fighters);
+    assert.deepEqual(guard.map(c => c.kind), ['protect']);
+});
+
+test('self actions: brace and dodge are defend and evade; a heal alone has none; a healing ability only its own picture', () => {
+    const brace = A.cuesForTurn({ events: [{ actor: 'player', target: 'player', action: 'defend', label: 'Defend', ability: true, braced: 0.4 }] }, fighters);
+    assert.deepEqual(brace.map(c => [c.kind, c.keys.length]), [['defend', 0]]);
+    const dodge = A.cuesForTurn({ events: [{ actor: 'player', target: 'player', action: 'evade', label: 'Evade', ability: true, evading: 0.3 }] }, fighters);
+    assert.equal(dodge[0].kind, 'evade');
+    assert.deepEqual(A.cuesForTurn({ events: [{ actor: 'player', target: 'player', action: 'heal', label: 'Heal', ability: true, healed: 5 }] }, fighters), []);
+    const renewal = A.cuesForTurn({ events: [{ actor: 'player', target: 'player', action: 'ability:renewal', label: 'Renewal', ability: true, healed: 5, braced: 0 }] }, fighters);
+    assert.equal(renewal[0].keysOnly, true);
+    assert.equal(A.resolveCue(A.buildArtIndex(['Reina.defend.webp']).index, renewal[0], ['Reina']), null);
+    assert.ok(A.resolveCue(A.buildArtIndex(['Reina.renewal.webp']).index, renewal[0], ['Reina']));
+});
+
+test('skips, flights, tools and turn-start heals have no moment, and a turn is capped', () => {
+    assert.deepEqual(A.cuesForTurn({ events: [{ skip: true }, { flee: true, actor: 'player' }, { tool: true, actor: 'player', target: 'ichigo' }, { passive: true, actor: 'player', target: 'player' }] }, fighters), []);
+    const many = Array.from({ length: 10 }, () => ({ actor: 'player', target: 'ichigo', action: 'weapon', label: 'Sword', band: 'hit', damage: 1, taken: 1 }));
+    assert.equal(A.cuesForTurn({ events: many }, fighters).length, A.MAX_CUES);
+});
+
+test('picture order: own ability, own moment (crit falls back to attack), anyone\'s ability, anyone\'s moment', () => {
+    const one = () => 0;
+    const bolg = { kind: 'attack', keys: ['bolganone'] };
+    assert.match(A.resolveCue(index, bolg, ['Reina'], one).url, /Reina\.Bolganone\.gif$/);
+    assert.match(A.resolveCue(index, { kind: 'attack', keys: ['iron_sword'] }, ['Reina'], one).url, /Reina\.attack\.webp$/);
+    assert.match(A.resolveCue(index, { kind: 'attack', keys: ['iron_sword'] }, ['Reina'], () => 0.99).url, /Reina\.attack\.2\.webp$/);
+    assert.match(A.resolveCue(index, { kind: 'crit', keys: [] }, ['Reina'], one).url, /Reina\.attack\.webp$/);
+    assert.match(A.resolveCue(index, { kind: 'crit', keys: [] }, ['Ichigo Kurosaki'], one).url, /crit/);
+    assert.match(A.resolveCue(index, { kind: 'attack', keys: ['kido_bolt'] }, ['Ichigo Kurosaki'], one).url, /any\.Kid/);
+    // A generic enemy is found by its class name.
+    assert.match(A.resolveCue(index, { kind: 'attack', keys: [] }, ['Brigand 2', 'Brigand'], one).url, /Brigand\.attack/);
+});
+
+test('no picture means nothing at all', () => {
+    assert.equal(A.resolveCue(index, { kind: 'hurt', keys: [] }, ['Ichigo Kurosaki']), null);
+    assert.equal(A.resolveCue(index, { kind: 'protect', keys: ['guard'] }, ['Reina']), null);
+    assert.equal(A.resolveCue(new Map(), { kind: 'attack', keys: ['fire'] }, ['Reina']), null);
+    assert.equal(A.soundForCue({ kind: 'attack' }, null, {}), '');
+});
+
+test('sound order: your pick, the ability for anyone, the moment, a fitting sound, the default', () => {
+    const has = () => true;
+    const match = { who: 'reina', what: 'bolganone' };
+    const cue = { kind: 'attack', keys: ['bolganone', 'anima'] };
+    assert.equal(A.soundForCue(cue, match, {}, has), 'fire_magic');
+    assert.equal(A.soundForCue(cue, match, { picks: { 'Reina|Bolganone': 'dragon_roar' } }, has), 'dragon_roar');
+    assert.equal(A.soundForCue(cue, match, { picks: { 'any|bolganone': 'war_horn' } }, has), 'war_horn');
+    // A fitting sound beats the pick for every attack; a plain attack takes that pick.
+    assert.equal(A.soundForCue(cue, match, { kindSounds: { attack: 'sword_clash' } }, has), 'fire_magic');
+    assert.equal(A.soundForCue({ kind: 'attack', keys: ['slam'] }, { who: 'reina', what: 'attack' }, { kindSounds: { attack: 'sword_clash' } }, has), 'sword_clash');
+    assert.equal(A.soundForCue({ kind: 'hurt', keys: [] }, { who: 'reina', what: 'hurt' }, { kindSounds: { hurt: 'none' } }, has), '');
+    assert.equal(A.soundForCue(cue, match, { picks: { 'reina|bolganone': 'none' } }, has), '');
+    assert.equal(A.soundForCue({ kind: 'attack', keys: ['iron_sword', 'sword'] }, { who: 'reina', what: 'attack' }, {}, has), 'sword_swing');
+    assert.equal(A.soundForCue({ kind: 'hurt', keys: [] }, { who: 'reina', what: 'hurt' }, {}, has), 'punch_hit');
+    assert.equal(A.soundForCue({ kind: 'crit', keys: [] }, { who: 'reina', what: 'attack' }, {}, has), 'critical_hit');
+    // A sound the maps lack is passed over; sound off is silence.
+    assert.equal(A.soundForCue(cue, match, { picks: { 'reina|bolganone': 'not_a_sound' } }, (n) => n !== 'not_a_sound'), 'fire_magic');
+    assert.equal(A.soundForCue(cue, match, { sound: false }, has), '');
+    assert.equal(A.soundForCue({ kind: 'evade', keys: [] }, { who: 'reina', what: 'evade' }, {}, () => false), '');
+});
+
+test('settings are repaired', () => {
+    const s = A.normalizeArtSettings({ enabled: false, speed: 'warp', kindSounds: { attack: 'Sword Clash', hurt: '<b>' }, picks: { 'Reina|Bolganone': 'fire_magic', 'bad': 'x', 'a|b|c': 'y' } });
+    assert.equal(s.enabled, false);
+    assert.equal(s.sound, true);
+    assert.equal(s.speed, 'normal');
+    assert.deepEqual(s.kindSounds, { attack: 'sword_clash' });
+    assert.deepEqual(s.picks, { 'reina|bolganone': 'fire_magic' });
+    assert.equal(A.cueMs('crit', 'fast'), Math.round(A.KIND_MS.crit * 0.6));
+});
+
+test('file names for saving and the next variant', () => {
+    assert.equal(A.artFileStem('Reina', 'Attack'), 'Reina.attack');
+    assert.equal(A.artFileStem('Ichigo/Kurosaki', 'Getsuga Tenshō', 2), 'Ichigo Kurosaki.getsuga_tensho.2');
+    assert.equal(A.artFileStem('', 'hurt'), 'any.hurt');
+    assert.equal(A.nextVariant(index, 'Reina', 'attack'), 3);
+    assert.equal(A.nextVariant(index, 'Reina', 'crit'), 1);
+    // What is saved is read back as the same who and what.
+    const p = A.parseArtFileName(`${A.artFileStem('Ichigo Kurosaki', 'Getsuga Tenshō', 2)}.webp`);
+    assert.deepEqual([p.who, p.what, p.variant], ['ichigo_kurosaki', 'getsuga_tensho', 2]);
+});
+
+test('the summary groups by person, anyone last, moments first', () => {
+    const sum = A.indexSummary(index);
+    assert.equal(sum[sum.length - 1].who, 'any');
+    assert.deepEqual(sum.find(x => x.who === 'reina').whats, ['attack', 'hurt', 'bolganone']);
+});
+
+test('a slot lists its pictures, variants in order', () => {
+    assert.deepEqual(A.slotFiles(found, 'Reina', 'Attack').map(f => f.file), ['Reina.attack.webp', 'Reina.attack.2.webp']);
+    assert.deepEqual(A.slotFiles(found, 'Reina', 'crit'), []);
+});
+
+test('a batch of files is planned before anything is saved', () => {
+    const plan = A.planUploads(['attack.png', 'crit.webp', 'hurt 2.png', 'Bolganone.gif', 'Ichigo Kurosaki.evade.png', 'atack.png', 'notes.txt', 'crit.png'],
+        'Reina', found, ['Bolganone', 'Killing Edge']);
+    assert.deepEqual(plan.map(p => [p.whoName, p.what, p.status]), [
+        ['Reina', 'attack', 'taken'],
+        ['Reina', 'crit', 'new'],
+        ['Reina', 'hurt', 'taken'],
+        ['Reina', 'bolganone', 'taken'],
+        ['Ichigo Kurosaki', 'evade', 'new'],
+        ['Reina', 'atack', 'skip'],
+        ['', '', 'skip'],
+        ['Reina', 'crit', 'taken'],   // the second crit in one batch
+    ]);
+    assert.match(plan[5].reason, /not a moment/);
+    // A file named after an ability with a dot in it is still the ability, not WHO.WHAT.
+    assert.equal(A.planUploads(['Dr. Mori.attack.png'], 'any', [], [])[0].whoName, 'Dr. Mori');
+});

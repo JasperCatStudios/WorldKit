@@ -112,11 +112,33 @@ async function soundsNow() {
 }
 
 async function playCueSound(name) {
-    if (!name) return;
+    if (!name) return false;
     const sounds = await soundsNow();
     const where = sounds.get(name);
-    if (!where) return;
-    try { await playSound(name, { mapUrl: where.map }); } catch (err) { debugLog('Combat art sound failed', err); }
+    if (!where) return false;
+    try { return await playSound(name, { mapUrl: where.map }); } catch (err) { debugLog('Combat art sound failed', err); return false; }
+}
+
+/** Plays one sound by name, for the settings view. False when no map has it or the browser refused. */
+export function previewSound(name) {
+    return playCueSound(name);
+}
+
+/* ---- pictures that were replaced -------------------------------------------------- */
+
+/** A replaced picture keeps its name, so its address gets a mark the browser has not cached. */
+const changed = new Map();
+
+/** Marks a picture's address as changed (it was replaced): the next showing loads it afresh. */
+export function noteChanged(url) {
+    changed.set(url, Date.now());
+    loaded.delete(url);
+}
+
+/** The address to show a picture at: with a fresh mark when it was replaced this session. */
+export function shownUrl(url) {
+    const at = changed.get(url);
+    return at ? `${url}?v=${at}` : url;
 }
 
 /* ---- pictures ----------------------------------------------------------------------- */
@@ -131,7 +153,7 @@ function preload(url, timeoutMs = 2500) {
             const timer = setTimeout(() => resolve(false), timeoutMs);
             img.onload = () => { clearTimeout(timer); resolve(true); };
             img.onerror = () => { clearTimeout(timer); loaded.delete(url); resolve(false); };
-            img.src = url;
+            img.src = shownUrl(url);
         }));
     }
     return loaded.get(url);
@@ -193,7 +215,7 @@ async function showOne(item) {
     const band = el('div', 'wk-cutin-band');
     band.append(el('div', 'wk-cutin-lines'));
     const art = el('img', 'wk-cutin-art');
-    art.src = item.url;
+    art.src = shownUrl(item.url);
     art.alt = '';
     const text = el('div', 'wk-cutin-text');
     if (item.name) text.append(el('span', 'wk-cutin-name', item.name));
