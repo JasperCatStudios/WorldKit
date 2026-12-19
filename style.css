@@ -4133,3 +4133,15 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .wk-nsfw-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 12px; }
 .wk-nsfw-chip .menu_button { padding: 2px 6px; margin: 0; min-height: 24px; }
 .wk-gallery-gen-prompt { white-space: pre-wrap; word-break: break-word; max-height: 12em; overflow: auto; font-size: 0.85em; user-select: text; }
+
+/* Read from a wiki (World Management) */
+.wk-wiki .wk-wiki-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.wk-wiki .wk-wiki-row .text_pole { flex: 1 1 200px; min-width: 0; }
+.wk-wiki .wk-wiki-step { border-top: 1px solid var(--SmartThemeBorderColor, #444); margin-top: 10px; padding-top: 6px; }
+.wk-wiki .wk-wiki-list { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 4px; border: 1px solid var(--SmartThemeBorderColor, #444); border-radius: 6px; }
+.wk-wiki .wk-wiki-list:empty { display: none; }
+.wk-wiki .wk-wiki-tick { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.wk-wiki .wk-wiki-cats { display: flex; flex-wrap: wrap; gap: 4px; }
+.wk-wiki .wk-wiki-title { font-weight: bold; margin-top: 6px; }
+.wk-wiki .wk-wiki-line { margin: 2px 0; }
+.wk-wiki .wk-wiki-item { line-height: 1.5; }

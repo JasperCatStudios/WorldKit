@@ -142,6 +142,9 @@ export const defaultSettings = {
     sound: {},
     /** Knives (see knives-core.js): the connection profile "Suggest knives" asks on (empty is the main API), and its own prompt (empty is the built-in). The trigger options are resultInjection.knives. */
     knivesProfileId: '',
+    /** Read from a wiki (see wiki-read.js): the connection that reads the pages. Empty is the main API. lastWiki and lastCategory are remembered between visits. */
+    wikiProfileId: '',
+    wikiRead: { lastWiki: '', lastCategory: 'Characters' },
     /** Activities (see activity-terms.js, activity-record.js): the connection profile for the talk. Empty is the main API. */
     activitiesProfileId: '',
     knivesPrompt: '',

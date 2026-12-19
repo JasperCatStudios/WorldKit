@@ -40,6 +40,8 @@ export const CONNECTION_USES = [
       help: 'Suggesting story twists for a character (Knives tab on their profile). Empty means your main API.' },
     { id: 'activities', label: 'Activities', scope: 'root', key: 'activitiesProfileId',
       help: 'The talk during tea time, study, training and the class exam. Empty means your main API.' },
+    { id: 'wiki', label: 'Wiki reader', scope: 'root', key: 'wikiProfileId',
+      help: 'Reading fan wiki pages into world rules and characters (World Management, Read from a wiki). Empty means your main API.' },
     { id: 'phone', label: 'Phone', dom: '#rph-drawer .rph-profile-row select',
       help: 'The messages your characters text you.' },
     { id: 'games', label: 'Games', dom: '#rpg-game-profile',
