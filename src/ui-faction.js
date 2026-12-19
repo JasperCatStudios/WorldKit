@@ -261,7 +261,10 @@ export function renderFactionSettings(view, rerender) {
         return box;
     };
 
-    wrap.append(el('div', 'sillynpc-fx-groups-label', 'Palettes by world'));
+    // A section header like Faction Themes above it, so the world dropdowns read as their own part.
+    const palettesHeading = el('h3', 'sillynpc-section-title', 'Palettes by world');
+    palettesHeading.style.marginTop = '20px';
+    wrap.append(palettesHeading);
     for (const group of factionGroups()) {
         const section = el('details', 'sillynpc-fx-world');
         section.append(el('summary', '', `${group.label} (${group.names.length})`));

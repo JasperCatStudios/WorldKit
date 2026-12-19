@@ -4191,7 +4191,6 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 
 /* Appearance: Faction Themes and Tonal Typography under their own headers */
 .sillynpc-fx-settings { display: flex; flex-direction: column; gap: 6px; }
-.sillynpc-fx-groups-label { margin-top: 10px; font-weight: 600; opacity: .85; }
 .sillynpc-fx-world > summary { text-align: left; }
 .sillynpc-fx-world { margin: 4px 0; }
 .sillynpc-dstyle-menu { margin-top: 8px; }
