@@ -1000,13 +1000,13 @@ A picture can play over the fight, with a sound, when someone attacks, lands a c
 Everything is under **Modules**, **Combat**, **Combat Art**:
 
 - **Show Combat Art In Fights**, **Play A Sound With Each Picture**, **Also In Fights You Watch** and **Speed**.
-- **Pictures for**: pick a person (a character, your persona, a generic enemy class, or Anyone). Their six moments show as tiles, then their own abilities and gear. Tap an empty tile to add its picture; on a phone this opens your photos. Tap a full tile to replace its picture or add another one beside it (you are asked which first, with the old and new side by side). **Play** shows the picture with its sound, the list under it picks its sound, and the play button next to the list plays just the sound. **Delete** asks before it removes anything.
+- **Pictures for**: pick a person (a character, your persona, a generic enemy class, or Anyone). Their six moments show as tiles, then their own abilities and gear. Tap an empty tile to add its picture; on a phone this opens your photos. Tap a full tile to replace its picture or add another one beside it (you are asked which first, with the old and new side by side). **Play** shows the picture with its sound, the list under it picks its sound, and the play button next to the list plays just the sound. The bin on a picture (or **Delete** under it) deletes it after one question; with several pictures in one tile you tick which ones go.
 - **Add several...**: pick many pictures at once, named after the moments or abilities (`attack.png`, `crit.png`, `hurt.png`, `Bolganone.png`, or `Reina.attack.png` for someone else). You see what each file will become before anything is saved, and are asked whether to replace or keep both where a picture is already there. Names that match nothing are skipped and listed.
 - **Another ability, action or weapon...**: a picture for any of the world's abilities, actions or named weapons, or a name you type.
 - **Sounds of abilities and attacks**: every ability, action and weapon of the world with the sound it plays, a list to change it, and a play button to hear it.
 - **Sound of each moment**: the sound a moment plays when nothing better fits, each with a play button.
 
-Every picture is saved under the name a fight looks for, so nothing has to be renamed by hand.
+Every picture is saved under the name a fight looks for, so nothing has to be renamed by hand. Pictures added before this was fixed were saved as `Reina_attack.png` (SillyTavern's own save turns dots into underscores); those are read too, so they need no renaming.
 
 The pictures live in your SillyTavern data at `data/<your user>/user/images/worldkit-combat-art/`, so they are part of your data backup. You can also copy files there yourself, named `WHO.WHAT.webp` (png, gif, jpg and avif work too; animated webp and gif play):
 

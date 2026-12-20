@@ -1,5 +1,4 @@
 import { getRequestHeaders } from '../../../../../script.js';
-import { saveBase64AsFile } from '../../../../utils.js';
 import { getContext } from '../../../../st-context.js';
 import { POPUP_TYPE, POPUP_RESULT, Popup } from '../../../../popup.js';
 import { getSettings } from './settings.js';
@@ -7,11 +6,11 @@ import { activeCombatType, genericClasses, armoury } from './combat-access.js';
 import { getTypeData } from './combat-store.js';
 import {
     artSettings, saveArtSettings, loadArtIndex, artFiles, artIgnored, artStatus, availableSounds, previewArt, primeArt,
-    previewSound, noteChanged, shownUrl,
+    previewSound, noteChanged, shownUrl, knownNames,
 } from './combat-art.js';
 import {
-    ART_FOLDER, ART_KINDS, ART_KIND_LABELS, ANYONE, DEFAULT_KIND_SOUNDS, SPEEDS, artSlug, artFileStem, hintedSound,
-    slotFiles, planUploads,
+    ART_FOLDER, ART_KINDS, ART_KIND_LABELS, ANYONE, DEFAULT_KIND_SOUNDS, SPEEDS, artSlug, hintedSound,
+    slotFiles, planUploads, uploadRequest, savedFileName, parseArtFileName,
 } from './combat-art-core.js';
 
 import { PRODUCT_NAME } from './constants.js';
@@ -166,6 +165,25 @@ function readFile(file) {
     });
 }
 
+/**
+ * Saves one picture with SillyTavern's upload route, under the name the fight looks for, and answers the name it was
+ * saved under. (SillyTavern's own saveBase64AsFile turns the dots of WHO.WHAT into underscores; see uploadRequest.)
+ */
+async function uploadPicture(base64, whoName, what, variant, format) {
+    const body = uploadRequest(whoName, what, variant, format);
+    const response = await fetch('/api/images/upload', {
+        method: 'POST',
+        headers: getRequestHeaders(),
+        body: JSON.stringify({ image: base64, ...body }),
+    });
+    let answer = null;
+    try { answer = await response.json(); } catch { /* no body */ }
+    if (!response.ok) throw new Error(answer?.error || `SillyTavern did not save the picture (it answered ${response.status}).`);
+    const name = savedFileName(answer?.path);
+    if (!name) throw new Error('SillyTavern did not say where it saved the picture.');
+    return name;
+}
+
 async function deleteFile(url) {
     const response = await fetch('/api/images/delete', {
         method: 'POST',
@@ -190,10 +208,12 @@ async function saveIntoSlot(file, whoName, what, mode = 'add') {
     await loadArtIndex(true);
     const old = slotFiles(artFiles(), whoName, what);
     const variant = mode === 'replace' || !old.length ? 1 : Math.max(...old.map(f => f.variant)) + 1;
-    const stem = artFileStem(whoName, what, variant);
-    const saved = await saveBase64AsFile(m[2], ART_FOLDER, stem, format);
-    if (!saved) throw new Error('SillyTavern did not save the picture.');
-    const name = `${stem}.${format}`;
+    const name = await uploadPicture(m[2], whoName, what, variant, format);
+    // Check the saved name reads back as this slot; if SillyTavern saved it under another name, say so plainly.
+    const back = parseArtFileName(name, knownNames());
+    if (!back || back.who !== artSlug(whoName) || back.what !== artSlug(what)) {
+        throw new Error(`SillyTavern saved the picture as ${name}, which is not the name a fight looks for. It is in user/images/${ART_FOLDER}/; nothing old was deleted.`);
+    }
     if (mode === 'replace') {
         for (const f of old) {
             if (f.file === name) { noteChanged(f.url); continue; }   // written over in place
@@ -402,8 +422,11 @@ function drawPictures(host, sounds, rerender) {
 /** One slot: its picture (or an empty tile to add one), its sound with a play button, and its buttons. */
 function slotTile({ whoName, whoLabel, what, label, have, sounds, rerender }) {
     const card = el('div', `sillynpc-combat-art-card${have.length ? '' : ' is-empty'}`);
-    const face = el('button', 'sillynpc-combat-art-face');
-    face.type = 'button';
+    // A div, not a button, so the delete button can sit on the picture.
+    const face = el('div', 'sillynpc-combat-art-face');
+    face.setAttribute('role', 'button');
+    face.tabIndex = 0;
+    face.addEventListener('keydown', (e) => { if (e.target === face && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); face.click(); } });
     face.title = have.length ? `Replace or add to ${whoLabel}'s ${label} picture` : `Add ${whoLabel}'s ${label} picture`;
     if (have.length) {
         const img = el('img');
@@ -412,6 +435,9 @@ function slotTile({ whoName, whoLabel, what, label, have, sounds, rerender }) {
         img.loading = 'lazy';
         face.append(img);
         if (have.length > 1) face.append(el('span', 'sillynpc-combat-art-count', `${have.length}`));
+        // One tap to delete, right on the picture; it asks first.
+        face.append(button('', () => deleteFromSlot({ whoLabel, label, have, rerender }),
+            'sillynpc-combat-art-trash fa-solid fa-trash-can', `Delete ${whoLabel}'s ${label} picture`));
     } else {
         face.append(el('i', 'fa-solid fa-plus'), el('span', '', 'Add'));
     }
@@ -423,17 +449,52 @@ function slotTile({ whoName, whoLabel, what, label, have, sounds, rerender }) {
     card.append(soundPicker(sounds, artSettings().picks[key] || '', defaultSoundFor(artSlug(what), sounds), (v) => setPick(key, v)));
     const buttons = el('div', 'sillynpc-combat-art-buttons');
     buttons.append(button('Play', () => previewArt(have[Math.floor(Math.random() * have.length)]), 'menu_button', 'Play the picture with its sound'));
-    buttons.append(button('Delete', async () => {
-        const which = have.length > 1 ? `all ${have.length} of ${whoLabel}'s ${label} pictures` : `${whoLabel}'s ${label} picture`;
-        if (!confirm(`Delete ${which}? This removes the file${have.length > 1 ? 's' : ''} from user/images/${ART_FOLDER}/.`)) return;
-        for (const f of have) {
-            try { await deleteFile(f.url); } catch (err) { toastr.error(`Could not delete ${f.file}: ${err.message || err}`, PRODUCT_NAME); }
-        }
-        await loadArtIndex(true);
-        rerender?.();
-    }, 'menu_button'));
+    buttons.append(button('Delete', () => deleteFromSlot({ whoLabel, label, have, rerender }), 'menu_button', 'Delete this picture'));
     card.append(buttons);
     return card;
+}
+
+/**
+ * Deletes a slot's pictures after one confirmed press. With several pictures in the slot each one can be kept or deleted;
+ * all are ticked to start. Nothing is deleted when the popup is closed any other way.
+ */
+async function deleteFromSlot({ whoLabel, label, have, rerender }) {
+    const wrap = el('div', 'sillynpc-combat-art-ask');
+    wrap.append(el('h3', '', `Delete ${whoLabel}'s ${label} picture${have.length > 1 ? 's' : ''}?`));
+    const grid = el('div', 'sillynpc-combat-art-pair');
+    const ticks = [];
+    for (const f of have) {
+        const fig = el('label', 'sillynpc-combat-art-pick');
+        const img = el('img');
+        img.src = shownUrl(f.url);
+        img.alt = f.file;
+        const box = el('input');
+        box.type = 'checkbox';
+        box.checked = true;
+        ticks.push([box, f]);
+        fig.append(img, box, el('span', '', f.file));
+        if (have.length === 1) box.style.display = 'none';
+        grid.append(fig);
+    }
+    wrap.append(grid, el('p', 'notes', `The file${have.length > 1 ? 's you leave ticked are' : ' is'} removed from user/images/${ART_FOLDER}/. This cannot be undone.`));
+    let go = false;
+    await new Popup(wrap, POPUP_TYPE.TEXT, '', {
+        okButton: false,
+        cancelButton: false,
+        customButtons: [
+            { text: 'Delete', result: POPUP_RESULT.AFFIRMATIVE, action: () => { go = true; } },
+            { text: 'Cancel', result: POPUP_RESULT.NEGATIVE, action: () => { go = false; } },
+        ],
+    }).show();
+    if (!go) return;
+    const chosen = ticks.filter(([box]) => box.checked).map(([, f]) => f);
+    let gone = 0;
+    for (const f of chosen) {
+        try { await deleteFile(f.url); gone++; } catch (err) { toastr.error(`Could not delete ${f.file}: ${err.message || err}`, PRODUCT_NAME); }
+    }
+    if (gone) toastr.success(`Deleted ${gone} picture${gone === 1 ? '' : 's'}.`, PRODUCT_NAME);
+    await loadArtIndex(true);
+    rerender?.();
 }
 
 /** Picks a file for one slot and saves it, asking first when the slot already has a picture. */

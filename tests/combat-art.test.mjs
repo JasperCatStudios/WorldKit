@@ -169,3 +169,46 @@ test('a batch of files is planned before anything is saved', () => {
     // A file named after an ability with a dot in it is still the ability, not WHO.WHAT.
     assert.equal(A.planUploads(['Dr. Mori.attack.png'], 'any', [], [])[0].whoName, 'Dr. Mori');
 });
+
+/* What SillyTavern does with an upload, copied from its code: the browser's saveBase64AsFile turns every dot of the name
+   into an underscore; the server takes the last extension off the name and puts the format on. */
+const stClientName = (name) => String(name).replace(/\./g, '_');
+const stServerName = (filename, format) => `${String(filename).replace(/\.[^.]+$/, '')}.${format}`;
+const stUploadPath = (filename, format) => `user/images/${A.ART_FOLDER}/${stServerName(filename, format)}`;
+
+test('the name an upload is saved under is the one the tile looks for', () => {
+    for (const [who, what, variant] of [['Reina', 'attack', 1], ['Ichigo Kurosaki', 'Getsuga Tenshō', 2], ['Dr. Mori', 'crit', 1], ['any', 'hurt', 3]]) {
+        const body = A.uploadRequest(who, what, variant, 'png');
+        assert.equal(body.ch_name, A.ART_FOLDER);
+        const saved = A.savedFileName(stUploadPath(body.filename, body.format));
+        const tile = A.buildArtIndex([saved]).files[0];
+        assert.ok(tile, `${saved} should be read`);
+        assert.deepEqual([tile.who, tile.what, tile.variant], [A.artSlug(who), A.artSlug(what), variant]);
+        // The address the tile and the fight load is the path the upload answered with.
+        assert.equal(decodeURIComponent(tile.url), `/${stUploadPath(body.filename, body.format)}`);
+    }
+    assert.equal(A.savedFileName('user\\images\\worldkit-combat-art\\Reina.attack.png'), 'Reina.attack.png');
+});
+
+test('pictures saved through SillyTavern\'s own save (dots made underscores) are still found', () => {
+    const known = ['Bolganone', 'Getsuga Tenshō'];
+    const names = [
+        stServerName(stClientName('Reina.attack'), 'png'),
+        stServerName(stClientName('Reina.attack.2'), 'png'),
+        stServerName(stClientName('Ichigo Kurosaki.getsuga_tensho'), 'webp'),
+        stServerName(stClientName('Dr. Mori.crit'), 'png'),
+        stServerName(stClientName('any.hurt'), 'png'),
+    ];
+    assert.deepEqual(names, ['Reina_attack.png', 'Reina_attack_2.png', 'Ichigo Kurosaki_getsuga_tensho.webp', 'Dr_ Mori_crit.png', 'any_hurt.png']);
+    const { files: read, ignored: left } = A.buildArtIndex(names, A.ART_BASE, known);
+    assert.deepEqual(left, []);
+    assert.deepEqual(read.map(f => [f.who, f.what, f.variant, f.whoName]), [
+        ['reina', 'attack', 1, 'Reina'], ['reina', 'attack', 2, 'Reina'], ['ichigo_kurosaki', 'getsuga_tensho', 1, 'Ichigo Kurosaki'],
+        ['dr_mori', 'crit', 1, 'Dr. Mori'], ['any', 'hurt', 1, 'any'],
+    ]);
+    // Without the known names only the moments are read; a plain name with no moment stays unused.
+    assert.equal(A.buildArtIndex(['Ichigo Kurosaki_getsuga_tensho.webp'], A.ART_BASE, []).files.length, 0);
+    assert.equal(A.buildArtIndex(['portrait_final.png'], A.ART_BASE, known).files.length, 0);
+    // A doubled extension counts once.
+    assert.equal(A.parseArtFileName('Reina.attack.png.png').what, 'attack');
+});

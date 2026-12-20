@@ -4,6 +4,7 @@ import { debugLog } from './constants.js';
 import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from './content-kit.js';
+import { activeCombatType, armoury } from './combat-access.js';
 import { playSound, loadSoundMap, loadedMap, loadMapAt, effectiveMapUrl } from './sound-runtime.js';
 import {
     ART_FOLDER, ANYONE, artSlug, normalizeArtSettings, buildArtIndex, cuesForTurn, resolveCue, soundForCue, cueMs, ART_KIND_LABELS,
@@ -40,6 +41,21 @@ export const artFiles = () => indexFiles;
 export const artIgnored = () => ignoredFiles;
 export const artStatus = () => status;
 
+/**
+ * The ability, action and weapon names of the active world: with them, pictures saved as WHO_WHAT (through SillyTavern's
+ * own save, which turns dots into underscores) are read too.
+ */
+export function knownNames() {
+    const out = [];
+    try {
+        const type = activeCombatType();
+        for (const a of type?.abilities || []) out.push(a.label, a.id);
+        for (const a of type?.actions || []) out.push(a.label, a.key);
+        for (const i of armoury(type?.id) || []) out.push(i.name);
+    } catch { /* no world picked */ }
+    return out.filter(Boolean);
+}
+
 /** Reads the folder's file list (one request). Kept for a minute unless forced; a second call waits for the first. */
 export function loadArtIndex(force = false) {
     if (reading) return reading;
@@ -54,7 +70,7 @@ export function loadArtIndex(force = false) {
                 body: JSON.stringify({ folder: ART_FOLDER, sortField: 'name', sortOrder: 'asc' }),
             }) : null;
             const files = response?.ok ? await response.json() : [];
-            const built = buildArtIndex(Array.isArray(files) ? files : []);
+            const built = buildArtIndex(Array.isArray(files) ? files : [], undefined, knownNames());
             index = built.index;
             indexFiles = built.files;
             ignoredFiles = built.ignored;

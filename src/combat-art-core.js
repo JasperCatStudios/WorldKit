@@ -106,13 +106,21 @@ export function normalizeArtSettings(raw) {
 
 /**
  * Reads one file name. Returns { who, what, whoName, whatName, variant, ext } (who and what as slugs, the names as written) or null when the name does not follow
- * WHO.WHAT[.N].ext. A name with dots in it ("Dr. Mori.attack.webp") keeps them in WHO.
+ * WHO.WHAT[.N].ext. A name with dots in it ("Dr. Mori.attack.webp") keeps them in WHO. A doubled extension
+ * ("Reina.attack.png.png", what an older SillyTavern makes of a name it is sent with its extension) counts once.
+ *
+ * `known` (optional): what a picture can be for besides the moments (ability, action and weapon names). With it, a name
+ * written WHO_WHAT[_N].ext is read too: SillyTavern's own save turns every dot of a name into an underscore, so the first
+ * uploads from the Combat Art tab were saved as "Reina_attack.png". WHAT must then be a moment or one of `known`.
  */
-export function parseArtFileName(file) {
-    const name = String(file ?? '').split('/').pop();
+export function parseArtFileName(file, known = null) {
+    let name = String(file ?? '').split('/').pop();
+    const twice = /^(.+)\.([A-Za-z0-9]+)\.([A-Za-z0-9]+)$/.exec(name);
+    if (twice && twice[2].toLowerCase() === twice[3].toLowerCase() && ART_EXTENSIONS.includes(twice[3].toLowerCase())) name = `${twice[1]}.${twice[3]}`;
     const m = /^(.+)\.([A-Za-z0-9]+)$/.exec(name);
     if (!m || !ART_EXTENSIONS.includes(m[2].toLowerCase())) return null;
     const parts = m[1].split('.');
+    if (parts.length < 2 && known) return parseUnderscored(m[1], m[2].toLowerCase(), known);
     let variant = 1;
     if (parts.length >= 3 && /^\d{1,3}$/.test(parts[parts.length - 1])) variant = Number(parts.pop());
     if (parts.length < 2) return null;
@@ -122,6 +130,30 @@ export function parseArtFileName(file) {
     const who = artSlug(whoName);
     if (!who || !what) return null;
     return { who, what, whoName, whatName, variant, ext: m[2].toLowerCase() };
+}
+
+/** WHO_WHAT[_N]: the longest moment or known name that ends the name is WHAT, the rest is WHO. */
+function parseUnderscored(stem, ext, known) {
+    const whats = [...new Set([...ART_KINDS, ...[...known].map(artSlug)].filter(Boolean))].sort((a, b) => b.length - a.length);
+    let base = stem;
+    let variant = 1;
+    const v = /^(.+?)_(\d{1,3})$/.exec(base);
+    if (v) { base = v[1]; variant = Number(v[2]); }
+    const slug = artSlug(base);
+    for (const what of whats) {
+        if (!slug.endsWith(`_${what}`) || slug.length <= what.length + 1) continue;
+        // Cut the same number of name parts off the written name, so WHO keeps its spaces and capitals.
+        const cut = what.split('_').length;
+        const words = base.split(/_/);
+        if (words.length <= cut) continue;
+        const whoName = words.slice(0, words.length - cut).join('_').trim();
+        const whatName = words.slice(words.length - cut).join(' ').trim();
+        const who = artSlug(whoName);
+        if (!who || artSlug(whatName) !== what) continue;
+        // The save turned the dots in WHO into underscores too ("Dr. Mori" became "Dr_ Mori").
+        return { who, what, whoName: whoName.replace(/_/g, '.'), whatName, variant, ext };
+    }
+    return null;
 }
 
 /** The address of a file in the art folder. */
@@ -134,13 +166,13 @@ export function artFileUrl(file, base = ART_BASE) {
  * listed in `ignored`, so the settings view can say why a picture never shows.
  * @param {string[]} files file names as SillyTavern lists them
  */
-export function buildArtIndex(files, base = ART_BASE) {
+export function buildArtIndex(files, base = ART_BASE, known = null) {
     const byKey = new Map();
     const ignored = [];
     const found = [];
     for (const file of Array.isArray(files) ? files : []) {
         if (typeof file !== 'string') continue;
-        const p = parseArtFileName(file);
+        const p = parseArtFileName(file, known);
         if (!p) { ignored.push(file); continue; }
         const key = `${p.who}|${p.what}`;
         if (!byKey.has(key)) byKey.set(key, []);
@@ -374,4 +406,20 @@ export function planUploads(names, whoName, files = [], known = []) {
         seen.add(key);
         return { name: raw, who: artSlug(who), whoName: who, what, status: taken ? 'taken' : 'new' };
     });
+}
+
+/**
+ * What to send SillyTavern's /api/images/upload for one picture. SillyTavern's own saveBase64AsFile is not used: it
+ * turns every dot of the name into an underscore, and WHO.WHAT needs its dots. The server takes the last extension off
+ * the name it is sent and puts the format on, so the name goes with its extension and comes back as written.
+ * @returns {{ ch_name: string, filename: string, format: string }}
+ */
+export function uploadRequest(whoName, what, variant, format) {
+    return { ch_name: ART_FOLDER, filename: `${artFileStem(whoName, what, variant)}.${format}`, format };
+}
+
+/** The file name in the path the upload answers with ("user/images/worldkit-combat-art/Reina.attack.png", either slash). */
+export function savedFileName(path) {
+    const last = String(path ?? '').split(/[\\/]/).pop() || '';
+    try { return decodeURIComponent(last); } catch { return last; }
 }
