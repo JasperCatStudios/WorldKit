@@ -3,6 +3,7 @@ import { getContext } from '../../../../../extensions.js';
 import { eventSource, event_types } from '../../../../../../script.js';
 import { getSettings, saveSettings } from '../../src/settings.js';
 import { ensureButtonRow } from '../../src/floating-buttons.js';
+import { whenNotPressed } from '../../src/ui-edit-guard.js';
 import { getPlayerCard } from '../../src/status-logic.js';
 import { hasTypeData, getTypeData } from '../../src/combat-store.js';
 import { setStatus, addXp } from '../../src/combat-edit.js';
@@ -1279,7 +1280,9 @@ function watchStep() {
     if (!session?.spectator || session.state.over) return;
     const turn = autoTurn(session.type, session.state);
     persistAll();
-    draw();
+    // Never while a button is held: the press would end on a window drawn again under it (Pause
+    // or Step then did nothing).
+    whenNotPressed(draw);
     if (turn) showArt(turn, true);
     if (turn && worthAWord(turn)) lineAfterTurn(turn);
     if (turn) watcherLine(turn);
@@ -1487,6 +1490,7 @@ function watcherSystem(name) {
 
 /** Now and then, after a big moment, one of the spectators says a line about it (never over another speaker). */
 async function watcherLine(turn) {
+    const fight = session;   // a reply that lands after this fight ended goes nowhere, not into the next one
     if (!session?.spectators?.length || session.talking || !isNotable(turn)) return;
     // Every other big moment, so the side does not talk over the fight.
     session.notableCount = (session.notableCount || 0) + 1;
@@ -1499,14 +1503,15 @@ async function watcherLine(turn) {
     try {
         const raw = await requestOnConnection('combatProfileId', system, `${name}:`, 120);
         const line = dialogueOnly(raw, name);
-        if (session && line) {
+        if (session === fight && line) {
             session.chat.push({ who: name, text: line });
             speakLine(name, line);
         }
     } catch (err) {
         console.error('[Worldkit] spectator line failed', err);
     }
-    if (session) session.talking = false;
+    if (session !== fight) return;
+    session.talking = false;
     keepTalk();
     drawChat();
 }
@@ -1559,6 +1564,7 @@ function chatSystem(name) {
 
 /** After an opponent's turn they say one line, dialogue only, in the table talk. */
 async function lineAfterTurn(turn) {
+    const fight = session;   // a reply that lands after this fight ended goes nowhere, not into the next one
     if (!session || !turn?.actor || session.talking) return;
     // Someone got away (fork): the word goes to one who stayed, not the one already gone.
     if (turn.events?.some(e => e.flee && e.escaped)) { fleeReaction(turn); return; }
@@ -1575,14 +1581,15 @@ async function lineAfterTurn(turn) {
     try {
         const raw = await requestOnConnection('combatProfileId', system, `${actor.name}:`, 120);
         const line = dialogueOnly(raw, actor.name);
-        if (session && line) {
+        if (session === fight && line) {
             session.chat.push({ who: actor.name, text: line });
             speakLine(actor.name, line);
         }
     } catch (err) {
         console.error('[Worldkit] combat line failed', err);
     }
-    if (session) session.talking = false;
+    if (session !== fight) return;
+    session.talking = false;
     // Said after the fight ended: the kept talk gets it too.
     keepTalk();
     drawChat();
@@ -1593,6 +1600,7 @@ async function lineAfterTurn(turn) {
  * first (left behind, or seeing them caught), else one of those they ran from. Never the player.
  */
 async function fleeReaction(turn) {
+    const fight = session;   // a reply that lands after this fight ended goes nowhere, not into the next one
     const ev = turn?.events?.find(e => e.flee);
     if (!session || !ev || session.talking) return;
     const runner = session.state.fighters[ev.actor];
@@ -1610,14 +1618,15 @@ async function fleeReaction(turn) {
     try {
         const raw = await requestOnConnection('combatProfileId', system, `${speaker.name}:`, 120);
         const line = dialogueOnly(raw, speaker.name);
-        if (session && line) {
+        if (session === fight && line) {
             session.chat.push({ who: speaker.name, text: line });
             speakLine(speaker.name, line);
         }
     } catch (err) {
         console.error('[Worldkit] flee reaction failed', err);
     }
-    if (session) session.talking = false;
+    if (session !== fight) return;
+    session.talking = false;
     keepTalk();
     drawChat();
 }
@@ -1661,8 +1670,10 @@ function groupChatSystem(names, me) {
 
 /** One request for a whole group: they each answer in the same reply, which is split back out. */
 async function groupReply(names, me) {
+    const fight = session;
     const history = session.chat.slice(-10).map(m => `${m.who}: ${m.text}`).join('\n');
     const raw = await requestOnConnection('combatProfileId', groupChatSystem(names, me), history, Math.min(500, 110 * names.length));
+    if (session !== fight) return;
     const lines = parseGroupReply(raw, names, { also: [me, ...Object.values(session.state.fighters).map(f => f.name), ...(session.spectators || [])].filter(n => !names.includes(n)) });
     if (!lines.length) { toastr.info('None of them had anything to say.', PRODUCT_NAME); return; }
     for (const { who, text } of lines) {
@@ -1685,6 +1696,7 @@ async function sendTalk(text) {
 
 /** The reply to the last thing the player said, to one person or a group. Its lines are marked `reply` so they can be regenerated. */
 async function answerTalk(to) {
+    const fight = session;   // a reply that lands after this fight ended goes nowhere, not into the next one
     if (!session || session.talking) return;
     const targets = talkTargets(to).slice(0, GROUP_TALK_MAX);
     if (!targets.length) return;
@@ -1702,14 +1714,15 @@ async function answerTalk(to) {
             const reply = String(await requestOnConnection('combatProfileId', chatSystem(name),
                 `${history}\n${name}:`, 300) || '').trim().replace(new RegExp(`^${label}\\s*:\\s*`, 'i'), '');
             const line = dialogueOnly(reply, name);
-            if (session) session.chat.push({ who: name, text: line || '...', reply: true });
+            if (session === fight) session.chat.push({ who: name, text: line || '...', reply: true });
             if (line) speakLine(name, line);
         }
     } catch (err) {
         console.error('[Worldkit] combat talk failed', err);
         toastr.error('They could not answer.', PRODUCT_NAME);
     }
-    if (session) session.talking = false;
+    if (session !== fight) return;
+    session.talking = false;
     keepTalk();
     drawChat();
 }
@@ -1804,6 +1817,9 @@ function drawChat() {
     if (!pane) return;
     const roundLog = panel.querySelector('.snpc-fight-body > .snpc-fight-log') || pane.querySelector('.snpc-fight-log');
     pane.classList.toggle('is-hidden', !session && !ready);
+    // What is half typed in Table talk survives the redraw (a watched fight redraws every turn).
+    const typing = pane.querySelector('.snpc-fight-chat-form input');
+    const draft = typing ? { text: typing.value, focus: document.activeElement === typing, from: typing.selectionStart, to: typing.selectionEnd } : null;
     pane.replaceChildren();
     if (!session) { if (ready) drawReadyChat(pane); return; }
 
@@ -1818,6 +1834,8 @@ function drawChat() {
     if (roundLog) {
         roundLog.hidden = fightPanelTab !== 'log';
         pane.append(roundLog);
+        // Moving the log here resets its scroll, so the newest lines are scrolled to only now.
+        roundLog.scrollTop = roundLog.scrollHeight;
     }
     const chatArea = el('div', 'snpc-fight-chat-content');
     chatArea.hidden = fightPanelTab !== 'chat';
@@ -1866,6 +1884,11 @@ function drawChat() {
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
     form.append(input, send);
     target.append(form);
+    if (draft?.text) input.value = draft.text;
+    if (draft?.focus && !input.disabled) {
+        input.focus();
+        try { input.setSelectionRange(draft.from ?? input.value.length, draft.to ?? input.value.length); } catch { /* not a text box */ }
+    }
 }
 
 function draw() {
@@ -1919,8 +1942,13 @@ export function renderCombatButton() {
         btn.title = 'Combat';
         btn.append(el('i', 'fa-solid fa-khanda'));
         btn.addEventListener('click', () => {
-            if (panel?.classList.contains('is-open')) panel.classList.remove('is-open');
-            else openPanel();
+            if (panel?.classList.contains('is-open')) {
+                // The same as the window's own ×: a watched fight left playing kept taking turns,
+                // asking the model for lines and popping pictures over the chat with nobody watching.
+                if (session?.auto) { stopAuto(); draw(); }
+                stopArt();
+                panel.classList.remove('is-open');
+            } else openPanel();
         });
         row.append(btn);
     }

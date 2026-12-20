@@ -191,7 +191,8 @@ export function runTea(win, ctx) {
 
     const onKey = (e) => {
         if (!table.el.isConnected) { document.removeEventListener('keydown', onKey); return; }
-        if (stage !== 'steeping') return;
+        // A window closed with Esc or × stays on the page, hidden: its key must not still pour.
+        if (stage !== 'steeping' || !alive()) return;
         const bound = normalizeActionKey(settings.actionKey);
         if (e.code !== 'Space' && (bound.startsWith('Mouse') || e.code !== bound)) return;
         const t = e.target;

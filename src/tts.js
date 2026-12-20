@@ -48,10 +48,22 @@ export async function ttsStatus() {
 }
 
 /** The voices the chosen engine offers, as { value, label }. */
+let voicesAsked = null;
+/**
+ * The voices on offer. Asked once for a little while: every redraw of a page with voice pickers
+ * (two on Appearance alone) asked the voice server again.
+ */
 export async function voiceChoices() {
     const engine = engineOf();
-    if (engine === 'elevenlabs') return elevenVoices();
-    return (await alltalkVoices()).map(v => ({ value: v, label: v }));
+    if (voicesAsked && voicesAsked.engine === engine && Date.now() - voicesAsked.at < 30000) return voicesAsked.list;
+    const list = (async () => {
+        if (engine === 'elevenlabs') return elevenVoices();
+        return (await alltalkVoices()).map(v => ({ value: v, label: v }));
+    })();
+    voicesAsked = { engine, at: Date.now(), list };
+    // A failed or empty answer is not kept: the next picker asks again.
+    list.then((v) => { if (!v?.length && voicesAsked?.list === list) voicesAsked = null; }, () => { if (voicesAsked?.list === list) voicesAsked = null; });
+    return list;
 }
 
 /**

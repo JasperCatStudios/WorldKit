@@ -1,4 +1,5 @@
 import { saveSettings } from './settings.js';
+import { redrawWhenIdle } from './ui-edit-guard.js';
 import { requestOnConnection } from './connections.js';
 import { profileText } from './profile-text.js';
 import {
@@ -224,7 +225,8 @@ export function buildLikesCard(char, { suggestions } = {}) {
                 }
             }
             say(pending.length ? `${pending.length} suggestion${pending.length === 1 ? '' : 's'}: tick the ones to keep.` : 'Nothing new to suggest.');
-            draw();
+            // The answer can come while someone types in an "Add to" box: the rows wait for them.
+            redrawWhenIdle(rowsHost, draw);
         } catch (err) {
             console.warn('[Worldkit] suggest likes failed', err);
             say('Could not get suggestions.');

@@ -1,6 +1,7 @@
 import { eventSource } from '../../../../events.js';
 import { Popup } from '../../../../popup.js';
 import { saveSettings } from './settings.js';
+import { redrawWhenIdle } from './ui-edit-guard.js';
 import { buildSettingToggle, buildSettingNumber, buildSettingSlider, buildSettingSelect } from './ui-shared.js';
 import {
     VECTOR_MODULES, VECTOR_DEFAULTS, INJECT_ROLES, VECTORIZE_CHOICES, vectorizeTargets, vectorizeDecision,
@@ -54,9 +55,14 @@ const MODULE_HELP = {
     cognition: 'Searches each person\'s Cognition memories by what they are about (never by the words quoted in them) and sends the whole memory, quotes and all, when it matches the scene. Off: memories are still sent, picked by trigger words, importance and how recent they are.',
 };
 
+/** Which "Advanced" boxes are open, by where they are: a change redraws the tab, and the box stays open. */
+const openAdvanced = new Set();
+
 /** One collapsed "Advanced" box, closed by default: the numbers most people never need. */
-function advancedBox(...children) {
+function advancedBox(key, ...children) {
     const box = el('details', 'snpc-vec-advanced');
+    box.open = openAdvanced.has(key);
+    box.addEventListener('toggle', () => { if (box.open) openAdvanced.add(key); else openAdvanced.delete(key); });
     box.append(el('summary', 'snpc-vec-advanced-summary', 'Advanced'));
     const inner = el('div', 'snpc-vec-advanced-body');
     inner.append(...children.filter(Boolean));
@@ -209,17 +215,6 @@ function loadStylesheet() {
     document.head.append(link);
 }
 
-/**
- * Whether the user is typing inside host. A redraw then would take the field from under the
- * cursor; a checkbox, select or button that was just used is no reason to wait.
- */
-function typingIn(host) {
-    const a = document.activeElement;
-    if (!host || !a || !host.contains(a)) return false;
-    if (a.tagName === 'TEXTAREA') return true;
-    return a.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(String(a.type).toLowerCase());
-}
-
 /** Flips the master switch on, from wherever the user found out it was off. */
 function turnMasterOn() {
     vectorSettings().enabled = true;
@@ -247,8 +242,10 @@ function listen() {
     eventSource.on(VECTORS_CHANGED_EVENT, () => {
         for (const p of [...mounted]) {
             if (!p.host.isConnected) { mounted.delete(p); continue; }
-            if (p.busy || typingIn(p.host)) continue;
-            p.render();
+            if (p.busy) continue;
+            // Waits while someone types in it, then draws: skipping the redraw left the counts
+            // stale until some later change.
+            redrawWhenIdle(p.host, () => { if (!p.busy) p.render(); });
         }
     });
     // The Phone module's own switch changes what the phone panel's badge says.
@@ -384,7 +381,7 @@ function renderPanel(p) {
         if (dropped) body.append(dropped);
         body.append(amountControl(p.render));
         if (moduleId === 'phone') body.append(phoneMemorySize(p.render));
-        body.append(advancedBox(recallNumber(moduleId, p.render), ownAmountNumber(moduleId, p.render),
+        body.append(advancedBox(`panel:${moduleId}`, recallNumber(moduleId, p.render), ownAmountNumber(moduleId, p.render),
             el('p', 'notes', moduleId === 'rivalry' ? 'Where the block goes in the story is set with the shared history (Combat > History).' : 'Where it goes in the story is set in the Vectors tab, under Advanced.')));
     }
     if (moduleId === 'phone') {
@@ -827,7 +824,7 @@ function buildTabs(rerender) {
 }
 
 /** A module's tab: its switch on top, why it is off, its settings, then its entries. */
-function renderModuleTab(body, moduleId, rerender) {
+function renderModuleTab(body, moduleId, rerender, live = true) {
     const meta = VECTOR_MODULES[moduleId];
     const head = el('div', 'snpc-vec-modhead');
     head.append(moduleToggle(moduleId, rerender, `Use Vectors for ${meta.label}`));
@@ -855,9 +852,12 @@ function renderModuleTab(body, moduleId, rerender) {
         adv.push(recallNumber(moduleId, rerender), ownAmountNumber(moduleId, rerender), ...placementSettings());
     }
     adv.push(buildSettingToggle({ store: STORE, key: 'autoVectorize', label: 'Remember Automatically', help: 'Shared with every kind. Remembers new and changed history a moment after it is written. Off: only when you press Remember.' }));
-    body.append(advancedBox(...adv));
+    body.append(advancedBox(`tab:${moduleId}`, ...adv));
 
     // The entry list, kept across redraws (and listening for changes like every other panel).
+    // Not in a drawing made off screen for the settings search: that would take the list off
+    // the real tab.
+    if (!live) return;
     let p = tabPanels.get(moduleId);
     if (!p) {
         p = mountVectorPanel(el('div', 'snpc-vec-tabpanel'), moduleId, { embedded: true });
@@ -893,7 +893,7 @@ function renderGeneralTab(body, rerender) {
     tbar.append(testBtn);
     body.append(tbar, testBox);
 
-    body.append(advancedBox(
+    body.append(advancedBox('general',
         textSetting('url', 'Ollama URL', `Inherited: ${src.inheritedUrl}`,
             'Empty uses the URL SillyTavern\'s Vector Storage uses for Ollama (or the Text Completion one). The call goes through your SillyTavern server.', rerender),
         textSetting('model', 'Ollama Model', `Inherited: ${src.inheritedModel}`,
@@ -923,7 +923,7 @@ export function renderVectorsView(view) {
     if (!tabListening) {
         tabListening = true;
         eventSource.on(VECTORS_CHANGED_EVENT, () => {
-            if (tabView?.isConnected && !typingIn(tabView)) renderVectorsView(tabView);
+            if (tabView?.isConnected) redrawWhenIdle(tabView, () => renderVectorsView(tabView));
         });
     }
     const rerender = () => renderVectorsView(view);
@@ -947,7 +947,7 @@ export function renderVectorsView(view) {
     view.append(body);
     try {
         if (vecTab === 'general') renderGeneralTab(body, rerender);
-        else renderModuleTab(body, vecTab, rerender);
+        else renderModuleTab(body, vecTab, rerender, view.isConnected);
     } catch (err) {
         console.error('[Worldkit] Vectors tab failed', err);
         body.append(el('p', 'snpc-vec-error', `This tab failed to draw: ${String(err?.message || err)}`));

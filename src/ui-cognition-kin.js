@@ -552,9 +552,12 @@ export function buildFamiliesBox() {
         );
         body.append(io);
     };
-    // The Cognition screen draws itself again on every change, so the box keeps only its open state.
+    // The box is drawn once per screen and kept, so it draws its own list again on each change
+    // (an undo, a Save to world, a reply read); before, a row stayed after its undo and pressing
+    // it again did nothing. It keeps its open state.
     box.open = boxOpen;
     box.addEventListener('toggle', () => { boxOpen = box.open; });
     draw();
+    follow(box, draw);
     return box;
 }

@@ -504,6 +504,8 @@ function fillBox(w, rec, card, key, ctx) {
 let crSel = '';
 let crFocus = '';
 let crFind = '';
+/** What is typed in the New circle form, while it is open. */
+let newDraft = null;
 /** The circle a "Circle inside" press is for, picked in the New circle form. */
 let newInside = '';
 /** Whether the board draws lines between circles in conflict. */
@@ -874,13 +876,21 @@ let crRedraw = () => {};
 /** The panel beside the circles: the one pressed, or a new one. */
 function circleSide(w, rec, nameOf, source, ctx) {
     const side = el('aside', 'snpc-ft-side snpc-cr-side');
-    if (crSel !== '__new__') newInside = '';
+    if (crSel !== '__new__') { newInside = ''; newDraft = null; }
     if (crSel === '__new__') {
         side.append(el('h4', 'snpc-ft-side-title', 'New circle'));
+        // What is typed is kept while the tab draws itself again (a tick, a pick in Find), and
+        // the name box takes the focus only when the form opens, not on every redraw.
+        const firstDraw = !newDraft;
+        if (!newDraft) newDraft = { name: '', kind: '' };
         const name = el('input', 'text_pole');
         name.placeholder = 'Name: The Lantern Society';
+        name.value = newDraft.name;
+        name.addEventListener('input', () => { newDraft.name = name.value; });
         const kind = el('input', 'text_pole');
         kind.placeholder = 'What kind: house, order, crew, club (optional)';
+        kind.value = newDraft.kind;
+        kind.addEventListener('input', () => { newDraft.kind = kind.value; });
         const inside = el('select', 'text_pole');
         inside.append(new Option('Inside no other circle (a top layer)', ''));
         for (const c of rec.circles.slice().sort((a, b) => a.name.localeCompare(b.name))) inside.append(new Option(`Inside ${c.name}`, c.id));
@@ -901,7 +911,7 @@ function circleSide(w, rec, nameOf, source, ctx) {
             if (made) { crSel = made; crJustMade = made; ctx.redraw(); }
         }, 'is-primary'), button('fa-xmark', 'Cancel', '', () => { crSel = ''; ctx.redraw(); }));
         name.addEventListener('keydown', (e) => { if (e.key === 'Enter') side.querySelector('.is-primary')?.click(); });
-        setTimeout(() => name.focus(), 0);
+        if (firstDraw) setTimeout(() => name.focus(), 0);
         return side;
     }
     const c = circleById(rec.circles, crSel);

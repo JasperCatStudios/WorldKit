@@ -12,6 +12,10 @@ import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from './content-kit.js';
  * switched off, leaves a plain gradient banner and built-in icons.
  */
 
+
+/** The folds of the palettes list that are open, by world and faction. */
+const openFolds = new Set();
+
 export function factionSettings() {
     const settings = getSettings();
     const fixed = normalizeFactionSettings(settings.factions);
@@ -223,11 +227,19 @@ export function renderFactionSettings(view, rerender) {
     wrap.append(defRow);
     wrap.append(el('small', 'notes', 'The look used for a character whose category has no palette of its own.'));
 
+    // Which folds are open is kept across redraws of the page (a reset, a delete, any other
+    // setting on the Appearance tab redraws it), instead of every fold shutting each time.
+    const keepOpen = (box, key) => {
+        box.open = openFolds.has(key);
+        box.addEventListener('toggle', () => { if (box.open) openFolds.add(key); else openFolds.delete(key); });
+    };
+
     const factionEditor = (name) => {
         const id = foldFaction(name);
         const palette = paletteFor(name, settings);
         const own = Boolean(settings.themes[id]);
         const box = el('details', 'sillynpc-fx-faction');
+        keepOpen(box, `faction:${id}`);
         const head = el('summary', '', `${name}${own ? ' (customised)' : ''}`);
         head.style.borderLeft = `10px solid ${palette.accent}`;
         head.style.paddingLeft = '8px';
@@ -288,6 +300,7 @@ export function renderFactionSettings(view, rerender) {
     wrap.append(palettesHeading);
     for (const group of factionGroups()) {
         const section = el('details', 'sillynpc-fx-world');
+        keepOpen(section, `world:${group.label}`);
         section.append(el('summary', '', `${group.label} (${group.names.length})`));
         for (const name of group.names) section.append(factionEditor(name));
         wrap.append(section);

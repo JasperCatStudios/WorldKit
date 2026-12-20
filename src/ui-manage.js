@@ -46,10 +46,11 @@ import { renderCollectionUI, attachCollectionListeners, resolveCollectionTarget,
 import { buildBulkBar, buildBulkCheckbox, spliceIndexes } from './ui-bulk-select.js';
 import { buildChoiceSelect, isChoiceField } from './ui-shared.js';
 import { exportCharacterFile, importCharacterFile } from './ui-transfer.js';
-import { buildGridFilterRow } from './ui-grid-filter.js';
+import { buildGridFilterRow, matchesGridFilter } from './ui-grid-filter.js';
 import { buildSettingsSearch, buildSettingsIndex, ownText, LABEL_SELECTOR } from './ui-settings-search.js';
 import { makeActivatable } from './utils.js';
 import { registerNavigator } from './ui-nav.js';
+import { redrawWhenIdle } from './ui-edit-guard.js';
 import { renderItemDatabase } from './ui-item-database.js';
 
 /** @type {Popup|null} */
@@ -58,7 +59,31 @@ let manageRoot = null;
 let editingCharId = null;
 let activeTab = 'characters';
 
+/** True from the press that opens the menu until it closes: a second press must not open a second one. */
+let manageOpening = false;
+
 export async function openManagePopup({ tab = 'characters', charId = null } = {}) {
+    // Already open (or on its way): go where this press asked, in the menu that is there. Two menus
+    // on top of each other left the lower one dead once the top one closed.
+    if (manageOpening) {
+        if (manageRoot) {
+            activeTab = tab;
+            editingCharId = charId;
+            charView = 'profile';
+            resetLorebookState();
+            renderManageView();
+        }
+        return;
+    }
+    manageOpening = true;
+    try {
+        await showManagePopup(tab, charId);
+    } finally {
+        manageOpening = false;
+    }
+}
+
+async function showManagePopup(tab, charId) {
     const html = await renderExtensionTemplateAsync(extensionName, 'manage');
     const container = document.createElement('div');
     container.innerHTML = html;
@@ -81,6 +106,7 @@ export async function openManagePopup({ tab = 'characters', charId = null } = {}
             managePopup = null;
             manageRoot = null;
             editingCharId = null;
+            editorDrawnFor = null;
             // Only when something that affects the chat actually changed. This used to run
             // every time, so opening the menu, reading something and closing it again
             // redrew a hundred messages for nothing - which is the stalled scrolling you
@@ -170,8 +196,14 @@ function setupSettingsSearch() {
         if (narrow?.matches) { if (slot.parentElement !== layout) layout.prepend(slot); }
         else if (slot.parentElement !== tabs) tabs.prepend(slot);
     };
+    // One listener per opening of the menu, taken off once this menu's box has gone: an old one
+    // would move its own (closed) menu's box into the menu now open.
+    const placeHere = () => {
+        if (!manageRoot?.contains(slot)) { narrow?.removeEventListener?.('change', placeHere); return; }
+        place();
+    };
     place();
-    narrow?.addEventListener?.('change', place);
+    narrow?.addEventListener?.('change', placeHere);
     slot.replaceChildren();
     slot.append(buildSettingsSearch({
         index: () => buildSettingsIndex(settingsTabs(), moduleRoots),
@@ -741,7 +773,9 @@ function ensureGridBulk() {
     if (gridBulk) return gridBulk;
     gridBulk = buildBulkBar({
         noun: 'character',
-        allIds: () => (getSettings().characters || []).map(c => c.id),
+        // Only the characters the search shows: "Select all" under a search, then Delete, used
+        // to delete everybody, the hidden ones too.
+        allIds: () => (getSettings().characters || []).filter(matchesGridFilter).map(c => c.id),
         onDelete: (ids) => {
             for (const id of ids) deleteCharacter(id);
         },
@@ -1126,6 +1160,8 @@ function buildRosterRail(current) {
             item.addEventListener('click', () => {
                 if (c.id === current.id) return;
                 editingCharId = c.id;
+                // A half-done lorebook link belongs to the character it was started on.
+                resetLorebookState();
                 renderEditor();
             });
             list.append(item);
@@ -1160,13 +1196,38 @@ function mountDetail(editView, char, ...nodes) {
     rail.scrollTop = railScroll;
 }
 
+/** Which folds of the character page are open, kept across its redraws. */
+const editorFolds = { advancedColors: null };
+/** The page (character and view) drawn last, so a redraw of the same page keeps its scroll. */
+let editorDrawnFor = null;
+
+/**
+ * Puts the page's scroll back after a redraw of the same character. Its parts (lorebook, combat,
+ * profile) fill in after the page is attached, some of them later still, so the scroll is set now,
+ * once the browser has laid it out, and once more when the slow parts have had time to arrive.
+ */
+function keepEditorScroll(editView, top) {
+    const panel = editView.closest('.sillynpc-tab-panel');
+    if (!panel || !top) return;
+    const put = () => { if (panel.isConnected && panel.scrollTop < top) panel.scrollTop = top; };
+    put();
+    requestAnimationFrame(put);
+    setTimeout(put, 250);
+}
+
 function renderEditor() {
     const char = findCharacter(editingCharId);
     if (!char) { editingCharId = null; renderManageView(); return; }
 
     const editView = manageRoot.querySelector('#sillynpc-editor-view');
     if (!editView) return;
-    
+
+    // The same page (character and view) drawn again keeps its scroll; another one starts at the top.
+    const page = `${char.id}|${charView}`;
+    const samePage = editorDrawnFor === page && editView.isConnected;
+    const scrollWas = samePage ? (editView.closest('.sillynpc-tab-panel')?.scrollTop ?? 0) : 0;
+    if (!String(editorDrawnFor || '').startsWith(`${char.id}|`)) editorFolds.advancedColors = null;
+    editorDrawnFor = page;
     editView.replaceChildren();
 
     const header = document.createElement('div');
@@ -1176,7 +1237,7 @@ function renderEditor() {
     backBtn.type = 'button';
     backBtn.className = 'menu_button sillynpc-back-btn';
     backBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i> Back';
-    backBtn.addEventListener('click', () => { editingCharId = null; renderManageView(); });
+    backBtn.addEventListener('click', () => { editingCharId = null; resetLorebookState(); renderManageView(); });
     
     const title = document.createElement('h3');
     title.className = 'sillynpc-editor-title';
@@ -1251,6 +1312,10 @@ function renderEditor() {
     // highlight the same colour as the text on it is unreadable.
     const advanced = document.createElement('details');
     advanced.className = 'sillynpc-color-advanced';
+    // Stays as the person left it while they work on this character: the page redraws itself
+    // after many edits, and a fold that shuts each time is one to dig back into each time.
+    advanced.open = editorFolds.advancedColors === char.id;
+    advanced.addEventListener('toggle', () => { editorFolds.advancedColors = advanced.open ? char.id : null; });
     const advSummary = document.createElement('summary');
     advSummary.textContent = 'Advanced colors';
     advanced.appendChild(advSummary);
@@ -1379,7 +1444,10 @@ function renderEditor() {
     renderCategorySelect(char, catContainer);
     renderCharacterExtras(char, extrasContainer);
     renderLorebookSection(char, loreContainer, { onChange: renderEditor });
-    renderCombatSection(char, combatContainer, { onChange: renderEditor });
+    // A stat or rank is saved when its box is left, often by Tab or a press on the next box: the
+    // page waits to be drawn again until nobody is typing in it, so that next box keeps the focus.
+    renderCombatSection(char, combatContainer, { onChange: () => redrawWhenIdle(editView, renderEditor) });
+    keepEditorScroll(editView, scrollWas);
 }
 
 function renderCategorySelect(char, container) {

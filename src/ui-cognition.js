@@ -1,7 +1,9 @@
 import { eventSource } from '../../../../events.js';
+import { getContext } from '../../../../st-context.js';
 import { Popup } from '../../../../popup.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import { morphChildren } from './ui-morph.js';
+import { cognitionRevision } from './cognition-rev.js';
 import { buildCognitionSettingsBox, buildCognitionReadingBox } from './ui-cognition-settings.js';
 import { buildCognitionTidyBox } from './ui-cognition-tidy.js';
 import { buildFamiliesBox } from './ui-cognition-kin.js';
@@ -311,23 +313,46 @@ export function renderCognitionView(view) {
         listening = true;
         eventSource.on(COGNITION_CHANGED_EVENT, laterRedraw);
     }
-    clearTimeout(redrawTimer);
-    redrawTimer = null;
+    // A drawing for the settings search (off screen) must not cancel the real screen's redraw.
+    if (view === currentView) {
+        clearTimeout(redrawTimer);
+        redrawTimer = null;
+    }
     const panel = view.closest('.sillynpc-tab-panel');
     const scroll = panel?.scrollTop ?? 0;
     const live = staticPart(view);
     const wasOpen = openDetailKeys(live);
     // The new drawing is made off screen, then only what changed goes on screen: an unchanged row
-    // keeps its open folds, its buttons and any form open on it (ui-morph.js).
+    // keeps its open folds and any form open on it (ui-morph.js).
     const next = el('div');
     drawLive(view, next);
+    // What the screen shows: the chat, the tab and the person. Another of any of them is a new
+    // screen, drawn whole: a kept row held buttons bound to the person shown before (Add a memory
+    // then filed it under them), and a form left open stood in for a row of the new tab.
+    const shows = `${getContext()?.chatId || ''}|${tab}|${picked}`;
+    const sameScreen = drawnShows.get(view) === shows;
+    drawnShows.set(view, shows);
+    // Every row carries the number of Cognition's last change, so after a change only the rows
+    // someone is using are kept; the rest are new, with buttons that act on what is there now.
+    stampRevision(next, `${shows}|${cognitionRevision()}`);
     // The Family tree and Circles tabs are drawn whole each time and keep their own place (zoom,
     // scroll, what is picked). Matching their nodes kept the old ones whenever the focus sat in a
     // text box there (a name search, a role), so presses seemed to do nothing until the focus left.
-    if (WORLD_TAB_IDS.includes(tab)) live.replaceChildren(...next.childNodes);
+    if (WORLD_TAB_IDS.includes(tab) || !sameScreen) live.replaceChildren(...next.childNodes);
     else morphChildren(live, next);
     reopenDetails(live, wasOpen, []);
     if (panel) panel.scrollTop = scroll;
+}
+
+/** What each view last showed (chat, tab, person). */
+const drawnShows = new WeakMap();
+
+/** Marks every row the morph compares (the children of each container) with `rev`. */
+function stampRevision(node, rev) {
+    for (const child of node.children) {
+        if (child.hasAttribute('data-morph')) stampRevision(child, rev);
+        else child.setAttribute('data-rev', rev);
+    }
 }
 
 /**
@@ -472,8 +497,11 @@ function catchUpRow() {
     const status = el('small', 'notes snpc-cog-reread-status', catchingUp() ? (rereadStatus || 'Reading…') : rereadStatus);
     const show = (text) => { rereadStatus = text; status.textContent = text; };
     const buttons = [];
-    const setRunning = (on) => buttons.forEach(b => {
-        b.button.querySelector('span').textContent = on ? 'Stop' : b.label;
+    // Every copy of these buttons on the page, not only this drawing's: the screen draws itself
+    // again while a read runs, and a copy left saying Stop started a new read when pressed.
+    const setRunning = (on) => document.querySelectorAll('[data-catchup-label]').forEach(b => {
+        const span = b.querySelector('span');
+        if (span) span.textContent = on ? 'Stop' : b.dataset.catchupLabel;
     });
     const start = async (count, again = false) => {
         if (catchingUp()) { stopCatchUp(); show('Stopping after this request…'); return; }
@@ -509,6 +537,7 @@ function catchUpRow() {
         ['Read again', () => catchUpCount, 'fa-rotate', 'Read the latest messages again, read before or not. Each new reading replaces what that message\'s old one kept.', true],
     ]) {
         const b = button(catchingUp() ? 'Stop' : label, () => start(count(), again), { icon, title });
+        b.dataset.catchupLabel = label;
         buttons.push({ button: b, label });
     }
     row.append(el('span', '', 'Read the last'), n, el('span', '', 'messages not read yet'), ...buttons.map(b => b.button));
@@ -554,7 +583,7 @@ const MEMORY_FIELDS = [
     { key: 'pinned', kind: 'check', label: 'Always keep (never trimmed)' },
 ];
 
-function renderMemories(body, { store, roster, people, who, name }) {
+function renderMemories(body, { store, roster, people, who, name, redraw }) {
     if (isPlayerId(who)) {
         body.append(el('p', 'notes', 'Your memories are your own: Cognition keeps what the characters remember. Pick a character above.'));
         return;
@@ -567,7 +596,9 @@ function renderMemories(body, { store, roster, people, who, name }) {
             people,
             saveLabel: 'Add',
             onSave: (data) => { addByHand('memory', { ...data, holder: who }); },
-            onCancel: () => host.remove(),
+            // Drawn again on the way out: after a change while it was open, the form stood in
+            // for the Add bar, and only a redraw brings the bar back.
+            onCancel: () => { host.remove(); redraw?.(); },
         }));
         top.after(host);
     }, { icon: 'fa-plus' }));
@@ -776,7 +807,7 @@ function whoKnewEditor(ev, { store, roster, people }, back) {
 
 /* ------------------------------------------------------------------ knowledge */
 
-function renderKnowledge(body, { store, roster, people, who, name }) {
+function renderKnowledge(body, { store, roster, people, who, name, redraw }) {
     if (isPlayerId(who)) {
         body.append(el('p', 'notes', 'What you know is up to you: Cognition keeps what the characters know. Pick a character above.'));
         return;
@@ -810,7 +841,7 @@ function renderKnowledge(body, { store, roster, people, who, name }) {
                         believed_version: data.believed_version, confidence: data.confidence, explanation: data.explanation,
                     });
                 },
-                onCancel: () => host.remove(),
+                onCancel: () => { host.remove(); redraw?.(); },
             }));
         };
         pickEv.addEventListener('change', drawEventForm);
@@ -896,7 +927,7 @@ function renderKnowledge(body, { store, roster, people, who, name }) {
 
 /* ------------------------------------------------------------------ secrets */
 
-function renderSecrets(body, { store, roster, people, who, name }) {
+function renderSecrets(body, { store, roster, people, who, name, redraw }) {
     const mine = store.events.filter(e => e.secret && e.secret.owners.includes(who));
     const known = store.events.filter(e => e.secret && !e.secret.owners.includes(who)
         && store.knowledge.some(k => k.holder === who && k.event_id === e.id && k.status === 'current'));
@@ -912,7 +943,9 @@ function renderSecrets(body, { store, roster, people, who, name }) {
                 // Whoever keeps a secret knows it.
                 for (const id of (ev?.secret?.owners || []).filter(o => !isPlayerId(o))) addByHand('knowledge', { holder: id, event_id: ev.id, awareness: 'full', method: 'participant', confidence: 100 });
             },
-            onCancel: () => host.remove(),
+            // Drawn again on the way out: after a change while it was open, the form stood in
+            // for the Add bar, and only a redraw brings the bar back.
+            onCancel: () => { host.remove(); redraw?.(); },
         }));
         top.after(host);
     }, { icon: 'fa-plus' }));

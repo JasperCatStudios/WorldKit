@@ -110,10 +110,14 @@ async function buildLorebookPicker(char, done = () => onChange()) {
         }
     };
 
+    let asked = 0;
     const populateEntries = async (worldName) => {
+        const mine = ++asked;
         entrySelect.innerHTML = '<option value="">-- select entry --</option>';
         if (!worldName) return entrySelect.disabled = true;
         const data = await loadWorldInfo(worldName);
+        // Another book picked while this one loaded: its list is the one to show, not both.
+        if (mine !== asked) return;
         const entries = Object.values(data?.entries ?? {}).sort((a, b) => (a.comment || '').localeCompare(b.comment || '') || a.uid - b.uid);
         for (const e of entries) {
             const opt = document.createElement('option');

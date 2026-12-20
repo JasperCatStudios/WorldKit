@@ -53,3 +53,19 @@ test('redrawWhenIdle: a ticked box no longer holds a redraw back', async () => {
     assert.equal(n, 2);
     document.activeElement = null;
 });
+
+test('redrawWhenIdle: a press that moves the focus into another box of the same screen keeps the redraw waiting', async () => {
+    // Combat roster: leaving a cell by pressing the next one. The redraw must not throw the next
+    // cell's new box away the moment its click has opened it.
+    resetPresses();
+    document.activeElement = null;
+    let n = 0;
+    fire('pointerdown');
+    assert.equal(redrawWhenIdle(root, () => n++), false);
+    // the press's click opens the next cell, whose box takes the focus
+    document.activeElement = node('input', 'number');
+    fire('pointerup');
+    await tick();
+    assert.equal(n, 0, 'still waiting while that box is being typed in');
+    document.activeElement = null;
+});

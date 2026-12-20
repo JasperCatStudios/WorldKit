@@ -49,3 +49,13 @@ test('a row with the focus in it is never moved into another row\'s place', () =
     assert.deepEqual(planChildren([d('P1', 'DIV.pick', { busy: true, form: false }), d('T', 'DIV.tabs')], [d('T', 'DIV.tabs')]), [{ old: 1, at: 0 }]);
     assert.deepEqual(planChildren([d('F', 'DIV.edit', { busy: true, form: true }), d('T', 'DIV.tabs')], [d('T', 'DIV.tabs')]), [{ old: 0, at: null }, { old: 1, at: 0 }]);
 });
+
+test('after a Cognition change (a new revision on every row) only what someone is using is kept', () => {
+    // ui-cognition stamps each row with the revision: an unchanged-looking row with buttons bound to
+    // the old store is then new, and an open form being typed in stays.
+    const olds = [d('bar:Add|r1', { shape: 'bar' }), d('form:memory|r1', { shape: 'form', busy: true }), d('list:3|r1', { shape: 'list' })];
+    const news = [d('bar:Add|r2', { shape: 'bar' }), d('list:3|r2', { shape: 'list' })];
+    // The form being typed in stays (standing where the Add bar was, so nothing is drawn twice);
+    // the list, bound to the old store, is new; the old bar and list go.
+    assert.deepEqual(planChildren(olds, news), [{ old: 1, at: 0 }, { fresh: 1, at: 1 }]);
+});

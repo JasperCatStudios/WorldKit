@@ -174,7 +174,7 @@ export function runKitchen(win, ctx) {
     stage.addEventListener('pointerup', onUp);
     stage.addEventListener('pointercancel', onUp);
 
-    const flipKey = (e) => { if (e.code === normalizeActionKey(settings.flipKey, 'KeyF') && e.type === 'keydown' && !e.repeat && session.step?.mech === 'sear' && !typing(e.target)) { e.preventDefault(); if (!flying()) inp.pick = 'flip'; } };
+    const flipKey = (e) => { if (alive() && e.code === normalizeActionKey(settings.flipKey, 'KeyF') && e.type === 'keydown' && !e.repeat && session.step?.mech === 'sear' && !typing(e.target)) { e.preventDefault(); if (!flying()) inp.pick = 'flip'; } };
     const flipMouse = (e) => { if (`Mouse${e.button}` === normalizeActionKey(settings.flipKey, 'KeyF') && session.step?.mech === 'sear' && !typing(e.target) && win.root.contains(e.target)) { e.preventDefault(); if (!flying()) inp.pick = 'flip'; } };
     document.addEventListener('keydown', flipKey);
     document.addEventListener('mousedown', flipMouse);

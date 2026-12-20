@@ -47,7 +47,7 @@ function settleRow(loop, button, onDone) {
  * @param {HTMLElement} body
  * @param {{ store: object, roster: object, people: object, who: string, name: string, buildForm: Function, button: Function, swapIn: Function, sourceWords: Function }} ctx
  */
-export function renderLoops(body, { store, roster, people, who, name, buildForm, button, swapIn, sourceWords }) {
+export function renderLoops(body, { store, roster, people, who, name, buildForm, button, swapIn, sourceWords, redraw }) {
     const latest = store.order || 0;
     const lastMessage = Math.max(0, (getContext()?.chat?.length || 1) - 1);
     const staleAfter = cognitionSettings().loopsStaleAfter;
@@ -66,7 +66,7 @@ export function renderLoops(body, { store, roster, people, who, name, buildForm,
                 if (!data.text) throw new Error('Write what is left open first.');
                 addByHand('loop', { ...data, aware: [...data.aware, who].filter(id => id) });
             },
-            onCancel: () => host.remove(),
+            onCancel: () => { host.remove(); redraw?.(); },
         }));
         top.after(host);
     }, { icon: 'fa-plus' }));

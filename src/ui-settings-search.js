@@ -292,7 +292,23 @@ export function buildSettingsSearch({ index, onPick }) {
 
     input.addEventListener('input', run);
     input.addEventListener('search', run);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input.value = ''; close(); } });
+    input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        // Only the box: SillyTavern's own Escape would close the whole menu. An empty box lets
+        // Escape through, so a second press still closes the menu as everywhere else.
+        if (!input.value && results.style.display === 'none') return;
+        e.preventDefault();
+        e.stopPropagation();
+        input.value = '';
+        close();
+    });
+    // A click anywhere else puts the list away, instead of leaving it over the tabs where a
+    // press aimed at a tab lands on a result.
+    const outside = (e) => {
+        if (!wrap.isConnected) { document.removeEventListener('pointerdown', outside, true); return; }
+        if (!wrap.contains(e.target)) close();
+    };
+    document.addEventListener('pointerdown', outside, true);
 
     wrap.append(input, results);
     return wrap;

@@ -5,6 +5,7 @@ import { LOG_PREFIX, PRODUCT_NAME, debugLog } from './constants.js';
 import { toBase64 } from './character-store-core.js';
 import { cognitionStore, COGNITION_CHANGED_EVENT } from './cognition.js';
 import { archiveFileName, archiveUrl, pickToMove, packArchive, parseArchive, mergeArchive, applyMove } from './cognition-archive-core.js';
+import { bumpCognitionRevision } from './cognition-rev.js';
 
 /**
  * WorldKit Cognition: the memory file of a long chat, the SillyTavern side (fork).
@@ -113,7 +114,7 @@ export function moveOldMemories() {
             if (n) {
                 debugLog(`Cognition: moved ${n} older memories into ${target}`);
                 getContext()?.saveMetadataDebounced?.();
-                eventSource.emit(COGNITION_CHANGED_EVENT);
+                bumpCognitionRevision(); eventSource.emit(COGNITION_CHANGED_EVENT);
             }
             return n;
         } catch (err) {

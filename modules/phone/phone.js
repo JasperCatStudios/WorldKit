@@ -4278,7 +4278,15 @@ function renderBubbles(force) {
     if (phone && start > 0) all.push(extra(`<div class="rph-more"><span>${escapeHtml(t('earlier'))}</span></div>`));
     all.push(...nodes);
     if (busy) all.push(extra(`<div class="rph-msg typing"><div class="rph-body">${typingWho}<div class="rph-text">•••</div></div><i class="fa-solid fa-xmark rph-cancel" title="${escapeHtml(t('cancel_title'))}"></i></div>`));
+    // Putting the bubbles back takes the focus out of a message being edited (a text arriving
+    // mid-sentence moved the caret away, and the next keys went to the page): it is put back.
+    const editing = document.activeElement?.matches?.('.rph-edit-in') && stack.contains(document.activeElement) ? document.activeElement : null;
+    const caret = editing ? [editing.selectionStart, editing.selectionEnd, editing.scrollTop] : null;
     stack.replaceChildren(...all);
+    if (editing?.isConnected && document.activeElement !== editing) {
+        editing.focus({ preventScroll: true });
+        try { editing.setSelectionRange(caret[0], caret[1]); editing.scrollTop = caret[2]; } catch { /* not a text box any more */ }
+    }
 
     hydrateImages(stack, pinBottom);
     if (phone && pinBottom) {
@@ -5228,8 +5236,19 @@ function addProfilePicker() {
 }
 
 function setupUI() {
-    $('.rph-settings').remove();
-    $('#extensions_settings').append(settingsHtml());
+    // Drawn again where it was: WorldKit's Modules tab shows this panel inside its Phone pane, and
+    // putting the new one back in SillyTavern's drawer (after a language change) left that pane blank.
+    const old = $('.rph-settings').first();
+    const away = old.length && old.parent().length && !old.parent().is('#extensions_settings');
+    if (away) {
+        const keep = old.hasClass('sillynpc-module-panel');
+        old.siblings('.rph-settings').remove();
+        old.replaceWith(settingsHtml());
+        if (keep) $('.rph-settings').first().addClass('sillynpc-module-panel');
+    } else {
+        $('.rph-settings').remove();
+        $('#extensions_settings').append(settingsHtml());
+    }
     addProfilePicker();
     // Fork: Worldkit's vectors for the phone's threads, per contact. Drawn by the shared panel.
     try {

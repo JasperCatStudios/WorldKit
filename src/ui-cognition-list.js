@@ -18,7 +18,7 @@ const views = new Map();
 
 /** The kept choices of one list. */
 function viewOf(id, sorts) {
-    if (!views.has(id)) views.set(id, { sort: sorts[0]?.id || '', filters: {}, query: '', picked: '' });
+    if (!views.has(id)) views.set(id, { sort: sorts[0]?.id || '', filters: {}, query: '', picked: '', scroll: 0 });
     return views.get(id);
 }
 
@@ -154,4 +154,11 @@ export function listDetail(body, { id, items, sorts = [], filters = [], detail, 
     drawList();
     split.append(side, pane);
     body.append(split);
+    // The list scrolls by itself, and a redraw (a delete, a pin, a reply read) makes a new one:
+    // put it back where it was once it is on the page, instead of at the top.
+    list.addEventListener('scroll', () => { view.scroll = list.scrollTop; }, { passive: true });
+    if (view.scroll) {
+        const put = () => { if (list.isConnected && !list.scrollTop) list.scrollTop = view.scroll; };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(put); else setTimeout(put, 0);
+    }
 }

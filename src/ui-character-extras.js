@@ -174,6 +174,12 @@ export function buildVoicePicker({ label: labelText, get, set, sample = 'This is
     row.append(label(labelText), select);
 
     (async () => {
+        // Voices off: the voice server is not asked (the Voices switch promises it never is). The
+        // choice already made still shows, and the list is filled once the voices are on.
+        if (!getSettings().ttsEnabled) {
+            select.replaceChildren(new Option(get() ? `${get()} (voices are off)` : 'Voices are off (Modules, Voices)', String(get() || '')));
+            return;
+        }
         const voices = await voiceChoices();
         select.replaceChildren();
         if (!voices.length) {

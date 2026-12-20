@@ -65,13 +65,17 @@ export function mountRandomPictures(host, phone, save, hooks) {
     const poolBox = el('div', 'wk-random-pool');
     host.append(poolBox);
 
+    let drawing = 0;
     const drawPool = async () => {
+        const mine = ++drawing;
         poolBox.replaceChildren();
         if (hooks.mode() !== 'comfy') return;
-        poolBox.append(el('div', 'rph-boxhead', 'ComfyUI workflows to pick from'));
-        poolBox.append(el('small', 'notes', 'One ticked workflow is picked at random for each picture. Tick NSFW on a workflow that draws NSFW pictures: it is only picked for characters whose NSFW switch is on, and its pictures are marked NSFW in the gallery. With none ticked, the phone\'s own workflows are used and the pictures are marked SFW. A workflow with no prompt input is not used.'));
         let files = [];
         try { files = (await hooks.listWorkflows()).filter(f => /\.json$/i.test(f)); } catch { files = []; }
+        // Two draws close together (the drawer opening and closing) listed every workflow twice.
+        if (mine !== drawing) return;
+        poolBox.append(el('div', 'rph-boxhead', 'ComfyUI workflows to pick from'));
+        poolBox.append(el('small', 'notes', 'One ticked workflow is picked at random for each picture. Tick NSFW on a workflow that draws NSFW pictures: it is only picked for characters whose NSFW switch is on, and its pictures are marked NSFW in the gallery. With none ticked, the phone\'s own workflows are used and the pictures are marked SFW. A workflow with no prompt input is not used.'));
         const inPool = new Map(cfg().pool.map(w => [w.file, w]));
         // a ticked workflow that is no longer on disk still shows, so it can be unticked
         for (const f of inPool.keys()) if (!files.includes(f)) files.push(f);

@@ -303,7 +303,7 @@ export function renderWritingRulesView(view, onReprocessMessages) {
     if (getSettings().banListEnabled) {
         const banPanel = document.createElement('div');
         view.append(banPanel);
-        renderBanList(banPanel);
+        renderBanList(banPanel, { onPageChange: rerender });
 
         view.append(buildSettingNumber({
             key: 'banScanDepth',

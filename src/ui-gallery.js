@@ -213,7 +213,18 @@ function buildEditor(char, start, { say, onClose }) {
     let tagging = '';
     const wrap = el('div', 'wk-gallery-editor');
 
+    // Shared by every drawing of the fields, which a tick, a category or Tag mode redraws: a
+    // description still waiting to be saved, and the Describe answer (it used to land in a
+    // drawing already gone, and typed words were put back to the old text).
+    let descTimer = null;
+    let descPending = null;
+    let describing = false;
+    const suggestion = el('div', 'wk-gallery-suggestion');
+
     const commit = (next) => {
+        clearTimeout(descTimer);
+        if (descPending !== null && next.description === entry.description) next = { ...next, description: descPending, describedBy: 'hand' };
+        descPending = null;
         const saved = saveGalleryEntry(char, next);
         if (saved) entry = saved;
         redraw();
@@ -404,12 +415,14 @@ function buildEditor(char, start, { say, onClose }) {
         desc.rows = 3;
         desc.maxLength = DESCRIPTION_MAX;
         desc.placeholder = 'A short description, with names: what is in the picture.';
-        desc.value = entry.description;
-        let timer = null;
+        desc.value = descPending ?? entry.description;
         desc.addEventListener('input', () => {
-            clearTimeout(timer);
-            timer = setTimeout(() => {
-                const saved = saveGalleryEntry(char, { ...entry, description: desc.value, describedBy: 'hand' });
+            clearTimeout(descTimer);
+            descPending = desc.value;
+            descTimer = setTimeout(() => {
+                if (descPending === null) return;
+                const saved = saveGalleryEntry(char, { ...entry, description: descPending, describedBy: 'hand' });
+                descPending = null;
                 if (saved) entry = saved;
                 drawPreview();
             }, 400);
@@ -422,10 +435,12 @@ function buildEditor(char, start, { say, onClose }) {
         const describe = button('Describe', { icon: 'fa-wand-magic-sparkles', title: 'Write a description through the phone\'s connection profile. You see it before it is kept.' });
         const ready = describeReady();
         if (!ready.ok) describe.title = ready.why;
-        const suggestion = el('div', 'wk-gallery-suggestion');
+        describe.disabled = describing;
         describe.addEventListener('click', async () => {
             const now = describeReady();
             if (!now.ok) { say(now.why); return; }
+            if (describing) return;
+            describing = true;
             describe.disabled = true;
             suggestion.replaceChildren(el('small', 'notes', 'Asking the phone\'s model…'));
             try {
@@ -435,7 +450,8 @@ function buildEditor(char, start, { say, onClose }) {
                 suggestion.append(el('div', 'wk-gallery-preview-text', text));
                 const keep = button('Keep', { icon: 'fa-check', title: 'Use this description. You can still edit it.' });
                 keep.addEventListener('click', () => {
-                    clearTimeout(timer);
+                    clearTimeout(descTimer);
+                    descPending = null;
                     suggestion.replaceChildren();
                     commit({ ...entry, description: text, describedBy: 'phone' });
                 });
@@ -447,9 +463,13 @@ function buildEditor(char, start, { say, onClose }) {
             } catch (err) {
                 suggestion.replaceChildren(el('small', 'notes', String(err?.message || err)));
             } finally {
+                describing = false;
+                // The button of the drawing now on screen, which may not be this one.
+                for (const b of wrap.querySelectorAll('.wk-gallery-describe')) b.disabled = false;
                 describe.disabled = false;
             }
         });
+        describe.classList.add('wk-gallery-describe');
         describeRow.append(describe);
         if (entry.describedBy === 'phone' && entry.description) describeRow.append(el('small', 'notes', 'Written by the phone\'s model.'));
         fields.append(describeRow, suggestion);

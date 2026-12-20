@@ -56,6 +56,21 @@ function wikiState() {
 /** Shared between the two steps while the tab is open. */
 const session = { wiki: null, type: null, mode: 'use', worldId: '', titles: [], picked: new Set(), items: [], stop: false, busy: false };
 
+/**
+ * The steps keep their work in `session`, so it outlives a redraw of the tab; what draws it is the
+ * copy of the step on screen now. Each build adds its hooks here, and a call goes to the copies on
+ * the page (or, before any is on the page, to the newest): the settings search draws the tab
+ * offscreen too, and a read that finishes after a redraw must show in the new copy, not the old.
+ */
+const hooks = { rules: [], chars: [] };
+function addHooks(kind, entry) { hooks[kind].push(entry); }
+function forLive(kind, fn) {
+    const all = hooks[kind];
+    const live = all.filter(h => h.part.isConnected);
+    hooks[kind] = live.length ? live : all.slice(-1);
+    for (const h of hooks[kind]) fn(h);
+}
+
 /** A list of ticks, with a filter box when it is long. */
 function tickList(titles, picked, { onChange = () => {} } = {}) {
     const wrap = el('div', 'wk-wiki-ticks');
@@ -192,7 +207,7 @@ function buildWorldChooser(onChange) {
         saveSettings();
         worlds.style.display = mode.value === 'new' ? 'none' : '';
         copyName.style.display = makeCopy.style.display = mode.value === 'copy' ? '' : 'none';
-        session.showRules?.(mode.value === 'new');
+        forLive('rules', h => h.show(mode.value === 'new'));
         const world = currentWorld();
         status.textContent = mode.value === 'copy' ? 'Pick the world to copy, name the copy, and make it.'
             : mode.value === 'new' ? (world ? (world.saved ? `Using "${world.type.name}".` : `"${world.type.name}" is not saved yet: save it below before adding characters.`) : 'Read the world rules below, then save them.')
@@ -252,10 +267,12 @@ function buildRulesStep(refreshOthers) {
         session.busy = false;
         read.disabled = !pages.chosen().length;
     });
-    session.redrawRules = () => { if (session.type) drawRules(result, session.type, refreshOthers); };
-
     part.append(pages.element, row(read), status, result);
-    session.showRules = (show) => { part.style.display = show ? '' : 'none'; };
+    addHooks('rules', {
+        part,
+        redraw: () => { if (session.type) drawRules(result, session.type, refreshOthers); },
+        show: (show) => { part.style.display = show ? '' : 'none'; },
+    });
     return part;
 }
 
@@ -363,7 +380,7 @@ function buildGearStep(refreshOthers) {
         if (problems.length) { toastr.error(problems.join(' '), PRODUCT_NAME); return; }
         if (!pick.saved) {
             session.type = armed;
-            session.redrawRules?.();
+            forLive('rules', h => h.redraw());
             toastr.success(`Added to "${armed.name}". Save the world rules in step 1 to keep them.`, PRODUCT_NAME);
             return;
         }
@@ -518,19 +535,21 @@ function buildCharactersStep() {
         const world = currentWorld();
         if (!world?.saved) { session.busy = false; stopBtn.disabled = true; countLine(); return; }
         const type = world.type;
+        session.items = [];
+        let said = '';
         try {
             session.items = await readCharacters(session.wiki, chosen, {
-                type, portraits: portraits.checked, onItem: drawItem, shouldStop: () => session.stop,
+                type, portraits: portraits.checked,
+                onItem: (item) => forLive('chars', h => h.drawItem(item)),
+                shouldStop: () => session.stop,
             });
         } catch (err) {
-            status.textContent = String(err.message || err);
+            said = String(err.message || err);
         }
         const ready = session.items.filter(i => i.status === 'ready').length;
-        status.textContent = `${ready} ready to add${session.stop ? ' (stopped)' : ''}.`;
-        addBtn.disabled = saveBtn.disabled = !ready;
         session.busy = false;
-        stopBtn.disabled = true;
-        countLine();
+        // To the copy on screen now, which may not be the one whose button started the read.
+        forLive('chars', h => h.finish(said || `${ready} ready to add${session.stop ? ' (stopped)' : ''}.`));
     });
     stopBtn.addEventListener('click', () => { session.stop = true; status.textContent = 'Stopping after this character'; });
 
@@ -558,6 +577,17 @@ function buildCharactersStep() {
 
     part.append(row(category, findCats, listBtn), catHost, listHost, status,
         lock, portraitsLabel, row(readBtn, stopBtn), results, row(addBtn, saveBtn));
+    // What was listed, ticked and read before the tab was drawn again is shown again: the ticks
+    // were kept and counted, but the list they were in had gone.
+    if (session.titles.length) listHost.replaceChildren(tickList(session.titles, session.picked, { onChange: countLine }));
+    for (const item of session.items) drawItem(item);
+    stopBtn.disabled = !session.busy;
+    if (session.busy) status.textContent = 'Reading';
+    addHooks('chars', {
+        part,
+        drawItem,
+        finish: (text) => { status.textContent = text; stopBtn.disabled = true; countLine(); },
+    });
     countLine();
     return { part, refresh: countLine };
 }

@@ -3,6 +3,7 @@ import { extension_settings } from '../../../../extensions.js';
 import { importWorldInfo, deleteWorldInfo, world_names } from '../../../../world-info.js';
 import { Popup } from '../../../../popup.js';
 import { isAdmin } from '../../../../user.js';
+import { redrawWhenIdle } from './ui-edit-guard.js';
 import { getSettings, saveSettings } from './settings.js';
 import { LOG_PREFIX, PRODUCT_NAME } from './constants.js';
 import { parseTransferFile, importCharacters } from './character-transfer.js';
@@ -478,7 +479,13 @@ function button(label, icon, onClick, { title = '', disabled = false } = {}) {
     b.append(document.createTextNode(label));
     b.title = title;
     b.disabled = disabled;
-    b.addEventListener('click', onClick);
+    // Shut while its work runs: a double press used to import twice (character packs then came
+    // in a second time, renamed).
+    b.addEventListener('click', async (e) => {
+        if (b.disabled) return;
+        b.disabled = true;
+        try { await onClick(e); } finally { if (b.isConnected) b.disabled = disabled; }
+    });
     return b;
 }
 
@@ -679,13 +686,13 @@ export function renderContentKitView(view) {
     }
 
     if (state.status === 'missing') {
-        if (!state.remote || state.remote.url !== savedUrl()) loadRemote().finally(() => { if (view.isConnected) rerender(); });
+        if (view.isConnected && (!state.remote || state.remote.url !== savedUrl())) loadRemote().finally(() => { if (view.isConnected) redrawWhenIdle(view, rerender); });
         renderRemotePreview(view);
     }
     if (state.status === 'ready' && state.catalog) {
         renderCatalog(view, rerender);
         // Which items are already in your settings is read in the background, then the list is drawn again with Remove buttons.
-        if (!state.scanned && !state.scanning) scanInstalled().finally(() => { if (view.isConnected) rerender(); });
+        if (view.isConnected && !state.scanned && !state.scanning) scanInstalled().finally(() => { if (view.isConnected) redrawWhenIdle(view, rerender); });
     }
 
     const panel = view.closest('.sillynpc-tab-panel');
@@ -694,6 +701,6 @@ export function renderContentKitView(view) {
     // The first time the screen opens it looks for the kit by itself.
     if (state.status === 'unknown' && !state.busy && view.isConnected) {
         state.busy = 'check';
-        check().finally(() => { state.busy = ''; if (view.isConnected) rerender(); });
+        check().finally(() => { state.busy = ''; if (view.isConnected) redrawWhenIdle(view, rerender); });
     }
 }

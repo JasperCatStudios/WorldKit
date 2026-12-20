@@ -5,6 +5,7 @@ import {
 } from './rivalry-core.js';
 
 import { PRODUCT_NAME } from './constants.js';
+import { whenNotPressed } from './ui-edit-guard.js';
 import { TEMPLATES } from './vector-core.js';
 import { listTalk } from './talk-store.js';
 import { queueResult, armResult } from './result-runtime.js';
@@ -152,7 +153,10 @@ function draw(filter) {
 }
 
 function recordRow(r, filter) {
-    const redraw = () => draw(filter);
+    // An edit is saved when its box is left, which is often the press of a button (×, Delete,
+    // Send to story): the list is drawn again once that press has been handled, not under it.
+    const shownIn = overlay;
+    const redraw = () => whenNotPressed(() => { if (overlay && overlay === shownIn) draw(filter); });
     const res = rowResult(r, filter);
     const row = el('div', `snpc-hist-row is-${res}`);
 

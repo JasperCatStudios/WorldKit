@@ -12,6 +12,7 @@ import {
 } from './cognition-kin-story-core.js';
 import { kinBlockLines, kinFactRecords, kinNamesForAgent } from './cognition-kin-recall-core.js';
 import { removeRecord } from './cognition-store-core.js';
+import { bumpCognitionRevision } from './cognition-rev.js';
 
 /**
  * WorldKit Cognition family trees and circles, the SillyTavern side (fork): where each world's
@@ -71,7 +72,7 @@ export function saveCanonWorld(_world, rec) {
     oneTree();
     getSettings().worldKin[ALL] = normalizeWorld(rec);
     saveSettings();
-    eventSource.emit(COGNITION_CHANGED_EVENT);
+    bumpCognitionRevision(); eventSource.emit(COGNITION_CHANGED_EVENT);
 }
 
 /** The tree as the open chat's story has it (canon with this chat's story changes). */
@@ -281,7 +282,7 @@ export function mergeFamilies(data) {
         n.conflicts += merged.conflicts.length - before.conflicts.length;
         getSettings().worldKin[ALL] = merged;
     }
-    if (n.people || n.links || n.circles || n.conflicts) eventSource.emit(COGNITION_CHANGED_EVENT);
+    if (n.people || n.links || n.circles || n.conflicts) bumpCognitionRevision(); eventSource.emit(COGNITION_CHANGED_EVENT);
     return n;
 }
 

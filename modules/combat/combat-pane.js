@@ -17,6 +17,7 @@ import { renderCombatArt } from '../../src/ui-combat-art.js';
 import { renderGenericEnemies } from '../../src/ui-generic-enemies.js';
 import { renderCombatButton } from './combat-window.js';
 import { goTo } from '../../src/ui-nav.js';
+import { redrawWhenIdle } from '../../src/ui-edit-guard.js';
 
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
@@ -80,7 +81,7 @@ function makeEditable(td, { record, type, kind, id, legacy, rerender }) {
         input.focus();
 
         let done = false;
-        const finish = (save) => {
+        const finish = (save, left = false) => {
             if (done) return;
             done = true;
             if (save) {
@@ -91,13 +92,19 @@ function makeEditable(td, { record, type, kind, id, legacy, rerender }) {
                 if (!result.ok) toastr.warning(result.reason, PRODUCT_NAME);
                 else saveSettings();
             }
-            rerender();
+            if (!left) { rerender(); return; }
+            // Left by pressing somewhere else, often the next cell: redrawn at once, that press
+            // landed on a table that was gone and the next cell never opened. So this cell shows
+            // what it now holds, and the table is drawn again once nobody is editing in it.
+            td.textContent = input.tagName === 'SELECT' ? (input.selectedOptions[0]?.textContent ?? '') : input.value;
+            const scroller = td.closest('.sillynpc-combat-scroll');
+            if (scroller) redrawWhenIdle(scroller, rerender); else rerender();
         };
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') finish(true);
             else if (e.key === 'Escape') finish(false);
         });
-        input.addEventListener('blur', () => finish(true));
+        input.addEventListener('blur', () => finish(true, true));
     });
 }
 
@@ -251,6 +258,9 @@ function rosterRecords() {
     return list;
 }
 
+/** How far the roster table is scrolled sideways, kept across its redraws. */
+let rosterScroll = 0;
+
 function renderRoster(host, rerender) {
     const type = activeCombatType();
     if (!type) {
@@ -358,6 +368,9 @@ function renderRoster(host, rerender) {
     }
     scroller.append(table);
     host.append(scroller);
+    // A wide roster scrolled to the right stays there after an edit, instead of jumping back.
+    scroller.addEventListener('scroll', () => { rosterScroll = scroller.scrollLeft; }, { passive: true });
+    if (rosterScroll) requestAnimationFrame(() => { if (scroller.isConnected) scroller.scrollLeft = rosterScroll; });
 
     const hiddenCount = (getSettings().characters || []).filter(isCombatHidden).length;
     if (hiddenCount) {

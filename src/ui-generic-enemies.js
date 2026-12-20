@@ -84,6 +84,8 @@ function sourcePicker(sources, first) {
 
 /** Which class is open for editing, so a redraw keeps it open. */
 const openIds = new Set();
+/** Unsaved edits of each class, by world and class, with what was saved when they began. */
+const drafts = new Map();
 
 export function renderGenericEnemies(host, rerender) {
     const type = activeCombatType();
@@ -129,7 +131,13 @@ export function renderGenericEnemies(host, rerender) {
 
 /** One class, folded: its name and a summary, and when opened every number it has. Save keeps the edits. */
 function classEditor(type, saved, rerender, sources = []) {
-    const draft = structuredClone(saved);
+    // Edits not saved yet stay while the list is drawn again (a portrait set, another class
+    // added or filled), until Save. A class changed elsewhere since starts again from what is saved.
+    const key = `${type.id}:${saved.id}`;
+    const base = JSON.stringify(saved);
+    let kept = drafts.get(key);
+    if (!kept || kept.base !== base) { kept = { base, draft: structuredClone(saved) }; drafts.set(key, kept); }
+    const draft = kept.draft;
     const box = el('details', 'snpc-generic-class');
     box.open = openIds.has(saved.id);
     box.addEventListener('toggle', () => { if (box.open) openIds.add(saved.id); else openIds.delete(saved.id); });
@@ -156,6 +164,7 @@ function classEditor(type, saved, rerender, sources = []) {
             if (!source) return;
             const next = classFromSheet(source.sheet, type, { ...draft, id: saved.id });
             saveGenericClassFor(type.id, { ...next, id: saved.id, name: draft.name, note: draft.note });
+            drafts.delete(key);
             openIds.add(saved.id);
             toastr.success(`${draft.name || 'The class'} now has ${source.label}'s numbers.`, PRODUCT_NAME);
             rerender();
@@ -287,6 +296,7 @@ function classEditor(type, saved, rerender, sources = []) {
     save.type = 'button';
     save.addEventListener('click', () => {
         saveGenericClassFor(type.id, { ...draft, id: saved.id });
+        drafts.delete(key);
         toastr.success(`${draft.name || 'The class'} saved.`, PRODUCT_NAME);
         rerender();
     });
@@ -295,6 +305,7 @@ function classEditor(type, saved, rerender, sources = []) {
     del.addEventListener('click', () => {
         if (!window.confirm(`Delete the ${saved.name} class?`)) return;
         removeGenericClassFor(type.id, saved.id);
+        drafts.delete(key);
         openIds.delete(saved.id);
         rerender();
     });

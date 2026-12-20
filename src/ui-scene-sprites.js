@@ -1,5 +1,6 @@
 import { POPUP_TYPE, POPUP_RESULT, Popup } from '../../../../popup.js';
 import { saveSettings, getSettings } from './settings.js';
+import { redrawWhenIdle } from './ui-edit-guard.js';
 import { getActiveCharacters } from './characters.js';
 import { cardHaystack } from './ui-grid-filter.js';
 import { sceneNames } from './scene-cast.js';
@@ -305,7 +306,9 @@ function whoIsShowingList() {
     draw();
     const stop = onSpriteStatus(() => {
         if (!box.isConnected) { stop(); return; }
-        if (!box.contains(document.activeElement)) draw();
+        // A focused button (Show everyone) is no reason to skip it: only typing waits, and then
+        // the list is drawn once the cursor leaves instead of never.
+        redrawWhenIdle(box, draw);
     });
     return box;
 }
@@ -774,8 +777,13 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     const stopCast = onSpriteStatus((report) => {
         if (!pane.isConnected) { stopCast(); return; }
         const key = JSON.stringify(Object.keys(s.place).sort().map(k => [k, s.place[k]])) + report.shown.map(x => x.id).join(',');
-        if (key === lastShown || busy || pane.contains(document.activeElement)) return;
-        lastShown = key;
-        drawCast();
+        if (key === lastShown || busy) return;
+        // Waits while a slider or box is in use, then draws: skipping it whenever any button in the
+        // pane had the focus (Place them by hand keeps it) left the sliders on the old values.
+        redrawWhenIdle(pane, () => {
+            if (busy || !pane.isConnected) return;
+            lastShown = key;
+            drawCast();
+        });
     });
 }

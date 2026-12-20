@@ -19,6 +19,7 @@ import { activityRecords, viewLine, sharedCounts } from './cognition-hookup-core
 import { kinTiesForChat, kinForChatFile, kinForCharacterFile, mergeFamilies } from './cognition-kin.js';
 import { loopsFromThreads } from './cognition-loops-core.js';
 import { setEventAwareness } from './cognition-knowledge-core.js';
+import { bumpCognitionRevision } from './cognition-rev.js';
 
 /**
  * WorldKit Cognition, the SillyTavern side (fork): where the store lives (this chat's metadata),
@@ -107,7 +108,7 @@ export function saveCognitionStore() {
         if (n) debugLog('Cognition: over a cap, dropped', dropped);
     }
     getContext()?.saveMetadataDebounced?.();
-    eventSource.emit(COGNITION_CHANGED_EVENT);
+    bumpCognitionRevision(); eventSource.emit(COGNITION_CHANGED_EVENT);
 }
 
 /** Runs a change against the store and saves. Returns what the change returns, or null with no chat. */
@@ -399,7 +400,7 @@ export function initCognition() {
             const n = moveThreadsIn();
             if (n) debugLog(`Cognition: moved ${n} threads in as open loops`);
         } catch (err) { console.warn(LOG_PREFIX, 'Cognition could not move this chat\'s threads in', err); }
-        eventSource.emit(COGNITION_CHANGED_EVENT);
+        bumpCognitionRevision(); eventSource.emit(COGNITION_CHANGED_EVENT);
     });
     eventSource.on(event_types.MESSAGE_DELETED, () => {
         try { reconcile(); } catch (err) { console.warn(LOG_PREFIX, 'Cognition could not follow a delete', err); }
