@@ -86,6 +86,7 @@ const WORLD_TABS = [
     ['family', 'Family tree', 'fa-sitemap', 'Everyone in this world\'s family tree, with zoom. Press someone to see and add to their family.', 'family'],
     ['circles', 'Circles', 'fa-circle-nodes', 'This world\'s circles: houses, orders, crews, clubs, and the circles inside them.', 'circles'],
 ];
+const WORLD_TAB_IDS = WORLD_TABS.map(t => t[0]);
 const worldTabs = () => { const on = familyTabsOn(); return WORLD_TABS.filter(t => on[t[4]]); };
 
 /** The tab row. */
@@ -320,7 +321,11 @@ export function renderCognitionView(view) {
     // keeps its open folds, its buttons and any form open on it (ui-morph.js).
     const next = el('div');
     drawLive(view, next);
-    morphChildren(live, next);
+    // The Family tree and Circles tabs are drawn whole each time and keep their own place (zoom,
+    // scroll, what is picked). Matching their nodes kept the old ones whenever the focus sat in a
+    // text box there (a name search, a role), so presses seemed to do nothing until the focus left.
+    if (WORLD_TAB_IDS.includes(tab)) live.replaceChildren(...next.childNodes);
+    else morphChildren(live, next);
     reopenDetails(live, wasOpen, []);
     if (panel) panel.scrollTop = scroll;
 }

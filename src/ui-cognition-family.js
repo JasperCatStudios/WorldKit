@@ -260,7 +260,13 @@ export function renderFamilyTab(body, ctx) {
 
     wrap.append(chart, familySide(ctx, w, canon, rec, nameOf, keyOf));
     body.append(wrap);
-    if (famScroll.key === w) { viewport.scrollLeft = famScroll.left; viewport.scrollTop = famScroll.top; }
+    // The tab is drawn off screen and put in place after, so the scroll goes back once it is there.
+    if (famScroll.key === w) {
+        const back = { ...famScroll };
+        const put = () => { viewport.scrollLeft = back.left; viewport.scrollTop = back.top; };
+        put();
+        (globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0)))(() => { if (viewport.isConnected) put(); });
+    }
 }
 
 /** The panel beside the tree: the person pressed, or adding someone. */
@@ -502,6 +508,8 @@ let crFind = '';
 let newInside = '';
 /** Whether the board draws lines between circles in conflict. */
 let crLines = false;
+/** A circle just made, whose details open once. */
+let crJustMade = '';
 /** How far the board is zoomed (null until it is first fitted to the view), and where it was scrolled. */
 let crZoom = null;
 let crScroll = { left: 0, top: 0, key: '' };
@@ -890,7 +898,7 @@ function circleSide(w, rec, nameOf, source, ctx) {
                 made = c.id;
                 return true;
             });
-            if (made) { crSel = made; ctx.redraw(); }
+            if (made) { crSel = made; crJustMade = made; ctx.redraw(); }
         }, 'is-primary'), button('fa-xmark', 'Cancel', '', () => { crSel = ''; ctx.redraw(); }));
         name.addEventListener('keydown', (e) => { if (e.key === 'Enter') side.querySelector('.is-primary')?.click(); });
         setTimeout(() => name.focus(), 0);
@@ -947,7 +955,8 @@ function circleSide(w, rec, nameOf, source, ctx) {
     secret.addEventListener('change', () => edit((x) => { x.secret = secret.checked; return true; }));
     secretBox.append(secret, el('span', '', 'Secret circle (only its members know it exists)'));
     details.append(parent, secretBox);
-    if (!c.name || !c.members.length) details.open = true;
+    // A circle just made opens its details once; after that the fold stays as the person leaves it.
+    if (crJustMade === c.id) { details.open = true; crJustMade = ''; }
     side.append(details);
 
     // The note the search and the recall agent can find for this circle (cognition-kin-recall-core.js).
