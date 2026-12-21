@@ -641,15 +641,6 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     markRow.append(el('span', '', 'Marks folder'), markFolder, markBtn);
     pane.append(markRow);
 
-    pane.append(el('b', '', 'Pairs'));
-    pane.append(el('small', 'notes', 'Two people side by side, each showing their own half of one action, such as a kiss or holding '
-        + 'hands. The story model starts one with a tag in the lead\'s lines naming the partner: [kiss:Elowen]. Each half is a '
-        + 'picture in that person\'s folder named action_lead_right and action_follow_left (the one on the left looks right). '
-        + 'A half with no picture shows that person\'s own expression.'));
-    pane.append(opt('Show pairs', fx.pairs, (on) => { fx.pairs = on; change(); }));
-    pane.append(slider('Gap between a pair', { min: -400, max: 200, step: 5, value: fx.pairGap, unit: 'px', hint: 'Below zero they stand closer, overlapping.' }, (v) => { fx.pairGap = v; change(); }).row);
-    pane.append(opt('Mirror a half drawn for the other side only', fx.pairMirror, (on) => { fx.pairMirror = on; change(); },
-        'Off by default: most halves are drawn for their own side, so a mirrored one looks wrong.'));
 
     /* ---- by hand ---- */
     const tools = el('div', 'sillynpc-scene-toolbar');

@@ -240,7 +240,7 @@ export function chooseSprite(sprites, label, fallback = 'neutral') {
         return all.find(s => base(s.path) === l) || all[0];
     };
     const wanted = normLabel(label);
-    for (const l of [wanted, labelForWord(pairAction(wanted)?.action || wanted), normLabel(fallback), 'neutral']) {
+    for (const l of [wanted, labelForWord(wanted), normLabel(fallback), 'neutral']) {
         if (!l) continue;
         const h = of(l);
         if (h) return { label: l, path: h.path, mirrored: false };
@@ -539,108 +539,14 @@ export function repairSpriteFx(raw) {
     f.overlaySize = num(f.overlaySize, 6, 40, 14);
     f.overlayY = num(f.overlayY, -20, 80, 4);
     f.overlayFolder = cleanFolder(f.overlayFolder) || 'WorldKit overlays';
-    f.pairs = f.pairs !== false;
-    f.pairGap = num(f.pairGap, -400, 200, -40);
-    // Off by default: most halves of a pair are drawn for their own side (a hand on the cheek is not a mirror image).
-    f.pairMirror = f.pairMirror === true;
+    // Pair settings from older versions are dropped: the pair tag is no longer supported.
+    delete f.pairs; delete f.pairGap; delete f.pairMirror;
     return f;
-}
-
-/*
- * Pairs: two people side by side, each showing their own half of one action. The halves are different pictures that
- * fit together (in a kiss one has a hand on the other's cheek), named
- *     <action>_lead_<facing>   the one who does it, e.g. kiss_lead_right
- *     <action>_follow_<facing> the other, e.g. kiss_follow_left
- * where facing is the way the picture looks: the one on the left of the two faces right. A reply starts a pair with a
- * tag in the lead's lines naming the partner, [kiss:Elowen]; it lasts while that tag is in the lead's newest lines.
- */
-
-/** A pair half's label read back: "kiss_lead_right" is { action: 'kiss', role: 'lead', facing: 'right' }. Null otherwise. */
-export function pairAction(label) {
-    const m = /^(.+)_(lead|follow)_(left|right)$/.exec(normLabel(label));
-    return m ? { action: m[1], role: m[2], facing: m[3] } : null;
-}
-
-/** The label of one half: pairLabel('kiss', 'lead', 'right') is kiss_lead_right. */
-export const pairLabel = (action, role, facing) => `${normLabel(action)}_${role}_${facing}`;
-
-/** The pair tags in a person's lines, [kiss:Elowen] or [hold_hand: Mira], newest last. */
-export function pairTags(text) {
-    return [...String(text ?? '').matchAll(/\[\s*([A-Za-z][A-Za-z0-9 _-]{0,30}?)\s*:\s*([^\]\n:]{1,60}?)\s*\]/g)]
-        .map(m => ({ action: normLabel(m[1]), partner: m[2].trim() }))
-        // A sound tag ([sfx:thunder]) and an out-of-character note ([OOC: ...]) are never a pair.
-        .filter(t => t.action && t.partner && t.action !== 'sfx' && t.action !== 'ooc');
-}
-
-/**
- * The pairs in the scene now: each person whose newest lines carry a pair tag naming someone else who is shown leads
- * a pair with them. The newest lines win when a person would be in two pairs.
- *
- * @param {{ key: string, text: string, at: number }[]} people the shown people's newest lines
- * @param {(name: string) => string} keyOf a partner's name or other name to a shown person's key, or ''
- * @returns {{ lead: string, follow: string, action: string }[]}
- */
-export function findPairs(people, keyOf) {
-    const taken = new Set();
-    const out = [];
-    for (const p of [...(people || [])].sort((a, b) => (b.at ?? -1) - (a.at ?? -1))) {
-        if (!p?.key || taken.has(p.key)) continue;
-        const tags = pairTags(p.text);
-        for (let i = tags.length - 1; i >= 0; i--) {
-            const follow = keyOf(tags[i].partner);
-            if (!follow || follow === p.key || taken.has(follow)) continue;
-            out.push({ lead: p.key, follow, action: tags[i].action });
-            taken.add(p.key); taken.add(follow);
-            break;
-        }
-    }
-    return out;
-}
-
-/**
- * Which way round a pair stands and which picture each half shows. The lead stands on the left (facing right) unless
- * only the other way round has more of the two pictures. A half with no picture is null: that person shows their
- * own expression instead. With `mirror` on, a half drawn only for the other facing is used mirrored.
- *
- * @param {string} action
- * @param {{ label: string, path: string }[]} leadSprites
- * @param {{ label: string, path: string }[]} followSprites
- * @returns {{ leadLeft: boolean, lead: { label: string, path: string, mirrored: boolean }|null, follow: { label: string, path: string, mirrored: boolean }|null }}
- */
-export function planPair(action, leadSprites, followSprites, { mirror = false } = {}) {
-    const find = (list, label) => (Array.isArray(list) ? list : []).find(x => String(x?.label).toLowerCase() === label && x.path) || null;
-    const half = (list, role, facing) => {
-        const hit = find(list, pairLabel(action, role, facing));
-        if (hit) return { label: pairLabel(action, role, facing), path: hit.path, mirrored: false };
-        if (!mirror) return null;
-        const other = find(list, pairLabel(action, role, facing === 'right' ? 'left' : 'right'));
-        return other ? { label: pairLabel(action, role, facing), path: other.path, mirrored: true } : null;
-    };
-    const a = { leadLeft: true, lead: half(leadSprites, 'lead', 'right'), follow: half(followSprites, 'follow', 'left') };
-    const b = { leadLeft: false, lead: half(leadSprites, 'lead', 'left'), follow: half(followSprites, 'follow', 'right') };
-    const count = (x) => Number(Boolean(x.lead)) + Number(Boolean(x.follow));
-    return count(b) > count(a) ? b : a;
-}
-
-/**
- * The row with each pair standing together: the partner moves next to the lead, on the side the pair stands.
- * @param {string[]} keys the row, left to right
- * @param {{ lead: string, follow: string, leadLeft: boolean }[]} pairs
- */
-export function arrangePairs(keys, pairs) {
-    let row = [...(keys || [])];
-    for (const p of pairs || []) {
-        if (!row.includes(p.lead) || !row.includes(p.follow)) continue;
-        row = row.filter(k => k !== p.follow);
-        const i = row.indexOf(p.lead);
-        row.splice(p.leadLeft ? i + 1 : i, 0, p.follow);
-    }
-    return row;
 }
 
 /**
  * Which way each sprite should look to face whoever spoke last: everyone left of the speaker looks right, everyone
- * right of them looks left. The speaker, and the two halves of a pair (which face each other), are left out.
+ * right of them looks left. The speaker is left out, and so is anyone in `skip`.
  *
  * @param {{ key: string, left: number, width: number }[]} spots the laid-out row
  * @param {string} speaker the key of whoever spoke last, or ''
@@ -670,7 +576,7 @@ export const MOVES = Object.freeze({
 
 export function moveFor(label) {
     const l = normLabel(label);
-    const base = pairAction(l)?.action || l;
+    const base = l;
     for (const [move, labels] of Object.entries(MOVES)) if (labels.includes(base) || labels.includes(labelForWord(base))) return move;
     return '';
 }
@@ -689,7 +595,7 @@ export const OVERLAY_KINDS = Object.freeze(Object.keys(OVERLAYS));
 
 export function overlayFor(label) {
     const l = normLabel(label);
-    const base = pairAction(l)?.action || l;
+    const base = l;
     for (const [kind, labels] of Object.entries(OVERLAYS)) if (labels.includes(base) || labels.includes(labelForWord(base))) return kind;
     return '';
 }
