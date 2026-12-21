@@ -12,6 +12,10 @@ import { changeCanon, linkEditor } from './ui-cognition-kin.js';
 import { personPicker } from './ui-cognition-pick.js';
 import { isUnlisted } from './cognition-pick-core.js';
 import { circleNoteText } from './cognition-kin-recall-core.js';
+import { addRelative, nameUnknown, throughOptions, unknownWhat } from './cognition-kin-add-core.js';
+import { exportKinPart, importKinPart } from './cognition-kin.js';
+import { pairSecretOf, normalizePairSecret } from './cognition-kin-core.js';
+import { secretEditor } from './ui-cognition-kin.js';
 import { fillPrompt, parseFillReply, fillSuggestions, applyFill } from './cognition-kin-fill-core.js';
 import { describeBadReply } from './cognition-extract-core.js';
 import { readLoreEntry } from './character-fill.js';
@@ -61,7 +65,7 @@ const KIND_WORDS = {
     birth: 'birth', adoptive: 'adoptive', step: 'step', guardian: 'guardian',
     spouse: 'married', partner: 'partners', engaged: 'engaged', ex: 'separated', widowed: 'widowed',
 };
-const CLOSE_RELS = ['parent', 'stepparent', 'partner', 'sibling', 'half', 'stepsibling', 'child', 'stepchild', 'grandparent', 'grandchild'];
+const CLOSE_RELS = ['parent', 'stepparent', 'partner', 'sibling', 'half', 'stepsibling', 'child', 'stepchild', 'grandparent', 'grandchild', 'auntuncle', 'nibling', 'cousin'];
 
 /* ---- shared --------------------------------------------------------------------------------- */
 
@@ -142,6 +146,8 @@ function portrait(w, rec, key, nameOf, size = 36) {
 let famSel = '';
 let famEdit = '';
 let famZoom = 1;
+/** A note to show once under the Add form (unknown people made in between). */
+let famNote = '';
 /** Suggestions read from a character's lore: { key, busy, list, ticked: Set, said }. */
 let famFill = null;
 let famView = 'canon';
@@ -194,6 +200,7 @@ export function renderFamilyTab(body, ctx) {
         zoomText,
         button('fa-plus', '', 'Zoom in', () => setZoom(famZoom + 0.1)),
         button('fa-expand', 'Fit all', 'Shows the whole tree at once', fit),
+        ...partButtons('tree', ctx),
     );
     const legend = el('span', 'snpc-ft-legend notes');
     for (const [cls, text] of [['is-solid', 'birth or married'], ['is-dashed', 'step, former or late'], ['is-secret', 'secret'], ['is-nocard', 'no card']]) {
@@ -211,6 +218,29 @@ export function renderFamilyTab(body, ctx) {
     inner.style.height = `${L.height}px`;
     inner.style.transform = `scale(${famZoom})`;
 
+    // Each family that is not joined to another sits apart, under its name.
+    for (const f of L.families || []) {
+        const band = el('div', `snpc-ft-family${f.picked ? '' : ' is-default'}`);
+        band.style.left = `${f.x}px`;
+        band.style.top = `${f.y}px`;
+        band.style.width = `${f.width}px`;
+        band.style.height = `${f.height}px`;
+        const label = el('button', 'snpc-ft-family-name', f.name);
+        label.type = 'button';
+        label.title = f.picked ? 'Press to rename this family' : 'Press to pick a name for this family';
+        if (famView === 'canon') {
+            label.addEventListener('click', async () => {
+                const text = await Popup.show.input('Family name', 'What this family is called, such as House Blaiddyd. Leave it empty to go back to the name worked out from its people.', f.picked ? f.name : '');
+                if (text === null || text === undefined || text === false) return;
+                const pickedName = String(text).trim().slice(0, 60);
+                changeCanon(w, (r) => { for (const k of f.keys) { const p = personOf(r, k); if (p) p.family = pickedName; } return true; });
+                ctx.redraw();
+            });
+        } else label.disabled = true;
+        band.append(label);
+        inner.append(band);
+    }
+
     if (L.nodes.length) {
         const NS = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(NS, 'svg');
@@ -227,7 +257,7 @@ export function renderFamilyTab(body, ctx) {
         inner.append(svg);
         for (const n of L.nodes) {
             const p = personOf(rec, n.key);
-            const card = el('button', `snpc-ft-card${p?.id ? '' : ' is-nocard'}${p?.died ? ' is-died' : ''}${famSel === n.key ? ' is-picked' : ''}`);
+            const card = el('button', `snpc-ft-card${p?.id ? '' : ' is-nocard'}${p?.unknown ? ' is-unknown' : ''}${p?.died ? ' is-died' : ''}${famSel === n.key ? ' is-picked' : ''}`);
             card.type = 'button';
             card.style.left = `${n.x}px`;
             card.style.top = `${n.y}px`;
@@ -235,7 +265,7 @@ export function renderFamilyTab(body, ctx) {
             card.style.height = `${TREE.cardH}px`;
             const text = el('span', 'snpc-ft-card-text');
             text.append(el('span', 'snpc-ft-card-name', nameOf(n.key)));
-            const sub = [p?.died ? 'died' : '', p?.id ? '' : 'no card'].filter(Boolean).join(' · ');
+            const sub = [p?.died ? 'died' : '', p?.unknown ? 'not known yet' : p?.id ? '' : 'no card'].filter(Boolean).join(' · ');
             if (sub) text.append(el('span', 'snpc-ft-card-sub', sub));
             card.append(portrait(w, rec, n.key, nameOf, 34), text);
             card.title = `${nameOf(n.key)}: press to see and change this family`;
@@ -319,7 +349,8 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
         const status = r.rel === 'partner' && ['engaged', 'ex', 'widowed'].includes(r.kind) ? KIND_WORDS[r.kind] : '';
         const bits = [kinLabel(r, personOf(rec, r.key)?.words || 'n'), status, personOf(rec, r.key)?.died ? 'died' : ''].filter(Boolean);
         row.append(el('span', 'snpc-ft-rel-label notes', bits.join(' · ')));
-        if (link?.secret?.on) {
+        const pair = pairSecretOf(rec, key, r.key);
+        if (link?.secret?.on || pair) {
             row.classList.add('is-secret');
             row.append(el('i', 'fa-solid fa-lock'));
         }
@@ -329,7 +360,15 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
             else { famSel = r.key; famEdit = ''; }
             ctx.redraw();
         });
-        list.append(row);
+        const line = el('div', 'snpc-ft-rel-line');
+        line.append(row);
+        if (editable) {
+            const lockId = `pair:${r.key}`;
+            line.append(button(pair ? 'fa-lock' : 'fa-lock-open', '', pair ? `Who knows what ${name} and ${nameOf(r.key)} are to each other` : `Keep secret what ${name} and ${nameOf(r.key)} are to each other`,
+                () => { famEdit = famEdit === lockId ? '' : lockId; ctx.redraw(); }, `snpc-ft-pair-lock${pair ? ' is-on' : ''}`));
+            list.append(line);
+            if (famEdit === lockId) list.append(pairSecretBox(w, rec, key, r, nameOf, keyOf, ctx));
+        } else list.append(line);
         if (link && famEdit === link.id) {
             list.append(linkEditor(w, canon, { linkId: link.id }, nameOf, keyOf, () => { famEdit = ''; ctx.redraw(); }));
             const go = button('fa-arrow-right', `Show ${nameOf(r.key)}`, '', () => { famSel = r.key; famEdit = ''; ctx.redraw(); });
@@ -362,54 +401,91 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
         side.append(about);
     }
 
+    // An unknown person can be named once it is known who it is.
+    if (me?.unknown) {
+        const box = el('div', 'snpc-ft-add');
+        box.append(el('div', 'snpc-kin-gen-title', 'Who is this?'));
+        box.append(el('p', 'notes', 'Pick who this unknown person turns out to be. Every link moves to them.'));
+        const real = personPicker(source, '', { allowUnlisted: true, placeholder: 'Type a name…' });
+        const said = el('small', 'notes');
+        box.append(real, said, button('fa-user-check', 'This is them', '', () => {
+            let to = '';
+            const ok = changeCanon(w, (r) => {
+                const p = takePick(w, r, real.value);
+                if (!p) { said.textContent = ' Pick someone, or type a name.'; return false; }
+                const why = nameUnknown(r, key, p.key);
+                if (why) { said.textContent = ` ${why}`; return false; }
+                to = p.key;
+                return true;
+            });
+            if (ok !== false && to) { famSel = to; ctx.redraw(); }
+        }, 'is-primary'));
+        side.append(box);
+    }
+
     // Adding someone to this person's family.
     const add = el('div', 'snpc-ft-add');
     add.append(el('div', 'snpc-kin-gen-title', `Add to ${name}'s family`));
     const rel = el('select', 'text_pole');
-    for (const [v, label] of [['parent', 'a parent'], ['partner', 'a partner'], ['child', 'a child'], ['sibling', 'a sibling (shares a parent)']]) rel.append(new Option(label, v));
+    for (const [v, label] of [['parent', 'a parent'], ['partner', 'a partner'], ['child', 'a child'], ['sibling', 'a brother or sister'], ['stepsibling', 'a stepbrother or stepsister'],
+        ['auntuncle', 'an aunt or uncle'], ['cousin', 'a cousin']]) rel.append(new Option(label, v));
     const kind = el('select', 'text_pole');
-    const fillKinds = () => {
-        kind.replaceChildren();
-        for (const k of rel.value === 'partner' ? PARTNER_KINDS : PARENT_KINDS) kind.append(new Option(KIND_WORDS[k], k));
-    };
-    fillKinds();
-    rel.addEventListener('change', fillKinds);
+    const through = el('select', 'text_pole');
+    through.title = 'Which side of the family';
+    const unknownBox = el('label', 'snpc-cog-field-check');
+    const unknown = el('input');
+    unknown.type = 'checkbox';
+    unknownBox.append(unknown, el('span', '', 'Unknown (nobody knows who yet)'));
+    const words = el('select', 'text_pole');
     const pick = personPicker(source, '', { allowUnlisted: true, placeholder: 'Who: type a name…' });
+    const fill = () => {
+        kind.replaceChildren();
+        const kinds = rel.value === 'partner' ? PARTNER_KINDS : ['parent', 'child'].includes(rel.value) ? PARENT_KINDS : [];
+        for (const k of kinds) kind.append(new Option(KIND_WORDS[k], k));
+        kind.hidden = !kinds.length;
+        through.replaceChildren();
+        const opts = me ? throughOptions(rec, key, rel.value) : [];
+        if (rel.value === 'auntuncle') {
+            for (const o of opts) through.append(new Option(`on ${nameOf(o.key)}'s side`, o.key));
+            through.append(new Option('on an unknown parent\'s side', ''));
+        } else if (rel.value === 'cousin') {
+            for (const o of opts) through.append(new Option(`a child of ${nameOf(o.key)}`, o.key));
+            through.append(new Option('through an unknown aunt or uncle', ''));
+        }
+        through.hidden = !['auntuncle', 'cousin'].includes(rel.value);
+        words.replaceChildren();
+        for (const v of ['n', 'm', 'f']) words.append(new Option(unknownWhat(rel.value, v), v));
+        words.hidden = !unknown.checked;
+        pick.hidden = unknown.checked;
+    };
+    fill();
+    rel.addEventListener('change', fill);
+    unknown.addEventListener('change', fill);
     const said = el('small', 'notes');
     const row = el('div', 'snpc-cog-bar');
-    row.append(rel, kind);
-    add.append(row, pick, said, button('fa-plus', 'Add', '', () => {
+    row.append(rel, kind, through);
+    const row2 = el('div', 'snpc-cog-bar');
+    row2.append(unknownBox, words);
+    add.append(row, row2, pick, said, button('fa-plus', 'Add', '', () => {
         said.textContent = '';
         let placed = '';
         const ok = changeCanon(w, (r) => {
             const self = ensureMe(r);
-            const other = takePick(w, r, pick.value);
-            if (!other) { said.textContent = ' Pick someone, or type a name.'; return false; }
-            if (other.key === self.key) { said.textContent = ' Pick someone else.'; return false; }
-            if (rel.value === 'partner') {
-                if (r.partners.some(l => (l.a === self.key && l.b === other.key) || (l.b === self.key && l.a === other.key))) { said.textContent = ' Those two are already partners.'; return false; }
-                r.partners.push(normalizePartnerLink({ a: self.key, b: other.key, kind: kind.value }));
-            } else if (rel.value === 'sibling') {
-                // A sibling is someone who shares a parent: they get this person's parents.
-                const mine = r.parents.filter(l => l.child === self.key);
-                if (!mine.length) { said.textContent = ` Add a parent for ${name} first: siblings are joined through a parent.`; return false; }
-                for (const l of mine) {
-                    if (r.parents.some(x => x.parent === l.parent && x.child === other.key)) continue;
-                    const why = parentProblem(r, l.parent, other.key, l.kind);
-                    if (why) { said.textContent = ` ${why}`; return false; }
-                    r.parents.push(normalizeParentLink({ parent: l.parent, child: other.key, kind: l.kind }));
-                }
-            } else {
-                const [p, c] = rel.value === 'parent' ? [other.key, self.key] : [self.key, other.key];
-                const why = parentProblem(r, p, c, kind.value);
-                if (why) { said.textContent = ` ${why}`; return false; }
-                r.parents.push(normalizeParentLink({ parent: p, child: c, kind: kind.value }));
+            let other = '';
+            if (!unknown.checked) {
+                const p = takePick(w, r, pick.value);
+                if (!p) { said.textContent = ' Pick someone, type a name, or tick Unknown.'; return false; }
+                other = p.key;
             }
+            const res = addRelative(r, self.key, { rel: rel.value, other, unknown: unknown.checked, words: words.value, kind: kind.value, through: through.value }, (k) => kinNames(r, cardsOf(w)).nameOf(k) || name);
+            if (!res.ok) { said.textContent = ` ${res.said}`; return false; }
+            famNote = res.said;
             placed = self.key;
             return true;
         });
         if (ok !== false) { famSel = placed || famSel; ctx.redraw(); }
     }));
+    if (famNote) { add.append(el('p', 'notes', famNote.trim())); famNote = ''; }
     side.append(add);
 
     if (card) side.append(fillBox(w, rec, card, key, ctx));
@@ -426,6 +502,42 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
         }, 'is-danger'));
     }
     return side;
+}
+
+/** The secret on everything between two people: who knows it, and what everyone else believes. */
+function pairSecretBox(w, rec, key, r, nameOf, keyOf, ctx) {
+    const box = el('div', 'snpc-cog-editing snpc-ft-pair');
+    const had = pairSecretOf(rec, key, r.key);
+    box.append(el('p', 'notes', `Keeps secret that ${nameOf(r.key)} is ${nameOf(key)}'s ${kinLabel(r, personOf(rec, r.key)?.words || 'n')}. Only the people listed know it, so leave out either of the two if they do not know.`));
+    const save = (secret) => changeCanon(w, (x) => {
+        x.pairSecrets = (x.pairSecrets || []).filter(y => !((y.a === key && y.b === r.key) || (y.a === r.key && y.b === key)));
+        if (secret.on) x.pairSecrets.push(normalizePairSecret({ id: had?.id, a: key, b: r.key, knownBy: secret.knownBy, cover: secret.cover }));
+        return true;
+    });
+    box.append(secretEditor(w, rec, { secret: { on: Boolean(had), knownBy: had?.knownBy || [], cover: had?.cover || '' }, ends: [] }, nameOf, keyOf, save));
+    box.append(button('fa-check', 'Done', '', () => { famEdit = ''; ctx.redraw(); }));
+    return box;
+}
+
+/** Export and import buttons for the family tree alone or the circles alone. */
+function partButtons(part, ctx) {
+    const what = part === 'tree' ? 'family tree' : 'circles';
+    return [
+        button('fa-file-export', part === 'tree' ? 'Export tree' : 'Export circles', `Save the ${what} alone as a file, by name, to share or keep`, () => {
+            const n = exportKinPart(part);
+            if (!n) globalThis.toastr?.info(`There is no ${what} to save yet.`, 'WorldKit');
+        }),
+        button('fa-file-import', part === 'tree' ? 'Import tree' : 'Import circles', `Add what a ${what} file has that is missing here. Nothing already here is changed.`, async () => {
+            const res = await importKinPart(part);
+            if (!res) return;
+            if (!res.ok) { globalThis.toastr?.warning(res.reason, 'WorldKit'); return; }
+            const bits = part === 'tree'
+                ? [`${res.people} people`, `${res.links} links`, res.secrets ? `${res.secrets} secrets` : '']
+                : [`${res.circles} circles`, res.conflicts ? `${res.conflicts} conflicts` : '', res.people ? `${res.people} people` : ''];
+            globalThis.toastr?.success(`Added ${bits.filter(Boolean).join(', ')}.`, 'WorldKit');
+            ctx.redraw();
+        }),
+    ];
 }
 
 /**
@@ -553,7 +665,7 @@ export function renderCirclesTab(body, ctx) {
             'Draws a line between circles in conflict on this board, and marks circles at odds with everyone outside them.',
             () => { crLines = !crLines; ctx.redraw(); }, crLines ? 'is-on' : ''));
     }
-    tools.append(crumbs, find, button('fa-plus', 'New circle', crFocus ? 'A new circle inside the one you are in' : 'A new circle', () => { crSel = '__new__'; ctx.redraw(); }, 'is-primary'));
+    tools.append(crumbs, find, ...partButtons('circles', ctx), button('fa-plus', 'New circle', crFocus ? 'A new circle inside the one you are in' : 'A new circle', () => { crSel = '__new__'; ctx.redraw(); }, 'is-primary'));
     main.append(tools);
 
     const shownCircles = groupCircles(rec, cards, shownGroup());

@@ -14,7 +14,7 @@
 
 import { rankedMembers } from './cognition-circles-core.js';
 
-export const TREE = Object.freeze({ cardW: 150, cardH: 60, gapIn: 26, gapOut: 56, rowH: 130, pad: 30 });
+export const TREE = Object.freeze({ cardW: 150, cardH: 60, gapIn: 26, gapOut: 56, rowH: 130, pad: 30, familyGap: 120, familyLabel: 40 });
 
 const SOLID_PARENT = new Set(['birth', 'adoptive']);
 const SOLID_PARTNER = new Set(['spouse', 'partner', 'engaged']);
@@ -113,9 +113,8 @@ function units(world, keys, gen, nameOf) {
  *   nodes: { key: string, gen: number, x: number, y: number }[],
  *   lines: { kind: 'partner'|'child', style: string, points: number[][], linkIds: string[] }[] }}
  */
-export function treeLayout(world, nameOf = (k) => k) {
+function oneTreeLayout(world, nameOf = (k) => k, keys = treePeople(world)) {
     const T = TREE;
-    const keys = treePeople(world);
     if (!keys.length) return { width: 0, height: 0, rows: 0, nodes: [], lines: [] };
     const gen = generations(world, keys);
     const rows = Math.max(...gen.values()) + 1;
@@ -344,4 +343,82 @@ export function removeWarning(circles, id, membersOfCircle, nameOf, extra = '') 
 function listWords(list) {
     if (list.length <= 1) return list.join('');
     return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+}
+
+/* ---- separate families ------------------------------------------------------------------- */
+
+/**
+ * The families of a tree: each set of people joined to one another by parent or partner links,
+ * with no link to anyone outside it. Each has a name: the family name picked for it (kept on its
+ * people), else "the X family" from the last name most of its people share, else "Family 2".
+ * @returns {{ id: string, keys: string[], name: string, picked: boolean }[]}
+ */
+export function familyGroups(world, nameOf = (k) => k) {
+    const keys = treePeople(world);
+    const adj = new Map(keys.map(k => [k, new Set()]));
+    const join = (a, b) => { if (adj.has(a) && adj.has(b)) { adj.get(a).add(b); adj.get(b).add(a); } };
+    for (const l of world.parents) join(l.parent, l.child);
+    for (const l of world.partners) join(l.a, l.b);
+    const seen = new Set();
+    const groups = [];
+    for (const start of keys) {
+        if (seen.has(start)) continue;
+        const group = [];
+        const stack = [start];
+        seen.add(start);
+        while (stack.length) {
+            const k = stack.pop();
+            group.push(k);
+            for (const n of adj.get(k)) if (!seen.has(n)) { seen.add(n); stack.push(n); }
+        }
+        groups.push(group.sort());
+    }
+    const person = (k) => world.people.find(p => p.key === k);
+    const most = (list) => {
+        const count = new Map();
+        for (const x of list) if (x) count.set(x, (count.get(x) || 0) + 1);
+        return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || '';
+    };
+    // Bigger families first, so the main family sits on the left.
+    groups.sort((a, b) => b.length - a.length || nameOf(a[0]).localeCompare(nameOf(b[0])));
+    return groups.map((g, i) => {
+        const picked = most(g.map(k => person(k)?.family));
+        const surname = most(g.filter(k => !person(k)?.unknown).map(k => {
+            const parts = String(nameOf(k) || '').trim().split(/\s+/);
+            return parts.length >= 2 ? parts[parts.length - 1] : '';
+        }));
+        return { id: g[0], keys: g, name: picked || (surname ? `The ${surname} family` : `Family ${i + 1}`), picked: Boolean(picked) };
+    });
+}
+
+/**
+ * The chart of a whole tree, each family laid out on its own and set side by side with room
+ * between them and a band above each for its name.
+ * @returns {{ width: number, height: number, rows: number,
+ *   nodes: { key: string, gen: number, x: number, y: number }[],
+ *   lines: { kind: 'partner'|'child', style: string, points: number[][], linkIds: string[] }[],
+ *   families: { id: string, name: string, picked: boolean, keys: string[], x: number, y: number, width: number, height: number }[] }}
+ */
+export function treeLayout(world, nameOf = (k) => k) {
+    const T = TREE;
+    const groups = familyGroups(world, nameOf);
+    if (!groups.length) return { width: 0, height: 0, rows: 0, nodes: [], lines: [], families: [] };
+    const nodes = [];
+    const lines = [];
+    const families = [];
+    let x = 0;
+    let height = 0;
+    let rows = 0;
+    for (const g of groups) {
+        const L = oneTreeLayout(world, nameOf, g.keys);
+        const dx = x;
+        const dy = T.familyLabel;
+        for (const n of L.nodes) nodes.push({ ...n, x: n.x + dx, y: n.y + dy });
+        for (const l of L.lines) lines.push({ ...l, points: l.points.map(([px, py]) => [px + dx, py + dy]) });
+        families.push({ id: g.id, name: g.name, picked: g.picked, keys: g.keys, x: dx + T.pad / 2, y: T.pad / 2, width: L.width - T.pad, height: L.height + dy - T.pad });
+        x += L.width + T.familyGap - T.pad;
+        height = Math.max(height, L.height + dy);
+        rows = Math.max(rows, L.rows);
+    }
+    return { width: x - T.familyGap + T.pad, height, rows, nodes, lines, families };
 }

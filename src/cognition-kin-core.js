@@ -66,7 +66,48 @@ export function normalizePerson(raw) {
     const id = str(p.id, 120);
     const name = str(p.name, 80);
     const key = str(p.key, 200) || personKey(id, name);
-    return { key, id, name, died: Boolean(p.died), words: oneOf(p.words, WORDS, 'n'), note: str(p.note, 300) };
+    return {
+        key, id, name, died: Boolean(p.died), words: oneOf(p.words, WORDS, 'n'), note: str(p.note, 300),
+        // A parent or relative nobody knows (an unknown father): a place in the tree, never a name in the story.
+        unknown: !id && Boolean(p.unknown),
+        // The family name picked for the family this person is in (see familyGroups).
+        family: str(p.family, 60),
+    };
+}
+
+/**
+ * A secret on everything between two people: whatever they are to each other (stepsiblings,
+ * cousins, half-siblings) is known only to `knownBy`, which may leave out the two themselves.
+ */
+export function normalizePairSecret(raw) {
+    const s = isObj(raw) ? raw : {};
+    const [a, b] = [str(s.a, 200), str(s.b, 200)];
+    const sec = normalizeSecret({ ...s, on: true });
+    return { id: str(s.id, 60) || kinId('ks'), a, b, knownBy: sec.knownBy, cover: sec.cover };
+}
+
+/** The secret on everything between two people, or null. */
+export function pairSecretOf(world, a, b) {
+    return (world.pairSecrets || []).find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a)) || null;
+}
+
+/** Whether `viewer` (a person key, or null for everyone) may know how `a` and `b` are related. */
+export function pairVisible(world, a, b, viewer = null) {
+    const s = pairSecretOf(world, a, b);
+    return !s || Boolean(viewer && s.knownBy.includes(viewer));
+}
+
+/**
+ * A new unknown relative, named for whom they belong to so files can tell them apart:
+ * "Unknown father of Wren Halloway".
+ */
+export function addUnknownPerson(world, what, ofName, words = 'n') {
+    const base = `Unknown ${what} of ${str(ofName, 60) || 'someone'}`;
+    let name = base;
+    for (let i = 2; world.people.some(p => fold(p.name) === fold(name)); i++) name = `${base} (${i})`;
+    const p = normalizePerson({ name, words, unknown: true });
+    world.people.push(p);
+    return p;
 }
 
 export function normalizeParentLink(raw) {
@@ -90,7 +131,7 @@ export function normalizePartnerLink(raw) {
 }
 
 export function emptyWorld() {
-    return { people: [], parents: [], partners: [], circles: [], conflicts: [] };
+    return { people: [], parents: [], partners: [], circles: [], conflicts: [], pairSecrets: [] };
 }
 
 /** Whether `a` is an ancestor of `b` through any parent link (or is `b`). */
@@ -149,6 +190,13 @@ export function normalizeWorld(raw) {
     }
     out.circles = normalizeCircles(r.circles, keys);
     out.conflicts = normalizeConflicts(r.conflicts, out.circles);
+    for (const x of Array.isArray(r.pairSecrets) ? r.pairSecrets : []) {
+        const sec = normalizePairSecret(x);
+        if (!known(sec.a) || !known(sec.b) || sec.a === sec.b || pairSecretOf(out, sec.a, sec.b)) continue;
+        sec.knownBy = sec.knownBy.filter(known);
+        out.pairSecrets.push(sec);
+        if (out.pairSecrets.length >= KIN_CAPS.partners) break;
+    }
     return out;
 }
 
@@ -338,13 +386,14 @@ export function kinSentence(world, holder, r, nameOf) {
     const x = nameOf(r.key);
     if (!h || !x) return '';
     const p = personOf(world, r.key);
+    if (p?.unknown || personOf(world, holder)?.unknown) return '';
     const past = Boolean(p?.died) || r.kind === 'widowed';
     const verb = past ? 'was' : 'is';
     const word = kinWord(r, p?.words || 'n');
     let line;
     if (word) line = `${x} ${verb} ${h}'s ${word}.`;
-    else if (r.rel === 'auntuncle') line = `${x} ${verb} a sibling of ${h}'s parent ${nameOf(r.via) || 'unknown'}.`;
-    else if (r.rel === 'nibling') line = `${x} ${verb} a child of ${h}'s sibling ${nameOf(r.via) || 'unknown'}.`;
+    else if (r.rel === 'auntuncle') line = personOf(world, r.via)?.unknown || !nameOf(r.via) ? `${x} ${verb} a sibling of one of ${h}'s parents.` : `${x} ${verb} a sibling of ${h}'s parent ${nameOf(r.via)}.`;
+    else if (r.rel === 'nibling') line = personOf(world, r.via)?.unknown || !nameOf(r.via) ? `${x} ${verb} a child of one of ${h}'s siblings.` : `${x} ${verb} a child of ${h}'s sibling ${nameOf(r.via)}.`;
     else return '';
     if (p?.died) line += ` ${x} died.`;
     return line;
@@ -359,6 +408,7 @@ export function kinSentence(world, holder, r, nameOf) {
 export function familyLines(world, holder, nameOf, { viewer = null } = {}) {
     const visible = viewer ? visibleTo(viewer) : publicOnly;
     return relativesOf(world, holder, { visible })
+        .filter(r => pairVisible(world, holder, r.key, viewer) && !personOf(world, r.key)?.unknown)
         .map(r => ({ key: r.key, rel: r.rel, kind: r.kind, via: r.via, line: kinSentence(world, holder, r, nameOf), family: isFamilyRel(r.rel) }))
         .filter(x => x.line);
 }
@@ -385,6 +435,7 @@ export function kinTies(world, roster, nameOf) {
         const from = rosterId(p.key);
         if (!from) continue;
         for (const r of relativesOf(world, p.key, { visible: visibleTo(p.key) })) {
+            if (!pairVisible(world, p.key, r.key, p.key)) continue;
             const to = rosterId(r.key);
             if (!to || to === from) continue;
             const other = personOf(world, r.key);
@@ -436,6 +487,8 @@ export function removePerson(world, key) {
     world.partners = world.partners.filter(l => l.a !== key && l.b !== key);
     for (const l of [...world.parents, ...world.partners]) l.secret.knownBy = l.secret.knownBy.filter(k => k !== key);
     for (const c of world.circles) c.members = c.members.filter(m => m.key !== key);
+    world.pairSecrets = (world.pairSecrets || []).filter(x => x.a !== key && x.b !== key);
+    for (const x of world.pairSecrets) x.knownBy = x.knownBy.filter(k => k !== key);
 }
 
 /** A person with no link and no circle left is dropped, unless they are a card. */
@@ -456,7 +509,7 @@ export function pruneNameOnly(world) {
 export function worldToFile(world, nameOf) {
     const name = (key) => nameOf(key) || personOf(world, key)?.name || '';
     return {
-        people: world.people.map(p => ({ name: name(p.key), died: p.died, words: p.words, note: p.note })),
+        people: world.people.map(p => ({ name: name(p.key), died: p.died, words: p.words, note: p.note, ...(p.unknown ? { unknown: true } : {}), ...(p.family ? { family: p.family } : {}) })),
         parents: world.parents.map(l => ({ parent: name(l.parent), child: name(l.child), kind: l.kind, note: l.note, secret: fileSecret(l.secret, name) })),
         partners: world.partners.map(l => ({ a: name(l.a), b: name(l.b), kind: l.kind, note: l.note, secret: fileSecret(l.secret, name) })),
         circles: world.circles.map(c => ({
@@ -465,6 +518,7 @@ export function worldToFile(world, nameOf) {
             members: c.members.map(m => ({ name: name(m.key), role: m.role, secret: m.secret, note: m.note, ...(m.rank ? { rank: m.rank } : {}) })),
         })),
         conflicts: conflictsToFile(world),
+        pairSecrets: (world.pairSecrets || []).map(x => ({ a: name(x.a), b: name(x.b), knownBy: x.knownBy.map(name).filter(Boolean), cover: x.cover })),
     };
 }
 const fileSecret = (s, name) => (s.on ? { on: true, knownBy: s.knownBy.map(name).filter(Boolean), cover: s.cover } : undefined);
@@ -492,6 +546,8 @@ export function worldFromFile(file, cards = []) {
         person.died = Boolean(p.died);
         person.words = oneOf(p.words, WORDS, 'n');
         person.note = str(p.note, 300);
+        person.unknown = !person.id && Boolean(p.unknown);
+        person.family = str(p.family, 60);
     }
     const sec = (s) => (isObj(s) && s.on ? { on: true, knownBy: (s.knownBy || []).map(keyFor).filter(Boolean), cover: str(s.cover, 300) } : null);
     for (const l of Array.isArray(f.parents) ? f.parents : []) {
@@ -507,7 +563,30 @@ export function worldFromFile(file, cards = []) {
     }
     world.circles = circles;
     world.conflicts = conflictsFromFile(f.conflicts, normalizeCircles(structuredClone(circles)));
+    for (const x of Array.isArray(f.pairSecrets) ? f.pairSecrets : []) {
+        if (!isObj(x)) continue;
+        world.pairSecrets.push({ a: keyFor(x.a), b: keyFor(x.b), knownBy: (x.knownBy || []).map(keyFor).filter(Boolean), cover: x.cover });
+    }
     return normalizeWorld(world);
+}
+
+/**
+ * One part of a whole file (worldToFile): the family tree (its people, links and the secrets
+ * between two) or the circles (their members, the circles and their conflicts).
+ * @param {object} file
+ * @param {'tree'|'circles'} part
+ */
+export function partOf(file, part) {
+    const f = isObj(file) ? file : {};
+    const list = (x) => (Array.isArray(x) ? x : []);
+    const keep = new Set(part === 'tree'
+        ? [...list(f.parents).flatMap(l => [l?.parent, l?.child]), ...list(f.partners).flatMap(l => [l?.a, l?.b]), ...list(f.pairSecrets).flatMap(x => [x?.a, x?.b, ...list(x?.knownBy)]),
+            ...[...list(f.parents), ...list(f.partners)].flatMap(l => list(l?.secret?.knownBy))]
+        : list(f.circles).flatMap(c => list(c?.members).map(m => m?.name)));
+    const out = { people: list(f.people).filter(p => keep.has(p?.name)) };
+    if (part === 'tree') Object.assign(out, { parents: list(f.parents), partners: list(f.partners), pairSecrets: list(f.pairSecrets) });
+    else Object.assign(out, { circles: list(f.circles), conflicts: list(f.conflicts) });
+    return out;
 }
 
 /**
@@ -517,7 +596,11 @@ export function worldFromFile(file, cards = []) {
 export function mergeWorld(into, add) {
     const out = normalizeWorld(into);
     const extra = normalizeWorld(add);
-    for (const p of extra.people) if (!personOf(out, p.key)) out.people.push(p);
+    for (const p of extra.people) {
+        const had = personOf(out, p.key);
+        if (!had) out.people.push(p);
+        else if (!had.family && p.family) had.family = p.family;
+    }
     for (const l of extra.parents) if (!parentProblem(out, l.parent, l.child, l.kind)) out.parents.push(l);
     for (const l of extra.partners) {
         if (!out.partners.some(x => (x.a === l.a && x.b === l.b) || (x.a === l.b && x.b === l.a))) out.partners.push(l);
@@ -540,6 +623,7 @@ export function mergeWorld(into, add) {
         if (!a || (x.b && !b) || conflictBetween(out.conflicts, a, b)) continue;
         out.conflicts.push({ ...x, a, b });
     }
+    for (const x of extra.pairSecrets || []) if (!pairSecretOf(out, x.a, x.b)) out.pairSecrets.push(x);
     return normalizeWorld(out);
 }
 

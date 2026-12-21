@@ -111,7 +111,7 @@ function personPicker(world, rec, { except = '', placeholder = 'Pick someone…'
 }
 
 /** The secret part of a link: who knows, and what everyone else believes. */
-function secretEditor(world, rec, link, nameOf, keyOf, onSave) {
+export function secretEditor(world, rec, link, nameOf, keyOf, onSave) {
     const box = el('div', 'snpc-kin-secret');
     const row = el('label', 'snpc-cog-field-check');
     const on = el('input');

@@ -6,7 +6,7 @@ import {
     cognitionSettings, cognitionStore, cognitionRoster, castCharacters, currentPlayerId, saveCognitionStore, changeCognition,
     liveKinChanges, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
-import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWorld, worldHasKin, oneWorldOf } from './cognition-kin-core.js';
+import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWorld, worldHasKin, oneWorldOf, partOf } from './cognition-kin-core.js';
 import {
     storyWorld, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets,
 } from './cognition-kin-story-core.js';
@@ -234,6 +234,52 @@ export async function importWorldKin(world) {
         people: merged.people.length - before.people.length,
         links: merged.parents.length + merged.partners.length - before.parents.length - before.partners.length,
         circles: merged.circles.length - before.circles.length,
+    };
+}
+
+/* ---- the family tree and the circles, each as a file of its own ---------------------------- */
+
+const PARTS = {
+    tree: { format: 'worldkit-family-tree', file: 'worldkit-family-tree', label: 'family tree' },
+    circles: { format: 'worldkit-circles', file: 'worldkit-circles', label: 'circles' },
+};
+
+/** Saves the family tree alone ('tree') or the circles alone ('circles') as a file. Returns how many items. */
+export function exportKinPart(part) {
+    const P = PARTS[part];
+    const rec = canonWorld(ALL);
+    const { nameOf } = kinNames(rec, cardsOf(ALL));
+    const data = partOf(worldToFile(rec, nameOf), part);
+    const count = part === 'tree' ? data.parents.length + data.partners.length : data.circles.length;
+    if (!count) return 0;
+    offerDownload({ format: P.format, version: 1, exported: Date.now(), ...data }, `${P.file}-${date()}.json`);
+    return count;
+}
+
+/**
+ * Asks for a family tree or circles file (a whole families file works too, and only its part is
+ * read) and adds what is missing. Nothing already here is changed.
+ */
+export async function importKinPart(part) {
+    const P = PARTS[part];
+    const text = await pickFile();
+    if (text === null) return null;
+    let data;
+    try { data = JSON.parse(text); } catch { return { ok: false, reason: 'That file is not JSON.' }; }
+    if (!data || ![P.format, 'worldkit-families'].includes(data.format)) {
+        const other = Object.values(PARTS).find(x => x.format === data?.format);
+        return { ok: false, reason: other ? `That is a ${other.label} file. Import it on the ${other === PARTS.tree ? 'Family tree' : 'Circles'} tab.` : `That is not a WorldKit ${P.label} file.` };
+    }
+    const before = canonWorld(ALL);
+    const merged = mergeWorld(before, worldFromFile(partOf(data, part), cardsOf(ALL)));
+    saveCanonWorld(ALL, merged);
+    return {
+        ok: true,
+        people: merged.people.length - before.people.length,
+        links: merged.parents.length + merged.partners.length - before.parents.length - before.partners.length,
+        secrets: merged.pairSecrets.length - before.pairSecrets.length,
+        circles: merged.circles.length - before.circles.length,
+        conflicts: merged.conflicts.length - before.conflicts.length,
     };
 }
 
