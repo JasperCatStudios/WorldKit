@@ -4288,3 +4288,29 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-ft-viewport.is-panning { cursor: grabbing; user-select: none; }
 .snpc-ft-viewport.is-pannable .snpc-ft-card, .snpc-ft-viewport.is-pannable button, .snpc-ft-viewport.is-pannable [role="button"] { cursor: pointer; }
 .snpc-ft-lines path.is-pair { stroke-width: 2.5; stroke-dasharray: 3 6; }
+
+/* ─── The WorldKit menu folded to a bar (menu-fold.js) ─────────────────────
+   Only how the dialog shows changes: its contents are hidden, never drawn again. */
+.sillynpc-fold-bar { display: none; }
+.sillynpc-menu-folded .sillynpc-manage { display: none !important; }
+.sillynpc-menu-folded .sillynpc-fold-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+    background: var(--SmartThemeBlurTintColor, rgba(20, 20, 24, 0.92));
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    color: var(--SmartThemeBodyColor, #ddd);
+}
+.sillynpc-fold-bar .menu_button { margin: 0; white-space: nowrap; }
+.sillynpc-fold-text { font-size: 0.9em; max-width: 46ch; }
+.sillynpc-fold-btn {
+    position: absolute;
+    top: var(--sillynpc-space-md);
+    right: calc(var(--sillynpc-space-md) + 40px);
+    margin: 0;
+    z-index: var(--sillynpc-z-modal);
+}

@@ -5,7 +5,7 @@ import { getSettings } from './settings.js';
 import { activeCombatType, genericClasses, armoury } from './combat-access.js';
 import { getTypeData } from './combat-store.js';
 import {
-    artSettings, saveArtSettings, loadArtIndex, artFiles, artIgnored, artStatus, availableSounds, previewArt, primeArt,
+    artSettings, saveArtSettings, loadArtIndex, artFiles, artIgnored, artStatus, availableSounds, previewArt, primeArt, whenArtDone, stopArt,
     previewSound, noteChanged, shownUrl, knownNames,
 } from './combat-art.js';
 import {
@@ -14,6 +14,7 @@ import {
 } from './combat-art-core.js';
 
 import { PRODUCT_NAME } from './constants.js';
+import { foldMenu, unfoldMenu } from './menu-fold.js';
 
 /**
  * Modules, Combat, Combat Art (fork).
@@ -419,6 +420,26 @@ function drawPictures(host, sounds, rerender) {
     primeArt([whoName]).catch(() => {});
 }
 
+/**
+ * Plays a picture as a fight would, with the WorldKit menu folded to a bar meanwhile: the picture
+ * plays over the page, behind the menu, so with the menu open nothing of it could be seen. The menu
+ * opens again by itself when the picture is done (or Stop is pressed on the bar).
+ */
+async function playOverPage(file) {
+    const fold = foldMenu({
+        text: 'Playing the picture over the page. Tap it to skip.',
+        actions: [{ label: 'Stop', icon: 'fa-stop', run: () => stopArt() }],
+    });
+    try {
+        await previewArt(file);
+        await whenArtDone();
+    } catch (err) {
+        console.warn('[Worldkit] combat art preview failed', err);
+    } finally {
+        if (fold) unfoldMenu(fold);
+    }
+}
+
 /** One slot: its picture (or an empty tile to add one), its sound with a play button, and its buttons. */
 function slotTile({ whoName, whoLabel, what, label, have, sounds, rerender }) {
     const card = el('div', `sillynpc-combat-art-card${have.length ? '' : ' is-empty'}`);
@@ -448,7 +469,7 @@ function slotTile({ whoName, whoLabel, what, label, have, sounds, rerender }) {
     const key = `${artSlug(whoName)}|${artSlug(what)}`;
     card.append(soundPicker(sounds, artSettings().picks[key] || '', defaultSoundFor(artSlug(what), sounds), (v) => setPick(key, v)));
     const buttons = el('div', 'sillynpc-combat-art-buttons');
-    buttons.append(button('Play', () => previewArt(have[Math.floor(Math.random() * have.length)]), 'menu_button', 'Play the picture with its sound'));
+    buttons.append(button('Play', () => playOverPage(have[Math.floor(Math.random() * have.length)]), 'menu_button', 'Play the picture with its sound'));
     buttons.append(button('Delete', () => deleteFromSlot({ whoLabel, label, have, rerender }), 'menu_button', 'Delete this picture'));
     card.append(buttons);
     return card;

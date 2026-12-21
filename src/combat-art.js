@@ -218,6 +218,8 @@ export function stopArt() {
     skip?.();
     if (stage) stage.replaceChildren();
     stage?.classList.remove('is-on');
+    // Nothing waits for a picture that will not come.
+    if (!playingNow) for (const done of idleWaiters.splice(0)) done();
 }
 
 /** Shows one moment: { url, sound, kind, name, label, side }. */
@@ -254,7 +256,15 @@ async function run() {
     } finally {
         playingNow = false;
         skip = null;
+        if (!queue.length) for (const done of idleWaiters.splice(0)) done();
     }
+}
+
+const idleWaiters = [];
+/** Resolves once nothing is playing or waiting (at once when nothing is). */
+export function whenArtDone() {
+    if (!artBusy()) return Promise.resolve();
+    return new Promise(resolve => idleWaiters.push(resolve));
 }
 
 /**

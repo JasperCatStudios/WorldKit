@@ -974,7 +974,20 @@ function drawConflictLines(board, rec, zoom = () => 1) {
         }
         board.prepend(svg);
     };
-    (globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0)))(draw);
+    // Drawn while hidden (another tab showing, or the menu folded to a bar), every circle measures
+    // nothing and the lines all meet in a corner: then they are drawn once the board is seen.
+    const whenShown = () => {
+        if (!board.isConnected) return;
+        if (board.offsetWidth || typeof ResizeObserver !== 'function') { draw(); return; }
+        const watch = new ResizeObserver(() => {
+            if (!board.isConnected) { watch.disconnect(); return; }
+            if (!board.offsetWidth) return;
+            watch.disconnect();
+            draw();
+        });
+        watch.observe(board);
+    };
+    (globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0)))(whenShown);
 }
 
 /** The conflicts part of a circle's panel: each one, and adding one. */

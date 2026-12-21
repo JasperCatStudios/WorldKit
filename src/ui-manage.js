@@ -51,6 +51,7 @@ import { buildSettingsSearch, buildSettingsIndex, ownText, LABEL_SELECTOR } from
 import { makeActivatable } from './utils.js';
 import { registerNavigator } from './ui-nav.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
+import { registerMenuFold, foldMenu, unfoldMenu, forgetFold } from './menu-fold.js';
 import { renderItemDatabase } from './ui-item-database.js';
 
 /** @type {Popup|null} */
@@ -67,6 +68,7 @@ export async function openManagePopup({ tab = 'characters', charId = null } = {}
     // on top of each other left the lower one dead once the top one closed.
     if (manageOpening) {
         if (manageRoot) {
+            unfoldMenu();
             activeTab = tab;
             editingCharId = charId;
             charView = 'profile';
@@ -100,9 +102,14 @@ async function showManagePopup(tab, charId) {
             applyPopupSize();
             updateManageTheme(manageRoot, popup);
             const visualContent = container.querySelector('.sillynpc-manage');
-            if (visualContent) repositionCloseButton(popup, visualContent);
+            if (visualContent) {
+                repositionCloseButton(popup, visualContent);
+                addFoldButton(visualContent);
+            }
         },
         onClose: () => {
+            folded = null;
+            forgetFold();
             managePopup = null;
             manageRoot = null;
             editingCharId = null;
@@ -495,8 +502,102 @@ let worldView = 'worlds';
 
 registerNavigator((tab, sub) => {
     if (tab === 'systems' && WORLD_VIEWS.some(([id]) => id === sub)) worldView = sub;
+    // Taken somewhere in the menu: it has to be open to be seen.
+    unfoldMenu();
     switchTab(tab);
 });
+
+/* ─── Folding the menu to a bar ─────────────────────────────────────────── */
+
+/**
+ * The menu folded to a bar (menu-fold.js): the bar, and where everything inside was scrolled.
+ *
+ * Folding changes only how the dialog is shown. SillyTavern shows it as a modal dialog, which
+ * covers the page and makes it unusable (no sprite can be dragged under it); folded, the same
+ * dialog is shown as an ordinary one, small, at the top, and the page works. Nothing in the menu
+ * is drawn again, so every tab, form and box is the same node when it opens.
+ * @type {{ bar: HTMLElement, scrolls: [Element, number, number][] } | null}
+ */
+let folded = null;
+
+const FOLD_STYLE = {
+    // Centred by its margins, not a transform: a transform would hold SillyTavern's toasts, which
+    // live inside the open dialog, to the bar instead of the screen.
+    position: 'fixed', top: '44px', left: '0', right: '0', bottom: 'auto',
+    width: 'fit-content', 'max-width': '95vw', height: 'auto', 'max-height': 'none', 'min-height': '0', margin: '0 auto', 'z-index': '3020',
+};
+
+function drawFoldBar(bar, { text, actions }) {
+    bar.replaceChildren();
+    const words = document.createElement('span');
+    words.className = 'sillynpc-fold-text';
+    words.textContent = text || 'The WorldKit menu is folded so you can see the page.';
+    bar.append(words);
+    const make = (label, icon, run, primary = false) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `menu_button${primary ? ' sillynpc-fold-open' : ''}`;
+        b.innerHTML = icon ? `<i class="fa-solid ${icon}"></i> ` : '';
+        b.append(document.createTextNode(label));
+        b.addEventListener('click', run);
+        return b;
+    };
+    for (const a of actions || []) bar.append(make(a.label, a.icon, () => { try { a.run(); } catch (err) { console.error(LOG_PREFIX, 'menu bar action failed', err); } }));
+    bar.append(make('Open the menu', 'fa-up-right-and-down-left-from-center', () => unfoldMenu(), true));
+}
+
+function foldManage(barSpec) {
+    const dlg = managePopup?.dlg;
+    if (!dlg || !manageRoot || !dlg.isConnected) return false;
+    if (folded) { drawFoldBar(folded.bar, barSpec); return true; }
+    // Where every part of the menu was scrolled: hidden parts can come back scrolled to the top.
+    const scrolls = [];
+    for (const node of manageRoot.querySelectorAll('*')) {
+        if (node.scrollTop || node.scrollLeft) scrolls.push([node, node.scrollTop, node.scrollLeft]);
+    }
+    let bar = manageRoot.querySelector(':scope > .sillynpc-fold-bar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'sillynpc-fold-bar';
+        manageRoot.prepend(bar);
+    }
+    drawFoldBar(bar, barSpec);
+    folded = { bar, scrolls };
+    dlg.classList.add('sillynpc-menu-folded');
+    for (const [k, v] of Object.entries(FOLD_STYLE)) dlg.style.setProperty(k, v, 'important');
+    // From modal to an ordinary dialog: closing it this way does not close the popup (SillyTavern
+    // completes a popup only through its own buttons and Escape), it only lets the page be used.
+    try { if (dlg.open) dlg.close(); dlg.show(); } catch (err) { console.warn(LOG_PREFIX, 'could not fold the menu', err); }
+    return true;
+}
+
+function unfoldManage() {
+    const dlg = managePopup?.dlg;
+    const was = folded;
+    folded = null;
+    if (!dlg || !dlg.isConnected) return;
+    dlg.classList.remove('sillynpc-menu-folded');
+    for (const k of Object.keys(FOLD_STYLE)) dlg.style.removeProperty(k);
+    applyPopupSize();
+    try { if (dlg.open) dlg.close(); dlg.showModal(); } catch (err) { console.warn(LOG_PREFIX, 'could not open the menu again', err); }
+    const put = () => { for (const [node, top, left] of was?.scrolls || []) if (node.isConnected) { node.scrollTop = top; node.scrollLeft = left; } };
+    put();
+    requestAnimationFrame(put);
+}
+
+registerMenuFold({ fold: foldManage, unfold: unfoldManage });
+
+/** The menu's own fold button, beside its close button. */
+function addFoldButton(visualContent) {
+    if (visualContent.querySelector(':scope > .sillynpc-fold-btn')) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'menu_button sillynpc-fold-btn';
+    b.title = 'Fold the menu to a bar, to see the page behind it';
+    b.innerHTML = '<i class="fa-solid fa-down-left-and-up-right-to-center"></i>';
+    b.addEventListener('click', () => foldMenu({ text: 'The WorldKit menu is folded so you can see the page.' }));
+    visualContent.append(b);
+}
 
 
 /* ─── Theme Helper ───────────────────────────────────────────────────────── */

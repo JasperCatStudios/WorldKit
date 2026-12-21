@@ -1,6 +1,7 @@
 import { POPUP_TYPE, POPUP_RESULT, Popup } from '../../../../popup.js';
 import { saveSettings, getSettings } from './settings.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
+import { foldMenu, unfoldMenu } from './menu-fold.js';
 import { getActiveCharacters } from './characters.js';
 import { cardHaystack } from './ui-grid-filter.js';
 import { sceneNames } from './scene-cast.js';
@@ -37,6 +38,21 @@ const button = (label, title, icon) => {
     if (title) b.title = title;
     return b;
 };
+
+
+/** The bar fold asked for while placing by hand (menu-fold.js), 0 when none. */
+let placingFold = 0;
+
+/**
+ * Every "Place them by hand" button on the page says what pressing it does now. The pane can be
+ * drawn again while placing (a Modules redraw), and placing can end from the folded menu's bar, so
+ * a button's own label would go stale.
+ */
+function syncPlaceButtons() {
+    for (const b of document.querySelectorAll('[data-place-toggle]')) {
+        if (b.lastChild) b.lastChild.textContent = isPlacing() ? 'Done placing' : 'Place them by hand';
+    }
+}
 
 function select(options, value, onChange) {
     const s = el('select', 'text_pole');
@@ -641,9 +657,21 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     const placeBtn = button(isPlacing() ? 'Done placing' : 'Place them by hand',
         'Drag a sprite on the page to move it, and turn the mouse wheel over it to make it bigger or smaller. Each person keeps their own place.',
         'fa-up-down-left-right');
+    placeBtn.dataset.placeToggle = '';
     placeBtn.addEventListener('click', () => {
         setPlacing(!isPlacing());
-        placeBtn.lastChild.textContent = isPlacing() ? 'Done placing' : 'Place them by hand';
+        syncPlaceButtons();
+        // The sprites are on the page behind the menu, and the open menu stops the page being used:
+        // it folds to a bar while they are placed, and Done placing on the bar opens it again.
+        if (isPlacing()) {
+            placingFold = foldMenu({
+                text: 'Placing sprites: drag one to move it, turn the mouse wheel over it to make it bigger or smaller.',
+                actions: [{ label: 'Done placing', icon: 'fa-check', run: () => { setPlacing(false); syncPlaceButtons(); unfoldMenu(placingFold); } }],
+            });
+        } else if (placingFold) {
+            unfoldMenu(placingFold);
+            placingFold = 0;
+        }
     });
     const rereadBtn = button('Read the sprite folders again', 'After adding or removing sprites in Character Expressions.', 'fa-rotate');
     rereadBtn.addEventListener('click', () => { forgetSpriteFolders(); drawCast(); });
