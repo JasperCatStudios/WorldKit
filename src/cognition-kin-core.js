@@ -102,7 +102,16 @@ export function pairVisible(world, a, b, viewer = null) {
  * "Unknown father of Wren Halloway".
  */
 export function addUnknownPerson(world, what, ofName, words = 'n') {
-    const base = `Unknown ${what} of ${str(ofName, 60) || 'someone'}`;
+    // Named for the nearest known person: a sibling of Edelgard's unknown sibling is one more
+    // "Unknown sibling of Edelgard", and anyone else further out is "in Edelgard's family".
+    let root = str(ofName, 80) || 'someone';
+    const chain = [];
+    for (let m; (m = /^Unknown (.+?) (?:of|in) (.+?)(?:'s family)?(?: \(\d+\))?$/.exec(root));) { chain.push(m[1]); root = m[2]; }
+    const SAME = ['sibling', 'brother', 'sister', 'stepsibling', 'stepbrother', 'stepsister', 'cousin'];
+    const base = !chain.length ? `Unknown ${what} of ${root}`
+        : chain.length === 1 && SAME.includes(chain[0]) && SAME.includes(what) && (chain[0].startsWith('step') === what.startsWith('step')) && (chain[0] === 'cousin') === (what === 'cousin')
+            ? `Unknown ${what} of ${root}`
+            : `Unknown ${what} in ${root}'s family`;
     let name = base;
     for (let i = 2; world.people.some(p => fold(p.name) === fold(name)); i++) name = `${base} (${i})`;
     const p = normalizePerson({ name, words, unknown: true });

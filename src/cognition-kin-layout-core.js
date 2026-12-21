@@ -420,5 +420,25 @@ export function treeLayout(world, nameOf = (k) => k) {
         height = Math.max(height, L.height + dy);
         rows = Math.max(rows, L.rows);
     }
+    // A secret on everything between two people (stepsiblings who do not know it) has no link of
+    // its own to draw, so it gets a dotted arc between the two, over their cards.
+    const at = new Map(nodes.map(n => [n.key, n]));
+    for (const sec of world.pairSecrets || []) {
+        const a = at.get(sec.a);
+        const b = at.get(sec.b);
+        if (!a || !b) continue;
+        const [p, q] = a.x <= b.x ? [a, b] : [b, a];
+        const start = [p.x + T.cardW / 2, p.y];
+        const end = [q.x + T.cardW / 2, q.y];
+        const lift = Math.max(24, Math.min(70, Math.abs(end[0] - start[0]) / 4));
+        const ctrl = [(start[0] + end[0]) / 2, Math.min(start[1], end[1]) - lift];
+        const points = [];
+        for (let i = 0; i <= 16; i++) {
+            const t = i / 16;
+            const u = 1 - t;
+            points.push([Math.round(u * u * start[0] + 2 * u * t * ctrl[0] + t * t * end[0]), Math.round(u * u * start[1] + 2 * u * t * ctrl[1] + t * t * end[1])]);
+        }
+        lines.push({ kind: 'pair', style: 'secret', points, linkIds: [sec.id] });
+    }
     return { width: x - T.familyGap + T.pad, height, rows, nodes, lines, families };
 }

@@ -154,3 +154,16 @@ test('ten unknown siblings at once share one unknown parent; cousins share one a
     const one = addRelative(w, k.Lysithea, { rel: 'child', unknown: true, count: 500 }, nameOf);
     assert.match(one.said, /Added 30 unknown children/);
 });
+
+test('an unknown made from an unknown is named for the nearest known person', () => {
+    const { w, k, nameOf } = setup('Edelgard');
+    addRelative(w, k.Edelgard, { rel: 'sibling', unknown: true }, nameOf);
+    const sib = w.people.find(p => p.name === 'Unknown sibling of Edelgard');
+    assert.ok(sib);
+    const names = () => kinNames(w, []).nameOf;
+    addRelative(w, sib.key, { rel: 'sibling', unknown: true }, names());
+    assert.ok(w.people.some(p => p.name === 'Unknown sibling of Edelgard (2)'), w.people.map(p => p.name).join(', '));
+    addRelative(w, sib.key, { rel: 'partner', unknown: true }, names());
+    assert.ok(w.people.some(p => p.name === "Unknown partner in Edelgard's family"));
+    assert.ok(!w.people.some(p => /Unknown \w+ of Unknown/.test(p.name)));
+});

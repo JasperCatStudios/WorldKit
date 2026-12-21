@@ -69,6 +69,47 @@ const CLOSE_RELS = ['parent', 'stepparent', 'partner', 'sibling', 'half', 'steps
 
 /* ---- shared --------------------------------------------------------------------------------- */
 
+/**
+ * Press and drag on a board to move it, like a map. A press on a card, a button or a box still
+ * works as usual, and the click that ends a drag does not count as a press.
+ */
+function dragToPan(viewport) {
+    let start = null;
+    let moved = false;
+    viewport.classList.add('is-pannable');
+    let endedAt = 0;
+    viewport.addEventListener('pointerdown', (e) => {
+        moved = false;
+        if (e.button !== 0 || e.target.closest?.('button, input, select, textarea, a, summary, label')) return;
+        start = { x: e.clientX, y: e.clientY, left: viewport.scrollLeft, top: viewport.scrollTop, id: e.pointerId };
+        moved = false;
+    });
+    viewport.addEventListener('pointermove', (e) => {
+        if (!start || e.pointerId !== start.id) return;
+        const dx = e.clientX - start.x;
+        const dy = e.clientY - start.y;
+        if (!moved && Math.hypot(dx, dy) < 4) return;
+        if (!moved) { moved = true; viewport.classList.add('is-panning'); try { viewport.setPointerCapture?.(e.pointerId); } catch { /* not every browser */ } }
+        viewport.scrollLeft = start.left - dx;
+        viewport.scrollTop = start.top - dy;
+        e.preventDefault();
+    });
+    const end = (e) => {
+        if (!start || (e && e.pointerId !== start.id)) return;
+        start = null;
+        if (moved) endedAt = Date.now();
+        viewport.classList.remove('is-panning');
+    };
+    viewport.addEventListener('pointerup', end);
+    viewport.addEventListener('pointercancel', end);
+    // The click that ends a drag lands on whatever was under the pointer: it is not a press.
+    viewport.addEventListener('click', (e) => {
+        if (moved && Date.now() - endedAt < 400) { e.stopPropagation(); e.preventDefault(); }
+        moved = false;
+    }, true);
+}
+
+
 /** Everyone is in one tree; the group filter (a character's category) only narrows what shows. */
 let group = null;
 const EVERYONE = '\u0000everyone';
@@ -251,7 +292,13 @@ export function renderFamilyTab(body, ctx) {
         for (const line of L.lines) {
             const path = document.createElementNS(NS, 'path');
             path.setAttribute('d', line.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' '));
-            path.setAttribute('class', `is-${line.style}`);
+            path.setAttribute('class', `is-${line.style}${line.kind === 'pair' ? ' is-pair' : ''}`);
+            if (line.kind === 'pair') {
+                const sec = (rec.pairSecrets || []).find(x => x.id === line.linkIds[0]);
+                const t = document.createElementNS(NS, 'title');
+                t.textContent = sec ? `Secret: what ${nameOf(sec.a)} and ${nameOf(sec.b)} are to each other. Known by ${sec.knownBy.map(nameOf).filter(Boolean).join(', ') || 'nobody'}.` : 'Secret';
+                path.append(t);
+            }
             svg.append(path);
         }
         inner.append(svg);
@@ -281,6 +328,7 @@ export function renderFamilyTab(body, ctx) {
     stage.append(inner);
     viewport.append(stage);
     viewport.addEventListener('scroll', () => { famScroll = { left: viewport.scrollLeft, top: viewport.scrollTop, key: w }; });
+    dragToPan(viewport);
     viewport.addEventListener('wheel', (e) => {
         if (!e.ctrlKey) return;
         e.preventDefault();
@@ -735,6 +783,7 @@ export function renderCirclesTab(body, ctx) {
     viewport.append(stage);
     if (nodes.length) size();
     viewport.addEventListener('scroll', () => { crScroll = { left: viewport.scrollLeft, top: viewport.scrollTop, key: `${w}|${shownGroup()}|${crFocus}` }; });
+    dragToPan(viewport);
     viewport.addEventListener('wheel', (e) => {
         if (!e.ctrlKey) return;
         e.preventDefault();
