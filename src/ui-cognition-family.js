@@ -438,6 +438,7 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     unknownBox.append(unknown, el('span', '', 'Unknown (nobody knows who yet)'));
     const words = el('select', 'text_pole');
     const pick = personPicker(source, '', { allowUnlisted: true, placeholder: 'Who: type a name…' });
+    let many = null;
     const fill = () => {
         kind.replaceChildren();
         const kinds = rel.value === 'partner' ? PARTNER_KINDS : ['parent', 'child'].includes(rel.value) ? PARENT_KINDS : [];
@@ -456,6 +457,7 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
         words.replaceChildren();
         for (const v of ['n', 'm', 'f']) words.append(new Option(unknownWhat(rel.value, v), v));
         words.hidden = !unknown.checked;
+        if (many) many.hidden = !unknown.checked;
         pick.hidden = unknown.checked;
     };
     fill();
@@ -465,7 +467,15 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     const row = el('div', 'snpc-cog-bar');
     row.append(rel, kind, through);
     const row2 = el('div', 'snpc-cog-bar');
-    row2.append(unknownBox, words);
+    many = el('input', 'text_pole snpc-ft-many');
+    many.type = 'number';
+    many.min = '1';
+    many.max = '30';
+    many.value = '1';
+    many.title = 'How many unknown relatives of this kind to add at once';
+    many.setAttribute('aria-label', 'How many');
+    many.hidden = !unknown.checked;
+    row2.append(unknownBox, words, many);
     add.append(row, row2, pick, said, button('fa-plus', 'Add', '', () => {
         said.textContent = '';
         let placed = '';
@@ -477,7 +487,7 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
                 if (!p) { said.textContent = ' Pick someone, type a name, or tick Unknown.'; return false; }
                 other = p.key;
             }
-            const res = addRelative(r, self.key, { rel: rel.value, other, unknown: unknown.checked, words: words.value, kind: kind.value, through: through.value }, (k) => kinNames(r, cardsOf(w)).nameOf(k) || name);
+            const res = addRelative(r, self.key, { rel: rel.value, other, unknown: unknown.checked, count: many?.value, words: words.value, kind: kind.value, through: through.value }, (k) => kinNames(r, cardsOf(w)).nameOf(k) || name);
             if (!res.ok) { said.textContent = ` ${res.said}`; return false; }
             famNote = res.said;
             placed = self.key;

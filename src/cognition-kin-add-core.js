@@ -26,6 +26,8 @@ const WHAT = {
     cousin: { n: 'cousin', m: 'cousin', f: 'cousin' },
 };
 
+const PLURAL = { parent: 'parents', partner: 'partners', child: 'children', sibling: 'siblings', stepsibling: 'stepsiblings', auntuncle: 'aunts or uncles', cousin: 'cousins' };
+
 /** What an unknown person added as `rel` is called: "father", "aunt or uncle". */
 export const unknownWhat = (rel, words = 'n') => WHAT[rel]?.[words] || WHAT[rel]?.n || 'relative';
 
@@ -78,6 +80,30 @@ export function throughOptions(world, self, rel) {
  * @returns {{ ok: boolean, said: string, other: string, made: string[] }}
  */
 export function addRelative(world, self, what, nameOf) {
+    // Several unknown relatives of one kind at once (Edelgard's ten unknown siblings).
+    const count = what.unknown ? Math.max(1, Math.min(30, Math.floor(Number(what.count) || 1))) : 1;
+    if (count > 1) {
+        const all = [];
+        let through = what.through || '';
+        for (let i = 0; i < count; i++) {
+            const res = addRelative(world, self, { ...what, count: 1, through }, nameOf);
+            if (!res.ok) {
+                // Nothing of the batch stays when one of them cannot go in.
+                world.people = world.people.filter(p => !all.includes(p.key));
+                world.parents = world.parents.filter(l => !all.includes(l.parent) && !all.includes(l.child));
+                world.partners = world.partners.filter(l => !all.includes(l.a) && !all.includes(l.b));
+                return res;
+            }
+            all.push(...res.made);
+            // The next cousins share the unknown aunt or uncle the first one came through.
+            if (what.rel === 'cousin' && !through) through = res.made.find(k => k !== res.other && throughOptions(world, self, 'cousin').some(x => x.key === k)) || '';
+        }
+        const between = all.length - count;
+        return {
+            ok: true, other: '', made: all,
+            said: ` Added ${count} unknown ${PLURAL[what.rel] || 'relatives'}${between ? `, with ${between === 1 ? 'an unknown person' : `${between} unknown people`} in between` : ''}. Press one to name them when you know who it is.`,
+        };
+    }
     const made = [];
     const fail = (said) => ({ ok: false, said, other: '', made: [] });
     const rel = what.rel;

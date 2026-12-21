@@ -135,3 +135,22 @@ test('the family tree and the circles go in files of their own', () => {
     assert.equal(both.circles.length, 1);
     assert.equal(both.parents.length, 1);
 });
+
+test('ten unknown siblings at once share one unknown parent; cousins share one aunt or uncle', () => {
+    const { w, k, nameOf } = setup('Edelgard', 'Lysithea');
+    const res = addRelative(w, k.Edelgard, { rel: 'sibling', unknown: true, count: 10 }, nameOf);
+    assert.ok(res.ok, res.said);
+    assert.match(res.said, /Added 10 unknown siblings, with an unknown person in between/);
+    const sibs = relativesOf(w, k.Edelgard).filter(r => r.rel === 'sibling');
+    assert.equal(sibs.length, 10);
+    assert.equal(w.people.filter(p => p.unknown).length, 11, 'ten siblings and one shared parent');
+    assert.equal(new Set(w.people.map(p => p.name)).size, w.people.length, 'every name differs');
+    // Any kind works: three unknown cousins, through one unknown aunt or uncle.
+    const c = addRelative(w, k.Lysithea, { rel: 'cousin', unknown: true, count: 3 }, nameOf);
+    assert.ok(c.ok, c.said);
+    assert.equal(relativesOf(w, k.Lysithea).filter(r => r.rel === 'cousin').length, 3);
+    assert.equal(relativesOf(w, k.Lysithea).filter(r => r.rel === 'auntuncle').length, 1);
+    // A count is only for unknown people, and stays in bounds.
+    const one = addRelative(w, k.Lysithea, { rel: 'child', unknown: true, count: 500 }, nameOf);
+    assert.match(one.said, /Added 30 unknown children/);
+});

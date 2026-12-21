@@ -4283,3 +4283,4 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-ft-pair-lock { flex: none; opacity: 0.55; }
 .snpc-ft-pair-lock.is-on { opacity: 1; color: var(--snpc-ft-secret); }
 .snpc-ft-pair { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px dotted var(--snpc-ft-secret); border-radius: 8px; }
+.snpc-ft-many { flex: 0 0 64px; width: 64px; min-width: 0; }
