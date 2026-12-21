@@ -229,7 +229,7 @@ async function showOne(item) {
     const host = ensureStage();
     const ms = cueMs(item.kind, s.speed);
     host.style.setProperty('--wk-cutin-ms', `${ms}ms`);
-    host.className = `wk-cutin is-on is-${item.kind} is-${item.side === 'foe' ? 'foe' : 'player'}`;
+    host.className = `wk-cutin is-on is-${item.kind} is-${item.side === 'foe' ? 'foe' : 'player'}${item.special ? ' is-special' : ''}`;
     const band = el('div', 'wk-cutin-band');
     band.append(el('div', 'wk-cutin-lines'));
     const art = el('img', 'wk-cutin-art');
@@ -282,10 +282,10 @@ export async function playTurnArt(turn, { fighters = {}, namesOf, watched = fals
     for (const cue of cuesForTurn(turn, fighters)) {
         const f = fighters[cue.actor];
         const names = namesOf ? namesOf(cue.actor) : [f?.name];
-        const match = resolveCue(index, cue, names);
+        const match = resolveCue(index, cue, names, Math.random, s.specials);
         if (!match) continue;
         queue.push({
-            url: match.url, kind: cue.kind, side: cue.side, name: f?.name || '', label: cue.label,
+            url: match.url, kind: cue.kind, side: cue.side, name: f?.name || '', label: match.label || cue.label, special: Boolean(match.label),
             sound: soundForCue(cue, match, s, (n) => sounds.has(n)),
         });
         added++;
@@ -301,12 +301,14 @@ export async function previewArt(file) {
     const s = artSettings();
     const kind = Object.prototype.hasOwnProperty.call(ART_KIND_LABELS, file.what) ? file.what : 'attack';
     const cue = { kind, keys: kind === file.what ? [] : [file.what] };
+    const special = (s.specials || []).find(sp => sp.who === file.who && sp.what === file.what);
     const sounds = s.sound ? await availableSounds() : new Map();
     soundCache = sounds;
     soundCacheAt = Date.now();
     queue.push({
         url: file.url, kind, side: 'player', name: file.who === ANYONE ? '' : (file.whoName || file.who),
-        label: kind === file.what ? ART_KIND_LABELS[kind] : (file.whatName || file.what),
+        label: special?.name || (kind === file.what ? ART_KIND_LABELS[kind] : (file.whatName || file.what)),
+        special: Boolean(special),
         sound: soundForCue(cue, { who: file.who, what: file.what }, s, (n) => sounds.has(n)),
     });
     run();

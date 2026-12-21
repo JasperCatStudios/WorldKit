@@ -212,3 +212,44 @@ test('pictures saved through SillyTavern\'s own save (dots made underscores) are
     // A doubled extension counts once.
     assert.equal(A.parseArtFileName('Reina.attack.png.png').what, 'attack');
 });
+
+test('a special is named art that plays first on the moments or abilities picked, with its name', () => {
+    const idx = A.buildArtIndex(['Ichigo Kurosaki.bankai.webp', 'Ichigo Kurosaki.attack.webp', 'Ichigo Kurosaki.senbonzakura.webp', 'any.final_getsuga.png']).index;
+    const specials = A.normalizeArtSettings({ specials: [
+        { whoName: 'Ichigo Kurosaki', name: 'Bankai' },                                      // its own name: the Bankai ability
+        { whoName: 'Ichigo Kurosaki', name: 'Senbonzakura', on: ['crit', 'Getsuga Tenshō'] }, // a crit or Getsuga Tensho
+        { whoName: 'any', name: 'Final Getsuga', on: ['final_getsuga_tensho'] },
+        { name: 'attack' },                                                                   // a moment's name is not a special
+        { name: '' },
+    ] }).specials;
+    assert.deepEqual(specials.map(s => [s.who, s.what, s.on]), [
+        ['ichigo_kurosaki', 'bankai', ['bankai']],
+        ['ichigo_kurosaki', 'senbonzakura', ['crit', 'getsuga_tensho']],
+        ['any', 'final_getsuga', ['final_getsuga_tensho']],
+    ]);
+    const who = ['Ichigo Kurosaki'];
+    const bankai = A.resolveCue(idx, { kind: 'attack', keys: ['bankai', 'zanjutsu'] }, who, () => 0, specials);
+    assert.deepEqual([bankai.what, bankai.label], ['bankai', 'Bankai']);
+    assert.equal(A.resolveCue(idx, { kind: 'crit', keys: ['slash'] }, who, () => 0, specials).label, 'Senbonzakura');
+    assert.equal(A.resolveCue(idx, { kind: 'attack', keys: ['getsuga_tensho'] }, who, () => 0, specials).label, 'Senbonzakura');
+    // Anyone's special works for someone else; a plain attack keeps the plain picture and no special label.
+    assert.equal(A.resolveCue(idx, { kind: 'attack', keys: ['final_getsuga_tensho'] }, ['Rukia'], () => 0, specials).label, 'Final Getsuga');
+    const plain = A.resolveCue(idx, { kind: 'attack', keys: ['slash'] }, who, () => 0, specials);
+    assert.equal(plain.what, 'attack');
+    assert.equal(plain.label, undefined);
+    // A special with no picture shows nothing of its own: the normal order goes on.
+    const none = A.resolveCue(A.buildArtIndex(['Ichigo Kurosaki.attack.webp']).index, { kind: 'attack', keys: ['bankai'] }, who, () => 0, specials);
+    assert.equal(none.what, 'attack');
+    // Its picture's sound pick is found like any other.
+    assert.equal(A.soundForCue({ kind: 'attack', keys: ['bankai'] }, bankai, { picks: { 'ichigo_kurosaki|bankai': 'spiritual_pressure_surge' } }, () => true), 'spiritual_pressure_surge');
+});
+
+test('specials are saved in place by person and name, and removed', () => {
+    let list = A.saveSpecial([], { whoName: 'Reina', name: 'Bolganone Burst', on: ['bolganone'] });
+    list = A.saveSpecial(list, { whoName: 'Reina', name: 'bolganone burst', on: ['crit'] });
+    assert.equal(list.length, 1);
+    assert.deepEqual(list[0].on, ['crit']);
+    list = A.saveSpecial(list, { whoName: 'any', name: 'Bolganone Burst' });
+    assert.equal(list.length, 2);
+    assert.deepEqual(A.removeSpecial(list, 'Reina', 'Bolganone Burst').map(s => s.who), ['any']);
+});

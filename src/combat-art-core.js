@@ -63,7 +63,43 @@ export const ART_DEFAULTS = Object.freeze({
     speed: 'normal',
     kindSounds: {},      // moment -> sound name ('' is the default, 'none' is silence)
     picks: {},           // "who|what" -> sound name, for one picture or (who "any") an ability for anyone
+    specials: [],        // named specials: { whoName, name, on: [what] } (see normalizeSpecial)
 });
+
+/** Most specials kept, and most moments or abilities one special plays on. */
+export const MAX_SPECIALS = 200;
+export const MAX_SPECIAL_ON = 16;
+
+/**
+ * A special: art you name yourself ("Bankai", "Senbonzakura Kageyoshi") for one person or anyone, and the moments or
+ * abilities it plays on. Its picture is the file WHO.NAME (like an ability's), and the cut-in shows its name.
+ * `on` holds slugs of abilities, actions, weapons or moments; empty means its own name (a special named after an
+ * ability plays when that ability is used). Null when it has no name.
+ */
+export function normalizeSpecial(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const name = String(r.name ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const what = artSlug(name);
+    if (!what || ART_KINDS.includes(what)) return null;
+    const whoName = String(r.whoName ?? r.who ?? '').trim().slice(0, 80) || ANYONE;
+    const on = [...new Set((Array.isArray(r.on) ? r.on : []).map(artSlug).filter(Boolean))].slice(0, MAX_SPECIAL_ON);
+    return { whoName, who: artSlug(whoName) || ANYONE, name, what, on: on.length ? on : [what] };
+}
+
+/** Adds a special or puts it in place of the one with the same person and name. Returns the new list. */
+export function saveSpecial(list, special) {
+    const s = normalizeSpecial(special);
+    if (!s) return Array.isArray(list) ? list : [];
+    const rest = (Array.isArray(list) ? list : []).map(normalizeSpecial).filter(Boolean).filter(x => !(x.who === s.who && x.what === s.what));
+    return [...rest, s].slice(-MAX_SPECIALS);
+}
+
+/** Takes one special off the list (by person and name). */
+export function removeSpecial(list, whoName, name) {
+    const who = artSlug(whoName) || ANYONE;
+    const what = artSlug(name);
+    return (Array.isArray(list) ? list : []).map(normalizeSpecial).filter(Boolean).filter(x => !(x.who === who && x.what === what));
+}
 
 const SOUND_NAME = /^[a-z0-9_]{1,60}$/;
 
@@ -101,6 +137,7 @@ export function normalizeArtSettings(raw) {
         speed: Object.prototype.hasOwnProperty.call(SPEEDS, r.speed) ? r.speed : ART_DEFAULTS.speed,
         kindSounds,
         picks,
+        specials: (Array.isArray(r.specials) ? r.specials : []).reduce((list, x) => saveSpecial(list, x), []),
     };
 }
 
@@ -277,13 +314,24 @@ function labelOf(fighter, slug) {
  * @param {{ kind: string, keys?: string[], keysOnly?: boolean }} cue
  * @param {string[]} names the person's names, best first (their name, then a generic enemy's class)
  * @param {() => number} [rng]
- * @returns {{ url: string, who: string, what: string } | null}
+ * @param {object[]} [specials] the named specials (normalizeArtSettings): one that is for this person (or anyone) and
+ *   plays on one of the moment's abilities or on the moment itself comes first, with its own name as the label
+ * @returns {{ url: string, who: string, what: string, label?: string } | null}
  */
-export function resolveCue(index, cue, names = [], rng = Math.random) {
+export function resolveCue(index, cue, names = [], rng = Math.random, specials = []) {
     if (!index || !cue?.kind) return null;
     const who = uniq(names.map(artSlug));
     const keys = uniq((cue.keys || []).map(artSlug));
     const kinds = cue.keysOnly ? [] : cue.kind === 'crit' ? ['crit', 'attack'] : [cue.kind];
+    const triggers = new Set([...keys, ...(cue.keysOnly ? [] : [cue.kind])]);
+    // The person's own specials first, then those for anyone; within each, the order they were made.
+    for (const w of [...who, ANYONE]) {
+        for (const sp of (specials || []).map(normalizeSpecial).filter(Boolean)) {
+            if (sp.who !== w || !sp.on.some(t => triggers.has(t))) continue;
+            const list = index.get(`${sp.who}|${sp.what}`);
+            if (list?.length) return { url: list[Math.floor(rng() * list.length) % list.length], who: sp.who, what: sp.what, label: sp.name };
+        }
+    }
     const tries = [];
     for (const w of who) for (const k of keys) tries.push([w, k]);
     for (const w of who) for (const k of kinds) tries.push([w, k]);

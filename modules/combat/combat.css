@@ -876,3 +876,24 @@
 .sillynpc-combat-art-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; max-width: 200px; font-size: 0.8em; overflow-wrap: anywhere; }
 .sillynpc-combat-art-pick img { width: 100%; height: 150px; object-fit: contain; background: rgba(0, 0, 0, 0.15); border-radius: 6px; }
 .sillynpc-combat-art-pair { flex-wrap: wrap; }
+
+/* Combat art: specials (named art, like Bankai). The cut-in is gold, a little larger, with its name big. */
+.wk-cutin.is-special { --wk-cutin-tint: 245, 200, 70; }
+.wk-cutin.is-special .wk-cutin-art { height: 90vh; }
+.wk-cutin.is-special .wk-cutin-label { font-size: clamp(32px, 7vw, 84px); letter-spacing: 0.08em; }
+.wk-cutin.is-special.is-hurt .wk-cutin-band, .wk-cutin.is-special.is-hurt .wk-cutin-text { display: block; }
+.sillynpc-combat-art-card.is-special { border-color: rgba(245, 200, 70, 0.7); }
+.sillynpc-combat-art-on { font-size: 0.8em; opacity: 0.85; overflow-wrap: anywhere; }
+.sillynpc-combat-art-create { margin-top: 8px; }
+.sillynpc-combat-art-special-form .sillynpc-combat-field input { width: 100%; }
+.sillynpc-combat-art-on-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    max-height: 38vh;
+    overflow: auto;
+    padding: 4px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3));
+    border-radius: 6px;
+}
+.sillynpc-combat-art-on-title { flex-basis: 100%; font-weight: 600; margin-top: 6px; }

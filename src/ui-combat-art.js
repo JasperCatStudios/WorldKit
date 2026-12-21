@@ -10,7 +10,7 @@ import {
 } from './combat-art.js';
 import {
     ART_FOLDER, ART_KINDS, ART_KIND_LABELS, ANYONE, DEFAULT_KIND_SOUNDS, SPEEDS, artSlug, hintedSound,
-    slotFiles, planUploads, uploadRequest, savedFileName, parseArtFileName,
+    slotFiles, planUploads, uploadRequest, savedFileName, parseArtFileName, normalizeSpecial, saveSpecial, removeSpecial,
 } from './combat-art-core.js';
 
 import { PRODUCT_NAME } from './constants.js';
@@ -378,7 +378,9 @@ function drawPictures(host, sounds, rerender) {
 
     // Their abilities and gear, then anything else that already has a picture for them.
     const own = artSlug(whoName) === ANYONE ? [] : ownThings(person?.record);
-    const shownSlugs = new Set(ART_KINDS);
+    // Specials have their own list below, so their pictures are not shown twice.
+    const specials = specialsOf(whoName);
+    const shownSlugs = new Set([...ART_KINDS, ...specials.map(sp => sp.what)]);
     const abilityTiles = el('div', 'sillynpc-combat-art-tiles');
     for (const name of own) { if (!shownSlugs.has(artSlug(name))) { shownSlugs.add(artSlug(name)); abilityTiles.append(slotTile({ whoName, whoLabel, what: name, label: name, have: mine(name), sounds, rerender })); } }
     for (const f of files.filter(x => x.who === artSlug(whoName))) {
@@ -414,10 +416,208 @@ function drawPictures(host, sounds, rerender) {
     }));
     host.append(other);
 
+    drawSpecials(host, { whoName, whoLabel, person, own, known, specials, mine, sounds, rerender });
+
     if (artIgnored().length) {
         host.append(el('p', 'notes', `In the folder but not used (not named WHO.WHAT.ext): ${artIgnored().slice(0, 12).join(', ')}${artIgnored().length > 12 ? '...' : ''}`));
     }
     primeArt([whoName]).catch(() => {});
+}
+
+/* ---- specials ---------------------------------------------------------------------- */
+
+/** The specials made for this person (or, for Anyone, for anyone). */
+function specialsOf(whoName) {
+    const who = artSlug(whoName) || ANYONE;
+    return (artSettings().specials || []).map(normalizeSpecial).filter(sp => sp && sp.who === who);
+}
+
+/** What a special can play on, by slug -> label: the moments, then the person's own things, then the world's. */
+function triggerChoices(own, known) {
+    const groups = [['Moments', ART_KINDS.map(k => [k, ART_KIND_LABELS[k]])]];
+    const seen = new Set(ART_KINDS);
+    const add = (title, names) => {
+        const list = [];
+        for (const n of names) { const k = artSlug(n); if (k && !seen.has(k)) { seen.add(k); list.push([k, n]); } }
+        if (list.length) groups.push([title, list]);
+    };
+    add('Their abilities and gear', own);
+    add('Abilities', known.abilities);
+    add('Actions', known.actions);
+    add('Weapons', known.weapons);
+    return groups;
+}
+
+function labelOfTrigger(slug, groups) {
+    for (const [, list] of groups) for (const [k, label] of list) if (k === slug) return label;
+    return nice(slug);
+}
+
+function drawSpecials(host, { whoName, whoLabel, own, known, specials, mine, sounds, rerender }) {
+    host.append(el('div', 'sillynpc-combat-art-sub', artSlug(whoName) === ANYONE ? 'Specials, for anyone' : `${whoLabel}'s specials`));
+    host.append(el('p', 'notes', 'A special is art you name yourself, like Bankai, that plays with its name on screen when '
+        + 'the abilities or moments you pick happen. It comes before the plain picture for those.'));
+    const groups = triggerChoices(own, known);
+    const tiles = el('div', 'sillynpc-combat-art-tiles');
+    for (const sp of specials) {
+        const have = mine(sp.what);
+        const card = el('div', `sillynpc-combat-art-card is-special${have.length ? '' : ' is-empty'}`);
+        const face = el('div', 'sillynpc-combat-art-face');
+        face.setAttribute('role', 'button');
+        face.tabIndex = 0;
+        face.title = `Change ${sp.name}`;
+        if (have.length) {
+            const img = el('img');
+            img.src = shownUrl(have[0].url);
+            img.alt = have[0].file;
+            face.append(img);
+        } else {
+            face.append(el('i', 'fa-solid fa-image'), el('span', '', 'No picture yet'));
+        }
+        const open = () => editSpecial({ whoName, whoLabel, groups, special: sp, have, rerender });
+        face.addEventListener('click', open);
+        face.addEventListener('keydown', (e) => { if (e.target === face && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } });
+        card.append(face, el('div', 'sillynpc-combat-art-what', sp.name));
+        card.append(el('div', 'sillynpc-combat-art-on', `Plays on: ${sp.on.map(k => labelOfTrigger(k, groups)).join(', ')}`));
+        if (have.length) {
+            const key = `${sp.who}|${sp.what}`;
+            card.append(soundPicker(sounds, artSettings().picks[key] || '', defaultSoundFor(sp.what, sounds), (v) => setPick(key, v)));
+        }
+        const buttons = el('div', 'sillynpc-combat-art-buttons');
+        if (have.length) buttons.append(button('Play', () => playOverPage(have[0]), 'menu_button', 'Play it with its sound'));
+        buttons.append(button('Edit', open, 'menu_button', 'Change when it plays, or its picture'));
+        buttons.append(button('Remove', () => removeSpecialAsk({ whoLabel, special: sp, have, known, rerender }), 'menu_button', 'Remove this special'));
+        card.append(buttons);
+        tiles.append(card);
+    }
+    if (tiles.childElementCount) host.append(tiles);
+    host.append(button('Create a special...', () => editSpecial({ whoName, whoLabel, groups, special: null, have: [], rerender }), 'menu_button sillynpc-combat-art-create'));
+}
+
+/**
+ * Makes or changes a special: its name, what it plays on and its picture. Nothing is saved until Save is pressed;
+ * a new picture for a special that has one replaces it (the popup says so).
+ */
+async function editSpecial({ whoName, whoLabel, groups, special, have, rerender }) {
+    const wrap = el('div', 'sillynpc-combat-art-ask sillynpc-combat-art-special-form');
+    wrap.append(el('h3', '', special ? `${special.name} (${whoLabel})` : `A new special for ${whoLabel}`));
+    const name = el('input', 'text_pole');
+    name.placeholder = 'Its name, e.g. Bankai';
+    name.maxLength = 60;
+    if (special) { name.value = special.name; name.disabled = true; name.title = 'To give it another name, make a new special.'; }
+    wrap.append(field('Name', name));
+
+    // The picture: the one it has, or the one picked here.
+    let file = null;
+    const preview = el('div', 'sillynpc-combat-art-pair');
+    const showPreview = () => {
+        preview.replaceChildren();
+        const fig = el('figure');
+        const img = el('img');
+        if (file) img.src = URL.createObjectURL(file);
+        else if (have.length) img.src = shownUrl(have[0].url);
+        if (file || have.length) fig.append(img);
+        fig.append(el('figcaption', '', file ? (have.length ? 'New picture (replaces the current one)' : 'New picture') : (have.length ? 'Current picture' : 'No picture yet')));
+        preview.append(fig);
+    };
+    showPreview();
+    wrap.append(preview, button(have.length ? 'Choose another picture' : 'Choose its picture', async () => {
+        const [picked] = await pickFiles(false);
+        if (picked) { file = picked; showPreview(); }
+    }));
+
+    // What it plays on: ticked boxes in groups; its own name is ticked to start when it matches one.
+    wrap.append(el('div', 'sillynpc-combat-art-sub', 'Plays when'));
+    const boxes = [];
+    const box = el('div', 'sillynpc-combat-art-on-list');
+    for (const [title, list] of groups) {
+        box.append(el('div', 'sillynpc-combat-art-on-title', title));
+        for (const [k, label] of list) {
+            const lab = el('label', 'checkbox_label');
+            const b = el('input');
+            b.type = 'checkbox';
+            b.value = k;
+            b.checked = special ? special.on.includes(k) : false;
+            boxes.push(b);
+            lab.append(b, el('span', '', label));
+            box.append(lab);
+        }
+    }
+    wrap.append(box);
+    const tickOwn = () => {
+        if (special) return;
+        const k = artSlug(name.value);
+        for (const b of boxes) if (b.value === k) b.checked = true;
+    };
+    name.addEventListener('change', tickOwn);
+    wrap.append(el('p', 'notes', 'With nothing ticked it plays when an ability, action or weapon with its own name is used.'));
+
+    let go = false;
+    await new Popup(wrap, POPUP_TYPE.TEXT, '', {
+        okButton: false,
+        cancelButton: false,
+        customButtons: [
+            { text: 'Save', result: POPUP_RESULT.AFFIRMATIVE, action: () => { go = true; } },
+            { text: 'Cancel', result: POPUP_RESULT.NEGATIVE, action: () => { go = false; } },
+        ],
+    }).show();
+    if (!go) return;
+    const made = normalizeSpecial({ whoName, name: special ? special.name : name.value, on: boxes.filter(b => b.checked).map(b => b.value) });
+    if (!made) { toastr.warning('Give the special a name that is not one of the six moments.', PRODUCT_NAME); return; }
+    if (!special && specialsOf(whoName).some(sp => sp.what === made.what)) {
+        toastr.warning(`${whoLabel} already has a special called ${made.name}. Tap it to change it.`, PRODUCT_NAME);
+        return;
+    }
+    if (file) {
+        try {
+            const saved = await saveIntoSlot(file, whoName, made.what, have.length ? 'replace' : 'add');
+            toastr.success(`Saved its picture as ${saved}.`, PRODUCT_NAME);
+        } catch (err) {
+            toastr.error(err.message || String(err), PRODUCT_NAME);
+            return;
+        }
+    }
+    Object.assign(artSettings(), { specials: saveSpecial(artSettings().specials, made) });
+    saveArtSettings();
+    if (!file && !have.length && !slotFiles(artFiles(), whoName, made.what).length) toastr.info(`${made.name} is saved. It shows nothing until it has a picture: tap it to choose one.`, PRODUCT_NAME);
+    await loadArtIndex(true);
+    rerender?.();
+}
+
+/** Removes a special after one press; its picture goes too only when that box stays ticked. */
+async function removeSpecialAsk({ whoLabel, special, have, known, rerender }) {
+    const wrap = el('div', 'sillynpc-combat-art-ask');
+    wrap.append(el('h3', '', `Remove ${whoLabel}'s special ${special.name}?`));
+    // A picture named after an ability is also that ability's picture, so it is kept unless asked.
+    const isThing = [...known.abilities, ...known.actions, ...known.weapons].some(n => artSlug(n) === special.what);
+    const lab = el('label', 'checkbox_label');
+    const del = el('input');
+    del.type = 'checkbox';
+    del.checked = have.length > 0 && !isThing;
+    lab.append(del, el('span', '', `Also delete its picture${have.length > 1 ? 's' : ''}`));
+    if (have.length) wrap.append(lab, el('p', 'notes', isThing
+        ? `The picture is also the one ${special.name} shows as a plain ability, so it is kept unless you tick this.`
+        : `The file is removed from user/images/${ART_FOLDER}/. This cannot be undone.`));
+    let go = false;
+    await new Popup(wrap, POPUP_TYPE.TEXT, '', {
+        okButton: false,
+        cancelButton: false,
+        customButtons: [
+            { text: 'Remove', result: POPUP_RESULT.AFFIRMATIVE, action: () => { go = true; } },
+            { text: 'Cancel', result: POPUP_RESULT.NEGATIVE, action: () => { go = false; } },
+        ],
+    }).show();
+    if (!go) return;
+    Object.assign(artSettings(), { specials: removeSpecial(artSettings().specials, special.whoName, special.name) });
+    saveArtSettings();
+    if (del.checked) {
+        for (const f of have) {
+            try { await deleteFile(f.url); } catch (err) { toastr.error(`Could not delete ${f.file}: ${err.message || err}`, PRODUCT_NAME); }
+        }
+    }
+    toastr.success(`Removed ${special.name}.`, PRODUCT_NAME);
+    await loadArtIndex(true);
+    rerender?.();
 }
 
 /**
