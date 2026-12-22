@@ -10,7 +10,8 @@ export const DEFAULT_KIT_URL = 'https://github.com/JasperCatStudios/Worldkit-Con
 
 /** What a catalog entry may be. `art` is listed for information; it is read straight from the download, not imported. */
 export const KIT_TYPES = Object.freeze({
-    world: 'Worlds',
+    system: 'Worlds (people and rules together)',
+    world: 'Combat rules',
     characters: 'Character packs',
     lorebook: 'Lorebooks',
     items: 'Item databases',
@@ -28,7 +29,7 @@ export const KIT_TYPES = Object.freeze({
 
 /** How the screen arranges them. */
 export const KIT_AREAS = Object.freeze([
-    { id: 'worlds', label: 'Worlds and characters', icon: 'fa-earth-europe', types: ['world', 'characters', 'lorebook', 'items', 'scenes'] },
+    { id: 'worlds', label: 'Worlds and characters', icon: 'fa-earth-europe', types: ['system', 'world', 'characters', 'lorebook', 'items', 'scenes'] },
     { id: 'battle', label: 'Battle figures and maps', icon: 'fa-chess-board', types: ['sprites', 'maps'] },
     { id: 'art', label: 'Artwork', icon: 'fa-image', types: ['art'] },
     { id: 'sounds', label: 'Sounds', icon: 'fa-volume-high', types: ['sounds'] },

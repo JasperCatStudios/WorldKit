@@ -77,7 +77,7 @@ async function loadRemote() {
 /** What the screen lists: the whole download when it is here, else what GitHub has. */
 const listing = () => (state.status === 'ready' ? state.catalog : state.remote?.listing);
 /** What goes into Worldkit's own lists, and so can be found there and taken out again. */
-const IMPORTS = new Set(['world', 'characters', 'lorebook', 'items', 'scenes', 'regex', 'sounds']);
+const IMPORTS = new Set(['system', 'world', 'characters', 'lorebook', 'items', 'scenes', 'regex', 'sounds']);
 
 const savedUrl = () => {
     const url = String(getSettings().contentKitUrl || '').trim();
@@ -225,6 +225,14 @@ async function importItem(item) {
             await importTypeText(text);
             return '';   // it says what it did itself
         }
+        case 'system': {
+            const { importSystemPreset } = await import('./status-logic.js');
+            const have = Object.entries(getSettings().statusTracker?.presets || {}).find(([, p]) => p?.metadata?.kit === item.file);
+            if (have) return `You already have it, as "${have[0]}". To start it afresh, press Remove first.`;
+            const { metadata, world } = importSystemPreset(text, { kit: item.file });
+            const n = world?.characters?.length || 0;
+            return `Added the world "${metadata.name}"${n ? ` with ${n} characters` : ''}. Open it in World Management. The world you are in is not changed.`;
+        }
         case 'characters': {
             const result = await importCharacters(parseTransferFile(text), { onCollision: async () => 'rename' });
             return `Added ${result.added.length} character${result.added.length === 1 ? '' : 's'}${result.skipped.length ? `, skipped ${result.skipped.length}` : ''}.`;
@@ -349,6 +357,21 @@ async function footprint(item) {
         const name = baseName(item.file).replace(/\.json$/i, '');
         if (!Array.isArray(world_names) || !world_names.includes(name)) return null;
         return { names: [name], remove: async () => { await deleteWorldInfo(name); return 'Lorebook deleted.'; } };
+    }
+    if (item.type === 'system') {
+        const presets = getSettings().statusTracker?.presets || {};
+        const mine = Object.keys(presets).filter(name => presets[name]?.metadata?.kit === item.file);
+        if (!mine.length) return null;
+        return {
+            names: mine,
+            remove: async () => {
+                const { deleteSystemPreset, getActiveSystem } = await import('./status-logic.js');
+                const open = getActiveSystem();
+                if (mine.includes(open)) throw new Error(`You are in "${open}". Open another world first, in World Management.`);
+                for (const name of mine) deleteSystemPreset(name);
+                return `Removed ${mine.length} world${mine.length === 1 ? '' : 's'}, with everything in ${mine.length === 1 ? 'it' : 'them'}.`;
+            },
+        };
     }
     if (!['world', 'characters', 'items', 'scenes'].includes(item.type)) return null;
     const text = await fetchKitText(item.file);
@@ -520,12 +543,13 @@ function itemRow(item, rerender) {
     const copies = item.type === 'workflow';
     const mark = state.found.get(item.file) || (isRegexInstalled(item) ? {} : null);
     const installed = Boolean(mark);
-    if (installed) text.append(document.createElement('br'), el('small', 'notes', 'Installed. Pressing Update refreshes it in place; it is never added twice.'));
+    if (installed) text.append(document.createElement('br'), el('small', 'notes', item.type === 'system' ? 'In your worlds. Open it in World Management.' : 'Installed. Pressing Update refreshes it in place; it is never added twice.'));
     const verb = copies ? 'Copy' : (installed ? 'Update' : 'Import');
     const online = state.status !== 'ready';
     const buttons = el('div');
     buttons.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap;';
-    buttons.append(button(verb, copies ? 'fa-copy' : (installed ? 'fa-rotate' : 'fa-file-import'), async () => {
+    // A world that is played in is never refreshed over: it is there, or it is removed and imported again.
+    if (!(installed && item.type === 'system')) buttons.append(button(verb, copies ? 'fa-copy' : (installed ? 'fa-rotate' : 'fa-file-import'), async () => {
         state.busy = item.file;
         try {
             const sentence = await importItem(item);

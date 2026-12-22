@@ -2518,7 +2518,9 @@ export function saveSystemPreset(name, description = '', author = 'User') {
         metadata: {
             name,
             description,
-            author
+            author,
+            // Where it came from, when it came from the Content Kit, so the kit can find it again.
+            ...(st.presets?.[name]?.metadata?.kit ? { kit: st.presets[name].metadata.kit } : {}),
         },
         config: {
             ...copyExcept(settings, SYSTEM_EXCLUDED_ROOT),
@@ -2838,15 +2840,22 @@ export function deleteSystemPreset(name) {
 }
 
 /**
- * Imports a system preset from a JSON string.
+ * Imports a system preset from a JSON string. A world that already has the name is never replaced: the new one is
+ * put beside it with a number.
+ *
+ * @param {string} jsonText
+ * @param {{ kit?: string }} [options] kit: the Content Kit file it comes from
  */
-export function importSystemPreset(jsonText) {
+export function importSystemPreset(jsonText, { kit = '' } = {}) {
     const profile = JSON.parse(jsonText);
-    if (!profile.config || !profile.metadata || !profile.metadata.name) {
+    if (!profile?.config || typeof profile.metadata?.name !== 'string' || !profile.metadata.name.trim()) {
         throw new Error('Invalid System Profile format.');
     }
     const settings = getSettings();
     if (!settings.statusTracker.presets) settings.statusTracker.presets = {};
+    profile.metadata.name = unusedSystemName(settings.statusTracker.presets, profile.metadata.name.trim());
+    delete profile.metadata.kit;
+    if (kit) profile.metadata.kit = kit;
     settings.statusTracker.presets[profile.metadata.name] = profile;
     saveSettings();
     return profile;

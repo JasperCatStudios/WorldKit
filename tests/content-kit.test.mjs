@@ -23,6 +23,12 @@ test('packs: each folder that can be chosen by itself, with only the files it ne
     assert.deepEqual(packsFromTree(null), []);
 });
 
+test('a whole world is a kind of its own in the catalog, listed first', () => {
+    const { items } = normalizeCatalog({ items: [{ type: 'system', name: 'Bleach', file: 'worlds/bleach_system.json' }, { type: 'system', name: 'Bad', file: '../x.json' }] });
+    assert.deepEqual(items.map(i => i.type), ['system']);
+    assert.equal(KIT_AREAS[0].types[0], 'system');
+});
+
 test('a file of a chosen pack is read from this computer', () => {
     assert.equal(packOf('art/fe/banners/a.png', ['art/fe/banners']), 'art/fe/banners');
     assert.equal(packOf('art/fe/banners-old/a.png', ['art/fe/banners']), '');
