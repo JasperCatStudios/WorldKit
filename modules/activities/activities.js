@@ -31,7 +31,7 @@ import { teaMenu, teaChoices, snackChoices } from '../../src/activity-tea-core.j
 import { tiredText } from '../../src/activity-energy-core.js';
 import {
     activitySettings, saveActivitySettings, activePreset, partnerList, cardOf, studySubjects, subjectsOf, userName,
-    inventoryActive, craftTier, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable,
+    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable,
 } from './activities-runtime.js';
 
 /**
@@ -623,7 +623,9 @@ function showDrill(activity) {
 
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
-    box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}`}.`.trim()));
+    box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}, and the last three are a spar against them`}.`.trim()));
+    const best = drillBest(activity.id);
+    if (best) box.append(el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (combo ${best.combo}).`));
 
     // What it trains: the drill's own proficiency when it names one the combat type has, else any the player picks.
     const subjects = allSubjects();
@@ -654,6 +656,8 @@ function showDrill(activity) {
         runDrill(w, {
             partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, drill, difficulty: s.difficulty,
             subject: subject.value, subjectLabel: subject.selectedOptions[0]?.textContent || '', onLeave: () => showHub(), onAgain: again,
+            // The partner's skill in what the drill trains sets how well they do in the spar at the end.
+            partnerTier: partner.alone ? 0 : craftTier(subject.value, partner.name),
         });
     });
     const back = el('button', 'snpc-act-btn is-quiet', 'Back');

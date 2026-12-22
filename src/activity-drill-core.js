@@ -3,15 +3,17 @@ import { zoneWidth, sweepMs, markerAt, hitQuality } from './activity-harvest-cor
 
 /**
  * Skill drills (fork): short, repeatable practice for one proficiency, written as DATA so a world can add its own
- * (a bow drill, a spell-practice drill, a riding drill) without any new code. One reusable mechanic is built so far:
- * "target". A mark crosses a lane and the player taps when it is inside the ring. A drill only chooses how many rounds,
- * how fast, how wide the ring is, and how much the mark wobbles (wind, a nervous horse, an unsteady hand).
+ * (a bow drill, a spell-practice drill, a riding drill) without any new code. A drill picks one of five moves (`mechanic`):
+ * "target" (a mark crosses a lane; tap inside the ring), "popup" (tap marks that pop up and fade), "swipe" (strike the way the
+ * arrow points as the ring closes), "sigil" (draw through numbered points in order) and "beat" (step in the right lane on the
+ * beat). Their rules are in activity-drill-moves-core.js. A drill also chooses how many rounds, how fast, how wide the ring is, and
+ * how much the mark wobbles (wind, a nervous horse, an unsteady hand).
  *
  * The words (what the mark is called, what the tap does) are data on the drill, never code, so a drill can be renamed for
  * any world. Pure: no DOM, no SillyTavern imports. Chance is injected as `rng`.
  */
 
-export const DRILL_MECHANICS = Object.freeze(['target']);
+export const DRILL_MECHANICS = Object.freeze(['target', 'popup', 'swipe', 'sigil', 'beat']);
 const DIFFICULTIES = ['easy', 'normal', 'hard'];
 const diff = (d) => (DIFFICULTIES.includes(d) ? d : 'normal');
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -22,8 +24,8 @@ const slug = (v) => String(v ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').sl
 /** Neutral built-in drills. A preset's own drills replace these by id and may add more. */
 export const GENERIC_DRILLS = Object.freeze({
     target: Object.freeze({
-        id: 'target', mechanic: 'target', label: 'Target Practice', rounds: 6, wobble: 0, speed: 1, ring: 1,
-        blurb: 'A steady mark crosses the lane. Tap when it is inside the ring.',
+        id: 'target', mechanic: 'popup', label: 'Target Practice', rounds: 8, wobble: 0, speed: 1, ring: 1,
+        blurb: 'Targets pop up and fade. Tap each one before it is gone: the quicker, the better.',
         terms: Object.freeze({ mark: 'target', action: 'Tap', place: 'the range' }),
     }),
     moving: Object.freeze({

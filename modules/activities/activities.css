@@ -480,3 +480,75 @@
 }
 .snpc-act-itemmark[hidden], .snpc-act-itemcheck[hidden] { display: none; }
 .snpc-act-hostgroup .snpc-act-itemname { white-space: normal; text-align: center; line-height: 1.15; max-width: 100%; }
+
+/* ============================================================
+   Drills with moves of their own (fork): popup, swipe, sigil and beat, with a combo meter and a spar.
+   One stage for every move; on a phone it is taller so a thumb has room.
+   ============================================================ */
+.snpc-act-drill { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+.snpc-drill-hud { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; max-width: 560px; font-size: 14px; }
+.snpc-drill-combo { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; justify-content: center; }
+.snpc-drill-combobar { position: relative; width: 110px; height: 8px; border: 1px solid #a4947d; border-radius: 5px; overflow: hidden; }
+.snpc-drill-combofill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #e69138, #f1c232); transition: width 0.15s; }
+.snpc-drill-combo.is-hot b { color: #f1c232; text-shadow: 0 0 6px #e69138; }
+.snpc-drill-points { font-variant-numeric: tabular-nums; color: #f0dfbc; }
+.snpc-drill-spar { width: 100%; max-width: 560px; text-align: center; font-weight: bold; color: #ffd9a0; background: rgba(192, 80, 77, 0.25); border: 1px solid #c0504d; border-radius: 8px; padding: 3px 8px; }
+.snpc-drill-stage { position: relative; width: 100%; max-width: 560px; aspect-ratio: 16 / 10; background: radial-gradient(ellipse at center, #2b2f36, #1b1d21); border: 1px solid #4a4640; border-radius: 12px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.snpc-act-drill.is-target .snpc-drill-stage { aspect-ratio: auto; display: flex; align-items: center; padding: 18px 10px; }
+.snpc-drill-pop { position: absolute; left: 0; right: 0; top: 6%; text-align: center; font-size: 24px; font-weight: bold; color: #fff; text-shadow: 0 2px 4px #000; pointer-events: none; opacity: 0; transform: scale(0.8); transition: opacity 0.2s, transform 0.2s; }
+.snpc-drill-pop.is-on { opacity: 1; transform: scale(1); }
+.snpc-drill-pop.is-perfect { color: #f1c232; }
+.snpc-drill-pop.is-miss { color: #e07a5f; }
+.snpc-drill-controls { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; max-width: 560px; }
+.snpc-drill-timer { position: absolute; left: 6%; right: 6%; bottom: 6px; height: 6px; border-radius: 4px; background: #3a3632; overflow: hidden; }
+.snpc-drill-timerfill { height: 100%; width: 100%; background: #6fd6ae; }
+
+/* popup: a 3 by 3 field */
+.snpc-drill-field { position: absolute; inset: 8px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 6px; }
+.snpc-drill-cell { position: relative; border: 1px dashed #4a4640; border-radius: 10px; background: transparent; cursor: crosshair; padding: 0; }
+.snpc-drill-cell:focus-visible { outline: 2px solid #ead4ae; }
+.snpc-drill-cellring { position: absolute; left: 50%; top: 50%; width: 64%; aspect-ratio: 1; margin: 0; translate: -50% -50%; border-radius: 50%; transform: scale(0); background: radial-gradient(circle, #fff 0 18%, #c0504d 19% 36%, #fff 37% 52%, #c0504d 53%); box-shadow: 0 0 10px rgba(255, 255, 255, 0.4); pointer-events: none; }
+.snpc-drill-cell.is-decoy .snpc-drill-cellring { background: radial-gradient(circle, #555 0 30%, #7b4a8c 31%); box-shadow: none; }
+
+/* swipe: the post, its arrow and the closing ring */
+.snpc-drill-post { position: absolute; left: 50%; top: 46%; width: 34%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: #3d342a; border: 3px solid #6b5a46; display: flex; align-items: center; justify-content: center; }
+.snpc-drill-post.is-live { border-color: #e6c38f; }
+.snpc-drill-arrow { font-size: clamp(34px, 9vw, 64px); color: #fff4df; line-height: 1; }
+.snpc-drill-arrow.is-feint { color: #f1c232; }
+.snpc-drill-closering { position: absolute; inset: -6%; border-radius: 50%; border: 3px solid #6fd6ae; transform: scale(0); pointer-events: none; }
+.snpc-drill-closering.is-closed { border-color: #f1c232; box-shadow: 0 0 12px #f1c232; }
+.snpc-drill-pad { display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 40px); gap: 4px; }
+.snpc-drill-padbtn { border: 1px solid #a4947d; border-radius: 8px; background: #2a2725; color: #eee7da; font-size: 20px; cursor: pointer; }
+.snpc-drill-padbtn:active { background: #3d3833; }
+
+/* sigil: numbered points */
+.snpc-drill-sigil { position: absolute; inset: 0; }
+.snpc-drill-point { position: absolute; width: clamp(34px, 9%, 52px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 2px solid #9fc5e8; background: rgba(111, 168, 220, 0.18); color: #e8f4ff; font-weight: bold; font-size: 16px; padding: 0; cursor: pointer; }
+.snpc-drill-point.is-next { border-color: #fff; box-shadow: 0 0 12px #9fc5e8; }
+.snpc-drill-point.is-hit { background: #6fa8dc; border-color: #e8f4ff; color: #10202e; }
+.snpc-drill-point.is-decoy { border-color: #7b4a8c; color: #c39bd3; background: rgba(123, 74, 140, 0.2); }
+
+/* beat: lanes and notes */
+.snpc-drill-lanes { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--lanes, 2), 1fr); }
+.snpc-drill-lane { position: relative; border-right: 1px solid #3a3632; cursor: pointer; }
+.snpc-drill-lane:last-of-type { border-right: 0; }
+.snpc-drill-lane.is-hit { animation: snpc-drill-lanehit 0.18s ease-out; }
+@keyframes snpc-drill-lanehit { from { background: rgba(111, 214, 174, 0.25); } to { background: transparent; } }
+.snpc-drill-hitline { position: absolute; left: 0; right: 0; top: 86%; height: 4px; background: #6fd6ae; box-shadow: 0 0 8px #6fd6ae; pointer-events: none; }
+.snpc-drill-note { position: absolute; left: 18%; right: 18%; height: 9%; translate: 0 -50%; border-radius: 8px; background: linear-gradient(#fff4df, #e6c38f); pointer-events: none; }
+.snpc-drill-note.is-ghost { background: transparent; border: 2px dashed #9a8f80; }
+.snpc-drill-note.is-done { opacity: 0.25; }
+.snpc-drill-lanebtns { display: flex; gap: 8px; width: 100%; justify-content: center; }
+.snpc-drill-lanebtns .snpc-act-btn { flex: 1 1 0; max-width: 180px; }
+
+@media (max-width: 600px), (pointer: coarse) {
+    .snpc-drill-stage { aspect-ratio: 4 / 3.4; }
+    .snpc-act-drill.is-beat .snpc-drill-stage { aspect-ratio: 3 / 4; max-height: 52dvh; }
+    .snpc-drill-pad { grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 46px); }
+    .snpc-drill-hud { font-size: 13px; }
+    .snpc-drill-combobar { width: 70px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .snpc-drill-pop, .snpc-drill-combofill { transition: none; }
+    .snpc-drill-lane.is-hit { animation: none; }
+}

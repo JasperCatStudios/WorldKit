@@ -1,5 +1,6 @@
 import { normalizeStreaks } from './activity-streak-core.js';
 import { normalizeGarden } from './activity-harvest-core.js';
+import { normalizeBests } from './activity-drill-moves-core.js';
 
 /**
  * The chat's activity record (fork): the streaks, the garden, the exam attempts, and the key for "today".
@@ -38,11 +39,40 @@ export function noteExamAttempt(store, prof, day) {
     return { ...obj(store), exams };
 }
 
-/** The chat's activity record, repaired: { version, streaks, garden, exams, open }. */
+/** The chat's activity record, repaired: { version, streaks, garden, exams, bests, journal, discoveries, open }. */
 export function normalizeActivityStore(raw) {
     const r = obj(raw);
     // How many days in a row each activity has been done (see activity-streak-core.js).
-    return { version: STORE_VERSION, streaks: normalizeStreaks(r.streaks), garden: normalizeGarden(r.garden), exams: normalizeExamAttempts(r.exams), open: null };
+    return {
+        version: STORE_VERSION, streaks: normalizeStreaks(r.streaks), garden: normalizeGarden(r.garden), exams: normalizeExamAttempts(r.exams),
+        // The best drill scores (activity-drill-moves-core.js), the fish journal and the recipes found by experimenting.
+        bests: normalizeBests(r.bests), journal: normalizeJournal(r.journal), discoveries: normalizeDiscoveries(r.discoveries),
+        open: null,
+    };
+}
+
+/** The fish journal: { [fish name]: { count, best, first } }, best being the heaviest weight landed. */
+export function normalizeJournal(raw) {
+    const out = {};
+    for (const [k, v] of Object.entries(obj(raw)).slice(-200)) {
+        const name = text(k, 60);
+        const count = Math.max(0, Math.min(99999, Math.floor(Number(obj(v).count)) || 0));
+        if (!name || !count) continue;
+        const best = Math.max(0, Math.min(9999, Math.round((Number(obj(v).best) || 0) * 10) / 10));
+        out[name] = { count, best, first: text(obj(v).first, 80) };
+    }
+    return out;
+}
+
+/** The recipes found by experimenting, by craft: { [craftId]: [recipeId, ...] }. */
+export function normalizeDiscoveries(raw) {
+    const out = {};
+    for (const [k, v] of Object.entries(obj(raw)).slice(-40)) {
+        const craft = String(k).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30);
+        const ids = [...new Set((Array.isArray(v) ? v : []).map(x => String(x ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30)).filter(Boolean))].slice(0, 60);
+        if (craft && ids.length) out[craft] = ids;
+    }
+    return out;
 }
 
 /**

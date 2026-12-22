@@ -43,6 +43,7 @@ import {
     applyProfXp, unlocksFor, applyUnlocks, progressLine, recordPlay, noteCooked, xpToRung,
 } from '../../src/activity-progress-core.js';
 import { describeState } from '../../src/activity-memory-core.js';
+import { normalizeBests, noteBest } from '../../src/activity-drill-moves-core.js';
 import { BUILT_IN_PRESETS } from '../../src/activity-presets.js';
 import { touchStreak, streakView, streakBonus, boostXp, runText, totalText } from '../../src/activity-streak-core.js';
 
@@ -665,6 +666,19 @@ export function giveItemsNow(items) {
 export function takeItemNow(name, qty = 1) {
     if (!activitySettings().itemsOn) return;
     try { takeItemFor(userName(), name, qty); } catch (err) { console.warn('[Worldkit] could not take the item', err); }
+}
+
+/** The best score kept for a drill in this chat, or null. */
+export function drillBest(drillId) {
+    return normalizeBests(activityStore()?.bests)[String(drillId ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30)] || null;
+}
+
+/** Records a finished drill run against the best score. Returns { isBest, previous }. */
+export function saveDrillBest(drillId, run) {
+    const store = activityStore();
+    const out = noteBest(store?.bests, drillId, { points: run.points, combo: run.bestCombo }, currentDay());
+    if (store && out.isBest) { store.bests = out.bests; saveStore(); }
+    return { isBest: out.isBest, previous: out.previous };
 }
 
 /** This chat's garden. */
