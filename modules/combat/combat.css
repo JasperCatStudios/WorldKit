@@ -909,7 +909,9 @@
 .wk-fig-show { width: 100%; height: 100%; background-repeat: no-repeat; }
 .wk-fig-note { font-size: 0.8em; opacity: 0.8; min-height: 1.3em; }
 .wk-fig-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
-@media (max-width: 600px) { .wk-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.wk-maker { text-align: left; }
+.wk-maker .wk-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 600px) { .wk-figs, .wk-maker .wk-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .wk-map { display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .wk-map-info { width: 100%; min-height: 74px; display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; padding: 6px 10px; background: linear-gradient(#22344c, #16202f); border: 1px solid #a4947d; border-radius: 6px; }
 .wk-map-who { flex: 1 1 0; min-width: 0; display: flex; gap: 8px; align-items: center; }

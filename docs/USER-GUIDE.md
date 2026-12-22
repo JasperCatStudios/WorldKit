@@ -1026,6 +1026,8 @@ Chains, whips and swords that come apart reach one or two tiles. WorldKit goes b
 
 Pictures are optional. Without them the maps are drawn and people are their portraits. To add figures, open **Modules**, **Combat**, **Map figures**: pick who, then tap **Standing**, **Ready**, **Attack** or **Hurt** and choose the picture. **Add several...** takes a whole batch named `Reina.idle.webp`, `Reina.attack.webp` and so on. **When** gives someone another figure for a kind of weapon or a form. **Folder** says where they are kept; it is `combat-sprites` until you change it. Changing it moves nothing, it only looks in the other folder.
 
+**From game files...** makes figures out of files you got yourself: an `.ssbp` animation (SpriteStudio 5, file version 3) with the pictures of the body parts beside it. Unzip the download, pick who the figures are for, press the button and choose the folder. If it holds many figures, pick one from the list. Weapons are often a separate download; choose that folder too and pick the weapon. You see all four poses moving before you save. Everything happens in your browser and nothing is sent anywhere. WorldKit comes with no such files.
+
 You can also put the files in your data under `user/images/` yourself:
 
 | File | What it is |
