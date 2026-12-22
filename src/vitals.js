@@ -1,6 +1,7 @@
 import { hasReadableText } from './message-content.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
+import { reconcileTurns } from './turn-reconcile-core.js';
 import {
     setExtensionPrompt, extension_prompt_types, extension_prompt_roles, name1,
 } from '../../../../../script.js';
@@ -67,6 +68,22 @@ function knownNames() {
     return names;
 }
 
+/**
+ * Follows a character's rename in the open chat: their record here is found by name, so it takes the
+ * new one (unless someone already has it). Other chats keep the old name until opened and renamed there.
+ */
+export function renamePersonFor(oldName, newName) {
+    const store = vitalsStore();
+    const from = String(oldName || '').trim();
+    const to = String(newName || '').trim();
+    if (!store || !from || !to || from.toLowerCase() === to.toLowerCase()) return false;
+    const person = findPerson(store, from);
+    if (!person || findPerson(store, to)) return false;
+    person.name = to;
+    saveStore();
+    return true;
+}
+
 /** One person's vitals in this chat, or null. */
 export function getVitals(name) {
     const store = vitalsStore();
@@ -121,6 +138,12 @@ function commit(update, ctx) {
     const result = applyTurn(store, update, vitalsSettings(), {
         known: knownNames(), player: playerName(), now: Date.now(), ...ctx,
     });
+    // The message's send date goes with the turn, so a delete can find the message it belongs to.
+    if (ctx?.key !== undefined) {
+        const turn = store.turns.find(t => t.key === String(ctx.key));
+        const date = getContext()?.chat?.[ctx.messageId]?.send_date;
+        if (turn && date) turn.sendDate = String(date);
+    }
     saveStore();
     return result;
 }
@@ -276,7 +299,9 @@ export function initVitals() {
             const s = vitalsSettings();
             if (!message || !store || !s.enabled) return;
             const remembered = storedUpdate(message);
-            if (remembered && s.timing === 'request') {
+            // The read this swipe already had comes back whatever the timing: a read made by pressing
+            // Update is as much this swipe's as one made after the reply.
+            if (remembered) {
                 revertTurn(store, String(id));
                 commit(remembered, { key: String(id), swipeId: message.swipe_id ?? 0, messageId: id });
                 return;
@@ -290,11 +315,12 @@ export function initVitals() {
         try {
             const store = vitalsStore();
             if (!store) return;
-            // Newest first: each turn restores what was there before it, so the oldest must be last.
-            const gone = store.turns.filter(t => Number.isInteger(t.messageId) && t.messageId >= Number(newLength))
-                .sort((a, b) => b.messageId - a.messageId).map(t => t.key);
+            // Each turn is matched to its own message (turn-reconcile-core.js). What is gone is taken
+            // back newest first, since each turn restores what was there before it.
+            const { gone, moved } = reconcileTurns(store.turns, getContext()?.chat, newLength);
             for (const key of gone) revertTurn(store, key);
-            if (gone.length) saveStore();
+            for (const { turn, at } of moved) { turn.messageId = at; turn.key = String(at); }
+            if (gone.length || moved.length) saveStore();
         } catch (err) { debugLog('Vitals cleanup after a delete failed', err); }
     });
 

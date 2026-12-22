@@ -482,7 +482,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
             const made = [...(rewards.items || []), ...(rewards.item ? [rewards.item] : [])];
             for (const it of made) {
                 try {
-                    giveItemFor(user, it);
+                    giveItemFor(user, it, { award: true });
                     shown.push(`You received ${it.qty > 1 ? `${it.qty} x ` : ''}${it.name}${it.note ? ` (${it.note})` : ''}.`);
                     extra.push(`${user} came away with ${it.qty > 1 ? `${it.qty} ` : ''}${it.name}${it.note ? `, ${it.note}` : ''}.`);
                 } catch (err) { console.warn('[Worldkit] could not give the item', err); }
@@ -660,7 +660,7 @@ export function packItems() {
 /** Gives items to the player right now (a harvest). Never throws. */
 export function giveItemsNow(items) {
     if (!activitySettings().itemsOn) return;
-    for (const it of items || []) { try { giveItemFor(userName(), it); } catch (err) { console.warn('[Worldkit] could not give the item', err); } }
+    for (const it of items || []) { try { giveItemFor(userName(), it, { award: true }); } catch (err) { console.warn('[Worldkit] could not give the item', err); } }
 }
 
 /** Takes one item from the player (a seed). Never throws. */

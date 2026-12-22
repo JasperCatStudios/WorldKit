@@ -2278,7 +2278,7 @@ export function statsInSystem(stored, listKey) {
  */
 const SYSTEM_EXCLUDED_ROOT = new Set([
     // Carried separately, as the world.
-    'characters', 'personaData', 'master_items',
+    'characters', 'charactersPendingAt', 'personaData', 'master_items',
     // The library itself, and which system is open.
     'statusTracker', 'activeSystem', 'defaultWorld', 'version', 'enabled',
     // Which provider makes images and where the files land: accounts and disk.

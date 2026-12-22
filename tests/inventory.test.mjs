@@ -44,3 +44,22 @@ test('a new preset named like another gets its own id', () => {
     assert.equal(freePresetId(presets, 'Starter Kit'), 'preset_starter_kit_2');
     assert.ok(!presets.some(p => p.id === freePresetId(presets, "Thief's Tools")));
 });
+
+test('taking back a reply keeps what was given by hand after it', async () => {
+    const { giveItem: give } = await import('../src/inventory-core.js');
+    const store = normalizeStore({});
+    applyTurn(store, { people: [{ name: 'Me', add: [{ name: 'Sword' }] }] }, settings, { player: 'Me', key: '5', messageId: 5 });
+    give(store.people[0], { name: 'Key' });
+    revertTurn(store, '5');
+    assert.deepEqual(names(store.people[0]), ['Keyx1']);
+});
+
+test('after a failed write, the newer characters kept in settings win at the next start', async () => {
+    const { chooseCharacters } = await import('../src/character-store-core.js');
+    const file = [{ id: 'a', name: 'Old' }];
+    const inline = [{ id: 'a', name: 'New' }];
+    assert.equal(chooseCharacters(file, inline).use, file);
+    const pick = chooseCharacters(file, inline, { pending: true });
+    assert.equal(pick.use, inline);
+    assert.equal(pick.migrate, true);
+});

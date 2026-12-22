@@ -235,13 +235,43 @@ export function applyTurn(store, update, settings, ctx = {}) {
     }
     if (ctx.key !== undefined) {
         store.turns = store.turns.filter(t => t.key !== String(ctx.key));
-        store.turns.push({ key: String(ctx.key), swipeId: ctx.swipeId ?? 0, messageId: ctx.messageId, before, changes, at: now });
+        // What each person looked like once this turn ran, so taking it back later can tell whether
+        // anything (a hand edit, a command) changed them since.
+        const after = {};
+        for (const name of Object.keys(before)) { const p = findPerson(store, name); if (p) after[name] = snapshot(p); }
+        store.turns.push({ key: String(ctx.key), swipeId: ctx.swipeId ?? 0, messageId: ctx.messageId, before, after, changes, at: now });
         if (store.turns.length > 60) store.turns.splice(0, store.turns.length - 60);
     }
     return { applied: changes.length > 0, record: { changes } };
 }
 
 /** Takes back everything one reply did. Returns whether anything was undone. */
+/** Whether a person holds exactly what a snapshot says. */
+function sameHolding(person, snap) {
+    if (person.gold !== snap.gold || person.items.length !== (snap.items || []).length) return false;
+    return (snap.items || []).every(i => { const h = findItem(person, i.name); return h && h.qty === i.qty; });
+}
+
+/** Takes back one turn's change (from before to after) from what the person holds now. */
+function undoChange(person, before, after) {
+    person.gold = clamp(person.gold + (Number(before.gold) || 0) - (Number(after.gold) || 0), 0, 999999999);
+    const names = new Set([...(before.items || []), ...(after.items || [])].map(i => String(i.name).trim().toLowerCase()));
+    for (const key of names) {
+        const b = (before.items || []).find(i => same(i.name, key));
+        const a = (after.items || []).find(i => same(i.name, key));
+        const delta = (b?.qty || 0) - (a?.qty || 0);
+        if (!delta) continue;
+        const have = findItem(person, key);
+        if (delta > 0) {
+            if (have) have.qty += delta;
+            else person.items.push({ ...b, qty: delta });
+        } else if (have) {
+            have.qty += delta;
+            if (have.qty <= 0) person.items.splice(person.items.indexOf(have), 1);
+        }
+    }
+}
+
 export function revertTurn(store, key) {
     const turn = store.turns.find(t => t.key === String(key));
     if (!turn) return false;
@@ -249,6 +279,14 @@ export function revertTurn(store, key) {
     for (const [name, snap] of Object.entries(turn.before || {})) {
         const person = findPerson(store, name);
         if (!person) continue;
+        const was = turn.after?.[name];
+        if (was && !sameHolding(person, was)) {
+            // Changed since (a hand edit, a command): only this turn's own change is taken back, so
+            // what was done afterwards stays.
+            undoChange(person, snap, was);
+            any = true;
+            continue;
+        }
         person.gold = snap.gold;
         person.items = (snap.items || []).map(i => ({ ...i }));
         any = true;

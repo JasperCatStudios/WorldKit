@@ -1,4 +1,4 @@
-import { getRequestHeaders } from '../../../../../script.js';
+import { getRequestHeaders, saveSettingsDebounced } from '../../../../../script.js';
 import { LOG_PREFIX, PRODUCT_NAME, debugLog } from './constants.js';
 import { STORE_FILE, STORE_URL, packStore, parseStore, chooseCharacters, digest, toBase64 } from './character-store-core.js';
 import { mergeStoredPortraits } from './portraits-core.js';
@@ -27,7 +27,10 @@ import { mergeStoredPortraits } from './portraits-core.js';
 const SAVE_DELAY_MS = 400;
 const WATCH_MS = 20000;
 
-const state = { settings: null, loaded: false, timer: null, lastDigest: '', failed: false, warned: false, watching: false, writing: Promise.resolve(), fileVersion: '' };
+const state = { settings: null, loaded: false, timer: null, lastDigest: '', failed: false, warned: false, watching: false, writing: Promise.resolve(), fileVersion: '', knownIds: new Set() };
+
+/** Remembers which characters this copy last read or wrote, so one another tab added can be told from one deleted here. */
+const noteKnown = (list) => { state.knownIds = new Set((list || []).map(c => String(c?.id ?? '')).filter(Boolean)); };
 
 /** Shows or hides the list from JSON.stringify, keeping the same array. */
 function setVisible(settings, visible) {
@@ -75,7 +78,19 @@ async function mergePortraitsFromFile(list) {
         state.fileVersion = versionOf(response);
         const changed = mergeStoredPortraits(list, fromFile);
         if (changed) debugLog(`Merged portraits saved by another tab into ${changed} character(s)`);
-        return changed;
+        // A character another tab added since is kept: writing this list whole used to drop it.
+        // One this copy knew and no longer has was deleted here, and stays deleted.
+        const have = new Set(list.map(c => String(c?.id ?? '')));
+        let added = 0;
+        for (const c of fromFile) {
+            const id = String(c?.id ?? '');
+            if (!id || have.has(id) || state.knownIds.has(id)) continue;
+            list.push(c);
+            added++;
+        }
+        if (added) debugLog(`Kept ${added} character(s) another tab added`);
+        noteKnown(list);
+        return changed + added;
     } catch (err) {
         debugLog('Could not check the characters file before saving', err);
         return 0;
@@ -117,7 +132,7 @@ export async function loadCharacterStore(settings) {
         return false;
     }
 
-    const choice = chooseCharacters(fromFile, inline);
+    const choice = chooseCharacters(fromFile, inline, { pending: Boolean(settings.charactersPendingAt) });
     const list = Array.isArray(settings.characters) ? settings.characters : (settings.characters = []);
     list.splice(0, list.length, ...choice.use);
 
@@ -126,6 +141,8 @@ export async function loadCharacterStore(settings) {
             const text = packStore(list);
             await upload(text);
             state.lastDigest = digest(packStore(list, 0));
+            noteKnown(list);
+            delete settings.charactersPendingAt;
             console.info(LOG_PREFIX, `Moved ${list.length} characters out of settings.json into ${STORE_FILE}`);
         } catch (err) {
             // Nothing has been hidden yet, so settings.json still holds every character.
@@ -135,6 +152,7 @@ export async function loadCharacterStore(settings) {
         }
     } else {
         state.lastDigest = digest(packStore(list, 0));
+        noteKnown(list);
     }
 
     state.loaded = true;
@@ -163,12 +181,17 @@ export function flushCharacterSave({ quick = false } = {}) {
             const text = packStore(settings.characters);
             await upload(text);
             state.lastDigest = digest(packStore(settings.characters, 0));
+            noteKnown(settings.characters);
             state.fileVersion = await currentFileVersion();
             if (state.failed) { state.failed = false; setVisible(settings, false); }
+            if (settings.charactersPendingAt) { delete settings.charactersPendingAt; saveSettingsDebounced(); }
         } catch (err) {
             console.error(LOG_PREFIX, 'Could not save the characters file; keeping them in settings until it works again', err);
             state.failed = true;
             setVisible(settings, true);
+            // Marks settings.json as holding the newest copy, for the next start-up.
+            settings.charactersPendingAt = Date.now();
+            try { saveSettingsDebounced(); } catch { /* saved with the next settings save */ }
             warnOnce('Could not save the characters file. They are kept in settings for now, so nothing is lost.');
         }
     });

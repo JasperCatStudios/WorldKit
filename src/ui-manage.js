@@ -33,6 +33,8 @@ import { renderPromptsView } from './ui-prompts.js';
 import { renderConnectionsView } from './connections.js';
 import { renderVitalsView } from './ui-vitals.js';
 import { renderInventoryView } from './ui-inventory.js';
+import { renamePersonFor as renameInventoryPerson } from './inventory.js';
+import { renamePersonFor as renameVitalsPerson } from './vitals.js';
 import { renderCognitionView } from './ui-cognition.js';
 import { renderContentKitView } from './ui-content-kit.js';
 import { renderVectorsView } from './ui-vectors.js';
@@ -1493,9 +1495,14 @@ function renderEditor() {
        rewriting a lorebook file per character typed is not something to do to somebody's
        data. The old name survives as a keyword either way - mergeKeywords adds - which is
        right, because the chat above still says it. */
+    let nameBefore = char.name;
     nameInput.addEventListener('change', () => {
         renameLorebookEntry(char).catch(err =>
             console.error(LOG_PREFIX, 'Could not rename the lorebook entry', err));
+        // Items and vitals are kept by name: the open chat's records follow the new one.
+        try { renameInventoryPerson(nameBefore, char.name); } catch (err) { console.warn(LOG_PREFIX, 'Could not rename the inventory', err); }
+        try { renameVitalsPerson(nameBefore, char.name); } catch (err) { console.warn(LOG_PREFIX, 'Could not rename the vitals', err); }
+        nameBefore = char.name;
     });
     nameField.appendChild(nameInput);
     
