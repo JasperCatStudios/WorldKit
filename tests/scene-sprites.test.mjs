@@ -312,3 +312,37 @@ test('effect switches: stepping forward on, the rest off, until you choose', () 
     assert.equal('pairs' in S.normalizeSpriteSettings({ fx: { pairs: true, pairGap: 5 } }).fx, false, 'old pair settings are dropped');
     assert.equal(S.normalizeSpriteSettings({ fx: { drawnFacing: 'up' } }).fx.drawnFacing, 'right');
 });
+
+/* ---- SillyTavern's Visual Novel mode ---- */
+
+test('Visual Novel mode: the row spans the width and stands on top of the chat strip, or behind it', () => {
+    const s = S.normalizeSpriteSettings({ area: 'left', align: 'start', heightPct: 55 });
+    assert.deepEqual(s.vn, { stand: 'above', heightPct: 95 });
+    // A computer: the chat column in the middle; the stage 1000 high under the top bar.
+    const desk = { viewport: 1920, stageHeight: 1000, chatLeft: 560, chatRight: 1360 };
+    const normal = S.spriteStage(s, { ...desk, vn: false, chatTop: 0 });
+    assert.deepEqual(normal, { area: { left: 0, width: 560, side: 'left' }, floor: 0, room: 550, align: 'start' });
+    // Visual Novel mode: the chat is a strip 40% high along the bottom (its top 600 below the stage's top).
+    const above = S.spriteStage(s, { ...desk, vn: true, chatTop: 600 });
+    assert.deepEqual(above, { area: { left: 0, width: 1920, side: 'screen' }, floor: 400, room: 570, align: 'center' });
+    const behind = S.spriteStage(S.normalizeSpriteSettings({ vn: { stand: 'behind' } }), { ...desk, vn: true, chatTop: 600 });
+    assert.deepEqual(behind, { area: { left: 0, width: 1920, side: 'screen' }, floor: 0, room: 900, align: 'center' });
+    // A phone in Visual Novel mode: the chat strip is full width; the row still stands above it.
+    const phone = S.spriteStage(s, { vn: true, viewport: 390, stageHeight: 780, chatLeft: 0, chatRight: 390, chatTop: 470 });
+    assert.equal(phone.floor, 310);
+    assert.equal(phone.area.width, 390);
+    // Laid out, every sprite's feet are on top of the chat strip, and the five fit across the phone.
+    const items = ['a', 'b', 'c', 'd', 'e'].map(key => ({ key, width: phone.room * 0.66, height: phone.room }));
+    const spots = S.layoutSprites({ area: phone.area, items, spacing: 0, align: phone.align, offsetY: phone.floor });
+    assert.ok(spots.every(p => p.bottom === 310));
+    assert.ok(spots[0].left >= 0 && spots[4].left + spots[4].width <= 391);
+    assert.ok(spots.every((p, i) => i === 0 || p.left > spots[i - 1].left), 'each one a step right of the last, never behind it');
+    // Too big for a phone (standing behind the chat, tall): made smaller so they still read left to right.
+    const tall = ['a', 'b', 'c', 'd'].map(key => ({ key, width: 464, height: 702 }));
+    const fit = S.layoutSprites({ area: { left: 0, width: 390 }, items: tall, spacing: 0 });
+    assert.ok(fit.every(p => p.width <= 390 && p.height < 702));
+    assert.ok(fit.every((p, i) => i === 0 || p.left > fit[i - 1].left));
+    assert.equal(Math.round(fit[3].left + fit[3].width), 390);
+    // A chat that fills the window leaves no room above it: they stand behind it instead of vanishing.
+    assert.equal(S.spriteStage(s, { vn: true, viewport: 390, stageHeight: 780, chatTop: 40 }).floor, 0);
+});

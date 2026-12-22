@@ -48,6 +48,9 @@ let placingFold = 0;
  * drawn again while placing (a Modules redraw), and placing can end from the folded menu's bar, so
  * a button's own label would go stale.
  */
+// Placing can end without a press here (the menu closed, Escape, the sprites switched off): every button follows.
+onSpriteStatus(() => { syncPlaceButtons(); if (!isPlacing() && placingFold) { unfoldMenu(placingFold); placingFold = 0; } });
+
 function syncPlaceButtons() {
     for (const b of document.querySelectorAll('[data-place-toggle]')) {
         if (b.lastChild) b.lastChild.textContent = isPlacing() ? 'Done placing' : 'Place them by hand';
@@ -512,6 +515,20 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         + 'where more get too narrow to make out. With more people in the scene, whoever spoke most recently shows; '
         + 'Who\'s showing above picks them by hand.'));
 
+    /* ---- Visual Novel mode ---- */
+    pane.append(el('b', '', 'In Visual Novel mode'));
+    pane.append(el('small', 'notes', 'SillyTavern\'s Visual Novel mode (User Settings) moves the chat into a strip along the bottom, on a '
+        + 'phone too. There the row spans the whole width, in the middle, whatever Side says above, and these two settings '
+        + 'replace Height.'));
+    const vnRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
+    vnRow.append(el('label', '', 'Stand'), select([
+        ['above', 'On top of the chat strip, seen whole (best on a phone)'],
+        ['behind', 'Behind the chat strip, tall, like SillyTavern\'s own'],
+    ], s.vn.stand, (v) => { s.vn.stand = v; change(); }));
+    pane.append(vnRow);
+    pane.append(slider('Height in Visual Novel mode', { min: 15, max: 100, value: s.vn.heightPct, unit: '%',
+        hint: 'On top of the chat: a share of the room above it. Behind it: a share of the screen.' }, (v) => { s.vn.heightPct = v; change(); }).row);
+
     const orderRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
     orderRow.append(el('label', '', 'Order, left to right'), select([
         ['joined', 'As they joined the scene'], ['name', 'By name'], ['custom', 'My own order (the arrows below)'],
@@ -646,7 +663,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     const tools = el('div', 'sillynpc-scene-toolbar');
     tools.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;';
     const placeBtn = button(isPlacing() ? 'Done placing' : 'Place them by hand',
-        'Drag a sprite on the page to move it, and turn the mouse wheel over it to make it bigger or smaller. Each person keeps their own place.',
+        'Drag a sprite on the page to move it (a finger works on a phone), and turn the mouse wheel over it to make it bigger or smaller (on a phone, use Size under Each person). Each person keeps their own place. Closing the menu or pressing Escape ends placing.',
         'fa-up-down-left-right');
     placeBtn.dataset.placeToggle = '';
     placeBtn.addEventListener('click', () => {
@@ -656,7 +673,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         // it folds to a bar while they are placed, and Done placing on the bar opens it again.
         if (isPlacing()) {
             placingFold = foldMenu({
-                text: 'Placing sprites: drag one to move it, turn the mouse wheel over it to make it bigger or smaller.',
+                text: 'Placing sprites: drag one to move it (a finger works too); the mouse wheel, or Size in the menu, changes how big.',
                 actions: [{ label: 'Done placing', icon: 'fa-check', run: () => { setPlacing(false); syncPlaceButtons(); unfoldMenu(placingFold); } }],
             });
         } else if (placingFold) {

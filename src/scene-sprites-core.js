@@ -106,6 +106,9 @@ export function repairSpriteSettings(raw) {
     s.focusLatest = s.focusLatest !== false;
     s.dim = num(s.dim, 0, 90, 30);
     s.hideSillyTavern = s.hideSillyTavern !== false;
+    // SillyTavern's Visual Novel mode puts the chat in a strip along the bottom; the sprites then stand across the width.
+    const vn = isObj(s.vn) ? s.vn : {};
+    s.vn = { stand: vn.stand === 'behind' ? 'behind' : 'above', heightPct: num(vn.heightPct, 15, 100, vn.stand === 'behind' ? 90 : 95) };
     s.fx = repairSpriteFx(s.fx);
     const place = isObj(s.place) ? s.place : {};
     s.place = {};
@@ -295,6 +298,34 @@ export function moveInOrder(customOrder, ids, id, step) {
     return order;
 }
 
+/**
+ * Where the row stands and how much room it has, in SillyTavern's Visual Novel mode or not.
+ *
+ * Normal: beside the chat column (spriteArea), standing on the bottom of the window, sized by the Height setting.
+ * Visual Novel mode moves the chat into a strip along the bottom, so a sprite standing on the window's bottom edge is
+ * mostly behind the chat. There the row spans the whole width, centred, and either stands on top of the chat strip
+ * (above, the default, and the only way they can be seen whole on a phone) or stands behind it the way SillyTavern's
+ * own Visual Novel sprites do (behind).
+ *
+ * @param {object} s the sprite settings
+ * @param {{ vn: boolean, viewport: number, stageHeight: number, chatLeft: number, chatRight: number, chatTop: number }} box
+ *   chatTop is how far the chat column's top edge is from the stage's top (the stage starts under SillyTavern's top bar)
+ * @returns {{ area: { left: number, width: number, side: string }, floor: number, room: number, align: string }}
+ *   floor: how far above the window's bottom the row stands; room: the height a 100% sprite has
+ */
+export function spriteStage(s, { vn = false, viewport = 0, stageHeight = 0, chatLeft = 0, chatRight = 0, chatTop = 0 } = {}) {
+    const h = Math.max(100, Number(stageHeight) || 0);
+    if (!vn) {
+        return { area: spriteArea(s.area, { viewport, chatLeft, chatRight }), floor: 0, room: h * (s.heightPct / 100), align: s.align };
+    }
+    const area = { left: 0, width: Math.max(0, Number(viewport) || 0), side: 'screen' };
+    if (s.vn.stand === 'behind') return { area, floor: 0, room: h * (s.vn.heightPct / 100), align: 'center' };
+    const top = Math.min(h, Math.max(0, Number(chatTop) || 0));
+    // A chat strip that leaves no room above it (it fills the window) stands them behind it after all.
+    if (top < 120) return { area, floor: 0, room: h * (s.vn.heightPct / 100), align: 'center' };
+    return { area, floor: Math.round(h - top), room: top * (s.vn.heightPct / 100), align: 'center' };
+}
+
 /* ---- where each one goes ----------------------------------------------------------------------------------- */
 
 /**
@@ -318,17 +349,25 @@ export function spriteArea(area, { viewport, chatLeft, chatRight }) {
 /**
  * Where each sprite goes. The row is laid out left to right with `spacing` pixels between sprites (negative overlaps
  * them), aligned in the area, then moved by the row's offset and each sprite's own nudge. A row wider than the area is
- * squeezed to fit by overlapping, the way SillyTavern's group sprites do, before any offset or nudge is added.
+ * squeezed to fit by overlapping, the way SillyTavern's group sprites do, before any offset or nudge is added; sprites
+ * too big for the area at all (wider than it, or more than twice its width together) are made smaller first.
  *
  * @param {{ area: { left: number, width: number }, items: { key: string, width: number, height: number }[],
  *   spacing?: number, align?: string, offsetX?: number, offsetY?: number,
  *   place?: Record<string, { x: number, y: number }>, gaps?: Map<string, number> }} input sizes already scaled
- * @returns {{ key: string, left: number, bottom: number, width: number, height: number, squeezed: boolean }[]}
+ * @returns {{ key: string, left: number, bottom: number, width: number, height: number, squeezed: boolean, shrink: number }[]}
  */
 export function layoutSprites({ area, items, spacing = 0, align = 'center', offsetX = 0, offsetY = 0, place = {}, gaps = new Map() }) {
     const list = (items || []).filter(i => i && i.key);
     if (!list.length) return [];
-    const widths = list.map(i => Math.max(0, Number(i.width) || 0));
+    const aw0 = Math.max(0, Number(area?.width) || 0);
+    // Too big for the room (a phone, or many people): every sprite shrinks by the same share, so none is wider than
+    // the room and on average they overlap by half at most. Then the row is squeezed as before.
+    const raw = list.map(i => Math.max(0, Number(i.width) || 0));
+    const rawSum = raw.reduce((a, b) => a + b, 0);
+    const widest = Math.max(0, ...raw);
+    const shrink = aw0 > 0 ? Math.min(1, widest > 0 ? aw0 / widest : 1, rawSum > 0 && list.length > 1 ? (2 * aw0) / rawSum : 1) : 1;
+    const widths = raw.map(w => w * shrink);
     const sum = widths.reduce((a, b) => a + b, 0);
     // The gap after each sprite: the row's spacing, or a pair's own (gaps, keyed by the left one of the two).
     let after = list.map((item, i) => (i === list.length - 1 ? 0 : (gaps.has(item.key) ? Number(gaps.get(item.key)) || 0 : Number(spacing) || 0)));
@@ -354,8 +393,9 @@ export function layoutSprites({ area, items, spacing = 0, align = 'center', offs
             left: Math.round(x + (Number(nudge.x) || 0)),
             bottom: Math.round((Number(offsetY) || 0) + (Number(nudge.y) || 0)),
             width: Math.round(widths[i]),
-            height: Math.round(Math.max(0, Number(item.height) || 0)),
+            height: Math.round(Math.max(0, Number(item.height) || 0) * shrink),
             squeezed,
+            shrink,
         });
         x += widths[i] + after[i];
     });

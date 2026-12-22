@@ -321,3 +321,8 @@ body.wk-sprites-hide-st #visual-novel-wrapper { display: none !important; }
 #worldkit-sprite-stage.wk-placing .wk-sprite { transform: none; transition: opacity .25s ease, filter .25s ease; }
 .sillynpc-sprite-tile-builtin .sillynpc-sprite-tile-pick { border-style: dashed; }
 .sillynpc-sprite-tile-builtin .sillynpc-sprite-tile-pick img { padding: 18%; }
+
+/* Placing on a touch screen: a finger on a sprite drags it instead of scrolling the page (which cut drags short). */
+#worldkit-sprite-stage.wk-placing .wk-sprite { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* While placing, the sprites come in front of the chat, so they can be reached where the chat covers them (a phone). */
+#worldkit-sprite-stage.wk-placing { z-index: 31; }

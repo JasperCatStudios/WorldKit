@@ -51,7 +51,7 @@ import { buildSettingsSearch, buildSettingsIndex, ownText, LABEL_SELECTOR } from
 import { makeActivatable } from './utils.js';
 import { registerNavigator } from './ui-nav.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
-import { registerMenuFold, foldMenu, unfoldMenu, forgetFold } from './menu-fold.js';
+import { registerMenuFold, foldMenu, unfoldMenu, menuClosed } from './menu-fold.js';
 import { renderItemDatabase } from './ui-item-database.js';
 
 /** @type {Popup|null} */
@@ -109,7 +109,8 @@ async function showManagePopup(tab, charId) {
         },
         onClose: () => {
             folded = null;
-            forgetFold();
+            // Ends what only the menu can stop, such as placing sprites by hand (otherwise they keep catching taps).
+            menuClosed();
             managePopup = null;
             manageRoot = null;
             editingCharId = null;
