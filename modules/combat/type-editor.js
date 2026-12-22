@@ -1,4 +1,5 @@
 import { getSettings, saveSettings } from '../../src/settings.js';
+import { Popup } from '../../../../../popup.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { STAT_ROLES, POOL_ROLES } from '../../src/combat-roles.js';
 import { listTypes, getType, parseTypeFile, typeToFile } from '../../src/combat-types.js';
@@ -452,8 +453,18 @@ export async function importTypeText(text, onDone) {
     if (!found.types.length) return [];
     const settings = getSettings();
     settings.combatTypes = settings.combatTypes && typeof settings.combatTypes === 'object' ? settings.combatTypes : {};
-    const replaced = found.types.filter(t => t.id in settings.combatTypes).map(t => t.name);
-    for (const t of found.types) settings.combatTypes[t.id] = t;
+    const replaced = found.types.filter(t => t.id in settings.combatTypes);
+    // A world of yours with the same id is your edited rules: ask before the file's copy replaces it.
+    if (replaced.length) {
+        const names = replaced.map(t => settings.combatTypes[t.id]?.name || t.name).join(', ');
+        const ok = await Popup.show.confirm('Replace your world?', `${names} is already in your library. The file's copy replaces your edits to it. Characters keep their data under it.`);
+        if (!ok) return [];
+    }
+    for (const t of found.types) {
+        // Keep the old data key, so characters' fights, XP and gear under it are still found.
+        const old = settings.combatTypes[t.id];
+        settings.combatTypes[t.id] = old?.dataKey && old.dataKey !== t.dataKey ? { ...t, dataKey: old.dataKey } : t;
+    }
     saveSettings();
     for (const message of found.warnings) toastr.info(message, PRODUCT_NAME);
     onDone?.();

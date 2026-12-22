@@ -65,7 +65,8 @@ export const brewPoints = (perf) => (perf >= 0.85 ? 2 : perf >= 0.55 ? 1 : 0);
  * @param {{ drink: string, food?: { name: string, kind?: string } | null, perf: number, said?: number, brewWord?: string, prefs?: object }} a
  */
 export function hostSession({ guest = '', drink = '', food = null, perf = 0, said = 0, brewWord = '', extra = 0, prefs } = {}) {
-    const bring = food && food.name ? { kind: food.kind === 'gift' ? 'gift' : 'food', name: food.name } : null;
+    // A thing brought from the pack has no kind and is checked as a gift and as food; only a named kind is kept.
+    const bring = food && food.name ? { kind: food.kind === 'gift' || food.kind === 'food' ? food.kind : null, name: food.name } : null;
     const teaScore = scoreTea(drink, prefs);
     const foodScore = scoreBring(bring, prefs);
     const brew = brewPoints(perf);

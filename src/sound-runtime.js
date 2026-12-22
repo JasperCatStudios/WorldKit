@@ -105,7 +105,7 @@ export function loadMapAt(url) {
     const at = String(url || '').trim();
     if (!at) return Promise.resolve(null);
     if (!extraMaps.has(at)) {
-        extraMaps.set(at, (async () => {
+        const loading = (async () => {
             try {
                 const response = await fetch(at, { cache: 'no-store' });
                 if (!response.ok) return null;
@@ -114,7 +114,10 @@ export function loadMapAt(url) {
                 debugLog('Extra sound map failed', err);
                 return null;
             }
-        })());
+        })();
+        extraMaps.set(at, loading);
+        // A missing map is asked for again next time: it may be downloaded from the Content Kit meanwhile.
+        loading.then(map => { if (!map && extraMaps.get(at) === loading) extraMaps.delete(at); });
     }
     return extraMaps.get(at);
 }

@@ -42,6 +42,7 @@ const MODULE_NAME = 'sillynpc_phone';
    time of day), not by a coin flip.
    ============================================================ */
 
+import { slashPromptText, slashQuotedText } from '../../src/slash-text.js';
 import { phonePromptHost, DEFAULT_PROMPT_BASE, PROMPT_SHORT_BASE, DEFAULT_PROMPT, PROMPT_SHORT } from '../../src/phone-prompts.js';
 
 const PROMPT_PRESETS = [
@@ -1614,8 +1615,8 @@ async function callSdImage(prompt, who) {
     const card = who ? characters.find(c => c.name === who) : null;
     const tags = String(card?.imagePrompt || '').trim();
     const negative = String(card?.imageNegative || '').trim();
-    const quote = (x) => x.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const command = `/sd quiet=true${negative ? ` negative="${quote(negative)}"` : ''} ${tags ? `${tags}, ` : ''}${prompt}`;
+    // Through slash-text.js: a "|" in the card's tags or the photo text would start another command.
+    const command = `/sd quiet=true${negative ? ` negative="${slashQuotedText(negative)}"` : ''} ${slashPromptText(`${tags ? `${tags}, ` : ''}${prompt}`)}`;
     const result = await getContext().executeSlashCommandsWithOptions(command, { displayCommand: false, showOutput: false });
     const url = String(result?.pipe || '').trim();
     if (!url) throw new Error('SillyTavern returned no image. Is the Image Generation extension set up?');

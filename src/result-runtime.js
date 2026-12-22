@@ -38,7 +38,16 @@ function box(id) {
     Object.assign(b.cfg, normalizeResultInjection(b.cfg));
     b.pending = normalizePending(b.pending);
     b.armed = b.armed === true;
+    if (typeof b.chat !== 'string') b.chat = '';
     return b;
+}
+
+const openChat = () => { try { return String(getContext()?.chatId ?? ''); } catch { return ''; } };
+
+/** The waiting report, if it was made in the chat that is open now (one from before this was kept has no chat and goes anywhere). */
+function pendingHere(b) {
+    if (!b.pending) return null;
+    return !b.chat || b.chat === openChat() ? b.pending : null;
 }
 
 /** The settings of one module's result injection (edited in place by the Modules tab). */
@@ -48,8 +57,8 @@ export function resultSettings(id) { return box(id).cfg; }
 export function resultStatus(id) {
     const b = box(id);
     // For knives, "waiting" means somebody in the scene has an unused knife.
-    const pending = id === 'knives' ? normalizePending({ text: drawKnife()?.report }) : b.pending;
-    return { pending, armed: b.armed, mode: b.cfg.mode };
+    const pending = id === 'knives' ? normalizePending({ text: drawKnife()?.report }) : pendingHere(b);
+    return { pending, armed: b.armed && Boolean(pending || id === 'knives'), mode: b.cfg.mode };
 }
 
 /**
@@ -61,10 +70,13 @@ export function queueResult(id, text, { force = false, append = false } = {}) {
     const b = box(id);
     if (b.cfg.mode === 'off' && !force) return false;
     // append: a report that has not gone yet keeps its text and gains this (two fights before one reply)
-    const joined = append && b.pending?.text ? `${b.pending.text}\n${text}` : text;
+    const here = pendingHere(b);
+    const joined = append && here?.text ? `${here.text}\n${text}` : text;
     const pending = normalizePending({ text: joined, at: Date.now() });
     if (!pending) return false;
     b.pending = pending;
+    // A fight in one chat is not the story of another: the report waits for the chat it was made in.
+    b.chat = openChat();
     saveSettings();
     return true;
 }
@@ -108,13 +120,13 @@ function place(id, text) {
 
 function blockFor(id, report) {
     const b = box(id);
-    return resultBlockText({ id, report: report ?? b.pending?.text, user: name1 || 'the player', instruction: b.cfg.instruction });
+    return resultBlockText({ id, report: report ?? pendingHere(b)?.text, user: name1 || 'the player', instruction: b.cfg.instruction });
 }
 
 /** What would go now, without spending the waiting report (or a knife). */
 export function previewResult(id) {
     const b = box(id);
-    const pending = id === 'knives' ? normalizePending({ text: drawKnife()?.report }) : b.pending;
+    const pending = id === 'knives' ? normalizePending({ text: drawKnife()?.report }) : pendingHere(b);
     const res = chooseResult({ cfg: { ...b.cfg, chance: 100 }, pending, armed: b.cfg.mode !== 'off', since: Infinity });
     return { fire: res.fire, reason: res.reason, text: res.fire ? blockFor(id, pending?.text) : '' };
 }
@@ -137,7 +149,7 @@ function onGeneration(id, type, _options, dryRun) {
             return;
         }
         const drawn = id === 'knives' ? drawKnife() : null;
-        const pending = id === 'knives' ? normalizePending({ text: drawn?.report }) : b.pending;
+        const pending = id === 'knives' ? normalizePending({ text: drawn?.report }) : pendingHere(b);
         const res = chooseResult({ cfg: b.cfg, pending, armed: b.armed, since: since[id] });
         if (!res.fire) {
             since[id] += 1;

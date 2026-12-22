@@ -4,6 +4,7 @@ import { getSettings } from './settings.js';
 import { getActiveCharacters } from './characters.js';
 import { charactersMentionedIn } from './mentions.js';
 import { placeWritingPrompt } from './prompt-slot.js';
+import { slashPromptText, slashQuotedText } from './slash-text.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 
 /**
@@ -91,11 +92,10 @@ export async function generateFromCard(char) {
         return false;
     }
     const negative = String(char.imageNegative ?? '').trim();
-    const quote = (text) => text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const args = negative ? ` negative="${quote(negative)}"` : '';
+    const args = negative ? ` negative="${slashQuotedText(negative)}"` : '';
     try {
         await getContext().executeSlashCommandsWithOptions(
-            `/sd${args} ${prompt}`,
+            `/sd${args} ${slashPromptText(prompt)}`,
             { displayCommand: false, showOutput: true },
         );
         return true;

@@ -131,8 +131,13 @@ function persist(type, fighter, record) {
     if (!record || isGeneric(record) || !hasTypeData(record, type.dataKey)) return;
     const health = fighter.view.pools.health;
     if (!health || !(health.max > 0)) return;
-    // Health becomes a grade: that is the whole of what a fight leaves behind.
-    if (setStatus(record, type, statusFromFraction(health.cur / health.max)).ok) saveSettings();
+    // Health becomes a grade: that is the whole of what a fight leaves behind. A fight that took no
+    // health (a spar) leaves the grade as it was: turning the grade into health and back is not
+    // exact, so it used to creep up a rung or down one after every such fight.
+    const fraction = health.cur / health.max;
+    const started = Math.max(1, Math.round(health.max * fractionFromStatus(dataOf(record, type).status)));
+    if (health.cur >= started) return;
+    if (setStatus(record, type, statusFromFraction(fraction)).ok) saveSettings();
 }
 
 /** One record for the whole fight: everyone on both sides, allies and every foe, and who watched. */
@@ -533,7 +538,7 @@ function drawBattle(body) {
         }
         const again = el('button', 'menu_button', 'New fight');
         again.type = 'button';
-        again.addEventListener('click', () => { keepTalk(); session = null; draw(); });
+        again.addEventListener('click', () => { stopArt(); keepTalk(); session = null; draw(); });
         row.append(again);
         body.append(row);
         if (!session.failed) postReport();
@@ -1348,7 +1353,7 @@ function drawWatch(body) {
         }
         const again = el('button', 'menu_button', 'New fight');
         again.type = 'button';
-        again.addEventListener('click', () => { keepTalk(); session = null; draw(); });
+        again.addEventListener('click', () => { stopArt(); keepTalk(); session = null; draw(); });
         row.append(again);
         body.append(row);
         if (!session.failed) postReport();
@@ -1391,7 +1396,7 @@ function drawWatch(body) {
     const leave = el('button', 'menu_button', 'Stop watching');
     leave.type = 'button';
     leave.title = 'Leave without a result: nothing is recorded';
-    leave.addEventListener('click', () => { stopAuto(); session = null; draw(); });
+    leave.addEventListener('click', () => { stopAuto(); stopArt(); session = null; draw(); });
     row.append(step, play, speed, chatter, skip, leave);
     body.append(row);
 }

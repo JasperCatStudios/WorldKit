@@ -18,6 +18,7 @@ import { foldersToRead } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { loadStateFromMetadata } from './status-logic.js';
 import { galleryPaths } from './gallery-core.js';
+import { slashPromptText, slashQuotedText } from './slash-text.js';
 import {
     portraitFileName, ownedHashKey, canonicalPortraitPath, addPortrait, dropPortrait, portraitUsedElsewhere, referencedPortraitPaths,
     characterImagePrefix as namePrefix,
@@ -1133,8 +1134,9 @@ export async function generateCharacterImageLogic(char, { referenceImages = [] }
     // Some SD extensions handle multi-line prompts via safe replacement.
     // For the slash command, we must ensure it stays on one line to avoid being split by the parser.
     // We also escape double quotes within the prompt to prevent breaking the slash command.
-    const safePrompt = fullPrompt.trim().replace(/\r?\n/g, ' ').replace(/"/g, '\\"');
-    const safeNegative = negativePrompt.trim().replace(/\r?\n/g, ' ').replace(/"/g, '\\"');
+    // A "|" would end the /sd command and start another (slash-text.js).
+    const safePrompt = slashPromptText(fullPrompt);
+    const safeNegative = slashQuotedText(negativePrompt);
     
     // Some SD extensions fail if 'prompt=' is explicitly used.
     // We use positional prompt (at the end) for maximum compatibility.

@@ -213,8 +213,12 @@ const wait = (ms) => new Promise(resolve => { const t = setTimeout(resolve, ms);
 /** Whether cut-ins are playing or waiting (a watched fight waits for them before its next turn). */
 export const artBusy = () => playingNow || queue.length > 0;
 
+/** Bumped by stopArt: a turn or picture still loading from before it is dropped, not played. */
+let artEpoch = 0;
+
 /** Stops what is playing and drops what is waiting. */
 export function stopArt() {
+    artEpoch++;
     queue.length = 0;
     skip?.();
     if (stage) stage.replaceChildren();
@@ -225,7 +229,9 @@ export function stopArt() {
 
 /** Shows one moment: { url, sound, kind, name, label, side }. */
 async function showOne(item) {
+    const epoch = artEpoch;
     if (!await preload(item.url)) return;   // a file that will not load shows nothing and plays nothing
+    if (epoch !== artEpoch) return;         // stopped while it loaded
     const s = artSettings();
     const host = ensureStage();
     const ms = cueMs(item.kind, s.speed);
@@ -276,9 +282,11 @@ export function whenArtDone() {
 export async function playTurnArt(turn, { fighters = {}, namesOf, watched = false } = {}) {
     const s = artSettings();
     if (!s.enabled || (watched && !s.watched) || !turn?.events?.length) return 0;
+    const epoch = artEpoch;
     await loadArtIndex();
     if (!index.size) return 0;
     const sounds = s.sound ? await soundsNow() : new Map();
+    if (epoch !== artEpoch) return 0;       // the fight was stopped, closed or left meanwhile
     let added = 0;
     for (const cue of cuesForTurn(turn, fighters)) {
         const f = fighters[cue.actor];
