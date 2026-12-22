@@ -119,11 +119,11 @@ export function weaponStyle(fighter) {
     return styleOf(words) || 'fists';
 }
 
-/** Whose pictures to look for, best first: them in the form they are in, them, their class, how their weapon moves. */
+/** Whose pictures to look for, best first: them in the form they are in, them with this kind of weapon, them, their class, how their weapon moves. */
 export function figureNames(fighter, extra = []) {
     const style = weaponStyle(fighter);
     const form = fighter?.form?.label || fighter?.form?.id;
-    return [form ? `${fighter.name} ${form}` : '', fighter?.name, ...extra, fighter?.view?.meta?.class, style, WEAPON_STYLES[style]].filter(Boolean);
+    return [form ? `${fighter.name} ${form}` : '', fighter?.name ? `${fighter.name} ${style}` : '', fighter?.name, ...extra, fighter?.view?.meta?.class, style, WEAPON_STYLES[style]].filter(Boolean);
 }
 
 const STYLE_RANGE = Object.freeze({ gun: [1, 2], whip: [1, 2], gadget: [1, 2], breath: [1, 2] });
@@ -499,6 +499,26 @@ export const POSES = Object.freeze({ idle: ['idle'], attack: ['attack', 'ready',
  * @param {Map<string, string[]>} index from buildArtIndex (combat-art-core.js), WHO.POSE[.N].ext
  * @param {string[]} names best first
  */
+export const DEFAULT_SPRITE_FOLDER = 'combat-sprites';
+
+/** A folder name that is safe to use under user/images/: one folder, plain characters. Empty or unusable gives the usual one. */
+export function spriteFolderName(text) {
+    return String(text ?? '').replace(/[^\p{L}\p{N} _-]+/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60) || DEFAULT_SPRITE_FOLDER;
+}
+
+/**
+ * What a batch of picked files becomes: WHO.POSE.webp names its own person, POSE.webp is for whoever is shown.
+ * [{ name, who, pose }], pose empty when the name says no pose.
+ */
+export function planFigures(names, shown) {
+    return (names || []).map((name) => {
+        const parts = String(name ?? '').split(/[\\/]/).pop().split('.');
+        const okay = parts.length > 1 && ['webp', 'png', 'gif', 'jpg', 'jpeg', 'avif'].includes(parts.pop().toLowerCase());
+        const pose = okay ? parts.pop().trim().toLowerCase() : '';
+        return { name, who: parts.join('.').trim() || shown, pose: Object.hasOwn(POSES, pose) ? pose : '' };
+    });
+}
+
 export function spriteFor(index, names, pose) {
     for (const who of names.map(artSlug).filter(Boolean)) {
         for (const p of POSES[pose] || [pose]) {

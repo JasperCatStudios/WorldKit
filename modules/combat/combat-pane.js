@@ -14,6 +14,7 @@ import { renderAbilityEditor } from '../../src/ui-abilities.js';
 import { renderArmoury } from '../../src/ui-armoury.js';
 import { renderHistoryView } from '../../src/ui-history-inject.js';
 import { renderCombatArt } from '../../src/ui-combat-art.js';
+import { renderMapFigures } from './map-figures.js';
 import { renderGenericEnemies } from '../../src/ui-generic-enemies.js';
 import { renderCombatButton } from './combat-window.js';
 import { goTo } from '../../src/ui-nav.js';
@@ -402,6 +403,7 @@ const VIEWS = [
     { id: 'armoury', label: 'Equipment', render: renderArmoury },
     { id: 'enemies', label: 'Enemies', render: renderGenericEnemies },
     { id: 'art', label: 'Combat art', render: renderCombatArt },
+    { id: 'figures', label: 'Map figures', render: renderMapFigures },
     { id: 'history', label: 'Story results', render: renderHistoryView },
 ];
 let activeView = 'overview';

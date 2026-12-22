@@ -123,7 +123,7 @@ function defaultSoundFor(what, sounds) {
 /* ---- people and what they can have ------------------------------------------------ */
 
 /** Everyone a picture can be for: the persona, the characters and this world's generic enemy classes, by name. */
-function people() {
+export function people() {
     const out = [];
     try { const me = getContext()?.name1; if (me) out.push({ name: me, record: (getSettings().characters || []).find(c => c?.name === me) || null }); } catch { /* no persona */ }
     for (const c of getSettings().characters || []) if (c?.name) out.push({ name: c.name, record: c });
@@ -157,7 +157,7 @@ function ownThings(record) {
 
 /* ---- saving and deleting -------------------------------------------------------- */
 
-function readFile(file) {
+export function readFile(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ''));
@@ -185,7 +185,7 @@ async function uploadPicture(base64, whoName, what, variant, format) {
     return name;
 }
 
-async function deleteFile(url) {
+export async function deleteFile(url) {
     const response = await fetch('/api/images/delete', {
         method: 'POST',
         headers: getRequestHeaders(),
@@ -255,7 +255,7 @@ async function askReplace(whoLabel, whatLabel, old, file) {
 }
 
 /** Opens the phone's or computer's picture picker. Resolves the picked files ([] when closed). */
-function pickFiles(multiple = false) {
+export function pickFiles(multiple = false) {
     return new Promise((resolve) => {
         const input = el('input');
         input.type = 'file';

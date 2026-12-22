@@ -899,6 +899,16 @@
 .sillynpc-combat-art-on-title { flex-basis: 100%; font-weight: 600; margin-top: 6px; }
 
 /* ---- The battle map (fork): 6 by 8 tiles, the figures on it, and the close-up scene -------------------------- */
+/* Map figures: a person's four pictures, moving */
+.wk-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 8px 0; }
+.wk-fig { display: flex; flex-direction: column; gap: 4px; }
+.wk-fig-face { position: relative; aspect-ratio: 1; border: 1px solid #a4947d; border-radius: 8px; overflow: hidden; cursor: pointer; background: linear-gradient(#8fb06a, #6f9350); display: flex; align-items: center; justify-content: center; }
+.wk-fig.is-empty .wk-fig-face { background: none; border-style: dashed; opacity: 0.8; }
+.wk-fig-face:focus-visible { outline: 2px solid #ead4ae; outline-offset: 2px; }
+.wk-fig-show { width: 100%; height: 100%; background-repeat: no-repeat; }
+.wk-fig-note { font-size: 0.8em; opacity: 0.8; min-height: 1.3em; }
+.wk-fig-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+@media (max-width: 600px) { .wk-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .wk-map { display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .wk-map-info { width: 100%; min-height: 74px; display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; padding: 6px 10px; background: linear-gradient(#22344c, #16202f); border: 1px solid #a4947d; border-radius: 6px; }
 .wk-map-who { flex: 1 1 0; min-width: 0; display: flex; gap: 8px; align-items: center; }

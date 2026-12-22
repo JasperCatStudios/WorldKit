@@ -34,7 +34,7 @@ const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').match
 const percent = (cur, max) => (!(max > 0) || cur <= 0 ? 0 : cur >= max ? 100 : Math.max(1, Math.min(99, Math.round((cur / max) * 100))));
 
 /** Puts a pose of a fighter in a box: their picture (a strip is played), or their face, or their initial. */
-function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
+export function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
     const ticket = (box.poseTicket || 0) + 1;
     box.poseTicket = ticket;
     const url = spriteFor(spriteIndex(), person.names, pose)[0];

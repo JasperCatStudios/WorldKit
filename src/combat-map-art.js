@@ -4,12 +4,12 @@ import { debugLog } from './constants.js';
 import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { buildArtIndex, artSlug } from './combat-art-core.js';
-import { BUILTIN_MAPS, normalizeRows } from './combat-map-core.js';
+import { BUILTIN_MAPS, normalizeRows, spriteFolderName } from './combat-map-core.js';
 
 /**
  * Pictures for the battle map (fork): the figures and the battlefields. Both are plain folders under user/images/:
  *
- *   worldkit-map-sprites/  WHO.POSE.webp     WHO a person, a class or a weapon style (sword, bow...); POSE idle, ready,
+ *   combat-sprites/        WHO.POSE.webp     (or the folder named in Map figures) WHO a person, a class or a weapon style (sword, bow...); POSE idle, ready,
  *                                            attack or hurt. Square, facing right. A strip of squares side by side is a
  *                                            movement, played left to right.
  *   worldkit-battle-maps/  NAME.map.webp     a battlefield, 6 tiles wide and 8 tall
@@ -18,12 +18,18 @@ import { BUILTIN_MAPS, normalizeRows } from './combat-map-core.js';
  * Nothing here is needed: without pictures the maps are drawn and the fighters are their portraits.
  */
 
-export const SPRITE_FOLDER = 'worldkit-map-sprites';
+/** Where the figures are: combat-sprites, or the folder picked in Modules, Combat, Map figures. */
+export const spriteFolder = () => spriteFolderName(getSettings().combatSpriteFolder);
 export const MAP_FOLDER = 'worldkit-battle-maps';
 
 const EMPTY = { index: new Map(), files: [] };
 let sprites = EMPTY;
 let maps = EMPTY;
+
+// A picture saved over another keeps its address, so the browser would show the old one: a changed one gets a number.
+const changed = new Map();
+const fresh = (url) => (changed.has(url) ? `${url}?v=${changed.get(url)}` : url);
+export const noteFigureChanged = (url) => changed.set(url, Date.now());
 
 async function readFolder(folder, existing) {
     // Listing makes the folder, so one that is not there yet is not asked about.
@@ -32,20 +38,24 @@ async function readFolder(folder, existing) {
         method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ folder, sortField: 'name', sortOrder: 'asc' }),
     });
     const files = response.ok ? await response.json() : [];
-    return buildArtIndex(Array.isArray(files) ? files : [], `/user/images/${folder}/`);
+    const read = buildArtIndex(Array.isArray(files) ? files : [], `/user/images/${folder}/`);
+    for (const [key, list] of read.index) read.index.set(key, list.map(fresh));
+    return read;
 }
 
 /** Reads both folders again. A folder that cannot be read counts as empty. */
 export async function loadMapArt() {
     try {
         const existing = await existingImageFolders();
-        [sprites, maps] = await Promise.all([readFolder(SPRITE_FOLDER, existing), readFolder(MAP_FOLDER, existing)]);
+        [sprites, maps] = await Promise.all([readFolder(spriteFolder(), existing), readFolder(MAP_FOLDER, existing)]);
     } catch (err) {
         debugLog('Battle map pictures not read', err);
     }
 }
 
 export const spriteIndex = () => sprites.index;
+/** The figures there are: [{ who, whoName, what, file, url }], url without a change number. */
+export const spriteFiles = () => sprites.files;
 
 /** The ground painted for each picture map, by its name. */
 function terrainStore() {

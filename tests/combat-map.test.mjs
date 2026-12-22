@@ -184,3 +184,25 @@ test('pictures: their own, then their class, then their weapon; frames in order'
     assert.deepEqual(M.spriteFor(index, ['Bandit', 'Paladin', 'Sword'], 'idle'), ['/m/Paladin.idle.webp']);
     assert.deepEqual(M.spriteFor(index, ['Bandit'], 'idle'), []);
 });
+
+test('figures: a picture for one kind of weapon comes before the plain one, and a form before both', () => {
+    const f = { name: 'Ashe', loadout: { main: { kind: 'bow', name: 'Iron Bow' } }, view: { meta: { class: 'Archer' } } };
+    assert.equal(M.weaponStyle(f), 'bow');
+    assert.deepEqual(M.figureNames(f).slice(0, 2), ['Ashe bow', 'Ashe']);
+    assert.deepEqual(M.figureNames({ ...f, form: { label: 'Masked' } }).slice(0, 3), ['Ashe Masked', 'Ashe bow', 'Ashe']);
+    const { index } = buildArtIndex(['Ashe.idle.webp', 'Ashe axe.idle.webp'], '/x/');
+    assert.deepEqual(M.spriteFor(index, M.figureNames(f), 'attack'), ['/x/Ashe.idle.webp']);
+});
+
+test('figures: the folder name stays one plain folder', () => {
+    assert.equal(M.spriteFolderName(''), 'combat-sprites');
+    assert.equal(M.spriteFolderName(undefined), 'combat-sprites');
+    assert.equal(M.spriteFolderName('../../secrets'), 'secrets');
+    assert.equal(M.spriteFolderName('..'), 'combat-sprites');
+    assert.equal(M.spriteFolderName('  My  sprites_2 '), 'My sprites_2');
+});
+
+test('figures: a batch goes by its names', () => {
+    const plan = M.planFigures(['Reina.idle.webp', 'attack.png', 'Reina Bankai.hurt.webp', 'holiday.png', 'Reina.idle.txt', 'Reina.constructor.png'], 'Edda');
+    assert.deepEqual(plan.map(p => [p.who, p.pose]), [['Reina', 'idle'], ['Edda', 'attack'], ['Reina Bankai', 'hurt'], ['Edda', ''], ['Reina.idle', ''], ['Reina', '']]);
+});

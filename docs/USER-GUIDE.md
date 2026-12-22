@@ -1007,14 +1007,17 @@ A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Bat
 - **Reach** goes by weapon: blades and fists 1, bows exactly 2, magic, guns, whips, gadgets and thrown weapons 1 or 2. Whoever is struck and still stands strikes back, if their own weapon reaches.
 - **Danger area** shows every tile the other side could strike next. **Scenes** shows each blow close up; off is quicker. **Fast** speeds everything up. Guarding a friend works only side by side. There is no running from a map: **Fall back** gives up the field.
 
-Pictures are optional. Without them the maps are drawn and people are their portraits. With them, put files in your data under `user/images/`:
+Pictures are optional. Without them the maps are drawn and people are their portraits. To add figures, open **Modules**, **Combat**, **Map figures**: pick who, then tap **Standing**, **Ready**, **Attack** or **Hurt** and choose the picture. **Add several...** takes a whole batch named `Reina.idle.webp`, `Reina.attack.webp` and so on. **When** gives someone another figure for a kind of weapon or a form. **Folder** says where they are kept; it is `combat-sprites` until you change it. Changing it moves nothing, it only looks in the other folder.
+
+You can also put the files in your data under `user/images/` yourself:
 
 | File | What it is |
 | --- | --- |
-| `worldkit-map-sprites/Reina.idle.webp` | Reina's figure. Also `ready`, `attack` and `hurt`. Square, see-through, **facing right**. Several squares side by side in one picture play as a movement. |
-| `worldkit-map-sprites/Reina Bankai.idle.webp` | Reina while in the form called Bankai |
-| `worldkit-map-sprites/Paladin.idle.webp` | Anyone of that class with no figure of their own |
-| `worldkit-map-sprites/sword.idle.webp` | Anyone else who fights that way: `sword`, `lance`, `axe`, `bow`, `dagger`, `fists`, `tome`, `staff`, `greatsword`, `gun`, `whip`, `gadget`, `beast`, `breath` |
+| `combat-sprites/Reina.idle.webp` | Reina's figure. Also `ready`, `attack` and `hurt`. Square, see-through, **facing right**. Several squares side by side in one picture play as a movement. |
+| `combat-sprites/Reina Bankai.idle.webp` | Reina while in the form called Bankai |
+| `combat-sprites/Reina bow.idle.webp` | Reina while she fights with a bow; any of the ways of fighting below works |
+| `combat-sprites/Paladin.idle.webp` | Anyone of that class with no figure of their own |
+| `combat-sprites/sword.idle.webp` | Anyone else who fights that way: `sword`, `lance`, `axe`, `bow`, `dagger`, `fists`, `tome`, `staff`, `greatsword`, `gun`, `whip`, `gadget`, `beast`, `breath` |
 | `worldkit-battle-maps/Old Bridge.map.webp` | A battlefield, 6 by 8 tiles (540 by 720 fits exactly). Paint its woods, water and walls on the setup screen. |
 | `worldkit-battle-maps/Old Bridge.scene.webp` | What stands behind the fighters in a scene there; `any.scene.webp` for every map |
 
