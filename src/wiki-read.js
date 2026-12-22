@@ -171,8 +171,11 @@ export function readPageHtml(title, html) {
     };
     for (const el of [...root.children]) {
         const tag = el.tagName;
-        if (tag === 'H2' || tag === 'H3') {
-            current = { title: cleanText(el.textContent || '').replace(/\[\s*edit\s*\]$/i, ''), text: '' };
+        // Newer MediaWiki wraps each heading: <div class="mw-heading mw-heading2"><h2>..</h2><span>[edit]</span></div>.
+        const wrapped = tag === 'DIV' && (el.classList?.contains('mw-heading') || /^H[23]$/.test(el.firstElementChild?.tagName || ''))
+            ? el.querySelector(':scope > h2, :scope > h3') : null;
+        if (tag === 'H2' || tag === 'H3' || wrapped) {
+            current = { title: cleanText((wrapped || el).textContent || '').replace(/\[\s*edit\s*\]$/i, ''), text: '' };
             sections.push(current);
         } else if (tag === 'P' || tag === 'DL' || tag === 'BLOCKQUOTE') {
             add(el.textContent || '');

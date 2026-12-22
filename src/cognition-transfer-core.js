@@ -138,6 +138,14 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
         // The memory file's older memories go too: its next write leaves out what the index no longer lists.
         if (store.archive) store.archive.index = [];
         store.reads = [];
+        // The rest of what this chat had learned goes too, or it outlives the records it was about:
+        // the tidy log's Undo would bring old records back, and messages counted as read would be
+        // skipped by a catch-up although their records were just replaced.
+        store.tidy = [];
+        store.readKeys = [];
+        store.feelings = {};
+        store.pronouns = {};
+        store.clock = { day: '', kind: '' };
     }
 
     const added = Object.fromEntries(KIND_NAMES.map(k => [k, 0]));
@@ -179,7 +187,18 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
                 const have = findRelationship(store, r.from, r.to);
                 if (have) {
                     // The words here stay; locks and romance from the file are added only where nothing is set.
-                    if (!have.rules.platonic && !have.rules.family && !have.rules.romance.on) have.rules = normalizeRules(r.rules);
+                    // Field by field: what is set here (gates text, notMutual, a lock) is never replaced.
+                    if (!have.rules.platonic && !have.rules.family && !have.rules.romance.on) {
+                        const file = normalizeRules(r.rules);
+                        have.rules = {
+                            ...have.rules,
+                            platonic: file.platonic,
+                            family: file.family,
+                            notMutual: have.rules.notMutual || file.notMutual,
+                            romance: file.romance,
+                            gates: have.rules.gates?.on || have.rules.gates?.text ? have.rules.gates : file.gates,
+                        };
+                    }
                     skipped++;
                     continue;
                 }

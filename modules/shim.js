@@ -175,5 +175,7 @@ export function lastTaggedSpeaker(chat) {
  * are pinned to the old ones by tests/scene-header.test.mjs.
  */
 export function sceneClock(chat = getContext()?.chat) {
-    return sceneClockFrom(chat);
+    const clock = sceneClockFrom(chat);
+    // Which chat the clock is read from: story times of two chats cannot be compared.
+    return clock ? { ...clock, chat: String(getContext()?.chatId ?? '') } : clock;
 }

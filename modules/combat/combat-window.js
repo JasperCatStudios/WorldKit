@@ -4,7 +4,7 @@ import { getContext } from '../../../../../extensions.js';
 import { eventSource, event_types } from '../../../../../../script.js';
 import { getSettings, saveSettings } from '../../src/settings.js';
 import { ensureButtonRow } from '../../src/floating-buttons.js';
-import { whenNotPressed } from '../../src/ui-edit-guard.js';
+import { whenNotPressed, redrawWhenIdle } from '../../src/ui-edit-guard.js';
 import { getPlayerCard } from '../../src/status-logic.js';
 import { hasTypeData, getTypeData } from '../../src/combat-store.js';
 import { setStatus, addXp } from '../../src/combat-edit.js';
@@ -140,8 +140,13 @@ function persist(type, fighter, record) {
     if (!record || isGeneric(record) || !hasTypeData(record, type.dataKey)) return;
     const health = fighter.view.pools.health;
     if (!health || !(health.max > 0)) return;
-    // Health becomes a grade: that is the whole of what a fight leaves behind.
-    if (setStatus(record, type, statusFromFraction(health.cur / health.max)).ok) saveSettings();
+    // Health becomes a grade: that is the whole of what a fight leaves behind. A fight that took no
+    // health (a spar) leaves the grade as it was: turning the grade into health and back is not
+    // exact, so it used to creep up a rung or down one after every such fight.
+    const fraction = health.cur / health.max;
+    const started = Math.max(1, Math.round(health.max * fractionFromStatus(dataOf(record, type).status)));
+    if (health.cur >= started) return;
+    if (setStatus(record, type, statusFromFraction(fraction)).ok) saveSettings();
 }
 
 /** One record for the whole fight: everyone on both sides, allies and every foe, and who watched. */
@@ -586,7 +591,7 @@ function drawBattle(body) {
         }
         const again = el('button', 'menu_button', 'New fight');
         again.type = 'button';
-        again.addEventListener('click', () => { keepTalk(); session?.map?.destroy(); session = null; draw(); });
+        again.addEventListener('click', () => { stopArt(); keepTalk(); session?.map?.destroy(); session = null; draw(); });
         row.append(again);
         const box = el('div', 'snpc-fight-over');
         box.append(end, row);
@@ -1258,7 +1263,7 @@ function drawWatch(body) {
         }
         const again = el('button', 'menu_button', 'New fight');
         again.type = 'button';
-        again.addEventListener('click', () => { keepTalk(); session?.map?.destroy(); session = null; draw(); });
+        again.addEventListener('click', () => { stopArt(); keepTalk(); session?.map?.destroy(); session = null; draw(); });
         row.append(again);
         const box = el('div', 'snpc-fight-over');
         box.append(end, row);
@@ -1304,7 +1309,7 @@ function drawWatch(body) {
     const leave = el('button', 'menu_button', 'Stop watching');
     leave.type = 'button';
     leave.title = 'Leave without a result: nothing is recorded';
-    leave.addEventListener('click', () => { stopAuto(); session.map?.destroy(); session = null; draw(); });
+    leave.addEventListener('click', () => { stopAuto(); stopArt(); session.map?.destroy(); session = null; draw(); });
     row.append(step, play, speed, chatter, skip, leave);
     body.append(row);
 }
@@ -1628,8 +1633,10 @@ async function answerTalk(to) {
             const reply = String(await requestOnConnection('combatProfileId', chatSystem(name),
                 `${history}\n${name}:`, 300) || '').trim().replace(new RegExp(`^${label}\\s*:\\s*`, 'i'), '');
             const line = dialogueOnly(reply, name);
-            if (session === fight) session.chat.push({ who: name, text: line || '...', reply: true });
-            if (line) speakLine(name, line);
+            if (session === fight) {
+                session.chat.push({ who: name, text: line || '...', reply: true });
+                if (line) speakLine(name, line);
+            }
         }
     } catch (err) {
         console.error('[Worldkit] combat talk failed', err);
@@ -1855,7 +1862,7 @@ function openPanel() {
     session?.map?.resume();
     draw();
     // The maps and figures as they are now: pictures may have been added since.
-    if (!session) loadMapArt().then(() => { rolledMap = ''; if (!session) draw(); });
+    if (!session) loadMapArt().then(() => { rolledMap = ''; redrawWhenIdle(panel.querySelector('.snpc-fight-body'), () => { if (!session) draw(); }); });
 }
 
 /** Shows or hides the corner button. Called when a chat opens and when Combat is switched. */

@@ -695,6 +695,8 @@ function advance(state) {
         const next = state.fighters[state.order[state.turn]];
         if (!moved || !(next?.stun > 0)) return;
         next.stun--;
+        // A guard holds until its owner next acts; a turn lost to a stun counts as that turn.
+        if (next.guarding) { if (next.guarding.fresh) next.guarding.fresh = false; else next.guarding = null; }
         state.turnNo = (state.turnNo || 0) + 1;
         state.log.push({ actor: next.id, skip: true, stunned: true, reason: `${next.name} is stunned and loses the turn.` });
         tickEffects(state, next);
@@ -1087,7 +1089,8 @@ export function takeTurn(type, state, actionKey, targetId) {
             }
         }
         // A counter: the one who was struck hits back at once, with the best attack that costs nothing.
-        if (damage > 0 && !target.down) {
+        // Not at someone a riposte has just put down.
+        if (damage > 0 && !target.down && !actor.down) {
             for (const ab of firedDefend) {
                 const strength = Number(ab.effect?.counter) || 0;
                 if (!(strength > 0)) continue;

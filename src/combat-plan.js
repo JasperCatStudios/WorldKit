@@ -149,7 +149,13 @@ export function undoMigration(records, backup) {
             if (record.combat && !Object.keys(record.combat.types || {}).length
                 && !record.combat.conditions?.length) delete record.combat;
         } else {
-            record.combat = structuredClone(saved.combat);
+            // Only the migrated world comes back. The rest of the block (other worlds, their XP
+            // and gear, conditions) has moved on since the backup and is left as it is now.
+            if (!record.combat || typeof record.combat !== 'object') record.combat = {};
+            if (!record.combat.types || typeof record.combat.types !== 'object') record.combat.types = {};
+            const before = saved.combat?.types?.[backup.dataKey];
+            if (before === undefined) delete record.combat.types[backup.dataKey];
+            else record.combat.types[backup.dataKey] = structuredClone(before);
         }
         out.restored++;
     }

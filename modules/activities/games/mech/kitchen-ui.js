@@ -174,13 +174,16 @@ export function runKitchen(win, ctx) {
     stage.addEventListener('pointerup', onUp);
     stage.addEventListener('pointercancel', onUp);
 
-    const flipKey = (e) => { if (alive() && e.code === normalizeActionKey(settings.flipKey, 'KeyF') && e.type === 'keydown' && !e.repeat && session.step?.mech === 'sear' && !typing(e.target)) { e.preventDefault(); if (!flying()) inp.pick = 'flip'; } };
-    const flipMouse = (e) => { if (`Mouse${e.button}` === normalizeActionKey(settings.flipKey, 'KeyF') && session.step?.mech === 'sear' && !typing(e.target) && win.root.contains(e.target)) { e.preventDefault(); if (!flying()) inp.pick = 'flip'; } };
+    // A cook left unfinished (Back, close, a chat change) never reaches stop(), and these listen on
+    // the whole page: with the stage gone they do nothing (they used to block a mouse button).
+    const gone = () => !stage.isConnected;
+    const flipKey = (e) => { if (gone()) return; if (alive() && e.code === normalizeActionKey(settings.flipKey, 'KeyF') && e.type === 'keydown' && !e.repeat && session.step?.mech === 'sear' && !typing(e.target)) { e.preventDefault(); if (!flying()) inp.pick = 'flip'; } };
+    const flipMouse = (e) => { if (gone()) return; if (alive() && `Mouse${e.button}` === normalizeActionKey(settings.flipKey, 'KeyF') && session.step?.mech === 'sear' && !typing(e.target) && win.root.contains(e.target)) { e.preventDefault(); if (!flying()) inp.pick = 'flip'; } };
     document.addEventListener('keydown', flipKey);
     document.addEventListener('mousedown', flipMouse);
     cleanups.push(() => { document.removeEventListener('keydown', flipKey); document.removeEventListener('mousedown', flipMouse); });
     const keyHandler = (e) => {
-        if (!stage.isConnected) return;
+        if (gone()) return;
         if (!win.isOpen() || typing(e.target) || e.repeat) return;
         if (e.code !== 'Space' && (mouseBound || e.code !== bound)) return;
         e.preventDefault();

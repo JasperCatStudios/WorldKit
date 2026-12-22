@@ -320,5 +320,10 @@ export function initTts() {
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => { generationEndedAt = Date.now(); });
     eventSource.on(MESSAGE_RENDERED_EVENT, onMessageDecorated);
     document.addEventListener('worldkit-tts-saved', markAllSavedLines);
-    eventSource.on(event_types.CHAT_CHANGED, () => stopSpeech());
+    eventSource.on(event_types.CHAT_CHANGED, () => {
+        stopSpeech();
+        // A reply that ended in the chat just left must not read the new chat's last message aloud.
+        generationEndedAt = 0;
+        lastSpokenKey = '';
+    });
 }

@@ -203,7 +203,7 @@ export function githubRepoOf(address) {
         if (url.hostname.toLowerCase() !== 'github.com') return null;
         const [owner, repo] = url.pathname.split('/').filter(Boolean);
         if (!owner || !repo) return null;
-        return { owner, repo: repo.replace(/.git$/i, '') };
+        return { owner, repo: repo.replace(/\.git$/i, '') };
     } catch {
         return null;
     }

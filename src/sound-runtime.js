@@ -104,7 +104,7 @@ export function loadMapAt(url) {
     const at = String(url || '').trim();
     if (!at) return Promise.resolve(null);
     if (!extraMaps.has(at)) {
-        extraMaps.set(at, (async () => {
+        const loading = (async () => {
             try {
                 const response = await fetch(at, { cache: 'no-store' });
                 if (!response.ok) return null;
@@ -113,7 +113,10 @@ export function loadMapAt(url) {
                 debugLog('Extra sound map failed', err);
                 return null;
             }
-        })());
+        })();
+        extraMaps.set(at, loading);
+        // A missing map is asked for again next time: it may be downloaded from the Content Kit meanwhile.
+        loading.then(map => { if (!map && extraMaps.get(at) === loading) extraMaps.delete(at); });
     }
     return extraMaps.get(at);
 }
@@ -136,16 +139,20 @@ async function findSound(name, extraUrl = '') {
  * Plays one sound by name. Returns false when the name is not in the map or the browser refuses.
  * `mapUrl` (optional): a second map to look in when the main one does not have the name.
  */
-export async function playSound(name, { mapUrl: extraUrl = '' } = {}) {
+export async function playSound(name, { mapUrl: extraUrl = '', tag = '' } = {}) {
+    const asked = stopsOf(tag);
     const found = await findSound(name, extraUrl);
     if (!found) return false;
+    // Stopped while the sound was being looked up: it does not start afterwards.
+    if (tag && stopsOf(tag) !== asked) return false;
     const { sound, base } = found;
     const file = pickFile(sound, lastFile);
     lastFile = file;
     const audio = new Audio(soundFileUrl(base, file));
     audio.volume = Math.min(1, sound.volume * soundSettings().volume);
     playing.add(audio);
-    const done = () => playing.delete(audio);
+    if (tag) tags.set(audio, tag);
+    const done = () => { playing.delete(audio); tags.delete(audio); };
     audio.addEventListener('ended', done, { once: true });
     audio.addEventListener('error', done, { once: true });
     try {
@@ -158,9 +165,20 @@ export async function playSound(name, { mapUrl: extraUrl = '' } = {}) {
     }
 }
 
-export function stopSounds() {
-    for (const audio of playing) { try { audio.pause(); } catch { /* gone */ } }
-    playing.clear();
+/** Which sounds were started by whom (playSound's tag), so one part can stop only its own. */
+const tags = new Map();
+const stopCounts = new Map();
+const stopsOf = (tag) => stopCounts.get(tag) || 0;
+
+/** Stops one-shot sounds: every one, or with a tag only those played with that tag (and any still starting). */
+export function stopSounds(tag = '') {
+    if (tag) stopCounts.set(tag, stopsOf(tag) + 1);
+    for (const audio of [...playing]) {
+        if (tag && tags.get(audio) !== tag) continue;
+        try { audio.pause(); } catch { /* gone */ }
+        playing.delete(audio);
+        tags.delete(audio);
+    }
 }
 
 /* ---- loops (music) ------------------------------------------------------------------------ */

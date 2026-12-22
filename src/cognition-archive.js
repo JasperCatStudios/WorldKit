@@ -99,7 +99,13 @@ export function moveOldMemories() {
         try {
             // A branch reads the file of the chat it came from, and writes its own from then on.
             const inFile = await readFile(store.archive.file || target, { fresh: true });
-            const listed = store.archive.index.map(e => e.id);
+            // Index lines whose memory the file no longer holds (a branch reads its parent's file,
+            // which the parent may have tidied since) cannot come back: they are let go, said in the
+            // log, rather than failing this move, and every later one, for good.
+            const inFileIds = new Set(inFile.map(m => m.id));
+            const lost = new Set(inFile.length ? store.archive.index.map(e => e.id).filter(id => !inFileIds.has(id)) : []);
+            if (lost.size) debugLog(`Cognition: ${lost.size} older memories were no longer in ${store.archive.file || target}; their index lines are let go`);
+            const listed = store.archive.index.map(e => e.id).filter(id => !lost.has(id));
             const merged = mergeArchive(inFile, moving, listed);
             await writeFile(target, packArchive(chatId, merged));
             const back = await readFile(target, { fresh: true });
@@ -110,6 +116,7 @@ export function moveOldMemories() {
             if (getContext()?.chatId !== chatId) return 0;
             const now = cognitionStore();
             if (!now) return 0;
+            if (lost.size) now.archive.index = now.archive.index.filter(e => !lost.has(e.id));
             const n = applyMove(now, moving, target);
             if (n) {
                 debugLog(`Cognition: moved ${n} older memories into ${target}`);

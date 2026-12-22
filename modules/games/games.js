@@ -456,7 +456,10 @@ async function startGame(type) {
     const canvas = $('#rpg-game-canvas');
     canvas.html('<div class="rpg-game-loading"><i class="fa-solid fa-circle-notch fa-spin"></i> ' + t('opp_getting_ready') + '</div>');
 
+    const sess = gameSession;
     try { await determineDisposition(); } catch (e) {}
+    // Left, closed or another game started while the opponent got ready.
+    if (sess !== gameSession || !gameState.active || gameState.gameType !== type) return;
 
     if (type === 'chess') initChessGame();
     else if (type === 'ttt') initTicTacToe();
@@ -696,8 +699,10 @@ async function handleBsClick(index) {
     } else {
         gameState.turn = 'bot';
         addGameChatMessage('system', t('bs_miss_turn', {name: gameState.opponentName}));
+        // Bound to this game before the wait: a game started while they talk must not get its turn.
+        const next = guarded(botBsTurn);
         await generateAiCommentary(`${userName()} fired and MISSED.`);
-        setTimeout(guarded(botBsTurn), 1000);
+        setTimeout(next, 1000);
     }
 }
 
@@ -741,8 +746,9 @@ async function botBsTurn() {
     if (hit) {
         addGameChatMessage('system', t('bs_opp_hit'));
         if (!gameState.bsUserGrid.includes('ship')) { gameState.winner = 'bot'; resolveGame(); return; }
+        const next = guarded(botBsTurn);
         await generateAiCommentary(`You fired and HIT ${userName()}'s ship!`);
-        setTimeout(guarded(botBsTurn), 1000);
+        setTimeout(next, 1000);
     } else {
         addGameChatMessage('system', t('bs_opp_miss'));
         gameState.turn = 'user';
@@ -1908,9 +1914,13 @@ function finishTable(winners) {
     gameState.winners = [...winners];
     const me = userName();
     gameState.winner = winners.includes(me) ? 'user' : (winners.length ? 'bot' : 'draw');
+    // Twenty-one is each player against the dealer: another player's push is not the user's draw.
+    const mine = gameState.gameType === 'bj' ? gameState.bjT?.results?.find(r => r.name === me) : null;
+    if (mine) gameState.winner = mine.outcome === 'win' ? 'user' : (mine.outcome === 'push' ? 'draw' : 'bot');
     renderGameArea();
     resolveGame();
-    tableComment(`${gameLabel()} is over. ${winners.length ? `${joinNames(winners)} won.` : 'It was a draw.'}`, tableBots(), true);
+    const none = mine && gameState.winner !== 'draw' ? 'Nobody beat the dealer.' : 'It was a draw.';
+    tableComment(`${gameLabel()} is over. ${winners.length ? `${joinNames(winners)} won.` : none}`, tableBots(), true);
 }
 
 function initTableGame() {
@@ -2601,6 +2611,10 @@ function renderGameArea() {
         $('#rpg-game-summary-btn').hide();
         $('#rpg-replay-btn').hide();
         if (engineTable()) { gameSession++; initTableGame(); return; }
+        // A new game: the last one's talk is kept as its own, and this one is recorded on its own.
+        keepTalk({ final: true });
+        gameSession++;
+        gameState.chatLog = [];
         if (gameState.gameType === 'ttt') initTicTacToe();
         else if (gameState.gameType === 'bs') initBattleship();
         else if (gameState.gameType === 'chess') initChessGame();

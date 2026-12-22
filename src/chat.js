@@ -905,6 +905,8 @@ function addRefreshButtonToMessage(mesEl) {
         // It used to re-parse this message for a <status_update> block and apply it. That
         // only ever worked in inline mode, and nothing writes those blocks any more, so the
         // button now does what its name says: draw the tracker and the chat decorations again.
+        // Forced: what the user wants redrawn is often something the signature cannot see.
+        invalidateChatRender();
         reprocessAllMessages();
     });
     toolbar.insertBefore(btn, toolbar.firstChild);

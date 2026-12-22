@@ -1,8 +1,9 @@
 import { getRequestHeaders } from '../../../../../script.js';
 import { saveBase64AsFile } from '../../../../utils.js';
+import { extension_settings } from '../../../../extensions.js';
 import { getSettings, saveSettings } from './settings.js';
 import { debugLog } from './constants.js';
-import { GALLERY_FOLDER, galleryFileName, makeGalleryEntry, normalizeGallery, galleryPaths } from './gallery-core.js';
+import { GALLERY_FOLDER, GALLERY_MAX, galleryFileName, makeGalleryEntry, normalizeGallery, galleryPaths } from './gallery-core.js';
 
 /**
  * Character galleries, the browser side (fork): writing pictures to disk and keeping the card's `gallery` list.
@@ -32,6 +33,9 @@ export async function addGalleryPicture(char, dataUri, options = {}) {
     if (!match) throw new Error('That file is not a picture.');
     const [, rawFormat, base64] = match;
     const format = rawFormat.toLowerCase() === 'jpeg' ? 'jpg' : rawFormat.toLowerCase().replace(/\+.*$/, '');
+    // Checked before the file is written: a full gallery used to drop the new picture silently
+    // and leave its file on disk with nothing pointing at it.
+    if (galleryOf(char).length >= GALLERY_MAX) throw new Error(`${char?.name || 'This'} gallery is full (${GALLERY_MAX} pictures). Delete some first.`);
     let path = await saveBase64AsFile(base64, GALLERY_FOLDER, galleryFileName(char), format);
     path = String(path || '');
     if (!path) throw new Error('SillyTavern did not save the picture.');
@@ -59,7 +63,13 @@ function fileStillUsed(path, char, id) {
         if (h.imageUrl === path || h.defaultPortrait === path || (h.images || []).includes(path)) return true;
         for (const e of Array.isArray(h.gallery) ? h.gallery : []) if (e?.file === path && !(h === char && e.id === id)) return true;
     }
-    return (s.defaultImages || []).some(e => e?.src === path);
+    if ((s.defaultImages || []).some(e => e?.src === path)) return true;
+    // Phone messages show gallery files too: a picture moved to the gallery, or one the phone sent from it.
+    const threads = extension_settings?.sillynpc_phone?.threads;
+    for (const list of Object.values(threads || {})) {
+        if (Array.isArray(list) && list.some(m => m?.gen === path)) return true;
+    }
+    return false;
 }
 
 /**

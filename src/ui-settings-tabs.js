@@ -394,7 +394,12 @@ export function renderAdvancedView(view, handlers = {}) {
         label: 'Enable Worldkit',
         help: 'The master switch. Off, nothing is decorated, no prompt is sent and the '
             + 'tracker reads nothing - your characters and everything they hold are kept.',
-        onChange: () => triggerReprocess(),
+        onChange: () => {
+            triggerReprocess();
+            // Weather and sprites draw over the page on their own, so they are told too.
+            import('./scene-weather.js').then(m => m.syncSceneWeather?.()).catch(() => { });
+            import('./scene-sprites.js').then(m => m.syncSceneSprites?.()).catch(() => { });
+        },
     }));
 
     view.append(buildSettingToggle({

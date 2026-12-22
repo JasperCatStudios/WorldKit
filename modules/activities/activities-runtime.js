@@ -388,6 +388,13 @@ const safe = (text) => String(text).replace(/\|/g, '/').replace(/\{\{/g, '{ {').
  * @param {{ activityId: string, label: string, partner: string, subject?: string, summary: string, rewards: object, lines: {who:string,text:string}[], extra?: string[] }} a
  * @returns {string[]}
  */
+/** The activity by id: the preset's, else a registered one (its own energy cost and minutes count too). */
+function activityById(id) {
+    const own = (activePreset().activities || []).find(a => a.id === id);
+    if (own) return own;
+    try { return globalThis.window?.WorldkitActivities?.list?.().find(a => a.id === id) || null; } catch { return null; }
+}
+
 export function settleActivity({ activityId, label, partner, subject = '', summary, rewards, lines, extra: extraReport = [], winners = [] }) {
     const s = activitySettings();
     const user = userName();
@@ -475,7 +482,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
             const made = [...(rewards.items || []), ...(rewards.item ? [rewards.item] : [])];
             for (const it of made) {
                 try {
-                    giveItemFor(user, it);
+                    giveItemFor(user, it, { award: true });
                     shown.push(`You received ${it.qty > 1 ? `${it.qty} x ` : ''}${it.name}${it.note ? ` (${it.note})` : ''}.`);
                     extra.push(`${user} came away with ${it.qty > 1 ? `${it.qty} ` : ''}${it.name}${it.note ? `, ${it.note}` : ''}.`);
                 } catch (err) { console.warn('[Worldkit] could not give the item', err); }
@@ -484,7 +491,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
 
         // The energy it cost (only while the Vitals Tracker is on and tracks energy).
         if (energyActive() && !s.debugMode) {
-            const act = (activePreset().activities || []).find(a => a.id === activityId);
+            const act = activityById(activityId);
             const cost = energyCostOf(act, s);
             const before = playerEnergy();
             if (cost > 0 && before !== null) {
@@ -528,9 +535,10 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
             } catch (err) { console.warn('[Worldkit] could not update hunger', err); }
         }
 
-        const act = (activePreset().activities || []).find(a => a.id === activityId);
+        const act = activityById(activityId);
         const minutes = Number.isFinite(Number(act?.minutes)) ? act.minutes : s.activityMinutes;
-        queueResult('activities', safe(activityReport({ label, user, partners: alone ? [] : [partner], grade, extra, minutes })), { append: false });
+        // Added to a report that has not gone yet: two activities before one story reply both reach it.
+        queueResult('activities', safe(activityReport({ label, user, partners: alone ? [] : [partner], grade, extra, minutes })), { append: true });
         saveSettings();
     } catch (err) {
         console.warn('[Worldkit] could not settle the activity', err);
@@ -650,7 +658,7 @@ export function packItems() {
 /** Gives items to the player right now (a harvest). Never throws. */
 export function giveItemsNow(items) {
     if (!activitySettings().itemsOn) return;
-    for (const it of items || []) { try { giveItemFor(userName(), it); } catch (err) { console.warn('[Worldkit] could not give the item', err); } }
+    for (const it of items || []) { try { giveItemFor(userName(), it, { award: true }); } catch (err) { console.warn('[Worldkit] could not give the item', err); } }
 }
 
 /** Takes one item from the player (a seed). Never throws. */

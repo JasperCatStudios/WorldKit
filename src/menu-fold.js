@@ -57,3 +57,22 @@ export function isMenuFolded() {
 export function forgetFold() {
     current = 0;
 }
+
+const closeListeners = new Set();
+
+/**
+ * Something that should end when the menu closes (placing sprites by hand, which only the menu can stop).
+ * @returns {() => void} to stop listening
+ */
+export function onMenuClosed(fn) {
+    closeListeners.add(fn);
+    return () => closeListeners.delete(fn);
+}
+
+/** For the menu: it closed. No fold stands, and whatever was waiting on the menu ends. */
+export function menuClosed() {
+    current = 0;
+    for (const fn of [...closeListeners]) {
+        try { fn(); } catch (err) { console.warn('[Worldkit] a menu-close listener failed', err); }
+    }
+}

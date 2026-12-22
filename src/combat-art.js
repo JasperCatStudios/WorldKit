@@ -5,7 +5,7 @@ import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { kitAssetUrl } from './kit-store.js';
 import { activeCombatType, armoury } from './combat-access.js';
-import { playSound, loadSoundMap, loadedMap, loadMapAt, effectiveMapUrl } from './sound-runtime.js';
+import { playSound, stopSounds, loadSoundMap, loadedMap, loadMapAt, effectiveMapUrl } from './sound-runtime.js';
 import {
     ART_FOLDER, ANYONE, artSlug, normalizeArtSettings, buildArtIndex, cuesForTurn, resolveCue, soundForCue, cueMs, ART_KIND_LABELS,
 } from './combat-art-core.js';
@@ -126,12 +126,17 @@ async function soundsNow() {
     return soundCache;
 }
 
+/** The tag combat art plays its sounds under, so Stop ends them and no other sound. */
+const ART_SOUND_TAG = 'combat-art';
+
 async function playCueSound(name) {
     if (!name) return false;
+    const epoch = artEpoch;
     const sounds = await soundsNow();
+    if (epoch !== artEpoch) return false;   // stopped while the sounds were being read
     const where = sounds.get(name);
     if (!where) return false;
-    try { return await playSound(name, { mapUrl: where.map }); } catch (err) { debugLog('Combat art sound failed', err); return false; }
+    try { return await playSound(name, { mapUrl: where.map, tag: ART_SOUND_TAG }); } catch (err) { debugLog('Combat art sound failed', err); return false; }
 }
 
 /** Plays one sound by name, for the settings view. False when no map has it or the browser refused. */
@@ -165,7 +170,8 @@ function preload(url, timeoutMs = 2500) {
     if (!loaded.has(url)) {
         loaded.set(url, new Promise((resolve) => {
             const img = new Image();
-            const timer = setTimeout(() => resolve(false), timeoutMs);
+            // A slow picture is not a broken one: forget the answer so a later play tries again.
+            const timer = setTimeout(() => { loaded.delete(url); resolve(false); }, timeoutMs);
             img.onload = () => { clearTimeout(timer); resolve(true); };
             img.onerror = () => { clearTimeout(timer); loaded.delete(url); resolve(false); };
             img.src = shownUrl(url);
@@ -211,9 +217,14 @@ const wait = (ms) => new Promise(resolve => { const t = setTimeout(resolve, ms);
 /** Whether cut-ins are playing or waiting (a watched fight waits for them before its next turn). */
 export const artBusy = () => playingNow || queue.length > 0;
 
+/** Bumped by stopArt: a turn or picture still loading from before it is dropped, not played. */
+let artEpoch = 0;
+
 /** Stops what is playing and drops what is waiting. */
 export function stopArt() {
+    artEpoch++;
     queue.length = 0;
+    stopSounds(ART_SOUND_TAG);   // the cut-in's sound ends with it
     skip?.();
     if (stage) stage.replaceChildren();
     stage?.classList.remove('is-on');
@@ -223,7 +234,9 @@ export function stopArt() {
 
 /** Shows one moment: { url, sound, kind, name, label, side }. */
 async function showOne(item) {
+    const epoch = artEpoch;
     if (!await preload(item.url)) return;   // a file that will not load shows nothing and plays nothing
+    if (epoch !== artEpoch) return;         // stopped while it loaded
     const s = artSettings();
     const host = ensureStage();
     const ms = cueMs(item.kind, s.speed);
@@ -274,9 +287,11 @@ export function whenArtDone() {
 export async function playTurnArt(turn, { fighters = {}, namesOf, watched = false } = {}) {
     const s = artSettings();
     if (!s.enabled || (watched && !s.watched) || !turn?.events?.length) return 0;
+    const epoch = artEpoch;
     await loadArtIndex();
     if (!index.size) return 0;
     const sounds = s.sound ? await soundsNow() : new Map();
+    if (epoch !== artEpoch) return 0;       // the fight was stopped, closed or left meanwhile
     let added = 0;
     for (const cue of cuesForTurn(turn, fighters)) {
         const f = fighters[cue.actor];

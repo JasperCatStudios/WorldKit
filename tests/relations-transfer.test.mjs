@@ -123,3 +123,24 @@ test('an import keeps quote speakers, which are names', () => {
     assert.equal(result.unknown.length, 0);
     assert.deepEqual(to.memories[0].quotes, [{ speaker: 'Byleth', text: 'I was only resting.' }]);
 });
+
+test('replace also clears what the old records left behind (tidy log, read marks)', () => {
+    const target = sampleStore();
+    target.tidy = [{ at: 1, removed: [{ kind: 'memory', record: { id: 'm_old' } }] }];
+    target.readKeys = ['3:0'];
+    T.importCognition(target, T.exportCognition(sampleStore(), roster), roster, { mode: 'replace' });
+    assert.deepEqual(target.tidy, []);
+    assert.deepEqual(target.readKeys, []);
+});
+
+test('a merge into a relationship with gates written keeps the gates and notMutual', () => {
+    const target = S.emptyStore();
+    S.setRelationshipState(target, 'c_jeralt', P, { status: 'Protective father' });
+    const have = S.findRelationship(target, 'c_jeralt', P);
+    have.rules.gates = { on: true, text: 'Only after the war.' };
+    have.rules.notMutual = true;
+    T.importCognition(target, T.exportCognition(sampleStore(), roster), roster, { mode: 'merge' });
+    const after = S.findRelationship(target, 'c_jeralt', P);
+    assert.deepEqual(after.rules.gates, { on: true, text: 'Only after the war.' });
+    assert.equal(after.rules.notMutual, true);
+});

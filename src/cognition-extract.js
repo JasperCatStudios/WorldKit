@@ -925,7 +925,11 @@ export function initCognitionExtract() {
         try {
             // A regenerate throws the newest reply away, so what was read from it goes too.
             const id = latestReplyId();
-            const message = getContext()?.chat?.[id];
+            const chat = getContext()?.chat || [];
+            // Only when that reply is the last message: with your own message last there is no reply
+            // to throw away, and the one before it keeps what was read from it.
+            if (id < 0 || id !== chat.length - 1) return;
+            const message = chat[id];
             const store = message ? cognitionStore() : null;
             if (!store) return;
             const swipeId = message.swipe_id ?? 0;

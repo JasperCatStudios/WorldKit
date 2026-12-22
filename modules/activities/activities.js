@@ -595,9 +595,14 @@ function showCraft(activity) {
     if (!craft) { toast('warning', `${activity.label} has no craft data.`); showHub(); return; }
     seat(w, partner, craft.terms?.workplace ? `In ${craft.terms.workplace}` : activity.label);
     w.userName = userName();
+    const again = () => {
+        const now = energyStatus(activity);
+        if (!now.ok) { toast('warning', `${tiredText(now.energy, now.cost)}. Rest first.`); showHub(); return; }
+        start();
+    };
     const start = () => runCraft(w, {
         partner: partner.name, activityId: activity.id, label: activity.label, craft, difficulty: s.difficulty, assist: assistOn(s),
-        tier: craftTier(craft.prof), partnerTier: partner.alone ? 0 : craftTier(craft.prof, partner.name), partnerFeedback: partner.alone ? {} : feedbackOf(partner.name), pack: inventoryActive() ? packItems() : null, onLeave: () => showHub(), onAgain: start,
+        tier: craftTier(craft.prof), partnerTier: partner.alone ? 0 : craftTier(craft.prof, partner.name), partnerFeedback: partner.alone ? {} : feedbackOf(partner.name), pack: inventoryActive() ? packItems() : null, onLeave: () => showHub(), onAgain: again,
     });
     start();
 }
@@ -762,11 +767,17 @@ function showCustom(activity) {
     if (!runner) { toast('info', `${activity.label} is no longer available.`); showHub(); return; }
     seat(w, partner, activity.label);
     w.userName = userName();
+    const again = () => {
+        // Playing again costs energy again: checked the way the tile checks it.
+        const now = energyStatus(activity);
+        if (!now.ok) { toast('warning', `${tiredText(now.energy, now.cost)}. Rest first.`); showHub(); return; }
+        start();
+    };
     const start = () => {
         w.resetTalk();
         w.setView('play');
         w.setTitle(activity.label, activity.icon);
-        const api = buildCustomApi({ activity, win: w, partner, preset, leave: () => showHub(), restart: start });
+        const api = buildCustomApi({ activity, win: w, partner, preset, leave: () => showHub(), restart: again });
         const fail = (err) => { console.error(`[Worldkit] activity "${activity.id}" failed`, err); toast('error', `${activity.label} ran into a problem and was closed.`); showHub(); };
         try {
             const out = runner(api);

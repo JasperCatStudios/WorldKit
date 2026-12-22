@@ -82,7 +82,8 @@ export async function repairDefaultImages() {
  * they can add the tag they actually typed.
  */
 function stem(word) {
-    return word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word;
+    // Not a double s: princess and actress are words of their own, not plurals.
+    return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
 }
 
 /** The words in a name or a category, lowercased and stemmed, for matching against tags. */
@@ -251,7 +252,16 @@ export function faceForStranger(name, messageId, { gap, random } = {}) {
     // Already covered: answer, and touch nothing. This is what makes scrolling back
     // through the chat show the same faces it showed the first time.
     const covering = mine.find(run => at >= run.first && at <= run.last);
-    if (covering) return covering.src;
+    // A face taken out of the pool is not worn any more: the run gets a face from the pool as it is now.
+    const pooled = new Set(getPool().map(e => e.src));
+    if (covering && pooled.has(covering.src)) return covering.src;
+    if (covering) {
+        const again = drawFace(name, '', random);
+        if (!again) return '';
+        covering.src = again;
+        getContext()?.saveMetadataDebounced?.();
+        return again;
+    }
 
     const window = Number.isFinite(Number(gap))
         ? Number(gap)
@@ -259,7 +269,7 @@ export function faceForStranger(name, messageId, { gap, random } = {}) {
 
     // Still the same person: extend whichever run this sits closest after.
     const recent = mine
-        .filter(run => at > run.last && at - run.last <= window)
+        .filter(run => at > run.last && at - run.last <= window && pooled.has(run.src))
         .sort((a, b) => b.last - a.last)[0];
     if (recent) {
         recent.last = at;

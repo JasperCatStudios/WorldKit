@@ -2,7 +2,7 @@ import { extension_settings } from '../../../../extensions.js';
 import { getContext } from '../../../../st-context.js';
 import { debugLog } from './constants.js';
 import { getSettings } from './settings.js';
-import { addGalleryPicture, galleryOf, saveGalleryEntry } from './gallery.js';
+import { addGalleryPicture, galleryOf, saveGalleryEntry, removeGalleryPicture } from './gallery.js';
 import { normalizeNsfwSwitches, describeRequest, cleanDescription, characterByName, drawnPictureOptions,
     normalizeGallerySending, pickSendable, withSent } from './gallery-core.js';
 import { fitSize, VISION_SIDE, VISION_QUALITY } from './phone-vision.js';
@@ -167,6 +167,13 @@ export function markGallerySent(char, entry, now = Date.now()) {
 /** The WorldKit character a phone contact name stands for, or null when none or more than one has that name. */
 export function galleryCharacterFor(name) {
     return characterByName(name, getSettings().characters) || null;
+}
+
+/** Takes a just-kept picture back out (and its file) when it did not check out. */
+export async function discardKeptPicture(name, file) {
+    const char = galleryCharacterFor(name);
+    const entry = char ? galleryOf(char).find(e => e.file === file) : null;
+    if (entry) await removeGalleryPicture(char, entry.id, { deleteFile: true });
 }
 
 /** The character's gallery as stored, for checking what is already kept. */

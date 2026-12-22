@@ -1,5 +1,6 @@
 import { eventSource, event_types } from '../../../../events.js';
 import { LOG_PREFIX } from './constants.js';
+import { getSettings } from './settings.js';
 import { createWeatherFx } from './weather-fx-canvas.js';
 import { sceneSettings, getScene, SCENE_CHANGED_EVENT } from './scene-state.js';
 import { disabledEffects, sceneToWeatherDesc, describeShowing, isEffectEnabled, shownKind } from './weather-settings.js';
@@ -190,7 +191,8 @@ function stop() {
 export function weatherActive() {
     try {
         const s = sceneSettings();
-        return !!(s.enabled && s.weather.enabled);
+        // The master switch off means nothing is drawn over the page.
+        return !!(getSettings().enabled !== false && s.enabled && s.weather.enabled);
     } catch {
         return false;
     }

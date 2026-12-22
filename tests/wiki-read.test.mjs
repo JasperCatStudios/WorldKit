@@ -323,3 +323,14 @@ test('a copy of a built-in world is a world of your own that passes the checker'
     assert.equal(copyWorldType(BUILTIN_TYPES.bleach, 'My Bleach', ['my_bleach']).id, 'my_bleach_2');
     assert.equal(copyWorldType(BUILTIN_TYPES.fe, '', []).name, `${BUILTIN_TYPES.fe.name} (copy)`);
 });
+
+test('adding the same equipment twice adds nothing the second time', () => {
+    const type = assembleWorldType(parseRulesReply(DRAFT_REPLY));
+    const draft = parseGearReply(GEAR_REPLY);
+    const once = withGear(type, assembleGear(draft, type));
+    const twice = withGear(once, assembleGear(draft, once));
+    assert.equal(twice.gear.kinds.length, once.gear.kinds.length);
+    assert.equal(twice.gear.tools.length, once.gear.tools.length);
+    assert.equal(twice.gear.catalogue.length, once.gear.catalogue.length);
+    assert.deepEqual(validateType(normalizeType(twice)).errors, []);
+});

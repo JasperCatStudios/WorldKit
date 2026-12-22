@@ -13,11 +13,12 @@ import { emotionsActive, expressionsModule, classifierApi, waitUntilIdle } from 
 import { splitBySpeaker } from './cognition-emotion-core.js';
 import {
     folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,
-    latestSpeaker, repairPlacement, isDefaultPlacement, normLabel, spriteLabels, checkCustomName, normalizeMoods, withMoods,
+    latestSpeaker, repairPlacement, isDefaultPlacement, spriteStage, normLabel, spriteLabels, checkCustomName, normalizeMoods, withMoods,
     normalizeHidden, withHidden, splitHidden,
     faceToward, moveFor, overlayPicture,
 } from './scene-sprites-core.js';
 import { power_user } from '../../../../power-user.js';
+import { onMenuClosed } from './menu-fold.js';
 
 /**
  * Scene sprites, the SillyTavern side (fork). The rules are in scene-sprites-core.js, the settings in ui-scene-sprites.js.
@@ -92,10 +93,15 @@ export function spriteReport() {
 function listSprites(folder) {
     if (!folder) return Promise.resolve([]);
     if (!folders.has(folder)) {
+        // A failed read is not remembered as "no sprites": the next draw asks again.
         const p = fetch(`/api/sprites/get?name=${encodeURIComponent(folder)}`)
-            .then(r => (r.ok ? r.json() : []))
+            .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
             .then(list => (Array.isArray(list) ? list.filter(x => x && x.label && x.path) : []))
-            .catch(err => { debugLog('Sprites: could not list', folder, err); return []; });
+            .catch(err => {
+                debugLog('Sprites: could not list', folder, err);
+                if (folders.get(folder) === p) folders.delete(folder);
+                return [];
+            });
         folders.set(folder, p);
     }
     return folders.get(folder);
@@ -278,6 +284,8 @@ const resolveCard = (name) => {
 };
 
 const running = new Set();
+/** Replies whose text changed (a swipe) while they were being read: read once more when that read ends. */
+const readAgain = new Set();
 
 /**
  * Asks SillyTavern's classifier for the expression of each scene member who speaks in one reply, when Cognition is
@@ -285,7 +293,8 @@ const running = new Set();
  */
 async function classifyReply(messageId) {
     const s = spriteSettings();
-    if (!spritesActive() || s.source !== 'classifier' || emotionsActive() || running.has(messageId)) return;
+    if (!spritesActive() || s.source !== 'classifier' || emotionsActive()) return;
+    if (running.has(messageId)) { readAgain.add(messageId); return; }
     const api = classifierApi();
     if (api === '') return;
     running.add(messageId);
@@ -297,6 +306,11 @@ async function classifyReply(messageId) {
         if (!message || message.is_system) return;
         const mod = await expressionsModule();
         if (!mod?.getExpressionLabel) return;
+        // A swipe changes the same message object, so its text and swipe are what say it is still this reply.
+        const swipeAt = message.swipe_id ?? 0;
+        const textAt = String(message.mes ?? '');
+        const sameReply = () => getContext()?.chatId === chatId && getContext()?.chat?.[messageId] === message
+            && (message.swipe_id ?? 0) === swipeAt && String(message.mes ?? '') === textAt;
         let marker = {};
         try { marker = getMarkerPair(); } catch { /* defaults */ }
         const here = new Set(sceneNames().map(n => String(n).toLowerCase()));
@@ -311,9 +325,9 @@ async function classifyReply(messageId) {
                 const label = normLabel(await mod.getExpressionLabel(String(p.text).slice(0, 1500)));
                 if (label) labels.push({ id: p.card.id, label });
             } catch (err) { debugLog('Sprites: one expression label failed', err); }
-            if (getContext()?.chatId !== chatId || getContext()?.chat?.[messageId] !== message) return;
+            if (!sameReply()) { readAgain.add(messageId); return; }
         }
-        if (!labels.length) return;
+        if (!labels.length || !sameReply()) return;
         saveMoods(withMoods(moods(), labels, messageId));
         debugLog('Sprites: expressions', labels);
         scheduleDraw(0);
@@ -321,6 +335,7 @@ async function classifyReply(messageId) {
         console.warn(LOG_PREFIX, 'Sprites could not classify a reply', err);
     } finally {
         running.delete(messageId);
+        if (readAgain.delete(messageId)) classifyReply(messageId);
     }
 }
 
@@ -348,7 +363,13 @@ function chatBox() {
     const sheld = document.getElementById('sheld');
     const r = sheld?.getBoundingClientRect?.();
     const vw = window.innerWidth || document.documentElement.clientWidth || 0;
-    return { viewport: vw, chatLeft: r ? r.left : vw / 2, chatRight: r ? r.right : vw / 2 };
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    return { viewport: vw, chatLeft: r ? r.left : vw / 2, chatRight: r ? r.right : vw / 2, chatTop: r && r.height ? r.top : vh };
+}
+
+/** Whether SillyTavern's Visual Novel mode is on (its body class, set on phones too). */
+export function isVisualNovel() {
+    return document.body.classList.contains('waifuMode');
 }
 
 export function scheduleDraw(ms = 60) {
@@ -426,6 +447,8 @@ async function draw() {
         lines.push(`${item.p.name}: in the scene, folder "${item.folder}" (${item.list.length} sprites), showing ${item.file.label}${item.file.mirrored ? ' mirrored' : ''} (from ${item.why}).`);
     }
 
+    // The effects' switches (removing pairs took this line with it, and every draw then stopped here).
+    const fx = s.fx;
     const size = await Promise.all(items.map(i => sizeOf(i.file.path)));
     const overlayList = fx.overlays ? await listSprites(fx.overlayFolder) : [];
     if (gen !== generation) return;
@@ -433,14 +456,19 @@ async function draw() {
     const host = stage();
     host.classList.toggle('wk-reduced', Boolean(power_user?.reduced_motion));
     // The stage runs from under SillyTavern's top bar to the bottom of the window (scene.css), so its own height is the room.
-    const areaHeight = Math.max(100, host.getBoundingClientRect?.().height || window.innerHeight || 0);
-    const area = spriteArea(s.area, chatBox());
+    const stageBox = host.getBoundingClientRect?.() || { top: 0, height: 0 };
+    const stageHeight = Math.max(100, stageBox.height || window.innerHeight || 0);
+    const vn = isVisualNovel();
+    host.classList.toggle('wk-vn', vn);
+    const chat = chatBox();
+    const where = spriteStage(s, { vn, viewport: chat.viewport, stageHeight, chatLeft: chat.chatLeft, chatRight: chat.chatRight, chatTop: chat.chatTop - (stageBox.top || 0) });
+    const area = where.area;
     const sized = items.map((i, n) => {
         const place = repairPlacement(s.place[i.p.id]);
-        const h = areaHeight * (s.heightPct / 100) * (place.scale / 100);
+        const h = where.room * (place.scale / 100);
         return { key: i.p.id, width: h * (size[n].w / size[n].h), height: h };
     });
-    const spots = layoutSprites({ area, items: sized, spacing: s.spacing, align: s.align, offsetX: s.offsetX, offsetY: s.offsetY, place: s.place });
+    const spots = layoutSprites({ area, items: sized, spacing: s.spacing, align: where.align, offsetX: s.offsetX, offsetY: s.offsetY + where.floor, place: s.place });
     const z = stackOrder(items.map(i => i.p.id), lastSpoke);
     const speaker = latestSpeaker(items.map(i => i.p.id), lastSpoke);
     const focus = s.focusLatest && items.length > 1 ? speaker : '';
@@ -545,13 +573,25 @@ export function isPlacing() {
 }
 
 export function setPlacing(on) {
-    placing = !!on;
+    const next = !!on;
+    if (next === placing) return;
+    placing = next;
+    if (placing) document.addEventListener('keydown', onPlacingKey, true);
+    else document.removeEventListener('keydown', onPlacingKey, true);
     if (spritesActive()) {
         stage();
         scheduleDraw(0);
     }
     notify();
 }
+
+/** Escape ends placing too, so the sprites never stay in the way. */
+function onPlacingKey(e) {
+    if (e.key === 'Escape' && placing) setPlacing(false);
+}
+
+// Placing is started from the menu, and the sprites catch every tap while it lasts: closing the menu ends it.
+onMenuClosed(() => { if (placing) setPlacing(false); });
 
 function savePlace(id, place) {
     const s = spriteSettings();
@@ -615,6 +655,8 @@ const onSwiped = (messageId) => {
     scheduleDraw();
 };
 const onChat = () => {
+    // A draw from the chat just left, still waiting on a folder or a size, must not put its cast back.
+    generation++;
     const host = document.getElementById(STAGE_ID);
     if (host) host.replaceChildren();
     scheduleDraw(800);
@@ -654,8 +696,33 @@ function addWandEntry() {
     } catch (err) { debugLog('Sprites: no wand entry', err); }
 }
 
+/** Visual Novel mode switched on or off (SillyTavern's body class), or the chat strip changed size: lay out again. */
+let bodyWatch = null;
+let chatWatch = null;
+function watchLayout(on) {
+    if (on) {
+        if (!bodyWatch && typeof MutationObserver === 'function') {
+            let wasVn = isVisualNovel();
+            bodyWatch = new MutationObserver(() => {
+                const vn = isVisualNovel();
+                if (vn !== wasVn) { wasVn = vn; scheduleDraw(50); }
+            });
+            bodyWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        }
+        const sheld = document.getElementById('sheld');
+        if (!chatWatch && sheld && typeof ResizeObserver === 'function') {
+            chatWatch = new ResizeObserver(() => scheduleDraw(120));
+            chatWatch.observe(sheld);
+        }
+    } else {
+        bodyWatch?.disconnect(); bodyWatch = null;
+        chatWatch?.disconnect(); chatWatch = null;
+    }
+}
+
 function attach() {
     addWandEntry();
+    watchLayout(true);
     if (attached) return;
     for (const [name, fn] of HANDLERS) if (name) eventSource.on(name, fn);
     window.addEventListener('resize', onResize);
@@ -664,6 +731,7 @@ function attach() {
 
 function detach() {
     document.getElementById(WAND_ID)?.remove();
+    watchLayout(false);
     if (!attached) return;
     for (const [name, fn] of HANDLERS) if (name) eventSource.removeListener(name, fn);
     window.removeEventListener('resize', onResize);
@@ -679,7 +747,7 @@ export function syncSceneSprites() {
         detach();
         clearTimeout(drawTimer);
         generation++;
-        placing = false;
+        setPlacing(false);
         removeStage();
         lastReport = { lines: [], shown: [] };
         notify();

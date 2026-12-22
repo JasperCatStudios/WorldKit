@@ -831,7 +831,12 @@ export function assembleGear(draft, type) {
     const kindIds = uniqueSlugger(['fists', ...list(type?.gear?.kinds).map(k => k?.id).filter(Boolean)]);
     const toolTaken = list(type?.gear?.tools).map(t => t?.id).filter(Boolean);
     const kinds = [];
+    // A kind or tool the world already has by that name is that one (pressing Add twice adds nothing twice).
+    const haveKinds = list(type?.gear?.kinds);
+    const haveTools = list(type?.gear?.tools);
     for (const k of list(d.weaponKinds).filter(x => x.ticked !== false)) {
+        const have = haveKinds.find(x => fold(x?.label) === fold(k.label));
+        if (have) { kinds.push({ ...have, existing: true }); continue; }
         const prof = byLabel(k.skill) || physical;
         kinds.push({
             id: kindIds(k.label, 'kind'), label: k.label, slot: 'hand', hands: k.hands, dualable: k.hands === 1 && k.range === 'melee',
@@ -840,19 +845,24 @@ export function assembleGear(draft, type) {
         });
     }
     const toolIds = uniqueSlugger(toolTaken);
-    const tools = list(d.tools).filter(x => x.ticked !== false).map(t => toolFromDraft(t, toolIds(t.label, 'tool')));
+    const tools = list(d.tools).filter(x => x.ticked !== false)
+        .filter(t => !haveTools.some(x => fold(x?.label) === fold(t.label)))
+        .map(t => toolFromDraft(t, toolIds(t.label, 'tool')));
     const catalogue = [];
-    let n = 1;
+    // Named weapons are numbered after the world's own, and one it already has (same name) is not added again.
+    const haveCat = list(type?.gear?.catalogue);
+    let n = 1 + haveCat.reduce((top, w) => Math.max(top, Number(/^w(\d+)$/.exec(String(w?.id || ''))?.[1]) || 0), 0);
     for (const w of list(d.weapons).filter(x => x.ticked !== false)) {
         const kind = kinds.find(k => fold(k.label) === fold(w.kind));
         if (!kind) continue;
+        if (haveCat.some(x => fold(x?.name) === fold(w.name))) continue;
         catalogue.push({
             id: `w${n++}`, name: w.name, kind: kind.id, tier: QUALITY_TIERS[w.quality] || 'common', pair: false,
             desc: [w.desc, w.owner ? `Known as ${w.owner}'s.` : ''].filter(Boolean).join(' ').slice(0, 300),
             special: '', partner: '', mutes: '', bonus: { power: 0, hit: 0, crit: 0 },
         });
     }
-    return { kinds, tools, catalogue };
+    return { kinds: kinds.filter(k => !k.existing), tools, catalogue };
 }
 
 /** A world type with gear added: its own kinds and tools are kept, and the drafted ones join them. */

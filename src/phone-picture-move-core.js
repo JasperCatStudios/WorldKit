@@ -50,7 +50,7 @@ export function movablePictures(threads, phoneGallery, prefix) {
  * @param {object[]} list from movablePictures, each with its `char`
  * @param {{ read: (key: string) => Promise<any>, save: (p: object, data: any) => Promise<string>,
  *   verify: (p: object, file: string) => Promise<boolean>, point: (p: object, file: string) => void,
- *   drop: (keys: string[]) => void }} steps
+ *   drop: (keys: string[]) => void, discard?: (p: object, file: string) => Promise<void> }} steps
  *   read: the browser's copy, or null when this browser does not have it; save: the gallery file's path, or '';
  *   verify: the file loads and the gallery lists it; point: the message now shows the file; drop: the browser's copies go
  * @returns {Promise<{ moved: number, failed: number, elsewhere: number }>} elsewhere: in another browser's storage, untouched
@@ -64,7 +64,12 @@ export async function movePictures(list, steps) {
             const data = await steps.read(p.key);
             if (!data) { elsewhere++; continue; }
             const file = await steps.save(p, data);
-            if (!file || p.msg.gen !== p.key || !(await steps.verify(p, file))) { failed++; continue; }
+            if (!file || p.msg.gen !== p.key || !(await steps.verify(p, file))) {
+                // A copy that did not check out is taken back, or every retry would add another.
+                if (file) { try { await steps.discard?.(p, file); } catch { /* left as it is */ } }
+                failed++;
+                continue;
+            }
             steps.point(p, file);
             done.push(p.key);
             moved++;

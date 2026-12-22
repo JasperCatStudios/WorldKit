@@ -285,7 +285,8 @@ export function exportCognitionFile({ character = '', memoryId = '', archived = 
         if (Object.keys(families).length) data.families = families;
     }
     const kin = Object.values(data.families || {}).reduce((a, f) => a + (f.circles?.length || 0) + (f.parents?.length || 0) + (f.partners?.length || 0), 0);
-    const n = data.events.length + data.knowledge.length + data.memories.length + data.relationships.length + data.moments.length + kin;
+    const n = data.events.length + data.knowledge.length + data.memories.length + data.relationships.length + data.moments.length
+        + (data.loops?.length || 0) + (data.kinChanges?.length || 0) + kin;
     if (!n) return 0;
     const who = memoryId ? 'memory' : character ? roster.nameOf(character) || 'character' : 'chat';
     offerDownload(data, `worldkit-cognition-${fileSlug(who)}-${new Date().toISOString().slice(0, 10)}.json`);
@@ -305,7 +306,7 @@ export function importCognitionText(text, mode = 'merge') {
     let kin = null;
     if (data.families && typeof data.families === 'object') {
         try { kin = mergeFamilies(data.families); } catch (err) { debugLog('Cognition import: families left out', err); }
-        if (kin && (kin.people || kin.links || kin.circles || kin.conflicts)) saveSettings();
+        if (kin && (kin.changed || kin.people || kin.links || kin.circles || kin.conflicts)) saveSettings();
     }
     saveCognitionStore();
     const words = familiesWords(kin);
