@@ -1118,3 +1118,4 @@
 .wk-unit-badge.is-flier { --wk-unit: #2b86c9; }
 .wk-map-unit > .wk-unit-badge { position: absolute; right: 0; top: 0; margin: 0; font-size: 3.7cqw; z-index: 2; }
 .wk-map-float.is-word { font-size: 4.6cqw; }
+.wk-map-hint { flex: 1 1 100%; text-align: center; line-height: 1.4; }

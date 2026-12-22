@@ -334,6 +334,18 @@ export function createMapView(ctx) {
             );
             return;
         }
+        const picked = sel ? actionByKey(sel.key) : null;
+        if (picked) {
+            // An attack is chosen and aimed at nobody: say what it is waiting for.
+            const [lo, hi] = actionRange(state.fighters[sel.id], picked);
+            info.append(el('div', 'wk-map-hint', [
+                `${picked.name}, reach ${lo === hi ? hi : `${lo}–${hi}`}.`,
+                foesInReach(picked).length ? 'Tap a foe on a red tile to aim at them.'
+                    : 'Nobody is close enough this turn. Tap a blue tile to move closer, then Wait.',
+                picked.tip,
+            ].filter(Boolean).join(' ')));
+            return;
+        }
         const id = sel?.id || looked;
         if (id) {
             const f = state.fighters[id];
@@ -390,6 +402,12 @@ export function createMapView(ctx) {
     }
     function drop() { sel = null; looked = null; refresh(); }
 
+    /** The foes the selected fighter could use an attack on this turn, the nearest first. */
+    function foesInReach(a) {
+        return living(state, 'foe').filter(foe => attackTile(type, state, board, sel.id, foe.id, sel.reach, sel.at, a))
+            .sort((x, y) => distance(sel.at, board.units[x.id]) - distance(sel.at, board.units[y.id]));
+    }
+
     /** Aims the selected fighter at a foe, walking them to a tile it can be done from. False when it cannot. */
     function aim(targetId) {
         const a = actionByKey(sel.key);
@@ -419,10 +437,14 @@ export function createMapView(ctx) {
         for (const a of choices()) {
             const b = button(a.name, a.why || a.tip, () => {
                 if (a.self) { commit({ action: a.key, targetId: sel.id }); return; }
-                sel.key = sel.key === a.key ? null : a.key;
+                // Pressed again: done, when it is aimed at somebody; put away, when it is not.
+                if (sel.key === a.key) { if (sel.targetId) strike(); else { sel.key = null; refresh(); } return; }
                 const was = sel.targetId;
+                sel.key = a.key;
                 sel.targetId = null;
-                if (!was || !aim(was)) refresh();
+                if (was && aim(was)) return;
+                const near = foesInReach(a)[0];
+                if (!near || !aim(near.id)) refresh();
             }, `${a.ability ? 'is-ability' : ''} ${a.tool ? 'is-tool' : ''} ${sel.key === a.key ? 'is-active' : ''}`);
             b.disabled = Boolean(a.why);
             acts.append(b);
@@ -460,8 +482,8 @@ export function createMapView(ctx) {
         bar.replaceChildren();
         if (state.over) return;
         const dangerBtn = button('Danger area', 'Shows every tile the other side could strike next.', () => { danger = !danger; refresh(); }, danger ? 'is-active' : '');
-        const scenes = button('Scenes', 'Shows each blow as a close-up scene. Off is quicker.', () => { ctx.scenes.set(!ctx.scenes.get()); drawBar(); }, ctx.scenes.get() ? 'is-active' : '');
-        const quick = button('Fast', 'Twice as quick.', () => { speed = speed === 1 ? 2.5 : 1; drawBar(); }, speed > 1 ? 'is-active' : '');
+        const scenes = button(`Close-ups: ${ctx.scenes.get() ? 'on' : 'off'}`, 'Shows each blow as a close-up scene when it lands. Off is quicker.', () => { ctx.scenes.set(!ctx.scenes.get()); drawBar(); }, ctx.scenes.get() ? 'is-active' : '');
+        const quick = button(`Fast: ${speed > 1 ? 'on' : 'off'}`, 'Plays the fight\'s animations more than twice as quickly.', () => { speed = speed === 1 ? 2.5 : 1; drawBar(); }, speed > 1 ? 'is-active' : '');
         bar.append(dangerBtn, scenes, quick);
         if (watched) return;
         const mine = board.phase === 'player';
@@ -745,6 +767,7 @@ export function createMapView(ctx) {
         if (sel && id && state.fighters[id].side === 'foe') {
             if (sel.targetId === id) { strike(); return; }
             if (aim(id)) return;
+            if (sel.key) { refresh(); return; }   // too far for the chosen attack: it stays chosen, and the line above says so
         }
         if (id && steerable(id)) { pick(id); return; }
         if (id) { const same = looked === id; sel = null; looked = same ? null : id; refresh(); return; }
