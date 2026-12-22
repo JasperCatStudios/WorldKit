@@ -27,10 +27,10 @@ export const MOV_STAT = Object.freeze({
 
 const FLYING = /pegasus|falcon|wyvern|flier|flyer|dragon rider|dragon knight|barbarossa|verrat/i;
 const ARMOURED = /armou?red|fortress|emperor|general/i;
-const QUICK = new RegExp([
-    'cavalier|paladin|great knight|bow knight|dark knight|holy knight|death knight|valkyrie|cavalry|horse|rider|mounted',
-    'assassin|grappler|war master|mortal savant|dancer|enlightened one|great lord|war monk|war cleric',
-].join('|'), 'i');
+const MOUNTED = /cavalier|paladin|great knight|bow knight|dark knight|holy knight|death knight|valkyrie|cavalry|horse|rider|mounted/i;
+const QUICK_ON_FOOT = /assassin|grappler|war master|mortal savant|dancer|enlightened one|great lord|war monk|war cleric/i;
+const DRAGON = /manakete|\b(fell|earth|divine|fire|ice) dragon\b|\bwyrm\b/i;
+const MONSTER = /demonic beast|monster|golem|risen|terror/i;
 
 /** Whether a stat of a world type is this one. A world may have its own "mov" on another scale: that is not steps. */
 export const isMov = (stat) => stat?.id === 'mov' && !(Number(stat.scale?.max) > 10);
@@ -48,9 +48,33 @@ export function classFlies(cls, tags) {
     return name ? FLYING.test(name) : Boolean(tags?.has?.('flying'));
 }
 
+/**
+ * What a class counts as, for weapons made against it: 'flying', 'mounted', 'armored', 'dragon', 'monster', or nothing for
+ * somebody on foot. A Great Knight is both mounted and armoured. The class decides; without one, training does.
+ */
+export function classTags(cls, tags) {
+    const name = String(cls || '').trim();
+    if (!name) return ['flying', 'mounted', 'armored'].filter(t => tags?.has?.(t));
+    const flying = FLYING.test(name);
+    return [
+        flying && 'flying', !flying && MOUNTED.test(name) && 'mounted', !flying && (ARMOURED.test(name) || /great knight/i.test(name)) && 'armored',
+        DRAGON.test(name) && 'dragon', MONSTER.test(name) && 'monster',
+    ].filter(Boolean);
+}
+
+/** The one word shown beside somebody: 'flier', 'cavalry', 'armor' or 'infantry'. */
+export function unitType(tags) {
+    return tags?.has?.('flying') ? 'flier' : tags?.has?.('mounted') ? 'cavalry' : tags?.has?.('armored') ? 'armor' : 'infantry';
+}
+
+export const UNIT_LABELS = Object.freeze({ infantry: 'Infantry', armor: 'Armoured', cavalry: 'Cavalry', flier: 'Flier' });
+
+/** Whether a world tells riders, fliers and heavy armour apart at all. */
+export const hasUnitTypes = (type) => (type?.proficiencies || []).some(p => ['flying', 'mounted', 'armored'].includes(p?.grantsTag?.tag));
+
 /** The MOV of somebody whose sheet does not say. */
 export function classMov(cls, tags) {
     const name = String(cls || '').trim();
-    if (name) return FLYING.test(name) ? 2 : ARMOURED.test(name) ? 1 : QUICK.test(name) ? 3 : MOV_DEFAULT;
+    if (name) return FLYING.test(name) ? 2 : ARMOURED.test(name) ? 1 : MOUNTED.test(name) || QUICK_ON_FOOT.test(name) ? 3 : MOV_DEFAULT;
     return tags?.has?.('flying') ? 2 : tags?.has?.('armored') ? 1 : tags?.has?.('mounted') ? 3 : MOV_DEFAULT;
 }

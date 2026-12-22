@@ -1,5 +1,5 @@
 import { compile, run, validateExpr } from './combat-formula.js';
-import { isMov, clampMov, classFlies, classMov } from './combat-mov.js';
+import { isMov, clampMov, classFlies, classMov, classTags, hasUnitTypes } from './combat-mov.js';
 
 /**
  * Abstract combat roles (fork).
@@ -264,10 +264,16 @@ export function project(data, type) {
     const movStat = (type.stats || []).find(isMov);
     const mov = (movStat && clampMov(given(movStat))) ?? classMov(cls, tags);
     if (movStat) stats.mov = mov;
+    const flying = classFlies(cls, tags);
+    // A rider is whoever has a rider's class, not everybody who once learned to ride.
+    if (cls && hasUnitTypes(type)) {
+        for (const t of ['flying', 'mounted', 'armored']) tags.delete(t);
+        for (const t of classTags(cls)) tags.add(t);
+    }
 
     const self = {
         stats, meta, pools, profs, tags, mov,
-        flies: classFlies(cls, tags),
+        flies: flying,
         role,
         /** The type's modifier applied to a role's value. */
         mod: (id, channel) => modifierOf(type, role(id, channel)),

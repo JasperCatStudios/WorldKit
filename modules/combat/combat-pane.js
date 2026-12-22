@@ -23,6 +23,7 @@ import { redrawWhenIdle } from '../../src/ui-edit-guard.js';
 
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { isMov } from '../../src/combat-mov.js';
+import { unitBadge } from '../../src/ui-unit-badge.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 /**
  * The Combat tab (fork), base module: the world rules in use (picked in World Management), the fight defaults, how the
@@ -343,6 +344,8 @@ function renderRoster(host, rerender) {
         const data = rowData || emptyTypeData();
 
         const c = project(data, type);
+        const kind = unitBadge(type, c);
+        if (kind) name.prepend(kind);
         for (const col of pinned) tr.append(el('td', 'is-pinned', String(col.value(c) ?? '-')));
         for (const s of type.stats) {
             const has = data.stats[s.id] !== undefined;

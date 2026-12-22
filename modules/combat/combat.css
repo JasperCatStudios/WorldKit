@@ -1104,3 +1104,13 @@
 .wk-map-tile:nth-child(6n+4) { left: 50.0%; }
 .wk-map-tile:nth-child(6n+5) { left: 66.6667%; }
 .wk-map-tile:nth-child(6n+6) { left: 83.3333%; }
+
+/* What kind of unit somebody is: a hexagon beside their name, and in the corner of their tile. */
+.wk-unit-badge { --wk-unit: #3f7d4b; display: inline-flex; align-items: center; justify-content: center; width: 1.45em; height: 1.6em; margin-right: 0.35em; vertical-align: -0.38em; flex: none; background: #141b26; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); position: relative; }
+.wk-unit-badge::before { content: ""; position: absolute; inset: 7%; background: linear-gradient(160deg, color-mix(in srgb, var(--wk-unit) 78%, #fff), var(--wk-unit) 60%); clip-path: inherit; }
+.wk-unit-badge svg { position: relative; width: 66%; height: 66%; fill: #fff; }
+.wk-unit-badge.is-armor { --wk-unit: #66707f; }
+.wk-unit-badge.is-cavalry { --wk-unit: #b8692a; }
+.wk-unit-badge.is-flier { --wk-unit: #2b86c9; }
+.wk-map-unit > .wk-unit-badge { position: absolute; right: 0; top: 0; margin: 0; font-size: 3.7cqw; z-index: 2; }
+.wk-map-float.is-word { font-size: 4.6cqw; }

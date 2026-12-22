@@ -1,11 +1,13 @@
 import {
-    offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede, fleeChance,
+    offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede, fleeChance, supportsOf, supportBlocked,
 } from '../../src/combat-fight.js';
 import {
     COLS, ROWS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
     attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
     shotOf,
 } from '../../src/combat-map-core.js';
+import { unitBadge } from '../../src/ui-unit-badge.js';
+import { UNIT_LABELS, unitType, hasUnitTypes } from '../../src/combat-mov.js';
 import { standIn } from '../../src/combat-standin.js';
 import { figureSize } from '../../src/combat-art-core.js';
 import { spriteIndex, framesOf, allMaps, mapById, effectFor, playMapSound } from '../../src/combat-map-art.js';
@@ -185,7 +187,8 @@ export function createMapView(ctx) {
         track.append(fill);
         hp.append(num, track);
         const icon = el('span', `wk-map-icon is-${p.style}`, ICONS[p.style]);
-        piece.append(body, icon, hp);
+        const badge = unitBadge(type, state.fighters[id].view);
+        piece.append(body, icon, ...(badge ? [badge] : []), hp);
         pieces[id] = { piece, body, num, fill, icon };
         field.append(piece);
     }
@@ -270,10 +273,17 @@ export function createMapView(ctx) {
         if (people[id].portrait) face.style.backgroundImage = `url("${people[id].portrait.replace(/"/g, '%22')}")`;
         else face.textContent = f.name.slice(0, 1).toUpperCase();
         const text = el('div', 'wk-map-whotext');
-        text.append(el('b', '', f.name), ...extra.map(x => el('span', '', x)));
+        const name = el('b', '', f.name);
+        const badge = unitBadge(type, f.view);
+        if (badge) name.prepend(badge);
+        text.append(name, ...extra.map(x => el('span', '', x)));
         box.append(face, text);
         return box;
     }
+
+    /** What friends have raised, in words: "STR +12, MOV +1". */
+    const rallies = (f) => (f.effects || []).filter(e => e.type === 'buff')
+        .flatMap(e => Object.entries(e.buff).map(([id, n]) => `${type.stats.find(s => s.id === id)?.abbr || id} +${n}`)).join(', ');
 
     function drawInfo() {
         info.replaceChildren();
@@ -318,7 +328,7 @@ export function createMapView(ctx) {
             const reach = attacksOf(type, state, f).map(a => a.range);
             const far = reach.length ? Math.max(...reach.map(r => r[1])) : 0;
             const near = reach.length ? Math.min(...reach.map(r => r[0])) : 0;
-            info.append(personBox(id, [pools, `${f.weaponName || 'Unarmed'} · range ${near === far ? far : `${near}–${far}`}`, `MOV ${u.steps}${u.flying ? ' · flies' : ''}${f.stun > 0 ? ' · stunned' : ''}`]));
+            info.append(personBox(id, [pools, `${f.weaponName || 'Unarmed'} · range ${near === far ? far : `${near}–${far}`}`, [hasUnitTypes(type) ? UNIT_LABELS[unitType(f.view.tags)] : '', `MOV ${u.steps}`, u.flying && !hasUnitTypes(type) ? 'flies' : '', f.stun > 0 ? 'stunned' : ''].filter(Boolean).join(' · '), ...(rallies(f) ? [`Rallied: ${rallies(f)}`] : [])]));
             return;
         }
         info.append(el('span', 'notes', state.over ? 'The fight is over.'
@@ -410,6 +420,19 @@ export function createMapView(ctx) {
             b.disabled = Boolean(lock);
             acts.append(b);
         }
+        for (const a of supportsOf(f)) {
+            for (const friend of living(state, 'player')) {
+                if (friend.id === f.id || distance(sel.at, board.units[friend.id]) !== 1) continue;
+                const now = board.units[f.id];
+                const was = { x: now.x, y: now.y };
+                Object.assign(now, { x: sel.at.x, y: sel.at.y });
+                const why = supportBlocked(state, f, a, friend);
+                Object.assign(now, was);
+                const b = button(`${a.label}: ${friend.name}`, why || `${a.desc} Takes the turn.`, () => commit({ action: a.key, targetId: friend.id }), 'is-ability is-support');
+                b.disabled = Boolean(why);
+                acts.append(b);
+            }
+        }
         const odds = fleeChance(type, state, f);
         if (odds) {
             acts.append(button(`Run (${odds.chance}%)`, `${f.name} tries to leave the fight. ${odds.quickest ? `${odds.quickest.name} is the quickest after them. ` : ''}A narrow escape can cost a parting blow; a failed try loses the turn, but the next is easier.`,
@@ -458,6 +481,7 @@ export function createMapView(ctx) {
     /** The change one event makes, onto the health that is shown. Returns what to write over the one it happened to. */
     function apply(e) {
         const word = [];
+        if (e.support) return [[e.target, e.again ? 'Again!' : e.buffs.length > 2 ? 'All up!' : e.buffs.map(b => `${b.name} +${b.n}`).join(' '), 'is-heal is-word']];
         if (e.flee) return e.cutDown ? word : [[e.actor, e.escaped ? 'Got away' : 'Caught', 'is-miss']];
         const hit = state.fighters[e.target];
         if (hit && e.taken > 0 && e.pool === poolRole(hit)) health[e.target] = Math.max(0, health[e.target] - e.taken);
@@ -496,7 +520,7 @@ export function createMapView(ctx) {
         await nap(ARRIVES_MS);
     }
 
-    const isBlow = (e) => e.target && e.actor && e.target !== e.actor && !e.skip && !e.guard && !e.tool && !e.passive;
+    const isBlow = (e) => e.target && e.actor && e.target !== e.actor && !e.skip && !e.guard && !e.tool && !e.passive && !e.support;
 
     /** Two fighters close up: each blow lunges, lands and takes its share of health. */
     async function playScene(turn, events) {
@@ -788,7 +812,7 @@ export const tileClass = (c) => `wk-map-tile is-g-${{ '#': 'wall', '.': 'open' }
  * @param {{ player: Function|null, foe: Function|null }} o.add
  * @param {{ id: string, name: string }|null} o.alone  who stands there when there is no state
  */
-export function setupBoard({ state, map, shown, person, onPick, add, alone }) {
+export function setupBoard({ type, state, map, shown, person, onPick, add, alone }) {
     const rows = normalizeRows(map?.rows);
     const units = state ? createBoard(state, { id: map?.id, rows }).units : {};
     const field = el('div', `wk-map-field is-setup${map ? '' : ' is-none'}`);
@@ -805,6 +829,8 @@ export function setupBoard({ state, map, shown, person, onPick, add, alone }) {
         showPose(body, { name, portrait: p.portrait, style: f ? weaponStyle(f) : 'fists', side: f?.side, names: f ? figureNames(f, p.names.slice(1)) : [name] }, 'idle', { loop: true });
         b.append(body);
         if (f) b.append(el('span', 'wk-map-icon', ICONS[weaponStyle(f)]));
+        const badge = f && unitBadge(type, f.view);
+        if (badge) b.append(badge);
         b.append(el('span', 'wk-map-name', name));
         place(b, at);
     };

@@ -1,7 +1,7 @@
 import { mulberry32 } from './combat-formula.js';
 import { project } from './combat-roles.js';
 import { resolveAttack, rollInitiative, grantsFollowUp, previewOdds, abilityChance } from './combat-math.js';
-import { resolveAbilities, abilityList, abilityActions, passivesFor, fires, heals, blowMult, formAbilities } from './combat-abilities.js';
+import { resolveAbilities, abilityList, abilityActions, passivesFor, fires, heals, blowMult, formAbilities, supportActions, classAbilities, refreshes } from './combat-abilities.js';
 import { resolveLoadout, drawWeapon, weaponName, gearRules, gatedAbilities } from './combat-gear.js';
 import { resolveStyle } from './combat-style.js';
 import { unarmedAttack, buildGearActions } from './combat-weapons.js';
@@ -169,6 +169,23 @@ function actionPower(action, fighter) {
     return (Number(action.power) || 0) + (action.weapon ? 0 : (Number(fighter.weapon?.power) || 0));
 }
 
+/**
+ * Whom a blow is made against: what the action itself says, and what the weapon in hand does when the action is done
+ * with it (an art with an Armorslayer is still an Armorslayer's).
+ */
+function madeFor(fighter, action, off = null) {
+    if (off) return off.vs || [];
+    const weapon = fighter.gearActions?.weapon;
+    const held = !action.weapon && weapon?.vs && action.prof === weapon.prof ? weapon.vs : [];
+    return [...(action.vs || []), ...held];
+}
+
+/** One blow as the roll reads it. */
+const blowOf = (fighter, action, off = null) => ({
+    prof: action.prof, power: off ? off.power : actionPower(action, fighter), channel: action.channel,
+    ...(action.element && !off ? { element: action.element } : {}), vs: madeFor(fighter, action, off),
+});
+
 /** The weapon's numbers for expected damage: its hit and multiplier, but not the crit die. */
 function gearForPreview(action) {
     return action.gear ? { hit: action.gear.hit, crit: 0, mult: action.gear.mult } : null;
@@ -180,10 +197,7 @@ const oddsCache = new Map();
 export function expectedDamage(type, me, foe, action, diff) {
     const key = `${type.id}|${me.sig}|${foe.sig}|${action.key}|${diff}`;
     if (!oddsCache.has(key)) {
-        const power = actionPower(action, me);
-        const out = previewOdds(type, me.view, foe.view, {
-            prof: action.prof, power, channel: action.channel, ...(action.element ? { element: action.element } : {}),
-        }, { diff, gear: gearForPreview(action) });
+        const out = previewOdds(type, me.view, foe.view, blowOf(me, action), { diff, holds: foe.holds, gear: gearForPreview(action) });
         if (oddsCache.size > 4000) oddsCache.clear();
         oddsCache.set(key, out.expected);
     }
@@ -197,9 +211,7 @@ export function expectedDamage(type, me, foe, action, diff) {
 export function forecast(type, state, fromId, toId, action) {
     const me = state.fighters[fromId];
     const foe = state.fighters[toId];
-    const out = previewOdds(type, me.view, foe.view, {
-        prof: action.prof, power: actionPower(action, me), channel: action.channel, ...(action.element ? { element: action.element } : {}),
-    }, { diff: playerDiff(state, me) + effectHit(me, foe), gear: gearForPreview(action) });
+    const out = previewOdds(type, me.view, foe.view, blowOf(me, action), { holds: foe.holds, diff: playerDiff(state, me) + effectHit(me, foe), gear: gearForPreview(action) });
     const mult = blowMult(action.effect, me.view);
     return {
         hit: 1 - (out.odds.miss || 0) - (out.odds.stalemate || 0), crit: out.odds.crit || 0,
@@ -380,8 +392,38 @@ function addEffect(state, fighter, effect) {
 /** One of their own turns has ended: effects count down. One put on during this very turn does not. */
 function tickEffects(state, fighter) {
     if (!fighter?.effects?.length) return;
-    for (const e of fighter.effects) if (e.at !== (state.turnNo || 0)) e.left--;
-    fighter.effects = fighter.effects.filter(e => e.left > 0);
+    // On a map a rally lasts until its side's next phase (endRallies), however many turns are taken before that.
+    for (const e of fighter.effects) if (e.at !== (state.turnNo || 0) && !(state.tactical && e.type === 'buff')) e.left--;
+    const kept = fighter.effects.filter(e => e.left > 0);
+    const rallied = kept.length < fighter.effects.length && fighter.effects.some(e => e.type === 'buff' && e.left <= 0);
+    fighter.effects = kept;
+    if (rallied) fighter.refresh?.();
+}
+
+/** What a fighter's rallies add up to: { str: 12 }. The same stat raised twice counts once, at the larger. */
+export function rallied(fighter) {
+    const out = {};
+    for (const e of fighter?.effects || []) if (e.type === 'buff') for (const [id, n] of Object.entries(e.buff)) out[id] = Math.max(out[id] ?? -Infinity, n);
+    return out;
+}
+
+/** Reads the sheet again with the rallies on it. The pools stay the ones the fight is played with. */
+function rally(type, fighter) {
+    const add = rallied(fighter);
+    const ids = Object.keys(add);
+    if (!ids.length) { fighter.view = fighter.plain.view; fighter.sig = fighter.plain.sig; return; }
+    const base = fighter.plain.view;
+    const stats = { ...base.stats };
+    for (const id of ids) stats[id] = (Number(stats[id]) || 0) + add[id];
+    fighter.view = { ...project({ ...fighter.plain.data, stats }, type), pools: base.pools };
+    fighter.sig = `${fighter.plain.sig}+${JSON.stringify(add)}`;
+}
+
+/** On a map: a side's phase opens, and what it was rallied with is over. */
+export function endRallies(fighter) {
+    if (!fighter?.effects?.some(e => e.type === 'buff')) return;
+    fighter.effects = fighter.effects.filter(e => e.type !== 'buff');
+    fighter.refresh?.();
 }
 
 /** The share of their health a fighter has left (1 when the world has no health pool). */
@@ -468,6 +510,11 @@ export function autoTurn(type, state) {
     const salve = healTool(state, actor);
     if (salve) {
         const out = takeTurn(type, state, salve.key, actor.id);
+        if (out.ok) return { actor, events: out.events || [] };
+    }
+    const help = chooseSupport(type, state, actor);
+    if (help) {
+        const out = takeTurn(type, state, help.action.key, help.targetId);
         if (out.ok) return { actor, events: out.events || [] };
     }
     const target = pickTarget(type, state, actor);
@@ -580,7 +627,13 @@ function endTurn(state, actor) {
     state.turnNo = (state.turnNo || 0) + 1;
     // On a map the phases say who is next, not the initiative order.
     if (state.tactical) checkOver(state);
-    else advance(state);
+    else {
+        // A dance: the friend goes next, and then the order goes on from the dancer.
+        if (state.resumeAt !== undefined) { state.turn = state.resumeAt; delete state.resumeAt; }
+        const next = state.encore ? state.order.indexOf(state.encore) : -1;
+        delete state.encore;
+        if (next >= 0 && !checkOver(state)) { state.resumeAt = state.turn; state.turn = next; } else advance(state);
+    }
     state.justFled = null;
 }
 
@@ -613,9 +666,7 @@ export function counterStrike(type, state, fromId, toId) {
     const back = offeredActions(type, from.view, from.weapon, [], state.mode, from.loadout)
         .find(x => !x.self && !(x.cost?.amount) && inReach(state, from, to, x));
     if (!back) return [];
-    const r = resolveAttack(type, from.view, to.view, {
-        prof: back.prof, power: actionPower(back, from), channel: back.channel, ...(back.element ? { element: back.element } : {}),
-    }, { rng: state.rng, diff: playerDiff(state, from) + effectHit(from, to), gear: back.gear });
+    const r = resolveAttack(type, from.view, to.view, blowOf(from, back), { holds: to.holds, rng: state.rng, diff: playerDiff(state, from) + effectHit(from, to), gear: back.gear });
     const applied = applyDamage(to, r.damage, state.mode);
     const event = {
         actor: from.id, target: to.id, action: back.key, label: back.label, counter: true, answered: true,
@@ -660,6 +711,9 @@ export function startFight(type, people, opts = {}) {
         }
         const loadout = resolveLoadout(type, p.weapon ? p.data : drawWeapon(type, p.data, mode, { basic: p.basic }), { weapon: p.weapon });
         const gearActions = buildGearActions(type, loadout);
+        const gated = gatedAbilities(gearRules(type), abilityList(type), resolveAbilities(type, p.data?.abilities), loadout);
+        // What comes with a class is theirs without being picked.
+        for (const ab of classAbilities(type, p.data?.meta?.classCustom || view.meta?.class)) if (!gated.some(x => x.id === ab.id)) gated.push(ab);
         const fighter = {
             id: p.id, name: p.name, side: p.side === 'player' ? 'player' : 'foe', view, down: false,
             // A fighter who holds gear but was given no old-style weapon still names a proficiency, so the
@@ -668,7 +722,7 @@ export function startFight(type, people, opts = {}) {
             loadout, gearActions,
             // What they hold, in words, for the screen and the report: only when they really hold something.
             weaponName: loadout.main.default ? (p.weapon?.name || '') : weaponName(loadout),
-            abilities: gatedAbilities(gearRules(type), abilityList(type), resolveAbilities(type, p.data?.abilities), loadout).filter(ab => !Array.isArray(ab.modes) || ab.modes.includes(mode)),
+            abilities: gated.filter(ab => !Array.isArray(ab.modes) || ab.modes.includes(mode)),
             shield: 0,
             evade: 0,
             healUses: 0,
@@ -687,6 +741,10 @@ export function startFight(type, people, opts = {}) {
             form: null,
             toolUses: Object.fromEntries((loadout.tools || []).map(t => [t.itemId, Math.max(0, Number(t.uses) || 0)])),
         };
+        // What they fight with, for rules between weapons: the one they would strike back with.
+        fighter.holds = offeredActions(type, view, fighter.weapon, [], mode, loadout).find(a => !a.self && !(a.cost?.amount))?.prof || '';
+        fighter.plain = { view, sig: fighter.sig, data: p.data };
+        fighter.refresh = () => rally(type, fighter);
         if (mode === 'spar' && view.pools.guard) fighter.down = view.pools.guard.cur <= 0;
         else fighter.down = (view.pools.health?.cur ?? 1) <= 0;
         fighters[p.id] = fighter;
@@ -756,6 +814,8 @@ export function takeTurn(type, state, actionKey, targetId) {
     if (!actor) return { ok: false, reason: 'Nobody is left to act.' };
     if (String(actionKey).startsWith('tool:')) return useTool(type, state, actor, String(actionKey).slice(5), targetId);
     if (actionKey === 'guard') return guardAlly(state, actor, targetId);
+    const support = supportActions(activeAbilities(actor)).find(a => a.key === actionKey);
+    if (support) return supportAlly(type, state, actor, support, targetId);
     const action = actor.gearActions?.byKey.get(actionKey)
         || [...(type.actions || []), ...abilityActions(activeAbilities(actor), state.mode)].find(a => a.key === actionKey)
         || (actionKey === 'unarmed' ? unarmedAction(type, actor.view) : null)
@@ -833,10 +893,7 @@ export function takeTurn(type, state, actionKey, targetId) {
         const edge = teamEdge(type, state, actor);
         // Crowding and lasting effects: both 0 in a fight that has neither, so the roll is as it was.
         const press = crowdPenalty(type, state, actor, target) + effectHit(actor, target) + (opening ? opening.hit : 0);
-        const result = resolveAttack(type, actor.view, target.view, {
-            prof: action.prof, power: off ? off.power : actionPower(action, actor), channel: action.channel,
-            ...(action.element && !off ? { element: action.element } : {}),
-        }, { rng: state.rng, diff: playerDiff(state, actor) + edge.hit + press, gear: off ? off.gear : action.gear });
+        const result = resolveAttack(type, actor.view, target.view, blowOf(actor, action, off), { holds: target.holds, rng: state.rng, diff: playerDiff(state, actor) + edge.hit + press, gear: off ? off.gear : action.gear });
         let damage = result.damage;
         const notes = [];
         let braceUsed = false;
@@ -889,7 +946,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             // A weapon attack is already named after the weapon; other actions keep the weapon beside them.
             weapon: actor.weaponName || '', follow, band: result.band,
             ...(action.weapon ? { tier: actor.loadout.main.tierLabel } : {}),
-            ...(off ? { offhand: true } : {}),
+            ...(off ? { offhand: true, ...(off.again ? { twice: true } : {}) } : {}),
             ...(result.gearCrit ? { gearCrit: true } : {}), total: result.total, natural: result.natural,
             damage, margin: result.margin, advantage: result.element ? [...result.advantage.labels, result.element.label] : result.advantage.labels,
             pool: applied.pool, taken: applied.taken, down: applied.down,
@@ -902,9 +959,7 @@ export function takeTurn(type, state, actionKey, targetId) {
         if (braceUsed && result.damage > 0 && !target.down && !actor.down) {
             const back = offeredActions(type, target.view, target.weapon, [], state.mode, target.loadout).find(x => !x.self && !(x.cost?.amount) && inReach(state, target, actor, x));
             if (back) {
-                const r = resolveAttack(type, target.view, actor.view, {
-                    prof: back.prof, power: actionPower(back, target), channel: back.channel,
-                }, { rng: state.rng, diff: playerDiff(state, target) + effectHit(target, actor), gear: back.gear });
+                const r = resolveAttack(type, target.view, actor.view, blowOf(target, back), { holds: actor.holds, rng: state.rng, diff: playerDiff(state, target) + effectHit(target, actor), gear: back.gear });
                 const dealt = r.damage > 0 ? Math.max(1, Math.round(r.damage * 0.6)) : 0;
                 const hitBack = applyDamage(actor, dealt, state.mode);
                 events.push({
@@ -923,9 +978,7 @@ export function takeTurn(type, state, actionKey, targetId) {
                 if (!(strength > 0)) continue;
                 const back = offeredActions(type, target.view, target.weapon, [], state.mode, target.loadout).find(x => !x.self && !(x.cost?.amount) && inReach(state, target, actor, x));
                 if (!back) continue;
-                const r = resolveAttack(type, target.view, actor.view, {
-                    prof: back.prof, power: actionPower(back, target), channel: back.channel,
-                }, { rng: state.rng, diff: playerDiff(state, target) + effectHit(target, actor), gear: back.gear });
+                const r = resolveAttack(type, target.view, actor.view, blowOf(target, back), { holds: actor.holds, rng: state.rng, diff: playerDiff(state, target) + effectHit(target, actor), gear: back.gear });
                 const dealt = r.damage > 0 ? Math.max(1, Math.round(r.damage * strength)) : 0;
                 const hitBack = applyDamage(actor, dealt, state.mode);
                 events.push({
@@ -988,6 +1041,65 @@ function guardAlly(state, actor, allyId) {
     state.log.push(...events);
     endTurn(state, actor);
     return { ok: true, events };
+}
+
+/** What a fighter can do for a friend, whether or not one is near. */
+export const supportsOf = (fighter) => supportActions(activeAbilities(fighter));
+
+/** Why this cannot be done for that friend, or '' when it can. */
+export function supportBlocked(state, actor, action, ally) {
+    if (!ally || ally.id === actor.id || ally.side !== actor.side || ally.down || ally.fled) return 'Pick a friend who is still standing.';
+    if (!canPay(actor.view, action)) return 'Not enough left to pay for that.';
+    if (!inReach(state, actor, ally, action)) return 'Stand next to them first.';
+    if (action.effect.again) {
+        if (refreshes(ally.abilities)) return `${ally.name} is a dancer too: nobody can dance for them.`;
+        if (ally.stun > 0) return `${ally.name} is stunned.`;
+        if (typeof state.hasActed === 'function' && !state.hasActed(ally.id)) return `${ally.name} has not acted yet.`;
+        if (state.resumeAt !== undefined) return 'One dance at a time.';
+    }
+    return '';
+}
+
+/** A turn spent on a friend: a rally raises their stats until their next turn is over, a dance has them act again. */
+function supportAlly(type, state, actor, action, allyId) {
+    const ally = state.fighters[allyId];
+    const reason = supportBlocked(state, actor, action, ally);
+    if (reason) return { ok: false, reason };
+    actor.evade = 0;
+    actor.turns = (actor.turns || 0) + 1;
+    spend(actor, action);
+    const buff = action.effect.buff || null;
+    if (buff) { addEffect(state, ally, { type: 'buff', buff: { ...buff }, label: action.label, left: 1 }); ally.refresh(); }
+    if (action.effect.again && !state.tactical) state.encore = ally.id;
+    const names = buff ? Object.entries(buff).map(([id, n]) => ({ id, name: (type.stats || []).find(s => s.id === id)?.abbr || id.toUpperCase(), n })) : [];
+    const events = [{
+        actor: actor.id, target: ally.id, action: action.key, label: action.label, support: true, buffs: names, again: Boolean(action.effect.again),
+        pool: 'health', band: '', taken: 0, down: false,
+    }];
+    state.log.push(...events);
+    endTurn(state, actor);
+    return { ok: true, events };
+}
+
+/**
+ * Whether a computer-run fighter would rather help a friend, in a fight without a map: a dance for somebody who hits harder
+ * than they do, now and then a rally for one who has none. Nothing is rolled for those who can do neither.
+ */
+function chooseSupport(type, state, actor) {
+    const acts = supportsOf(actor);
+    if (!acts.length || state.tactical) return null;
+    const foes = livingOf(state, otherSide(actor.side));
+    const friends = livingOf(state, actor.side).filter(f => f.id !== actor.id && !f.fled);
+    if (!foes.length || !friends.length) return null;
+    const worth = (f) => Math.max(...foes.map(foe => bestExpected(type, f, foe, playerDiff(state, f), state.mode)));
+    const mine = worth(actor);
+    const best = friends.map(f => ({ f, v: worth(f) })).sort((a, b) => b.v - a.v)[0];
+    if (best.v <= mine) return null;
+    const dance = acts.find(a => a.effect.again && !supportBlocked(state, actor, a, best.f));
+    if (dance) return { action: dance, targetId: best.f.id };
+    const rallies = acts.filter(a => a.effect.buff && !supportBlocked(state, actor, a, best.f));
+    if (!rallies.length || Object.keys(rallied(best.f)).length || state.rng() >= 0.4) return null;
+    return { action: rallies[Math.floor(state.rng() * rallies.length)], targetId: best.f.id };
 }
 
 /** Passes the turn when a combatant has nothing they can do. */

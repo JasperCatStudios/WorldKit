@@ -1,4 +1,5 @@
 import { abilityChance } from './combat-math.js';
+import { madeAgainst } from './combat-weapon-traits.js';
 
 /**
  * Abilities (fork): the things a character can do beyond the plain actions of a world type.
@@ -15,6 +16,11 @@ import { abilityChance } from './combat-math.js';
  *   defensive  chosen on the owner's turn, aimed at themselves:
  *                effect.block braces against the next blow, effect.heal restores health
  *
+ *   support    chosen on the owner's turn, for a friend next to them:
+ *                effect.buff raises their stats for a turn, { str: 12, mov: 1 }; effect.again lets them act again
+ *
+ * classes (optional): classes that have it without it being picked (a Dancer dances).
+ *
  * needs (optional, any kind): what a held weapon must be for the ability to work, by name, kind, tier
  * ladder and tier (see holdsFor in combat-gear.js). One that names a weapon comes with that weapon.
  *
@@ -29,7 +35,7 @@ import { abilityChance } from './combat-math.js';
 /** Most abilities one character can have equipped. */
 export const MAX_ABILITIES = 5;
 
-export const ABILITY_KINDS = Object.freeze(['passive', 'active', 'defensive']);
+export const ABILITY_KINDS = Object.freeze(['passive', 'active', 'defensive', 'support']);
 export const ABILITY_TRIGGERS = Object.freeze(['attack', 'defend', 'turnStart']);
 
 const num = (v) => Number(v) || 0;
@@ -102,7 +108,7 @@ export function formAbilities(abilities, form) {
 export function abilityActions(abilities, mode) {
     const out = [];
     for (const a of abilities || []) {
-        if (a.kind === 'passive') continue;
+        if (a.kind === 'passive' || a.kind === 'support') continue;
         if (a.kind === 'defensive') {
             if (mode === 'spar' && heals(a)) continue;
             out.push({
@@ -113,6 +119,7 @@ export function abilityActions(abilities, mode) {
             out.push({
                 key: `ability:${a.id}`, label: a.label, ability: true, prof: a.prof, power: num(a.power),
                 channel: a.channel, cost: a.cost, effect: a.effect || {}, desc: a.desc,
+                ...(madeAgainst(a.desc).length ? { vs: madeAgainst(a.desc) } : {}),
                 // An elemental spell's own element, for a world with an elemental wheel (combat-elements.js).
                 ...(a.element ? { element: a.element } : {}),
             });
@@ -120,6 +127,22 @@ export function abilityActions(abilities, mode) {
     }
     return out;
 }
+
+/** What can be done for a friend, shaped like actions. They take the turn, and go to somebody on the same side. */
+export function supportActions(abilities) {
+    return (abilities || []).filter(a => a.kind === 'support').map(a => ({
+        key: `ability:${a.id}`, label: a.label, ability: true, support: true, cost: a.cost, effect: a.effect || {}, desc: a.desc,
+    }));
+}
+
+/** Those of a type's abilities that come with a class. */
+export function classAbilities(type, cls) {
+    const name = String(cls || '').trim().toLowerCase();
+    return name ? abilityList(type).filter(a => (a.classes || []).some(c => String(c).toLowerCase() === name)) : [];
+}
+
+/** Whether somebody can give others another turn. Nobody can give them one: two dancers would never stop. */
+export const refreshes = (abilities) => (abilities || []).some(a => a.kind === 'support' && a.effect?.again);
 
 /** Rolls an ability's chance with the fight's own random source. */
 export function fires(ability, ownerView, otherView, rng) {
@@ -175,6 +198,12 @@ export function validateAbilities(type, validateExpr) {
         if (a.form !== undefined) {
             if (!a.form || typeof a.form !== 'object' || typeof a.form.id !== 'string' || !a.form.id) errors.push(`${name} form needs an id.`);
             else if (a.kind !== 'defensive') errors.push(`${name} enters a form, so it must be defensive (used on its owner).`);
+        }
+        if (a.kind === 'support') {
+            const stats = new Set((type.stats || []).map(s => s.id));
+            const ids = Object.keys(e.buff || {});
+            if (!e.again && !ids.length) errors.push(`${name} does nothing for a friend: give it a buff, or let them act again.`);
+            for (const id of ids) if (!stats.has(id)) errors.push(`${name} raises "${id}", which the type has no stat for.`);
         }
         if (num(e.drain) > 0 && a.kind === 'defensive') errors.push(`${name} drain needs a blow to take from.`);
     }

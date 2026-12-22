@@ -100,12 +100,21 @@ const FE = {
         { id: 'cooking', label: 'Cooking', ladder: 'rank', roles: ['crafting'] },
     ],
     skillCards: null,
-    /* The weapon triangle: red beats green beats blue beats red. */
+    /* The weapon triangle: swords (red) beat axes (green) beat lances (blue) beat swords. */
     advantage: [
         { if: "has(a,'red') && has(d,'green')", hit: 2, dmgMult: 1.2, label: 'Weapon triangle' },
         { if: "has(a,'green') && has(d,'blue')", hit: 2, dmgMult: 1.2, label: 'Weapon triangle' },
         { if: "has(a,'blue') && has(d,'red')", hit: 2, dmgMult: 1.2, label: 'Weapon triangle' },
-        { if: "has(a,'bow') && has(d,'flying')", hit: 0, dmgMult: 1.2, label: 'Bow against flyers' },
+        { if: "has(a,'green') && has(d,'red')", hit: -2, dmgMult: 0.8, label: 'Weapon triangle, weak side' },
+        { if: "has(a,'blue') && has(d,'green')", hit: -2, dmgMult: 0.8, label: 'Weapon triangle, weak side' },
+        { if: "has(a,'red') && has(d,'blue')", hit: -2, dmgMult: 0.8, label: 'Weapon triangle, weak side' },
+        /* Made against somebody: half again the force, as in Heroes, once. An Armorslayer also goes through half the armour. */
+        { if: "has(a,'vs_armored') && has(d,'armored')", hit: 0, dmgMult: 1.5, pierce: 0.5, group: 'effective', label: 'Effective against armour' },
+        { if: "has(a,'vs_mounted') && has(d,'mounted')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against cavalry' },
+        { if: "(has(a,'bow') || has(a,'vs_flying')) && has(d,'flying')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against fliers' },
+        { if: "has(a,'vs_dragon') && has(d,'dragon')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against dragons' },
+        { if: "has(a,'vs_monster') && has(d,'monster')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against monsters' },
+        { if: "has(a,'vs_all')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against everybody' },
         { if: "has(a,'tome') && has(d,'armored')", hit: 0, dmgMult: 1.2, label: 'Magic against armour' },
     ],
     actions: [

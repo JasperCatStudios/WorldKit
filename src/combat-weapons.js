@@ -1,4 +1,5 @@
 import { gearRules, weaponName } from './combat-gear.js';
+import { weaponTraits } from './combat-weapon-traits.js';
 
 /**
  * Attacking with what you hold (fork): turns a fighter's loadout into the actions they can take.
@@ -75,16 +76,19 @@ export function buildGearActions(type, loadout) {
         for (const a of basics) out.replaces.add(a.key);
         if (base) out.replaces.add(base.key);
         const basePower = Number(base?.power) || 0;
+        const traits = weaponTraits(main);
+        const magic = traits.magic && (type.channels || []).some(c => c.id === 'magic') ? 'magic' : '';
         out.weapon = {
             key: 'weapon',
             // One button, "Attack": it strikes with whatever is in hand, by that weapon's kind and tier.
             label: 'Attack',
             weaponLabel: weaponName(loadout) || main.name,
             prof: main.prof || base?.prof || '',
-            channel: main.channel || base?.channel || undefined,
+            channel: magic || main.channel || base?.channel || undefined,
             power: basePower + main.power,
             desc: `${weaponName(loadout) || main.name}: ${main.tierLabel ? `${main.tierLabel} ` : ''}${main.kindLabel}. Power ${basePower + main.power}, hit ${main.hit >= 0 ? '+' : ''}${main.hit}, crit ${main.crit}%, damage x${main.mult}.`,
             weapon: true,
+            ...(traits.vs.length ? { vs: traits.vs } : {}),
             gear: { hit: main.hit, crit: main.crit, mult: main.mult, slot: 'main' },
             tier: main.tier,
         };
@@ -95,6 +99,13 @@ export function buildGearActions(type, loadout) {
                 name: o.name,
                 power: basePower + o.power,
                 gear: { hit: o.hit + rules.dual.offHit, crit: o.crit, mult: o.mult * rules.dual.offMult, slot: 'off' },
+                vs: weaponTraits(o).vs,
+            };
+        } else if (traits.twice) {
+            // One weapon that strikes twice: the second blow is worth what a second blade's would be.
+            out.off = {
+                name: main.name, again: true, power: basePower + main.power, vs: traits.vs,
+                gear: { hit: main.hit + rules.dual.offHit, crit: main.crit, mult: main.mult * rules.dual.offMult, slot: 'off' },
             };
         }
     }

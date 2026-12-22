@@ -34,7 +34,7 @@ import { attachCharacterFinder, rememberJoiners } from '../../src/character-find
 import { lineTools, editLine } from '../../src/talk-tools.js';
 import {
     startFight, takeTurn, skipTurn, currentActor, living, offeredActions, canPay, autoTurn,
-    activeAbilities, toolActions, fleeChance, attemptFlee, defensiveLocked,
+    activeAbilities, toolActions, fleeChance, attemptFlee, supportsOf, supportBlocked, defensiveLocked,
 } from '../../src/combat-fight.js';
 
 import { playTurnArt, primeArt, artBusy, stopArt, whenArtDone } from '../../src/combat-art.js';
@@ -42,6 +42,7 @@ import { createBoard, pickMap, NO_MAP } from '../../src/combat-map-core.js';
 import { loadMapArt, allMaps } from '../../src/combat-map-art.js';
 import { createMapView, setupBoard } from './combat-map.js';
 
+import { unitBadge } from '../../src/ui-unit-badge.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 /**
  * The combat button, in the same corner row as the phone and the games (fork).
@@ -353,7 +354,10 @@ function fighterCard(fighter) {
     else face.textContent = fighter.name.slice(0, 1).toUpperCase();
     card.append(face);
     const info = el('div', 'snpc-fight-info');
-    info.append(el('div', 'snpc-fight-name', fighter.name));
+    const name = el('div', 'snpc-fight-name', fighter.name);
+    const badge = unitBadge(session.type, fighter.view);
+    if (badge) name.prepend(badge);
+    info.append(name);
     if (fighter.weaponName) {
         // The real weapon, with its tier when it is a tiered one (a default fist has none).
         const tier = fighter.loadout && !fighter.loadout.main.default ? fighter.loadout.main.tierLabel : '';
@@ -404,6 +408,10 @@ function describe(event) {
     if (event.guard) {
         return `${actor.name} stands guard over ${target.name}: blows aimed at ${target.name} go to ${actor.name} instead${event.braced > 0 ? `, and the first is braced (${Math.round(event.braced * 100)}% off)` : ''}.`;
     }
+    if (event.support) {
+        if (event.again) return `${actor.name} — ${event.label}: ${target.name} can act again.`;
+        return `${actor.name} — ${event.label}: ${target.name} has ${andList(event.buffs.map(b => `${b.name} +${b.n}`))} for a turn.`;
+    }
     if (event.ability && event.target === event.actor) {
         const bits = [];
         if (event.form) bits.push(`takes up ${event.form}`);
@@ -414,7 +422,7 @@ function describe(event) {
     }
     const band = BANDS[event.band] || event.band;
     const how = event.weapon ? `${event.label}, ${event.weapon}` : event.label;
-    const lead = event.parting ? `${actor.name} catches ${target.name} running (${event.label})` : event.riposte ? `${actor.name} ripostes the blow they turned aside` : event.counter ? `${actor.name} strikes back (${event.label})` : event.offhand ? `${actor.name} strikes again with the second blade (${event.label})` : event.follow ? `${actor.name} follows up` : `${actor.name} — ${how}`;
+    const lead = event.parting ? `${actor.name} catches ${target.name} running (${event.label})` : event.riposte ? `${actor.name} ripostes the blow they turned aside` : event.counter ? `${actor.name} strikes back (${event.label})` : event.twice ? `${actor.name} strikes twice (${event.label})` : event.offhand ? `${actor.name} strikes again with the second blade (${event.label})` : event.follow ? `${actor.name} follows up` : `${actor.name} — ${how}`;
     const edge = event.advantage?.length ? ` (${event.advantage.join(', ')})` : '';
     const pool = target.view.pools[event.pool];
     const amount = pool && asPercent(event.pool) ? `${Math.max(1, Math.round((event.taken / pool.max) * 100))}%` : event.taken;
@@ -653,6 +661,25 @@ function drawBattle(body) {
         });
         row.append(button);
     }
+    // Rallies and dances: one button for each friend they can be done for.
+    for (const support of supportsOf(actor)) {
+        for (const friend of living(state, 'player').filter(f => f.id !== actor.id && !f.fled)) {
+            const why = supportBlocked(state, actor, support, friend);
+            const button = el('button', 'menu_button is-ability is-support', `${support.label}: ${friend.name}`);
+            button.type = 'button';
+            button.disabled = Boolean(why);
+            button.title = why || `${support.desc} Takes your turn.`;
+            button.addEventListener('click', () => {
+                const result = takeTurn(type, state, support.key, friend.id);
+                if (!result.ok) { toastr.warning(result.reason, PRODUCT_NAME); return; }
+                persistAll();
+                draw();
+                showArt({ actor, events: result.events || [] });
+                watcherLine({ actor, events: result.events || [] });
+            });
+            row.append(button);
+        }
+    }
     // The tool belt (fork): one use per turn, in place of an attack. Uses come back after the fight.
     for (const tool of toolActions(state, actor)) {
         const button = el('button', 'menu_button is-tool', `${tool.name} ×${tool.uses}`);
@@ -859,7 +886,7 @@ function drawSetup(body) {
     if (!at) bar.append(button('Another', 'Rolls for another battlefield', () => { const was = rolledMap; for (let i = 0; i < 20 && rolledMap === was; i++) { rolledMap = ''; nextMap(); } draw(); }));
     const state = people.some(p => p.side === 'foe') ? startFight(type, people, { mode, seed: setupSeed }) : null;
     stage.append(bar, setupBoard({
-        state, map, shown: setupShown,
+        type, state, map, shown: setupShown,
         person: (id) => { const r = everyone.find(p => p.id === id)?.record; return { names: [r?.name, r?.className], portrait: typeof r?.imageUrl === 'string' ? r.imageUrl : '' }; },
         onPick: show,
         add: { player: sides.player.room ? () => show('+player') : null, foe: sides.foe.room ? () => show('+foe') : null },

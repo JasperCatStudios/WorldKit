@@ -1,5 +1,5 @@
 import {
-    takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee,
+    supportsOf, supportBlocked, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee,
 } from './combat-fight.js';
 import { artSlug, figureSize } from './combat-art-core.js';
 import { clampMov, classFlies, classMov } from './combat-mov.js';
@@ -278,7 +278,7 @@ const STYLE_RANGE = Object.freeze({ gun: [1, 2], whip: [1, 2], gadget: [1, 2], b
 /** How far an action reaches, as [nearest, farthest]. Things done to oneself reach only oneself. */
 export function actionRange(fighter, action) {
     if (!action || action.self) return [0, 0];
-    if (action.key === 'guard') return [1, 1];
+    if (action.key === 'guard' || (action.support && !action.range)) return [1, 1];
     if (action.tool || String(action.key || '').startsWith('tool:')) return [0, 2];
     if (Array.isArray(action.range) && action.range.length === 2) {
         const lo = Math.max(0, Math.round(Number(action.range[0]) || 0));
@@ -371,6 +371,7 @@ export function createBoard(state, map) {
     }
     const board = { mapId: map?.id || '', name: map?.name || '', rows, units, phase: 'player', turn: 1 };
     state.tactical = true;
+    state.hasActed = (id) => units[id].acted;
     state.reach = (fromId, toId, action) => canReach(state, board, fromId, toId, action);
     state.round = 1;
     openPhase(state, board);
@@ -494,6 +495,8 @@ function openPhase(state, board) {
     for (const f of living(state, board.phase)) {
         const unit = board.units[f.id];
         unit.acted = false;
+        endRallies(f);
+        unit.steps = movOf(f);
         if (!(f.stun > 0)) continue;
         f.stun--;
         unit.acted = true;
@@ -547,10 +550,16 @@ export function actOnMap(type, state, board, id, { to, action, targetId } = {}) 
         if (!out.ok) { Object.assign(unit, before); return { ok: false, reason: out.reason }; }
         events = [...(out.events || [])];
         // Whoever was struck answers, once: a riposte or a countering ability is already an answer. A tool is not a blow.
-        const struck = action !== FLEE && events.find(e => e.actor === id && e.target !== id && !e.guard && !e.tool && !e.passive);
+        const struck = action !== FLEE && events.find(e => e.actor === id && e.target !== id && !e.guard && !e.tool && !e.passive && !e.support);
         if (struck && !events.some(e => e.counter && e.target === id)) events.push(...counterStrike(type, state, struck.target, id));
     } else passTurn(state, id);
     unit.acted = true;
+    // Somebody was danced for, or goes further than before.
+    for (const e of events) {
+        if (!e.support) continue;
+        if (e.again) board.units[e.target].acted = false;
+        if (e.buffs?.some(b => b.id === 'mov')) board.units[e.target].steps = movOf(state.fighters[e.target]);
+    }
     const phaseOver = !state.over && !waiting(state, board).length;
     return { ok: true, path, events, phaseOver };
 }
@@ -593,13 +602,65 @@ export function planTurn(type, state, board, id) {
     const me = state.fighters[id];
     const unit = board.units[id];
     const reach = reachable(state, board, id);
-    const stops = [...reach.values()].filter(n => n.stop);
     const h = me.view.pools.health;
     if (state.mode === 'fight' && h?.max > 0 && h.cur / h.max < 0.35) {
         const salve = toolActions(state, me).find(t => t.usable && t.effect.type === 'heal');
         if (salve) return { to: { x: unit.x, y: unit.y }, action: salve.key, targetId: id };
     }
     if (wantsToFlee(type, state, me)) return { to: { x: unit.x, y: unit.y }, action: FLEE };
+    const best = bestStrike(type, state, board, id, reach);
+    const help = planSupport(type, state, board, id, reach, best?.value || 0);
+    if (help) return help;
+    if (best) {
+        const act = chooseAction(type, me.view, me.weapon, {
+            me, foe: best.foe, mode: state.mode, diff: edgeOf(state, me), rng: state.rng,
+            allow: a => a.self || within(best.d, actionRange(me, a)),
+        });
+        if (act) return { to: best.to, action: act.key, targetId: act.self ? id : best.foe.id };
+    }
+    const march = marchMap(state, board, id);
+    const far = (n) => march.get(keyOf(n.x, n.y)) ?? 100 + Math.min(...living(state, otherSide(me.side)).map(f => distance(n, board.units[f.id])));
+    const goal = [...reach.values()].filter(n => n.stop).reduce((a, b) => (far(b) < far(a) || (far(b) === far(a) && b.cost < a.cost) ? b : a));
+    return { to: { x: goal.x, y: goal.y } };
+}
+
+/** The best somebody could do for a friend from here: a dance for one who has more to gain by it, or a rally with no foe in reach. */
+function planSupport(type, state, board, id, reach, mine) {
+    const me = state.fighters[id];
+    const acts = supportsOf(me);
+    if (!acts.length) return null;
+    const stops = [...reach.values()].filter(n => n.stop).sort((a, b) => a.cost - b.cost);
+    const unit = board.units[id];
+    const here = { x: unit.x, y: unit.y };
+    let best = null;
+    for (const friend of living(state, me.side)) {
+        if (friend.id === id) continue;
+        const spot = stops.find(n => distance(n, board.units[friend.id]) === 1);
+        if (!spot) continue;
+        // Asked as if they already stood there.
+        Object.assign(unit, { x: spot.x, y: spot.y });
+        const value = bestStrike(type, state, board, friend.id, reachable(state, board, friend.id))?.value || 0;
+        const open = acts.filter(a => !supportBlocked(state, me, a, friend));
+        Object.assign(unit, here);
+        const dance = value > mine && open.find(a => a.effect.again);
+        const fresh = !dance && !(mine > 0) && value > 0 && !board.units[friend.id].acted && !Object.keys(rallied(friend)).length;
+        const act = dance || (fresh ? open.filter(a => a.effect.buff).sort((a, b) => rallyWorth(friend, b) - rallyWorth(friend, a))[0] : null);
+        if (act && (!best || value > best.value)) best = { value, plan: { to: { x: spot.x, y: spot.y }, action: act.key, targetId: friend.id } };
+    }
+    return best?.plan || null;
+}
+
+/** How much a rally does for this friend's own blows: strength for a sword arm, magic for a mage. */
+function rallyWorth(friend, action) {
+    const magic = friend.view.prof(friend.holds)?.channel === 'magic';
+    const b = action.effect.buff;
+    return (b[magic ? 'mag' : 'str'] || 0) * 3 + (b.spd || 0) + (b.dex || 0) * 0.5 + (b.def || 0) * 0.5 + (b.res || 0) * 0.5 + (b.lck || 0) * 0.1 + (b.mov || 0);
+}
+
+/** The blow worth most from any tile in reach: { value, to, foe, d }, or null with nobody in reach. */
+function bestStrike(type, state, board, id, reach) {
+    const me = state.fighters[id];
+    const stops = [...reach.values()].filter(n => n.stop);
     const attacks = attacksOf(type, state, me);
     const myPool = Math.max(1, poolOf(state, me)?.cur || 1);
     let best = null;
@@ -620,17 +681,7 @@ export function planTurn(type, state, board, id) {
             }
         }
     }
-    if (best) {
-        const act = chooseAction(type, me.view, me.weapon, {
-            me, foe: best.foe, mode: state.mode, diff: edgeOf(state, me), rng: state.rng,
-            allow: a => a.self || within(best.d, actionRange(me, a)),
-        });
-        if (act) return { to: best.to, action: act.key, targetId: act.self ? id : best.foe.id };
-    }
-    const march = marchMap(state, board, id);
-    const far = (n) => march.get(keyOf(n.x, n.y)) ?? 100 + Math.min(...living(state, otherSide(me.side)).map(f => distance(n, board.units[f.id])));
-    const goal = stops.reduce((a, b) => (far(b) < far(a) || (far(b) === far(a) && b.cost < a.cost) ? b : a));
-    return { to: { x: goal.x, y: goal.y } };
+    return best;
 }
 
 /**
@@ -639,7 +690,10 @@ export function planTurn(type, state, board, id) {
  * @returns {{ actor: object, path: object[], events: object[], phaseOver: boolean } | null} null when nobody is waiting
  */
 export function autoStep(type, state, board) {
-    const actor = waiting(state, board)[0];
+    // Whoever rallies goes first, whoever dances last: there is somebody to do it for.
+    const able = waiting(state, board).map(f => ({ f, acts: supportsOf(f) }));
+    const rank = ({ acts }) => (acts.some(a => a.effect.again) ? 2 : acts.length ? 0 : 1);
+    const actor = able.sort((a, b) => rank(a) - rank(b))[0]?.f;
     if (!actor) return null;
     let out = actOnMap(type, state, board, actor.id, planTurn(type, state, board, actor.id));
     if (!out.ok) out = actOnMap(type, state, board, actor.id, {});

@@ -1009,6 +1009,14 @@ A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Bat
 
 To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New map** starts an empty one: pick **Forest**, **Mountain**, **Water**, **Wall** or **Open ground**, then tap or drag over the tiles, and choose its **Look**. **Add a picture...** takes any picture seen from above, cuts it to the shape of the board, and lets you mark the ground the same way. **Copy left to right** and **Copy bottom to top** make the halves match. The page warns you when part of a map is cut off or a side has nowhere to start. **Fight here** picks the map for the next fight; **Share...** saves a drawn map as a file somebody else can open with **Open a shared map...**. The maps that came with WorldKit are changed by making a copy.
 
+**Fire Emblem rules between weapons and classes** (that world only, with or without a map):
+
+- **The weapon triangle**: swords beat axes, axes beat lances, lances beat swords. The strong side hits more often (+2) and a fifth harder, the weak side less often (-2) and a fifth softer. The weapon in hand counts, not what else somebody has trained.
+- **Weapons made against somebody** strike half again as hard: an Armorslayer, Hammer or Mace against heavy armour, where they also ignore half the defence; a Horseslayer against riders; a Rapier against both; bows against fliers. Against anybody else they are ordinary weapons. A weapon you write yourself does the same when its description says so: `Deals bonus damage to armored units` (or cavalry, flying, dragon, monster).
+- `Works as magic damage` (Levin Sword, Bolt Axe) uses Magic against Resistance. `Strikes twice` (Brave weapons, gauntlets) adds a second, lighter blow.
+- **The class type** is the small hexagon by everybody's name and figure: a boot for infantry, a shield for heavy armour, a horse for cavalry, wings for fliers. It comes from the class. A Great Knight counts as both cavalry and armour.
+- **Rally and Dance** are abilities for a friend standing next to you, and take your turn. A **Rally** raises stats until your side's next turn (without a map, until the friend has had their next turn). A **Dance** or **Song** lets a friend who has already acted act again; Dancers and Songstresses always have it, and nobody can dance for a dancer. To make one of your own, choose the kind **For a friend** in the ability editor.
+
 How far a weapon reaches is as in Fire Emblem:
 
 | Weapon | Tiles |
