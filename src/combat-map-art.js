@@ -18,6 +18,7 @@ import { soundKey } from './sound-core.js';
  *                          WHO.POSE.x2.webp  the same, drawn twice as large (up to x4): a chain that reaches far, a giant
  *                          NAME.effect.webp  what a blow looks like as it lands: an ability, an element or a kind of weapon
  *                          NAME.shot.webp    what flies to the target, pointing right: bow, gun, an ability or an element
+ *                          NAME.beam.webp    what reaches from one to the other at once, pointing right: a cero, a blade that lengthens
  *   worldkit-battle-maps/  NAME.map.webp     a battlefield, 6 tiles wide and 8 tall
  *                          NAME.scene.webp   what stands behind the fighters there (any.scene for everywhere)
  *

@@ -85,7 +85,7 @@ export function normalizeGenericLibrary(raw) {
     const out = {};
     for (const [typeId, list] of Object.entries(obj(raw))) {
         const clean = normalizeGenericList(list);
-        if (clean.length) out[typeId] = clean;
+        if (clean.length || (Array.isArray(list) && !list.length)) out[typeId] = clean;
     }
     return out;
 }

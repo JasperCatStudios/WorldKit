@@ -965,6 +965,10 @@ World rules live in **World Management**, under **World rules**: one list of eve
 
 **Overview** (rules in use, fight defaults for stakes and difficulty, old numbers to copy over, how the rules fill each role), **Roster**, **Techniques**, **Equipment** (weapon rules and the Armoury), **Enemies**, **Combat art** and **Story results**. Every tab follows the rules this world uses.
 
+**Enemies that come with a world**
+
+Fire Emblem, Bleach and Black Clover each bring a list of bandits, soldiers and monsters, so there is somebody to fight before you make anything. Each has a note saying who it is a match for. Change, copy or delete them under **Modules, Combat, Enemies**; from your first change on, the list is yours.
+
 **Portraits for generic enemies**
 
 Under **Modules, Combat, Enemies**, open a class: its portrait is at the top, with the same buttons a character's has (**Browse...**, the wand to generate, the arrows, the bin, **Find lost**). Every enemy of that class fights with it. A class's portraits are kept by its world and its id, not its name, so renaming the class keeps them, and deleting a class and making it again under the same name brings them back. Saving the class's numbers never changes its portrait. They are protected like character portraits: two open copies of SillyTavern do not lose each other's, and **Delete all character portraits** leaves them alone.
@@ -1016,6 +1020,8 @@ To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New 
 - `Works as magic damage` (Levin Sword, Bolt Axe) uses Magic against Resistance. `Strikes twice` (Brave weapons, gauntlets) adds a second, lighter blow.
 - **The class type** is the small hexagon by everybody's name and figure: a boot for infantry, a shield for heavy armour, a horse for cavalry, wings for fliers. It comes from the class. A Great Knight counts as both cavalry and armour.
 - **Rally and Dance** are abilities for a friend standing next to you, and take your turn. A **Rally** raises stats until your side's next turn (without a map, until the friend has had their next turn). A **Dance** or **Song** lets a friend who has already acted act again; Dancers and Songstresses always have it, and nobody can dance for a dancer. To make one of your own, choose the kind **For a friend** in the ability editor.
+- **Stores**, **Pays out** and **Holds** can be given to any ability in **Techniques**. A ward that *stores* keeps a share of what it blocks: you carry it, and the more you carry the fewer steps you have and the easier you are to hit. A blow that *pays out* adds all of it and frees you. A blow that *holds* may keep whoever it hurts where they stand for their next turn. **Reaches** says how many tiles off an ability can be used.
+- **Bleach**: a fight starts with the blade sealed. **Release** lets it go one step further (Shikai, Bankai, Resurrección, Fullbring, Complete Fullbring), once a turn, and does not use the turn. Flash steps decide how far somebody moves. Anybody trained in Kidō, Bakudō or Zanjutsu knows a few spells and sword forms by their rank, on top of the abilities you pick.
 
 How far a weapon reaches is as in Fire Emblem:
 
@@ -1056,6 +1062,7 @@ You can also put the files in your data under `user/images/` yourself:
 | `combat-sprites/sword.idle.webp` | Anyone else who fights that way: `sword`, `lance`, `axe`, `bow`, `dagger`, `fists`, `tome`, `staff`, `greatsword`, `gun`, `whip`, `gadget`, `beast`, `breath` |
 | `combat-sprites/horse lance.idle.webp` | The same for soldiers who ride, fly or wear heavy armour: `horse`, `pegasus`, `wyvern` or `armor` and a way of fighting. Read from their class, else from their name ("Imperial Cavalier") |
 | `combat-sprites/bow.shot.webp` | What flies to the target, pointing right: `bow`, `gun`, an ability by its name or an element. Without it a bow or gun has a drawn streak |
+| `combat-sprites/Cero.beam.webp` | What reaches from one fighter to the other at once, pointing right, by an ability's name. It is stretched to the distance |
 | `combat-sprites/fire.effect.webp` | What a blow looks like as it lands: an ability by its name, an element (`fire`, `thunder`, `wind`, `ice`, `light`, `dark`, `poison`), a way of fighting, or `slash`, `pierce`, `blow`, `magic`. `slash crit` for a critical hit, `block`, `heal` |
 | `worldkit-battle-maps/Old Bridge.map.webp` | A battlefield, 6 by 8 tiles (540 by 720 fits exactly). Mark its woods, water and walls under **Battle maps**. A set of maps can bring its ground along in `user/files/worldkit-battle-maps.json`: `{ "old_bridge": ["..f...", ...] }`, eight rows of six, `f` forest, `m` mountain, `w` water, `#` wall. |
 | `worldkit-battle-maps/Old Bridge.scene.webp` | What stands behind the fighters in a scene there; `any.scene.webp` for every map |

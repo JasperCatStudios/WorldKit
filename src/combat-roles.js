@@ -1,5 +1,5 @@
 import { compile, run, validateExpr } from './combat-formula.js';
-import { isMov, clampMov, classFlies, classMov, classTags, hasUnitTypes } from './combat-mov.js';
+import { isMov, clampMov, classFlies, classMov, classTags, hasUnitTypes, worldMovement } from './combat-mov.js';
 
 /**
  * Abstract combat roles (fork).
@@ -259,12 +259,13 @@ export function project(data, type) {
     }
     if (meta.faction) tags.add(String(meta.faction).toLowerCase());
 
-    // Steps on the battle map: what the sheet says, else what the class gives. Worlds without the stat go by class alone.
+    // Steps on the battle map: what the sheet says, else the world's own rule, else what the class gives.
     const cls = d.meta?.classCustom || meta.class;
     const movStat = (type.stats || []).find(isMov);
-    const mov = (movStat && clampMov(given(movStat))) ?? classMov(cls, tags);
+    const own = worldMovement(type, { profs, stats, meta });
+    const mov = (movStat && clampMov(given(movStat))) ?? own?.steps ?? classMov(cls, tags);
     if (movStat) stats.mov = mov;
-    const flying = classFlies(cls, tags);
+    const flying = own ? own.flies : classFlies(cls, tags);
     // A rider is whoever has a rider's class, not everybody who once learned to ride.
     if (cls && hasUnitTypes(type)) {
         for (const t of ['flying', 'mounted', 'armored']) tags.delete(t);
@@ -274,6 +275,7 @@ export function project(data, type) {
     const self = {
         stats, meta, pools, profs, tags, mov,
         flies: flying,
+        passes: Boolean(own?.passes),
         role,
         /** The type's modifier applied to a role's value. */
         mod: (id, channel) => modifierOf(type, role(id, channel)),

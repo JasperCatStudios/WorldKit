@@ -75,6 +75,8 @@ function normalizeLadder(raw) {
         label: str(l.label, 40) || 'Tier',
         defaultTier: seen.has(wanted) ? wanted : (tiers[0]?.id || ''),
         tiers,
+        // Tiers that are let loose during a fight, not before it: { from, paths: [[first, then], ...] }.
+        ...(seen.has(obj(l.release).from) ? { release: { from: l.release.from, paths: list(l.release.paths).map(p => list(p).filter(t => seen.has(t))).filter(p => p.length) } } : {}),
     };
 }
 
@@ -553,6 +555,19 @@ function strike(rules, kind, tier, item, extra = {}) {
  * @param {object} data the character's data for this type (stats, profs, gear, weapon)
  * @param {{ weapon?: object }} [opts] an old-style weapon to use when the data has no gear
  */
+/** The steps this weapon can be let loose through in a fight, up to the tier on the sheet. [] when it cannot. `top`: a tier an ability gives. */
+export function releaseSteps(type, loadout, top = '') {
+    const main = loadout?.main;
+    if (!main || main.default) return [];
+    const ladder = gearRules(type).ladders[main.ladder];
+    for (const tier of [main.tier, main.tier === ladder?.release?.from ? top : '']) {
+        const path = tier && list(ladder?.release?.paths).find(p => p.includes(tier));
+        if (path) return path.slice(0, path.indexOf(tier) + 1).map(id => ({ id, label: ladder.tiers.find(t => t.id === id).label }));
+    }
+    return [];
+}
+
+/** `opts.held`: { ladder, tier }  the main weapon and its pair are held at this tier for now, whatever the sheet says. */
 export function resolveLoadout(type, data, opts = {}) {
     const rules = gearRules(type);
     const source = data?.gear ? data : { ...(data || {}), weapon: opts.weapon ?? data?.weapon };
@@ -564,6 +579,7 @@ export function resolveLoadout(type, data, opts = {}) {
         if (!kind) return null;
         const ladder = ladderFor(rules, kind);
         let tier = tierOf(ladder, item.tier);
+        if (opts.held && kind.ladder === opts.held.ladder && item.tier !== 'asauchi') tier = tierOf(ladder, opts.held.tier);
         if (down > 0) tier = ladder.tiers[Math.max(0, ladder.tiers.findIndex(t => t.id === tier?.id) - down)] || tier;
         return strike(rules, kind, tier, item, down > 0 ? { separated: true } : {});
     };

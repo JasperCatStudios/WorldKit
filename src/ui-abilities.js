@@ -264,6 +264,12 @@ export function renderAbilityEditor(host, rerender) {
     const drain = el('input', 'text_pole'); drain.type = 'number'; drain.step = '0.05'; drain.min = '0'; drain.max = '1'; drain.value = a.effect?.drain ?? 0;
     const counter = el('input', 'text_pole'); counter.type = 'number'; counter.step = '0.1'; counter.min = '0'; counter.max = '3'; counter.value = a.effect?.counter ?? 0;
 
+    const share = (value, max = 1) => { const i = el('input', 'text_pole'); i.type = 'number'; i.step = '0.05'; i.min = '0'; i.max = String(max); i.value = value ?? 0; return i; };
+    const store = share(a.effect?.store);
+    const payout = share(a.effect?.payout, 3);
+    const bind = share(a.effect?.bind);
+    const reach = el('input', 'text_pole'); reach.value = Array.isArray(a.range) ? a.range.join('-') : ''; reach.placeholder = 'e.g. 1-3';
+
     const buff = el('input', 'text_pole'); buff.value = buffText(a.effect?.buff, type); buff.placeholder = 'e.g. STR +12, MOV +1';
     const again = el('input'); again.type = 'checkbox'; again.checked = Boolean(a.effect?.again);
 
@@ -292,6 +298,10 @@ export function renderAbilityEditor(host, rerender) {
         drain: field('Drains (0 to 1)', drain, 'Share of the damage dealt that you take back as health. Never in a spar.'),
         buff: field('Raises for a turn', buff, 'Stats of a friend next to you, such as STR +12, MOV +1'),
         again: field('They act again', again, 'A dance: a friend who has acted may act once more'),
+        store: field('Stores (0 to 1)', store, 'Share of what it blocks that you keep. It weighs you down until a blow pays it out.'),
+        payout: field('Pays out (0 to 3)', payout, 'Adds what you have stored to the blow, this many times over, and frees you of the weight'),
+        bind: field('Holds (0 to 1)', bind, 'Chance that whoever it hurts cannot move on their next turn, and is easier to hit'),
+        reach: field('Reaches on the map (tiles)', reach, 'Such as 1-3. Empty: as far as the weapon or spell usually goes.'),
         counter: field('Strikes back (0 to 3)', counter, 'After being struck you hit back at once, at this strength'),
     };
     const showKind = () => {
@@ -311,6 +321,8 @@ export function renderAbilityEditor(host, rerender) {
         groups.drain.style.display = (k === 'active' || (passive && t === 'attack')) ? '' : 'none';
         groups.counter.style.display = passive && t === 'defend' ? '' : 'none';
         groups.block.style.display = (k === 'defensive' || (passive && t === 'defend')) ? '' : 'none';
+        groups.store.style.display = groups.block.style.display;
+        groups.payout.style.display = groups.bind.style.display = groups.reach.style.display = k === 'active' ? '' : 'none';
         groups.heal.style.display = (k === 'defensive' || (passive && t !== 'attack')) ? '' : 'none';
         if (passive) groups.dmg.style.display = t === 'attack' ? '' : 'none';
     };
@@ -325,7 +337,7 @@ export function renderAbilityEditor(host, rerender) {
     g1.append(field('Name', label), field('Category', category), field('Kind', kind));
     form.append(g1, field('Description', desc));
     const g2 = el('div', 'snpc-aed-grid');
-    g2.append(groups.trigger, groups.chance, groups.below, groups.prof, groups.power, groups.pool, groups.amount, groups.dmg, groups.missing, groups.drain, groups.block, groups.heal, groups.counter, groups.buff, groups.again);
+    g2.append(groups.trigger, groups.chance, groups.below, groups.prof, groups.power, groups.pool, groups.amount, groups.dmg, groups.missing, groups.drain, groups.payout, groups.bind, groups.reach, groups.block, groups.store, groups.heal, groups.counter, groups.buff, groups.again);
     form.append(g2);
     const needsBox = el('details', 'snpc-gear-more');
     needsBox.open = Boolean(a.needs);
@@ -348,8 +360,8 @@ export function renderAbilityEditor(host, rerender) {
         id: a.id, label: label.value, category: category.value, kind: kind.value, desc: desc.value,
         trigger: trigger.value, chance: chance.value, whenBelow: Number(below.value) / 100, prof: prof.value, power: power.value,
         cost: pool.value ? { pool: pool.value, amount: amount.value } : null,
-        effect: { dmgMult: dmg.value, block: block.value, heal: heal.value, missingBonus: missing.value, drain: drain.value, counter: counter.value, buff: readBuff(buff.value, type), again: again.checked },
-        classes: a.classes,
+        effect: { dmgMult: dmg.value, block: block.value, heal: heal.value, missingBonus: missing.value, drain: drain.value, counter: counter.value, store: store.value, payout: payout.value, bind: bind.value, buff: readBuff(buff.value, type), again: again.checked },
+        classes: a.classes, element: a.element, range: (reach.value.match(/\d+/g) || []).map(Number).slice(0, 2).flatMap((n, i, all) => (all.length === 1 ? [1, n] : [n])),
         needs: readNeeds(),
     });
     const check = (ability) => {

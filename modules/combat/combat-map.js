@@ -90,18 +90,31 @@ async function showEffect(host, names, { ms, mirrored = false }) {
  */
 async function showShot(host, from, to, shot, { ms, size }) {
     if (calm()) return;
-    const url = effectFor(shot.names, 'shot');
+    // The first name that has either picture decides: a beam of their own goes before an arrow for everybody.
+    const name = shot.names.find(n => effectFor([n], 'beam') || effectFor([n], 'shot'));
+    const beam = name ? effectFor([name], 'beam') : '';
+    const url = beam || (name ? effectFor([name], 'shot') : '');
     const frames = url ? await framesOf(url) : 0;
     if ((!frames && !shot.bolt) || !host.isConnected) return;
     const frame = host.getBoundingClientRect();
     const middle = (box) => { const r = box.getBoundingClientRect(); return [r.left + r.width / 2 - frame.left, r.top + r.height * (box.classList.contains('has-sprite') ? 0.63 : 0.5) - frame.top]; };
     const [a, b] = [middle(from), middle(to)];
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    const node = el('div', `wk-map-shot${frames ? '' : ' is-drawn'}`);
-    node.style.width = `${size}px`;
+    const node = el('div', `wk-map-shot${frames ? '' : ' is-drawn'}${beam ? ' is-beam' : ''}`);
+    const long = Math.hypot(dx, dy);
+    node.style.width = `${beam ? long + size * 0.35 : size}px`;
+    if (beam) node.style.height = `${size}px`;
     node.style.rotate = `${Math.atan2(dy, dx)}rad`;
     if (frames) { node.style.backgroundImage = `url("${url}")`; node.style.backgroundSize = `${frames * 100}% 100%`; }
     host.append(node);
+    if (beam) {
+        // It leaves the caster's hand and ends just behind the target, turning about its near end.
+        node.style.transformOrigin = '0 50%';
+        node.style.translate = `${a[0]}px calc(${a[1]}px - 50%)`;
+        node.animate([{ backgroundPosition: '0% 0%' }, { backgroundPosition: '100% 0%' }], { duration: BEAM_MS * ms, easing: `steps(${frames}, jump-none)`, fill: 'forwards' })
+            .finished.catch(() => { /* taken down half way */ }).then(() => node.remove());
+        return;
+    }
     const at = (part) => `${a[0] + dx * part - size / 2}px calc(${a[1] + dy * part}px - 50%)`;
     const time = { duration: SHOT_MS * ms, fill: 'forwards' };
     if (frames > 1) node.animate([{ backgroundPosition: '0% 0%' }, { backgroundPosition: '100% 0%' }], { ...time, easing: `steps(${frames}, jump-none)` });
@@ -110,6 +123,8 @@ async function showShot(host, from, to, shot, { ms, size }) {
 }
 /** A shot: how long the whole movement takes, when in it the arrow leaves, how long the arrow is seen, when it arrives. */
 const [DRAW_MS, LEAVES_MS, SHOT_MS, ARRIVES_MS] = [780, 520, 230, 110];
+/** A beam stays a moment longer than an arrow. */
+const BEAM_MS = 520;
 
 /** The ground of a map in an element: its picture, or drawn tiles. */
 export function paintGround(board, map) {
@@ -481,12 +496,14 @@ export function createMapView(ctx) {
     /** The change one event makes, onto the health that is shown. Returns what to write over the one it happened to. */
     function apply(e) {
         const word = [];
+        if (e.release) return [[e.actor, `${e.form}!`, 'is-crit is-word']];
         if (e.support) return [[e.target, e.again ? 'Again!' : e.buffs.length > 2 ? 'All up!' : e.buffs.map(b => `${b.name} +${b.n}`).join(' '), 'is-heal is-word']];
         if (e.flee) return e.cutDown ? word : [[e.actor, e.escaped ? 'Got away' : 'Caught', 'is-miss']];
         const hit = state.fighters[e.target];
         if (hit && e.taken > 0 && e.pool === poolRole(hit)) health[e.target] = Math.max(0, health[e.target] - e.taken);
         if (hit && e.taken > 0) word.push([e.target, `${Math.max(1, Math.round((e.taken / Math.max(1, hit.view.pools[e.pool]?.max || 1)) * 100))}`, e.band === 'crit' ? 'is-crit' : 'is-hurt']);
-        else if (hit && e.target !== e.actor && !e.guard && !e.tool) word.push([e.target, e.blocked > 0 ? 'Blocked' : e.evaded ? 'Dodged' : 'Miss', 'is-miss']);
+        if (e.bound) word.push([e.target, 'Held!', 'is-miss is-word']);
+        if (e.taken > 0) { /* said above */ } else if (hit && e.target !== e.actor && !e.guard && !e.tool) word.push([e.target, e.blocked > 0 ? 'Blocked' : e.evaded ? 'Dodged' : 'Miss', 'is-miss']);
         const gain = (id, n) => {
             if (!(n > 0) || poolRole(state.fighters[id]) !== 'health') return;
             health[id] = Math.min(maxOf(id), health[id] + n);
@@ -502,7 +519,10 @@ export function createMapView(ctx) {
     function land(e, spot, mirrored) {
         const names = hitNames(e, state.fighters[e.actor]);
         const at = spot(e.target);
-        if (at && (isBlow(e) || e.healed > 0)) { showEffect(at, names, { ms: 1 / speed, mirrored }); playMapSound(names); }
+        // A ward that caught the blow is seen on the one it protects, if it has a picture of its own.
+        const ward = at && (e.passives || []).find(n => effectFor([n], 'effect'));
+        if (ward) showEffect(at, [ward], { ms: 1 / speed, mirrored: !mirrored });
+        if (at && (isBlow(e) || e.healed > 0 || e.release || (e.ability && e.braced > 0))) { showEffect(at, names, { ms: 1 / speed, mirrored }); playMapSound(names); }
         if (e.down) setTimeout(() => { if (!gone) playMapSound(['down']); }, 380 / speed);
     }
 
@@ -682,6 +702,12 @@ export function createMapView(ctx) {
         const { id, at } = sel;
         const out = actOnMap(type, state, board, id, { to: at, ...order });
         if (!out.ok) { ctx.warn(out.reason); return; }
+        if (out.free) {
+            // A release: they stay picked, where they were set to go, and still have their turn.
+            const kept = { ...sel, key: null, targetId: null };
+            during(async () => { await settle({ actor: state.fighters[id], events: out.events }); if (!state.over && !gone) sel = kept; });
+            return;
+        }
         sel = null;
         // They are already shown where they were set to go, so there is no walk to play.
         during(async () => {

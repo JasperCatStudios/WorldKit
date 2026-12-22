@@ -43,22 +43,35 @@ function bandUp(bands, band) {
     return i >= 0 && i < order.length - 1 ? order[i + 1] : band;
 }
 
+/** What a sheet is worth in one channel. It only changes with the sheet (a rally makes a new one), so it is worked out once. */
+const worths = new WeakMap();
+function worthOf(c, ch) {
+    let byChannel = worths.get(c);
+    if (!byChannel) worths.set(c, byChannel = new Map());
+    let w = byChannel.get(ch);
+    if (!w) {
+        const mod = {};
+        for (const id of [...ROLL_ROLES, 'attack', 'defense']) mod[id] = c.mod(id, ch);
+        const side = { attack: c.role('attack', ch), defense: c.role('defense', ch) };
+        for (const id of ROLL_ROLES) side[id] = c.role(id, ch);
+        byChannel.set(ch, w = { mod, side });
+    }
+    return w;
+}
+
 /** One combatant, as the formulas see them for one action. */
 function sideContext(c, prof, channel, holds = prof) {
     const ch = channel || prof?.channel || null;
-    const mod = {};
-    for (const id of [...ROLL_ROLES, 'attack', 'defense']) mod[id] = c.mod(id, ch);
+    const worth = worthOf(c, ch);
+    const mod = { ...worth.mod };
     mod.roll = prof ? c.mod(prof.rollRole || 'attack', ch) : 0;
 
-    const side = {
-        attack: c.role('attack', ch),
-        defense: c.role('defense', ch),
+    return {
+        ...worth.side,
         mod,
         prof: { id: prof?.id || '', bonus: prof?.bonus || 0, rank: prof?.rank || null },
         tagSet: new Set([...c.tags, ...(holds?.tags || [])]),
     };
-    for (const id of ROLL_ROLES) side[id] = c.role(id, ch);
-    return side;
 }
 
 function bandFor(bands, value) {

@@ -1,8 +1,8 @@
 import { mulberry32 } from './combat-formula.js';
 import { project } from './combat-roles.js';
 import { resolveAttack, rollInitiative, grantsFollowUp, previewOdds, abilityChance } from './combat-math.js';
-import { resolveAbilities, abilityList, abilityActions, passivesFor, fires, heals, blowMult, formAbilities, supportActions, classAbilities, refreshes } from './combat-abilities.js';
-import { resolveLoadout, drawWeapon, weaponName, gearRules, gatedAbilities } from './combat-gear.js';
+import { resolveAbilities, abilityList, abilityActions, passivesFor, fires, heals, blowMult, formAbilities, supportActions, classAbilities, refreshes, sharedAbilities, weightOf, keepBlow, payoutOf } from './combat-abilities.js';
+import { resolveLoadout, releaseSteps, drawWeapon, weaponName, gearRules, gatedAbilities } from './combat-gear.js';
 import { resolveStyle } from './combat-style.js';
 import { unarmedAttack, buildGearActions } from './combat-weapons.js';
 
@@ -107,10 +107,49 @@ export function defensiveLocked(fighter) {
  * Defend, Evade and (a real fight only, a couple of times, and never for the computer) Heal, for this
  * fighter. Defend and Evade carry a locked reason while the limit above holds.
  */
+/** Letting a weapon loose in the middle of a fight, for ladders that say so (Shikai, then Bankai). Costs no turn. */
+export const RELEASE = 'release';
+
+/** Whether the computer's fighter lets their weapon loose now: once blows have been traded, never before. */
+export function wantsRelease(state, actor) {
+    const r = actor?.release;
+    if (!r?.steps.length || r.round === state.round) return false;
+    return state.log.some(e => e.taken > 0) && (r.steps[0].id !== r.last || state.round > 2 || healthShare(actor) < 0.6);
+}
+
+/** Puts the weapon, its attacks and the abilities that need it at a tier. */
+function holdAt(type, fighter, tier, label) {
+    const { data, ladder, picked, weapon, mode } = fighter.release;
+    const loadout = resolveLoadout(type, data, { weapon, held: { ladder, tier } });
+    const kept = gatedAbilities(gearRules(type), abilityList(type), picked, loadout).filter(ab => !Array.isArray(ab.modes) || ab.modes.includes(mode));
+    fighter.loadout = loadout;
+    fighter.gearActions = buildGearActions(type, loadout);
+    fighter.abilities = kept;
+    fighter.weaponName = weaponName(loadout);
+    fighter.form = label ? { id: tier, label } : null;
+    fighter.plain.sig = `${fighter.release.sig}|${tier}`;
+    fighter.refresh();
+}
+
+function letLoose(type, state, actor) {
+    const r = actor.release;
+    if (!r?.steps.length) return { ok: false, reason: 'There is nothing left to release.' };
+    if (r.round === state.round) return { ok: false, reason: 'One release a round.' };
+    const step = r.steps.shift();
+    r.round = state.round;
+    r.spent = true;
+    holdAt(type, actor, step.id, step.label);
+    const events = [{ actor: actor.id, target: actor.id, action: RELEASE, label: actor.weaponName || step.label, ability: true, release: true, healed: 0, braced: 0, pool: 'health', band: '', taken: 0, down: false, form: step.label }];
+    state.log.push(...events);
+    return { ok: true, free: true, events };
+}
+
 export function genericActions(mode = 'fight', fighter = null, computer = false) {
     const g = genericFor(fighter?.view);
     const lock = defensiveLocked(fighter);
     const out = [lock ? { ...g.defend, locked: lock } : g.defend, lock ? { ...g.evade, locked: lock } : g.evade];
+    const next = !computer && fighter?.release?.steps[0];
+    if (next) out.unshift({ key: RELEASE, label: `Release: ${next.label}`, self: true, generic: true, free: true, ability: true, desc: 'The blade shows its next form. Does not take the turn. One release a turn.', ...(fighter.release.spent ? { locked: 'One release a turn.' } : {}) });
     if (!computer && mode !== 'spar' && !(fighter && (fighter.healUses || 0) >= HEAL_USES)) out.push(g.heal);
     return out;
 }
@@ -136,6 +175,8 @@ function offeredAttacks(type, view, weapon, abilities = [], mode = 'fight', load
     // A weapon names the proficiency it is used with: only that kind of action is offered.
     const withWeapon = weapon?.prof ? pool.filter(a => a.prof === weapon.prof) : [];
     const gear = loadout ? buildGearActions(type, loadout) : null;
+    // Somebody with no magic at all, and no training in it, casts nothing from the book they carry.
+    if (gear) gear.focus = gear.focus.filter(a => view.prof?.(a.prof)?.rankIndex >= 0 || view.role('attack', a.channel || view.prof?.(a.prof)?.channel) > 0);
     // A weapon in hand that the world has no basic attack for (gauntlets) has its own: nobody boxes and shoots a bow.
     const base = [...(withWeapon.length ? withWeapon : gear?.weapon ? [] : pool), ...abilityActions(abilities, mode)];
     // Holding a weapon: its own attack, named after it, stands in for the world's basic one.
@@ -201,7 +242,7 @@ export function expectedDamage(type, me, foe, action, diff) {
         if (oddsCache.size > 4000) oddsCache.clear();
         oddsCache.set(key, out.expected);
     }
-    return oddsCache.get(key) * blowMult(action.effect, me.view);
+    return oddsCache.get(key) * blowMult(action.effect, me.view) + (oddsCache.get(key) > 0 ? payoutOf(action.effect, me) * 0.7 : 0);
 }
 
 /**
@@ -213,9 +254,11 @@ export function forecast(type, state, fromId, toId, action) {
     const foe = state.fighters[toId];
     const out = previewOdds(type, me.view, foe.view, blowOf(me, action), { holds: foe.holds, diff: playerDiff(state, me) + effectHit(me, foe), gear: gearForPreview(action) });
     const mult = blowMult(action.effect, me.view);
+    const hit = 1 - (out.odds.miss || 0) - (out.odds.stalemate || 0);
+    const paid = payoutOf(action.effect, me);
     return {
-        hit: 1 - (out.odds.miss || 0) - (out.odds.stalemate || 0), crit: out.odds.crit || 0,
-        min: out.damage.min * mult, max: out.damage.max * mult, expected: out.expected * mult,
+        hit, crit: out.odds.crit || 0,
+        min: out.damage.min * mult + (out.damage.min > 0 ? paid : 0), max: out.damage.max * mult + paid, expected: out.expected * mult + paid * hit,
         pool: state.mode === 'spar' && foe.view.pools.guard ? 'guard' : 'health',
     };
 }
@@ -276,7 +319,7 @@ export function chooseAction(type, view, weapon, extra = {}) {
 
     const valueOf = (act) => {
         const worth = costFactor(view, act);
-        if (!act.self) return (expectedDamage(type, me, foe, act, diff) / theirMax) * worth;
+        if (!act.self) return (expectedDamage(type, me, foe, act, diff) / theirMax + (foe.effects?.some(e => e.type === 'bind') ? 0 : (Number(act.effect?.bind) || 0) * 0.015)) * worth;
         let v = 0;
         const block = Number(act.effect?.block) || 0;
         const heal = Number(act.effect?.heal) || 0;
@@ -379,7 +422,12 @@ function engage(state, actor, target) {
 export function effectHit(attacker, defender) {
     let hit = 0;
     for (const e of attacker?.effects || []) if (e.type === 'blind') hit += Number(e.hit) || 0;
-    for (const e of defender?.effects || []) if (e.type === 'cover') hit += Number(e.hit) || 0;
+    for (const e of defender?.effects || []) {
+        if (e.type === 'cover') hit += Number(e.hit) || 0;
+        if (e.type === 'bind') hit += 3;
+    }
+    // Somebody carrying the weight of the blows they kept is slow to get out of the way.
+    hit += Math.floor(weightOf(defender) * 3);
     return hit;
 }
 
@@ -502,6 +550,10 @@ export function autoTurn(type, state) {
     if (!state || state.over) return null;
     const actor = currentActor(state);
     if (!actor) return null;
+    if (wantsRelease(state, actor)) {
+        const out = takeTurn(type, state, RELEASE, actor.id);
+        if (out.ok) return { actor, events: out.events };
+    }
     // New choices, each switched on by what the fight was given: running away, and the belt.
     if (wantsToFlee(type, state, actor)) {
         const out = attemptFlee(type, state);
@@ -623,6 +675,7 @@ function advance(state) {
 function endTurn(state, actor) {
     // A guard holds until its owner next acts: it is "fresh" through the turn it was declared, and lapses at the end of the next.
     if (actor?.guarding) { if (actor.guarding.fresh) actor.guarding.fresh = false; else actor.guarding = null; }
+    if (actor?.release) actor.release.spent = false;
     if (actor) tickEffects(state, actor);
     state.turnNo = (state.turnNo || 0) + 1;
     // On a map the phases say who is next, not the initiative order.
@@ -711,9 +764,11 @@ export function startFight(type, people, opts = {}) {
         }
         const loadout = resolveLoadout(type, p.weapon ? p.data : drawWeapon(type, p.data, mode, { basic: p.basic }), { weapon: p.weapon });
         const gearActions = buildGearActions(type, loadout);
-        const gated = gatedAbilities(gearRules(type), abilityList(type), resolveAbilities(type, p.data?.abilities), loadout);
-        // What comes with a class is theirs without being picked.
-        for (const ab of classAbilities(type, p.data?.meta?.classCustom || view.meta?.class)) if (!gated.some(x => x.id === ab.id)) gated.push(ab);
+        // What comes with a class, or with training, is theirs without being picked.
+        const picked = resolveAbilities(type, p.data?.abilities);
+        for (const ab of classAbilities(type, p.data?.meta?.classCustom || view.meta?.class)) if (!picked.some(x => x.id === ab.id)) picked.push(ab);
+        picked.push(...sharedAbilities(type, view, p.name, picked));
+        const gated = gatedAbilities(gearRules(type), abilityList(type), picked, loadout);
         const fighter = {
             id: p.id, name: p.name, side: p.side === 'player' ? 'player' : 'foe', view, down: false,
             // A fighter who holds gear but was given no old-style weapon still names a proficiency, so the
@@ -724,6 +779,7 @@ export function startFight(type, people, opts = {}) {
             weaponName: loadout.main.default ? (p.weapon?.name || '') : weaponName(loadout),
             abilities: gated.filter(ab => !Array.isArray(ab.modes) || ab.modes.includes(mode)),
             shield: 0,
+            stored: 0,
             evade: 0,
             healUses: 0,
             // How this fighter chooses when the computer plays them (see combat-style.js), and the
@@ -745,6 +801,13 @@ export function startFight(type, people, opts = {}) {
         fighter.holds = offeredActions(type, view, fighter.weapon, [], mode, loadout).find(a => !a.self && !(a.cost?.amount))?.prof || '';
         fighter.plain = { view, sig: fighter.sig, data: p.data };
         fighter.refresh = () => rally(type, fighter);
+        // A blade that is let loose in a fight starts it sealed.
+        const steps = releaseSteps(type, loadout, picked.find(a => a.release)?.release);
+        if (steps.length) {
+            const ladder = loadout.main.ladder;
+            fighter.release = { steps, last: steps.length > 1 ? steps[steps.length - 1].id : '', round: 0, ladder, picked, weapon: p.weapon, mode, sig: fighter.sig, data: p.weapon ? p.data : drawWeapon(type, p.data, mode, { basic: p.basic }) };
+            holdAt(type, fighter, gearRules(type).ladders[ladder].release.from, '');
+        }
         if (mode === 'spar' && view.pools.guard) fighter.down = view.pools.guard.cur <= 0;
         else fighter.down = (view.pools.health?.cur ?? 1) <= 0;
         fighters[p.id] = fighter;
@@ -813,6 +876,7 @@ export function takeTurn(type, state, actionKey, targetId) {
     const actor = currentActor(state);
     if (!actor) return { ok: false, reason: 'Nobody is left to act.' };
     if (String(actionKey).startsWith('tool:')) return useTool(type, state, actor, String(actionKey).slice(5), targetId);
+    if (actionKey === RELEASE) return letLoose(type, state, actor);
     if (actionKey === 'guard') return guardAlly(state, actor, targetId);
     const support = supportActions(activeAbilities(actor)).find(a => a.key === actionKey);
     if (support) return supportAlly(type, state, actor, support, targetId);
@@ -864,7 +928,7 @@ export function takeTurn(type, state, actionKey, targetId) {
     if (action.self) {
         const block = Number(action.effect?.block) || 0;
         let healed = 0;
-        if (block > 0) actor.shield = Math.max(actor.shield, Math.min(1, block));
+        if (block > 0) { actor.shield = Math.max(actor.shield, Math.min(1, block)); actor.shieldStore = Number(action.effect?.store) || 0; }
         const evade = Number(action.effect?.evade) || 0;
         if (evade > 0) actor.evade = Math.min(1, evade);
         if (action.key === 'heal') actor.healUses = (actor.healUses || 0) + 1;
@@ -908,6 +972,9 @@ export function takeTurn(type, state, actionKey, targetId) {
         let blocked = 0;
         let drain = Number(action.effect?.drain) || 0;
         let firedDefend = [];
+        let kept = 0;
+        let paid = 0;
+        let bound = false;
         if (damage > 0) {
             let mult = blowMult(action.effect, actor.view) * (follow ? followMult : 1) * edge.mult * (opening ? opening.mult : 1);
             for (const ab of passivesFor(activeAbilities(actor), 'attack', state.mode, actor.view)) {
@@ -916,18 +983,27 @@ export function takeTurn(type, state, actionKey, targetId) {
                 drain += Number(ab.effect?.drain) || 0;
                 notes.push(ab.label);
             }
-            damage = Math.max(1, Math.round(damage * mult));
-            if (target.shield > 0) { blocked = target.shield; target.shield = 0; notes.push('braced'); braceUsed = true; }
+            paid = payoutOf(action.effect, actor);
+            if (paid > 0) actor.stored = 0;
+            damage = Math.max(1, Math.round(damage * mult + paid));
+            const whole = damage;
+            let keeps = 0;
+            if (target.shield > 0) { blocked = target.shield; keeps = target.shieldStore || 0; target.shield = 0; target.shieldStore = 0; notes.push('braced'); braceUsed = true; }
             // Each defending passive is rolled once; what it does (block, heal, counter) all follows from that roll.
             firedDefend = passivesFor(activeAbilities(target), 'defend', state.mode, target.view)
                 .filter(ab => fires(ab, target.view, actor.view, state.rng));
             for (const ab of firedDefend) {
                 const share = Number(ab.effect?.block) || 0;
-                if (share > 0) { blocked = Math.max(blocked, Math.min(1, share)); notes.push(ab.label); }
+                if (share > 0) { blocked = Math.max(blocked, Math.min(1, share)); keeps = Math.max(keeps, Number(ab.effect?.store) || 0); notes.push(ab.label); }
             }
             if (blocked > 0) damage = Math.round(damage * (1 - blocked));
+            if (keeps > 0) kept = keepBlow(target, (whole - damage) * keeps);
         }
         const applied = applyDamage(target, damage, state.mode);
+        if (applied.taken > 0 && !target.down && Number(action.effect?.bind) > 0 && !(target.effects || []).some(e => e.type === 'bind') && state.rng() < Number(action.effect.bind)) {
+            addEffect(state, target, { type: 'bind', left: 1 });
+            bound = true;
+        }
         let healed = 0;
         let drained = 0;
         if (state.mode !== 'spar' && damage > 0) {
@@ -953,6 +1029,9 @@ export function takeTurn(type, state, actionKey, targetId) {
             passives: notes, blocked: Math.round(blocked * 100), healed, drained,
             ...(opening ? { opening: true } : {}),
             ...(dodgedBlow ? { evaded: true } : {}),
+            ...(kept > 0 ? { stored: Math.round(weightOf(target) * 100) } : {}),
+            ...(paid > 0 ? { paid: true } : {}),
+            ...(bound ? { bound: true } : {}),
             ...(target !== aimed ? { guarded: aimed.id } : {}),
         });
         // A brace that turned a blow aside is answered at once: a riposte at the defender's own best free attack.

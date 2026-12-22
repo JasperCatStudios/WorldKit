@@ -1,5 +1,6 @@
+import { weightOf } from './combat-abilities.js';
 import {
-    supportsOf, supportBlocked, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee,
+    RELEASE, wantsRelease, supportsOf, supportBlocked, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee,
 } from './combat-fight.js';
 import { artSlug, figureSize } from './combat-art-core.js';
 import { clampMov, classFlies, classMov } from './combat-mov.js';
@@ -117,6 +118,10 @@ export function stepCost(ground, flying = false) {
 /** How far a fighter goes in a turn: their MOV, or what their class gives when there is none on the sheet. */
 export function movOf(fighter) {
     const view = fighter?.view;
+    // Held where they stand, or slowed by the weight of the blows they kept (combat-abilities.js).
+    if ((fighter?.effects || []).some(e => e.type === 'bind')) return 0;
+    const heavy = Math.floor(weightOf(fighter) * 2);
+    if (heavy) return Math.max(1, movOf({ ...fighter, stored: 0 }) - heavy);
     return clampMov(view?.mov) ?? classMov(view?.meta?.class || fighter?.className, view?.tags);
 }
 
@@ -135,6 +140,8 @@ const THROWN = new RegExp([
 /** The same, said in what is written about a weapon. */
 const REACHES = /\bcan be thrown\b|\bthrowing (kni(fe|ves)|axe|spear|dagger|weapon)|\brange:?\s*1\s*(-|–|to)\s*2\b|\b(hits?|strikes?|attacks?|reach(es)?)\b[^.]{0,30}\b(from|at) (a )?(range|distance|afar)\b|\btwo (tiles|spaces) away\b/i;
 /** Spells that reach further than the rest. The great storms cannot be cast at somebody near. */
+/** Zanpakutō that strike from where their owner stands, once released: petals, ash, chains, frost. The one that lengthens goes further. */
+const RELEASED_REACH = [[/shins[oō]/i, [1, 3]], [/senbonzakura|haineko|kazeshini|zabimaru|sode no shirayuki|hy[oō]rinmaru|tobiume|ry[uū]jin jakka|suzumushi|itegumo/i, [1, 2]]];
 const FAR_SPELLS = [[/\b(meteor|bolting|blizzard storm)\b/i, [3, 5]], [/\b(thoron|death|physic|fortify)\b/i, [1, 3]]];
 const BOWS = /bow|archery/i;
 
@@ -151,10 +158,10 @@ const WHIPS = /\b(whip|chain|flail|ribbon|lash)s?\b|whip.?(sword|blade)|(sword|b
 const STYLE_WORDS = [
     ['gun', /\b(gun|pistol|rifle|revolver|firearm|cannon|blaster)s?\b/i], ['whip', WHIPS],
     ['greatsword', /great ?sword|claymore|zweihander|demon.slayer|odachi|cleaver/i], ['gadget', /\b(trap|gadget|bomb|grenade|device)s?\b/i],
-    ['beast', /\b(beast|fang|talon|claws?)\b/i], ['breath', /\bbreath\b|dragonstone/i],
+    ['beast', /\b(beast|fangs?|talons?|claws?|teeth|tusks?|beak|tongue|tendrils?)\b/i], ['breath', /\bbreath\b|dragonstone/i],
     ['bow', /bow\b|archery/i], ['dagger', /dagger|knife|kunai|shuriken|\bfans?\b|bookmark|sickle/i],
     ['lance', /lance|spear|javelin|trident|halberd|naginata|scythe/i], ['axe', /\baxe|hammer|mace\b|\bclub|\bbat\b/i],
-    ['fists', /fist|gauntlet|brawl|hakuda|hand.to.hand|hand_to_hand|unarmed|reinforcement|strength|\bboots?\b|glove/i],
+    ['fists', /fist|gauntlet|brawl|hakuda|hand.to.hand|hand_to_hand|unarmed|reinforcement|strength|\bboots?\b|glove|\bbrazo\b/i],
     ['sword', /sword|blade|zanpakut|zanjutsu|katana|rapier|sab(re|er)/i], ['staff', /staff|faith|healing/i],
     ['tome', /tome|grimoire|kid[oō]|reason|magic|mana|creation|cero|bala|gint|reishi|reiatsu|fullbring/i],
 ];
@@ -186,7 +193,7 @@ function styleOfFighter(fighter) {
     const words = [
         // A form comes first: a blade let loose as a bow is a bow.
         fighter?.form?.label, ...(ANY_SHAPE.test(kinds.join(' ')) ? [main.name] : []), ...kinds, ...(kinds.length ? [main.name] : []),
-        fighter?.weapon?.prof, fighter?.weapon?.name, ...(focus ? [focus.name, focus.kind, focus.kindLabel] : []), best?.id, best?.label, main?.kind,
+        fighter?.weapon?.prof, fighter?.weapon?.name, ...(main?.default && /hakuda/i.test(main.kind || '') && focus ? [main.kind] : []), ...(focus ? [focus.name, focus.kind, focus.kindLabel] : []), best?.id, best?.label, main?.kind,
     ].filter(Boolean).map(String);
     return styleOf(words) || 'fists';
 }
@@ -237,6 +244,10 @@ const ELEMENT_WORDS = [
  */
 export function hitNames(event, fighter) {
     if (!event) return [];
+    // A ward put up is seen on whoever put it up.
+    if (event.ability && event.braced > 0 && event.target === event.actor) return [event.label, /bakud[oō]/i.test(event.label) ? 'Bakudo' : '', 'ward'].filter(Boolean);
+    // A blade let loose, or another form taken up: seen on whoever did it.
+    if (event.release) return [`${event.label} ${event.form}`, event.form, 'release'];
     if (!(event.taken > 0)) {
         if (event.healed > 0) return [event.label, 'heal'].filter(Boolean);
         return [event.blocked > 0 ? 'block' : 'miss'];
@@ -244,7 +255,16 @@ export function hitNames(event, fighter) {
     const style = weaponStyle(fighter);
     const element = elementOf(event);
     const kinds = [element, style, HIT_KIND[style]].filter(Boolean);
-    return [event.label, ...kinds.flatMap(k => (event.band === 'crit' ? [`${k} crit`, k] : [k]))].filter(Boolean);
+    return [event.label, ...ownNames(event, fighter), ...kinds.flatMap(k => (event.band === 'crit' ? [`${k} crit`, k] : [k]))].filter(Boolean);
+}
+
+/** Arts that go by many names and look alike: one picture serves them all. They are loosed from where their owner stands. */
+const ARTS = [['Cero', /\bcero\b/i], ['Bala', /\bbala\b/i], ['Getsuga', /getsuga/i], ['Card', /\bcards?\b/i], ['Bakudo', /bakud[oō]/i], ['Reishi Arrow', /pfeil|licht regen|sprenger|kojaku/i], ['Kido', /had[oō]\b|had[oō] |kid[oō] bolt/i], ['Spirit Shot', /spirit shot/i]];
+const artOf = (label) => ARTS.find(([, re]) => re.test(String(label || '')))?.[0] || '';
+/** What a blow is called besides its label: the family of its art, or the weapon a plain attack is made with and its kind. */
+function ownNames(event, fighter) {
+    const main = event.action === 'weapon' && event.weapon ? fighter?.loadout?.main : null;
+    return [artOf(event.label), main?.name, main?.kindLabel].filter(Boolean);
 }
 
 /** The element of a blow, from what it is said to be, its name, then the weapon's. '' for none. */
@@ -261,16 +281,16 @@ const CASTS = new Set(['tome', 'staff', 'breath']);
 
 /**
  * How a blow gets to its target. null: whoever strikes goes up to them. Else they stand where they are, and
- * { names, bolt }: whose picture flies across (NAME.shot.webp, best first), and whether something flies without one.
+ * { names, bolt }: whose picture flies across (NAME.beam.webp from one to the other, or NAME.shot.webp, best first), and whether something flies without one.
  * `far`: they are more than one tile apart. A spell needs no bolt: it happens where the target is.
  */
 export function shotOf(event, fighter, far = false) {
     const style = weaponStyle(fighter);
     const shoots = SHOOTS.has(style);
-    if (!shoots && !CASTS.has(style) && (!far || style === 'whip')) return null;
+    if (!shoots && !CASTS.has(style) && !artOf(event.label) && (!far || style === 'whip')) return null;
     const element = elementOf(event);
     const bolt = shoots || (!CASTS.has(style) && !element);
-    return { names: [event.label, element, style, bolt ? 'bow' : ''].filter(Boolean), bolt };
+    return { names: [event.label, ...ownNames(event, fighter), element, style, bolt ? 'bow' : ''].filter(Boolean), bolt };
 }
 
 const STYLE_RANGE = Object.freeze({ gun: [1, 2], whip: [1, 2], gadget: [1, 2], breath: [1, 2] });
@@ -289,8 +309,14 @@ export function actionRange(fighter, action) {
     const tags = prof?.tags || [];
     // The weapon in hand decides for a weapon attack: in some worlds a bow is used with a skill that is not a bow's.
     const held = action.weapon ? `${fighter?.loadout?.main?.kind || ''} ${fighter?.loadout?.main?.kindLabel || ''}` : '';
+    const main = action.weapon ? fighter?.loadout?.main : null;
+    if (main && /zanpakut/i.test(main.kind || '') && !SEALED.test(main.tier || '')) {
+        const far = RELEASED_REACH.find(([re]) => re.test(main.name || ''));
+        if (far) return [...far[1]];
+    }
     const special = action.weapon ? STYLE_RANGE[weaponStyle(fighter)] : null;
     if (special) return [...special];
+    if (/spirit.?bow/i.test(held)) return [2, 3];
     if (BOWS.test(held) || BOWS.test(prof?.id || '') || tags.includes('bow')) {
         const bow = fighter?.weaponName || '';
         return /long ?bow|magic bow/i.test(bow) ? [2, 3] : /mini ?bow|crossbow/i.test(bow) ? [1, 2] : [2, 2];
@@ -366,7 +392,7 @@ export function createBoard(state, map) {
                 || spots.find(([x, y]) => !taken.has(keyOf(x, y)) && stepCost(rows[y][x], flying) < Infinity)
                 || spots.find(([x, y]) => !taken.has(keyOf(x, y)));
             taken.add(keyOf(...spot));
-            units[f.id] = { id: f.id, x: spot[0], y: spot[1], flying, steps: movOf(f), acted: false };
+            units[f.id] = { id: f.id, x: spot[0], y: spot[1], flying, passes: Boolean(f.view?.passes), steps: movOf(f), acted: false };
         }
     }
     const board = { mapId: map?.id || '', name: map?.name || '', rows, units, phase: 'player', turn: 1 };
@@ -392,7 +418,7 @@ export function unitAt(state, board, x, y) {
 
 /**
  * Where a fighter can end their move: Map of "x,y" -> { x, y, cost, from }. Friends can be passed but not stood on;
- * foes block the way. Their own tile is always in it.
+ * foes block the way, except for somebody too quick to be blocked. Their own tile is always in it.
  */
 export function reachable(state, board, id) {
     const unit = board.units[id];
@@ -409,9 +435,9 @@ export function reachable(state, board, id) {
             if (!inside(x, y)) continue;
             const cost = at.cost + stepCost(board.rows[y][x], unit.flying);
             // The first step is always theirs: with a MOV of 1 a forest is slow, not closed.
-            if (cost === Infinity || (cost > unit.steps && at.from !== null) || (best.get(keyOf(x, y))?.cost ?? Infinity) <= cost) continue;
+            if (cost === Infinity || (cost > unit.steps && (at.from !== null || !unit.steps)) || (best.get(keyOf(x, y))?.cost ?? Infinity) <= cost) continue;
             const there = unitAt(state, board, x, y);
-            if (there && state.fighters[there.id].side !== side) continue;
+            if (there && !unit.passes && state.fighters[there.id].side !== side) continue;
             const node = { x, y, cost, from: keyOf(at.x, at.y) };
             best.set(keyOf(x, y), node);
             open.push(node);
@@ -535,6 +561,12 @@ export function actOnMap(type, state, board, id, { to, action, targetId } = {}) 
     const fighter = state.fighters[id];
     if (state.over) return { ok: false, reason: 'The fight is over.' };
     if (!unit || fighter.down || fighter.side !== board.phase || unit.acted) return { ok: false, reason: 'They cannot act now.' };
+    // Letting a blade loose takes no time: they stay where they are, and still have their turn.
+    if (action === RELEASE) {
+        state.turn = state.order.indexOf(id);
+        const out = takeTurn(type, state, RELEASE, id);
+        return out.ok ? { ok: true, free: true, path: [], events: out.events, phaseOver: false } : out;
+    }
     const reach = reachable(state, board, id);
     const goal = to || unit;
     const spot = reach.get(keyOf(goal.x, goal.y));
@@ -602,6 +634,7 @@ export function planTurn(type, state, board, id) {
     const me = state.fighters[id];
     const unit = board.units[id];
     const reach = reachable(state, board, id);
+    if (wantsRelease(state, me)) return { to: { x: unit.x, y: unit.y }, action: RELEASE, targetId: id };
     const h = me.view.pools.health;
     if (state.mode === 'fight' && h?.max > 0 && h.cur / h.max < 0.35) {
         const salve = toolActions(state, me).find(t => t.usable && t.effect.type === 'heal');

@@ -78,3 +78,41 @@ export function classMov(cls, tags) {
     if (name) return FLYING.test(name) ? 2 : ARMOURED.test(name) ? 1 : MOUNTED.test(name) || QUICK_ON_FOOT.test(name) ? 3 : MOV_DEFAULT;
     return tags?.has?.('flying') ? 2 : tags?.has?.('armored') ? 1 : tags?.has?.('mounted') ? 3 : MOV_DEFAULT;
 }
+
+/**
+ * Worlds where a class says nothing about movement have a rule of their own (type.movement). What is written on the sheet
+ * still counts first.
+ *
+ *   base            steps for everybody else
+ *   ranks           { profs: [ids], steps: { A: 3 }, air: 'B', pass: 'S' }  by the best of these skills. From rank `air` they
+ *                   walk over water and mountains as if on air (not by a skill listed in `ground`); from rank `pass` enemies cannot block their way
+ *   stat            { id, steps: [[from, steps], ...] }  by a stat, the highest row reached
+ *   kinds           { meta, add: { word: 1 }, fly: ['word'] }  by words in a detail of the sheet, such as a magic affinity
+ *
+ * @returns {{ steps: number, flies: boolean, passes: boolean } | null} null for a world that goes by class
+ */
+export function worldMovement(type, { profs = [], stats = {}, meta = {} } = {}) {
+    const m = type?.movement;
+    if (!m) return null;
+    let steps = Number(m.base) || MOV_DEFAULT;
+    let flying = false;
+    let passes = false;
+    if (m.ranks) {
+        const best = profs.filter(p => (m.ranks.profs || []).includes(p.id) && p.rankIndex >= 0).sort((a, b) => b.rankIndex - a.rankIndex)[0];
+        if (best) {
+            const rungs = type.ladders?.[best.ladderId]?.rungs || [];
+            const from = (rank) => rungs.includes(rank) && best.rankIndex >= rungs.indexOf(rank);
+            for (const [rank, n] of Object.entries(m.ranks.steps || {})) if (from(rank)) steps = Math.max(steps, Number(n) || 0);
+            flying = from(m.ranks.air) && !(m.ranks.ground || []).includes(best.id);
+            passes = from(m.ranks.pass);
+        }
+    }
+    if (m.stat) for (const [at, n] of m.stat.steps || []) if ((Number(stats[m.stat.id]) || 0) >= at) steps = Math.max(steps, n);
+    if (m.kinds) {
+        const words = String(meta[m.kinds.meta] || '').toLowerCase();
+        const has = (w) => words.includes(w);
+        steps += Math.max(0, ...Object.entries(m.kinds.add || {}).filter(([w]) => has(w)).map(([, n]) => n));
+        flying = flying || (m.kinds.fly || []).some(has);
+    }
+    return { steps: clampMov(Math.min(steps, Number(m.max) || MOV_MAX)), flies: flying, passes };
+}

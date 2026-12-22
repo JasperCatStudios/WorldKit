@@ -985,6 +985,7 @@
 .wk-map-scene.is-afar .wk-map-actor { width: 40%; }
 .wk-map-scene.is-afar .wk-map-actor.is-left { left: 4%; }
 .wk-map-scene.is-afar .wk-map-actor.is-right { right: 4%; }
+.wk-map-shot.is-beam { aspect-ratio: auto; }
 .wk-map-shot { position: absolute; left: 0; top: 0; aspect-ratio: 1; z-index: 30; background-repeat: no-repeat; pointer-events: none; }
 .wk-map-shot.is-drawn { background: linear-gradient(90deg, transparent, #35c8ff 40%, #fff 85%, transparent) center / 70% 3% no-repeat; filter: drop-shadow(0 0 4px #14beff); }
 .wk-map-actorbody { width: 60%; margin: 0 auto 6%; aspect-ratio: 1; border-radius: 50%; background: #33415a center top / cover no-repeat; border: 3px solid #f3e6c4; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 12cqw; color: #fff; }

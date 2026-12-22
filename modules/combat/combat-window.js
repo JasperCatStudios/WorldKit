@@ -1,3 +1,4 @@
+import { weightOf } from '../../src/combat-abilities.js';
 import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
 import { getContext } from '../../../../../extensions.js';
 import { eventSource, event_types } from '../../../../../../script.js';
@@ -377,6 +378,8 @@ function fighterCard(fighter) {
     }
     if (fighter.down) info.append(el('small', 'snpc-fight-downtag', fighter.fled ? 'Fled' : session.state.mode === 'spar' ? 'Yielded' : 'Down'));
     else if (fighter.stun > 0) info.append(el('small', 'snpc-fight-downtag', 'Stunned'));
+    else if ((fighter.effects || []).some(e => e.type === 'bind')) info.append(el('small', 'snpc-fight-downtag', 'Held'));
+    else if (weightOf(fighter) > 0) info.append(el('small', 'snpc-fight-downtag', `Carries ${Math.round(weightOf(fighter) * 100)}%`));
     else if (fighter.guarding) info.append(el('small', 'snpc-fight-downtag', `Guarding ${session.state.fighters[fighter.guarding.id]?.name || ''}`.trim()));
     card.append(info);
     return card;
@@ -414,6 +417,7 @@ function describe(event) {
     }
     if (event.ability && event.target === event.actor) {
         const bits = [];
+        if (event.release) return `${actor.name} releases ${event.label}: ${event.form}!`;
         if (event.form) bits.push(`takes up ${event.form}`);
         if (event.healed > 0) bits.push(`recovers ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health`);
         if (event.braced > 0) bits.push(`braces against the next blow (${Math.round(event.braced * 100)}% off)`);
@@ -434,6 +438,9 @@ function describe(event) {
     if (event.evaded) extras.push(`dodged: ${target.name} gains an opening`);
     if (event.blocked > 0) extras.push(`${event.blocked}% blocked`);
     if (event.healed > 0) extras.push(`recovers ${Math.max(1, Math.round((event.healed / target.view.pools.health.max) * 100))}% health`);
+    if (event.paid) extras.push(`everything ${actor.name} had stored goes into it`);
+    if (event.stored > 0) extras.push(`${target.name} keeps the force of it (${event.stored}% of what they can carry)`);
+    if (event.bound) extras.push(`${target.name} is held in place`);
     if (event.drained > 0) extras.push(`${actor.name} drains ${Math.max(1, Math.round((event.drained / actor.view.pools.health.max) * 100))}% health`);
     const note = extras.length ? ` [${extras.join('; ')}]` : '';
     const blow = event.taken > 0 ? `${band}, ${amount} to ${event.pool}${edge}${note}.` : (event.blocked > 0 ? `${band}, blocked${edge}${note}.` : `${band}${edge}${note}.`);
@@ -892,7 +899,7 @@ function drawSetup(body) {
         add: { player: sides.player.room ? () => show('+player') : null, foe: sides.foe.room ? () => show('+foe') : null },
         alone: state ? null : { id: 'player', name: player.name || 'You' },
     }));
-    stage.append(el('small', 'notes', !map ? 'Without a map everybody takes turns in a list.' : `${!at ? `${map.name}. ` : ''}MOV on the sheet says how many steps somebody takes. Forests cost 2; only flyers cross mountains and water.`));
+    stage.append(el('small', 'notes', !map ? 'Without a map everybody takes turns in a list.' : `${!at ? `${map.name}. ` : ''}${type.id === 'bleach' ? 'The rank in Hohō, Sonído or Hirenkyaku says how many steps somebody takes. From B they walk on air, over water and mountains; from S enemies cannot block them.' : 'MOV on the sheet says how many steps somebody takes. Forests cost 2; only flyers cross mountains and water.'}`));
 
     /* ---- whoever was tapped ---- */
     const who = el('div', 'snpc-fight-weapon-edit snpc-fight-who');

@@ -44,6 +44,8 @@ export function normalizeAbility(raw) {
         if (a.prof) out.prof = str(a.prof, 60);
         out.power = num(a.power);
         if (str(a.element, 40)) out.element = str(a.element, 40);
+        const [near, far] = (Array.isArray(a.range) ? a.range : []).map(n => Math.round(num(n)));
+        if (near >= 1 && far >= near) out.range = [Math.min(9, near), Math.min(9, far)];
     }
     if (kind !== 'passive' && a.cost && a.cost.pool && num(a.cost.amount) > 0) {
         out.cost = { pool: str(a.cost.pool, 40), amount: num(a.cost.amount) };
@@ -56,12 +58,15 @@ export function normalizeAbility(raw) {
     if (num(e.missingBonus) > 0 && kind !== 'defensive') effect.missingBonus = Math.min(5, num(e.missingBonus));
     if (num(e.drain) > 0 && kind !== 'defensive') effect.drain = Math.min(1, num(e.drain));
     if (num(e.counter) > 0 && kind === 'passive' && a.trigger === 'defend') effect.counter = Math.min(3, num(e.counter));
+    if (num(e.store) > 0 && effect.block) effect.store = Math.min(1, num(e.store));
+    if (num(e.payout) > 0 && kind === 'active') effect.payout = Math.min(3, num(e.payout));
+    if (num(e.bind) > 0 && kind === 'active') effect.bind = Math.min(1, num(e.bind));
     if (kind === 'support') {
         const buff = {};
         for (const [id, v] of Object.entries(e.buff && typeof e.buff === 'object' ? e.buff : {})) if (str(id, 40) && num(v)) buff[str(id, 40)] = Math.max(-100, Math.min(100, Math.round(num(v))));
         if (Object.keys(buff).length) effect.buff = buff;
         if (e.again) effect.again = true;
-        for (const k of ['dmgMult', 'block', 'heal', 'missingBonus', 'drain']) delete effect[k];
+        for (const k of ['dmgMult', 'block', 'heal', 'missingBonus', 'drain', 'store']) delete effect[k];
     }
     const classes = (Array.isArray(a.classes) ? a.classes : []).map(c => str(c, 60)).filter(Boolean).slice(0, 12);
     if (classes.length) out.classes = classes;
