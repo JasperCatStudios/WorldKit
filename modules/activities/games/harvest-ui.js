@@ -6,8 +6,9 @@ import {
 } from '../../../src/activity-harvest-core.js';
 import { normalizeActionKey, actionKeyLabel } from '../../../src/activity-config-core.js';
 import { whenGone } from './gone.js';
+import { SPOTS, LURES, spotOf, chargePower, pullPower, fishFor, biteDelayFor } from '../../../src/activity-fishing-core.js';
 import {
-    askPartner, settleActivity, sfx, inventoryActive, activitySettings, cardOf, packItems, talkAllowed,
+    askPartner, settleActivity, sfx, inventoryActive, activitySettings, cardOf, packItems, talkAllowed, saveFishJournal,
 } from '../activities-runtime.js';
 
 /**
@@ -263,6 +264,7 @@ const CASTS = 3;
  */
 export function runFish(win, ctx) {
     const { partner, label, table, onLeave, onAgain } = ctx;
+    const rng = ctx.rng || Math.random;
     const contest = Boolean(ctx.contest && partner);
     const assist = assistOn(activitySettings());
     const results = [];
@@ -272,14 +274,18 @@ export function runFish(win, ctx) {
     let raf = 0;
     let last = 0;
     let finished = false;
-    const alive = () => win.isOpen() && !finished;
+    const alive = () => win.isOpen() && !finished && (!wrapNode || wrapNode.isConnected);
+    let wrapNode = null;
 
     win.resetTalk();
     win.setView('play');
     win.setTitle(label, 'fa-fish');
     win.setHelp([
         { title: 'The goal', text: `Land ${CASTS} fish. You cast ${CASTS} times, and each cast is a wait, a hook and a reel.` },
-        { title: 'Casting and waiting', text: 'Press the big button (or your action key) to cast. Then wait, and do not press: tapping early scares the fish away.' },
+        { title: 'Aiming the cast', text: 'Pick a lure, then cast: pull back on the pond and let go (further back casts further), or hold the big button (or your action key) and let go when the power is where you want it. Close in are the shallows (small fish, quick bites), then the reeds, then the deep water (big, rare fish that take their time).' },
+        { title: 'Lures', text: 'A worm gets quick bites from small fish. A spinner draws the middling ones. A feather fly is for the big, rare fish.' },
+        { title: 'Waiting', text: 'Once the line is out, wait, and do not press: tapping early scares the fish away.' },
+        { title: 'The journal', text: 'Every kind of fish you land goes in your fish journal for this story, with the heaviest you have caught.' },
         { title: 'The bite', text: 'When the line twitches the button says "Hook it!". Tap straight away, you have about a second and a half or it escapes.' },
         { title: 'Reeling', text: `A tall bar shows the fish and a cursor. Hold the button, or your action key (${actionKeyLabel(activitySettings().actionKey)} or Space), to raise the cursor and let go to lower it. Keep the cursor on the fish: the catch bar fills while you are on it and drains while you are not. Fill it and the fish is yours; empty it and it gets away.` },
         { title: 'The result', text: `Every fish you land goes in your pack. Landing all of them well is a perfect day. ${contest ? 'In the contest your partner fishes too, and the heavier catch wins (a bigger fish, landed well, weighs more).' : ''}` },
@@ -287,6 +293,7 @@ export function runFish(win, ctx) {
     ]);
 
     const wrap = el('div', 'snpc-act-fish');
+    wrapNode = wrap;
     const counter = el('div', 'snpc-act-fishcount');
     const pond = el('div', 'snpc-act-pond');
     const reel = el('div', 'snpc-act-reel');
@@ -308,9 +315,75 @@ export function runFish(win, ctx) {
     status.setAttribute('aria-live', 'polite');
     const speak = talker(win, partner, label, () => `${results.filter(r => r.caught).length} of ${results.length} fish landed so far`);
     win.onSay((text) => { speak('chat', text); });
-    const press = bigButton(win, 'Cast line', () => onPress(), () => { holding = false; });
-    wrap.append(counter, pond, press.button, status, log);
+    // The lure for the next cast, and the cast's aim: a power bar over the pond's three spots.
+    let lure = LURES[0];
+    const lures = el('div', 'snpc-fish-lures');
+    lures.setAttribute('role', 'radiogroup');
+    lures.setAttribute('aria-label', 'Lure');
+    const lureBtns = LURES.map(l => {
+        const b = el('button', 'snpc-act-chip snpc-fish-lure');
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.append(el('i', `fa-solid ${l.icon}`), el('span', '', ` ${l.label}`));
+        b.title = l.blurb;
+        b.addEventListener('click', () => { if (mode !== 'idle' || charging) return; lure = l; drawAim(); });
+        lures.append(b);
+        return b;
+    });
+    const zones = el('div', 'snpc-fish-zones');
+    for (const sp of [...SPOTS].reverse()) { const z = el('div', `snpc-fish-zone is-${sp.id}`, sp.label[4].toUpperCase() + sp.label.slice(5)); z.style.flex = String(sp.to - sp.from); zones.append(z); }
+    const power = el('div', 'snpc-fish-power');
+    const powerFill = el('div', 'snpc-fish-powerfill');
+    power.append(powerFill);
+    power.setAttribute('role', 'meter');
+    power.setAttribute('aria-label', 'Cast power');
+    const bob = el('div', 'snpc-fish-bob');
+    bob.hidden = true;
+    pond.append(zones, power, bob);
+    let charging = false;
+    let chargeAt = 0;
+    let pull = null;
+    let castRaf = 0;
+    const spotName = (sp) => sp.label;
+    function drawAim(p = null) {
+        lureBtns.forEach((b, i) => { const on = LURES[i] === lure; b.classList.toggle('is-chosen', on); b.setAttribute('aria-checked', String(on)); b.disabled = mode !== 'idle'; });
+        lures.hidden = mode !== 'idle';
+        zones.hidden = power.hidden = mode !== 'idle';
+        const v = p ?? 0;
+        powerFill.style.height = `${v * 100}%`;
+        power.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+        if (p !== null) status.textContent = `Power ${Math.round(v * 100)}%: ${spotName(spotOf(v))}.`;
+    }
+    const chargeFrame = (now) => {
+        if (!charging || !alive()) return;
+        drawAim(chargePower(now - chargeAt));
+        castRaf = requestAnimationFrame(chargeFrame);
+    };
+    // Pull back on the pond and let go: the further back, the further the cast.
+    pond.addEventListener('pointerdown', (e) => {
+        if (mode !== 'idle' || !alive() || e.target.closest('button')) return;
+        e.preventDefault();
+        try { pond.setPointerCapture(e.pointerId); } catch { /* fine */ }
+        pull = { y0: e.clientY };
+    });
+    pond.addEventListener('pointermove', (e) => {
+        if (!pull || mode !== 'idle') return;
+        const h = pond.getBoundingClientRect().height || 1;
+        drawAim(pullPower((e.clientY - pull.y0) / h));
+    });
+    pond.addEventListener('pointerup', (e) => {
+        if (!pull || mode !== 'idle') { pull = null; return; }
+        const h = pond.getBoundingClientRect().height || 1;
+        const p = pullPower((e.clientY - pull.y0) / h);
+        pull = null;
+        if (p >= 0.05) castAt(p);
+        else status.textContent = 'Pull back further on the pond, then let go to cast.';
+    });
+
+    const press = bigButton(win, 'Hold to cast', () => onPress(), () => onRelease());
+    wrap.append(counter, lures, pond, press.button, status, log);
     win.main.replaceChildren(wrap);
+    whenGone(wrap, () => { cancelAnimationFrame(raf); cancelAnimationFrame(castRaf); charging = false; });
 
     const drawCount = () => { counter.textContent = mode === 'done' ? 'All casts made' : `Cast ${Math.min(CASTS, results.length + 1)} of ${CASTS}`; win.setSub(counter.textContent); };
     const drawLog = () => {
@@ -345,13 +418,15 @@ export function runFish(win, ctx) {
         note.textContent = result.caught ? `You landed a ${result.fish.name}!` : ({ scared: 'You moved too soon and scared it away.', escaped: 'It took the bait and got away.', lost: 'The fish got away.' }[result.why] || 'Nothing.');
         status.textContent = note.textContent;
         mode = results.length >= CASTS ? 'done' : 'idle';
-        press.button.textContent = mode === 'done' ? 'See the result' : 'Cast again';
+        press.button.textContent = mode === 'done' ? 'See the result' : 'Hold to cast';
+        bob.hidden = true;
+        drawAim();
         drawLog();
         drawCount();
     }
 
     const frame = (now) => {
-        if (!cast) return;
+        if (!cast || !alive()) return;
         const dt = Math.min(100, now - last);
         last = now;
         if (cast.phase === 'wait' || cast.phase === 'bite') {
@@ -359,29 +434,53 @@ export function runFish(win, ctx) {
             if (ev === 'bite') { speak('moment', '', '', 'a fish just took the bait'); status.textContent = 'A bite! Tap now!'; note.textContent = 'The line twitches!'; press.button.textContent = 'Hook it!'; sfx('activity_fish_bite'); }
             if (ev === 'escaped') { endCast(); return; }
         } else if (cast.phase === 'reel') {
-            const ev = stepReel(cast, dt, holding, Math.random, assist);
+            const ev = stepReel(cast, dt, holding, rng, assist);
             drawReel();
             if (ev) { endCast(); return; }
         }
         raf = requestAnimationFrame(frame);
     };
 
-    let castAt = 0;
+    let castTime = 0;
+    let spot = SPOTS[0];
+    /** Casts at a power: the spot it lands on and the lure decide which fish bites and how soon. */
+    function castAt(p) {
+        if (!alive() || mode !== 'idle') return;
+        spot = spotOf(p);
+        cast = newCast({ fish: fishFor(table, spot, lure, rng) || pickFish(table, rng), difficulty: ctx.difficulty, rng });
+        cast.delay = biteDelayFor(spot, lure, rng);
+        cast.spot = spot.id;
+        cast.lure = lure.id;
+        mode = 'cast';
+        castTime = performance.now();
+        sfx('activity_fish_cast');
+        bob.hidden = false;
+        bob.style.bottom = `${8 + p * 78}%`;
+        note.textContent = `The ${lure.label.toLowerCase()} lands in ${spotName(spot)}. Wait for a bite...`;
+        status.textContent = 'Wait for the line to twitch. Do not tap yet.';
+        press.button.textContent = 'Wait...';
+        drawAim();
+        last = performance.now();
+        raf = requestAnimationFrame(frame);
+    }
+    function onRelease() {
+        holding = false;
+        if (!charging) return;
+        charging = false;
+        cancelAnimationFrame(castRaf);
+        castAt(Math.max(0.05, chargePower(performance.now() - chargeAt)));
+    }
     function onPress() {
         if (!alive()) return;
-        // A double-tap on "Cast line" must not count as a tap that scares the fish.
-        if (cast && cast.phase === 'wait' && performance.now() - castAt < 400) return;
+        // A double-tap right after the cast must not count as a tap that scares the fish.
+        if (cast && cast.phase === 'wait' && performance.now() - castTime < 400) return;
         if (mode === 'done') { finish(); return; }
         if (mode === 'idle') {
-            cast = newCast({ fish: pickFish(table), difficulty: ctx.difficulty });
-            mode = 'cast';
-            castAt = performance.now();
-            sfx('activity_fish_cast');
-            note.textContent = 'The line is out. Wait for a bite...';
-            status.textContent = 'Wait for the line to twitch. Do not tap yet.';
-            press.button.textContent = 'Wait...';
-            last = performance.now();
-            raf = requestAnimationFrame(frame);
+            // Hold to charge the cast; it goes when the button (or key) is let go.
+            charging = true;
+            chargeAt = performance.now();
+            press.button.textContent = 'Let go to cast';
+            castRaf = requestAnimationFrame(chargeFrame);
             return;
         }
         if (!cast) return;
@@ -405,7 +504,9 @@ export function runFish(win, ctx) {
         finished = true;
         press.destroy();
         cancelAnimationFrame(raf);
+        cancelAnimationFrame(castRaf);
         const rewards = fishRewards(results);
+        const journal = saveFishJournal(results);
         let winners = [];
         let contestText = '';
         let rival = [];
@@ -423,6 +524,8 @@ export function runFish(win, ctx) {
             rewards: { grade: rewards.grade, levelXp: rewards.levelXp, items: rewards.items },
         });
         if (contest) lines.unshift(contestText, `Your catch weighed ${totalWeight(results)}; ${partner}'s weighed ${totalWeight(rival)}.`);
+        for (const r of journal.records) lines.unshift(`A new record ${r.name}: ${r.weight}.`);
+        if (journal.newKinds.length) lines.unshift(`New in your fish journal: ${journal.newKinds.join(', ')}!`);
         setTimeout(() => resultCard({
             title: caught ? `${caught} fish landed` : 'No luck today', grade: rewards.grade, extra: `${caught} of ${CASTS}`,
             lines, again: 'Fish again', onAgain, onLeave, win,
@@ -430,7 +533,9 @@ export function runFish(win, ctx) {
     }
 
     drawCount();
+    drawAim();
     speak('start');
+    return { cast: () => cast, mode: () => mode };
 }
 
 /* Gardening has its own screen: garden-ui.js. */

@@ -11,6 +11,7 @@ import { term } from '../../src/activity-terms.js';
 import { createActivityWindow } from './activity-window.js';
 import { runStudy } from './games/memory-ui.js';
 import { GENERIC_MEANINGS } from '../../src/activity-memory-core.js';
+import { journalRows } from '../../src/activity-fishing-core.js';
 import { runPotion } from './games/potion-ui.js';
 import { runTea } from './games/tea-ui.js';
 import { runCook, runFish } from './games/harvest-ui.js';
@@ -33,7 +34,7 @@ import { teaMenu, teaChoices, snackChoices } from '../../src/activity-tea-core.j
 import { tiredText } from '../../src/activity-energy-core.js';
 import {
     activitySettings, saveActivitySettings, activePreset, partnerList, cardOf, studySubjects, subjectsOf, userName,
-    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable,
+    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal,
 } from './activities-runtime.js';
 
 /**
@@ -558,7 +559,19 @@ function showFishSetup(activity) {
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
     box.append(el('p', 'snpc-act-note',
-        `${activity.label}${partner.alone ? ', fishing alone' : ` with ${partner.name}`}. Cast your line three times. Wait for a bite without tapping, hook it the moment it twitches, then keep the cursor on the fish while you reel. Every fish you land goes in your pack.`));
+        `${activity.label}${partner.alone ? ', fishing alone' : ` with ${partner.name}`}. Cast your line three times: pick a lure, and aim near for small fish or far for big ones. Wait for a bite without tapping, hook it the moment it twitches, then keep the cursor on the fish while you reel. Every fish you land goes in your pack.`));
+    // The fish journal: every kind in this world, caught or not yet.
+    const rows = journalRows(fishJournal(), fishTable(preset));
+    const journal = el('details', 'snpc-act-book snpc-fish-journal');
+    journal.append(el('summary', '', `Fish journal: ${rows.filter(r => r.caught).length} of ${rows.length} kinds caught`));
+    const ul = el('ul', 'snpc-act-book-list');
+    for (const r of rows) {
+        const li = el('li', r.caught ? 'is-known' : '');
+        li.append(el('strong', '', r.name), el('small', '', r.caught ? `Caught ${r.count} time${r.count === 1 ? '' : 's'}, the heaviest ${r.best}` : 'Not caught yet'));
+        ul.append(li);
+    }
+    journal.append(ul);
+    box.append(journal);
 
     const difficulty = el('select', 'snpc-act-select');
     difficulty.setAttribute('aria-label', 'Difficulty');

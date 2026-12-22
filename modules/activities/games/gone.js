@@ -9,10 +9,11 @@ export function whenGone(node, fn) {
     const fire = () => { if (done) return; done = true; try { observer?.disconnect(); } catch { /* gone */ } try { fn(); } catch (err) { console.warn('[Worldkit] cleanup failed', err); } };
     let observer = null;
     try {
-        observer = new MutationObserver(() => {
+        observer = new MutationObserver((records) => {
             if (node.isConnected) { seen = true; return; }
-            // Only once it has been on the page: a node made before it is shown is not "gone".
-            if (seen) fire();
+            // Gone once it has been on the page (a node made before it is shown is not "gone"), or when it was in what was just removed
+            // (shown and replaced so quickly that the page never reported it shown).
+            if (seen || records.some(r => [...r.removedNodes].some(n => n === node || n.contains?.(node)))) fire();
         });
         observer.observe(document.documentElement || document.body, { childList: true, subtree: true });
     } catch { /* no MutationObserver: the screen's own checks still stop it */ }

@@ -645,3 +645,29 @@
 .snpc-study-turn { color: #f0dfbc; }
 .snpc-act-grid.is-waiting { opacity: 0.85; cursor: wait; }
 .snpc-act-tile.is-word { font-size: clamp(11px, 2.6vw, 15px); letter-spacing: 0; }
+
+/* ---- Fishing: lures, the aimed cast and the journal (fork) ---- */
+.snpc-act-pond { position: relative; touch-action: none; }
+.snpc-fish-lures { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.snpc-fish-lure.is-chosen { border-color: #6fd6ae; box-shadow: 0 0 0 2px rgba(111, 214, 174, 0.4) inset; }
+.snpc-fish-zones { position: absolute; left: 8px; top: 8px; bottom: 8px; width: 34%; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
+.snpc-fish-zone { display: flex; align-items: center; padding: 0 6px; font-size: 11px; color: #cfe6f4; border-radius: 6px; background: rgba(79, 163, 209, 0.16); }
+.snpc-fish-zone.is-deep { background: rgba(30, 70, 120, 0.45); }
+.snpc-fish-zone.is-reeds { background: rgba(90, 140, 90, 0.35); }
+.snpc-fish-zone.is-shallows { background: rgba(180, 210, 230, 0.22); }
+.snpc-fish-power { position: absolute; right: 10px; top: 10px; bottom: 10px; width: 14px; border: 1px solid #a4947d; border-radius: 8px; overflow: hidden; display: flex; align-items: flex-end; pointer-events: none; }
+.snpc-fish-powerfill { width: 100%; height: 0; background: linear-gradient(0deg, #6fd6ae, #f1c232, #e06666); }
+.snpc-fish-bob { position: absolute; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #e06666; border: 2px solid #fff; animation: snpc-fish-bob 1.4s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes snpc-fish-bob { to { transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .snpc-fish-bob { animation: none; } }
+
+/* ---- Tea Time: pouring by tilting the pot, and whisking matcha (fork) ---- */
+.snpc-tea-pour, .snpc-tea-whisk { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.snpc-tea-pot { font-size: 34px; color: #e6c38f; transform-origin: 80% 80%; transition: transform 0.1s; }
+.snpc-tea-cup { position: relative; width: 120px; height: 110px; border: 3px solid #e8eef2; border-top: 0; border-radius: 0 0 46px 46px; overflow: hidden; background: rgba(255, 255, 255, 0.06); touch-action: none; cursor: ns-resize; }
+.snpc-tea-cupfill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#c9a06a, #8c5a2b); }
+.snpc-tea-cupline { position: absolute; left: 0; right: 0; background: rgba(111, 214, 174, 0.3); border-top: 1px dashed #9fe08a; border-bottom: 1px dashed #9fe08a; pointer-events: none; }
+.snpc-tea-bowl { position: relative; width: 160px; height: 90px; border: 3px solid #b7a97a; border-top: 0; border-radius: 0 0 80px 80px; overflow: hidden; background: #5f7f3a; touch-action: none; cursor: ew-resize; }
+.snpc-tea-froth { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#e9f2c8, #b9d27a); opacity: 0.9; }
+.snpc-tea-whiskicon { position: absolute; left: 50%; top: 10%; margin-left: -10px; font-size: 26px; color: #f4ecd8; transition: transform 0.08s; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .snpc-tea-pot, .snpc-tea-whiskicon { transition: none; } }

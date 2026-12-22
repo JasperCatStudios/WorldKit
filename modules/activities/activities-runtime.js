@@ -45,6 +45,7 @@ import {
 import { describeState } from '../../src/activity-memory-core.js';
 import { normalizeBests, noteBest } from '../../src/activity-drill-moves-core.js';
 import { noteFound } from '../../src/craft/discovery-core.js';
+import { noteCatches } from '../../src/activity-fishing-core.js';
 import { BUILT_IN_PRESETS } from '../../src/activity-presets.js';
 import { touchStreak, streakView, streakBonus, boostXp, runText, totalText } from '../../src/activity-streak-core.js';
 
@@ -695,6 +696,19 @@ export function saveDiscovery(craftId, recipeId) {
     all[id] = noteFound(all[id], recipeId);
     if (store) { store.discoveries = all; saveStore(); }
     return all[id];
+}
+
+/** The fish journal of this chat: { [fish name]: { count, best, first } }. */
+export function fishJournal() {
+    return normalizeJournal(activityStore()?.journal);
+}
+
+/** Notes a fishing session's catches in the journal. Returns { newKinds, records }. */
+export function saveFishJournal(results) {
+    const store = activityStore();
+    const out = noteCatches(normalizeJournal(store?.journal), results, currentDay());
+    if (store) { store.journal = normalizeJournal(out.journal); saveStore(); }
+    return { newKinds: out.newKinds, records: out.records };
 }
 
 /** This chat's garden. */

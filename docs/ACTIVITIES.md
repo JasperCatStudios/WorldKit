@@ -17,13 +17,14 @@ You can copy either one under **Customize an activity** and change it for your o
 
 ## Working today
 
-- **Tea Time:** host a character at a table. Pick a tea, steep it and pour it in the right moment, offer a plate, and talk in the chat. The guest reacts to the tea, the food and the talk.
+- **Tea Time:** host a character at a table. Pick a tea, steep it, then hold to pour (or drag on the cup) and stop at the line. Matcha is whisked to a froth with side-to-side strokes. Offer a plate and talk in the chat. The guest reacts to the tea, the food and the talk.
 - **Cooking:** a hands-on kitchen with mini-games for chopping, stirring, searing, seasoning, pouring and plating. A simpler three-tap version can be switched on. An optional **Share a Meal** step serves the dish to a character.
-- **Fishing and Gardening:** wait for a bite and reel it in, or plant and tend beds over several days.
-- **Crafting:** alchemy and smithing, where you pick materials and play through a few stages. A craft can also play hands-on steps (drawing a glyph, seating parts, tuning a drifting target); see [CRAFT-STEPS.md](CRAFT-STEPS.md).
-- **Study:** a matching-pairs game with three board sizes and three difficulties.
-- **Training drills:** short, repeatable practice for one skill. A mark crosses a lane and you tap when it is in the ring. Drills are data, so a world can add its own. Phones get a wider ring and a slower mark.
-- **Certification exam:** a graded set of drills for a skill's next rank. Pass every test to raise the skill by one rank and earn a credential (a seal, a badge, whatever the world calls it). Which credential depends on where the new rank sits on the skill's ladder. See [Who can examine](#who-can-examine) below.
+- **Fishing:** pick a lure, aim at the shallows, the reeds or deep water, and charge your cast (pull back on the pond, or hold the button). Each spot and lure brings different fish. A fish journal keeps your best catch of each kind.
+- **Gardening:** plant and tend beds over several days. Tending opens the bed: water dry soil, give sun or shade, and pull weeds, cell by cell. Some plants help their neighbours and some crowd them. Well-kept plants give an extra harvest.
+- **Crafting:** alchemy, smithing, sewing and gadgetry, where you pick materials and play hands-on steps (stirring, pouring, drawing a glyph, seating parts, tuning a drifting target, pressing a seal); see [CRAFT-STEPS.md](CRAFT-STEPS.md). **Experiment** lets you try materials with no recipe and find hidden ones, and the recipe book shows a clue for each one not found yet.
+- **Study:** a matching-pairs game with three board sizes and three difficulties. Play together, or take turns against your partner, who remembers what was turned over. **Pairs** can be switched from matching symbols to a symbol and its meaning (off by default).
+- **Training drills:** short, repeatable practice for one skill. Each drill has its own move: tap when the mark is in the ring, hit targets that pop up and fade, swipe the way the blade comes, trace a sigil, or keep a beat. Hits in a row build a combo that speeds the drill up, the last rounds can be a spar against your partner, and your best score is kept. Drills are data, so a world can add its own. Phones get bigger targets and a slower pace.
+- **Certification exam:** a graded set of drills for a skill's next rank, mixing the drill moves with twists (a feint, a faster pace, smaller targets). A scorecard fills in as you go, and a perfect test earns a second chance for a later miss. Pass every test to raise the skill by one rank and earn a credential (a seal, a badge, whatever the world calls it). Which credential depends on where the new rank sits on the skill's ladder. See [Who can examine](#who-can-examine) below.
 - **Your own activities:** add a small activity file of your own. See [MAKE-AN-ACTIVITY.md](MAKE-AN-ACTIVITY.md).
 - **Customize:** a world can rename activities and terms and change items, so the hub fits your story. Art and sounds are listed in [ASSETS-README.md](ASSETS-README.md).
 
@@ -32,11 +33,11 @@ You can copy either one under **Customize an activity** and change it for your o
 
 ## Not built yet
 
-More drill kinds (a flying run, a riding course, spell chains, triage) are planned. Today there is one drill kind, a tap-when-it-is-in-the-ring test.
+More drill kinds (a flying run, a riding course, spell chains, triage) are planned.
 
 ## The certification exam
 
-The exam is for the **next rank** of one skill. It is a short run of drills, each harder than the last, and every test needs a share of the points. The first test you miss ends the exam. A pass raises the skill by one rank and gives the credential. A fail gives only a little XP.
+The exam is for the **next rank** of one skill. It is a short run of drills, each harder than the last, and every test needs a share of the points. The first test you miss ends the exam, unless you earned a second chance with a perfect test and choose to use it. A pass raises the skill by one rank and gives the credential. A fail gives only a little XP.
 
 - **Ready first:** a skill must already hold about half of the XP toward its next rank, so train it before you sit the exam.
 - **Attempts:** one attempt per skill per story day.
