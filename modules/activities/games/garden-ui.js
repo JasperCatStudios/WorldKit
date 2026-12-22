@@ -7,6 +7,8 @@ import {
 import { term } from '../../../src/activity-terms.js';
 import { settleActivity, sfx, activitySettings, availableSeeds, gardenState, saveGarden, giveItemsNow, takeItemNow, currentDay } from '../activities-runtime.js';
 import { talker, resultCard } from './harvest-ui.js';
+import { guideBox, pick } from './guide.js';
+import { whenGone } from './gone.js';
 
 /**
  * The garden (fork): six beds in a 3 by 2 layout that grow by being tended on different days. The rules of growing are in
@@ -29,6 +31,16 @@ const el = (tag, className, text) => {
 };
 
 const QUALITY_TEXT = { perfect: 'Perfect care!', good: 'Well tended.', miss: 'A rushed job.' };
+/** The jobs a bed can hold, in plain words: what it looks like, which tool, and what to do. */
+const JOBS = {
+    dry: { icon: 'fa-droplet', tool: 'can', name: 'Pale soil', what: 'pale squares', how: 'Watering can: hold it on the square until the soil turns dark brown. Blue means too much.' },
+    weeds: { icon: 'fa-spa', tool: 'hand', name: 'Weeds', what: 'weeds', how: 'Hands: tap a weed to pull it.' },
+    pests: { icon: 'fa-bug', tool: 'hand', name: 'Bugs', what: 'bugs', how: 'Hands: tap a bug to shoo it before it eats the leaves.' },
+    brown: { icon: 'fa-leaf', tool: 'hand', name: 'Brown leaves', what: 'brown leaves', how: 'Hands: tap a brown leaf to snip it. Leave the green leaves alone.' },
+    debris: { icon: 'fa-wind', tool: 'hand', name: 'Fallen leaves', what: 'fallen leaves', how: 'Hands: tap or swipe across fallen leaves to clear them.' },
+};
+const JOB_ORDER = ['pests', 'dry', 'weeds', 'brown', 'debris'];
+const andList = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 const typing = (t) => { const tag = (t?.tagName || '').toLowerCase(); return tag === 'input' || tag === 'textarea' || tag === 'select' || t?.isContentEditable === true; };
 const buzz = (ms) => { try { if (touchDevice()) navigator.vibrate?.(ms); } catch { /* no vibration */ } };
 
@@ -58,7 +70,7 @@ export function runGarden(win, ctx) {
     win.setHelp([
         { title: 'The goal', text: 'Grow food and flowers. Plant a seed, then tend it on different days until it is ready to harvest.' },
         { title: 'Planting', text: `Choose "Plant something" on an empty bed and pick a seed. A free bag of seeds is always on hand; other seeds come from your pack and are used up. ${gardenPlace[0].toUpperCase()}${gardenPlace.slice(1)} has room for ${MAX_PLOTS} plots.` },
-        { title: 'Tending', text: 'Press Tend on a plot and its bed opens for a few seconds. Hold the watering can over dry (pale) soil until it darkens, but not so long that it floods. With your hands, tap weeds to pull them, tap pests to shoo them, tap brown leaves to snip them (leave the green ones), and sweep fallen leaves off. A plot counts a day of growth once per story day, and the day you plant it does not count.' },
+        { title: 'Tending', text: 'Press Tend on a plot and its bed opens. It shows what needs doing; press Start when you are ready, and you have a few seconds. Hold the watering can over dry (pale) soil until it darkens, but not so long that it floods. With your hands, tap weeds to pull them, tap pests to shoo them, tap brown leaves to snip them (leave the green ones), and sweep fallen leaves off. A plot counts a day of growth once per story day, and the day you plant it does not count.' },
         { title: 'What each plant needs', text: 'Each plot has a need of its own today, shown on its card: water, sun (sweep off the fallen leaves that shade it) or pruning. Meeting the need counts as extra care.' },
         { title: 'Neighbours', text: 'A vegetable next to a flower or herb is helped: fewer pests and extra care. Two beds of the same plant side by side are crowded, and pests like that.' },
         { title: 'Keyboard', text: 'The arrow keys move the cursor on the bed. Space waters (hold it) or uses your hands. 1 picks the can, 2 your hands, Q switches. Enter finishes tending.' },
@@ -66,7 +78,7 @@ export function runGarden(win, ctx) {
         { title: 'Finishing', text: 'Press Finish when you are done. Your garden is saved as you go, so nothing is lost if you close the window. A partner helps and chats; alone, you just work.' },
     ]);
 
-    const note = el('p', 'snpc-act-note', 'Tend each plot once a day. The day you plant does not count toward growth.');
+    const guide = guideBox({ steps: ['Plant a seed', 'Tend it once a day', 'Harvest when it is ready'] });
     const grid = el('div', 'snpc-act-plots snpc-garden-beds');
     grid.style.setProperty('--cols', String(GARDEN_COLS));
     const panel = el('div', 'snpc-garden-panel');
@@ -80,8 +92,10 @@ export function runGarden(win, ctx) {
     back.type = 'button';
     back.addEventListener('click', () => { stopSession(); finished = true; onLeave(); });
     row.append(done, back);
-    wrap.append(note, grid, panel, status, row);
+    wrap.append(guide.el, grid, panel, status, row);
     win.main.replaceChildren(wrap);
+    // The bed waits for Start with no clock running, so leaving the screen itself is what lets go of its keys.
+    whenGone(wrap, () => { stopSession(); session = null; });
 
     const speak = talker(win, partner, label, () => (session ? describeBed(session.bed, session.plot.produce) : `${garden.plots.length} plots, ${acts.length} things done this visit`));
     win.onSay((text) => { speak('chat', text); });
@@ -95,15 +109,30 @@ export function runGarden(win, ctx) {
         const need = plotNeed(plot, day);
         const near = companionsOf(garden, plot);
         const bed = newBed({ need, difficulty: activitySettings().difficulty, assist, helped: near.helped.length > 0, crowded: near.crowded.length > 0 }, rng);
-        session = { plot, bed, need, near, tool: need === 'water' ? 'can' : 'hand', cursor: 7, held: false, pointerHeld: false, pointerCell: -1, touched: [], raf: 0, last: performance.now(), cleanups: [] };
+        session = { plot, bed, need, near, tool: need === 'water' ? 'can' : 'hand', cursor: 7, held: false, pointerHeld: false, pointerCell: -1, touched: [], raf: 0, last: performance.now(), cleanups: [], started: false };
         sfx('activity_garden_dig');
         drawPanel();
         grid.hidden = true;
         row.hidden = true;
         panel.hidden = false;
-        status.textContent = `${plot.produce} is ${NEED_TEXT[need]}.`;
+        status.textContent = '';
         speak('moment', '', '', `tending the ${plot.produce}, which is ${NEED_TEXT[need].split(':')[0]} today`);
+        paint();
+        // The frame runs from now on (it notices a closed window), but the bed's clock only moves once Start is pressed.
         session.raf = requestAnimationFrame(frame);
+    }
+
+    /** The clock starts only once the player has read the bed and pressed Start. */
+    function beginTending() {
+        const s = session;
+        if (!s || s.started || !alive()) return;
+        s.started = true;
+        s.last = performance.now();
+        s.ui.start.hidden = true;
+        s.ui.end.hidden = false;
+        s.ui.bedEl.classList.remove('is-waiting');
+        paint();
+        s.ui.bedEl.focus({ preventScroll: true });
     }
 
     function stopSession() {
@@ -148,15 +177,37 @@ export function runGarden(win, ctx) {
             bedEl.append(c);
             cells.push({ c, thing });
         }
+        bedEl.classList.add('is-waiting');
         const timer = el('div', 'snpc-drill-timer snpc-garden-timer');
         const timerFill = el('div', 'snpc-drill-timerfill');
         timer.append(timerFill);
-        const todo = el('small', 'snpc-act-note is-small snpc-garden-todo');
+        const timeLeft = el('small', 'snpc-act-note is-small snpc-garden-timeleft');
+        // The key: one row for each job this bed has (bugs can turn up on any bed), with what to do and how many are left.
+        const legend = el('ul', 'snpc-garden-legend');
+        const legendRows = {};
+        const counts = bedView(s.bed).todo;
+        for (const job of JOB_ORDER) {
+            if (job !== 'pests' && !counts[job]) continue;
+            const li = el('li', `snpc-garden-legend-row is-${job}`);
+            li.dataset.job = job;
+            const icon = el('i', `fa-solid ${JOBS[job].icon} snpc-garden-legend-icon`);
+            const body = el('span', '');
+            body.append(el('strong', '', JOBS[job].name), document.createTextNode(` ${JOBS[job].how}`));
+            const left = el('span', 'snpc-garden-legend-left');
+            li.append(icon, body, left);
+            legend.append(li);
+            legendRows[job] = { li, left };
+        }
+        const start = el('button', 'snpc-act-btn snpc-garden-start', 'Start tending');
+        start.type = 'button';
+        start.addEventListener('click', () => beginTending());
         const end = el('button', 'snpc-act-btn', 'Done tending');
         end.type = 'button';
+        end.hidden = true;
         end.addEventListener('click', () => { finishBed(s.bed); endSession(); });
-        panel.append(head, tools, bedEl, timer, todo, end);
-        s.ui = { can, hand, bedEl, cells, timerFill, todo };
+        const todo = el('small', 'snpc-act-note is-small snpc-garden-todo');
+        panel.append(head, legend, start, tools, bedEl, timer, timeLeft, todo, end);
+        s.ui = { can, hand, bedEl, cells, timerFill, todo, timeLeft, legendRows, start, end };
 
         // The pointer: where it is on the bed decides the cell; the can waters while it is held, the hands touch every cell they pass.
         const cellOf = (e) => {
@@ -165,6 +216,7 @@ export function runGarden(win, ctx) {
         };
         bedEl.addEventListener('pointerdown', (e) => {
             if (!alive() || s.bed.over) return;
+            if (!s.started) { beginTending(); }
             e.preventDefault();
             try { bedEl.setPointerCapture(e.pointerId); } catch { /* fine */ }
             s.pointerHeld = true;
@@ -183,6 +235,11 @@ export function runGarden(win, ctx) {
         const onKey = (e) => {
             if (!panel.isConnected || !session || session !== s) { removeKeys(); return; }
             if (!win.isOpen() || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (!s.started) {
+                if (e.type === 'keydown' && !e.repeat && (e.code === 'Space' || e.code === 'Enter') && (e.target === document.body || panel.contains(e.target))) { e.preventDefault(); beginTending(); }
+                if (e.code === 'Digit1') { s.tool = 'can'; paint(); } else if (e.code === 'Digit2') { s.tool = 'hand'; paint(); }
+                return;
+            }
             const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -BED_COLS, ArrowDown: BED_COLS }[e.code];
             if (move !== undefined && e.type === 'keydown') {
                 e.preventDefault();
@@ -207,7 +264,7 @@ export function runGarden(win, ctx) {
         document.addEventListener('keyup', onKey);
         s.cleanups.push(removeKeys);
         paint();
-        setTimeout(() => { if (session === s && alive()) bedEl.focus({ preventScroll: true }); }, 0);
+        setTimeout(() => { if (session === s && alive() && !s.started) start.focus({ preventScroll: true }); }, 0);
     }
 
     /** Updates the panel from the bed's state (no node is made or thrown away here). */
@@ -222,8 +279,9 @@ export function runGarden(win, ctx) {
         s.ui.bedEl.dataset.tool = s.tool;
         v.cells.forEach((cell, i) => {
             const { c, thing } = s.ui.cells[i];
-            c.className = `snpc-garden-cell is-${cell.soil}${i === s.cursor ? ' is-cursor' : ''}${s.pointerHeld && i === s.pointerCell ? ' is-under' : ''}`;
             const what = cell.pest ? 'pest' : cell.weed ? 'weed' : cell.leaf === 'brown' ? 'brown' : cell.leaf === 'green' ? 'green' : cell.debris ? 'debris' : '';
+            const job = s.tool === 'can' ? cell.soil === 'dry' || cell.soil === 'parched' : Boolean(what) && what !== 'green';
+            c.className = `snpc-garden-cell is-${cell.soil}${i === s.cursor ? ' is-cursor' : ''}${s.pointerHeld && i === s.pointerCell ? ' is-under' : ''}${job ? ' is-job' : ''}`;
             thing.className = `snpc-garden-thing fa-solid ${{ pest: 'fa-bug', weed: 'fa-spa', brown: 'fa-leaf', green: 'fa-leaf', debris: 'fa-wind' }[what] || ''} is-${what || 'none'}`;
             c.setAttribute('aria-label', `${cell.soil} soil${what ? `, ${{ pest: 'a pest', weed: 'a weed', brown: 'a brown leaf', green: 'a green leaf', debris: 'fallen leaves' }[what]}` : ''}`);
         });
@@ -231,12 +289,36 @@ export function runGarden(win, ctx) {
         const t = v.todo;
         const bits = [t.dry && `${t.dry} dry`, t.weeds && `${t.weeds} weed${t.weeds === 1 ? '' : 's'}`, t.pests && `${t.pests} pest${t.pests === 1 ? '' : 's'}`, t.brown && `${t.brown} brown leaf${t.brown === 1 ? '' : 'ves'}`, t.debris && `${t.debris} patch${t.debris === 1 ? '' : 'es'} of fallen leaves`].filter(Boolean);
         s.ui.todo.textContent = bits.length ? `Still to do: ${bits.join(', ')}.` : 'All done here.';
+        s.ui.timeLeft.textContent = s.started ? `${Math.ceil((v.left * s.bed.duration) / 1000)} seconds left` : `You will have ${Math.round(s.bed.duration / 1000)} seconds once you start.`;
+        for (const [job, row] of Object.entries(s.ui.legendRows)) {
+            const n = t[job];
+            row.left.textContent = n ? `${n} left` : (job === 'pests' ? 'none now' : 'done');
+            row.li.classList.toggle('is-done', !n);
+            row.li.classList.toggle('is-tool', JOBS[job].tool === s.tool && n > 0);
+        }
+        guide.set(...tendingHint(s, t));
+    }
+
+    /** The one thing to do next on the bed, and how, for the device in hand. */
+    function tendingHint(s, t) {
+        if (!s.started) return [`This bed needs: ${andList(JOB_ORDER.filter(j => j !== 'pests' && t[j]).map(j => JOBS[j].what)) || 'a quick look'}. Read the key, then press Start tending.`, { how: pick('The clock starts when you press Start tending or touch the bed.', 'The clock starts when you press Start tending, Space or Enter, or click the bed.') }];
+        const handJobs = JOB_ORDER.filter(j => JOBS[j].tool === 'hand' && t[j]);
+        const handHow = pick('Tap each one with your finger, or slide your finger across them.', 'Click each one, or move the yellow cursor with the arrow keys and press Space.');
+        const canHow = pick('Press and hold your finger on a pale square until it turns dark. Let go before it turns blue.', 'Hold the mouse button on a pale square, or move the cursor with the arrow keys and hold Space, until it turns dark. Stop before it turns blue.');
+        if (t.pests && s.tool === 'hand') return ['A bug is eating the leaves: tap it to shoo it!', { how: handHow }];
+        if (t.pests) return ['A bug is eating the leaves! Pick Hands, then tap the bug.', { how: pick('Tap the Hands button.', 'Click Hands, or press 2.') }];
+        if (s.tool === 'can' && t.dry) return [`Water the ${t.dry} pale square${t.dry === 1 ? '' : 's'} (they glow).`, { how: canHow }];
+        if (s.tool === 'hand' && handJobs.length) return [`Clear the ${andList(handJobs.map(j => JOBS[j].what))} (they glow).${t.brown ? ' Leave the green leaves alone.' : ''}`, { how: handHow }];
+        if (s.tool === 'can' && handJobs.length) return [`The soil is fine. Pick Hands to clear the ${andList(handJobs.map(j => JOBS[j].what))}.`, { how: pick('Tap the Hands button.', 'Click Hands, or press 2.') }];
+        if (s.tool === 'hand' && t.dry) return [`Now pick the Watering can for the ${t.dry} pale square${t.dry === 1 ? '' : 's'}.`, { how: pick('Tap the Watering can button.', 'Click Watering can, or press 1.') }];
+        return ['All done! Press Done tending, or keep watch for bugs.', { how: '' }];
     }
 
     function frame(now) {
         const s = session;
         if (!s) return;
         if (!alive()) { stopSession(); return; }
+        if (!s.started) { s.last = now; s.raf = requestAnimationFrame(frame); return; }
         const dt = Math.min(100, now - s.last);
         s.last = now;
         const pointerCell = s.pointerHeld ? s.pointerCell : -1;
@@ -309,12 +391,14 @@ export function runGarden(win, ctx) {
     function render() {
         grid.replaceChildren();
         const byBed = new Map(garden.plots.map(p => [p.bed, p]));
+        const next = overviewHint();
+        guide.set(next.text, { how: next.how, step: next.step });
         for (let b = 0; b < MAX_PLOTS; b++) {
             const plot = byBed.get(b);
             if (plot) {
                 const st = plotState(plot, day);
                 const need = plotNeed(plot, day);
-                const card = el('div', `snpc-act-plot${st.ready ? ' is-ready' : ''}`);
+                const card = el('div', `snpc-act-plot${st.ready ? ' is-ready' : ''}${next.plot === plot.id ? ' is-next' : ''}`);
                 card.dataset.bed = String(b);
                 card.append(el('i', `fa-solid ${st.ready ? 'fa-basket-shopping' : 'fa-seedling'}`), el('strong', '', plot.produce), el('small', '', plotText(plot, day)));
                 const near = companionText(companionsOf(garden, plot));
@@ -340,7 +424,7 @@ export function runGarden(win, ctx) {
                 grid.append(card);
                 continue;
             }
-            const empty = el('div', 'snpc-act-plot is-empty');
+            const empty = el('div', `snpc-act-plot is-empty${next.bed === b ? ' is-next' : ''}`);
             empty.dataset.bed = String(b);
             empty.append(el('i', 'fa-solid fa-plus'), el('strong', '', 'Empty bed'));
             if (planting === b) {
@@ -364,6 +448,23 @@ export function runGarden(win, ctx) {
             }
             grid.append(empty);
         }
+    }
+
+    /** What to do next in the garden as a whole: plant, tend or harvest, and which bed. */
+    function overviewHint() {
+        if (planting >= 0) return { step: 0, bed: planting, text: 'Pick a seed for this bed.', how: 'Each seed says how many days of tending it needs before you can harvest. Free seeds are always there; others come from your pack.' };
+        const plots = [...garden.plots].sort((a, b) => a.bed - b.bed);
+        const ready = plots.find(p => plotState(p, day).ready);
+        if (ready) return { step: 2, plot: ready.id, text: `Your ${ready.produce} is ready. Press Harvest on its card.`, how: 'The harvest goes in your pack.' };
+        const toTend = plots.find(p => !plotState(p, day).tendedToday);
+        if (toTend) {
+            const st = plotState(toTend, day);
+            const need = NEED_TEXT[plotNeed(toTend, day)].split(':')[0];
+            return { step: 1, plot: toTend.id, text: `Press Tend on the ${toTend.produce}. Today it is ${need}.`, how: st.plantedToday ? 'It was planted today, so give it a first watering now; it starts to grow on the next day of your story.' : `It needs ${st.left} more day${st.left === 1 ? '' : 's'} of tending, one a day.` };
+        }
+        const free = Array.from({ length: MAX_PLOTS }, (_, b) => b).find(b => !plots.some(p => p.bed === b));
+        if (!plots.length) return { step: 0, bed: free, text: 'Press Plant something on an empty bed to start.', how: 'Then tend it once on each day of your story until it is ready.' };
+        return { step: 1, bed: free, text: 'Everything is tended for today.', how: `Plants grow one step for each day of your story they are tended, so come back on the next day.${free !== undefined ? ' You can plant in an empty bed,' : ''} or press Finish to end the visit.`.replace(' or press', free !== undefined ? ' or press' : ' Press') };
     }
 
     done.addEventListener('click', () => {

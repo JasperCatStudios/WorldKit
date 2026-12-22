@@ -166,3 +166,47 @@ test('redraw: leaving mid-pour or mid-cast stops the screen and lets go of its k
     assert.equal(left.frames, 0);
     assert.equal(left.listeners, 0, JSON.stringify(left.by));
 });
+
+test('desktop: a quick tap of the action key casts at once, as before, and the "what to do" box follows the cast', async () => {
+    t.setDevice('desktop');
+    const { activitySettings } = await t.load('modules/activities/activities-runtime.js');
+    activitySettings().actionKey = 'KeyA';
+    const h = runFish(win, { partner: '', label: 'Fishing', difficulty: 'easy', contest: false, table: TABLE, rng: seeded(3), onLeave() {}, onAgain() {} });
+    const guide = () => main().querySelector('.snpc-act-guide-text').textContent;
+    assert.match(guide(), /Tap the big button \(or A or Space\) to cast/);
+    t.fire(t.document.body, 'keydown', { code: 'KeyA', key: 'a' });
+    t.advance(60);
+    t.fire(t.document.body, 'keyup', { code: 'KeyA', key: 'a' });
+    const cast = h.cast();
+    assert.ok(cast, 'a tap of A casts straight away');
+    assert.equal(cast.spot, 'reeds', 'the first quick cast goes to the reeds');
+    assert.match(guide(), /Wait/);
+    for (let i = 0; i < 1000 && cast.phase === 'wait'; i++) t.advance(20);
+    assert.match(guide(), /A bite! Press/);
+    t.fire(t.document.body, 'keydown', { code: 'KeyA', key: 'a' });
+    assert.equal(cast.phase, 'reel', 'A hooks the fish');
+    assert.match(guide(), /Keep the white cursor on the fish/);
+    const before = cast.reel.cursor;
+    t.advance(300);
+    assert.ok(cast.reel.cursor > before, 'holding A reels the cursor up');
+    t.fire(t.document.body, 'keyup', { code: 'KeyA', key: 'a' });
+    main().replaceChildren();
+    t.advance(50);
+});
+
+test('desktop: a mouse button set as the action key still works over the pond', async () => {
+    t.setDevice('desktop');
+    const { activitySettings } = await t.load('modules/activities/activities-runtime.js');
+    activitySettings().actionKey = 'Mouse2';
+    const h = runFish(win, { partner: '', label: 'Fishing', difficulty: 'easy', contest: false, table: TABLE, rng: seeded(3), onLeave() {}, onAgain() {} });
+    const pond = main().querySelector('.snpc-act-pond');
+    const ev = t.fire(pond, 'pointerdown', { pointerId: 3, pointerType: 'mouse', button: 2, clientX: 50, clientY: 50 });
+    assert.equal(ev.defaultPrevented, false, 'the pond leaves the right button alone');
+    t.fire(pond, 'mousedown', { button: 2, clientX: 50, clientY: 50 });
+    t.advance(60);
+    t.fire(pond, 'mouseup', { button: 2, clientX: 50, clientY: 50 });
+    assert.ok(h.cast(), 'the right click over the pond cast the line');
+    activitySettings().actionKey = 'KeyA';
+    main().replaceChildren();
+    t.advance(50);
+});

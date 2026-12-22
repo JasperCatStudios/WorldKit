@@ -133,3 +133,48 @@ test('one tap on a weed pulls one weed', async () => {
     t.advance(50);
     t.setDevice('desktop');
 });
+
+for (const device of ['desktop', 'phone']) {
+    test(`${device}: the "what to do" box always says the next step, and the bed waits for Start with a key to what each thing is`, async () => {
+        t.setDevice(device);
+        saveGarden({ plots: [], next: 1 });
+        const { g } = open();
+        const guide = () => main().querySelector('.snpc-act-guide-text').textContent;
+        const how = () => main().querySelector('.snpc-act-guide-how').textContent;
+        assert.match(guide(), /Plant something/);
+        assert.equal(main().querySelector('.snpc-act-guide-steps li.is-now').textContent, 'Plant a seed');
+        assert.ok(main().querySelector('.snpc-act-plot.is-empty.is-next'), 'the bed to plant in is lit');
+        press('Plant something', main().querySelector('.snpc-act-plot[data-bed="0"]'));
+        assert.match(guide(), /Pick a seed/);
+        main().querySelector('.snpc-act-plot[data-bed="0"] button').click();
+        assert.match(guide(), /Press Tend on the/);
+        assert.equal(main().querySelector('.snpc-act-guide-steps li.is-now').textContent, 'Tend it once a day');
+        assert.ok(main().querySelector('.snpc-act-plot[data-bed="0"].is-next'));
+        press('Tend');
+        const s = g.session();
+        assert.ok(t.button(main(), 'Start tending'), 'a Start button');
+        assert.match(guide(), /press Start tending/);
+        assert.ok(main().querySelectorAll('.snpc-garden-legend-row').length >= 2, 'a key row for each job in the bed, and bugs');
+        assert.ok(main().querySelector('.snpc-garden-legend-row.is-pests'));
+        t.advance(3000);
+        assert.equal(s.bed.t, 0, 'the clock waits for Start');
+        assert.match(main().querySelector('.snpc-garden-timeleft').textContent, /seconds once you start/);
+        press('Start tending');
+        t.advance(500);
+        assert.ok(s.bed.t > 0, 'the clock runs after Start');
+        assert.match(main().querySelector('.snpc-garden-timeleft').textContent, /seconds left/);
+        assert.ok(t.button(main(), 'Done tending'));
+        // The line tells what the chosen tool does now, in the device's own words.
+        s.tool = 'hand';
+        s.bed.pests = [];
+        t.advance(20);
+        const handJob = s.bed.cells.some(c => c.weed || c.leaf === 'brown' || c.debris);
+        if (handJob) {
+            assert.match(guide(), /Clear the/);
+            assert.match(how(), device === 'phone' ? /finger/ : /arrow keys/);
+            assert.ok(main().querySelector('.snpc-garden-cell.is-job'), 'the cells to work on glow');
+        }
+        press('Done tending');
+        assert.match(guide(), /Everything is tended for today|Press Tend/);
+    });
+}

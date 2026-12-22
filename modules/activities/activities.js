@@ -448,7 +448,10 @@ function showCookSetup(activity) {
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
     box.append(el('p', 'snpc-act-note',
-        `${activity.label}${partner.alone ? ', cooking alone' : ` with ${partner.name}`}. Choose a dish. Some need ingredients from your pack, which are used up; the simple ones need nothing. Then time three steps: chop, heat and season.`));
+        `${activity.label}${partner.alone ? ', cooking alone' : ` with ${partner.name}`}. Choose a dish and press Start cooking. Some need ingredients from your pack, which are used up; the simple ones need nothing. ${s.classicCooking ? 'Then time three steps: chop, heat and season.' : 'Then cook it by hand, one step at a time: the kitchen shows what to do at each step.'}`));
+    box.append(el('p', 'snpc-act-note is-small snpc-act-sharehint', partner.alone
+        ? 'Share a Meal: cook with someone (pick a partner at the top of the hub) and you can serve them the dish when it is done.'
+        : `Share a Meal: when the dish is done, press "Share it with ${partner.name}" to lay the table and eat together.`));
 
     const tracked = inventoryActive();
     // The preset's dishes plus the ones the player made in the recipe creator.
@@ -527,7 +530,7 @@ function showCookSetup(activity) {
         w.userName = userName();
         // The hands-on kitchen, unless the player chose the classic three-tap cooking (kept as a fallback).
         if (s.classicCooking) {
-            runCook(w, { partner: partner.name, activityId: activity.id, label: activity.label, recipe, difficulty: s.difficulty, onLeave: () => showHub(), onAgain: () => showCookSetup(activity) });
+            runCook(w, { partner: partner.name, activityId: activity.id, label: activity.label, recipe, difficulty: s.difficulty, onLeave: () => showHub(), onAgain: () => showCookSetup(activity), onShare: partner.alone ? null : ({ recipe: made, grade }) => showMealSetup(activity, partner, made, grade) });
         } else {
             runKitchen(w, {
                 partner: partner.name, activityId: activity.id, label: activity.label, recipe, difficulty: s.difficulty, assist: assistOn(s), tier: craftTier('cooking'),

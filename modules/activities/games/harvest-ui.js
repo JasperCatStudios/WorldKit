@@ -6,6 +6,7 @@ import {
 } from '../../../src/activity-harvest-core.js';
 import { normalizeActionKey, actionKeyLabel } from '../../../src/activity-config-core.js';
 import { whenGone } from './gone.js';
+import { guideBox, pick } from './guide.js';
 import { SPOTS, LURES, spotOf, chargePower, pullPower, fishFor, biteDelayFor } from '../../../src/activity-fishing-core.js';
 import {
     askPartner, settleActivity, sfx, inventoryActive, activitySettings, cardOf, packItems, talkAllowed, saveFishJournal,
@@ -137,14 +138,21 @@ export function talker(win, partner, label, stateText) {
 }
 
 /** A result card with lines and two buttons. */
-export function resultCard({ title, grade, extra, lines, again, onAgain, onLeave, win }) {
+export function resultCard({ title, grade, extra, lines, again, onAgain, onLeave, win, share = null, note = '' }) {
     const box = el('div', 'snpc-act-result');
     box.append(el('h3', '', title));
     if (grade) box.append(el('p', 'snpc-act-grade', `${GRADE_TEXT[grade] || grade}${extra ? `: ${extra}` : ''}`));
     const list = el('ul');
     for (const l of lines || []) list.append(el('li', '', l));
     box.append(list);
+    if (note) box.append(el('p', 'snpc-act-note is-small snpc-act-result-note', note));
     const row = el('div', 'snpc-act-row');
+    if (share) {
+        const b = el('button', 'snpc-act-btn', share.label);
+        b.type = 'button';
+        b.addEventListener('click', share.onClick);
+        row.append(b);
+    }
     if (onAgain) {
         const a = el('button', 'snpc-act-btn', again || 'Again');
         a.type = 'button';
@@ -161,6 +169,13 @@ export function resultCard({ title, grade, extra, lines, again, onAgain, onLeave
 }
 
 /* ------------------------------------------------------------------ cooking */
+
+/** Why a cooked dish cannot be shared (Share a Meal follows cooking with a partner), or ''. */
+export function shareNote(partner, failed) {
+    if (!partner) return 'To share a meal, cook with someone: pick a partner at the top of the hub before you start cooking.';
+    if (failed) return 'A burnt dish cannot be served. Cook it again to share a meal.';
+    return '';
+}
 
 /**
  * @param {object} win
@@ -247,6 +262,8 @@ export function runCook(win, ctx) {
         setTimeout(() => resultCard({
             title: rewards.grade === 'failed' ? 'It burnt' : `${recipe.name} is ready`, grade: rewards.grade, extra: `${state.steps.filter(s => s.quality === 'perfect').length} perfect steps`,
             lines, again: 'Cook again', onAgain, onLeave, win,
+            share: ctx.onShare && partner && rewards.grade !== 'failed' ? { label: `Share it with ${partner}`, onClick: () => ctx.onShare({ recipe, grade: rewards.grade }) } : null,
+            note: shareNote(partner, rewards.grade === 'failed'),
         }), 800);
     }
 
@@ -257,6 +274,8 @@ export function runCook(win, ctx) {
 /* ------------------------------------------------------------------ fishing */
 
 const CASTS = 3;
+/** A press shorter than this is a tap: it casts at once instead of charging. */
+const QUICK_TAP_MS = 220;
 
 /**
  * @param {object} win
@@ -282,7 +301,7 @@ export function runFish(win, ctx) {
     win.setTitle(label, 'fa-fish');
     win.setHelp([
         { title: 'The goal', text: `Land ${CASTS} fish. You cast ${CASTS} times, and each cast is a wait, a hook and a reel.` },
-        { title: 'Aiming the cast', text: 'Pick a lure, then cast: pull back on the pond and let go (further back casts further), or hold the big button (or your action key) and let go when the power is where you want it. Close in are the shallows (small fish, quick bites), then the reeds, then the deep water (big, rare fish that take their time).' },
+        { title: 'Aiming the cast', text: 'Pick a lure, then cast. A quick tap of the big button (or your action key, or Space) casts straight away, to the reeds the first time and then wherever your last cast went. To aim, hold the button or key and let go when the power is where you want it, or pull back on the pond and let go (further back casts further). Close in are the shallows (small fish, quick bites), then the reeds, then the deep water (big, rare fish that take their time).' },
         { title: 'Lures', text: 'A worm gets quick bites from small fish. A spinner draws the middling ones. A feather fly is for the big, rare fish.' },
         { title: 'Waiting', text: 'Once the line is out, wait, and do not press: tapping early scares the fish away.' },
         { title: 'The journal', text: 'Every kind of fish you land goes in your fish journal for this story, with the heaviest you have caught.' },
@@ -313,6 +332,19 @@ export function runFish(win, ctx) {
     const log = el('ol', 'snpc-act-fishlog');
     const status = el('div', 'snpc-act-status');
     status.setAttribute('aria-live', 'polite');
+    const guide = guideBox({ steps: ['Cast', 'Wait for a bite', 'Hook it', 'Reel it in'] });
+    const boundKey = normalizeActionKey(activitySettings().actionKey);
+    const keyName = boundKey === 'Space' ? 'Space' : `${actionKeyLabel(boundKey)} or Space`;
+    /** The "what to do" box for the phase the cast is in, in the words of the device in hand. */
+    const drawGuide = () => {
+        const btn = pick('the big button', `the big button (or ${keyName})`);
+        if (mode === 'done') return guide.set('All casts made. Press See the result.', { how: '', step: 3 });
+        if (mode === 'idle') return guide.set(charging ? 'Let go to cast.' : `Tap ${btn} to cast.`, { how: charging ? 'The longer you hold, the further it goes: the bar on the pond shows where it will land.' : pick('Hold it instead to aim further out, or pull back on the pond and let go. Pick a lure first if you like.', 'Hold it instead to aim further out, or pull back on the pond with the mouse and let go. Pick a lure first if you like.'), step: 0 });
+        if (!cast) return;
+        if (cast.phase === 'wait') return guide.set('Wait. Do not press anything yet.', { how: 'Pressing before the line twitches scares the fish away.', step: 1 });
+        if (cast.phase === 'bite') return guide.set(`A bite! Press ${btn} now!`, { how: 'You have about a second and a half.', step: 2 });
+        if (cast.phase === 'reel') return guide.set('Keep the white cursor on the fish.', { how: pick('Hold the big button to raise the cursor; let go to lower it.', `Hold the big button, ${keyName} to raise the cursor; let go to lower it.`), step: 3 });
+    };
     const speak = talker(win, partner, label, () => `${results.filter(r => r.caught).length} of ${results.length} fish landed so far`);
     win.onSay((text) => { speak('chat', text); });
     // The lure for the next cast, and the cast's aim: a power bar over the pond's three spots.
@@ -362,6 +394,9 @@ export function runFish(win, ctx) {
     // Pull back on the pond and let go: the further back, the further the cast.
     pond.addEventListener('pointerdown', (e) => {
         if (mode !== 'idle' || !alive() || e.target.closest('button')) return;
+        // Only a finger or the main mouse button aims. Any other button (and the main one when it is the action key) is left alone,
+        // so the action key still works over the pond: stopping this press would stop the mouse button's own events too.
+        if (e.button > 0 || (e.pointerType === 'mouse' && boundKey === `Mouse${e.button}`)) return;
         e.preventDefault();
         try { pond.setPointerCapture(e.pointerId); } catch { /* fine */ }
         pull = { y0: e.clientY };
@@ -380,8 +415,8 @@ export function runFish(win, ctx) {
         else status.textContent = 'Pull back further on the pond, then let go to cast.';
     });
 
-    const press = bigButton(win, 'Hold to cast', () => onPress(), () => onRelease());
-    wrap.append(counter, lures, pond, press.button, status, log);
+    const press = bigButton(win, 'Tap to cast', () => onPress(), () => onRelease());
+    wrap.append(counter, guide.el, lures, pond, press.button, status, log);
     win.main.replaceChildren(wrap);
     whenGone(wrap, () => { cancelAnimationFrame(raf); cancelAnimationFrame(castRaf); charging = false; });
 
@@ -418,9 +453,10 @@ export function runFish(win, ctx) {
         note.textContent = result.caught ? `You landed a ${result.fish.name}!` : ({ scared: 'You moved too soon and scared it away.', escaped: 'It took the bait and got away.', lost: 'The fish got away.' }[result.why] || 'Nothing.');
         status.textContent = note.textContent;
         mode = results.length >= CASTS ? 'done' : 'idle';
-        press.button.textContent = mode === 'done' ? 'See the result' : 'Hold to cast';
+        press.button.textContent = mode === 'done' ? 'See the result' : 'Tap to cast';
         bob.hidden = true;
         drawAim();
+        drawGuide();
         drawLog();
         drawCount();
     }
@@ -431,7 +467,7 @@ export function runFish(win, ctx) {
         last = now;
         if (cast.phase === 'wait' || cast.phase === 'bite') {
             const ev = advanceWait(cast, dt, assist);
-            if (ev === 'bite') { speak('moment', '', '', 'a fish just took the bait'); status.textContent = 'A bite! Tap now!'; note.textContent = 'The line twitches!'; press.button.textContent = 'Hook it!'; sfx('activity_fish_bite'); }
+            if (ev === 'bite') { speak('moment', '', '', 'a fish just took the bait'); status.textContent = 'A bite! Tap now!'; note.textContent = 'The line twitches!'; press.button.textContent = 'Hook it!'; sfx('activity_fish_bite'); drawGuide(); }
             if (ev === 'escaped') { endCast(); return; }
         } else if (cast.phase === 'reel') {
             const ev = stepReel(cast, dt, holding, rng, assist);
@@ -443,10 +479,12 @@ export function runFish(win, ctx) {
 
     let castTime = 0;
     let spot = SPOTS[0];
+    let lastPower = 0.55;
     /** Casts at a power: the spot it lands on and the lure decide which fish bites and how soon. */
     function castAt(p) {
         if (!alive() || mode !== 'idle') return;
         spot = spotOf(p);
+        lastPower = p;
         cast = newCast({ fish: fishFor(table, spot, lure, rng) || pickFish(table, rng), difficulty: ctx.difficulty, rng });
         cast.delay = biteDelayFor(spot, lure, rng);
         cast.spot = spot.id;
@@ -460,6 +498,7 @@ export function runFish(win, ctx) {
         status.textContent = 'Wait for the line to twitch. Do not tap yet.';
         press.button.textContent = 'Wait...';
         drawAim();
+        drawGuide();
         last = performance.now();
         raf = requestAnimationFrame(frame);
     }
@@ -468,7 +507,9 @@ export function runFish(win, ctx) {
         if (!charging) return;
         charging = false;
         cancelAnimationFrame(castRaf);
-        castAt(Math.max(0.05, chargePower(performance.now() - chargeAt)));
+        const held = performance.now() - chargeAt;
+        // A quick tap casts straight away (as fishing always did): to the reeds the first time, then where the last cast went.
+        castAt(held < QUICK_TAP_MS ? lastPower : Math.max(0.05, chargePower(held)));
     }
     function onPress() {
         if (!alive()) return;
@@ -480,6 +521,7 @@ export function runFish(win, ctx) {
             charging = true;
             chargeAt = performance.now();
             press.button.textContent = 'Let go to cast';
+            drawGuide();
             castRaf = requestAnimationFrame(chargeFrame);
             return;
         }
@@ -494,6 +536,7 @@ export function runFish(win, ctx) {
                 reel.hidden = false;
                 holding = true;
                 drawReel();
+                drawGuide();
             }
             return;
         }
@@ -534,6 +577,7 @@ export function runFish(win, ctx) {
 
     drawCount();
     drawAim();
+    drawGuide();
     speak('start');
     return { cast: () => cast, mode: () => mode };
 }

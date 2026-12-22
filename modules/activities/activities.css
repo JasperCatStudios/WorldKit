@@ -671,3 +671,32 @@
 .snpc-tea-froth { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#e9f2c8, #b9d27a); opacity: 0.9; }
 .snpc-tea-whiskicon { position: absolute; left: 50%; top: 10%; margin-left: -10px; font-size: 26px; color: #f4ecd8; transition: transform 0.08s; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .snpc-tea-pot, .snpc-tea-whiskicon { transition: none; } }
+
+/* ---- The "what to do now" box (fork), at the top of each activity ---- */
+.snpc-act-guide { width: 100%; max-width: 560px; box-sizing: border-box; padding: 8px 12px; border-radius: 10px; background: rgba(111, 214, 174, 0.12); border: 1px solid rgba(111, 214, 174, 0.55); color: #f3eee4; text-align: left; }
+.snpc-act-guide-line { display: flex; gap: 8px; align-items: baseline; line-height: 1.4; }
+.snpc-act-guide-tag { flex: none; font-size: 0.75em; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #6fd6ae; }
+.snpc-act-guide-text { font-weight: 600; }
+.snpc-act-guide-how { display: block; margin-top: 3px; color: #c8bfb2; line-height: 1.35; }
+.snpc-act-guide-steps { display: flex; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; counter-reset: guide; flex-wrap: wrap; }
+.snpc-act-guide-steps li { counter-increment: guide; font-size: 0.82em; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: #b9b1a5; }
+.snpc-act-guide-steps li::before { content: counter(guide) ". "; }
+.snpc-act-guide-steps li.is-now { background: #6fd6ae; color: #10221a; font-weight: 700; }
+.snpc-act-guide-steps li.is-done { color: #8fbf9a; text-decoration: line-through; }
+.snpc-act-plot.is-next { border-color: #6fd6ae !important; box-shadow: 0 0 0 2px rgba(111, 214, 174, 0.45); }
+.snpc-garden-legend { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 4px; }
+.snpc-garden-legend-row { display: flex; align-items: flex-start; gap: 8px; padding: 4px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); font-size: 0.92em; line-height: 1.35; }
+.snpc-garden-legend-row.is-tool { background: rgba(111, 214, 174, 0.14); }
+.snpc-garden-legend-row.is-done { opacity: 0.55; }
+.snpc-garden-legend-icon { width: 1.2em; text-align: center; margin-top: 2px; }
+.snpc-garden-legend-row.is-dry .snpc-garden-legend-icon { color: #9fc5e8; }
+.snpc-garden-legend-row.is-weeds .snpc-garden-legend-icon { color: #8fbf4a; }
+.snpc-garden-legend-row.is-pests .snpc-garden-legend-icon { color: #e0b04a; }
+.snpc-garden-legend-row.is-brown .snpc-garden-legend-icon { color: #a0632b; }
+.snpc-garden-legend-row.is-debris .snpc-garden-legend-icon { color: #c9a26b; }
+.snpc-garden-legend-left { margin-left: auto; flex: none; color: #c8bfb2; font-size: 0.9em; }
+.snpc-garden-start { font-size: 1.05em; padding: 8px 18px; }
+.snpc-garden-bed.is-waiting { opacity: 0.8; }
+.snpc-garden-cell.is-job { box-shadow: inset 0 0 0 2px rgba(234, 212, 174, 0.8); animation: snpc-garden-glow 1.2s ease-in-out infinite alternate; }
+@keyframes snpc-garden-glow { from { box-shadow: inset 0 0 0 2px rgba(234, 212, 174, 0.35); } to { box-shadow: inset 0 0 0 3px rgba(234, 212, 174, 0.95); } }
+@media (prefers-reduced-motion: reduce) { .snpc-garden-cell.is-job { animation: none; } }
