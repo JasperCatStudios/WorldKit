@@ -192,21 +192,9 @@ export function genericActions(mode = 'fight', fighter = null, computer = false)
  *   Defend, Evade and Heal are offered too (the computer's fighters keep choosing among attacks).
  */
 export function offeredActions(type, view, weapon, abilities = [], mode = 'fight', loadout = null, options = {}) {
-    const out = withoutPlainSpell(view, offeredAttacks(type, view, weapon, abilities, mode, loadout));
+    const out = offeredAttacks(type, view, weapon, abilities, mode, loadout);
     // The player's own choices, and the computer's too: everybody has the same moves.
     return options.generic || options.player ? [...out, ...genericActions(mode, options.fighter || { view }, Boolean(options.computer))] : out;
-}
-
-/**
- * The nameless basic Spell stands in for magic somebody has no named spell for. It is left out while they have a spell
- * of their own they can pay for, and is there again when their mana runs out. A named blow with a weapon or a fist is no spell.
- */
-function withoutPlainSpell(view, list) {
-    const plain = list.find(a => a.key === 'spell');
-    if (!plain) return list;
-    const channelOf = (a) => a.channel || view.prof?.(a.prof)?.channel;
-    const own = list.some(a => a.ability && !a.self && !a.support && channelOf(a) === channelOf(plain) && canPay(view, a));
-    return own ? list.filter(a => a.key !== 'spell') : list;
 }
 
 function offeredAttacks(type, view, weapon, abilities = [], mode = 'fight', loadout = null) {

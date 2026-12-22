@@ -112,11 +112,11 @@ test('in Black Clover speed and the kind of magic move people', () => {
 });
 
 test('the elemental wheel counts on the map as it does in the list', () => {
-    const one = (id, side, affinity) => ({ id, name: id, side, data: { stats: { mag: 60, res: 40, hp: 60 }, meta: { affinity, level: 30 }, profs: { mana_control: { rank: 'B' } } } });
+    const one = (id, side, affinity) => ({ id, name: id, side, data: { stats: { mag: 60, res: 40, hp: 60 }, meta: { affinity, level: 30 }, profs: { mana_control: { rank: 'B' } }, abilities: ['water_minor'] } });
     const s = startFight(bc, [one('a', 'player', 'Water Magic'), one('z', 'foe', 'Fire Magic')], { seed: 5, mode: 'fight' });
     const b = M.createBoard(s, OPEN);
     Object.assign(b.units.a, { x: 2, y: 3 }); Object.assign(b.units.z, { x: 2, y: 2 });
-    const out = M.actOnMap(bc, s, b, 'a', { action: 'spell', targetId: 'z' });
+    const out = M.actOnMap(bc, s, b, 'a', { action: 'ability:water_minor', targetId: 'z' });
     assert.ok(out.ok);
     assert.ok(out.events[0].advantage.some(x => /water/i.test(x)), JSON.stringify(out.events[0].advantage));
 });
@@ -256,19 +256,20 @@ test('somebody who turns into a beast: free, once, stronger, with claws, and the
     assert.ok(s.over);
 });
 
-test('the plain Spell is left out while they have a spell of their own they can pay for', () => {
+test('there is no nameless Spell: every spell is a button of its own, and everybody can still attack', () => {
     const keys = (abilities, mana) => {
         const s = startFight(bc, [{ id: 'a', name: 'a', side: 'player', data: { stats: { mag: 90, hp: 60 }, meta: { affinity: 'Fire Magic', level: 34 }, profs: { mana_control: { rank: 'A' } }, abilities } }], { seed: 1 });
         const f = s.fighters.a;
         if (mana !== undefined) f.view.pools.resource.cur = mana;
         return offeredActions(bc, f.view, f.weapon, activeAbilities(f), 'fight', f.loadout, { generic: true, fighter: f }).map(a => a.key);
     };
-    assert.ok(!keys(['fire_major']).includes('spell'));
-    assert.ok(keys(['fire_major']).includes('ability:fire_major'));
-    assert.ok(keys([]).includes('spell'), 'nothing of their own');
-    assert.ok(keys(['mana_skin']).includes('spell'), 'only a guard');
-    assert.ok(keys(['fire_major'], 0).includes('spell'), 'out of mana');
-    assert.ok(keys(['crushing_blow']).includes('spell'), 'only a blow with the fist');
+    for (const [abilities, mana] of [[['fire_major']], [[]], [['mana_skin']], [['fire_major'], 0], [['crushing_blow']]]) {
+        const got = keys(abilities, mana);
+        assert.ok(!got.includes('spell'), `${got}`);
+        assert.ok(got.some(k => !k.startsWith('ability:') && !['defend', 'evade', 'heal'].includes(k)), `a plain attack in ${got}`);
+    }
+    assert.ok(keys(['fire_major', 'fire_minor']).includes('ability:fire_major'));
+    assert.ok(keys(['fire_major', 'fire_minor']).includes('ability:fire_minor'));
 });
 
 test('a fighter who starts wounded does not make everybody\'s health larger', () => {

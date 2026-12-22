@@ -398,7 +398,7 @@ const BC = {
     actions: [
         { key: 'strike', label: 'Strike', prof: 'hand_to_hand' },
         { key: 'body_blow', label: 'Reinforced Blow', prof: 'reinforcement' },
-        { key: 'spell', label: 'Spell', prof: 'mana_control' },
+        // No nameless Spell: every spell somebody has is a button of its own (their abilities).
         { key: 'construct', label: 'Created Weapon', prof: 'creation' },
     ],
     abilities: BC_ABILITIES,
