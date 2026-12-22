@@ -71,4 +71,5 @@ test('kit packs: your private ones first, and only plain picture paths', () => {
     assert.deepEqual(out.maps.map(p => [p.path, p.files]), [['local/maps', ['A.map.webp']], ['maps/town', ['B.map.webp']]]);
     assert.deepEqual([out['combat-art'], out.sounds, out.sprites], [[], ['sounds/common'], []]);
     assert.deepEqual(mergeKitPacks(null, 'x').maps, []);
+    assert.deepEqual(mergeKitPacks({ names: { Jab: 'Thrust' } }, { names: { Jab: 'Other', Cut: 'Slash', Bad: 3 } }).names, { Jab: 'Thrust', Cut: 'Slash' });
 });

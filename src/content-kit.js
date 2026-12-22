@@ -74,11 +74,12 @@ export function packsFromTree(tree) {
 
 /**
  * The lists of a downloaded kit made one, the first given before the next: { sprites, maps, 'combat-art': [{ path, files, ground? }],
- * sounds: [path] }. Anything that is not a plain path inside the kit is left out.
+ * sounds: [path], names: { 'my spell': 'whose picture it uses' } }. Anything that is not a plain path inside the kit is left out.
  */
 export function mergeKitPacks(...lists) {
-    const out = { sprites: [], maps: [], 'combat-art': [], sounds: [] };
+    const out = { sprites: [], maps: [], 'combat-art': [], sounds: [], names: {} };
     for (const list of lists) {
+        for (const [name, uses] of Object.entries(list?.names && typeof list.names === 'object' && !Array.isArray(list.names) ? list.names : {})) if (typeof uses === 'string' && !Object.hasOwn(out.names, name)) out.names[name] = uses;
         for (const kind of ['sprites', 'maps', 'combat-art']) {
             for (const p of Array.isArray(list?.[kind]) ? list[kind] : []) {
                 if (!safePath(p?.path) || !Array.isArray(p.files)) continue;

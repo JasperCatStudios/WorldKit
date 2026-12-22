@@ -44,6 +44,13 @@ async function readKit() {
     const packs = await readKitPacks();
     const pictures = new Map();
     for (const p of packs.sprites) for (const [key, list] of buildArtIndex(p.files, kitPackUrl(p.path)).index) if (!pictures.has(key)) pictures.set(key, list);
+    // Abilities that use the effect of another name (names.json in the kit), so that no picture is kept twice.
+    for (const [name, uses] of Object.entries(packs.names)) {
+        for (const what of ['effect', 'shot', 'beam']) {
+            const [key, list] = [`${artSlug(name)}|${what}`, pictures.get(`${artSlug(uses)}|${what}`)];
+            if (list && !pictures.has(key)) pictures.set(key, list);
+        }
+    }
     kitSprites = pictures;
     const [index, files, rows] = [new Map(), [], {}];
     for (const p of packs.maps) {
