@@ -3,7 +3,7 @@ import {
 } from '../../src/combat-fight.js';
 import {
     COLS, ROWS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
-    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, swingNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
+    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, swingNames, stepNames, downNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
     shotOf,
 } from '../../src/combat-map-core.js';
 import { unitBadge } from '../../src/ui-unit-badge.js';
@@ -314,6 +314,7 @@ export function createMapView(ctx) {
                 if (!action) return { deal: 'cannot answer', left: `${now}%` };
                 const f = forecast(type, state, a.id, b.id, action);
                 const after = percent((b.view.pools[role]?.cur || 0) - f.expected, max);
+                if (f.body && !f.weak) return { deal: `Cuts it ${Math.round(f.hit * 100)}%`, left: f.open ? `${now}%, ${f.body.weak} open` : `${now}%, cuts ${f.cuts}/${f.body.cuts}` };
                 return {
                     deal: `${Math.round((f.min / max) * 100)}–${Math.round((f.max / max) * 100)}%, hits ${Math.round(f.hit * 100)}%${f.crit > 0 ? `, crit ${Math.round(f.crit * 100)}%` : ''}`,
                     left: `${now}% → ${after}%`,
@@ -508,7 +509,7 @@ export function createMapView(ctx) {
     /* ---- showing a turn ------------------------------------------------------ */
 
     async function walk(id, path) {
-        playMapSound(['walk', 'step'], { ms: path.length * 170 + 250 });
+        playMapSound(stepNames(state.fighters[id]), { ms: path.length * 170 + 250 });
         for (const at of path.slice(1)) { putAt(id, at); await nap(170); }
     }
 
@@ -528,7 +529,11 @@ export function createMapView(ctx) {
         if (hit && e.taken > 0 && e.pool === poolRole(hit)) health[e.target] = Math.max(0, health[e.target] - e.taken);
         if (hit && e.taken > 0) word.push([e.target, `${Math.max(1, Math.round((e.taken / Math.max(1, hit.view.pools[e.pool]?.max || 1)) * 100))}`, e.band === 'crit' ? 'is-crit' : 'is-hurt']);
         if (e.bound) word.push([e.target, 'Held!', 'is-miss is-word']);
-        if (e.taken > 0) { /* said above */ } else if (hit && e.target !== e.actor && !e.guard && !e.tool) word.push([e.target, e.blocked > 0 ? 'Blocked' : e.evaded ? 'Dodged' : 'Miss', 'is-miss']);
+        if (e.seized) word.push([e.target, 'Seized!', 'is-miss is-word']);
+        if (e.freed) word.push([e.freed, 'Free!', 'is-heal is-word']);
+        if (e.cut > 0) word.push([e.target, e.opened ? `${e.weakName[0].toUpperCase()}${e.weakName.slice(1)} open!` : `Cut ${e.cuts}/${e.need}`, e.opened ? 'is-crit is-word' : 'is-hurt is-word']);
+        if (e.taken > 0 || e.cut > 0) { /* said above */ } else if (e.body && e.band !== 'miss' && e.band !== 'stalemate') word.push([e.target, e.weak ? 'Covered' : 'Glances off', 'is-miss']);
+        else if (hit && e.target !== e.actor && !e.guard && !e.tool) word.push([e.target, e.blocked > 0 ? 'Blocked' : e.evaded ? 'Dodged' : 'Miss', 'is-miss']);
         const gain = (id, n) => {
             if (!(n > 0) || poolRole(state.fighters[id]) !== 'health') return;
             health[id] = Math.min(maxOf(id), health[id] + n);
@@ -547,16 +552,17 @@ export function createMapView(ctx) {
         // A ward that caught the blow is seen on the one it protects, if it has a picture of its own.
         const ward = at && (e.passives || []).find(n => effectFor([n], 'effect'));
         if (ward) showEffect(at, [ward], { ms: 1 / speed, mirrored: !mirrored });
-        if (at && (isBlow(e) || e.healed > 0 || e.release || (e.target === e.actor && (e.braced > 0 || e.evading > 0)))) { showEffect(at, names, { ms: 1 / speed, mirrored }); playMapSound(names); }
+        if (at && (isBlow(e) || e.healed > 0 || e.mended > 0 || e.release || (e.target === e.actor && (e.braced > 0 || e.evading > 0)))) { showEffect(at, names, { ms: 1 / speed, mirrored }); playMapSound(names); }
         else if (e.support) playMapSound([e.again ? 'dance' : 'rally']);
         else if (e.guard) playMapSound(['defend']);
         else if (e.tool) playMapSound([e.toolType === 'stun' && e.landed ? 'stun' : e.toolType === 'smoke' || e.toolType === 'blind' ? 'smoke' : e.toolType === 'damage' ? 'fire crit' : 'miss']);
+        if (e.opened) setTimeout(() => { if (gone) return; playMapSound(['weak open', 'crit']); if (at) showEffect(at, ['weak open'], { ms: 1 / speed }); }, 200 / speed);
         if (e.bound) setTimeout(() => { if (!gone) playMapSound(['bound']); }, 260 / speed);
         // Heard once as somebody of yours falls to a quarter of their health, not at every blow after it.
         const f = state.fighters[e.target];
         const quarter = maxOf(e.target) / 4;
         if (f?.side === 'player' && !e.down && e.taken > 0 && e.pool === poolRole(f) && health[e.target] > quarter && health[e.target] - e.taken <= quarter) setTimeout(() => { if (!gone) playMapSound(['low health']); }, 500 / speed);
-        if (e.down) setTimeout(() => { if (!gone) playMapSound(['down']); }, 380 / speed);
+        if (e.down) setTimeout(() => { if (!gone) playMapSound(downNames(f)); }, 380 / speed);
     }
 
     /** Whether a blow is shot or cast from where they stand, and what flies. */

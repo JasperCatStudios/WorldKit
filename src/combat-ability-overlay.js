@@ -1,3 +1,4 @@
+import { normalizeBody } from './combat-body.js';
 import { ABILITY_KINDS, ABILITY_TRIGGERS } from './combat-abilities.js';
 
 /**
@@ -61,6 +62,13 @@ export function normalizeAbility(raw) {
     if (num(e.store) > 0 && effect.block) effect.store = Math.min(1, num(e.store));
     if (num(e.payout) > 0 && kind === 'active') effect.payout = Math.min(3, num(e.payout));
     if (num(e.bind) > 0 && kind === 'active') effect.bind = Math.min(1, num(e.bind));
+    if (kind === 'active') {
+        if (e.weak) effect.weak = true;
+        if (num(e.cut) > 0) effect.cut = Math.min(6, Math.round(num(e.cut)));
+        if (e.pierce) effect.pierce = true;
+        if (num(e.grab) > 0) { effect.grab = Math.min(1, num(e.grab)); effect.bite = Math.min(1, num(e.bite) || 0.5); }
+    }
+    if (kind === 'passive' && normalizeBody(a.body)) out.body = normalizeBody(a.body);
     if (kind === 'support') {
         const buff = {};
         for (const [id, v] of Object.entries(e.buff && typeof e.buff === 'object' ? e.buff : {})) if (str(id, 40) && num(v)) buff[str(id, 40)] = Math.max(-100, Math.min(100, Math.round(num(v))));
@@ -88,7 +96,8 @@ export function normalizeAbility(raw) {
         const stats = Object.entries(a.turns.stats && typeof a.turns.stats === 'object' ? a.turns.stats : {}).filter(([, n]) => Number.isFinite(n)).slice(0, 20);
         out.turns = {
             id: str(a.turns.id, 40), label: str(a.turns.label, 60) || out.label, weapon: { name: str(a.turns.weapon.name, 60), kind: str(a.turns.weapon.kind, 40) },
-            stats: Object.fromEntries(stats.map(([id, n]) => [str(id, 40), Math.max(-100, Math.min(100, n))])), ...(str(a.turns.desc, 300) ? { desc: str(a.turns.desc, 300) } : {}),
+            stats: Object.fromEntries(stats.map(([id, n]) => [str(id, 40), Math.max(-100, Math.min(100, n))])), ...(num(a.turns.health) > 0 ? { health: Math.min(9999, Math.round(num(a.turns.health))) } : {}),
+            ...(str(a.turns.desc, 300) ? { desc: str(a.turns.desc, 300) } : {}),
         };
     }
     if (kind === 'defensive' && a.form && typeof a.form === 'object' && str(a.form.id, 40)) {

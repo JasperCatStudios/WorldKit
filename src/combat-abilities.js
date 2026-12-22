@@ -24,6 +24,9 @@ import { madeAgainst } from './combat-weapon-traits.js';
  *   effect.payout   on an active: the blow carries what was kept, this many times over, and the weight is gone
  *   effect.bind     on an active: the chance that whoever it hurts is held where they stand for their next turn
  *
+ *   body            on a passive: ordinary blows only cut it, and a weak spot has to be opened (combat-body.js). effect.weak,
+ *                   effect.cut, effect.pierce and effect.grab on an active go with it
+ *
  * type.shared (optional): what everybody trained in something knows without picking it, see sharedAbilities.
  *
  * classes (optional): classes that have it without it being picked (a Dancer dances).
@@ -90,7 +93,7 @@ export function passivesFor(abilities, trigger, mode, view) {
  * by an action mid-fight (a Resurrección, a mask, a union), so it needs its own rule.
  *
  *   form: { id, label, swap }   on a defensive ability: using it puts its user in that form
- *   turns: { id, label, weapon: { name, kind }, stats }   on a passive: once a fight, free, its owner turns into this until the end
+ *   turns: { id, label, weapon: { name, kind }, stats, health }   (health: the form has a full bar of its own)   on a passive: once a fight, free, its owner turns into this until the end
  *   needs: { form: id }         an ability only usable while in that form
  *   swap: true                  while in the form, every ability that does not need it is put away
  *                               (passives too); without swap the form only adds its own
@@ -250,6 +253,7 @@ export function validateAbilities(type, validateExpr) {
             if (a.kind !== 'passive') errors.push(`${name} turns its owner into something, so it must be passive.`);
             if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !t.id || typeof t.label !== 'string' || !t.label) errors.push(`${name} turns needs an id and a label.`);
             else if (!t.weapon?.name || !(type?.gear?.kinds || []).some(k => k?.id === t.weapon?.kind)) errors.push(`${name} turns needs a weapon with a name and a kind this world has.`);
+            else if (t.health !== undefined && !(num(t.health) > 0)) errors.push(`${name} turns needs a health above 0, or none.`);
             else for (const [id, n] of Object.entries(t.stats || {})) if (!(type.stats || []).some(x => x.id === id) || !Number.isFinite(n)) errors.push(`${name} turns has a stat "${id}" this world does not have, or no number for it.`);
         }
         if (a.form !== undefined) {
@@ -265,6 +269,13 @@ export function validateAbilities(type, validateExpr) {
         for (const [k, most] of [['store', 1], ['payout', 3], ['bind', 1]]) if (num(e[k]) < 0 || num(e[k]) > most) errors.push(`${name} ${k} must be between 0 and ${most}.`);
         if (num(e.store) > 0 && !(num(e.block) > 0)) errors.push(`${name} stores what it blocks, so it must block something.`);
         if ((num(e.payout) > 0 || num(e.bind) > 0) && a.kind !== 'active') errors.push(`${name} pays out or holds with a blow, so it must be active.`);
+        if (a.body !== undefined) {
+            const b = a.body;
+            if (a.kind !== 'passive' || !b || typeof b !== 'object' || !(num(b.cuts) >= 1)) errors.push(`${name} is a body, so it must be passive and say how many cuts open it.`);
+            else for (const id of b.cutBy || []) if (!profIds.has(id)) errors.push(`${name} can be cut by "${id}", a proficiency the type does not have.`);
+        }
+        if ((e.weak || num(e.cut) > 0 || num(e.grab) > 0) && a.kind !== 'active') errors.push(`${name} strikes a weak spot, cuts or seizes, so it must be active.`);
+        if (num(e.grab) < 0 || num(e.grab) > 1 || num(e.bite) < 0 || num(e.bite) > 1) errors.push(`${name} grab and bite must be between 0 and 1.`);
         if (num(e.drain) > 0 && a.kind === 'defensive') errors.push(`${name} drain needs a blow to take from.`);
     }
     return { errors, warnings };

@@ -269,3 +269,10 @@ test('the plain Spell is left out while they have a spell of their own they can 
     assert.ok(keys(['mana_skin']).includes('spell'), 'only a guard');
     assert.ok(keys(['fire_major'], 0).includes('spell'), 'out of mana');
 });
+
+test('a fighter who starts wounded does not make everybody\'s health larger', () => {
+    const fresh = [soul('a', 'player', {}), soul('z', 'foe', {})];
+    const hurt = structuredClone(fresh);
+    hurt[1].data.pools = { health: 2 };
+    assert.equal(calibrate(bleach, hurt, { mode: 'fight' }).scale, calibrate(bleach, fresh, { mode: 'fight' }).scale);
+});

@@ -1,3 +1,4 @@
+import { bodyOf, isOpen } from '../../src/combat-body.js';
 import { weightOf } from '../../src/combat-abilities.js';
 import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
 import { getContext } from '../../../../../extensions.js';
@@ -22,7 +23,7 @@ import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js
 import { addRecord, tallyAgainst, rivalryBlock } from '../../src/rivalry.js';
 import { tallyText } from '../../src/rivalry-core.js';
 import { openRivalryEditor } from '../../src/ui-rivalry.js';
-import { rate, calibrate, SPAR_SHARE } from '../../src/combat-pace.js';
+import { rate, calibrate, hasBody, SPAR_SHARE } from '../../src/combat-pace.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 import { activeCombatType, combatPrefs, personaRecordFor, isPersonaChar, isCombatDisabled, genericClasses, enemyPortraitUrl } from '../../src/combat-access.js';
 import { expandGenericPicks, tidyGenericPicks, genericCount, isGeneric, MAX_GENERIC_COUNT, MAX_GENERIC_SIDE } from '../../src/combat-generic.js';
@@ -382,10 +383,13 @@ function fighterCard(fighter) {
         info.append(row);
     }
     if (fighter.down) info.append(el('small', 'snpc-fight-downtag', fighter.fled ? 'Fled' : session.state.mode === 'spar' ? 'Yielded' : 'Down'));
+    else if (fighter.held) info.append(el('small', 'snpc-fight-downtag', `Seized by ${session.state.fighters[fighter.held]?.name || 'the enemy'}`));
     else if (fighter.stun > 0) info.append(el('small', 'snpc-fight-downtag', 'Stunned'));
     else if ((fighter.effects || []).some(e => e.type === 'bind')) info.append(el('small', 'snpc-fight-downtag', 'Held'));
     else if (weightOf(fighter) > 0) info.append(el('small', 'snpc-fight-downtag', `Carries ${Math.round(weightOf(fighter) * 100)}%`));
     else if (fighter.guarding) info.append(el('small', 'snpc-fight-downtag', `Guarding ${session.state.fighters[fighter.guarding.id]?.name || ''}`.trim()));
+    const body = !fighter.down && bodyOf(fighter.abilities);
+    if (body) info.append(el('small', 'snpc-fight-downtag', isOpen(fighter, body) ? `The ${body.weak} lies open` : `Cuts ${fighter.cuts || 0}/${body.cuts}`));
     card.append(info);
     return card;
 }
@@ -394,6 +398,8 @@ function describe(event) {
     if (event.skip) return event.reason;
     const actor = session.state.fighters[event.actor];
     const target = session.state.fighters[event.target];
+    if (event.passive && event.mended !== undefined) return `${actor.name}'s wounds close${event.mended > 0 ? ` (cuts ${event.cuts}/${event.need})` : ''}${event.healed > 0 ? `, ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health back` : ''}.`;
+    if (event.bite) return `${actor.name} bites down on ${target.name}: ${Math.max(1, Math.round((event.taken / Math.max(1, target.view.pools[event.pool]?.max || 1)) * 100))}% to ${event.pool}.${event.down ? ` ${target.name} falls.` : ''}`;
     if (event.passive) return `${actor.name} — ${event.label}: recovers ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health.`;
     const share = (who, n) => `${Math.max(1, Math.round((n / Math.max(1, who.view.pools.health?.max || 1)) * 100))}%`;
     // Running away (fork): the try, and how it went.
@@ -446,6 +452,12 @@ function describe(event) {
     if (event.healed > 0) extras.push(`recovers ${Math.max(1, Math.round((event.healed / target.view.pools.health.max) * 100))}% health`);
     if (event.paid) extras.push(`everything ${actor.name} had stored goes into it`);
     if (event.stored > 0) extras.push(`${target.name} keeps the force of it (${event.stored}% of what they can carry)`);
+    if (event.cut > 0) extras.push(event.opened ? `the ${event.weakName} lies open` : `cut ${event.cuts}/${event.need}`);
+    else if (event.body && !event.weak && event.band !== 'miss' && event.band !== 'stalemate') extras.push('it glances off');
+    if (event.weak === 'struck') extras.push(`into the ${event.weakName}`);
+    if (event.weak === 'closed') extras.push(`the ${event.weakName} is still covered`);
+    if (event.freed) extras.push(`${session.state.fighters[event.freed]?.name || 'a friend'} is free`);
+    if (event.seized) extras.push(`${target.name} is seized`);
     if (event.bound) extras.push(`${target.name} is held in place`);
     if (event.drained > 0) extras.push(`${actor.name} drains ${Math.max(1, Math.round((event.drained / actor.view.pools.health.max) * 100))}% health`);
     const note = extras.length ? ` [${extras.join('; ')}]` : '';
@@ -1016,8 +1028,8 @@ function drawSetup(body) {
     if (state) {
         if (!watch) {
             // How hard this fight is, from level and the gap between their stats and yours.
-            const r = rate(type, people);
-            words.push(`${r.label}: about ${mode === 'spar' ? Math.max(2, Math.round(r.turns * SPAR_SHARE)) : Math.round(r.turns)} turns.`);
+            const r = hasBody(type, people) ? calibrate(type, people, { mode }) : rate(type, people);
+            words.push(`${r.label}: about ${mode === 'spar' && !r.scale ? Math.max(2, Math.round(r.turns * SPAR_SHARE)) : Math.round(r.turns)} turns.`);
             // A world with an elemental wheel (Black Clover): how the two affinities meet. Nothing for the others.
             const wheel = wheelNote(type, project(people[0].data, type), project(people.find(p => p.side === 'foe').data, type), player.name || 'You', ready.foe.name);
             if (wheel) words.push(wheel);

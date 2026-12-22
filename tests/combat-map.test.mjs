@@ -199,7 +199,7 @@ test('figures: a picture for one kind of weapon comes before the plain one, and 
     const f = { name: 'Ashe', loadout: { main: { kind: 'bow', name: 'Iron Bow' } }, view: { meta: { class: 'Archer' } } };
     assert.equal(M.weaponStyle(f), 'bow');
     assert.deepEqual(M.figureNames(f).slice(0, 2), ['Ashe bow', 'Ashe']);
-    assert.deepEqual(M.figureNames({ ...f, form: { label: 'Masked' } }).slice(0, 3), ['Ashe Masked', 'Ashe bow', 'Ashe']);
+    assert.deepEqual(M.figureNames({ ...f, form: { label: 'Masked' } }).slice(0, 3), ['Ashe Masked', 'Masked', 'Ashe bow']);
     const { index } = buildArtIndex(['Ashe.idle.webp', 'Ashe axe.idle.webp'], '/x/');
     assert.deepEqual(M.spriteFor(index, M.figureNames(f), 'attack'), ['/x/Ashe.idle.webp']);
 });

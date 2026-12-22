@@ -1079,6 +1079,20 @@ You can also give the map sounds of your own with a sound pack in `data/<your us
 
 The way a weapon moves is read from its kind and name (boots fight like fists, a chain like a whip) and only decides the figure, the icon and the reach. What it does stays with your weapon rules and abilities.
 
+#### Bodies with a weak spot
+
+Some foes cannot be worn down: a Titan, a golem, a machine. World rules can give an ability a **body**, and whoever has that ability fights like this:
+
+- **Ordinary blows only cut it.** The number over it says how far you are ("Cut 1/2"). Some weapons cannot cut it at all and glance off. Armoured bodies need a strong blow or one that pierces.
+- **Enough cuts open the weak spot** ("Nape open!"). A move aimed at the weak spot then takes most or all of its health. Aimed at a closed one, only a perfect hit gets through, at half its worth.
+- **Its wounds close** on each of its own turns, so go in together: one opens it, the next one strikes.
+- **It can seize somebody.** They lose their turn, and on its next turn it bites down. Any friend who cuts it first sets them free.
+- **Somebody can turn into one** in the middle of a fight, with a full bar of health for that form. In a spar nobody does.
+
+Such a fight is not stretched or shortened to a set length: it uses the numbers on the sheets, and the setup screen judges it by how often your side would win. In world rules the keys are `body` on a passive ability, `weak`, `cut`, `pierce`, `grab` and `bite` in the effect of an active one, and `health` in `turns`.
+
+The Content Kit's **Battle Effects** pack has pictures for all of this. Your own go in `combat-sprites/` as `Body Cut.effect.webp`, `Weak Open.effect.webp`, `Weak Struck.effect.webp`, `Seized.effect.webp`, `Titan Bite.effect.webp`, `Titan Release.effect.webp`, `Titan.effect.webp` and `Steam.effect.webp`. Guns sound like what they are called: pistol, revolver, rifle, musket, sniper, shotgun, machine gun or silenced.
+
 #### Combat art
 
 A picture can play over the fight, with a sound, when someone attacks, lands a critical hit, is hurt, defends, evades or protects a friend, or uses an ability that has its own picture. **A moment with no picture shows nothing and plays nothing**, so a fight without art is just as it was. Tap a picture to skip it.

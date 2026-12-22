@@ -85,8 +85,22 @@ export function rate(type, people) {
     return { ratio, turns, label: labelForTurns(base) };
 }
 
+/**
+ * Whether somebody here has a body only a weak spot ends (combat-body.js), or turns into something with one. Health says
+ * nothing about how long such a fight lasts, so it is fought at the numbers on the sheets.
+ */
+export function hasBody(type, people) {
+    const library = new Map((type.abilities || []).map(a => [a.id, a]));
+    return people.some(p => (p.data?.abilities || []).some(id => library.get(id)?.body || library.get(id)?.turns?.health));
+}
+
+/** How hard a fight is by how often it is won: the computer plays both sides, without a map. */
+export function labelForWins(share) {
+    return share >= 0.65 ? 'Easy' : share >= 0.35 ? 'Medium' : share >= 0.1 ? 'Hard' : 'Boss';
+}
+
 /** Median actions in `runs` seeded fights, both sides playing the computer's choice. */
-export function simulate(type, people, opts, poolScale, runs = 41) {
+export function simulate(type, people, opts, poolScale, runs = 41, tally = null) {
     const lengths = [];
     for (let i = 0; i < runs; i++) {
         const state = startFight(type, people, { ...opts, seed: 9000 + i, poolScale });
@@ -107,6 +121,7 @@ export function simulate(type, people, opts, poolScale, runs = 41) {
             }
         }
         lengths.push(n);
+        if (tally && state.over?.loser === 'foe') tally.wins = (tally.wins || 0) + 1;
     }
     lengths.sort((a, b) => a - b);
     return lengths[Math.floor(lengths.length / 2)];
@@ -119,6 +134,14 @@ export function simulate(type, people, opts, poolScale, runs = 41) {
 export function calibrate(type, people, opts = {}) {
     const mode = opts.mode === 'fight' ? 'fight' : 'spar';
     const rated = rate(type, people);
+    if (hasBody(type, people)) {
+        const tally = {};
+        const n = simulate(type, people, { ...opts, mode }, 1, 41, tally);
+        return { scale: 1, expected: n, target: n, ratio: rated.ratio, label: labelForWins((tally.wins || 0) / 41), turns: n };
+    }
+    // Measured with everybody unhurt. A fighter who starts wounded is then beaten sooner; sized from the wound instead,
+    // two health left on one of them made everybody's health many times larger.
+    const fresh = people.map(p => ({ ...p, data: { ...p.data, pools: {} } }));
     const target = Math.max(2, mode === 'spar' ? rated.turns * SPAR_SHARE : rated.turns);
     let lo = Math.log(0.05);
     let hi = Math.log(80);
@@ -128,7 +151,7 @@ export function calibrate(type, people, opts = {}) {
         const mid = (lo + hi) / 2;
         scale = Math.exp(mid);
         // With many fighters the search starts rough and ends fine, so the fight does not keep anybody waiting.
-        got = simulate(type, people, { ...opts, mode }, scale, people.length > 2 && i < 8 ? 11 : 41);
+        got = simulate(type, fresh, { ...opts, mode }, scale, people.length > 2 && i < 8 ? 11 : 41);
         if (got < target) lo = mid; else hi = mid;
     }
     return { scale, expected: got, target, ratio: rated.ratio, label: rated.label, turns: rated.turns };
