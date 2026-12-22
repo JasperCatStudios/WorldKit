@@ -56,10 +56,11 @@ Write one WorldKit activity file. Follow every rule in "The writer's rules" exac
 Start from the template. Change only the lines marked CHANGE and the parts marked GAME.
 Keep the safe frame (alive, stopTimer, finish) as it is.
 The game: <your description here>
-Answer with the whole JavaScript file and nothing else. No explanations. No ``` fences.
+Answer with the whole file in ONE code block, from (function () { to })();
+Put nothing before or after the code block. No explanations.
 ```
 
-4. Save the answer as a `.js` file and check it in the console (section 1). If there is a red error, paste the error and the line it names back to the model and ask it to fix only that.
+4. Copy the whole answer into a `.js` file. Some chat sites split one file over several boxes, and their Copy button takes only one box, so check that the file starts with `(function () {` and ends with `})();`. Then check it in the console (section 1). If there is a red error, paste the error and the line it names back to the model and ask it to fix only that.
 5. A low temperature (0.2 to 0.4) gives fewer typing mistakes.
 
 ## The writer's rules
@@ -71,6 +72,7 @@ Everything from here to the end is for whoever writes the file.
 - One plain JavaScript file, run as a classic browser script. **No `import`, no `export`, no `require`, no TypeScript, no JSX.**
 - It registers one activity with `window.WorldkitActivities.register({ ... })` and does nothing else on the page.
 - Wrap it exactly like the template: `(function () { ... })();` with `register()` called at the end.
+- When you answer in a chat, put the whole file in one code block, with nothing before or after it.
 
 ### The rules
 
@@ -295,6 +297,7 @@ These come from real files that failed.
 | `settle({ winners: [api.partner.name] })` | A winner called "undefined" | `winners: [api.partner]`, only when there is a partner |
 | Light backgrounds like `#f9f9f9` | Pale text on a pale box, unreadable | No background colours, or dark ones |
 | `import` or `export` at the top | `SyntaxError` | Plain script, wrapped like the template |
+| The answer split over two code boxes, and only the second one copied | `SyntaxError: Unexpected token '}'`, because `(function () {` was left behind | One code block for the whole file; copy all of it |
 | A button that runs `startGame()` again without `api.restart()` | A second game runs inside the first, with two timers | Use the result card's Play again |
 
 ### Checklist
@@ -303,6 +306,7 @@ Go through every line before handing the file over.
 
 - [ ] No text in quotes runs over two lines.
 - [ ] No `import`, `export` or `require`. The file is wrapped in `(function () { ... })();` and ends with the `register` lines of the template.
+- [ ] The whole file is in one code block: its first line of code is `(function () {` and its last is `})();`.
 - [ ] `id` is lower case with dashes, `tab` is one of the four tabs, `icon` starts with `fa-`.
 - [ ] `run(api)` starts with `api.win.main.replaceChildren(root)` and draws only inside `root`.
 - [ ] Every `api.` name used is in the table above.
