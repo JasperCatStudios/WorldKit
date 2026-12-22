@@ -1,0 +1,480 @@
+import {
+    takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike,
+} from './combat-fight.js';
+import { artSlug } from './combat-art-core.js';
+
+/**
+ * The battle map, the rules (fork): a small board, 6 wide and 8 tall, laid over the fight engine.
+ *
+ * The engine (combat-fight.js) still rolls every blow. This only says where everyone stands, how far they move, whom
+ * they can reach, whose phase it is, and what a computer-run fighter does with all that:
+ *
+ *   phases     your side moves and acts in any order, then theirs, instead of the initiative order
+ *   movement   by how a fighter gets about: on foot 2, in heavy armour 1, on horseback 3, in the air 2
+ *   terrain    '.' open ground   'f' forest (2 steps on foot, closed to horses)   'm' mountain and 'w' water (only
+ *              flyers cross)     '#' wall (nobody)
+ *   reach      blades and fists 1, bows exactly 2, spells 1 or 2, thrown weapons 1 or 2; an action may say its own
+ *              with `range: [min, max]`
+ *   answers    whoever is attacked and still stands strikes back, when their own weapon reaches
+ *
+ * Pure: no DOM, no SillyTavern imports.
+ */
+
+export const COLS = 6;
+export const ROWS = 8;
+export const TERRAIN = Object.freeze({
+    '.': 'Open ground', f: 'Forest', m: 'Mountain', w: 'Water', '#': 'Wall',
+});
+export const MOVE_LABELS = Object.freeze({ foot: 'On foot', armor: 'Armoured', horse: 'Mounted', flier: 'Flying' });
+const STEPS = Object.freeze({ foot: 2, armor: 1, horse: 3, flier: 2 });
+
+/** The maps that come with the module. They are drawn, not pictures. */
+export const BUILTIN_MAPS = Object.freeze([
+    { id: 'plains', name: 'Open field', rows: ['......', '..f...', '......', '.f..m.', '.m..f.', '......', '...f..', '......'] },
+    { id: 'river', name: 'River crossing', rows: ['..f...', '......', '.m..f.', 'w.ww.w', 'w.ww.w', '.f..m.', '......', '...f..'] },
+    { id: 'pass', name: 'Mountain pass', rows: ['......', '.m..m.', 'mm..mm', 'm.f..m', 'm..f.m', 'mm..mm', '.m..m.', '......'] },
+    { id: 'forest', name: 'Deep forest', rows: ['......', '.f.ff.', 'f..f..', '..f..f', 'f..f..', '..f..f', '.ff.f.', '......'] },
+    { id: 'fort', name: 'Ruined fort', rows: ['......', '.#..#.', '.#..#.', '......', '..##..', '......', '.#..#.', '......'] },
+].map(m => Object.freeze({ ...m, rows: Object.freeze(m.rows) })));
+
+/** Eight rows of six known letters, whatever was given: anything unknown or missing is open ground. */
+export function normalizeRows(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    return Array.from({ length: ROWS }, (_, y) => Array.from({ length: COLS }, (_, x) => {
+        const c = String(list[y] ?? '')[x];
+        return Object.prototype.hasOwnProperty.call(TERRAIN, c) ? c : '.';
+    }).join(''));
+}
+
+export const inside = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
+export const keyOf = (x, y) => `${x},${y}`;
+export const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+const NEIGHBOURS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+/** What a step onto this ground costs, or Infinity when it cannot be entered. */
+export function stepCost(ground, move) {
+    if (ground === '#') return Infinity;
+    if (move === 'flier') return 1;
+    if (ground === 'm' || ground === 'w') return Infinity;
+    if (ground === 'f') return move === 'horse' ? Infinity : move === 'foot' ? 2 : 1;
+    return 1;
+}
+
+/* ---- the fighters ------------------------------------------------------------------ */
+
+const FLYING = /pegasus|falcon|wyvern|flier|flyer|dragon rider|dragon knight|barbarossa|verrat/i;
+const ARMOURED = /armou?red|fortress|emperor|general/i;
+const MOUNTED = /cavalier|paladin|great knight|bow knight|dark knight|holy knight|death knight|valkyrie|cavalry|horse|rider|mounted/i;
+
+/** How a fighter gets about: by their class where it says so, else by what they are trained in. */
+export function moveKind(fighter) {
+    const view = fighter?.view;
+    const cls = String(view?.meta?.class || fighter?.className || '').trim();
+    for (const [re, kind] of [[FLYING, 'flier'], [ARMOURED, 'armor'], [MOUNTED, 'horse']]) if (re.test(cls)) return kind;
+    if (cls) return 'foot';
+    const tags = view?.tags;
+    return tags?.has?.('flying') ? 'flier' : tags?.has?.('mounted') ? 'horse' : tags?.has?.('armored') ? 'armor' : 'foot';
+}
+
+const THROWN = /javelin|hand axe|short spear|short axe|tomahawk|^spear$|levin|bolt axe|creator|chakram|shuriken/i;
+const BOWS = /bow|archery/i;
+
+/** What a fighter's weapon looks like, whatever the world calls it: the icon over them and the way they move. */
+export const WEAPON_STYLES = Object.freeze(['sword', 'lance', 'axe', 'bow', 'dagger', 'fists', 'tome', 'staff']);
+const STYLE_WORDS = [
+    ['bow', /bow|archery/i], ['dagger', /dagger|knife|shuriken/i], ['lance', /lance|spear|javelin|trident|halberd/i], ['axe', /axe|hammer|mace/i],
+    ['sword', /sword|blade|zanpakut|zanjutsu|katana|rapier/i], ['staff', /staff|faith|healing/i],
+    ['tome', /tome|grimoire|kid[oō]|reason|magic|mana|creation|cero|bala|gint|reishi|reiatsu|fullbring/i],
+    ['fists', /fist|gauntlet|brawl|hakuda|hand.to.hand|hand_to_hand|unarmed|reinforcement|strength/i],
+];
+export function weaponStyle(fighter) {
+    const main = fighter?.loadout?.main;
+    const focus = fighter?.loadout?.focus;
+    const best = (fighter?.view?.profs || []).filter(p => p.rankIndex >= 0 && (p.roles.includes('weapon') || p.roles.includes('magic')))
+        .sort((a, b) => b.rankIndex - a.rankIndex)[0];
+    const words = [
+        ...(main && !main.default ? [main.kind, main.kindLabel, main.name] : []), fighter?.weapon?.prof, fighter?.weapon?.name,
+        ...(focus ? [focus.kind, focus.kindLabel] : []), best?.id, best?.label, main?.kind,
+    ].filter(Boolean).map(String);
+    for (const w of words) for (const [style, re] of STYLE_WORDS) if (re.test(w)) return style;
+    return 'fists';
+}
+
+/** How far an action reaches, as [nearest, farthest]. Things done to oneself reach only oneself. */
+export function actionRange(fighter, action) {
+    if (!action || action.self) return [0, 0];
+    if (action.key === 'guard') return [1, 1];
+    if (action.tool || String(action.key || '').startsWith('tool:')) return [0, 2];
+    if (Array.isArray(action.range) && action.range.length === 2) {
+        const lo = Math.max(0, Math.round(Number(action.range[0]) || 0));
+        return [lo, Math.max(lo, Math.round(Number(action.range[1]) || 0))];
+    }
+    if (action.key === 'unarmed') return [1, 1];
+    const prof = fighter?.view?.prof?.(action.prof) || null;
+    const tags = prof?.tags || [];
+    // The weapon in hand decides for a weapon attack: in some worlds a bow is used with a skill that is not a bow's.
+    const held = action.weapon ? `${fighter?.loadout?.main?.kind || ''} ${fighter?.loadout?.main?.kindLabel || ''}` : '';
+    if (BOWS.test(held) || BOWS.test(prof?.id || '') || tags.includes('bow')) return /longbow/i.test(fighter?.weaponName || '') ? [2, 3] : [2, 2];
+    if (prof?.roles?.includes('magic') || tags.includes('ranged')) return [1, 2];
+    if ((action.weapon || action.key === 'weapon') && THROWN.test(String(fighter?.weaponName || '').trim())) return [1, 2];
+    return [1, 1];
+}
+
+/** Every attack this fighter could make now, with its reach: [{ action, range }]. */
+export function attacksOf(type, state, fighter) {
+    return offeredActions(type, fighter.view, fighter.weapon, activeAbilities(fighter), state.mode, fighter.loadout)
+        .filter(a => !a.self && canPay(fighter.view, a)).map(action => ({ action, range: actionRange(fighter, action) }));
+}
+
+const within = (d, [lo, hi]) => d >= lo && d <= hi;
+
+/* ---- the board --------------------------------------------------------------------- */
+
+/** The largest piece of ground that can be walked from end to end, so nobody starts cut off from the fight. */
+function mainGround(rows) {
+    const seen = new Set();
+    let best = new Set();
+    for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+            if (seen.has(keyOf(x, y)) || stepCost(rows[y][x], 'foot') === Infinity) continue;
+            const part = new Set([keyOf(x, y)]);
+            const queue = [[x, y]];
+            while (queue.length) {
+                const [cx, cy] = queue.pop();
+                for (const [dx, dy] of NEIGHBOURS) {
+                    const k = keyOf(cx + dx, cy + dy);
+                    if (!inside(cx + dx, cy + dy) || part.has(k) || stepCost(rows[cy + dy][cx + dx], 'foot') === Infinity) continue;
+                    part.add(k);
+                    queue.push([cx + dx, cy + dy]);
+                }
+            }
+            for (const k of part) seen.add(k);
+            if (part.size > best.size) best = part;
+        }
+    }
+    return best;
+}
+
+/**
+ * Lays a fight out on a map: your side along the bottom, theirs along the top. The fight then runs in phases, and the
+ * engine asks the board who can be reached.
+ * @param {object} state from startFight
+ * @param {{ id?: string, name?: string, rows: string[] }} map
+ */
+export function createBoard(state, map) {
+    const rows = normalizeRows(map?.rows);
+    const ground = mainGround(rows);
+    const units = {};
+    const taken = new Set();
+    for (const side of ['player', 'foe']) {
+        const lines = Array.from({ length: ROWS }, (_, i) => (side === 'player' ? ROWS - 1 - i : i));
+        const spots = lines.flatMap(y => [2, 3, 1, 4, 0, 5].map(x => [x, y]));
+        const people = state.order.map(id => state.fighters[id]).filter(f => f.side === side)
+            .sort((a, b) => (b.id === 'player') - (a.id === 'player'));
+        for (const f of people) {
+            const move = moveKind(f);
+            const spot = spots.find(([x, y]) => ground.has(keyOf(x, y)) && !taken.has(keyOf(x, y)) && stepCost(rows[y][x], move) < Infinity)
+                || spots.find(([x, y]) => !taken.has(keyOf(x, y)) && stepCost(rows[y][x], move) < Infinity)
+                || spots.find(([x, y]) => !taken.has(keyOf(x, y)));
+            taken.add(keyOf(...spot));
+            units[f.id] = { id: f.id, x: spot[0], y: spot[1], move, steps: STEPS[move], acted: false };
+        }
+    }
+    const board = { mapId: map?.id || '', name: map?.name || '', rows, units, phase: 'player', turn: 1 };
+    state.tactical = true;
+    state.reach = (fromId, toId, action) => canReach(state, board, fromId, toId, action);
+    state.round = 1;
+    openPhase(state, board);
+    return board;
+}
+
+/** Whether one fighter, where they stand, reaches another with this action. */
+export function canReach(state, board, fromId, toId, action) {
+    const a = board.units[fromId];
+    const b = board.units[toId];
+    return Boolean(a && b) && within(distance(a, b), actionRange(state.fighters[fromId], action));
+}
+
+/** The one standing on a tile, or null. The fallen are off the map. */
+export function unitAt(state, board, x, y) {
+    return Object.values(board.units).find(u => u.x === x && u.y === y && !state.fighters[u.id].down) || null;
+}
+
+/**
+ * Where a fighter can end their move: Map of "x,y" -> { x, y, cost, from }. Friends can be passed but not stood on;
+ * foes block the way. Their own tile is always in it.
+ */
+export function reachable(state, board, id) {
+    const unit = board.units[id];
+    const side = state.fighters[id].side;
+    const best = new Map([[keyOf(unit.x, unit.y), { x: unit.x, y: unit.y, cost: 0, from: null }]]);
+    const open = [best.get(keyOf(unit.x, unit.y))];
+    while (open.length) {
+        open.sort((a, b) => a.cost - b.cost);
+        const at = open.shift();
+        if (best.get(keyOf(at.x, at.y)) !== at) continue;
+        for (const [dx, dy] of NEIGHBOURS) {
+            const x = at.x + dx;
+            const y = at.y + dy;
+            if (!inside(x, y)) continue;
+            const cost = at.cost + stepCost(board.rows[y][x], unit.move);
+            if (cost > unit.steps || (best.get(keyOf(x, y))?.cost ?? Infinity) <= cost) continue;
+            const there = unitAt(state, board, x, y);
+            if (there && state.fighters[there.id].side !== side) continue;
+            const node = { x, y, cost, from: keyOf(at.x, at.y) };
+            best.set(keyOf(x, y), node);
+            open.push(node);
+        }
+    }
+    const out = new Map();
+    for (const [k, n] of best) {
+        const there = unitAt(state, board, n.x, n.y);
+        out.set(k, { ...n, stop: !there || there.id === id });
+    }
+    return out;
+}
+
+/** The tiles walked to get to one of the reachable ones, first to last (the start included). */
+export function pathTo(reach, x, y) {
+    const out = [];
+    for (let k = keyOf(x, y); k && reach.has(k) && out.length < COLS * ROWS; k = reach.get(k).from) out.unshift({ x: reach.get(k).x, y: reach.get(k).y });
+    return out;
+}
+
+/** Every tile a fighter could strike this turn after moving, as a Set of "x,y". */
+export function threatTiles(type, state, board, id, reach = reachable(state, board, id)) {
+    const ranges = attacksOf(type, state, state.fighters[id]).map(a => a.range);
+    const out = new Set();
+    for (const n of reach.values()) {
+        if (!n.stop) continue;
+        for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (ranges.some(r => within(distance(n, { x, y }), r))) out.add(keyOf(x, y));
+    }
+    return out;
+}
+
+/** The danger area: every tile somebody on this side could strike next. */
+export function dangerArea(type, state, board, side) {
+    const out = new Set();
+    for (const f of living(state, side)) for (const k of threatTiles(type, state, board, f.id)) out.add(k);
+    return out;
+}
+
+/**
+ * The tile to attack somebody from: the one asked for when it will do, else one they cannot answer from, else the
+ * nearest. Null when no reachable tile is in range.
+ */
+export function attackTile(type, state, board, id, targetId, reach = reachable(state, board, id), prefer = null) {
+    const me = state.fighters[id];
+    const foe = state.fighters[targetId];
+    const at = board.units[targetId];
+    const mine = attacksOf(type, state, me).map(a => a.range);
+    const theirs = answersOf(type, state, foe);
+    const good = (n) => n.stop && mine.some(r => within(distance(n, at), r));
+    const asked = prefer && reach.get(keyOf(prefer.x, prefer.y));
+    if (asked && good(asked)) return { x: asked.x, y: asked.y };
+    let best = null;
+    let score = Infinity;
+    for (const n of reach.values()) {
+        if (!good(n)) continue;
+        const s = (theirs.some(r => within(distance(n, at), r)) ? 100 : 0) + n.cost;
+        if (s < score) { best = n; score = s; }
+    }
+    return best && { x: best.x, y: best.y };
+}
+
+/** The reaches somebody can strike back at: their attacks that cost nothing. */
+function answersOf(type, state, fighter) {
+    if (fighter.stun > 0) return [];
+    return offeredActions(type, fighter.view, fighter.weapon, [], state.mode, fighter.loadout)
+        .filter(a => !a.self && !(a.cost?.amount)).map(a => actionRange(fighter, a));
+}
+
+/** Whether somebody struck from this tile could strike back. */
+export function canAnswer(type, state, board, targetId, from) {
+    return answersOf(type, state, state.fighters[targetId]).some(r => within(distance(board.units[targetId], from), r));
+}
+
+/* ---- phases ------------------------------------------------------------------------ */
+
+const otherSide = (side) => (side === 'player' ? 'foe' : 'player');
+
+/** A phase opens: everyone on that side may act again, except the stunned, who lose it. */
+function openPhase(state, board) {
+    state.round = board.turn;
+    for (const f of living(state, board.phase)) {
+        const unit = board.units[f.id];
+        unit.acted = false;
+        if (!(f.stun > 0)) continue;
+        f.stun--;
+        unit.acted = true;
+        state.log.push({ actor: f.id, skip: true, stunned: true, reason: `${f.name} is stunned and loses the turn.` });
+        passTurn(state, f.id);
+    }
+}
+
+/** Those on the side whose phase it is who have not acted yet. */
+export function waiting(state, board) {
+    return state.over ? [] : living(state, board.phase).filter(f => !board.units[f.id].acted);
+}
+
+/** Hands the field to the other side. A side with nobody able to act (all stunned) is passed over. */
+export function endPhase(state, board) {
+    for (const f of waiting(state, board)) { board.units[f.id].acted = true; passTurn(state, f.id); }
+    for (let i = 0; i < 4 && !state.over; i++) {
+        if (board.phase === 'foe') board.turn++;
+        board.phase = otherSide(board.phase);
+        openPhase(state, board);
+        if (waiting(state, board).length) return;
+    }
+}
+
+/**
+ * One fighter's whole turn: move, then act (or wait, with no action). An action that cannot be done leaves them where
+ * they were, with their turn still to take.
+ * @param {{ to?: { x: number, y: number }, action?: string, targetId?: string }} order
+ * @returns {{ ok: boolean, reason?: string, path?: object[], events?: object[], phaseOver?: boolean }}
+ */
+export function actOnMap(type, state, board, id, { to, action, targetId } = {}) {
+    const unit = board.units[id];
+    const fighter = state.fighters[id];
+    if (state.over) return { ok: false, reason: 'The fight is over.' };
+    if (!unit || fighter.down || fighter.side !== board.phase || unit.acted) return { ok: false, reason: 'They cannot act now.' };
+    const reach = reachable(state, board, id);
+    const goal = to || unit;
+    const spot = reach.get(keyOf(goal.x, goal.y));
+    if (!spot?.stop) return { ok: false, reason: 'They cannot get there.' };
+    const path = pathTo(reach, goal.x, goal.y);
+    const before = { x: unit.x, y: unit.y };
+    unit.x = goal.x;
+    unit.y = goal.y;
+    let events = [];
+    if (action) {
+        state.turn = state.order.indexOf(id);
+        const out = takeTurn(type, state, action, targetId ?? id);
+        if (!out.ok) { Object.assign(unit, before); return { ok: false, reason: out.reason }; }
+        events = [...(out.events || [])];
+        // Whoever was struck answers, once: a riposte or a countering ability is already an answer. A tool is not a blow.
+        const struck = events.find(e => e.actor === id && e.target !== id && !e.guard && !e.tool && !e.passive);
+        if (struck && !events.some(e => e.counter && e.target === id)) events.push(...counterStrike(type, state, struck.target, id));
+    } else passTurn(state, id);
+    unit.acted = true;
+    const phaseOver = !state.over && !waiting(state, board).length;
+    return { ok: true, path, events, phaseOver };
+}
+
+/* ---- the computer's side ----------------------------------------------------------- */
+
+const poolOf = (state, f) => (state.mode === 'spar' && f.view.pools.guard ? f.view.pools.guard : f.view.pools.health);
+const edgeOf = (state, f) => (f.side === 'player' ? state.diff : -state.diff);
+
+/** Steps from every tile to the nearest foe for this way of moving, over the ground alone (nobody blocks). */
+function marchMap(state, board, id) {
+    const { move } = board.units[id];
+    const out = new Map();
+    const open = living(state, otherSide(state.fighters[id].side)).map(f => ({ x: board.units[f.id].x, y: board.units[f.id].y, d: 0 }));
+    for (const n of open) out.set(keyOf(n.x, n.y), 0);
+    while (open.length) {
+        open.sort((a, b) => a.d - b.d);
+        const at = open.shift();
+        // Walking the other way: the cost is that of the tile being left for this one.
+        const cost = at.d === 0 ? 1 : stepCost(board.rows[at.y][at.x], move);
+        for (const [dx, dy] of NEIGHBOURS) {
+            const x = at.x + dx;
+            const y = at.y + dy;
+            if (!inside(x, y) || stepCost(board.rows[y][x], move) === Infinity) continue;
+            const d = at.d + cost;
+            if (d >= (out.get(keyOf(x, y)) ?? Infinity)) continue;
+            out.set(keyOf(x, y), d);
+            open.push({ x, y, d });
+        }
+    }
+    return out;
+}
+
+/**
+ * What a computer-run fighter does: the attack worth most (the share of the foe's health it should take, more when it
+ * should fell them, less for what comes back), or, with nobody in reach, a step towards the nearest foe.
+ * @returns {{ to: { x: number, y: number }, action?: string, targetId?: string }}
+ */
+export function planTurn(type, state, board, id) {
+    const me = state.fighters[id];
+    const unit = board.units[id];
+    const reach = reachable(state, board, id);
+    const stops = [...reach.values()].filter(n => n.stop);
+    const h = me.view.pools.health;
+    if (state.mode === 'fight' && h?.max > 0 && h.cur / h.max < 0.35) {
+        const salve = toolActions(state, me).find(t => t.usable && t.effect.type === 'heal');
+        if (salve) return { to: { x: unit.x, y: unit.y }, action: salve.key, targetId: id };
+    }
+    const attacks = attacksOf(type, state, me);
+    const myPool = Math.max(1, poolOf(state, me)?.cur || 1);
+    let best = null;
+    for (const foe of living(state, otherSide(me.side))) {
+        const at = board.units[foe.id];
+        const left = Math.max(1, poolOf(state, foe)?.cur || 1);
+        const back = foe.stun > 0 ? [] : offeredActions(type, foe.view, foe.weapon, [], state.mode, foe.loadout)
+            .filter(a => !a.self && !(a.cost?.amount)).slice(0, 1)
+            .map(a => ({ range: actionRange(foe, a), hurt: expectedDamage(type, foe, me, a, edgeOf(state, foe)) / myPool }));
+        for (const { action, range } of attacks) {
+            const share = expectedDamage(type, me, foe, action, edgeOf(state, me)) / left;
+            for (const n of stops) {
+                const d = distance(n, at);
+                if (!within(d, range)) continue;
+                const answer = back.reduce((m, b) => (within(d, b.range) ? Math.max(m, b.hurt) : m), 0);
+                const value = Math.min(1, share) + (share >= 1 ? 0.6 : 0) - 0.35 * Math.min(1, answer) * (share >= 1 ? 0.4 : 1) - 0.01 * n.cost;
+                if (!best || value > best.value + 1e-9) best = { value, to: { x: n.x, y: n.y }, foe, d };
+            }
+        }
+    }
+    if (best) {
+        const act = chooseAction(type, me.view, me.weapon, {
+            me, foe: best.foe, mode: state.mode, diff: edgeOf(state, me), rng: state.rng,
+            allow: a => a.self || within(best.d, actionRange(me, a)),
+        });
+        if (act) return { to: best.to, action: act.key, targetId: act.self ? id : best.foe.id };
+    }
+    const march = marchMap(state, board, id);
+    const far = (n) => march.get(keyOf(n.x, n.y)) ?? 100 + Math.min(...living(state, otherSide(me.side)).map(f => distance(n, board.units[f.id])));
+    const goal = stops.reduce((a, b) => (far(b) < far(a) || (far(b) === far(a) && b.cost < a.cost) ? b : a));
+    return { to: { x: goal.x, y: goal.y } };
+}
+
+/**
+ * The next fighter of this phase takes their turn by themselves. The phase is not handed over here, so a screen can
+ * show the turn first: call endPhase when phaseOver is set.
+ * @returns {{ actor: object, path: object[], events: object[], phaseOver: boolean } | null} null when nobody is waiting
+ */
+export function autoStep(type, state, board) {
+    const actor = waiting(state, board)[0];
+    if (!actor) return null;
+    let out = actOnMap(type, state, board, actor.id, planTurn(type, state, board, actor.id));
+    if (!out.ok) out = actOnMap(type, state, board, actor.id, {});
+    return { actor, path: out.path || [], events: out.events || [], phaseOver: Boolean(out.phaseOver) };
+}
+
+/** Plays the rest out at once. Stops after maxTurns, should two sides be unable to get at each other. */
+export function playOut(type, state, board, maxTurns = 200) {
+    while (!state.over && board.turn <= maxTurns) if (autoStep(type, state, board)?.phaseOver !== false) endPhase(state, board);
+    return Boolean(state.over);
+}
+
+/* ---- pictures ---------------------------------------------------------------------- */
+
+/** What a figure on the map can be shown doing, with what stands in when there is no picture of it. */
+export const POSES = Object.freeze({ idle: ['idle'], attack: ['attack', 'ready', 'idle'], hurt: ['hurt', 'idle'], ready: ['ready', 'idle'] });
+
+/**
+ * The pictures of one pose for one fighter, in order (several are the frames of a movement): their own first, then
+ * their class's, then the kind of weapon they fight with. Empty when there are none.
+ * @param {Map<string, string[]>} index from buildArtIndex (combat-art-core.js), WHO.POSE[.N].ext
+ * @param {string[]} names best first
+ */
+export function spriteFor(index, names, pose) {
+    for (const who of names.map(artSlug).filter(Boolean)) {
+        for (const p of POSES[pose] || [pose]) {
+            const list = index?.get?.(`${who}|${p}`);
+            if (list?.length) return list;
+        }
+    }
+    return [];
+}

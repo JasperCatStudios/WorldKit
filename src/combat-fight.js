@@ -24,6 +24,8 @@ import { unarmedAttack, buildGearActions } from './combat-weapons.js';
  *                opts.aiFlee lets the computer's fighters run when a fight is lost
  *   effects      blind, cover (smoke), slow and stun, from tools, lasting a number of own turns
  *   forms        an ability with `form` changes which abilities its user has (combat-abilities.js)
+ *   a map        state.tactical: the map (combat-map-core.js) says whose turn it is, so a turn that ends does not
+ *                move the order on; state.reach(fromId, toId, action) says who can be reached with what
  *
  * Pure: no DOM, no SillyTavern imports.
  */
@@ -174,7 +176,7 @@ function gearForPreview(action) {
 const oddsCache = new Map();
 
 /** Expected damage of one action, cached: it depends on the two sheets, not on how hurt anyone is. */
-function expectedDamage(type, me, foe, action, diff) {
+export function expectedDamage(type, me, foe, action, diff) {
     const key = `${type.id}|${me.sig}|${foe.sig}|${action.key}|${diff}`;
     if (!oddsCache.has(key)) {
         const power = actionPower(action, me);
@@ -194,6 +196,11 @@ function costFactor(view, action) {
     const pool = view.pools[action.cost.pool];
     if (!pool || !(pool.max > 0)) return 1;
     return 1 / (1 + 0.75 * (amount / pool.max));
+}
+
+/** Whether one fighter can reach another with an action. Always, in a fight without a map. */
+function inReach(state, from, to, action) {
+    return typeof state?.reach !== 'function' || Boolean(state.reach(from.id, to.id, action));
 }
 
 /** The best expected damage an attacker could do to a defender right now. */
@@ -218,7 +225,7 @@ function bestExpected(type, attacker, defender, diff, mode, abilities = activeAb
 export function chooseAction(type, view, weapon, extra = {}) {
     const { me, foe, mode = 'fight', diff = 0, rng } = extra;
     const all = offeredActions(type, view, weapon, me ? activeAbilities(me) : undefined, mode, me?.loadout,
-        me ? { generic: true, computer: true, fighter: me } : {}).filter(a => canPay(view, a));
+        me ? { generic: true, computer: true, fighter: me } : {}).filter(a => canPay(view, a) && (!extra.allow || extra.allow(a)));
     // Bracing and dodging are chosen by the fighter's combat style (below), not by comparing blows.
     const acts = all.filter(a => !a.generic);
     const guards = all.filter(a => a.generic && !a.locked);
@@ -552,8 +559,55 @@ function endTurn(state, actor) {
     if (actor?.guarding) { if (actor.guarding.fresh) actor.guarding.fresh = false; else actor.guarding = null; }
     if (actor) tickEffects(state, actor);
     state.turnNo = (state.turnNo || 0) + 1;
-    advance(state);
+    // On a map the phases say who is next, not the initiative order.
+    if (state.tactical) checkOver(state);
+    else advance(state);
     state.justFled = null;
+}
+
+/** On a map: this fighter's turn ends without an action (they moved, or waited). Nothing is written in the log. */
+export function passTurn(state, id) {
+    const actor = state?.fighters?.[id];
+    if (!state || state.over || !actor || actor.down) return false;
+    endTurn(state, actor);
+    return true;
+}
+
+/** A whole side gives up at once: they yield (a spar) or fall back (a fight). */
+export function concede(state, side, reason) {
+    if (!state || state.over) return false;
+    const left = livingOf(state, side);
+    for (const f of left) f.down = true;
+    if (left.length) state.log.push({ actor: left[0].id, skip: true, reason: reason || `${left[0].name}'s side gives up the field.` });
+    return checkOver(state);
+}
+
+/**
+ * On a map: the one who was attacked strikes back, with the best attack that costs nothing and reaches. A blow of
+ * its own, with no follow-up and no turn spent. Nothing when they cannot (down, stunned, out of reach).
+ * @returns {object[]} the events, already in the log
+ */
+export function counterStrike(type, state, fromId, toId) {
+    const from = state?.fighters?.[fromId];
+    const to = state?.fighters?.[toId];
+    if (!from || !to || state.over || from.down || to.down || from.stun > 0) return [];
+    const back = offeredActions(type, from.view, from.weapon, [], state.mode, from.loadout)
+        .find(x => !x.self && !(x.cost?.amount) && inReach(state, from, to, x));
+    if (!back) return [];
+    const r = resolveAttack(type, from.view, to.view, {
+        prof: back.prof, power: actionPower(back, from), channel: back.channel, ...(back.element ? { element: back.element } : {}),
+    }, { rng: state.rng, diff: playerDiff(state, from) + effectHit(from, to), gear: back.gear });
+    const applied = applyDamage(to, r.damage, state.mode);
+    const event = {
+        actor: from.id, target: to.id, action: back.key, label: back.label, counter: true, answered: true,
+        ...(back.prof ? { prof: back.prof } : {}),
+        weapon: from.weaponName || '', follow: false, band: r.band, total: r.total, natural: r.natural,
+        damage: r.damage, advantage: r.element ? [...r.advantage.labels, r.element.label] : r.advantage.labels,
+        pool: applied.pool, taken: applied.taken, down: applied.down, passives: [], blocked: 0, healed: 0, drained: 0,
+    };
+    state.log.push(event);
+    checkOver(state);
+    return [event];
 }
 
 /**
@@ -700,6 +754,7 @@ export function takeTurn(type, state, actionKey, targetId) {
     if (!action.self && (!target || target.side === actor.side || target.down)) {
         return { ok: false, reason: 'Pick someone still standing on the other side.' };
     }
+    if (!action.self && !inReach(state, actor, target, action)) return { ok: false, reason: 'They are out of reach.' };
     const defensive = Boolean(action.generic && (action.key === 'defend' || action.key === 'evade'));
     if (defensive) {
         const lock = defensiveLocked(actor);
@@ -826,7 +881,7 @@ export function takeTurn(type, state, actionKey, targetId) {
         });
         // A brace that turned a blow aside is answered at once: a riposte at the defender's own best free attack.
         if (braceUsed && result.damage > 0 && !target.down && !actor.down) {
-            const back = offeredActions(type, target.view, target.weapon, [], state.mode, target.loadout).find(x => !x.self && !(x.cost?.amount));
+            const back = offeredActions(type, target.view, target.weapon, [], state.mode, target.loadout).find(x => !x.self && !(x.cost?.amount) && inReach(state, target, actor, x));
             if (back) {
                 const r = resolveAttack(type, target.view, actor.view, {
                     prof: back.prof, power: actionPower(back, target), channel: back.channel,
@@ -847,7 +902,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             for (const ab of firedDefend) {
                 const strength = Number(ab.effect?.counter) || 0;
                 if (!(strength > 0)) continue;
-                const back = offeredActions(type, target.view, target.weapon, [], state.mode, target.loadout).find(x => !x.self && !(x.cost?.amount));
+                const back = offeredActions(type, target.view, target.weapon, [], state.mode, target.loadout).find(x => !x.self && !(x.cost?.amount) && inReach(state, target, actor, x));
                 if (!back) continue;
                 const r = resolveAttack(type, target.view, actor.view, {
                     prof: back.prof, power: actionPower(back, target), channel: back.channel,
@@ -879,7 +934,7 @@ export function guardianOf(state, fighter) {
     if (!fighter) return null;
     for (const id of state.order) {
         const f = state.fighters[id];
-        if (f && f.id !== fighter.id && f.side === fighter.side && !f.down && !f.fled && f.guarding?.id === fighter.id) return f;
+        if (f && f.id !== fighter.id && f.side === fighter.side && !f.down && !f.fled && f.guarding?.id === fighter.id && inReach(state, f, fighter, { key: 'guard' })) return f;
     }
     return null;
 }
@@ -897,6 +952,7 @@ function guardAlly(state, actor, allyId) {
     if (!ally || ally.id === actor.id || ally.side !== actor.side || ally.down || ally.fled) {
         return { ok: false, reason: 'Pick a friend who is still standing.' };
     }
+    if (!inReach(state, actor, ally, { key: 'guard' })) return { ok: false, reason: 'Stand next to them to guard them.' };
     const lock = defensiveLocked(actor);
     if (lock) return { ok: false, reason: lock };
     actor.evade = 0;
@@ -986,6 +1042,8 @@ function useTool(type, state, actor, itemId, targetId) {
             targets = [t];
         } else targets = livingOf(state, otherSide(actor.side));
     } else targets = area === 'self' ? [actor] : livingOf(state, actor.side);
+    targets = targets.filter(t => t === actor || inReach(state, actor, t, tool));
+    if (!targets.length) return { ok: false, reason: 'Nobody is in reach of that.' };
 
     actor.toolUses[itemId] = Math.max(0, (Number(actor.toolUses[itemId]) || 0) - 1);
     const events = [];

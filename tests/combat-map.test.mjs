@@ -1,0 +1,173 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BUILTIN_TYPES } from '../src/combat-builtins.js';
+import { startFight, takeTurn, currentActor, concede } from '../src/combat-fight.js';
+import { buildArtIndex } from '../src/combat-art-core.js';
+import * as M from '../src/combat-map-core.js';
+
+const fe = BUILTIN_TYPES.fe;
+const sheet = (prof, extra = {}) => ({ stats: { hp: 40, str: 30, mag: 30, dex: 30, spd: 25, def: 20, res: 20, ...extra.stats }, meta: { class: extra.class || '' }, profs: { [prof]: { rank: 'B' } } });
+const person = (id, side, prof = 'sword', extra = {}) => ({ id, name: id, side, data: sheet(prof, extra), weapon: { name: `Iron ${prof}`, prof } });
+const open = { rows: [] };
+
+function setup(people, map = open, opts = {}) {
+    const state = startFight(fe, people, { mode: 'fight', seed: 7, ...opts });
+    return { state, board: M.createBoard(state, map) };
+}
+const put = (board, id, x, y) => Object.assign(board.units[id], { x, y });
+
+test('a map of the wrong shape becomes eight rows of six', () => {
+    assert.deepEqual(M.normalizeRows(['fz', null]).slice(0, 2), ['f.....', '......']);
+    for (const m of M.BUILTIN_MAPS) assert.deepEqual(M.normalizeRows(m.rows), [...m.rows], m.id);
+});
+
+test('sides start apart, nobody shares a tile or stands where they cannot', () => {
+    for (const map of M.BUILTIN_MAPS) {
+        const people = [...'abcd'].map(i => person(i, 'player')).concat([...'stuvwxyz'].map(i => person(i, 'foe', 'axe', { class: 'Paladin' })));
+        const { board } = setup(people, map);
+        const units = Object.values(board.units);
+        assert.equal(new Set(units.map(u => M.keyOf(u.x, u.y))).size, 12, map.id);
+        for (const u of units) assert.ok(M.stepCost(board.rows[u.y][u.x], u.move) < Infinity, `${map.id} ${u.id}`);
+    }
+});
+
+test('class decides how someone moves, and terrain who may pass', () => {
+    assert.equal(M.moveKind({ view: { meta: { class: 'Falcon Knight' } } }), 'flier');
+    assert.equal(M.moveKind({ view: { meta: { class: 'Fortress Knight' } } }), 'armor');
+    assert.equal(M.moveKind({ view: { meta: { class: 'Bow Knight' } } }), 'horse');
+    assert.equal(M.moveKind({ view: { meta: { class: 'Swordmaster' }, tags: new Set(['mounted']) } }), 'foot');
+    assert.equal(M.moveKind({ view: { meta: {}, tags: new Set(['mounted']) } }), 'horse');
+    assert.equal(M.stepCost('f', 'foot'), 2);
+    assert.equal(M.stepCost('f', 'horse'), Infinity);
+    assert.equal(M.stepCost('w', 'flier'), 1);
+    assert.equal(M.stepCost('#', 'flier'), Infinity);
+});
+
+test('friends can be passed but not stood on, foes block', () => {
+    const { state, board } = setup([person('a', 'player'), person('b', 'player'), person('z', 'foe')]);
+    put(board, 'a', 0, 7); put(board, 'b', 0, 6); put(board, 'z', 1, 7);
+    const reach = M.reachable(state, board, 'a');
+    assert.equal(reach.get('0,6').stop, false);
+    assert.equal(reach.get('0,5').stop, true);
+    assert.equal(reach.has('1,7'), false);
+    assert.equal(reach.has('2,7'), false);
+    assert.deepEqual(M.pathTo(reach, 0, 5), [{ x: 0, y: 7 }, { x: 0, y: 6 }, { x: 0, y: 5 }]);
+});
+
+test('reach: blades 1, bows only 2, spells 1 and 2', () => {
+    const { state } = setup([person('s', 'player', 'sword'), person('b', 'player', 'bow'), person('m', 'foe', 'reason')]);
+    const range = (id) => M.attacksOf(fe, state, state.fighters[id])[0].range;
+    assert.deepEqual(range('s'), [1, 1]);
+    assert.deepEqual(range('b'), [2, 2]);
+    assert.deepEqual(range('m'), [1, 2]);
+});
+
+test('a bow reaches as a bow in a world where it is used with another skill', () => {
+    const type = BUILTIN_TYPES.bc;
+    const kind = type.gear.kinds.find(k => k.id === 'bow');
+    const bow = { view: { prof: () => ({ id: 'hand_to_hand', roles: ['weapon'], tags: [] }), profs: [] }, loadout: { main: { kind: kind.id, kindLabel: kind.label } } };
+    assert.deepEqual(M.actionRange(bow, { key: 'weapon', weapon: true, prof: 'hand_to_hand' }), [2, 2]);
+    assert.deepEqual(M.actionRange(bow, { key: 'unarmed', prof: 'hand_to_hand' }), [1, 1]);
+    assert.equal(M.weaponStyle(bow), 'bow');
+});
+
+test('every weapon kind of every world has a style', () => {
+    const want = { fe: 'sword dagger lance axe bow fists fists tome staff', bleach: 'sword fists bow tome tome', bc: 'sword dagger lance bow fists sword fists tome' };
+    for (const [id, styles] of Object.entries(want)) {
+        assert.equal(BUILTIN_TYPES[id].gear.kinds.map(k => M.weaponStyle({ loadout: { main: { kind: k.id, kindLabel: k.label } } })).join(' '), styles, id);
+    }
+});
+
+test('an attack out of reach is refused and the fighter stays put with their turn', () => {
+    const { state, board } = setup([person('a', 'player'), person('z', 'foe')]);
+    const was = { ...board.units.a };
+    const act = M.attacksOf(fe, state, state.fighters.a)[0].action.key;
+    const out = M.actOnMap(fe, state, board, 'a', { to: { x: was.x, y: was.y - 1 }, action: act, targetId: 'z' });
+    assert.equal(out.ok, false);
+    assert.deepEqual(board.units.a, was);
+    assert.equal(state.log.length, 0);
+});
+
+test('whoever is struck answers when they reach, and not when they do not', () => {
+    const duel = (prof, at) => {
+        const { state, board } = setup([person('a', 'player', prof, { stats: { spd: 25 } }), person('z', 'foe', 'sword', { stats: { hp: 100 } })], open, { poolScale: 5 });
+        put(board, 'z', 2, 2); put(board, 'a', ...at);
+        const act = M.attacksOf(fe, state, state.fighters.a)[0].action.key;
+        const out = M.actOnMap(fe, state, board, 'a', { action: act, targetId: 'z' });
+        assert.ok(out.ok, out.reason);
+        return out.events.filter(e => e.answered).length;
+    };
+    assert.equal(duel('sword', [2, 3]), 1);
+    assert.equal(duel('bow', [2, 4]), 0);
+});
+
+test('phases: a side acts in any order, once each, then the other side', () => {
+    const { state, board } = setup([person('a', 'player'), person('b', 'player'), person('z', 'foe')]);
+    assert.ok(M.actOnMap(fe, state, board, 'b', {}).ok);
+    assert.equal(M.actOnMap(fe, state, board, 'b', {}).ok, false);
+    assert.equal(M.actOnMap(fe, state, board, 'z', {}).ok, false);
+    assert.equal(M.actOnMap(fe, state, board, 'a', {}).phaseOver, true);
+    M.endPhase(state, board);
+    assert.equal(board.phase, 'foe');
+    assert.equal(board.turn, 1);
+    M.endPhase(state, board);
+    assert.equal(board.phase, 'player');
+    assert.equal(board.turn, 2);
+    assert.equal(state.round, 2);
+});
+
+test('the stunned lose one phase, then act again', () => {
+    const { state, board } = setup([person('a', 'player'), person('y', 'foe'), person('z', 'foe')]);
+    state.fighters.z.stun = 1;
+    M.endPhase(state, board);
+    assert.deepEqual(M.waiting(state, board).map(f => f.id), ['y']);
+    M.endPhase(state, board);
+    M.endPhase(state, board);
+    assert.equal(M.waiting(state, board).length, 2);
+});
+
+test('the computer closes in, and every map can be fought to an end by either way of moving', () => {
+    const classes = ['', 'Paladin', 'Fortress Knight', 'Falcon Knight'];
+    for (const map of M.BUILTIN_MAPS) {
+        for (let seed = 1; seed <= 6; seed++) {
+            const people = ['sword', 'lance', 'bow', 'reason'].flatMap((p, i) => [
+                person(`a${i}`, 'player', p, { class: classes[(i + seed) % 4] }), person(`z${i}`, 'foe', p, { class: classes[(i * 3 + seed) % 4] }),
+            ]);
+            const { state, board } = setup(people, map, { seed });
+            assert.ok(M.playOut(fe, state, board, 60), `${map.id} seed ${seed} never ended`);
+        }
+    }
+});
+
+test('the other worlds fight on a map too', () => {
+    for (const id of ['bleach', 'bc']) {
+        const type = BUILTIN_TYPES[id];
+        const state = startFight(type, [{ id: 'a', name: 'a', side: 'player', data: {} }, { id: 'z', name: 'z', side: 'foe', data: {} }], { mode: 'fight', seed: 3 });
+        const board = M.createBoard(state, M.BUILTIN_MAPS[1]);
+        assert.ok(M.playOut(type, state, board, 100), id);
+    }
+});
+
+test('a fight without a map keeps the initiative order and has no reach', () => {
+    const state = startFight(fe, [person('a', 'player'), person('z', 'foe')], { mode: 'fight', seed: 7 });
+    const first = currentActor(state);
+    const foe = first.id === 'a' ? 'z' : 'a';
+    assert.ok(takeTurn(fe, state, 'defend', first.id).ok);
+    assert.equal(currentActor(state).id, foe);
+    assert.equal(state.tactical, undefined);
+    assert.ok(!state.log.some(e => e.answered));
+});
+
+test('giving up ends the fight for the whole side', () => {
+    const { state } = setup([person('a', 'player'), person('b', 'player'), person('z', 'foe')]);
+    concede(state, 'player', 'They fall back.');
+    assert.deepEqual(state.over, { loser: 'player' });
+});
+
+test('pictures: their own, then their class, then their weapon; frames in order', () => {
+    const { index } = buildArtIndex(['Reina.idle.webp', 'Reina.attack.2.webp', 'Reina.attack.webp', 'Paladin.idle.webp', 'Sword.idle.webp'], '/m/');
+    assert.deepEqual(M.spriteFor(index, ['Reina', 'Paladin'], 'attack'), ['/m/Reina.attack.webp', '/m/Reina.attack.2.webp']);
+    assert.deepEqual(M.spriteFor(index, ['Reina'], 'hurt'), ['/m/Reina.idle.webp']);
+    assert.deepEqual(M.spriteFor(index, ['Bandit', 'Paladin', 'Sword'], 'idle'), ['/m/Paladin.idle.webp']);
+    assert.deepEqual(M.spriteFor(index, ['Bandit'], 'idle'), []);
+});

@@ -275,6 +275,9 @@ export function normalizeCombatPrefs(raw) {
         // ('' means the type's even level) and the stakes ('spar', 'fight' or '').
         playDifficulty: text(typeof p.playDifficulty === 'number' ? String(p.playDifficulty) : p.playDifficulty).slice(0, 8),
         playStakes: p.playStakes === 'spar' || p.playStakes === 'fight' ? p.playStakes : '',
+        // The battlefield last fought on ('' is no map: the turn list), and whether blows show as a close-up scene.
+        playMap: text(p.playMap).slice(0, 200),
+        mapScenes: p.mapScenes !== false,
         trackerMap: { health: text(map.health), condition: text(map.condition) },
         // Migrations done in this System, newest first: { id, at, path, typeId, count, label }.
         migrations: list(p.migrations).filter(m => m && typeof m === 'object' && m.id).slice(0, 50),
