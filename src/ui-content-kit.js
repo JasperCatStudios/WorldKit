@@ -14,7 +14,7 @@ import { sceneSettings, saveSceneSettings, notifyLocationsChanged } from './scen
 import { saveItemDatabase } from './inventory.js';
 import { parseSoundMap, soundCategories } from './sound-core.js';
 import { chooseSoundCategories } from './ui-sound-library.js';
-import { soundSettings, saveSoundSettings, loadSoundMap } from './sound-runtime.js';
+import { soundSettings, saveSoundSettings, loadSoundMap, effectiveMapUrl } from './sound-runtime.js';
 
 import {
     DEFAULT_KIT_URL, isKitUrl, kitFolderName, kitFileUrl, normalizeCatalog, groupCatalog, scriptsFromFile, mergeRegexScripts,
@@ -356,7 +356,9 @@ async function footprint(item) {
                 remove: async () => { activitiesBox().soundMapUrl = ''; saveSettings(); return 'Activities no longer use the kit\'s sounds.'; },
             };
         }
-        if (soundSettings().mapUrl !== url) return null;
+        // With no map typed in, Sound Effects uses the kit's Common sounds by default: that counts as installed too.
+        const inUse = soundSettings().mapUrl === url || (soundSettings().enabled && !soundSettings().mapUrl && effectiveMapUrl() === url);
+        if (!inUse) return null;
         return {
             names: ['Sound Effects map'],
             remove: async () => {

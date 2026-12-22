@@ -5,7 +5,7 @@ import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from './content-kit.js';
 import { activeCombatType, armoury } from './combat-access.js';
-import { playSound, loadSoundMap, loadedMap, loadMapAt, effectiveMapUrl } from './sound-runtime.js';
+import { playSound, stopSounds, loadSoundMap, loadedMap, loadMapAt, effectiveMapUrl } from './sound-runtime.js';
 import {
     ART_FOLDER, ANYONE, artSlug, normalizeArtSettings, buildArtIndex, cuesForTurn, resolveCue, soundForCue, cueMs, ART_KIND_LABELS,
 } from './combat-art-core.js';
@@ -127,12 +127,17 @@ async function soundsNow() {
     return soundCache;
 }
 
+/** The tag combat art plays its sounds under, so Stop ends them and no other sound. */
+const ART_SOUND_TAG = 'combat-art';
+
 async function playCueSound(name) {
     if (!name) return false;
+    const epoch = artEpoch;
     const sounds = await soundsNow();
+    if (epoch !== artEpoch) return false;   // stopped while the sounds were being read
     const where = sounds.get(name);
     if (!where) return false;
-    try { return await playSound(name, { mapUrl: where.map }); } catch (err) { debugLog('Combat art sound failed', err); return false; }
+    try { return await playSound(name, { mapUrl: where.map, tag: ART_SOUND_TAG }); } catch (err) { debugLog('Combat art sound failed', err); return false; }
 }
 
 /** Plays one sound by name, for the settings view. False when no map has it or the browser refused. */
@@ -220,6 +225,7 @@ let artEpoch = 0;
 export function stopArt() {
     artEpoch++;
     queue.length = 0;
+    stopSounds(ART_SOUND_TAG);   // the cut-in's sound ends with it
     skip?.();
     if (stage) stage.replaceChildren();
     stage?.classList.remove('is-on');
