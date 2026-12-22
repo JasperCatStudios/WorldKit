@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES } from '../src/content-kit.js';
+import { mergeKitPacks, packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES } from '../src/content-kit.js';
 import { standIn } from '../src/combat-standin.js';
 import { WEAPON_STYLES } from '../src/combat-map-core.js';
 
@@ -62,4 +62,13 @@ test('WorldKit carries no game art, and draws a stand-in for every kind of weapo
     const root = new URL('../', import.meta.url);
     const pictures = fs.readdirSync(root, { recursive: true }).map(String).filter(f => /\.(png|webp|jpe?g|gif|mp3|ogg|wav)$/i.test(f) && !/^(\.git|docs|tests|node_modules)[\\/]/.test(f));
     assert.deepEqual(pictures.map(f => f.replace(/\\/g, '/')), ['img/worldkit-logo.png'], 'optional art belongs in Worldkit-Content');
+});
+
+test('kit packs: your private ones first, and only plain picture paths', () => {
+    const mine = { maps: [{ path: 'local/maps', files: ['A.map.webp'], ground: { a: ['......'] } }] };
+    const kit = { maps: [{ path: 'maps/town', files: ['B.map.webp', '../x.map.webp', 'readme.md'] }, { path: '../out', files: ['C.map.webp'] }], 'combat-art': [{ path: 'combat-art/x', files: [] }], sounds: ['sounds/common', 'sounds/common', '/etc'] };
+    const out = mergeKitPacks(mine, kit);
+    assert.deepEqual(out.maps.map(p => [p.path, p.files]), [['local/maps', ['A.map.webp']], ['maps/town', ['B.map.webp']]]);
+    assert.deepEqual([out['combat-art'], out.sounds, out.sprites], [[], ['sounds/common'], []]);
+    assert.deepEqual(mergeKitPacks(null, 'x').maps, []);
 });

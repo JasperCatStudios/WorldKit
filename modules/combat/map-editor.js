@@ -248,7 +248,8 @@ function draw(host) {
         more.append(button('Make a copy', () => { addDrawn({ name: map.name, look: map.look, rows: rows.map(r => r.join('')) }); redraw(); }));
         more.append(button('Share...', () => shareFile([{ ...map, rows: rows.map(r => r.join('')) }]), 'Saves the map as a small file to give to somebody'));
     }
-    if (!fixed) {
+    // One that all profiles share is a file in the Content Kit's folder, taken away there.
+    if (!fixed && !map.shared) {
         more.append(button('Delete', async () => {
             if (!await ask(`Delete ${map.name}?`, [map.image ? `${map.files.map(f => f.file).join(', ')} is removed from user/images/${MAP_FOLDER}/. This cannot be undone.` : 'This cannot be undone.'], 'Delete')) return;
             if (map.drawn) saveDrawnMaps(drawnMaps().filter(m => m.id !== map.id));

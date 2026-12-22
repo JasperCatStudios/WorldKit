@@ -5,8 +5,10 @@ import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { buildArtIndex, artSlug } from './combat-art-core.js';
 import { BUILTIN_MAPS, normalizeRows, normalizeDrawnMaps, spriteFolderName } from './combat-map-core.js';
-import { artSettings } from './combat-art.js';
-import { loadMapAt, playSound, soundSettings } from './sound-runtime.js';
+import { artSettings, soundsNow } from './combat-art.js';
+import { battleSound } from './battle-sounds.js';
+import { readKitPacks, kitPackUrl } from './kit-packs.js';
+import { loadMapAt, playSound } from './sound-runtime.js';
 import { soundKey } from './sound-core.js';
 
 /**
@@ -32,6 +34,27 @@ export const MAP_FOLDER = 'worldkit-battle-maps';
 const EMPTY = { index: new Map(), files: [] };
 let sprites = EMPTY;
 let maps = EMPTY;
+/** What a Content Kit download adds (kit-packs.js): figures and effects, and maps with their ground. Yours go first. */
+let kitSprites = new Map();
+let figures = new Map();
+let kitMaps = EMPTY;
+let kitGround = {};
+const isEffect = (key) => /\|(effect|shot|beam)/.test(key);
+async function readKit() {
+    const packs = await readKitPacks();
+    const pictures = new Map();
+    for (const p of packs.sprites) for (const [key, list] of buildArtIndex(p.files, kitPackUrl(p.path)).index) if (!pictures.has(key)) pictures.set(key, list);
+    kitSprites = pictures;
+    const [index, files, rows] = [new Map(), [], {}];
+    for (const p of packs.maps) {
+        const read = buildArtIndex(p.files, kitPackUrl(p.path));
+        for (const [key, list] of read.index) if (!index.has(key)) index.set(key, list);
+        files.push(...read.files);
+        for (const [slug, r] of Object.entries(p.ground || {})) rows[slug] ??= r;
+    }
+    kitMaps = { index, files };
+    kitGround = rows;
+}
 /** Ground that came with a set of maps: { slug: eight rows }. What is painted on the setup screen goes before it. */
 const GROUND_FILE = '/user/files/worldkit-battle-maps.json';
 let ground = {};
@@ -55,9 +78,13 @@ async function readFolder(folder, existing) {
 
 /** Reads both folders again. A folder that cannot be read counts as empty. */
 export async function loadMapArt() {
+    ownSounds = null;
     try {
         const existing = await existingImageFolders();
-        [sprites, maps] = await Promise.all([readFolder(spriteFolder(), existing), readFolder(MAP_FOLDER, existing)]);
+        [sprites, maps] = await Promise.all([readFolder(spriteFolder(), existing), readFolder(MAP_FOLDER, existing), readKit()]);
+        // Somebody you drew is yours in every pose: no single pose of theirs from the kit in between.
+        const drawn = new Set([...sprites.index.keys()].filter(k => !isEffect(k)).map(k => k.split('|')[0]));
+        figures = new Map([...[...kitSprites].filter(([k]) => isEffect(k) || !drawn.has(k.split('|')[0])), ...sprites.index]);
         if (maps.files.some(f => f.what === 'map')) {
             const response = await fetch(GROUND_FILE, { cache: 'no-store' });
             const data = response.ok ? await response.json().catch(() => null) : null;
@@ -69,6 +96,8 @@ export async function loadMapArt() {
 }
 
 export const spriteIndex = () => sprites.index;
+/** The same with the Content Kit's: what a fight shows. */
+export const figureIndex = () => figures;
 /** The figures there are: [{ who, whoName, what, file, url }], url without a change number. */
 export const spriteFiles = () => sprites.files;
 
@@ -99,14 +128,17 @@ export function forgetTerrain(id) {
 
 /** Every battlefield there is: the drawn ones, yours, then your pictures. [{ id, name, rows, look?, drawn?, image?, files?, scene? }] */
 export function allMaps() {
-    const scene = (slug) => maps.index.get(`${slug}|scene`)?.[0] || maps.index.get('any|scene')?.[0] || '';
+    const scene = (slug) => [`${slug}|scene`, 'any|scene'].map(key => maps.index.get(key)?.[0] || kitMaps.index.get(key)?.[0]).find(Boolean) || '';
     const seen = new Set();
     const own = [];
-    for (const f of maps.files) {
-        if (f.what !== 'map' || seen.has(f.who)) continue;
-        seen.add(f.who);
-        const id = `pic:${f.who}`;
-        own.push({ id, name: f.whoName, files: maps.files.filter(x => x.what === 'map' && x.who === f.who), image: maps.index.get(`${f.who}|map`)[0], rows: normalizeRows(terrainStore()[id] || (Object.hasOwn(ground, f.who) ? ground[f.who] : [])), scene: scene(f.who) });
+    // Yours, then the ones all profiles share. `shared`: not this profile's to delete.
+    for (const [set, rows, shared] of [[maps, ground, false], [kitMaps, kitGround, true]]) {
+        for (const f of set.files) {
+            if (f.what !== 'map' || seen.has(f.who)) continue;
+            seen.add(f.who);
+            const id = `pic:${f.who}`;
+            own.push({ id, name: f.whoName, ...(shared ? { shared } : {}), files: set.files.filter(x => x.what === 'map' && x.who === f.who), image: set.index.get(`${f.who}|map`)[0], rows: normalizeRows(terrainStore()[id] || (Object.hasOwn(rows, f.who) ? rows[f.who] : [])), scene: scene(f.who) });
+        }
     }
     return [...BUILTIN_MAPS.map(m => ({ ...m, scene: scene(artSlug(m.id)) })),
         ...drawnMaps().map(m => ({ ...m, drawn: true, scene: scene(artSlug(m.name)) })), ...own.sort((a, b) => a.name.localeCompare(b.name))];
@@ -114,20 +146,51 @@ export function allMaps() {
 
 export const mapById = (id) => allMaps().find(m => m.id === id) || null;
 
+/** "fire crit" -> "fire". */
+const plainOf = (name) => String(name).replace(/ crit$/, '');
+
 /** The picture of a blow landing ('effect') or of what flies to the target ('shot'), or ''. */
 export const effectFor = (names, what = 'effect') => {
-    for (const n of names) { const list = sprites.index.get(`${artSlug(n)}|${what}`); if (list?.length) return list[0]; }
+    for (const n of names) {
+        // Your own "fire", then the Content Kit's "Battle fire": its files are named so that they never replace yours.
+        // A hard hit takes your plain one before the kit's hard one, so that one fight keeps one style.
+        for (const key of [`${artSlug(n)}|${what}`, `${artSlug(plainOf(n))}|${what}`, `${artSlug(`battle ${n}`)}|${what}`]) {
+            const list = figures.get(key);
+            if (list?.length) return list[0];
+        }
+    }
     return '';
 };
 
-/** The battle map's own sounds: a folder with a map.json under user/files/. Without it the map is silent. */
+/** The battle map's own sounds: a folder with a map.json under user/files/. Without it the Content Kit's sounds are used. */
 const MAP_SOUNDS = '/user/files/worldkit-battle-sounds/map.json';
-/** Plays the first of these there is, each by its name with battle_ before it. */
-export async function playMapSound(names) {
-    if (!artSettings().sound || !soundSettings().enabled) return;
-    const pack = await loadMapAt(MAP_SOUNDS);
-    const name = names.map(n => soundKey(`battle_${n}`)).find(k => pack?.sounds.has(k));
-    if (name) await playSound(name, { mapUrl: MAP_SOUNDS });
+export const mapSoundOn = () => artSettings().sound;
+const lastPlayed = new Map();
+/** The map's own sounds, asked for once each time the pictures are read: without the folder every blow would ask again. */
+let ownSounds = null;
+const readOwnSounds = () => (ownSounds ??= loadMapAt(MAP_SOUNDS).catch(() => null));
+
+/**
+ * Plays the first of these there is: from the map's own folder, each by its name with battle_ before it, else the sound of the
+ * Content Kit that suits it (battle-sounds.js). `ms`: stop it after this long. The same sound is not started twice at once.
+ */
+export async function playMapSound(names, { ms = 0 } = {}) {
+    if (!mapSoundOn()) return;
+    const [pack, kit] = await Promise.all([readOwnSounds(), soundsNow()]);
+    for (const n of names) {
+        const own = [n, plainOf(n)].map(x => soundKey(`battle_${x}`)).find(x => pack?.sounds.has(x));
+        if (own) { await playSound(own, { mapUrl: MAP_SOUNDS }); return; }
+        // A pack made for the battle map has these names too: battle_fire.
+        const made = [n, plainOf(n)].map(x => soundKey(`battle_${x}`)).find(x => kit.has(x));
+        const found = made ? { sounds: [made], ms: 3000 } : battleSound([n], (s) => kit.has(s));
+        if (!found) continue;
+        const name = found.sounds[Math.floor(Math.random() * found.sounds.length)];
+        const now = Date.now();
+        if (now - (lastPlayed.get(name) || 0) < 140) return;
+        lastPlayed.set(name, now);
+        await playSound(name, { mapUrl: kit.get(name).map, maxMs: ms || found.ms });
+        return;
+    }
 }
 
 const shapes = new Map();

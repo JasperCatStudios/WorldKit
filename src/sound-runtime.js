@@ -137,9 +137,10 @@ async function findSound(name, extraUrl = '') {
 
 /**
  * Plays one sound by name. Returns false when the name is not in the map or the browser refuses.
+ * `maxMs` (optional): fades it out after this long.
  * `mapUrl` (optional): a second map to look in when the main one does not have the name.
  */
-export async function playSound(name, { mapUrl: extraUrl = '', tag = '' } = {}) {
+export async function playSound(name, { mapUrl: extraUrl = '', tag = '', maxMs = 0 } = {}) {
     const asked = stopsOf(tag);
     const found = await findSound(name, extraUrl);
     if (!found) return false;
@@ -157,12 +158,24 @@ export async function playSound(name, { mapUrl: extraUrl = '', tag = '' } = {}) 
     audio.addEventListener('error', done, { once: true });
     try {
         await audio.play();
+        if (maxMs > 0) setTimeout(() => fadeAway(audio, done), Math.max(100, maxMs - 300));
         return true;
     } catch (err) {
         done();
         debugLog('Sound refused', err);
         return false;
     }
+}
+
+/** Turns a one-shot sound down over about a third of a second, then ends it. */
+function fadeAway(audio, done) {
+    const from = audio.volume;
+    let n = 0;
+    const timer = setInterval(() => {
+        n++;
+        if (n >= 10 || audio.paused || audio.ended) { clearInterval(timer); audio.pause(); done(); return; }
+        audio.volume = from * (1 - n / 10);
+    }, 30);
 }
 
 /** Which sounds were started by whom (playSound's tag), so one part can stop only its own. */

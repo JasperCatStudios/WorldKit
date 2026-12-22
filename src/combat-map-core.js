@@ -232,11 +232,17 @@ const HIT_KIND = Object.freeze({
     fists: 'blow', beast: 'blow', gadget: 'blow', tome: 'magic', staff: 'magic', breath: 'fire',
 });
 const ELEMENT_WORDS = [
+    ['anti', /anti.?magic|black (meteorite|divider)/i],
     ['fire', /fire|flame|burn|\bbolganone|ragnarok|meteor|magma|lava|explo|inferno|ash\b/i], ['thunder', /thunder|lightning|levin|bolt axe|thoron|bolting|electr|spark|shock/i],
-    ['ice', /\bice|icicle|blizzard|frost|fimbulvetr|freez|snow|water|hyou|sea\b/i], ['wind', /\bwind|cutting gale|excalibur|gale\b|tornado|storm|air\b/i],
-    ['poison', /poison|venom|toxi/i], ['light', /light|nosferatu|seraphim|\baura\b|abraxas|holy|star\b|sun\b/i],
-    ['dark', /dark|miasma|\bmire\b|swarm|banshee|death|hades|luna\b|shadow|cero|curse|anti.?magic|gravity/i],
+    ['ice', /\bice|icicle|blizzard|frost|fimbulvetr|freez|snow|hyou|glacier/i], ['water', /water|torrent|\bsea\b|\baqua|\btid(e|al)\b/i],
+    ['wind', /\bwind|cutting gale|excalibur|gale\b|tornado|storm|\bair\b/i], ['earth', /\bearth|\bstone\b|\brock\b|\bsand\b|quake|boulder/i],
+    ['plant', /\bplant|\bvine|\bthorn|\btree\b/i], ['poison', /poison|venom|toxi/i],
+    ['dark', /^dark/i], ['space', /spatial|dimension|gravity|time magic/i], ['illusion', /illusion|mirage|phantom|nightmare/i], ['blood', /\bblood/i],
+    ['light', /light|nosferatu|seraphim|\baura\b|abraxas|holy|star\b|sun\b/i],
+    ['dark', /dark|miasma|\bmire\b|swarm|banshee|death|hades|luna\b|shadow|cero|curse/i],
 ];
+/** What an element borrows its picture and sound from when it has none of its own. */
+const LIKE = Object.freeze({ water: 'ice', anti: 'dark', space: 'dark' });
 
 /**
  * What a blow looks and sounds like, best first: its own name, its element, then the kind of weapon. A miss, a block and
@@ -246,15 +252,19 @@ export function hitNames(event, fighter) {
     if (!event) return [];
     // A ward put up is seen on whoever put it up.
     if (event.ability && event.braced > 0 && event.target === event.actor) return [event.label, /bakud[oō]/i.test(event.label) ? 'Bakudo' : '', 'ward'].filter(Boolean);
+    if (event.braced > 0 && event.target === event.actor) return ['defend'];
+    if (event.evading > 0) return ['dodge'];
     // A blade let loose, or another form taken up: seen on whoever did it.
     if (event.release) return [`${event.label} ${event.form}`, event.form, 'release'];
     if (!(event.taken > 0)) {
         if (event.healed > 0) return [event.label, 'heal'].filter(Boolean);
-        return [event.blocked > 0 ? 'block' : 'miss'];
+        return event.evaded ? ['dodge', 'miss'] : [event.blocked > 0 ? 'block' : 'miss'];
     }
     const style = weaponStyle(fighter);
-    const element = elementOf(event);
-    const kinds = [element, style, HIT_KIND[style]].filter(Boolean);
+    const element = elementOf(event, fighter);
+    // A spell of no element is a spell all the same, whatever is in the other hand.
+    const plain = !element && isMagic(event, fighter) ? 'magic' : '';
+    const kinds = [element, LIKE[element], plain, style, HIT_KIND[style]].filter(Boolean);
     return [event.label, ...ownNames(event, fighter), ...kinds.flatMap(k => (event.band === 'crit' ? [`${k} crit`, k] : [k]))].filter(Boolean);
 }
 
@@ -267,13 +277,24 @@ function ownNames(event, fighter) {
     return [artOf(event.label), main?.name, main?.kindLabel].filter(Boolean);
 }
 
-/** The element of a blow, from what it is said to be, its name, then the weapon's. '' for none. */
-function elementOf(event) {
+const elementIn = (text) => (text ? ELEMENT_WORDS.find(([, re]) => re.test(String(text)))?.[0] || '' : '');
+const isMagic = (event, fighter) => Boolean(event.prof && !event.tier && fighter?.view?.prof?.(event.prof)?.roles?.includes('magic'));
+
+/** The element of a blow: what it is said to be, its name, the weapon's, then for a plain spell the caster's own magic. '' for none. */
+export function elementOf(event, fighter = null) {
     for (const w of [event.element, event.label, event.offhand ? '' : event.weapon]) {
-        const found = w && ELEMENT_WORDS.find(([, re]) => re.test(String(w)));
-        if (found) return found[0];
+        const found = elementIn(w);
+        if (found) return found;
     }
-    return '';
+    // "Lightning Magic & Fire Magic": the first is the one they are known for.
+    return isMagic(event, fighter) ? elementIn(String(fighter?.view?.meta?.affinity || '').split(/[&,/]/)[0]) : '';
+}
+
+/** What is heard as a blow is made: a spell is cast, whatever its caster holds. */
+export function swingNames(event, fighter) {
+    if (event?.band === 'crit') return ['crit'];
+    const style = weaponStyle(fighter);
+    return [event?.element || isMagic(event || {}, fighter) ? 'tome swing' : '', `${style} swing`, 'swing'].filter(Boolean);
 }
 
 const SHOOTS = new Set(['bow', 'gun']);
@@ -287,10 +308,10 @@ const CASTS = new Set(['tome', 'staff', 'breath']);
 export function shotOf(event, fighter, far = false) {
     const style = weaponStyle(fighter);
     const shoots = SHOOTS.has(style);
-    if (!shoots && !CASTS.has(style) && !artOf(event.label) && (!far || style === 'whip')) return null;
-    const element = elementOf(event);
+    if (!shoots && !CASTS.has(style) && !artOf(event.label) && !event.element && (!far || style === 'whip')) return null;
+    const element = elementOf(event, fighter);
     const bolt = shoots || (!CASTS.has(style) && !element);
-    return { names: [event.label, ...ownNames(event, fighter), element, style, bolt ? 'bow' : ''].filter(Boolean), bolt };
+    return { names: [event.label, ...ownNames(event, fighter), element, LIKE[element], style, bolt ? 'bow' : ''].filter(Boolean), bolt };
 }
 
 const STYLE_RANGE = Object.freeze({ gun: [1, 2], whip: [1, 2], gadget: [1, 2], breath: [1, 2] });

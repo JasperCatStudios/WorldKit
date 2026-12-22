@@ -2,6 +2,7 @@ import { getRequestHeaders } from '../../../../../script.js';
 import { getSettings, saveSettings } from './settings.js';
 import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl, githubRepoOf, packsFromTree, flatName, packFileUrl, packOf, isPicture, trimSoundMap } from './content-kit.js';
 import { spriteFolderName } from './combat-map-core.js';
+import { ART_FOLDER } from './combat-art-core.js';
 
 /**
  * The parts of the Content Kit somebody chose, fetched one file at a time from GitHub and kept in this user's own folders:
@@ -12,7 +13,7 @@ import { spriteFolderName } from './combat-map-core.js';
  * whole kit would be, and whoever asked already copes with a file that is not there.
  */
 const FOLDER = 'worldkit-kit';
-const TARGETS = { sprites: () => spriteFolderName(getSettings().combatSpriteFolder), maps: () => 'worldkit-battle-maps' };
+const TARGETS = { sprites: () => spriteFolderName(getSettings().combatSpriteFolder), maps: () => 'worldkit-battle-maps', 'combat-art': () => ART_FOLDER };
 
 export const kitUrl = () => String(getSettings().contentKitUrl || '').trim() || DEFAULT_KIT_URL;
 

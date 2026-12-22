@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BUILTIN_TYPES } from '../src/combat-builtins.js';
 import { startFight, takeTurn, currentActor, concede, offeredActions, activeAbilities } from '../src/combat-fight.js';
 import { buildArtIndex, figureSize, parseArtFileName } from '../src/combat-art-core.js';
+import { battleSound, BATTLE_SOUNDS } from '../src/battle-sounds.js';
 import * as M from '../src/combat-map-core.js';
 import { addXp } from '../src/combat-edit.js';
 
@@ -238,6 +239,26 @@ test('effects: a blow is named after its ability, its element, then its weapon',
     assert.deepEqual(M.hitNames({ taken: 0 }, f('axe')), ['miss']);
     assert.deepEqual(M.hitNames({ taken: 0, healed: 9, label: 'Physic' }, f('staff')), ['Physic', 'heal']);
     assert.deepEqual(M.hitNames(null, f('staff')), []);
+});
+
+test('effects: spells go by their element, then by what is closest to it', () => {
+    const mage = (affinity, kind = 'sword') => ({ name: 'A', loadout: { main: { kind, name: 'Iron sword' } }, view: { meta: { affinity }, prof: (id) => ({ roles: id === 'magic' ? ['magic'] : ['weapon'] }) } });
+    const names = M.hitNames({ taken: 5, label: 'Leo Rugiens', element: 'fire', prof: 'magic', band: 'crit' }, mage(''));
+    assert.ok(names.indexOf('fire crit') >= 0 && names.indexOf('fire crit') < names.indexOf('fire') && names.indexOf('fire') < names.indexOf('sword'));
+    const sea = M.hitNames({ taken: 5, label: "Sea Dragon's Roar", element: 'water', band: 'hit' }, mage(''));
+    assert.ok(sea.indexOf('water') >= 0 && sea.indexOf('water') < sea.indexOf('ice'));
+    assert.equal(M.elementOf({ label: 'Spell', prof: 'magic' }, mage('Lightning Magic & Fire Magic')), 'thunder');
+    assert.equal(M.elementOf({ label: 'Iron sword', prof: 'sword', tier: 'Iron' }, mage('Fire Magic')), '', 'a sword is not on fire because its owner casts');
+    assert.equal(M.swingNames({ label: 'Spell', prof: 'magic', band: 'hit' }, mage(''))[0], 'tome swing');
+    assert.deepEqual(M.swingNames({ band: 'crit' }, mage('')), ['crit']);
+    assert.deepEqual(M.hitNames({ taken: 0, evaded: true }, mage('')), ['dodge', 'miss']);
+});
+
+test('sounds: each moment finds a sound that is there', () => {
+    assert.deepEqual(battleSound(['Leo Rugiens', 'fire'], (s) => s === 'magic_fire'), { sounds: ['magic_fire'], ms: 1500 });
+    assert.equal(battleSound(['fire'], () => false), null);
+    assert.equal(battleSound(['toString', 'nothing']), null);
+    for (const [name, row] of Object.entries(BATTLE_SOUNDS)) assert.ok(row.sounds.length && row.ms <= 3000, name);
 });
 
 test('maps: a fight opens on the picked map, else on any, else on the list when that is asked for', () => {

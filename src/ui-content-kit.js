@@ -64,7 +64,7 @@ async function loadRemote() {
     try {
         const { catalog, packs } = await readRemote();
         const { items } = normalizeCatalog(catalog);
-        const loose = items.filter(i => !['art', 'sounds', 'sprites', 'maps'].includes(i.type));
+        const loose = items.filter(i => !['art', 'sounds', 'sprites', 'maps', 'combat-art'].includes(i.type));
         const packed = packs.map((pack) => {
             const said = items.find(i => i.type === pack.type && i.file.startsWith(`${pack.path}/`) && i.type !== 'art');
             const what = pack.type === 'sounds' ? 'sound file' : 'picture';
@@ -717,6 +717,7 @@ function packRow(item, rerender) {
         if (item.type === 'sounds') return importItem({ ...item, onProgress: progress });
         const out = await downloadPack(pack, { onProgress: progress });
         if (item.type === 'sprites' || item.type === 'maps') await (await import('./combat-map-art.js')).loadMapArt();
+        if (item.type === 'combat-art') await (await import('./combat-art.js')).loadArtIndex(true);
         return `${out.files} picture${out.files === 1 ? '' : 's'} downloaded.${out.kept ? ` ${out.kept} of your own with the same name were left alone.` : ''}`;
     });
     if (busy) buttons.append(el('span', 'notes', 'Working... '), el('span', 'notes snpc-kit-progress', state.progress));
@@ -729,6 +730,7 @@ function packRow(item, rerender) {
                 if (item.type === 'sounds') await (await footprint(item))?.remove();
                 await removePack(pack.path);
                 if (item.type === 'sprites' || item.type === 'maps') await (await import('./combat-map-art.js')).loadMapArt();
+                if (item.type === 'combat-art') await (await import('./combat-art.js')).loadArtIndex(true);
                 return 'Removed.';
             }), { disabled: Boolean(state.busy) }));
         }

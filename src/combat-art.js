@@ -4,6 +4,7 @@ import { debugLog } from './constants.js';
 import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { kitAssetUrl } from './kit-store.js';
+import { readKitPacks, kitPacks, kitPackUrl, kitSoundPacks } from './kit-packs.js';
 import { activeCombatType, armoury } from './combat-access.js';
 import { playSound, stopSounds, loadSoundMap, loadedMap, loadMapAt, effectiveMapUrl } from './sound-runtime.js';
 import {
@@ -72,6 +73,11 @@ export function loadArtIndex(force = false) {
             const files = response?.ok ? await response.json() : [];
             const built = buildArtIndex(Array.isArray(files) ? files : [], undefined, knownNames());
             index = built.index;
+            // Then the art of a Content Kit download, for moments that have no picture of yours. It is not in the lists you can delete from.
+            await readKitPacks();
+            for (const p of kitPacks()['combat-art']) {
+                for (const [key, list] of buildArtIndex(p.files, kitPackUrl(p.path), knownNames()).index) if (!index.has(key)) index.set(key, list);
+            }
             indexFiles = built.files;
             ignoredFiles = built.ignored;
             status = indexFiles.length
@@ -94,14 +100,15 @@ export function loadArtIndex(force = false) {
 
 /* ---- sounds ------------------------------------------------------------------------- */
 
-/** The sound maps a cut-in may play from: the one picked under Sound effects, then the Content Kit's two. */
+/** The sound maps a cut-in may play from: the one picked under Sound effects, then the Content Kit's. */
 function kitMapUrls() {
-    return [kitAssetUrl('sounds/effects/map.json'), kitAssetUrl('sounds/common/map.json')];
+    return kitSoundPacks().map(p => kitAssetUrl(`${p}/map.json`));
 }
 
 /** Every sound a cut-in can play: name -> { map, group, description }. */
 export async function availableSounds() {
     const out = new Map();
+    await readKitPacks();
     try { await loadSoundMap(); } catch { /* no main map */ }
     const add = (parsed, url) => {
         for (const s of parsed?.sounds?.values?.() || []) {
@@ -118,7 +125,7 @@ export async function availableSounds() {
 
 let soundCache = null;
 let soundCacheAt = 0;
-async function soundsNow() {
+export async function soundsNow() {
     if (!soundCache || Date.now() - soundCacheAt > 60000) {
         soundCache = await availableSounds();
         soundCacheAt = Date.now();

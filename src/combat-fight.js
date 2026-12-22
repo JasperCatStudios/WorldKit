@@ -1068,6 +1068,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             ...(action.prof ? { prof: action.prof } : {}),
             // A weapon attack is already named after the weapon; other actions keep the weapon beside them.
             weapon: actor.weaponName || '', follow, band: result.band,
+            ...(action.element && !off ? { element: action.element } : {}),
             ...(action.weapon ? { tier: actor.loadout.main.tierLabel } : {}),
             ...(off ? { offhand: true, ...(off.again ? { twice: true } : {}) } : {}),
             ...(result.gearCrit ? { gearCrit: true } : {}), total: result.total, natural: result.natural,

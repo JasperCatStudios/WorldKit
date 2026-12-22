@@ -3,14 +3,15 @@ import {
 } from '../../src/combat-fight.js';
 import {
     COLS, ROWS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
-    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
+    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, swingNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
     shotOf,
 } from '../../src/combat-map-core.js';
 import { unitBadge } from '../../src/ui-unit-badge.js';
 import { UNIT_LABELS, unitType, hasUnitTypes } from '../../src/combat-mov.js';
 import { standIn } from '../../src/combat-standin.js';
+import { artSettings, saveArtSettings } from '../../src/combat-art.js';
 import { figureSize } from '../../src/combat-art-core.js';
-import { spriteIndex, framesOf, allMaps, mapById, effectFor, playMapSound } from '../../src/combat-map-art.js';
+import { figureIndex, framesOf, allMaps, mapById, effectFor, playMapSound, mapSoundOn } from '../../src/combat-map-art.js';
 
 /**
  * The battle map on screen (fork). The rules are in combat-map-core.js; this shows them and takes taps and drags.
@@ -42,7 +43,7 @@ const percent = (cur, max) => (!(max > 0) || cur <= 0 ? 0 : cur >= max ? 100 : M
 export function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
     const ticket = (box.poseTicket || 0) + 1;
     box.poseTicket = ticket;
-    const url = spriteFor(spriteIndex(), person.names, pose)[0];
+    const url = spriteFor(figureIndex(), person.names, pose)[0];
     const plain = () => {
         box.classList.remove('has-sprite');
         box.style.removeProperty('--wk-size');
@@ -484,7 +485,8 @@ export function createMapView(ctx) {
         const dangerBtn = button('Danger area', 'Shows every tile the other side could strike next.', () => { danger = !danger; refresh(); }, danger ? 'is-active' : '');
         const scenes = button(`Close-ups: ${ctx.scenes.get() ? 'on' : 'off'}`, 'Shows each blow as a close-up scene when it lands. Off is quicker.', () => { ctx.scenes.set(!ctx.scenes.get()); drawBar(); }, ctx.scenes.get() ? 'is-active' : '');
         const quick = button(`Fast: ${speed > 1 ? 'on' : 'off'}`, 'Plays the fight\'s animations more than twice as quickly.', () => { speed = speed === 1 ? 2.5 : 1; drawBar(); }, speed > 1 ? 'is-active' : '');
-        bar.append(dangerBtn, scenes, quick);
+        const sound = button(`Sound: ${mapSoundOn() ? 'on' : 'off'}`, 'The sounds of the fight. How loud they are is set in Writing Rules, Sound Effects.', () => { artSettings().sound = !artSettings().sound; saveArtSettings(); drawBar(); }, mapSoundOn() ? 'is-active' : '');
+        bar.append(dangerBtn, scenes, quick, sound);
         if (watched) return;
         const mine = board.phase === 'player';
         const autoBtn = button('Auto', 'Your side fights by itself until you switch this off.', () => { auto = !auto; sel = null; refresh(); if (auto && !busy) runAuto(); }, auto ? 'is-active' : '');
@@ -506,7 +508,8 @@ export function createMapView(ctx) {
     /* ---- showing a turn ------------------------------------------------------ */
 
     async function walk(id, path) {
-        for (const at of path.slice(1)) { putAt(id, at); playMapSound(['step']); await nap(170); }
+        playMapSound(['walk', 'step'], { ms: path.length * 170 + 250 });
+        for (const at of path.slice(1)) { putAt(id, at); await nap(170); }
     }
 
     function floatText(host, text, className) {
@@ -537,14 +540,22 @@ export function createMapView(ctx) {
     }
 
     /** What is heard as a weapon is swung, and what is seen and heard as it lands. `spot(id)` is where a fighter is shown. */
-    const swing = (e) => playMapSound(e.band === 'crit' ? ['crit'] : [`${people[e.actor].style} swing`, 'swing']);
+    const swing = (e) => playMapSound(swingNames(e, state.fighters[e.actor]));
     function land(e, spot, mirrored) {
         const names = hitNames(e, state.fighters[e.actor]);
         const at = spot(e.target);
         // A ward that caught the blow is seen on the one it protects, if it has a picture of its own.
         const ward = at && (e.passives || []).find(n => effectFor([n], 'effect'));
         if (ward) showEffect(at, [ward], { ms: 1 / speed, mirrored: !mirrored });
-        if (at && (isBlow(e) || e.healed > 0 || e.release || (e.ability && e.braced > 0))) { showEffect(at, names, { ms: 1 / speed, mirrored }); playMapSound(names); }
+        if (at && (isBlow(e) || e.healed > 0 || e.release || (e.target === e.actor && (e.braced > 0 || e.evading > 0)))) { showEffect(at, names, { ms: 1 / speed, mirrored }); playMapSound(names); }
+        else if (e.support) playMapSound([e.again ? 'dance' : 'rally']);
+        else if (e.guard) playMapSound(['defend']);
+        else if (e.tool) playMapSound([e.toolType === 'stun' && e.landed ? 'stun' : e.toolType === 'smoke' || e.toolType === 'blind' ? 'smoke' : e.toolType === 'damage' ? 'fire crit' : 'miss']);
+        if (e.bound) setTimeout(() => { if (!gone) playMapSound(['bound']); }, 260 / speed);
+        // Heard once as somebody of yours falls to a quarter of their health, not at every blow after it.
+        const f = state.fighters[e.target];
+        const quarter = maxOf(e.target) / 4;
+        if (f?.side === 'player' && !e.down && e.taken > 0 && e.pool === poolRole(f) && health[e.target] > quarter && health[e.target] - e.taken <= quarter) setTimeout(() => { if (!gone) playMapSound(['low health']); }, 500 / speed);
         if (e.down) setTimeout(() => { if (!gone) playMapSound(['down']); }, 380 / speed);
     }
 
@@ -685,7 +696,7 @@ export function createMapView(ctx) {
         if (gone) return;
         sync();
         ctx.afterTurn(turn);
-        if (state.over && state.over.loser === 'foe') playMapSound(['victory']);
+        if (state.over) playMapSound([watched || state.over.loser === 'foe' ? 'victory' : 'defeat']);
         if (state.over) await announce(state.over.loser === 'foe' ? (watched ? 'Team A wins' : 'Victory!') : (watched ? 'Team B wins' : 'Defeat'), state.over.loser === 'foe' ? 'player' : 'foe');
     }
 
