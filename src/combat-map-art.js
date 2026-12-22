@@ -15,6 +15,7 @@ import { soundKey } from './sound-core.js';
  *   combat-sprites/        WHO.POSE.webp     (or the folder named in Map figures) WHO a person, a class or a weapon style (sword, bow...); POSE idle, ready,
  *                                            attack or hurt. Square, facing right. A strip of squares side by side is a
  *                                            movement, played left to right.
+ *                          WHO.POSE.x2.webp  the same, drawn twice as large (up to x4): a chain that reaches far, a giant
  *                          NAME.effect.webp  what a blow looks like as it lands: an ability, an element or a kind of weapon
  *   worldkit-battle-maps/  NAME.map.webp     a battlefield, 6 tiles wide and 8 tall
  *                          NAME.scene.webp   what stands behind the fighters there (any.scene for everywhere)

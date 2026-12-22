@@ -940,6 +940,8 @@
 .wk-map-body { position: absolute; left: 14%; top: 4%; width: 72%; aspect-ratio: 1; border-radius: 50%; border: 2px solid #5aa2ea; box-sizing: border-box; background: #33415a center top / cover no-repeat; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5); }
 .wk-map-unit.is-foe .wk-map-body { border-color: #e2554c; }
 .wk-map-body.has-sprite { left: -60%; top: auto; bottom: -34%; width: 220%; border: 0; border-radius: 0; box-shadow: none; background-color: transparent; background-repeat: no-repeat; }
+/* A figure whose file says it is larger grows from where its feet are. */
+:is(.wk-map-body, .wk-map-actorbody).has-sprite { transform: scale(var(--wk-size, 1)); transform-origin: 50% 78%; }
 .wk-map-unit.is-foe .wk-map-body.has-sprite { scale: -1 1; }
 .wk-map-unit.is-picked .wk-map-body { filter: drop-shadow(0 0 5px #fff); }
 .wk-map-unit.is-done .wk-map-body { filter: grayscale(1) brightness(0.7); }

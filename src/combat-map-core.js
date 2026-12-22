@@ -1,7 +1,7 @@
 import {
     takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee,
 } from './combat-fight.js';
-import { artSlug } from './combat-art-core.js';
+import { artSlug, figureSize } from './combat-art-core.js';
 
 /**
  * The battle map, the rules (fork): a small board, 6 wide and 8 tall, laid over the fight engine.
@@ -142,8 +142,9 @@ export const WEAPON_STYLES = Object.freeze({
     sword: '', lance: '', axe: '', bow: '', dagger: '', fists: '', tome: '', staff: '',
     greatsword: 'axe', gun: 'bow', whip: 'sword', gadget: 'dagger', beast: 'fists', breath: 'tome',
 });
+const WHIPS = /\b(whip|chain|flail|ribbon|lash)s?\b|whip.?(sword|blade)|(sword|blade).?whip|(snake|segmented|extending|serpent).?(sword|blade)|zabimaru|urumi/i;
 const STYLE_WORDS = [
-    ['gun', /\b(gun|pistol|rifle|revolver|firearm|cannon|blaster)s?\b/i], ['whip', /\b(whip|chain|flail|ribbon|lash)s?\b/i],
+    ['gun', /\b(gun|pistol|rifle|revolver|firearm|cannon|blaster)s?\b/i], ['whip', WHIPS],
     ['greatsword', /great ?sword|claymore|zweihander|demon.slayer|odachi|cleaver/i], ['gadget', /\b(trap|gadget|bomb|grenade|device)s?\b/i],
     ['beast', /\b(beast|fang|talon|claws?)\b/i], ['breath', /\bbreath\b|dragonstone/i],
     ['bow', /bow\b|archery/i], ['dagger', /dagger|knife|kunai|shuriken|\bfans?\b|bookmark|sickle/i],
@@ -159,7 +160,19 @@ const styleOf = (words) => {
 /** Kinds that can be any shape: a pair of boots, a chain, a spear made of water. Their name says more than they do. */
 const ANY_SHAPE = /fullbring|zanpakut|grimoire|spirit|creation|anti.?magic/i;
 
+/** A blade that comes apart or lengthens, said in the words written about it. One still sealed is only a sword. */
+const LETS_OUT = /\b(chain|whip|segment(ed|s)?|extend(s|ing|able)?|telescop\w*)\b[^.]{0,40}\b(swords?|blades?|sections?|plates?)\b|\b(swords?|blades?|sections?|plates?)\b[^.]{0,40}\b(chain|whip|segment(ed|s)?|extend(s|ing|able)?|telescop\w*)\b/i;
+const SEALED = /^(sealed|asauchi)$/i;
+
 export function weaponStyle(fighter) {
+    const style = styleOfFighter(fighter);
+    const main = fighter?.loadout?.main;
+    if (!main || main.default || fighter?.form?.label) return style;
+    if (style === 'whip' && SEALED.test(main.tier || '') && /zanpakut/i.test(`${main.kind} ${main.kindLabel}`)) return 'sword';
+    return ['sword', 'greatsword'].includes(style) && !SEALED.test(main.tier || '') && (WHIPS.test(main.name || '') || LETS_OUT.test(main.desc || '')) ? 'whip' : style;
+}
+
+function styleOfFighter(fighter) {
     const main = fighter?.loadout?.main;
     const focus = fighter?.loadout?.focus;
     const best = (fighter?.view?.profs || []).filter(p => p.rankIndex >= 0 && (p.roles.includes('weapon') || p.roles.includes('magic')))
@@ -626,14 +639,15 @@ export function spriteFolderName(text) {
 
 /**
  * What a batch of picked files becomes: WHO.POSE.webp names its own person, POSE.webp is for whoever is shown.
- * [{ name, who, pose }], pose empty when the name says no pose.
+ * [{ name, who, pose, size }], pose empty when the name says no pose.
  */
 export function planFigures(names, shown) {
     return (names || []).map((name) => {
-        const parts = String(name ?? '').split(/[\\/]/).pop().split('.');
+        const size = figureSize(name);
+        const parts = String(name ?? '').split(/[\\/]/).pop().replace(/\.x\d(\.\d{1,2})?(?=\.[A-Za-z0-9]+$)/i, '').split('.');
         const okay = parts.length > 1 && ['webp', 'png', 'gif', 'jpg', 'jpeg', 'avif'].includes(parts.pop().toLowerCase());
         const pose = okay ? parts.pop().trim().toLowerCase() : '';
-        return { name, who: parts.join('.').trim() || shown, pose: Object.hasOwn(POSES, pose) ? pose : '' };
+        return { name, who: parts.join('.').trim() || shown, pose: Object.hasOwn(POSES, pose) ? pose : '', size };
     });
 }
 

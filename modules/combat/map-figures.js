@@ -75,7 +75,7 @@ function squaresIn(dataUrl) {
 }
 
 /** Saves one figure over whatever that pose had. Older files of the pose go only once the new one is saved. */
-async function saveFigure(file, who, pose) {
+async function saveFigure(file, who, pose, size = 1) {
     const data = await readFile(file);
     const m = /^data:image\/([a-z0-9+.-]+);base64,(.+)$/i.exec(data);
     const format = (m?.[1] || '').toLowerCase().replace('jpeg', 'jpg');
@@ -85,7 +85,7 @@ async function saveFigure(file, who, pose) {
     const response = await fetch('/api/images/upload', {
         method: 'POST',
         headers: getRequestHeaders(),
-        body: JSON.stringify({ image: m[2], ch_name: folder, filename: `${artFileStem(who, pose)}.${format}`, format }),
+        body: JSON.stringify({ image: m[2], ch_name: folder, filename: `${artFileStem(who, pose)}${size === 1 ? '' : `.x${size}`}.${format}`, format }),
     });
     let answer = null;
     try { answer = await response.json(); } catch { /* no body */ }
@@ -108,7 +108,7 @@ async function saveAll(list, redraw) {
     const odd = [];
     for (const x of list) {
         try {
-            if (!await saveFigure(x.file, x.who, x.pose)) odd.push(x.file.name);
+            if (!await saveFigure(x.file, x.who, x.pose, x.size)) odd.push(x.file.name);
             saved++;
         } catch (err) { toastr.error(err.message || String(err), PRODUCT_NAME); }
     }

@@ -483,6 +483,7 @@ function strike(rules, kind, tier, item, extra = {}) {
         channel: kind.channel,
         verb: kind.verb,
         special: item?.special || '',
+        desc: item?.desc || '',
         itemId: item?.id || '',
         partner: item?.partner || '',
         mutes: item?.mutes || '',

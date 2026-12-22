@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILTIN_TYPES } from '../src/combat-builtins.js';
 import { startFight, takeTurn, currentActor, concede, offeredActions, activeAbilities } from '../src/combat-fight.js';
-import { buildArtIndex } from '../src/combat-art-core.js';
+import { buildArtIndex, figureSize, parseArtFileName } from '../src/combat-art-core.js';
 import * as M from '../src/combat-map-core.js';
 import { addXp } from '../src/combat-edit.js';
 
@@ -346,4 +346,24 @@ test('on the map: guarding a friend beside you, a tool from the belt, and enteri
         assert.equal(board.units.a.acted, true);
         assert.equal(M.figureNames(state.fighters.a)[0], 'a Beast');
     }
+});
+
+test('a chain blade is a whip once it is let out, by its name or by what is written about it', () => {
+    const f = (main) => ({ name: 'R', view: { prof: () => null, profs: [] }, loadout: { main: { kind: 'sword', kindLabel: 'Sword', tier: '', ...main } } });
+    const z = { kind: 'zanpakuto', kindLabel: 'Zanpakuto', name: 'Zabimaru' };
+    assert.equal(M.weaponStyle(f({ ...z, tier: 'shikai' })), 'whip');
+    assert.equal(M.weaponStyle(f({ ...z, tier: 'sealed' })), 'sword');
+    assert.deepEqual(M.actionRange(f({ ...z, tier: 'shikai' }), { key: 'weapon', weapon: true }), [1, 2]);
+    assert.equal(M.weaponStyle(f({ name: 'Serpent Blade' })), 'whip');
+    assert.equal(M.weaponStyle(f({ name: 'Fang', desc: 'A blade split into seven segments on a cord.' })), 'whip');
+    assert.equal(M.weaponStyle(f({ name: 'Oath', desc: 'A plain sword. It hung by a chain in the hall.' })), 'sword');
+    assert.equal(M.weaponStyle(f({ kind: 'lance', kindLabel: 'Lance', name: 'Pike', desc: 'The blade extends.' })), 'lance');
+});
+
+test('a figure larger than the rest says so in its file name', () => {
+    assert.deepEqual(['Renji.attack.x2.5.webp', '/user/images/s/Menos%20Grande.idle.x2.webp?v=3', 'Reina.idle.webp', 'Reina.x2.webp', 'A.idle.x9.png', '100%.idle.png'].map(figureSize), [2.5, 2, 1, 2, 4, 1]);
+    assert.equal(parseArtFileName('Renji.attack.x2.5.webp').what, 'attack');
+    assert.deepEqual([parseArtFileName('Reina.attack.2.x2.webp').variant, parseArtFileName('Reina.attack.2.webp').variant], [2, 2]);
+    assert.equal(parseArtFileName('Reina.x2.webp').what, 'x2');
+    assert.deepEqual(M.planFigures(['Renji.attack.x2.5.webp', 'idle.png'], 'Lyn').map(x => [x.who, x.pose, x.size]), [['Renji', 'attack', 2.5], ['Lyn', 'idle', 1]]);
 });

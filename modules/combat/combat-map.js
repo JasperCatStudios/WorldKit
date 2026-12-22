@@ -5,6 +5,7 @@ import {
     COLS, ROWS, MOVE_LABELS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
     attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
 } from '../../src/combat-map-core.js';
+import { figureSize } from '../../src/combat-art-core.js';
 import { spriteIndex, framesOf, allMaps, mapById, effectFor, playMapSound } from '../../src/combat-map-art.js';
 
 /**
@@ -40,6 +41,7 @@ export function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
     const url = spriteFor(spriteIndex(), person.names, pose)[0];
     const plain = () => {
         box.classList.remove('has-sprite');
+        box.style.removeProperty('--wk-size');
         box.style.backgroundImage = person.portrait ? `url("${person.portrait.replace(/"/g, '%22')}")` : '';
         box.style.backgroundSize = box.style.backgroundPosition = '';
         box.textContent = person.portrait ? '' : person.name.slice(0, 1).toUpperCase();
@@ -50,6 +52,7 @@ export function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
         box.moving?.cancel();
         if (!frames) { plain(); return; }
         box.classList.add('has-sprite');
+        box.style.setProperty('--wk-size', String(figureSize(url)));
         box.textContent = '';
         box.style.backgroundImage = `url("${url}")`;
         box.style.backgroundSize = `${frames * 100}% 100%`;
@@ -515,7 +518,7 @@ export function createMapView(ctx) {
             if (a && b && isBlow(e)) {
                 const from = board.units[e.actor];
                 const to = board.units[e.target];
-                a.body.animate([{ transform: a.body.style.transform }, { translate: `${Math.sign(to.x - from.x) * 35}% ${Math.sign(to.y - from.y) * 35}%` }, { translate: '0 0' }], { duration: 260 / speed });
+                a.body.animate([{ translate: '0 0' }, { translate: `${Math.sign(to.x - from.x) * 35}% ${Math.sign(to.y - from.y) * 35}%` }, { translate: '0 0' }], { duration: 260 / speed });
                 showPose(a.body, people[e.actor], 'attack', { ms: 260 / speed });
                 swing(e);
                 await nap(140);

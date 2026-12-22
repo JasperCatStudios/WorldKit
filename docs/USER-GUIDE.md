@@ -1009,6 +1009,8 @@ A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Bat
 
 To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New map** starts an empty one: pick **Forest**, **Mountain**, **Water**, **Wall** or **Open ground**, then tap or drag over the tiles, and choose its **Look**. **Add a picture...** takes any picture seen from above, cuts it to the shape of the board, and lets you mark the ground the same way. **Copy left to right** and **Copy bottom to top** make the halves match. The page warns you when part of a map is cut off or a side has nowhere to start. **Fight here** picks the map for the next fight; **Share...** saves a drawn map as a file somebody else can open with **Open a shared map...**. The maps that came with WorldKit are changed by making a copy.
 
+Chains, whips and swords that come apart reach one or two tiles. WorldKit goes by the weapon's name (`chain`, `whip sword`, Zabimaru), or by its description when that says the blade extends or comes apart in segments. A sealed zanpakuto is a plain sword until it is released.
+
 Pictures are optional. Without them the maps are drawn and people are their portraits. To add figures, open **Modules**, **Combat**, **Map figures**: pick who, then tap **Standing**, **Ready**, **Attack** or **Hurt** and choose the picture. **Add several...** takes a whole batch named `Reina.idle.webp`, `Reina.attack.webp` and so on. **When** gives someone another figure for a kind of weapon or a form. **Folder** says where they are kept; it is `combat-sprites` until you change it. Changing it moves nothing, it only looks in the other folder.
 
 You can also put the files in your data under `user/images/` yourself:
@@ -1016,6 +1018,7 @@ You can also put the files in your data under `user/images/` yourself:
 | File | What it is |
 | --- | --- |
 | `combat-sprites/Reina.idle.webp` | Reina's figure. Also `ready`, `attack` and `hurt`. Square, see-through, **facing right**. Several squares side by side in one picture play as a movement. |
+| `combat-sprites/Reina.attack.x2.webp` | The same, drawn twice as large (`x1.5`, `x2.5`, up to `x4`) in a picture with that much more room around her: for a chain that reaches far, or somebody who towers over the rest |
 | `combat-sprites/Reina Bankai.idle.webp` | Reina while in the form called Bankai |
 | `combat-sprites/Reina bow.idle.webp` | Reina while she fights with a bow; any of the ways of fighting below works |
 | `combat-sprites/Paladin.idle.webp` | Anyone of that class with no figure of their own |

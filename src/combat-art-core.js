@@ -142,6 +142,17 @@ export function normalizeArtSettings(raw) {
 }
 
 /**
+ * How many times the usual size a map figure is drawn, from the end of its file name: Renji.attack.x2.5.webp is 2.5. For a
+ * weapon that reaches far, and for somebody who towers over the rest. 1 when the name does not say.
+ */
+const SIZE_MARK = /\.x(\d(?:\.\d{1,2})?)$/i;
+export function figureSize(file) {
+    const name = decodeURIComponent(String(file ?? '').split(/[?#]/)[0].split('/').pop().replace(/%(?![0-9a-f]{2})/gi, '%25'));
+    const size = Number(SIZE_MARK.exec(name.replace(/\.[A-Za-z0-9]+$/, ''))?.[1]);
+    return size ? Math.max(0.5, Math.min(4, size)) : 1;
+}
+
+/**
  * Reads one file name. Returns { who, what, whoName, whatName, variant, ext } (who and what as slugs, the names as written) or null when the name does not follow
  * WHO.WHAT[.N].ext. A name with dots in it ("Dr. Mori.attack.webp") keeps them in WHO. A doubled extension
  * ("Reina.attack.png.png", what an older SillyTavern makes of a name it is sent with its extension) counts once.
@@ -156,7 +167,8 @@ export function parseArtFileName(file, known = null) {
     if (twice && twice[2].toLowerCase() === twice[3].toLowerCase() && ART_EXTENSIONS.includes(twice[3].toLowerCase())) name = `${twice[1]}.${twice[3]}`;
     const m = /^(.+)\.([A-Za-z0-9]+)$/.exec(name);
     if (!m || !ART_EXTENSIONS.includes(m[2].toLowerCase())) return null;
-    const parts = m[1].split('.');
+    const bare = m[1].replace(SIZE_MARK, '');
+    const parts = (bare.includes('.') ? bare : m[1]).split('.');
     if (parts.length < 2 && known) return parseUnderscored(m[1], m[2].toLowerCase(), known);
     let variant = 1;
     if (parts.length >= 3 && /^\d{1,3}$/.test(parts[parts.length - 1])) variant = Number(parts.pop());
