@@ -13,6 +13,7 @@ export const KIT_TYPES = Object.freeze({
     system: 'Worlds (people and rules together)',
     world: 'Combat rules',
     characters: 'Character packs',
+    families: 'Family trees and circles',
     lorebook: 'Lorebooks',
     items: 'Item databases',
     scenes: 'Scene maps (places and backgrounds)',
@@ -29,7 +30,7 @@ export const KIT_TYPES = Object.freeze({
 
 /** How the screen arranges them. */
 export const KIT_AREAS = Object.freeze([
-    { id: 'worlds', label: 'Worlds and characters', icon: 'fa-earth-europe', types: ['system', 'world', 'characters', 'lorebook', 'items', 'scenes'] },
+    { id: 'worlds', label: 'Worlds and characters', icon: 'fa-earth-europe', types: ['system', 'world', 'characters', 'families', 'lorebook', 'items', 'scenes'] },
     { id: 'battle', label: 'Battle figures and maps', icon: 'fa-chess-board', types: ['sprites', 'maps'] },
     { id: 'art', label: 'Artwork', icon: 'fa-image', types: ['art'] },
     { id: 'sounds', label: 'Sounds', icon: 'fa-volume-high', types: ['sounds'] },

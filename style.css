@@ -3678,6 +3678,12 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-kit-list :is(summary, .snpc-kit-type, .notes, .sillynpc-setting-row) { text-align: left; }
 .snpc-kit-about { display: block; }
 .snpc-kit-buttons { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.snpc-kit-notice { display: flex; gap: 14px; align-items: center; margin: 8px 0; padding: 14px 16px; border: 2px solid #e0a030; border-radius: 8px; background: rgba(224, 160, 48, 0.16); text-align: left; line-height: 1.45; }
+.snpc-kit-notice > i { font-size: 2em; color: #e0a030; }
+.snpc-kit-notice b { font-size: 1.2em; }
+.snpc-kit-notice.is-ready { border-color: #58b368; background: rgba(88, 179, 104, 0.14); }
+.snpc-kit-notice.is-ready > i { color: #58b368; }
+.snpc-kit-ask { text-align: left; line-height: 1.5; }
 .snpc-kit-fold { margin: 4px 0; padding-left: 8px; border-left: 2px solid var(--sillynpc-border); }
 .snpc-kit-fold > summary { cursor: pointer; padding: 4px 0; }
 .snpc-kit-fold > summary .menu_button { display: inline-block; width: auto; margin-left: 8px; }

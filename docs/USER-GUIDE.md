@@ -1468,6 +1468,7 @@ WorldKit works fully without it. Fights, the battle map, the terrain and the fig
 2. Open an area: Worlds and characters, Battle figures and maps, Artwork, Sounds, Tracker looks and presets, or Making your own pictures. An area with nothing in it is not shown. Each entry shows its size.
 3. Press **Import** on a world, a character pack, a look and so on. That one file is fetched and goes into Worldkit. Pressing it again refreshes it and never makes a copy.
    - A **world with people and rules together** is added to your saved worlds, beside the one you are in, which is not changed. Open it in World Management. To start it afresh, press **Remove** and import it again; that deletes what you played there.
+   - **Family trees and circles** are for when you have the characters already. Import the characters first, then **open the chat you want them in**, then import the tree: the ties and secrets only reach a chat while it is open. A large notice above the list says whether a chat is open, and importing without one asks first. The tree is saved in the world you have open, so its other chats use it too. Nothing already in your tree is changed, and **Remove** takes out only what the file added.
 4. Press **Download** on artwork or sounds. Only that pack is fetched. A big sound library asks which categories you want and fetches only those; **Change** lets you pick again.
 5. **Remove** takes it off again. For a pack, that deletes exactly the files it brought.
 6. **Update** appears on a pack when a newer version is out.

@@ -6,7 +6,7 @@ import {
     cognitionSettings, cognitionStore, cognitionRoster, castCharacters, currentPlayerId, saveCognitionStore, changeCognition,
     liveKinChanges, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
-import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWorld, worldHasKin, oneWorldOf, partOf } from './cognition-kin-core.js';
+import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWorld, worldHasKin, oneWorldOf, partOf, addedTo, stillThere, takeOut } from './cognition-kin-core.js';
 import {
     storyWorld, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets,
 } from './cognition-kin-story-core.js';
@@ -235,6 +235,47 @@ export async function importWorldKin(world) {
         links: merged.parents.length + merged.partners.length - before.parents.length - before.partners.length,
         circles: merged.circles.length - before.circles.length,
     };
+}
+
+/* ---- a families file from the Content Kit ------------------------------------------------- */
+
+const isFamilies = (data) => data?.format === 'worldkit-families';
+
+/** How many people of a families file have a card in the open world: { people, here }. Null when it is no such file. */
+export function familiesFit(data) {
+    if (!isFamilies(data)) return null;
+    const people = worldFromFile(data, cardsOf(ALL)).people;
+    return { people: people.length, here: people.filter(p => p.id).length };
+}
+
+/** Adds a families file to the open world's tree and remembers what it brought, under the kit's name for the file. */
+export function addKitFamilies(file, data) {
+    if (!isFamilies(data)) throw new Error('That is not a WorldKit families file.');
+    const before = canonWorld(ALL);
+    const merged = mergeWorld(before, worldFromFile(data, cardsOf(ALL)));
+    const s = getSettings();
+    const known = s.kitFamilies && typeof s.kitFamilies === 'object' && !Array.isArray(s.kitFamilies) ? s.kitFamilies : {};
+    // An earlier list counts only while something of it is here: another world may have been opened since.
+    s.kitFamilies = { ...known, [file]: addedTo(before, merged, stillThere(before, known[file]) ? known[file] : {}) };
+    saveCanonWorld(ALL, merged);
+    return {
+        links: merged.parents.length + merged.partners.length - before.parents.length - before.partners.length,
+        circles: merged.circles.length - before.circles.length,
+    };
+}
+
+/** How many links and circles a kit file brought that are still in the open world. */
+export const kitFamiliesHere = (file) => stillThere(canonWorld(ALL), getSettings().kitFamilies?.[file]);
+
+/** Takes out what a kit file brought, and nothing else. */
+export function removeKitFamilies(file) {
+    const s = getSettings();
+    const before = canonWorld(ALL);
+    const n = stillThere(before, s.kitFamilies?.[file]);
+    saveCanonWorld(ALL, takeOut(before, s.kitFamilies?.[file]));
+    delete s.kitFamilies?.[file];
+    saveSettings();
+    return n;
 }
 
 /* ---- the family tree and the circles, each as a file of its own ---------------------------- */

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     normalizeWorld, ensurePerson, relativesOf, kinNames, familyLines, kinTies, parentProblem, treeAround,
-    worldToFile, worldFromFile, mergeWorld, personKey,
+    worldToFile, worldFromFile, mergeWorld, personKey, addedTo, stillThere, takeOut,
 } from '../src/cognition-kin-core.js';
 import { canNest, membersOf, circlesOf, membershipSentence, sharedCircleSentence, normalizeCircles } from '../src/cognition-circles-core.js';
 import { makeRoster } from '../src/cognition-store-core.js';
@@ -152,4 +152,18 @@ test('a secret parent is not shown as a stepparent to those who do not know', as
     const lines = familyLines(w, 'c:bye', nameOf).map(f => f.line);
     assert.ok(!lines.some(l => l.includes('Jeralt')), lines.join(' | '));
     assert.ok(familyLines(w, 'c:jer', nameOf, { viewer: 'c:jer' }).some(f => f.rel === 'child' && f.key === 'c:bye'));
+});
+
+test('a families file can be taken out again, and what was there before stays', () => {
+    const mine = normalizeWorld({ people: [{ id: 'jer', name: 'Jeralt' }, { id: 'byl', name: 'Byleth' }], parents: [{ parent: 'c:jer', child: 'c:byl', kind: 'birth' }], circles: [{ id: 'k1', name: 'Knights', members: [{ key: 'c:jer' }] }] });
+    const file = { people: [{ name: 'Jeralt' }, { name: 'Byleth' }, { name: 'Sitri', died: true }], parents: [{ parent: 'Jeralt', child: 'Byleth', kind: 'birth' }, { parent: 'Sitri', child: 'Byleth', kind: 'birth' }], partners: [{ a: 'Jeralt', b: 'Sitri', kind: 'spouse' }], circles: [{ name: 'Knights', members: [{ name: 'Byleth' }] }, { name: 'Band', members: [{ name: 'Sitri' }] }] };
+    const both = mergeWorld(mine, worldFromFile(file, cards));
+    const added = addedTo(mine, both);
+    assert.deepEqual([added.people.length, added.parents.length, added.partners.length, added.circles.length, added.members.length], [1, 1, 1, 1, 1]);
+    assert.equal(stillThere(both, added), 3);
+    assert.deepEqual(takeOut(both, added), mine);
+    assert.deepEqual(addedTo(both, mergeWorld(both, worldFromFile(file, cards)), added), added);   // importing twice changes nothing
+    const kept = structuredClone(both);
+    kept.circles.find(c => c.name === 'Knights').members.push({ key: personKey('', 'Sitri') });
+    assert.ok(takeOut(kept, added).people.some(p => p.name === 'Sitri'), 'somebody you use elsewhere stays');
 });
