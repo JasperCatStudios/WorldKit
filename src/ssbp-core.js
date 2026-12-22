@@ -255,3 +255,103 @@ export function weaponFor(paths, kind, chosen = null) {
     const number = kind === 'ar' && /wep_bw(\d+)/i.exec(chosen || '')?.[1];
     return (number && list.find(p => new RegExp(`wep_ar${number}\\.png$`, 'i').test(p))) || list[0] || '';
 }
+
+/* ---- somebody whose own animation is not there: their body on another figure's skeleton --------- */
+
+/** What the two letters of a weapon mean, for the list. */
+export const WEAPON_WORDS = Object.freeze({ sw: 'sword', lc: 'lance', ax: 'axe', bw: 'bow', dg: 'dagger', mg: 'tome', rd: 'staff' });
+
+/** Names some skeletons have for a part others call something else. */
+const ALIAS = { body2A: 'body2', body1A: 'body1', body2_re: 'body2', body1_re: 'body1', NewCell: 'body2', hand_G: 'hand_R_G', hand_P: 'hand_R_P', hand_R: 'hand_R_G', hand_L: 'hand_L_G' };
+const isBody = (cell) => !weaponKind(cell.image) && !isEffect(cell);
+
+/**
+ * Another figure's parts on this skeleton, by the parts' names. A part the other one does not have is left out (`from` null);
+ * weapons stay. `from` says whose picture a cell is cut from: 'body' or 'rig'.
+ */
+export function wearFigure(cells, body) {
+    const own = new Map(body.filter(isBody).map(c => [c.name, c]));
+    return cells.map((c) => {
+        if (!isBody(c)) return { ...c, from: 'rig' };
+        const part = own.get(c.name) || own.get(ALIAS[c.name]);
+        return part ? { ...part, name: c.name, from: 'body' } : { ...c, from: null };
+    });
+}
+
+/** The picture most parts of a skeleton are cut from: where a loose picture of somebody goes. */
+export function bodyImage(cells) {
+    const count = new Map();
+    for (const c of cells) if (isBody(c)) count.set(c.image, (count.get(c.image) || 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+
+/**
+ * The parts every figure has in the same place of its picture, and a rider's horse. Capes, hair, belts and shields are each
+ * figure's own: cut from somebody else's picture they would be scraps of something else.
+ */
+const COMMON = /^(head|body|arm|hand|leg)_?\w*$|^hip$|^H_|^acc_H_(arm|leg)|^tail_\d/;
+export const isCommonPart = (cell) => COMMON.test(cell.name);
+
+/** An ordinary fighter's skeleton: not a dragon, a change of shape or a pair, and with a body that has the usual parts. */
+export function isPlainRig(path, cells) {
+    if (/Trans|Dragon|Pair|Weapon|Boss/i.test(baseName(path))) return false;
+    const names = new Set(cells.map(c => c.name));
+    return ['head_N', 'body1', 'body2', 'arm_R1', 'arm_L1', 'leg_R1', 'leg_L1'].every(n => names.has(n));
+}
+
+/** A loose picture on this skeleton: these games lay the parts out alike, so the same boxes are cut from it. */
+export function wearPicture(cells, width, height) {
+    const main = bodyImage(cells);
+    return cells.map((c) => {
+        if (!isBody(c)) return { ...c, from: 'rig' };
+        const fits = isCommonPart(c) && c.image === main && c.x >= 0 && c.y >= 0 && c.x + c.w <= width && c.y + c.h <= height;
+        return { ...c, from: fits ? 'body' : null };
+    });
+}
+
+/**
+ * A part cut from another box of the picture. It goes where the skeleton's own part sits: `at` is the middle of that part inside
+ * its cell. dx and dy move it, in pixels.
+ */
+export function rebox(cell, box, at = null, dx = 0, dy = 0) {
+    const [w, h] = [Math.max(1, box.w), Math.max(1, box.h)];
+    const middle = at || { x: cell.w / 2, y: cell.h / 2 };
+    return { ...cell, x: box.x, y: box.y, w, h, px: ((0.5 + cell.px) * cell.w - middle.x - dx) / w, py: ((0.5 + cell.py) * cell.h - middle.y - dy) / h, from: 'body' };
+}
+
+/** Moves a part without another box. */
+export const nudge = (cell, dx, dy) => (cell.w > 0 && cell.h > 0 ? { ...cell, px: cell.px - dx / cell.w, py: cell.py - dy / cell.h } : cell);
+
+/**
+ * How badly a skeleton's boxes fit a picture, 0 being perfect: parts cut through, boxes with nothing in them, and drawing no box
+ * covers. `solid` has one byte a pixel, 1 where the picture shows something.
+ */
+export function misfit(cells, solid, width, height) {
+    const main = bodyImage(cells);
+    const boxes = new Map();
+    for (const c of cells) if (isBody(c) && isCommonPart(c) && c.image === main && c.w > 0 && c.h > 0) boxes.set([c.x, c.y, c.w, c.h].join(), c);
+    if (boxes.size < 5) return Infinity;
+    const seen = new Uint8Array(width * height);
+    let cut = 0;
+    let empty = 0;
+    for (const { x, y, w, h } of boxes.values()) {
+        if (x < 0 || y < 0 || x + w > width || y + h > height) { empty++; continue; }
+        let any = false;
+        for (let r = y; r < y + h; r++) {
+            const from = r * width + x;
+            for (let i = from; i < from + w; i++) if (solid[i]) { any = true; seen[i] = 1; }
+        }
+        if (!any) { empty++; continue; }
+        for (let c = x; c < x + w; c++) {
+            if (y && solid[y * width + c] && solid[(y - 1) * width + c]) cut++;
+            if (y + h < height && solid[(y + h - 1) * width + c] && solid[(y + h) * width + c]) cut++;
+        }
+        for (let r = y; r < y + h; r++) {
+            if (x && solid[r * width + x] && solid[r * width + x - 1]) cut++;
+            if (x + w < width && solid[r * width + x + w - 1] && solid[r * width + x + w]) cut++;
+        }
+    }
+    let missed = 0;
+    for (let i = 0; i < seen.length; i++) if (solid[i] && !seen[i]) missed++;
+    return cut + empty * 40 + missed / 20;
+}

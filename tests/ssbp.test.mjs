@@ -82,3 +82,34 @@ test('the chosen files: who is there, their pictures, their weapons', () => {
     assert.equal(weaponFor(paths, 'ar'), 'W/wep_ar001.png');
     assert.equal(weaponFor(paths, 'bw', ''), '');
 });
+
+test('a body on another skeleton: by the names of the parts, or cut from a loose picture', async () => {
+    const { wearFigure, wearPicture, rebox, nudge, misfit, isPlainRig, bodyImage } = await import('../src/ssbp-core.js');
+    const cell = (name, x, y, w = 20, h = 20, image = 'tex/all.png') => ({ name, image, x, y, w, h, px: 0, py: 0 });
+    const names = ['head_N', 'body1', 'body2', 'arm_R1', 'arm_L1', 'leg_R1', 'leg_L1'];
+    const rig = [...names.map((n, i) => cell(n, i * 20, 0)), cell('acc_cape', 0, 20), cell('Wep_BaseR', 0, 0, 9, 9, 'tex/wep_sw.png')];
+
+    const worn = wearFigure(rig, [cell('head_N', 5, 5), cell('body2', 6, 6), cell('Wep_BaseR', 1, 1, 9, 9, 'wep_ax.png')]);
+    assert.deepEqual(worn.map(c => c.from), ['body', null, 'body', null, null, null, null, null, 'rig']);
+    assert.equal(worn[8].image, 'tex/wep_sw.png', 'the weapon belongs to the movements');
+    assert.equal(wearFigure([cell('body2A', 0, 0)], [cell('body2', 7, 0)])[0].x, 7);
+
+    assert.equal(bodyImage(rig), 'tex/all.png');
+    assert.deepEqual(wearPicture(rig, 120, 40).map(c => c.from), ['body', 'body', 'body', 'body', 'body', 'body', null, null, 'rig'], 'not outside the picture, and nobody else\'s cape');
+
+    // The joint stays where it was, seen from the middle of the part.
+    const old = { ...cell('hip', 0, 0, 40, 40), px: 0.25, py: -0.25 };
+    const fresh = rebox(old, { x: 100, y: 50, w: 20, h: 10 }, { x: 10, y: 30 }, 2, 0);
+    assert.deepEqual([(0.5 + fresh.px) * 20 - 10, (0.5 + fresh.py) * 10 - 5], [30 - 10 - 2, 10 - 30]);
+    assert.equal(nudge(cell('a', 0, 0), 5, 0).px, -0.25);
+
+    const solid = new Uint8Array(140 * 40);
+    for (let i = 0; i < 7; i++) for (let y = 2; y < 18; y++) for (let x = 2; x < 18; x++) solid[y * 140 + i * 20 + x] = 1;
+    assert.equal(misfit(rig, solid, 140, 40), 0);
+    assert.ok(misfit(rig.map(c => ({ ...c, x: c.x + 7 })), solid, 140, 40) > 100);
+    assert.equal(misfit(rig.slice(0, 2), solid, 140, 40), Infinity);
+
+    assert.equal(isPlainRig('x/ch01_A_M_Normal.ssbp', rig), true);
+    assert.equal(isPlainRig('x/ch01_A_F_Dragon.ssbp', rig), false);
+    assert.equal(isPlainRig('x/ch01_A_M_Normal.ssbp', rig.slice(1)), false);
+});

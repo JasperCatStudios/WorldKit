@@ -910,6 +910,10 @@
 .wk-fig-note { font-size: 0.8em; opacity: 0.8; min-height: 1.3em; }
 .wk-fig-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .wk-maker { text-align: left; }
+.wk-tuner { margin-top: 10px; }
+.wk-maker .wk-figs:has(+ div > .wk-tuner[open]) { position: sticky; top: 0; z-index: 2; background: var(--SmartThemeBlurTintColor, #181818); padding: 4px 0; }
+.wk-tuner > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.wk-tuner-sheet { display: block; width: 100%; max-width: 640px; height: auto; margin-top: 8px; touch-action: none; cursor: crosshair; background: #6f7f63; border-radius: 6px; }
 .wk-maker .wk-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 600px) { .wk-figs, .wk-maker .wk-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .wk-map { display: flex; flex-direction: column; gap: 8px; align-items: center; }

@@ -1028,6 +1028,8 @@ Pictures are optional. Without them the maps are drawn and people are their port
 
 **From game files...** makes figures out of files you got yourself: an `.ssbp` animation (SpriteStudio 5, file version 3) with the pictures of the body parts beside it. Unzip the download, pick who the figures are for, press the button and choose the folder. If it holds many figures, pick one from the list. Weapons are often a separate download; choose that folder too and pick the weapon. You see all four poses moving before you save. Everything happens in your browser and nothing is sent anywhere. WorldKit comes with no such files.
 
+**Somebody without an animation of their own.** In that window, **Body** puts another figure's body on the chosen movements, for example a swordsman's body on an archer's. If all you have is the picture of the body parts, press **Use a loose body picture** and choose the folder with other figures' `.ssbp` files. The skeletons that fit the picture are looked up and listed first, with their weapons. Usually a piece or two is still wrong, because belts and capes sit somewhere else in every picture. Open **Something looks wrong? Adjust the parts**, choose the part and drag a box around the right piece, or leave the part out.
+
 You can also put the files in your data under `user/images/` yourself:
 
 | File | What it is |
