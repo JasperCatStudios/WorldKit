@@ -104,11 +104,30 @@ export function editInventory(name, change) {
     return person;
 }
 
+/**
+ * Runs a change and then puts back every exam-awarded (locked) stack as it was: neither the
+ * hand-edit box nor the story reader can add, change or take those; only their activity can.
+ */
+function keepingLocked(store, change) {
+    let locked;
+    try {
+        const all = allDbItems(itemDatabase());
+        locked = (item) => isLockedItem(dbItemNamed(all, item?.name));
+    } catch { return change(); }
+    const held = new Map(store.people.map(p => [p.name.toLowerCase(), p.items.filter(locked).map(i => ({ ...i }))]));
+    const out = change();
+    for (const p of store.people) {
+        const before = held.get(p.name.toLowerCase()) || [];
+        p.items = [...p.items.filter(i => !locked(i)), ...before];
+    }
+    return out;
+}
+
 /** Applies hand-edited block text to this chat's inventory and saves. Returns how many people changed. */
 export function editInventoryText(text) {
     const store = inventoryStore();
     if (!store) return 0;
-    const changed = applyInventoryEdit(store, parseInventoryText(text), inventorySettings(), { now: Date.now(), removeMissing: true, keep: [playerName()] });
+    const changed = keepingLocked(store, () => applyInventoryEdit(store, parseInventoryText(text), inventorySettings(), { now: Date.now(), removeMissing: true, keep: [playerName()] }));
     if (changed) saveStore();
     return changed;
 }
@@ -215,9 +234,9 @@ function rememberUpdate(message, update) {
 function commit(update, ctx) {
     const store = inventoryStore();
     if (!store) return null;
-    const result = applyTurn(store, update, inventorySettings(), {
+    const result = keepingLocked(store, () => applyTurn(store, update, inventorySettings(), {
         known: knownNames(), player: playerName(), now: Date.now(), ...ctx,
-    });
+    }));
     // The message's send date goes with the turn, so a delete can find the message it belongs to.
     if (ctx?.key !== undefined) {
         const turn = store.turns.find(t => t.key === String(ctx.key));
@@ -359,7 +378,9 @@ export function initInventory() {
         try {
             if (type === 'regenerate') {
                 const id = latestReplyId();
-                const store = id >= 0 ? inventoryStore() : null;
+                // Only when that reply is the last message (it is the one thrown away).
+                const last = (getContext()?.chat?.length ?? 0) - 1;
+                const store = id >= 0 && id === last ? inventoryStore() : null;
                 if (store && revertTurn(store, String(id))) saveStore();
             }
             applyInventoryPrompts();

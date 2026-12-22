@@ -65,6 +65,9 @@ function turnKey(type) {
         const ctx = getContext();
         const chat = Array.isArray(ctx.chat) ? ctx.chat.slice() : [];
         if ((type === 'regenerate' || type === 'swipe') && chat.length && !chat[chat.length - 1]?.is_user) chat.pop();
+        // Your own new message is left out too: whether it is in the chat yet when this runs differs
+        // between a send and a swipe, and the turn must key the same for both.
+        while (chat.length && chat[chat.length - 1]?.is_user) chat.pop();
         const last = chat[chat.length - 1];
         return [ctx.chatId ?? '', chat.length, last?.send_date ?? '', String(last?.mes ?? '').length].join('|');
     } catch { return ''; }

@@ -453,12 +453,14 @@ export function drawSection(mesEl) {
 }
 
 /** Tells the story model the last known state, in plain text, instead of asking it to write one. */
-export function applyInternalStatesPrompt() {
+export function applyInternalStatesPrompt(type = '') {
     const settings = getSettings();
     let text = '';
     if (settings.enabled && usesSeparateInternalStates() && settings.internalStatesInject !== false) {
         const chat = getContext().chat || [];
-        const last = previousState(chat, chat.length);
+        // A swipe or regenerate is writing that last reply again: its state is not "last known".
+        const end = (type === 'regenerate' || type === 'swipe') && chat.length && !chat[chat.length - 1]?.is_user ? chat.length - 1 : chat.length;
+        const last = previousState(chat, end);
         if (last) {
             text = '### INTERNAL STATES (last known, tracked separately)\n'
                 + `${htmlToText(tidyOn() ? tidyStatesHtml(last.html) : last.html)}\n`
@@ -473,9 +475,9 @@ export function applyInternalStatesPrompt() {
 }
 
 export function initInternalStates() {
-    eventSource.on(event_types.GENERATION_STARTED, (_t, _o, dryRun) => {
+    eventSource.on(event_types.GENERATION_STARTED, (type, _o, dryRun) => {
         if (dryRun) return;
-        try { applyInternalStatesPrompt(); } catch (err) { debugLog('Internal States prompt failed', err); }
+        try { applyInternalStatesPrompt(type); } catch (err) { debugLog('Internal States prompt failed', err); }
     });
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (messageId, type) => {
         if (internalStatesMode() !== 'after') return;

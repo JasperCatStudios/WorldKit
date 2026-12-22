@@ -278,7 +278,9 @@ export function initVitals() {
         try {
             if (type === 'regenerate') {
                 const id = latestReplyId();
-                const store = id >= 0 ? vitalsStore() : null;
+                // Only when that reply is the last message (it is the one thrown away).
+                const last = (getContext()?.chat?.length ?? 0) - 1;
+                const store = id >= 0 && id === last ? vitalsStore() : null;
                 if (store && revertTurn(store, String(id))) saveStore();
             }
             applyVitalsPrompts();

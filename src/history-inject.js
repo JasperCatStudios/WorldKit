@@ -57,7 +57,10 @@ function appliesFor(opts) {
     }
     if (opts.trigger === 'mentioned') {
         const chat = getContext()?.chat || [];
-        const text = chat.slice(-opts.scanDepth).map(m => String(m?.mes || '')).join('\n');
+        // What you have just typed counts too: it may not be in the chat yet when this runs.
+        let typed = '';
+        try { typed = String(document.getElementById('send_textarea')?.value || ''); } catch { /* no page */ }
+        const text = [...chat.slice(-opts.scanDepth).map(m => String(m?.mes || '')), typed].join('\n');
         const known = getSettings().characters || [];
         return (name) => {
             const rec = known.find(c => String(c.name).toLowerCase() === String(name).toLowerCase());

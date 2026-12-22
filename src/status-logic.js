@@ -1334,7 +1334,9 @@ export function applyUpdate(update, options = {}) {
 
     // Findings for characters with nowhere to keep them, reported rather than dropped.
     const offstageSkipped = [];
-    const state = structuredClone(committedState || loadStateFromMetadata());
+    // Through loadStateFromMetadata, which drops a state kept for a chat no longer open; reading
+    // committedState straight could copy the last chat's state into this one.
+    const state = structuredClone(loadStateFromMetadata());
     let statedPlayerCollections = false;
     
     // Decrement tombstones whenever a new update is processed (likely a new AI message)
@@ -1920,7 +1922,7 @@ function applyCollectionUpdate(actor, collectionId, update, { allowReplace = fal
 
             // Skip if recently deleted (tombstone)
             const lowerName = String(itemName).toLowerCase();
-            const state = committedState || loadStateFromMetadata();
+            const state = loadStateFromMetadata();
             if (state && state.recently_deleted && state.recently_deleted[actualCollectionId] && state.recently_deleted[actualCollectionId][lowerName]) {
                 debugLog(`Skipping tombstoned item: ${itemName} in ${actualCollectionId}`);
                 return;
@@ -1963,7 +1965,7 @@ function applyCollectionUpdate(actor, collectionId, update, { allowReplace = fal
                 const primaryField = colDef.fields.find(f => f.isPrimary) || { name: 'name' };
                 const itemName = itemData[primaryField.name] || itemData.name;
                 const lowerName = String(itemName).toLowerCase();
-                const state = committedState || loadStateFromMetadata();
+                const state = loadStateFromMetadata();
                 
                 if (state?.recently_deleted?.[actualCollectionId]?.[lowerName]) {
                     debugLog(`Skipping AI-added tombstoned item: ${itemName} in ${actualCollectionId}`);
@@ -2003,7 +2005,7 @@ export function addItem(actor, collectionId, itemData) {
 
     // Clear from recently_deleted if it was there
     const lowerName = String(itemName).toLowerCase();
-    const state = committedState || loadStateFromMetadata();
+    const state = loadStateFromMetadata();
     if (state && state.recently_deleted && state.recently_deleted[collectionId]) {
         if (state.recently_deleted[collectionId][lowerName]) {
             delete state.recently_deleted[collectionId][lowerName];
@@ -2080,7 +2082,7 @@ export function removeItem(actor, collectionId, itemName, isManual = false) {
     actor.collections[collectionId] = actor.collections[collectionId].filter(i => String(i[primaryFieldName]).toLowerCase() !== lowerName);
 
     if (isManual) {
-        const state = committedState || loadStateFromMetadata();
+        const state = loadStateFromMetadata();
         if (state && state.recently_deleted) {
             if (!state.recently_deleted[collectionId]) state.recently_deleted[collectionId] = {};
             state.recently_deleted[collectionId][lowerName] = 3; // TTL 3 messages
