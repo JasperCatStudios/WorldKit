@@ -357,6 +357,7 @@ export const defaultSettings = {
     combatEnemies: {},
     // The ground painted on your battle maps, by map: eight rows of six letters (combat-map-core.js).
     combatMaps: {},
+    combatDrawnMaps: [],
     combatSpriteFolder: 'combat-sprites',
     /**
      * The generic enemies' portraits, kept beside the classes rather than on them: { 'enemy-<type>-<class>':

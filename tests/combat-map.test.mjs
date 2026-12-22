@@ -241,3 +241,30 @@ test('maps: a fight opens on the picked map, else on any, else on the list when 
     assert.equal(M.pickMap(maps, M.NO_MAP), null);
     assert.equal(M.pickMap([], ''), null);
 });
+
+test('editor: drawn maps are cleaned, and keep names and ids apart', () => {
+    const maps = M.normalizeDrawnMaps([
+        { id: 'own:a1', name: '  Old   Bridge ', look: 'snow', rows: ['wwwwww', 'zz'] }, { id: 'own:a1', name: 'Twin', rows: [] },
+        { id: '__proto__', name: '', look: 'constructor', rows: [] }, { name: 'no rows' }, null, 'x',
+    ]);
+    assert.deepEqual(maps.map(m => [m.name, m.look]), [['Old Bridge', 'snow'], ['Twin', 'grass'], ['My map', 'grass']]);
+    assert.equal(new Set(maps.map(m => m.id)).size, 3);
+    assert.deepEqual(maps[0].rows.slice(0, 2), ['wwwwww', '......']);
+    assert.equal(maps[0].rows.length, 8);
+    assert.deepEqual(M.normalizeDrawnMaps('nope'), []);
+});
+
+test('editor: halves are copied, and a map that cannot work says why', () => {
+    const rows = ['......', '......', '......', '......', 'f.....', '......', '......', '#w....'];
+    assert.equal(M.mirrorRows(rows, 'sides')[7], '#w..w#');
+    assert.equal(M.mirrorRows(rows, 'ends')[0], '#w....');
+    assert.equal(M.mirrorRows(rows, 'ends')[3], 'f.....');
+    assert.deepEqual(M.mapProblems(rows), []);
+    for (const m of M.BUILTIN_MAPS) assert.deepEqual(M.mapProblems(m.rows), [], m.name);
+    assert.match(M.mapProblems(['......', '......', 'wwwwww', '......', '......', '......', '......', '......']).join(' '), /12 open tiles are cut off.*foes have nowhere/);
+    assert.match(M.mapProblems(Array(8).fill('######')).join(' '), /very little room/);
+});
+
+test('editor: a map drawn here is as good as a picture when any map will do', () => {
+    assert.equal(M.pickMap([{ id: 'plains' }, { id: 'own:1', drawn: true }], '', () => 0).id, 'own:1');
+});

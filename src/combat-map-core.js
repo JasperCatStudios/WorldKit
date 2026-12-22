@@ -31,11 +31,52 @@ const STEPS = Object.freeze({ foot: 2, armor: 1, horse: 3, flier: 2 });
 /** The maps that come with the module. They are drawn, not pictures. */
 export const BUILTIN_MAPS = Object.freeze([
     { id: 'plains', name: 'Open field', rows: ['......', '..f...', '......', '.f..m.', '.m..f.', '......', '...f..', '......'] },
-    { id: 'river', name: 'River crossing', rows: ['..f...', '......', '.m..f.', 'w.ww.w', 'w.ww.w', '.f..m.', '......', '...f..'] },
+    { id: 'river', name: 'River crossing', rows: ['..f...', '......', '..m..f', 'w.ww.w', 'w.ww.w', 'f..m..', '......', '...f..'] },
     { id: 'pass', name: 'Mountain pass', rows: ['......', '.m..m.', 'mm..mm', 'm.f..m', 'm..f.m', 'mm..mm', '.m..m.', '......'] },
     { id: 'forest', name: 'Deep forest', rows: ['......', '.f.ff.', 'f..f..', '..f..f', 'f..f..', '..f..f', '.ff.f.', '......'] },
     { id: 'fort', name: 'Ruined fort', rows: ['......', '.#..#.', '.#..#.', '......', '..##..', '......', '.#..#.', '......'] },
 ].map(m => Object.freeze({ ...m, rows: Object.freeze(m.rows) })));
+
+/** How a drawn map can look. */
+export const MAP_LOOKS = Object.freeze({ grass: 'Grassland', snow: 'Snow', desert: 'Desert', stone: 'Castle floor', cave: 'Cave', night: 'Night' });
+const MOST_DRAWN = 100;
+
+/** Maps drawn in the editor, or read from a shared file: [{ id, name, look, rows }]. Anything that is not one is left out. */
+export function normalizeDrawnMaps(raw) {
+    const out = [];
+    const ids = new Set();
+    for (const m of Array.isArray(raw) ? raw : []) {
+        if (!m || typeof m !== 'object' || !Array.isArray(m.rows)) continue;
+        const name = String(m.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'My map';
+        let id = /^own:[a-z0-9_]{1,40}$/.test(m.id) ? m.id : `own:${out.length + 1}`;
+        for (let n = 2; ids.has(id); n++) id = `own:${out.length + 1}_${n}`;
+        ids.add(id);
+        out.push({ id, name, look: Object.hasOwn(MAP_LOOKS, m.look) ? m.look : 'grass', rows: normalizeRows(m.rows) });
+        if (out.length === MOST_DRAWN) break;
+    }
+    return out;
+}
+
+/** The same ground with one half copied onto the other: 'sides' left to right, 'ends' bottom to top. */
+export function mirrorRows(rows, way) {
+    const r = normalizeRows(rows);
+    if (way === 'ends') return r.map((row, y) => (y < ROWS / 2 ? r[ROWS - 1 - y] : row));
+    return r.map(row => { const half = row.slice(0, COLS / 2); return half + [...half].reverse().join(''); });
+}
+
+/** What is wrong with a map, in plain words. Nothing here stops it from being used. */
+export function mapProblems(rows) {
+    const r = normalizeRows(rows);
+    const main = mainGround(r);
+    const out = [];
+    const walkable = r.join('').split('').filter(c => stepCost(c, 'foot') < Infinity).length;
+    if (main.size < 16) out.push('There is very little room to walk: a team fight may not fit.');
+    if (walkable > main.size) out.push(`${walkable - main.size} open tile${walkable - main.size === 1 ? ' is' : 's are'} cut off. Only flyers get there.`);
+    const has = (ys) => ys.some(y => [...Array(COLS).keys()].some(x => main.has(keyOf(x, y))));
+    if (main.size && !has([ROWS - 1, ROWS - 2])) out.push('Your side has nowhere to start at the bottom.');
+    if (main.size && !has([0, 1])) out.push('The foes have nowhere to start at the top.');
+    return out;
+}
 
 /** What the Battlefield setting says for a fight without a map. Empty is a different map each time. */
 export const NO_MAP = 'list';
@@ -45,7 +86,7 @@ export function pickMap(maps, value, random = Math.random) {
     if (value === NO_MAP) return null;
     const picked = value && maps.find(m => m.id === value);
     if (picked) return picked;
-    const own = maps.filter(m => m.image);
+    const own = maps.filter(m => m.image || m.drawn);
     const from = own.length ? own : maps;
     return from[Math.min(from.length - 1, Math.floor(random() * from.length))] || null;
 }

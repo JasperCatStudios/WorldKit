@@ -45,7 +45,7 @@ const field = (label, control, hint = '') => {
 
 const filesOf = (who, pose) => spriteFiles().filter(f => f.who === artSlug(who) && f.what === pose);
 
-async function ask(title, lines, yes) {
+export async function ask(title, lines, yes) {
     const wrap = el('div', 'sillynpc-combat-art-ask');
     wrap.append(el('h3', '', title), ...lines.map(l => el('p', '', l)));
     toastr.clear();   // the note about the last save would lie over the buttons

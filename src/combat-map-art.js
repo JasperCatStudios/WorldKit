@@ -4,7 +4,7 @@ import { debugLog } from './constants.js';
 import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { buildArtIndex, artSlug } from './combat-art-core.js';
-import { BUILTIN_MAPS, normalizeRows, spriteFolderName } from './combat-map-core.js';
+import { BUILTIN_MAPS, normalizeRows, normalizeDrawnMaps, spriteFolderName } from './combat-map-core.js';
 import { artSettings } from './combat-art.js';
 import { loadMapAt, playSound, soundSettings } from './sound-runtime.js';
 import { soundKey } from './sound-core.js';
@@ -81,7 +81,20 @@ export function saveTerrain(id, rows) {
     saveSettings();
 }
 
-/** Every battlefield there is: the drawn ones, then your pictures. [{ id, name, rows, image?, scene? }] */
+/** The maps drawn in the editor. */
+export const drawnMaps = () => normalizeDrawnMaps(getSettings().combatDrawnMaps);
+export function saveDrawnMaps(list) {
+    getSettings().combatDrawnMaps = normalizeDrawnMaps(list);
+    saveSettings();
+}
+
+/** Forgets the ground painted for a picture that is gone. */
+export function forgetTerrain(id) {
+    delete terrainStore()[id];
+    saveSettings();
+}
+
+/** Every battlefield there is: the drawn ones, yours, then your pictures. [{ id, name, rows, look?, drawn?, image?, files?, scene? }] */
 export function allMaps() {
     const scene = (slug) => maps.index.get(`${slug}|scene`)?.[0] || maps.index.get('any|scene')?.[0] || '';
     const seen = new Set();
@@ -90,9 +103,10 @@ export function allMaps() {
         if (f.what !== 'map' || seen.has(f.who)) continue;
         seen.add(f.who);
         const id = `pic:${f.who}`;
-        own.push({ id, name: f.whoName, image: maps.index.get(`${f.who}|map`)[0], rows: normalizeRows(terrainStore()[id] || (Object.hasOwn(ground, f.who) ? ground[f.who] : [])), scene: scene(f.who) });
+        own.push({ id, name: f.whoName, files: maps.files.filter(x => x.what === 'map' && x.who === f.who), image: maps.index.get(`${f.who}|map`)[0], rows: normalizeRows(terrainStore()[id] || (Object.hasOwn(ground, f.who) ? ground[f.who] : [])), scene: scene(f.who) });
     }
-    return [...BUILTIN_MAPS.map(m => ({ ...m, scene: scene(artSlug(m.id)) })), ...own.sort((a, b) => a.name.localeCompare(b.name))];
+    return [...BUILTIN_MAPS.map(m => ({ ...m, scene: scene(artSlug(m.id)) })),
+        ...drawnMaps().map(m => ({ ...m, drawn: true, scene: scene(artSlug(m.name)) })), ...own.sort((a, b) => a.name.localeCompare(b.name))];
 }
 
 export const mapById = (id) => allMaps().find(m => m.id === id) || null;

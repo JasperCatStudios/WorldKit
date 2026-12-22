@@ -5,7 +5,7 @@ import {
     COLS, ROWS, TERRAIN, MOVE_LABELS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
     attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, NO_MAP,
 } from '../../src/combat-map-core.js';
-import { spriteIndex, framesOf, allMaps, mapById, saveTerrain, effectFor, playMapSound } from '../../src/combat-map-art.js';
+import { spriteIndex, framesOf, allMaps, mapById, effectFor, playMapSound } from '../../src/combat-map-art.js';
 
 /**
  * The battle map on screen (fork). The rules are in combat-map-core.js; this shows them and takes taps and drags.
@@ -75,9 +75,10 @@ async function showEffect(host, names, { ms, mirrored = false }) {
 }
 
 /** The ground of a map in an element: its picture, or drawn tiles. */
-function paintGround(board, map) {
+export function paintGround(board, map) {
     board.style.backgroundImage = map.image ? `url("${map.image}")` : '';
     board.classList.toggle('is-drawn', !map.image);
+    board.dataset.look = map.image ? '' : map.look || 'grass';
 }
 
 /**
@@ -709,8 +710,11 @@ export function createMapView(ctx) {
 
 /* ---- choosing a battlefield ------------------------------------------------------------ */
 
+/** The class of a tile of this ground. */
+export const tileClass = (c) => `wk-map-tile is-g-${{ '#': 'wall', '.': 'open' }[c] || c}`;
+
 /**
- * The battlefield picker for the setup screens, with a painter for the ground of a picture.
+ * The battlefield picker for the setup screens. Maps are made and marked under Modules, Combat, Battle maps.
  * @param {{ value: string, onChange: (id: string) => void }} opts
  */
 export function mapPicker({ value, onChange }) {
@@ -731,31 +735,10 @@ export function mapPicker({ value, onChange }) {
         if (!map) return;
         const field = el('div', 'wk-map-field is-small');
         paintGround(field, map);
-        const rows = normalizeRows(map.rows).map(r => [...r]);
-        let brush = null;
-        const cells = [];
-        const paint = () => { for (const [c, x, y] of cells) c.className = `wk-map-tile is-g-${{ '#': 'wall', '.': 'open' }[rows[y][x]] || rows[y][x]}${brush ? ' is-painting' : ''}`; };
-        for (let y = 0; y < ROWS; y++) {
-            for (let x = 0; x < COLS; x++) {
-                const c = el('button', '');
-                c.type = 'button';
-                c.disabled = !map.image;
-                c.setAttribute('aria-label', `Tile ${x + 1}, ${y + 1}`);
-                c.addEventListener('click', () => { if (brush) { rows[y][x] = brush; saveTerrain(map.id, rows.map(r => r.join(''))); paint(); } });
-                cells.push([c, x, y]);
-                field.append(c);
-            }
-        }
-        paint();
+        for (const c of normalizeRows(map.rows).join('')) field.append(el('span', tileClass(c)));
         below.append(field);
         const side = el('div', 'wk-map-brushes');
-        if (map.image) {
-            side.append(el('small', 'notes', 'A picture does not say where the woods and walls are. Pick a ground, then tap the tiles it covers.'));
-            for (const [key, name] of Object.entries(TERRAIN)) {
-                const b = button(name, '', () => { brush = brush === key ? null : key; for (const s of side.querySelectorAll('button')) s.classList.toggle('is-active', s === b && Boolean(brush)); paint(); });
-                side.append(b);
-            }
-        } else side.append(el('small', 'notes', 'On foot 2 steps, armoured 1, mounted 3, flying 2. Forests slow people on foot and stop horses; only flyers cross mountains and water. You steer everyone on your side.'));
+        side.append(el('small', 'notes', 'On foot 2 steps, armoured 1, mounted 3, flying 2. Forests slow people on foot and stop horses; only flyers cross mountains and water. You steer everyone on your side. Draw or change maps under Modules, Combat, Battle maps.'));
         below.append(side);
     };
     select.addEventListener('change', () => { value = select.value; onChange(value); preview(); });
