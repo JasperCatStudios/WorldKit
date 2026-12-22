@@ -2,8 +2,8 @@ import {
     offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede, fleeChance,
 } from '../../src/combat-fight.js';
 import {
-    COLS, ROWS, TERRAIN, MOVE_LABELS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
-    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, NO_MAP, FLEE,
+    COLS, ROWS, MOVE_LABELS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
+    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
 } from '../../src/combat-map-core.js';
 import { spriteIndex, framesOf, allMaps, mapById, effectFor, playMapSound } from '../../src/combat-map-art.js';
 
@@ -723,38 +723,46 @@ export function createMapView(ctx) {
 export const tileClass = (c) => `wk-map-tile is-g-${{ '#': 'wall', '.': 'open' }[c] || c}`;
 
 /**
- * The battlefield picker for the setup screens. Maps are made and marked under Modules, Combat, Battle maps.
- * @param {{ value: string, onChange: (id: string) => void }} opts
+ * The battlefield on the setup screen: everybody on the tile they will start from, each a button, and a + where the next
+ * one of a side would stand.
+ * @param {object} o
+ * @param {object|null} o.state   the fight as it would start (it is only looked at), or null while one side is empty
+ * @param {object|null} o.map     null for a fight without a map
+ * @param {string} o.shown        whose panel is open; '+player' or '+foe' while adding
+ * @param {(id: string) => { names: string[], portrait: string }} o.person
+ * @param {(id: string) => void} o.onPick
+ * @param {{ player: Function|null, foe: Function|null }} o.add
+ * @param {{ id: string, name: string }|null} o.alone  who stands there when there is no state
  */
-export function mapPicker({ value, onChange }) {
-    const box = el('div', 'wk-map-picker');
-    const label = el('label', 'snpc-fight-field', 'Battlefield');
-    const select = el('select', 'text_pole');
-    const below = el('div', 'wk-map-preview');
-    const fill = () => {
-        const maps = allMaps();
-        select.replaceChildren(new Option('A different map each fight', ''));
-        for (const m of maps) select.append(new Option(m.name, m.id));
-        select.append(new Option('No map: take turns in a list', NO_MAP));
-        select.value = value === NO_MAP || maps.some(m => m.id === value) ? value : '';
+export function setupBoard({ state, map, shown, person, onPick, add, alone }) {
+    const rows = normalizeRows(map?.rows);
+    const units = state ? createBoard(state, { id: map?.id, rows }).units : {};
+    const field = el('div', `wk-map-field is-setup${map ? '' : ' is-none'}`);
+    if (map) paintGround(field, map);
+    for (const c of rows.join('')) field.append(el('span', tileClass(c)));
+    const place = (node, at) => { node.style.left = `${(at.x / COLS) * 100}%`; node.style.top = `${(at.y / ROWS) * 100}%`; node.style.zIndex = String(10 + at.y); field.append(node); };
+    const figure = (id, name, side, at, f) => {
+        const p = person(id);
+        const b = button('', '', () => onPick(id), `wk-map-unit is-${side}${shown === id ? ' is-picked' : ''}`);
+        b.classList.remove('menu_button');
+        b.setAttribute('aria-label', `${name}: change weapon and tools`);
+        b.setAttribute('aria-pressed', String(shown === id));
+        const body = el('span', 'wk-map-body');
+        showPose(body, { name, portrait: p.portrait, names: f ? figureNames(f, p.names.slice(1)) : [name] }, 'idle', { loop: true });
+        b.append(body);
+        if (f) b.append(el('span', 'wk-map-icon', ICONS[weaponStyle(f)]));
+        b.append(el('span', 'wk-map-name', name));
+        place(b, at);
     };
-    const preview = () => {
-        below.replaceChildren();
-        const map = mapById(select.value);
-        if (!map) return;
-        const field = el('div', 'wk-map-field is-small');
-        paintGround(field, map);
-        for (const c of normalizeRows(map.rows).join('')) field.append(el('span', tileClass(c)));
-        below.append(field);
-        const side = el('div', 'wk-map-brushes');
-        side.append(el('small', 'notes', 'On foot 2 steps, armoured 1, mounted 3, flying 2. Forests slow people on foot and stop horses; only flyers cross mountains and water. You steer everyone on your side. Draw or change maps under Modules, Combat, Battle maps.'));
-        below.append(side);
-    };
-    select.addEventListener('change', () => { value = select.value; onChange(value); preview(); });
-    label.append(select);
-    box.append(label, below);
-    fill();
-    preview();
-    box.refill = () => { fill(); preview(); };
-    return box;
+    if (alone) { units[alone.id] = { ...nextSpot(rows, {}, 'player') }; figure(alone.id, alone.name, 'player', units[alone.id], null); }
+    else for (const u of Object.values(units)) figure(u.id, state.fighters[u.id].name, state.fighters[u.id].side, u, state.fighters[u.id]);
+    for (const side of ['player', 'foe']) {
+        const at = add[side] && nextSpot(rows, units, side);
+        if (!at) continue;
+        const b = button('+', side === 'player' ? 'Add somebody to this side' : 'Add somebody to the far side', add[side], `wk-map-add is-${side}${shown === `+${side}` ? ' is-picked' : ''}`);
+        b.classList.remove('menu_button');
+        b.setAttribute('aria-label', b.title);
+        place(b, at);
+    }
+    return field;
 }

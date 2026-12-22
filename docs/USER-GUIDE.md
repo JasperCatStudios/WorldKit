@@ -934,12 +934,12 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 
 1. Open the combat window.
 2. At the top, choose **Fight** (you take the turns) or **Watch** (you pick two teams and spectate).
-3. In the **Against** box, choose who you are fighting. To fight several people, press **+ Add another opponent**, which adds a row to the same box (up to three more).
-4. Optionally press **+ Add an ally** in the **With you** box (up to three). Allies take their own turns: press **Continue** when it is theirs.
-5. Choose the **Stakes**: **Spar** (you lose by running out of guard, then yield) or **Fight** (health). Choose a **Difficulty** level.
-6. Press **Next: equipment** to look over each side's weapons and tool belt. Nothing has started yet, and **Back** returns to setup.
-7. Press **Begin**.
-8. On your turn, pick an action. When it is someone else's turn, click **Continue**.
+3. The battlefield shows everybody on the tile they will start from: your side at the bottom, theirs at the top. The arrows and the list above it change the battlefield. With **Any battlefield** one is rolled for you, and **Another** rolls again.
+4. Tap a **+** to add somebody to that side: up to four characters each, and enemies with no character card on theirs. Tap a figure to change who it is, their weapon and their tools, or to take them out.
+5. Open **Options** for the **Stakes** (**Spar**: you lose by running out of guard, then yield; **Fight**: health), the **Difficulty**, the extra rules, everybody's condition, and spectators.
+6. You can talk to anybody there before the fight, beside the battlefield (under it on a phone).
+7. Press **Start battle**.
+8. On a map, tap or drag your people, then choose what they do. Without a map, pick an action on your turn, and click **Continue** when it is someone else's.
 9. When the fight ends, click **New fight** to start another.
 
 **Your actions on a turn**

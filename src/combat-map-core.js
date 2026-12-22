@@ -290,6 +290,16 @@ function mainGround(rows) {
     return best;
 }
 
+/** Where a side starts, best tile first: from its own edge inwards, and from the middle out. */
+const startSpots = (side) => Array.from({ length: ROWS }, (_, i) => (side === 'player' ? ROWS - 1 - i : i)).flatMap(y => [2, 3, 1, 4, 0, 5].map(x => [x, y]));
+
+/** The tile the next one to join a side would stand on, on foot, or null when it is full. */
+export function nextSpot(rows, units, side) {
+    const ground = mainGround(rows);
+    const spot = startSpots(side).find(([x, y]) => ground.has(keyOf(x, y)) && !Object.values(units).some(u => u.x === x && u.y === y));
+    return spot ? { x: spot[0], y: spot[1] } : null;
+}
+
 /**
  * Lays a fight out on a map: your side along the bottom, theirs along the top. The fight then runs in phases, and the
  * engine asks the board who can be reached.
@@ -302,8 +312,7 @@ export function createBoard(state, map) {
     const units = {};
     const taken = new Set();
     for (const side of ['player', 'foe']) {
-        const lines = Array.from({ length: ROWS }, (_, i) => (side === 'player' ? ROWS - 1 - i : i));
-        const spots = lines.flatMap(y => [2, 3, 1, 4, 0, 5].map(x => [x, y]));
+        const spots = startSpots(side);
         const people = state.order.map(id => state.fighters[id]).filter(f => f.side === side)
             .sort((a, b) => (b.id === 'player') - (a.id === 'player'));
         for (const f of people) {

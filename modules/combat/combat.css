@@ -568,10 +568,11 @@
 .snpc-loadout-tool { display: flex; align-items: center; gap: 6px; font-size: 0.9em; }
 /* Tools in a spar are shown but cannot be used: muted, with a plain note under them. */
 .snpc-loadout-tool.is-unusable { opacity: 0.65; text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
-.snpc-fight-ready { align-items: flex-start; }
 
 /* Watching a fight (fork): two teams side by side, a play bar, and team pickers. */
-.snpc-fight-modes { display: flex; gap: 6px; margin-bottom: 8px; }
+.snpc-fight-modes { display: flex; gap: 6px; margin-bottom: 8px; align-items: center; }
+.snpc-fight-modes .menu_button { margin: 0; }
+.snpc-fight-modes .snpc-fight-type { margin-left: 8px; }
 .snpc-fight-modes .menu_button.is-active { outline: 2px solid #2c5f8a; }
 .snpc-fight-teams, .snpc-fight-teams-setup { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
 .snpc-fight-team, .snpc-fight-team-box { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -922,7 +923,7 @@
 .wk-map-field:focus-visible { outline: 2px solid #ead4ae; outline-offset: 2px; }
 .wk-map-field.is-drawn { background: linear-gradient(#8fb06a, #6f9350); }
 .wk-map-tile { position: absolute; width: 16.6667%; height: 12.5%; padding: 0; margin: 0; border: 0; background: none; pointer-events: none; }
-.wk-map-field:not(.is-small) .wk-map-tile, .wk-map-field.is-small .wk-map-tile { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18); }
+.wk-map-field .wk-map-tile { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18); }
 .wk-map-field.is-drawn .is-g-f { background: radial-gradient(circle at 32% 62%, #2f5a2c 0 24%, transparent 25%), radial-gradient(circle at 68% 58%, #37693a 0 26%, transparent 27%), radial-gradient(circle at 50% 34%, #437a43 0 26%, transparent 27%); }
 .wk-map-field.is-drawn .is-g-m { background: linear-gradient(135deg, transparent 50%, #6d655b 50%) left / 50% 100% no-repeat, linear-gradient(225deg, transparent 50%, #8d8478 50%) right / 50% 100% no-repeat; }
 .wk-map-field.is-drawn .is-g-w { background: linear-gradient(#5a9fc4, #3f7fa8); }
@@ -988,12 +989,7 @@
 .wk-map-acts { min-height: 34px; }
 .snpc-fight .wk-map .menu_button { width: auto; margin: 0; padding: 5px 11px; white-space: nowrap; }
 .snpc-fight .wk-map .menu_button.is-go { background: linear-gradient(#a43c34, #6f221e); }
-.snpc-fight :is(.wk-map, .wk-map-picker) .menu_button.is-active { background: #665340; border-color: #ead4ae; color: #fff4df; }
-.wk-map-picker { display: flex; flex-direction: column; gap: 6px; }
-.wk-map-preview { display: flex; gap: 12px; align-items: flex-start; }
-.wk-map-preview:empty { display: none; }
-.wk-map-field.is-small { width: 180px; flex: none; margin-top: 0; }
-.wk-map-field.is-small .wk-map-tile { pointer-events: auto; }
+.snpc-fight .wk-map .menu_button.is-active { background: #665340; border-color: #ead4ae; color: #fff4df; }
 .wk-map-field.is-drawn[data-look="snow"] { background: linear-gradient(#eef4fa, #cfdcea); }
 .wk-map-field.is-drawn[data-look="desert"] { background: linear-gradient(#e3c78f, #cda566); }
 .wk-map-field.is-drawn[data-look="stone"] { background: linear-gradient(#8f929c, #6d707b); }
@@ -1002,20 +998,53 @@
 .wk-map-field.is-drawn[data-look="snow"] .is-g-f { filter: saturate(0.45) brightness(1.5); }
 .wk-map-field.is-drawn[data-look="night"] .wk-map-tile { filter: brightness(0.75); }
 /* A fight on a map has the window to itself: the field as large as fits, the log and the chat beside it (under it on a phone). */
-.snpc-fight.is-map { --wk-top: calc(var(--topBarBlockSize, 35px) + 6px); top: var(--wk-top); width: 1180px; height: calc(100vh - var(--wk-top) - 8px); max-height: none; box-sizing: border-box; }
+.snpc-fight:is(.is-map, .is-setup) { --wk-top: calc(var(--topBarBlockSize, 35px) + 6px); top: var(--wk-top); width: 1180px; height: calc(100vh - var(--wk-top) - 8px); max-height: none; box-sizing: border-box; }
 /* Other extensions keep a round button in this corner: the close button stays clear of it. */
-@media (min-width: 801px) and (max-width: 1330px) { .is-map .snpc-fight-head { padding-right: 56px; } }
+@media (min-width: 801px) and (max-width: 1330px) { :is(.is-map, .is-setup) .snpc-fight-head { padding-right: 56px; } }
 .is-map .snpc-fight-main { flex: 1 0 auto; align-items: stretch; }
 .is-map .snpc-fight-chat { flex-basis: 320px; }
 .is-map .snpc-fight-chat-content { flex: 1 1 0; min-height: 0; }
 .is-map .snpc-fight-chat .snpc-fight-log, .is-map .snpc-fight-chat-log { flex: 1 1 0; max-height: none; }
 .is-map .wk-map-field { width: min(100%, calc((100vh - var(--wk-top) - 340px) * 0.75)); }
 @media (max-width: 800px) {
-    .snpc-fight.is-map { --wk-top: var(--topBarBlockSize, 35px); width: 100vw; max-width: 100vw; height: calc(100vh - var(--wk-top)); height: calc(100dvh - var(--wk-top)); padding: 8px 10px 12px; border-radius: 0; gap: 6px; }
+    .snpc-fight:is(.is-map, .is-setup) { --wk-top: var(--topBarBlockSize, 35px); width: 100vw; max-width: 100vw; height: calc(100vh - var(--wk-top)); height: calc(100dvh - var(--wk-top)); padding: 8px 10px 12px; border-radius: 0; gap: 6px; }
     .is-map .snpc-fight-main { flex: none; }
     .is-map .snpc-fight-chat { flex: none; }
     .is-map .snpc-fight-chat .snpc-fight-log, .is-map .snpc-fight-chat-log { flex: none; max-height: 240px; }
     .is-map .wk-map-field { width: min(100%, calc((100vh - var(--wk-top) - 310px) * 0.75)); width: min(100%, calc((100dvh - var(--wk-top) - 310px) * 0.75)); }
+}
+.snpc-fight-setup { display: flex; gap: 14px; align-items: flex-start; }
+.snpc-fight-stage { flex: 0 0 min(46%, calc((100vh - var(--wk-top) - 270px) * 0.75)); min-width: 260px; display: flex; flex-direction: column; gap: 8px; }
+.snpc-fight-stage .wk-map-field { width: 100%; margin-top: 14px; }
+.snpc-fight-stage-bar { display: flex; gap: 6px; align-items: center; }
+.snpc-fight-stage-bar select { flex: 1 1 0; min-width: 0; margin: 0; }
+.snpc-fight-stage-bar .menu_button { margin: 0; white-space: nowrap; width: auto; }
+.snpc-fight-side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.snpc-fight-who.is-player { border-left: 4px solid #4f8fd0; }
+.snpc-fight-who.is-foe { border-left: 4px solid #cf5a52; }
+.snpc-fight-who-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.snpc-fight-who-head b { font-size: 1.1em; color: #f6e8c8; }
+.snpc-fight-who-head .menu_button { margin: 0 0 0 auto; width: auto; }
+.snpc-fight-options { border: 1px solid #a4947d; border-radius: 6px; padding: 8px 10px; }
+.snpc-fight-options > summary { cursor: pointer; }
+.snpc-fight-options[open] > summary { margin-bottom: 8px; }
+.snpc-fight-foot { display: flex; gap: 14px; align-items: center; position: sticky; bottom: -18px; z-index: 90; padding: 10px 0 12px; background: #242322; border-top: 1px solid #a4947d; }
+.snpc-fight-foot .snpc-fight-start { flex: none; align-self: center; width: auto; font-size: 1.1em; padding: 8px 20px; margin: 0; }
+.wk-map-field.is-none { background: repeating-linear-gradient(45deg, #3a3835 0 12px, #353330 12px 24px); }
+.is-setup .wk-map-unit, .wk-map-add { pointer-events: auto; cursor: pointer; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; }
+.is-setup .wk-map-unit .wk-map-body.has-sprite { pointer-events: none; }
+.wk-map-unit.is-picked { box-shadow: inset 0 0 0 2px #fff; border-radius: 4px; }
+.wk-map-name { position: absolute; left: -8%; right: -8%; bottom: -2%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(10px, 2.9cqw); line-height: 1.25; text-align: center; font-weight: 700; color: #d5e9ff; background: rgba(16, 22, 34, 0.72); border-radius: 3px; }
+.wk-map-unit.is-foe .wk-map-name { color: #ffd2cc; }
+.wk-map-add { position: absolute; width: 16.6667%; height: 12.5%; font-size: 7cqw; line-height: 1; color: #fff; }
+.wk-map-add::before { content: ""; position: absolute; inset: 12%; z-index: -1; border: 2px dashed #fff; border-radius: 8px; background: rgba(40, 100, 190, 0.6); }
+.wk-map-add.is-foe::before { background: rgba(190, 50, 50, 0.6); }
+.wk-map-add.is-picked::before { border-style: solid; }
+.is-setup :is(.wk-map-unit, .wk-map-add):focus-visible { outline: 3px solid #ffe9a8; outline-offset: 1px; }
+@media (max-width: 800px) {
+    .snpc-fight-setup { flex-direction: column; align-items: stretch; }
+    .snpc-fight-stage { flex: none; min-width: 0; }
+    .snpc-fight-foot { bottom: -12px; }
 }
 .snpc-fight-over { display: flex; flex-direction: column; gap: 10px; }
 .snpc-fight-over.wk-map-result { position: absolute; left: 4%; right: 4%; top: 50%; translate: 0 -50%; z-index: 70; max-height: 92%; overflow: auto; padding: 16px 14px; box-sizing: border-box; border: 2px solid #d8bf86; border-radius: 10px; background: rgba(20, 26, 42, 0.94); box-shadow: 0 6px 24px #000a; color: #f3ead6; touch-action: auto; user-select: text; }
@@ -1034,10 +1063,10 @@
 .wk-maped-dot { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #0008; background: #8fb06a; }
 .wk-maped-dot.is-f { background: #2f6a34; } .wk-maped-dot.is-m { background: #8d7a5e; } .wk-maped-dot.is-w { background: #4a90c4; } .wk-maped-dot.is-wall { background: #55555c; }
 .wk-maped-warn { color: #ffcf7a; margin: 0; }
-:is(.wk-map-field.is-small, .wk-maped .wk-map-field):not(.is-drawn) .is-g-f::after { background: rgba(30, 130, 40, 0.55); }
-:is(.wk-map-field.is-small, .wk-maped .wk-map-field):not(.is-drawn) .is-g-m::after { background: rgba(120, 90, 50, 0.6); }
-:is(.wk-map-field.is-small, .wk-maped .wk-map-field):not(.is-drawn) .is-g-w::after { background: rgba(30, 110, 200, 0.55); }
-:is(.wk-map-field.is-small, .wk-maped .wk-map-field):not(.is-drawn) .is-g-wall::after { background: rgba(30, 30, 34, 0.65); }
+.wk-maped .wk-map-field:not(.is-drawn) .is-g-f::after { background: rgba(30, 130, 40, 0.55); }
+.wk-maped .wk-map-field:not(.is-drawn) .is-g-m::after { background: rgba(120, 90, 50, 0.6); }
+.wk-maped .wk-map-field:not(.is-drawn) .is-g-w::after { background: rgba(30, 110, 200, 0.55); }
+.wk-maped .wk-map-field:not(.is-drawn) .is-g-wall::after { background: rgba(30, 30, 34, 0.65); }
 .wk-map-brushes { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
 .wk-map-brushes .notes { flex-basis: 100%; }
 @media (prefers-reduced-motion: reduce) {
