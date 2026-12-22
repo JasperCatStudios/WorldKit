@@ -84,6 +84,13 @@ export function normalizeAbility(raw) {
         if (Object.keys(needs).length) out.needs = needs;
     }
     // A form this ability puts its user in (combat-abilities.js formAbilities). Only a defensive one can.
+    if (kind === 'passive' && a.turns && typeof a.turns === 'object' && str(a.turns.id, 40) && str(a.turns.weapon?.name, 60) && str(a.turns.weapon?.kind, 40)) {
+        const stats = Object.entries(a.turns.stats && typeof a.turns.stats === 'object' ? a.turns.stats : {}).filter(([, n]) => Number.isFinite(n)).slice(0, 20);
+        out.turns = {
+            id: str(a.turns.id, 40), label: str(a.turns.label, 60) || out.label, weapon: { name: str(a.turns.weapon.name, 60), kind: str(a.turns.weapon.kind, 40) },
+            stats: Object.fromEntries(stats.map(([id, n]) => [str(id, 40), Math.max(-100, Math.min(100, n))])), ...(str(a.turns.desc, 300) ? { desc: str(a.turns.desc, 300) } : {}),
+        };
+    }
     if (kind === 'defensive' && a.form && typeof a.form === 'object' && str(a.form.id, 40)) {
         out.form = { id: str(a.form.id, 40), label: str(a.form.label, 60) || out.label, swap: Boolean(a.form.swap) };
     }

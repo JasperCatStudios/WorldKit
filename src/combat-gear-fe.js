@@ -22,6 +22,7 @@ export const FE_GEAR = {
         { id: 'axe', label: 'Axe', slot: 'hand', hands: 1, dualable: false, range: 'melee', prof: 'axe', channel: 'physical', power: 0, hit: 0, weight: 9, verb: 'cleaves' },
         { id: 'bow', label: 'Bow', slot: 'hand', hands: 2, dualable: false, range: 'ranged', prof: 'bow', channel: 'physical', power: 0, hit: 0, weight: 5, verb: 'looses an arrow at' },
         { id: 'gauntlets', label: 'Gauntlets', slot: 'hand', hands: 1, dualable: true, range: 'melee', prof: 'brawling', channel: 'physical', power: 3, hit: 0, weight: 3, verb: 'punches' },
+        { id: 'claws', label: 'Claws', slot: 'hand', hands: 2, dualable: false, range: 'melee', prof: 'brawling', channel: 'physical', power: 4, hit: 0, weight: 3, verb: 'tears at' },
         { id: 'fists', label: 'Fists', slot: 'natural', hands: 0, dualable: false, range: 'melee', prof: 'brawling', channel: 'physical', power: 2, hit: 0, weight: 0, verb: 'strikes' },
         { id: 'tome', label: 'Tome', slot: 'focus', hands: 0, dualable: false, range: 'ranged', prof: 'reason', channel: 'magic', power: 0, hit: 0, weight: 2, verb: 'casts at' },
         { id: 'staff', label: 'Staff', slot: 'focus', hands: 0, dualable: false, range: 'ranged', prof: 'faith', channel: 'magic', power: 0, hit: 0, weight: 2, verb: 'channels' },

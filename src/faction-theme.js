@@ -47,7 +47,7 @@ export const BUILTIN_FACTIONS = Object.freeze({
     privaron_espada: { label: 'Privaron Espada', bg: '#0E0D12', panel: '#221F2B', accent: '#8A7FB0', accent2: '#C9B26B', text: '#E9E6F0', tab: '#3F3858', banner: '' },
     fraccion: { label: 'Fracción', bg: '#101514', panel: '#1F2B2A', accent: '#7FB8AC', accent2: '#C9C3B0', text: '#E8EEEB', tab: '#2F4A45', banner: '' },
     hollow: { label: 'Hollow', bg: '#0C0B0B', panel: '#2A1B1B', accent: '#C23B3B', accent2: '#E8E0D4', text: '#EDE4DA', tab: '#4E2323', banner: '' },
-    visored: { label: 'Visored', bg: '#151012', panel: '#2B1D22', accent: '#E5484D', accent2: '#F3F0EA', text: '#F5EEEA', tab: '#552730', banner: '' },
+    vizard: { label: 'Vizard', bg: '#151012', panel: '#2B1D22', accent: '#E5484D', accent2: '#F3F0EA', text: '#F5EEEA', tab: '#552730', banner: '' },
     quincy: { label: 'Quincy', bg: '#0E1622', panel: '#1B2B42', accent: '#6FC3FF', accent2: '#DDE8F5', text: '#EEF5FC', tab: '#27456B', banner: '' },
     mod_souls: { label: 'Mod Souls', bg: '#141A12', panel: '#26331F', accent: '#9ACD4B', accent2: '#F2D14B', text: '#F0F4E6', tab: '#3D5430', banner: '' },
     bounts: { label: 'Bounts', bg: '#17121A', panel: '#2D2234', accent: '#C58F3E', accent2: '#9A6FC2', text: '#F1E8F3', tab: '#523A63', banner: '' },
@@ -61,7 +61,7 @@ export const BUILTIN_FACTIONS = Object.freeze({
  */
 export const FACTION_WORLDS = Object.freeze([
     { id: 'fe', label: 'Fire Emblem world', ids: ['golden_deer', 'black_eagles', 'blue_lions', 'ashen_wolves', 'knights_of_seiros'] },
-    { id: 'bleach', label: 'Bleach', ids: ['soul_society', 'karakura_town', 'visored', 'quincy', 'bounts', 'xcution', 'mod_souls', 'espada', 'privaron_espada', 'arrancar', 'fraccion', 'hollow'] },
+    { id: 'bleach', label: 'Bleach', ids: ['soul_society', 'karakura_town', 'vizard', 'quincy', 'bounts', 'xcution', 'mod_souls', 'espada', 'privaron_espada', 'arrancar', 'fraccion', 'hollow'] },
     { id: 'bc', label: 'Black Clover', ids: ['black_bulls', 'golden_dawn', 'blue_rose', 'crimson_lion_kings', 'silver_eagles', 'purple_orcas', 'green_mantis', 'coral_peacocks', 'azure_deer', 'clover_kingdom', 'heart_kingdom', 'diamond_kingdom', 'elves', 'enemy', 'commoner_s_tournament', 'independent'] },
     { id: 'general', label: 'General', ids: ['oc'] },
 ]);
@@ -74,6 +74,7 @@ export function worldGroupOf(id) {
 
 /** Other names a faction goes by, folded the way foldFaction folds. */
 const ALIASES = Object.freeze({
+    visored: 'vizard',
     church_of_seiros: 'knights_of_seiros',
     knights_of_seiros: 'knights_of_seiros',
     seiros: 'knights_of_seiros',

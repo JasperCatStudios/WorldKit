@@ -90,6 +90,7 @@ export function passivesFor(abilities, trigger, mode, view) {
  * by an action mid-fight (a Resurrección, a mask, a union), so it needs its own rule.
  *
  *   form: { id, label, swap }   on a defensive ability: using it puts its user in that form
+ *   turns: { id, label, weapon: { name, kind }, stats }   on a passive: once a fight, free, its owner turns into this until the end
  *   needs: { form: id }         an ability only usable while in that form
  *   swap: true                  while in the form, every ability that does not need it is put away
  *                               (passives too); without swap the form only adds its own
@@ -243,6 +244,13 @@ export function validateAbilities(type, validateExpr) {
                 if (!n.weapon?.length && !n.together?.length && !n.kind?.length && !n.tier && !n.ladder && !n.form) warnings.push(`${name} has an empty needs, so it is never held back.`);
                 if (typeof n.form === 'string' && n.form && !abilityList(type).some(x => x?.form?.id === n.form)) warnings.push(`${name} needs the form "${n.form}", which no ability enters.`);
             }
+        }
+        if (a.turns !== undefined) {
+            const t = a.turns;
+            if (a.kind !== 'passive') errors.push(`${name} turns its owner into something, so it must be passive.`);
+            if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !t.id || typeof t.label !== 'string' || !t.label) errors.push(`${name} turns needs an id and a label.`);
+            else if (!t.weapon?.name || !(type?.gear?.kinds || []).some(k => k?.id === t.weapon?.kind)) errors.push(`${name} turns needs a weapon with a name and a kind this world has.`);
+            else for (const [id, n] of Object.entries(t.stats || {})) if (!(type.stats || []).some(x => x.id === id) || !Number.isFinite(n)) errors.push(`${name} turns has a stat "${id}" this world does not have, or no number for it.`);
         }
         if (a.form !== undefined) {
             if (!a.form || typeof a.form !== 'object' || typeof a.form.id !== 'string' || !a.form.id) errors.push(`${name} form needs an id.`);

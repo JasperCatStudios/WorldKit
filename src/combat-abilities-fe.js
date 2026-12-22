@@ -178,6 +178,15 @@ export const FE_ABILITIES = Object.freeze([
     { id: 'rally_spectrum', label: 'Rally Spectrum', category: 'Rally and Dance', kind: 'support',
       effect: { buff: { str: 12, mag: 12, dex: 12, spd: 12, lck: 12, def: 12, res: 12 } }, desc: 'The great rally: everything but MOV +12 for a friend beside you, for a turn.' },
 
+    // Turning into something else: free, once, and until the fight is over. A picture named after them and the form
+    // ("Edgar Beast") is used when there is one.
+    { id: 'beast_form', label: 'Beast Form', category: 'Forms', kind: 'passive', trigger: 'turnStart',
+      turns: { id: 'beast', label: 'Beast', weapon: { name: 'Fangs and Claws', kind: 'claws' }, stats: { str: 8, spd: 8, def: 4, mag: -8 }, desc: 'They turn into a beast: stronger and faster, with claws for a weapon, until the fight is over.' },
+      desc: 'For shapeshifters. Once a fight they turn into a beast: stronger and faster, with claws in place of a weapon.' },
+    { id: 'demonic_beast_form', label: 'Demonic Beast', category: 'Forms', kind: 'passive', trigger: 'turnStart',
+      turns: { id: 'demonic', label: 'Demonic Beast', weapon: { name: 'Demonic Claws', kind: 'claws' }, stats: { str: 12, def: 12, res: 6, spd: -4, dex: -6, cha: -20 }, desc: 'The Crest Stone takes over: far stronger and harder to hurt, but slower and wilder, until the fight is over.' },
+      desc: 'For somebody with a Crest Stone in them. Once a fight they turn into a Demonic Beast: far stronger and harder to hurt, but slower and less exact.' },
+
     // The relics' own arts: each comes with its weapon (the Heroic Relics abilities became weapons).
     ...FE_RELIC_ARTS,
 ]);

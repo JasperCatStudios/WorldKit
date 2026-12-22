@@ -131,6 +131,35 @@ function holdAt(type, fighter, tier, label) {
     fighter.refresh();
 }
 
+/**
+ * Turning into something else in the middle of a fight, for anybody whose abilities hold `turns`: a beast, a dragon, a
+ * demon. The sheet is read again with the form's own stats and its claws in hand, used as well as the weapon that was put
+ * away. The pools stay the ones the fight is played with.
+ */
+function takeForm(type, fighter) {
+    const { form, picked, mode, data } = fighter.release;
+    const was = fighter.plain.view, held = fighter.loadout?.main;
+    const stats = { ...was.stats };
+    for (const [id, n] of Object.entries(form.stats || {})) stats[id] = Math.max(1, (Number(stats[id]) || 0) + n);
+    const profs = { ...(data.profs || {}) };
+    const rank = (id) => was.prof?.(id)?.rankIndex ?? -1;
+    const kind = gearRules(type).kinds.find(k => k.id === form.weapon.kind);
+    if (kind && held?.prof && rank(held.prof) > rank(kind.prof) && data.profs?.[held.prof]) profs[kind.prof] = { ...data.profs[held.prof] };
+    const item = { id: 'form', name: form.weapon.name, kind: form.weapon.kind, tier: held && !held.default && held.tier ? held.tier : 'iron' };
+    const next = { ...data, stats, profs, gear: { items: [item], equipped: { main: 'form', off: null, focus: null }, belt: [] } };
+    delete next.weapon;
+    const loadout = resolveLoadout(type, next, {});
+    fighter.loadout = loadout;
+    fighter.gearActions = buildGearActions(type, loadout);
+    fighter.abilities = gatedAbilities(gearRules(type), abilityList(type), picked, loadout).filter(ab => !ab.turns && (!Array.isArray(ab.modes) || ab.modes.includes(mode)));
+    fighter.weapon = { name: loadout.main.name, prof: loadout.main.prof, power: 0 };
+    fighter.weaponName = weaponName(loadout);
+    fighter.holds = loadout.main.prof;
+    fighter.form = { id: form.id, label: form.label };
+    fighter.plain = { view: { ...project(next, type), pools: was.pools }, sig: `${fighter.release.sig}|form:${form.id}`, data: next };
+    fighter.refresh();
+}
+
 function letLoose(type, state, actor) {
     const r = actor.release;
     if (!r?.steps.length) return { ok: false, reason: 'There is nothing left to release.' };
@@ -138,8 +167,8 @@ function letLoose(type, state, actor) {
     const step = r.steps.shift();
     r.round = state.round;
     r.spent = true;
-    holdAt(type, actor, step.id, step.label);
-    const events = [{ actor: actor.id, target: actor.id, action: RELEASE, label: actor.weaponName || step.label, ability: true, release: true, healed: 0, braced: 0, pool: 'health', band: '', taken: 0, down: false, form: step.label }];
+    if (r.form) takeForm(type, actor); else holdAt(type, actor, step.id, step.label);
+    const events = [{ ...(r.form ? { turned: true } : {}), actor: actor.id, target: actor.id, action: RELEASE, label: actor.weaponName || step.label, ability: true, release: true, healed: 0, braced: 0, pool: 'health', band: '', taken: 0, down: false, form: step.label }];
     state.log.push(...events);
     return { ok: true, free: true, events };
 }
@@ -149,7 +178,8 @@ export function genericActions(mode = 'fight', fighter = null, computer = false)
     const lock = defensiveLocked(fighter);
     const out = [lock ? { ...g.defend, locked: lock } : g.defend, lock ? { ...g.evade, locked: lock } : g.evade];
     const next = !computer && fighter?.release?.steps[0];
-    if (next) out.unshift({ key: RELEASE, label: `Release: ${next.label}`, self: true, generic: true, free: true, ability: true, desc: 'The blade shows its next form. Does not take the turn. One release a turn.', ...(fighter.release.spent ? { locked: 'One release a turn.' } : {}) });
+    const form = fighter?.release?.form;
+    if (next) out.unshift({ key: RELEASE, label: form ? `Become: ${next.label}` : `Release: ${next.label}`, self: true, generic: true, free: true, ability: true, desc: form ? `${form.desc || 'They turn, until the fight is over.'} Does not take the turn.` : 'The blade shows its next form. Does not take the turn. One release a turn.', ...(fighter.release.spent ? { locked: 'One release a turn.' } : {}) });
     if (!computer && mode !== 'spar' && !(fighter && (fighter.healUses || 0) >= HEAL_USES)) out.push(g.heal);
     return out;
 }
@@ -807,6 +837,12 @@ export function startFight(type, people, opts = {}) {
             const ladder = loadout.main.ladder;
             fighter.release = { steps, last: steps.length > 1 ? steps[steps.length - 1].id : '', round: 0, ladder, picked, weapon: p.weapon, mode, sig: fighter.sig, data: p.weapon ? p.data : drawWeapon(type, p.data, mode, { basic: p.basic }) };
             holdAt(type, fighter, gearRules(type).ladders[ladder].release.from, '');
+        }
+        const turns = !steps.length && picked.find(a => a.turns)?.turns;
+        if (turns) {
+            const id = turns.id || 'form';
+            fighter.release = { steps: [{ id, label: turns.label }], last: id, form: { ...turns, id }, round: 0, picked, mode, sig: fighter.sig, data: p.data || {} };
+            fighter.abilities = fighter.abilities.filter(a => !a.turns);
         }
         if (mode === 'spar' && view.pools.guard) fighter.down = view.pools.guard.cur <= 0;
         else fighter.down = (view.pools.health?.cur ?? 1) <= 0;

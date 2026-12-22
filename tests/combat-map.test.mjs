@@ -81,7 +81,7 @@ test('a bow reaches as a bow in a world where it is used with another skill', ()
 });
 
 test('every weapon kind of every world has a style', () => {
-    const want = { fe: 'sword dagger lance axe bow fists fists tome staff', bleach: 'sword fists bow tome tome', bc: 'sword dagger lance bow fists sword fists tome' };
+    const want = { fe: 'sword dagger lance axe bow fists beast fists tome staff', bleach: 'sword fists bow tome tome', bc: 'sword dagger lance bow fists sword fists tome' };
     for (const [id, styles] of Object.entries(want)) {
         assert.equal(BUILTIN_TYPES[id].gear.kinds.map(k => M.weaponStyle({ loadout: { main: { kind: k.id, kindLabel: k.label } } })).join(' '), styles, id);
     }

@@ -232,3 +232,26 @@ test('luck in Bleach follows Intellect until a sheet sets its own, and may be ne
     assert.equal(cursed.role('luck'), -100);
     assert.equal(cursed.role('awareness'), 70);
 });
+
+test('somebody who turns into a beast: free, once, stronger, with claws, and the pools stay theirs', () => {
+    const type = BUILTIN_TYPES.fe;
+    const sheet = { stats: { hp: 60, str: 50, mag: 20, dex: 50, spd: 50, lck: 40, def: 40, res: 30, cha: 40 }, meta: { class: 'Mercenary', level: 10 }, profs: { sword: { rank: 'A', xp: 0 }, brawling: { rank: 'E', xp: 0 } }, abilities: ['demonic_beast_form'] };
+    const s = startFight(type, [{ id: 'a', name: 'A', side: 'player', data: structuredClone(sheet) }, { id: 'b', name: 'B', side: 'foe', data: { ...structuredClone(sheet), abilities: [] } }], { mode: 'fight', seed: 3 });
+    const a = s.fighters.a;
+    assert.equal(s.fighters.b.release, undefined);
+    assert.ok(!a.abilities.some(x => x.turns), 'it is not a passive that fires');
+    s.turn = s.order.indexOf('a');
+    const [hp, str, rank] = [a.view.pools.health.cur, a.view.stats.str, a.view.prof('sword').rankIndex];
+    const out = takeTurn(type, s, 'release', 'a');
+    assert.ok(out.ok, out.reason);
+    assert.ok(out.events[0].turned);
+    assert.deepEqual(a.form, { id: 'demonic', label: 'Demonic Beast' });
+    assert.equal(a.view.stats.str, str + 12);
+    assert.equal(a.view.pools.health.cur, hp);
+    assert.equal(a.weaponName, 'Demonic Claws');
+    assert.equal(a.view.prof('brawling').rankIndex, rank, 'claws are used as well as the sword was');
+    assert.equal(a.release.steps.length, 0);
+    let n = 0;
+    while (!s.over && n++ < 300) autoTurn(type, s);
+    assert.ok(s.over);
+});

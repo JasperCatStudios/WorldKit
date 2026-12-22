@@ -417,6 +417,7 @@ function describe(event) {
     }
     if (event.ability && event.target === event.actor) {
         const bits = [];
+        if (event.turned) return `${actor.name} turns: ${event.form}!`;
         if (event.release) return `${actor.name} releases ${event.label}: ${event.form}!`;
         if (event.form) bits.push(`takes up ${event.form}`);
         if (event.healed > 0) bits.push(`recovers ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health`);
