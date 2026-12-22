@@ -538,7 +538,7 @@ function drawBattle(body) {
     if (rules.length) body.append(el('small', 'snpc-fight-order', `Rules: ${rules.join(', ')}.`));
 
     if (session.spectators?.length) body.append(el('small', 'snpc-fight-order', `Watching: ${session.spectators.join(', ')}.`));
-    if (session.pace) body.append(el('small', 'snpc-fight-order', `${session.pace.label} fight, aiming for about ${Math.round(session.pace.target)} turns.`));
+    if (session.pace && !session.map) body.append(el('small', 'snpc-fight-order', `${session.pace.label} fight, aiming for about ${Math.round(session.pace.target)} turns.`));
     const order = el('small', 'snpc-fight-order');
     if (!session.map) order.textContent = 'Order: ' + state.order
         .map(id => `${state.fighters[id].name} ${Math.round(state.initiative[id])}`)
