@@ -9,6 +9,8 @@ import { zoneWidth, sweepMs, hitQuality } from './activity-harvest-core.js';
  *   swipe   an arrow shows the way to strike; swipe (or press the arrow key) that way just as the ring closes.
  *   sigil   numbered points appear; draw through them in order before the spell fizzles.
  *   beat    notes slide down two or three lanes; step in the right lane as each one reaches the line.
+ *   track   a target glides about the range, speeding up and slowing down; aim and hit it before it gets away. The bullseye is
+ *           worth the most.
  *
  * Every move shares the same run: rounds that are each 'perfect', 'good' or 'miss' (so the grades, rewards and exam judging of
  * activity-drill-core.js work for all of them), a combo that grows with every hit and quickens the pace, points that are worth more
@@ -19,7 +21,9 @@ import { zoneWidth, sweepMs, hitQuality } from './activity-harvest-core.js';
  * `rng`, so a test can play any move. Pure: no DOM, no SillyTavern imports.
  */
 
-export const MOVE_MECHANICS = Object.freeze(['target', 'popup', 'swipe', 'sigil', 'beat']);
+export const MOVE_MECHANICS = Object.freeze(['target', 'popup', 'swipe', 'sigil', 'beat', 'track']);
+/** The track range's height for its width (the stage is 16 by 10); a shot can say its own when the stage is drawn taller. */
+export const TRACK_ASPECT = 0.625;
 export const TWISTS = Object.freeze(['feint', 'fast', 'small']);
 export const TWIST_TEXT = Object.freeze({
     feint: 'Watch for feints: a fake mark, a flipped arrow, a false point or a ghost note.',
@@ -160,7 +164,72 @@ export function laneMark(c) {
     return cycle <= 1 ? cycle : 2 - cycle;
 }
 
-const SEQUENTIAL = { popup: POPUP, swipe: SWIPE, sigil: SIGIL, target: TARGET };
+/**
+ * A moving target on an open range (Moving Targets): it glides in a straight line, bounces off the edges, changes speed (the drill's
+ * wobble) and on harder drills turns now and then. A shot is a point on the range; inside the bullseye is perfect, inside the target
+ * good, and outside a stray (the combo breaks, the round goes on). With the 'feint' twist a red target glides too: leave it alone.
+ */
+const TRACK = {
+    start(s) {
+        const r = by(s.difficulty, { easy: 0.1, normal: 0.085, hard: 0.07 }) * (s.drill.ring || 1) * (s.assist ? 1.25 : 1) * smaller(s);
+        const life = by(s.difficulty, { easy: 3400, normal: 2800, hard: 2300 }) * easier(s) / paceOf(s);
+        const speed = by(s.difficulty, { easy: 0.26, normal: 0.34, hard: 0.42 }) * paceOf(s);
+        const spawn = () => {
+            const a = s.rng() * Math.PI * 2;
+            return { x: r + s.rng() * (1 - 2 * r), y: r / TRACK_ASPECT + s.rng() * (1 - 2 * r / TRACK_ASPECT), vx: Math.cos(a), vy: Math.sin(a), turnIn: 700 + s.rng() * 900 };
+        };
+        const mark = spawn();
+        const decoy = s.twist === 'feint' && s.rng() < 0.6 ? spawn() : null;
+        s.cur = { mark, decoy, r, life, speed, wobble: clamp(s.drill.wobble || 0, 0, 1.2), phase: s.rng() * Math.PI * 2, at: 0, lastAt: 0, strays: 0 };
+    },
+    step(s) {
+        const c = s.cur;
+        const dt = c.at - c.lastAt;
+        c.lastAt = c.at;
+        // Speeds up and slows down with the wobble, as the old lane mark did.
+        const v = c.speed * (1 + c.wobble * 0.7 * Math.sin(c.at / 380 + c.phase));
+        for (const m of [c.mark, c.decoy]) if (m) glide(m, v, dt, c.r, s);
+        return c.at > c.life ? 'miss' : null;
+    },
+    act(s, a) {
+        if (a.type !== 'shot') return null;
+        const c = s.cur;
+        const aspect = Number(a.aspect) > 0 ? Number(a.aspect) : TRACK_ASPECT;
+        const reach = Number(a.reach) > 0 ? Number(a.reach) : 1;
+        const dist = (m) => Math.hypot(Number(a.x) - m.x, (Number(a.y) - m.y) * aspect) / (c.r * reach);
+        if (c.decoy && dist(c.decoy) <= 1 && dist(c.decoy) < dist(c.mark)) return 'miss';
+        const d = dist(c.mark);
+        if (d <= BULLSEYE) return 'perfect';
+        if (d <= 1) return 'good';
+        c.strays += 1;
+        return 'stray';
+    },
+    view(s) {
+        const c = s.cur;
+        const left = clamp(1 - c.at / c.life, 0, 1);
+        return { mark: { x: c.mark.x, y: c.mark.y }, decoy: c.decoy ? { x: c.decoy.x, y: c.decoy.y } : null, r: c.r, bullseye: BULLSEYE, left };
+    },
+};
+/** The share of the target's radius that is the bullseye. */
+export const BULLSEYE = 0.45;
+function glide(m, v, dt, r, s) {
+    const sec = dt / 1000;
+    m.x += m.vx * v * sec;
+    m.y += (m.vy * v * sec) / TRACK_ASPECT;
+    const ry = r / TRACK_ASPECT;
+    if (m.x < r) { m.x = r; m.vx = Math.abs(m.vx); } else if (m.x > 1 - r) { m.x = 1 - r; m.vx = -Math.abs(m.vx); }
+    if (m.y < ry) { m.y = ry; m.vy = Math.abs(m.vy); } else if (m.y > 1 - ry) { m.y = 1 - ry; m.vy = -Math.abs(m.vy); }
+    if (s.difficulty !== 'easy') {
+        m.turnIn -= dt;
+        if (m.turnIn <= 0) {
+            const a = Math.atan2(m.vy, m.vx) + (s.rng() - 0.5) * (s.difficulty === 'hard' ? 2.2 : 1.4);
+            m.vx = Math.cos(a); m.vy = Math.sin(a);
+            m.turnIn = 700 + s.rng() * 900;
+        }
+    }
+}
+
+const SEQUENTIAL = { popup: POPUP, swipe: SWIPE, sigil: SIGIL, target: TARGET, track: TRACK };
 const GAP_MS = 520;
 
 /* ------------------------------------------------------------------ the beat lanes (notes overlap, so it has its own loop) */
@@ -276,7 +345,8 @@ function stepBeat(s, events) {
 
 /**
  * The player acts: { type: 'press' } (target), { type: 'cell', cell } (popup), { type: 'dir', dir } (swipe), { type: 'point', index }
- * (sigil), { type: 'lane', lane } (beat). Returns the events: a judged round, a 'progress' (a sigil point), or a 'stray' (a wrong
+ * (sigil), { type: 'lane', lane } (beat), { type: 'shot', x, y, aspect?, reach? } (track: a point on the range, 0 to 1 across and
+ * down; `aspect` is the range's height for its width as drawn, `reach` widens the target for a keyboard aim). Returns the events: a judged round, a 'progress' (a sigil point), or a 'stray' (a wrong
  * tap that breaks the combo but is not a round).
  */
 export function actMoveRun(s, action) {

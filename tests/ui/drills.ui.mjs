@@ -26,7 +26,7 @@ function start(mechanic, extra = {}) {
 const { untilLive, playRound } = makePlayer(t, win, moveView);
 
 for (const device of ['desktop', 'phone']) {
-    for (const mech of ['target', 'popup', 'swipe', 'sigil', 'beat']) {
+    for (const mech of ['target', 'popup', 'swipe', 'sigil', 'beat', 'track']) {
         test(`${device}: ${mech} plays to the end with the ${device === 'phone' ? 'touch' : 'keyboard'} controls, and scores perfect`, async () => {
             t.setDevice(device);
             const { h, calls } = start(mech);
@@ -47,7 +47,7 @@ for (const device of ['desktop', 'phone']) {
 test('redraw: a drill left mid-round stops its clock and lets go of its keys', async () => {
     t.setDevice('desktop');
     const before = await baseline(t);
-    for (const mech of ['popup', 'swipe', 'sigil', 'beat', 'target']) {
+    for (const mech of ['popup', 'swipe', 'sigil', 'beat', 'target', 'track']) {
         start(mech);
         t.advance(900);
         // Another screen takes its place (Back to the hub, a new activity): the old drill must stop by itself.
@@ -148,6 +148,24 @@ test('phone: a tap on an empty cell breaks the combo once and is not a round', a
     assert.equal(h.run.combo, 0);
     assert.equal(h.run.results.length, 1);
     assert.ok((t.window.__vibrations || []).length >= 2, 'the phone buzzes');
+    main().replaceChildren();
+    t.advance(50);
+});
+
+test('track: a click off the target breaks the combo and is not a round; a red decoy must be left alone', async () => {
+    t.setDevice('desktop');
+    const { h } = start('track', { twist: 'feint', rounds: 6 });
+    untilLive(h.run);
+    const st = stage();
+    st.__rect = { left: 0, top: 0, width: 560, height: 350, right: 560, bottom: 350, x: 0, y: 0 };
+    const v = moveView(h.run);
+    assert.ok(main().querySelector('.snpc-drill-trackmark:not(.is-decoy)').hidden === false, 'the target is drawn');
+    const far = v.mark.x > 0.5 ? 0.02 : 0.98;
+    t.tap(st, { x: far, y: v.mark.y > 0.5 ? 0.05 : 0.95, hold: 1 });
+    assert.equal(h.run.results.length, 0, 'a stray shot is not a round');
+    t.tap(st, { x: v.mark.x, y: v.mark.y, hold: 1 });
+    assert.equal(h.run.results.length, 1);
+    assert.notEqual(h.run.results[0], 'miss');
     main().replaceChildren();
     t.advance(50);
 });

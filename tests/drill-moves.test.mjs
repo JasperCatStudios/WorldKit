@@ -32,6 +32,8 @@ function playPerfect(run) {
             events.push(...actMoveRun(run, { type: 'dir', dir: v.dir }));
         } else if (run.mechanic === 'sigil') {
             for (const p of [...v.points].filter(x => !x.decoy).sort((a, b) => a.n - b.n)) events.push(...actMoveRun(run, { type: 'point', index: v.points.indexOf(v.points.find(q => q.n === p.n && !q.decoy)) }));
+        } else if (run.mechanic === 'track') {
+            events.push(...actMoveRun(run, { type: 'shot', x: v.mark.x, y: v.mark.y }));
         } else if (run.mechanic === 'target') {
             // Wait until the mark is at the ring's centre.
             const d = Math.abs(v.mark - v.center);
@@ -180,7 +182,7 @@ test('personal bests: only a higher score replaces the old one', () => {
 
 test('the built-in drills have their own moves', () => {
     assert.equal(normalizeDrill(GENERIC_DRILLS.target).mechanic, 'popup');
-    assert.equal(normalizeDrill(GENERIC_DRILLS.moving).mechanic, 'target');
+    assert.equal(normalizeDrill(GENERIC_DRILLS.moving).mechanic, 'track');
     assert.equal(normalizeDrill({ id: 'x', mechanic: 'sigil' }).mechanic, 'sigil');
     assert.equal(normalizeDrill({ id: 'x', mechanic: 'nonsense' }).mechanic, 'target');
 });
@@ -202,4 +204,44 @@ test('exam: each test is a different move, with a twist after the first', async 
     // A retried test keeps only its last verdict, and an empty slot is not counted.
     assert.equal(judgeExam([{ score: 0.9, passed: true }, { score: 0.6, passed: true }], 2).passed, true);
     assert.equal(judgeExam([{ score: 0.9, passed: true }, undefined], 2).passed, false);
+});
+
+test('track: the target glides and stays on the range; a shot off it is a stray, the bullseye is perfect, the edge good', () => {
+    const run = newMoveRun(drill('track', { wobble: 0.6 }), { rng: seeded(2), difficulty: 'hard' });
+    untilLive(run);
+    const start = { ...moveView(run).mark };
+    for (let i = 0; i < 40; i++) {
+        stepMoveRun(run, 25);
+        const m = moveView(run).mark;
+        if (!m) break;
+        assert.ok(m.x >= 0 && m.x <= 1 && m.y >= 0 && m.y <= 1, 'on the range');
+    }
+    const v = moveView(run);
+    assert.ok(Math.hypot(v.mark.x - start.x, v.mark.y - start.y) > 0.05, 'it moved');
+    const far = { type: 'shot', x: v.mark.x > 0.5 ? 0.02 : 0.98, y: 0.5 };
+    assert.deepEqual(actMoveRun(run, far).map(e => e.type), ['stray']);
+    assert.equal(run.results.length, 0, 'a stray is not a round');
+    const edge = actMoveRun(run, { type: 'shot', x: v.mark.x + v.r * 0.8, y: v.mark.y });
+    assert.equal(edge[0].quality, 'good');
+    untilLive(run);
+    const v2 = moveView(run);
+    assert.equal(actMoveRun(run, { type: 'shot', x: v2.mark.x, y: v2.mark.y })[0].quality, 'perfect');
+});
+
+test('track: with the feint twist, hitting the red target is a miss', () => {
+    let run;
+    for (let seed = 1; seed < 40; seed++) {
+        run = newMoveRun(drill('track'), { rng: seeded(seed), twist: 'feint' });
+        untilLive(run);
+        if (moveView(run).decoy) break;
+    }
+    const v = moveView(run);
+    assert.ok(v.decoy, 'a red target glides too');
+    if (Math.hypot(v.decoy.x - v.mark.x, (v.decoy.y - v.mark.y) * 0.625) > v.r * 2) {
+        assert.equal(actMoveRun(run, { type: 'shot', x: v.decoy.x, y: v.decoy.y })[0].quality, 'miss');
+    }
+});
+
+test('Moving Targets is now the track move', () => {
+    assert.equal(GENERIC_DRILLS.moving.mechanic, 'track');
 });

@@ -700,3 +700,18 @@
 .snpc-garden-cell.is-job { box-shadow: inset 0 0 0 2px rgba(234, 212, 174, 0.8); animation: snpc-garden-glow 1.2s ease-in-out infinite alternate; }
 @keyframes snpc-garden-glow { from { box-shadow: inset 0 0 0 2px rgba(234, 212, 174, 0.35); } to { box-shadow: inset 0 0 0 3px rgba(234, 212, 174, 0.95); } }
 @media (prefers-reduced-motion: reduce) { .snpc-garden-cell.is-job { animation: none; } }
+
+/* ---- Moving Targets (fork): a target that glides about an open range ---- */
+.snpc-drill-range { position: absolute; inset: 0; cursor: crosshair; background: repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 40px), repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 40px); }
+.snpc-drill-trackmark { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #f3eee4 0 22%, #c0392b 22% 45%, #f3eee4 45% 68%, #c0392b 68% 100%); box-shadow: 0 0 0 2px rgba(0,0,0,0.35), 0 4px 10px rgba(0,0,0,0.4); pointer-events: none; }
+.snpc-drill-trackmark.is-decoy { background: radial-gradient(circle, #3b1f1f 0 30%, #8e2b2b 30% 100%); filter: saturate(0.7); }
+.snpc-drill-trackmark.is-decoy::after { content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #f3d0d0; font-weight: 700; }
+.snpc-drill-trackeye { position: absolute; left: 50%; top: 50%; width: calc(var(--eye, 0.45) * 100%); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; box-shadow: inset 0 0 0 2px #ffd65a; }
+.snpc-drill-cross { position: absolute; width: 28px; height: 28px; transform: translate(-50%, -50%); pointer-events: none; border: 2px solid #ffd65a; border-radius: 50%; }
+.snpc-drill-cross::before, .snpc-drill-cross::after { content: ''; position: absolute; background: #ffd65a; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.snpc-drill-cross::before { width: 2px; height: 40px; }
+.snpc-drill-cross::after { width: 40px; height: 2px; }
+.snpc-drill-shot { position: absolute; width: 14px; height: 14px; transform: translate(-50%, -50%) scale(0); border-radius: 50%; background: #ffd65a; pointer-events: none; opacity: 0; }
+.snpc-drill-shot.is-on { animation: snpc-drill-shot 0.35s ease-out; }
+@keyframes snpc-drill-shot { from { transform: translate(-50%, -50%) scale(0.4); opacity: 1; } to { transform: translate(-50%, -50%) scale(2.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .snpc-drill-shot.is-on { animation: none; } }

@@ -36,6 +36,35 @@ export function makePlayer(t, win, moveView) {
             const pts = v.points.filter(p => !p.decoy).sort((a, b) => a.n - b.n);
             if (phone) t.drag(stage(), pts.map(p => [p.x, p.y]), { stepMs: 8 });
             else for (const p of pts) t.key(`Digit${p.n}`);
+        } else if (run.mechanic === 'track') {
+            const st = stage();
+            st.__rect = { left: 0, top: 0, width: 560, height: 350, right: 560, bottom: 350, x: 0, y: 0 };
+            if (phone) {
+                const m = moveView(run).mark;
+                t.tap(st, { x: m.x, y: m.y, hold: 1 });
+            } else {
+                // Steer the crosshair with the arrow keys onto the target, then shoot with Space.
+                const cross = main().querySelector('.snpc-drill-cross');
+                const held = new Set();
+                const want = (code, on) => {
+                    if (on && !held.has(code)) { held.add(code); t.fire(t.document.body, 'keydown', { code, key: code }); }
+                    if (!on && held.has(code)) { held.delete(code); t.fire(t.document.body, 'keyup', { code, key: code }); }
+                };
+                for (let i = 0; i < 400 && run.phase === 'live' && !run.over; i++) {
+                    const v = moveView(run);
+                    if (!v.mark) break;
+                    const cx = parseFloat(cross.style.left) / 100;
+                    const cy = parseFloat(cross.style.top) / 100;
+                    const dx = v.mark.x - cx;
+                    const dy = (v.mark.y - cy) * 0.625;
+                    if (Math.hypot(dx, dy) < v.r * 0.35) break;
+                    const tol = v.r * 0.2;
+                    want('ArrowRight', dx > tol); want('ArrowLeft', dx < -tol); want('ArrowDown', dy > tol); want('ArrowUp', dy < -tol);
+                    t.advance(16);
+                }
+                for (const code of [...held]) want(code, false);
+                if (run.phase === 'live') t.key('Space', { target: t.document.body });
+            }
         } else if (run.mechanic === 'target') {
             while (Math.abs(moveView(run).mark - moveView(run).center) > run.cur.width / 8 && !run.over && run.phase === 'live') t.advance(2);
             if (phone) t.tap(main().querySelector('.snpc-act-bigtap'), { hold: 1 }); else t.key('Space');

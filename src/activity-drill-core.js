@@ -13,7 +13,7 @@ import { zoneWidth, sweepMs, markerAt, hitQuality } from './activity-harvest-cor
  * any world. Pure: no DOM, no SillyTavern imports. Chance is injected as `rng`.
  */
 
-export const DRILL_MECHANICS = Object.freeze(['target', 'popup', 'swipe', 'sigil', 'beat']);
+export const DRILL_MECHANICS = Object.freeze(['target', 'popup', 'swipe', 'sigil', 'beat', 'track']);
 const DIFFICULTIES = ['easy', 'normal', 'hard'];
 const diff = (d) => (DIFFICULTIES.includes(d) ? d : 'normal');
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -29,8 +29,8 @@ export const GENERIC_DRILLS = Object.freeze({
         terms: Object.freeze({ mark: 'target', action: 'Tap', place: 'the range' }),
     }),
     moving: Object.freeze({
-        id: 'moving', mechanic: 'target', label: 'Moving Targets', rounds: 8, wobble: 0.6, speed: 1.15, ring: 0.85,
-        blurb: 'The mark speeds up and slows down as it crosses. Tap when it is inside the ring.',
+        id: 'moving', mechanic: 'track', label: 'Moving Targets', rounds: 8, wobble: 0.6, speed: 1, ring: 1,
+        blurb: 'A target glides about the range, speeding up and turning. Aim and hit it before it gets away: the bullseye scores most.',
         terms: Object.freeze({ mark: 'target', action: 'Tap', place: 'the range' }),
     }),
 });
