@@ -3,7 +3,7 @@ import {
 } from '../../src/combat-fight.js';
 import {
     COLS, ROWS, TERRAIN, MOVE_LABELS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
-    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows,
+    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, NO_MAP,
 } from '../../src/combat-map-core.js';
 import { spriteIndex, framesOf, allMaps, mapById, saveTerrain, effectFor, playMapSound } from '../../src/combat-map-art.js';
 
@@ -720,9 +720,10 @@ export function mapPicker({ value, onChange }) {
     const below = el('div', 'wk-map-preview');
     const fill = () => {
         const maps = allMaps();
-        select.replaceChildren(new Option('None: take turns in a list', ''));
+        select.replaceChildren(new Option('A different map each fight', ''));
         for (const m of maps) select.append(new Option(m.name, m.id));
-        select.value = maps.some(m => m.id === value) ? value : '';
+        select.append(new Option('No map: take turns in a list', NO_MAP));
+        select.value = value === NO_MAP || maps.some(m => m.id === value) ? value : '';
     };
     const preview = () => {
         below.replaceChildren();

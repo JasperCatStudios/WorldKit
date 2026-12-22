@@ -29,6 +29,9 @@ export const MAP_FOLDER = 'worldkit-battle-maps';
 const EMPTY = { index: new Map(), files: [] };
 let sprites = EMPTY;
 let maps = EMPTY;
+/** Ground that came with a set of maps: { slug: eight rows }. What is painted on the setup screen goes before it. */
+const GROUND_FILE = '/user/files/worldkit-battle-maps.json';
+let ground = {};
 
 // A picture saved over another keeps its address, so the browser would show the old one: a changed one gets a number.
 const changed = new Map();
@@ -52,6 +55,11 @@ export async function loadMapArt() {
     try {
         const existing = await existingImageFolders();
         [sprites, maps] = await Promise.all([readFolder(spriteFolder(), existing), readFolder(MAP_FOLDER, existing)]);
+        if (maps.files.some(f => f.what === 'map')) {
+            const response = await fetch(GROUND_FILE, { cache: 'no-store' });
+            const data = response.ok ? await response.json().catch(() => null) : null;
+            ground = data && typeof data === 'object' ? data : {};
+        }
     } catch (err) {
         debugLog('Battle map pictures not read', err);
     }
@@ -82,7 +90,7 @@ export function allMaps() {
         if (f.what !== 'map' || seen.has(f.who)) continue;
         seen.add(f.who);
         const id = `pic:${f.who}`;
-        own.push({ id, name: f.whoName, image: maps.index.get(`${f.who}|map`)[0], rows: normalizeRows(terrainStore()[id]), scene: scene(f.who) });
+        own.push({ id, name: f.whoName, image: maps.index.get(`${f.who}|map`)[0], rows: normalizeRows(terrainStore()[id] || (Object.hasOwn(ground, f.who) ? ground[f.who] : [])), scene: scene(f.who) });
     }
     return [...BUILTIN_MAPS.map(m => ({ ...m, scene: scene(artSlug(m.id)) })), ...own.sort((a, b) => a.name.localeCompare(b.name))];
 }

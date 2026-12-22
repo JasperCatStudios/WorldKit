@@ -37,6 +37,19 @@ export const BUILTIN_MAPS = Object.freeze([
     { id: 'fort', name: 'Ruined fort', rows: ['......', '.#..#.', '.#..#.', '......', '..##..', '......', '.#..#.', '......'] },
 ].map(m => Object.freeze({ ...m, rows: Object.freeze(m.rows) })));
 
+/** What the Battlefield setting says for a fight without a map. Empty is a different map each time. */
+export const NO_MAP = 'list';
+
+/** The battlefield for a fight: the picked one; none for the turn list; else any, your own pictures before the drawn ones. */
+export function pickMap(maps, value, random = Math.random) {
+    if (value === NO_MAP) return null;
+    const picked = value && maps.find(m => m.id === value);
+    if (picked) return picked;
+    const own = maps.filter(m => m.image);
+    const from = own.length ? own : maps;
+    return from[Math.min(from.length - 1, Math.floor(random() * from.length))] || null;
+}
+
 /** Eight rows of six known letters, whatever was given: anything unknown or missing is open ground. */
 export function normalizeRows(rows) {
     const list = Array.isArray(rows) ? rows : [];

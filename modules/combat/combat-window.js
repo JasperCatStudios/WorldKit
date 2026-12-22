@@ -38,8 +38,8 @@ import {
 } from '../../src/combat-fight.js';
 
 import { playTurnArt, primeArt, artBusy, stopArt, whenArtDone } from '../../src/combat-art.js';
-import { createBoard } from '../../src/combat-map-core.js';
-import { loadMapArt, mapById } from '../../src/combat-map-art.js';
+import { createBoard, pickMap } from '../../src/combat-map-core.js';
+import { loadMapArt, allMaps } from '../../src/combat-map-art.js';
 import { createMapView, mapPicker } from './combat-map.js';
 
 import { PRODUCT_NAME } from '../../src/constants.js';
@@ -279,7 +279,7 @@ function showArt(turn, watched = false) {
 
 /** Puts the fight on the battlefield picked at setup, if one was. Everything else about the fight stays the same. */
 function openMap(mapId) {
-    const map = mapId ? mapById(mapId) : null;
+    const map = pickMap(allMaps(), mapId);
     if (!session || !map) return;
     const mine = session;
     const { type, state } = session;
@@ -875,7 +875,7 @@ function drawSetup(body) {
     body.append(genericBox);
     body.append(teamBox);
     body.append(ruleChecks(playPick));
-    body.append(battlefieldPicker());
+    modes.after(battlefieldPicker());
 
     const mode = el('label', 'snpc-fight-field', 'Stakes');
     const modeSelect = el('select', 'text_pole');
@@ -1240,7 +1240,7 @@ function drawWatchSetup(body, type, player, foes) {
     body.append(mode);
     body.append(el('small', 'snpc-fight-pace', `${watchPick.a.length} against ${watchPick.b.length}. The side with fewer fighters has its back to the wall: a small edge for each foe more than it has friends.`));
     body.append(ruleChecks(watchPick));
-    body.append(battlefieldPicker());
+    body.querySelector('.snpc-fight-modes').after(battlefieldPicker());
 
     const fighting = new Set([...watchPick.a, ...watchPick.b]);
     drawSpectatorPicker(body, cast.filter(r => !fighting.has(r.id)));

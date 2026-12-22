@@ -230,3 +230,14 @@ test('effects: a blow is named after its ability, its element, then its weapon',
     assert.deepEqual(M.hitNames({ taken: 0, healed: 9, label: 'Physic' }, f('staff')), ['Physic', 'heal']);
     assert.deepEqual(M.hitNames(null, f('staff')), []);
 });
+
+test('maps: a fight opens on the picked map, else on any, else on the list when that is asked for', () => {
+    const maps = [{ id: 'plains' }, { id: 'pic:a', image: 'a' }, { id: 'pic:b', image: 'b' }];
+    assert.equal(M.pickMap(maps, 'plains').id, 'plains');
+    assert.equal(M.pickMap(maps, '', () => 0).id, 'pic:a', 'your own pictures first');
+    assert.equal(M.pickMap(maps, '', () => 0.99).id, 'pic:b');
+    assert.equal(M.pickMap(maps, 'pic:gone', () => 0).id, 'pic:a', 'a map that is gone');
+    assert.equal(M.pickMap([{ id: 'plains' }], '').id, 'plains');
+    assert.equal(M.pickMap(maps, M.NO_MAP), null);
+    assert.equal(M.pickMap([], ''), null);
+});
