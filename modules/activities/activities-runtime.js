@@ -549,10 +549,10 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
 }
 
 /** Study: the rune memory game's settle step. */
-export function settleStudy({ partner, label, subject, game, rewards, lines, activityId = 'study' }) {
+export function settleStudy({ partner, label, subject, game, rewards, lines, activityId = 'study', summary = '', winners = [] }) {
     return settleActivity({
-        activityId, label, partner, subject, lines,
-        summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${describeState(game, { cursedTile: term(activePreset(), 'cursedTile') })}.`,
+        activityId, label, partner, subject, lines, winners,
+        summary: summary || `${label}${partner ? ` with ${partner}` : ' alone'}: ${describeState(game, { cursedTile: term(activePreset(), 'cursedTile') })}.`,
         rewards,
     });
 }

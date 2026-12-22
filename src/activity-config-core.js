@@ -61,6 +61,8 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     soundMapUrl: '',              // a sound map just for activities (music and effects); '' uses the world preset's
     difficulty: 'normal',
     pairs: 8,                     // Study board size: 4, 8 or 12
+    studyPairs: 'same',           // Study pairs: 'same' (two of a rune) or 'meaning' (a rune and its meaning, optional)
+    studyVersus: false,           // Study against the partner (turns) instead of together
     // Tea Time
     teaLlm: true,                 // off: built-in openers and lines, no request
     teaRounds: 3,                 // 3 or 5
@@ -127,6 +129,9 @@ export function normalizeActivitySettings(raw) {
         musicVolume: Math.min(1, Math.max(0, Number.isFinite(Number(r.musicVolume)) ? Number(r.musicVolume) : d.musicVolume)),
         difficulty: DIFFICULTY_IDS.includes(r.difficulty) ? r.difficulty : d.difficulty,
         pairs: [4, 8, 12].includes(Number(r.pairs)) ? Number(r.pairs) : d.pairs,
+        // Study: 'same' pairs (two of a rune, the default) or 'meaning' pairs (a rune and its meaning); and together or against the partner.
+        studyPairs: r.studyPairs === 'meaning' ? 'meaning' : 'same',
+        studyVersus: bool('studyVersus'),
         teaLlm: bool('teaLlm'),
         teaRounds: Number(r.teaRounds) === 5 ? 5 : 3,
         teaFreeText: bool('teaFreeText'), teaGuestAsks: bool('teaGuestAsks'), teaShowKnown: bool('teaShowKnown'), teaBatchOpeners: bool('teaBatchOpeners'),
@@ -346,6 +351,8 @@ export function normalizePreset(raw, idHint = '') {
         study: {
             runes: (Array.isArray(study.runes) ? study.runes : []).map(v => text(v, 4)).filter(Boolean).slice(0, 12),
             profs: (Array.isArray(study.profs) ? study.profs : []).map(v => text(v, 40)).filter(Boolean).slice(0, 6),
+            // What each rune means, for meaning pairs: { rune: meaning }.
+            meanings: Object.fromEntries(Object.entries(obj(study.meanings)).map(([k, v]) => [text(k, 4), text(v, 24)]).filter(([k, v]) => k && v).slice(0, 24)),
         },
         potion: {
             recipe: text(obj(r.potion).recipe, 40) || 'Herbal Tonic',

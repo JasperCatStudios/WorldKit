@@ -10,6 +10,7 @@ import { loadSavedScripts } from './activities-scripts.js';
 import { term } from '../../src/activity-terms.js';
 import { createActivityWindow } from './activity-window.js';
 import { runStudy } from './games/memory-ui.js';
+import { GENERIC_MEANINGS } from '../../src/activity-memory-core.js';
 import { runPotion } from './games/potion-ui.js';
 import { runTea } from './games/tea-ui.js';
 import { runCook, runFish } from './games/harvest-ui.js';
@@ -285,7 +286,20 @@ function showStudySetup(activity) {
     for (const d of ['easy', 'normal', 'hard']) difficulty.append(new Option(d[0].toUpperCase() + d.slice(1), d));
     difficulty.value = s.difficulty;
 
-    box.append(field('Subject', subject), field('Board', pairs), field('Difficulty', difficulty));
+    // How to play: together (the usual game, with concentration) or against the partner, in turns.
+    const play = el('select', 'snpc-act-select');
+    play.setAttribute('aria-label', 'How to play');
+    play.append(new Option(partner.alone ? 'On your own' : 'Together', 'together'));
+    if (!partner.alone) play.append(new Option(`Against ${partner.name} (take turns)`, 'versus'));
+    play.value = !partner.alone && s.studyVersus ? 'versus' : 'together';
+    play.disabled = partner.alone;
+    // The pairs: two of the same (as always) or, if chosen, a symbol and its meaning.
+    const kind = el('select', 'snpc-act-select');
+    kind.setAttribute('aria-label', 'Pairs');
+    kind.append(new Option('Matching symbols', 'same'), new Option('A symbol and its meaning', 'meaning'));
+    kind.value = s.studyPairs === 'meaning' ? 'meaning' : 'same';
+
+    box.append(field('Subject', subject), field('Board', pairs), field('Difficulty', difficulty), field('Play', play), field('Pairs', kind));
     if (!subjects.length) box.append(el('p', 'snpc-act-note is-small', `No combat type with a matching skill is active, so this session earns ${term(preset, 'knowledge').toLowerCase()} but no skill XP.`));
 
     const row = el('div', 'snpc-act-row');
@@ -294,12 +308,17 @@ function showStudySetup(activity) {
     start.addEventListener('click', () => {
         s.pairs = Number(pairs.value);
         s.difficulty = difficulty.value;
+        s.studyPairs = kind.value === 'meaning' ? 'meaning' : 'same';
+        if (!partner.alone) s.studyVersus = play.value === 'versus';
         saveActivitySettings();
-        seat(w, partner, 'Studying together');
+        const versus = !partner.alone && play.value === 'versus';
+        seat(w, partner, versus ? `Studying against ${partner.name}` : 'Studying together');
         w.userName = userName();
         runStudy(w, {
             partner: partner.name, activityId: activity.id, label: activity.label, pairs: s.pairs, difficulty: s.difficulty,
             runes: preset.study.runes, subject: subject.value || '',
+            versus, partnerTier: versus ? craftTier(subject.value || '', partner.name) : 0,
+            meanings: s.studyPairs === 'meaning' ? { ...GENERIC_MEANINGS, ...(preset.study.meanings || {}) } : null,
             onLeave: () => showHub(),
             onAgain: () => showStudySetup(activity),
         });

@@ -419,7 +419,7 @@ export const BLEACH_PRESET = Object.freeze({
         { id: 'exam', label: 'Promotion trial', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass to raise a skill one grade and earn a writ. A captain sets it.' },
     ],
     // Kanji for the matching game (demon/spirit art, way, slash, fist, step, bind, spirit, blade).
-    study: { runes: ['鬼', '道', '斬', '拳', '歩', '縛', '霊', '刀'], profs: ['kido', 'bakudo', 'healing_kido'] },
+    study: { runes: ['鬼', '道', '斬', '拳', '歩', '縛', '霊', '刀'], meanings: { '鬼': 'demon', '道': 'way', '斬': 'cut', '拳': 'fist', '歩': 'step', '縛': 'bind', '霊': 'spirit', '刀': 'sword' }, profs: ['kido', 'bakudo', 'healing_kido'] },
     // The drills: each trains one of the Bleach skills (ids of the Bleach combat type).
     drills: {
         zanjutsu: { id: 'zanjutsu', label: 'Sword Practice', mechanic: 'swipe', prof: 'zanjutsu', rounds: 8, wobble: 0.25, speed: 1.05, ring: 0.95, blurb: 'Strike the way the arrow on the post points, just as the ring closes.', sound: 'sword_slash', terms: { mark: 'practice post', action: 'Strike', place: 'the dojo' } },

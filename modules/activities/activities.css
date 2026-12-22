@@ -637,3 +637,11 @@
 .snpc-meal-track.is-glass.is-low { border-color: #e07a5f; animation: snpc-meal-low 0.9s ease-in-out infinite alternate; }
 @keyframes snpc-meal-low { to { box-shadow: 0 0 8px #e07a5f; } }
 @media (prefers-reduced-motion: reduce) { .snpc-meal-track.is-glass.is-low { animation: none; } .snpc-meal-fill { transition: none; } }
+
+/* ---- Study: against the partner, and meaning pairs (fork) ---- */
+.snpc-study-score { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto 6px; }
+.snpc-study-side { padding: 3px 10px; border: 1px solid #4a4640; border-radius: 12px; font-variant-numeric: tabular-nums; }
+.snpc-study-side.is-turn { border-color: #6fd6ae; box-shadow: 0 0 8px rgba(111, 214, 174, 0.4); }
+.snpc-study-turn { color: #f0dfbc; }
+.snpc-act-grid.is-waiting { opacity: 0.85; cursor: wait; }
+.snpc-act-tile.is-word { font-size: clamp(11px, 2.6vw, 15px); letter-spacing: 0; }
