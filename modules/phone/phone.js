@@ -799,6 +799,11 @@ function renameChat(id, label) {
     else delete settings.mainLabels[id];
     saveSettings();
 }
+/** Tells the vectors (and anything else listening) that a conversation's texts changed. */
+function phoneChanged(id) {
+    try { eventSource.emit('sillynpc-phone-changed', id); } catch (e) { /* nobody listening */ }
+}
+
 /** A reply being written for one of these conversations is stopped: it would land in a thread that moved or went. */
 function cancelRequestFor(...ids) {
     if (busy && ids.includes(busyFor)) cancelRequest();
@@ -813,6 +818,7 @@ function deleteChat(id) {
     delete settings.active[id]; delete settings.chats[id];
     if (settings.current === id) settings.current = name;
     saveSettings();
+    phoneChanged(id);   // its remembered texts go too
 }
 /** Swaps what is in an extra chat with the character's first chat: the messages, the labels, all of it. */
 function swapWithMain(id) {
@@ -3708,6 +3714,7 @@ async function regenerateAfter(ts) {
     }
     forgetMessages(th.splice(index + 1));            // cut their previous answer
     saveSettings();
+    phoneChanged(cur);
     scrollOffset = 0;
     const rq = beginRequest(cur); renderBubbles(true);
     try {
@@ -4438,6 +4445,7 @@ function startEdit(cur, el, ts) {
         if (!g || !v || v === g.m.text) { close(); return; }
         g.m.text = v;
         saveSettings();
+        phoneChanged(cur);   // the remembered texts follow the edit
         editRev++;
         close();
         renderBubbles();
@@ -4467,6 +4475,7 @@ function askDelete(cur, btn, ts) {
     if (!f) return;
     forgetMessages(f.th.splice(f.i, 1));        // a photo goes with its message
     saveSettings();
+    phoneChanged(cur);
     editRev++;
     renderBubbles();
 }
@@ -4713,6 +4722,7 @@ function bindOwnGroups(body) {
         cancelRequestFor(id);
         forgetMessages(settings.threads[id]);
         for (const k of ['threads', 'state', 'unread', 'diaries', 'active', 'groups']) delete settings[k][id];
+        phoneChanged(id);
         openGroupEdits.delete(id);
         if (settings.current === id) settings.current = '';
         saveSettings(); lastSig = ''; renderRoster(); renderBubbles(true);
@@ -4982,7 +4992,7 @@ function renderRoster() {
         settings.threads[cur] = [];
         settings.state[cur] = { lastInitiative: 0, todayCount: 0, dayStamp: '', ignored: 0 };
         delete settings.unread[cur];
-        saveSettings(); scrollOffset = 0; renderBubbles(true);
+        saveSettings(); phoneChanged(cur); scrollOffset = 0; renderBubbles(true);
     });
 }
 

@@ -728,6 +728,8 @@ export function normalizeManifest(raw) {
         model: str(r.model, 120),
         lastError: str(r.lastError, 300),
         lastSync: Number.isFinite(Number(r.lastSync)) ? Number(r.lastSync) : 0,
+        // Vectors whose delete failed: asked for again by the next sync, so none are left behind.
+        pendingDelete: (Array.isArray(r.pendingDelete) ? r.pendingDelete : []).map(Number).filter(Number.isFinite).slice(-5000),
         entries,
     };
 }
@@ -826,7 +828,8 @@ export function manifestStatus(moduleId, manifest, entries) {
  */
 export function planSync(moduleId, manifest, entries, { mode = 'manual', only = null, maxChars = 1000 } = {}) {
     const next = normalizeManifest(manifest);
-    const toDelete = [];
+    const toDelete = [...next.pendingDelete];
+    next.pendingDelete = [];
     const toInsert = [];
     const live = new Set();
     const onlySet = Array.isArray(only) ? new Set(only.map(String)) : null;
@@ -875,10 +878,18 @@ export function planSync(moduleId, manifest, entries, { mode = 'manual', only = 
         });
     }
 
-    // Entries whose history is gone (a deleted milestone, a trimmed phone message).
+    // Entries whose history is gone (a deleted milestone, a trimmed phone message). One the user
+    // chose something about (turned off, deleted, edited, picked by hand) keeps that choice with
+    // its vectors gone: it may only be missing from this listing (family facts while trees are off).
     for (const [id, rec] of Object.entries(next.entries)) {
         if (live.has(id)) continue;
         if (rec.chunks.length) toDelete.push(...rec.chunks);
+        if (rec.deleted || !rec.enabled || rec.text || rec.manual) {
+            rec.vectorized = false;
+            rec.chunks = [];
+            rec.hash = 0;
+            continue;
+        }
         delete next.entries[id];
     }
     return { manifest: next, toDelete: [...new Set(toDelete)], toInsert };

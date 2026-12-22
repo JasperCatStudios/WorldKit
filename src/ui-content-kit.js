@@ -15,10 +15,20 @@ import { saveItemDatabase } from './inventory.js';
 import { parseSoundMap, soundCategories } from './sound-core.js';
 import { chooseSoundCategories } from './ui-sound-library.js';
 import { soundSettings, saveSoundSettings, loadSoundMap } from './sound-runtime.js';
+
 import {
     DEFAULT_KIT_URL, isKitUrl, kitFolderName, kitFileUrl, normalizeCatalog, groupCatalog, scriptsFromFile, mergeRegexScripts,
     formatBytes, githubRepoOf, kitPlace,
 } from './content-kit.js';
+
+/** The kit's activity sound map (sounds/activities/map.json) is set for activities, not as the story's main map. */
+const isActivitySoundMap = (item) => /(^|\/)sounds\/activities\/map\.json$/i.test(String(item?.file || ''));
+/** The activities' saved settings box (read and repaired by the Activities module itself). */
+function activitiesBox() {
+    const root = getSettings();
+    if (!root.activities || typeof root.activities !== 'object' || Array.isArray(root.activities)) root.activities = {};
+    return root.activities;
+}
 
 /**
  * The Content Kit screen: fetches the Worldkit-Content repository with git the way SillyTavern installs an extension
@@ -273,6 +283,12 @@ async function importItem(item) {
                 const count = categories.filter(c => groups.includes(c.name)).reduce((n, c) => n + c.count, 0);
                 return `${count} sounds added from ${groups.length} of ${categories.length} categories. Sound Effects is switched on (Writing Rules, Sound Effects).`;
             }
+            // The activities' own map is the activities' (their music and effects), not the story's main map.
+            if (isActivitySoundMap(item)) {
+                activitiesBox().soundMapUrl = kitFileUrl(folder(), item.file);
+                saveSettings();
+                return `${parsed.sounds.size} sounds ready for activities (Modules, Activities).`;
+            }
             Object.assign(soundSettings(), { enabled: true, mapUrl: kitFileUrl(folder(), item.file) });
             saveSoundSettings();
             await loadSoundMap(true);
@@ -331,6 +347,13 @@ async function footprint(item) {
                     await loadSoundMap(true);
                     return 'Those categories are no longer in your sounds.';
                 },
+            };
+        }
+        if (isActivitySoundMap(item)) {
+            if (activitiesBox().soundMapUrl !== url) return null;
+            return {
+                names: ['Activity sounds'],
+                remove: async () => { activitiesBox().soundMapUrl = ''; saveSettings(); return 'Activities no longer use the kit\'s sounds.'; },
             };
         }
         if (soundSettings().mapUrl !== url) return null;
@@ -414,6 +437,9 @@ async function footprint(item) {
 /** Looks at every importable item once and remembers which ones are in your settings; redrawn when it is done. */
 async function scanInstalled() {
     state.scanning = true;
+    // Marked at the start: an import or removal while this runs clears it again, and the next look
+    // then scans once more instead of keeping this scan's older answer.
+    state.scanned = true;
     const found = new Map();
     for (const item of state.catalog?.items || []) {
         if (item.type === 'art' || item.type === 'workflow') continue;
@@ -425,7 +451,6 @@ async function scanInstalled() {
         }
     }
     state.found = found;
-    state.scanned = true;
     state.scanning = false;
 }
 
