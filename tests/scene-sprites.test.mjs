@@ -273,13 +273,6 @@ test('switching people off in a crowded scene makes room for the others under th
 
 /* ---- effects ---- */
 
-test('turning to face whoever spoke last, leaving out anyone in the skip set', () => {
-    const spots = [{ key: 'a', left: 0, width: 100 }, { key: 'b', left: 150, width: 100 }, { key: 'c', left: 300, width: 100 }, { key: 'd', left: 450, width: 100 }];
-    const want = S.faceToward(spots, 'b', new Set(['d']));
-    assert.deepEqual([...want], [['a', 'right'], ['c', 'left']]);
-    assert.equal(S.faceToward(spots, '').size, 0);
-});
-
 test('moves and marks by feeling, and your own mark pictures ahead of the built-in ones', () => {
     assert.equal(S.moveFor('joy'), 'hop');
     assert.equal(S.moveFor('anger'), 'shake');
@@ -302,15 +295,10 @@ test('moves and marks by feeling, and your own mark pictures ahead of the built-
     for (const kind of S.OVERLAY_KINDS) assert.ok(S.BUILTIN_OVERLAYS[kind], `a built-in ${kind}`);
 });
 
-test('effect switches: stepping forward on, the rest off, until you choose', () => {
-    const fx = S.normalizeSpriteSettings({}).fx;
-    assert.deepEqual(
-        { stepForward: fx.stepForward, faceSpeaker: fx.faceSpeaker, moves: fx.moves, overlays: fx.overlays, overlayFolder: fx.overlayFolder },
-        { stepForward: true, faceSpeaker: false, moves: false, overlays: false, overlayFolder: 'WorldKit overlays' },
-    );
-    assert.equal(S.normalizeSpriteSettings({ fx: { overlayFolder: '../x', drawnFacing: 'up' } }).fx.overlayFolder, 'WorldKit overlays');
-    assert.equal('pairs' in S.normalizeSpriteSettings({ fx: { pairs: true, pairGap: 5 } }).fx, false, 'old pair settings are dropped');
-    assert.equal(S.normalizeSpriteSettings({ fx: { drawnFacing: 'up' } }).fx.drawnFacing, 'right');
+test('effect switches: all off until you choose, and the ones that are gone are dropped', () => {
+    const fx = S.normalizeSpriteSettings({ fx: { stepForward: true, faceSpeaker: true, drawnFacing: 'left', pairs: true } }).fx;
+    assert.deepEqual(fx, { moves: false, overlays: false, overlayStay: false, overlaySize: 14, overlayY: 4, overlayX: 68, overlayFolder: 'WorldKit overlays' });
+    assert.equal(S.normalizeSpriteSettings({ fx: { overlayFolder: '../x' } }).fx.overlayFolder, 'WorldKit overlays');
 });
 
 /* ---- SillyTavern's Visual Novel mode ---- */
@@ -353,7 +341,7 @@ test('a custom expression cannot have a dash, which SillyTavern cuts the express
 });
 
 test('Visual Novel mode on a phone: two wide pictures stand side by side, not one behind the other', () => {
-    const items = [{ key: 'veta', width: 335, height: 442 }, { key: 'oswin', width: 390, height: 442 }];
+    const items = [{ key: 'anna', width: 335, height: 442 }, { key: 'bram', width: 390, height: 442 }];
     const area = { left: 0, width: 390 };
     const spots = S.layoutSprites({ area, items, overlap: 0.4 });
     const covered = (spots[0].left + spots[0].width - spots[1].left) / spots[0].width;

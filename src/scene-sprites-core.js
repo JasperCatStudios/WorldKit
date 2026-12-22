@@ -576,39 +576,18 @@ export function splitHidden(people, hidden) {
 /** Each effect's switch, and how the pictures are drawn (which way they face). An empty object is every default. */
 export function repairSpriteFx(raw) {
     const f = isObj(raw) ? raw : {};
-    f.faceSpeaker = f.faceSpeaker === true;
-    f.drawnFacing = f.drawnFacing === 'left' ? 'left' : 'right';
-    f.stepForward = f.stepForward !== false;
     f.moves = f.moves === true;
     f.overlays = f.overlays === true;
     f.overlayStay = f.overlayStay === true;
     f.overlaySize = num(f.overlaySize, 6, 40, 14);
     f.overlayY = num(f.overlayY, -20, 80, 4);
+    f.overlayX = num(f.overlayX, 0, 100, 68);
     f.overlayFolder = cleanFolder(f.overlayFolder) || 'WorldKit overlays';
     // Pair settings from older versions are dropped: the pair tag is no longer supported.
+    // So are stepping forward and turning to face the speaker.
+    delete f.stepForward; delete f.faceSpeaker; delete f.drawnFacing;
     delete f.pairs; delete f.pairGap; delete f.pairMirror;
     return f;
-}
-
-/**
- * Which way each sprite should look to face whoever spoke last: everyone left of the speaker looks right, everyone
- * right of them looks left. The speaker is left out, and so is anyone in `skip`.
- *
- * @param {{ key: string, left: number, width: number }[]} spots the laid-out row
- * @param {string} speaker the key of whoever spoke last, or ''
- * @param {Set<string>} [skip] keys to leave alone
- * @returns {Map<string, 'left'|'right'>}
- */
-export function faceToward(spots, speaker, skip = new Set()) {
-    const out = new Map();
-    const sp = (spots || []).find(s => s.key === speaker);
-    if (!sp) return out;
-    const centre = (s) => s.left + s.width / 2;
-    for (const s of spots) {
-        if (s.key === speaker || skip.has(s.key)) continue;
-        out.set(s.key, centre(s) < centre(sp) ? 'right' : 'left');
-    }
-    return out;
 }
 
 /** The small move a sprite makes when its expression changes, by feeling. '' for none. */

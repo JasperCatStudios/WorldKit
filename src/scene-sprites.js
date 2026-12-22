@@ -15,7 +15,7 @@ import {
     folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,
     latestSpeaker, repairPlacement, isDefaultPlacement, spriteStage, normLabel, spriteLabels, checkCustomName, normalizeMoods, withMoods,
     normalizeHidden, withHidden, splitHidden,
-    faceToward, moveFor, overlayPicture,
+    moveFor, overlayPicture,
 } from './scene-sprites-core.js';
 import { power_user } from '../../../../power-user.js';
 import { onMenuClosed } from './menu-fold.js';
@@ -442,7 +442,7 @@ async function draw() {
         const why = s.source === 'none' ? 'always the fallback'
             : classified && (!tagged?.label || classified.messageId > tagged.messageId) && normLabel(classified.label) === label ? `the classifier, message #${classified.messageId}`
                 : tagged?.label === label ? `a tag in message #${tagged.messageId}` : 'the fallback';
-        items.push({ p, folder, list, part, file, why });
+        items.push({ p, folder, list, part, file, why, feeling: normLabel(label) });
     }
 
     for (const item of items) {
@@ -473,7 +473,6 @@ async function draw() {
     const z = stackOrder(items.map(i => i.p.id), lastSpoke);
     const speaker = latestSpeaker(items.map(i => i.p.id), lastSpoke);
     const focus = s.focusLatest && items.length > 1 ? speaker : '';
-    const facing = fx.faceSpeaker && items.length > 1 ? faceToward(spots, speaker) : new Map();
 
     const keep = new Set();
     items.forEach((item, n) => {
@@ -502,15 +501,13 @@ async function draw() {
         }
         holder.classList.remove('wk-sprite-leaving');
         const before = holder.dataset.expression || '';
-        const changed = before !== item.file.label;
+        // The feeling, not the picture: somebody with only a few pictures still gets the move and the mark for it.
+        const changed = before !== item.file.label || holder.dataset.feeling !== item.feeling;
+        holder.dataset.feeling = item.feeling;
         const img = holder.querySelector('.wk-sprite-body img');
         if (img.getAttribute('src') !== item.file.path) img.setAttribute('src', item.file.path);
         const place = repairPlacement(s.place[item.p.id]);
-        // Mirrored: keeps your Mirror switch, or turns toward whoever spoke last when that effect is on.
-        let mirror;
-        if (facing.has(item.p.id)) mirror = facing.get(item.p.id) !== (place.flip ? (fx.drawnFacing === 'right' ? 'left' : 'right') : fx.drawnFacing);
-        else mirror = place.flip;
-        img.style.transform = mirror ? 'scaleX(-1)' : '';
+        img.style.transform = place.flip ? 'scaleX(-1)' : '';
         holder.title = `${item.p.name}: ${item.file.label}`;
         holder.dataset.expression = item.file.label;
         holder.querySelector('.wk-sprite-name').textContent = `${item.p.name} · ${item.file.label}`;
@@ -520,13 +517,11 @@ async function draw() {
         });
         holder.classList.toggle('wk-sprite-picked', placing && picked === item.p.id);
         holder.classList.toggle('wk-sprite-dim', Boolean(focus) && focus !== item.p.id);
-        holder.classList.toggle('wk-sprite-speaking', Boolean(fx.stepForward && items.length > 1 && speaker === item.p.id));
-        holder.classList.toggle('wk-sprite-back', Boolean(fx.stepForward && items.length > 1 && speaker && speaker !== item.p.id));
         holder.style.setProperty('--wk-sprite-dim', String(1 - s.dim / 100));
 
         // A small move when the expression changes (once, not on a loop).
         const body = holder.querySelector('.wk-sprite-body');
-        const move = fx.moves && changed && before ? moveFor(item.file.label) : '';
+        const move = fx.moves && changed && before ? moveFor(item.feeling) : '';
         if (move) {
             body.className = 'wk-sprite-body';
             void body.offsetWidth;
@@ -536,8 +531,9 @@ async function draw() {
 
         // The mark above the head: shown when the expression changes, for a few seconds, or kept on.
         const mark = holder.querySelector('.wk-sprite-mark');
-        const pic = fx.overlays ? overlayPicture(item.file.label, overlayList) : null;
+        const pic = fx.overlays ? overlayPicture(item.feeling, overlayList) : null;
         mark.style.setProperty('--wk-mark-size', `${fx.overlaySize}%`);
+        mark.style.setProperty('--wk-mark-left', `${fx.overlayX}%`);
         mark.style.setProperty('--wk-mark-top', `${fx.overlayY}%`);
         if (!pic) { mark.classList.remove('wk-mark-show'); mark.dataset.kind = ''; }
         else if (changed || fx.overlayStay || mark.dataset.kind !== pic.kind) {

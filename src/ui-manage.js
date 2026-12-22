@@ -252,11 +252,21 @@ function openFoldsAround(node) {
     for (let d = node?.parentElement?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
 }
 
+/** Whether the only thing hiding an element is a closed fold around it, not a page or tab that is not showing. */
+function foldedAway(node) {
+    let outer = null;
+    for (let d = node.closest('details'); d; d = d.parentElement?.closest('details')) outer = d;
+    return Boolean(outer && outer.offsetParent !== null);
+}
+
 /** Scrolls to a line by what it says, for the settings that carry no key. */
 function revealByName(text) {
     const want = String(text || '').trim().toLowerCase();
-    const hit = [...(manageRoot?.querySelectorAll(LABEL_SELECTOR) || [])].find(el => el.offsetParent !== null && ownText(el).toLowerCase() === want);
+    const hit = [...(manageRoot?.querySelectorAll(LABEL_SELECTOR) || [])].find(el => ownText(el).toLowerCase() === want
+        && (el.offsetParent !== null || foldedAway(el)));
     if (!hit) return;
+    openFoldsAround(hit);
+    if (hit.parentElement?.tagName === 'SUMMARY') hit.closest('details').open = true;
     const mark = hit.closest('.sillynpc-setting, .sillynpc-setting-row') || hit;
     mark.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     mark.classList.add('sillynpc-setting-found');

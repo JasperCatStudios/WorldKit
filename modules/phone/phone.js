@@ -12,6 +12,7 @@ import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../../../../popup.js';
 import { speakNamed } from '../../src/tts.js';
 import { toneForCaption, phoneToneRuleText } from '../../src/spoken-line.js';
 import { getSettings as getWorldkitSettings } from '../../src/settings.js';
+import { listWorkflowFiles as wfList, readWorkflowFile as wfRead, saveWorkflowFile as wfSave, deleteWorkflowFile as wfDelete, WORKFLOWS_CHANGED } from '../../src/comfy-workflow-files.js';
 import { bindWorkflow, substituteValue, hasPromptHelper } from '../../src/comfy-workflow-bind.js';
 import { fixModelNames } from '../../src/comfy-model-names.js';
 import { personaBlock as corePersona, extensionMemoryBlock as coreMemory } from '../../src/context-blocks.js';
@@ -1332,15 +1333,6 @@ function sizeOptions(current) {
 }
 /* Saved ComfyUI workflows are files in SillyTavern's own workflow folder (data/<profile>/user/workflows), the same ones its
    Image Generation extension lists, so they are kept on disk, shared with the phone, and not in the settings. */
-async function wfApi(path, body) {
-    const r = await fetch(`/api/sd/comfy/${path}`, { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify(body || {}) });
-    if (!r.ok) throw new Error(`workflow files: HTTP ${r.status}`);
-    return r;
-}
-const wfList = async () => (await (await wfApi('workflows')).json()).map(String);
-const wfRead = async (file) => String(await (await wfApi('workflow', { file_name: file })).json());
-const wfSave = (file, text) => wfApi('save-workflow', { file_name: file, workflow: text });
-const wfDelete = (file) => wfApi('delete-workflow', { file_name: file });
 /** A name typed or taken from a file, as a safe .json file name. */
 function wfFileName(name) {
     const base = String(name || '').replace(/\.json$/i, '').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -5706,9 +5698,9 @@ function setupImageUI() {
         const file = wfFileName(fileName);
         if (s && file) await keepAs(s, file);
     };
-    // once at start: the folder's list; a slot's file read again (so an edit made elsewhere, or on the computer, is picked up);
+    // at start, and when a workflow is imported or removed elsewhere: the folder's list; a slot's file read again (so an edit made elsewhere, or on the computer, is picked up);
     // and a workflow loaded before the folder was used is kept there under a name
-    (async () => {
+    const syncFiles = async () => {
         await loadFiles();
         for (const s of SLOTS) {
             try {
@@ -5729,7 +5721,9 @@ function setupImageUI() {
             } catch (e) { console.warn('[Phone] workflow file sync failed', e); }
         }
         fillPicks();
-    })();
+    };
+    syncFiles();
+    window.addEventListener(WORKFLOWS_CHANGED, syncFiles);
     $('#rph-comfy-test').on('click', () => comfyTest(false));
     $('#rph-img-mode, #rph-img-url').on('change', () => { if (refresh() && !comfyInfoCache) comfyTest(true); });
     if (refresh() && comfyBaseUrl()) comfyTest(true);

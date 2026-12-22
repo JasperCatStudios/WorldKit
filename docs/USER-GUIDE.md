@@ -1135,6 +1135,8 @@ Turn it on in **Modules > Scene**. It is off by default, and while it is off it 
 
 Other parts of Worldkit can read the scene too.
 
+The Scene pane is folded into three parts, **Places and backgrounds**, **Weather effects** and **Expression sprites**, with smaller folds inside, and **Where this gets its information** at the bottom. Tap a title to open it; what you opened stays open until SillyTavern is reloaded.
+
 ### Weather effects and the performance test
 
 The **Weather effects** part of the Scene pane draws the scene's weather over the chat. It needs the Scene module on, and it is off by default; while the **Show weather effects** switch is off nothing is drawn or running.
@@ -1154,7 +1156,7 @@ The **Weather effects** part of the Scene pane draws the scene's weather over th
 - If a past test ended because the page froze or was closed by the system, the next test says which weather and density it was on and runs in safe mode at a lower density.
 - The results list each step as good, fair or poor, and the highest density that stayed smooth for each weather. **Copy results** copies them as text. **Disable the ones that struggled** applies them at once. The last result is kept on this device.
 
-**Turn off the ones my phone struggles with** (in the Scene pane) applies the last saved test: weathers that were poor at every density are switched off, and weathers that were only smooth at a lower density get a limit. It tells you what it changed in the line below the button. You can switch any of them back on in the list.
+**Turn off the ones this device struggles with** (in the Scene pane) applies the last saved test: weathers that were poor at every density are switched off, and weathers that were only smooth at a lower density get a limit. It tells you what it changed in the line below the button. You can switch any of them back on in the list.
 
 
 ### Expression sprites
@@ -1192,11 +1194,9 @@ Each person also has their own **Size**, **Move sideways**, **Move up** and **Mi
 
 To try it: turn on Visual Novel mode in SillyTavern's User Settings, open a chat with the test cast, and have a reply tag two or three of them. On a phone, open the same chat in the phone's browser with Visual Novel mode on; the row stands above the chat strip, and **Who's showing** in the wand menu picks who is on.
 
-**Effects.** Each has its own switch under **Effects**. They are light: nothing loops, and a move plays once when an expression changes. With reduced motion on (on the device, or in SillyTavern's settings) only fades are kept.
-- **Whoever spoke last steps forward** (on by default): the speaker comes forward a little and the others sit back.
-- **Everyone turns to face whoever spoke last**: sprites left of the speaker look right, sprites right of them look left. Set **The pictures are drawn looking** to the way your sprites face as drawn; someone whose pictures face the other way gets **Mirror** under **Each person**.
+**Moves and marks.** Each has its own switch under **Brightness, moves and marks**. They are light: nothing loops, and a move plays once when an expression changes. With reduced motion on (on the device, or in SillyTavern's settings) only fades are kept.
 - **A small move when the expression changes**: a hop for joy and excitement, a shake for anger, a slow sink for sadness and grief, a lean for admiration and love, a jolt for surprise and fear.
-- **A mark above the head**: a heart for love, sparkles for joy, a sweat drop for nerves, an anger mark, a question mark, an exclamation mark or a tear. It fades after a few seconds unless **Keep the marks showing** is on; **Mark size** and **Mark height** place it. The marks are built in and work for every character. To use your own, press **Marks: use my own pictures** and tap a mark: your pictures go into one sprite folder (**Marks folder**, "WorldKit overlays" unless you change it), named after the mark (`heart.png`, `tear.png`). A picture named after a feeling (`smug.png`) is used for that feeling alone. The bin takes your picture away and the built-in mark shows again.
+- **A mark beside the head**: a heart for love, sparkles for joy, a sweat drop for nerves, an anger mark, a question mark, an exclamation mark or a tear. It fades after a few seconds unless **Keep the marks showing** is on; **Mark size**, **Mark height** and **Mark sideways** place it. The marks are built in and work for every character. To use your own, press **Marks: use my own pictures** and tap a mark: your pictures go into one sprite folder (**Marks folder**, "WorldKit overlays" unless you change it), named after the mark (`heart.png`, `tear.png`). A picture named after a feeling (`smug.png`) is used for that feeling alone. The bin takes your picture away and the built-in mark shows again.
 
 **Trying it with Seraphina.** SillyTavern installs its sample character Seraphina with 28 expression sprites. `docs/examples/seraphina-sprite-cast.characters.json` is a test cast of four people who all use them: Seraphina, Elowen (alias "Elowen the Herbalist"), Thalia ("Sir Thalia") and Mira ("Mira the Bard"). Import it under **Characters, Import characters**, add them to a chat's cast, turn on the Scene module and **Show expression sprites**, then have the story model write a reply such as this one (or edit the last reply into it):
 
@@ -1463,7 +1463,7 @@ The chat reflects each choice straight away.
 
 ### What it is
 
-A tab that lists what the separate **Worldkit-Content** repository has (sample worlds, character packs, a lorebook, item lists, scene maps, artwork, sounds, regex looks and picture workflows) and downloads only the pieces you choose.
+A tab that lists what the separate **Worldkit-Content** repository has (sample worlds, character packs, a lorebook, item lists, scene maps, artwork, sounds, regex looks and picture workflows) and downloads only the pieces you choose. **Import** on a ComfyUI workflow saves it straight into your profile's own folder, `data/<your user>/user/workflows/`; pick it afterwards from the drop-down in the Phone's ComfyUI settings.
 
 ### Why you might want it
 

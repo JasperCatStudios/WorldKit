@@ -1,6 +1,7 @@
 import { POPUP_TYPE, POPUP_RESULT, Popup } from '../../../../popup.js';
 import { saveSettings, getSettings } from './settings.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
+import { sceneFold } from './ui-scene-fold.js';
 import { foldMenu, unfoldMenu } from './menu-fold.js';
 import { getActiveCharacters } from './characters.js';
 import { cardHaystack } from './ui-grid-filter.js';
@@ -524,8 +525,14 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     const s = spriteSettings();
     const change = () => { saveSceneSettings(); scheduleDraw(0); };
 
-    pane.append(el('h4', 'sillynpc-combat-heading', 'Expression sprites'));
-    pane.append(el('small', 'notes',
+    const section = sceneFold('sprites', 'Expression sprites');
+    pane.append(section.box);
+    let at = section.body;
+    /** The next part goes in a fold of its own. */
+    const part = (key, title) => { const f = sceneFold(`sprites/${key}`, title, { inner: true }); section.body.append(f.box); at = f.body; };
+    const sayOn = () => section.say(s.enabled ? 'On' : 'Off');
+    sayOn();
+    at.append(el('small', 'notes',
         'Shows an expression sprite outside the chat for everyone WorldKit has in the scene, the way SillyTavern\'s Character '
         + 'Expressions shows the sprite of the card you chat with. Who is in the scene comes from the speaker tags (⟦Name⟧) in '
         + 'the replies; someone who has not spoken for a few messages steps off. The pictures are SillyTavern\'s own sprite '
@@ -540,13 +547,13 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         return row;
     };
 
-    pane.append(opt('Show expression sprites for everyone in the scene', s.enabled, (on) => {
-        s.enabled = on; saveSceneSettings(); syncSceneSprites(); drawCast();
+    at.append(opt('Show expression sprites for everyone in the scene', s.enabled, (on) => {
+        s.enabled = on; saveSceneSettings(); syncSceneSprites(); drawCast(); sayOn();
     }));
 
     const status = el('div', 'notes sillynpc-sprite-status');
     status.style.cssText = 'margin: 6px 0; white-space: pre-line;';
-    pane.append(status);
+    at.append(status);
     const drawStatus = (report = spriteReport()) => {
         if (!s.enabled) { status.textContent = 'Sprites are off.'; return; }
         status.textContent = report.lines.length ? report.lines.join('\n') : 'Nothing drawn yet: open a chat, or wait for the next reply.';
@@ -558,13 +565,43 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     });
 
     /* ---- who is showing, in this chat ---- */
-    pane.append(el('b', '', 'Who\'s showing in this scene'));
-    pane.append(el('small', 'notes', 'Untick someone to take their sprite off, for this chat only. The same list opens from '
+    part('who', 'Who\'s showing in this scene');
+    at.append(el('small', 'notes', 'Untick someone to take their sprite off, for this chat only. The same list opens from '
         + '"Who\'s showing" in the wand menu beside the chat box, handy on a phone.'));
-    pane.append(whoIsShowingList());
+    at.append(whoIsShowingList());
 
     /* ---- where the row goes ---- */
-    pane.append(el('b', '', 'Where they stand'));
+    part('where', 'Where they stand and how big');
+    /* ---- by hand ---- */
+    const tools = el('div', 'sillynpc-scene-toolbar');
+    tools.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;';
+    const placeBtn = button(isPlacing() ? 'Done placing' : 'Place them by hand',
+        'Drag a sprite on the page to move it (a finger works on a phone), and turn the mouse wheel over it to make it bigger or smaller (or use Size on the bar). Each person keeps their own place. Closing the menu or pressing Escape ends placing.',
+        'fa-up-down-left-right');
+    placeBtn.dataset.placeToggle = '';
+    placeBtn.addEventListener('click', () => {
+        setPlacing(!isPlacing());
+        syncPlaceButtons();
+        // The sprites are on the page behind the menu, and the open menu stops the page being used:
+        // it folds to a bar while they are placed, and Done placing on the bar opens it again.
+        if (isPlacing()) {
+            placingFold = foldMenu({
+                text: 'Drag a sprite to move it, tap it to change its size.',
+                content: placingControls(),
+                // In Visual Novel mode the sprites stand above the chat, so the bar goes over the chat.
+                low: isVisualNovel(),
+                actions: [{ label: 'Done placing', icon: 'fa-check', run: () => { setPlacing(false); syncPlaceButtons(); unfoldMenu(placingFold); } }],
+            });
+        } else if (placingFold) {
+            unfoldMenu(placingFold);
+            placingFold = 0;
+        }
+    });
+    const resetBtn = button('Reset everyone\'s place', 'Every person\'s own move, size and mirror go back to none. The settings for the whole row stay.', 'fa-arrow-rotate-left');
+    resetBtn.addEventListener('click', () => { s.place = {}; change(); drawCast(); });
+    tools.append(placeBtn, resetBtn);
+    at.append(tools);
+
     const placeRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
     placeRow.append(el('label', '', 'Side'), select([
         ['left', 'Left of the chat'], ['right', 'Right of the chat'], ['screen', 'The whole width, behind the chat'],
@@ -572,7 +609,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     placeRow.append(el('label', '', 'Line up'), select([
         ['center', 'In the middle'], ['start', 'From the left edge'], ['end', 'From the right edge'],
     ], s.align, (v) => { s.align = v; change(); }));
-    pane.append(placeRow);
+    at.append(placeRow);
 
     const sliders = [
         slider('Height', { min: 15, max: 100, value: s.heightPct, unit: '%', hint: 'How tall each sprite is, as a share of the screen\'s height.' }, (v) => { s.heightPct = v; change(); }),
@@ -581,14 +618,14 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         slider('Raise the row', { min: -600, max: 1000, step: 5, value: s.offsetY, unit: 'px' }, (v) => { s.offsetY = v; change(); }),
         slider('Most shown at once', { min: 1, max: 12, value: s.maxShown, hint: 'With more people in the scene, whoever spoke most recently is shown.' }, (v) => { s.maxShown = v; s.maxShownSet = true; change(); }),
     ];
-    for (const sl of sliders) pane.append(sl.row);
-    pane.append(el('small', 'notes', `Most shown at once: ${MAX_SHOWN_DEFAULT} by default, and ${MAX_SHOWN_PHONE} is recommended on a phone, `
+    for (const sl of sliders) at.append(sl.row);
+    at.append(el('small', 'notes', `Most shown at once: ${MAX_SHOWN_DEFAULT} by default, and ${MAX_SHOWN_PHONE} is recommended on a phone, `
         + 'where more get too narrow to make out. With more people in the scene, whoever spoke most recently shows; '
-        + 'Who\'s showing above picks them by hand.'));
+        + 'Who\'s showing in this scene picks them by hand.'));
 
     /* ---- Visual Novel mode ---- */
-    pane.append(el('b', '', 'In Visual Novel mode'));
-    pane.append(el('small', 'notes', 'SillyTavern\'s Visual Novel mode (User Settings) moves the chat into a strip along the bottom, on a '
+    at.append(el('b', '', 'In Visual Novel mode'));
+    at.append(el('small', 'notes', 'SillyTavern\'s Visual Novel mode (User Settings) moves the chat into a strip along the bottom, on a '
         + 'phone too. There the row spans the whole width, in the middle, whatever Side says above, and these two settings '
         + 'replace Height.'));
     const vnRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
@@ -596,18 +633,18 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         ['above', 'On top of the chat strip, seen whole (best on a phone)'],
         ['behind', 'Behind the chat strip, tall, like SillyTavern\'s own'],
     ], s.vn.stand, (v) => { s.vn.stand = v; change(); }));
-    pane.append(vnRow);
-    pane.append(slider('Height in Visual Novel mode', { min: 15, max: 100, value: s.vn.heightPct, unit: '%',
+    at.append(vnRow);
+    at.append(slider('Height in Visual Novel mode', { min: 15, max: 100, value: s.vn.heightPct, unit: '%',
         hint: 'On top of the chat: a share of the room above it. Behind it: a share of the screen.' }, (v) => { s.vn.heightPct = v; change(); }).row);
 
     const orderRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
     orderRow.append(el('label', '', 'Order, left to right'), select([
-        ['joined', 'As they joined the scene'], ['name', 'By name'], ['custom', 'My own order (the arrows below)'],
+        ['joined', 'As they joined the scene'], ['name', 'By name'], ['custom', 'My own order (the arrows under Each person)'],
     ], s.order, (v) => { s.order = v; change(); drawCast(); }));
-    pane.append(orderRow);
+    at.append(orderRow);
 
     /* ---- the expression ---- */
-    pane.append(el('b', '', 'Which expression'));
+    part('expression', 'Which expression shows');
     const sourceRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
     sourceRow.append(el('label', '', 'Read it from'), select([
         ['classifier', 'Each person\'s own lines, by SillyTavern\'s classifier, and their delivery tags'],
@@ -622,7 +659,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     };
     drawFallback();
     sourceRow.append(el('label', '', 'Fallback'), fallbackHost);
-    pane.append(sourceRow);
+    at.append(sourceRow);
 
     /* ---- custom expressions: Character Expressions' own list ---- */
     const customBox = el('div', 'sillynpc-sprite-custom');
@@ -641,7 +678,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     const customLine = el('small', 'notes sillynpc-sprite-custom-status');
     addRow.append(nameBox, addBtn);
     customBox.append(chips, addRow, customLine);
-    pane.append(customBox);
+    at.append(customBox);
     const drawCustom = () => {
         chips.replaceChildren();
         const list = customExpressions();
@@ -676,38 +713,32 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     addBtn.addEventListener('click', addCustom);
     nameBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
     drawCustom();
-    pane.append(el('small', 'notes',
+    at.append(el('small', 'notes',
         'The classifier is the one Character Expressions is set to use (Local, Extras, LLM or WebLLM). With Cognition\'s Check '
         + 'Emotions on, its label for each speaker is used, so nothing is asked twice. With an LLM classifier each label is '
         + 'one more request, so at most three speakers per reply are asked.'));
 
-    pane.append(opt('Brighten whoever spoke last, dim the others', s.focusLatest, (on) => { s.focusLatest = on; change(); }));
+    part('look', 'Brightness, moves and marks');
+    at.append(opt('Brighten whoever spoke last, dim the others', s.focusLatest, (on) => { s.focusLatest = on; change(); }));
     const dim = slider('Dim the others by', { min: 0, max: 90, value: s.dim, unit: '%' }, (v) => { s.dim = v; change(); });
-    pane.append(dim.row);
-    pane.append(opt('Hide SillyTavern\'s own expression sprite while these show', s.hideSillyTavern, (on) => { s.hideSillyTavern = on; change(); },
+    at.append(dim.row);
+    at.append(opt('Hide SillyTavern\'s own expression sprite while these show', s.hideSillyTavern, (on) => { s.hideSillyTavern = on; change(); },
         'So the card you chat with is not drawn twice when Character Expressions is on too.'));
 
     /* ---- effects ---- */
     const fx = s.fx;
-    pane.append(el('b', '', 'Effects'));
-    pane.append(el('small', 'notes', 'Each effect has its own switch. They are light (no loops; a move plays once when an expression '
+    at.append(el('small', 'notes', 'Moves and marks are light (no loops; a move plays once when an expression '
         + 'changes), and with reduced motion on, on the device or in SillyTavern, only fades are kept.'));
-    pane.append(opt('Whoever spoke last steps forward, the others sit back a little', fx.stepForward, (on) => { fx.stepForward = on; change(); }));
-    pane.append(opt('Everyone turns to face whoever spoke last', fx.faceSpeaker, (on) => { fx.faceSpeaker = on; change(); },
-        'Sprites left of the speaker look right, sprites right of them look left. A pair keeps facing each other.'));
-    const facingRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
-    facingRow.append(el('label', '', 'The pictures are drawn looking'), select([['right', 'To the right'], ['left', 'To the left']], fx.drawnFacing, (v) => { fx.drawnFacing = v; change(); }));
-    facingRow.title = 'If people look away from the speaker, change this. Someone whose pictures look the other way gets Mirror under Each person.';
-    pane.append(facingRow);
-    pane.append(opt('A small move when the expression changes', fx.moves, (on) => { fx.moves = on; change(); },
+    at.append(opt('A small move when the expression changes', fx.moves, (on) => { fx.moves = on; change(); },
         'A hop for joy and excitement, a shake for anger, a slow sink for sadness and grief, a lean for admiration and love, a jolt for surprise and fear.'));
-    pane.append(opt('A mark above the head for the feeling', fx.overlays, (on) => { fx.overlays = on; change(); },
+    at.append(opt('A mark beside the head for the feeling', fx.overlays, (on) => { fx.overlays = on; change(); },
         'A heart for love, sparkles for joy, a sweat drop for nerves, an anger mark, a question mark, an exclamation mark, a tear.'));
-    pane.append(opt('Keep the marks showing (otherwise they fade after a few seconds)', fx.overlayStay, (on) => { fx.overlayStay = on; change(); }));
+    at.append(opt('Keep the marks showing (otherwise they fade after a few seconds)', fx.overlayStay, (on) => { fx.overlayStay = on; change(); }));
     for (const sl of [
         slider('Mark size', { min: 6, max: 40, value: fx.overlaySize, unit: '%' }, (v) => { fx.overlaySize = v; change(); }),
         slider('Mark height', { min: -20, max: 80, value: fx.overlayY, unit: '%', hint: 'From the top of the sprite: raise or lower it to sit above the head.' }, (v) => { fx.overlayY = v; change(); }),
-    ]) pane.append(sl.row);
+        slider('Mark sideways', { min: 0, max: 100, value: fx.overlayX, unit: '%', hint: 'Across the sprite: 50 is the middle, over the face on most pictures; higher is to the right of the head.' }, (v) => { fx.overlayX = v; change(); }),
+    ]) at.append(sl.row);
     const markRow = el('div', 'sillynpc-sprite-row-head');
     const markFolder = el('input', 'text_pole');
     markFolder.type = 'text';
@@ -727,44 +758,12 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         if (markPanel) { markPanel.remove(); markPanel = overlayPanel(fx); markRow.after(markPanel); }
     });
     markRow.append(el('span', '', 'Marks folder'), markFolder, markBtn);
-    pane.append(markRow);
+    at.append(markRow);
 
-
-    /* ---- by hand ---- */
-    const tools = el('div', 'sillynpc-scene-toolbar');
-    tools.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;';
-    const placeBtn = button(isPlacing() ? 'Done placing' : 'Place them by hand',
-        'Drag a sprite on the page to move it (a finger works on a phone), and turn the mouse wheel over it to make it bigger or smaller (or use Size on the bar). Each person keeps their own place. Closing the menu or pressing Escape ends placing.',
-        'fa-up-down-left-right');
-    placeBtn.dataset.placeToggle = '';
-    placeBtn.addEventListener('click', () => {
-        setPlacing(!isPlacing());
-        syncPlaceButtons();
-        // The sprites are on the page behind the menu, and the open menu stops the page being used:
-        // it folds to a bar while they are placed, and Done placing on the bar opens it again.
-        if (isPlacing()) {
-            placingFold = foldMenu({
-                text: 'Drag a sprite to move it, tap it to change its size.',
-                content: placingControls(),
-                // In Visual Novel mode the sprites stand above the chat, so the bar goes over the chat.
-                low: isVisualNovel(),
-                actions: [{ label: 'Done placing', icon: 'fa-check', run: () => { setPlacing(false); syncPlaceButtons(); unfoldMenu(placingFold); } }],
-            });
-        } else if (placingFold) {
-            unfoldMenu(placingFold);
-            placingFold = 0;
-        }
-    });
-    const rereadBtn = button('Read the sprite folders again', 'After adding or removing sprites in Character Expressions.', 'fa-rotate');
-    rereadBtn.addEventListener('click', () => { forgetSpriteFolders(); drawCast(); });
-    const resetBtn = button('Reset everyone\'s place', 'Every person\'s own move, size and mirror go back to none. The row settings above stay.', 'fa-arrow-rotate-left');
-    resetBtn.addEventListener('click', () => { s.place = {}; change(); drawCast(); });
-    tools.append(placeBtn, rereadBtn, resetBtn);
-    pane.append(tools);
 
     /* ---- each person ---- */
-    pane.append(el('b', '', 'Each person'));
-    pane.append(el('small', 'notes',
+    part('people', 'Each person: pictures, size and place');
+    at.append(el('small', 'notes',
         'The people in this chat\'s cast, the ones in the scene first. A sprite folder is the name of a folder SillyTavern '
         + 'keeps sprites in (Character Expressions shows it as the character\'s name). Left empty, the folder named after '
         + 'the character is used. "Seraphina" uses SillyTavern\'s own Seraphina sprites.'));
@@ -776,7 +775,9 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     find.value = castFilter;
     const findCount = el('small', 'notes sillynpc-sprite-find-count');
     const cast = el('div', 'sillynpc-sprite-cast');
-    pane.append(find, findCount, cast);
+    const rereadBtn = button('Read the sprite folders again', 'After adding or removing sprites in Character Expressions.', 'fa-rotate');
+    rereadBtn.addEventListener('click', () => { forgetSpriteFolders(); drawCast(); });
+    at.append(find, findCount, rereadBtn, cast);
 
     /** Hides the rows that do not answer the search, rather than redrawing, so typing never loses the box. */
     function applyCastFilter() {

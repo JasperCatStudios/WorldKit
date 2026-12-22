@@ -4,6 +4,7 @@ import {
 } from './scene-weather.js';
 import { classifyWeather } from './weather-kind.js';
 import { WEATHER_EFFECTS, weatherEffect, normalizeKind } from './weather-fx-core.js';
+import { sceneFold } from './ui-scene-fold.js';
 import { isEffectEnabled, setEffectEnabled, applyPerfResults, describePerfChanges } from './weather-settings.js';
 
 /**
@@ -45,8 +46,14 @@ export function renderWeatherSection(pane, { makeSwitch }) {
     const w = sceneSettings().weather;
     const change = () => { saveSceneSettings(); syncSceneWeather(); };
 
-    pane.append(el('h4', 'sillynpc-combat-heading', 'Weather effects'));
-    pane.append(el('small', 'notes',
+    const section = sceneFold('weather', 'Weather effects');
+    pane.append(section.box);
+    let at = section.body;
+    /** The next part goes in a fold of its own. */
+    const part = (key, title) => { const f = sceneFold(`weather/${key}`, title, { inner: true }); section.body.append(f.box); at = f.body; };
+    const sayOn = () => section.say(w.enabled ? 'On' : 'Off');
+    sayOn();
+    at.append(el('small', 'notes',
         'Draws the scene\'s weather (rain, snow, clouds, sun and more) over the chat. Off by default. It needs the Scene '
         + 'module on. The weather, date, time and place come from the header the story model writes at the top of each reply. Nothing runs while this is off.'));
 
@@ -63,13 +70,13 @@ export function renderWeatherSection(pane, { makeSwitch }) {
         status.textContent = [weatherStatusText(), ...weatherDiagnostics()].filter(Boolean).join('\n');
     };
 
-    pane.append(opt('Show weather effects', w.enabled, (on) => { w.enabled = on; change(); drawStatus(); },
+    at.append(opt('Show weather effects', w.enabled, (on) => { w.enabled = on; change(); drawStatus(); sayOn(); },
         'The master switch. Off removes the effect layer completely.'));
-    pane.append(status);
+    at.append(status);
 
     /* ---- try it by hand ---- */
-    pane.append(el('h4', 'sillynpc-combat-heading', 'Try a weather'));
-    pane.append(el('small', 'notes',
+    part('try', 'Try a weather');
+    at.append(el('small', 'notes',
         'See an effect without waiting for the story. Pick one and press Preview it: it is drawn now, even if the scene has no '
         + 'weather, until you press Stop previewing or reload. Nothing is saved.'));
     const pick = (options, value) => {
@@ -87,7 +94,7 @@ export function renderWeatherSection(pane, { makeSwitch }) {
         row.append(el('label', '', text), control);
         return row;
     };
-    pane.append(labelled('Weather', effectSelect), labelled('Intensity', intensitySelect),
+    at.append(labelled('Weather', effectSelect), labelled('Intensity', intensitySelect),
         labelled('Time of day', timeSelect), labelled('Wind', windSelect));
     const windFor = (v) => (v === 'left' || v === 'right' ? { windSpeed: 'windy', windDirection: v } : { windSpeed: 'calm' });
     const previewActions = el('div', 'sillynpc-scene-actions');
@@ -110,7 +117,7 @@ export function renderWeatherSection(pane, { makeSwitch }) {
     });
     previewNote.textContent = isPreviewing() ? 'A preview is running. Press Stop previewing to go back to the scene.' : '';
     if (!w.enabled && !previewNote.textContent) previewNote.textContent = 'The "Show weather effects" switch is off: switch it on to see a preview.';
-    pane.append(previewActions, previewNote);
+    at.append(previewActions, previewNote);
 
     const wordsRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
     const wordsInput = el('input', 'text_pole');
@@ -144,8 +151,9 @@ export function renderWeatherSection(pane, { makeSwitch }) {
     });
     const wordsActions = el('div', 'sillynpc-scene-actions');
     wordsActions.append(wordsBtn);
-    pane.append(wordsRow, wordsResult, wordsActions);
+    at.append(wordsRow, wordsResult, wordsActions);
 
+    part('amount', 'Density and low power');
     // Density: saved while dragging; nothing is rebuilt.
     const densityRow = el('div', 'sillynpc-setting-row sillynpc-scene-row sillynpc-weather-density');
     const densityLabel = el('label', '', 'Density');
@@ -162,21 +170,21 @@ export function renderWeatherSection(pane, { makeSwitch }) {
         change();
     });
     densityRow.append(densityLabel, slider, densityValue);
-    pane.append(densityRow);
+    at.append(densityRow);
 
-    pane.append(opt('Low power', w.lowPower, (on) => { w.lowPower = on; change(); drawStatus(); },
+    at.append(opt('Low power', w.lowPower, (on) => { w.lowPower = on; change(); drawStatus(); },
         'Fewer particles and no extra effects. Use it if the chat gets slow.'));
-    pane.append(opt('Automatic low power on battery saver / reduced motion', w.autoLowPower,
+    at.append(opt('Automatic low power on battery saver / reduced motion', w.autoLowPower,
         (on) => { w.autoLowPower = on; change(); drawStatus(); },
         'Switches low power on by itself when the device asks for less motion or the battery is low.'));
 
     /* ---- the list of weathers ---- */
-    pane.append(el('h4', 'sillynpc-combat-heading', 'Weathers'));
-    pane.append(el('small', 'notes',
+    part('list', 'Which weathers to draw');
+    at.append(el('small', 'notes',
         'Switch any weather off and the nearest lighter one is drawn instead (storm becomes rain, rain becomes drizzle, '
         + 'and so on). The badge says how hard it is on the device.'));
     const list = el('div', 'sillynpc-weather-list');
-    pane.append(list);
+    at.append(list);
 
     const drawList = () => {
         list.replaceChildren();
@@ -201,15 +209,15 @@ export function renderWeatherSection(pane, { makeSwitch }) {
     drawList();
 
     /* ---- the performance test ---- */
-    pane.append(el('h4', 'sillynpc-combat-heading', 'Performance'));
+    part('speed', 'Performance test');
     const actions = el('div', 'sillynpc-scene-actions');
-    const apply = button('Turn off the ones my phone struggles with',
+    const apply = button('Turn off the ones this device struggles with',
         'Uses the last performance test: switches off the weathers that were too slow and caps the ones that were only smooth at a lower density.',
         'fa-wand-magic-sparkles');
     const run = button('Run the performance test', 'Opens a full-screen test that tries every weather at three densities and stops by itself if the device struggles.', 'fa-gauge-high');
     actions.append(apply, run);
     const applied = el('div', 'notes sillynpc-weather-applied');
-    pane.append(actions, applied);
+    at.append(actions, applied);
 
     const drawApply = () => {
         const has = !!w.lastTest?.results?.length;
