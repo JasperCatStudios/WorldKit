@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILTIN_TYPES } from '../src/combat-builtins.js';
-import { startFight, takeTurn, currentActor, concede } from '../src/combat-fight.js';
+import { startFight, takeTurn, currentActor, concede, offeredActions, activeAbilities } from '../src/combat-fight.js';
 import { buildArtIndex } from '../src/combat-art-core.js';
 import * as M from '../src/combat-map-core.js';
 import { addXp } from '../src/combat-edit.js';
@@ -292,4 +292,58 @@ test('XP reaches a sheet that was saved without a history', () => {
     assert.equal(addXp(record, fe, 10).gained, 10);
     assert.equal(record.combat.types[fe.dataKey].stats.hp, 9);
     assert.equal(record.combat.types[fe.dataKey].history.length, 1);
+});
+
+test('on the map: guarding a friend beside you, a tool from the belt, and entering a form', () => {
+    const type = structuredClone(fe);
+    type.gear.tools = [
+        { id: 'potion', label: 'Potion', uses: 1, verb: 'drinks', effect: { type: 'heal', share: 0.25, area: 'self' } },
+        { id: 'bomb', label: 'Bomb', uses: 1, verb: 'throws', effect: { type: 'damage', power: 4, area: 'one', range: 'ranged' } },
+    ];
+    type.abilities.push({ id: 'test_form', label: 'Beast Form', kind: 'defensive', form: { id: 'beast', label: 'Beast' }, effect: { block: 0.1 } });
+    const me = person('a', 'player');
+    me.data.gear = { items: [{ id: 'p1', name: 'Potion', tool: true, kind: 'potion' }, { id: 'b1', name: 'Bomb', tool: true, kind: 'bomb' }], equipped: {}, belt: ['p1', 'b1'] };
+    me.data.abilities = ['test_form'];
+    const fresh = () => {
+        const state = startFight(type, [structuredClone(me), person('b', 'player'), person('z', 'foe')], { mode: 'fight', seed: 7 });
+        const board = M.createBoard(state, open);
+        put(board, 'a', 2, 5); put(board, 'b', 3, 5); put(board, 'z', 3, 4);
+        return { state, board, act: (id, order) => M.actOnMap(type, state, board, id, order) };
+    };
+    {
+        const { state, board, act } = fresh();
+        assert.ok(act('a', { action: 'guard', targetId: 'b' }).ok);
+        act('b', {});
+        M.endPhase(state, board);
+        const before = { a: state.fighters.a.view.pools.health.cur, b: state.fighters.b.view.pools.health.cur };
+        const out = act('z', { action: offeredActions(type, state.fighters.z.view, state.fighters.z.weapon, [], 'fight', state.fighters.z.loadout).find(x => !x.self).key, targetId: 'b' });
+        assert.ok(out.ok, out.reason);
+        assert.equal(state.fighters.b.view.pools.health.cur, before.b, 'the one guarded is not hurt');
+        assert.ok(out.events.some(e => e.actor === 'z' && e.target === 'a'), 'the blow goes to the guard');
+    }
+    {
+        const { state, act } = fresh();
+        state.fighters.a.view.pools.health.cur = 5;
+        const out = act('a', { action: 'tool:p1', targetId: 'a' });
+        assert.ok(out.ok, out.reason);
+        assert.ok(state.fighters.a.view.pools.health.cur > 5);
+    }
+    {
+        const { state, act } = fresh();
+        const hp = state.fighters.z.view.pools.health.cur;
+        const out = act('a', { action: 'tool:b1', targetId: 'z' });
+        assert.ok(out.ok, out.reason);
+        assert.ok(state.fighters.z.view.pools.health.cur <= hp && !out.events.some(e => e.counter), 'a tool is not answered');
+    }
+    {
+        const { state, board, act } = fresh();
+        const form = activeAbilities(state.fighters.a).find(x => x.id === 'test_form');
+        assert.ok(form, 'the ability is known');
+        const key = offeredActions(type, state.fighters.a.view, state.fighters.a.weapon, activeAbilities(state.fighters.a), 'fight', state.fighters.a.loadout).find(x => x.form)?.key;
+        const out = act('a', { action: key, targetId: 'a' });
+        assert.ok(out.ok, out.reason);
+        assert.equal(state.fighters.a.form.id, 'beast');
+        assert.equal(board.units.a.acted, true);
+        assert.equal(M.figureNames(state.fighters.a)[0], 'a Beast');
+    }
 });
