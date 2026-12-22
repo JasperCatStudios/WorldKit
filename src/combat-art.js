@@ -166,7 +166,8 @@ function preload(url, timeoutMs = 2500) {
     if (!loaded.has(url)) {
         loaded.set(url, new Promise((resolve) => {
             const img = new Image();
-            const timer = setTimeout(() => resolve(false), timeoutMs);
+            // A slow picture is not a broken one: forget the answer so a later play tries again.
+            const timer = setTimeout(() => { loaded.delete(url); resolve(false); }, timeoutMs);
             img.onload = () => { clearTimeout(timer); resolve(true); };
             img.onerror = () => { clearTimeout(timer); loaded.delete(url); resolve(false); };
             img.src = shownUrl(url);

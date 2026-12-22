@@ -1012,6 +1012,13 @@ export function normalizeSettings(settings) {
     if (!settings.statusTracker) {
         settings.statusTracker = structuredClone(defaultSettings.statusTracker);
     } else {
+        // Phase 1 Migration: characterStats -> npcStats. Before the defaults below, which
+        // would otherwise fill an empty npcStats first and leave the old list stranded.
+        if (settings.statusTracker.characterStats && !settings.statusTracker.npcStats) {
+            settings.statusTracker.npcStats = settings.statusTracker.characterStats;
+            delete settings.statusTracker.characterStats;
+        }
+
         // Ensure all default status tracker settings exist
         for (const [key, value] of Object.entries(defaultSettings.statusTracker)) {
             if (settings.statusTracker[key] === undefined) {
@@ -1038,12 +1045,6 @@ export function normalizeSettings(settings) {
             }
         }
         
-        // Phase 1 Migration: characterStats -> npcStats
-        if (settings.statusTracker.characterStats && !settings.statusTracker.npcStats) {
-            settings.statusTracker.npcStats = settings.statusTracker.characterStats;
-            delete settings.statusTracker.characterStats;
-        }
-
         if (Array.isArray(settings.statusTracker.npcStats)) {
             for (const stat of settings.statusTracker.npcStats) {
                 if (stat && stat.visible === undefined) stat.visible = true;

@@ -2280,7 +2280,7 @@ const SYSTEM_EXCLUDED_ROOT = new Set([
     // Carried separately, as the world.
     'characters', 'personaData', 'master_items',
     // The library itself, and which system is open.
-    'statusTracker', 'activeSystem', 'version', 'enabled',
+    'statusTracker', 'activeSystem', 'defaultWorld', 'version', 'enabled',
     // Which provider makes images and where the files land: accounts and disk.
     'imageBackend', 'geminiImageModel', 'imageSaveRoute',
     'loreProfileId', 'imageProfileId', 'combatProfileId', 'internalStatesProfileId', 'vitalsProfileId', 'inventoryProfileId', 'knivesProfileId', 'activitiesProfileId', 'cognitionProfileId', 'cognitionRecallProfileId', 'cognitionRereadProfileId',
@@ -2528,6 +2528,9 @@ export function saveSystemPreset(name, description = '', author = 'User') {
     };
 
     if (!st.presets) st.presets = {};
+    // The restore points belong to the system, not to its settings: keep them across a save.
+    const held = st.presets[name]?.checkpoints;
+    if (Array.isArray(held)) profile.checkpoints = held;
     st.presets[name] = profile;
     saveSettings();
 }

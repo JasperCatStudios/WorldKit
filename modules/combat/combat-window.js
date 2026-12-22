@@ -1714,8 +1714,10 @@ async function answerTalk(to) {
             const reply = String(await requestOnConnection('combatProfileId', chatSystem(name),
                 `${history}\n${name}:`, 300) || '').trim().replace(new RegExp(`^${label}\\s*:\\s*`, 'i'), '');
             const line = dialogueOnly(reply, name);
-            if (session === fight) session.chat.push({ who: name, text: line || '...', reply: true });
-            if (line) speakLine(name, line);
+            if (session === fight) {
+                session.chat.push({ who: name, text: line || '...', reply: true });
+                if (line) speakLine(name, line);
+            }
         }
     } catch (err) {
         console.error('[Worldkit] combat talk failed', err);

@@ -174,8 +174,9 @@ export function statesTextOf(message) {
 export async function statesTextWhenReady(messageId) {
     const context = getContext();
     const message = context.chat?.[messageId];
-    if (!message || message.is_user || message.is_system || mode() === 'off') return '';
-    if (mode() === 'after') {
+    const how = internalStatesMode();
+    if (!message || message.is_user || message.is_system || how === 'off') return '';
+    if (how === 'after') {
         const key = () => `${getContext().chatId}:${messageId}:${message.swipe_id ?? 0}`;
         const began = Date.now();
         // Both start on the same event, so give the writer a moment to begin before deciding none is coming.
@@ -183,7 +184,7 @@ export async function statesTextWhenReady(messageId) {
             if (stored(message)) break;
             if (failures.has(key())) break;
             if (!inFlight.has(key()) && Date.now() - began > 2500) break;
-            await sleep(500);
+            await new Promise(resolve => setTimeout(resolve, 500));
         }
     }
     return statesTextOf(message);

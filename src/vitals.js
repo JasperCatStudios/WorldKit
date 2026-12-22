@@ -169,7 +169,10 @@ export async function runVitalsUpdate(messageId, { force = false, button = false
     if (inFlight.has(flight)) return null;
     inFlight.add(flight);
     try {
+        // The store is the open chat's: after any wait, make sure it is still this message's chat.
+        const sameChat = () => getContext()?.chatId === context.chatId && getContext()?.chat?.[messageId] === message;
         if (!button) await waitUntilIdle();
+        if (!sameChat()) return null;
         if ((message.swipe_id ?? 0) !== swipeId) return null;
         let update = !force ? storedUpdate(message) : null;
         if (!update) {
@@ -180,6 +183,7 @@ export async function runVitalsUpdate(messageId, { force = false, button = false
                 playerName: playerName(), recent, latest: String(message.mes), speaker: message.name,
             });
             const raw = await requestOnConnection('vitalsProfileId', system, user, settings.maxTokens);
+            if (!sameChat()) return null;
             update = parseUpdate(raw);
             rememberUpdate(message, update);
         }
@@ -286,7 +290,9 @@ export function initVitals() {
         try {
             const store = vitalsStore();
             if (!store) return;
-            const gone = store.turns.filter(t => Number.isInteger(t.messageId) && t.messageId >= Number(newLength)).map(t => t.key);
+            // Newest first: each turn restores what was there before it, so the oldest must be last.
+            const gone = store.turns.filter(t => Number.isInteger(t.messageId) && t.messageId >= Number(newLength))
+                .sort((a, b) => b.messageId - a.messageId).map(t => t.key);
             for (const key of gone) revertTurn(store, key);
             if (gone.length) saveStore();
         } catch (err) { debugLog('Vitals cleanup after a delete failed', err); }

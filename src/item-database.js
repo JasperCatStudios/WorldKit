@@ -232,6 +232,15 @@ export function freeItemId(items, name) {
     return id;
 }
 
+/** An id for a new preset that no preset (yours or built in) has, so adding one never replaces another. */
+export function freePresetId(presets, name) {
+    const taken = new Set((presets || []).map(p => p.id));
+    const base = `preset_${slug(name) || 'new'}`;
+    let id = base;
+    for (let k = 2; taken.has(id); k++) id = `${base}_${k}`;
+    return id;
+}
+
 /** Items matching a search (name, category, description, stats) and a category ('' for all), sorted by category then name. */
 export function filterDbItems(items, { search = '', category = '' } = {}) {
     const want = String(search).trim().toLowerCase();

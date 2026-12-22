@@ -146,7 +146,11 @@ export function buildInventoryCard(char) {
             input.type = 'number';
             input.min = '0';
             input.value = String(person?.gold ?? 0);
-            input.addEventListener('change', () => { write(() => setGoldFor(name, input.value)); });
+            input.addEventListener('change', () => {
+                // An emptied box is not zero: put the money back rather than wiping it.
+                if (String(input.value).trim() === '') { input.value = String(getInventory(name)?.gold ?? 0); return; }
+                write(() => setGoldFor(name, input.value));
+            });
             row.append(input);
             host.append(row);
         }

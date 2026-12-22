@@ -216,7 +216,9 @@ export function applyTurn(store, update, settings, ctx = {}) {
         }
         for (const it of Array.isArray(row.remove) ? row.remove : []) {
             const itemName = clean(it?.name);
-            const qty = String(it?.qty).toLowerCase() === 'all' ? null : (it?.qty ?? 1);
+            // Only "all" takes the whole stack; a count the reader garbled ("two", "1x") takes one.
+            const asked = it?.qty ?? 1;
+            const qty = String(asked).toLowerCase() === 'all' ? null : (Number.isFinite(Number(asked)) ? asked : 1);
             if (itemName && takeItem(person, itemName, qty, { now, why: why || 'story' })) {
                 changes.push({ name: person.name, stat: 'item', text: `-${itemName}`, why });
                 touched = true;
@@ -366,9 +368,13 @@ export function parseInventoryText(text) {
     const out = [];
     let current = null;
     for (const line of String(text || '').split('\n')) {
-        const head = /^\s*-?\s*(.+?)\s*\|\s*MONEY:\s*(\d+|--)\s*(?:\|.*)?$/i.exec(line);
+        // Any line shaped like a header starts a person, even when the money is mistyped (1,000,
+        // -5, 2.5): a money it cannot read is left as it was. Skipping such a line used to hand
+        // that person's items to the person above and then remove them as erased.
+        const head = /^\s*-?\s*(.+?)\s*\|\s*MONEY:\s*([^|]*?)\s*(?:\|.*)?$/i.exec(line);
         if (head) {
-            current = { name: clean(head[1], 80), gold: head[2] === '--' ? null : Number(head[2]), items: [] };
+            const money = head[2].replace(/[\s,_]/g, '');
+            current = { name: clean(head[1], 80), gold: /^\d+$/.test(money) ? Number(money) : null, items: [] };
             out.push(current);
             continue;
         }

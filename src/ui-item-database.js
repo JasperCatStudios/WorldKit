@@ -3,7 +3,7 @@ import {
     inventoryStore, playerName, itemDatabase, saveItemDatabase, databaseItems, databasePresets, giveDbItemFor, givePresetFor,
 } from './inventory.js';
 import {
-    normalizeDbItem, normalizePreset, saveDbItem, removeDbItem, savePreset, removePreset, editsBuiltIn, freeItemId,
+    normalizeDbItem, normalizePreset, saveDbItem, removeDbItem, savePreset, removePreset, editsBuiltIn, freeItemId, freePresetId, allPresets,
     filterDbItems, itemCategories,
 } from './item-database.js';
 
@@ -265,7 +265,7 @@ export function renderItemDatabase(host, rerender) {
         form.append(linesWrap);
         const row = el('div', 'snpc-idb-actions');
         row.append(button(existing ? 'Save preset' : 'Add preset', () => {
-            const made = normalizePreset({ id: existing?.id, name: d.name, desc: d.desc, gold: d.gold, items: parsePresetLines(d.lines) });
+            const made = normalizePreset({ id: existing?.id || (d.name ? freePresetId(allPresets(itemDatabase()), d.name) : undefined), name: d.name, desc: d.desc, gold: d.gold, items: parsePresetLines(d.lines) });
             if (!made) { toastr.info('Give the preset a name first.', PRODUCT_NAME); return; }
             const db = itemDatabase();
             Object.assign(db, savePreset(db, made));
