@@ -5,6 +5,7 @@ import {
     goodDish,
 } from '../../../src/activity-harvest-core.js';
 import { normalizeActionKey, actionKeyLabel } from '../../../src/activity-config-core.js';
+import { whenGone } from './gone.js';
 import {
     askPartner, settleActivity, sfx, inventoryActive, activitySettings, cardOf, packItems, talkAllowed,
 } from '../activities-runtime.js';
@@ -53,6 +54,8 @@ export function createMeter({ difficulty, assist, scale = 1 }) {
     };
     const frame = () => {
         if (!running) return;
+        // A meter whose screen is gone stops by itself (the window was closed or another screen took its place).
+        if (!wrap.isConnected) { running = false; return; }
         shown = now();
         marker.style.left = `${shown * 100}%`;
         raf = requestAnimationFrame(frame);
@@ -116,6 +119,8 @@ export function bigButton(win, label, onPress, onRelease) {
     document.addEventListener('mousedown', mouseKey);
     document.addEventListener('mouseup', mouseKey);
     document.addEventListener('contextmenu', noMenu);
+    // The listeners also go as soon as the button leaves the page, not only at the next key press.
+    whenGone(button, destroy);
     return { button, destroy };
 }
 

@@ -8,6 +8,8 @@
  * Pure data: no DOM, no SillyTavern imports.
  */
 
+import { withSteps } from './activity-craft-data.js';
+
 /** The Fire Emblem world preset. The world is the built-in combat type 'fe'. */
 export const FIRE_EMBLEM_PRESET = Object.freeze({
     format: 'worldkit-activities',
@@ -59,6 +61,33 @@ export const FIRE_EMBLEM_PRESET = Object.freeze({
  * reishi dust, wire and casings). Healing is done by kidō and special abilities and swords are not made, so neither is crafted.
  * Both use the shared craft engine: choose materials, prepare, tend (hold the gauge) and finish. Pure data.
  */
+
+/** Sewing: cut the cloth along its lines, stitch the seams, sew on any buttons, and knot it off. */
+const BL_SEAMS = [
+    [[[0.25, 0.3], [0.75, 0.3]]],
+    [[[0.25, 0.3], [0.75, 0.3]], [[0.75, 0.3], [0.75, 0.7]]],
+    [[[0.25, 0.3], [0.75, 0.3], [0.75, 0.7]], [[0.25, 0.3], [0.25, 0.7], [0.75, 0.7]]],
+];
+const BL_SEWING_STEPS = (level, recipe) => [
+    { id: 'cut', mech: 'slice', weight: 1, params: { lines: 2 + level }, art: { item: 'cloth' }, words: { title: 'Cut the cloth', hint: 'Swipe across each chalk line to cut along it.', done: 'Cleanly cut.' } },
+    { id: 'stitch', mech: 'trace', weight: 3, params: { paths: BL_SEAMS[Math.min(2, level - 1)], width: Math.max(0.045, 0.068 - 0.007 * level), ink: false }, art: { surface: 'paper' }, words: { title: 'Stitch the seams', hint: 'Sew along each seam from its dot, staying on the line.', hintButton: 'Hold the button to sew along the seam; let go to pause.', done: 'Neat stitches.', action: 'Sew (hold)' } },
+    ...((recipe?.slots || []).some(sl => (sl.tags || []).includes('trim')) ? [{ id: 'buttons', mech: 'assemble', weight: 1, params: { count: 2 + Math.min(2, level - 1) }, art: { surface: 'bench' }, words: { title: 'Sew on the buttons', hint: 'Press and drag each button to its mark. The lit one goes next.', hintButton: 'A marker sweeps across: press to stop it across, then press again to stop it down.', done: 'Buttons on.', action: 'Stop the marker' } }] : []),
+    { id: 'knot', mech: 'stamp', weight: 1, params: { rings: 1, markR: 0.09 }, art: { surface: 'paper' }, words: { title: 'Knot it off', hint: 'Tap the knot just as the ring closes on it.', done: 'Knotted off.', action: 'Knot' } },
+];
+
+/** Gadgetry: seat the parts, wire the circuit, tune the charge, and seal the casing. */
+const BL_CIRCUITS = [
+    [[[0.25, 0.35], [0.5, 0.35], [0.5, 0.65]]],
+    [[[0.25, 0.35], [0.5, 0.35], [0.5, 0.65]], [[0.5, 0.65], [0.75, 0.65], [0.75, 0.35]]],
+    [[[0.25, 0.35], [0.5, 0.35], [0.5, 0.65]], [[0.5, 0.65], [0.75, 0.65], [0.75, 0.35]], [[0.25, 0.35], [0.25, 0.7], [0.5, 0.65]]],
+];
+const BL_GADGET_STEPS = (level) => [
+    { id: 'seat', mech: 'assemble', weight: 1, params: { count: 2 + level }, art: { surface: 'bench' }, words: { title: 'Seat the parts', hint: 'Press and drag each part to its outline. The lit one goes next.', hintButton: 'A marker sweeps across: press to stop it across, then press again to stop it down.', done: 'Every part seated.', action: 'Stop the marker' } },
+    { id: 'wire', mech: 'trace', weight: 1, params: { paths: BL_CIRCUITS[Math.min(2, level - 1)], width: 0.06, ink: false }, art: { surface: 'board' }, words: { title: 'Wire the circuit', hint: 'Draw along each wire from its dot, staying on the line.', hintButton: 'Hold the button to move along the wire; let go to pause.', done: 'Wired up.', action: 'Draw (hold)' } },
+    { id: 'tune', mech: 'tune', weight: 2, params: { durationMs: 7000 + 1000 * level, drift: 0.2 + 0.04 * level, band: Math.max(0.07, 0.1 - 0.01 * level), surges: level - 1 }, art: { surface: 'board' }, words: { title: 'Tune the charge', hint: 'Press and drag: keep the ring on the glowing charge as it drifts.', hintButton: 'Hold the button to make the ring chase the charge.', done: 'The charge holds steady.', action: 'Hold to chase' } },
+    { id: 'seal', mech: 'stamp', weight: 1, params: { rings: 1, markR: 0.09 }, art: { surface: 'board' }, words: { title: 'Seal the casing', hint: 'Tap the seal just as the ring closes on it.', done: 'Sealed.', action: 'Seal' } },
+];
+
 const BL_SEWING = {
     id: 'sewing',
     label: 'Sewing',
@@ -82,13 +111,13 @@ const BL_SEWING = {
         { id: 'reishi-thread', name: 'Reishi Thread', match: ['reishi thread'], category: 'Thread', props: { warmth: 1, sturdiness: 9, fraying: 0 }, tags: ['thread', 'fine'], tier: 3, shape: '⬟', letter: 'R', color: '#9fc5e8' },
     ],
     effects: [
-        { prop: 'fraying', stage: 'tend', param: 'drift', per: 0.1, from: 3, label: 'Frayed cloth: the stitching will wander.' },
-        { prop: 'sturdiness', stage: 'finish', param: 'zone', per: 0.05, from: 5, label: 'Sturdy cloth: the last knot is easier.' },
-        { prop: 'warmth', stage: 'tend', param: 'progress', per: 0.04, from: 8, label: 'A thick piece: it takes longer to stitch.' },
+        { prop: 'fraying', stage: 'mech', param: 'ease', per: -0.03, from: 3, label: 'Frayed cloth: the seams are harder to keep straight.' },
+        { prop: 'sturdiness', stage: 'mech', param: 'ease', per: 0.02, from: 6, label: 'Sturdy cloth: every step is a little easier.' },
     ],
-    stages: [{ stage: 'prep', weight: 1 }, { stage: 'tend', weight: 3 }, { stage: 'finish', weight: 1 }],
+    // Prepare the materials, then the hands-on steps: cut, stitch, sew on buttons, knot off.
+    stages: [{ stage: 'prep', weight: 1 }, { stage: 'mech', weight: 4 }],
     terms: { tended: 'the stitching', craftVerb: 'Sew', workplace: 'the sewing room', prep: 'Cut', finish: 'Knot off' },
-    recipes: [
+    recipes: withSteps(BL_SEWING_STEPS, 'sewing', [
         {
             id: 'cloth-pouch', name: 'Cloth Pouch', level: 1, desc: 'A small drawstring pouch. Any cloth and plain thread.',
             slots: [{ id: 'cloth', label: 'a cloth', tags: ['cloth'] }, { id: 'thread', label: 'thread', tags: ['thread'] }],
@@ -119,7 +148,20 @@ const BL_SEWING = {
             targets: { warmth: { min: 9, ideal: [11, 16], max: 20 }, sturdiness: { min: 5, ideal: [6, 10], max: 10 }, fraying: { ideal: [0, 3], max: 5 } },
             outputs: { perfect: { name: 'Warm Coat', note: 'finely tailored', qty: 1 }, good: { name: 'Warm Coat', note: 'well tailored' }, fair: { name: 'Warm Coat', note: 'ill-fitting' }, failed: { name: 'Tangled Mess', note: 'a knot of thread' } },
         },
-    ],
+        // Hidden recipes: not on the list until found by experimenting.
+        {
+            id: 'patchwork-quilt', name: 'Patchwork Quilt', level: 2, hidden: true, desc: 'Two kinds of cloth pieced together and quilted.',
+            slots: [{ id: 'cloth', label: 'a soft cloth', materials: ['cotton-cloth'] }, { id: 'cloth2', label: 'a rough cloth', materials: ['hemp-cloth'] }, { id: 'thread', label: 'thread', tags: ['thread'] }],
+            targets: { sturdiness: { min: 4, ideal: [5, 8], max: 10 } },
+            outputs: { perfect: { name: 'Patchwork Quilt', note: 'beautifully pieced', qty: 1 }, good: { name: 'Patchwork Quilt', note: 'well made' }, fair: { name: 'Patchwork Quilt', note: 'a little uneven' }, failed: { name: 'Scraps', note: 'cut wrong' } },
+        },
+        {
+            id: 'spirit-ribbon', name: 'Spirit Ribbon', level: 3, hidden: true, desc: 'A silk ribbon sewn with reishi thread. It shimmers.',
+            slots: [{ id: 'cloth', label: 'a fine cloth', materials: ['silk-cloth'] }, { id: 'thread', label: 'a glowing thread', materials: ['reishi-thread'] }],
+            targets: { fraying: { ideal: [0, 4], max: 5 } },
+            outputs: { perfect: { name: 'Spirit Ribbon', note: 'shimmering', qty: 1 }, good: { name: 'Spirit Ribbon', note: 'well made' }, fair: { name: 'Spirit Ribbon', note: 'a little frayed' }, failed: { name: 'Scraps', note: 'cut wrong' } },
+        },
+    ]),
 };
 
 const BL_GADGETRY = {
@@ -145,13 +187,13 @@ const BL_GADGETRY = {
         { id: 'hollow-residue', name: 'Hollow Residue', match: ['hollow residue', 'residue'], category: 'Reishi', props: { charge: 10, precision: 2, instability: 8 }, tags: ['reishi', 'volatile'], tier: 3, shape: '♥', letter: 'R', color: '#7b4a8c' },
     ],
     effects: [
-        { prop: 'instability', stage: 'tend', param: 'drift', per: 0.1, from: 3, label: 'An unstable build: the tuning will drift.' },
-        { prop: 'precision', stage: 'finish', param: 'zone', per: 0.05, from: 6, label: 'A precise build: the final seal is easier.' },
-        { prop: 'charge', stage: 'tend', param: 'progress', per: 0.04, from: 8, label: 'A heavy charge: it takes longer to tune.' },
+        { prop: 'instability', stage: 'mech', param: 'drift', per: 0.1, from: 3, label: 'An unstable build: the charge will drift.' },
+        { prop: 'precision', stage: 'mech', param: 'ease', per: 0.03, from: 6, label: 'A precise build: every step is a little easier.' },
     ],
-    stages: [{ stage: 'prep', weight: 1 }, { stage: 'tend', weight: 3 }, { stage: 'finish', weight: 1 }],
+    // Prepare the materials, then the hands-on steps: seat the parts, wire it, tune the charge, seal the casing.
+    stages: [{ stage: 'prep', weight: 1 }, { stage: 'mech', weight: 4 }],
     terms: { tended: 'the tuning', craftVerb: 'Build', workplace: 'the back room of the shop', prep: 'Assemble', finish: 'Seal' },
-    recipes: [
+    recipes: withSteps(BL_GADGET_STEPS, 'workshop', [
         {
             id: 'soul-candy', name: 'Soul Candy', level: 1, desc: 'A small pill packed with spirit energy. Reishi and a binder.',
             slots: [{ id: 'reishi', label: 'reishi', tags: ['reishi'] }, { id: 'binder', label: 'a binder', tags: ['binder'] }],
@@ -176,8 +218,22 @@ const BL_GADGETRY = {
             targets: { charge: { min: 10, ideal: [12, 17], max: 20 }, precision: { min: 6, ideal: [7, 10], max: 10 }, instability: { ideal: [0, 4], max: 6 } },
             outputs: { perfect: { name: 'Spirit Lantern', note: 'glows beautifully', qty: 1 }, good: { name: 'Spirit Lantern', note: 'glows steadily' }, fair: { name: 'Spirit Lantern', note: 'dim' }, failed: { name: 'Fizzled Gadget', note: 'a failed build' } },
         },
-    ],
+        // Hidden recipes: not on the list until found by experimenting.
+        {
+            id: 'signal-charm', name: 'Signal Charm', level: 1, hidden: true, desc: 'A little charm that hums when a friend is near. Wire and paste.',
+            slots: [{ id: 'wire', label: 'a wire', tags: ['wire'] }, { id: 'binder', label: 'a binder', tags: ['binder'] }],
+            targets: { precision: { min: 5, ideal: [6, 9], max: 10 } },
+            outputs: { perfect: { name: 'Signal Charm', note: 'hums clearly', qty: 2 }, good: { name: 'Signal Charm', note: 'works well' }, fair: { name: 'Signal Charm', note: 'faint' }, failed: { name: 'Fizzled Gadget', note: 'a failed build' } },
+        },
+        {
+            id: 'memory-replacer', name: 'Memory Replacer', level: 2, hidden: true, desc: 'A small device that fogs a memory. A crystal, a coil and a casing.',
+            slots: [{ id: 'crystal', label: 'a strong reishi', materials: ['reishi-crystal'] }, { id: 'coil', label: 'a coil', materials: ['spring-coil'] }, { id: 'casing', label: 'a casing', tags: ['casing'] }],
+            targets: { instability: { ideal: [0, 4], max: 5 } },
+            outputs: { perfect: { name: 'Memory Replacer', note: 'works smoothly', qty: 1 }, good: { name: 'Memory Replacer', note: 'works well' }, fair: { name: 'Memory Replacer', note: 'leaves a headache' }, failed: { name: 'Fizzled Gadget', note: 'a failed build' } },
+        },
+    ]),
 };
+
 
 /**
  * The Bleach sealing craft: paper charms written with a brush and sealed with a stamp. It is a hands-on craft: after the paper is

@@ -609,3 +609,9 @@
     .snpc-garden-bed { aspect-ratio: 5 / 3.6; }
 }
 @media (prefers-reduced-motion: reduce) { .snpc-garden-thing.is-pest { animation: none; } }
+
+/* ---- Crafts: experiments and the recipe book (fork) ---- */
+.snpc-craft-notice { border: 1px solid #e6c38f; border-radius: 8px; padding: 6px 10px; background: rgba(230, 195, 143, 0.12); }
+.snpc-act-recipe.is-found strong { color: #f1c232; }
+.snpc-craft-experiment { border-style: dashed !important; }
+.snpc-craft-book .is-unknown strong { color: #9a8f80; }

@@ -34,7 +34,7 @@ import {
     normalizeActivitySettings, presetFor,
 } from '../../src/activity-config-core.js';
 import {
-    normalizeActivityStore, dayKey, examAttemptsToday, noteExamAttempt,
+    normalizeActivityStore, dayKey, examAttemptsToday, noteExamAttempt, normalizeDiscoveries, normalizeJournal,
 } from '../../src/activity-store-core.js';
 import { buildTalkRequest, cannedLine, talkDecision, cooldownOk, hasBuiltIn } from '../../src/activity-talk-core.js';
 import { activityRecord, activityTalkEntry, activityReport } from '../../src/activity-record.js';
@@ -44,6 +44,7 @@ import {
 } from '../../src/activity-progress-core.js';
 import { describeState } from '../../src/activity-memory-core.js';
 import { normalizeBests, noteBest } from '../../src/activity-drill-moves-core.js';
+import { noteFound } from '../../src/craft/discovery-core.js';
 import { BUILT_IN_PRESETS } from '../../src/activity-presets.js';
 import { touchStreak, streakView, streakBonus, boostXp, runText, totalText } from '../../src/activity-streak-core.js';
 
@@ -679,6 +680,21 @@ export function saveDrillBest(drillId, run) {
     const out = noteBest(store?.bests, drillId, { points: run.points, combo: run.bestCombo }, currentDay());
     if (store && out.isBest) { store.bests = out.bests; saveStore(); }
     return { isBest: out.isBest, previous: out.previous };
+}
+
+/** The hidden recipes of a craft found by experimenting in this chat (their ids). */
+export function craftDiscoveries(craftId) {
+    return normalizeDiscoveries(activityStore()?.discoveries)[String(craftId ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30)] || [];
+}
+
+/** Keeps a found recipe. Returns the craft's found list. */
+export function saveDiscovery(craftId, recipeId) {
+    const store = activityStore();
+    const id = String(craftId ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30);
+    const all = normalizeDiscoveries(store?.discoveries);
+    all[id] = noteFound(all[id], recipeId);
+    if (store) { store.discoveries = all; saveStore(); }
+    return all[id];
 }
 
 /** This chat's garden. */
