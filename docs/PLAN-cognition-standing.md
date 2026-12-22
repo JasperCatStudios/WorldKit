@@ -8,9 +8,11 @@ The phone, combat and activities already get a Cognition block today, but it is 
 
 Work happens on the branch `cognition-standing` (made from MajorUpdate at ab10f38). No feature code is written yet. The improved activity guide is on that branch as `docs/MAKE-AN-ACTIVITY.md`.
 
-### Decisions for Jessie
+### Decisions
 
-| Decision | Options | My suggestion |
+All seven were decided by Jessie on Dec 21, 2026: each one goes with the suggestion in the last column.
+
+| Decision | Options | Chosen (decided by Jessie, Dec 21) |
 | --- | --- | --- |
 | How standing is kept between two circles | One shared score per pair, or each circle’s own view of the other | One shared score per pair. It is half the data, and easier for a small model to read and to change. |
 | How standing reads in prompts | Words (“cold, worse lately”) or numbers (“-35”) | Words. Numbers show only in the Circles tab. |
