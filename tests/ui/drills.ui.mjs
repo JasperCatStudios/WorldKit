@@ -27,7 +27,7 @@ const { untilLive, playRound } = makePlayer(t, win, moveView);
 
 for (const device of ['desktop', 'phone']) {
     for (const mech of ['target', 'popup', 'swipe', 'sigil', 'beat']) {
-        test(`${device}: ${mech} plays to the end with the ${device === 'phone' ? 'touch' : 'keyboard'} controls, and scores perfect`, () => {
+        test(`${device}: ${mech} plays to the end with the ${device === 'phone' ? 'touch' : 'keyboard'} controls, and scores perfect`, async () => {
             t.setDevice(device);
             const { h, calls } = start(mech);
             assert.equal(main().querySelectorAll('.snpc-act-drill').length, 1);
@@ -44,9 +44,9 @@ for (const device of ['desktop', 'phone']) {
     }
 }
 
-test('redraw: a drill left mid-round stops its clock and lets go of its keys', () => {
+test('redraw: a drill left mid-round stops its clock and lets go of its keys', async () => {
     t.setDevice('desktop');
-    const before = baseline(t);
+    const before = await baseline(t);
     for (const mech of ['popup', 'swipe', 'sigil', 'beat', 'target']) {
         start(mech);
         t.advance(900);
@@ -54,18 +54,18 @@ test('redraw: a drill left mid-round stops its clock and lets go of its keys', (
         main().replaceChildren(document.createElement('div'));
         t.advance(100);
     }
-    const left = leftovers(t, before);
+    const left = (await leftovers(t, before));
     assert.equal(left.frames, 0, 'no animation frame keeps running');
     assert.equal(left.listeners, 0, `no page listener is left behind: ${JSON.stringify(left.by)}`);
 });
 
-test('redraw: closing the window mid-drill stops it, and a new drill afterwards is the only one drawn', () => {
-    const before = baseline(t);
+test('redraw: closing the window mid-drill stops it, and a new drill afterwards is the only one drawn', async () => {
+    const before = await baseline(t);
     const { h } = start('popup');
     t.advance(1500);
     win.close();
     t.advance(500);
-    assert.equal(leftovers(t, before).frames, 0);
+    assert.equal((await leftovers(t, before)).frames, 0);
     win.open();
     win.setView('play');
     const second = start('popup');
@@ -79,8 +79,8 @@ test('redraw: closing the window mid-drill stops it, and a new drill afterwards 
     t.advance(50);
 });
 
-test('redraw: Play again starts one fresh drill and the old one is gone for good', () => {
-    const before = baseline(t);
+test('redraw: Play again starts one fresh drill and the old one is gone for good', async () => {
+    const before = await baseline(t);
     let again = null;
     const first = runDrill(win, {
         partner: '', label: 'Drill', drill: drillOf('popup', 3), difficulty: 'easy', rng: seeded(1), onLeave() {},
@@ -97,10 +97,10 @@ test('redraw: Play again starts one fresh drill and the old one is gone for good
     assert.equal(again.run.results.length, 1);
     main().replaceChildren();
     t.advance(50);
-    assert.equal(leftovers(t, before).listeners, 0);
+    assert.equal((await leftovers(t, before)).listeners, 0);
 });
 
-test('redraw: switching the side tabs and turning the phone mid-drill keeps one working stage', () => {
+test('redraw: switching the side tabs and turning the phone mid-drill keeps one working stage', async () => {
     t.setDevice('phone');
     const { h } = start('beat', { rounds: 6 });
     t.advance(400);
@@ -120,7 +120,7 @@ test('redraw: switching the side tabs and turning the phone mid-drill keeps one 
     t.advance(50);
 });
 
-test('spar: with a partner the last three rounds are a spar, and the result says who won', () => {
+test('spar: with a partner the last three rounds are a spar, and the result says who won', async () => {
     t.setDevice('desktop');
     const { h } = start('popup', { partner: 'Mira', partnerTier: 1, rounds: 6 });
     for (let i = 0; i < 30 && !h.run.over; i++) {
@@ -134,7 +134,7 @@ test('spar: with a partner the last three rounds are a spar, and the result says
     t.advance(50);
 });
 
-test('phone: a tap on an empty cell breaks the combo once and is not a round', () => {
+test('phone: a tap on an empty cell breaks the combo once and is not a round', async () => {
     t.setDevice('phone');
     const { h } = start('popup');
     untilLive(h.run);

@@ -314,14 +314,18 @@ export async function openWindow(t) {
  *   - after the window closes, no timer, frame or page listener of the screen is left running;
  *   - nothing is drawn twice in the main area.
  */
-export function leftovers(t, before = { timers: 0, intervals: 0, frames: 0, listeners: 0 }) {
+export async function leftovers(t, before = { timers: 0, intervals: 0, frames: 0, listeners: 0 }) {
+    // Cleanups that wait for the page to report a screen gone (a MutationObserver) run as microtasks: let them run first.
+    for (let i = 0; i < 5; i++) await new Promise(r => queueMicrotask(r));
     t.advance(3000);
+    for (let i = 0; i < 5; i++) await new Promise(r => queueMicrotask(r));
     const p = t.pending();
     return { timers: p.timers - before.timers, intervals: p.intervals - before.intervals, frames: p.frames - before.frames, listeners: t.listeners().total - before.listeners, by: t.listeners().by };
 }
 
 /** A count of what is on the page now, to compare against after the screen is gone. */
-export function baseline(t) {
+export async function baseline(t) {
+    for (let i = 0; i < 5; i++) await new Promise(r => queueMicrotask(r));
     t.advance(3000);
     const p = t.pending();
     return { ...p, listeners: t.listeners().total };

@@ -48,7 +48,7 @@ function tendBed(g) {
 }
 
 for (const device of ['desktop', 'phone']) {
-    test(`${device}: plant in a chosen bed, tend it hands on, and the care counts`, () => {
+    test(`${device}: plant in a chosen bed, tend it hands on, and the care counts`, async () => {
         t.setDevice(device);
         saveGarden({ plots: [], next: 1 });
         const { g } = open();
@@ -74,7 +74,7 @@ for (const device of ['desktop', 'phone']) {
     });
 }
 
-test('neighbours show on the cards: a flower helps the vegetable next to it', () => {
+test('neighbours show on the cards: a flower helps the vegetable next to it', async () => {
     t.setDevice('desktop');
     saveGarden({ plots: [{ id: 'p1', seed: 'Daikon Seeds', produce: 'Daikon', kind: 'food', needs: 2, yield: 2, planted: 'old', tended: [], bed: 0 }, { id: 'p2', seed: 'Chrysanthemum Seeds', produce: 'Chrysanthemum', kind: 'plant', needs: 2, yield: 1, planted: 'old', tended: [], bed: 1 }], next: 3 });
     open();
@@ -83,9 +83,9 @@ test('neighbours show on the cards: a flower helps the vegetable next to it', ()
     main().replaceChildren();
 });
 
-test('redraw: leaving or closing mid-tending stops the bed and lets go of its keys; turning the phone keeps one bed', () => {
+test('redraw: leaving or closing mid-tending stops the bed and lets go of its keys; turning the phone keeps one bed', async () => {
     t.setDevice('phone');
-    const before = baseline(t);
+    const before = await baseline(t);
     saveGarden({ plots: [{ id: 'p1', seed: 'Daikon Seeds', produce: 'Daikon', kind: 'food', needs: 2, yield: 2, planted: 'old', tended: [], bed: 0 }], next: 2 });
     let { g } = open();
     press('Tend');
@@ -96,7 +96,7 @@ test('redraw: leaving or closing mid-tending stops the bed and lets go of its ke
     assert.equal(main().querySelectorAll('.snpc-garden-cell').length, 15, 'the cells are not drawn twice');
     main().replaceChildren();
     t.advance(100);
-    let left = leftovers(t, before);
+    let left = (await leftovers(t, before));
     assert.equal(left.frames, 0, 'no frame keeps running after the garden is left');
     assert.equal(left.listeners, 0, JSON.stringify(left.by));
     ({ g } = open());
@@ -104,20 +104,20 @@ test('redraw: leaving or closing mid-tending stops the bed and lets go of its ke
     t.advance(300);
     win.close();
     t.advance(200);
-    left = leftovers(t, before);
+    left = (await leftovers(t, before));
     assert.equal(left.frames, 0);
     win.open();
     win.setView('play');
     // A stray key after the window is gone and back must not move a bed that is no longer there.
     t.key('ArrowRight', { target: t.document.body });
-    assert.equal(left.listeners <= 0 || leftovers(t, before).listeners === 0, true);
+    assert.equal(left.listeners <= 0 || (await leftovers(t, before)).listeners === 0, true);
     main().replaceChildren();
     t.advance(50);
-    assert.equal(leftovers(t, before).listeners, 0);
+    assert.equal((await leftovers(t, before)).listeners, 0);
     t.setDevice('desktop');
 });
 
-test('one tap on a weed pulls one weed', () => {
+test('one tap on a weed pulls one weed', async () => {
     t.setDevice('phone');
     saveGarden({ plots: [{ id: 'p1', seed: 'Daikon Seeds', produce: 'Daikon', kind: 'food', needs: 2, yield: 2, planted: 'old', tended: [], bed: 0 }], next: 2 });
     const { g } = open();

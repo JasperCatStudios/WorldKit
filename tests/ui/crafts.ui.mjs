@@ -45,7 +45,7 @@ function playThrough(limit = 400) {
 }
 
 for (const device of ['desktop', 'phone']) {
-    test(`${device}: an experiment finds a hidden alchemy recipe, which is then made with hands-on steps`, () => {
+    test(`${device}: an experiment finds a hidden alchemy recipe, which is then made with hands-on steps`, async () => {
         t.setDevice(device);
         // A fresh chat each time: nothing found yet.
         delete globalThis.__ctx.chatMetadata.sillynpc_activities;
@@ -65,7 +65,7 @@ for (const device of ['desktop', 'phone']) {
     });
 }
 
-test('the found recipe stays found the next time the craft opens', () => {
+test('the found recipe stays found the next time the craft opens', async () => {
     t.setDevice('desktop');
     open(GENERIC_CRAFTS.alchemy);
     assert.ok([...main().querySelectorAll('.snpc-act-recipe')].some(b => b.textContent.includes('Fire Breath Tonic')));
@@ -73,7 +73,7 @@ test('the found recipe stays found the next time the craft opens', () => {
     main().replaceChildren();
 });
 
-test('an experiment that makes nothing gives a hint and uses nothing up', () => {
+test('an experiment that makes nothing gives a hint and uses nothing up', async () => {
     open(GENERIC_CRAFTS.alchemy);
     press('Experiment');
     chipOf('Spring Water').click();
@@ -87,7 +87,7 @@ for (const [id, data, steps] of [
     ['sewing', BUILT_IN_PRESETS.bleach.crafts.sewing, ['Cut the cloth', 'Stitch the seams', 'Knot it off']],
     ['gadgetry', BUILT_IN_PRESETS.bleach.crafts.gadgetry, ['Seat the parts', 'Wire the circuit', 'Tune the charge', 'Seal the casing']],
 ]) {
-    test(`${id}: the first recipe is played with its hands-on steps on a phone`, () => {
+    test(`${id}: the first recipe is played with its hands-on steps on a phone`, async () => {
         t.setDevice('phone');
         open(data);
         main().querySelector('.snpc-act-recipe').click();
@@ -100,9 +100,9 @@ for (const [id, data, steps] of [
     });
 }
 
-test('redraw: closing mid-step stops the craft; leaving mid-step lets go of every listener', () => {
+test('redraw: closing mid-step stops the craft; leaving mid-step lets go of every listener', async () => {
     t.setDevice('desktop');
-    const before = baseline(t);
+    const before = await baseline(t);
     open(GENERIC_CRAFTS.alchemy);
     main().querySelector('.snpc-act-recipe').click();
     fillSlots().click();
@@ -112,7 +112,7 @@ test('redraw: closing mid-step stops the craft; leaving mid-step lets go of ever
     t.advance(500);
     win.close();
     t.advance(1000);
-    let left = leftovers(t, before);
+    let left = (await leftovers(t, before));
     assert.equal(left.frames, 0, 'no frame after closing');
     win.open();
     win.setView('play');
@@ -120,6 +120,6 @@ test('redraw: closing mid-step stops the craft; leaving mid-step lets go of ever
     assert.equal(main().querySelectorAll('.snpc-act-craft').length, 1, 'one craft screen after reopening');
     main().replaceChildren();
     t.advance(200);
-    left = leftovers(t, before);
+    left = (await leftovers(t, before));
     assert.equal(left.listeners, 0, JSON.stringify(left.by));
 });

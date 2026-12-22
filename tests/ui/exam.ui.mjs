@@ -33,7 +33,7 @@ const playTest = (exam, well = true) => {
 };
 
 for (const device of ['desktop', 'phone']) {
-    test(`${device}: a gauntlet of different moves, stamped on the scorecard, with a second chance after a perfect test`, () => {
+    test(`${device}: a gauntlet of different moves, stamped on the scorecard, with a second chance after a perfect test`, async () => {
         t.setDevice(device);
         const { exam } = sit();
         assert.equal(main().querySelectorAll('.snpc-exam-row').length, 3, 'three rows on the scorecard');
@@ -66,7 +66,7 @@ for (const device of ['desktop', 'phone']) {
     });
 }
 
-test('without a second chance the first failed test ends the exam', () => {
+test('without a second chance the first failed test ends the exam', async () => {
     t.setDevice('desktop');
     const { exam } = sit();
     press('Begin');
@@ -77,8 +77,8 @@ test('without a second chance the first failed test ends the exam', () => {
     assert.match(main().textContent, /not passed/);
 });
 
-test('redraw: a card button answers once, and closing the window mid-test leaves nothing running', () => {
-    const before = baseline(t);
+test('redraw: a card button answers once, and closing the window mid-test leaves nothing running', async () => {
+    const before = await baseline(t);
     const { exam } = sit();
     const begin = t.button(main(), 'Begin');
     begin.click();
@@ -88,7 +88,7 @@ test('redraw: a card button answers once, and closing the window mid-test leaves
     win.close();
     t.advance(500);
     main().replaceChildren();
-    const left = leftovers(t, before);
+    const left = (await leftovers(t, before));
     assert.equal(left.frames, 0);
     assert.equal(left.listeners, 0, JSON.stringify(left.by));
     win.open();
