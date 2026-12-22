@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     normalizeWorld, ensurePerson, relativesOf, kinNames, familyLines, kinTies, parentProblem, treeAround,
-    worldToFile, worldFromFile, mergeWorld, personKey, addedTo, stillThere, takeOut,
+    worldToFile, worldFromFile, mergeWorld, personKey, addedTo, stillThere, takeOut, copyFits,
 } from '../src/cognition-kin-core.js';
 import { canNest, membersOf, circlesOf, membershipSentence, sharedCircleSentence, normalizeCircles } from '../src/cognition-circles-core.js';
 import { makeRoster } from '../src/cognition-store-core.js';
+import { normalizeCognitionSettings } from '../src/cognition-settings-core.js';
 
 const cards = [
     { id: 'jer', name: 'Jeralt' }, { id: 'byl', name: 'Byleth' }, { id: 'set', name: 'Seteth' }, { id: 'fla', name: 'Flayn' },
@@ -166,4 +167,18 @@ test('a families file can be taken out again, and what was there before stays', 
     const kept = structuredClone(both);
     kept.circles.find(c => c.name === 'Knights').members.push({ key: personKey('', 'Sitri') });
     assert.ok(takeOut(kept, added).people.some(p => p.name === 'Sitri'), 'somebody you use elsewhere stays');
+});
+
+test('a chat\'s copy of the tree counts only in the world it was made from', () => {
+    const copy = { from: 'Academy', world: normalizeWorld({}) };
+    assert.equal(copyFits(copy, 'Academy'), true);
+    assert.equal(copyFits(copy, 'War'), false);
+    assert.equal(copyFits({ ...copy, from: '' }, 'War'), true);
+    assert.equal(copyFits(undefined, 'Academy'), false);
+    assert.equal(copyFits({ from: 'Academy' }, 'Academy'), false);
+});
+
+test('Cognition is on for a new install, and a choice already made is kept', () => {
+    assert.equal(normalizeCognitionSettings(undefined).enabled, true);
+    assert.equal(normalizeCognitionSettings({ enabled: false }).enabled, false);
 });

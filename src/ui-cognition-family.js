@@ -8,7 +8,7 @@ import {
 import { normalizeCircle, circleById, canNest, pathOf, setMember, removeCircle, membersOf, countsIn, isFormer, rankedMembers } from './cognition-circles-core.js';
 import { canonWorld, chatWorld, cardsOf, storyChanges, worldList } from './cognition-kin.js';
 import { treeLayout, circleLayout, circleBoard, portraitSpots, initials, removeWarning, TREE, CIRCLES } from './cognition-kin-layout-core.js';
-import { changeCanon, linkEditor } from './ui-cognition-kin.js';
+import { changeCanon, linkEditor, canonLabel, chatCopySwitch } from './ui-cognition-kin.js';
 import { personPicker } from './ui-cognition-pick.js';
 import { isUnlisted } from './cognition-pick-core.js';
 import { circleNoteText } from './cognition-kin-recall-core.js';
@@ -200,7 +200,7 @@ export function renderFamilyTab(body, ctx) {
     if (!changes.length) famView = 'canon';
     const extra = [];
     if (changes.length) {
-        for (const [id, label, hint] of [['canon', 'World canon', 'The tree every story starts from. Edits go here.'], ['story', `This chat's story (${changes.length})`, 'Canon with what happened in this chat laid over it.']]) {
+        for (const [id, label, hint] of [['canon', ...canonLabel()], ['story', `This chat's story (${changes.length})`, 'Canon with what happened in this chat laid over it.']]) {
             const b = el('button', `menu_button snpc-cog-btn${famView === id ? ' is-active' : ''}`, label);
             b.type = 'button';
             b.title = hint;
@@ -209,6 +209,8 @@ export function renderFamilyTab(body, ctx) {
         }
     }
     body.append(worldPicker(ctx, extra));
+    const copy = chatCopySwitch(ctx.redraw);
+    if (copy) body.append(copy);
     if (!cognitionSettings().familyTrees) body.append(el('p', 'notes', 'Family Trees is off in the Cognition settings, so nothing here reaches the story for now.'));
 
     const canon = canonWorld(w);
@@ -368,7 +370,7 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
                 ctx.redraw();
             },
         }));
-        if (!editable) side.append(el('p', 'notes', 'This is the tree as this chat\'s story has it. Switch to World canon to change it.'));
+        if (!editable) side.append(el('p', 'notes', 'This is the tree as this chat\'s story has it. Switch to ' + canonLabel()[0] + ' to change it.'));
         return side;
     }
 
@@ -426,7 +428,7 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     side.append(list);
 
     if (!editable) {
-        side.append(el('p', 'notes', 'This is the tree as this chat\'s story has it. Switch to World canon to change it.'));
+        side.append(el('p', 'notes', 'This is the tree as this chat\'s story has it. Switch to ' + canonLabel()[0] + ' to change it.'));
         return side;
     }
 
@@ -696,6 +698,8 @@ export function renderCirclesTab(body, ctx) {
     const source = sourceFor(w, rec, ctx);
 
     body.append(worldPicker(ctx));
+    const copy = chatCopySwitch(ctx.redraw);
+    if (copy) body.append(copy);
     if (!cognitionSettings().circles) body.append(el('p', 'notes', 'Circles is off in the Cognition settings, so nothing here reaches the story for now.'));
 
     const wrap = el('div', 'snpc-cr');

@@ -4,9 +4,7 @@ import { importWorldInfo, deleteWorldInfo, world_names } from '../../../../world
 import { Popup } from '../../../../popup.js';
 import { isAdmin } from '../../../../user.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
-import { getContext } from '../../../../st-context.js';
 import { getSettings, saveSettings } from './settings.js';
-import { escapeHtml } from './utils.js';
 import { LOG_PREFIX, PRODUCT_NAME } from './constants.js';
 import { parseTransferFile, importCharacters } from './character-transfer.js';
 import { deleteCharacter } from './characters.js';
@@ -218,46 +216,6 @@ function isRegexInstalled(item) {
     return !!name && list.some(s => String(s?.scriptName ?? '').trim().toLowerCase() === name);
 }
 
-/** The open chat, in words, or '' when there is none. */
-function openChat() {
-    const c = getContext();
-    if (!c?.chatId) return '';
-    return (c.groupId ? c.groups?.find(g => String(g.id) === String(c.groupId))?.name : c.name2) || String(c.chatId);
-}
-
-/** The large notice over the family trees: whether a chat is open, and which world they go into. */
-function familiesNotice() {
-    const chat = openChat();
-    const world = getSettings().activeSystem || 'the world you have open';
-    const box = el('div', `snpc-kit-notice${chat ? ' is-ready' : ''}`);
-    box.setAttribute('role', 'note');
-    const icon = el('i', `fa-solid ${chat ? 'fa-circle-check' : 'fa-triangle-exclamation'}`);
-    const text = el('div');
-    text.append(
-        el('b', '', chat ? `Chat open: ${chat}` : 'Open a chat before you import these'),
-        el('div', '', chat
-            ? `The family ties and secrets reach this chat right away. They are saved in the world "${world}", so its other chats use them too.`
-            : `They are saved in the world "${world}", but the ties and secrets only reach a chat while it is open. Close this menu, open the chat you want them in, then come back.`),
-        el('div', '', 'Import the characters first: the trees find them by name.'));
-    box.append(icon, text);
-    return box;
-}
-
-/** Asks before a tree goes in, and says plainly when no chat is open. */
-async function confirmFamilies(item, fit, featuresOff) {
-    const chat = openChat();
-    const world = escapeHtml(getSettings().activeSystem || 'the world you have open');
-    const lines = [chat
-        ? `<p>It goes into the world <b>${world}</b>. The open chat, <b>${escapeHtml(chat)}</b>, gets the ties and secrets right away.</p>`
-        : `<p><b>The family ties and secrets only reach a chat while it is open.</b> Press Cancel, open the chat you want them in, then import again.</p><p>If you import now, the tree is still saved in the world <b>${world}</b>.</p>`];
-    lines.push(fit.here
-        ? `<p>${fit.here} of its ${fit.people} people have a character in this world. The others are added to the tree by name only.</p>`
-        : '<p><b>Nobody in it has a character in this world.</b> This may be the wrong world, or its characters are not imported yet.</p>');
-    if (featuresOff) lines.push(`<p><b>${featuresOff}</b> Turn it on in the Cognition settings to use them.</p>`);
-    const result = await Popup.show.confirm(chat ? `Add ${escapeHtml(item.name)}?` : '<i class="fa-solid fa-triangle-exclamation"></i> No chat is open', `<div class="snpc-kit-ask">${lines.join('')}</div>`, { okButton: chat ? 'Import' : 'Import anyway', cancelButton: 'Cancel' });
-    return Boolean(result);
-}
-
 /** Imports one catalog entry. Returns a short sentence for the toast. */
 async function importItem(item) {
     const text = item.type === 'regex' ? '' : await fetchKitText(item.file);
@@ -287,10 +245,10 @@ async function importItem(item) {
             const { cognitionSettings } = await import('./cognition.js');
             const on = kin.kinOn();
             const off = !cognitionSettings().enabled ? 'Cognition is off.' : !on.family && !on.circles ? 'Family trees and circles are off.' : !on.family ? 'Family trees are off.' : !on.circles ? 'Circles are off.' : '';
-            if (!await confirmFamilies(item, fit, off)) return null;
+            if (!fit.here && !await Popup.show.confirm(`Add ${item.name}?`, 'Nobody in it has a character in the world you have open. This may be the wrong world, or its characters are not imported yet.')) return null;
             const { links, circles } = kin.addKitFamilies(item.file, data);
             if (!links && !circles) return 'Everything in it was already there.';
-            return `Added ${links} family link${links === 1 ? '' : 's'} and ${circles} circle${circles === 1 ? '' : 's'}. See them on the Cognition screen.`;
+            return `Added ${links} family link${links === 1 ? '' : 's'} and ${circles} circle${circles === 1 ? '' : 's'}. See them on the Cognition screen.${off ? ` ${off} Turn it on in the Cognition settings to use them.` : ''}`;
         }
         case 'lorebook':
             await importWorldInfo(new File([text], baseName(item.file), { type: 'application/json' }));
@@ -747,7 +705,7 @@ function renderCatalog(view, rerender) {
         details.append(head);
         for (const section of mine) {
             if (mine.length > 1) details.append(el('h4', 'snpc-kit-type', section.label));
-            if (section.type === 'families') details.append(familiesNotice());
+            if (section.type === 'families') details.append(el('p', 'notes', 'These go into the world you have open, for all its chats. Import the characters first: the trees find them by name.'));
             for (const group of section.groups) details.append(...groupRows(section, group, rerender));
         }
         view.append(details);

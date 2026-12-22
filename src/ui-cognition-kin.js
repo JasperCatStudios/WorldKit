@@ -1,5 +1,6 @@
 import { cognitionSettings, cognitionStore, COGNITION_CHANGED_EVENT } from './cognition.js';
 import { eventSource } from '../../../../events.js';
+import { Popup } from '../../../../popup.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import {
     PARENT_KINDS, PARTNER_KINDS, normalizeWorld, ensurePerson, personKey, personOf, kinNames, treeAround, parentProblem,
@@ -8,7 +9,7 @@ import {
 import { normalizeCircle, circlesOf, circleById, pathOf, setMember } from './cognition-circles-core.js';
 import { kinChangeLine } from './cognition-kin-story-core.js';
 import {
-    canonWorld, saveCanonWorld, chatWorld, cardsOf, storyChanges, removeStoryChange, saveStoryChangeToWorld,
+    canonWorld, saveCanonWorld, chatCopyState, makeChatCopy, dropChatCopy, chatWorld, cardsOf, storyChanges, removeStoryChange, saveStoryChangeToWorld,
     exportStoryChanges, importStoryChanges, exportWorldKin, importWorldKin,
 } from './cognition-kin.js';
 
@@ -280,7 +281,7 @@ export function buildFamilyCard(char) {
         const inChat = Boolean(cognitionStore());
         if (inChat && changes.length) {
             const sw = el('div', 'snpc-cog-bar snpc-kin-view');
-            for (const [id, label, hint] of [['canon', 'World canon', 'The tree every story starts from. Edits go here.'], ['story', `This chat's story (${changes.length})`, 'Canon with what happened in this chat laid over it.']]) {
+            for (const [id, label, hint] of [['canon', ...canonLabel()], ['story', `This chat's story (${changes.length})`, 'Canon with what happened in this chat laid over it.']]) {
                 const b = el('button', `menu_button snpc-cog-btn${view === id ? ' is-active' : ''}`, label);
                 b.type = 'button';
                 b.title = hint;
@@ -303,7 +304,7 @@ export function buildFamilyCard(char) {
             drawTree(host, rec, key, nameOf, { onPick: view === 'canon' ? (e) => { editing = e.linkId; draw(); } : null });
         }
         if (view === 'story') {
-            host.append(el('p', 'notes', 'This is the tree as this chat\'s story has it. Edits are made on World canon; what changed in this chat is listed below.'));
+            host.append(el('p', 'notes', 'This is the tree as this chat\'s story has it. Edits are made on ' + canonLabel()[0] + '; what changed in this chat is listed below.'));
         }
 
         if (view === 'canon' && editing) {
@@ -377,6 +378,36 @@ export function buildFamilyCard(char) {
     draw();
     follow(card, draw);
     return card;
+}
+
+/** The name of the tree edits go to: the chat's own copy, or the world's default. */
+export const canonLabel = () => (chatCopyState().state === 'on' ? ['This chat\'s copy', 'This chat\'s own tree and circles. Edits go here and stay in this chat.'] : ['World default', 'The tree every story starts from. Edits go here, for every chat of this world.']);
+
+/** The switch that gives the open chat its own copy of the tree and circles. Null with no chat open. */
+export function chatCopySwitch(redraw = () => {}) {
+    const { state, from } = chatCopyState();
+    if (state === 'none') return null;
+    const box = el('div', `snpc-kin-copy${state === 'on' ? ' is-on' : ''}`);
+    const label = el('label', 'checkbox_label');
+    const tick = el('input');
+    tick.type = 'checkbox';
+    tick.checked = state === 'on';
+    label.append(tick, el('b', '', 'This chat has its own copy of the family tree and circles'));
+    box.append(label, el('small', 'notes', state === 'on'
+        ? 'Your edits here stay in this chat. The world\'s default is safe, and changes to it no longer reach this chat.'
+        : state === 'other'
+            ? `This chat's copy was made in the world "${from}", so it is not used while another world is open. Ticking this replaces it with a copy of this world's default.`
+            : 'Off: edits you make here change the world\'s default, for every chat. Things that happen in the story stay in this chat either way.'));
+    tick.addEventListener('change', async () => {
+        const on = tick.checked;
+        const ask = !on
+            ? ['Go back to the world\'s default?', 'This deletes this chat\'s copy, with the edits you made to it. To keep it, export the tree and circles first. The story changes of this chat stay.']
+            : state === 'other' ? ['Replace this chat\'s copy?', 'The copy it has, made in another world, is deleted.'] : null;
+        if (ask && !await Popup.show.confirm(ask[0], ask[1])) { tick.checked = !on; return; }
+        if (on) makeChatCopy(); else dropChatCopy();
+        redraw();
+    });
+    return box;
 }
 
 /** A list of story changes, each with Undo and Save to world. */
@@ -509,7 +540,7 @@ export function buildFamiliesBox() {
         body.append(el('p', 'notes',
             'Everyone is in one family tree with its circles: the canon every story starts from. What happens in a story (a wedding, a birth, a death, '
             + 'someone joining a circle) stays in that chat as a story change, so two stories from the same canon can go their own ways. '
-            + 'Save to world makes a change canon for every story.'));
+            + 'Save to world makes a change canon for every story. A chat can also have its own copy, so what you edit by hand there stays there too.'));
         const world = '';
         body.append(el('p', 'notes', 'The tree and the circles themselves are on the Family tree and Circles tabs below, where Group shows one group at a time. Here are the files, to share the families or carry a story into another chat.'))
 
@@ -524,6 +555,8 @@ export function buildFamiliesBox() {
             }),
         );
         body.append(files);
+        const copy = chatCopySwitch();
+        if (copy) body.append(copy);
 
         // This chat's story changes.
         body.append(el('div', 'snpc-kin-gen-title', 'This chat\'s story changes'));

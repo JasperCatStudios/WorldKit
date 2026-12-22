@@ -1,4 +1,5 @@
 import { eventSource } from '../../../../events.js';
+import { getContext } from '../../../../st-context.js';
 import { getSettings, saveSettings } from './settings.js';
 import { offerDownload } from './utils.js';
 import { debugLog } from './constants.js';
@@ -6,7 +7,7 @@ import {
     cognitionSettings, cognitionStore, cognitionRoster, castCharacters, currentPlayerId, saveCognitionStore, changeCognition,
     liveKinChanges, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
-import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWorld, worldHasKin, oneWorldOf, partOf, addedTo, stillThere, takeOut } from './cognition-kin-core.js';
+import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWorld, worldHasKin, oneWorldOf, partOf, addedTo, stillThere, takeOut, copyFits } from './cognition-kin-core.js';
 import {
     storyWorld, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets,
 } from './cognition-kin-story-core.js';
@@ -58,8 +59,72 @@ export function cardsOf(_world) {
     return (getSettings().characters || []).filter(c => c?.id && c.name);
 }
 
-/** The tree's canon, repaired. */
+/*
+ * A chat can have its own copy of the tree and circles, kept in the chat. While it has one, every
+ * read and every edit in that chat uses the copy, and the world's default is left alone. The copy
+ * is the whole world record, so whatever a record comes to hold is in it too.
+ */
+const COPY_KEY = 'worldkit_kin_copy';
+
+/** The open chat's metadata, or null with no chat. */
+function chatMeta() {
+    const context = getContext();
+    return context?.chatId ? context.chatMetadata || null : null;
+}
+
+/** The open chat's own copy, when it has one that was made from the world that is open. */
+function chatCopy() {
+    const copy = chatMeta()?.[COPY_KEY];
+    return copyFits(copy, getSettings().activeSystem) ? copy : null;
+}
+
+/** 'none' with no chat open, 'on' with a copy, 'other' when the copy is from another world, else 'off'. */
+export function chatCopyState() {
+    const meta = chatMeta();
+    if (!meta) return { state: 'none', from: '' };
+    if (chatCopy()) return { state: 'on', from: '' };
+    return meta[COPY_KEY]?.world ? { state: 'other', from: meta[COPY_KEY].from || '' } : { state: 'off', from: '' };
+}
+
+const announce = () => { bumpCognitionRevision(); eventSource.emit(COGNITION_CHANGED_EVENT); };
+
+/** Gives the open chat its own copy of the world's tree and circles. */
+export function makeChatCopy() {
+    const meta = chatMeta();
+    if (!meta) throw new Error('Open a chat first.');
+    meta[COPY_KEY] = { version: 1, from: getSettings().activeSystem || '', made: Date.now(), world: structuredClone(defaultWorld()) };
+    getContext().saveMetadataDebounced?.();
+    announce();
+}
+
+/** Drops the open chat's copy: the chat reads the world's default again. Its story changes stay. */
+export function dropChatCopy() {
+    const meta = chatMeta();
+    if (!meta) return;
+    delete meta[COPY_KEY];
+    getContext().saveMetadataDebounced?.();
+    announce();
+}
+
+/** The tree every edit and read goes to: the open chat's own copy when it has one, else the world's default. */
 export function canonWorld(_world) {
+    const copy = chatCopy();
+    if (!copy) return defaultWorld();
+    copy.world = normalizeWorld(copy.world);
+    return copy.world;
+}
+
+/** Saves the tree canonWorld() gave, where it came from. */
+export function saveCanonWorld(_world, rec) {
+    const copy = chatCopy();
+    if (!copy) { saveDefaultWorld(rec); return; }
+    copy.world = normalizeWorld(rec);
+    getContext().saveMetadataDebounced?.();
+    announce();
+}
+
+/** The world's default tree, repaired: what every chat with no copy of its own starts from. */
+export function defaultWorld() {
     oneTree();
     const s = getSettings();
     const rec = normalizeWorld(s.worldKin[ALL]);
@@ -67,8 +132,8 @@ export function canonWorld(_world) {
     return rec;
 }
 
-/** Saves the tree's canon, and lets the open chat follow (ties, secrets, the vectors). */
-export function saveCanonWorld(_world, rec) {
+/** Saves the world's default tree, and lets the open chat follow (ties, secrets, the vectors). */
+export function saveDefaultWorld(rec) {
     oneTree();
     getSettings().worldKin[ALL] = normalizeWorld(rec);
     saveSettings();
@@ -166,7 +231,10 @@ export function saveStoryChangeToWorld(id) {
     const store = cognitionStore();
     const change = store?.kinChanges.find(c => c.id === id);
     if (!change) return false;
-    saveCanonWorld(ALL, saveChangeToWorld(canonWorld(ALL), { ...change, world: ALL }, cardsOf(ALL)));
+    const made = { ...change, world: ALL };
+    // The chat's own copy gets it as well: the change leaves the chat's list below.
+    if (chatCopy()) saveCanonWorld(ALL, saveChangeToWorld(canonWorld(ALL), made, cardsOf(ALL)));
+    saveDefaultWorld(saveChangeToWorld(defaultWorld(), made, cardsOf(ALL)));
     changeCognition(s => removeRecord(s, 'kinChange', id));
     return true;
 }
@@ -248,16 +316,16 @@ export function familiesFit(data) {
     return { people: people.length, here: people.filter(p => p.id).length };
 }
 
-/** Adds a families file to the open world's tree and remembers what it brought, under the kit's name for the file. */
+/** Adds a families file to the open world's default tree and remembers what it brought, under the kit's name for the file. */
 export function addKitFamilies(file, data) {
     if (!isFamilies(data)) throw new Error('That is not a WorldKit families file.');
-    const before = canonWorld(ALL);
+    const before = defaultWorld();
     const merged = mergeWorld(before, worldFromFile(data, cardsOf(ALL)));
     const s = getSettings();
     const known = s.kitFamilies && typeof s.kitFamilies === 'object' && !Array.isArray(s.kitFamilies) ? s.kitFamilies : {};
     // An earlier list counts only while something of it is here: another world may have been opened since.
     s.kitFamilies = { ...known, [file]: addedTo(before, merged, stillThere(before, known[file]) ? known[file] : {}) };
-    saveCanonWorld(ALL, merged);
+    saveDefaultWorld(merged);
     return {
         links: merged.parents.length + merged.partners.length - before.parents.length - before.partners.length,
         circles: merged.circles.length - before.circles.length,
@@ -265,14 +333,14 @@ export function addKitFamilies(file, data) {
 }
 
 /** How many links and circles a kit file brought that are still in the open world. */
-export const kitFamiliesHere = (file) => stillThere(canonWorld(ALL), getSettings().kitFamilies?.[file]);
+export const kitFamiliesHere = (file) => stillThere(defaultWorld(), getSettings().kitFamilies?.[file]);
 
 /** Takes out what a kit file brought, and nothing else. */
 export function removeKitFamilies(file) {
     const s = getSettings();
-    const before = canonWorld(ALL);
+    const before = defaultWorld();
     const n = stillThere(before, s.kitFamilies?.[file]);
-    saveCanonWorld(ALL, takeOut(before, s.kitFamilies?.[file]));
+    saveDefaultWorld(takeOut(before, s.kitFamilies?.[file]));
     delete s.kitFamilies?.[file];
     saveSettings();
     return n;
@@ -332,7 +400,7 @@ export function kinForCharacterFile(characters) {
     const out = {};
     const ids = new Set(characters.map(c => c.id));
     for (const world of [ALL]) {
-        const rec = canonWorld(world);
+        const rec = defaultWorld();
         const keys = new Set(rec.people.filter(p => p.id && ids.has(p.id)).map(p => p.key));
         if (!keys.size) continue;
         // The links of the people going out, and the name-only people they reach.
@@ -358,16 +426,17 @@ export function kinForCharacterFile(characters) {
  * is missing is added, nothing is changed. Does not save the settings.
  * @returns {{ people: number, links: number, circles: number, conflicts: number }} what was added
  */
-export function mergeFamilies(data) {
+export function mergeFamilies(data, { toDefault = false } = {}) {
+    const copy = toDefault ? null : chatCopy();
     const n = { people: 0, links: 0, circles: 0, conflicts: 0 };
     for (const [, file] of Object.entries(data && typeof data === 'object' && !Array.isArray(data) ? data : {})) {
-        const before = canonWorld(ALL);
+        const before = copy ? canonWorld(ALL) : defaultWorld();
         const merged = mergeWorld(before, worldFromFile(file, cardsOf(ALL)));
         n.people += merged.people.length - before.people.length;
         n.links += merged.parents.length + merged.partners.length - before.parents.length - before.partners.length;
         n.circles += merged.circles.length - before.circles.length;
         n.conflicts += merged.conflicts.length - before.conflicts.length;
-        getSettings().worldKin[ALL] = merged;
+        if (copy) copy.world = merged; else getSettings().worldKin[ALL] = merged;
     }
     if (n.people || n.links || n.circles || n.conflicts) bumpCognitionRevision(); eventSource.emit(COGNITION_CHANGED_EVENT);
     return n;
@@ -375,7 +444,7 @@ export function mergeFamilies(data) {
 
 /** Brings the families part of a character file in, after its characters were added. */
 export function kinFromCharacterFile(data) {
-    return mergeFamilies(data).links;
+    return mergeFamilies(data, { toDefault: true }).links;
 }
 
 /**

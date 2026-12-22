@@ -636,6 +636,14 @@ export function mergeWorld(into, add) {
     return normalizeWorld(out);
 }
 
+/* ---- a chat's own copy ---- */
+
+/** Whether a chat's copy of the tree belongs to the world that is open. A world with no name fits any. */
+export function copyFits(copy, activeWorld) {
+    if (!isObj(copy) || !isObj(copy.world)) return false;
+    return !copy.from || !activeWorld || copy.from === activeWorld;
+}
+
 /* ---- a file that can be taken out again ---- */
 
 const KIN_LISTS = ['parents', 'partners', 'circles', 'conflicts', 'pairSecrets'];

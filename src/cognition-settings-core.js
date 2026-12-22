@@ -22,7 +22,7 @@ export const INJECT_WHO = Object.freeze({ scene: 'Who is in the scene', mentione
 export const DEFAULT_WEIGHTS = Object.freeze({ importance: 35, similarity: 30, triggers: 20, recency: 10, emotion: 5 });
 
 export const COGNITION_DEFAULTS = Object.freeze({
-    enabled: false,
+    enabled: true,
     /** The light pass after every reply (events, memories, moments). */
     lightPass: true,
     /** Before a reading is kept, its notes that say he, she or they go back to the model once to be written with names. */
