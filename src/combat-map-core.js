@@ -13,7 +13,7 @@ import { artSlug } from './combat-art-core.js';
  *   movement   by how a fighter gets about: on foot 2, in heavy armour 1, on horseback 3, in the air 2
  *   terrain    '.' open ground   'f' forest (2 steps on foot, closed to horses)   'm' mountain and 'w' water (only
  *              flyers cross)     '#' wall (nobody)
- *   reach      blades and fists 1, bows exactly 2, spells 1 or 2, thrown weapons 1 or 2; an action may say its own
+ *   reach      blades and fists 1, bows exactly 2, spells, guns, whips and thrown weapons 1 or 2; an action may say its own
  *              with `range: [min, max]`
  *   answers    whoever is attacked and still stands strikes back, when their own weapon reaches
  *
@@ -79,26 +79,54 @@ export function moveKind(fighter) {
 const THROWN = /javelin|hand axe|short spear|short axe|tomahawk|^spear$|levin|bolt axe|creator|chakram|shuriken/i;
 const BOWS = /bow|archery/i;
 
-/** What a fighter's weapon looks like, whatever the world calls it: the icon over them and the way they move. */
-export const WEAPON_STYLES = Object.freeze(['sword', 'lance', 'axe', 'bow', 'dagger', 'fists', 'tome', 'staff']);
+/**
+ * How a weapon looks and moves, whatever the world calls it: the icon over a fighter and the figure used for them. What
+ * it does (damage, traits, what it cancels) stays with the world's own weapon kinds and abilities. Each style that has
+ * no figure of its own borrows the one after it.
+ */
+export const WEAPON_STYLES = Object.freeze({
+    sword: '', lance: '', axe: '', bow: '', dagger: '', fists: '', tome: '', staff: '',
+    greatsword: 'axe', gun: 'bow', whip: 'sword', gadget: 'dagger', beast: 'fists', breath: 'tome',
+});
 const STYLE_WORDS = [
-    ['bow', /bow|archery/i], ['dagger', /dagger|knife|shuriken/i], ['lance', /lance|spear|javelin|trident|halberd/i], ['axe', /axe|hammer|mace/i],
-    ['sword', /sword|blade|zanpakut|zanjutsu|katana|rapier/i], ['staff', /staff|faith|healing/i],
+    ['gun', /\b(gun|pistol|rifle|revolver|firearm|cannon|blaster)s?\b/i], ['whip', /\b(whip|chain|flail|ribbon|lash)s?\b/i],
+    ['greatsword', /great ?sword|claymore|zweihander|demon.slayer|odachi|cleaver/i], ['gadget', /\b(trap|gadget|bomb|grenade|device)s?\b/i],
+    ['beast', /\b(beast|fang|talon|claws?)\b/i], ['breath', /\bbreath\b|dragonstone/i],
+    ['bow', /bow\b|archery/i], ['dagger', /dagger|knife|kunai|shuriken|\bfans?\b|bookmark|sickle/i],
+    ['lance', /lance|spear|javelin|trident|halberd|naginata|scythe/i], ['axe', /\baxe|hammer|mace\b|\bclub|\bbat\b/i],
+    ['fists', /fist|gauntlet|brawl|hakuda|hand.to.hand|hand_to_hand|unarmed|reinforcement|strength|\bboots?\b|glove/i],
+    ['sword', /sword|blade|zanpakut|zanjutsu|katana|rapier|sab(re|er)/i], ['staff', /staff|faith|healing/i],
     ['tome', /tome|grimoire|kid[oō]|reason|magic|mana|creation|cero|bala|gint|reishi|reiatsu|fullbring/i],
-    ['fists', /fist|gauntlet|brawl|hakuda|hand.to.hand|hand_to_hand|unarmed|reinforcement|strength/i],
 ];
+const styleOf = (words) => {
+    for (const w of words) for (const [style, re] of STYLE_WORDS) if (re.test(w)) return style;
+    return '';
+};
+/** Kinds that can be any shape: a pair of boots, a chain, a spear made of water. Their name says more than they do. */
+const ANY_SHAPE = /fullbring|zanpakut|grimoire|spirit|creation|anti.?magic/i;
+
 export function weaponStyle(fighter) {
     const main = fighter?.loadout?.main;
     const focus = fighter?.loadout?.focus;
     const best = (fighter?.view?.profs || []).filter(p => p.rankIndex >= 0 && (p.roles.includes('weapon') || p.roles.includes('magic')))
         .sort((a, b) => b.rankIndex - a.rankIndex)[0];
+    const kinds = main && !main.default ? [main.kind, main.kindLabel] : [];
     const words = [
-        ...(main && !main.default ? [main.kind, main.kindLabel, main.name] : []), fighter?.weapon?.prof, fighter?.weapon?.name,
-        ...(focus ? [focus.kind, focus.kindLabel] : []), best?.id, best?.label, main?.kind,
+        // A form comes first: a blade let loose as a bow is a bow.
+        fighter?.form?.label, ...(ANY_SHAPE.test(kinds.join(' ')) ? [main.name] : []), ...kinds, ...(kinds.length ? [main.name] : []),
+        fighter?.weapon?.prof, fighter?.weapon?.name, ...(focus ? [focus.name, focus.kind, focus.kindLabel] : []), best?.id, best?.label, main?.kind,
     ].filter(Boolean).map(String);
-    for (const w of words) for (const [style, re] of STYLE_WORDS) if (re.test(w)) return style;
-    return 'fists';
+    return styleOf(words) || 'fists';
 }
+
+/** Whose pictures to look for, best first: them in the form they are in, them, their class, how their weapon moves. */
+export function figureNames(fighter, extra = []) {
+    const style = weaponStyle(fighter);
+    const form = fighter?.form?.label || fighter?.form?.id;
+    return [form ? `${fighter.name} ${form}` : '', fighter?.name, ...extra, fighter?.view?.meta?.class, style, WEAPON_STYLES[style]].filter(Boolean);
+}
+
+const STYLE_RANGE = Object.freeze({ gun: [1, 2], whip: [1, 2], gadget: [1, 2], breath: [1, 2] });
 
 /** How far an action reaches, as [nearest, farthest]. Things done to oneself reach only oneself. */
 export function actionRange(fighter, action) {
@@ -114,6 +142,8 @@ export function actionRange(fighter, action) {
     const tags = prof?.tags || [];
     // The weapon in hand decides for a weapon attack: in some worlds a bow is used with a skill that is not a bow's.
     const held = action.weapon ? `${fighter?.loadout?.main?.kind || ''} ${fighter?.loadout?.main?.kindLabel || ''}` : '';
+    const special = action.weapon ? STYLE_RANGE[weaponStyle(fighter)] : null;
+    if (special) return [...special];
     if (BOWS.test(held) || BOWS.test(prof?.id || '') || tags.includes('bow')) return /longbow/i.test(fighter?.weaponName || '') ? [2, 3] : [2, 2];
     if (prof?.roles?.includes('magic') || tags.includes('ranged')) return [1, 2];
     if ((action.weapon || action.key === 'weapon') && THROWN.test(String(fighter?.weaponName || '').trim())) return [1, 2];
@@ -242,8 +272,8 @@ export function pathTo(reach, x, y) {
 }
 
 /** Every tile a fighter could strike this turn after moving, as a Set of "x,y". */
-export function threatTiles(type, state, board, id, reach = reachable(state, board, id)) {
-    const ranges = attacksOf(type, state, state.fighters[id]).map(a => a.range);
+export function threatTiles(type, state, board, id, reach = reachable(state, board, id), action = null) {
+    const ranges = action ? [actionRange(state.fighters[id], action)] : attacksOf(type, state, state.fighters[id]).map(a => a.range);
     const out = new Set();
     for (const n of reach.values()) {
         if (!n.stop) continue;
@@ -261,13 +291,13 @@ export function dangerArea(type, state, board, side) {
 
 /**
  * The tile to attack somebody from: the one asked for when it will do, else one they cannot answer from, else the
- * nearest. Null when no reachable tile is in range.
+ * nearest. Null when no reachable tile is in range. With an action, only that one's reach counts.
  */
-export function attackTile(type, state, board, id, targetId, reach = reachable(state, board, id), prefer = null) {
+export function attackTile(type, state, board, id, targetId, reach = reachable(state, board, id), prefer = null, action = null) {
     const me = state.fighters[id];
     const foe = state.fighters[targetId];
     const at = board.units[targetId];
-    const mine = attacksOf(type, state, me).map(a => a.range);
+    const mine = action ? [actionRange(me, action)] : attacksOf(type, state, me).map(a => a.range);
     const theirs = answersOf(type, state, foe);
     const good = (n) => n.stop && mine.some(r => within(distance(n, at), r));
     const asked = prefer && reach.get(keyOf(prefer.x, prefer.y));

@@ -997,6 +997,29 @@ Fights give experience points (XP), and enough XP raises a character's level. Th
 - **Stats, sections and gear lists** in the type editor: what each world type measures, and what each character can carry (exact stat names are set by you).
 - **Result injection**: see [Games](#games).
 
+#### The battle map
+
+A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Battlefield** on the setup screen (Fight or Watch); **None** keeps the turn list. The choice is remembered.
+
+- The map is 6 tiles wide and 8 tall. Your side starts at the bottom and moves first, everyone once and in any order; then theirs. **You steer everyone on your side**, or let them fight by themselves with **Auto**.
+- **Tap** one of your people: blue tiles are where they can go, red ones what they can strike. Tap a tile to stand there, then choose an action or **Wait**. Tap a foe to walk into reach and see the forecast; tap them again to strike. You can also **drag** someone onto a tile or a foe. With the keyboard: arrows, Enter, Escape.
+- **Moving** goes by class (or by riding, flying and heavy armor skills): on foot 2 steps, armoured 1, mounted 3, flying 2. Forests cost 2 steps on foot and stop horses. Only flyers cross mountains and water. Nobody passes walls or foes.
+- **Reach** goes by weapon: blades and fists 1, bows exactly 2, magic, guns, whips, gadgets and thrown weapons 1 or 2. Whoever is struck and still stands strikes back, if their own weapon reaches.
+- **Danger area** shows every tile the other side could strike next. **Scenes** shows each blow close up; off is quicker. **Fast** speeds everything up. Guarding a friend works only side by side. There is no running from a map: **Fall back** gives up the field.
+
+Pictures are optional. Without them the maps are drawn and people are their portraits. With them, put files in your data under `user/images/`:
+
+| File | What it is |
+| --- | --- |
+| `worldkit-map-sprites/Reina.idle.webp` | Reina's figure. Also `ready`, `attack` and `hurt`. Square, see-through, **facing right**. Several squares side by side in one picture play as a movement. |
+| `worldkit-map-sprites/Reina Bankai.idle.webp` | Reina while in the form called Bankai |
+| `worldkit-map-sprites/Paladin.idle.webp` | Anyone of that class with no figure of their own |
+| `worldkit-map-sprites/sword.idle.webp` | Anyone else who fights that way: `sword`, `lance`, `axe`, `bow`, `dagger`, `fists`, `tome`, `staff`, `greatsword`, `gun`, `whip`, `gadget`, `beast`, `breath` |
+| `worldkit-battle-maps/Old Bridge.map.webp` | A battlefield, 6 by 8 tiles (540 by 720 fits exactly). Paint its woods, water and walls on the setup screen. |
+| `worldkit-battle-maps/Old Bridge.scene.webp` | What stands behind the fighters in a scene there; `any.scene.webp` for every map |
+
+The way a weapon moves is read from its kind and name (boots fight like fists, a chain like a whip) and only decides the figure, the icon and the reach. What it does stays with your weapon rules and abilities.
+
 #### Combat art
 
 A picture can play over the fight, with a sound, when someone attacks, lands a critical hit, is hurt, defends, evades or protects a friend, or uses an ability that has its own picture. **A moment with no picture shows nothing and plays nothing**, so a fight without art is just as it was. Tap a picture to skip it.

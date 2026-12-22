@@ -37,7 +37,10 @@ import {
     activeAbilities, toolActions, fleeChance, attemptFlee, defensiveLocked,
 } from '../../src/combat-fight.js';
 
-import { playTurnArt, primeArt, artBusy, stopArt } from '../../src/combat-art.js';
+import { playTurnArt, primeArt, artBusy, stopArt, whenArtDone } from '../../src/combat-art.js';
+import { createBoard } from '../../src/combat-map-core.js';
+import { loadMapArt, mapById } from '../../src/combat-map-art.js';
+import { createMapView, mapPicker } from './combat-map.js';
 
 import { PRODUCT_NAME } from '../../src/constants.js';
 /**
@@ -268,10 +271,43 @@ function playOneFoe() {
  * Never in the way of the fight: the turn has already been played when its pictures show.
  */
 function showArt(turn, watched = false) {
-    if (!session || !turn?.events?.length) return;
+    if (!session || !turn?.events?.length) return undefined;
     const { state, records } = session;
     const namesOf = (id) => [state.fighters[id]?.name, records?.get(id)?.className].filter(Boolean);
-    playTurnArt(turn, { fighters: state.fighters, namesOf, watched }).catch(err => console.warn('[Worldkit] combat art failed', err));
+    return playTurnArt(turn, { fighters: state.fighters, namesOf, watched }).catch(err => console.warn('[Worldkit] combat art failed', err));
+}
+
+/** Puts the fight on the battlefield picked at setup, if one was. Everything else about the fight stays the same. */
+function openMap(mapId) {
+    const map = mapId ? mapById(mapId) : null;
+    if (!session || !map) return;
+    const mine = session;
+    const { type, state } = session;
+    const board = createBoard(state, map);
+    const watched = Boolean(session.spectator);
+    session.map = createMapView({
+        type, state, board, watched,
+        person: (id) => ({ names: [state.fighters[id].name, mine.records.get(id)?.className], portrait: portraitOf(id) }),
+        onTurn: () => { if (session === mine) persistAll(); },
+        afterTurn: (turn) => {
+            if (session !== mine) return;
+            whenNotPressed(draw);
+            // On a map several people act in a row: only the big moments get a word.
+            if (turn && (watched ? worthAWord(turn) : turn.actor.id !== 'player' && isNotable(turn))) lineAfterTurn(turn);
+            if (turn) watcherLine(turn);
+        },
+        onIdle: () => { if (session === mine) whenNotPressed(draw); },
+        cutIn: async (turn) => { if (session !== mine) return; await showArt(turn, watched); await whenArtDone(); },
+        warn: (reason) => toastr.warning(reason, PRODUCT_NAME),
+        scenes: { get: () => combatPrefs().mapScenes, set: (on) => { combatPrefs().mapScenes = on; saveSettings(); } },
+    });
+}
+
+/** The battlefield picker on a setup screen. Remembered, like the stakes and the difficulty. */
+function battlefieldPicker() {
+    const picker = mapPicker({ value: combatPrefs().playMap, onChange: (id) => { combatPrefs().playMap = id; saveSettings(); } });
+    loadMapArt().then(() => { if (picker.isConnected) picker.refill(); });
+    return picker;
 }
 
 /** Reads the art folder as a fight starts and loads its fighters' pictures, so the first cut-in is not late. */
@@ -478,7 +514,8 @@ async function postReport({ force = false } = {}) {
 function drawBattle(body) {
     if (session.spectator) { drawWatch(body); return; }
     const { state, type } = session;
-    if (state.order.length > 2) {
+    if (session.map) { if (!session.map.root.isConnected) body.append(session.map.root); }
+    else if (state.order.length > 2) {
         // A team fight (fork): your side and theirs, in two columns, as when watching.
         const teams = el('div', 'snpc-fight-teams');
         for (const [side, title] of [['player', 'Your side'], ['foe', 'Their side']]) {
@@ -503,7 +540,7 @@ function drawBattle(body) {
     if (session.spectators?.length) body.append(el('small', 'snpc-fight-order', `Watching: ${session.spectators.join(', ')}.`));
     if (session.pace) body.append(el('small', 'snpc-fight-order', `${session.pace.label} fight, aiming for about ${Math.round(session.pace.target)} turns.`));
     const order = el('small', 'snpc-fight-order');
-    order.textContent = 'Order: ' + state.order
+    if (!session.map) order.textContent = 'Order: ' + state.order
         .map(id => `${state.fighters[id].name} ${Math.round(state.initiative[id])}`)
         .join(' · ') + `  ·  round ${state.round}`;
     body.append(order);
@@ -514,6 +551,8 @@ function drawBattle(body) {
     for (const event of lines) log.append(el('p', '', describe(event)));
     body.append(log);
     log.scrollTop = log.scrollHeight;
+    // The last blow is shown before the result is.
+    if (session.map?.busy()) return;
 
     if (state.over) {
         const end = el('div', 'snpc-fight-result');
@@ -533,13 +572,14 @@ function drawBattle(body) {
         }
         const again = el('button', 'menu_button', 'New fight');
         again.type = 'button';
-        again.addEventListener('click', () => { keepTalk(); session = null; draw(); });
+        again.addEventListener('click', () => { keepTalk(); session?.map?.destroy(); session = null; draw(); });
         row.append(again);
         body.append(row);
         if (!session.failed) postReport();
         return;
     }
 
+    if (session.map) return;
     const actor = currentActor(state);
     if (!actor) return;
     if (actor.id !== 'player') {
@@ -835,6 +875,7 @@ function drawSetup(body) {
     body.append(genericBox);
     body.append(teamBox);
     body.append(ruleChecks(playPick));
+    body.append(battlefieldPicker());
 
     const mode = el('label', 'snpc-fight-field', 'Stakes');
     const modeSelect = el('select', 'text_pole');
@@ -1069,6 +1110,7 @@ function beginFight() {
         failed: false,
     };
     primeFightArt();
+    openMap(combatPrefs().playMap);
     draw();
 }
 
@@ -1198,6 +1240,7 @@ function drawWatchSetup(body, type, player, foes) {
     body.append(mode);
     body.append(el('small', 'snpc-fight-pace', `${watchPick.a.length} against ${watchPick.b.length}. The side with fewer fighters has its back to the wall: a small edge for each foe more than it has friends.`));
     body.append(ruleChecks(watchPick));
+    body.append(battlefieldPicker());
 
     const fighting = new Set([...watchPick.a, ...watchPick.b]);
     drawSpectatorPicker(body, cast.filter(r => !fighting.has(r.id)));
@@ -1266,6 +1309,7 @@ function beginWatch() {
         spectators: watchers, spectator: true, auto: false, speed: SPEEDS[1][1], chatter: 'notable', timer: null,
     };
     primeFightArt();
+    openMap(combatPrefs().playMap);
     draw();
 }
 
@@ -1278,6 +1322,7 @@ function stopAuto() {
 /** One turn of a watched fight: whoever's turn it is plays it, and may say a word. */
 function watchStep() {
     if (!session?.spectator || session.state.over) return;
+    if (session.map) { session.map.step(); return; }
     const turn = autoTurn(session.type, session.state);
     persistAll();
     // Never while a button is held: the press would end on a window drawn again under it (Pause
@@ -1301,7 +1346,7 @@ function scheduleAuto() {
     session.timer = setTimeout(() => {
         if (!session?.auto) return;
         // Wait while someone is speaking (the reply to the viewer, or a fighter's line), and while combat art plays.
-        if (!session.talking && !artBusy()) watchStep();
+        if (!session.talking && !artBusy() && !session.map?.busy()) watchStep();
         scheduleAuto();
     }, session.speed);
 }
@@ -1315,11 +1360,12 @@ function drawWatch(body) {
         for (const id of state.order.filter(x => state.fighters[x].side === side).sort()) col.append(fighterCard(state.fighters[id]));
         teams.append(col);
     }
-    body.append(teams);
+    if (!session.map) body.append(teams);
+    else if (!session.map.root.isConnected) body.append(session.map.root);
 
     if (session.spectators?.length) body.append(el('small', 'snpc-fight-order', `Also watching: ${session.spectators.join(', ')}.`));
     const order = el('small', 'snpc-fight-order');
-    order.textContent = `Round ${state.round}` + (state.over ? '' : `  ·  next: ${currentActor(state)?.name || '...'}`);
+    order.textContent = `Round ${state.round}` + (state.over || session.map ? '' : `  ·  next: ${currentActor(state)?.name || '...'}`);
     body.append(order);
 
     const log = el('div', 'snpc-fight-log');
@@ -1329,7 +1375,7 @@ function drawWatch(body) {
     body.append(log);
     log.scrollTop = log.scrollHeight;
 
-    if (state.over) {
+    if (state.over && !session.map?.busy()) {
         stopAuto();
         const end = el('div', 'snpc-fight-result');
         end.append(el('p', 'snpc-fight-end', outcomeWord(state)));
@@ -1348,7 +1394,7 @@ function drawWatch(body) {
         }
         const again = el('button', 'menu_button', 'New fight');
         again.type = 'button';
-        again.addEventListener('click', () => { keepTalk(); session = null; draw(); });
+        again.addEventListener('click', () => { keepTalk(); session?.map?.destroy(); session = null; draw(); });
         row.append(again);
         body.append(row);
         if (!session.failed) postReport();
@@ -1383,6 +1429,7 @@ function drawWatch(body) {
     skip.title = 'Play the rest out at once';
     skip.addEventListener('click', () => {
         stopAuto();
+        if (session.map) { if (!session.map.finish()) toastr.info('Wait for this turn to end, then press it again.', PRODUCT_NAME); return; }
         let guard = 0;
         while (!session.state.over && guard++ < 2000) autoTurn(session.type, session.state);
         persistAll();
@@ -1391,7 +1438,7 @@ function drawWatch(body) {
     const leave = el('button', 'menu_button', 'Stop watching');
     leave.type = 'button';
     leave.title = 'Leave without a result: nothing is recorded';
-    leave.addEventListener('click', () => { stopAuto(); session = null; draw(); });
+    leave.addEventListener('click', () => { stopAuto(); session.map?.destroy(); session = null; draw(); });
     row.append(step, play, speed, chatter, skip, leave);
     body.append(row);
 }
@@ -1894,7 +1941,9 @@ function drawChat() {
 function draw() {
     if (!panel) return;
     const body = panel.querySelector('.snpc-fight-body');
-    body.replaceChildren();
+    // The battle map stays where it is while the rest is drawn again: taking it out would cut a movement short.
+    const keep = session?.map?.root;
+    for (const node of [...body.childNodes]) if (node !== keep) node.remove();
     if (session) drawBattle(body);
     else if (ready) drawReady(body);
     else drawSetup(body);
@@ -1910,7 +1959,7 @@ function openPanel() {
         const close = el('button', 'snpc-fight-close', '×');
         close.type = 'button';
         close.title = 'Close';
-        close.addEventListener('click', () => { if (session?.auto) { stopAuto(); draw(); } stopArt(); panel.classList.remove('is-open'); });
+        close.addEventListener('click', () => { if (session?.auto) { stopAuto(); draw(); } session?.map?.pause(); stopArt(); panel.classList.remove('is-open'); });
         // History is always one click away, in a fight or out of one: narrowed to the opponent when there is one.
         const hist = el('button', 'snpc-fight-histbtn', 'History');
         hist.type = 'button';
@@ -1929,6 +1978,7 @@ function openPanel() {
         document.body.append(panel);
     }
     panel.classList.add('is-open');
+    session?.map?.resume();
     draw();
 }
 
@@ -1946,6 +1996,7 @@ export function renderCombatButton() {
                 // The same as the window's own ×: a watched fight left playing kept taking turns,
                 // asking the model for lines and popping pictures over the chat with nobody watching.
                 if (session?.auto) { stopAuto(); draw(); }
+                session?.map?.pause();
                 stopArt();
                 panel.classList.remove('is-open');
             } else openPanel();
@@ -1960,6 +2011,7 @@ export function renderCombatButton() {
 function endSession() {
     stopAuto();
     stopArt();
+    session?.map?.destroy();
     session = null;
     ready = null;
     // A new chat has other people in it: the team picks start over.

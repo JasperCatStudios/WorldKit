@@ -1,0 +1,739 @@
+import {
+    offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede,
+} from '../../src/combat-fight.js';
+import {
+    COLS, ROWS, TERRAIN, MOVE_LABELS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
+    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, spriteFor, normalizeRows,
+} from '../../src/combat-map-core.js';
+import { spriteIndex, framesOf, allMaps, mapById, saveTerrain } from '../../src/combat-map-art.js';
+
+/**
+ * The battle map on screen (fork). The rules are in combat-map-core.js; this shows them and takes taps and drags.
+ *
+ * It keeps its own element between redraws of the combat window, so a figure walking is not cut short. A turn is always
+ * settled first and shown after: closing the window half way through a scene loses nothing.
+ */
+
+const ICONS = { sword: '⚔', lance: '🔱', axe: '🪓', bow: '🏹', dagger: '🗡', fists: '👊', tome: '📖', staff: '✚', greatsword: '🗡', gun: '🔫', whip: '⛓', gadget: '💣', beast: '🐾', breath: '🔥' };
+const POOL_OF = { spar: 'guard', fight: 'health' };
+
+const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+};
+const button = (text, title, onClick, className = '') => {
+    const b = el('button', `menu_button ${className}`.trim(), text);
+    b.type = 'button';
+    if (title) b.title = title;
+    b.addEventListener('click', onClick);
+    return b;
+};
+const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const percent = (cur, max) => (!(max > 0) || cur <= 0 ? 0 : cur >= max ? 100 : Math.max(1, Math.min(99, Math.round((cur / max) * 100))));
+
+/** Puts a pose of a fighter in a box: their picture (a strip is played), or their face, or their initial. */
+function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
+    const ticket = (box.poseTicket || 0) + 1;
+    box.poseTicket = ticket;
+    const url = spriteFor(spriteIndex(), person.names, pose)[0];
+    const plain = () => {
+        box.classList.remove('has-sprite');
+        box.style.backgroundImage = person.portrait ? `url("${person.portrait.replace(/"/g, '%22')}")` : '';
+        box.style.backgroundSize = box.style.backgroundPosition = '';
+        box.textContent = person.portrait ? '' : person.name.slice(0, 1).toUpperCase();
+    };
+    if (!url) { plain(); return; }
+    framesOf(url).then((frames) => {
+        if (box.poseTicket !== ticket) return;
+        box.moving?.cancel();
+        if (!frames) { plain(); return; }
+        box.classList.add('has-sprite');
+        box.textContent = '';
+        box.style.backgroundImage = `url("${url}")`;
+        box.style.backgroundSize = `${frames * 100}% 100%`;
+        box.style.backgroundPosition = '0% 0%';
+        if (frames < 2 || calm()) return;
+        box.moving = box.animate([{ backgroundPosition: '0% 0%' }, { backgroundPosition: '100% 0%' }], {
+            duration: ms || frames * 80, iterations: loop ? Infinity : 1, easing: `steps(${frames}, jump-none)`, fill: 'forwards',
+        });
+    });
+}
+
+/** The ground of a map in an element: its picture, or drawn tiles. */
+function paintGround(board, map) {
+    board.style.backgroundImage = map.image ? `url("${map.image}")` : '';
+    board.classList.toggle('is-drawn', !map.image);
+}
+
+/**
+ * @param {object} ctx
+ * @param {object} ctx.type      the world type
+ * @param {object} ctx.state     the fight, already on its board
+ * @param {object} ctx.board     from createBoard
+ * @param {boolean} ctx.watched  nobody is steered: the turns are asked for with step()
+ * @param {(id: string) => { names: string[], portrait: string }} ctx.person
+ * @param {(turn: object) => void} ctx.onTurn     a turn is settled (before it is shown)
+ * @param {(turn: object) => void} ctx.afterTurn  a turn has been shown
+ * @param {() => void} ctx.onIdle  nothing is being shown any more
+ * @param {(reason: string) => void} ctx.warn
+ * @param {(turn: object) => Promise<void>} ctx.cutIn  the combat art of one moment; resolves when it is over
+ * @param {{ get: () => boolean, set: (on: boolean) => void }} ctx.scenes whether blows show as a close-up scene
+ */
+export function createMapView(ctx) {
+    const { type, state, board, watched } = ctx;
+    const map = mapById(board.mapId) || { id: board.mapId, rows: board.rows };
+    const people = {};
+    for (const id of state.order) {
+        const f = state.fighters[id];
+        const p = ctx.person(id);
+        people[id] = { name: f.name, side: f.side, portrait: p.portrait, style: weaponStyle(f), extra: p.names.slice(1), names: figureNames(f, p.names.slice(1)), form: f.form?.id || '' };
+    }
+
+    let sel = null;        // { id, reach, at: {x,y}, targetId, key }
+    let looked = null;     // somebody not steered, whose reach is being looked at
+    let danger = false;
+    let auto = false;
+    let busy = false;
+    let paused = false;
+    let gone = false;
+    let speed = 1;
+
+    const root = el('div', 'wk-map');
+    const info = el('div', 'wk-map-info');
+    info.setAttribute('aria-live', 'polite');
+    const field = el('div', 'wk-map-field');
+    paintGround(field, map);
+    const tiles = {};
+    for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+            const t = el('button', `wk-map-tile is-g-${board.rows[y][x] === '#' ? 'wall' : board.rows[y][x] === '.' ? 'open' : board.rows[y][x]}`);
+            t.type = 'button';
+            t.tabIndex = -1;
+            t.dataset.x = x;
+            t.dataset.y = y;
+            tiles[keyOf(x, y)] = t;
+            field.append(t);
+        }
+    }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'wk-map-path');
+    svg.setAttribute('viewBox', `0 0 ${COLS} ${ROWS}`);
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    svg.append(line);
+    field.append(svg);
+    const pieces = {};
+    for (const id of state.order) {
+        const p = people[id];
+        const piece = el('div', `wk-map-unit is-${p.side}`);
+        const body = el('div', 'wk-map-body');
+        showPose(body, p, 'idle', { loop: true });
+        const hp = el('div', 'wk-map-hp');
+        const num = el('span', 'wk-map-hpnum');
+        const track = el('span', 'wk-map-hptrack');
+        const fill = el('span', 'wk-map-hpfill');
+        track.append(fill);
+        hp.append(num, track);
+        const icon = el('span', `wk-map-icon is-${p.style}`, ICONS[p.style]);
+        piece.append(body, icon, hp);
+        pieces[id] = { piece, body, num, fill, icon };
+        field.append(piece);
+    }
+    const banner = el('div', 'wk-map-banner');
+    const scene = el('div', 'wk-map-scene');
+    field.append(scene, banner);
+    const acts = el('div', 'wk-map-acts snpc-fight-actions');
+    const bar = el('div', 'wk-map-bar snpc-fight-actions');
+    root.append(info, field, acts, bar);
+
+    /* ---- time ---------------------------------------------------------------- */
+
+    const nap = async (ms) => {
+        await new Promise(r => setTimeout(r, ms / speed));
+        while (paused && !gone) await new Promise(r => setTimeout(r, 150));
+    };
+
+    /* ---- what is shown ------------------------------------------------------- */
+
+    const poolRole = (f) => (state.mode === 'spar' && f.view.pools.guard ? POOL_OF.spar : POOL_OF.fight);
+    const health = Object.fromEntries(state.order.map(id => [id, 0]));
+    const settleHealth = () => { for (const id of state.order) { const f = state.fighters[id]; health[id] = f.view.pools[poolRole(f)]?.cur || 0; } };
+    const maxOf = (id) => state.fighters[id].view.pools[poolRole(state.fighters[id])]?.max || 1;
+
+    function drawHealth(id) {
+        const pct = percent(health[id], maxOf(id));
+        pieces[id].num.textContent = String(pct);
+        pieces[id].fill.style.width = `${pct}%`;
+    }
+    const putAt = (id, at) => { pieces[id].piece.style.left = `${(at.x / COLS) * 100}%`; pieces[id].piece.style.top = `${(at.y / ROWS) * 100}%`; pieces[id].piece.style.zIndex = String(10 + at.y); };
+
+    /** Everything as it really is. */
+    function sync() {
+        settleHealth();
+        for (const id of state.order) {
+            const f = state.fighters[id];
+            const at = sel?.id === id ? sel.at : board.units[id];
+            putAt(id, at);
+            drawHealth(id);
+            const c = pieces[id].piece.classList;
+            c.toggle('is-gone', Boolean(f.down));
+            c.toggle('is-done', !f.down && f.side === board.phase && board.units[id].acted && !state.over);
+            c.toggle('is-picked', sel?.id === id);
+            pieces[id].piece.setAttribute('aria-label', `${f.name}, ${percent(health[id], maxOf(id))}%`);
+        }
+    }
+
+    /** Whoever has taken up a form, or left it, is drawn anew: a released blade is another weapon. */
+    function checkForms() {
+        for (const id of state.order) {
+            const f = state.fighters[id];
+            const p = people[id];
+            if ((f.form?.id || '') === p.form) continue;
+            Object.assign(p, { form: f.form?.id || '', style: weaponStyle(f), names: figureNames(f, p.extra) });
+            pieces[id].icon.textContent = ICONS[p.style];
+            showPose(pieces[id].body, p, 'idle', { loop: true });
+        }
+    }
+
+    function paintTiles() {
+        const who = sel?.id || looked;
+        const reach = sel?.reach || (looked ? reachable(state, board, looked) : null);
+        const chosen = sel ? actionByKey(sel.key) : null;
+        const strikes = who ? threatTiles(type, state, board, who, reach, chosen && !chosen.self ? chosen : null) : new Set();
+        const risky = danger && !state.over ? dangerArea(type, state, board, 'foe') : new Set();
+        for (const [k, t] of Object.entries(tiles)) {
+            const c = t.classList;
+            c.toggle('is-move', Boolean(reach?.get(k)?.stop));
+            c.toggle('is-strike', strikes.has(k) && !reach?.get(k)?.stop);
+            c.toggle('is-danger', risky.has(k));
+            c.toggle('is-goal', Boolean(sel) && keyOf(sel.at.x, sel.at.y) === k);
+        }
+        for (const id of state.order) pieces[id].piece.classList.toggle('is-target', sel?.targetId === id);
+        const path = sel ? pathTo(sel.reach, sel.at.x, sel.at.y) : [];
+        line.setAttribute('points', path.length > 1 ? path.map(n => `${n.x + 0.5},${n.y + 0.5}`).join(' ') : '');
+    }
+
+    function personBox(id, extra) {
+        const f = state.fighters[id];
+        const box = el('div', `wk-map-who is-${f.side}`);
+        const face = el('div', 'wk-map-face');
+        if (people[id].portrait) face.style.backgroundImage = `url("${people[id].portrait.replace(/"/g, '%22')}")`;
+        else face.textContent = f.name.slice(0, 1).toUpperCase();
+        const text = el('div', 'wk-map-whotext');
+        text.append(el('b', '', f.name), ...extra.map(x => el('span', '', x)));
+        box.append(face, text);
+        return box;
+    }
+
+    function drawInfo() {
+        info.replaceChildren();
+        if (sel?.targetId) {
+            const act = strikeFor(sel.targetId);
+            const me = state.fighters[sel.id];
+            const foe = state.fighters[sel.targetId];
+            const side = (a, b, action) => {
+                const role = poolRole(b);
+                const max = b.view.pools[role]?.max || 1;
+                const now = percent(b.view.pools[role]?.cur || 0, max);
+                if (!action) return { deal: 'cannot answer', left: `${now}%` };
+                const f = forecast(type, state, a.id, b.id, action);
+                const after = percent((b.view.pools[role]?.cur || 0) - f.expected, max);
+                return {
+                    deal: `${Math.round((f.min / max) * 100)}–${Math.round((f.max / max) * 100)}%, hits ${Math.round(f.hit * 100)}%${f.crit > 0 ? `, crit ${Math.round(f.crit * 100)}%` : ''}`,
+                    left: `${now}% → ${after}%`,
+                };
+            };
+            if (act?.key.startsWith('tool:')) {
+                info.append(personBox(me.id, [act.name]), el('div', 'wk-map-versus', '➤'), personBox(foe.id, [`${percent(health[foe.id], maxOf(foe.id))}%`]));
+                return;
+            }
+            const back = canAnswer(type, state, board, foe.id, sel.at)
+                ? offeredActions(type, foe.view, foe.weapon, [], state.mode, foe.loadout)
+                    .find(a => !a.self && !a.cost?.amount && inRange(foe, a, distance(sel.at, board.units[foe.id]))) : null;
+            const mine = side(me, foe, act);
+            const theirs = side(foe, me, back);
+            info.append(
+                personBox(me.id, [act?.weaponLabel || act?.label || '', theirs.left, mine.deal]),
+                el('div', 'wk-map-versus', '⚔'),
+                personBox(foe.id, [back?.weaponLabel || back?.label || 'No answer', mine.left, theirs.deal]),
+            );
+            return;
+        }
+        const id = sel?.id || looked;
+        if (id) {
+            const f = state.fighters[id];
+            const u = board.units[id];
+            const pools = Object.entries(f.view.pools).filter(([, p]) => p.max > 0)
+                .map(([role, p]) => `${p.abbr || p.label} ${role === 'resource' ? `${Math.round(p.cur)}/${p.max}` : `${percent(p.cur, p.max)}%`}`).join('  ');
+            const reach = attacksOf(type, state, f).map(a => a.range);
+            const far = reach.length ? Math.max(...reach.map(r => r[1])) : 0;
+            const near = reach.length ? Math.min(...reach.map(r => r[0])) : 0;
+            info.append(personBox(id, [pools, `${f.weaponName || 'Unarmed'} · range ${near === far ? far : `${near}–${far}`}`, `${MOVE_LABELS[u.move]} · moves ${u.steps}${f.stun > 0 ? ' · stunned' : ''}`]));
+            return;
+        }
+        info.append(el('span', 'notes', state.over ? 'The fight is over.'
+            : watched ? `Turn ${board.turn}, ${board.phase === 'player' ? 'Team A' : 'Team B'}'s phase.`
+                : board.phase === 'player' ? `Turn ${board.turn}. Tap or drag one of your people. Tap a foe to see how far they reach.` : `Turn ${board.turn}. Their phase.`));
+    }
+
+    /* ---- what can be done ---------------------------------------------------- */
+
+    const inRange = (f, a, d) => { const [lo, hi] = actionRange(f, a); return d >= lo && d <= hi; };
+
+    /** The selected fighter's choices: attacks, things done to oneself, tools. */
+    function choices() {
+        if (!sel) return [];
+        const f = state.fighters[sel.id];
+        const list = offeredActions(type, f.view, f.weapon, activeAbilities(f), state.mode, f.loadout, { generic: true, fighter: f }).map((a) => {
+            const pool = type.pools.find(p => p.role === a.cost?.pool)?.label || a.cost?.pool;
+            const whole = a.key === 'heal' && f.view.pools.health && f.view.pools.health.cur >= f.view.pools.health.max;
+            const why = a.locked || (whole ? `${f.name} is not hurt.` : '') || (canPay(f.view, a) ? '' : `Needs ${a.cost.amount} ${pool}.`);
+            return { ...a, name: a.label, why, tip: [a.desc, a.cost?.amount ? `Costs ${a.cost.amount} ${pool}.` : ''].filter(Boolean).join(' ') };
+        });
+        for (const t of toolActions(state, f)) {
+            list.push({ key: t.key, tool: true, self: !t.needsTarget, name: `${t.name} ×${t.uses}`, why: t.usable ? '' : t.reason, tip: `${t.verb} ${t.name}. Takes the turn.` });
+        }
+        return list;
+    }
+    const actionByKey = (key) => (key ? choices().find(a => a.key === key) || null : null);
+
+    /** What the selected fighter would use on this foe from where they are set to stand. */
+    function strikeFor(targetId) {
+        const f = state.fighters[sel.id];
+        const d = distance(sel.at, board.units[targetId]);
+        const usable = choices().filter(a => !a.self && !a.why && inRange(f, a, d));
+        return usable.find(a => a.key === sel.key) || usable.find(a => !a.cost?.amount && !a.tool) || usable.find(a => !a.tool) || null;
+    }
+
+    const steerable = (id) => !watched && !busy && !auto && !state.over && board.phase === 'player' && state.fighters[id]?.side === 'player'
+        && !state.fighters[id].down && !board.units[id].acted;
+
+    function pick(id) {
+        looked = null;
+        sel = { id, reach: reachable(state, board, id), at: { x: board.units[id].x, y: board.units[id].y }, targetId: null, key: null };
+        refresh();
+    }
+    function drop() { sel = null; looked = null; refresh(); }
+
+    /** Aims the selected fighter at a foe, walking them to a tile it can be done from. False when it cannot. */
+    function aim(targetId) {
+        const a = actionByKey(sel.key);
+        const at = attackTile(type, state, board, sel.id, targetId, sel.reach, sel.at, a && !a.self ? a : null);
+        if (!at) return false;
+        sel.at = at;
+        sel.targetId = targetId;
+        refresh();
+        return true;
+    }
+
+    function refresh() {
+        if (gone) return;
+        checkForms();
+        sync();
+        paintTiles();
+        drawInfo();
+        drawActs();
+        drawBar();
+    }
+
+    function drawActs() {
+        acts.replaceChildren();
+        if (!sel || busy) return;
+        const f = state.fighters[sel.id];
+        if (sel.targetId) acts.append(button(`${strikeFor(sel.targetId)?.name || 'Attack'}!`, 'Do it. Tapping the foe again does the same.', () => strike(), 'is-go'));
+        for (const a of choices()) {
+            const b = button(a.name, a.why || a.tip, () => {
+                if (a.self) { commit({ action: a.key, targetId: sel.id }); return; }
+                sel.key = sel.key === a.key ? null : a.key;
+                const was = sel.targetId;
+                sel.targetId = null;
+                if (!was || !aim(was)) refresh();
+            }, `${a.ability ? 'is-ability' : ''} ${a.tool ? 'is-tool' : ''} ${sel.key === a.key ? 'is-active' : ''}`);
+            b.disabled = Boolean(a.why);
+            acts.append(b);
+        }
+        const lock = defensiveLocked(f);
+        for (const friend of living(state, 'player')) {
+            if (friend.id === f.id || distance(sel.at, board.units[friend.id]) !== 1) continue;
+            const b = button(`Guard ${friend.name}`, lock || `Until your next turn, blows aimed at ${friend.name} go to ${f.name} while they stand side by side.`,
+                () => commit({ action: 'guard', targetId: friend.id }), 'is-guard');
+            b.disabled = Boolean(lock);
+            acts.append(b);
+        }
+        acts.append(button('Wait', 'Stay here and end this one\'s turn.', () => commit({})), button('Cancel', '', () => drop()));
+    }
+
+    function drawBar() {
+        bar.replaceChildren();
+        if (state.over) return;
+        const dangerBtn = button('Danger area', 'Shows every tile the other side could strike next.', () => { danger = !danger; refresh(); }, danger ? 'is-active' : '');
+        const scenes = button('Scenes', 'Shows each blow as a close-up scene. Off is quicker.', () => { ctx.scenes.set(!ctx.scenes.get()); drawBar(); }, ctx.scenes.get() ? 'is-active' : '');
+        const quick = button('Fast', 'Twice as quick.', () => { speed = speed === 1 ? 2.5 : 1; drawBar(); }, speed > 1 ? 'is-active' : '');
+        bar.append(dangerBtn, scenes, quick);
+        if (watched) return;
+        const mine = board.phase === 'player';
+        const autoBtn = button('Auto', 'Your side fights by itself until you switch this off.', () => { auto = !auto; sel = null; refresh(); if (auto && !busy) runAuto(); }, auto ? 'is-active' : '');
+        const end = button('End turn', 'Everyone who has not acted stays where they are.', () => { if (!busy && !auto) finishPhase(); });
+        end.disabled = busy || auto || !mine;
+        const yieldBtn = button(state.mode === 'spar' ? 'Yield' : 'Fall back', 'Your side gives up the field: this counts as a loss. Asks once more.', () => {
+            if (busy) return;
+            if (!yieldBtn.sure) { yieldBtn.sure = true; yieldBtn.textContent = 'Sure?'; return; }
+            concede(state, 'player', state.mode === 'spar' ? 'Your side yields.' : 'Your side falls back.');
+            sel = null;
+            ctx.onTurn(null);
+            refresh();
+            ctx.onIdle();
+        });
+        yieldBtn.disabled = busy;
+        bar.append(autoBtn, end, yieldBtn);
+    }
+
+    /* ---- showing a turn ------------------------------------------------------ */
+
+    async function walk(id, path) {
+        for (const at of path.slice(1)) { putAt(id, at); await nap(170); }
+    }
+
+    function floatText(host, text, className) {
+        const n = el('span', `wk-map-float ${className}`, text);
+        host.append(n);
+        setTimeout(() => n.remove(), 900);
+    }
+
+    /** The change one event makes, onto the health that is shown. Returns what to write over the one it happened to. */
+    function apply(e) {
+        const word = [];
+        const hit = state.fighters[e.target];
+        if (hit && e.taken > 0 && e.pool === poolRole(hit)) health[e.target] = Math.max(0, health[e.target] - e.taken);
+        if (hit && e.taken > 0) word.push([e.target, `${Math.max(1, Math.round((e.taken / Math.max(1, hit.view.pools[e.pool]?.max || 1)) * 100))}`, e.band === 'crit' ? 'is-crit' : 'is-hurt']);
+        else if (hit && e.target !== e.actor && !e.guard && !e.tool) word.push([e.target, e.blocked > 0 ? 'Blocked' : e.evaded ? 'Dodged' : 'Miss', 'is-miss']);
+        const gain = (id, n) => {
+            if (!(n > 0) || poolRole(state.fighters[id]) !== 'health') return;
+            health[id] = Math.min(maxOf(id), health[id] + n);
+            word.push([id, `+${Math.max(1, Math.round((n / maxOf(id)) * 100))}`, 'is-heal']);
+        };
+        gain(e.target, e.healed);
+        gain(e.actor, e.drained);
+        return word;
+    }
+
+    const isBlow = (e) => e.target && e.actor && e.target !== e.actor && !e.skip && !e.guard && !e.tool && !e.passive;
+
+    /** Two fighters close up: each blow lunges, lands and takes its share of health. */
+    async function playScene(turn, events) {
+        const first = events.find(isBlow);
+        const pair = [first.actor, first.target].sort((a, b) => (people[a].side === 'player' ? -1 : 1) - (people[b].side === 'player' ? -1 : 1));
+        scene.replaceChildren();
+        scene.style.backgroundImage = map.scene ? `url("${map.scene}")` : '';
+        scene.classList.toggle('is-drawn', !map.scene);
+        const actors = {};
+        pair.forEach((id, i) => {
+            const spot = el('div', `wk-map-actor is-${i ? 'right' : 'left'}`);
+            const body = el('div', 'wk-map-actorbody');
+            showPose(body, people[id], 'ready', { loop: true });
+            const plate = el('div', `wk-map-plate is-${people[id].side} is-${i ? 'right' : 'left'}`);
+            const num = el('b', '');
+            const fill = el('span', 'wk-map-hpfill');
+            const track = el('span', 'wk-map-hptrack');
+            track.append(fill);
+            plate.append(el('span', '', people[id].name), num, track);
+            spot.append(body);
+            scene.append(spot, plate);
+            actors[id] = { spot, body, show: () => { const p = percent(health[id], maxOf(id)); num.textContent = String(p); fill.style.width = `${p}%`; } };
+            actors[id].show();
+        });
+        const ribbon = el('div', 'wk-map-ribbon');
+        scene.append(ribbon);
+        scene.classList.add('is-on');
+        await nap(260);
+        for (const e of events) {
+            if (gone) return;
+            await ctx.cutIn({ actor: state.fighters[e.actor], events: [e] });
+            const a = actors[e.actor];
+            const b = actors[e.target];
+            const blow = isBlow(e);
+            ribbon.textContent = e.counter ? `${people[e.actor].name} answers` : e.follow ? 'Again!' : e.label || '';
+            ribbon.classList.toggle('is-on', Boolean(ribbon.textContent));
+            if (blow && a) {
+                showPose(a.body, people[e.actor], 'attack', { ms: 520 / speed });
+                a.spot.classList.add('is-lunge');
+                await nap(280);
+            }
+            for (const [id, text, look] of apply(e)) if (actors[id]) floatText(actors[id].spot, text, look);
+            for (const x of Object.values(actors)) x.show();
+            if (blow && b && e.taken > 0) { showPose(b.body, people[e.target], 'hurt'); b.spot.classList.add('is-struck'); }
+            await nap(420);
+            a?.spot.classList.remove('is-lunge');
+            b?.spot.classList.remove('is-struck');
+            if (e.down && b) { b.spot.classList.add('is-fallen'); await nap(420); } else if (b) showPose(b.body, people[e.target], 'ready', { loop: true });
+            if (a) showPose(a.body, people[e.actor], 'ready', { loop: true });
+            await nap(120);
+        }
+        await nap(260);
+        scene.classList.remove('is-on');
+    }
+
+    /** The same on the map itself: a nudge towards the target, and the number over it. */
+    async function playSmall(events) {
+        for (const e of events) {
+            if (gone) return;
+            await ctx.cutIn({ actor: state.fighters[e.actor], events: [e] });
+            const a = pieces[e.actor];
+            const b = pieces[e.target];
+            if (a && b && isBlow(e)) {
+                const from = board.units[e.actor];
+                const to = board.units[e.target];
+                a.body.animate([{ transform: a.body.style.transform }, { translate: `${Math.sign(to.x - from.x) * 35}% ${Math.sign(to.y - from.y) * 35}%` }, { translate: '0 0' }], { duration: 260 / speed });
+                showPose(a.body, people[e.actor], 'attack', { ms: 260 / speed });
+                await nap(140);
+            }
+            for (const [id, text, look] of apply(e)) { floatText(pieces[id].piece, text, look); drawHealth(id); }
+            if (e.down && b) b.piece.classList.add('is-gone');
+            await nap(330);
+            if (a) showPose(a.body, people[e.actor], 'idle', { loop: true });
+        }
+    }
+
+    /** Shows a settled turn: the walk, then the blows. The health shown before it is what was there before it. */
+    async function show(turn, path) {
+        for (const x of Object.values(tiles)) x.classList.remove('is-move', 'is-strike', 'is-goal');
+        for (const x of Object.values(pieces)) x.piece.classList.remove('is-target', 'is-picked');
+        line.setAttribute('points', '');
+        if (path?.length > 1) await walk(turn.actor.id, path);
+        const events = turn.events.filter(e => !e.skip);
+        if (!events.length) return;
+        if (ctx.scenes.get() && events.some(isBlow)) await playScene(turn, events);
+        else await playSmall(events);
+    }
+
+    async function announce(text, side) {
+        banner.textContent = text;
+        banner.className = `wk-map-banner is-on is-${side}`;
+        await nap(950);
+        banner.classList.remove('is-on');
+    }
+
+    /** Runs something that takes time; taps wait until it is over. */
+    async function during(work) {
+        if (busy || gone) return;
+        busy = true;
+        drawBar();
+        acts.replaceChildren();
+        try { await work(); } catch (err) { console.warn('[Worldkit] the battle map stumbled', err); scene.classList.remove('is-on'); } finally {
+            busy = false;
+            if (!gone) { refresh(); ctx.onIdle(); }
+        }
+    }
+
+    async function settle(turn, path) {
+        ctx.onTurn(turn);
+        await show(turn, path);
+        if (gone) return;
+        sync();
+        ctx.afterTurn(turn);
+        if (state.over) await announce(state.over.loser === 'foe' ? (watched ? 'Team A wins' : 'Victory!') : (watched ? 'Team B wins' : 'Defeat'), state.over.loser === 'foe' ? 'player' : 'foe');
+    }
+
+    const phaseName = () => (watched ? (board.phase === 'player' ? 'Team A' : 'Team B') : board.phase === 'player' ? 'Your phase' : 'Enemy phase');
+
+    async function nextPhase() {
+        endPhase(state, board);
+        ctx.onTurn(null);
+        if (state.over || gone) return;
+        sync();
+        paintTiles();
+        drawInfo();
+        await announce(`${phaseName()} · Turn ${board.turn}`, board.phase);
+    }
+
+    /** One computer-run turn, and the phase handed over after the last. */
+    async function computerTurn() {
+        const out = autoStep(type, state, board);
+        if (!out) { await nextPhase(); return; }
+        await settle({ actor: out.actor, events: out.events }, out.path);
+        if (!state.over && !gone && out.phaseOver) await nextPhase();
+    }
+
+    /** Lets the computer play until it is the player's to steer again. */
+    async function computerRuns() {
+        while (!state.over && !gone && (board.phase === 'foe' || auto)) { await computerTurn(); await nap(120); }
+    }
+
+    const finishPhase = () => during(async () => { sel = null; await nextPhase(); await computerRuns(); });
+    const runAuto = () => during(computerRuns);
+
+    /** The selected fighter's turn, as chosen. */
+    function commit(order) {
+        if (!sel || busy) return;
+        const { id, at } = sel;
+        const out = actOnMap(type, state, board, id, { to: at, ...order });
+        if (!out.ok) { ctx.warn(out.reason); return; }
+        sel = null;
+        // They are already shown where they were set to go, so there is no walk to play.
+        during(async () => {
+            await settle({ actor: state.fighters[id], events: out.events });
+            if (state.over || gone) return;
+            if (out.phaseOver) await nextPhase();
+            await computerRuns();
+        });
+    }
+
+    function strike() {
+        const a = sel?.targetId && strikeFor(sel.targetId);
+        if (a) commit({ action: a.key, targetId: sel.targetId });
+    }
+
+    /* ---- taps and drags ------------------------------------------------------ */
+
+    const tileUnder = (ev) => {
+        const r = field.getBoundingClientRect();
+        const x = Math.floor(((ev.clientX - r.left) / r.width) * COLS);
+        const y = Math.floor(((ev.clientY - r.top) / r.height) * ROWS);
+        return x >= 0 && y >= 0 && x < COLS && y < ROWS ? { x, y } : null;
+    };
+    /** Who is on a tile as shown: the selected fighter counts where they are set to stand. */
+    const whoAt = (t) => {
+        if (sel && sel.at.x === t.x && sel.at.y === t.y) return sel.id;
+        const u = unitAt(state, board, t.x, t.y);
+        return u && u.id !== sel?.id ? u.id : null;
+    };
+
+    function tap(t) {
+        if (busy || state.over) return;
+        const id = whoAt(t);
+        if (sel && id === sel.id) { if (keyOf(t.x, t.y) === keyOf(board.units[id].x, board.units[id].y)) drop(); else { sel.at = { x: board.units[id].x, y: board.units[id].y }; sel.targetId = null; refresh(); } return; }
+        if (sel && id && state.fighters[id].side === 'foe') {
+            if (sel.targetId === id) { strike(); return; }
+            if (aim(id)) return;
+        }
+        if (id && steerable(id)) { pick(id); return; }
+        if (id) { const same = looked === id; sel = null; looked = same ? null : id; refresh(); return; }
+        if (sel?.reach.get(keyOf(t.x, t.y))?.stop) { sel.at = t; sel.targetId = null; refresh(); return; }
+        drop();
+    }
+
+    let drag = null;
+    field.addEventListener('pointerdown', (ev) => {
+        if (ev.button > 0) return;
+        const t = tileUnder(ev);
+        if (!t) return;
+        const id = whoAt(t);
+        drag = { t, id: id && steerable(id) ? id : null, moved: false, last: keyOf(t.x, t.y) };
+        if (drag.id) field.setPointerCapture(ev.pointerId);
+    });
+    field.addEventListener('pointermove', (ev) => {
+        if (!drag?.id) return;
+        const t = tileUnder(ev);
+        if (!t || keyOf(t.x, t.y) === drag.last) return;
+        drag.last = keyOf(t.x, t.y);
+        if (!drag.moved) { drag.moved = true; if (sel?.id !== drag.id) pick(drag.id); }
+        const u = unitAt(state, board, t.x, t.y);
+        if (u && state.fighters[u.id].side === 'foe') { aim(u.id); return; }
+        sel.targetId = null;
+        if (sel.reach.get(drag.last)?.stop) sel.at = t;
+        refresh();
+    });
+    field.addEventListener('pointerup', (ev) => {
+        const d = drag;
+        drag = null;
+        const t = tileUnder(ev);
+        if (!d || !t) return;
+        if (!d.moved) { tap(t); return; }
+        // Let go over a foe: strike. Over the ground: they stand there, and what to do next is still open.
+        const u = unitAt(state, board, t.x, t.y);
+        if (sel?.targetId && u?.id === sel.targetId) strike();
+    });
+    field.addEventListener('pointercancel', () => { drag = null; });
+    // The keyboard: the arrows move a marker, Enter taps it, Escape lets go.
+    const cursor = { x: 2, y: ROWS - 1 };
+    field.tabIndex = 0;
+    field.setAttribute('role', 'application');
+    field.setAttribute('aria-label', 'Battle map. Arrow keys move the marker, Enter picks, Escape cancels.');
+    const mark = () => { for (const t of Object.values(tiles)) t.classList.remove('is-cursor'); tiles[keyOf(cursor.x, cursor.y)].classList.add('is-cursor'); };
+    field.addEventListener('keydown', (ev) => {
+        const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
+        if (step) {
+            cursor.x = Math.max(0, Math.min(COLS - 1, cursor.x + step[0]));
+            cursor.y = Math.max(0, Math.min(ROWS - 1, cursor.y + step[1]));
+            mark();
+        } else if (ev.key === 'Enter' || ev.key === ' ') { mark(); tap({ ...cursor }); } else if (ev.key === 'Escape' && (sel || looked)) drop();
+        else return;
+        ev.preventDefault();
+        ev.stopPropagation();
+    });
+
+    refresh();
+    if (!watched) during(async () => { await announce(`${phaseName()} · Turn ${board.turn}`, board.phase); if (!waiting(state, board).length) await nextPhase(); await computerRuns(); });
+
+    return {
+        root,
+        busy: () => busy,
+        /** A watched fight: one turn. */
+        step: () => during(computerTurn),
+        /** A watched fight: everything at once, nothing shown. */
+        finish: () => { if (busy) return false; playOut(type, state, board); ctx.onTurn(null); refresh(); ctx.onIdle(); return true; },
+        pause: () => { paused = true; auto = false; },
+        resume: () => { paused = false; if (!busy) refresh(); },
+        destroy: () => { gone = true; root.remove(); },
+    };
+}
+
+/* ---- choosing a battlefield ------------------------------------------------------------ */
+
+/**
+ * The battlefield picker for the setup screens, with a painter for the ground of a picture.
+ * @param {{ value: string, onChange: (id: string) => void }} opts
+ */
+export function mapPicker({ value, onChange }) {
+    const box = el('div', 'wk-map-picker');
+    const label = el('label', 'snpc-fight-field', 'Battlefield');
+    const select = el('select', 'text_pole');
+    const below = el('div', 'wk-map-preview');
+    const fill = () => {
+        const maps = allMaps();
+        select.replaceChildren(new Option('None: take turns in a list', ''));
+        for (const m of maps) select.append(new Option(m.name, m.id));
+        select.value = maps.some(m => m.id === value) ? value : '';
+    };
+    const preview = () => {
+        below.replaceChildren();
+        const map = mapById(select.value);
+        if (!map) return;
+        const field = el('div', 'wk-map-field is-small');
+        paintGround(field, map);
+        const rows = normalizeRows(map.rows).map(r => [...r]);
+        let brush = null;
+        const cells = [];
+        const paint = () => { for (const [c, x, y] of cells) c.className = `wk-map-tile is-g-${{ '#': 'wall', '.': 'open' }[rows[y][x]] || rows[y][x]}${brush ? ' is-painting' : ''}`; };
+        for (let y = 0; y < ROWS; y++) {
+            for (let x = 0; x < COLS; x++) {
+                const c = el('button', '');
+                c.type = 'button';
+                c.disabled = !map.image;
+                c.setAttribute('aria-label', `Tile ${x + 1}, ${y + 1}`);
+                c.addEventListener('click', () => { if (brush) { rows[y][x] = brush; saveTerrain(map.id, rows.map(r => r.join(''))); paint(); } });
+                cells.push([c, x, y]);
+                field.append(c);
+            }
+        }
+        paint();
+        below.append(field);
+        const side = el('div', 'wk-map-brushes');
+        if (map.image) {
+            side.append(el('small', 'notes', 'A picture does not say where the woods and walls are. Pick a ground, then tap the tiles it covers.'));
+            for (const [key, name] of Object.entries(TERRAIN)) {
+                const b = button(name, '', () => { brush = brush === key ? null : key; for (const s of side.querySelectorAll('button')) s.classList.toggle('is-active', s === b && Boolean(brush)); paint(); });
+                side.append(b);
+            }
+        } else side.append(el('small', 'notes', 'On foot 2 steps, armoured 1, mounted 3, flying 2. Forests slow people on foot and stop horses; only flyers cross mountains and water. You steer everyone on your side.'));
+        below.append(side);
+    };
+    select.addEventListener('change', () => { value = select.value; onChange(value); preview(); });
+    label.append(select);
+    box.append(label, below);
+    fill();
+    preview();
+    box.refill = () => { fill(); preview(); };
+    return box;
+}

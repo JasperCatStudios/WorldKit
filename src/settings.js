@@ -355,6 +355,8 @@ export const defaultSettings = {
     combatGear: {},
     /** Generic enemies with no character card, per world type: classes with their own stats. See combat-generic.js. */
     combatEnemies: {},
+    // The ground painted on your battle maps, by map: eight rows of six letters (combat-map-core.js).
+    combatMaps: {},
     /**
      * The generic enemies' portraits, kept beside the classes rather than on them: { 'enemy-<type>-<class>':
      * { id, name, imageUrl, images, droppedImages?, portraitsAt? } }. See portraits-core.js, enemyPortraitKey.

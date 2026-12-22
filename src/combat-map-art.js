@@ -1,0 +1,90 @@
+import { getRequestHeaders } from '../../../../../script.js';
+import { getSettings, saveSettings } from './settings.js';
+import { debugLog } from './constants.js';
+import { folderExists } from './image-folders-core.js';
+import { existingImageFolders } from './image-folders.js';
+import { buildArtIndex, artSlug } from './combat-art-core.js';
+import { BUILTIN_MAPS, normalizeRows } from './combat-map-core.js';
+
+/**
+ * Pictures for the battle map (fork): the figures and the battlefields. Both are plain folders under user/images/:
+ *
+ *   worldkit-map-sprites/  WHO.POSE.webp     WHO a person, a class or a weapon style (sword, bow...); POSE idle, ready,
+ *                                            attack or hurt. Square, facing right. A strip of squares side by side is a
+ *                                            movement, played left to right.
+ *   worldkit-battle-maps/  NAME.map.webp     a battlefield, 6 tiles wide and 8 tall
+ *                          NAME.scene.webp   what stands behind the fighters there (any.scene for everywhere)
+ *
+ * Nothing here is needed: without pictures the maps are drawn and the fighters are their portraits.
+ */
+
+export const SPRITE_FOLDER = 'worldkit-map-sprites';
+export const MAP_FOLDER = 'worldkit-battle-maps';
+
+const EMPTY = { index: new Map(), files: [] };
+let sprites = EMPTY;
+let maps = EMPTY;
+
+async function readFolder(folder, existing) {
+    // Listing makes the folder, so one that is not there yet is not asked about.
+    if (!folderExists(folder, existing)) return EMPTY;
+    const response = await fetch('/api/images/list', {
+        method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ folder, sortField: 'name', sortOrder: 'asc' }),
+    });
+    const files = response.ok ? await response.json() : [];
+    return buildArtIndex(Array.isArray(files) ? files : [], `/user/images/${folder}/`);
+}
+
+/** Reads both folders again. A folder that cannot be read counts as empty. */
+export async function loadMapArt() {
+    try {
+        const existing = await existingImageFolders();
+        [sprites, maps] = await Promise.all([readFolder(SPRITE_FOLDER, existing), readFolder(MAP_FOLDER, existing)]);
+    } catch (err) {
+        debugLog('Battle map pictures not read', err);
+    }
+}
+
+export const spriteIndex = () => sprites.index;
+
+/** The ground painted for each picture map, by its name. */
+function terrainStore() {
+    const settings = getSettings();
+    if (!settings.combatMaps || typeof settings.combatMaps !== 'object' || Array.isArray(settings.combatMaps)) settings.combatMaps = {};
+    return settings.combatMaps;
+}
+
+export function saveTerrain(id, rows) {
+    terrainStore()[id] = normalizeRows(rows);
+    saveSettings();
+}
+
+/** Every battlefield there is: the drawn ones, then your pictures. [{ id, name, rows, image?, scene? }] */
+export function allMaps() {
+    const scene = (slug) => maps.index.get(`${slug}|scene`)?.[0] || maps.index.get('any|scene')?.[0] || '';
+    const seen = new Set();
+    const own = [];
+    for (const f of maps.files) {
+        if (f.what !== 'map' || seen.has(f.who)) continue;
+        seen.add(f.who);
+        const id = `pic:${f.who}`;
+        own.push({ id, name: f.whoName, image: maps.index.get(`${f.who}|map`)[0], rows: normalizeRows(terrainStore()[id]), scene: scene(f.who) });
+    }
+    return [...BUILTIN_MAPS.map(m => ({ ...m, scene: scene(artSlug(m.id)) })), ...own.sort((a, b) => a.name.localeCompare(b.name))];
+}
+
+export const mapById = (id) => allMaps().find(m => m.id === id) || null;
+
+const shapes = new Map();
+/** Loads a picture and says how many square frames it holds. 0 when it cannot be shown. */
+export function framesOf(url) {
+    if (!shapes.has(url)) {
+        shapes.set(url, new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => resolve(Math.max(1, Math.round(img.naturalWidth / Math.max(1, img.naturalHeight))));
+            img.onerror = () => { shapes.delete(url); resolve(0); };
+            img.src = url;
+        }));
+    }
+    return shapes.get(url);
+}

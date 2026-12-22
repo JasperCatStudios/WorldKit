@@ -189,6 +189,24 @@ export function expectedDamage(type, me, foe, action, diff) {
     return oddsCache.get(key) * blowMult(action.effect, me.view);
 }
 
+/**
+ * What one blow of this action is likely to do right now, for a screen that shows it before it is struck.
+ * @returns {{ hit: number, crit: number, min: number, max: number, expected: number, pool: string }} hit and crit are shares
+ */
+export function forecast(type, state, fromId, toId, action) {
+    const me = state.fighters[fromId];
+    const foe = state.fighters[toId];
+    const out = previewOdds(type, me.view, foe.view, {
+        prof: action.prof, power: actionPower(action, me), channel: action.channel, ...(action.element ? { element: action.element } : {}),
+    }, { diff: playerDiff(state, me) + effectHit(me, foe), gear: gearForPreview(action) });
+    const mult = blowMult(action.effect, me.view);
+    return {
+        hit: 1 - (out.odds.miss || 0) - (out.odds.stalemate || 0), crit: out.odds.crit || 0,
+        min: out.damage.min * mult, max: out.damage.max * mult, expected: out.expected * mult,
+        pool: state.mode === 'spar' && foe.view.pools.guard ? 'guard' : 'health',
+    };
+}
+
 /** How much a cost hurts: spending a tenth of a pool is cheap, spending most of it is not. */
 function costFactor(view, action) {
     const amount = Number(action?.cost?.amount) || 0;

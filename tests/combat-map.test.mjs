@@ -78,6 +78,19 @@ test('every weapon kind of every world has a style', () => {
     }
 });
 
+test('odd weapons have a style, a reach and a figure to borrow; a form changes them', () => {
+    const f = (kind, name, form) => ({ name: 'Asta', view: { prof: () => null, profs: [] }, loadout: { main: { kind, kindLabel: kind, name } }, ...(form ? { form: { id: 'f', label: form } } : {}) });
+    for (const [kind, name, style] of [
+        ['fullbring', 'Dirty Boots', 'fists'], ['fullbring', 'Bookmark', 'dagger'], ['zanpakuto', 'Zabimaru Chain', 'whip'], ['zanpakuto', 'Zangetsu', 'sword'],
+        ['anti_magic_blade', 'Demon-Slayer Sword', 'greatsword'], ['anti_magic_blade', 'Demon-Dweller Sword', 'sword'], ['spirit_bow', 'Spirit Rifle', 'gun'],
+        ['sword', 'Flaming Bat', 'sword'], ['axe', 'Flaming Bat', 'axe'], ['grimoire', 'Sea Dragon Lance', 'lance'], ['trap', 'Ash Trap', 'gadget'],
+    ]) assert.equal(M.weaponStyle(f(kind, name)), style, name);
+    assert.deepEqual(M.actionRange(f('spirit_bow', 'Spirit Rifle'), { weapon: true, prof: 'archery' }), [1, 2]);
+    assert.deepEqual(M.figureNames(f('spirit_bow', 'Spirit Rifle')).slice(-2), ['gun', 'bow']);
+    assert.equal(M.figureNames(f('zanpakuto', 'Zangetsu', 'Bankai'))[0], 'Asta Bankai');
+    for (const base of Object.values(M.WEAPON_STYLES)) assert.ok(!base || M.WEAPON_STYLES[base] === '');
+});
+
 test('an attack out of reach is refused and the fighter stays put with their turn', () => {
     const { state, board } = setup([person('a', 'player'), person('z', 'foe')]);
     const was = { ...board.units.a };
