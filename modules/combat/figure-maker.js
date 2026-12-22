@@ -2,9 +2,9 @@ import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../../../../popup.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 import {
     readSsbp, piecesOf, poseFrames, POSE_SOURCES, isEffect, listRigs, findPicture, weaponKind, weaponPictures, weaponFor, mainWeapon,
-    wearFigure, wearPicture, rebox, nudge, misfit, bodyImage, isPlainRig, WEAPON_WORDS,
+    wearFigure, wearPicture, rebox, nudge, misfit, bodyImage, isPlainRig, WEAPON_WORDS, fitWeapon, clearBackground,
 } from '../../src/ssbp-core.js';
-import { ownRig, isOwnRig, OWN, OWN_STYLES, OWN_SHEET } from '../../src/own-moves.js';
+import { ownRig, isOwnRig, OWN, OWN_STYLES, OWN_SHEET, OWN_WEAPONS } from '../../src/own-moves.js';
 import { ownWeapon } from '../../src/own-weapons.js';
 
 /**
@@ -154,6 +154,32 @@ function drawnWeapon(kind) {
     return w ? drawn.get(kind) : null;
 }
 
+/** A weapon picture somebody chose by itself. */
+const looseWeapon = (path) => /^weapon \d+\//.test(path || '');
+
+/** The weapon of a picture of any size, cut and scaled for this hand: { picture, cell }, or null when there is nothing in it. */
+async function heldPicture(file, cell, kind, loose) {
+    const img = await imageOf(file);
+    if (!img) return null;
+    // A large picture is looked at smaller: a weapon is drawn some 150 dots long.
+    const down = Math.min(1, 640 / Math.max(img.width, img.height));
+    const [sheet, ctx] = canvas(Math.round(img.width * down), Math.round(img.height * down));
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, sheet.width, sheet.height);
+    const pixels = ctx.getImageData(0, 0, sheet.width, sheet.height);
+    if (loose && clearBackground(pixels.data, sheet.width, sheet.height)) ctx.putImageData(pixels, 0, 0);
+    const solid = new Uint8Array(sheet.width * sheet.height);
+    for (let i = 0; i < solid.length; i++) solid[i] = pixels.data[i * 4 + 3] > 40 ? 1 : 0;
+    const own = OWN_WEAPONS[kind];
+    const fit = fitWeapon(cell, kind, solid, sheet.width, sheet.height, loose && own ? Math.max(own[2], own[3]) : null);
+    if (!fit) return null;
+    const [w, h] = [Math.max(1, Math.round(fit.box.w * fit.scale)), Math.max(1, Math.round(fit.box.h * fit.scale))];
+    const [picture, out] = canvas(w, h);
+    out.imageSmoothingQuality = 'high';
+    out.drawImage(sheet, fit.box.x, fit.box.y, fit.box.w, fit.box.h, 0, 0, w, h);
+    return { picture, cell: { ...cell, x: 0, y: 0, w, h, px: fit.px, py: fit.py } };
+}
+
 /**
  * Reads a figure's file and its pictures.
  * @param {Map<string, File>} chosen
@@ -164,7 +190,7 @@ function drawnWeapon(kind) {
  */
 export async function openRig(chosen, rig, weapon = null, { body = '', fixes = {} } = {}) {
     const ss = await read(chosen, rig);
-    const paths = [...chosen.keys()];
+    const paths = [...chosen.keys()].filter(p => !looseWeapon(p));
     const loose = body && !/\.ssbp$/i.test(body) ? await imageOf(chosen.get(body)) : null;
     if (body && !loose && !/\.ssbp$/i.test(body)) throw new Error('That picture cannot be read.');
     const ownPicture = (c, from = rig) => { const path = findPicture(paths, from, c.image); return path ? imageOf(chosen.get(path)) : null; };
@@ -183,11 +209,17 @@ export async function openRig(chosen, rig, weapon = null, { body = '', fixes = {
         }));
     }
     const missing = new Set();
-    const pictures = await Promise.all(cells.map((c, i) => {
+    const pictures = await Promise.all(cells.map(async (c, i) => {
         if (isEffect(originals[i]) || !c.from) return null;
         const kind = weaponKind(c.image);
         if (kind) {
-            const path = weapon === DRAWN ? '' : weaponFor(paths, kind, weapon);
+            const loose = looseWeapon(weapon);
+            const path = weapon === DRAWN ? '' : loose ? (kind === mainWeapon(originals.filter(o => !isEffect(o)).map(o => o.image)) ? weapon : '') : weaponFor(paths, kind, weapon);
+            // The box in the skeleton is for its own weapon. Any other is of another size and held elsewhere.
+            if (path && kind !== 'ar' && kind !== 'ac' && path.split('/').pop().toLowerCase() !== c.image.split(/[\\/]/).pop().toLowerCase()) {
+                const held = await heldPicture(chosen.get(path), c, kind, loose);
+                if (held) { cells[i] = held.cell; return held.picture; }
+            }
             return path ? imageOf(chosen.get(path)) : weapon === '' ? null : drawnWeapon(kind);
         }
         if (c.from === 'body') return loose || ownPicture(c, body);
@@ -320,6 +352,13 @@ export async function makeFigures(who) {
         [best, fixes, part, matched] = [[], {}, '', true];
         if (!listRigs([...files.keys()]).length) matched = false;
         await match();
+    }), button('Use a weapon picture', 'fa-wand-sparkles', async () => {
+        const [file] = await choose(false, true);
+        if (!file) return;
+        if (!rig) { note.textContent = 'Choose a body first, then its weapon.'; return; }
+        weapon = `weapon ${++picks}/${file.name}`;
+        files.set(weapon, file);
+        draw();
     }), button('Choose a game folder', 'fa-folder-open', () => take(true)), button('Choose game files', 'fa-file', () => take(false)), button('Save the empty layout', 'fa-table-cells-large', saveLayout));
 
     /** Looks for the skeletons that fit the loose picture, and takes the best one. */
@@ -397,9 +436,10 @@ export async function makeFigures(who) {
         try {
             const open = await openRig(files, rig, weapon, { body, fixes });
             if (mine !== ticket) return;
-            const blades = weaponPictures([...files.keys()], open.kind);
+            const blades = weaponPictures([...files.keys()].filter(f => !looseWeapon(f)), open.kind);
             if (open.kind) {
                 const held = field('Weapon picture', el('select', 'text_pole'));
+                for (const f of files.keys()) if (looseWeapon(f)) held.append(new Option(`Picture: ${f.split('/').pop()}`, f));
                 for (const b of blades) held.append(new Option(b.split('/').pop().replace(/\.png$/i, ''), b));
                 if (ownWeapon(open.kind)) held.append(new Option('Drawn by WorldKit', DRAWN));
                 held.append(new Option('Empty hands', ''));
@@ -422,7 +462,9 @@ export async function makeFigures(who) {
             const said = [];
             const lost = [...open.missing];
             if (lost.length) said.push(`Pictures not found: ${lost.slice(0, 5).join(', ')}${lost.length > 5 ? '...' : ''}. Choose the whole folder, with the pictures where they were.`);
-            if (open.kind && !blades.length) said.push(ownWeapon(open.kind) ? 'The weapon is drawn by WorldKit. For another one, choose a folder with weapon pictures as well.' : 'This figure holds something that is not among the files, so its hands are empty.');
+            if (looseWeapon(weapon) && !open.kind) said.push('These movements hold no weapon. Choose others under "Moves like", such as Sword.');
+            else if (looseWeapon(weapon)) said.push('A weapon picture should stand upright with the handle at the bottom. A plain background is taken off.');
+            else if (open.kind && !blades.length) said.push(ownWeapon(open.kind) ? 'The weapon is drawn by WorldKit. For another one, choose a folder with weapon pictures as well.' : 'This figure holds something that is not among the files, so its hands are empty.');
             const none = Object.keys(POSE_SOURCES).filter(p => !pictures[p]).map(p => LABELS[p]);
             if (none.length) said.push(`This file has no movement for ${none.join(', ')}, so the map uses another pose there.`);
             note.textContent = said.join(' ');

@@ -355,3 +355,94 @@ export function misfit(cells, solid, width, height) {
     for (let i = 0; i < seen.length; i++) if (solid[i] && !seen[i]) missed++;
     return cut + empty * 40 + missed / 20;
 }
+
+/* ---- a weapon picture of any size in a hand made for another one ------------------------------ */
+
+/** The box around what shows, inside [x0, x1): { x, y, w, h } or null. `solid` has one byte a pixel. */
+function solidBox(solid, width, height, x0 = 0, x1 = width) {
+    let [l, t, r, b] = [width, height, -1, -1];
+    for (let y = 0; y < height; y++) for (let x = x0; x < x1; x++) if (solid[y * width + x]) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = y; }
+    return r < 0 ? null : { x: l, y: t, w: r - l + 1, h: b - t + 1 };
+}
+
+/** The books of a tome picture, left to right: the closed one, then the open one. One picture can be of one book only. */
+function books(solid, width, height) {
+    const all = solidBox(solid, width, height);
+    if (!all) return [];
+    let gap = null;
+    for (let x = all.x, from = -1; x <= all.x + all.w; x++) {
+        const empty = x < all.x + all.w && !Array.from({ length: height }, (_, y) => solid[y * width + x]).some(Boolean);
+        if (empty) { if (from < 0) from = x; } else { if (from >= 0 && x - from > (gap?.n || 0)) gap = { at: from, n: x - from }; from = -1; }
+    }
+    return gap ? [solidBox(solid, width, height, 0, gap.at), solidBox(solid, width, height, gap.at, width)].filter(Boolean) : [all];
+}
+
+/**
+ * Where a hand made for one weapon holds a picture of another. The cell knows how far from its lower end the first one is
+ * held; so is the new one, in the middle of its handle there. A bow is held at its back, half way up.
+ * @param {object} cell the weapon cell of the skeleton
+ * @param {string} kind sw, lc, ax, dg, rd, bw, mg
+ * @param {Uint8Array} solid one byte a pixel
+ * @param {number|null} length how long the weapon should be drawn, null for as it is (pictures from the game share one scale)
+ * @returns {{ box: object, scale: number, px: number, py: number } | null} the piece to cut, how much to scale it, its turning point
+ */
+export function fitWeapon(cell, kind, solid, width, height, length = null) {
+    const piece = kind === 'mg' ? (() => { const all = books(solid, width, height); return all[cell.x > 8 ? 1 : 0] || all[0]; })() : solidBox(solid, width, height);
+    if (!piece) return null;
+    const scale = length ? length / Math.max(piece.w, piece.h) : 1;
+    if (kind === 'mg') return { box: piece, scale, px: cell.px, py: cell.py };
+    if (kind === 'bw') {
+        const back = cell.w * (0.5 - cell.px);      // from the hand to the right edge
+        return { box: piece, scale, px: 0.5 - Math.min(0.5, back / (piece.w * scale)), py: cell.py };
+    }
+    const below = Math.min(cell.h * (0.5 - cell.py), piece.h * scale * 0.55);
+    const row = piece.y + piece.h - below / scale;
+    const near = Math.max(2, piece.h * 0.03);
+    let [sum, n] = [0, 0];
+    for (let y = Math.max(piece.y, Math.floor(row - near)); y <= Math.min(piece.y + piece.h - 1, row + near); y++) {
+        for (let x = piece.x; x < piece.x + piece.w; x++) if (solid[y * width + x]) { sum += x + 0.5; n++; }
+    }
+    const middle = n ? sum / n : piece.x + piece.w / 2;
+    return { box: piece, scale, px: (middle - piece.x) / piece.w - 0.5, py: 0.5 - below / (piece.h * scale) };
+}
+
+/**
+ * Takes a flat background off a picture, in place: everything of the corners' colour that can be reached from the edge, and
+ * holes of exactly that colour (between a bow and its string). The weapon may have the same colour in it. False when the
+ * picture has no flat background, or is already cut out.
+ * @param {Uint8ClampedArray} data RGBA
+ */
+export function clearBackground(data, width, height) {
+    const corners = [0, width - 1, (height - 1) * width, height * width - 1].map(i => i * 4);
+    if (corners.some(i => data[i + 3] < 200)) return false;
+    const base = [0, 1, 2].map(k => corners.map(i => data[i + k]).sort((a, b) => a - b)[1]);
+    const off = (i) => Math.hypot(data[i] - base[0], data[i + 1] - base[1], data[i + 2] - base[2]);
+    if (corners.filter(i => off(i) > 40).length > 1) return false;
+    const gone = new Uint8Array(width * height);
+    const open = [];
+    const reach = (p) => { if (!gone[p] && off(p * 4) < 70) { gone[p] = 1; open.push(p); } };
+    for (let x = 0; x < width; x++) { reach(x); reach((height - 1) * width + x); }
+    for (let y = 0; y < height; y++) { reach(y * width); reach(y * width + width - 1); }
+    while (open.length) {
+        const p = open.pop();
+        const x = p % width;
+        if (x > 0) reach(p - 1);
+        if (x < width - 1) reach(p + 1);
+        if (p >= width) reach(p - width);
+        if (p < width * (height - 1)) reach(p + width);
+    }
+    for (let p = 0; p < gone.length; p++) if (!gone[p] && off(p * 4) < 22) gone[p] = 1;
+    // The edge is a mix of both: as much of the background as is in it goes, colour and all.
+    for (let p = 0; p < gone.length; p++) {
+        const i = p * 4;
+        if (gone[p]) { data[i + 3] = 0; continue; }
+        const x = p % width;
+        const beside = (x > 0 && gone[p - 1]) || (x < width - 1 && gone[p + 1]) || (p >= width && gone[p - width]) || (p + width < gone.length && gone[p + width]);
+        const d = beside ? off(i) : 999;
+        if (d >= 170) continue;
+        const keep = Math.max(0.1, d / 170);
+        for (let k = 0; k < 3; k++) data[i + k] = Math.max(0, Math.min(255, (data[i + k] - base[k] * (1 - keep)) / keep));
+        data[i + 3] = Math.round(data[i + 3] * keep);
+    }
+    return true;
+}

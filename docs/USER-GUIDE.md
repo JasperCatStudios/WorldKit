@@ -1040,6 +1040,8 @@ Pictures are optional. Without them the maps are drawn and people are their port
 
 **Something sits wrong.** Open **Something looks wrong? Adjust the parts**, choose the part and drag a box around the right piece, or leave the part out.
 
+**A weapon of your own.** **Use a weapon picture** takes one picture of any size, standing upright with the handle at the bottom. A plain background is taken off, and the weapon is scaled and put in the hand. It must be the kind the movements are for: a sword picture for Sword. For a tome, one book is enough, or a closed one on the left and an open one on the right.
+
 **Game files you got yourself.** Instead of WorldKit's movements you can use an `.ssbp` animation (SpriteStudio 5, file version 3) with the pictures of the body parts beside it. Unzip the download, press **Choose a game folder** and pick somebody from the list. Weapon pictures are often a separate download; choose that folder too. **Body** puts another figure's body, or your loose picture, on the chosen movements. WorldKit comes with no such files. People who ride are drawn sitting, so their legs look wrong on the movements for people on foot.
 
 You can also put the files in your data under `user/images/` yourself:

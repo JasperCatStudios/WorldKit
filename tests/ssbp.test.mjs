@@ -113,3 +113,47 @@ test('a body on another skeleton: by the names of the parts, or cut from a loose
     assert.equal(isPlainRig('x/ch01_A_F_Dragon.ssbp', rig), false);
     assert.equal(isPlainRig('x/ch01_A_M_Normal.ssbp', rig.slice(1)), false);
 });
+
+test('a weapon of any size is held where the first one was', async () => {
+    const { fitWeapon } = await import('../src/ssbp-core.js');
+    const { ownRig } = await import('../src/own-moves.js');
+    const cell = ownRig('sword').cells.find(c => c.name === 'weapon');
+    // A sword 20 wide and 300 tall, off the middle of a 200 by 400 picture.
+    const [w, h] = [200, 400];
+    const solid = new Uint8Array(w * h);
+    for (let y = 50; y < 350; y++) for (let x = 120; x < 140; x++) solid[y * w + x] = 1;
+    const asIs = fitWeapon(cell, 'sw', solid, w, h);
+    assert.deepEqual(asIs.box, { x: 120, y: 50, w: 20, h: 300 });
+    assert.ok(Math.abs(asIs.px) < 0.03);
+    assert.ok(Math.abs((0.5 - asIs.py) * 300 - (0.5 - cell.py) * cell.h) < 0.01, 'as far from the pommel as before');
+    const small = fitWeapon(cell, 'sw', solid, w, h, 150);
+    assert.equal(small.scale, 0.5);
+    assert.ok(Math.abs((0.5 - small.py) * 150 - (0.5 - cell.py) * cell.h) < 0.01);
+    assert.equal(fitWeapon(cell, 'sw', new Uint8Array(w * h), w, h), null);
+});
+
+test('two books in one picture are told apart, one book does for both', async () => {
+    const { fitWeapon } = await import('../src/ssbp-core.js');
+    const { ownRig } = await import('../src/own-moves.js');
+    const [shut, open] = ownRig('tome').cells.filter(c => /wep_mg/.test(c.image));
+    const solid = new Uint8Array(100 * 40);
+    const fill = (a, b) => { for (let y = 5; y < 35; y++) for (let x = a; x < b; x++) solid[y * 100 + x] = 1; };
+    fill(5, 30);
+    assert.deepEqual([fitWeapon(shut, 'mg', solid, 100, 40).box.x, fitWeapon(open, 'mg', solid, 100, 40).box.x], [5, 5]);
+    fill(50, 95);
+    assert.deepEqual([fitWeapon(shut, 'mg', solid, 100, 40).box.x, fitWeapon(open, 'mg', solid, 100, 40).box.x], [5, 50]);
+});
+
+test('a flat background goes, the same colour inside the weapon stays', async () => {
+    const { clearBackground } = await import('../src/ssbp-core.js');
+    const n = 20;
+    const data = new Uint8ClampedArray(n * n * 4);
+    const put = (x, y, c) => data.set([...c, 255], (y * n + x) * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) put(x, y, [0, 177, 64]);
+    for (let y = 4; y < 16; y++) for (let x = 4; x < 16; x++) put(x, y, [40, 40, 60]);
+    for (let y = 8; y < 12; y++) for (let x = 8; x < 12; x++) put(x, y, [30, 150, 80]);
+    assert.equal(clearBackground(data, n, n), true);
+    const alpha = (x, y) => data[(y * n + x) * 4 + 3];
+    assert.deepEqual([alpha(0, 0), alpha(3, 3), alpha(9, 9), alpha(6, 6)], [0, 0, 255, 255]);
+    assert.equal(clearBackground(data, n, n), false, 'already cut out');
+});
