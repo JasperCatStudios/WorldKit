@@ -15,6 +15,7 @@
  */
 
 import { normalizeWeapon } from './combat-store.js';
+import { isMov } from './combat-mov.js';
 
 export const MAX_GENERIC_CLASSES = 60;
 /** The most of one class in a single fight. */
@@ -84,7 +85,7 @@ export function normalizeGenericLibrary(raw) {
     const out = {};
     for (const [typeId, list] of Object.entries(obj(raw))) {
         const clean = normalizeGenericList(list);
-        if (clean.length) out[typeId] = clean;
+        if (clean.length || (Array.isArray(list) && !list.length)) out[typeId] = clean;
     }
     return out;
 }
@@ -116,7 +117,7 @@ export function removeGenericClass(list, id) {
 export function blankGenericClass(type, name = 'New enemy') {
     const stats = {};
     for (const s of type?.stats || []) {
-        if (s.defaultFrom) continue;
+        if (s.defaultFrom || isMov(s)) continue;
         const d = Number(s.default ?? s.scale?.min);
         if (Number.isFinite(d)) stats[s.id] = d;
     }

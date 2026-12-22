@@ -44,6 +44,8 @@ export function normalizeAbility(raw) {
         if (a.prof) out.prof = str(a.prof, 60);
         out.power = num(a.power);
         if (str(a.element, 40)) out.element = str(a.element, 40);
+        const [near, far] = (Array.isArray(a.range) ? a.range : []).map(n => Math.round(num(n)));
+        if (near >= 1 && far >= near) out.range = [Math.min(9, near), Math.min(9, far)];
     }
     if (kind !== 'passive' && a.cost && a.cost.pool && num(a.cost.amount) > 0) {
         out.cost = { pool: str(a.cost.pool, 40), amount: num(a.cost.amount) };
@@ -56,6 +58,18 @@ export function normalizeAbility(raw) {
     if (num(e.missingBonus) > 0 && kind !== 'defensive') effect.missingBonus = Math.min(5, num(e.missingBonus));
     if (num(e.drain) > 0 && kind !== 'defensive') effect.drain = Math.min(1, num(e.drain));
     if (num(e.counter) > 0 && kind === 'passive' && a.trigger === 'defend') effect.counter = Math.min(3, num(e.counter));
+    if (num(e.store) > 0 && effect.block) effect.store = Math.min(1, num(e.store));
+    if (num(e.payout) > 0 && kind === 'active') effect.payout = Math.min(3, num(e.payout));
+    if (num(e.bind) > 0 && kind === 'active') effect.bind = Math.min(1, num(e.bind));
+    if (kind === 'support') {
+        const buff = {};
+        for (const [id, v] of Object.entries(e.buff && typeof e.buff === 'object' ? e.buff : {})) if (str(id, 40) && num(v)) buff[str(id, 40)] = Math.max(-100, Math.min(100, Math.round(num(v))));
+        if (Object.keys(buff).length) effect.buff = buff;
+        if (e.again) effect.again = true;
+        for (const k of ['dmgMult', 'block', 'heal', 'missingBonus', 'drain', 'store']) delete effect[k];
+    }
+    const classes = (Array.isArray(a.classes) ? a.classes : []).map(c => str(c, 60)).filter(Boolean).slice(0, 12);
+    if (classes.length) out.classes = classes;
     out.effect = effect;
     const nd = a.needs && typeof a.needs === 'object' ? a.needs : null;
     if (nd) {
@@ -70,6 +84,13 @@ export function normalizeAbility(raw) {
         if (Object.keys(needs).length) out.needs = needs;
     }
     // A form this ability puts its user in (combat-abilities.js formAbilities). Only a defensive one can.
+    if (kind === 'passive' && a.turns && typeof a.turns === 'object' && str(a.turns.id, 40) && str(a.turns.weapon?.name, 60) && str(a.turns.weapon?.kind, 40)) {
+        const stats = Object.entries(a.turns.stats && typeof a.turns.stats === 'object' ? a.turns.stats : {}).filter(([, n]) => Number.isFinite(n)).slice(0, 20);
+        out.turns = {
+            id: str(a.turns.id, 40), label: str(a.turns.label, 60) || out.label, weapon: { name: str(a.turns.weapon.name, 60), kind: str(a.turns.weapon.kind, 40) },
+            stats: Object.fromEntries(stats.map(([id, n]) => [str(id, 40), Math.max(-100, Math.min(100, n))])), ...(str(a.turns.desc, 300) ? { desc: str(a.turns.desc, 300) } : {}),
+        };
+    }
     if (kind === 'defensive' && a.form && typeof a.form === 'object' && str(a.form.id, 40)) {
         out.form = { id: str(a.form.id, 40), label: str(a.form.label, 60) || out.label, swap: Boolean(a.form.swap) };
     }

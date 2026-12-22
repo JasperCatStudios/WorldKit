@@ -90,16 +90,18 @@ const elementSpells = ELEMENT_SPELLS.flatMap(([id, category, spells]) => spells.
     element: id,
     power: CURVE[i][0],
     cost: { pool: 'resource', amount: CURVE[i][1] },
+    // On a map the big spell of each element reaches one tile further.
+    ...(i === 2 ? { range: [1, 3] } : {}),
     desc,
 })));
 
 export const BC_ABILITIES = Object.freeze([
     // Advanced Abilities: each needs a held grimoire at that step of the grimoire ladder. Cost climbs a little faster than power.
-    { id: 'mana_zone', label: 'Mana Zone', category: 'Advanced Abilities', kind: 'active', prof: 'mana_control', power: 9,
+    { id: 'mana_zone', label: 'Mana Zone', category: 'Advanced Abilities', kind: 'active', prof: 'mana_control', power: 9, range: [1, 3],
       cost: { pool: 'resource', amount: 34 }, needs: grim('tempered_three'), desc: 'Your mana floods the space around you, and every spell inside it lands from every side.' },
     { id: 'spirit_dive', label: 'Spirit Dive', category: 'Advanced Abilities', kind: 'active', prof: 'mana_control', power: 10,
       cost: { pool: 'resource', amount: 35 }, needs: grim('four_leaf'), desc: 'Wrap yourself in your own magic and strike as part of it.' },
-    { id: 'ultimate_magic', label: 'Ultimate Magic', category: 'Advanced Abilities', kind: 'active', prof: 'mana_control', power: 11,
+    { id: 'ultimate_magic', label: 'Ultimate Magic', category: 'Advanced Abilities', kind: 'active', prof: 'mana_control', power: 11, range: [1, 3],
       cost: { pool: 'resource', amount: 36 }, needs: grim('awakened_four'), desc: 'The last page of the grimoire, written for you alone, opens at last.' },
     { id: 'true_magic', label: 'True Magic', category: 'Advanced Abilities', kind: 'active', prof: 'mana_control', power: 12,
       cost: { pool: 'resource', amount: 37 }, needs: grim('five_leaf'), desc: 'Magic of the devil\'s own kind, drawn through the fifth leaf.' },
@@ -160,7 +162,7 @@ export const BC_ABILITIES = Object.freeze([
     // Anti-Magic: swordplay with an anti-magic blade. Each needs one in hand.
     { id: 'black_meteorite', label: 'Black Meteorite', category: 'Anti-Magic', kind: 'active', prof: 'hand_to_hand', power: 8,
       cost: { pool: 'guard', amount: 27 }, needs: { kind: ['anti_magic_blade'] }, desc: 'A falling cut of anti-magic that tears through any spell in its path.' },
-    { id: 'black_divider', label: 'Black Divider', category: 'Anti-Magic', kind: 'active', prof: 'hand_to_hand', power: 9,
+    { id: 'black_divider', label: 'Black Divider', category: 'Anti-Magic', kind: 'active', prof: 'hand_to_hand', power: 9, range: [1, 2],
       cost: { pool: 'guard', amount: 30 }, needs: { kind: ['anti_magic_blade'], tier: 'silver' }, desc: 'A wave of anti-magic thrown off a great blade, cutting magic and flesh alike.' },
     { id: 'anti_magic_deflect', label: 'Anti-Magic Deflection', category: 'Anti-Magic', kind: 'defensive', cost: { pool: 'guard', amount: 10 },
       effect: { block: 0.75 }, needs: { kind: ['anti_magic_blade'] }, desc: 'Swing the blade into the spell and send most of it back the way it came.' },

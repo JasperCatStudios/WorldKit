@@ -179,8 +179,11 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: 0;
     top: var(--topBarBlockSize, 0px);
+    /* Its own height, not bottom: 0. On a phone SillyTavern's page is 0 high (the body is fixed), which left this no room
+       at all and every sprite above the top of the screen. */
+    height: calc(100vh - var(--topBarBlockSize, 0px));
+    height: calc(100dvh - var(--topBarBlockSize, 0px));
     pointer-events: none;
     z-index: 2;
     overflow: hidden;

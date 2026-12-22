@@ -636,6 +636,50 @@ export function mergeWorld(into, add) {
     return normalizeWorld(out);
 }
 
+/* ---- a chat's own copy ---- */
+
+/** Whether a chat's copy of the tree belongs to the world that is open. A world with no name fits any. */
+export function copyFits(copy, activeWorld) {
+    if (!isObj(copy) || !isObj(copy.world)) return false;
+    return !copy.from || !activeWorld || copy.from === activeWorld;
+}
+
+/* ---- a file that can be taken out again ---- */
+
+const KIN_LISTS = ['parents', 'partners', 'circles', 'conflicts', 'pairSecrets'];
+
+/** What `after` has that `before` had not: { people: [key], parents: [id], ..., members: ['circle id|key'] }. `was` is an earlier list, kept. */
+export function addedTo(before, after, was = {}) {
+    const out = { people: [...new Set([...(was.people || []), ...after.people.map(p => p.key).filter(k => !personOf(before, k))])] };
+    for (const list of KIN_LISTS) {
+        const had = new Set((before[list] || []).map(x => x.id));
+        out[list] = [...new Set([...(was[list] || []), ...(after[list] || []).map(x => x.id).filter(id => id && !had.has(id))])];
+    }
+    const old = new Map(before.circles.map(c => [c.id, new Set(c.members.map(m => m.key))]));
+    out.members = [...new Set([...(was.members || []), ...after.circles.filter(c => old.has(c.id)).flatMap(c => c.members.filter(m => !old.get(c.id).has(m.key)).map(m => `${c.id}|${m.key}`))])];
+    return out;
+}
+
+/** How many of the links and circles in such a list are still there. */
+export const stillThere = (world, added) => KIN_LISTS.reduce((n, list) => n + (world[list] || []).filter(x => (added?.[list] || []).includes(x.id)).length, 0);
+
+/** The world without what the list names. Someone it brought stays when anything else has come to use them. */
+export function takeOut(world, added) {
+    const out = normalizeWorld(world);
+    for (const list of KIN_LISTS) out[list] = out[list].filter(x => !(added?.[list] || []).includes(x.id));
+    const members = new Set(added?.members || []);
+    for (const c of out.circles) {
+        c.members = c.members.filter(m => !members.has(`${c.id}|${m.key}`));
+        if (c.parentId && !out.circles.some(x => x.id === c.parentId)) c.parentId = '';
+    }
+    const used = new Set([
+        ...out.parents.flatMap(l => [l.parent, l.child, ...l.secret.knownBy]), ...out.partners.flatMap(l => [l.a, l.b, ...l.secret.knownBy]),
+        ...out.circles.flatMap(c => c.members.map(m => m.key)), ...out.pairSecrets.flatMap(x => [x.a, x.b, ...x.knownBy]),
+    ]);
+    out.people = out.people.filter(p => used.has(p.key) || !(added?.people || []).includes(p.key));
+    return normalizeWorld(out);
+}
+
 /* ---- one tree for everyone (Jessie, Dec 18: "one family tree for everyone with groups as a filter") ---- */
 
 /**

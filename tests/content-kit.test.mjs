@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES } from '../src/content-kit.js';
+import { standIn } from '../src/combat-standin.js';
+import { WEAPON_STYLES } from '../src/combat-map-core.js';
+
+const dir = (path) => ({ path, type: 'tree', sha: `sha-${path}` });
+const file = (path, size = 10) => ({ path, type: 'blob', size, sha: 'x' });
+const tree = [
+    dir('art'), dir('art/fe'), dir('art/fe/banners'), file('art/fe/banners/a.png', 100), file('art/fe/banners/b.png', 50), dir('art/fe/crests'), file('art/fe/crests/c.png'),
+    dir('art/garden'), file('art/garden/hub.webp'), dir('art/garden/tea'), file('art/garden/tea/pot.webp'),
+    dir('sounds'), dir('sounds/lib'), file('sounds/lib/map.json'), file('sounds/lib/README.md', 999), dir('sounds/lib/audio'), file('sounds/lib/audio/dog.mp3', 7), dir('sounds/none'), file('sounds/none/x.mp3'),
+    dir('sprites'), dir('sprites/heroes'), file('sprites/heroes/sword.idle.webp'), dir('worlds'), dir('worlds/x'), file('worlds/x/a.png'), file('art/../evil.png'),
+];
+
+test('packs: each folder that can be chosen by itself, with only the files it needs', () => {
+    const packs = packsFromTree(tree);
+    assert.deepEqual(packs.map(p => [p.type, p.path, p.files.length, p.size]), [
+        ['art', 'art/fe/banners', 2, 150], ['art', 'art/fe/crests', 1, 10], ['art', 'art/garden', 2, 20], ['sounds', 'sounds/lib', 1, 7], ['sprites', 'sprites/heroes', 1, 10],
+    ]);
+    assert.equal(packs[0].name, 'Fe: banners');
+    assert.deepEqual(packsFromTree(null), []);
+});
+
+test('a whole world is a kind of its own in the catalog, listed first', () => {
+    const { items } = normalizeCatalog({ items: [{ type: 'system', name: 'Bleach', file: 'worlds/bleach_system.json' }, { type: 'system', name: 'Bad', file: '../x.json' }] });
+    assert.deepEqual(items.map(i => i.type), ['system']);
+    assert.equal(KIT_AREAS[0].types[0], 'system');
+});
+
+test('a file of a chosen pack is read from this computer', () => {
+    assert.equal(packOf('art/fe/banners/a.png', ['art/fe/banners']), 'art/fe/banners');
+    assert.equal(packOf('art/fe/banners-old/a.png', ['art/fe/banners']), '');
+    assert.equal(packFileUrl('art/fe/banners/a.png', 'kit'), '/user/images/kit/wkkit--art--fe--banners--a.png');
+    assert.equal(packFileUrl('sounds/lib/map.json', 'kit'), '/user/files/wkkit--sounds--lib--map.json');
+    assert.match(flatName('sounds/a b/ü.mp3'), /^[a-zA-Z0-9_\-.]+$/, 'a name SillyTavern takes');
+});
+
+test('a sound library: only the ticked categories are fetched', () => {
+    const raw = { name: 'Lib', selectable: true, sounds: { dog: { files: ['audio/dog.mp3', 'audio/dog2.mp3'], group: 'Animals' }, bang: { file: 'audio/bang.mp3', group: 'Guns' }, bad: { files: ['../x.mp3'], group: 'Animals' } } };
+    const some = trimSoundMap(raw, 'sounds/lib', ['Animals']);
+    assert.deepEqual(some.files, ['sounds/lib/audio/dog.mp3', 'sounds/lib/audio/dog2.mp3']);
+    assert.deepEqual(some.map.sounds, { dog: { group: 'Animals', files: ['wkkit--sounds--lib--audio--dog.mp3', 'wkkit--sounds--lib--audio--dog2.mp3'] } });
+    assert.equal(trimSoundMap(raw, 'sounds/lib').files.length, 3);
+});
+
+test('every kind of content has a place on the screen; a big file may be a link', () => {
+    assert.deepEqual(KIT_AREAS.flatMap(a => a.types).sort(), Object.keys(KIT_TYPES).sort());
+    const [a, b] = normalizeCatalog({ items: [{ type: 'lora', name: 'L', file: 'loras/l.md', link: 'https://example.com/l' }, { type: 'lora', name: 'M', file: 'loras/m.md', link: 'javascript:alert(1)' }] }).items;
+    assert.deepEqual([a.link, b.link], ['https://example.com/l', undefined]);
+});
+
+test('WorldKit carries no game art, and draws a stand-in for every kind of weapon', () => {
+    const seen = new Set();
+    for (const style of Object.keys(WEAPON_STYLES)) {
+        const url = standIn(style, 'foe');
+        assert.ok(url.startsWith('data:image/svg+xml,') && !/undefined|"/.test(url) && url.length < 6000, style);
+        seen.add(url);
+    }
+    assert.ok(seen.size >= Object.keys(WEAPON_STYLES).length - 1);
+    const root = new URL('../', import.meta.url);
+    const pictures = fs.readdirSync(root, { recursive: true }).map(String).filter(f => /\.(png|webp|jpe?g|gif|mp3|ogg|wav)$/i.test(f) && !/^(\.git|docs|tests|node_modules)[\\/]/.test(f));
+    assert.deepEqual(pictures.map(f => f.replace(/\\/g, '/')), ['img/worldkit-logo.png'], 'optional art belongs in Worldkit-Content');
+});

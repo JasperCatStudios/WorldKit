@@ -30,7 +30,10 @@ export function ensureTypeData(record, dataKey) {
     if (!record.combat || typeof record.combat !== 'object') record.combat = normalizeCombatBlock(undefined);
     if (!record.combat.types) record.combat.types = {};
     if (!record.combat.types[dataKey]) record.combat.types[dataKey] = emptyTypeData();
-    return record.combat.types[dataKey];
+    const data = record.combat.types[dataKey];
+    // A sheet written by hand or by an older version may lack a part; the edits below count on these being there.
+    for (const [key, value] of Object.entries(emptyTypeData())) if (data[key] === undefined || data[key] === null) data[key] = value;
+    return data;
 }
 
 function log(data, target, from, to, at) {

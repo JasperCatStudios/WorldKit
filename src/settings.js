@@ -76,6 +76,10 @@ export const defaultSettings = {
     customRegexPrefix: 'Custom - ',
     /** Where the Content Kit is fetched from (git). Empty means the official Worldkit-Content repository. */
     contentKitUrl: 'https://github.com/JasperCatStudios/Worldkit-Content.git',
+    /** The parts of it that were chosen and are on this computer (src/kit-store.js): { path: { sha, bytes, groups? } }. */
+    kitPacks: {},
+    /** The single files imported from it without downloading it whole, so the screen can offer to take them out again. */
+    kitImported: [],
     /** Each prompt's remembered template choice and the own-text kept aside: { [promptId]: { mode, custom } }. */
     promptPicks: {},
     /**
@@ -355,6 +359,10 @@ export const defaultSettings = {
     combatGear: {},
     /** Generic enemies with no character card, per world type: classes with their own stats. See combat-generic.js. */
     combatEnemies: {},
+    // The ground painted on your battle maps, by map: eight rows of six letters (combat-map-core.js).
+    combatMaps: {},
+    combatDrawnMaps: [],
+    combatSpriteFolder: 'combat-sprites',
     /**
      * The generic enemies' portraits, kept beside the classes rather than on them: { 'enemy-<type>-<class>':
      * { id, name, imageUrl, images, droppedImages?, portraitsAt? } }. See portraits-core.js, enemyPortraitKey.

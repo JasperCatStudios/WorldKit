@@ -4,7 +4,7 @@ import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles } fr
 import { getSettings, saveSettings } from './settings.js';
 import { debugLog, LOG_PREFIX } from './constants.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
-import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from './content-kit.js';
+import { kitAssetUrl } from './kit-store.js';
 import {
     normalizeSoundSettings, parseSoundMap, soundFileUrl, pickFile, findSfxTags, chipLabel, sfxPromptText, soundKey, SOUND_ROLES,
     mergeSoundPacks,
@@ -50,8 +50,7 @@ export const mapStatus = () => status;
 export function effectiveMapUrl() {
     const typed = soundSettings().mapUrl;
     if (typed) return typed;
-    const folder = kitFolderName(String(getSettings().contentKitUrl || '').trim() || DEFAULT_KIT_URL);
-    return kitFileUrl(folder, 'sounds/common/map.json');
+    return kitAssetUrl('sounds/common/map.json');
 }
 
 /** Reads the map. Safe to call as often as wanted; a second call while one is running waits for it. */
@@ -121,6 +120,9 @@ export function loadMapAt(url) {
     }
     return extraMaps.get(at);
 }
+
+/** A map that was downloaded again is read again. */
+export const forgetSoundMap = (url) => extraMaps.delete(String(url || '').trim());
 
 /** Finds a sound: in the main map, else in the extra map at `extraUrl`. Returns { sound, base } or null. */
 async function findSound(name, extraUrl = '') {

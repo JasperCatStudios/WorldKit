@@ -17,6 +17,7 @@ import { levelingSettings } from './leveling.js';
 import { buildArtIcon } from './ui-faction.js';
 
 import { PRODUCT_NAME } from './constants.js';
+import { isMov } from './combat-mov.js';
 /**
  * The Combat block on a character's page and on the player's sheet (fork).
  *
@@ -172,9 +173,12 @@ function renderType(record, type, rerender, options) {
         return body;
     }
     const poolLine = el('small', 'notes sillynpc-combat-pools');
+    let movInput = null;
     const showPools = () => {
         const c = project(getTypeData(record, type.dataKey), type);
         poolLine.textContent = Object.values(c.pools).map(p => `${p.label} ${p.max}`).join('  |  ');
+        // Left blank, MOV follows the class.
+        if (movInput) movInput.placeholder = String(project({ ...getTypeData(record, type.dataKey), stats: {} }, type).mov);
     };
     const commit = (result, input) => {
         if (!result.ok) {
@@ -338,7 +342,13 @@ function renderType(record, type, rerender, options) {
         input.addEventListener('change', () => commit(setStat(record, type, s.id, input.value), input));
 
         const cell = field(s.abbr || s.label, input, s.label);
-        const used = drives.get(s.id);
+        if (isMov(s)) {
+            movInput = input;
+            input.min = String(scale.min);
+            input.max = String(scale.max);
+            input.title = `Steps in one turn on the battle map, ${scale.min} to ${scale.max}. Blank: what the class gives.`;
+        }
+        const used = isMov(s) ? ['Steps on the map'] : drives.get(s.id);
         if (used?.length) cell.append(el('small', 'notes sillynpc-combat-drives', used.join(', ')));
         grid.append(cell);
     }

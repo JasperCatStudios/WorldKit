@@ -14,12 +14,16 @@ import { renderAbilityEditor } from '../../src/ui-abilities.js';
 import { renderArmoury } from '../../src/ui-armoury.js';
 import { renderHistoryView } from '../../src/ui-history-inject.js';
 import { renderCombatArt } from '../../src/ui-combat-art.js';
+import { renderMapFigures } from './map-figures.js';
+import { renderMapEditor } from './map-editor.js';
 import { renderGenericEnemies } from '../../src/ui-generic-enemies.js';
 import { renderCombatButton } from './combat-window.js';
 import { goTo } from '../../src/ui-nav.js';
 import { redrawWhenIdle } from '../../src/ui-edit-guard.js';
 
 import { PRODUCT_NAME } from '../../src/constants.js';
+import { isMov } from '../../src/combat-mov.js';
+import { unitBadge } from '../../src/ui-unit-badge.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 /**
  * The Combat tab (fork), base module: the world rules in use (picked in World Management), the fight defaults, how the
@@ -340,10 +344,13 @@ function renderRoster(host, rerender) {
         const data = rowData || emptyTypeData();
 
         const c = project(data, type);
+        const kind = unitBadge(type, c);
+        if (kind) name.prepend(kind);
         for (const col of pinned) tr.append(el('td', 'is-pinned', String(col.value(c) ?? '-')));
         for (const s of type.stats) {
             const has = data.stats[s.id] !== undefined;
-            const td = el('td', has ? '' : 'is-blank', has ? String(data.stats[s.id]) : '-');
+            const td = el('td', has ? '' : 'is-blank', has ? String(data.stats[s.id]) : isMov(s) ? String(c.mov) : '-');
+            if (isMov(s)) td.title = has ? 'Steps in one turn on the battle map' : 'Steps in one turn on the battle map, from the class. Click to write your own.';
             makeEditable(td, { record, type, kind: 'stat', id: s.id, legacy, rerender });
             tr.append(td);
         }
@@ -402,6 +409,8 @@ const VIEWS = [
     { id: 'armoury', label: 'Equipment', render: renderArmoury },
     { id: 'enemies', label: 'Enemies', render: renderGenericEnemies },
     { id: 'art', label: 'Combat art', render: renderCombatArt },
+    { id: 'figures', label: 'Map figures', render: renderMapFigures },
+    { id: 'maps', label: 'Battle maps', render: renderMapEditor },
     { id: 'history', label: 'Story results', render: renderHistoryView },
 ];
 let activeView = 'overview';

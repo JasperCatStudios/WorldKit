@@ -1,3 +1,4 @@
+import { starterEnemies } from './combat-enemies.js';
 import { getSettings, saveSettings } from './settings.js';
 import { getType, listTypes, normalizeCombatPrefs, validateType } from './combat-types.js';
 import { normalizePendingDraft, pendingDraftRecord } from './combat-type-draft.js';
@@ -207,19 +208,19 @@ function enemyStore() {
     return settings.combatEnemies;
 }
 
-/** The generic enemy classes defined for a world type (no character card). */
+/** The generic enemy classes of a world type (no character card): the ones it comes with, until the list is changed. */
 export function genericClasses(typeId) {
-    return normalizeGenericList(enemyStore()[typeId]);
+    return normalizeGenericList(enemyStore()[typeId] || starterEnemies(typeId));
 }
 
 export function saveGenericClassFor(typeId, cls) {
-    enemyStore()[typeId] = saveGenericClass(enemyStore()[typeId], cls);
+    enemyStore()[typeId] = saveGenericClass(genericClasses(typeId), cls);
     saveSettings();
 }
 
 /** Adds a new class and returns it as saved (with its own id). */
 export function addGenericClassFor(typeId, cls) {
-    enemyStore()[typeId] = addGenericClass(enemyStore()[typeId], cls);
+    enemyStore()[typeId] = addGenericClass(genericClasses(typeId), cls);
     saveSettings();
     return enemyStore()[typeId].at(-1);
 }
@@ -247,8 +248,7 @@ export function enemyPortraitUrl(typeId, classId) {
 
 /** Taking a class away keeps its portraits: making it again under the same name gets them back. */
 export function removeGenericClassFor(typeId, id) {
-    const left = removeGenericClass(enemyStore()[typeId], id);
-    if (left.length) enemyStore()[typeId] = left;
-    else delete enemyStore()[typeId];
+    // An empty list stays: somebody who wants none of them does not get them back.
+    enemyStore()[typeId] = removeGenericClass(genericClasses(typeId), id);
     saveSettings();
 }

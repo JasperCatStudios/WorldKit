@@ -352,13 +352,15 @@ export function spriteArea(area, { viewport, chatLeft, chatRight }) {
  * them), aligned in the area, then moved by the row's offset and each sprite's own nudge. A row wider than the area is
  * squeezed to fit by overlapping, the way SillyTavern's group sprites do, before any offset or nudge is added; sprites
  * too big for the area at all (wider than it, or more than twice its width together) are made smaller first.
+ * With `overlap` (Visual Novel mode) they are made small enough that neighbours cover at most about that share of each
+ * other: two wide pictures of different widths could otherwise end up one exactly behind the other.
  *
  * @param {{ area: { left: number, width: number }, items: { key: string, width: number, height: number }[],
  *   spacing?: number, align?: string, offsetX?: number, offsetY?: number,
  *   place?: Record<string, { x: number, y: number }>, gaps?: Map<string, number> }} input sizes already scaled
  * @returns {{ key: string, left: number, bottom: number, width: number, height: number, squeezed: boolean, shrink: number }[]}
  */
-export function layoutSprites({ area, items, spacing = 0, align = 'center', offsetX = 0, offsetY = 0, place = {}, gaps = new Map() }) {
+export function layoutSprites({ area, items, spacing = 0, align = 'center', offsetX = 0, offsetY = 0, place = {}, gaps = new Map(), overlap = 0 }) {
     const list = (items || []).filter(i => i && i.key);
     if (!list.length) return [];
     const aw0 = Math.max(0, Number(area?.width) || 0);
@@ -367,7 +369,8 @@ export function layoutSprites({ area, items, spacing = 0, align = 'center', offs
     const raw = list.map(i => Math.max(0, Number(i.width) || 0));
     const rawSum = raw.reduce((a, b) => a + b, 0);
     const widest = Math.max(0, ...raw);
-    const shrink = aw0 > 0 ? Math.min(1, widest > 0 ? aw0 / widest : 1, rawSum > 0 && list.length > 1 ? (2 * aw0) / rawSum : 1) : 1;
+    const most = overlap > 0 ? 1 / (1 - Math.min(0.9, overlap) * (list.length - 1) / list.length) : 2;
+    const shrink = aw0 > 0 ? Math.min(1, widest > 0 ? aw0 / widest : 1, rawSum > 0 && list.length > 1 ? (most * aw0) / rawSum : 1) : 1;
     const widths = raw.map(w => w * shrink);
     const sum = widths.reduce((a, b) => a + b, 0);
     // The gap after each sprite: the row's spacing, or a pair's own (gaps, keyed by the left one of the two).

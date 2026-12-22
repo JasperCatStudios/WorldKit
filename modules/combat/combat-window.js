@@ -1,9 +1,10 @@
+import { weightOf } from '../../src/combat-abilities.js';
 import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
 import { getContext } from '../../../../../extensions.js';
 import { eventSource, event_types } from '../../../../../../script.js';
 import { getSettings, saveSettings } from '../../src/settings.js';
 import { ensureButtonRow } from '../../src/floating-buttons.js';
-import { whenNotPressed } from '../../src/ui-edit-guard.js';
+import { whenNotPressed, redrawWhenIdle } from '../../src/ui-edit-guard.js';
 import { getPlayerCard } from '../../src/status-logic.js';
 import { hasTypeData, getTypeData } from '../../src/combat-store.js';
 import { setStatus, addXp } from '../../src/combat-edit.js';
@@ -24,7 +25,7 @@ import { openRivalryEditor } from '../../src/ui-rivalry.js';
 import { rate, calibrate, SPAR_SHARE } from '../../src/combat-pace.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 import { activeCombatType, combatPrefs, personaRecordFor, isPersonaChar, isCombatDisabled, genericClasses, enemyPortraitUrl } from '../../src/combat-access.js';
-import { expandGenericPicks, tidyGenericPicks, genericCount, genericSummary, isGeneric, MAX_GENERIC_COUNT, MAX_GENERIC_SIDE } from '../../src/combat-generic.js';
+import { expandGenericPicks, tidyGenericPicks, genericCount, isGeneric, MAX_GENERIC_COUNT, MAX_GENERIC_SIDE } from '../../src/combat-generic.js';
 import { lastTaggedSpeaker, sceneClock } from '../shim.js';
 import { recordTalk } from '../../src/talk-store.js';
 import { andList, sidesOfFight, talkEntry, fightRecord } from '../../src/combat-talk.js';
@@ -34,11 +35,15 @@ import { attachCharacterFinder, rememberJoiners } from '../../src/character-find
 import { lineTools, editLine } from '../../src/talk-tools.js';
 import {
     startFight, takeTurn, skipTurn, currentActor, living, offeredActions, canPay, autoTurn,
-    activeAbilities, toolActions, fleeChance, attemptFlee, defensiveLocked,
+    activeAbilities, toolActions, fleeChance, attemptFlee, supportsOf, supportBlocked, defensiveLocked,
 } from '../../src/combat-fight.js';
 
-import { playTurnArt, primeArt, artBusy, stopArt } from '../../src/combat-art.js';
+import { playTurnArt, primeArt, artBusy, stopArt, whenArtDone } from '../../src/combat-art.js';
+import { createBoard, pickMap, NO_MAP } from '../../src/combat-map-core.js';
+import { loadMapArt, allMaps } from '../../src/combat-map-art.js';
+import { createMapView, setupBoard } from './combat-map.js';
 
+import { unitBadge } from '../../src/ui-unit-badge.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 /**
  * The combat button, in the same corner row as the phone and the games (fork).
@@ -53,7 +58,7 @@ const BANDS = { miss: 'Miss', stalemate: 'Stalemate', hit: 'Hit', strong: 'Stron
 
 let panel = null;
 let session = null;
-/** The step between setup and the fight: who, what stakes, and a last look at the equipment. Null when not on it. */
+/** The fight being set up, as it now stands: who, what stakes, and what was said beforehand. Null when there is none. */
 let ready = null;
 /** Setup: 'play' to fight yourself, 'watch' to spectate others (fork). */
 let setupMode = 'play';
@@ -61,8 +66,12 @@ let setupMode = 'play';
 let watchPick = { a: [], b: [], mode: 'fight', crowding: false, aiFlee: false };
 /** Playing with a team (fork): allies at your side and foes beyond the first, as character ids, and the rules. */
 let playPick = { allies: [], foes: [], generic: [], crowding: false, aiFlee: false };
-/** Whose equipment panels are open on the watch equipment screen. */
-const openWho = new Set();
+/** Setup: whose panel is open, by their id in the fight; '+player' or '+foe' while adding somebody. */
+let setupShown = '';
+let optionsOpen = false;
+/** The battlefield rolled for the next fight, and its dice: everybody starts where the setup screen shows them. */
+let rolledMap = '';
+let setupSeed = Date.now();
 /** People chosen to look on, as character ids (fork). */
 let spectatorPick = [];
 
@@ -273,10 +282,38 @@ function playOneFoe() {
  * Never in the way of the fight: the turn has already been played when its pictures show.
  */
 function showArt(turn, watched = false) {
-    if (!session || !turn?.events?.length) return;
+    if (!session || !turn?.events?.length) return undefined;
     const { state, records } = session;
     const namesOf = (id) => [state.fighters[id]?.name, records?.get(id)?.className].filter(Boolean);
-    playTurnArt(turn, { fighters: state.fighters, namesOf, watched }).catch(err => console.warn('[Worldkit] combat art failed', err));
+    return playTurnArt(turn, { fighters: state.fighters, namesOf, watched }).catch(err => console.warn('[Worldkit] combat art failed', err));
+}
+
+/** Puts the fight on the battlefield picked at setup, if one was. Everything else about the fight stays the same. */
+function openMap() {
+    const map = nextMap();
+    rolledMap = '';   // the next fight is somewhere else
+    if (!session || !map) return;
+    const mine = session;
+    const { type, state } = session;
+    const board = createBoard(state, map);
+    const watched = Boolean(session.spectator);
+    session.map = createMapView({
+        type, state, board, watched,
+        person: (id) => ({ names: [state.fighters[id].name, mine.records.get(id)?.className], portrait: portraitOf(id) }),
+        onTurn: () => { if (session === mine) persistAll(); },
+        afterTurn: (turn) => {
+            if (session !== mine) return;
+            whenNotPressed(draw);
+            // On a map several people act in a row: only the big moments get a word.
+            if (turn && (watched ? worthAWord(turn) : turn.actor.id !== 'player' && isNotable(turn))) lineAfterTurn(turn);
+            if (turn?.events?.some(e => e.flee)) fleeReaction(turn);
+            if (turn) watcherLine(turn);
+        },
+        onIdle: () => { if (session === mine) whenNotPressed(draw); },
+        cutIn: async (turn) => { if (session !== mine) return; await showArt(turn, watched); await whenArtDone(); },
+        warn: (reason) => toastr.warning(reason, PRODUCT_NAME),
+        scenes: { get: () => combatPrefs().mapScenes, set: (on) => { combatPrefs().mapScenes = on; saveSettings(); } },
+    });
 }
 
 /** Reads the art folder as a fight starts and loads its fighters' pictures, so the first cut-in is not late. */
@@ -323,7 +360,10 @@ function fighterCard(fighter) {
     else face.textContent = fighter.name.slice(0, 1).toUpperCase();
     card.append(face);
     const info = el('div', 'snpc-fight-info');
-    info.append(el('div', 'snpc-fight-name', fighter.name));
+    const name = el('div', 'snpc-fight-name', fighter.name);
+    const badge = unitBadge(session.type, fighter.view);
+    if (badge) name.prepend(badge);
+    info.append(name);
     if (fighter.weaponName) {
         // The real weapon, with its tier when it is a tiered one (a default fist has none).
         const tier = fighter.loadout && !fighter.loadout.main.default ? fighter.loadout.main.tierLabel : '';
@@ -343,6 +383,8 @@ function fighterCard(fighter) {
     }
     if (fighter.down) info.append(el('small', 'snpc-fight-downtag', fighter.fled ? 'Fled' : session.state.mode === 'spar' ? 'Yielded' : 'Down'));
     else if (fighter.stun > 0) info.append(el('small', 'snpc-fight-downtag', 'Stunned'));
+    else if ((fighter.effects || []).some(e => e.type === 'bind')) info.append(el('small', 'snpc-fight-downtag', 'Held'));
+    else if (weightOf(fighter) > 0) info.append(el('small', 'snpc-fight-downtag', `Carries ${Math.round(weightOf(fighter) * 100)}%`));
     else if (fighter.guarding) info.append(el('small', 'snpc-fight-downtag', `Guarding ${session.state.fighters[fighter.guarding.id]?.name || ''}`.trim()));
     card.append(info);
     return card;
@@ -374,8 +416,14 @@ function describe(event) {
     if (event.guard) {
         return `${actor.name} stands guard over ${target.name}: blows aimed at ${target.name} go to ${actor.name} instead${event.braced > 0 ? `, and the first is braced (${Math.round(event.braced * 100)}% off)` : ''}.`;
     }
+    if (event.support) {
+        if (event.again) return `${actor.name} — ${event.label}: ${target.name} can act again.`;
+        return `${actor.name} — ${event.label}: ${target.name} has ${andList(event.buffs.map(b => `${b.name} +${b.n}`))} for a turn.`;
+    }
     if (event.ability && event.target === event.actor) {
         const bits = [];
+        if (event.turned) return `${actor.name} turns: ${event.form}!`;
+        if (event.release) return `${actor.name} releases ${event.label}: ${event.form}!`;
         if (event.form) bits.push(`takes up ${event.form}`);
         if (event.healed > 0) bits.push(`recovers ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health`);
         if (event.braced > 0) bits.push(`braces against the next blow (${Math.round(event.braced * 100)}% off)`);
@@ -384,7 +432,7 @@ function describe(event) {
     }
     const band = BANDS[event.band] || event.band;
     const how = event.weapon ? `${event.label}, ${event.weapon}` : event.label;
-    const lead = event.parting ? `${actor.name} catches ${target.name} running (${event.label})` : event.riposte ? `${actor.name} ripostes the blow they turned aside` : event.counter ? `${actor.name} strikes back (${event.label})` : event.offhand ? `${actor.name} strikes again with the second blade (${event.label})` : event.follow ? `${actor.name} follows up` : `${actor.name} — ${how}`;
+    const lead = event.parting ? `${actor.name} catches ${target.name} running (${event.label})` : event.riposte ? `${actor.name} ripostes the blow they turned aside` : event.counter ? `${actor.name} strikes back (${event.label})` : event.twice ? `${actor.name} strikes twice (${event.label})` : event.offhand ? `${actor.name} strikes again with the second blade (${event.label})` : event.follow ? `${actor.name} follows up` : `${actor.name} — ${how}`;
     const edge = event.advantage?.length ? ` (${event.advantage.join(', ')})` : '';
     const pool = target.view.pools[event.pool];
     const amount = pool && asPercent(event.pool) ? `${Math.max(1, Math.round((event.taken / pool.max) * 100))}%` : event.taken;
@@ -396,6 +444,9 @@ function describe(event) {
     if (event.evaded) extras.push(`dodged: ${target.name} gains an opening`);
     if (event.blocked > 0) extras.push(`${event.blocked}% blocked`);
     if (event.healed > 0) extras.push(`recovers ${Math.max(1, Math.round((event.healed / target.view.pools.health.max) * 100))}% health`);
+    if (event.paid) extras.push(`everything ${actor.name} had stored goes into it`);
+    if (event.stored > 0) extras.push(`${target.name} keeps the force of it (${event.stored}% of what they can carry)`);
+    if (event.bound) extras.push(`${target.name} is held in place`);
     if (event.drained > 0) extras.push(`${actor.name} drains ${Math.max(1, Math.round((event.drained / actor.view.pools.health.max) * 100))}% health`);
     const note = extras.length ? ` [${extras.join('; ')}]` : '';
     const blow = event.taken > 0 ? `${band}, ${amount} to ${event.pool}${edge}${note}.` : (event.blocked > 0 ? `${band}, blocked${edge}${note}.` : `${band}${edge}${note}.`);
@@ -483,7 +534,8 @@ async function postReport({ force = false } = {}) {
 function drawBattle(body) {
     if (session.spectator) { drawWatch(body); return; }
     const { state, type } = session;
-    if (state.order.length > 2) {
+    if (session.map) { if (!session.map.root.isConnected) body.append(session.map.root); }
+    else if (state.order.length > 2) {
         // A team fight (fork): your side and theirs, in two columns, as when watching.
         const teams = el('div', 'snpc-fight-teams');
         for (const [side, title] of [['player', 'Your side'], ['foe', 'Their side']]) {
@@ -506,9 +558,9 @@ function drawBattle(body) {
     if (rules.length) body.append(el('small', 'snpc-fight-order', `Rules: ${rules.join(', ')}.`));
 
     if (session.spectators?.length) body.append(el('small', 'snpc-fight-order', `Watching: ${session.spectators.join(', ')}.`));
-    if (session.pace) body.append(el('small', 'snpc-fight-order', `${session.pace.label} fight, aiming for about ${Math.round(session.pace.target)} turns.`));
+    if (session.pace && !session.map) body.append(el('small', 'snpc-fight-order', `${session.pace.label} fight, aiming for about ${Math.round(session.pace.target)} turns.`));
     const order = el('small', 'snpc-fight-order');
-    order.textContent = 'Order: ' + state.order
+    if (!session.map) order.textContent = 'Order: ' + state.order
         .map(id => `${state.fighters[id].name} ${Math.round(state.initiative[id])}`)
         .join(' · ') + `  ·  round ${state.round}`;
     body.append(order);
@@ -519,6 +571,8 @@ function drawBattle(body) {
     for (const event of lines) log.append(el('p', '', describe(event)));
     body.append(log);
     log.scrollTop = log.scrollHeight;
+    // The last blow is shown before the result is.
+    if (session.map?.busy()) return;
 
     if (state.over) {
         const end = el('div', 'snpc-fight-result');
@@ -527,7 +581,6 @@ function drawBattle(body) {
         end.append(el('small', 'notes', session.posting ? 'Keeping the combat result...'
             : session.reported ? (session.kept ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
             : 'The combat result has not been kept.'));
-        body.append(end);
         const row = el('div', 'snpc-fight-actions');
         if (!session.posting) {
             const post = el('button', 'menu_button', 'Send result to the story');
@@ -538,13 +591,16 @@ function drawBattle(body) {
         }
         const again = el('button', 'menu_button', 'New fight');
         again.type = 'button';
-        again.addEventListener('click', () => { stopArt(); keepTalk(); session = null; draw(); });
+        again.addEventListener('click', () => { stopArt(); keepTalk(); session?.map?.destroy(); session = null; draw(); });
         row.append(again);
-        body.append(row);
+        const box = el('div', 'snpc-fight-over');
+        box.append(end, row);
+        if (session.map) session.map.result(box); else body.append(box);
         if (!session.failed) postReport();
         return;
     }
 
+    if (session.map) return;
     const actor = currentActor(state);
     if (!actor) return;
     if (actor.id !== 'player') {
@@ -618,6 +674,25 @@ function drawBattle(body) {
         });
         row.append(button);
     }
+    // Rallies and dances: one button for each friend they can be done for.
+    for (const support of supportsOf(actor)) {
+        for (const friend of living(state, 'player').filter(f => f.id !== actor.id && !f.fled)) {
+            const why = supportBlocked(state, actor, support, friend);
+            const button = el('button', 'menu_button is-ability is-support', `${support.label}: ${friend.name}`);
+            button.type = 'button';
+            button.disabled = Boolean(why);
+            button.title = why || `${support.desc} Takes your turn.`;
+            button.addEventListener('click', () => {
+                const result = takeTurn(type, state, support.key, friend.id);
+                if (!result.ok) { toastr.warning(result.reason, PRODUCT_NAME); return; }
+                persistAll();
+                draw();
+                showArt({ actor, events: result.events || [] });
+                watcherLine({ actor, events: result.events || [] });
+            });
+            row.append(button);
+        }
+    }
     // The tool belt (fork): one use per turn, in place of an attack. Uses come back after the fight.
     for (const tool of toolActions(state, actor)) {
         const button = el('button', 'menu_button is-tool', `${tool.name} ×${tool.uses}`);
@@ -664,300 +739,320 @@ function drawBattle(body) {
     body.append(row);
 }
 
+/** The battlefield the next fight is on, or null for the turn list. When any will do it is rolled here, so what is shown is what is fought on. */
+function nextMap() {
+    const value = combatPrefs().playMap;
+    if (value === NO_MAP) return null;
+    const maps = allMaps();
+    const picked = value && maps.find(m => m.id === value);
+    if (picked) return picked;
+    const rolled = maps.find(m => m.id === rolledMap) || pickMap(maps, '');
+    rolledMap = rolled?.id || '';
+    return rolled;
+}
+
+/** The computer needs a foe for you: who was last picked, or whoever the scene suggests. '' is nobody with a card. */
+function firstFoe(foes, suggested, classes) {
+    const kept = playPick.first;
+    if (kept !== undefined && (kept === '' ? classes.length : foes.some(f => f.id === kept))) return kept;
+    return (foes.find(f => f.name === suggested) || foes[0])?.id || '';
+}
+
+/**
+ * Who is on the two sides as picked, for the screen that sets a fight up. Each side: { title, people, room, add }, each
+ * of its people: { id (in the fight), record, swap?, drop?, pick? (their row of generic enemies) }.
+ */
+function setupSides(type, player, foes, suggested, classes) {
+    if (setupMode === 'watch') {
+        const cast = watchCast(player, foes);
+        tidyPicks(cast);
+        const byId = new Map(cast.map(r => [r.id, r]));
+        const used = new Set([...watchPick.a, ...watchPick.b]);
+        const side = (key, title) => ({
+            title, cast, used, room: watchPick[key].length < MAX_TEAM && cast.some(r => !used.has(r.id)),
+            add: (id) => { watchPick[key].push(id); return `${key}${watchPick[key].length}`; },
+            people: watchPick[key].map((id, slot) => ({
+                id: `${key}${slot + 1}`, record: byId.get(id),
+                swap: (to) => { watchPick[key][slot] = to; },
+                drop: watchPick[key].length > 1 ? () => { watchPick[key].splice(slot, 1); } : null,
+            })),
+        });
+        return { player: side('a', 'Team A'), foe: side('b', 'Team B') };
+    }
+    const byId = new Map(foes.map(r => [r.id, r]));
+    const tidy = (list, banned) => list.filter((id, i) => byId.has(id) && !banned.has(id) && list.indexOf(id) === i).slice(0, MAX_TEAM - 1);
+    let first = firstFoe(foes, suggested, classes);
+    playPick.foes = tidy(playPick.foes, new Set([first]));
+    if (!first && playPick.foes.length) first = playPick.first = playPick.foes.shift();
+    playPick.allies = tidy(playPick.allies, new Set([first, ...playPick.foes]));
+    playPick.generic = tidyGenericPicks(playPick.generic, classes);
+    const line = [first, ...playPick.foes].filter(Boolean);
+    const setLine = (ids) => { playPick.first = ids[0] || ''; playPick.foes = ids.slice(1); };
+    const used = new Set([...line, ...playPick.allies]);
+    const generics = expandGenericPicks(playPick.generic, classes, type,
+        { taken: [player.name, ...foes.map(f => f.name)], limit: MAX_GENERIC_SIDE - line.length, imageOf: (classId) => enemyPortraitUrl(type.id, classId) });
+    const free = foes.some(r => !used.has(r.id));
+    return {
+        player: {
+            title: 'Your side', cast: foes, used, room: playPick.allies.length < MAX_TEAM - 1 && free,
+            add: (id) => { playPick.allies.push(id); return id; },
+            people: [{ id: 'player', record: player }, ...playPick.allies.map((id, slot) => ({
+                id, record: byId.get(id), swap: (to) => { playPick.allies[slot] = to; }, drop: () => { playPick.allies.splice(slot, 1); },
+            }))],
+        },
+        foe: {
+            title: 'Their side', cast: line.length < MAX_TEAM ? foes : [], used, classes, room: (line.length < MAX_TEAM && free) || (classes.length > 0 && line.length + genericCount(playPick.generic) < MAX_GENERIC_SIDE),
+            add: (id) => { setLine([...line, id]); return id; },
+            addClass: (classId) => {
+                const had = playPick.generic.find(p => p.classId === classId && p.count < MAX_GENERIC_COUNT);
+                if (had) had.count++; else playPick.generic.push({ classId, count: 1 });
+            },
+            people: [
+                ...line.map((id, slot) => ({
+                    id, record: byId.get(id), swap: (to) => setLine(line.map((x, i) => (i === slot ? to : x))), drop: () => setLine(line.filter(x => x !== id)),
+                })),
+                ...generics.map(record => ({ id: record.id, record, pick: playPick.generic.find(p => p.classId === record.classId) })),
+            ],
+        },
+    };
+}
+
+/**
+ * The screen a fight is set up on, to fight or to watch: the battlefield with everybody where they will start, and
+ * beside it whoever was tapped, with their weapon and tools. Nothing has begun until Start battle.
+ */
 function drawSetup(body) {
     const type = activeCombatType();
-    if (!type) {
-        body.append(el('p', 'notes', 'Pick world rules for this world in World Management, then come back.'));
-        return;
-    }
-    const { player, foes, suggested } = roster();
-    if (!player) {
-        body.append(el('p', 'notes', 'There is no persona to fight as yet.'));
-        return;
-    }
+    const { player, foes, suggested } = type ? roster() : {};
     // Generic enemies (fork): classes with no character card, picked by how many of each.
-    const classes = genericClasses(type.id);
-    if (!foes.length && !classes.length) {
-        body.append(el('p', 'notes', 'There are no characters to fight. You can also add generic enemies under Modules, Combat, Generic Enemies.'));
-        return;
-    }
+    const classes = type ? genericClasses(type.id) : [];
+    const problem = !type ? 'Pick world rules for this world in World Management, then come back.'
+        : !player ? 'There is no persona to fight as yet.'
+            : !foes.length && !classes.length ? 'There are no characters to fight. You can also add generic enemies under Modules, Combat, Generic Enemies.' : '';
+    if (problem) { ready = null; body.append(el('p', 'notes', problem)); return; }
 
     { const warn = buildPersonaWarning(); if (warn) body.append(warn); }
-    body.append(el('p', 'snpc-fight-type', type.name));
-
+    const button = (text, title, onClick, className = '') => {
+        const b = el('button', `menu_button ${className}`.trim(), text);
+        b.type = 'button';
+        if (title) b.title = title;
+        b.addEventListener('click', onClick);
+        return b;
+    };
     const modes = el('div', 'snpc-fight-modes');
     for (const [id, text, tip] of [['play', 'Fight', 'You take the turns'], ['watch', 'Watch', 'Pick two teams and spectate, talking to the fighters as it goes']]) {
-        const b = el('button', `menu_button${setupMode === id ? ' is-active' : ''}`, text);
-        b.type = 'button';
-        b.title = tip;
-        b.addEventListener('click', () => { setupMode = id; draw(); });
-        modes.append(b);
+        modes.append(button(text, tip, () => { setupMode = id; setupShown = ''; draw(); }, setupMode === id ? 'is-active' : ''));
     }
+    modes.append(el('span', 'snpc-fight-type', type.name));
     body.append(modes);
-    // Search and sort for every list of characters on this screen, the teams, the allies and the spectators: it follows them as they are drawn.
-    attachCharacterFinder(body, { place: (bar) => modes.after(bar) });
-    if (setupMode === 'watch') { drawWatchSetup(body, type, player, foes); return; }
-
-    // One box for the other side: the first opponent, any more of them, and the button that adds one.
-    const foeBox = el('div', 'snpc-fight-team-box is-b');
-    foeBox.append(el('div', 'snpc-fight-team-title', 'Against'));
-    const select = el('select', 'text_pole');
-    select.dataset.chars = '1';   // the search and sort bar above the teams orders and filters this list
-    if (classes.length) select.append(new Option('No character: generic enemies only', ''));
-    for (const foe of foes) {
-        const option = el('option', '', foe.name + (hasTypeData(foe, type.dataKey) ? '' : ' (defaults)'));
-        option.value = foe.id;
-        select.append(option);
+    const watch = setupMode === 'watch';
+    if (watch && watchCast(player, foes).length < 2) {
+        ready = null;
+        body.append(el('p', 'notes', 'Watching needs at least two characters.'));
+        return;
     }
-    const suggestedFoe = foes.find(f => f.name === suggested);
-    if (suggestedFoe) select.value = suggestedFoe.id;
-    else if (foes.length) select.value = foes[0].id;
-    // Coming back from the equipment screen: the same first foe as before (or none, for generic enemies only).
-    if (playPick.first !== undefined && (playPick.first === '' ? classes.length : foes.some(f => f.id === playPick.first))) select.value = playPick.first;
-    const firstRow = el('div', 'snpc-fight-team-row');
-    firstRow.append(select);
-    foeBox.append(firstRow);
-    const foeRows = el('div', 'snpc-fight-team-rows');
-    foeBox.append(foeRows);
-    body.append(foeBox);
 
-    // Fighting with a team (fork): more foes, and allies at your side, who act on their own.
-    const byId = new Map(foes.map(r => [r.id, r]));
-    const cardFoe = () => byId.get(select.value) || null;
-    // Generic enemies fill the far side up to MAX_GENERIC_SIDE, after the characters on it.
-    const genericRoom = () => Math.max(0, MAX_GENERIC_SIDE - (cardFoe() ? 1 : 0) - playPick.foes.length);
-    const genericRecords = () => expandGenericPicks(playPick.generic, classes, type,
-        { taken: [player.name, ...foes.map(f => f.name)], limit: genericRoom(), imageOf: (classId) => enemyPortraitUrl(type.id, classId) });
-    // Who is on the other side: the first character picked (or, with none, the first other one), then the rest.
-    const lineup = () => {
-        const more = playPick.foes.map(id => byId.get(id)).filter(Boolean);
-        const gens = genericRecords();
-        const first = cardFoe();
-        if (first) return { foe: first, more: [...more, ...gens] };
-        const all = [...more, ...gens];
-        return { foe: all[0] || null, more: all.slice(1) };
-    };
-    const genericBox = el('div', 'snpc-fight-team-box is-b snpc-fight-generic');
-    const drawGeneric = () => {
-        genericBox.replaceChildren();
-        genericBox.append(el('div', 'snpc-fight-team-title', 'Generic enemies (no card)'));
-        if (!classes.length) {
-            genericBox.append(el('small', 'notes', 'None for this world yet. Add classes, like a Hollow or a Titan, under Modules, Combat, Generic Enemies.'));
-            return;
+    const sides = setupSides(type, player, foes, suggested, classes);
+    const everyone = [...sides.player.people, ...sides.foe.people];
+    const adding = setupShown === '+player' ? 'player' : setupShown === '+foe' ? 'foe' : '';
+    if (adding && !sides[adding].room) setupShown = '';
+    if (!setupShown.startsWith('+') && !everyone.some(p => p.id === setupShown)) setupShown = everyone[0].id;
+    const show = (id) => { setupShown = id; draw(); };
+
+    /* ---- the stakes and the rest, which the fight is made of ---- */
+    const guard = type.pools.some(p => p.role === 'guard');
+    const levels = difficultyRows(type);
+    const wanted = watch ? watchPick.mode : playPick.stakes || combatPrefs().playStakes || 'spar';
+    const mode = guard && wanted === 'spar' ? 'spar' : 'fight';
+    // The level last chosen, if this world has it; otherwise the even one.
+    const level = levels.find(r => String(r.level) === String(playPick.diff || combatPrefs().playDifficulty)) || levels.find(r => !(Number(r.mod) || 0)) || levels[0];
+    const pick = watch ? watchPick : playPick;
+    const cast = watch ? watchCast(player, foes) : foes;
+    const spectators = () => chosenSpectators(cast, everyone.map(p => p.record));
+    const people = [...sides.player.people.map(p => ({ ...p, side: 'player' })), ...sides.foe.people.map(p => ({ ...p, side: 'foe' }))]
+        .map(p => ({ id: p.id, name: p.record.name || 'You', side: p.side, basic: !isGeneric(p.record), data: startData(p.record, type) }));
+    const foeRecords = sides.foe.people.map(p => p.record);
+    const allyRecords = sides.player.people.slice(1).map(p => p.record);
+    // Kept as one object from drawing to drawing: what was said before the fight, and a reply on its way, hang on it.
+    ready = Object.assign(ready || {}, {
+        type, mode, watch, player, crowding: pick.crowding, aiFlee: pick.aiFlee, spectators: spectators(),
+        foe: foeRecords[0] || null, allies: allyRecords, more: foeRecords.slice(1),
+        diffMod: watch ? 0 : Number(level?.mod) || 0, diffLevel: watch ? 0 : Number(level?.level) || 0,
+        a: sides.player.people.map(p => p.record), b: foeRecords,
+    });
+
+    /* ---- the battlefield ---- */
+    const stage = el('div', 'snpc-fight-stage');
+    const value = combatPrefs().playMap;
+    const map = nextMap();
+    const choose = (id) => { combatPrefs().playMap = id; rolledMap = ''; saveSettings(); draw(); };
+    const choices = ['', ...allMaps().map(m => m.id), NO_MAP];
+    const at = Math.max(0, choices.indexOf(value));
+    const step = (by) => choose(choices[(at + by + choices.length) % choices.length]);
+    const names = el('select', 'text_pole');
+    names.setAttribute('aria-label', 'Battlefield');
+    names.append(new Option('Any battlefield', ''), ...allMaps().map(m => new Option(m.name, m.id)), new Option('No map: take turns in a list', NO_MAP));
+    names.value = choices[at];
+    names.addEventListener('change', () => choose(names.value));
+    const bar = el('div', 'snpc-fight-stage-bar');
+    bar.append(button('‹', 'The battlefield before', () => step(-1)), names, button('›', 'The next battlefield', () => step(1)));
+    if (!at) bar.append(button('Another', 'Rolls for another battlefield', () => { const was = rolledMap; for (let i = 0; i < 20 && rolledMap === was; i++) { rolledMap = ''; nextMap(); } draw(); }));
+    const state = people.some(p => p.side === 'foe') ? startFight(type, people, { mode, seed: setupSeed }) : null;
+    stage.append(bar, setupBoard({
+        type, state, map, shown: setupShown,
+        person: (id) => { const r = everyone.find(p => p.id === id)?.record; return { names: [r?.name, r?.className], portrait: typeof r?.imageUrl === 'string' ? r.imageUrl : '' }; },
+        onPick: show,
+        add: { player: sides.player.room ? () => show('+player') : null, foe: sides.foe.room ? () => show('+foe') : null },
+        alone: state ? null : { id: 'player', name: player.name || 'You' },
+    }));
+    stage.append(el('small', 'notes', !map ? 'Without a map everybody takes turns in a list.' : `${!at ? `${map.name}. ` : ''}${type.id === 'bleach' ? 'The rank in Hohō, Sonído or Hirenkyaku says how many steps somebody takes. From B they walk on air, over water and mountains; from S enemies cannot block them.' : 'MOV on the sheet says how many steps somebody takes. Forests cost 2; only flyers cross mountains and water.'}`));
+
+    /* ---- whoever was tapped ---- */
+    const who = el('div', 'snpc-fight-weapon-edit snpc-fight-who');
+    if (setupShown.startsWith('+')) {
+        const side = sides[setupShown.slice(1)];
+        who.classList.add(setupShown === '+foe' ? 'is-foe' : 'is-player');
+        who.append(el('div', 'snpc-fight-weapon-title', `Add to: ${side.title}`));
+        const open = side.cast.filter(r => !side.used.has(r.id));
+        if (open.length) {
+            const select = charSelect(open, type, '');
+            select.prepend(Object.assign(new Option('Pick somebody...', ''), { selected: true }));
+            select.options[0].dataset.fixed = '1';
+            select.addEventListener('change', () => { if (select.value) show(side.add(select.value)); });
+            who.append(select);
+            if (setupShown === '+player' && !watch) who.append(el('small', 'notes', 'On a map you steer everybody on your side. In a list they take their own turns.'));
         }
-        playPick.generic = tidyGenericPicks(playPick.generic, classes);
-        playPick.generic.forEach((pick, slot) => {
-            const row = el('div', 'snpc-fight-generic-row');
-            const kind = el('select', 'text_pole');
-            for (const c of classes) kind.append(new Option(c.name, c.id));
-            kind.value = pick.classId;
-            kind.addEventListener('change', () => { playPick.generic[slot].classId = kind.value; drawGeneric(); showPace(); });
+        if (side.addClass) {
+            who.append(el('small', 'notes', classes.length ? 'Or enemies with no character card:' : 'Enemies with no character card, like a Hollow or a Titan, are made under Modules, Combat, Generic Enemies.'));
+            const row = el('div', 'snpc-fight-actions');
+            for (const c of classes) row.append(button(`+ ${c.name}`, c.note || '', () => { side.addClass(c.id); draw(); }));
+            if (classes.length) who.append(row);
+        }
+        who.append(button('Done', '', () => show(everyone[0].id)));
+    } else {
+        const p = everyone.find(x => x.id === setupShown);
+        const mine = sides.player.people.includes(p);
+        const side = mine ? sides.player : sides.foe;
+        who.classList.add(mine ? 'is-player' : 'is-foe');
+        const title = el('div', 'snpc-fight-who-head');
+        title.append(el('b', '', p.record.name || 'You'), el('small', 'notes', side.title));
+        if (p.drop) title.append(button('Take out', `Takes ${p.record.name} out of the fight`, () => { p.drop(); setupShown = ''; draw(); }));
+        who.append(title);
+        if (p.swap) {
+            const label = el('label', 'snpc-fight-field', 'Who');
+            const select = charSelect(side.cast.length ? side.cast : foes, type, p.record.id, side.used);
+            select.addEventListener('change', () => { p.swap(select.value); if (!watch) setupShown = select.value; draw(); });
+            label.append(select);
+            who.append(label);
+        }
+        if (p.pick) {
+            const label = el('label', 'snpc-fight-field', `How many: ${p.record.className}`);
             const count = el('input', 'text_pole');
-            count.type = 'number';
-            count.min = '1';
-            count.max = String(MAX_GENERIC_COUNT);
-            count.value = String(pick.count);
-            count.title = 'How many of them';
-            count.addEventListener('change', () => { playPick.generic[slot].count = Number(count.value) || 1; drawGeneric(); drawTeams(); showPace(); });
-            const del = el('button', 'menu_button', '×');
-            del.type = 'button';
-            del.title = 'Take them out';
-            del.addEventListener('click', () => { playPick.generic.splice(slot, 1); drawGeneric(); drawTeams(); showPace(); });
-            row.append(kind, el('span', '', '×'), count, del);
-            genericBox.append(row);
-        });
-        const want = genericCount(playPick.generic);
-        if (want < genericRoom()) {
-            const add = el('button', 'menu_button', '+ Add generic enemies');
-            add.type = 'button';
-            add.addEventListener('click', () => { playPick.generic.push({ classId: classes[0].id, count: 1 }); drawGeneric(); drawTeams(); showPace(); });
-            genericBox.append(add);
-        }
-        if (want) {
-            const names = genericRecords().map(r => r.name);
-            const cut = want > names.length ? ` Only ${names.length} can join: at most ${MAX_GENERIC_SIDE} on that side.` : '';
-            genericBox.append(el('small', 'notes', `${genericSummary(playPick.generic, classes)}: ${andList(names)}.${cut}`));
-        }
-    };
-    const teamBox = el('div', 'snpc-fight-teams-setup snpc-fight-playteams');
-    const drawTeams = () => {
-        teamBox.replaceChildren();
-        foeRows.replaceChildren();
-        foeBox.querySelector('.snpc-fight-add-foe')?.remove();
-        const tidy = (list, banned) => list.filter((id, i) => byId.has(id) && !banned.has(id) && list.indexOf(id) === i).slice(0, MAX_TEAM - 1);
-        playPick.foes = tidy(playPick.foes, new Set([select.value]));
-        playPick.allies = tidy(playPick.allies, new Set([select.value, ...playPick.foes]));
-        const taken = () => new Set([select.value, ...playPick.foes, ...playPick.allies]);
-        for (const [key, title, tip] of [
-            ['foes', '', 'Up to three more on their side.'],
-            ['allies', 'With you (optional)', 'Up to three at your side. They take their own turns: press Continue when it is theirs.'],
-        ]) {
-            // More foes join the Against box above; allies get a box of their own.
-            const box = key === 'foes' ? foeBox : el('div', 'snpc-fight-team-box is-a');
-            const rows = key === 'foes' ? foeRows : box;
-            if (key === 'allies') {
-                box.append(el('div', 'snpc-fight-team-title', title));
-                box.append(el('small', 'notes', tip));
-            }
-            playPick[key].forEach((id, slot) => {
-                const row = el('div', 'snpc-fight-team-row');
-                const pick = el('select', 'text_pole');
-                pick.dataset.chars = '1';
-                const used = taken();
-                for (const r of foes) {
-                    const option = new Option(r.name + (hasTypeData(r, type.dataKey) ? '' : ' (defaults)'), r.id);
-                    option.disabled = used.has(r.id) && r.id !== id;
-                    pick.append(option);
-                }
-                pick.value = id;
-                pick.addEventListener('change', () => { playPick[key][slot] = pick.value; drawTeams(); showPace(); });
-                const del = el('button', 'menu_button', '×');
-                del.type = 'button';
-                del.title = 'Take them out';
-                del.addEventListener('click', () => { playPick[key].splice(slot, 1); drawTeams(); showPace(); });
-                row.append(pick, del);
-                rows.append(row);
+            Object.assign(count, { type: 'number', min: '0', max: String(MAX_GENERIC_COUNT), value: String(p.pick.count) });
+            count.addEventListener('change', () => {
+                const n = Math.floor(Number(count.value)) || 0;
+                if (n > 0) p.pick.count = n; else playPick.generic.splice(playPick.generic.indexOf(p.pick), 1);
+                draw();
             });
-            const free = foes.find(r => !taken().has(r.id));
-            if (playPick[key].length < MAX_TEAM - 1 && free) {
-                const add = el('button', `menu_button${key === 'foes' ? ' snpc-fight-add-foe' : ''}`, key === 'allies' ? '+ Add an ally' : '+ Add another opponent');
-                add.type = 'button';
-                add.addEventListener('click', () => { playPick[key].push(free.id); drawTeams(); showPace(); });
-                box.append(add);
-            }
-            if (key === 'allies') teamBox.append(box);
+            label.append(count);
+            who.append(label);
         }
-        const generics = genericRecords().length;
-        if (playPick.allies.length || playPick.foes.length || generics > 1 || (generics && cardFoe())) {
-            const n = 1 + playPick.allies.length;
-            const m = (cardFoe() ? 1 : 0) + playPick.foes.length + generics;
-            teamBox.append(el('small', 'snpc-fight-pace', `${n} against ${m}.${n !== m ? ' The side with fewer fighters has its back to the wall: a small edge for each foe more than it has friends.' : ''}`));
-        }
+        if (p.id === 'player' && !hasTypeData(player, type.dataKey)) who.append(el('small', 'notes', "You have no combat sheet for this world, so the type's defaults are used. Choosing a weapon here gives you one."));
+        who.append(isGeneric(p.record) ? genericGearNote(p.record, type) : renderLoadoutPicker(p.record, type, { mode, onChange: () => draw() }));
+    }
+
+    /* ---- what is seldom changed ---- */
+    const options = el('details', 'snpc-fight-options');
+    options.open = optionsOpen;
+    options.addEventListener('toggle', () => { optionsOpen = options.open; });
+    const said = [mode === 'spar' ? 'Spar' : 'Fight', watch || !level ? '' : `level ${level.level}`, pick.crowding ? 'crowding' : '', pick.aiFlee ? 'fighters may run' : '', ready.spectators.length ? `${ready.spectators.length} watching` : ''].filter(Boolean);
+    options.append(el('summary', '', `Options: ${said.join(', ')}`));
+    const field = (text, select, onChange) => {
+        const label = el('label', 'snpc-fight-field', text);
+        select.addEventListener('change', () => { onChange(select.value); draw(); });
+        label.append(select);
+        options.append(label);
     };
-    select.addEventListener('change', () => { drawTeams(); drawGeneric(); });
-    drawTeams();
-    drawGeneric();
-    body.append(genericBox);
-    body.append(teamBox);
-    body.append(ruleChecks(playPick));
-
-    const mode = el('label', 'snpc-fight-field', 'Stakes');
-    const modeSelect = el('select', 'text_pole');
-    modeSelect.append(new Option('Spar — guard, then yield', 'spar'));
-    modeSelect.append(new Option('Fight — health', 'fight'));
-    if (!type.pools.some(p => p.role === 'guard')) {
-        modeSelect.options[0].disabled = true;
-        modeSelect.value = 'fight';
+    const stakes = el('select', 'text_pole');
+    stakes.append(new Option('Spar: guard, then yield', 'spar'), new Option('Fight: health', 'fight'));
+    stakes.options[0].disabled = !guard;
+    stakes.value = mode;
+    field('Stakes', stakes, (v) => { if (watch) watchPick.mode = v; else { playPick.stakes = v; combatPrefs().playStakes = v; saveSettings(); } });
+    if (!watch && level) {
+        const diff = el('select', 'text_pole');
+        for (const r of levels) { const mod = Number(r.mod) || 0; diff.append(new Option(`Level ${r.level}${mod ? ` (${mod > 0 ? '+' : ''}${mod})` : ''}`, String(r.level))); }
+        diff.value = String(level.level);
+        field('Difficulty', diff, (v) => { playPick.diff = v; combatPrefs().playDifficulty = v; saveSettings(); });
     }
-    // The stakes and the difficulty are remembered: they used to be rebuilt at the middle level every time this screen was drawn
-    // (coming back from the equipment screen, switching to Watch and back), so a chosen level always went back to 2.
-    const savedStakes = playPick.stakes || combatPrefs().playStakes;
-    if (savedStakes && [...modeSelect.options].some(o => o.value === savedStakes && !o.disabled)) modeSelect.value = savedStakes;
-    modeSelect.addEventListener('change', () => { playPick.stakes = modeSelect.value; combatPrefs().playStakes = modeSelect.value; saveSettings(); });
-    mode.append(modeSelect);
-    body.append(mode);
-
-    const diff = el('label', 'snpc-fight-field', 'Difficulty');
-    const diffSelect = el('select', 'text_pole');
-    for (const row of difficultyRows(type)) {
-        const mod = Number(row.mod) || 0;
-        const option = new Option(`Level ${row.level}${mod ? ` (${mod > 0 ? '+' : ''}${mod})` : ''}`, String(row.level));
-        option.dataset.mod = String(mod);
-        diffSelect.append(option);
-    }
-    const even = [...diffSelect.options].find(o => o.dataset.mod === '0');
-    if (even) diffSelect.value = even.value;
-    // The level last chosen, if this world has it; otherwise the even one as before.
-    const savedDiff = playPick.diff || combatPrefs().playDifficulty;
-    if (savedDiff && [...diffSelect.options].some(o => o.value === savedDiff)) diffSelect.value = savedDiff;
-    diffSelect.addEventListener('change', () => { playPick.diff = diffSelect.value; combatPrefs().playDifficulty = diffSelect.value; saveSettings(); });
-    diff.append(diffSelect);
-    body.append(diff);
-
-    if (!hasTypeData(player, type.dataKey)) {
-        body.append(el('small', 'notes', "You have no combat sheet for this world, so the type's defaults are used. Choosing a weapon on the next screen gives you one."));
-    }
-
+    const rules = ruleChecks(pick);
+    rules.addEventListener('change', () => draw());
+    options.append(rules);
     // Condition: what each of them is carrying in from earlier fights.
     const statusBox = el('div', 'snpc-fight-status');
-    const check = el('button', 'menu_button', 'Check status');
-    check.type = 'button';
-    const teamRecords = () => [...playPick.allies, ...playPick.foes].map(id => byId.get(id)).filter(Boolean);
-    check.addEventListener('click', () => {
-        const foe = cardFoe();
+    const check = button('Check status', '', () => {
         statusBox.replaceChildren();
-        for (const [who, rec] of [[player.name || 'You', player], ...(foe ? [[foe.name, foe]] : []), ...teamRecords().map(r => [r.name, r])]) {
-            const grade = getTypeData(rec, type.dataKey).status || STATUS_DEFAULT;
-            const pct = Math.round(fractionFromStatus(grade) * 100);
-            statusBox.append(el('div', 'snpc-fight-status-row', `${who}: ${grade} (about ${pct}% health)`));
+        for (const { record } of everyone.filter(p => !isGeneric(p.record))) {
+            const grade = getTypeData(record, type.dataKey).status || STATUS_DEFAULT;
+            statusBox.append(el('div', 'snpc-fight-status-row', `${record.name || 'You'}: ${grade} (about ${Math.round(fractionFromStatus(grade) * 100)}% health)`));
         }
-        if (genericCount(playPick.generic)) statusBox.append(el('div', 'snpc-fight-status-row', 'Generic enemies always start at full health.'));
+        if (everyone.some(p => isGeneric(p.record))) statusBox.append(el('div', 'snpc-fight-status-row', 'Generic enemies always start at full health.'));
     });
-    const reset = el('button', 'menu_button', 'Reset status');
-    reset.type = 'button';
-    reset.title = 'Puts you and the opponent back to full health (S+). For when you are testing.';
-    reset.addEventListener('click', () => {
-        const n = resetStatus(type, [player, cardFoe(), ...teamRecords()]);
-        check.click();
-    });
-    body.append(check, reset, statusBox);
+    const reset = button('Reset status', 'Puts everybody here back to full health (S+). For when you are testing.', () => { resetStatus(type, everyone.map(p => p.record)); check.click(); });
+    const condition = el('div', 'snpc-fight-actions');
+    condition.append(check, reset);
+    options.append(condition, statusBox);
+    const rival = !watch && ready.foe && !isGeneric(ready.foe) ? ready.foe : null;
+    if (rival) {
+        const row = el('div', 'snpc-fight-history');
+        row.append(el('small', 'snpc-fight-pace', `Against ${rival.name}: ${tallyText(tallyAgainst(rival.name))}.`), button('History', '', () => openRivalryEditor(rival.name)));
+        options.append(row);
+    }
+    const fighting = new Set(everyone.map(p => p.record.id));
+    drawSpectatorPicker(options, cast.filter(r => !fighting.has(r.id)), () => { if (ready) ready.spectators = spectators(); });
 
-    const historyRow = el('div', 'snpc-fight-history');
-    const historyText = el('small', 'snpc-fight-pace');
-    const historyBtn = el('button', 'menu_button', 'History');
-    historyBtn.type = 'button';
-    const currentFoe = () => cardFoe();
-    const showHistory = () => {
-        const foe = currentFoe();
-        historyRow.style.display = foe ? '' : 'none';
-        if (foe) historyText.textContent = `Against ${foe.name}: ${tallyText(tallyAgainst(foe.name))}.`;
-    };
-    historyBtn.addEventListener('click', () => { const foe = currentFoe(); if (foe) openRivalryEditor(foe.name); });
-    historyRow.append(historyText, historyBtn);
-    showHistory();
-    select.addEventListener('change', showHistory);
-    body.append(historyRow);
+    /* ---- how it will go, and off ---- */
+    const foot = el('div', 'snpc-fight-foot');
+    const words = [];
+    if (state) {
+        if (!watch) {
+            // How hard this fight is, from level and the gap between their stats and yours.
+            const r = rate(type, people);
+            words.push(`${r.label}: about ${mode === 'spar' ? Math.max(2, Math.round(r.turns * SPAR_SHARE)) : Math.round(r.turns)} turns.`);
+            // A world with an elemental wheel (Black Clover): how the two affinities meet. Nothing for the others.
+            const wheel = wheelNote(type, project(people[0].data, type), project(people.find(p => p.side === 'foe').data, type), player.name || 'You', ready.foe.name);
+            if (wheel) words.push(wheel);
+        }
+        const n = sides.player.people.length;
+        const m = sides.foe.people.length;
+        if (n > 1 || m > 1) words.push(`${n} against ${m}.${n !== m ? ' The side with fewer fighters has its back to the wall: a small edge for each foe more than it has friends.' : ''}`);
+        const want = genericCount(playPick.generic);
+        const came = foeRecords.filter(isGeneric).length;
+        if (!watch && want > came) words.push(`Only ${came} of ${want} generic enemies can join: at most ${MAX_GENERIC_SIDE} on that side.`);
+    } else words.push('Tap + at the top of the battlefield to add somebody to fight.');
+    const start = button('Start battle', '', () => (watch ? beginWatch() : beginFight()), 'snpc-fight-start');
+    start.disabled = !state || Boolean(ready.talking);
+    foot.append(start, el('small', 'snpc-fight-pace', words.join(' ')));
 
-    const peopleNow = () => {
-        const { foe, more } = lineup();
-        if (!foe) return null;
-        const pick = (ids) => ids.map(id => byId.get(id)).filter(Boolean);
-        return peopleFor(type, player, foe, pick(playPick.allies), more);
-    };
+    const side = el('div', 'snpc-fight-side');
+    side.append(who, options);
+    const both = el('div', 'snpc-fight-setup');
+    both.append(stage, side);
+    body.append(both, foot);
+    // Search and sort for every list of characters on this screen: it follows them as they are drawn.
+    if (body.querySelector('select[data-chars]')) attachCharacterFinder(body, { place: (find) => who.prepend(find) });
+}
 
-    // How hard this fight is, from level and the gap between their stats and yours.
-    const paceLine = el('small', 'snpc-fight-pace');
-    const showPace = () => {
-        const people = peopleNow();
-        if (!people) { paceLine.textContent = 'Pick a character, or add generic enemies, to fight.'; return; }
-        const r = rate(type, people);
-        const turns = modeSelect.value === 'spar' ? Math.max(2, Math.round(r.turns * SPAR_SHARE)) : Math.round(r.turns);
-        paceLine.textContent = `${r.label}: about ${turns} turns (each side's action counts as one).`;
-    };
-    showPace();
-    select.addEventListener('change', showPace);
-    modeSelect.addEventListener('change', showPace);
-    body.append(paceLine);
-
-    drawSpectatorPicker(body, foes);
-
-    // Start no longer begins the fight: it opens the equipment screen, where you can still back out.
-    const start = el('button', 'menu_button snpc-fight-start', 'Next: equipment');
-    start.type = 'button';
-    start.addEventListener('click', () => {
-        const { foe, more } = lineup();
-        if (!foe) { toastr.info('Pick a character, or add generic enemies, to fight.', PRODUCT_NAME); return; }
-        const allies = playPick.allies.map(id => byId.get(id)).filter(Boolean);
-        playPick.first = cardFoe()?.id ?? '';
-        ready = {
-            type, player, foe, allies, more, mode: modeSelect.value, diffMod: Number(diffSelect.selectedOptions[0]?.dataset.mod) || 0, diffLevel: Number(diffSelect.value) || 0,
-            crowding: playPick.crowding, aiFlee: playPick.aiFlee,
-            spectators: chosenSpectators(foes, [player, foe, ...allies, ...more]),
-        };
-        openWho.clear();
-        draw();
-    });
-    body.append(start);
+/** A list of characters, those already fighting greyed out. */
+function charSelect(cast, type, value, used = new Set()) {
+    const select = el('select', 'text_pole');
+    select.dataset.chars = '1';   // the search and sort bar orders and filters this list
+    for (const r of cast) {
+        const option = new Option(r.name + (hasTypeData(r, type.dataKey) ? '' : ' (defaults)'), r.id);
+        option.disabled = used.has(r.id) && r.id !== value;
+        select.append(option);
+    }
+    if (value) select.value = value;
+    return select;
 }
 
 /**
@@ -966,73 +1061,11 @@ function drawSetup(body) {
  */
 function peopleFor(type, player, foe, allies = [], more = []) {
     return [
-        { id: 'player', name: player.name || 'You', side: 'player', data: startData(player, type) },
-        ...allies.map(r => ({ id: r.id, name: r.name, side: 'player', data: startData(r, type) })),
-        { id: foe.id, name: foe.name, side: 'foe', data: startData(foe, type) },
-        ...more.map(r => ({ id: r.id, name: r.name, side: 'foe', data: startData(r, type) })),
+        { id: 'player', name: player.name || 'You', side: 'player', basic: true, data: startData(player, type) },
+        ...allies.map(r => ({ id: r.id, name: r.name, side: 'player', basic: !isGeneric(r), data: startData(r, type) })),
+        { id: foe.id, name: foe.name, side: 'foe', basic: !isGeneric(foe), data: startData(foe, type) },
+        ...more.map(r => ({ id: r.id, name: r.name, side: 'foe', basic: !isGeneric(r), data: startData(r, type) })),
     ];
-}
-
-/**
- * The equipment screen (fork): the last look before a fight. Each side's weapons and tool belt can
- * be changed here (they are saved on the character), the difficulty is shown as it now stands, and
- * nothing has begun until Begin: Back returns to setup, and closing the window leaves nothing behind.
- */
-function drawReady(body) {
-    if (ready.watch) { drawWatchReady(body); return; }
-    const { type, player, foe, mode } = ready;
-    const allies = ready.allies || [];
-    const more = ready.more || [];
-    body.append(el('p', 'snpc-fight-type', type.name));
-    const against = andList([foe, ...more].map(r => r.name));
-    const withWho = allies.length ? `, with ${andList(allies.map(r => r.name))} at your side` : '';
-    body.append(el('p', 'snpc-fight-turn', `${mode === 'spar' ? 'Spar' : 'Fight'} against ${against}${withWho}. Get ready.`));
-
-    const columns = el('div', 'snpc-fight-weapons snpc-fight-ready');
-    for (const [record, title] of [[player, player.name || 'You'], [foe, foe.name]]) {
-        const box = el('div', 'snpc-fight-weapon-edit');
-        box.append(el('div', 'snpc-fight-weapon-title', title));
-        box.append(isGeneric(record) ? genericGearNote(record, type) : renderLoadoutPicker(record, type, { mode, onChange: () => draw() }));
-        columns.append(box);
-    }
-    body.append(columns);
-    // A team (fork): everyone else gets a panel too, folded until opened, as on the watch screen.
-    for (const [list, title] of [[allies, 'With you'], [more, 'Also against you']]) {
-        if (!list.length) continue;
-        body.append(el('div', 'snpc-fight-team-title', title));
-        for (const record of list) {
-            const box = el('details', 'snpc-fight-weapon-edit');
-            box.open = openWho.has(record.id);
-            box.addEventListener('toggle', () => { if (box.open) openWho.add(record.id); else openWho.delete(record.id); });
-            box.append(el('summary', 'snpc-fight-weapon-title', record.name));
-            box.append(isGeneric(record) ? genericGearNote(record, type) : renderLoadoutPicker(record, type, { mode, onChange: () => draw() }));
-            body.append(box);
-        }
-    }
-    const rules = [ready.crowding ? 'crowding' : '', ready.aiFlee ? 'fighters may run' : ''].filter(Boolean);
-    if (rules.length) body.append(el('small', 'notes', `Rules: ${rules.join(', ')}.`));
-
-    if (ready.spectators?.length) body.append(el('small', 'notes', `Watching: ${ready.spectators.map(r => r.name).join(', ')}.`));
-    const people = peopleFor(type, player, foe, allies, more);
-    // A world with an elemental wheel (Black Clover): how the two affinities meet. Nothing for the others.
-    const firstFoe = people.find(p => p.id === foe.id) || people[1];
-    const wheel = wheelNote(type, project(people[0].data, type), project(firstFoe.data, type), player.name || 'You', foe.name);
-    if (wheel) body.append(el('small', 'notes snpc-fight-wheel', wheel));
-    const r = rate(type, people);
-    const turns = mode === 'spar' ? Math.max(2, Math.round(r.turns * SPAR_SHARE)) : Math.round(r.turns);
-    body.append(el('small', 'snpc-fight-pace', `${r.label}: about ${turns} turns (each side's action counts as one).`));
-
-    const row = el('div', 'snpc-fight-actions');
-    const begin = el('button', 'menu_button snpc-fight-start', 'Begin');
-    begin.type = 'button';
-    begin.disabled = Boolean(ready.talking);
-    begin.addEventListener('click', () => beginFight());
-    const back = el('button', 'menu_button', 'Back');
-    back.type = 'button';
-    back.title = 'Nothing has started. Go back and change who or how you fight.';
-    back.addEventListener('click', () => { ready = null; draw(); });
-    row.append(begin, back);
-    body.append(row);
 }
 
 /** What a generic enemy fights with: its class's own numbers, with nothing to equip. */
@@ -1042,9 +1075,9 @@ function genericGearNote(record, type) {
     return el('small', 'notes', `A ${record.className || 'generic enemy'} with no character card. It fights with ${what} and its class's numbers, at full health, and nothing about it is kept after the fight.${record.note ? ` ${record.note}` : ''}`);
 }
 
-/** Starts the fight set up on the equipment screen. */
+/** Starts the fight as set up. */
 function beginFight() {
-    if (!ready || ready.talking) return;
+    if (!ready?.foe || ready.watch || ready.talking) return;
     const { type, player, foe, mode, diffMod, diffLevel } = ready;
     const allies = ready.allies || [];
     const more = ready.more || [];
@@ -1054,9 +1087,10 @@ function beginFight() {
     // The two opt-in rules (fork), off unless ticked on the setup screen.
     const rules = { crowding: Boolean(ready.crowding), aiFlee: Boolean(ready.aiFlee) };
     const pace = calibrate(type, people, { mode, diff: diffMod, ...rules });
-    const state = startFight(type, people, { mode, diff: diffMod, seed: Date.now(), poolScale: pace.scale, ...rules });
+    const state = startFight(type, people, { mode, diff: diffMod, seed: setupSeed, poolScale: pace.scale, ...rules });
     const openingChat = ready.chat || [];
     ready = null;
+    setupSeed = Date.now();
     session = {
         type,
         state,
@@ -1074,6 +1108,7 @@ function beginFight() {
         failed: false,
     };
     primeFightArt();
+    openMap();
     draw();
 }
 
@@ -1125,135 +1160,7 @@ function tidyPicks(cast) {
     }
 }
 
-function drawWatchSetup(body, type, player, foes) {
-    const cast = watchCast(player, foes);
-    if (cast.length < 2) {
-        body.append(el('p', 'notes', 'Watching needs at least two characters.'));
-        return;
-    }
-    tidyPicks(cast);
-    body.append(el('p', 'notes', `Pick the two teams, one to ${MAX_TEAM} a side, and watch them fight. Everyone is played by the computer, and you can talk to any of them as it goes.`));
-
-    const teams = el('div', 'snpc-fight-teams-setup');
-    for (const [side, title] of [['a', 'Team A'], ['b', 'Team B']]) {
-        const box = el('div', `snpc-fight-team-box is-${side}`);
-        box.append(el('div', 'snpc-fight-team-title', title));
-        const used = new Set([...watchPick.a, ...watchPick.b]);
-        watchPick[side].forEach((id, slot) => {
-            const row = el('div', 'snpc-fight-team-row');
-            const select = el('select', 'text_pole');
-            select.dataset.chars = '1';
-            for (const r of cast) {
-                const option = new Option(r.name + (hasTypeData(r, type.dataKey) ? '' : ' (defaults)'), r.id);
-                option.disabled = used.has(r.id) && r.id !== id;
-                select.append(option);
-            }
-            select.value = id;
-            select.addEventListener('change', () => { watchPick[side][slot] = select.value; draw(); });
-            row.append(select);
-            if (watchPick[side].length > 1) {
-                const del = el('button', 'menu_button', '×');
-                del.type = 'button';
-                del.title = 'Take them out of the team';
-                del.addEventListener('click', () => { watchPick[side].splice(slot, 1); draw(); });
-                row.append(del);
-            }
-            box.append(row);
-        });
-        const free = cast.find(r => !used.has(r.id));
-        if (watchPick[side].length < MAX_TEAM && free) {
-            const add = el('button', 'menu_button', '+ Add a fighter');
-            add.type = 'button';
-            add.addEventListener('click', () => { watchPick[side].push(free.id); draw(); });
-            box.append(add);
-        }
-        teams.append(box);
-    }
-    body.append(teams);
-
-    const byIdAll = new Map(cast.map(r => [r.id, r]));
-    const picked = () => [...watchPick.a, ...watchPick.b].map(id => byIdAll.get(id)).filter(Boolean);
-    const watchStatus = el('div', 'snpc-fight-status');
-    const watchCheck = el('button', 'menu_button', 'Check status');
-    watchCheck.type = 'button';
-    watchCheck.addEventListener('click', () => {
-        watchStatus.replaceChildren();
-        for (const rec of picked()) {
-            const grade = getTypeData(rec, type.dataKey).status || STATUS_DEFAULT;
-            watchStatus.append(el('div', 'snpc-fight-status-row', `${rec.name}: ${grade} (about ${Math.round(fractionFromStatus(grade) * 100)}% health)`));
-        }
-    });
-    const watchReset = el('button', 'menu_button', 'Reset status');
-    watchReset.type = 'button';
-    watchReset.title = 'Puts everyone picked back to full health (S+). For when you are testing.';
-    watchReset.addEventListener('click', () => {
-        const n = resetStatus(type, picked());
-        watchCheck.click();
-    });
-    body.append(watchCheck, watchReset, watchStatus);
-
-    const mode = el('label', 'snpc-fight-field', 'Stakes');
-    const modeSelect = el('select', 'text_pole');
-    modeSelect.append(new Option('Spar: guard, then yield', 'spar'));
-    modeSelect.append(new Option('Fight: health', 'fight'));
-    if (!type.pools.some(p => p.role === 'guard')) { modeSelect.options[0].disabled = true; watchPick.mode = 'fight'; }
-    modeSelect.value = watchPick.mode;
-    modeSelect.addEventListener('change', () => { watchPick.mode = modeSelect.value; });
-    mode.append(modeSelect);
-    body.append(mode);
-    body.append(el('small', 'snpc-fight-pace', `${watchPick.a.length} against ${watchPick.b.length}. The side with fewer fighters has its back to the wall: a small edge for each foe more than it has friends.`));
-    body.append(ruleChecks(watchPick));
-
-    const fighting = new Set([...watchPick.a, ...watchPick.b]);
-    drawSpectatorPicker(body, cast.filter(r => !fighting.has(r.id)));
-
-    const next = el('button', 'menu_button snpc-fight-start', 'Next: equipment');
-    next.type = 'button';
-    next.addEventListener('click', () => {
-        const byId = new Map(cast.map(r => [r.id, r]));
-        ready = {
-            watch: true, type, mode: watchPick.mode, crowding: watchPick.crowding, aiFlee: watchPick.aiFlee,
-            a: watchPick.a.map(id => byId.get(id)).filter(Boolean),
-            b: watchPick.b.map(id => byId.get(id)).filter(Boolean),
-            spectators: chosenSpectators(cast, [...watchPick.a, ...watchPick.b].map(id => ({ id }))),
-        };
-        openWho.clear();
-        draw();
-    });
-    body.append(next);
-}
-
-/** The equipment screen for a watched fight: a panel for each fighter, nothing starts until Begin. */
-function drawWatchReady(body) {
-    const { type, mode } = ready;
-    body.append(el('p', 'snpc-fight-type', type.name));
-    body.append(el('p', 'snpc-fight-turn', `${mode === 'spar' ? 'A spar' : 'A fight'}: ${ready.a.length} against ${ready.b.length}. Look over the equipment, then begin.`));
-    if (ready.spectators?.length) body.append(el('small', 'notes', `Watching: ${ready.spectators.map(r => r.name).join(', ')}.`));
-    for (const [list, title] of [[ready.a, 'Team A'], [ready.b, 'Team B']]) {
-        body.append(el('div', 'snpc-fight-team-title', title));
-        for (const record of list) {
-            const box = el('details', 'snpc-fight-weapon-edit');
-            box.open = openWho.has(record.id);
-            box.addEventListener('toggle', () => { if (box.open) openWho.add(record.id); else openWho.delete(record.id); });
-            box.append(el('summary', 'snpc-fight-weapon-title', record.name));
-            box.append(isGeneric(record) ? genericGearNote(record, type) : renderLoadoutPicker(record, type, { mode, onChange: () => draw() }));
-            body.append(box);
-        }
-    }
-    const row = el('div', 'snpc-fight-actions');
-    const begin = el('button', 'menu_button snpc-fight-start', 'Begin');
-    begin.type = 'button';
-    begin.disabled = Boolean(ready.talking);
-    begin.addEventListener('click', () => beginWatch());
-    const back = el('button', 'menu_button', 'Back');
-    back.type = 'button';
-    back.title = 'Nothing has started. Go back and change the teams.';
-    back.addEventListener('click', () => { ready = null; draw(); });
-    row.append(begin, back);
-    body.append(row);
-}
-
-/** Starts the watched fight set up on its equipment screen. */
+/** Starts the watched fight as set up. */
 function beginWatch() {
     if (!ready?.watch || ready.talking) return;
     const { type, mode, a, b } = ready;
@@ -1261,16 +1168,18 @@ function beginWatch() {
     const openingChat = ready.chat || [];
     const records = new Map();
     const people = [];
-    a.forEach((r, i) => { records.set(`a${i + 1}`, r); people.push({ id: `a${i + 1}`, name: r.name, side: 'player', data: startData(r, type) }); });
-    b.forEach((r, i) => { records.set(`b${i + 1}`, r); people.push({ id: `b${i + 1}`, name: r.name, side: 'foe', data: startData(r, type) }); });
+    a.forEach((r, i) => { records.set(`a${i + 1}`, r); people.push({ id: `a${i + 1}`, name: r.name, side: 'player', basic: !isGeneric(r), data: startData(r, type) }); });
+    b.forEach((r, i) => { records.set(`b${i + 1}`, r); people.push({ id: `b${i + 1}`, name: r.name, side: 'foe', basic: !isGeneric(r), data: startData(r, type) }); });
     rememberJoiners([...a, ...b].map(r => r?.name));
-    const state = startFight(type, people, { mode, diff: 0, seed: Date.now(), poolScale: 1, crowding: Boolean(ready.crowding), aiFlee: Boolean(ready.aiFlee) });
+    const state = startFight(type, people, { mode, diff: 0, seed: setupSeed, poolScale: 1, crowding: Boolean(ready.crowding), aiFlee: Boolean(ready.aiFlee) });
     ready = null;
+    setupSeed = Date.now();
     session = {
         type, state, pace: null, records, chat: openingChat, talkTo: '', talking: false, saved: false, reported: false, posting: false, failed: false,
         spectators: watchers, spectator: true, auto: false, speed: SPEEDS[1][1], chatter: 'notable', timer: null,
     };
     primeFightArt();
+    openMap();
     draw();
 }
 
@@ -1283,6 +1192,7 @@ function stopAuto() {
 /** One turn of a watched fight: whoever's turn it is plays it, and may say a word. */
 function watchStep() {
     if (!session?.spectator || session.state.over) return;
+    if (session.map) { session.map.step(); return; }
     const turn = autoTurn(session.type, session.state);
     persistAll();
     // Never while a button is held: the press would end on a window drawn again under it (Pause
@@ -1306,7 +1216,7 @@ function scheduleAuto() {
     session.timer = setTimeout(() => {
         if (!session?.auto) return;
         // Wait while someone is speaking (the reply to the viewer, or a fighter's line), and while combat art plays.
-        if (!session.talking && !artBusy()) watchStep();
+        if (!session.talking && !artBusy() && !session.map?.busy()) watchStep();
         scheduleAuto();
     }, session.speed);
 }
@@ -1320,11 +1230,12 @@ function drawWatch(body) {
         for (const id of state.order.filter(x => state.fighters[x].side === side).sort()) col.append(fighterCard(state.fighters[id]));
         teams.append(col);
     }
-    body.append(teams);
+    if (!session.map) body.append(teams);
+    else if (!session.map.root.isConnected) body.append(session.map.root);
 
     if (session.spectators?.length) body.append(el('small', 'snpc-fight-order', `Also watching: ${session.spectators.join(', ')}.`));
     const order = el('small', 'snpc-fight-order');
-    order.textContent = `Round ${state.round}` + (state.over ? '' : `  ·  next: ${currentActor(state)?.name || '...'}`);
+    order.textContent = `Round ${state.round}` + (state.over || session.map ? '' : `  ·  next: ${currentActor(state)?.name || '...'}`);
     body.append(order);
 
     const log = el('div', 'snpc-fight-log');
@@ -1334,7 +1245,7 @@ function drawWatch(body) {
     body.append(log);
     log.scrollTop = log.scrollHeight;
 
-    if (state.over) {
+    if (state.over && !session.map?.busy()) {
         stopAuto();
         const end = el('div', 'snpc-fight-result');
         end.append(el('p', 'snpc-fight-end', outcomeWord(state)));
@@ -1342,7 +1253,6 @@ function drawWatch(body) {
         end.append(el('small', 'notes', session.posting ? 'Keeping the combat result...'
             : session.reported ? (session.kept ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
             : 'The combat result has not been kept.'));
-        body.append(end);
         const row = el('div', 'snpc-fight-actions');
         if (!session.posting) {
             const post = el('button', 'menu_button', 'Send result to the story');
@@ -1353,9 +1263,11 @@ function drawWatch(body) {
         }
         const again = el('button', 'menu_button', 'New fight');
         again.type = 'button';
-        again.addEventListener('click', () => { stopArt(); keepTalk(); session = null; draw(); });
+        again.addEventListener('click', () => { stopArt(); keepTalk(); session?.map?.destroy(); session = null; draw(); });
         row.append(again);
-        body.append(row);
+        const box = el('div', 'snpc-fight-over');
+        box.append(end, row);
+        if (session.map) session.map.result(box); else body.append(box);
         if (!session.failed) postReport();
         return;
     }
@@ -1388,6 +1300,7 @@ function drawWatch(body) {
     skip.title = 'Play the rest out at once';
     skip.addEventListener('click', () => {
         stopAuto();
+        if (session.map) { if (!session.map.finish()) toastr.info('Wait for this turn to end, then press it again.', PRODUCT_NAME); return; }
         let guard = 0;
         while (!session.state.over && guard++ < 2000) autoTurn(session.type, session.state);
         persistAll();
@@ -1396,7 +1309,7 @@ function drawWatch(body) {
     const leave = el('button', 'menu_button', 'Stop watching');
     leave.type = 'button';
     leave.title = 'Leave without a result: nothing is recorded';
-    leave.addEventListener('click', () => { stopAuto(); stopArt(); session = null; draw(); });
+    leave.addEventListener('click', () => { stopAuto(); stopArt(); session.map?.destroy(); session = null; draw(); });
     row.append(step, play, speed, chatter, skip, leave);
     body.append(row);
 }
@@ -1412,10 +1325,11 @@ const MAX_SPECTATORS = 6;
  * and then say a word about a big moment. They never fight and never count toward a result.
  * The picker redraws only itself, so the rest of the setup keeps what was chosen.
  */
-function drawSpectatorPicker(body, candidates) {
+function drawSpectatorPicker(body, candidates, onChange = () => {}) {
     const box = el('div', 'snpc-fight-spectators');
     const draw = () => {
         box.replaceChildren();
+        onChange();
         const ids = new Set(candidates.map(r => r.id));
         spectatorPick = spectatorPick.filter((id, i) => ids.has(id) && spectatorPick.indexOf(id) === i).slice(0, MAX_SPECTATORS);
         box.append(el('div', 'snpc-fight-team-title', 'Spectators (optional)'));
@@ -1828,7 +1742,13 @@ function drawChat() {
     const typing = pane.querySelector('.snpc-fight-chat-form input');
     const draft = typing ? { text: typing.value, focus: document.activeElement === typing, from: typing.selectionStart, to: typing.selectionEnd } : null;
     pane.replaceChildren();
-    if (!session) { if (ready) drawReadyChat(pane); return; }
+    if (!session) {
+        if (!ready) return;
+        drawReadyChat(pane);
+        const input = pane.querySelector('.snpc-fight-chat-form input');
+        if (draft?.text && !ready.talking) input.value = draft.text;
+        return;
+    }
 
     const tabs = el('div', 'snpc-fight-panel-tabs');
     const logTab = el('button', `menu_button${fightPanelTab === 'log' ? ' is-active' : ''}`, 'Round log');
@@ -1901,9 +1821,12 @@ function drawChat() {
 function draw() {
     if (!panel) return;
     const body = panel.querySelector('.snpc-fight-body');
-    body.replaceChildren();
+    // The battle map stays where it is while the rest is drawn again: taking it out would cut a movement short.
+    const keep = session?.map?.root;
+    panel.classList.toggle('is-map', Boolean(keep));
+    panel.classList.toggle('is-setup', !session);
+    for (const node of [...body.childNodes]) if (node !== keep) node.remove();
     if (session) drawBattle(body);
-    else if (ready) drawReady(body);
     else drawSetup(body);
     drawChat();
 }
@@ -1917,7 +1840,7 @@ function openPanel() {
         const close = el('button', 'snpc-fight-close', '×');
         close.type = 'button';
         close.title = 'Close';
-        close.addEventListener('click', () => { if (session?.auto) { stopAuto(); draw(); } stopArt(); panel.classList.remove('is-open'); });
+        close.addEventListener('click', () => { if (session?.auto) { stopAuto(); draw(); } session?.map?.pause(); stopArt(); panel.classList.remove('is-open'); });
         // History is always one click away, in a fight or out of one: narrowed to the opponent when there is one.
         const hist = el('button', 'snpc-fight-histbtn', 'History');
         hist.type = 'button';
@@ -1936,7 +1859,10 @@ function openPanel() {
         document.body.append(panel);
     }
     panel.classList.add('is-open');
+    session?.map?.resume();
     draw();
+    // The maps and figures as they are now: pictures may have been added since.
+    if (!session) loadMapArt().then(() => { rolledMap = ''; redrawWhenIdle(panel.querySelector('.snpc-fight-body'), () => { if (!session) draw(); }); });
 }
 
 /** Shows or hides the corner button. Called when a chat opens and when Combat is switched. */
@@ -1953,6 +1879,7 @@ export function renderCombatButton() {
                 // The same as the window's own ×: a watched fight left playing kept taking turns,
                 // asking the model for lines and popping pictures over the chat with nobody watching.
                 if (session?.auto) { stopAuto(); draw(); }
+                session?.map?.pause();
                 stopArt();
                 panel.classList.remove('is-open');
             } else openPanel();
@@ -1967,6 +1894,7 @@ export function renderCombatButton() {
 function endSession() {
     stopAuto();
     stopArt();
+    session?.map?.destroy();
     session = null;
     ready = null;
     // A new chat has other people in it: the team picks start over.

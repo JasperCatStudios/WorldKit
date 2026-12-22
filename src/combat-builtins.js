@@ -1,6 +1,7 @@
+import { MOV_STAT } from './combat-mov.js';
 import { ROLE_SCHEMA_VERSION } from './combat-roles.js';
 import { FE_ABILITIES } from './combat-abilities-fe.js';
-import { BLEACH_ABILITIES } from './combat-abilities-bleach.js';
+import { BLEACH_ABILITIES, BLEACH_SHARED } from './combat-abilities-bleach.js';
 import { FE_GEAR } from './combat-gear-fe.js';
 import { FE_CLASSES } from './combat-classes-fe.js';
 import { BLEACH_GEAR } from './combat-gear-bleach.js';
@@ -50,6 +51,7 @@ const FE = {
         { id: 'def', label: 'Defence', abbr: 'DEF', scale: { min: 0, max: 100 }, default: 20 },
         { id: 'res', label: 'Resistance', abbr: 'RES', scale: { min: 0, max: 100 }, default: 20 },
         { id: 'cha', label: 'Charm', abbr: 'CHA', scale: { min: 0, max: 100 }, default: 20 },
+        MOV_STAT,
     ],
     meta: [
         { id: 'class', label: 'Class', type: 'choice', options: FE_CLASSES, aliases: ['Class'] },
@@ -98,12 +100,21 @@ const FE = {
         { id: 'cooking', label: 'Cooking', ladder: 'rank', roles: ['crafting'] },
     ],
     skillCards: null,
-    /* The weapon triangle: red beats green beats blue beats red. */
+    /* The weapon triangle: swords (red) beat axes (green) beat lances (blue) beat swords. */
     advantage: [
         { if: "has(a,'red') && has(d,'green')", hit: 2, dmgMult: 1.2, label: 'Weapon triangle' },
         { if: "has(a,'green') && has(d,'blue')", hit: 2, dmgMult: 1.2, label: 'Weapon triangle' },
         { if: "has(a,'blue') && has(d,'red')", hit: 2, dmgMult: 1.2, label: 'Weapon triangle' },
-        { if: "has(a,'bow') && has(d,'flying')", hit: 0, dmgMult: 1.2, label: 'Bow against flyers' },
+        { if: "has(a,'green') && has(d,'red')", hit: -2, dmgMult: 0.8, label: 'Weapon triangle, weak side' },
+        { if: "has(a,'blue') && has(d,'green')", hit: -2, dmgMult: 0.8, label: 'Weapon triangle, weak side' },
+        { if: "has(a,'red') && has(d,'blue')", hit: -2, dmgMult: 0.8, label: 'Weapon triangle, weak side' },
+        /* Made against somebody: half again the force, as in Heroes, once. An Armorslayer also goes through half the armour. */
+        { if: "has(a,'vs_armored') && has(d,'armored')", hit: 0, dmgMult: 1.5, pierce: 0.5, group: 'effective', label: 'Effective against armour' },
+        { if: "has(a,'vs_mounted') && has(d,'mounted')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against cavalry' },
+        { if: "(has(a,'bow') || has(a,'vs_flying')) && has(d,'flying')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against fliers' },
+        { if: "has(a,'vs_dragon') && has(d,'dragon')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against dragons' },
+        { if: "has(a,'vs_monster') && has(d,'monster')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against monsters' },
+        { if: "has(a,'vs_all')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against everybody' },
         { if: "has(a,'tome') && has(d,'armored')", hit: 0, dmgMult: 1.2, label: 'Magic against armour' },
     ],
     actions: [
@@ -197,6 +208,10 @@ const BLEACH = {
         { id: 'intellect', label: 'Intellect', abbr: 'INT', scale: { min: 0, max: 100 }, default: 40 },
         { id: 'endurance', label: 'Endurance', abbr: 'END', scale: { min: 0, max: 100 }, default: 40 },
         { id: 'reiatsu', label: 'Reiatsu', abbr: 'REI', scale: { min: 0, max: 100 }, default: 40 },
+        // Nobody needs a number for it: it follows Intellect, until a sheet says otherwise. Somebody cursed can go below nothing.
+        { id: 'luck', label: 'Luck', abbr: 'LUK', scale: { min: -100, max: 100 }, default: 40, defaultFrom: 'intellect' },
+        // Steps on the map, earned by flash steps instead of a class. Same stat underneath, so a sheet can still set it.
+        { ...MOV_STAT, label: 'Flash Step', abbr: 'STEP', aliases: [...MOV_STAT.aliases, 'MOV', 'Movement', 'Step'] },
     ],
     meta: [
         { id: 'level', label: 'Level', type: 'number', min: 1, max: 99, default: 1, aliases: ['Level'] },
@@ -211,6 +226,8 @@ const BLEACH = {
         table: [[10, -3], [25, -2], [40, -1], [60, 0], [75, 1], [85, 2], [95, 3], [1000000, 4]],
     },
     channels: [{ id: 'physical', label: 'Physical' }, { id: 'spiritual', label: 'Spiritual' }],
+    // Shunpo, Sonído, Hirenkyaku: the better the step, the further it goes, over anything and at last past anybody.
+    movement: { base: 2, ranks: { profs: ['hoho', 'sonido', 'hirenkyaku', 'mod_speed'], steps: { B: 3, S: 4 }, air: 'B', pass: 'S', ground: ['mod_speed'] } },
     roles: {
         attack: { physical: 'stat.offense', spiritual: 'stat.kido*0.7 + stat.reiatsu*0.3' },
         defense: { physical: 'stat.defense', spiritual: 'stat.defense*0.4 + stat.reiatsu*0.6' },
@@ -219,6 +236,7 @@ const BLEACH = {
         evasion: 'stat.mobility*0.8 + stat.intellect*0.2',
         accuracy: 'stat.intellect*0.5 + stat.mobility*0.5',
         awareness: 'stat.intellect',
+        luck: 'stat.luck',
         presence: 'stat.reiatsu',
         endurance: 'stat.endurance',
         level: 'meta.level',
@@ -268,8 +286,10 @@ const BLEACH = {
         { key: 'kido_bolt', label: 'Kidō Bolt', prof: 'kido', power: 2, cost: { pool: 'resource', amount: 10 } },
         { key: 'cero', label: 'Cero', prof: 'cero', power: 6, cost: { pool: 'resource', amount: 18 } },
         { key: 'bala', label: 'Bala', prof: 'bala', cost: { pool: 'resource', amount: 5 } },
+        { key: 'spirit_shot', label: 'Spirit Shot', prof: 'spiritual_projection', power: 2, cost: { pool: 'resource', amount: 10 } },
     ],
     abilities: BLEACH_ABILITIES,
+    shared: BLEACH_SHARED,
     gear: BLEACH_GEAR,
     resolution: {
         mode: 'opposed',
@@ -327,6 +347,7 @@ const BC = {
         { id: 'cha', label: 'Charisma', abbr: 'CHA', scale: { min: 0, max: 100 }, default: 30, aliases: ['Charm'] },
         { id: 'def', label: 'Defense', abbr: 'DEF', scale: { min: 0, max: 100 }, default: 30, aliases: ['Defence'] },
         { id: 'res', label: 'Resistance', abbr: 'RES', scale: { min: 0, max: 100 }, default: 30, aliases: ['Magic Resistance'] },
+        MOV_STAT,
     ],
     meta: [
         { id: 'grade', label: 'Grade', type: 'choice', options: [...BC_GRADES], default: 'C', aliases: ['Grade', 'Rank'] },
@@ -342,6 +363,8 @@ const BC = {
         table: [[10, -3], [25, -2], [40, -1], [60, 0], [75, 1], [85, 2], [95, 3], [1000000, 4]],
     },
     channels: [{ id: 'physical', label: 'Physical' }, { id: 'magic', label: 'Magic' }],
+    // Quick mages go further, and wind, lightning and spatial magic carry their caster. Wind and spatial mages cross anything.
+    movement: { base: 2, max: 4, stat: { id: 'spd', steps: [[70, 3]] }, kinds: { meta: 'affinity', add: { wind: 1, lightning: 1, spatial: 1 }, fly: ['wind', 'spatial'] } },
     roles: {
         attack: { physical: 'stat.str', magic: 'stat.mag' },
         defense: { physical: 'stat.def', magic: 'stat.res' },

@@ -519,11 +519,12 @@ A person with nothing carries the message **Carrying nothing.**
 - **What the story gets.** Plain sentences, such as "Sitri is Byleth's parent", only when they matter: the two are in the scene, one of them is named (by name, or by a word like "mother"), or, with Cognition vectors on, the talk is close to it. **Family and Circles Per Person** sets how many lines one person gets. Family links also start relationships, like ties, and a secret becomes something its keepers know, with the cover story believed by everyone else.
 - **Each story keeps its own changes.** A wedding, a birth, a death or someone joining or leaving a circle found while reading a reply is a story change of that chat only, shown under the reply with its own undo. Two chats from the same canon can go different ways. A profile's Family tab has a **This chat's story** view. **Save to world** makes one change canon for every story.
 - **Files.** **Export this chat** on the Cognition screen also carries the tree, circles and conflicts (a character's file, the parts that touch them), and **Import** adds what is missing to the tree without changing what is there. Open **Families and circles** on the Cognition screen (the trees and circles themselves are on the **Family tree** and **Circles** tabs): **Export story changes** and **Import story changes** carry one chat's changes into another chat, and **Export families** and **Import families** save or add the whole tree and circles. A character file carries the family links and circles that touch its characters.
+- **A chat's own copy.** What happens in a story already stays in its chat, but an edit you make by hand changes the world's default, for every chat. With a chat open, tick **This chat has its own copy of the family tree and circles** on the Family tree or Circles tab, and your edits there stay in that chat too. While it is on, later changes to the default do not reach that chat. Untick it to go back to the default; that deletes the copy, so export it first if you want to keep it. **Save to world** still puts one story change into the default. A tree from the Content Kit always goes into the default.
 - **Switching it off.** **Family Trees** and **Circles** are under **Sending Cognition to the story**. A character with no tree or circles is never affected.
 
 **Names, not pronouns.** Records always use names. When a field you write holds he, she or they, the first **Save** says so, and a second **Save** keeps it as written. Quotes are left as said.
 
-**Sending it to the story.** Open **Sending Cognition to the story** at the top of the Cognition screen and switch on **Use Cognition**. Before each reply, each person in the scene gets a section of their own: how they see the others who are there, and the memories of theirs that fit. A person never sees someone else's section, and a shared line is known only to the people it names.
+**Sending it to the story.** Open **Sending Cognition to the story** at the top of the Cognition screen and check that **Use Cognition** is on. It is on by default in a new install; if you used WorldKit before, your own setting is kept. Reading the story takes one more request for each reply, on the connection you pick under **Connections → Cognition**, or your main API when none is picked. Before each reply, each person in the scene gets a section of their own: how they see the others who are there, and the memories of theirs that fit. A person never sees someone else's section, and a shared line is known only to the people it names.
 
 - **Whole memories only.** A memory that fits is sent whole: title, summary, the holder's account, the words said, and what it still changes. One that does not fit the room is left out, never cut.
 - **How memories are picked.** Each memory is ranked by how much it matters, whether its trigger words are in the last messages, how recent it is, and how strongly it is felt. Each person first gets a little room of their own (**Room Kept For Each Person**), so nobody is crowded out; the rest goes to the best matches of anyone.
@@ -934,12 +935,12 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 
 1. Open the combat window.
 2. At the top, choose **Fight** (you take the turns) or **Watch** (you pick two teams and spectate).
-3. In the **Against** box, choose who you are fighting. To fight several people, press **+ Add another opponent**, which adds a row to the same box (up to three more).
-4. Optionally press **+ Add an ally** in the **With you** box (up to three). Allies take their own turns: press **Continue** when it is theirs.
-5. Choose the **Stakes**: **Spar** (you lose by running out of guard, then yield) or **Fight** (health). Choose a **Difficulty** level.
-6. Press **Next: equipment** to look over each side's weapons and tool belt. Nothing has started yet, and **Back** returns to setup.
-7. Press **Begin**.
-8. On your turn, pick an action. When it is someone else's turn, click **Continue**.
+3. The battlefield shows everybody on the tile they will start from: your side at the bottom, theirs at the top. The arrows and the list above it change the battlefield. With **Any battlefield** one is rolled for you, and **Another** rolls again.
+4. Tap a **+** to add somebody to that side: up to four characters each, and enemies with no character card on theirs. Tap a figure to change who it is, their weapon and their tools, or to take them out.
+5. Open **Options** for the **Stakes** (**Spar**: you lose by running out of guard, then yield; **Fight**: health), the **Difficulty**, the extra rules, everybody's condition, and spectators.
+6. You can talk to anybody there before the fight, beside the battlefield (under it on a phone).
+7. Press **Start battle**.
+8. On a map, tap or drag your people, then choose what they do. Without a map, pick an action on your turn, and click **Continue** when it is someone else's.
 9. When the fight ends, click **New fight** to start another.
 
 **Your actions on a turn**
@@ -964,6 +965,12 @@ World rules live in **World Management**, under **World rules**: one list of eve
 **The Combat tab**
 
 **Overview** (rules in use, fight defaults for stakes and difficulty, old numbers to copy over, how the rules fill each role), **Roster**, **Techniques**, **Equipment** (weapon rules and the Armoury), **Enemies**, **Combat art** and **Story results**. Every tab follows the rules this world uses.
+
+**Enemies that come with a world**
+
+Fire Emblem, Bleach and Black Clover each bring a list of bandits, soldiers and monsters, so there is somebody to fight before you make anything. Each has a note saying who it is a match for. Change, copy or delete them under **Modules, Combat, Enemies**; from your first change on, the list is yours.
+
+The Fire Emblem list has two halves. The first is for school days, on the scale the game starts its students on (Strength about 10). The second, from Veteran Soldier on, is for the war years, on the scale of characters who have grown as far as they can (Strength about 60). If your sheets sit somewhere else, make your own or change these.
 
 **Portraits for generic enemies**
 
@@ -996,6 +1003,77 @@ Fights give experience points (XP), and enough XP raises a character's level. Th
 - **Back to the starting numbers**: resets all of these.
 - **Stats, sections and gear lists** in the type editor: what each world type measures, and what each character can carry (exact stat names are set by you).
 - **Result injection**: see [Games](#games).
+
+#### The battle map
+
+A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Battlefield** at the top of the setup screen (Fight or Watch). Until you do, every fight is on a different map. **No map** keeps the turn list. The choice is remembered. In a real fight anybody you steer can also **Run**, with the chance shown on the button; who gets away is out of the fight.
+
+- The map is 6 tiles wide and 8 tall. Your side starts at the bottom and moves first, everyone once and in any order; then theirs. **You steer everyone on your side**, or let them fight by themselves with **Auto**.
+- **Tap** one of your people: blue tiles are where they can go, red ones what they can strike. Tap a tile to stand there, then choose an action or **Wait**. Tap a foe to walk into reach and see the forecast; tap them again to strike. You can also **drag** someone onto a tile or a foe. With the keyboard: arrows, Enter, Escape.
+- **Moving** goes by **MOV**, a stat on the sheet beside HP and the others: the number of steps in one turn, from 1 to 5. Left blank, it comes from the class: 2 for most people and for flyers, 1 in heavy armour, 3 for the quick (assassins, dancers, grapplers and the like, and classes trained to ride). Type a number to change it; levels never do. A forest costs 2 steps, though anybody may always take one step into it. Mountains and water are only for flyers, who pay 1 step for everything. Nobody passes walls or foes. Riding makes no other difference.
+- **Reach** goes by weapon: blades and fists 1, bows exactly 2, magic, guns, whips, gadgets and thrown weapons 1 or 2. Whoever is struck and still stands strikes back, if their own weapon reaches.
+- **Danger area** shows every tile the other side could strike next. **Scenes** shows each blow close up; off is quicker. **Fast** speeds everything up. Guarding a friend works only side by side. There is no running from a map: **Fall back** gives up the field.
+
+To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New map** starts an empty one: pick **Forest**, **Mountain**, **Water**, **Wall** or **Open ground**, then tap or drag over the tiles, and choose its **Look**. **Add a picture...** takes any picture seen from above, cuts it to the shape of the board, and lets you mark the ground the same way. **Copy left to right** and **Copy bottom to top** make the halves match. The page warns you when part of a map is cut off or a side has nowhere to start. **Fight here** picks the map for the next fight; **Share...** saves a drawn map as a file somebody else can open with **Open a shared map...**. The maps that came with WorldKit are changed by making a copy.
+
+**Fire Emblem rules between weapons and classes** (that world only, with or without a map):
+
+- **The weapon triangle**: swords beat axes, axes beat lances, lances beat swords. The strong side hits more often (+2) and a fifth harder, the weak side less often (-2) and a fifth softer. The weapon in hand counts, not what else somebody has trained.
+- **Weapons made against somebody** strike half again as hard: an Armorslayer, Hammer or Mace against heavy armour, where they also ignore half the defence; a Horseslayer against riders; a Rapier against both; bows against fliers. Against anybody else they are ordinary weapons. A weapon you write yourself does the same when its description says so: `Deals bonus damage to armored units` (or cavalry, flying, dragon, monster).
+- `Works as magic damage` (Levin Sword, Bolt Axe) uses Magic against Resistance. `Strikes twice` (Brave weapons, gauntlets) adds a second, lighter blow.
+- **The class type** is the small hexagon by everybody's name and figure: a boot for infantry, a shield for heavy armour, a horse for cavalry, wings for fliers. It comes from the class. A Great Knight counts as both cavalry and armour.
+- **Rally and Dance** are abilities for a friend standing next to you, and take your turn. A **Rally** raises stats until your side's next turn (without a map, until the friend has had their next turn). A **Dance** or **Song** lets a friend who has already acted act again; Dancers and Songstresses always have it, and nobody can dance for a dancer. To make one of your own, choose the kind **For a friend** in the ability editor.
+- **Stores**, **Pays out** and **Holds** can be given to any ability in **Techniques**. A ward that *stores* keeps a share of what it blocks: you carry it, and the more you carry the fewer steps you have and the easier you are to hit. A blow that *pays out* adds all of it and frees you. A blow that *holds* may keep whoever it hurts where they stand for their next turn. **Reaches** says how many tiles off an ability can be used.
+- **Bleach**: a fight starts with the blade sealed. **Release** lets it go one step further (Shikai, Bankai, Resurrección, Fullbring, Complete Fullbring), once a turn, and does not use the turn. Flash steps decide how far somebody moves. Anybody trained in Kidō, Bakudō or Zanjutsu knows a few spells and sword forms by their rank, on top of the abilities you pick.
+- **Fire Emblem**: somebody with the ability **Beast Form** or **Demonic Beast** can turn once a fight (**Become: ...**). It is free, lasts until the fight is over, changes their stats and puts claws in their hands. A home-made ability can do the same. A picture named after them and the form (`Edgar Beast.idle.webp`) is used when there is one.
+
+How far a weapon reaches is as in Fire Emblem:
+
+| Weapon | Tiles |
+|---|---|
+| Swords, lances, axes, daggers, fists | 1 |
+| Bows | 2, not next to you. Longbow and Magic Bow 2 to 3, Mini Bow and crossbows 1 to 2 |
+| Tomes and staves | 1 to 2. Thoron and Death 1 to 3, Meteor and Bolting 3 to 5 |
+| Thrown: Javelin, Short Spear, Spear, Hand Axe, Short Axe, Tomahawk, throwing knives, shuriken | 1 to 2 |
+| Magic blades: Levin Sword, Bolt Axe, Flame Lance, Arrow of Indra, Light Brand, Runesword, Wind Sword, Sword of the Creator, Ragnell and others | 1 to 2 |
+| Your own | 1 to 2 when its description says `can be thrown`, `range 1-2` or `hits from a distance` |
+
+Somebody who carries weapons but has none in hand takes out the one they are best with when a fight starts (in a spar, a training one), and somebody who carries none is lent a plain one of that kind. Their sheet is not changed. Whoever you unequipped yourself fights with empty hands.
+
+Chains, whips and swords that come apart reach one or two tiles. WorldKit goes by the weapon's name (`chain`, `whip sword`, Zabimaru), or by its description when that says the blade extends or comes apart in segments. A sealed zanpakuto is a plain sword until it is released.
+
+Pictures are optional. Without them the maps are drawn and people are their portraits. To add figures, open **Modules**, **Combat**, **Map figures**: pick who, then tap **Standing**, **Ready**, **Attack** or **Hurt** and choose the picture. **Add several...** takes a whole batch named `Reina.idle.webp`, `Reina.attack.webp` and so on. **When** gives someone another figure for a kind of weapon or a form. **Folder** says where they are kept; it is `combat-sprites` until you change it. Changing it moves nothing, it only looks in the other folder.
+
+**Make a figure...** needs one picture: somebody's body parts, laid out on a see-through sheet. Pick who the figures are for, press the button, then **Use a body picture**. WorldKit moves it with its own movements and draws the weapon. Under **Moves like** choose how they fight: sword, lance, axe, bow, dagger, tome, staff or fists. You see all four poses moving before you save. Everything happens in your browser and nothing is sent anywhere.
+
+**The layout.** **Save the empty layout** gives you a sheet (512 by 288) with a box for every part: three heads along the top, chest and waist beside them, then arms and legs, then hands. The red dot is where the part turns. Draw everybody facing right, on foot, limbs hanging down. Anything outside the boxes, such as a cape, is not used. A larger sheet is fine as long as these boxes stay where they are.
+
+**Something sits wrong.** Open **Something looks wrong? Adjust the parts**, choose the part and drag a box around the right piece, or leave the part out.
+
+**A weapon of your own.** **Use a weapon picture** takes one picture of any size, standing upright with the handle at the bottom. A plain background is taken off, and the weapon is scaled and put in the hand. It must be the kind the movements are for: a sword picture for Sword. For a tome, one book is enough, or a closed one on the left and an open one on the right.
+
+**Game files you got yourself.** Instead of WorldKit's movements you can use an `.ssbp` animation (SpriteStudio 5, file version 3) with the pictures of the body parts beside it. Unzip the download, press **Choose a game folder** and pick somebody from the list. Weapon pictures are often a separate download; choose that folder too. **Body** puts another figure's body, or your loose picture, on the chosen movements. WorldKit comes with no such files. People who ride are drawn sitting, so their legs look wrong on the movements for people on foot.
+
+You can also put the files in your data under `user/images/` yourself:
+
+| File | What it is |
+| --- | --- |
+| `combat-sprites/Reina.idle.webp` | Reina's figure. Also `ready`, `attack` and `hurt`. Square, see-through, **facing right**. Several squares side by side in one picture play as a movement. |
+| `combat-sprites/Reina.attack.x2.webp` | The same, drawn twice as large (`x1.5`, `x2.5`, up to `x4`) in a picture with that much more room around her: for a chain that reaches far, or somebody who towers over the rest |
+| `combat-sprites/Reina Bankai.idle.webp` | Reina while in the form called Bankai |
+| `combat-sprites/Reina bow.idle.webp` | Reina while she fights with a bow; any of the ways of fighting below works |
+| `combat-sprites/Paladin.idle.webp` | Anyone of that class with no figure of their own |
+| `combat-sprites/sword.idle.webp` | Anyone else who fights that way: `sword`, `lance`, `axe`, `bow`, `dagger`, `fists`, `tome`, `staff`, `greatsword`, `gun`, `whip`, `gadget`, `beast`, `breath` |
+| `combat-sprites/horse lance.idle.webp` | The same for soldiers who ride, fly or wear heavy armour: `horse`, `pegasus`, `wyvern` or `armor` and a way of fighting. Read from their class, else from their name ("Imperial Cavalier") |
+| `combat-sprites/bow.shot.webp` | What flies to the target, pointing right: `bow`, `gun`, an ability by its name or an element. Without it a bow or gun has a drawn streak |
+| `combat-sprites/Cero.beam.webp` | What reaches from one fighter to the other at once, pointing right, by an ability's name. It is stretched to the distance |
+| `combat-sprites/fire.effect.webp` | What a blow looks like as it lands: an ability by its name, an element (`fire`, `thunder`, `wind`, `ice`, `light`, `dark`, `poison`), a way of fighting, or `slash`, `pierce`, `blow`, `magic`. `slash crit` for a critical hit, `block`, `heal` |
+| `worldkit-battle-maps/Old Bridge.map.webp` | A battlefield, 6 by 8 tiles (540 by 720 fits exactly). Mark its woods, water and walls under **Battle maps**. A set of maps can bring its ground along in `user/files/worldkit-battle-maps.json`: `{ "old_bridge": ["..f...", ...] }`, eight rows of six, `f` forest, `m` mountain, `w` water, `#` wall. |
+| `worldkit-battle-maps/Old Bridge.scene.webp` | What stands behind the fighters in a scene there; `any.scene.webp` for every map |
+
+The map has its own sounds when there is a sound pack in `data/<your user>/user/files/worldkit-battle-sounds/`: a `map.json` like any other sound map, with names such as `battle_slash`, `battle_fire`, `battle_swing`, `battle_bow_swing`, `battle_miss`, `battle_block`, `battle_heal`, `battle_crit`, `battle_down`, `battle_step`, `battle_phase_player`, `battle_phase_foe` and `battle_victory`. An ability's own name works too (`battle_thoron`). They play when sound effects and combat art sounds are on.
+
+The way a weapon moves is read from its kind and name (boots fight like fists, a chain like a whip) and only decides the figure, the icon and the reach. What it does stays with your weapon rules and abilities.
 
 #### Combat art
 
@@ -1383,25 +1461,32 @@ The chat reflects each choice straight away.
 
 ### What it is
 
-A tab that fetches the separate **Worldkit-Content** repository (sample worlds, character packs, a lorebook, item lists, scene maps, a sound pack, regex looks and phone workflows) and lets you import each piece with one press.
+A tab that lists what the separate **Worldkit-Content** repository has (sample worlds, character packs, a lorebook, item lists, scene maps, artwork, sounds, regex looks and picture workflows) and downloads only the pieces you choose.
 
 ### Why you might want it
 
-The extension works fully without it, so these extras are only downloaded if you ask.
+WorldKit works fully without it. Fights, the battle map, the terrain and the figures are drawn by WorldKit itself; pictures and sounds only dress them up.
 
 ### How to use it
 
-1. Open the Worldkit menu and go to **Content Kit**. The address is already filled in.
-2. Press **Download**. SillyTavern fetches the repository with git, the same way **Extensions, Install extension** does. **Update** later pulls the newest version.
-3. Open a section and press **Import** on the piece you want. Pressing it again on something already imported refreshes it in place and never makes a copy.
-4. To take something back out, press **Remove** on it. It lists exactly what will be removed and asks first. This works for world types, character packs, lorebooks, item lists, scene maps, the sound map and regex scripts.
-5. **Delete download** removes the downloaded folder from your computer. Anything you imported stays until you use **Remove** on it.
+1. Open the Worldkit menu and go to **Content Kit**. It asks GitHub for the list. Nothing is downloaded yet.
+2. Open an area: Worlds and characters, Battle figures and maps, Artwork, Sounds, Tracker looks and presets, or Making your own pictures. An area with nothing in it is not shown. Each entry shows its size.
+3. Press **Import** on a world, a character pack, a look and so on. That one file is fetched and goes into Worldkit. Pressing it again refreshes it and never makes a copy.
+   - A **world with people and rules together** is added to your saved worlds, beside the one you are in, which is not changed. Open it in World Management. To start it afresh, press **Remove** and import it again; that deletes what you played there.
+   - **Family trees and circles** are for when you have the characters already. They go into the world you have open, for all its chats. Import the characters first: the trees find them by name. Nothing already in your tree is changed, and **Remove** takes out only what the file added.
+4. Press **Download** on artwork or sounds. Only that pack is fetched. A big sound library asks which categories you want and fetches only those; **Change** lets you pick again.
+5. **Remove** takes it off again. For a pack, that deletes exactly the files it brought.
+6. **Update** appears on a pack when a newer version is out.
+
+**Downloading everything.** Open **Address, and downloading everything at once** at the bottom and press **Download everything**. SillyTavern fetches the whole repository with git, the same way **Extensions, Install extension** does. If you already have the whole kit it keeps working as before. To keep only parts of it, press **Delete download** there, then pick what you want.
 
 ### Tips and gotchas
 
-- **Remove** finds things by name or id, so something of yours that shares a name with an imported character, item or place goes too. Read the list in the confirmation.
+- **Remove** on an imported piece finds things by name or id, so something of yours that shares a name with an imported character, item or place goes too. Read the list in the confirmation.
 - Removing a character pack leaves its portrait files on disk. **Advanced, Delete all character portraits** clears those.
-- After pressing **Update** here, SillyTavern's own Extensions list no longer shows Worldkit-Content as needing an update.
+- Battle figures and maps you added yourself are never written over by a pack.
+- Choosing pieces works with an address on github.com. GitHub answers a limited number of questions an hour; if it stops, wait a while. What you have keeps working.
+- Chosen packs belong to one SillyTavern user. **Share with all users** is for the whole download.
 
 ---
 

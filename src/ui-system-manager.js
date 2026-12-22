@@ -312,7 +312,8 @@ export function buildSystemManager(onRefresh) {
             if (file) {
                 try {
                     const text = await file.text();
-                    importSystemPreset(text);
+                    const added = importSystemPreset(text);
+                    toastr.success(`Added the world "${escapeHtml(added.metadata.name)}". Pick it in the list to open it.`, PRODUCT_NAME);
                     onRefresh();
                 } catch (err) {
                     toastr.error(`Failed to import world: ${err.message}`, PRODUCT_NAME);

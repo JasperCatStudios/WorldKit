@@ -149,6 +149,44 @@ export const FE_ABILITIES = Object.freeze([
     { id: 'bloodthirst', label: 'Bloodthirst', category: 'Risk and Reward', kind: 'active', prof: 'sword', power: 9,
       cost: { pool: 'guard', amount: 12 }, effect: { drain: 0.3, missingBonus: 0.5 }, desc: 'A hungry strike that feeds on the wound it makes. Not in a spar.' },
 
+    // Rally and Dance: a turn spent on a friend standing next to you. Free, as in the games: the turn is the price. A game's +4 is
+    // +12 here (stats run to 100, not to about 40), +8 is 24, and +2 is 6. Spectrum's +4 to all is Awakening's, Heart is its +2.
+    { id: 'dance', label: 'Dance', category: 'Rally and Dance', kind: 'support', classes: ['Dancer'],
+      effect: { again: true }, desc: 'A friend beside you who has acted may act again. Dancers always have it. Nobody can dance for a dancer.' },
+    { id: 'sing', label: 'Sing', category: 'Rally and Dance', kind: 'support', classes: ['Songstress', 'Singer', 'Bard', 'Diva'],
+      effect: { again: true }, desc: 'A friend beside you who has acted may act again. Songstresses and bards always have it. Nobody can sing for a singer.' },
+    { id: 'rally_strength', label: 'Rally Strength', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { str: 12 } }, desc: 'A friend beside you hits harder for a turn: Strength +12.' },
+    { id: 'rally_magic', label: 'Rally Magic', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { mag: 12 } }, desc: 'A friend beside you casts harder for a turn: Magic +12.' },
+    { id: 'rally_speed', label: 'Rally Speed', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { spd: 12 } }, desc: 'A friend beside you is quicker for a turn: Speed +12.' },
+    { id: 'rally_dexterity', label: 'Rally Dexterity', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { dex: 24 } }, desc: 'A friend beside you aims better for a turn: Dexterity +24. Older games call it Rally Skill.' },
+    { id: 'rally_luck', label: 'Rally Luck', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { lck: 24 } }, desc: 'Fortune is with a friend beside you for a turn: Luck +24.' },
+    { id: 'rally_defense', label: 'Rally Defence', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { def: 12 } }, desc: 'A friend beside you stands firmer against weapons for a turn: Defence +12.' },
+    { id: 'rally_resistance', label: 'Rally Resistance', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { res: 12 } }, desc: 'A friend beside you stands firmer against magic for a turn: Resistance +12.' },
+    { id: 'rally_charm', label: 'Rally Charm', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { cha: 24 } }, desc: 'A friend beside you shines for a turn: Charm +24.' },
+    { id: 'rally_movement', label: 'Rally Movement', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { mov: 1 } }, desc: 'A friend beside you goes a step further this turn: MOV +1. Only matters on a map.' },
+    { id: 'rally_heart', label: 'Rally Heart', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { str: 6, mag: 6, dex: 6, spd: 6, lck: 6, def: 6, res: 6, mov: 1 } }, desc: 'A little of everything for a friend beside you, for a turn: +6, and MOV +1.' },
+    { id: 'rally_spectrum', label: 'Rally Spectrum', category: 'Rally and Dance', kind: 'support',
+      effect: { buff: { str: 12, mag: 12, dex: 12, spd: 12, lck: 12, def: 12, res: 12 } }, desc: 'The great rally: everything but MOV +12 for a friend beside you, for a turn.' },
+
+    // Turning into something else: free, once, and until the fight is over. A picture named after them and the form
+    // ("Edgar Beast") is used when there is one.
+    { id: 'beast_form', label: 'Beast Form', category: 'Forms', kind: 'passive', trigger: 'turnStart',
+      turns: { id: 'beast', label: 'Beast', weapon: { name: 'Fangs and Claws', kind: 'claws' }, stats: { str: 8, spd: 8, def: 4, mag: -8 }, desc: 'They turn into a beast: stronger and faster, with claws for a weapon, until the fight is over.' },
+      desc: 'For shapeshifters. Once a fight they turn into a beast: stronger and faster, with claws in place of a weapon.' },
+    { id: 'demonic_beast_form', label: 'Demonic Beast', category: 'Forms', kind: 'passive', trigger: 'turnStart',
+      turns: { id: 'demonic', label: 'Demonic Beast', weapon: { name: 'Demonic Claws', kind: 'claws' }, stats: { str: 12, def: 12, res: 6, spd: -4, dex: -6, cha: -20 }, desc: 'The Crest Stone takes over: far stronger and harder to hurt, but slower and wilder, until the fight is over.' },
+      desc: 'For somebody with a Crest Stone in them. Once a fight they turn into a Demonic Beast: far stronger and harder to hurt, but slower and less exact.' },
+
     // The relics' own arts: each comes with its weapon (the Heroic Relics abilities became weapons).
     ...FE_RELIC_ARTS,
 ]);

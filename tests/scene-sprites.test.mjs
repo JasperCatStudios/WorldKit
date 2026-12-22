@@ -351,3 +351,14 @@ test('a custom expression cannot have a dash, which SillyTavern cuts the express
     assert.equal(S.checkCustomName('very-smug', []).ok, false);
     assert.equal(S.checkCustomName('very_smug', []).ok, true);
 });
+
+test('Visual Novel mode on a phone: two wide pictures stand side by side, not one behind the other', () => {
+    const items = [{ key: 'veta', width: 335, height: 442 }, { key: 'oswin', width: 390, height: 442 }];
+    const area = { left: 0, width: 390 };
+    const spots = S.layoutSprites({ area, items, overlap: 0.4 });
+    const covered = (spots[0].left + spots[0].width - spots[1].left) / spots[0].width;
+    assert.ok(covered <= 0.5, `the first is covered for ${covered}`);
+    assert.ok(spots[0].left >= 0 && spots[1].left + spots[1].width <= 391);
+    const one = S.layoutSprites({ area, items: items.slice(0, 1), overlap: 0.4 });
+    assert.equal(one[0].height, 442, 'one person keeps their size');
+});

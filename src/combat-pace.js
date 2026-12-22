@@ -1,5 +1,5 @@
 import { project } from './combat-roles.js';
-import { startFight, takeTurn, skipTurn, currentActor, living, chooseAction } from './combat-fight.js';
+import { RELEASE, wantsRelease, startFight, takeTurn, skipTurn, currentActor, living, chooseAction } from './combat-fight.js';
 
 /**
  * How long a fight should last (fork).
@@ -95,6 +95,7 @@ export function simulate(type, people, opts, poolScale, runs = 41) {
         while (!state.over && guard++ < CAP * 3 && n < CAP) {
             const actor = currentActor(state);
             if (!actor) break;
+            if (wantsRelease(state, actor)) takeTurn(type, state, RELEASE, actor.id);
             const target = living(state, actor.side === 'player' ? 'foe' : 'player')[0];
             const action = target ? chooseAction(type, actor.view, actor.weapon, { me: actor, foe: target, mode: state.mode, diff: actor.side === 'player' ? state.diff : -state.diff, rng: state.rng }) : null;
             if (!target || !action) {
@@ -126,7 +127,8 @@ export function calibrate(type, people, opts = {}) {
     for (let i = 0; i < 14; i++) {
         const mid = (lo + hi) / 2;
         scale = Math.exp(mid);
-        got = simulate(type, people, { ...opts, mode }, scale);
+        // With many fighters the search starts rough and ends fine, so the fight does not keep anybody waiting.
+        got = simulate(type, people, { ...opts, mode }, scale, people.length > 2 && i < 8 ? 11 : 41);
         if (got < target) lo = mid; else hi = mid;
     }
     return { scale, expected: got, target, ratio: rated.ratio, label: rated.label, turns: rated.turns };
