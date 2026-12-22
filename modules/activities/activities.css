@@ -571,3 +571,41 @@
 .snpc-exam-chance.is-held { color: #f1c232; }
 .snpc-exam-chance.is-held::before { content: "\2605  "; }
 @media (prefers-reduced-motion: reduce) { .snpc-exam-stamp.is-new { animation: none; } }
+
+/* ---- The garden's beds (fork): six beds in 3 by 2, and the hands-on bed of soil cells ---- */
+.snpc-garden-beds { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
+.snpc-garden-needline { color: #9fc5e8 !important; }
+.snpc-garden-needline i { font-size: 0.9rem !important; color: #9fc5e8 !important; }
+.snpc-garden-near { color: #b4d6a0 !important; font-style: italic; }
+.snpc-garden-panel { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+.snpc-garden-need { text-align: center; }
+.snpc-garden-need i { color: #9fc5e8; margin-right: 4px; }
+.snpc-garden-tools { display: flex; gap: 8px; }
+.snpc-garden-tool.is-chosen { border-color: #6fd6ae; box-shadow: 0 0 0 2px rgba(111, 214, 174, 0.4) inset; }
+.snpc-garden-bed { display: grid; grid-template-columns: repeat(var(--cols, 5), 1fr); grid-template-rows: repeat(var(--rows, 3), 1fr); gap: 4px; width: 100%; max-width: 520px; aspect-ratio: 5 / 3; padding: 6px; border-radius: 12px; background: #3b2a1c; border: 2px solid #6b4f36; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+.snpc-garden-bed:focus-visible { box-shadow: 0 0 0 3px #ead4ae; }
+.snpc-garden-bed[data-tool="can"] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ctext y='20' font-size='20'%3E%F0%9F%92%A7%3C/text%3E%3C/svg%3E") 4 20, crosshair; }
+.snpc-garden-bed[data-tool="hand"] { cursor: grab; }
+.snpc-garden-cell { position: relative; display: flex; align-items: center; justify-content: center; border-radius: 6px; transition: background 0.25s; }
+.snpc-garden-cell.is-parched { background: #a88a64; }
+.snpc-garden-cell.is-dry { background: #8c6b48; }
+.snpc-garden-cell.is-damp { background: #5a3d24; }
+.snpc-garden-cell.is-flooded { background: #3d5a73; box-shadow: inset 0 0 8px #9fc5e8; }
+.snpc-garden-cell.is-cursor { outline: 2px solid #ead4ae; outline-offset: -2px; }
+.snpc-garden-cell.is-under { box-shadow: inset 0 0 0 2px #9fc5e8; }
+.snpc-garden-thing { font-size: clamp(16px, 4.5vw, 26px); pointer-events: none; }
+.snpc-garden-thing.is-weed { color: #8fbf4a; }
+.snpc-garden-thing.is-pest { color: #e0b04a; animation: snpc-garden-crawl 0.6s ease-in-out infinite alternate; }
+.snpc-garden-thing.is-brown { color: #a0632b; }
+.snpc-garden-thing.is-green { color: #4fae5a; }
+.snpc-garden-thing.is-debris { color: #c9a26b; }
+@keyframes snpc-garden-crawl { from { transform: translateX(-3px) rotate(-8deg); } to { transform: translateX(3px) rotate(8deg); } }
+.snpc-garden-timer { position: relative; left: auto; right: auto; bottom: auto; width: 100%; max-width: 520px; }
+@media (max-width: 600px), (pointer: coarse) {
+    /* Still 3 across on a phone, so the beds next to each other on screen are the neighbours the game counts. */
+    .snpc-garden-beds { gap: 6px; }
+    .snpc-garden-beds .snpc-act-plot { padding: 8px 4px; font-size: 13px; }
+    .snpc-garden-beds .snpc-act-plot .snpc-act-btn { padding: 6px 8px; }
+    .snpc-garden-bed { aspect-ratio: 5 / 3.6; }
+}
+@media (prefers-reduced-motion: reduce) { .snpc-garden-thing.is-pest { animation: none; } }
