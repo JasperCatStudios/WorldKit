@@ -220,6 +220,15 @@
     transition: opacity .25s ease, filter .25s ease;
 }
 #worldkit-sprite-stage.wk-placing .wk-sprite-dragging { cursor: grabbing; }
+#worldkit-sprite-stage.wk-placing .wk-sprite-picked { outline-style: solid; outline-width: 3px; }
+/* Size on the folded menu's bar while placing. */
+.sillynpc-placing-size { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; flex: 1 1 320px; }
+.sillynpc-placing-size select { width: auto; max-width: 11em; margin: 0; }
+.sillynpc-placing-size .sillynpc-sprite-slider { flex: 1 1 230px; margin: 0; }
+.sillynpc-placing-size .sillynpc-sprite-slider label { min-width: 0; }
+.sillynpc-placing-size .sillynpc-sprite-slider input[type="range"] { min-width: 80px; margin: 0; touch-action: none; }
+.sillynpc-placing-size .notes:empty { display: none; }
+.sillynpc-placing-size .notes { flex-basis: 100%; }
 #worldkit-sprite-stage.wk-placing .wk-sprite-name {
     display: block;
     position: absolute;

@@ -519,7 +519,7 @@ registerNavigator((tab, sub) => {
  * covers the page and makes it unusable (no sprite can be dragged under it); folded, the same
  * dialog is shown as an ordinary one, small, at the top, and the page works. Nothing in the menu
  * is drawn again, so every tab, form and box is the same node when it opens.
- * @type {{ bar: HTMLElement, scrolls: [Element, number, number][] } | null}
+ * @type {{ bar: HTMLElement, scrolls: [Element, number, number][], low: boolean } | null}
  */
 let folded = null;
 
@@ -530,12 +530,22 @@ const FOLD_STYLE = {
     width: 'fit-content', 'max-width': '95vw', height: 'auto', 'max-height': 'none', 'min-height': '0', margin: '0 auto', 'z-index': '3020',
 };
 
-function drawFoldBar(bar, { text, actions }) {
+/** Low on the screen when asked. Measured, since `bottom` has nothing to hold on to on a phone (the page is 0 high there). */
+function seatFoldBar() {
+    const dlg = managePopup?.dlg;
+    if (!dlg || !folded) return;
+    const top = folded.low ? Math.max(44, window.innerHeight - dlg.offsetHeight - 12) : 44;
+    dlg.style.setProperty('top', `${top}px`, 'important');
+}
+window.addEventListener('resize', seatFoldBar);
+
+function drawFoldBar(bar, { text, actions, content }) {
     bar.replaceChildren();
     const words = document.createElement('span');
     words.className = 'sillynpc-fold-text';
     words.textContent = text || 'The WorldKit menu is folded so you can see the page.';
     bar.append(words);
+    if (content) bar.append(content);
     const make = (label, icon, run, primary = false) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -552,7 +562,7 @@ function drawFoldBar(bar, { text, actions }) {
 function foldManage(barSpec) {
     const dlg = managePopup?.dlg;
     if (!dlg || !manageRoot || !dlg.isConnected) return false;
-    if (folded) { drawFoldBar(folded.bar, barSpec); return true; }
+    if (folded) { drawFoldBar(folded.bar, barSpec); folded.low = !!barSpec.low; seatFoldBar(); return true; }
     // Where every part of the menu was scrolled: hidden parts can come back scrolled to the top.
     const scrolls = [];
     for (const node of manageRoot.querySelectorAll('*')) {
@@ -562,15 +572,18 @@ function foldManage(barSpec) {
     if (!bar) {
         bar = document.createElement('div');
         bar.className = 'sillynpc-fold-bar';
+        // What the bar holds can make it taller (a note under the size slider): it stays on the screen.
+        if (typeof ResizeObserver === 'function') new ResizeObserver(seatFoldBar).observe(bar);
         manageRoot.prepend(bar);
     }
     drawFoldBar(bar, barSpec);
-    folded = { bar, scrolls };
+    folded = { bar, scrolls, low: !!barSpec.low };
     dlg.classList.add('sillynpc-menu-folded');
     for (const [k, v] of Object.entries(FOLD_STYLE)) dlg.style.setProperty(k, v, 'important');
     // From modal to an ordinary dialog: closing it this way does not close the popup (SillyTavern
     // completes a popup only through its own buttons and Escape), it only lets the page be used.
     try { if (dlg.open) dlg.close(); dlg.show(); } catch (err) { console.warn(LOG_PREFIX, 'could not fold the menu', err); }
+    seatFoldBar();
     return true;
 }
 

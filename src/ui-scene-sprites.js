@@ -8,6 +8,7 @@ import { sceneNames } from './scene-cast.js';
 import { saveSceneSettings } from './scene-state.js';
 import {
     spriteSettings, syncSceneSprites, scheduleDraw, spriteReport, onSpriteStatus, isPlacing, setPlacing,
+    pickedSprite, pickSprite, setSpriteScale, isVisualNovel,
     forgetSpriteFolders, describeFolder, readFolderNow, uploadSprite, deleteSprite,
     customExpressions, offeredLabels, addCustomExpression, removeCustomExpression,
     sceneSpriteList, setHiddenInChat, showEveryone, spritesActive, overlayFolderSprites,
@@ -79,6 +80,61 @@ function slider(label, { min, max, step = 1, value, unit = '', hint = '' }, onIn
     input.addEventListener('input', () => { out.textContent = `${input.value}${unit}`; onInput(Number(input.value)); });
     row.append(l, input, out);
     return { row, input, out, set: (v) => { input.value = String(v); out.textContent = `${v}${unit}`; } };
+}
+
+/**
+ * The size controls on the folded menu's bar while sprites are placed by hand: whose size, and a slider with a
+ * smaller and a bigger button (a phone has no mouse wheel). Tapping a sprite on the page picks that person.
+ */
+function placingControls() {
+    const box = el('div', 'sillynpc-placing-size');
+    const s = spriteSettings();
+    const who = el('select', 'text_pole');
+    who.title = 'Whose size to change. Tapping a sprite picks that person.';
+    const tall = () => (isVisualNovel() ? s.vn : s);
+    const read = () => (pickedSprite() ? repairPlacement(s.place[pickedSprite()]).scale : tall().heightPct);
+    const write = (v) => {
+        const id = pickedSprite();
+        if (id) { setSpriteScale(id, v); return; }
+        tall().heightPct = Math.min(100, Math.max(15, v));
+        saveSceneSettings();
+        scheduleDraw(0);
+    };
+    const size = slider('Size', { min: 20, max: 300, step: 5, value: 100, unit: '%' }, write);
+    size.input.setAttribute('aria-label', 'Size');
+    const smaller = button('', 'Smaller', 'fa-minus');
+    const bigger = button('', 'Bigger', 'fa-plus');
+    smaller.addEventListener('click', () => write(read() - 5));
+    bigger.addEventListener('click', () => write(read() + 5));
+    size.input.before(smaller);
+    size.input.after(bigger);
+    const note = el('small', 'notes');
+    box.append(who, size.row, note);
+
+    let listed = null;
+    const follow = (report) => {
+        const shown = report?.shown || [];
+        // Someone who left the scene cannot stay picked.
+        if (pickedSprite() && shown.length && !shown.some(x => x.id === pickedSprite())) { pickSprite(''); return; }
+        const key = JSON.stringify(shown.map(x => [x.id, x.name]));
+        if (key !== listed) {
+            listed = key;
+            who.replaceChildren(new Option('Everyone', ''), ...shown.map(x => new Option(x.name, x.id)));
+        }
+        who.value = pickedSprite();
+        const one = Boolean(pickedSprite());
+        size.input.min = one ? '20' : '15';
+        size.input.max = one ? '300' : '100';
+        size.set(read());
+        note.textContent = !shown.length ? 'Nobody is shown right now.'
+            : !one && shown.some(x => x.shrink < 1) ? 'Already as big as fits side by side. Pick one person to go bigger.' : '';
+    };
+    who.addEventListener('change', () => pickSprite(who.value));
+    const shown = spriteReport().shown || [];
+    if (!shown.some(x => x.id === pickedSprite())) pickSprite(shown.length === 1 ? shown[0].id : '');
+    follow(spriteReport());
+    const stop = onSpriteStatus((report) => { if (isPlacing()) follow(report); else stop(); });
+    return box;
 }
 
 /**
@@ -678,7 +734,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     const tools = el('div', 'sillynpc-scene-toolbar');
     tools.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px;';
     const placeBtn = button(isPlacing() ? 'Done placing' : 'Place them by hand',
-        'Drag a sprite on the page to move it (a finger works on a phone), and turn the mouse wheel over it to make it bigger or smaller (on a phone, use Size under Each person). Each person keeps their own place. Closing the menu or pressing Escape ends placing.',
+        'Drag a sprite on the page to move it (a finger works on a phone), and turn the mouse wheel over it to make it bigger or smaller (or use Size on the bar). Each person keeps their own place. Closing the menu or pressing Escape ends placing.',
         'fa-up-down-left-right');
     placeBtn.dataset.placeToggle = '';
     placeBtn.addEventListener('click', () => {
@@ -688,7 +744,10 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         // it folds to a bar while they are placed, and Done placing on the bar opens it again.
         if (isPlacing()) {
             placingFold = foldMenu({
-                text: 'Placing sprites: drag one to move it (a finger works too); the mouse wheel, or Size in the menu, changes how big.',
+                text: 'Drag a sprite to move it, tap it to change its size.',
+                content: placingControls(),
+                // In Visual Novel mode the sprites stand above the chat, so the bar goes over the chat.
+                low: isVisualNovel(),
                 actions: [{ label: 'Done placing', icon: 'fa-check', run: () => { setPlacing(false); syncPlaceButtons(); unfoldMenu(placingFold); } }],
             });
         } else if (placingFold) {

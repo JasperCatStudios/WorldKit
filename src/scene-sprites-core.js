@@ -355,9 +355,10 @@ export function spriteArea(area, { viewport, chatLeft, chatRight }) {
  * With `overlap` (Visual Novel mode) they are made small enough that neighbours cover at most about that share of each
  * other: two wide pictures of different widths could otherwise end up one exactly behind the other.
  *
- * @param {{ area: { left: number, width: number }, items: { key: string, width: number, height: number }[],
+ * @param {{ area: { left: number, width: number }, items: { key: string, width: number, height: number, scale?: number }[],
  *   spacing?: number, align?: string, offsetX?: number, offsetY?: number,
- *   place?: Record<string, { x: number, y: number }>, gaps?: Map<string, number> }} input sizes already scaled
+ *   place?: Record<string, { x: number, y: number }>, gaps?: Map<string, number> }} input scale is a person's own size (1 is as given). It counts
+ *   after the row was made to fit, so making someone bigger always shows, and never makes the others smaller
  * @returns {{ key: string, left: number, bottom: number, width: number, height: number, squeezed: boolean, shrink: number }[]}
  */
 export function layoutSprites({ area, items, spacing = 0, align = 'center', offsetX = 0, offsetY = 0, place = {}, gaps = new Map(), overlap = 0 }) {
@@ -371,7 +372,8 @@ export function layoutSprites({ area, items, spacing = 0, align = 'center', offs
     const widest = Math.max(0, ...raw);
     const most = overlap > 0 ? 1 / (1 - Math.min(0.9, overlap) * (list.length - 1) / list.length) : 2;
     const shrink = aw0 > 0 ? Math.min(1, widest > 0 ? aw0 / widest : 1, rawSum > 0 && list.length > 1 ? (most * aw0) / rawSum : 1) : 1;
-    const widths = raw.map(w => w * shrink);
+    const own = list.map(i => (Number(i.scale) > 0 ? Number(i.scale) : 1));
+    const widths = raw.map((w, i) => w * shrink * own[i]);
     const sum = widths.reduce((a, b) => a + b, 0);
     // The gap after each sprite: the row's spacing, or a pair's own (gaps, keyed by the left one of the two).
     let after = list.map((item, i) => (i === list.length - 1 ? 0 : (gaps.has(item.key) ? Number(gaps.get(item.key)) || 0 : Number(spacing) || 0)));
@@ -397,7 +399,7 @@ export function layoutSprites({ area, items, spacing = 0, align = 'center', offs
             left: Math.round(x + (Number(nudge.x) || 0)),
             bottom: Math.round((Number(offsetY) || 0) + (Number(nudge.y) || 0)),
             width: Math.round(widths[i]),
-            height: Math.round(Math.max(0, Number(item.height) || 0) * shrink),
+            height: Math.round(Math.max(0, Number(item.height) || 0) * shrink * own[i]),
             squeezed,
             shrink,
         });

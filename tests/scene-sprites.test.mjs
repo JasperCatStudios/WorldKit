@@ -362,3 +362,12 @@ test('Visual Novel mode on a phone: two wide pictures stand side by side, not on
     const one = S.layoutSprites({ area, items: items.slice(0, 1), overlap: 0.4 });
     assert.equal(one[0].height, 442, 'one person keeps their size');
 });
+
+test('a person made bigger by hand grows even where the row was made to fit, and the others keep their size', () => {
+    const area = { left: 0, width: 390 };
+    const at = (scale) => S.layoutSprites({ area, overlap: 0.4, items: [{ key: 'a', width: 335, height: 442, scale }, { key: 'b', width: 390, height: 442 }] });
+    const [one, two] = [at(1), at(1.5)];
+    assert.ok(one[0].shrink < 1, 'this row was made to fit');
+    assert.ok(Math.abs(two[0].height - one[0].height * 1.5) <= 1);
+    assert.equal(two[1].height, one[1].height);
+});
