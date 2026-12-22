@@ -256,3 +256,18 @@ export function mergeRegexScripts(existing, incoming) {
     }
     return { merged, added, replaced };
 }
+
+/**
+ * Does the jobs a few at a time. The first one that fails stops the rest: what is under way ends, nothing new begins.
+ * @returns {Promise<{ error: any }|null>} null when all went well
+ */
+export async function runJobs(jobs, run, lanes = 6) {
+    const queue = [...jobs];
+    let failed = null;
+    await Promise.all(Array.from({ length: lanes }, async () => {
+        while (queue.length && !failed) {
+            try { await run(queue.shift()); } catch (error) { failed ??= { error }; }
+        }
+    }));
+    return failed;
+}

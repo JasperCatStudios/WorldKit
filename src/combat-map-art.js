@@ -8,7 +8,7 @@ import { BUILTIN_MAPS, normalizeRows, normalizeDrawnMaps, spriteFolderName } fro
 import { artSettings, soundsNow } from './combat-art.js';
 import { battleSound } from './battle-sounds.js';
 import { readKitPacks, kitPackUrl } from './kit-packs.js';
-import { loadMapAt, playSound } from './sound-runtime.js';
+import { loadMapAt, playSound, stopSounds } from './sound-runtime.js';
 import { soundKey } from './sound-core.js';
 
 /**
@@ -171,7 +171,14 @@ export const effectFor = (names, what = 'effect') => {
 
 /** The battle map's own sounds: a folder with a map.json under user/files/. Without it the Content Kit's sounds are used. */
 const MAP_SOUNDS = '/user/files/worldkit-battle-sounds/map.json';
-export const mapSoundOn = () => artSettings().sound;
+const MAP_SOUND_TAG = 'battle-map';
+let stops = 0;
+/** Ends every sound of the battle map, those still being looked up too: a fight that is left is quiet at once. */
+export function stopMapSounds() {
+    stops++;
+    stopSounds(MAP_SOUND_TAG);
+}
+export const mapSoundOn = () => artSettings().mapSound;
 const lastPlayed = new Map();
 /** The map's own sounds, asked for once each time the pictures are read: without the folder every blow would ask again. */
 let ownSounds = null;
@@ -183,10 +190,12 @@ const readOwnSounds = () => (ownSounds ??= loadMapAt(MAP_SOUNDS).catch(() => nul
  */
 export async function playMapSound(names, { ms = 0 } = {}) {
     if (!mapSoundOn()) return;
+    const asked = stops;
     const [pack, kit] = await Promise.all([readOwnSounds(), soundsNow()]);
+    if (asked !== stops) return;   // the fight was left while the sounds were being looked up
     for (const n of names) {
         const own = [n, plainOf(n)].map(x => soundKey(`battle_${x}`)).find(x => pack?.sounds.has(x));
-        if (own) { await playSound(own, { mapUrl: MAP_SOUNDS }); return; }
+        if (own) { await playSound(own, { mapUrl: MAP_SOUNDS, tag: MAP_SOUND_TAG }); return; }
         // A pack made for the battle map has these names too: battle_fire.
         const made = [n, plainOf(n)].map(x => soundKey(`battle_${x}`)).find(x => kit.has(x));
         const found = made ? { sounds: [made], ms: 3000 } : battleSound([n], (s) => kit.has(s));
@@ -195,7 +204,7 @@ export async function playMapSound(names, { ms = 0 } = {}) {
         const now = Date.now();
         if (now - (lastPlayed.get(name) || 0) < 140) return;
         lastPlayed.set(name, now);
-        await playSound(name, { mapUrl: kit.get(name).map, maxMs: ms || found.ms });
+        await playSound(name, { mapUrl: kit.get(name).map, maxMs: ms || found.ms, tag: MAP_SOUND_TAG });
         return;
     }
 }

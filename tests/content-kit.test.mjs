@@ -73,3 +73,13 @@ test('kit packs: your private ones first, and only plain picture paths', () => {
     assert.deepEqual(mergeKitPacks(null, 'x').maps, []);
     assert.deepEqual(mergeKitPacks({ names: { Jab: 'Thrust' } }, { names: { Jab: 'Other', Cut: 'Slash', Bad: 3 } }).names, { Jab: 'Thrust', Cut: 'Slash' });
 });
+
+test('a pack stops downloading as soon as one of its files fails', async () => {
+    const { runJobs } = await import('../src/content-kit.js');
+    const begun = [];
+    const run = async (n) => { begun.push(n); await new Promise(r => setTimeout(r, 1)); if (n === 3) throw new Error('no'); };
+    const failed = await runJobs(Array.from({ length: 100 }, (_, i) => i), run, 6);
+    assert.equal(failed.error.message, 'no');
+    assert.ok(begun.length <= 12, `${begun.length} begun`);
+    assert.equal(await runJobs([1, 2], async () => {}, 6), null);
+});

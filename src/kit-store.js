@@ -1,6 +1,6 @@
 import { getRequestHeaders } from '../../../../../script.js';
 import { getSettings, saveSettings } from './settings.js';
-import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl, githubRepoOf, packsFromTree, flatName, packFileUrl, packOf, isPicture, trimSoundMap } from './content-kit.js';
+import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl, githubRepoOf, packsFromTree, flatName, packFileUrl, packOf, isPicture, trimSoundMap, runJobs } from './content-kit.js';
 import { spriteFolderName } from './combat-map-core.js';
 import { ART_FOLDER } from './combat-art-core.js';
 
@@ -122,19 +122,13 @@ export async function downloadPack(pack, { groups = null, onProgress = () => {} 
     }
     const saved = [];
     let done = 0;
-    const queue = jobs.slice();
-    const work = async () => {
-        for (let job = queue.shift(); job; job = queue.shift()) {
-            saved.push(await job.save(job.rel ? await (await fetchRemote(job.rel)).blob() : null));
-            onProgress(++done, jobs.length);
-        }
-    };
-    const results = await Promise.allSettled(Array.from({ length: 6 }, work));
-    const failed = results.find(r => r.status === 'rejected');
+    const failed = await runJobs(jobs, async (job) => {
+        saved.push(await job.save(job.rel ? await (await fetchRemote(job.rel)).blob() : null));
+        onProgress(++done, jobs.length);
+    });
     if (failed) {
-        queue.length = 0;
         await drop(saved.filter(p => !before.includes(p)));
-        throw new Error(`The download stopped: ${failed.reason?.message || failed.reason} Nothing of it was kept.`);
+        throw new Error(`The download stopped: ${failed.error?.message || failed.error} Nothing of it was kept.`);
     }
     await drop(before.filter(p => !saved.includes(p)));
     await saveFile(indexName(pack.path), new Blob([JSON.stringify(saved)]));

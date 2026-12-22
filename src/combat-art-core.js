@@ -133,6 +133,8 @@ export function normalizeArtSettings(raw) {
     return {
         enabled: r.enabled !== false,
         sound: r.sound !== false,
+        // The battle map's own switch. Until it is used it follows the other, as the two were one before.
+        mapSound: typeof r.mapSound === 'boolean' ? r.mapSound : r.sound !== false,
         watched: r.watched !== false,
         speed: Object.prototype.hasOwnProperty.call(SPEEDS, r.speed) ? r.speed : ART_DEFAULTS.speed,
         kindSounds,

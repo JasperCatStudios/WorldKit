@@ -199,10 +199,13 @@ export function offeredActions(type, view, weapon, abilities = [], mode = 'fight
 
 /**
  * The nameless basic Spell stands in for magic somebody has no named spell for. It is left out while they have a spell
- * of their own they can pay for, and is there again when their mana runs out.
+ * of their own they can pay for, and is there again when their mana runs out. A named blow with a weapon or a fist is no spell.
  */
 function withoutPlainSpell(view, list) {
-    const own = list.some(a => a.ability && !a.self && !a.support && canPay(view, a));
+    const plain = list.find(a => a.key === 'spell');
+    if (!plain) return list;
+    const channelOf = (a) => a.channel || view.prof?.(a.prof)?.channel;
+    const own = list.some(a => a.ability && !a.self && !a.support && channelOf(a) === channelOf(plain) && canPay(view, a));
     return own ? list.filter(a => a.key !== 'spell') : list;
 }
 

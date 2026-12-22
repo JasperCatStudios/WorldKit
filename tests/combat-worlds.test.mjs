@@ -268,6 +268,7 @@ test('the plain Spell is left out while they have a spell of their own they can 
     assert.ok(keys([]).includes('spell'), 'nothing of their own');
     assert.ok(keys(['mana_skin']).includes('spell'), 'only a guard');
     assert.ok(keys(['fire_major'], 0).includes('spell'), 'out of mana');
+    assert.ok(keys(['crushing_blow']).includes('spell'), 'only a blow with the fist');
 });
 
 test('a fighter who starts wounded does not make everybody\'s health larger', () => {
