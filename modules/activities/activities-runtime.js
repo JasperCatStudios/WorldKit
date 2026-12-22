@@ -17,7 +17,7 @@ import { ladderOf, rungIndex } from '../../src/combat-roles.js';
 import { rankTier } from '../../src/craft/craft-core.js';
 import { findPerson as findVitalsPerson } from '../../src/vitals-core.js';
 import { normalizeKnownStore, mergeKnown, teaPool, snackPool } from '../../src/activity-tea-core.js';
-import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from '../../src/content-kit.js';
+import { kitAssetUrl } from '../../src/kit-store.js';
 import { assetCandidates, entryFor } from '../../src/activity-assets.js';
 import { ASSET_MANIFEST } from '../../src/activity-assets-manifest.js';
 import { recordTalk } from '../../src/talk-store.js';
@@ -604,14 +604,12 @@ const foundArt = new Map();
 export function artUrls(key, vars = {}) {
     const entry = entryFor(ASSET_MANIFEST, key);
     if (!entry) return [];
-    const kit = String(getSettings().contentKitUrl || '').trim() || DEFAULT_KIT_URL;
-    const folder = kitFolderName(kit);
     let preset = null;
     try { preset = activePreset(); } catch { /* no preset yet */ }
     return assetCandidates(entry, vars, {
         world: preset?.id || '',
         presetBase: preset?.assets?.base || '',
-        kitFile: (rel) => kitFileUrl(folder, `art/activities/${rel}`),
+        kitFile: (rel) => kitAssetUrl(`art/activities/${rel}`),
     });
 }
 

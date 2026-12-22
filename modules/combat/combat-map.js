@@ -6,6 +6,7 @@ import {
     attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
     shotOf,
 } from '../../src/combat-map-core.js';
+import { standIn } from '../../src/combat-standin.js';
 import { figureSize } from '../../src/combat-art-core.js';
 import { spriteIndex, framesOf, allMaps, mapById, effectFor, playMapSound } from '../../src/combat-map-art.js';
 
@@ -35,7 +36,7 @@ const button = (text, title, onClick, className = '') => {
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const percent = (cur, max) => (!(max > 0) || cur <= 0 ? 0 : cur >= max ? 100 : Math.max(1, Math.min(99, Math.round((cur / max) * 100))));
 
-/** Puts a pose of a fighter in a box: their picture (a strip is played), or their face, or their initial. */
+/** Puts a pose of a fighter in a box: their picture (a strip is played), or their face, or a drawn stand-in with their weapon. */
 export function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
     const ticket = (box.poseTicket || 0) + 1;
     box.poseTicket = ticket;
@@ -43,15 +44,18 @@ export function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
     const plain = () => {
         box.classList.remove('has-sprite');
         box.style.removeProperty('--wk-size');
-        box.style.backgroundImage = person.portrait ? `url("${person.portrait.replace(/"/g, '%22')}")` : '';
+        const drawn = !person.portrait && person.style;
+        box.classList.toggle('is-standin', Boolean(drawn));
+        box.style.backgroundImage = person.portrait ? `url("${person.portrait.replace(/"/g, '%22')}")` : drawn ? `url("${standIn(person.style, person.side)}")` : '';
         box.style.backgroundSize = box.style.backgroundPosition = '';
-        box.textContent = person.portrait ? '' : person.name.slice(0, 1).toUpperCase();
+        box.textContent = person.portrait || drawn ? '' : person.name.slice(0, 1).toUpperCase();
     };
     if (!url) { plain(); return; }
     framesOf(url).then((frames) => {
         if (box.poseTicket !== ticket) return;
         box.moving?.cancel();
         if (!frames) { plain(); return; }
+        box.classList.remove('is-standin');
         box.classList.add('has-sprite');
         box.style.setProperty('--wk-size', String(figureSize(url)));
         box.textContent = '';
@@ -798,7 +802,7 @@ export function setupBoard({ state, map, shown, person, onPick, add, alone }) {
         b.setAttribute('aria-label', `${name}: change weapon and tools`);
         b.setAttribute('aria-pressed', String(shown === id));
         const body = el('span', 'wk-map-body');
-        showPose(body, { name, portrait: p.portrait, names: f ? figureNames(f, p.names.slice(1)) : [name] }, 'idle', { loop: true });
+        showPose(body, { name, portrait: p.portrait, style: f ? weaponStyle(f) : 'fists', side: f?.side, names: f ? figureNames(f, p.names.slice(1)) : [name] }, 'idle', { loop: true });
         b.append(body);
         if (f) b.append(el('span', 'wk-map-icon', ICONS[weaponStyle(f)]));
         b.append(el('span', 'wk-map-name', name));

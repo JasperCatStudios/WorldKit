@@ -1,6 +1,6 @@
 # Worldkit-Content: optional sample content
 
-[Worldkit-Content](https://github.com/JasperCatStudios/Worldkit-Content) is a **separate repository** of extras to try with Worldkit. Worldkit never downloads it by itself and nothing depends on it.
+[Worldkit-Content](https://github.com/JasperCatStudios/Worldkit-Content) is a **separate repository** of extras to try with Worldkit. Worldkit never downloads it by itself and nothing depends on it. The WorldKit repository holds the rules and the screens; game artwork, sounds, workflows, LoRAs and animation data belong here, each one optional.
 
 ![The Content Kit tab](images/content-kit.png)
 
@@ -16,7 +16,7 @@
 
 ## How to get it
 
-1. *The easy way:* open the Worldkit menu, go to **Content Kit** and press **Download**. The address is filled in. Then press **Import** or **Copy** next to what you want. Press **Update** later for new content.
+1. *The easy way:* open the Worldkit menu, go to **Content Kit**, open an area and press **Import** or **Download** next to what you want. Only that is fetched. **Address, and downloading everything at once** has the button for the whole repository.
 2. *By hand:* on the Worldkit-Content page, press **Code**, then **Download ZIP**, and unzip it outside SillyTavern's extensions folder.
 
 Nothing is imported until you press a button, and nothing is deleted unless you press **Remove**.

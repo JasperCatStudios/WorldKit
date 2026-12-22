@@ -76,6 +76,10 @@ export const defaultSettings = {
     customRegexPrefix: 'Custom - ',
     /** Where the Content Kit is fetched from (git). Empty means the official Worldkit-Content repository. */
     contentKitUrl: 'https://github.com/JasperCatStudios/Worldkit-Content.git',
+    /** The parts of it that were chosen and are on this computer (src/kit-store.js): { path: { sha, bytes, groups? } }. */
+    kitPacks: {},
+    /** The single files imported from it without downloading it whole, so the screen can offer to take them out again. */
+    kitImported: [],
     /** Each prompt's remembered template choice and the own-text kept aside: { [promptId]: { mode, custom } }. */
     promptPicks: {},
     /**

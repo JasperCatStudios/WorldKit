@@ -3,7 +3,7 @@ import { getSettings, saveSettings } from './settings.js';
 import { debugLog } from './constants.js';
 import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
-import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from './content-kit.js';
+import { kitAssetUrl } from './kit-store.js';
 import { activeCombatType, armoury } from './combat-access.js';
 import { playSound, loadSoundMap, loadedMap, loadMapAt, effectiveMapUrl } from './sound-runtime.js';
 import {
@@ -96,8 +96,7 @@ export function loadArtIndex(force = false) {
 
 /** The sound maps a cut-in may play from: the one picked under Sound effects, then the Content Kit's two. */
 function kitMapUrls() {
-    const folder = kitFolderName(String(getSettings().contentKitUrl || '').trim() || DEFAULT_KIT_URL);
-    return [kitFileUrl(folder, 'sounds/effects/map.json'), kitFileUrl(folder, 'sounds/common/map.json')];
+    return [kitAssetUrl('sounds/effects/map.json'), kitAssetUrl('sounds/common/map.json')];
 }
 
 /** Every sound a cut-in can play: name -> { map, group, description }. */

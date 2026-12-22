@@ -1428,25 +1428,30 @@ The chat reflects each choice straight away.
 
 ### What it is
 
-A tab that fetches the separate **Worldkit-Content** repository (sample worlds, character packs, a lorebook, item lists, scene maps, a sound pack, regex looks and phone workflows) and lets you import each piece with one press.
+A tab that lists what the separate **Worldkit-Content** repository has (sample worlds, character packs, a lorebook, item lists, scene maps, artwork, sounds, regex looks and picture workflows) and downloads only the pieces you choose.
 
 ### Why you might want it
 
-The extension works fully without it, so these extras are only downloaded if you ask.
+WorldKit works fully without it. Fights, the battle map, the terrain and the figures are drawn by WorldKit itself; pictures and sounds only dress them up.
 
 ### How to use it
 
-1. Open the Worldkit menu and go to **Content Kit**. The address is already filled in.
-2. Press **Download**. SillyTavern fetches the repository with git, the same way **Extensions, Install extension** does. **Update** later pulls the newest version.
-3. Open a section and press **Import** on the piece you want. Pressing it again on something already imported refreshes it in place and never makes a copy.
-4. To take something back out, press **Remove** on it. It lists exactly what will be removed and asks first. This works for world types, character packs, lorebooks, item lists, scene maps, the sound map and regex scripts.
-5. **Delete download** removes the downloaded folder from your computer. Anything you imported stays until you use **Remove** on it.
+1. Open the Worldkit menu and go to **Content Kit**. It asks GitHub for the list. Nothing is downloaded yet.
+2. Open an area: Worlds and characters, Battle figures and maps, Artwork, Sounds, Tracker looks and presets, or Making your own pictures. An area with nothing in it is not shown. Each entry shows its size.
+3. Press **Import** on a world, a character pack, a look and so on. That one file is fetched and goes into Worldkit. Pressing it again refreshes it and never makes a copy.
+4. Press **Download** on artwork or sounds. Only that pack is fetched. A big sound library asks which categories you want and fetches only those; **Change** lets you pick again.
+5. **Remove** takes it off again. For a pack, that deletes exactly the files it brought.
+6. **Update** appears on a pack when a newer version is out.
+
+**Downloading everything.** Open **Address, and downloading everything at once** at the bottom and press **Download everything**. SillyTavern fetches the whole repository with git, the same way **Extensions, Install extension** does. If you already have the whole kit it keeps working as before. To keep only parts of it, press **Delete download** there, then pick what you want.
 
 ### Tips and gotchas
 
-- **Remove** finds things by name or id, so something of yours that shares a name with an imported character, item or place goes too. Read the list in the confirmation.
+- **Remove** on an imported piece finds things by name or id, so something of yours that shares a name with an imported character, item or place goes too. Read the list in the confirmation.
 - Removing a character pack leaves its portrait files on disk. **Advanced, Delete all character portraits** clears those.
-- After pressing **Update** here, SillyTavern's own Extensions list no longer shows Worldkit-Content as needing an update.
+- Battle figures and maps you added yourself are never written over by a pack.
+- Choosing pieces works with an address on github.com. GitHub answers a limited number of questions an hour; if it stops, wait a while. What you have keeps working.
+- Chosen packs belong to one SillyTavern user. **Share with all users** is for the whole download.
 
 ---
 

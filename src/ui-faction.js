@@ -4,7 +4,7 @@ import {
     FACTION_WORLDS, worldGroupOf,
 } from './faction-theme.js';
 import { Popup } from '../../../../popup.js';
-import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl } from './content-kit.js';
+import { kitAssetUrl } from './kit-store.js';
 
 /**
  * Faction colours, banners and icons on screen (fork). The rules are in faction-theme.js; this
@@ -64,14 +64,11 @@ const el = (tag, className, text) => {
     return node;
 };
 
-/** The web path of the installed Content Kit's art folder (served by SillyTavern like any extension's files). */
-function kitArtBase() {
-    const folder = kitFolderName(String(getSettings().contentKitUrl || '').trim() || DEFAULT_KIT_URL);
-    return folder ? kitFileUrl(folder, 'art/') : '';
-}
-
 /** The addresses to try for a picture under the artwork folder: the user's folder, then the installed Content Kit. */
-const pictureUrls = (relative) => artworkUrls(relative, factionSettings(), kitArtBase());
+const pictureUrls = (relative) => {
+    const own = artworkUrls(relative, factionSettings());
+    return own.length ? [...own, kitAssetUrl(`art/${String(relative).replace(/^\/+/, '')}`)] : [];
+};
 
 /**
  * A picture that tries each address in turn and removes itself if none loads, leaving whatever is behind it.

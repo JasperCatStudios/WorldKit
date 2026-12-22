@@ -20,7 +20,75 @@ export const KIT_TYPES = Object.freeze({
     preset: 'Presets (Chat Completion)',
     workflow: 'Workflows (Phone pictures)',
     art: 'Artwork',
+    sprites: 'Battle figures',
+    maps: 'Battle maps',
+    lora: 'LoRAs (picture styles)',
+    animation: 'Animation data',
 });
+
+/** How the screen arranges them. */
+export const KIT_AREAS = Object.freeze([
+    { id: 'worlds', label: 'Worlds and characters', icon: 'fa-earth-europe', types: ['world', 'characters', 'lorebook', 'items', 'scenes'] },
+    { id: 'battle', label: 'Battle figures and maps', icon: 'fa-chess-board', types: ['sprites', 'maps'] },
+    { id: 'art', label: 'Artwork', icon: 'fa-image', types: ['art'] },
+    { id: 'sounds', label: 'Sounds', icon: 'fa-volume-high', types: ['sounds'] },
+    { id: 'looks', label: 'Tracker looks and presets', icon: 'fa-palette', types: ['regex', 'preset'] },
+    { id: 'making', label: 'Making your own pictures', icon: 'fa-wand-magic-sparkles', types: ['workflow', 'lora', 'animation'] },
+]);
+
+/* ---- packs: the parts of the kit that are many files ------------------------------------- */
+
+const PACK_TYPES = { art: 'art', sounds: 'sounds', sprites: 'sprites', maps: 'maps' };
+export const isPicture = (name) => /\.(png|webp|jpe?g|gif|avif|bmp)$/i.test(String(name));
+const words = (s) => s.replace(/[-_.]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
+
+/**
+ * The packs in a repository, from GitHub's list of its files. A pack is a folder under art/, sounds/, sprites/ or maps/; an
+ * art folder that holds nothing but folders is one pack for each of those (banners, crests...), so they can be chosen apart.
+ * @param {{ path: string, type: string, size?: number, sha: string }[]} tree
+ */
+export function packsFromTree(tree) {
+    const all = (Array.isArray(tree) ? tree : []).filter(e => safePath(e?.path));
+    const files = all.filter(e => e.type === 'blob');
+    const folders = all.filter(e => e.type === 'tree');
+    const packs = [];
+    const add = (folder, type, name) => {
+        const list = files.filter(f => f.path.startsWith(`${folder.path}/`));
+        const used = type === 'sounds' ? list.filter(f => /\.(mp3|ogg|wav|m4a|flac|webm)$/i.test(f.path)) : list.filter(f => isPicture(f.path));
+        if (!used.length || (type === 'sounds' && !list.some(f => f.path === `${folder.path}/map.json`))) return;
+        packs.push({ type, path: folder.path, name, sha: String(folder.sha || ''), size: used.reduce((n, f) => n + (Number(f.size) || 0), 0), files: used.map(f => ({ path: f.path, size: Number(f.size) || 0 })) });
+    };
+    for (const folder of folders) {
+        const [top, name, more] = folder.path.split('/');
+        const type = Object.hasOwn(PACK_TYPES, top) ? PACK_TYPES[top] : '';
+        if (!type || !name || more) continue;
+        const loose = files.some(f => f.path.startsWith(`${folder.path}/`) && f.path.split('/').length === 3);
+        if (type !== 'art' || loose) { add(folder, type, words(name)); continue; }
+        for (const sub of folders) if (sub.path.startsWith(`${folder.path}/`) && sub.path.split('/').length === 3) add(sub, type, `${words(name)}: ${words(sub.path.split('/')[2]).toLowerCase()}`);
+    }
+    return packs;
+}
+
+/** The pack a file belongs to, of the ones that are here, or ''. */
+export const packOf = (rel, paths) => paths.find(p => String(rel).startsWith(`${p}/`)) || '';
+/** A path as one plain file name: SillyTavern keeps uploads in a single folder. */
+export const flatName = (rel) => `wkkit--${String(rel).replace(/\//g, '--').replace(/[^A-Za-z0-9_.-]/g, '_')}`;
+export const packFileUrl = (rel, folder) => (isPicture(rel) ? `/user/images/${folder}/${flatName(rel)}` : `/user/files/${flatName(rel)}`);
+
+/** A sound map with only the chosen categories (all for null), its files renamed as they are kept here, and those files' paths. */
+export function trimSoundMap(raw, path, groups = null) {
+    const files = new Set();
+    const sounds = {};
+    for (const [name, s] of Object.entries(raw?.sounds && typeof raw.sounds === 'object' ? raw.sounds : {})) {
+        if (groups && !groups.includes(s?.group)) continue;
+        const list = (Array.isArray(s?.files) ? s.files : [s?.file]).filter(f => typeof f === 'string' && safePath(f)).map(f => `${path}/${f}`);
+        if (!list.length) continue;
+        for (const f of list) files.add(f);
+        const { file: _, ...rest } = s;
+        sounds[name] = { ...rest, files: list.map(flatName) };
+    }
+    return { map: { ...raw, sounds }, files: [...files] };
+}
 
 /** Whether the text is an http(s) address SillyTavern's installer would accept. */
 export function isKitUrl(text) {
@@ -90,6 +158,7 @@ export function normalizeCatalog(raw) {
             file: String(it.file),
             description: String(it.description ?? '').trim().slice(0, 300),
             group: String(it.group ?? '').trim().slice(0, 80),
+            ...(/^https:\/\//.test(String(it.link ?? '')) ? { link: String(it.link) } : {}),
             size: Number.isFinite(Number(it.size)) && Number(it.size) >= 0 ? Math.round(Number(it.size)) : 0,
         });
     }

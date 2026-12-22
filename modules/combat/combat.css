@@ -966,6 +966,9 @@
 .wk-map-banner { position: absolute; left: 0; right: 0; top: 40%; z-index: 60; padding: 10px 0; text-align: center; font-family: Georgia, serif; font-size: 7cqw; letter-spacing: 0.04em; color: #fff; text-shadow: 0 2px 4px #000; background: linear-gradient(90deg, transparent, rgba(32, 92, 170, 0.92) 25% 75%, transparent); opacity: 0; transform: translateX(-30%); transition: opacity 0.18s, transform 0.18s; pointer-events: none; }
 .wk-map-banner.is-foe { background: linear-gradient(90deg, transparent, rgba(166, 34, 40, 0.92) 25% 75%, transparent); }
 .wk-map-banner.is-on { opacity: 1; transform: none; }
+/* The drawn stand-in stands on the tile: no disc behind it. */
+:is(.wk-map-body, .wk-map-actorbody).is-standin { border: 0; border-radius: 0; box-shadow: none; background-color: transparent; background-size: contain; background-position: center bottom; }
+:is(.wk-map-unit.is-foe .wk-map-body, .wk-map-actor.is-right .wk-map-actorbody).is-standin { scale: -1 1; }
 .wk-map-scene { position: absolute; left: 0; right: 0; top: 26%; height: 48%; z-index: 50; overflow: hidden; background: center bottom / cover no-repeat; border-block: 3px solid #f3e6c4; opacity: 0; transform: scaleY(0.2); transition: opacity 0.16s, transform 0.16s; pointer-events: none; }
 .wk-map-scene.is-drawn { background: linear-gradient(#7ec3ee 0 45%, #cfe9f5 58%, #7fa75a 59%, #587d3c); }
 .wk-map-scene.is-on { opacity: 1; transform: none; }
