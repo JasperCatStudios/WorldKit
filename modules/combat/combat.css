@@ -671,6 +671,9 @@
     --wk-cutin-tint: 70, 130, 230;
     position: fixed;
     inset: 0;
+    /* Its own height: on a phone SillyTavern's page is 0 high, and inset alone would leave this no room. */
+    height: 100vh;
+    height: 100dvh;
     z-index: 3010;
     display: none;
     pointer-events: none;

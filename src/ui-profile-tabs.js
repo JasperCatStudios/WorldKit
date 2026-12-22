@@ -1,3 +1,4 @@
+import { redrawWhenIdle } from './ui-edit-guard.js';
 import { renderCombatSection } from './ui-combat-section.js';
 import { renderCharacterExtras } from './ui-character-extras.js';
 import { pickLorebookInto } from './ui-lorebook-section.js';
@@ -123,7 +124,8 @@ export function buildProfileTabs(char, options = {}) {
         const host = el('div', 'sillynpc-cv-tabpane');
         host.dataset.pane = current;
         body.append(host);
-        const redraw = () => { draw(); options.onChange?.(); };
+        // A stat is saved when its box is left, often for the next box: that one must keep the focus and what is typed.
+        const redraw = () => redrawWhenIdle(body, () => { draw(); options.onChange?.(); });
         try {
             if (current === 'combat') renderCombatSection(char, host, { parts: 'sheet', noPersona: true, onChange: redraw });
             else if (current === 'equipment') renderCombatSection(char, host, { parts: 'gear', onChange: redraw });

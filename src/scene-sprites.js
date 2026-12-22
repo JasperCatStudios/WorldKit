@@ -468,7 +468,7 @@ async function draw() {
         const h = where.room * (place.scale / 100);
         return { key: i.p.id, width: h * (size[n].w / size[n].h), height: h };
     });
-    const spots = layoutSprites({ area, items: sized, spacing: s.spacing, align: where.align, offsetX: s.offsetX, offsetY: s.offsetY + where.floor, place: s.place });
+    const spots = layoutSprites({ area, items: sized, spacing: s.spacing, align: where.align, offsetX: s.offsetX, offsetY: s.offsetY + where.floor, place: s.place, overlap: vn ? 0.4 : 0 });
     const z = stackOrder(items.map(i => i.p.id), lastSpoke);
     const speaker = latestSpeaker(items.map(i => i.p.id), lastSpoke);
     const focus = s.focusLatest && items.length > 1 ? speaker : '';
