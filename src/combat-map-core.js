@@ -119,11 +119,62 @@ export function weaponStyle(fighter) {
     return styleOf(words) || 'fists';
 }
 
-/** Whose pictures to look for, best first: them in the form they are in, them with this kind of weapon, them, their class, how their weapon moves. */
+/** What a soldier rides or wears, by the words in their class or their name. Winged mounts come first: a Pegasus Knight is no horseman. */
+const BUILDS = [
+    ['wyvern', /wyvern|dracoknight|malig|dragon ?(knight|rider)/i], ['pegasus', /pegas|falcon ?knight|falcoknight|kinshi|sky ?knight|winged/i],
+    ['horse', /cavalier|cavalry|paladin|(great|bow|dark|holy|mage|gold|silver|free) ?knight|troubadour|valkyrie|mounted|horse|\brider|nomad/i],
+    ['armor', /armou?r|fortress|\bgeneral\b|\bbaron\b|emperor/i],
+];
+/** horse, pegasus, wyvern, armor, or '' for somebody on foot. */
+export function soldierBuild(fighter) {
+    for (const text of [fighter?.view?.meta?.class, fighter?.name]) {
+        for (const [build, re] of BUILDS) if (re.test(String(text || ''))) return build;
+    }
+    return '';
+}
+
+/**
+ * Whose pictures to look for, best first: them in the form they are in, them with this kind of weapon, them, their class,
+ * a soldier who rides or wears what they do with the same kind of weapon, a soldier on foot with it.
+ */
 export function figureNames(fighter, extra = []) {
     const style = weaponStyle(fighter);
     const form = fighter?.form?.label || fighter?.form?.id;
-    return [form ? `${fighter.name} ${form}` : '', fighter?.name ? `${fighter.name} ${style}` : '', fighter?.name, ...extra, fighter?.view?.meta?.class, style, WEAPON_STYLES[style]].filter(Boolean);
+    const build = soldierBuild(fighter);
+    const kin = WEAPON_STYLES[style];
+    return [
+        form ? `${fighter.name} ${form}` : '', fighter?.name ? `${fighter.name} ${style}` : '', fighter?.name, ...extra, fighter?.view?.meta?.class,
+        build ? `${build} ${style}` : '', build && kin ? `${build} ${kin}` : '', style, kin,
+    ].filter(Boolean);
+}
+
+const HIT_KIND = Object.freeze({
+    sword: 'slash', greatsword: 'slash', axe: 'slash', whip: 'slash', lance: 'pierce', dagger: 'pierce', bow: 'pierce', gun: 'pierce',
+    fists: 'blow', beast: 'blow', gadget: 'blow', tome: 'magic', staff: 'magic', breath: 'fire',
+});
+const ELEMENT_WORDS = [
+    ['fire', /fire|flame|burn|\bbolganone|ragnarok|meteor|magma|lava|explo|inferno|ash\b/i], ['thunder', /thunder|lightning|thoron|bolting|electr|spark|shock/i],
+    ['ice', /\bice|icicle|blizzard|frost|fimbulvetr|freez|snow|water|hyou|sea\b/i], ['wind', /\bwind|cutting gale|excalibur|gale\b|tornado|storm|air\b/i],
+    ['poison', /poison|venom|toxi/i], ['light', /light|nosferatu|seraphim|\baura\b|abraxas|holy|star\b|sun\b/i],
+    ['dark', /dark|miasma|\bmire\b|swarm|banshee|death|hades|luna\b|shadow|cero|curse|anti.?magic|gravity/i],
+];
+
+/**
+ * What a blow looks and sounds like, best first: its own name, its element, then the kind of weapon. A miss, a block and
+ * healing have names of their own. Names without a picture or a sound are passed over by the caller.
+ */
+export function hitNames(event, fighter) {
+    if (!event) return [];
+    if (!(event.taken > 0)) {
+        if (event.healed > 0) return [event.label, 'heal'].filter(Boolean);
+        return [event.blocked > 0 ? 'block' : 'miss'];
+    }
+    const style = weaponStyle(fighter);
+    const words = [event.element, event.label, event.offhand ? '' : event.weapon].filter(Boolean).map(String);
+    let element = '';
+    for (const w of words) { element = ELEMENT_WORDS.find(([, re]) => re.test(w))?.[0] || ''; if (element) break; }
+    const kinds = [element, style, HIT_KIND[style]].filter(Boolean);
+    return [event.label, ...kinds.flatMap(k => (event.band === 'crit' ? [`${k} crit`, k] : [k]))].filter(Boolean);
 }
 
 const STYLE_RANGE = Object.freeze({ gun: [1, 2], whip: [1, 2], gadget: [1, 2], breath: [1, 2] });

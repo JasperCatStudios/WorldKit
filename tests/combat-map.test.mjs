@@ -206,3 +206,27 @@ test('figures: a batch goes by its names', () => {
     const plan = M.planFigures(['Reina.idle.webp', 'attack.png', 'Reina Bankai.hurt.webp', 'holiday.png', 'Reina.idle.txt', 'Reina.constructor.png'], 'Edda');
     assert.deepEqual(plan.map(p => [p.who, p.pose]), [['Reina', 'idle'], ['Edda', 'attack'], ['Reina Bankai', 'hurt'], ['Edda', ''], ['Reina.idle', ''], ['Reina', '']]);
 });
+
+test('figures: a soldier without a picture rides, flies or wears what their class says', () => {
+    const f = (name, cls, kind) => ({ name, loadout: { main: { kind, name: `Iron ${kind}` } }, view: { meta: { class: cls } } });
+    const { index } = buildArtIndex(['lance', 'sword', 'horse lance', 'pegasus lance', 'wyvern axe', 'armor lance', 'axe'].map(n => `${n}.idle.webp`), '/x/');
+    const shown = (x) => M.spriteFor(index, M.figureNames(x), 'idle')[0];
+    assert.equal(shown(f('Bandit', '', 'lance')), '/x/lance.idle.webp');
+    assert.equal(shown(f('Imperial Cavalier', '', 'lance')), '/x/horse%20lance.idle.webp');
+    assert.equal(shown(f('Ladislava', 'Falcon Knight', 'lance')), '/x/pegasus%20lance.idle.webp');
+    assert.equal(shown(f('Scout', 'Wyvern Rider', 'axe')), '/x/wyvern%20axe.idle.webp');
+    assert.equal(shown(f('Guard', 'Fortress Knight', 'lance')), '/x/armor%20lance.idle.webp');
+    assert.equal(shown(f('Guard', 'Paladin', 'sword')), '/x/sword.idle.webp', 'no mounted swordsman there: the one on foot');
+    assert.equal(M.soldierBuild(f('Hedge Knight', '', 'sword')), '');
+});
+
+test('effects: a blow is named after its ability, its element, then its weapon', () => {
+    const f = (kind) => ({ name: 'A', loadout: { main: { kind, name: `Iron ${kind}` } }, view: { meta: {} } });
+    assert.deepEqual(M.hitNames({ taken: 5, label: 'Iron sword', band: 'hit' }, f('sword')), ['Iron sword', 'sword', 'slash']);
+    assert.deepEqual(M.hitNames({ taken: 5, label: 'Iron lance', band: 'crit' }, f('lance')), ['Iron lance', 'lance crit', 'lance', 'pierce crit', 'pierce']);
+    assert.deepEqual(M.hitNames({ taken: 5, label: 'Thoron', band: 'hit' }, f('tome')), ['Thoron', 'thunder', 'tome', 'magic']);
+    assert.deepEqual(M.hitNames({ taken: 0, blocked: 4 }, f('axe')), ['block']);
+    assert.deepEqual(M.hitNames({ taken: 0 }, f('axe')), ['miss']);
+    assert.deepEqual(M.hitNames({ taken: 0, healed: 9, label: 'Physic' }, f('staff')), ['Physic', 'heal']);
+    assert.deepEqual(M.hitNames(null, f('staff')), []);
+});

@@ -1018,8 +1018,12 @@ You can also put the files in your data under `user/images/` yourself:
 | `combat-sprites/Reina bow.idle.webp` | Reina while she fights with a bow; any of the ways of fighting below works |
 | `combat-sprites/Paladin.idle.webp` | Anyone of that class with no figure of their own |
 | `combat-sprites/sword.idle.webp` | Anyone else who fights that way: `sword`, `lance`, `axe`, `bow`, `dagger`, `fists`, `tome`, `staff`, `greatsword`, `gun`, `whip`, `gadget`, `beast`, `breath` |
+| `combat-sprites/horse lance.idle.webp` | The same for soldiers who ride, fly or wear heavy armour: `horse`, `pegasus`, `wyvern` or `armor` and a way of fighting. Read from their class, else from their name ("Imperial Cavalier") |
+| `combat-sprites/fire.effect.webp` | What a blow looks like as it lands: an ability by its name, an element (`fire`, `thunder`, `wind`, `ice`, `light`, `dark`, `poison`), a way of fighting, or `slash`, `pierce`, `blow`, `magic`. `slash crit` for a critical hit, `block`, `heal` |
 | `worldkit-battle-maps/Old Bridge.map.webp` | A battlefield, 6 by 8 tiles (540 by 720 fits exactly). Paint its woods, water and walls on the setup screen. |
 | `worldkit-battle-maps/Old Bridge.scene.webp` | What stands behind the fighters in a scene there; `any.scene.webp` for every map |
+
+The map has its own sounds when there is a sound pack in `data/<your user>/user/files/worldkit-battle-sounds/`: a `map.json` like any other sound map, with names such as `battle_slash`, `battle_fire`, `battle_swing`, `battle_bow_swing`, `battle_miss`, `battle_block`, `battle_heal`, `battle_crit`, `battle_down`, `battle_step`, `battle_phase_player`, `battle_phase_foe` and `battle_victory`. An ability's own name works too (`battle_thoron`). They play when sound effects and combat art sounds are on.
 
 The way a weapon moves is read from its kind and name (boots fight like fists, a chain like a whip) and only decides the figure, the icon and the reach. What it does stays with your weapon rules and abilities.
 

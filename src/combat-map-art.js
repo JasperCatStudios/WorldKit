@@ -5,6 +5,9 @@ import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { buildArtIndex, artSlug } from './combat-art-core.js';
 import { BUILTIN_MAPS, normalizeRows, spriteFolderName } from './combat-map-core.js';
+import { artSettings } from './combat-art.js';
+import { loadMapAt, playSound, soundSettings } from './sound-runtime.js';
+import { soundKey } from './sound-core.js';
 
 /**
  * Pictures for the battle map (fork): the figures and the battlefields. Both are plain folders under user/images/:
@@ -12,6 +15,7 @@ import { BUILTIN_MAPS, normalizeRows, spriteFolderName } from './combat-map-core
  *   combat-sprites/        WHO.POSE.webp     (or the folder named in Map figures) WHO a person, a class or a weapon style (sword, bow...); POSE idle, ready,
  *                                            attack or hurt. Square, facing right. A strip of squares side by side is a
  *                                            movement, played left to right.
+ *                          NAME.effect.webp  what a blow looks like as it lands: an ability, an element or a kind of weapon
  *   worldkit-battle-maps/  NAME.map.webp     a battlefield, 6 tiles wide and 8 tall
  *                          NAME.scene.webp   what stands behind the fighters there (any.scene for everywhere)
  *
@@ -84,6 +88,22 @@ export function allMaps() {
 }
 
 export const mapById = (id) => allMaps().find(m => m.id === id) || null;
+
+/** The picture of a blow landing, or ''. */
+export const effectFor = (names) => {
+    for (const n of names) { const list = sprites.index.get(`${artSlug(n)}|effect`); if (list?.length) return list[0]; }
+    return '';
+};
+
+/** The battle map's own sounds: a folder with a map.json under user/files/. Without it the map is silent. */
+const MAP_SOUNDS = '/user/files/worldkit-battle-sounds/map.json';
+/** Plays the first of these there is, each by its name with battle_ before it. */
+export async function playMapSound(names) {
+    if (!artSettings().sound || !soundSettings().enabled) return;
+    const pack = await loadMapAt(MAP_SOUNDS);
+    const name = names.map(n => soundKey(`battle_${n}`)).find(k => pack?.sounds.has(k));
+    if (name) await playSound(name, { mapUrl: MAP_SOUNDS });
+}
 
 const shapes = new Map();
 /** Loads a picture and says how many square frames it holds. 0 when it cannot be shown. */

@@ -3,9 +3,9 @@ import {
 } from '../../src/combat-fight.js';
 import {
     COLS, ROWS, TERRAIN, MOVE_LABELS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
-    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, spriteFor, normalizeRows,
+    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows,
 } from '../../src/combat-map-core.js';
-import { spriteIndex, framesOf, allMaps, mapById, saveTerrain } from '../../src/combat-map-art.js';
+import { spriteIndex, framesOf, allMaps, mapById, saveTerrain, effectFor, playMapSound } from '../../src/combat-map-art.js';
 
 /**
  * The battle map on screen (fork). The rules are in combat-map-core.js; this shows them and takes taps and drags.
@@ -59,6 +59,19 @@ export function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
             duration: ms || frames * 80, iterations: loop ? Infinity : 1, easing: `steps(${frames}, jump-none)`, fill: 'forwards',
         });
     });
+}
+
+/** A blow landing, played once over somebody. Turned round when it comes from the right. */
+async function showEffect(host, names, { ms, mirrored = false }) {
+    const url = calm() ? '' : effectFor(names);
+    const frames = url ? await framesOf(url) : 0;
+    if (!frames || !host.isConnected) return;
+    const fx = el('div', `wk-map-fx${mirrored ? ' is-mirrored' : ''}`);
+    fx.style.backgroundImage = `url("${url}")`;
+    fx.style.backgroundSize = `${frames * 100}% 100%`;
+    host.append(fx);
+    const play = fx.animate([{ backgroundPosition: '0% 0%' }, { backgroundPosition: '100% 0%' }], { duration: Math.max(260, frames * 45) * ms, easing: `steps(${frames}, jump-none)`, fill: 'forwards' });
+    play.finished.catch(() => { /* taken down half way */ }).then(() => fx.remove());
 }
 
 /** The ground of a map in an element: its picture, or drawn tiles. */
@@ -392,7 +405,7 @@ export function createMapView(ctx) {
     /* ---- showing a turn ------------------------------------------------------ */
 
     async function walk(id, path) {
-        for (const at of path.slice(1)) { putAt(id, at); await nap(170); }
+        for (const at of path.slice(1)) { putAt(id, at); playMapSound(['step']); await nap(170); }
     }
 
     function floatText(host, text, className) {
@@ -416,6 +429,15 @@ export function createMapView(ctx) {
         gain(e.target, e.healed);
         gain(e.actor, e.drained);
         return word;
+    }
+
+    /** What is heard as a weapon is swung, and what is seen and heard as it lands. `spot(id)` is where a fighter is shown. */
+    const swing = (e) => playMapSound(e.band === 'crit' ? ['crit'] : [`${people[e.actor].style} swing`, 'swing']);
+    function land(e, spot, mirrored) {
+        const names = hitNames(e, state.fighters[e.actor]);
+        const at = spot(e.target);
+        if (at && (isBlow(e) || e.healed > 0)) { showEffect(at, names, { ms: 1 / speed, mirrored }); playMapSound(names); }
+        if (e.down) setTimeout(() => { if (!gone) playMapSound(['down']); }, 380 / speed);
     }
 
     const isBlow = (e) => e.target && e.actor && e.target !== e.actor && !e.skip && !e.guard && !e.tool && !e.passive;
@@ -458,8 +480,10 @@ export function createMapView(ctx) {
             if (blow && a) {
                 showPose(a.body, people[e.actor], 'attack', { ms: 520 / speed });
                 a.spot.classList.add('is-lunge');
+                swing(e);
                 await nap(280);
             }
+            land(e, (id) => actors[id]?.spot, e.actor === pair[1]);
             for (const [id, text, look] of apply(e)) if (actors[id]) floatText(actors[id].spot, text, look);
             for (const x of Object.values(actors)) x.show();
             if (blow && b && e.taken > 0) { showPose(b.body, people[e.target], 'hurt'); b.spot.classList.add('is-struck'); }
@@ -486,8 +510,10 @@ export function createMapView(ctx) {
                 const to = board.units[e.target];
                 a.body.animate([{ transform: a.body.style.transform }, { translate: `${Math.sign(to.x - from.x) * 35}% ${Math.sign(to.y - from.y) * 35}%` }, { translate: '0 0' }], { duration: 260 / speed });
                 showPose(a.body, people[e.actor], 'attack', { ms: 260 / speed });
+                swing(e);
                 await nap(140);
             }
+            land(e, (id) => pieces[id]?.piece, b && a && board.units[e.actor].x > board.units[e.target].x);
             for (const [id, text, look] of apply(e)) { floatText(pieces[id].piece, text, look); drawHealth(id); }
             if (e.down && b) b.piece.classList.add('is-gone');
             await nap(330);
@@ -532,6 +558,7 @@ export function createMapView(ctx) {
         if (gone) return;
         sync();
         ctx.afterTurn(turn);
+        if (state.over && state.over.loser === 'foe') playMapSound(['victory']);
         if (state.over) await announce(state.over.loser === 'foe' ? (watched ? 'Team A wins' : 'Victory!') : (watched ? 'Team B wins' : 'Defeat'), state.over.loser === 'foe' ? 'player' : 'foe');
     }
 
@@ -544,6 +571,7 @@ export function createMapView(ctx) {
         sync();
         paintTiles();
         drawInfo();
+        playMapSound([`phase ${board.phase}`]);
         await announce(`${phaseName()} · Turn ${board.turn}`, board.phase);
     }
 

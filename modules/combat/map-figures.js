@@ -173,7 +173,7 @@ function draw(host) {
     const known = new Set([...everyone.map(p => artSlug(p.name)), ...styles.map(artSlug)]);
     group('People and enemies', everyone.map(p => p.name));
     group('Anyone else who fights with', styles);
-    group('Other names in the folder', [...new Map(files.map(f => [f.who, f.whoName])).entries()]
+    group('Other names in the folder', [...new Map(files.filter(f => f.what !== 'effect').map(f => [f.who, f.whoName])).entries()]
         .filter(([s]) => !known.has(s) && ![...known].some(k => s.startsWith(`${k}_`))).map(([, n]) => n));
     who.value = [...who.options].some(o => o.value === shownWho) ? shownWho : who.options[0]?.value || '';
     shownWho = who.value;

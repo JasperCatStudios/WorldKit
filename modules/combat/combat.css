@@ -954,6 +954,11 @@
 .wk-map-float.is-crit { color: #ffd84d; font-size: 10cqw; }
 .wk-map-float.is-heal { color: #8df5a0; }
 .wk-map-float.is-miss { color: #cfd6e4; font-size: 5cqw; }
+.wk-map-fx { position: absolute; left: 50%; bottom: -45%; width: 260%; aspect-ratio: 1; translate: -50% 0; z-index: 25; background-repeat: no-repeat; pointer-events: none; }
+.wk-map-fx.is-mirrored { scale: -1 1; }
+.wk-map-actor .wk-map-fx { bottom: -12%; width: 130%; z-index: 4; }
+/* The blow is seen in front of whoever struck it. */
+.wk-map-actor:has(> .wk-map-fx) { z-index: 3; }
 @keyframes wk-map-float { 0% { transform: translateY(30%) scale(0.5); opacity: 0; } 18% { transform: translateY(0) scale(1.25); opacity: 1; } 70% { opacity: 1; } 100% { transform: translateY(-60%) scale(1); opacity: 0; } }
 .wk-map-banner { position: absolute; left: 0; right: 0; top: 40%; z-index: 60; padding: 10px 0; text-align: center; font-family: Georgia, serif; font-size: 7cqw; letter-spacing: 0.04em; color: #fff; text-shadow: 0 2px 4px #000; background: linear-gradient(90deg, transparent, rgba(32, 92, 170, 0.92) 25% 75%, transparent); opacity: 0; transform: translateX(-30%); transition: opacity 0.18s, transform 0.18s; pointer-events: none; }
 .wk-map-banner.is-foe { background: linear-gradient(90deg, transparent, rgba(166, 34, 40, 0.92) 25% 75%, transparent); }
