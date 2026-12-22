@@ -255,3 +255,17 @@ test('somebody who turns into a beast: free, once, stronger, with claws, and the
     while (!s.over && n++ < 300) autoTurn(type, s);
     assert.ok(s.over);
 });
+
+test('the plain Spell is left out while they have a spell of their own they can pay for', () => {
+    const keys = (abilities, mana) => {
+        const s = startFight(bc, [{ id: 'a', name: 'a', side: 'player', data: { stats: { mag: 90, hp: 60 }, meta: { affinity: 'Fire Magic', level: 34 }, profs: { mana_control: { rank: 'A' } }, abilities } }], { seed: 1 });
+        const f = s.fighters.a;
+        if (mana !== undefined) f.view.pools.resource.cur = mana;
+        return offeredActions(bc, f.view, f.weapon, activeAbilities(f), 'fight', f.loadout, { generic: true, fighter: f }).map(a => a.key);
+    };
+    assert.ok(!keys(['fire_major']).includes('spell'));
+    assert.ok(keys(['fire_major']).includes('ability:fire_major'));
+    assert.ok(keys([]).includes('spell'), 'nothing of their own');
+    assert.ok(keys(['mana_skin']).includes('spell'), 'only a guard');
+    assert.ok(keys(['fire_major'], 0).includes('spell'), 'out of mana');
+});
