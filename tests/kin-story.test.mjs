@@ -183,3 +183,23 @@ test('a circle note found by meaning brings that circle in for its members, with
     const none = kinBlockLines({ worlds: worldsFor(w), worldOf, roster, scene: ['dim'], recentText: 'The students gather.', similarity: new Map([[circleNoteId('FE', 'oa'), 0.1]]) });
     assert.equal(none.size, 0, 'below the threshold, nothing');
 });
+
+test('a family secret the story learned about is kept while its keeper is out of the cast', async () => {
+    const { emptyStore, addRecord, makeRoster } = await import('../src/cognition-store-core.js');
+    const { syncKinSecrets } = await import('../src/cognition-kin-story-core.js');
+    const { normalizeWorld, kinNames } = await import('../src/cognition-kin-core.js');
+    const cards = [{ id: 'a', name: 'Ann' }, { id: 'b', name: 'Bob' }, { id: 'c', name: 'Cid' }];
+    const roster = makeRoster(cards, { id: 'player:x', name: 'Me' });
+    const world = normalizeWorld({ people: [{ id: 'a', name: 'Ann' }, { id: 'b', name: 'Bob' }],
+        parents: [{ parent: 'c:a', child: 'c:b', kind: 'birth', secret: { on: true, knownBy: ['c:a'] } }] });
+    const { nameOf } = kinNames(world, cards);
+    const s = emptyStore();
+    syncKinSecrets(s, [{ name: '', world, nameOf }], roster, { cast: new Set(['a', 'b', 'c']) });
+    const ev = s.events[0];
+    addRecord(s, 'knowledge', { holder: 'c', event_id: ev.id, method: 'told', source: { type: 'chat', key: '4:0' } });
+    syncKinSecrets(s, [{ name: '', world, nameOf }], roster, { cast: new Set(['b', 'c']) });
+    assert.deepEqual(s.knowledge.filter(k => k.holder === 'c').map(k => k.event_id), [ev.id]);
+    syncKinSecrets(s, [{ name: '', world, nameOf }], roster, { cast: new Set(['a', 'b', 'c']) });
+    assert.equal(s.events.length, 1);
+    assert.equal(s.events[0].id, ev.id);
+});

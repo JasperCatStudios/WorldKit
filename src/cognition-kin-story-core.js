@@ -425,8 +425,22 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
 
     // Secrets first, so a cover story can point at its secret.
     const order = [...wanted.entries()].sort((a, b) => Number(Boolean(a[1].claim)) - Number(Boolean(b[1].claim)));
+    // What the story itself put on a family secret (someone learned it, a memory points at it, a
+    // row made by hand) is not ours to throw away when the secret stops being written for now (its
+    // keeper left the cast, trees were switched off). Such an event stays with only our rows taken
+    // off, and is picked up again by its key when it is wanted.
+    const heldByStory = (e) => store.knowledge.some(k => k.event_id === e.id && !mine(k))
+        || [...store.memories, ...store.moments].some(r => r.event_id === e.id);
     for (const e of [...store.events.filter(mine)]) {
-        if (!wanted.has(e.source.key)) { removeRecord(store, 'event', e.id); removed++; }
+        if (wanted.has(e.source.key)) continue;
+        if (heldByStory(e)) {
+            const before = store.knowledge.length;
+            store.knowledge = store.knowledge.filter(k => !(k.event_id === e.id && mine(k)));
+            if (store.knowledge.length !== before) removed++;
+            continue;
+        }
+        removeRecord(store, 'event', e.id);
+        removed++;
     }
     for (const [key, w] of order) {
         let e = store.events.find(x => mine(x) && x.source.key === key);

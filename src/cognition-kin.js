@@ -318,7 +318,7 @@ export function kinForCharacterFile(characters) {
  * @returns {{ people: number, links: number, circles: number, conflicts: number }} what was added
  */
 export function mergeFamilies(data) {
-    const n = { people: 0, links: 0, circles: 0, conflicts: 0 };
+    const n = { people: 0, links: 0, circles: 0, conflicts: 0, changed: false };
     for (const [, file] of Object.entries(data && typeof data === 'object' && !Array.isArray(data) ? data : {})) {
         const before = canonWorld(ALL);
         const merged = mergeWorld(before, worldFromFile(file, cardsOf(ALL)));
@@ -326,9 +326,13 @@ export function mergeFamilies(data) {
         n.links += merged.parents.length + merged.partners.length - before.parents.length - before.partners.length;
         n.circles += merged.circles.length - before.circles.length;
         n.conflicts += merged.conflicts.length - before.conflicts.length;
+        // Secrets, members of a circle already here and family names count as changes too,
+        // though they add no person, link or circle: the caller saves when anything changed.
+        if (JSON.stringify(merged) !== JSON.stringify(before)) n.changed = true;
         getSettings().worldKin[ALL] = merged;
     }
-    if (n.people || n.links || n.circles || n.conflicts) bumpCognitionRevision(); eventSource.emit(COGNITION_CHANGED_EVENT);
+    if (n.changed) bumpCognitionRevision();
+    eventSource.emit(COGNITION_CHANGED_EVENT);
     return n;
 }
 

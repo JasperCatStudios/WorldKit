@@ -1044,30 +1044,44 @@ export function reconcileWithChat(store, chat) {
     let reverted = 0;
     const indexByDate = new Map();
     list.forEach((m, i) => { const d = str(m?.send_date, 60); if (d && !indexByDate.has(d)) indexByDate.set(d, i); });
-    for (const read of [...store.reads]) {
+
+    // Decide every read first, from the keys as they are now, then change anything. Renaming as
+    // it went let a read that had moved take a key another read still had, and the next rename
+    // (or a revert, which works by key) then caught both: deleting one message could wipe the
+    // reads and memories of the messages after it when they had been read out of order.
+    const gone = [];
+    const renames = new Map();   // old key -> { key, at }
+    const movedReads = [];
+    for (const read of store.reads) {
         if (!Number.isInteger(read.messageId)) continue;
         const here = list[read.messageId];
         if (here && (!read.sendDate || str(here.send_date, 60) === read.sendDate)) continue;
         const at = read.sendDate ? indexByDate.get(read.sendDate) : undefined;
-        if (at === undefined) {
-            revertRead(store, read.key, read.pass);
-            reverted++;
-            continue;
-        }
-        const oldKey = read.key;
-        const newKey = readKey(at, read.swipeId);
-        for (const r of [...store.reads]) {
-            if (r.key !== oldKey) continue;
-            r.key = newKey;
-            r.messageId = at;
-        }
+        if (at === undefined) { gone.push(read); continue; }
+        movedReads.push({ read, at, key: readKey(at, read.swipeId) });
+        renames.set(read.key, { key: readKey(at, read.swipeId), at });
+    }
+
+    for (const read of gone) {
+        if (!store.reads.includes(read)) continue;
+        revertRead(store, read.key, read.pass);
+        reverted++;
+    }
+    for (const { read, at, key } of movedReads) {
+        if (!store.reads.includes(read)) continue;
+        read.key = key;
+        read.messageId = at;
+        moved++;
+    }
+    if (renames.size) {
         for (const list2 of ['events', 'knowledge', 'memories', 'relationships', 'moments', 'loops']) {
-            for (const rec of store[list2]) {
-                if (rec.source?.key === oldKey) { rec.source.key = newKey; rec.source.messageId = at; }
-                if (rec.changed_by === oldKey) rec.changed_by = newKey;
+            for (const rec of store[list2] || []) {
+                const bySource = rec.source?.key !== undefined ? renames.get(rec.source.key) : undefined;
+                if (bySource) { rec.source.key = bySource.key; rec.source.messageId = bySource.at; }
+                const byChange = rec.changed_by !== undefined ? renames.get(rec.changed_by) : undefined;
+                if (byChange) rec.changed_by = byChange.key;
             }
         }
-        moved++;
     }
     return { moved, reverted };
 }

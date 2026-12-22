@@ -181,3 +181,18 @@ test('an event can cover a stretch of messages and keep quotes, for scene recall
     assert.deepEqual(e.span, { from: 0, to: 4 });
     assert.equal(e.quotes[0].text, 'Welcome home, child.');
 });
+
+test('reconcileWithChat keeps later reads when the chat was read out of order and one message goes', () => {
+    const s = S.emptyStore();
+    const chat = [0, 1, 2, 3].map(i => ({ send_date: `d${i}`, mes: `m${i}` }));
+    const read = (i) => {
+        const source = { type: 'chat', messageId: i, swipeId: 0, key: S.readKey(i, 0), sendDate: `d${i}` };
+        const r = S.beginRead(s, { key: S.readKey(i, 0), pass: 'light', messageId: i, swipeId: 0, sendDate: `d${i}` });
+        const m = S.addRecord(s, 'memory', { holder: 'c1', summary: `mem of ${i}`, source });
+        S.noteAdded(r, 'memory', m.id);
+    };
+    read(3); read(2); read(1);   // newest first, then an older one re-read
+    chat.splice(1, 1);
+    assert.deepEqual(S.reconcileWithChat(s, chat), { moved: 2, reverted: 1 });
+    assert.deepEqual(s.memories.map(m => [m.summary, m.source.key]).sort(), [['mem of 2', '1:0'], ['mem of 3', '2:0']]);
+});
