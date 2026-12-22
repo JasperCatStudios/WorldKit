@@ -184,3 +184,22 @@ test('the built-in drills have their own moves', () => {
     assert.equal(normalizeDrill({ id: 'x', mechanic: 'sigil' }).mechanic, 'sigil');
     assert.equal(normalizeDrill({ id: 'x', mechanic: 'nonsense' }).mechanic, 'target');
 });
+
+test('exam: each test is a different move, with a twist after the first', async () => {
+    const { examPlan, examScorecard, judgeExam } = await import('../src/activity-exam-core.js');
+    const drills = { sword: normalizeDrill({ id: 'sword', mechanic: 'swipe' }) };
+    const plan = examPlan({ exam: { testsMin: 5 } }, { tier: 0 }, ['sword'], drills);
+    assert.equal(plan.length, 5);
+    assert.equal(plan[0].mechanic, 'swipe', 'the drill\'s own move first');
+    assert.equal(new Set(plan.map(p => p.mechanic)).size, 5, 'all five moves');
+    assert.equal(plan[0].twist, '');
+    assert.ok(plan.slice(1).every(p => ['feint', 'fast', 'small'].includes(p.twist)));
+    assert.deepEqual(examPlan({ exam: { testsMin: 5 } }, { tier: 0 }, ['sword'], drills), plan, 'the same plan every time');
+    const card = examScorecard(plan, [{ score: 0.95, need: 0.45, passed: true }], { current: 1, chance: true });
+    assert.deepEqual(card.rows.map(r => r.state), ['passed', 'now', 'waiting', 'waiting', 'waiting']);
+    assert.equal(card.rows[0].perfect, true);
+    assert.equal(card.chance, true);
+    // A retried test keeps only its last verdict, and an empty slot is not counted.
+    assert.equal(judgeExam([{ score: 0.9, passed: true }, { score: 0.6, passed: true }], 2).passed, true);
+    assert.equal(judgeExam([{ score: 0.9, passed: true }, undefined], 2).passed, false);
+});

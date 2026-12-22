@@ -726,14 +726,14 @@ function showExam(activity) {
     const planFor = () => {
         const o = options.find(x => x.id === subject.value) || options[0];
         const ids = Object.keys(drills).filter(id => !drills[id].prof || drills[id].prof === o.id);
-        const plan = examPlan(preset, o.target, ids.length ? ids : Object.keys(drills));
+        const plan = examPlan(preset, o.target, ids.length ? ids : Object.keys(drills), drills);
         return { o, plan, name: credentialName(o.target.tierName, credential) };
     };
     const drawInfo = () => {
         const { o, plan, name } = planFor();
         const top = plan.length ? Math.max(...plan.map(t => t.need)) : 0;
         info.textContent = o.allowed.ok
-            ? `${o.label}: ${o.target.fromRung || 'no rank'} to ${o.target.targetRung}. Earns a ${name}. ${plan.length} test${plan.length === 1 ? '' : 's'}, up to ${Math.round(top * 100)}% of the points to pass each.`
+            ? `${o.label}: ${o.target.fromRung || 'no rank'} to ${o.target.targetRung}. Earns a ${name}. ${plan.length} test${plan.length === 1 ? '' : 's'}, each a different move, with a twist from the ${examiner.toLowerCase()} after the first, and up to ${Math.round(top * 100)}% of the points to pass each. A perfect test earns a second chance.`
             : `${o.label}: ${o.allowed.reason}`;
         go.disabled = !o.allowed.ok;
     };
