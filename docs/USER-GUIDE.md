@@ -999,7 +999,7 @@ Fights give experience points (XP), and enough XP raises a character's level. Th
 
 #### The battle map
 
-A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Battlefield** at the top of the setup screen (Fight or Watch). Until you do, every fight is on a different map. **No map** keeps the turn list. The choice is remembered.
+A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Battlefield** at the top of the setup screen (Fight or Watch). Until you do, every fight is on a different map. **No map** keeps the turn list. The choice is remembered. In a real fight anybody you steer can also **Run**, with the chance shown on the button; who gets away is out of the fight.
 
 - The map is 6 tiles wide and 8 tall. Your side starts at the bottom and moves first, everyone once and in any order; then theirs. **You steer everyone on your side**, or let them fight by themselves with **Auto**.
 - **Tap** one of your people: blue tiles are where they can go, red ones what they can strike. Tap a tile to stand there, then choose an action or **Wait**. Tap a foe to walk into reach and see the forecast; tap them again to strike. You can also **drag** someone onto a tile or a foe. With the keyboard: arrows, Enter, Escape.

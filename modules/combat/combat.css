@@ -1001,6 +1001,27 @@
 .wk-map-field.is-drawn[data-look="night"] { background: linear-gradient(#2f4a4c, #22383f); }
 .wk-map-field.is-drawn[data-look="snow"] .is-g-f { filter: saturate(0.45) brightness(1.5); }
 .wk-map-field.is-drawn[data-look="night"] .wk-map-tile { filter: brightness(0.75); }
+/* A fight on a map has the window to itself: the field as large as fits, the log and the chat beside it (under it on a phone). */
+.snpc-fight.is-map { --wk-top: calc(var(--topBarBlockSize, 35px) + 6px); top: var(--wk-top); width: 1180px; height: calc(100vh - var(--wk-top) - 8px); max-height: none; box-sizing: border-box; }
+/* Other extensions keep a round button in this corner: the close button stays clear of it. */
+@media (min-width: 801px) and (max-width: 1330px) { .is-map .snpc-fight-head { padding-right: 56px; } }
+.is-map .snpc-fight-main { flex: 1 0 auto; align-items: stretch; }
+.is-map .snpc-fight-chat { flex-basis: 320px; }
+.is-map .snpc-fight-chat-content { flex: 1 1 0; min-height: 0; }
+.is-map .snpc-fight-chat .snpc-fight-log, .is-map .snpc-fight-chat-log { flex: 1 1 0; max-height: none; }
+.is-map .wk-map-field { width: min(100%, calc((100vh - var(--wk-top) - 340px) * 0.75)); }
+@media (max-width: 800px) {
+    .snpc-fight.is-map { --wk-top: var(--topBarBlockSize, 35px); width: 100vw; max-width: 100vw; height: calc(100vh - var(--wk-top)); height: calc(100dvh - var(--wk-top)); padding: 8px 10px 12px; border-radius: 0; gap: 6px; }
+    .is-map .snpc-fight-main { flex: none; }
+    .is-map .snpc-fight-chat { flex: none; }
+    .is-map .snpc-fight-chat .snpc-fight-log, .is-map .snpc-fight-chat-log { flex: none; max-height: 240px; }
+    .is-map .wk-map-field { width: min(100%, calc((100vh - var(--wk-top) - 310px) * 0.75)); width: min(100%, calc((100dvh - var(--wk-top) - 310px) * 0.75)); }
+}
+.snpc-fight-over { display: flex; flex-direction: column; gap: 10px; }
+.snpc-fight-over.wk-map-result { position: absolute; left: 4%; right: 4%; top: 50%; translate: 0 -50%; z-index: 70; max-height: 92%; overflow: auto; padding: 16px 14px; box-sizing: border-box; border: 2px solid #d8bf86; border-radius: 10px; background: rgba(20, 26, 42, 0.94); box-shadow: 0 6px 24px #000a; color: #f3ead6; touch-action: auto; user-select: text; }
+.wk-map-result .snpc-fight-end { font-family: Georgia, serif; font-size: 1.35em; margin: 0 0 6px; }
+.wk-map-result .snpc-fight-result { display: flex; flex-direction: column; gap: 4px; }
+.wk-map-result .snpc-fight-actions { justify-content: center; }
 .wk-maped { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin: 12px 0 8px; }
 .wk-maped-row { margin-top: 6px; }
 .wk-maped .wk-map-field { width: min(100%, 360px); flex: none; margin-top: 0; }

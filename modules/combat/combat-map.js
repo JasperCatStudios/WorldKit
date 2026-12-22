@@ -1,9 +1,9 @@
 import {
-    offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede,
+    offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede, fleeChance,
 } from '../../src/combat-fight.js';
 import {
     COLS, ROWS, TERRAIN, MOVE_LABELS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
-    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, NO_MAP,
+    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, NO_MAP, FLEE,
 } from '../../src/combat-map-core.js';
 import { spriteIndex, framesOf, allMaps, mapById, effectFor, playMapSound } from '../../src/combat-map-art.js';
 
@@ -375,6 +375,11 @@ export function createMapView(ctx) {
             b.disabled = Boolean(lock);
             acts.append(b);
         }
+        const odds = fleeChance(type, state, f);
+        if (odds) {
+            acts.append(button(`Run (${odds.chance}%)`, `${f.name} tries to leave the fight. ${odds.quickest ? `${odds.quickest.name} is the quickest after them. ` : ''}A narrow escape can cost a parting blow; a failed try loses the turn, but the next is easier.`,
+                () => commit({ action: FLEE }), 'is-flee'));
+        }
         acts.append(button('Wait', 'Stay here and end this one\'s turn.', () => commit({})), button('Cancel', '', () => drop()));
     }
 
@@ -418,6 +423,7 @@ export function createMapView(ctx) {
     /** The change one event makes, onto the health that is shown. Returns what to write over the one it happened to. */
     function apply(e) {
         const word = [];
+        if (e.flee) return e.cutDown ? word : [[e.actor, e.escaped ? 'Got away' : 'Caught', 'is-miss']];
         const hit = state.fighters[e.target];
         if (hit && e.taken > 0 && e.pool === poolRole(hit)) health[e.target] = Math.max(0, health[e.target] - e.taken);
         if (hit && e.taken > 0) word.push([e.target, `${Math.max(1, Math.round((e.taken / Math.max(1, hit.view.pools[e.pool]?.max || 1)) * 100))}`, e.band === 'crit' ? 'is-crit' : 'is-hurt']);
@@ -491,7 +497,7 @@ export function createMapView(ctx) {
             await nap(420);
             a?.spot.classList.remove('is-lunge');
             b?.spot.classList.remove('is-struck');
-            if (e.down && b) { b.spot.classList.add('is-fallen'); await nap(420); } else if (b) showPose(b.body, people[e.target], 'ready', { loop: true });
+            if ((e.down || e.escaped) && b) { b.spot.classList.add('is-fallen'); await nap(420); } else if (b) showPose(b.body, people[e.target], 'ready', { loop: true });
             if (a) showPose(a.body, people[e.actor], 'ready', { loop: true });
             await nap(120);
         }
@@ -516,7 +522,7 @@ export function createMapView(ctx) {
             }
             land(e, (id) => pieces[id]?.piece, b && a && board.units[e.actor].x > board.units[e.target].x);
             for (const [id, text, look] of apply(e)) { floatText(pieces[id].piece, text, look); drawHealth(id); }
-            if (e.down && b) b.piece.classList.add('is-gone');
+            if (b && (e.down || e.escaped)) b.piece.classList.add('is-gone');
             await nap(330);
             if (a) showPose(a.body, people[e.actor], 'idle', { loop: true });
         }
@@ -645,7 +651,7 @@ export function createMapView(ctx) {
     let drag = null;
     field.addEventListener('pointerdown', (ev) => {
         if (ev.button > 0) return;
-        const t = tileUnder(ev);
+        const t = ev.target.closest('.wk-map-result') ? null : tileUnder(ev);
         if (!t) return;
         const id = whoAt(t);
         drag = { t, id: id && steerable(id) ? id : null, moved: false, last: keyOf(t.x, t.y) };
@@ -681,6 +687,7 @@ export function createMapView(ctx) {
     field.setAttribute('aria-label', 'Battle map. Arrow keys move the marker, Enter picks, Escape cancels.');
     const mark = () => { for (const t of Object.values(tiles)) t.classList.remove('is-cursor'); tiles[keyOf(cursor.x, cursor.y)].classList.add('is-cursor'); };
     field.addEventListener('keydown', (ev) => {
+        if (ev.target !== field) return;   // a button in the result box has its own keys
         const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
         if (step) {
             cursor.x = Math.max(0, Math.min(COLS - 1, cursor.x + step[0]));
@@ -698,6 +705,8 @@ export function createMapView(ctx) {
     return {
         root,
         busy: () => busy,
+        /** Puts how the fight ended over the field. */
+        result: (node) => { field.querySelector('.wk-map-result')?.remove(); node.classList.add('wk-map-result'); field.append(node); },
         /** A watched fight: one turn. */
         step: () => during(computerTurn),
         /** A watched fight: everything at once, nothing shown. */

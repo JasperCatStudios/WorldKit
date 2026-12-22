@@ -294,6 +294,7 @@ function openMap(mapId) {
             whenNotPressed(draw);
             // On a map several people act in a row: only the big moments get a word.
             if (turn && (watched ? worthAWord(turn) : turn.actor.id !== 'player' && isNotable(turn))) lineAfterTurn(turn);
+            if (turn?.events?.some(e => e.flee)) fleeReaction(turn);
             if (turn) watcherLine(turn);
         },
         onIdle: () => { if (session === mine) whenNotPressed(draw); },
@@ -561,7 +562,6 @@ function drawBattle(body) {
         end.append(el('small', 'notes', session.posting ? 'Keeping the combat result...'
             : session.reported ? (session.kept ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
             : 'The combat result has not been kept.'));
-        body.append(end);
         const row = el('div', 'snpc-fight-actions');
         if (!session.posting) {
             const post = el('button', 'menu_button', 'Send result to the story');
@@ -574,7 +574,9 @@ function drawBattle(body) {
         again.type = 'button';
         again.addEventListener('click', () => { keepTalk(); session?.map?.destroy(); session = null; draw(); });
         row.append(again);
-        body.append(row);
+        const box = el('div', 'snpc-fight-over');
+        box.append(end, row);
+        if (session.map) session.map.result(box); else body.append(box);
         if (!session.failed) postReport();
         return;
     }
@@ -1383,7 +1385,6 @@ function drawWatch(body) {
         end.append(el('small', 'notes', session.posting ? 'Keeping the combat result...'
             : session.reported ? (session.kept ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
             : 'The combat result has not been kept.'));
-        body.append(end);
         const row = el('div', 'snpc-fight-actions');
         if (!session.posting) {
             const post = el('button', 'menu_button', 'Send result to the story');
@@ -1396,7 +1397,9 @@ function drawWatch(body) {
         again.type = 'button';
         again.addEventListener('click', () => { keepTalk(); session?.map?.destroy(); session = null; draw(); });
         row.append(again);
-        body.append(row);
+        const box = el('div', 'snpc-fight-over');
+        box.append(end, row);
+        if (session.map) session.map.result(box); else body.append(box);
         if (!session.failed) postReport();
         return;
     }
@@ -1943,6 +1946,7 @@ function draw() {
     const body = panel.querySelector('.snpc-fight-body');
     // The battle map stays where it is while the rest is drawn again: taking it out would cut a movement short.
     const keep = session?.map?.root;
+    panel.classList.toggle('is-map', Boolean(keep));
     for (const node of [...body.childNodes]) if (node !== keep) node.remove();
     if (session) drawBattle(body);
     else if (ready) drawReady(body);

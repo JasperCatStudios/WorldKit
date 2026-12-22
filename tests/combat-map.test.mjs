@@ -4,6 +4,7 @@ import { BUILTIN_TYPES } from '../src/combat-builtins.js';
 import { startFight, takeTurn, currentActor, concede } from '../src/combat-fight.js';
 import { buildArtIndex } from '../src/combat-art-core.js';
 import * as M from '../src/combat-map-core.js';
+import { addXp } from '../src/combat-edit.js';
 
 const fe = BUILTIN_TYPES.fe;
 const sheet = (prof, extra = {}) => ({ stats: { hp: 40, str: 30, mag: 30, dex: 30, spd: 25, def: 20, res: 20, ...extra.stats }, meta: { class: extra.class || '' }, profs: { [prof]: { rank: 'B' } } });
@@ -267,4 +268,28 @@ test('editor: halves are copied, and a map that cannot work says why', () => {
 
 test('editor: a map drawn here is as good as a picture when any map will do', () => {
     assert.equal(M.pickMap([{ id: 'plains' }, { id: 'own:1', drawn: true }], '', () => 0).id, 'own:1');
+});
+
+test('running from the map: they leave the field, or lose the turn', () => {
+    let got = 0; let caught = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+        const { state, board } = setup([person('a', 'player'), person('b', 'player'), person('z', 'foe')], open, { seed });
+        const out = M.actOnMap(fe, state, board, 'a', { action: M.FLEE });
+        assert.ok(out.ok, out.reason);
+        const ev = out.events.find(e => e.flee);
+        assert.ok(!out.events.some(e => e.counter), 'nobody answers a runner twice');
+        if (ev.escaped) { got++; assert.ok(state.fighters.a.fled && !state.over); } else if (!ev.cutDown) { caught++; assert.ok(board.units.a.acted && !state.fighters.a.down); }
+        assert.deepEqual(M.waiting(state, board).map(f => f.id), ['b']);
+    }
+    assert.ok(got && caught, `${got} got away, ${caught} caught`);
+    const spar = setup([person('a', 'player'), person('z', 'foe')], open, { mode: 'spar' });
+    assert.equal(M.actOnMap(fe, spar.state, spar.board, 'a', { action: M.FLEE }).ok, false);
+    assert.equal(spar.board.units.a.acted, false);
+});
+
+test('XP reaches a sheet that was saved without a history', () => {
+    const record = { combat: { types: { [fe.dataKey]: { stats: { hp: 9 } } } } };
+    assert.equal(addXp(record, fe, 10).gained, 10);
+    assert.equal(record.combat.types[fe.dataKey].stats.hp, 9);
+    assert.equal(record.combat.types[fe.dataKey].history.length, 1);
 });

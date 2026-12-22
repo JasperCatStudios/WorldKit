@@ -1,5 +1,5 @@
 import {
-    takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike,
+    takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee,
 } from './combat-fight.js';
 import { artSlug } from './combat-art-core.js';
 
@@ -463,6 +463,9 @@ export function endPhase(state, board) {
     }
 }
 
+/** The action of running from the field. Whoever gets away is out of the fight, not fallen. */
+export const FLEE = 'flee';
+
 /**
  * One fighter's whole turn: move, then act (or wait, with no action). An action that cannot be done leaves them where
  * they were, with their turn still to take.
@@ -485,11 +488,11 @@ export function actOnMap(type, state, board, id, { to, action, targetId } = {}) 
     let events = [];
     if (action) {
         state.turn = state.order.indexOf(id);
-        const out = takeTurn(type, state, action, targetId ?? id);
+        const out = action === FLEE ? attemptFlee(type, state) : takeTurn(type, state, action, targetId ?? id);
         if (!out.ok) { Object.assign(unit, before); return { ok: false, reason: out.reason }; }
         events = [...(out.events || [])];
         // Whoever was struck answers, once: a riposte or a countering ability is already an answer. A tool is not a blow.
-        const struck = events.find(e => e.actor === id && e.target !== id && !e.guard && !e.tool && !e.passive);
+        const struck = action !== FLEE && events.find(e => e.actor === id && e.target !== id && !e.guard && !e.tool && !e.passive);
         if (struck && !events.some(e => e.counter && e.target === id)) events.push(...counterStrike(type, state, struck.target, id));
     } else passTurn(state, id);
     unit.acted = true;
@@ -541,6 +544,7 @@ export function planTurn(type, state, board, id) {
         const salve = toolActions(state, me).find(t => t.usable && t.effect.type === 'heal');
         if (salve) return { to: { x: unit.x, y: unit.y }, action: salve.key, targetId: id };
     }
+    if (wantsToFlee(type, state, me)) return { to: { x: unit.x, y: unit.y }, action: FLEE };
     const attacks = attacksOf(type, state, me);
     const myPool = Math.max(1, poolOf(state, me)?.cur || 1);
     let best = null;
