@@ -280,7 +280,8 @@ export function recordPlay(actStats, activityId, grade, knowledge = 0) {
     const held = obj(out[activityId]);
     const had = GRADE_ORDER.indexOf(held.best);
     const now = GRADE_ORDER.indexOf(grade);
-    const entry = { plays: whole(held.plays, 0) + 1, best: now > had ? grade : (had >= 0 ? held.best : '') };
+    // Whatever else the card keeps for this activity (the recipe book's made) stays.
+    const entry = { ...held, plays: whole(held.plays, 0) + 1, best: now > had ? grade : (had >= 0 ? held.best : '') };
     const k = whole(held.knowledge, 0) + whole(knowledge, 0);
     if (k > 0 || held.knowledge !== undefined) entry.knowledge = k;
     out[activityId] = entry;

@@ -2171,7 +2171,7 @@ async function runGenQueue() {
                     if (stored) { live.gen = key; galleryAdd(job.contactId, { key, prompt: promptUsed, mode: live.req?.mode || 'character', title: photoTitle(live) }); }
                     else live.gen = typeof data === 'string' ? data : await blobToDataUrl(data);  // no storage: the old way
                     // Fork: every drawn picture is also kept on disk, in the WorldKit gallery of whoever sent it.
-                    keepDrawnPicture({ name: live.name, data, prompt: promptUsed, mode: live.req?.mode || 'character', api: detectImageMode(), nsfw: !!(poolWf && live.rnd?.nsfw), workflow: detectImageMode() !== 'comfy' ? '' : (poolWf ? poolWf.replace(/\.json$/i, '') : extras.selfie ? 'selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'general workflow' : 'built-in graph')) })
+                    keepDrawnPicture({ name: live.name, data, prompt: promptUsed, mode: live.req?.mode || 'character', api: detectImageMode(), nsfw: !!(poolWf && live.rnd?.nsfw) || /\b(nsfw|explicit|hentai|ecchi|lewd)\b/i.test(String(promptUsed || '')), workflow: detectImageMode() !== 'comfy' ? '' : (poolWf ? poolWf.replace(/\.json$/i, '') : extras.selfie ? 'selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'general workflow' : 'built-in graph')) })
                         .then(entry => { if (entry) { live.wkKept = true; saveSettings(); } });
                     saveSettings();
                     if (old && old !== live.gen) dropImages([old]);
@@ -2725,6 +2725,8 @@ async function testVision(contactId) {
     if (!settings.vision) return 'Vision is OFF. Tick "Let characters see the photos I send" in the phone settings first.';
     if (!settings.profileId) return 'No connection profile is chosen for the phone. Pictures only go to the model through a connection profile: choose one in the phone settings.';
     if (!contactId) return 'No contact is open.';
+    // The test shares the reply's request lock and timer, so it waits for a reply in progress.
+    if (busy) return 'A reply is being written. Try the test again once it has arrived.';
     const photo = newestPlayerPhoto(threadOf(contactId));
     if (!photo) return 'You have not sent a photo in this conversation yet. Send one, then test again.';
     let url = await storedDataUrl(photo.key);
@@ -3672,6 +3674,13 @@ async function regenerateAfter(ts) {
     let index = -1;
     for (let i = th.length - 1; i >= 0; i--) if (th[i].ts === ts && th[i].who === 'user') { index = i; break; }
     if (index < 0) { toastr.info('That message is not in the thread any more.'); return; }
+    // An older message of yours: everything after it goes, your own later texts too, so ask first.
+    const later = th.slice(index + 1).filter(m => m.who === 'user').length;
+    if (later) {
+        const ok = await Popup.show.confirm('Write the reply again from here?', `The ${later} message${later === 1 ? '' : 's'} you sent after this one, and every reply after it, will be deleted.`);
+        if (!ok) return;
+        if (busy || th[index]?.ts !== ts) return;
+    }
     forgetMessages(th.splice(index + 1));            // cut their previous answer
     saveSettings();
     scrollOffset = 0;
@@ -3909,7 +3918,7 @@ function ensureLayer() {
         refreshPhotoBtn();
         $('#rph-input').on('keydown', (e) => {
             e.stopPropagation();
-            if (e.key === 'Enter') sendFromBar();
+            if (e.key === 'Enter' && !e.isComposing) sendFromBar();
         });
         $('#rph-contacts').on('click', () => { renderRoster(); $('#rph-roster').toggleClass('visible'); });
         $('#rph-min').on('click', () => {

@@ -86,17 +86,21 @@ function loadManifest(moduleId, scope, { persist = true } = {}) {
     return manifest;
 }
 
+/** Writes a manifest back. Returns false, writing nothing, when it belongs to a chat no longer open. */
 function storeManifest(moduleId, scope, manifest) {
     if (moduleId === 'phone') {
         vectorSettings().phoneManifests[phoneKey(scope)] = manifest;
         saveSettings();
-        return;
+        return true;
     }
+    // A sync runs for many seconds; a chat opened meanwhile must not get this chat's index.
+    if (manifest?.owner && String(getContext().chatId) !== manifest.owner) return false;
     const meta = chatMeta();
-    if (!meta) return;
+    if (!meta) return false;
     meta[META_KEY] = meta[META_KEY] || {};
     meta[META_KEY][moduleId] = manifest;
     getContext().saveMetadataDebounced?.();
+    return true;
 }
 
 function collectionFor(moduleId, scope, manifest) {
@@ -247,11 +251,15 @@ function entriesOf(moduleId, scope) {
  * one after another; otherwise a sync finishing late would put back an entry just disabled.
  */
 const queues = new Map();
+/** Bumped by every per-entry change, so a cached search made before it is not used after it. */
+let entryEdits = 0;
 function queued(moduleId, scope, fn) {
     const key = `${moduleId}|${scope || ''}`;
     const prev = queues.get(key) || Promise.resolve();
     const next = prev.catch(() => { }).then(fn);
-    queues.set(key, next.finally(() => { if (queues.get(key) === next) queues.delete(key); }));
+    // The tail swallows a failure (the caller gets it from next) and lets the entry go when done.
+    const tail = next.catch(() => { }).finally(() => { if (queues.get(key) === tail) queues.delete(key); });
+    queues.set(key, tail);
     return next;
 }
 
@@ -313,7 +321,7 @@ export function syncModule(moduleId, { mode = 'manual', scope = '', only = null,
                 // Ollama down or the model missing fails every batch the same way; stop asking.
                 break;
             }
-            storeManifest(moduleId, scope, manifest);
+            if (!storeManifest(moduleId, scope, manifest)) { result.error = 'Another chat was opened, so this one stopped.'; break; }
             onProgress?.(Math.min(total, i + batch.length), total);
         }
 
@@ -354,6 +362,8 @@ export function setEntry(moduleId, scope, id, patch) {
         const manifest = loadManifest(moduleId, scope);
         if (!manifest) return { error: 'No chat is open.' };
         const drop = setEntryFlags(manifest, id, patch);
+        // A change here must not be answered from the search caches.
+        entryEdits++;
         let error = '';
         if (drop.length) {
             try {
@@ -370,7 +380,7 @@ export function setEntry(moduleId, scope, id, patch) {
     }).then(async (res) => {
         // An edit or a re-enable takes effect at once when auto-vectorize is on.
         const s = vectorSettings();
-        if (!res.error && moduleActive(s, moduleId, flags()) && s.autoVectorize && ('text' in patch || patch.enabled === true)) {
+        if (!res.error && moduleActive(s, moduleId, flags()) && s.autoVectorize && ('text' in patch || patch.enabled === true || patch.deleted === false)) {
             await syncModule(moduleId, { mode: 'auto', scope, quiet: true });
         }
         return res;
@@ -466,7 +476,7 @@ async function cachedPicks(moduleId, scope, text, extra = {}) {
     const collection = collectionFor(moduleId, scope, manifest);
     const entries = new Map(entriesOf(moduleId, scope).map(e => [e.id, e]));
     const topK = extra.topK ?? s.topK;
-    const key = `${collection}|${manifest.lastSync}|${hashString(text)}|${topK}|${s.threshold}|${extra.excludeKey || ''}`;
+    const key = `${collection}|${manifest.lastSync}|${entryEdits}|${hashString(text)}|${topK}|${s.threshold}|${extra.excludeKey || ''}`;
     if (cache.has(key)) return { ...cache.get(key), entries, manifest };
     const result = await retrievePicks(service, {
         collection, text, manifest, entries, topK, threshold: s.threshold, timeoutMs: s.timeoutMs, exclude: extra.exclude || null,
@@ -553,7 +563,7 @@ export async function searchCognition(text, { want = 6 } = {}) {
     if (!anything) return { similarity: null, error: '' };
     const collection = collectionFor('cognition', '', manifest);
     const k = overFetch(manifest, Math.max(1, Math.min(100, want)));
-    const key = `${collection}|${manifest.lastSync}|${hashString(text)}|${k}|${s.threshold}`;
+    const key = `${collection}|${manifest.lastSync}|${entryEdits}|${hashString(text)}|${k}|${s.threshold}`;
     let meaning = cognitionCache.get(key) || null;
     if (!meaning) {
         try {

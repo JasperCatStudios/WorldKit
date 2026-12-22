@@ -44,7 +44,8 @@ export function spriteLabels(custom = []) {
 export function checkCustomName(raw, custom = []) {
     const name = String(raw ?? '').trim().toLowerCase();
     if (!name) return { ok: false, name, reason: 'Type a name first.' };
-    if (!/^[a-z0-9_-]+$/.test(name)) return { ok: false, name, reason: 'Use only letters a to z, numbers, - and _ (no spaces).' };
+    // No "-": SillyTavern reads a sprite's expression up to the first - or ., so very-smug.png would be "very".
+    if (!/^[a-z0-9_]+$/.test(name)) return { ok: false, name, reason: 'Use only letters a to z, numbers and _ (no spaces or -).' };
     if (SPRITE_LABELS.includes(name) || SPRITE_LABELS.some(x => name.startsWith(x))) return { ok: false, name, reason: `"${name}" is one of the 28 expressions or starts with one, which SillyTavern does not allow for a custom expression.` };
     if ((custom || []).map(x => String(x).toLowerCase()).includes(name)) return { ok: false, name, reason: `"${name}" is already a custom expression.` };
     return { ok: true, name, reason: '' };

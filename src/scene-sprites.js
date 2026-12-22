@@ -93,10 +93,15 @@ export function spriteReport() {
 function listSprites(folder) {
     if (!folder) return Promise.resolve([]);
     if (!folders.has(folder)) {
+        // A failed read is not remembered as "no sprites": the next draw asks again.
         const p = fetch(`/api/sprites/get?name=${encodeURIComponent(folder)}`)
-            .then(r => (r.ok ? r.json() : []))
+            .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
             .then(list => (Array.isArray(list) ? list.filter(x => x && x.label && x.path) : []))
-            .catch(err => { debugLog('Sprites: could not list', folder, err); return []; });
+            .catch(err => {
+                debugLog('Sprites: could not list', folder, err);
+                if (folders.get(folder) === p) folders.delete(folder);
+                return [];
+            });
         folders.set(folder, p);
     }
     return folders.get(folder);
@@ -641,6 +646,8 @@ const onSwiped = (messageId) => {
     scheduleDraw();
 };
 const onChat = () => {
+    // A draw from the chat just left, still waiting on a folder or a size, must not put its cast back.
+    generation++;
     const host = document.getElementById(STAGE_ID);
     if (host) host.replaceChildren();
     scheduleDraw(800);

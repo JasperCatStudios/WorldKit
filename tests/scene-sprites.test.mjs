@@ -346,3 +346,8 @@ test('Visual Novel mode: the row spans the width and stands on top of the chat s
     // A chat that fills the window leaves no room above it: they stand behind it instead of vanishing.
     assert.equal(S.spriteStage(s, { vn: true, viewport: 390, stageHeight: 780, chatTop: 40 }).floor, 0);
 });
+
+test('a custom expression cannot have a dash, which SillyTavern cuts the expression at', () => {
+    assert.equal(S.checkCustomName('very-smug', []).ok, false);
+    assert.equal(S.checkCustomName('very_smug', []).ok, true);
+});

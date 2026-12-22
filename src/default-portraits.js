@@ -82,7 +82,8 @@ export async function repairDefaultImages() {
  * they can add the tag they actually typed.
  */
 function stem(word) {
-    return word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word;
+    // Not a double s: princess and actress are words of their own, not plurals.
+    return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
 }
 
 /** The words in a name or a category, lowercased and stemmed, for matching against tags. */
