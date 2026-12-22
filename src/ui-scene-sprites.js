@@ -230,8 +230,10 @@ function spritePanel(c, { onFolderChange }) {
     async function removeOne(label, path) {
         if (busy) return;
         const file = String(path).split('?')[0].split('/').pop();
+        const twins = await sameNameFiles(folder, file);
         const answer = await ask(`Delete ${file}?`, [
             `This deletes ${file} from the sprite folder "${folder}" for good. It cannot be undone from WorldKit.`,
+            ...(twins.length ? [`SillyTavern deletes by name, so ${twins.join(', ')} ${twins.length === 1 ? 'goes' : 'go'} too.`] : []),
             whoElse(others),
         ], [['delete', 'Delete permanently']]);
         if (answer !== 'delete') { say('Nothing was deleted.'); return; }
@@ -394,7 +396,9 @@ function overlayPanel(fx) {
     async function removeOwn(kind, path) {
         if (busy) return;
         const file = String(path).split('?')[0].split('/').pop();
-        const answer = await ask(`Delete ${file}?`, [`This deletes ${file} from "${folder}" for good.${OVERLAYS[kind] ? ' The built-in mark shows again.' : ''}`], [['delete', 'Delete permanently']]);
+        const twins = await sameNameFiles(folder, file);
+        const answer = await ask(`Delete ${file}?`, [`This deletes ${file} from "${folder}" for good.${OVERLAYS[kind] ? ' The built-in mark shows again.' : ''}`,
+            ...(twins.length ? [`SillyTavern deletes by name, so ${twins.join(', ')} ${twins.length === 1 ? 'goes' : 'go'} too.`] : [])], [['delete', 'Delete permanently']]);
         if (answer !== 'delete') { say('Nothing was deleted.'); return; }
         busy = true;
         try { await deleteSprite(folder, kind, file.replace(/\.[^.]+$/, '')); say(`Deleted ${file}.`); } catch (err) { say(`Nothing was deleted: ${err?.message || err}`); }
@@ -437,6 +441,17 @@ function overlayPanel(fx) {
 }
 
 /** The quick list on its own, from the wand menu beside the chat box. */
+
+/** Other files in the folder with the same name but another extension (joy.webp beside joy.png): deleting one by name takes them all. */
+async function sameNameFiles(folder, file) {
+    try {
+        const stem = String(file).replace(/\.[^.]+$/, '').toLowerCase();
+        const list = await readFolderNow(folder);
+        return [...new Set(list.map(x => String(x.path).split('?')[0].split('/').pop()))]
+            .filter(f => f !== file && f.replace(/\.[^.]+$/, '').toLowerCase() === stem);
+    } catch { return []; }
+}
+
 export async function openWhoIsShowing() {
     const body = el('div');
     body.append(el('h3', '', 'Who\'s showing'));

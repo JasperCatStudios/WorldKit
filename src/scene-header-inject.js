@@ -39,10 +39,10 @@ export function saveSceneHeaderSettings() {
 }
 
 /** Puts the instruction in front of the model, or takes it away. Safe to call as often as wanted. */
-export function applySceneHeaderPrompt() {
+export function applySceneHeaderPrompt({ blank = false } = {}) {
     try {
         const s = sceneHeaderSettings();
-        const text = getSettings().enabled === false ? '' : sceneHeaderText(s);
+        const text = blank || getSettings().enabled === false ? '' : sceneHeaderText(s);
         if (s.inList) {
             placeWritingPrompt(KEY, text, { inList: true, depth: s.depth, order: s.order, name: NAME });
             return;
@@ -57,7 +57,9 @@ export function applySceneHeaderPrompt() {
 export function initSceneHeaderPrompt() {
     applySceneHeaderPrompt();
     eventSource.on(event_types.GENERATION_STARTED, (type) => {
-        if (type === 'quiet' || type === 'impersonate') return;
-        applySceneHeaderPrompt();
+        // A placed prompt stays until it is replaced, so a background request (a summary, the
+        // expression classifier) or your own impersonated line would be told to write a header.
+        // It is taken out for those, and put back by the next story reply.
+        applySceneHeaderPrompt({ blank: type === 'quiet' || type === 'impersonate' });
     });
 }

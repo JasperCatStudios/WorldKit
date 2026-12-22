@@ -215,7 +215,7 @@ function setBgStatus(text) {
 export function syncBackground() {
     const s = sceneSettings();
     let changed = false;
-    if (!s.enabled || !s.backgrounds) setBgStatus('Background switching is off.');
+    if (getSettings().enabled === false || !s.enabled || !s.backgrounds) setBgStatus('Background switching is off.');
     else if (!chatMeta()) setBgStatus('No chat is open.');
     else if (!current?.location) setBgStatus('No place matched, so the background is left as it is.');
     else {

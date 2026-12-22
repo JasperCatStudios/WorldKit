@@ -284,6 +284,8 @@ const resolveCard = (name) => {
 };
 
 const running = new Set();
+/** Replies whose text changed (a swipe) while they were being read: read once more when that read ends. */
+const readAgain = new Set();
 
 /**
  * Asks SillyTavern's classifier for the expression of each scene member who speaks in one reply, when Cognition is
@@ -291,7 +293,8 @@ const running = new Set();
  */
 async function classifyReply(messageId) {
     const s = spriteSettings();
-    if (!spritesActive() || s.source !== 'classifier' || emotionsActive() || running.has(messageId)) return;
+    if (!spritesActive() || s.source !== 'classifier' || emotionsActive()) return;
+    if (running.has(messageId)) { readAgain.add(messageId); return; }
     const api = classifierApi();
     if (api === '') return;
     running.add(messageId);
@@ -303,6 +306,11 @@ async function classifyReply(messageId) {
         if (!message || message.is_system) return;
         const mod = await expressionsModule();
         if (!mod?.getExpressionLabel) return;
+        // A swipe changes the same message object, so its text and swipe are what say it is still this reply.
+        const swipeAt = message.swipe_id ?? 0;
+        const textAt = String(message.mes ?? '');
+        const sameReply = () => getContext()?.chatId === chatId && getContext()?.chat?.[messageId] === message
+            && (message.swipe_id ?? 0) === swipeAt && String(message.mes ?? '') === textAt;
         let marker = {};
         try { marker = getMarkerPair(); } catch { /* defaults */ }
         const here = new Set(sceneNames().map(n => String(n).toLowerCase()));
@@ -317,9 +325,9 @@ async function classifyReply(messageId) {
                 const label = normLabel(await mod.getExpressionLabel(String(p.text).slice(0, 1500)));
                 if (label) labels.push({ id: p.card.id, label });
             } catch (err) { debugLog('Sprites: one expression label failed', err); }
-            if (getContext()?.chatId !== chatId || getContext()?.chat?.[messageId] !== message) return;
+            if (!sameReply()) { readAgain.add(messageId); return; }
         }
-        if (!labels.length) return;
+        if (!labels.length || !sameReply()) return;
         saveMoods(withMoods(moods(), labels, messageId));
         debugLog('Sprites: expressions', labels);
         scheduleDraw(0);
@@ -327,6 +335,7 @@ async function classifyReply(messageId) {
         console.warn(LOG_PREFIX, 'Sprites could not classify a reply', err);
     } finally {
         running.delete(messageId);
+        if (readAgain.delete(messageId)) classifyReply(messageId);
     }
 }
 

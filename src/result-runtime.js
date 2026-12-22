@@ -132,7 +132,10 @@ export function previewResult(id) {
 }
 
 function onGeneration(id, type, _options, dryRun) {
-    if (dryRun || type === 'quiet' || type === 'impersonate') return;
+    if (dryRun) return;
+    // A placed block stays until replaced: a background request or an impersonation gets none,
+    // and the next story reply (a swipe too, from the turn cache) puts it back.
+    if (type === 'quiet' || type === 'impersonate') { try { place(id, ''); } catch { /* not ready */ } return; }
     try {
         const b = box(id);
         // Off still delivers a result somebody asked for with the button.

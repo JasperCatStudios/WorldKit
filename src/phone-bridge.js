@@ -114,7 +114,11 @@ export function chooseBridge({ bridge, contacts, shown = {}, armed = false, sinc
  */
 export function agoText(msg, { clock = null, nowMs = Date.now() } = {}) {
     let minutes;
-    if (clock && Number.isFinite(Number(clock.ms)) && msg && msg.sc !== undefined && msg.sc !== null && Number.isFinite(Number(msg.sc))) {
+    // The story clock counts only for a text sent in the chat being read, and only forwards: a text
+    // from another chat, or from a story time later than now (a branch back), goes by the real clock.
+    const sameChat = !msg?.scChat || !clock?.chat || msg.scChat === clock.chat;
+    if (clock && sameChat && Number.isFinite(Number(clock.ms)) && msg && msg.sc !== undefined && msg.sc !== null && Number.isFinite(Number(msg.sc))
+        && Number(clock.ms) >= Number(msg.sc)) {
         minutes = (Number(clock.ms) - Number(msg.sc)) / 60000;
     } else if (msg && Number.isFinite(Number(msg.ts)) && Number(msg.ts) > 0) {
         minutes = (Number(nowMs) - Number(msg.ts)) / 60000;

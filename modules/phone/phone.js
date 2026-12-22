@@ -21,7 +21,7 @@ import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge
 import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArrival, arrivalText } from '../../src/phone-bridge.js';
 import { normalizeNsfwSwitches, normalizeGallerySending, isGalleryPath, galleryPhotoText, galleryPhotoPrompt } from '../../src/gallery-core.js';
 import { mountNsfwSwitches, mountGallerySending } from '../../src/ui-phone-nsfw.js';
-import { keepDrawnPicture, pickGalleryPicture, rollGalleryPicture, markGallerySent, nsfwOnForName, galleryCharacterFor, galleryFor } from '../../src/gallery-phone.js';
+import { keepDrawnPicture, discardKeptPicture, pickGalleryPicture, rollGalleryPicture, markGallerySent, nsfwOnForName, galleryCharacterFor, galleryFor } from '../../src/gallery-phone.js';
 import { movablePictures, movePictures, moveOfferText, elsewhereText } from '../../src/phone-picture-move-core.js';
 import { normalizeRandomPictures, normalizeImageCheck, randomReady, underDailyCap, countRandom, pickWorkflow, RANDOM_PICTURE_PROMPT } from '../../src/phone-random-pictures-core.js';
 import { mountRandomPictures } from '../../src/ui-phone-random-pictures.js';
@@ -686,7 +686,7 @@ function pushRaw(id, msg) {
     const prev = th.length ? th[th.length - 1].ts : 0;
     if (!(msg.ts > prev)) msg.ts = prev + 1;
     // Fork: the story's clock when it was sent, so "two hours ago" means two hours in the story.
-    if (msg.sc === undefined) { const c = sceneClock(); msg.sc = c ? c.ms : null; }
+    if (msg.sc === undefined) { const c = sceneClock(); msg.sc = c ? c.ms : null; if (c?.chat) msg.scChat = c.chat; }
     th.push(msg);
     if (th.length > 200) forgetMessages(th.splice(0, th.length - 200));   // keep the store bounded
     saveSettings();
@@ -799,9 +799,15 @@ function renameChat(id, label) {
     else delete settings.mainLabels[id];
     saveSettings();
 }
+/** A reply being written for one of these conversations is stopped: it would land in a thread that moved or went. */
+function cancelRequestFor(...ids) {
+    if (busy && ids.includes(busyFor)) cancelRequest();
+}
+
 function deleteChat(id) {
     if (!chatInfo(id)) return;
     const name = baseName(id);
+    cancelRequestFor(id);
     forgetMessages(settings.threads[id]);
     delete settings.threads[id]; delete settings.state[id]; delete settings.unread[id]; if (settings.diaries) delete settings.diaries[id];
     delete settings.active[id]; delete settings.chats[id];
@@ -813,6 +819,7 @@ function swapWithMain(id) {
     const c = chatInfo(id);
     if (!c) return;
     const main = c.name;
+    cancelRequestFor(id, main);
     for (const k of ['threads', 'state', 'unread', 'diaries']) {
         const a = settings[k][main]; const b = settings[k][id];
         if (b === undefined) delete settings[k][main]; else settings[k][main] = b;
@@ -904,10 +911,17 @@ function realTimeContext(lastTs) {
     } else gap = 'This is the first message in this thread.';
     return `[REAL TIME: ${now.toLocaleDateString()} (${days[now.getDay()]}), ${hh}:${mm} — ${partOfDay}. ${gap}]`;
 }
-function agoLabel(ts, sc) {
+/** A message's story time, when it can be set against this chat's clock (sent in this chat); null otherwise. */
+function storyTimeOf(msg, clock) {
+    if (!msg || msg.sc == null || !clock) return null;
+    if (msg.scChat && clock.chat && msg.scChat !== clock.chat) return null;
+    return clock.ms >= msg.sc ? msg.sc : null;   // a story time ahead of now (a branch back) is not trusted
+}
+function agoLabel(ts, sc, scChat) {
     // Fork: in story minutes when the message knows its story time, real ones otherwise.
     const clock = sc != null ? sceneClock() : null;
-    const m = clock ? Math.max(0, Math.floor((clock.ms - sc) / 60000)) : Math.floor((Date.now() - ts) / 60000);
+    const at = storyTimeOf({ sc, scChat }, clock);
+    const m = at != null ? Math.max(0, Math.floor((clock.ms - at) / 60000)) : Math.floor((Date.now() - ts) / 60000);
     if (m < 2) return t('just_now');
     if (m < 60) return t('min_ago', { n: m });
     if (m < 1440) return t('hr_ago', { n: Math.floor(m / 60) });
@@ -1222,6 +1236,7 @@ async function moveOldPictures(list) {
         },
         point: (p, file) => { p.msg.gen = file; p.msg.wkKept = true; saveSettings(); },
         drop: (keys) => { dropImages(keys); lastSig = ''; renderBubbles(); },
+        discard: (p, file) => discardKeptPicture(p.char.name, file),
     });
 }
 // the once-only offer is remembered per browser, because each browser keeps the pictures it drew
@@ -1353,7 +1368,6 @@ let imgCancelled = false;
 function imgFetch(url, opts) {
     const ctrl = new AbortController();
     imgAbort = ctrl;
-    imgCancelled = false;
     const timer = setTimeout(() => {
         try { ctrl.abort(new DOMException('timeout', 'TimeoutError')); } catch (e) { try { ctrl.abort(); } catch (e2) { } }
     }, IMG_TIMEOUT_S * 1000);
@@ -1517,7 +1531,7 @@ async function callComfy(prompt, ref, extras = {}) {
     const { w, h } = comfySize();
     const seed = Math.floor(Math.random() * 2 ** 32);
     const ctrl = new AbortController();
-    imgAbort = ctrl; imgCancelled = false;
+    imgAbort = ctrl;
     const sig = ctrl.signal;
     let promptId = null;
     const giveUp = async () => {
@@ -1743,6 +1757,7 @@ async function drawWithRetry(prompt, onRetry, ref, extras) {
             if (typeof onRetry === 'function') onRetry(attempt + 1, tries - 1, wait);
             console.warn(`[Phone] photo: attempt ${attempt + 1}/${tries} failed (${e.message}) — retrying in ${wait}ms`);
             await sleep(wait);
+            if (imgCancelled) { const c = new Error('cancelled'); c.name = 'AbortError'; throw c; }
         }
     }
     throw lastErr || new Error('failed');
@@ -2116,6 +2131,9 @@ async function runGenQueue() {
     try {
         while (genQueue.length) {
             const job = genQueue.shift();
+            // A cancel is for the picture it was pressed on: each picture starts uncancelled, and the
+            // tries inside one picture keep it (fetches no longer reset it between tries).
+            imgCancelled = false;
             const id = photoId(job.contactId, job);
             const m = findMsg(job.contactId, job.ts, job.text);
             if (!m || (m.gen && !job.redo)) { genState.delete(id); continue; }
@@ -2535,7 +2553,10 @@ async function callAI(system, user, imageUrls) {
         const out = typeof result === 'string' ? result
             : settings.profileId ? (result?.content ?? '')
                 : context.extractMessageFromData(result);
-        lastFinish = '';
+        // Why the model stopped, where the answer says (the raw provider answer does; the connection
+        // manager's extracted one does not): a reply cut at the length limit is continued once.
+        const finish = String(result?.choices?.[0]?.finish_reason ?? result?.stop_reason ?? result?.candidates?.[0]?.finishReason ?? '');
+        lastFinish = /^(length|max_tokens)$/i.test(finish) ? 'length' : '';
         const text = String(out || '').trim();
         if (!text) {
             // An empty answer used to end as the bare "phone stays silent" toast with nothing in
@@ -2935,7 +2956,9 @@ function bridgeApply(text, key = BRIDGE_KEY, name = BRIDGE_NAME, orderOffset = 0
 }
 
 function onBridgeGeneration(type, _options, dryRun) {
-    if (dryRun || type === 'quiet' || type === 'impersonate') return;
+    if (dryRun) return;
+    // A placed block stays until replaced: a background request or an impersonation gets none.
+    if (type === 'quiet' || type === 'impersonate') { try { bridgeApply(''); } catch (e) { /* not ready */ } return; }
     try {
         // always empty first: nothing stale stays in the prompt (and when it is off, the list entry goes too)
         const b = bridgeBox();
@@ -3016,7 +3039,8 @@ function setArrivalArmed(on) {
 }
 
 function onArrivalGeneration(type, _options, dryRun) {
-    if (dryRun || type === 'quiet' || type === 'impersonate') return;
+    if (dryRun) return;
+    if (type === 'quiet' || type === 'impersonate') { try { bridgeApply('', ARRIVAL_KEY, ARRIVAL_NAME, 1); } catch (e) { /* not ready */ } return; }
     try {
         const a = arrivalBox();
         if (!settings.enabled || a.mode === 'off') {
@@ -3185,7 +3209,7 @@ function buildRequest(names, reasonLine, isInitiative, contactId) {
     const th = threadOf(primary);
     const lastTs = th.length ? th[th.length - 1].ts : 0;
     const sys = buildSystem(names, reasonLine);
-    const lastSc = th.length ? th[th.length - 1].sc : null;
+    const lastSc = th.length ? storyTimeOf(th[th.length - 1], sceneClock()) : null;
     const head = [personaBlock(), extensionMemoryBlock(), timeContext(lastTs, lastSc)];
     // Photos from the player waiting for an answer, which the model is shown when vision is on: say so,
     // so a custom prompt without the photo rule still reacts to what is in them.
@@ -3770,7 +3794,7 @@ function initiativeTick() {
         const last = th.length ? th[th.length - 1] : null;
         const lastTs = last ? last.ts : 0;
         const sinceMsgMin = !lastTs ? 9999
-            : (clock && last && last.sc != null) ? Math.max(0, (clock.ms - last.sc) / 60000)
+            : storyTimeOf(last, clock) != null ? Math.max(0, (clock.ms - last.sc) / 60000)
                 : (Date.now() - lastTs) / 60000;
         const sinceInitMin = st.lastInitiative ? (Date.now() - st.lastInitiative) / 60000 : 9999;
 
@@ -4159,7 +4183,7 @@ function renderBubbles(force) {
     if (sig === lastSig) {
         // same content: only the "5 min ago" labels age — update them in place
         const labels = stack.querySelectorAll('.rph-time');
-        slice.forEach((m, i) => { if (labels[i]) labels[i].textContent = agoLabel(m.ts, m.sc); });
+        slice.forEach((m, i) => { if (labels[i]) labels[i].textContent = agoLabel(m.ts, m.sc, m.scChat); });
         hydrateImages(stack, false);
         return;
     }
@@ -4278,7 +4302,7 @@ function renderBubbles(force) {
         if (phone) el.removeAttribute('style');
         else el.setAttribute('style', `opacity:${opacity}; transform:translateX(${-bulge.toFixed(1)}px); max-width:${settings.bubbleWidth}px;`);
         const tl = el.querySelector('.rph-time');
-        if (tl) tl.textContent = agoLabel(m.ts, m.sc);
+        if (tl) tl.textContent = agoLabel(m.ts, m.sc, m.scChat);
         nextNodes.set(key, el);
         return el;
     });
@@ -4686,6 +4710,7 @@ function bindOwnGroups(body) {
         const id = String($(this).attr('data-gid'));
         const ok = await Popup.show.confirm('Delete group chat', `"${groupLabel(id)}" and every message in it will be deleted. This cannot be undone.`);
         if (!ok) return;
+        cancelRequestFor(id);
         forgetMessages(settings.threads[id]);
         for (const k of ['threads', 'state', 'unread', 'diaries', 'active', 'groups']) delete settings[k][id];
         openGroupEdits.delete(id);
@@ -4789,7 +4814,7 @@ function renderRoster() {
     });
 
     body.on('click.rph', '.rph-toggle', function () {
-        const n = $(this).data('name');
+        const n = String($(this).attr('data-name') ?? '');
         settings.active[n] = !settings.active[n];
         if (!settings.active[n]) { delete settings.active[n]; if (settings.current === n) settings.current = ''; }
         else settings.current = n;      // switching someone on opens their thread
@@ -4799,7 +4824,7 @@ function renderRoster() {
     });
     body.on('click.rph', '.rph-edit-btn', function (e) {
         e.stopPropagation();
-        const name = String($(this).data('name'));
+        const name = String($(this).attr('data-name') ?? '');
         const row = body.find(`.rph-editrow[data-name="${CSS.escape(name)}"]`);
         if (row.is(':visible')) { row.hide(); return; }
         renderContactEditor(row[0], name);
@@ -4808,7 +4833,7 @@ function renderRoster() {
     body.on('keydown.rph', '.rph-editrow textarea, .rph-editrow input', e => e.stopPropagation());
     body.on('click.rph', '.rph-cast-btn', function (e) {
         e.stopPropagation();
-        const row = body.find(`.rph-castrow[data-name="${CSS.escape(String($(this).data('name')))}"]`);
+        const row = body.find(`.rph-castrow[data-name="${CSS.escape(String($(this).attr('data-name') ?? ''))}"]`);
         row.toggle();
         if (row.is(':visible')) row.find('input').trigger('focus');
     });
@@ -4842,7 +4867,7 @@ function renderRoster() {
     /* «Внешность для фото»: one card, and the people living inside it */
     body.on('click.rph', '.rph-look-btn', function (e) {
         e.stopPropagation();
-        const card = String($(this).data('name'));
+        const card = String($(this).attr('data-name') ?? '');
         const row = body.find(`.rph-lookrow[data-name="${CSS.escape(card)}"]`);
         if (row.is(':visible')) { row.hide(); return; }
         renderLookEditor(row[0], card, card);
@@ -4904,14 +4929,14 @@ function renderRoster() {
         } catch (e) { toastr.warning(t('look_err', { m: e.message || '' })); }
         if (row.isConnected) renderLookEditor(row, row.dataset.name, row.dataset.who);
     });
-    body.on('click.rph', '.rph-open-chat', function () { openContact($(this).data('id')); renderRoster(); });
+    body.on('click.rph', '.rph-open-chat', function () { openContact(String($(this).attr('data-id') ?? '')); renderRoster(); });
     body.on('click.rph', '.rph-chat-new', function () {
-        const id = newChatWith($(this).data('name'));
+        const id = newChatWith(String($(this).attr('data-name') ?? ''));
         openContact(id);
         renderRoster();
     });
     body.on('click.rph', '.rph-chat-rename', function () {
-        const id = $(this).data('id');
+        const id = String($(this).attr('data-id') ?? '');
         const next = window.prompt('Label for this chat (empty to clear):', labelOf(id));
         if (next === null) return;
         renameChat(id, next);
@@ -4919,21 +4944,21 @@ function renderRoster() {
         renderRoster(); renderBubbles(true);
     });
     body.on('click.rph', '.rph-chat-swap', function () {
-        const id = $(this).data('id');
+        const id = String($(this).attr('data-id') ?? '');
         if (!window.confirm('Swap this chat with the first chat? Their messages and labels trade places.')) return;
         swapWithMain(id);
         lastTabSig = '';
         renderRoster(); renderBubbles(true);
     });
     body.on('click.rph', '.rph-chat-del', function () {
-        const id = $(this).data('id');
+        const id = String($(this).attr('data-id') ?? '');
         if (!window.confirm(`Delete "${contactLabel(id)}" and all of its messages?`)) return;
         deleteChat(id);
         lastTabSig = '';
         renderRoster(); renderBubbles(true);
     });
     body.on('click.rph', '.rph-open', function () {
-        const id = $(this).data('open');
+        const id = String($(this).attr('data-open') ?? '');
         if (!settings.active[id]) { settings.active[id] = true; }
         openContact(id);
         renderRoster();
@@ -4952,6 +4977,7 @@ function renderRoster() {
         }
         clearTimeout(this._disarm);
         this.classList.remove('armed'); this.textContent = t('clear');
+        cancelRequestFor(cur);
         forgetMessages(settings.threads[cur]);
         settings.threads[cur] = [];
         settings.state[cur] = { lastInitiative: 0, todayCount: 0, dayStamp: '', ignored: 0 };
@@ -5313,7 +5339,7 @@ function setupUI() {
     };
     showSkin();
     $('.rph-skintile').on('click', function () {
-        const k = String($(this).data('skin'));
+        const k = String($(this).attr('data-skin') ?? '');
         if (!SKINS.includes(k) || k === settings.skin) return;
         settings.skin = k;
         settings.phoneMin = false;      // switching skins should show the result

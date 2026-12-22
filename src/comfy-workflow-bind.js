@@ -82,11 +82,20 @@ export function bindWorkflow(text) {
             found.prompt.push(id);
         } else {
             const negative = new Set();
+            const positive = new Set();
             for (const id of ids) {
+                // What a sampler (or a guider) takes as its negative and positive says which encoder is which.
+                for (const [k, v] of Object.entries(g[id].inputs || {})) {
+                    if (!isLink(v)) continue;
+                    if (/^negative/i.test(k)) negative.add(String(v[0]));
+                    else if (/^positive/i.test(k)) positive.add(String(v[0]));
+                }
                 if (!/ZeroOut|Negative/i.test(g[id].class_type)) continue;
                 for (const v of Object.values(g[id].inputs)) if (isLink(v)) negative.add(String(v[0]));
             }
             const encoders = ids.filter(id => /TextEncode/i.test(g[id].class_type) && typeof g[id].inputs.text === 'string' && !negative.has(id));
+            // The one a sampler takes as positive first, when the graph says.
+            encoders.sort((a, b) => Number(positive.has(b)) - Number(positive.has(a)));
             if (encoders.length) {
                 g[encoders[0]].inputs.text = '%prompt%';
                 found.prompt.push(encoders[0]);
