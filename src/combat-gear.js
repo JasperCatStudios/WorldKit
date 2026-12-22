@@ -463,6 +463,50 @@ function bestWeaponProf(type, data) {
     return best;
 }
 
+/**
+ * Somebody who carries weapons and holds none takes one out as a fight starts: the one they are best with, then the
+ * finest. A spar is fought with a training weapon when they have one. Whoever was told to put theirs away keeps their
+ * hands empty. `basic` lends a plain weapon of the kind they are best with to somebody who carries none.
+ * Returns the data as it is, or a copy with the weapon in hand; the sheet itself is not changed.
+ */
+export function drawWeapon(type, data, mode = 'fight', { basic = false } = {}) {
+    const had = effectiveGear(type, data);
+    if (!had && !basic) return data;
+    const gear = had || normalizeCharGear({ items: [] });
+    if (gear.equipped.main || gear.equipped.off || gear.equipped.focus) return data;
+    const last = list(data.history).filter(h => /^equip\./.test(String(h?.target || ''))).pop();
+    if (last && !last.to) return data;
+    const rules = gearRules(type);
+    let best = null;
+    const lent = basic && !gear.items.some(i => ['hand', 'focus'].includes(kindOf(rules, i.kind)?.slot)) ? plainWeapon(type, rules, data) : null;
+    const items = lent ? [...gear.items, lent] : gear.items;
+    for (const item of items) {
+        const kind = kindOf(rules, item.kind);
+        if (!kind || item.tool || !['hand', 'focus'].includes(kind.slot)) continue;
+        const prof = list(type?.proficiencies).find(p => p.id === kind.prof);
+        const rank = prof ? rungIndex(ladderOf(type, prof.ladder), data.profs?.[prof.id]?.rank) : -1;
+        const ladder = ladderFor(rules, kind);
+        const tier = tierOf(ladder, item.tier);
+        const fine = mode === 'spar' && tier?.id === 'training' ? 1000 : list(ladder?.tiers).findIndex(t => t.id === tier?.id);
+        if (!best || rank > best.rank || (rank === best.rank && fine > best.fine)) best = { item, slot: kind.slot === 'focus' ? 'focus' : 'main', rank, fine };
+    }
+    return best ? { ...data, gear: { ...gear, items, equipped: { ...gear.equipped, [best.slot]: best.item.id } } } : data;
+}
+
+/** A plain weapon of the kind somebody is best with. null when that is their bare hands, or they have no such skill. */
+function plainWeapon(type, rules, data) {
+    let best = null;
+    for (const p of list(type?.proficiencies)) {
+        if (!list(p.roles).some(r => r === 'weapon' || r === 'magic')) continue;
+        const rank = rungIndex(ladderOf(type, p.ladder), data?.profs?.[p.id]?.rank);
+        if (rank >= 0 && (!best || rank > best.rank)) best = { rank, prof: p.id };
+    }
+    const kind = best && rules.kinds.find(k => k.prof === best.prof && ['hand', 'focus'].includes(k.slot));
+    if (!kind) return null;
+    const tier = tierOf(ladderFor(rules, kind), '');
+    return normalizeCharGear({ items: [{ id: 'basic', name: defaultName(kind, tier), kind: kind.id, tier: tier?.id || '' }] }).items[0];
+}
+
 /** The numbers and words of one strike, from an item (or a default) of a kind and a tier. */
 function strike(rules, kind, tier, item, extra = {}) {
     const bonus = item?.bonus || { power: 0, hit: 0, crit: 0 };

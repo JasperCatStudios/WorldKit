@@ -377,3 +377,43 @@ test('archers and mages stand where they are, and an arrow flies', () => {
     assert.equal(M.shotOf({ label: 'Fire' }, f('sword'), true).bolt, false);
     assert.equal(M.shotOf({ label: 'Attack' }, f('whip', 'Whip'), true), null);
 });
+
+test('a lance that is carried is taken in hand, so a knight who knows some magic does not strike from afar', () => {
+    const item = (id, kind, tier) => ({ id, name: `${tier} ${kind}`, kind, tier });
+    const knight = (items, extra = {}) => ({ ...sheet('lance'), profs: { lance: { rank: 'A' }, reason: { rank: 'A' }, bow: { rank: 'E' } }, gear: { items, equipped: {}, belt: [] }, ...extra });
+    const reach = (data, mode = 'fight') => {
+        const state = startFight(fe, [{ id: 'a', name: 'a', side: 'player', data }, person('b', 'foe')], { mode, seed: 1 });
+        return [state.fighters.a.weaponName, Math.max(...M.attacksOf(fe, state, state.fighters.a).map(x => x.range[1]))];
+    };
+    const lances = [item('t', 'lance', 'training'), item('i', 'lance', 'iron')];
+    const data = knight(lances);
+    assert.deepEqual(reach(data), ['iron lance', 1]);
+    assert.deepEqual(reach(data, 'spar'), ['training lance', 1]);
+    assert.deepEqual(data.gear.equipped, {}, 'the sheet is left alone');
+    assert.deepEqual(reach(knight([...lances, item('w', 'bow', 'iron')])), ['iron lance', 1], 'what they are best with');
+    assert.deepEqual(reach(knight([item('w', 'bow', 'iron')])), ['iron bow', 2]);
+    assert.equal(reach(knight(lances, { history: [{ target: 'equip.main', from: 'i', to: null }] }))[0], '', 'put away on purpose');
+});
+
+test('everybody has a weapon of the kind they are best with, and only that', () => {
+    const reach = (data, basic = true) => {
+        const f = startFight(fe, [{ id: 'a', name: 'a', side: 'player', data, basic }, person('b', 'foe')], { mode: 'fight', seed: 1 });
+        return [M.weaponStyle(f.fighters.a), M.attacksOf(fe, f, f.fighters.a).map(x => x.range.join('-')).join(' ')];
+    };
+    const who = (profs, items) => ({ ...sheet('sword'), profs: Object.fromEntries(Object.entries(profs).map(([k, rank]) => [k, { rank }])), ...(items ? { gear: { items, equipped: {}, belt: [] } } : {}) });
+    assert.deepEqual(reach(who({ sword: 'E', axe: 'A', reason: 'B' })), ['axe', '1-1']);
+    assert.deepEqual(reach(who({ sword: 'E', bow: 'A' })), ['bow', '2-2']);
+    assert.equal(reach(who({ sword: 'E', reason: 'A' }))[0], 'tome');
+    assert.deepEqual(reach(who({ brawling: 'A', bow: 'B', reason: 'C' }, [{ id: 'g', name: 'Iron Gauntlets', kind: 'gauntlets', tier: 'iron' }])), ['fists', '1-1']);
+    assert.equal(startFight(fe, [{ id: 'a', name: 'a', side: 'player', data: who({ axe: 'A' }) }, person('b', 'foe')], { seed: 1 }).fighters.a.weaponName, '', 'a monster is lent nothing');
+});
+
+test('thrown weapons, magic blades and far spells reach further', () => {
+    const far = (kind, name, desc = '') => M.actionRange({ name: 'R', weaponName: name, view: { prof: () => null, profs: [] }, loadout: { main: { kind, kindLabel: kind, name, tier: '', desc } } }, { key: 'weapon', weapon: true, label: 'Attack' }).join('-');
+    for (const [k, n] of [['lance', 'Javelin'], ['lance', 'Spear'], ['axe', 'Hand Axe'], ['axe', 'Bolt Axe'], ['sword', 'Levin Sword'], ['sword', 'Sword of the Creator'], ['dagger', 'Throwing Knife'], ['bow', 'Mini Bow']]) assert.equal(far(k, n), '1-2', n);
+    for (const [k, n] of [['lance', 'Iron Lance'], ['lance', 'Killer Spear'], ['axe', 'Steel Axe'], ['sword', 'Silver Sword'], ['dagger', 'Dagger']]) assert.equal(far(k, n), '1-1', n);
+    assert.deepEqual([far('bow', 'Iron Bow'), far('bow', 'Longbow')], ['2-2', '2-3']);
+    assert.deepEqual([far('sword', 'Oath', 'It can be thrown.'), far('sword', 'Oath', 'Found at a distance from home.')], ['1-2', '1-1']);
+    const mage = { view: { prof: () => ({ id: 'reason', roles: ['magic'], tags: ['ranged'] }) } };
+    assert.deepEqual(['Fire', 'Thoron', 'Meteor'].map(label => M.actionRange(mage, { prof: 'reason', label }).join('-')), ['1-2', '1-3', '3-5']);
+});

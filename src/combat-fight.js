@@ -2,7 +2,7 @@ import { mulberry32 } from './combat-formula.js';
 import { project } from './combat-roles.js';
 import { resolveAttack, rollInitiative, grantsFollowUp, previewOdds, abilityChance } from './combat-math.js';
 import { resolveAbilities, abilityList, abilityActions, passivesFor, fires, heals, blowMult, formAbilities } from './combat-abilities.js';
-import { resolveLoadout, weaponName, gearRules, gatedAbilities } from './combat-gear.js';
+import { resolveLoadout, drawWeapon, weaponName, gearRules, gatedAbilities } from './combat-gear.js';
 import { resolveStyle } from './combat-style.js';
 import { unarmedAttack, buildGearActions } from './combat-weapons.js';
 
@@ -135,9 +135,10 @@ function offeredAttacks(type, view, weapon, abilities = [], mode = 'fight', load
     const pool = trained.length ? trained : actions;
     // A weapon names the proficiency it is used with: only that kind of action is offered.
     const withWeapon = weapon?.prof ? pool.filter(a => a.prof === weapon.prof) : [];
-    const base = [...(withWeapon.length ? withWeapon : pool), ...abilityActions(abilities, mode)];
-    // Holding a weapon: its own attack, named after it, stands in for the world's basic one.
     const gear = loadout ? buildGearActions(type, loadout) : null;
+    // A weapon in hand that the world has no basic attack for (gauntlets) has its own: nobody boxes and shoots a bow.
+    const base = [...(withWeapon.length ? withWeapon : gear?.weapon ? [] : pool), ...abilityActions(abilities, mode)];
+    // Holding a weapon: its own attack, named after it, stands in for the world's basic one.
     // Holding nothing: the weapons the world lists are not theirs to swing. One plain Attack stands in for them.
     if (loadout && gear && !gear.weapon && !weapon?.prof) {
         const weaponProfs = new Set((view.profs || []).filter(p => p.roles.includes('weapon')).map(p => p.id));
@@ -657,7 +658,7 @@ export function startFight(type, people, opts = {}) {
                 pool.cur = pool.cur > 0 ? Math.min(pool.max, Math.max(1, Math.round(pool.cur * poolScale))) : 0;
             }
         }
-        const loadout = resolveLoadout(type, p.data, { weapon: p.weapon });
+        const loadout = resolveLoadout(type, p.weapon ? p.data : drawWeapon(type, p.data, mode, { basic: p.basic }), { weapon: p.weapon });
         const gearActions = buildGearActions(type, loadout);
         const fighter = {
             id: p.id, name: p.name, side: p.side === 'player' ? 'player' : 'foe', view, down: false,

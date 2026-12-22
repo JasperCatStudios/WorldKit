@@ -130,7 +130,16 @@ export function moveKind(fighter) {
     return tags?.has?.('flying') ? 'flier' : tags?.has?.('mounted') ? 'horse' : tags?.has?.('armored') ? 'armor' : 'foot';
 }
 
-const THROWN = /javelin|hand axe|short spear|short axe|tomahawk|^spear$|levin|bolt axe|creator|chakram|shuriken/i;
+/** Weapons of Fire Emblem's kind that strike next to you or two tiles off: thrown ones, and blades that let magic loose. */
+const THROWN = new RegExp([
+    'javelin|short spear|^spear$|spear of light|hand axe|short axe|tomahawk|throwing|chakram|shuriken|kunai|boomerang',
+    'levin|bolt axe|flame lance|arrow of indra|light brand|rune ?sword|runes? sword|wind sword|wind edge|storm sword|sonic sword|tempest blade|blaze sword|shockstick',
+    'creator|ragnell|alondite|gradivus|siegfried|raijinto|sword beam',
+].join('|'), 'i');
+/** The same, said in what is written about a weapon. */
+const REACHES = /\bcan be thrown\b|\bthrowing (kni(fe|ves)|axe|spear|dagger|weapon)|\brange:?\s*1\s*(-|–|to)\s*2\b|\b(hits?|strikes?|attacks?|reach(es)?)\b[^.]{0,30}\b(from|at) (a )?(range|distance|afar)\b|\btwo (tiles|spaces) away\b/i;
+/** Spells that reach further than the rest. The great storms cannot be cast at somebody near. */
+const FAR_SPELLS = [[/\b(meteor|bolting|blizzard storm)\b/i, [3, 5]], [/\b(thoron|death|physic|fortify)\b/i, [1, 3]]];
 const BOWS = /bow|archery/i;
 
 /**
@@ -220,7 +229,7 @@ const HIT_KIND = Object.freeze({
     fists: 'blow', beast: 'blow', gadget: 'blow', tome: 'magic', staff: 'magic', breath: 'fire',
 });
 const ELEMENT_WORDS = [
-    ['fire', /fire|flame|burn|\bbolganone|ragnarok|meteor|magma|lava|explo|inferno|ash\b/i], ['thunder', /thunder|lightning|thoron|bolting|electr|spark|shock/i],
+    ['fire', /fire|flame|burn|\bbolganone|ragnarok|meteor|magma|lava|explo|inferno|ash\b/i], ['thunder', /thunder|lightning|levin|bolt axe|thoron|bolting|electr|spark|shock/i],
     ['ice', /\bice|icicle|blizzard|frost|fimbulvetr|freez|snow|water|hyou|sea\b/i], ['wind', /\bwind|cutting gale|excalibur|gale\b|tornado|storm|air\b/i],
     ['poison', /poison|venom|toxi/i], ['light', /light|nosferatu|seraphim|\baura\b|abraxas|holy|star\b|sun\b/i],
     ['dark', /dark|miasma|\bmire\b|swarm|banshee|death|hades|luna\b|shadow|cero|curse|anti.?magic|gravity/i],
@@ -286,9 +295,12 @@ export function actionRange(fighter, action) {
     const held = action.weapon ? `${fighter?.loadout?.main?.kind || ''} ${fighter?.loadout?.main?.kindLabel || ''}` : '';
     const special = action.weapon ? STYLE_RANGE[weaponStyle(fighter)] : null;
     if (special) return [...special];
-    if (BOWS.test(held) || BOWS.test(prof?.id || '') || tags.includes('bow')) return /longbow/i.test(fighter?.weaponName || '') ? [2, 3] : [2, 2];
-    if (prof?.roles?.includes('magic') || tags.includes('ranged')) return [1, 2];
-    if ((action.weapon || action.key === 'weapon') && THROWN.test(String(fighter?.weaponName || '').trim())) return [1, 2];
+    if (BOWS.test(held) || BOWS.test(prof?.id || '') || tags.includes('bow')) {
+        const bow = fighter?.weaponName || '';
+        return /long ?bow|magic bow/i.test(bow) ? [2, 3] : /mini ?bow|crossbow/i.test(bow) ? [1, 2] : [2, 2];
+    }
+    if (prof?.roles?.includes('magic') || tags.includes('ranged')) return [...(FAR_SPELLS.find(([re]) => re.test(action.label || ''))?.[1] || [1, 2])];
+    if ((action.weapon || action.key === 'weapon') && (THROWN.test(String(fighter?.weaponName || '').trim()) || REACHES.test(fighter?.loadout?.main?.desc || ''))) return [1, 2];
     return [1, 1];
 }
 

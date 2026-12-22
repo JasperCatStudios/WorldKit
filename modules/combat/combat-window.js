@@ -830,7 +830,7 @@ function drawSetup(body) {
     const cast = watch ? watchCast(player, foes) : foes;
     const spectators = () => chosenSpectators(cast, everyone.map(p => p.record));
     const people = [...sides.player.people.map(p => ({ ...p, side: 'player' })), ...sides.foe.people.map(p => ({ ...p, side: 'foe' }))]
-        .map(p => ({ id: p.id, name: p.record.name || 'You', side: p.side, data: startData(p.record, type) }));
+        .map(p => ({ id: p.id, name: p.record.name || 'You', side: p.side, basic: !isGeneric(p.record), data: startData(p.record, type) }));
     const foeRecords = sides.foe.people.map(p => p.record);
     const allyRecords = sides.player.people.slice(1).map(p => p.record);
     // Kept as one object from drawing to drawing: what was said before the fight, and a reply on its way, hang on it.
@@ -1021,10 +1021,10 @@ function charSelect(cast, type, value, used = new Set()) {
  */
 function peopleFor(type, player, foe, allies = [], more = []) {
     return [
-        { id: 'player', name: player.name || 'You', side: 'player', data: startData(player, type) },
-        ...allies.map(r => ({ id: r.id, name: r.name, side: 'player', data: startData(r, type) })),
-        { id: foe.id, name: foe.name, side: 'foe', data: startData(foe, type) },
-        ...more.map(r => ({ id: r.id, name: r.name, side: 'foe', data: startData(r, type) })),
+        { id: 'player', name: player.name || 'You', side: 'player', basic: true, data: startData(player, type) },
+        ...allies.map(r => ({ id: r.id, name: r.name, side: 'player', basic: !isGeneric(r), data: startData(r, type) })),
+        { id: foe.id, name: foe.name, side: 'foe', basic: !isGeneric(foe), data: startData(foe, type) },
+        ...more.map(r => ({ id: r.id, name: r.name, side: 'foe', basic: !isGeneric(r), data: startData(r, type) })),
     ];
 }
 
@@ -1128,8 +1128,8 @@ function beginWatch() {
     const openingChat = ready.chat || [];
     const records = new Map();
     const people = [];
-    a.forEach((r, i) => { records.set(`a${i + 1}`, r); people.push({ id: `a${i + 1}`, name: r.name, side: 'player', data: startData(r, type) }); });
-    b.forEach((r, i) => { records.set(`b${i + 1}`, r); people.push({ id: `b${i + 1}`, name: r.name, side: 'foe', data: startData(r, type) }); });
+    a.forEach((r, i) => { records.set(`a${i + 1}`, r); people.push({ id: `a${i + 1}`, name: r.name, side: 'player', basic: !isGeneric(r), data: startData(r, type) }); });
+    b.forEach((r, i) => { records.set(`b${i + 1}`, r); people.push({ id: `b${i + 1}`, name: r.name, side: 'foe', basic: !isGeneric(r), data: startData(r, type) }); });
     rememberJoiners([...a, ...b].map(r => r?.name));
     const state = startFight(type, people, { mode, diff: 0, seed: setupSeed, poolScale: 1, crowding: Boolean(ready.crowding), aiFlee: Boolean(ready.aiFlee) });
     ready = null;

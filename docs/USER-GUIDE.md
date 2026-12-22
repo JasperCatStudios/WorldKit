@@ -1009,6 +1009,19 @@ A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Bat
 
 To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New map** starts an empty one: pick **Forest**, **Mountain**, **Water**, **Wall** or **Open ground**, then tap or drag over the tiles, and choose its **Look**. **Add a picture...** takes any picture seen from above, cuts it to the shape of the board, and lets you mark the ground the same way. **Copy left to right** and **Copy bottom to top** make the halves match. The page warns you when part of a map is cut off or a side has nowhere to start. **Fight here** picks the map for the next fight; **Share...** saves a drawn map as a file somebody else can open with **Open a shared map...**. The maps that came with WorldKit are changed by making a copy.
 
+How far a weapon reaches is as in Fire Emblem:
+
+| Weapon | Tiles |
+|---|---|
+| Swords, lances, axes, daggers, fists | 1 |
+| Bows | 2, not next to you. Longbow and Magic Bow 2 to 3, Mini Bow and crossbows 1 to 2 |
+| Tomes and staves | 1 to 2. Thoron and Death 1 to 3, Meteor and Bolting 3 to 5 |
+| Thrown: Javelin, Short Spear, Spear, Hand Axe, Short Axe, Tomahawk, throwing knives, shuriken | 1 to 2 |
+| Magic blades: Levin Sword, Bolt Axe, Flame Lance, Arrow of Indra, Light Brand, Runesword, Wind Sword, Sword of the Creator, Ragnell and others | 1 to 2 |
+| Your own | 1 to 2 when its description says `can be thrown`, `range 1-2` or `hits from a distance` |
+
+Somebody who carries weapons but has none in hand takes out the one they are best with when a fight starts (in a spar, a training one), and somebody who carries none is lent a plain one of that kind. Their sheet is not changed. Whoever you unequipped yourself fights with empty hands.
+
 Chains, whips and swords that come apart reach one or two tiles. WorldKit goes by the weapon's name (`chain`, `whip sword`, Zabimaru), or by its description when that says the blade extends or comes apart in segments. A sealed zanpakuto is a plain sword until it is released.
 
 Pictures are optional. Without them the maps are drawn and people are their portraits. To add figures, open **Modules**, **Combat**, **Map figures**: pick who, then tap **Standing**, **Ready**, **Attack** or **Hurt** and choose the picture. **Add several...** takes a whole batch named `Reina.idle.webp`, `Reina.attack.webp` and so on. **When** gives someone another figure for a kind of weapon or a form. **Folder** says where they are kept; it is `combat-sprites` until you change it. Changing it moves nothing, it only looks in the other folder.
