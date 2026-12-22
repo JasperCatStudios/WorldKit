@@ -4,6 +4,7 @@ import {
 import {
     COLS, ROWS, MOVE_LABELS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
     attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
+    shotOf,
 } from '../../src/combat-map-core.js';
 import { figureSize } from '../../src/combat-art-core.js';
 import { spriteIndex, framesOf, allMaps, mapById, effectFor, playMapSound } from '../../src/combat-map-art.js';
@@ -76,6 +77,33 @@ async function showEffect(host, names, { ms, mirrored = false }) {
     const play = fx.animate([{ backgroundPosition: '0% 0%' }, { backgroundPosition: '100% 0%' }], { duration: Math.max(260, frames * 45) * ms, easing: `steps(${frames}, jump-none)`, fill: 'forwards' });
     play.finished.catch(() => { /* taken down half way */ }).then(() => fx.remove());
 }
+
+/**
+ * What was shot flies from one box to another inside `host`: its picture, or a drawn streak. Pointing right in the file,
+ * it is turned to where it goes. It thins out as it passes through the target.
+ */
+async function showShot(host, from, to, shot, { ms, size }) {
+    if (calm()) return;
+    const url = effectFor(shot.names, 'shot');
+    const frames = url ? await framesOf(url) : 0;
+    if ((!frames && !shot.bolt) || !host.isConnected) return;
+    const frame = host.getBoundingClientRect();
+    const middle = (box) => { const r = box.getBoundingClientRect(); return [r.left + r.width / 2 - frame.left, r.top + r.height * (box.classList.contains('has-sprite') ? 0.63 : 0.5) - frame.top]; };
+    const [a, b] = [middle(from), middle(to)];
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const node = el('div', `wk-map-shot${frames ? '' : ' is-drawn'}`);
+    node.style.width = `${size}px`;
+    node.style.rotate = `${Math.atan2(dy, dx)}rad`;
+    if (frames) { node.style.backgroundImage = `url("${url}")`; node.style.backgroundSize = `${frames * 100}% 100%`; }
+    host.append(node);
+    const at = (part) => `${a[0] + dx * part - size / 2}px calc(${a[1] + dy * part}px - 50%)`;
+    const time = { duration: SHOT_MS * ms, fill: 'forwards' };
+    if (frames > 1) node.animate([{ backgroundPosition: '0% 0%' }, { backgroundPosition: '100% 0%' }], { ...time, easing: `steps(${frames}, jump-none)` });
+    const fly = node.animate([{ translate: at(0.3), opacity: 1 }, { translate: at(1), opacity: 1, offset: 0.6 }, { translate: at(1.25), opacity: 0 }], time);
+    fly.finished.catch(() => { /* taken down half way */ }).then(() => node.remove());
+}
+/** A shot: how long the whole movement takes, when in it the arrow leaves, how long the arrow is seen, when it arrives. */
+const [DRAW_MS, LEAVES_MS, SHOT_MS, ARRIVES_MS] = [780, 520, 230, 110];
 
 /** The ground of a map in an element: its picture, or drawn tiles. */
 export function paintGround(board, map) {
@@ -450,6 +478,20 @@ export function createMapView(ctx) {
         if (e.down) setTimeout(() => { if (!gone) playMapSound(['down']); }, 380 / speed);
     }
 
+    /** Whether a blow is shot or cast from where they stand, and what flies. */
+    const shotIn = (e) => {
+        const [from, to] = [board.units[e.actor], board.units[e.target]];
+        return isBlow(e) ? shotOf(e, state.fighters[e.actor], Boolean(from && to) && Math.abs(from.x - to.x) + Math.abs(from.y - to.y) > 1) : null;
+    };
+    async function shoot(e, shot, host, a, b, size) {
+        showPose(a, people[e.actor], 'attack', { ms: DRAW_MS / speed });
+        await nap(LEAVES_MS);
+        if (gone) return;
+        swing(e);
+        showShot(host, a, b, shot, { ms: 1 / speed, size });
+        await nap(ARRIVES_MS);
+    }
+
     const isBlow = (e) => e.target && e.actor && e.target !== e.actor && !e.skip && !e.guard && !e.tool && !e.passive;
 
     /** Two fighters close up: each blow lunges, lands and takes its share of health. */
@@ -459,6 +501,7 @@ export function createMapView(ctx) {
         scene.replaceChildren();
         scene.style.backgroundImage = map.scene ? `url("${map.scene}")` : '';
         scene.classList.toggle('is-drawn', !map.scene);
+        scene.classList.toggle('is-afar', events.some(shotIn));
         const actors = {};
         pair.forEach((id, i) => {
             const spot = el('div', `wk-map-actor is-${i ? 'right' : 'left'}`);
@@ -487,7 +530,9 @@ export function createMapView(ctx) {
             const blow = isBlow(e);
             ribbon.textContent = e.counter ? `${people[e.actor].name} answers` : e.follow ? 'Again!' : e.label || '';
             ribbon.classList.toggle('is-on', Boolean(ribbon.textContent));
-            if (blow && a) {
+            const shot = blow && a && b ? shotIn(e) : null;
+            if (shot) await shoot(e, shot, scene, a.body, b.body, scene.clientWidth * 0.62);
+            else if (blow && a) {
                 showPose(a.body, people[e.actor], 'attack', { ms: 520 / speed });
                 a.spot.classList.add('is-lunge');
                 swing(e);
@@ -515,7 +560,9 @@ export function createMapView(ctx) {
             await ctx.cutIn({ actor: state.fighters[e.actor], events: [e] });
             const a = pieces[e.actor];
             const b = pieces[e.target];
-            if (a && b && isBlow(e)) {
+            const shot = a && b ? shotIn(e) : null;
+            if (shot) await shoot(e, shot, field, a.body, b.body, a.piece.clientWidth * 2.2);
+            else if (a && b && isBlow(e)) {
                 const from = board.units[e.actor];
                 const to = board.units[e.target];
                 a.body.animate([{ translate: '0 0' }, { translate: `${Math.sign(to.x - from.x) * 35}% ${Math.sign(to.y - from.y) * 35}%` }, { translate: '0 0' }], { duration: 260 / speed });

@@ -237,11 +237,35 @@ export function hitNames(event, fighter) {
         return [event.blocked > 0 ? 'block' : 'miss'];
     }
     const style = weaponStyle(fighter);
-    const words = [event.element, event.label, event.offhand ? '' : event.weapon].filter(Boolean).map(String);
-    let element = '';
-    for (const w of words) { element = ELEMENT_WORDS.find(([, re]) => re.test(w))?.[0] || ''; if (element) break; }
+    const element = elementOf(event);
     const kinds = [element, style, HIT_KIND[style]].filter(Boolean);
     return [event.label, ...kinds.flatMap(k => (event.band === 'crit' ? [`${k} crit`, k] : [k]))].filter(Boolean);
+}
+
+/** The element of a blow, from what it is said to be, its name, then the weapon's. '' for none. */
+function elementOf(event) {
+    for (const w of [event.element, event.label, event.offhand ? '' : event.weapon]) {
+        const found = w && ELEMENT_WORDS.find(([, re]) => re.test(String(w)));
+        if (found) return found[0];
+    }
+    return '';
+}
+
+const SHOOTS = new Set(['bow', 'gun']);
+const CASTS = new Set(['tome', 'staff', 'breath']);
+
+/**
+ * How a blow gets to its target. null: whoever strikes goes up to them. Else they stand where they are, and
+ * { names, bolt }: whose picture flies across (NAME.shot.webp, best first), and whether something flies without one.
+ * `far`: they are more than one tile apart. A spell needs no bolt: it happens where the target is.
+ */
+export function shotOf(event, fighter, far = false) {
+    const style = weaponStyle(fighter);
+    const shoots = SHOOTS.has(style);
+    if (!shoots && !CASTS.has(style) && (!far || style === 'whip')) return null;
+    const element = elementOf(event);
+    const bolt = shoots || (!CASTS.has(style) && !element);
+    return { names: [event.label, element, style, bolt ? 'bow' : ''].filter(Boolean), bolt };
 }
 
 const STYLE_RANGE = Object.freeze({ gun: [1, 2], whip: [1, 2], gadget: [1, 2], breath: [1, 2] });

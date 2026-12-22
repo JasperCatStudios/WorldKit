@@ -367,3 +367,13 @@ test('a figure larger than the rest says so in its file name', () => {
     assert.equal(parseArtFileName('Reina.x2.webp').what, 'x2');
     assert.deepEqual(M.planFigures(['Renji.attack.x2.5.webp', 'idle.png'], 'Lyn').map(x => [x.who, x.pose, x.size]), [['Renji', 'attack', 2.5], ['Lyn', 'idle', 1]]);
 });
+
+test('archers and mages stand where they are, and an arrow flies', () => {
+    const f = (kind, name = kind) => ({ name: 'R', view: { prof: () => null, profs: [] }, loadout: { main: { kind, kindLabel: kind, name, tier: '' } } });
+    assert.deepEqual(M.shotOf({ label: 'Attack' }, f('bow')), { names: ['Attack', 'bow', 'bow'], bolt: true });
+    assert.equal(M.shotOf({ label: 'Fire' }, f('tome')).bolt, false);
+    assert.equal(M.shotOf({ label: 'Attack' }, f('sword')), null);
+    assert.equal(M.shotOf({ label: 'Attack' }, f('lance', 'Javelin'), true).bolt, true);
+    assert.equal(M.shotOf({ label: 'Fire' }, f('sword'), true).bolt, false);
+    assert.equal(M.shotOf({ label: 'Attack' }, f('whip', 'Whip'), true), null);
+});

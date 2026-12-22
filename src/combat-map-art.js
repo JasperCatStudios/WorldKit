@@ -17,6 +17,7 @@ import { soundKey } from './sound-core.js';
  *                                            movement, played left to right.
  *                          WHO.POSE.x2.webp  the same, drawn twice as large (up to x4): a chain that reaches far, a giant
  *                          NAME.effect.webp  what a blow looks like as it lands: an ability, an element or a kind of weapon
+ *                          NAME.shot.webp    what flies to the target, pointing right: bow, gun, an ability or an element
  *   worldkit-battle-maps/  NAME.map.webp     a battlefield, 6 tiles wide and 8 tall
  *                          NAME.scene.webp   what stands behind the fighters there (any.scene for everywhere)
  *
@@ -112,9 +113,9 @@ export function allMaps() {
 
 export const mapById = (id) => allMaps().find(m => m.id === id) || null;
 
-/** The picture of a blow landing, or ''. */
-export const effectFor = (names) => {
-    for (const n of names) { const list = sprites.index.get(`${artSlug(n)}|effect`); if (list?.length) return list[0]; }
+/** The picture of a blow landing ('effect') or of what flies to the target ('shot'), or ''. */
+export const effectFor = (names, what = 'effect') => {
+    for (const n of names) { const list = sprites.index.get(`${artSlug(n)}|${what}`); if (list?.length) return list[0]; }
     return '';
 };
 
