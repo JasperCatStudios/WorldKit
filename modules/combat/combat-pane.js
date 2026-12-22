@@ -22,6 +22,7 @@ import { goTo } from '../../src/ui-nav.js';
 import { redrawWhenIdle } from '../../src/ui-edit-guard.js';
 
 import { PRODUCT_NAME } from '../../src/constants.js';
+import { isMov } from '../../src/combat-mov.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 /**
  * The Combat tab (fork), base module: the world rules in use (picked in World Management), the fight defaults, how the
@@ -345,7 +346,8 @@ function renderRoster(host, rerender) {
         for (const col of pinned) tr.append(el('td', 'is-pinned', String(col.value(c) ?? '-')));
         for (const s of type.stats) {
             const has = data.stats[s.id] !== undefined;
-            const td = el('td', has ? '' : 'is-blank', has ? String(data.stats[s.id]) : '-');
+            const td = el('td', has ? '' : 'is-blank', has ? String(data.stats[s.id]) : isMov(s) ? String(c.mov) : '-');
+            if (isMov(s)) td.title = has ? 'Steps in one turn on the battle map' : 'Steps in one turn on the battle map, from the class. Click to write your own.';
             makeEditable(td, { record, type, kind: 'stat', id: s.id, legacy, rerender });
             tr.append(td);
         }

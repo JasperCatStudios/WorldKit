@@ -865,7 +865,7 @@ function drawSetup(body) {
         add: { player: sides.player.room ? () => show('+player') : null, foe: sides.foe.room ? () => show('+foe') : null },
         alone: state ? null : { id: 'player', name: player.name || 'You' },
     }));
-    stage.append(el('small', 'notes', !map ? 'Without a map everybody takes turns in a list.' : `${!at ? `${map.name}. ` : ''}On foot people move 2 steps, armoured 1, mounted 3, flying 2.`));
+    stage.append(el('small', 'notes', !map ? 'Without a map everybody takes turns in a list.' : `${!at ? `${map.name}. ` : ''}MOV on the sheet says how many steps somebody takes. Forests cost 2; only flyers cross mountains and water.`));
 
     /* ---- whoever was tapped ---- */
     const who = el('div', 'snpc-fight-weapon-edit snpc-fight-who');

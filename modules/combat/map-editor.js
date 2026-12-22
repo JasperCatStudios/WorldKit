@@ -14,7 +14,7 @@ import { ask } from './map-figures.js';
  */
 
 const BRUSH_HINTS = Object.freeze({
-    '.': 'Everybody walks here', f: 'Slows people on foot, stops horses', m: 'Only flyers cross', w: 'Only flyers cross', '#': 'Nobody passes',
+    '.': 'Everybody walks here', f: 'Costs 2 steps, but not for flyers', m: 'Only flyers cross', w: 'Only flyers cross', '#': 'Nobody passes',
 });
 const FILE_KIND = 'worldkit-battle-maps';
 const UNDO = 40;

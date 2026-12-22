@@ -1,4 +1,5 @@
 import { compile, run, validateExpr } from './combat-formula.js';
+import { isMov, clampMov, classFlies, classMov } from './combat-mov.js';
 
 /**
  * Abstract combat roles (fork).
@@ -258,8 +259,15 @@ export function project(data, type) {
     }
     if (meta.faction) tags.add(String(meta.faction).toLowerCase());
 
+    // Steps on the battle map: what the sheet says, else what the class gives. Worlds without the stat go by class alone.
+    const cls = d.meta?.classCustom || meta.class;
+    const movStat = (type.stats || []).find(isMov);
+    const mov = (movStat && clampMov(given(movStat))) ?? classMov(cls, tags);
+    if (movStat) stats.mov = mov;
+
     const self = {
-        stats, meta, pools, profs, tags,
+        stats, meta, pools, profs, tags, mov,
+        flies: classFlies(cls, tags),
         role,
         /** The type's modifier applied to a role's value. */
         mod: (id, channel) => modifierOf(type, role(id, channel)),

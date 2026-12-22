@@ -8,6 +8,7 @@ import { getPlayerCard } from './status-logic.js';
 import { abilityList, MAX_ABILITIES } from './combat-abilities.js';
 import { getTypeData, hasTypeData } from './combat-store.js';
 import { PRODUCT_NAME } from './constants.js';
+import { isMov } from './combat-mov.js';
 
 /**
  * Combat, Generic Enemies (fork): the classes of enemy a world has that need no character card.
@@ -65,7 +66,8 @@ function copySources(type) {
 function classFromSheet(sheet, type, base) {
     const view = project({ ...sheet, pools: {} }, type);
     const stats = {};
-    for (const st of type.stats || []) if (Number.isFinite(Number(view.stats?.[st.id]))) stats[st.id] = Number(view.stats[st.id]);
+    // A blank MOV stays blank, so it keeps following the class.
+    for (const st of type.stats || []) if (Number.isFinite(Number(view.stats?.[st.id])) && !(isMov(st) && sheet.stats?.[st.id] === undefined)) stats[st.id] = Number(view.stats[st.id]);
     const meta = {};
     for (const m of type.meta || []) {
         const v = sheet.meta?.[m.id] ?? view.meta?.[m.id];
@@ -192,7 +194,7 @@ function classEditor(type, saved, rerender, sources = []) {
         input.type = 'number';
         if (s.scale && Number.isFinite(Number(s.scale.min))) input.min = String(s.scale.min);
         if (s.scale && Number.isFinite(Number(s.scale.max))) input.max = String(s.scale.max);
-        const fallback = s.defaultFrom ? `as ${(type.stats.find(x => x.id === s.defaultFrom) || {}).label || s.defaultFrom}` : String(s.default ?? s.scale?.min ?? 0);
+        const fallback = isMov(s) ? 'by class' : s.defaultFrom ? `as ${(type.stats.find(x => x.id === s.defaultFrom) || {}).label || s.defaultFrom}` : String(s.default ?? s.scale?.min ?? 0);
         input.placeholder = fallback;
         input.value = draft.stats[s.id] ?? '';
         input.addEventListener('input', () => {

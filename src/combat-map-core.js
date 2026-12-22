@@ -2,6 +2,7 @@ import {
     takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee,
 } from './combat-fight.js';
 import { artSlug, figureSize } from './combat-art-core.js';
+import { clampMov, classFlies, classMov } from './combat-mov.js';
 
 /**
  * The battle map, the rules (fork): a small board, 6 wide and 8 tall, laid over the fight engine.
@@ -10,9 +11,9 @@ import { artSlug, figureSize } from './combat-art-core.js';
  * they can reach, whose phase it is, and what a computer-run fighter does with all that:
  *
  *   phases     your side moves and acts in any order, then theirs, instead of the initiative order
- *   movement   by how a fighter gets about: on foot 2, in heavy armour 1, on horseback 3, in the air 2
- *   terrain    '.' open ground   'f' forest (2 steps on foot, closed to horses)   'm' mountain and 'w' water (only
- *              flyers cross)     '#' wall (nobody)
+ *   movement   the MOV stat (combat-mov.js): the steps a fighter may take in a turn, 1 to 5, mostly 2
+ *   terrain    '.' open ground   'f' forest (2 steps)   'm' mountain and 'w' water (only flyers cross)
+ *              '#' wall (nobody). One step onto ground they can enter is always allowed, whatever it costs.
  *   reach      blades and fists 1, bows exactly 2, spells, guns, whips and thrown weapons 1 or 2; an action may say its own
  *              with `range: [min, max]`
  *   answers    whoever is attacked and still stands strikes back, when their own weapon reaches
@@ -25,8 +26,6 @@ export const ROWS = 8;
 export const TERRAIN = Object.freeze({
     '.': 'Open ground', f: 'Forest', m: 'Mountain', w: 'Water', '#': 'Wall',
 });
-export const MOVE_LABELS = Object.freeze({ foot: 'On foot', armor: 'Armoured', horse: 'Mounted', flier: 'Flying' });
-const STEPS = Object.freeze({ foot: 2, armor: 1, horse: 3, flier: 2 });
 
 /** The maps that come with the module. They are drawn, not pictures. */
 export const BUILTIN_MAPS = Object.freeze([
@@ -69,7 +68,7 @@ export function mapProblems(rows) {
     const r = normalizeRows(rows);
     const main = mainGround(r);
     const out = [];
-    const walkable = r.join('').split('').filter(c => stepCost(c, 'foot') < Infinity).length;
+    const walkable = r.join('').split('').filter(c => stepCost(c) < Infinity).length;
     if (main.size < 16) out.push('There is very little room to walk: a team fight may not fit.');
     if (walkable > main.size) out.push(`${walkable - main.size} open tile${walkable - main.size === 1 ? ' is' : 's are'} cut off. Only flyers get there.`);
     const has = (ys) => ys.some(y => [...Array(COLS).keys()].some(x => main.has(keyOf(x, y))));
@@ -106,28 +105,25 @@ export const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const NEIGHBOURS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 /** What a step onto this ground costs, or Infinity when it cannot be entered. */
-export function stepCost(ground, move) {
+export function stepCost(ground, flying = false) {
     if (ground === '#') return Infinity;
-    if (move === 'flier') return 1;
+    if (flying) return 1;
     if (ground === 'm' || ground === 'w') return Infinity;
-    if (ground === 'f') return move === 'horse' ? Infinity : move === 'foot' ? 2 : 1;
-    return 1;
+    return ground === 'f' ? 2 : 1;
 }
 
 /* ---- the fighters ------------------------------------------------------------------ */
 
-const FLYING = /pegasus|falcon|wyvern|flier|flyer|dragon rider|dragon knight|barbarossa|verrat/i;
-const ARMOURED = /armou?red|fortress|emperor|general/i;
-const MOUNTED = /cavalier|paladin|great knight|bow knight|dark knight|holy knight|death knight|valkyrie|cavalry|horse|rider|mounted/i;
-
-/** How a fighter gets about: by their class where it says so, else by what they are trained in. */
-export function moveKind(fighter) {
+/** How far a fighter goes in a turn: their MOV, or what their class gives when there is none on the sheet. */
+export function movOf(fighter) {
     const view = fighter?.view;
-    const cls = String(view?.meta?.class || fighter?.className || '').trim();
-    for (const [re, kind] of [[FLYING, 'flier'], [ARMOURED, 'armor'], [MOUNTED, 'horse']]) if (re.test(cls)) return kind;
-    if (cls) return 'foot';
-    const tags = view?.tags;
-    return tags?.has?.('flying') ? 'flier' : tags?.has?.('mounted') ? 'horse' : tags?.has?.('armored') ? 'armor' : 'foot';
+    return clampMov(view?.mov) ?? classMov(view?.meta?.class || fighter?.className, view?.tags);
+}
+
+/** Whether a fighter flies over everything but walls. */
+export function flies(fighter) {
+    const view = fighter?.view;
+    return view?.flies ?? classFlies(view?.meta?.class || fighter?.className, view?.tags);
 }
 
 /** Weapons of Fire Emblem's kind that strike next to you or two tiles off: thrown ones, and blades that let magic loose. */
@@ -320,14 +316,14 @@ function mainGround(rows) {
     let best = new Set();
     for (let y = 0; y < ROWS; y++) {
         for (let x = 0; x < COLS; x++) {
-            if (seen.has(keyOf(x, y)) || stepCost(rows[y][x], 'foot') === Infinity) continue;
+            if (seen.has(keyOf(x, y)) || stepCost(rows[y][x]) === Infinity) continue;
             const part = new Set([keyOf(x, y)]);
             const queue = [[x, y]];
             while (queue.length) {
                 const [cx, cy] = queue.pop();
                 for (const [dx, dy] of NEIGHBOURS) {
                     const k = keyOf(cx + dx, cy + dy);
-                    if (!inside(cx + dx, cy + dy) || part.has(k) || stepCost(rows[cy + dy][cx + dx], 'foot') === Infinity) continue;
+                    if (!inside(cx + dx, cy + dy) || part.has(k) || stepCost(rows[cy + dy][cx + dx]) === Infinity) continue;
                     part.add(k);
                     queue.push([cx + dx, cy + dy]);
                 }
@@ -365,12 +361,12 @@ export function createBoard(state, map) {
         const people = state.order.map(id => state.fighters[id]).filter(f => f.side === side)
             .sort((a, b) => (b.id === 'player') - (a.id === 'player'));
         for (const f of people) {
-            const move = moveKind(f);
-            const spot = spots.find(([x, y]) => ground.has(keyOf(x, y)) && !taken.has(keyOf(x, y)) && stepCost(rows[y][x], move) < Infinity)
-                || spots.find(([x, y]) => !taken.has(keyOf(x, y)) && stepCost(rows[y][x], move) < Infinity)
+            const flying = flies(f);
+            const spot = spots.find(([x, y]) => ground.has(keyOf(x, y)) && !taken.has(keyOf(x, y)) && stepCost(rows[y][x], flying) < Infinity)
+                || spots.find(([x, y]) => !taken.has(keyOf(x, y)) && stepCost(rows[y][x], flying) < Infinity)
                 || spots.find(([x, y]) => !taken.has(keyOf(x, y)));
             taken.add(keyOf(...spot));
-            units[f.id] = { id: f.id, x: spot[0], y: spot[1], move, steps: STEPS[move], acted: false };
+            units[f.id] = { id: f.id, x: spot[0], y: spot[1], flying, steps: movOf(f), acted: false };
         }
     }
     const board = { mapId: map?.id || '', name: map?.name || '', rows, units, phase: 'player', turn: 1 };
@@ -410,8 +406,9 @@ export function reachable(state, board, id) {
             const x = at.x + dx;
             const y = at.y + dy;
             if (!inside(x, y)) continue;
-            const cost = at.cost + stepCost(board.rows[y][x], unit.move);
-            if (cost > unit.steps || (best.get(keyOf(x, y))?.cost ?? Infinity) <= cost) continue;
+            const cost = at.cost + stepCost(board.rows[y][x], unit.flying);
+            // The first step is always theirs: with a MOV of 1 a forest is slow, not closed.
+            if (cost === Infinity || (cost > unit.steps && at.from !== null) || (best.get(keyOf(x, y))?.cost ?? Infinity) <= cost) continue;
             const there = unitAt(state, board, x, y);
             if (there && state.fighters[there.id].side !== side) continue;
             const node = { x, y, cost, from: keyOf(at.x, at.y) };
@@ -565,7 +562,7 @@ const edgeOf = (state, f) => (f.side === 'player' ? state.diff : -state.diff);
 
 /** Steps from every tile to the nearest foe for this way of moving, over the ground alone (nobody blocks). */
 function marchMap(state, board, id) {
-    const { move } = board.units[id];
+    const { flying } = board.units[id];
     const out = new Map();
     const open = living(state, otherSide(state.fighters[id].side)).map(f => ({ x: board.units[f.id].x, y: board.units[f.id].y, d: 0 }));
     for (const n of open) out.set(keyOf(n.x, n.y), 0);
@@ -573,11 +570,11 @@ function marchMap(state, board, id) {
         open.sort((a, b) => a.d - b.d);
         const at = open.shift();
         // Walking the other way: the cost is that of the tile being left for this one.
-        const cost = at.d === 0 ? 1 : stepCost(board.rows[at.y][at.x], move);
+        const cost = at.d === 0 ? 1 : stepCost(board.rows[at.y][at.x], flying);
         for (const [dx, dy] of NEIGHBOURS) {
             const x = at.x + dx;
             const y = at.y + dy;
-            if (!inside(x, y) || stepCost(board.rows[y][x], move) === Infinity) continue;
+            if (!inside(x, y) || stepCost(board.rows[y][x], flying) === Infinity) continue;
             const d = at.d + cost;
             if (d >= (out.get(keyOf(x, y)) ?? Infinity)) continue;
             out.set(keyOf(x, y), d);

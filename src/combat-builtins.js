@@ -1,3 +1,4 @@
+import { MOV_STAT } from './combat-mov.js';
 import { ROLE_SCHEMA_VERSION } from './combat-roles.js';
 import { FE_ABILITIES } from './combat-abilities-fe.js';
 import { BLEACH_ABILITIES } from './combat-abilities-bleach.js';
@@ -50,6 +51,7 @@ const FE = {
         { id: 'def', label: 'Defence', abbr: 'DEF', scale: { min: 0, max: 100 }, default: 20 },
         { id: 'res', label: 'Resistance', abbr: 'RES', scale: { min: 0, max: 100 }, default: 20 },
         { id: 'cha', label: 'Charm', abbr: 'CHA', scale: { min: 0, max: 100 }, default: 20 },
+        MOV_STAT,
     ],
     meta: [
         { id: 'class', label: 'Class', type: 'choice', options: FE_CLASSES, aliases: ['Class'] },
@@ -197,6 +199,7 @@ const BLEACH = {
         { id: 'intellect', label: 'Intellect', abbr: 'INT', scale: { min: 0, max: 100 }, default: 40 },
         { id: 'endurance', label: 'Endurance', abbr: 'END', scale: { min: 0, max: 100 }, default: 40 },
         { id: 'reiatsu', label: 'Reiatsu', abbr: 'REI', scale: { min: 0, max: 100 }, default: 40 },
+        MOV_STAT,
     ],
     meta: [
         { id: 'level', label: 'Level', type: 'number', min: 1, max: 99, default: 1, aliases: ['Level'] },
@@ -327,6 +330,7 @@ const BC = {
         { id: 'cha', label: 'Charisma', abbr: 'CHA', scale: { min: 0, max: 100 }, default: 30, aliases: ['Charm'] },
         { id: 'def', label: 'Defense', abbr: 'DEF', scale: { min: 0, max: 100 }, default: 30, aliases: ['Defence'] },
         { id: 'res', label: 'Resistance', abbr: 'RES', scale: { min: 0, max: 100 }, default: 30, aliases: ['Magic Resistance'] },
+        MOV_STAT,
     ],
     meta: [
         { id: 'grade', label: 'Grade', type: 'choice', options: [...BC_GRADES], default: 'C', aliases: ['Grade', 'Rank'] },

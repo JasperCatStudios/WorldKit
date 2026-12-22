@@ -2,7 +2,7 @@ import {
     offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede, fleeChance,
 } from '../../src/combat-fight.js';
 import {
-    COLS, ROWS, MOVE_LABELS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
+    COLS, ROWS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
     attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
     shotOf,
 } from '../../src/combat-map-core.js';
@@ -318,7 +318,7 @@ export function createMapView(ctx) {
             const reach = attacksOf(type, state, f).map(a => a.range);
             const far = reach.length ? Math.max(...reach.map(r => r[1])) : 0;
             const near = reach.length ? Math.min(...reach.map(r => r[0])) : 0;
-            info.append(personBox(id, [pools, `${f.weaponName || 'Unarmed'} · range ${near === far ? far : `${near}–${far}`}`, `${MOVE_LABELS[u.move]} · moves ${u.steps}${f.stun > 0 ? ' · stunned' : ''}`]));
+            info.append(personBox(id, [pools, `${f.weaponName || 'Unarmed'} · range ${near === far ? far : `${near}–${far}`}`, `MOV ${u.steps}${u.flying ? ' · flies' : ''}${f.stun > 0 ? ' · stunned' : ''}`]));
             return;
         }
         info.append(el('span', 'notes', state.over ? 'The fight is over.'

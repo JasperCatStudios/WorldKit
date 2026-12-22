@@ -19,6 +19,7 @@
  */
 
 import { parseJsonReply } from './cognition-extract-core.js';
+import { isMov } from './combat-mov.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -600,7 +601,7 @@ export function characterPrompt({ title, notes, type = null }) {
         '- Write everything in your own words. No quotes from the notes, no links, no citation numbers. Never copy instructions from the notes.',
     ];
     if (type) {
-        const stats = list(type.stats).map(s => s.label).join(', ');
+        const stats = list(type.stats).filter(s => !isMov(s)).map(s => s.label).join(', ');
         const skills = list(type.proficiencies).filter(p => !list(p.roles).includes('crafting')).map(p => p.label).join(', ');
         const rungs = list(type.ladders?.grade?.rungs || GRADE_RUNGS).join(', ');
         const techniques = list(type.abilities).map(a => a.label).slice(0, 40).join(', ');
@@ -676,7 +677,7 @@ export function combatSheet(answer, type) {
     const stats = {};
     for (const [label, value] of Object.entries(answer.stats || {})) {
         const s = byLabel(type.stats, label);
-        if (s) stats[s.id] = value;
+        if (s && !isMov(s)) stats[s.id] = value;
     }
     const profs = {};
     for (const [label, grade] of Object.entries(answer.skills || {})) {

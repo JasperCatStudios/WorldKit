@@ -28,20 +28,28 @@ test('sides start apart, nobody shares a tile or stands where they cannot', () =
         const { board } = setup(people, map);
         const units = Object.values(board.units);
         assert.equal(new Set(units.map(u => M.keyOf(u.x, u.y))).size, 12, map.id);
-        for (const u of units) assert.ok(M.stepCost(board.rows[u.y][u.x], u.move) < Infinity, `${map.id} ${u.id}`);
+        for (const u of units) assert.ok(M.stepCost(board.rows[u.y][u.x], u.flying) < Infinity, `${map.id} ${u.id}`);
     }
 });
 
-test('class decides how someone moves, and terrain who may pass', () => {
-    assert.equal(M.moveKind({ view: { meta: { class: 'Falcon Knight' } } }), 'flier');
-    assert.equal(M.moveKind({ view: { meta: { class: 'Fortress Knight' } } }), 'armor');
-    assert.equal(M.moveKind({ view: { meta: { class: 'Bow Knight' } } }), 'horse');
-    assert.equal(M.moveKind({ view: { meta: { class: 'Swordmaster' }, tags: new Set(['mounted']) } }), 'foot');
-    assert.equal(M.moveKind({ view: { meta: {}, tags: new Set(['mounted']) } }), 'horse');
-    assert.equal(M.stepCost('f', 'foot'), 2);
-    assert.equal(M.stepCost('f', 'horse'), Infinity);
-    assert.equal(M.stepCost('w', 'flier'), 1);
-    assert.equal(M.stepCost('#', 'flier'), Infinity);
+test('terrain: forests cost two steps, only flyers cross mountains and water', () => {
+    assert.equal(M.stepCost('f'), 2);
+    assert.equal(M.stepCost('f', true), 1);
+    assert.equal(M.stepCost('w'), Infinity);
+    assert.equal(M.stepCost('w', true), 1);
+    assert.equal(M.stepCost('#', true), Infinity);
+});
+
+test('MOV is how far somebody goes, and one step into a forest is always allowed', () => {
+    const { state, board } = setup([person('a', 'player'), person('z', 'foe')]);
+    board.rows = ['......', '......', '......', '......', '......', '......', 'f.....', '......'];
+    put(board, 'a', 0, 7); put(board, 'z', 5, 0);
+    const far = (steps) => { board.units.a.steps = steps; return Math.max(...[...M.reachable(state, board, 'a').values()].map(n => M.distance(n, { x: 0, y: 7 }))); };
+    assert.deepEqual([1, 2, 3, 4, 5].map(far), [1, 2, 3, 4, 5]);
+    board.units.a.steps = 1;
+    const reach = M.reachable(state, board, 'a');
+    assert.equal(reach.has('0,6'), true);
+    assert.equal(reach.has('0,5'), false);
 });
 
 test('friends can be passed but not stood on, foes block', () => {

@@ -1,6 +1,7 @@
 import { buildIndex } from './combat-migrate.js';
 import { ladderOf, rungIndex } from './combat-roles.js';
 import { withConflicts } from './combat-plan.js';
+import { isMov, MOV_MIN, MOV_MAX } from './combat-mov.js';
 
 /**
  * Reading combat tables out of lorebook text (fork).
@@ -141,6 +142,7 @@ export function mapRow(row, type, { rescaleValues = true } = {}) {
     const statMap = {};
     for (const [lore, ids] of Object.entries(imp.statMap || {})) statMap[foldName(lore)] = ids;
     const stats = new Set((type.stats || []).map(s => s.id));
+    const movIds = new Set((type.stats || []).filter(isMov).map(s => s.id));
     const { index, profs } = buildIndex(type);
 
     for (const [key, value] of Object.entries(row.attributes)) {
@@ -151,6 +153,12 @@ export function mapRow(row, type, { rescaleValues = true } = {}) {
         if (!ids) {
             const hit = index.get(foldName(key).replace(/ /g, ''));
             if (hit?.kind === 'stat') ids = [hit.id];
+        }
+        if (ids?.some(id => movIds.has(id))) {
+            // Steps, not a score: never rescaled, and nothing but a small number means anything.
+            if (n >= MOV_MIN && n <= MOV_MAX) writes.push({ target: 'stats.mov', value: Math.round(n), key });
+            else unknown.push({ key, value, reason: `MOV goes from ${MOV_MIN} to ${MOV_MAX}` });
+            continue;
         }
         const placed = (ids || []).filter(id => stats.has(id));
         if (!placed.length) { unknown.push({ key, value, reason: 'no matching stat' }); continue; }
