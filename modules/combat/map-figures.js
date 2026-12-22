@@ -207,10 +207,10 @@ function draw(host) {
         if (skipped.length) toastr.warning(`Left out, no pose in the name: ${skipped.slice(0, 6).map(p => p.name).join(', ')}${skipped.length > 6 ? '...' : ''}`, PRODUCT_NAME);
         await saveAll(plan.filter(p => p.pose), redraw);
     }, 'Pick many at once: Reina.idle.webp, Reina.attack.webp, or just idle.webp for the person shown'));
-    bar.append(button('From game files...', async () => {
+    bar.append(button('Make a figure...', async () => {
         if (shownWhen === TYPED && !typedForm) return;
         await saveAll(await makeFigures(name), redraw);
-    }, 'Turn an .ssbp animation and its pictures, which you have yourself, into figures'));
+    }, 'From one picture of the body parts, or from game files you have yourself'));
     host.append(bar);
 
     if (shownWhen === TYPED && !typedForm) {

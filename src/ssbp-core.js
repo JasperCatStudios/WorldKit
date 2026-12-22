@@ -273,7 +273,7 @@ export function wearFigure(cells, body) {
     const own = new Map(body.filter(isBody).map(c => [c.name, c]));
     return cells.map((c) => {
         if (!isBody(c)) return { ...c, from: 'rig' };
-        const part = own.get(c.name) || own.get(ALIAS[c.name]);
+        const part = own.get(c.name) || own.get(ALIAS[c.name]) || own.get(Object.keys(ALIAS).find(k => ALIAS[k] === c.name && own.has(k)));
         return part ? { ...part, name: c.name, from: 'body' } : { ...c, from: null };
     });
 }

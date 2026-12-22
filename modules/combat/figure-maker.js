@@ -4,10 +4,13 @@ import {
     readSsbp, piecesOf, poseFrames, POSE_SOURCES, isEffect, listRigs, findPicture, weaponKind, weaponPictures, weaponFor, mainWeapon,
     wearFigure, wearPicture, rebox, nudge, misfit, bodyImage, isPlainRig, WEAPON_WORDS,
 } from '../../src/ssbp-core.js';
+import { ownRig, isOwnRig, OWN, OWN_STYLES, OWN_SHEET } from '../../src/own-moves.js';
+import { ownWeapon } from '../../src/own-weapons.js';
 
 /**
- * Makes map figures out of game files somebody has themselves: an .ssbp (the skeleton and its movements) and the pictures of the
- * body parts beside it. Somebody without an .ssbp of their own can wear their picture on another figure's skeleton. Everything happens in this browser. WorldKit brings no such files and fetches none.
+ * Makes map figures out of a picture of somebody's body parts, moved by WorldKit's own movements (src/own-moves.js) or by an
+ * .ssbp game file somebody has themselves (a skeleton and its movements). Everything happens in this browser. WorldKit brings no
+ * game files and fetches none.
  */
 
 const SIZE = 400;               // one square of the finished picture
@@ -15,6 +18,12 @@ const ROOM = 600;               // drawn on this, then cut to size
 const FEET = [0.5, 0.78];       // where the ground is in a square, as the battle map expects it
 const SIZES = [1, 1.5, 2, 2.5, 3, 4];
 const LABELS = { idle: 'Standing', ready: 'Ready', attack: 'Attack', hurt: 'Hurt' };
+
+const LAYOUT_WORDS = {
+    head_N: 'head, calm', head_A: 'head, shouting', head_D: 'head, hurt', body2: 'chest', body1: 'waist',
+    arm_R1: 'near arm', arm_R2: 'near forearm', arm_L1: 'far arm', arm_L2: 'far forearm', leg_R1: 'near thigh', leg_R2: 'near shin', leg_L1: 'far thigh', leg_L2: 'far shin',
+    hand_R_G: 'near fist', hand_L_G: 'far fist', hand_R_P: 'near, open', hand_L_P: 'far, open',
+};
 
 let files = new Map();          // path -> File, kept while the page is open so the next person needs no new choosing
 let picks = 0;
@@ -125,13 +134,31 @@ function shownIn(img, box) {
     return r < 0 ? null : { x: box.x + l, y: box.y + t, w: r - l + 1, h: b - t + 1 };
 }
 
-const read = async (chosen, path) => readSsbp(await chosen.get(path).arrayBuffer());
+const read = async (chosen, path) => (isOwnRig(path) ? ownRig(path.slice(OWN.length)) : readSsbp(await chosen.get(path).arrayBuffer()));
+
+/** WorldKit's drawn weapon as a picture, or null. */
+const DRAWN = 'drawn';
+const drawn = new Map();
+function drawnWeapon(kind) {
+    const w = ownWeapon(kind);
+    if (w && !drawn.has(kind)) {
+        drawn.set(kind, (async () => {
+            const img = new Image();
+            img.src = `data:image/svg+xml,${encodeURIComponent(w.svg)}`;
+            await img.decode();
+            const [c, ctx] = canvas(w.width, w.height);
+            ctx.drawImage(img, 0, 0);
+            return c;
+        })().catch(() => null));
+    }
+    return w ? drawn.get(kind) : null;
+}
 
 /**
  * Reads a figure's file and its pictures.
  * @param {Map<string, File>} chosen
- * @param {string} rig the .ssbp: the skeleton and the movements
- * @param {string|null} weapon the weapon picture, '' for empty hands, null for the plainest one
+ * @param {string} rig the .ssbp with the skeleton and the movements, or own:sword and so on for WorldKit's own
+ * @param {string|null} weapon the weapon picture, '' for empty hands, 'drawn' for WorldKit's, null for the plainest one there is
  * @param {{ body?: string, fixes?: Record<string, object> }} [other] body: another .ssbp or a loose picture to wear. fixes: by part
  *        name { box, dx, dy, out }
  */
@@ -151,7 +178,7 @@ export async function openRig(chosen, rig, weapon = null, { body = '', fixes = {
             if (!fix || weaponKind(originals[i].image)) return c;
             if (fix.out) return { ...c, from: null };
             const box = fix.box && loose && shownIn(loose, fix.box);
-            if (box) return rebox(originals[i], box, middleOf(await ownPicture(originals[i]), originals[i]), fix.dx || 0, fix.dy || 0);
+            if (box) return rebox(originals[i], box, middleOf(await ownPicture(originals[i]), originals[i]) || originals[i].at, fix.dx || 0, fix.dy || 0);
             return nudge(c, fix.dx || 0, fix.dy || 0);
         }));
     }
@@ -159,7 +186,10 @@ export async function openRig(chosen, rig, weapon = null, { body = '', fixes = {
     const pictures = await Promise.all(cells.map((c, i) => {
         if (isEffect(originals[i]) || !c.from) return null;
         const kind = weaponKind(c.image);
-        if (kind) { const path = weaponFor(paths, kind, weapon); return path ? imageOf(chosen.get(path)) : null; }
+        if (kind) {
+            const path = weapon === DRAWN ? '' : weaponFor(paths, kind, weapon);
+            return path ? imageOf(chosen.get(path)) : weapon === '' ? null : drawnWeapon(kind);
+        }
         if (c.from === 'body') return loose || ownPicture(c, body);
         return ownPicture(c);
     }));
@@ -196,6 +226,26 @@ export async function bestRigs(chosen, picturePath, onProgress = () => {}) {
     return out.sort((a, b) => a.score - b.score);
 }
 
+/** An empty sheet with a box for every part, to draw over. */
+async function saveLayout() {
+    const [c, ctx] = canvas(OWN_SHEET.width, OWN_SHEET.height);
+    ctx.font = '9px sans-serif';
+    for (const cell of ownRig('fists').cells) {
+        ctx.strokeStyle = 'rgba(40,110,220,0.8)';
+        ctx.strokeRect(cell.x + 0.5, cell.y + 0.5, cell.w - 1, cell.h - 1);
+        ctx.fillStyle = '#286edc';
+        ctx.fillText(LAYOUT_WORDS[cell.name] || cell.name, cell.x + 3, cell.y + 10);
+        ctx.fillStyle = '#e0443e';      // the joint it turns on
+        ctx.fillRect(cell.x + (0.5 + cell.px) * cell.w - 1.5, cell.y + (0.5 + cell.py) * cell.h - 1.5, 3, 3);
+    }
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    const a = el('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'body layout.png';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
 function choose(folder, one = false) {
     return new Promise((resolve) => {
         const input = el('input');
@@ -228,9 +278,9 @@ export async function makeFigures(who) {
     note.setAttribute('role', 'status');
     const tiles = el('div', 'wk-figs');
     const tune = el('div');
-    wrap.append(el('h3', '', `Figures for ${who}, from game files`),
-        el('p', 'notes', 'For files you got yourself: an .ssbp animation with its pictures beside it, as they come when you unzip the download. '
-            + 'Weapons are often a separate download. The files stay on this computer, even if your browser calls this an upload.'),
+    wrap.append(el('h3', '', `Make figures for ${who}`),
+        el('p', 'notes', 'All you need is one picture of the body parts, laid out as in the empty layout: WorldKit moves it and gives it a weapon. '
+            + 'If you have game files, an .ssbp animation with its pictures beside it, choose their folder instead. The files stay on this computer, even if your browser calls this an upload.'),
         pick, more, note, tiles, tune);
 
     let rig = '';
@@ -259,10 +309,10 @@ export async function makeFigures(who) {
         const at = `chosen ${++picks}`;
         for (const f of list) if (/\.(ssbp|png)$/i.test(f.name)) files.set(f.webkitRelativePath || `${at}/${f.name}`, f);
         const mine = listRigs(list.map(f => f.webkitRelativePath || `${at}/${f.name}`));
-        if (mine.length) { if (!looseNow()) { rig = mine[0].path; fixes = {}; } weapon = null; filter = ''; best = []; matched = false; }
+        if (mine.length) { if (!looseNow() || !rig) { rig = mine[0].path; fixes = {}; } weapon = null; filter = ''; best = []; matched = false; }
         draw();
     };
-    pick.append(button('Choose a folder', 'fa-folder-open', () => take(true)), button('Choose files', 'fa-file', () => take(false)), button('Use a loose body picture', 'fa-person', async () => {
+    pick.append(button('Use a body picture', 'fa-person', async () => {
         const [file] = await choose(false, true);
         if (!file) return;
         body = `picture ${++picks}/${file.name}`;
@@ -270,7 +320,7 @@ export async function makeFigures(who) {
         [best, fixes, part, matched] = [[], {}, '', true];
         if (!listRigs([...files.keys()]).length) matched = false;
         await match();
-    }));
+    }), button('Choose a game folder', 'fa-folder-open', () => take(true)), button('Choose game files', 'fa-file', () => take(false)), button('Save the empty layout', 'fa-table-cells-large', saveLayout));
 
     /** Looks for the skeletons that fit the loose picture, and takes the best one. */
     async function match() {
@@ -294,13 +344,12 @@ export async function makeFigures(who) {
         made = {};
         // The old pictures stay until the new ones are drawn: an emptied window would jump back to its top.
         const clear = () => { tiles.replaceChildren(); tune.replaceChildren(); };
-        if (!rigs.length) {
+        if (!rigs.length && looseNow()) { if (!isOwnRig(rig)) { rig = `${OWN}sword`; weapon = null; } } else if (!rigs.length) {
             clear();
-            note.textContent = looseNow() ? 'A picture alone cannot move. Choose a folder with .ssbp files of other figures: the one that fits best is found for you.'
-                : files.size ? 'There is no .ssbp among those files. Choose the folder it is in.' : '';
+            note.textContent = files.size ? 'There is no .ssbp among those files. Choose the folder it is in.' : '';
             return;
         }
-        if (looseNow() && !best.length && !matched) { matched = true; await match(); return; }
+        if (looseNow() && rigs.length && !best.length && !matched) { matched = true; await match(); return; }
         const field = (label, control) => { const f = el('label', 'sillynpc-combat-field'); f.append(el('span', '', label), control); more.append(f); return control; };
         if (rigs.length > 20) {
             const find = field('Find', el('input', 'text_pole'));
@@ -308,9 +357,13 @@ export async function makeFigures(who) {
             find.addEventListener('change', () => { filter = find.value.trim(); draw(); });
         }
         const shown = rigs.filter(r => r.label.toLowerCase().includes(filter.toLowerCase()));
-        if (!shown.length) { clear(); note.textContent = `Nobody here is called "${filter}".`; return; }
-        if (!shown.some(r => r.path === rig)) { rig = shown[0].path; weapon = null; }
-        const people = field(looseNow() ? 'Moves like' : `Figure (${shown.length})`, el('select', 'text_pole'));
+        if (rigs.length && !shown.length) { clear(); note.textContent = `Nobody here is called "${filter}".`; return; }
+        if (!isOwnRig(rig) && !shown.some(r => r.path === rig)) { rig = shown[0].path; weapon = null; }
+        const people = field(looseNow() || isOwnRig(rig) ? 'Moves like' : `Figure (${shown.length})`, el('select', 'text_pole'));
+        const ours = el('optgroup');
+        ours.label = 'WorldKit movements, on foot';
+        for (const style of Object.keys(OWN_STYLES)) ours.append(new Option(style[0].toUpperCase() + style.slice(1), `${OWN}${style}`));
+        if (looseNow()) people.append(ours);
         if (looseNow() && best.length && !filter) {
             const fit = el('optgroup');
             fit.label = 'Fit the picture best';
@@ -320,14 +373,24 @@ export async function makeFigures(who) {
             for (const r of shown) if (!best.some(b => b.path === r.path)) rest.append(new Option(r.label, r.path));
             people.append(fit, rest);
         } else for (const r of shown) people.append(new Option(r.label, r.path));
+        if (!looseNow()) people.append(ours);
         people.value = rig;
-        people.addEventListener('change', () => { rig = people.value; weapon = null; fixes = {}; draw(); });
+        people.addEventListener('change', () => {
+            // WorldKit's movements have no body of their own: whoever was shown keeps theirs.
+            if (isOwnRig(people.value) && !body) body = rig;
+            else if (body === people.value) body = '';
+            const same = isOwnRig(people.value) && isOwnRig(rig);
+            rig = people.value;
+            weapon = null;
+            if (!same) fixes = {};
+            draw();
+        });
         const wears = field('Body', el('select', 'text_pole'));
         wears.title = 'Whose body moves: their own, another figure from the files, or a loose picture';
-        wears.append(new Option('Their own', ''));
+        if (!isOwnRig(rig)) wears.append(new Option('Their own', ''));
         for (const f of files.keys()) if (/^picture \d+\//.test(f)) wears.append(new Option(`Picture: ${f.split('/').pop()}`, f));
         for (const r of rigs) if (r.path !== rig) wears.append(new Option(r.label, r.path));
-        if (![...wears.options].some(o => o.value === body)) body = '';
+        if (![...wears.options].some(o => o.value === body)) body = wears.options[0]?.value || '';
         wears.value = body;
         wears.addEventListener('change', () => { body = wears.value; [best, fixes, part] = [[], {}, '']; if (looseNow()) match(); else draw(); });
         note.textContent = 'Drawing...';
@@ -335,11 +398,12 @@ export async function makeFigures(who) {
             const open = await openRig(files, rig, weapon, { body, fixes });
             if (mine !== ticket) return;
             const blades = weaponPictures([...files.keys()], open.kind);
-            if (open.kind && blades.length) {
+            if (open.kind) {
                 const held = field('Weapon picture', el('select', 'text_pole'));
                 for (const b of blades) held.append(new Option(b.split('/').pop().replace(/\.png$/i, ''), b));
+                if (ownWeapon(open.kind)) held.append(new Option('Drawn by WorldKit', DRAWN));
                 held.append(new Option('Empty hands', ''));
-                held.value = weapon ?? blades[0];
+                held.value = weapon ?? blades[0] ?? DRAWN;
                 held.addEventListener('change', () => { weapon = held.value; draw(); });
             }
             const pictures = {};
@@ -358,7 +422,7 @@ export async function makeFigures(who) {
             const said = [];
             const lost = [...open.missing];
             if (lost.length) said.push(`Pictures not found: ${lost.slice(0, 5).join(', ')}${lost.length > 5 ? '...' : ''}. Choose the whole folder, with the pictures where they were.`);
-            if (open.kind && !blades.length) said.push(`This figure holds a weapon that is not among the files. Choose the folder with wep_${open.kind}001.png as well, or save with empty hands.`);
+            if (open.kind && !blades.length) said.push(ownWeapon(open.kind) ? 'The weapon is drawn by WorldKit. For another one, choose a folder with weapon pictures as well.' : 'This figure holds something that is not among the files, so its hands are empty.');
             const none = Object.keys(POSE_SOURCES).filter(p => !pictures[p]).map(p => LABELS[p]);
             if (none.length) said.push(`This file has no movement for ${none.join(', ')}, so the map uses another pose there.`);
             note.textContent = said.join(' ');
