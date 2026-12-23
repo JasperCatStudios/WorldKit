@@ -68,6 +68,8 @@ Most of Worldkit is off until you switch it on. In the code, the main switch for
 - the **Phone**, **Games** and **Combat** modules;
 - **Vectors** (its master switch, see the [Vectors](#vectors) section, off by default).
 
+**Cognition is on by default.** It sends one more request after each reply, on your main API until you pick another connection under **Connections → Cognition**. If your API costs money or counts requests, pick a small or local model there, or switch **Use Cognition** off at the top of the [Cognition](#cognition) tab. The **Activities** hub (the green button) is on by default too.
+
 The main dialogue formatting setting, **Ask The Model To Format Dialogue**, is on by default. This is what makes Worldkit recognise who is speaking. Turning it on or off is covered in the [Writing Rules](#writing-rules) section.
 
 ### Where the Worldkit menu is

@@ -8,7 +8,7 @@ Activities is a hub (the green floating button) of things to do with a character
 
 ## Worlds
 
-Activities fits itself to the combat type you are playing. Two worlds come ready made, and any other combat type gets the neutral set:
+Activities fits itself to the combat type you are playing. Fire Emblem and Bleach have a full set of their own. Black Clover and Attack on Titan have their own missions, flying, shooting and arcade games beside the neutral set, which any other combat type gets too:
 
 - **Fire Emblem:** classes, seals, a professor, the library, the greenhouse and the pond.
 - **Bleach:** kanji tiles for Study, a captain who sets the promotion trial, writs as the credentials (Academy, Officer, Lieutenant, Captain), sword, kidō and flash step drills, Japanese dishes, river fish and garden seeds. Crafting is sewing (cloth, thread and buttons made into clothes and small goods), gadgetry (shop-style inventions such as Soul Candy and sensors built from reishi, wire and casings), sealing tags (write a paper charm stroke by stroke with a brush and ink, then press the seal) and the gigai workshop (seat the parts of a body, wire its nerves, tune the soul and seat the core), plus cooking. Healing and swords are not crafted, since kidō and special abilities do the healing. Skills climb the E to SS grade ladder, and the crafting skills sit on the same ladder.
