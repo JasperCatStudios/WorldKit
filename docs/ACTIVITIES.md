@@ -124,7 +124,7 @@ Each world has three missions, Bleach five (Monthly missions, Hollow hunts, Dung
 
 **Talking.** Above the text box you choose who hears you: one person, **Talk to the party**, or **Talk to everyone here**, which takes in the enemies in front of you. A message is one request, however many answer. The fight itself has the same choices.
 
-**Who survived?** If somebody is still down when a mission ends, you are asked before the result. They recover, unless you mark them **Died**. A death goes in the report for the story, in the history and in what the others remember, and that person is not asked along on missions in this chat again. **In memory**, at the bottom of the menu, brings them back. Drawn missions ask too.
+**Who survived?** If somebody is still down when a mission ends, you are asked before the result. They recover, unless you mark them **Died**. A death goes in the report for the story, in the history and in what the others remember, and that person is not asked along on missions in this chat again. **In memory**, at the bottom of the menu, brings them back. Drawn missions ask too. With Cognition on, the death is also in its **Who died** list, and someone who died in the story or in a fight stays home from missions as well.
 
 **The result** shows the rating, the MVP, rewards and XP. **Past missions**, at the bottom of the menu, keeps the last 40 of the chat, and **Send to story** on any of them puts it in the next reply, as often as you like, even when sending results is off.
 

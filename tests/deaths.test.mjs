@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as D from '../src/cognition-deaths-core.js';
 import { emptyStore, normalizeStore, makeRoster, addRecord, noteAdded, beginRead, revertRead, undoOne, readKey, applyCaps } from '../src/cognition-store-core.js';
 import { castTable, buildLightPrompt } from '../src/cognition-extract-core.js';
@@ -8,6 +9,7 @@ import { buildCognitionBlock } from '../src/cognition-recall-core.js';
 import { buildVoiceBlock } from '../src/cognition-voice-core.js';
 import { cognitionBlockHtml } from '../src/cognition-section-core.js';
 import { exportCognition, importCognition } from '../src/cognition-transfer-core.js';
+import { COGNITION_DEFAULTS, normalizeCognitionSettings } from '../src/cognition-settings-core.js';
 import { DEFAULT_REGEXES } from '../src/default-regexes.js';
 
 const roster = makeRoster([{ id: 'a', name: 'Jeralt', aliases: [{ pattern: 'Blade Breaker' }] }, { id: 'b', name: 'Monica' }, { id: 'c', name: 'Edelgard' }], { id: 'player:me', name: 'Byleth' });
@@ -144,4 +146,19 @@ test('the default look dresses the group', () => {
     for (const r of DEFAULT_REGEXES.cognition) { const m = r.find.match(/^\/([\s\S]*)\/(\w*)$/); out = out.replace(new RegExp(m[1], m[2]), r.replace); }
     assert.doesNotMatch(out, /COGGROUP|COGROW/);
     assert.match(out, /#f38ba8/);
+});
+
+test('no default is lost when the settings are repaired, and Who died is on until switched off', () => {
+    assert.deepEqual(Object.keys(COGNITION_DEFAULTS).filter(k => !(k in normalizeCognitionSettings({}))), []);
+    assert.equal(normalizeCognitionSettings({}).deaths, true);
+    assert.equal(normalizeCognitionSettings({ deaths: false }).deaths, false);
+});
+
+test('looking up who died never replaces the store: a reading calls it while it holds the store', () => {
+    for (const [file, name] of [['cognition-kin.js', 'chatWorld'], ['cognition-deaths.js', 'chatDeaths']]) {
+        const text = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+        const body = text.slice(text.indexOf(`export function ${name}(`)).split(/\n}\r?\n/)[0];
+        assert.match(body, /liveDeaths\(\)/, name);
+        assert.doesNotMatch(body, /cognitionStore\(/, name);
+    }
 });

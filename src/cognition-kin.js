@@ -6,7 +6,7 @@ import { offerDownload } from './utils.js';
 import { debugLog } from './constants.js';
 import {
     cognitionSettings, cognitionStore, cognitionRoster, castCharacters, currentPlayerId, saveCognitionStore, changeCognition,
-    liveKinChanges, COGNITION_CHANGED_EVENT,
+    liveKinChanges, liveDeaths, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
 import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWorld, worldHasKin, oneWorldOf, partOf, addedTo, stillThere, takeOut, copyFits } from './cognition-kin-core.js';
 import {
@@ -150,8 +150,9 @@ export function chatWorld(_world) {
     const changes = liveKinChanges().map(c => ((c.world || '') === ALL ? c : { ...c, world: ALL }));
     const cards = cardsOf(ALL);
     const story = storyWorld(canonWorld(ALL), changes, ALL, cards);
-    const store = cognitionStore();
-    if (!store?.deaths?.length || !cognitionSettings().deaths) return story;
+    // Read without replacing the store: this runs while a reading holds it.
+    const store = liveDeaths();
+    if (!store.deaths.length || !cognitionSettings().deaths) return story;
     // Whoever died in this chat (cognition-deaths-core.js) and is in the tree shows as dead there, and alive when they came back.
     const key = whoKey(cognitionRoster());
     const { keyOf } = kinNames(story.world, cards);

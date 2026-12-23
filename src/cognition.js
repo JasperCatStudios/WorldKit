@@ -1,3 +1,4 @@
+import { normalizeDeath } from './cognition-deaths-core.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { name1 } from '../../../../../script.js';
@@ -91,6 +92,13 @@ export function liveKinChanges() {
     const context = getContext();
     const raw = context?.chatId ? context.chatMetadata?.[STORE_KEY]?.kinChanges : null;
     return Array.isArray(raw) ? raw.map(c => normalizeKinChange(c)) : [];
+}
+
+/** This chat's deaths and family changes for cognition-deaths-core.js, read without replacing the store (see liveKinChanges). */
+export function liveDeaths() {
+    const context = getContext();
+    const raw = context?.chatId ? context.chatMetadata?.[STORE_KEY]?.deaths : null;
+    return { deaths: Array.isArray(raw) ? raw.map(d => normalizeDeath(d)).filter(d => d.who) : [], kinChanges: liveKinChanges() };
 }
 
 export function saveCognitionStore() {

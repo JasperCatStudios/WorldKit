@@ -1,5 +1,5 @@
 import { getContext } from '../../../../st-context.js';
-import { cognitionSettings, cognitionStore, cognitionRoster, changeCognition } from './cognition.js';
+import { cognitionSettings, cognitionStore, cognitionRoster, changeCognition, liveDeaths } from './cognition.js';
 import { getSettings } from './settings.js';
 import { sceneFromChat } from './scene-header.js';
 import { addRecord, removeRecord, undoOne } from './cognition-store-core.js';
@@ -16,8 +16,8 @@ export const deathsOn = () => { const s = cognitionSettings(); return Boolean(ge
 
 /** Everyone who is dead in the open chat, the latest first. [] while everybody lives, or with it switched off. */
 export function chatDeaths() {
-    const store = deathsOn() ? cognitionStore() : null;
-    return store?.deaths?.length || store?.kinChanges?.length ? deadNow(store, whoKey(cognitionRoster())) : [];
+    const store = deathsOn() ? liveDeaths() : null;
+    return store?.deaths.length || store?.kinChanges.length ? deadNow(store, whoKey(cognitionRoster())) : [];
 }
 
 /** The date, time and place of the story at a message (or now): the nearest header at or before it, blanks when there is none. */

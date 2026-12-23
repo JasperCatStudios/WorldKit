@@ -182,6 +182,7 @@ export function normalizeCognitionSettings(raw) {
         readButton: bool(r.readButton, d.readButton),
         familyTrees: bool(r.familyTrees, d.familyTrees),
         circles: bool(r.circles, d.circles),
+        deaths: bool(r.deaths, d.deaths),
         standing: { fights: bool(r.standing?.fights, d.standing.fights), truces: bool(r.standing?.truces, d.standing.truces), wars: bool(r.standing?.wars, d.standing.wars), reputation: bool(r.standing?.reputation, d.standing.reputation), now: bool(r.standing?.now, d.standing.now) },
         loops: bool(r.loops, d.loops),
         loopsOpenMax: int(r.loopsOpenMax, 1, 200, d.loopsOpenMax),

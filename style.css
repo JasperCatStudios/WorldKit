@@ -3810,7 +3810,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cognition .snpc-cog-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
 .snpc-cognition .snpc-cog-pick select { flex: 1 1 180px; max-width: 320px; margin: 0; }
 .snpc-cognition .snpc-cog-pick-label { font-weight: 600; }
-.snpc-cognition .snpc-cog-tabs { margin: 6px 0; }
+.snpc-cognition .snpc-cog-tabs { margin: 6px 0; flex-wrap: wrap; }
 .snpc-cog-row { display: flex; flex-direction: column; gap: 3px; padding: 6px 0; border-bottom: 1px solid var(--sillynpc-border, rgba(128,128,128,.3)); }
 .snpc-cog-row.is-pinned { border-left: 3px solid var(--SmartThemeQuoteColor, #c9a227); padding-left: 6px; }
 .snpc-cog-row-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }

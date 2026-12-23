@@ -546,8 +546,8 @@
 .snpc-fight-fallen-row > b { flex: 1 1 100px; min-width: 0; overflow-wrap: anywhere; }
 .snpc-fight-fallen-pick { display: flex; gap: 6px; }
 .snpc-fight-fallen-pick .menu_button { margin: 0; min-height: 40px; width: auto; white-space: nowrap; }
-.snpc-fight-fallen-pick .is-chosen { border-color: #6fd3a8; box-shadow: inset 0 0 0 1px #6fd3a8; }
-.snpc-fight-fallen-pick .is-death.is-chosen { border-color: #e0776d; box-shadow: inset 0 0 0 1px #e0776d; }
+.snpc-fight-fallen .snpc-fight-fallen-pick .menu_button.is-chosen { border-color: #6fd3a8; box-shadow: inset 0 0 0 1px #6fd3a8; background: #6fd3a826; }
+.snpc-fight-fallen .snpc-fight-fallen-pick .menu_button.is-death.is-chosen { border-color: #e0776d; box-shadow: inset 0 0 0 1px #e0776d; background: #e0776d2e; }
 
 .snpc-fight-tools { display: flex; align-items: center; gap: 12px; }
 .snpc-fight-histbtn {
