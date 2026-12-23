@@ -7,6 +7,7 @@ import { getActiveCharacters } from './characters.js';
 import { pickAndProcessImages } from './utils.js';
 import { openLightbox } from './ui-portrait.js';
 import { galleryOf, addGalleryPicture, saveGalleryEntry, removeGalleryPicture } from './gallery.js';
+import { buildHostPortraitCard } from './ui-host-portrait.js';
 import { isNsfwOn, describeReady, describePicture } from './gallery-phone.js';
 import { characterByName } from './gallery-core.js';
 import {
@@ -87,6 +88,8 @@ const revealed = new Set();
  */
 export function buildGalleryCard(char) {
     const card = el('div', 'wk-gallery');
+    const hosting = buildHostPortraitCard(char);
+    if (hosting) card.append(hosting);
     card.append(el('p', 'notes',
         'Pictures of this character that are not portraits. Each one can have a category, who is in it and where, and a short description. '
         + 'Portraits stay on the portrait, and a portrait is never a gallery picture.'));

@@ -350,6 +350,7 @@ The help text for the feature mentions agendas, thoughts, body scale, Chekhov (a
 **Tips and gotchas.**
 
 - Internal States are written after the reply (the default timing).
+- Each tracker shows once per reply, in its labelled section. If the reply's own text also has that tracker's block (an older chat, or the story model wrote one), the copy in the text is hidden. The saved message is not changed, and with **Internal States** written in the reply it shows as before.
 - If you turn off the tracker, nothing is read or changed, but the states already recorded are kept.
 
 ---
@@ -1023,7 +1024,7 @@ To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New 
 - `Works as magic damage` (Levin Sword, Bolt Axe) uses Magic against Resistance. `Strikes twice` (Brave weapons, gauntlets) adds a second, lighter blow.
 - **The class type** is the small hexagon by everybody's name and figure: a boot for infantry, a shield for heavy armour, a horse for cavalry, wings for fliers. It comes from the class. A Great Knight counts as both cavalry and armour.
 - **Rally and Dance** are abilities for a friend standing next to you, and take your turn. A **Rally** raises stats until your side's next turn (without a map, until the friend has had their next turn). A **Dance** or **Song** lets a friend who has already acted act again; Dancers and Songstresses always have it, and nobody can dance for a dancer. To make one of your own, choose the kind **For a friend** in the ability editor.
-- **Stores**, **Pays out** and **Holds** can be given to any ability in **Techniques**. A ward that *stores* keeps a share of what it blocks: you carry it, and the more you carry the fewer steps you have and the easier you are to hit. A blow that *pays out* adds all of it and frees you. A blow that *holds* may keep whoever it hurts where they stand for their next turn. **Reaches** says how many tiles off an ability can be used.
+- **Stores**, **Pays out** and **Binds** can be given to any ability in **Techniques**. A ward that *stores* keeps a share of what it blocks: you carry it, and the more you carry the fewer steps you have and the easier you are to hit. A blow that *pays out* adds all of it and frees you. A blow that *binds* may cost whoever it hurts their next turn: they cannot move, strike back or give chase, and are easier to hit until it has passed. They always get a turn of their own before they can be bound again. **Reaches** says how many tiles off an ability can be used.
 - **Bleach**: a fight starts with the blade sealed. **Release** lets it go one step further (Shikai, Bankai, Resurrección, Fullbring, Complete Fullbring), once a turn, and does not use the turn. Flash steps decide how far somebody moves. Anybody trained in Kidō, Bakudō or Zanjutsu knows a few spells and sword forms by their rank, on top of the abilities you pick.
 - **Fire Emblem**: somebody with the ability **Beast Form** or **Demonic Beast** can turn once a fight (**Become: ...**). It is free, lasts until the fight is over, changes their stats and puts claws in their hands. A home-made ability can do the same. A picture named after them and the form (`Edgar Beast.idle.webp`) is used when there is one.
 
@@ -1527,6 +1528,7 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 - **Tea Time:** pick a tea, steep it, pour it in the right moment, offer a plate and talk. The guest reacts to the tea, the food and the talk.
 - **Cooking:** a hands-on kitchen (chop, stir, sear, season, pour, plate). **Classic cooking** switches to three timing taps. **Share a Meal** serves the dish to a character afterwards.
 - **Share a Meal:** choose a dish and eat with somebody, no cooking needed. Food from your pack can go on the table too, and one you cooked well counts for more.
+- **A portrait for the table:** on a character's profile, **Gallery**, **Tea Time and Share a Meal portrait** takes an upload or one of their pictures. The best size is 800 x 1200, upright. See [the portrait guide](ACTIVITIES.md#portraits-for-tea-time-and-share-a-meal).
 - **Fishing and Gardening:** wait for a bite and reel it in, or tend beds over several days.
 - **Crafting:** alchemy and smithing.
 - **Study:** a matching-pairs game that builds what a character knows.

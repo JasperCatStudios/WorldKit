@@ -404,31 +404,32 @@
 .snpc-act-book-list li.is-known { opacity: 1; border-color: #a4947d; }
 @media (max-width: 480px) { .snpc-act-book-list { grid-template-columns: 1fr; } }
 
-/* ---- Hosting table (Tea Time and Share a Meal): the guest on top, the table to click on, then the bar ---- */
+/* ---- Hosting table (Tea Time and Share a Meal): the guest beside the table to click on, then the bar ---- */
 .snpc-act-host { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.snpc-act-hostportrait { position: relative; height: clamp(100px, 14dvh, 140px); border: 1px solid #a4947d; border-radius: 10px; overflow: hidden; background: #3a3733; }
+.snpc-act-hoststage { display: grid; grid-template-columns: minmax(170px, 37%) minmax(0, 1fr); gap: 10px; min-height: clamp(300px, 43dvh, 460px); }
+.snpc-act-hostportrait { position: relative; min-height: 0; border: 1px solid #a4947d; border-radius: 12px; overflow: hidden; background: radial-gradient(circle at 50% 32%, #57504a, #2c2a28 78%); }
 .snpc-act-hostportrait.is-plain { background: linear-gradient(145deg, #4c4740, #2c2a28); }
-/* The whole picture, never cropped: it is fitted inside the strip, and a soft blurred copy of it fills what is left at the sides.
-   An animated WebP or GIF plays in an <img> like any picture, and the blurred copy moves with it. */
-.snpc-act-hostportrait::before { content: ""; position: absolute; inset: -14px; background: var(--face, none) center / cover no-repeat; filter: blur(16px) brightness(0.55); z-index: 0; }
-.snpc-act-hostportrait.is-plain::before { display: none; }
-.snpc-act-hostface { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; object-position: center; display: block; }
+/* The picture fills the frame and keeps the face in it (src/host-portrait-core.js). An animated WebP or GIF plays like any picture. */
+.snpc-act-hostface { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 12%); display: block; }
 .snpc-act-hostportrait .snpc-act-portrait-name, .snpc-act-hostportrait .snpc-act-hostmood { z-index: 2; }
 /* The name is a small label in the corner, so it never covers the picture (the full-width bar used to hide the bottom of it). */
 .snpc-act-hostportrait .snpc-act-portrait-name { left: 8px; right: auto; bottom: 8px; padding: 3px 12px; border-radius: 14px; background: rgba(0, 0, 0, 0.62); max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .snpc-act-hostmood { position: absolute; top: 8px; right: 8px; display: inline-flex; gap: 6px; align-items: center; padding: 4px 11px; border-radius: 16px; background: rgba(27, 27, 29, 0.86); color: #fff4df; font-size: 0.85rem; }
-.snpc-act-hostmood[hidden] { display: none; }
-/* The tabletop picture is a round cloth. The table keeps one shape so the whole circle shows, and the things on it are stacked inside the circle (tins, then the set, then the plates), never out on the wood. */
-.snpc-act-hosttable { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; align-content: space-evenly; justify-items: stretch; gap: 4px; padding: 4% 19%; aspect-ratio: 2 / 1; border: 1px solid #a4947d; border-radius: 12px; overflow: hidden; background: #d9cfba; }
+.snpc-act-hostmood[hidden], .snpc-act-bigtap[hidden] { display: none; }
+/* The tabletop picture is a round cloth. The things on it are stacked inside the circle (tins, then the set, then the plates), never out on the wood. */
+.snpc-act-hosttable { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; align-content: space-evenly; justify-items: stretch; gap: 4px; padding: 10px 9%; min-height: 0; border: 1px solid #a4947d; border-radius: 12px; overflow: hidden; background: #d9cfba; }
 .snpc-act-hosttable.is-plain { background: radial-gradient(circle at 50% 50%, #f7f2ea 0 40%, #cdbf9f 41% 100%); }
-.snpc-act-hostgroup { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 6px; align-content: center; justify-items: center; }
+/* Rows of up to --cols things, and a row that is not full is centred. */
+.snpc-act-hostgroup { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; align-content: center; justify-content: center; }
 .snpc-act-hostgroup.is-plates, .snpc-act-hostgroup.is-extras { --cols: 4 !important; }
 .snpc-act-hostgroup .snpc-act-spotart .snpc-act-sprite { max-height: 58px; }
-.snpc-act-hostgroup .snpc-act-tableitem { width: 100%; max-width: 96px; min-height: 52px; }
+.snpc-act-hostgroup .snpc-act-tableitem { flex: 0 1 calc((100% - (var(--cols, 4) - 1) * 6px) / var(--cols, 4)); min-width: 0; max-width: 96px; min-height: 52px; }
 .snpc-act-spotart { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; }
 .snpc-act-spotart .snpc-act-sprite { width: 100%; max-height: 96px; object-fit: contain; }
 .snpc-act-spotart .snpc-act-sprite.is-onplate { position: absolute; left: 18%; top: 18%; width: 64%; height: 64%; max-height: none; }
-.snpc-act-hostgroup.is-set { gap: 4px; }
+/* The cup that was poured stands beside the tea set, so it never needs a row of its own. */
+.snpc-act-hostgroup.is-set { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 10px; }
+.snpc-act-hostgroup.is-set .snpc-act-tableitem { flex: 0 1 120px; }
 .snpc-act-hostgroup.is-set .snpc-act-tableitem { max-width: 190px; }
 .snpc-act-decor { display: flex; justify-content: center; }
 .snpc-act-decor .snpc-act-sprite { max-height: 70px; width: auto; filter: drop-shadow(0 3px 3px rgba(60, 40, 20, 0.35)); }
@@ -445,13 +446,17 @@
 @media (max-width: 900px) {
     /* Everything has to fit above the chat on a phone: a small portrait, no tall table, and the hint, meter and
        buttons stay in view at the bottom of the pane (the steeping meter used to sit below the fold). */
-    .snpc-act-hosttable { aspect-ratio: auto; min-height: 0; padding: 4% 8%; }
-    .snpc-act-hostportrait { height: clamp(56px, 9dvh, 80px); }
+    .snpc-act-hoststage { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 8px; }
+    .snpc-act-hosttable { padding: 3% 8%; }
+    /* The guest's card: the picture on the left in a frame of its own shape, the name and the reaction beside it. */
+    .snpc-act-hostportrait { height: clamp(124px, 19dvh, 170px); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding-left: 46%; }
+    .snpc-act-hostportrait .snpc-act-hostface { inset: 0 auto 0 0; width: 46%; object-position: var(--focus-phone, 50% 12%); border-right: 1px solid #a4947d; }
+    .snpc-act-hostportrait .snpc-act-portrait-name { position: static; background: none; font-size: 1.25rem; padding: 0 10px; max-width: 100%; box-sizing: border-box; }
+    .snpc-act-hostportrait .snpc-act-hostmood { position: static; }
     .snpc-act-chip { min-height: 40px; }
     .snpc-act-tab { min-height: 40px; }
     .snpc-act-fish .snpc-act-bigtap { position: sticky; bottom: 6px; z-index: 2; }
     .snpc-act-hostbar .snpc-act-bigtap { min-height: 56px; margin: 4px auto; }
-    .snpc-act-bigtap[hidden] { display: none; }
     .snpc-act-hostbar { position: sticky; bottom: 0; z-index: 2; padding: 6px 0; background: #2b2a2c; }
     .snpc-act-side { flex: 0 0 auto; min-height: 0; max-height: 34%; overflow: hidden; }
     .snpc-act.is-chat-big .snpc-act-side { flex: 0 0 66%; max-height: none; }

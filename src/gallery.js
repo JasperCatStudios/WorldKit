@@ -60,7 +60,7 @@ function fileStillUsed(path, char, id) {
     const holders = [...(s.characters || []), ...Object.values(s.personaData || {}), ...Object.values(s.enemyPortraits || {})];
     for (const h of holders) {
         if (!h || typeof h !== 'object') continue;
-        if (h.imageUrl === path || h.defaultPortrait === path || (h.images || []).includes(path)) return true;
+        if (h.imageUrl === path || h.defaultPortrait === path || h.teaPortrait === path || (h.images || []).includes(path)) return true;
         for (const e of Array.isArray(h.gallery) ? h.gallery : []) if (e?.file === path && !(h === char && e.id === id)) return true;
     }
     if ((s.defaultImages || []).some(e => e?.src === path)) return true;

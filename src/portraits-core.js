@@ -322,6 +322,7 @@ export function referencedPortraitPaths(settings) {
         if (!h || typeof h !== 'object') continue;
         add(h.imageUrl);
         add(h.defaultPortrait);
+        add(h.teaPortrait);
         for (const p of h.images || []) add(p);
         for (const e of Array.isArray(h.gallery) ? h.gallery : []) add(e?.file);
     }
@@ -341,6 +342,8 @@ export function portraitUsedElsewhere(path, card, settings) {
     for (const h of holders) {
         if (!h || typeof h !== 'object') continue;
         if (canonicalPortraitPath(h.defaultPortrait) === p) return true;
+        // Chosen for Tea Time and Share a Meal, by this card or another.
+        if (canonicalPortraitPath(h.teaPortrait) === p) return true;
         if ((Array.isArray(h.gallery) ? h.gallery : []).some(e => canonicalPortraitPath(e?.file) === p)) return true;
         if (h === card) continue;
         if (canonicalPortraitPath(h.imageUrl) === p) return true;

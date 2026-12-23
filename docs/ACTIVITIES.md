@@ -29,6 +29,23 @@ You can copy either one under **Customize an activity** and change it for your o
 - **Your own activities:** add a small activity file of your own. See [MAKE-AN-ACTIVITY.md](MAKE-AN-ACTIVITY.md).
 - **Customize:** a world can rename activities and terms and change items, so the hub fits your story. Art and sounds are listed in [ASSETS-README.md](ASSETS-README.md).
 
+## Portraits for Tea Time and Share a Meal
+
+Your guest sits beside the table in a large portrait. It is their ordinary portrait unless you give them one just for these two screens: open the character's profile, then **Gallery**, and use **Tea Time and Share a Meal portrait** at the top. You can **Upload** a picture, **Choose from their pictures**, or type a picture address. Two small previews show how it looks on a computer and on a phone. **Use the ordinary portrait** goes back.
+
+**Recommended size: 800 x 1200 pixels, upright (2:3).**
+
+| | Where it shows | Shape of the frame | What to know |
+|---|---|---|---|
+| Computer | Beside the table | Tall: about 5:8, and up to 1:2 on a large screen | A 2:3 picture shows from top to bottom. On a large screen about an eighth is cut off each side. |
+| Phone | On the left of the guest's card | About square | Shows a 2:3 picture from about 10% to 75% of its height, measured from the top. |
+
+- Draw one person, from the chest or waist up, with the face in the middle and a little room above the hair.
+- Keep the face and shoulders between about 15% and 70% of the height, and inside the middle three quarters of the width, so both frames show them.
+- Square and wide pictures work too, but their sides are cut off on a computer. A full-body picture shows its upper part, so the face is small.
+- The name is written over the bottom left corner on a computer, and the guest's reaction over the top right.
+- PNG, WebP and JPG all work, and a see-through background gets a dark one behind it. An animated WebP or GIF keeps moving. Still pictures larger than 1536 pixels are made smaller when you upload them.
+
 ## Missions
 
 Each world has three missions, Bleach five (Monthly missions, Hollow hunts, Dungeon raids, Expeditions, or plain Missions), on their own Missions tab. **Draw a mission** is the quick way: a random squad with a commander, a random mission and difficulty, up to ten rounds of d20 rolls with twist cards, and a rank for everybody. It works with Combat off. For the others Combat must be on: fights are played in the Combat window, by its rules. The world must have rules.

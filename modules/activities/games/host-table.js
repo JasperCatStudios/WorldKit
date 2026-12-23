@@ -1,9 +1,10 @@
 import { loadArt } from '../activities-runtime.js';
+import { hostPortraitFocus } from '../../../src/host-portrait-core.js';
 
 /**
- * The hosting table (fork): the screen shared by Tea Time and Share a Meal. It is one tall column:
+ * The hosting table (fork): the screen shared by Tea Time and Share a Meal:
  *
- *   the guest's portrait (with their reaction),
+ *   the guest's portrait (with their reaction), beside the table, or above it on a phone,
  *   the table, with things to click on it (tea tins, the tea set, plates of food ...),
  *   a bar with what to do next, the buttons and the how-to.
  *
@@ -37,9 +38,13 @@ export function createHostTable({ partner, portraitUrl = '', groups = [] }) {
         const face = el('img', 'snpc-act-hostface');
         face.alt = partner;
         face.draggable = false;
+        // Head and shoulders: a tall picture has the face near its top, a wide one nearer its middle.
+        face.addEventListener('load', () => {
+            const focus = hostPortraitFocus(face.naturalWidth, face.naturalHeight);
+            portrait.style.setProperty('--focus', focus.computer);
+            portrait.style.setProperty('--focus-phone', focus.phone);
+        });
         face.src = portraitUrl;
-        // The same picture, blurred, behind it (see .snpc-act-hostportrait::before). Quotes and backslashes are escaped for the url().
-        portrait.style.setProperty('--face', `url("${String(portraitUrl).replace(/["\\\n\r]/g, (c) => (c === '"' || c === '\\' ? `\\${c}` : ''))}")`);
         face.addEventListener('error', () => { face.remove(); portrait.classList.add('is-plain'); });
         portrait.append(face);
     } else portrait.classList.add('is-plain');
@@ -74,7 +79,9 @@ export function createHostTable({ partner, portraitUrl = '', groups = [] }) {
     const buttons = el('div', 'snpc-act-row snpc-act-hostbuttons');
     bar.append(hint, slot, buttons);
 
-    root.append(portrait, table, bar);
+    const stage = el('div', 'snpc-act-hoststage');
+    stage.append(portrait, table);
+    root.append(stage, bar);
 
     /**
      * Puts a clickable thing on the table. `layers` are the pictures stacked inside it: [{ key, vars, cls? }]; if the first one is

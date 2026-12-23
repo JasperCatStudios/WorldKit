@@ -1,3 +1,4 @@
+import { hostPortraitOf } from '../../../src/host-portrait-core.js';
 import { assistOn } from '../../../src/touch-ease.js';
 import { mealRestore, gradedRestore } from '../../../src/activity-hunger-core.js';
 import { teaSprite, snackSprite, knownLine } from '../../../src/activity-tea-core.js';
@@ -65,8 +66,8 @@ export function runTea(win, ctx) {
 
     const speak = talker(win, partner, label, () => describeHost(hostSession({ guest: partner, drink: chosenTea, food: chosenFood ? { name: chosenFood } : null, perf, brewWord, prefs }), { drinkWord: teaWord, stage: stage === 'offered' ? 'offered' : 'before' }));
     const table = createHostTable({
-        partner, portraitUrl: card?.teaPortrait || card?.imageUrl || '',
-        groups: [{ id: 'tins', cols: 5, label: `${teaWord} tins` }, { id: 'set', cols: 1, label: 'The tea set' }, { id: 'plates', cols: 2, label: 'Things to eat' }],
+        partner, portraitUrl: hostPortraitOf(card),
+        groups: [{ id: 'tins', cols: 3, label: `${teaWord} tins` }, { id: 'set', cols: 1, label: 'The tea set' }, { id: 'plates', cols: 2, label: 'Things to eat' }],
     });
     win.main.replaceChildren(table.el);
 

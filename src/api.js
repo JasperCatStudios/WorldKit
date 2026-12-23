@@ -823,6 +823,8 @@ export async function deleteAllPortraits(files) {
         h.imageUrl = '';
         h.defaultPortrait = '';
         h.images = [];
+        // A portrait that was also the Tea Time one goes with its file; a picture uploaded for that screen stays.
+        if (h.teaPortrait && files.includes(canonicalPortraitPath(h.teaPortrait))) delete h.teaPortrait;
     }
     settings.imageHashes = {};
     saveSettings();
