@@ -945,6 +945,12 @@
 .snpc-fly-button { min-width: 92px; min-height: 64px; padding: 6px 12px; border: 1px solid #e6d8bd; border-radius: 14px; color: #fff; font: 600 15px system-ui, sans-serif; text-shadow: 0 1px 2px #000; cursor: pointer; touch-action: none; background: linear-gradient(90deg, #39799bd0 var(--full, 0%), #1b1a19c0 var(--full, 0%)); }
 .snpc-fly-button.is-down { border-color: #ffd65a; box-shadow: 0 0 12px #ffd65a90; }
 .snpc-fly .snpc-cheer { max-width: calc(100% - 250px); }
+.snpc-archery { cursor: crosshair; }
+.snpc-fly-wind { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 3px #000, 0 0 7px #000a; }
+.snpc-fly-big.is-words { top: 13%; padding: 0 10px; font-size: clamp(24px, 5vw, 38px); }
+.snpc-archery .snpc-fly-pops { top: 34px; }
+.snpc-archery .snpc-fly-pops .is-rival { font: 600 14px system-ui, sans-serif; }
+.snpc-archery .snpc-fly-pops .is-bad { color: #ffc2b4; }
 .snpc-fly [hidden] { display: none; }
 .snpc-board { max-width: 440px; margin: 14px 0 4px; padding: 10px 14px; border: 1px solid #a4947d80; border-radius: 10px; background: #0003; text-align: left; }
 .snpc-act-result .snpc-board { margin-inline: auto; }

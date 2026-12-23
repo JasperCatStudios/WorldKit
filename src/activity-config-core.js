@@ -65,6 +65,9 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     flightRide: '',               // Ring Flight: what was ridden last, which game, and whether up and down are the other way round
     flightGame: 'rings',
     flightInvert: false,
+    archeryWeapon: '',            // Archery Range: the weapon, the way to aim (point, pull or taps) and whether the sight allows for the drop
+    archeryAim: 'point',
+    archeryHelp: true,
     highScores: {},               // the best scores, by world and player, kept across chats
     scoreStory: true,             // a new best tells the story whose score was beaten
     rivalScores: true,            // now and then somebody beats the player's score
@@ -133,7 +136,7 @@ export function normalizeActivitySettings(raw) {
         mechControls: Object.fromEntries(Object.entries(obj(r.mechControls)).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && (v === 'pointer' || v === 'button')).slice(0, 30)),
         myRecipes: normalizeMyRecipes(r.myRecipes, normalizeRecipe),
         assist: bool('assist'), missionWalk: bool('missionWalk'),
-        flightRide: text(r.flightRide, 20), flightGame: r.flightGame === 'race' ? 'race' : 'rings', flightInvert: bool('flightInvert'), statTraining: bool('statTraining'), scoreStory: bool('scoreStory'), rivalScores: bool('rivalScores'),
+        flightRide: text(r.flightRide, 20), flightGame: r.flightGame === 'race' ? 'race' : 'rings', flightInvert: bool('flightInvert'), archeryWeapon: text(r.archeryWeapon, 20), archeryAim: ['pull', 'taps'].includes(r.archeryAim) ? r.archeryAim : 'point', archeryHelp: bool('archeryHelp'), statTraining: bool('statTraining'), scoreStory: bool('scoreStory'), rivalScores: bool('rivalScores'),
         highScores: normalizeHighScores(r.highScores, normalizeBests),
         actionKey: normalizeActionKey(r.actionKey, d.actionKey),
         flipKey: normalizeActionKey(r.flipKey, d.flipKey),
@@ -157,7 +160,7 @@ export function normalizeActivitySettings(raw) {
 /* ------------------------------------------------------------------ presets */
 
 /** The kinds of activity the module can run. A preset lists which are on, and may relabel them. */
-export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission', 'meal', 'flight']);
+export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission', 'meal', 'flight', 'archery']);
 
 /** Tabs of the hub. */
 export const HUB_TABS = Object.freeze([
@@ -185,6 +188,7 @@ export const GENERIC_ACTIVITIES = Object.freeze([
     { id: 'missions', label: 'Missions', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'Take up to three people into a dungeon: fights, treasure, a boss and a rating.', solo: true, minutes: 180 },
     { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'Targets pop up and fade. Tap each one before it is gone.', solo: true },
     { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'Targets run, pop up, swing and fly past. Hit them before they get away.', solo: true },
+    { id: 'archery', label: 'Archery Range', kind: 'archery', tab: 'training', icon: 'fa-bullseye', blurb: 'Ten shots against your partner: mind the distance and the wind, and let go.', solo: true },
     { id: 'flight', label: 'Ring Flight', kind: 'flight', tab: 'training', icon: 'fa-wind', blurb: 'Fly or ride through the rings before time runs out, or race for them.', solo: true },
     { id: 'exam', label: 'Exam', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass it to raise a skill one rank and earn a credential. Needs an examiner.' },
     { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Plant, tend and harvest. Plants grow as you tend them on different days.', solo: true },
@@ -267,7 +271,7 @@ function normalizeActivity(raw) {
         ...(kind === 'harvest' ? { mode: HARVEST_MODES.includes(r.mode) ? r.mode : (HARVEST_MODES.includes(id) ? id : '') } : {}),
         ...(Object.keys(extra).length ? { extra } : {}),
         label: text(r.label, 40) || id,
-        tab: HUB_TABS.some(t => t[0] === r.tab) ? r.tab : (kind === 'memory' || kind === 'mastermind' || kind === 'exam' ? 'study' : kind === 'craft' ? 'crafting' : kind === 'mission' ? 'missions' : kind === 'drill' || kind === 'flight' ? 'training' : 'leisure'),
+        tab: HUB_TABS.some(t => t[0] === r.tab) ? r.tab : (kind === 'memory' || kind === 'mastermind' || kind === 'exam' ? 'study' : kind === 'craft' ? 'crafting' : kind === 'mission' ? 'missions' : kind === 'drill' || kind === 'flight' || kind === 'archery' ? 'training' : 'leisure'),
         icon: /^fa-[a-z0-9-]+$/.test(String(r.icon || '')) ? r.icon : 'fa-star',
         blurb: text(r.blurb, 120),
         // A looping music tag from the sound map, played while this activity is open (empty means none).

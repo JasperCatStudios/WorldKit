@@ -49,7 +49,7 @@ export function runFlight(win, ctx) {
 
     win.resetTalk();
     win.setView('play');
-    win.setTitle(label, 'fa-wind');
+    win.setTitle(label, ctx.icon || 'fa-wind');
     win.setHelp([
         { title: 'The goal', text: race ? `Two laps through the gates, in order, before ${rival}. A gate you leave out costs 2 seconds.` : 'Go through as many rings as you can before the time is up, in any order. Gold rings lie off the way: they are worth three times as much and give 5 seconds.' },
         { title: 'How to steer', text: `${flightHow(mount)} An arrow at the edge shows where the next ring is.` },
@@ -96,7 +96,7 @@ export function runFlight(win, ctx) {
         const stat = runStatsOf(activeCombatType())[race ? 'speed' : 'handling'];
         const points = trainingPoints(rewards.grade, run.difficulty);
         const told = out ? (out.winner === 'player' ? `You beat ${rival}` : out.winner === 'draw' ? `A draw with ${rival}` : `${rival} won`) : `${run.got} of ${goalOf(run)} rings`;
-        const board = { board: ctx.bestKey, label: `${label} (${mount.label.toLowerCase()}, ${race ? 'race' : 'rings'})`, profs: mount.profs, top: topFlight(mount.id, ctx.game, 'normal'), partner };
+        const board = { board: ctx.bestKey, label: `${label} (${mount.label.toLowerCase()}, ${race ? 'race' : 'rings'})`, profs: mount.profs, top: topFlight(mount.id, ctx.game, ctx.difficulty), partner };
         const lines = settleActivity({
             extra: scoreNews(board, record, run.points),
             activityId: ctx.activityId, label, partner, subject: ctx.subject || '', lines: win.talk(),

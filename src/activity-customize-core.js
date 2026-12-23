@@ -47,6 +47,7 @@ export const KIND_EXAMPLES = Object.freeze({
     drill: 'skill drill',
     exam: 'certification exam',
     meal: 'share a meal with a guest',
+    archery: 'aim and shoot at a range (Fire Emblem: Archery Range; Bleach: Kidō Range)',
     flight: 'fly, ride or run through rings, or race (Fire Emblem: Flying and Riding)',
     mission: 'Missions, a dungeon with a party of up to four, fights, loot and a rating',
 });
