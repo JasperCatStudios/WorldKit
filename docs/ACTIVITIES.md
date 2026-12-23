@@ -69,12 +69,12 @@ You need ordinary expression pictures of the character: PNG, transparent backgro
 | Angry | `anger.png` | Displeased |
 | Surprised | `surprise.png` | Uneasy, when there is no Sad |
 
-1. Put the pictures in one folder.
-2. Drag the folder onto `worldkit.bat` of the **Expression Animator**. It finds the eyes, paints the blinks and writes the file into `animated`. WorldKit does the breathing and swaying itself, so the file stays small (about 1 MB).
+1. Get the **Expression Animator**: open the **Content Kit** tab, then **Tools**, and press **Download**. It runs on a computer with Python, not on a phone. Unzip it and double-click `setup.bat` once.
+2. Put the pictures in one folder and drag the folder onto `worldkit.bat`. It finds the eyes, paints the blinks and writes the file into `animated`. WorldKit does the breathing and swaying itself, so the file stays small (about 1 MB).
 3. If a blink looks wrong, drag the folder onto `fix_eyes.bat`, mark the eyes, and do step 2 again.
 4. Add the file on the character's **Gallery** tab.
 
-**Talking is an optional extra step, by hand.** Make a folder `mouths` beside the pictures. Copy a picture into it twice, and paint the mouth a little open in one (`neutral-1.png`) and wide open in the other (`neutral-2.png`). Change nothing else in them. Do it for as many faces as you like, then repeat step 2.
+**Talking is optional.** Use `worldkit_talking.bat` in step 2 instead. It finds each mouth by itself: a shut mouth opens, an open one closes a little, and a mouth behind a hand stays still. Look at `animated/mouths.png` afterwards. If one looks wrong, paint it by hand: make a folder `mouths` beside the pictures, copy the picture into it twice, change only the mouth, name the copies `neutral-1.png` (a little open) and `neutral-2.png` (wide open), and repeat step 2.
 
 The file format, and a second kind made of hand-cut layers whose hair swings by itself, are described in `src/moving-portrait-core.js`.
 - PNG, WebP and JPG all work, and a see-through background gets a dark one behind it. An animated WebP or GIF keeps moving. Still pictures larger than 1536 pixels are made smaller when you upload them.

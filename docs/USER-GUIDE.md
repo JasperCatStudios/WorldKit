@@ -1512,13 +1512,14 @@ WorldKit works fully without it. Fights, the battle map, the terrain and the fig
 ### How to use it
 
 1. Open the Worldkit menu and go to **Content Kit**. It asks GitHub for the list. Nothing is downloaded yet.
-2. Open an area: Worlds and characters, Battle figures and maps, Artwork, Sounds, Tracker looks and presets, or Making your own pictures. An area with nothing in it is not shown. Each entry shows its size.
+2. Open an area: Worlds and characters, Battle figures and maps, Artwork, Sounds, Tracker looks and presets, Making your own pictures, or Tools. An area with nothing in it is not shown. Each entry shows its size.
 3. Press **Import** on a world, a character pack, a look and so on. That one file is fetched and goes into Worldkit. Pressing it again refreshes it and never makes a copy.
    - A **world with people and rules together** is added to your saved worlds, beside the one you are in, which is not changed. Open it in World Management. To start it afresh, press **Remove** and import it again; that deletes what you played there.
    - **Family trees and circles** are for when you have the characters already. They go into the world you have open, for all its chats. Import the characters first: the trees find them by name. Nothing already in your tree is changed, and **Remove** takes out only what the file added.
 4. Press **Download** on artwork or sounds. Only that pack is fetched. A big sound library asks which categories you want and fetches only those; **Change** lets you pick again.
-5. **Remove** takes it off again. For a pack, that deletes exactly the files it brought.
-6. **Update** appears on a pack when a newer version is out.
+5. **Tools** are programs for your own computer, such as the **Expression Animator**, which makes expression pictures breathe, blink and talk. **Download** saves a zip where your browser keeps downloads, and **Guide** opens its instructions. Nothing is added to SillyTavern.
+6. **Remove** takes it off again. For a pack, that deletes exactly the files it brought.
+7. **Update** appears on a pack when a newer version is out.
 
 **Downloading everything.** Open **Address, and downloading everything at once** at the bottom and press **Download everything**. SillyTavern fetches the whole repository with git, the same way **Extensions, Install extension** does. If you already have the whole kit it keeps working as before. To keep only parts of it, press **Delete download** there, then pick what you want.
 

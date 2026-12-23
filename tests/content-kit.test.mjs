@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mergeKitPacks, packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES } from '../src/content-kit.js';
+import { mergeKitPacks, packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES, kitPageUrl } from '../src/content-kit.js';
 import { standIn, standInFace, creatureOf } from '../src/combat-standin.js';
 import { WEAPON_STYLES } from '../src/combat-map-core.js';
 
@@ -49,6 +49,15 @@ test('every kind of content has a place on the screen; a big file may be a link'
     assert.deepEqual(KIT_AREAS.flatMap(a => a.types).sort(), Object.keys(KIT_TYPES).sort());
     const [a, b] = normalizeCatalog({ items: [{ type: 'lora', name: 'L', file: 'loras/l.md', link: 'https://example.com/l' }, { type: 'lora', name: 'M', file: 'loras/m.md', link: 'javascript:alert(1)' }] }).items;
     assert.deepEqual([a.link, b.link], ['https://example.com/l', undefined]);
+});
+
+test('a tool has a section of its own, a guide and nothing to import', () => {
+    const [good, bad] = normalizeCatalog({ items: [{ type: 'tool', name: 'T', file: 'tools/t.zip', guide: 'tools/t/README.md' }, { type: 'tool', name: 'U', file: 'tools/u.zip', guide: '../x' }] }).items;
+    assert.equal(good.guide, 'tools/t/README.md');
+    assert.equal(bad.guide, undefined);
+    assert.deepEqual(KIT_AREAS.find(a => a.id === 'tools').types, ['tool']);
+    assert.equal(kitPageUrl('https://github.com/me/kit.git', good.guide), 'https://github.com/me/kit/blob/HEAD/tools/t/README.md');
+    assert.equal(kitPageUrl('https://example.com/me/kit.git', good.guide), '');
 });
 
 test('WorldKit carries no game art, and draws a stand-in for every kind of weapon', () => {

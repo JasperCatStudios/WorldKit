@@ -27,6 +27,7 @@ export const KIT_TYPES = Object.freeze({
     'combat-art': 'Combat art',
     lora: 'LoRAs (picture styles)',
     animation: 'Animation data',
+    tool: 'Tools',
 });
 
 /** How the screen arranges them. */
@@ -37,6 +38,7 @@ export const KIT_AREAS = Object.freeze([
     { id: 'sounds', label: 'Sounds', icon: 'fa-volume-high', types: ['sounds'] },
     { id: 'looks', label: 'Tracker looks and presets', icon: 'fa-palette', types: ['regex', 'preset'] },
     { id: 'making', label: 'Making your own pictures', icon: 'fa-wand-magic-sparkles', types: ['workflow', 'lora', 'animation'] },
+    { id: 'tools', label: 'Tools', icon: 'fa-screwdriver-wrench', types: ['tool'], note: 'Programs you run on your own computer, outside SillyTavern. Download saves a zip where your browser keeps downloads: unzip it, then follow its guide.' },
 ]);
 
 /* ---- packs: the parts of the kit that are many files ------------------------------------- */
@@ -182,6 +184,7 @@ export function normalizeCatalog(raw) {
             description: String(it.description ?? '').trim().slice(0, 300),
             group: String(it.group ?? '').trim().slice(0, 80),
             ...(/^https:\/\//.test(String(it.link ?? '')) ? { link: String(it.link) } : {}),
+            ...(safePath(it.guide) ? { guide: String(it.guide) } : {}),
             size: Number.isFinite(Number(it.size)) && Number(it.size) >= 0 ? Math.round(Number(it.size)) : 0,
         });
     }
@@ -228,6 +231,12 @@ export function githubRepoOf(address) {
     } catch {
         return null;
     }
+}
+
+/** The page on github.com that shows a file of the kit, or '' when the kit is kept somewhere else. */
+export function kitPageUrl(address, file) {
+    const repo = githubRepoOf(address);
+    return repo && safePath(file) ? `https://github.com/${repo.owner}/${repo.repo}/blob/HEAD/${String(file).split('/').map(encodeURIComponent).join('/')}` : '';
 }
 
 /** A regex file may hold one script or a list of them. */

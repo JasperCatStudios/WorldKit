@@ -18,7 +18,7 @@ import { chooseSoundCategories } from './ui-sound-library.js';
 import { soundSettings, saveSoundSettings, loadSoundMap, forgetSoundMap, effectiveMapUrl } from './sound-runtime.js';
 import {
     DEFAULT_KIT_URL, KIT_AREAS, isKitUrl, kitFolderName, kitFileUrl, normalizeCatalog, groupCatalog, scriptsFromFile, mergeRegexScripts,
-    formatBytes, kitPlace, packFileUrl,
+    formatBytes, kitPlace, kitPageUrl, packFileUrl,
 } from './content-kit.js';
 import { chosenPacks, readRemote, fetchRemote, downloadPack, removePack } from './kit-store.js';
 
@@ -610,6 +610,14 @@ function itemRow(item, rerender) {
         row.append(button('Open the page', 'fa-arrow-up-right-from-square', () => { window.open(item.link, '_blank', 'noopener'); }, { title: item.link }));
         return row;
     }
+    if (item.type === 'tool') {
+        const buttons = el('div', 'snpc-kit-buttons');
+        const page = item.guide ? kitPageUrl(savedUrl(), item.guide) : '';
+        buttons.append(button('Download', 'fa-download', () => saveToBrowser(item), { title: 'Saves a zip where your browser keeps downloads' }));
+        if (page) buttons.append(button('Guide', 'fa-book-open', () => { window.open(page, '_blank', 'noopener'); }, { title: 'How to set it up and use it, on GitHub' }));
+        row.append(buttons);
+        return row;
+    }
     if (item.type === 'lora' || item.type === 'animation') {
         row.append(button('Download', 'fa-download', () => saveToBrowser(item), { title: 'Saves the file where your browser keeps downloads' }));
         return row;
@@ -756,6 +764,7 @@ function renderCatalog(view, rerender) {
         const bytes = formatBytes(mine.reduce((n, s) => n + s.bytes, 0));
         head.append(el('b', '', area.label), el('small', 'notes', ` ${items.length}${bytes ? ` · ${bytes}` : ''}${here ? ` · ${here} on this computer` : ''}`));
         details.append(head);
+        if (area.note) details.append(el('p', 'notes', area.note));
         for (const section of mine) {
             if (mine.length > 1) details.append(el('h4', 'snpc-kit-type', section.label));
             if (section.type === 'families') details.append(el('p', 'notes', 'These go into the world you have open, for all its chats. Import the characters first: the trees find them by name.'));
