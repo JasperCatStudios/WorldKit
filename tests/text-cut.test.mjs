@@ -46,3 +46,11 @@ test('activity talk: a memory block is cut at a line', () => {
         assert.deepEqual(kept, lines(200).slice(0, kept.length));
     }
 });
+
+test('activity talk: a Cognition block goes in whole, however long', () => {
+    const cognition = `[WHAT MIRA REMEMBERS, AND HOW MIRA SEES THE OTHERS HERE]\n${lines(90).join('\n')}\nThese are yours. Never say a secret to someone who does not know it.`;
+    assert.ok(cognition.length > 2000);
+    assert.ok(buildTalkRequest({ partner: 'Mira', user: 'You', activity: 'tea', beat: 'chat', cognition, playerText: 'Hi' }).system.includes(cognition));
+    assert.ok(buildGroupRequest({ names: ['Mira', 'Jon'], user: 'You', activity: 'tea', cognition, playerText: 'Hi', how: '' }).system.includes(cognition));
+    assert.ok(!/undefined/.test(buildTalkRequest({ partner: 'Mira', user: 'You', activity: 'tea', beat: 'start' }).system));
+});

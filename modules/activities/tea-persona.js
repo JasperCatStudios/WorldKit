@@ -6,9 +6,10 @@ import { profileText } from '../../src/profile-text.js';
 import { likesPromptText } from '../../src/likes-core.js';
 import { term } from '../../src/activity-terms.js';
 import { cutBlock } from '../../src/text-cut-core.js';
+import { voiceSkips } from '../../src/cognition-voice.js';
 import { viewOfPlayer } from '../../src/cognition.js';
 import { parseTeaReply, moodWord, historyLine, KINDS } from '../../src/activity-tea-core.js';
-import { activitySettings, cardOf, userName } from './activities-runtime.js';
+import { activitySettings, activityCognition, cardOf, userName } from './activities-runtime.js';
 
 /**
  * Tea Time's talk with the model (fork): builds the prompts and reads the
@@ -22,7 +23,7 @@ import { activitySettings, cardOf, userName } from './activities-runtime.js';
 const clip = (s, n) => String(s ?? '').replace(/\r/g, '').trim().slice(0, n);
 
 /** The system prompt, the same in every round of a session (so a provider that caches prompts saves cost). */
-export function teaSystem({ state, preset }) {
+export function teaSystem({ state, preset, cognition = '' }) {
     const s = activitySettings();
     const user = userName();
     const guest = state.guest;
@@ -30,15 +31,16 @@ export function teaSystem({ state, preset }) {
     const card = cardOf(guest);
     const ctx = getContext();
     const story = (ctx?.chat || []).filter(m => !m.is_system).slice(-Math.max(0, s.teaContextMessages)).map(m => `${m.name}: ${m.mes}`).join('\n\n');
-    const blocks = contextBlocks('activities');
-    // How the guest sees the player, from Cognition: words, never numbers.
-    const view = viewOfPlayer(guest);
+    const blocks = contextBlocks('activities', { skip: voiceSkips('activities') });
+    // How the guest sees the player, from Cognition: words, never numbers. The guest's own block says it already when there is one.
+    const view = cognition ? '' : viewOfPlayer(guest);
     return [
         `You voice ${guest} in a short two-person ${tea} scene with ${user}. The scene is a game: you react in character and you judge how well ${user}'s words land with you. `
         + 'A separate program does the scoring from your single `reaction` word, so be honest and not generous.',
         card ? `[profile] ${clip(profileText(card), 700)}` : '',
         card && likesPromptText(card.prefs) ? `[tastes] ${clip(likesPromptText(card.prefs), 600)}\n(Use these to react. Never list or state them; show them through tone and small details.)` : '',
         view ? `[how ${guest} sees ${user}] ${clip(view, 400)}` : '',
+        cognition,
         `[mood now] ${moodWord(state)}`,
         story ? `[story]\n${clip(story, 2500)}` : '',
         ...blocks.map(b => cutBlock(b, 1200)),
@@ -47,6 +49,12 @@ export function teaSystem({ state, preset }) {
         + 'A good answer shows attention to you, or to the story, or to your tastes.',
     ].filter(Boolean).join('\n\n');
 }
+
+/**
+ * The guest's Cognition block, the same in every round: it is asked for with no talk, so the system prompt stays word for word and a
+ * provider that caches prompts still does.
+ */
+const teaCognition = (state) => activityCognition([state.guest], [], '', activitySettings().teaContextMessages);
 
 const KIND_LIST = KINDS.join(', ');
 
@@ -117,7 +125,7 @@ async function converse(system, user, { expectOpeners, last, guest, player }) {
  * @returns {Promise<{ line: string, openers: object[], why: string }>} why is '' on success; a failed start returns an empty line
  */
 export async function requestStart({ state, preset }) {
-    const { parsed, why } = await converse(teaSystem({ state, preset }), startPrompt({ state, preset }), { expectOpeners: true, last: false, guest: state.guest, player: userName() });
+    const { parsed, why } = await converse(teaSystem({ state, preset, cognition: await teaCognition(state) }), startPrompt({ state, preset }), { expectOpeners: true, last: false, guest: state.guest, player: userName() });
     if (!parsed || !parsed.line) return { line: '', openers: [], why: why || 'the greeting was missing' };
     speakLine(state.guest, parsed.line, { save: false });
     return { line: parsed.line, openers: parsed.openers, why: '' };
@@ -129,7 +137,7 @@ export async function requestStart({ state, preset }) {
  */
 export async function requestRound({ state, preset, said, askNext }) {
     const last = state.round + 1 >= state.rounds;
-    const res = await converse(teaSystem({ state, preset }), roundPrompt({ state, said, ask: askNext }), { expectOpeners: !last, last, guest: state.guest, player: userName() });
+    const res = await converse(teaSystem({ state, preset, cognition: await teaCognition(state) }), roundPrompt({ state, said, ask: askNext }), { expectOpeners: !last, last, guest: state.guest, player: userName() });
     if (res.parsed?.line) speakLine(state.guest, res.parsed.line, { save: false });
     return res;
 }

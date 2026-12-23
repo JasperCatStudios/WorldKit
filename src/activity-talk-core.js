@@ -75,6 +75,8 @@ export function cannedLine(beat, outcome = '', rng = Math.random) {
 }
 
 const clip = (s, n) => String(s ?? '').replace(/\r/g, '').trim().slice(0, n);
+/** A Cognition block comes already cut to its own budget (cognition-voice-core.js), so it goes in whole. */
+const whole = (s) => String(s ?? '').trim();
 /** The persona and memory blocks are lists: they end at a whole line. */
 const clipBlock = (s, n) => cutBlock(String(s ?? '').replace(/\r/g, ''), n);
 
@@ -82,14 +84,15 @@ const clipBlock = (s, n) => cutBlock(String(s ?? '').replace(/\r/g, ''), n);
  * The request for one line.
  * @param {{
  *   partner: string, user: string, activity: string, beat: string, stateText?: string, playerText?: string, event?: string, rule?: string,
- *   story?: string, blocks?: string[], rivalry?: string, likes?: string, talkSoFar?: {who:string,text:string}[], language?: string
+ *   story?: string, blocks?: string[], cognition?: string, rivalry?: string, likes?: string, talkSoFar?: {who:string,text:string}[], language?: string
  * }} a
  * @returns {{ system: string, user: string }}
  */
 /**
  * One request for several people at once: each answers in the same reply, as "Name: line" (group-talk.js splits it).
  * @param {{ names: string[], user: string, activity: string, people?: { name: string, about: string }[], enemies?: { name: string, note: string }[],
- *   story?: string, blocks?: string[], stateText?: string, talkSoFar?: object[], playerText: string, how: string, rule?: string }} a
+ *   story?: string, blocks?: string[], cognition?: string, stateText?: string, talkSoFar?: object[], playerText: string, how: string, rule?: string }} a
+ *   cognition: what they remember and know (cognitionForVoice), as it is
  */
 export function buildGroupRequest(a) {
     const foes = a.enemies || [];
@@ -98,6 +101,7 @@ export function buildGroupRequest(a) {
         a.story ? `Story context:\n${clip(a.story, 4000)}` : '',
         ...(a.blocks || []).map(b => clipBlock(b, 1500)).filter(Boolean),
         ...(a.people || []).filter(p => p.about).map(p => `[ABOUT ${p.name}:\n${clip(p.about, 700)}\n]`),
+        whole(a.cognition),
         foes.length ? `Enemies, not friends: ${foes.map(f => `${f.name}${f.note ? ` (${clip(f.note, 120)})` : ''}`).join('; ')}. They answer as enemies. A beast or a monster that cannot speak says nothing, or makes a sound.` : '',
         a.stateText ? `How it stands: ${clip(a.stateText, 600)}` : '',
         (a.talkSoFar || []).length ? `What was said so far:\n${a.talkSoFar.slice(-8).map(l => `${l.who}: ${clip(l.text, 200)}`).join('\n')}` : '',
@@ -115,6 +119,7 @@ export function buildTalkRequest(a) {
         ...(a.blocks || []).map(b => clipBlock(b, 1500)).filter(Boolean),
         a.rivalry ? clip(a.rivalry, 800) : '',
         a.likes ? `About you: ${clip(a.likes, 400)}` : '',
+        whole(a.cognition),
         a.stateText ? `How it stands: ${clip(a.stateText, 300)}.` : '',
         (a.talkSoFar || []).length ? `What was said so far:\n${a.talkSoFar.slice(-6).map(l => `${l.who}: ${clip(l.text, 200)}`).join('\n')}` : '',
         `Task: ${String(REACTIONS[beat]).replace('{cursedTile}', String(a.words?.cursedTile || 'cursed tile'))}${beat === 'moment' && a.event ? `\nWhat happened: ${clip(a.event, 200)}.` : ''}${a.playerText ? `\n${a.user} said: ${clip(a.playerText, 300)}` : ''}`,

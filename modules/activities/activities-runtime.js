@@ -4,6 +4,7 @@ import { term } from '../../src/activity-terms.js';
 import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
 import { requestOnConnection } from '../../src/connections.js';
 import { contextBlocks } from '../../src/context-blocks.js';
+import { cognitionForVoice, voiceSkips } from '../../src/cognition-voice.js';
 import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js';
 import { hasVoiceFor } from '../../src/tts.js';
 import { addRecord, rivalryBlock } from '../../src/rivalry.js';
@@ -382,6 +383,15 @@ export function talkAllowed(beat) {
 }
 
 /**
+ * What the people talking remember and know, from Cognition ('' when that is off). `shown`: how many of the story's last messages the
+ * request carries. Enemies and other names Cognition does not know are left out by it.
+ */
+export function activityCognition(names, talkSoFar = [], playerText = '', shown = activitySettings().contextMessages) {
+    const said = talkSoFar.slice(-6).map(l => `${l.who}: ${l.text}`).concat(playerText ? `${userName()}: ${playerText}` : []).join('\n');
+    return cognitionForVoice('activities', { voices: names, said, shown });
+}
+
+/**
  * One line from the partner. Never throws. Returns { text, canned }; text is '' when nothing is to be said (a beat held back by the
  * cooldown, the table talk switched off, or a moment with no model to voice it).
  * With the partner's talk off, or after a failed request, a beat falls back to a built-in line if that setting allows it.
@@ -403,7 +413,7 @@ export async function askPartner({ partner, label, beat, stateText = '', playerT
         const req = buildTalkRequest({
             partner, user: userName(), activity: label.toLowerCase(), beat, stateText, playerText, talkSoFar, event,
             words: { cursedTile: term(activePreset(), 'cursedTile') },
-            story, blocks: contextBlocks('activities'), rivalry: rivalryBlock(partner, userName()),
+            story, blocks: contextBlocks('activities', { skip: voiceSkips('activities') }), cognition: await activityCognition([partner], talkSoFar, playerText), rivalry: rivalryBlock(partner, userName()),
             likes: card ? likesPromptText(card.prefs) : '', rule: DIALOGUE_RULE,
         });
         const raw = await requestOnConnection('activitiesProfileId', req.system, req.user, s.talkTokens);
@@ -432,7 +442,8 @@ export async function askGroup({ names, enemies = [], others = [], label, stateT
         const req = buildGroupRequest({
             names, user: me, activity: label.toLowerCase(), enemies, stateText, playerText, talkSoFar,
             people: names.filter(n => !enemies.some(e => e.name === n)).map(n => { const card = cardOf(n); return { name: n, about: card ? String(profileText(card) || '') : '' }; }),
-            story: chat.map(m => `${m.name}: ${m.mes}`).join('\n\n'), blocks: contextBlocks('activities'), rule: DIALOGUE_RULE, how: groupInstruction(names, me),
+            story: chat.map(m => `${m.name}: ${m.mes}`).join('\n\n'), blocks: contextBlocks('activities', { skip: voiceSkips('activities') }), rule: DIALOGUE_RULE,
+            cognition: await activityCognition(names, talkSoFar, playerText), how: groupInstruction(names, me),
         });
         const raw = await requestOnConnection('activitiesProfileId', req.system, req.user, Math.max(Number(s.talkTokens) || 0, Math.min(700, 110 * names.length)));
         const out = parseGroupReply(raw, names, { also: [me, 'You', ...others].filter(n => !names.includes(n)) }).map(l => ({ who: l.who, text: dialogueOnly(l.text, l.who) })).filter(l => l.text);
