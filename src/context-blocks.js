@@ -44,8 +44,12 @@ export function personaBlock(moduleId) {
     }
 }
 
-/** What other extensions have put into the story prompt, or '' when it is off or empty. */
-export function extensionMemoryBlock(moduleId) {
+/**
+ * What other extensions have put into the story prompt, or '' when it is off or empty.
+ * `skip`: slots to leave out, by the start of their name. A module with a Cognition block of its own (cognition-voice.js) leaves out
+ * the story's, which was written for whoever was in the last scene.
+ */
+export function extensionMemoryBlock(moduleId, { skip = [] } = {}) {
     if (!moduleSends(moduleId, 'memory')) return '';
     try {
         const settings = getSettings();
@@ -54,7 +58,7 @@ export function extensionMemoryBlock(moduleId) {
         const slots = getContext().extensionPrompts || {};
         const parts = [];
         for (const key of Object.keys(slots).sort()) {
-            if (!prefixes.some(p => key.startsWith(p))) continue;
+            if (!prefixes.some(p => key.startsWith(p)) || skip.some(p => key.startsWith(p))) continue;
             const value = String(slots[key]?.value ?? '').trim();
             if (value) parts.push(value);
         }
@@ -68,6 +72,6 @@ export function extensionMemoryBlock(moduleId) {
 }
 
 /** Both blocks for a module, as a list with the empty ones left out. */
-export function contextBlocks(moduleId) {
-    return [personaBlock(moduleId), extensionMemoryBlock(moduleId)].filter(Boolean);
+export function contextBlocks(moduleId, opts = {}) {
+    return [personaBlock(moduleId), extensionMemoryBlock(moduleId, opts)].filter(Boolean);
 }

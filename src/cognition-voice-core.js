@@ -19,6 +19,32 @@ import { DEFAULT_WEIGHTS } from './cognition-settings-core.js';
 /** Under a block for one voice. */
 export const OWN_LINE = 'These are yours. Never say a secret to someone who does not know it.';
 
+/**
+ * Remembers the last blocks for a short while. A fight asks for the same person several times a turn, and each block may cost a
+ * search. A block being built is shared too, so two lines asked for at once build it once. `revision` is Cognition's change counter:
+ * when anything in Cognition changed, nothing kept before counts.
+ */
+export function createVoiceCache({ ttl = 60000, max = 24, now = Date.now, revision = () => 0 } = {}) {
+    const kept = new Map();
+    return {
+        /** @param {string} key  @param {() => Promise<any>} build */
+        get(key, build) {
+            const rev = revision();
+            const hit = kept.get(key);
+            if (hit && hit.rev === rev && now() - hit.at < ttl) return hit.value;
+            const value = Promise.resolve().then(build);
+            const entry = { rev, at: now(), value };
+            kept.delete(key);
+            kept.set(key, entry);
+            // A failed one is not kept, so the next line tries again.
+            value.catch(() => { if (kept.get(key) === entry) kept.delete(key); });
+            while (kept.size > max) kept.delete(kept.keys().next().value);
+            return value;
+        },
+        clear() { kept.clear(); },
+    };
+}
+
 const EMPTY = Object.freeze({ text: '', tokens: 0, people: [], voices: [], present: [] });
 
 /** The block's first line, naming who it is for. */

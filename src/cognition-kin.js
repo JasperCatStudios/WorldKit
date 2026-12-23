@@ -174,11 +174,11 @@ export function kinTiesForChat() {
     return out;
 }
 
-/** The Family and Circles lines for the block. */
-export function kinLinesForBlock({ scene, recentText, similarity, threshold }) {
+/** The Family and Circles lines for the block. `most`: at most this many a person, when fewer than the setting. */
+export function kinLinesForBlock({ scene, recentText, similarity, threshold, most: only = null }) {
     const on = kinOn();
     if (!on.any) return null;
-    const most = cognitionSettings().inject.kinPerCharacter;
+    const most = Math.min(cognitionSettings().inject.kinPerCharacter, only ?? Infinity);
     return kinBlockLines({
         worlds: chatWorlds(), worldOf: worldOfId, roster: cognitionRoster(), scene, recentText, similarity, threshold, most,
         family: on.family, circles: on.circles,

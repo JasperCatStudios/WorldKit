@@ -21,6 +21,9 @@ export const INJECT_WHO = Object.freeze({ scene: 'Who is in the scene', mentione
 /** Starting weights for ranking memories and moments. Re-spread over the signals present. */
 export const DEFAULT_WEIGHTS = Object.freeze({ importance: 35, similarity: 30, triggers: 20, recency: 10, emotion: 5 });
 
+/** The places outside the story that get a Cognition block of their own (cognition-voice.js), as the settings name them. */
+export const VOICE_PLACES = Object.freeze({ phone: 'Phone', activities: 'Activities', combat: 'Combat' });
+
 export const COGNITION_DEFAULTS = Object.freeze({
     enabled: true,
     /** The light pass after every reply (events, memories, moments). */
@@ -62,6 +65,16 @@ export const COGNITION_DEFAULTS = Object.freeze({
     loopsClosedKeep: 10,
     /** The recall agent (cognition-agent-core.js): a few searches of its own before each reply, on its own connection. */
     recall: RECALL_AGENT_DEFAULTS,
+    /**
+     * The phone, the activities and the fights: a small block for whoever speaks there. `budget` is for one person (approx tokens),
+     * `groupBudget` for several answering in one request, all together. `search`: find memories by meaning for each request (fights
+     * ask several times a turn, so not there).
+     */
+    places: Object.freeze({
+        phone: Object.freeze({ on: true, budget: 800, groupBudget: 1000, search: true }),
+        activities: Object.freeze({ on: true, budget: 400, groupBudget: 600, search: true }),
+        combat: Object.freeze({ on: true, budget: 300, groupBudget: 600, search: false }),
+    }),
     inject: Object.freeze({
         enabled: true,
         position: 'chat',
@@ -125,6 +138,21 @@ export function normalizeInject(raw) {
     };
 }
 
+export function normalizePlaces(raw) {
+    const r = isObj(raw) ? raw : {};
+    const out = {};
+    for (const [id, d] of Object.entries(COGNITION_DEFAULTS.places)) {
+        const p = isObj(r[id]) ? r[id] : {};
+        out[id] = {
+            on: bool(p.on, d.on),
+            budget: int(p.budget, 100, 8000, d.budget),
+            groupBudget: int(p.groupBudget, 100, 8000, d.groupBudget),
+            search: bool(p.search, d.search),
+        };
+    }
+    return out;
+}
+
 /** The whole settings object, repaired. Safe on undefined and on garbage. */
 export function normalizeCognitionSettings(raw) {
     const r = isObj(raw) ? raw : {};
@@ -152,6 +180,7 @@ export function normalizeCognitionSettings(raw) {
         loopsStaleAfter: int(r.loopsStaleAfter, 0, 5000, d.loopsStaleAfter),
         loopsClosedKeep: int(r.loopsClosedKeep, 0, 200, d.loopsClosedKeep),
         recall: normalizeRecallAgent(r.recall),
+        places: normalizePlaces(r.places),
         inject: normalizeInject(r.inject),
     };
 }
