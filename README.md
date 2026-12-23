@@ -73,9 +73,9 @@ Click any picture to see it full size.
 | :--- | :--- |
 | **Phone** | Characters text you, send selfies and voice notes, and start conversations. Ships with ComfyUI workflows in the content pack. |
 | **Games** | Chess, 21, poker, whist, battleship and more, played against your characters. |
-| **Combat** | Duels by the rules of a world type. Presets for Fire Emblem, Bleach, Black Clover and Attack on Titan, or build your own. |
+| **Combat** | Battles on a map, or turn by turn, by the rules of your world. Fire Emblem, Bleach, Black Clover and Attack on Titan are built in, or write your own. No art needed. |
 | **Scene** | A map of places with backgrounds, and weather over the chat. |
-| **Activities** (beta) | Tea, cooking, fishing, gardening, crafting and study. See [Activities](docs/ACTIVITIES.md). |
+| **Activities** (beta) | Missions with a party, flying, archery, a rhythm duel and arcade games, and cooking, fishing, gardening, crafting, tea and study. See [Activities](docs/ACTIVITIES.md). |
 
 ## Install
 
