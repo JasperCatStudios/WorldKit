@@ -1,0 +1,150 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as D from '../src/cognition-standing-core.js';
+
+const circles = [
+    { id: 'bl', name: 'Blue Lions', aliases: ['Lions'], parentId: 'off', secret: false, members: [{ key: 'c:dim', role: 'house leader' }, { key: 'c:ded', role: 'member' }] },
+    { id: 'be', name: 'Black Eagles', aliases: [], parentId: 'off', secret: false, members: [{ key: 'c:ede', role: 'house leader' }, { key: 'c:old', role: 'former' }] },
+    { id: 'gd', name: 'Golden Deer', aliases: [], parentId: 'off', secret: false, members: [{ key: 'c:cla', role: 'house leader' }, { key: 'c:spy', role: 'member', secret: true }] },
+    { id: 'fe', name: 'Flame Emperor\'s Guard', aliases: [], parentId: '', secret: true, members: [{ key: 'c:ede', role: 'leader' }, { key: 'c:hub', role: 'member' }] },
+    { id: 'off', name: 'Officers Academy', aliases: [], parentId: '', secret: false, members: [] },
+];
+const world = (standing = []) => ({ circles, standing: D.normalizeStandings(standing, circles) });
+let order = 0;
+const change = (a, b, delta, why = '', at = ++order) => ({ ...D.normalizeStandingChange({ a, b, delta, why }), story_order: at });
+const chat = (standing, more = {}) => ({ standing, standingBase: [], order: Math.max(0, ...standing.map(x => x.story_order)), ...more });
+
+test('bands change exactly where they should', () => {
+    for (const [score, id] of [[100, 'close'], [60, 'close'], [59, 'warm'], [20, 'warm'], [19, 'neutral'], [0, 'neutral'], [-19, 'neutral'], [-20, 'cold'], [-59, 'cold'], [-60, 'hostile'], [-100, 'hostile'], [900, 'close'], [-900, 'hostile'], ['x', 'neutral']]) {
+        assert.equal(D.bandOf(score).id, id, String(score));
+    }
+});
+
+test('the score is the start plus every change, held in range once, so order never matters', () => {
+    const w = world([{ a: 'bl', b: 'be', score: 80 }]);
+    const list = [30, 30, 30, -15, -5].map((d, i) => change('Blue Lions', 'Black Eagles', d, '', i + 1));
+    const score = (l) => D.standingBetween(w, chat(l), 'be', 'bl').score;
+    assert.equal(score(list), 100, '80 + 70 is held at 100');
+    assert.equal(score([...list].reverse()), 100);
+    assert.equal(score(list.slice(1)), 100, '80 + 40');
+    assert.equal(score([...list, change('Black Eagles', 'Lions', -30), change('Black Eagles', 'Lions', -30)]), 90, 'counted from 150, not from 100, and by an alias');
+    assert.equal(D.standingBetween(w, chat([]), 'gd', 'be').score, 0, 'a pair nobody wrote about is neutral');
+    assert.equal(D.standingBetween(w, null, 'bl', 'be').score, 80, 'with no chat open');
+});
+
+test('taking any one change away leaves exactly the rest', () => {
+    const w = world([{ a: 'bl', b: 'be', score: -20 }]);
+    const list = [15, -30, 5, -5, 30, -15].map((d, i) => change('Blue Lions', 'Black Eagles', d, '', i + 1));
+    const sum = (l) => l.reduce((n, x) => n + x.delta, 0);
+    for (const x of list) {
+        const rest = list.filter(y => y !== x);
+        assert.equal(D.standingBetween(w, chat(rest), 'bl', 'be').score, -20 + sum(rest));
+    }
+});
+
+test('lately: only the last steps count, and the reason is the newest change that way', () => {
+    const w = world([{ a: 'bl', b: 'be', score: 40, note: 'old friends' }]);
+    const s = chat([change('Blue Lions', 'Black Eagles', -30, 'the war', 10), change('Blue Lions', 'Black Eagles', -5, 'a public insult at the duel.', 95), change('Blue Lions', 'Black Eagles', 5, 'a shared meal', 96), change('Blue Lions', 'Black Eagles', -15, 'a broken promise', 97)], { order: 100 });
+    const e = D.standingBetween(w, s, 'bl', 'be');
+    assert.equal(e.trend, 'worse');
+    assert.equal(e.why, 'a broken promise');
+    assert.equal(D.standingLine(e, circles), 'Blue Lions and Black Eagles: neutral, worse lately (a broken promise).');
+    assert.equal(e.changes[0].why, 'a broken promise', 'newest first');
+    const later = D.standingBetween(w, { ...s, order: 200 }, 'bl', 'be');
+    assert.equal(later.trend, '');
+    assert.equal(D.standingLine(later, circles), '', 'neutral and quiet says nothing');
+    assert.equal(D.standingLine(D.standingBetween(w, chat([]), 'bl', 'be'), circles), 'Blue Lions and Black Eagles: warm (old friends).');
+    assert.ok(!/\d/.test(D.standingLine(e, circles)), 'never a number');
+});
+
+test('folding old changes keeps every total', () => {
+    const w = world([{ a: 'bl', b: 'be', score: 10 }]);
+    const names = [['Blue Lions', 'Black Eagles'], ['Golden Deer', 'Blue Lions'], ['Lions', 'Black Eagles']];
+    const list = Array.from({ length: 640 }, (_, i) => change(...names[i % 3], [5, -5, 15, -5, -5][i % 5], `n${i}`, i + 1));
+    const s = chat(list);
+    const before = [...D.standingsOf(w, s)].map(([k, e]) => [k, e.score, e.sum]).sort();
+    assert.equal(D.foldStanding(s), 140);
+    assert.equal(s.standing.length, 500);
+    assert.equal(s.standing[0].story_order, 141, 'the oldest went');
+    assert.deepEqual([...D.standingsOf(w, s)].map(([k, e]) => [k, e.score, e.sum]).sort(), before);
+    assert.equal(D.foldStanding(s), 0);
+    assert.equal(D.foldStanding(s, 0), 500);
+    assert.deepEqual([...D.standingsOf(w, s)].map(([k, e]) => [k, e.score, e.sum]).sort(), before, 'folding again on top');
+});
+
+test('the world\'s list is repaired', () => {
+    const s = D.normalizeStandings([
+        { a: 'bl', b: 'be', score: 500 }, { a: 'be', b: 'bl', score: 3 }, { a: 'bl', b: 'bl', score: 9 }, { a: 'bl', b: 'gone', score: 9 }, { a: 'gd', b: 'be', score: 0 }, { a: 'gd', b: 'bl', score: 'x', note: 'old maps' }, null, 'x',
+    ], circles);
+    assert.deepEqual(s.map(x => [x.a, x.b, x.score, x.note]), [['bl', 'be', 100, ''], ['gd', 'bl', 0, 'old maps']]);
+    assert.deepEqual(D.normalizeStandings(undefined, circles), []);
+    const w = world();
+    assert.equal(D.setStandingStart(w, 'bl', 'be', { score: -25 }), true);
+    assert.equal(D.setStandingStart(w, 'be', 'bl', { score: -25 }), false, 'nothing new');
+    assert.equal(D.setStandingStart(w, 'be', 'bl', { note: 'the border' }), true);
+    assert.deepEqual(w.standing.map(x => [x.a, x.b, x.score, x.note]), [['bl', 'be', -25, 'the border']]);
+    assert.equal(D.setStandingStart(w, 'be', 'bl', { score: 0, note: '' }), true);
+    assert.equal(w.standing.length, 0, 'back to nothing');
+    assert.equal(D.setStandingStart(w, 'bl', 'bl', { score: 5 }), false);
+});
+
+test('the words small models use for a size and a way', () => {
+    for (const [w, s] of [['small', 'small'], ['Minor', 'small'], ['BIG', 'big'], ['moderate', 'big'], ['huge', 'huge'], ['extreme', 'huge'], ['purple', ''], [7, '']]) assert.equal(D.standingSize(w), s, String(w));
+    for (const [w, n] of [['up', 1], ['improved', 1], ['+5', 1], ['down', -1], ['Worse', -1], ['-15', -1], ['', 0], ['same', 0], [undefined, 0]]) assert.equal(D.standingWay(w), n, String(w));
+    assert.equal(D.normalizeStandingChange({ delta: -400 }).delta, -30);
+    assert.equal(D.normalizeStandingChange({ delta: -15 }).size, 'big');
+});
+
+test('who has a pair in mind: a side there, or named; secret circles only for their own', () => {
+    const w = world([{ a: 'bl', b: 'be', score: -40 }, { a: 'fe', b: 'bl', score: -90 }, { a: 'gd', b: 'bl', score: 70 }]);
+    const all = D.standingsOf(w, null);
+    const lines = (me, sceneKeys, word = '') => D.standingLinesFor(w, all, { me, sceneKeys, said: (n) => n === word }).map(x => x.line);
+    assert.deepEqual(lines('c:dim', ['c:ede']), ['Blue Lions and Black Eagles: cold.'], 'not the secret guard');
+    assert.deepEqual(lines('c:ede', ['c:dim']), ['Flame Emperor\'s Guard and Blue Lions: hostile.', 'Blue Lions and Black Eagles: cold.'], 'the strongest first, and her own secret');
+    assert.deepEqual(lines('c:dim', ['c:ded']), [], 'nobody from the other side');
+    assert.deepEqual(lines('c:dim', [], 'Golden Deer'), ['Golden Deer and Blue Lions: close.']);
+    assert.deepEqual(lines('c:dim', ['c:spy']), [], 'a secret member is not given away');
+    assert.deepEqual(lines('c:dim', ['c:old']), [], 'a former member is no side');
+    assert.deepEqual(lines('c:nobody', ['c:dim', 'c:ede']), []);
+    assert.equal(D.standingLinesFor(w, all, { me: 'c:hub', sceneKeys: ['c:dim'] })[0].secret, true);
+});
+
+test('files: by name, there and back, and twice is once', () => {
+    const w = world([{ a: 'bl', b: 'be', score: -40, note: 'the border' }]);
+    const other = circles.map(c => ({ ...c, id: `x${c.id}` }));
+    assert.deepEqual(D.standingFromFile(D.standingToFile(w), other).map(x => [x.a, x.b, x.score, x.note]), [['xbl', 'xbe', -40, 'the border']]);
+    assert.deepEqual(D.standingFromFile(undefined, other), [], 'an older file has no list');
+    const merged = D.mergeStandings(w.standing, [{ id: 'n', a: 'y1', b: 'y2', score: 9, note: '' }, { id: 'm', a: 'y1', b: 'y3', score: 9, note: '' }], new Map([['y1', 'bl'], ['y2', 'be'], ['y3', 'gd']]));
+    assert.deepEqual(merged.map(x => [x.a, x.b, x.score]), [['bl', 'be', -40], ['bl', 'gd', 9]], 'what is here is not changed');
+
+    const s = chat([change('Blue Lions', 'Black Eagles', -5, 'an insult'), change('Blue Lions', 'Black Eagles', -5, 'an insult'), change('Golden Deer', 'Black Eagles', 15, 'a feast')], { standingBase: [{ a: 'Blue Lions', b: 'Black Eagles', sum: -35 }] });
+    const file = JSON.parse(JSON.stringify(D.standingChangesToFile(s)));
+    const into = chat([]);
+    const got = D.standingChangesFromFile(into, file);
+    assert.equal(got.add.length, 3, 'two that read the same are two');
+    into.standing = got.add; into.standingBase = got.base;
+    assert.equal(D.standingBetween(w, into, 'bl', 'be').score, D.standingBetween(w, s, 'bl', 'be').score);
+    const again = D.standingChangesFromFile(into, file);
+    assert.deepEqual([again.add.length, again.base.length, again.skipped], [0, 0, 4]);
+    assert.deepEqual(D.standingChangesFromFile(into, [null, 'x', { a: 'Blue Lions', b: 'blue lions', delta: 5 }, { a: 'A', b: 'B', delta: 'x' }]).add, []);
+});
+
+test('a circle that goes, and a pair made canon', () => {
+    const w = world([{ a: 'bl', b: 'be', score: -40 }]);
+    const s = chat([change('Lions', 'Black Eagles', -5), change('Golden Deer', 'Blue Lions', 15), change('Golden Deer', 'Black Eagles', 15)], { standingBase: [{ a: 'Blue Lions', b: 'Black Eagles', sum: -5 }] });
+    assert.equal(D.standingGoWarning(w, s, 'bl'), 'Its standing with 2 circles goes too.');
+    assert.equal(D.standingGoWarning(w, s, 'fe'), '');
+    assert.equal(D.dropStandingChanges(s, circles, 'be', 'bl'), 1);
+    assert.equal(s.standingBase.length, 0);
+    assert.equal(s.standing.length, 2);
+    assert.equal(D.dropStandingChanges(s, circles, 'bl'), 1);
+});
+
+test('a conflict that says the opposite is only pointed out', () => {
+    const at = (score) => D.standingBetween(world([{ a: 'bl', b: 'be', score }]), null, 'bl', 'be');
+    assert.equal(D.conflictSuggestion(at(-70), { kind: 'allied' }).kind, 'feud');
+    assert.equal(D.conflictSuggestion(at(70), { kind: 'war' }).kind, 'allied');
+    assert.equal(D.conflictSuggestion(at(-40), { kind: 'allied' }), null);
+    assert.equal(D.conflictSuggestion(at(-70), { kind: 'war' }), null);
+    assert.equal(D.conflictSuggestion(at(-70), null), null);
+});
