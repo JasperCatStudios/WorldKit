@@ -206,7 +206,7 @@ function draw(host) {
         const skipped = plan.filter(p => !p.pose);
         if (skipped.length) toastr.warning(`Left out, no pose in the name: ${skipped.slice(0, 6).map(p => p.name).join(', ')}${skipped.length > 6 ? '...' : ''}`, PRODUCT_NAME);
         await saveAll(plan.filter(p => p.pose), redraw);
-    }, 'Pick many at once: Reina.idle.webp, Reina.attack.webp, or just idle.webp for the person shown'));
+    }, 'Pick many at once: Seraphina.idle.webp, Seraphina.attack.webp, or just idle.webp for the person shown'));
     bar.append(button('Make a figure...', async () => {
         if (shownWhen === TYPED && !typedForm) return;
         await saveAll(await makeFigures(name), redraw);

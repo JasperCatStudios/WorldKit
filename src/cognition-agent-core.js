@@ -57,7 +57,7 @@ export const SEARCH_MAX_CHARS = 200;
  *
  * @param {{ message: string, turns: { name: string, text: string }[], scene: string[], max?: number, feelings?: string[] }} input
  *   message: what the user just wrote; turns: the last few messages, oldest first; scene: names of who is there;
- *   feelings: how people in the scene feel now, as "Reina: embarrassment" lines
+ *   feelings: how people in the scene feel now, as "Seraphina: embarrassment" lines
  * @returns {{ system: string, user: string }}
  */
 export function plannerPrompt({ message = '', turns = [], scene = [], max = RECALL_AGENT_DEFAULTS.searches, feelings = [] } = {}) {

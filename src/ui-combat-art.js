@@ -312,10 +312,10 @@ export function renderCombatArt(host, rerender) {
         + 'You can copy files there yourself, named WHO.WHAT.webp (png, gif and jpg work too):'));
     const examples = el('ul', 'notes sillynpc-combat-art-examples');
     for (const line of [
-        'Reina.attack.webp, Reina.crit.webp, Reina.hurt.webp, Reina.defend.webp, Reina.evade.webp, Reina.protect.webp',
-        'Reina.Bolganone.webp: shown instead of her attack picture whenever she uses Bolganone',
+        'Seraphina.attack.webp, Seraphina.crit.webp, Seraphina.hurt.webp, Seraphina.defend.webp, Seraphina.evade.webp, Seraphina.protect.webp',
+        'Seraphina.Bolganone.webp: shown instead of her attack picture whenever she uses Bolganone',
         'any.Bolganone.webp: anyone who uses Bolganone; any.hurt.webp: anyone who is hurt',
-        'Reina.attack.2.webp: a second attack picture, one of the two is picked each time',
+        'Seraphina.attack.2.webp: a second attack picture, one of the two is picked each time',
         'A generic enemy uses its class name: Brigand.attack.webp',
     ]) examples.append(el('li', '', line));
     help.append(examples, button('Read the folder again', async () => { await loadArtIndex(true); rerender?.(); }));

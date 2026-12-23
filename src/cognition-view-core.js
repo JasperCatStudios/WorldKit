@@ -71,7 +71,7 @@ export function rememberedBy(store, memory, canon = (id) => id) {
 export const meterShare = (n) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
 
 /**
- * The two sides of a pair in a line each, for the top of its card: "Ichigo → Reina: longs for
+ * The two sides of a pair in a line each, for the top of its card: "Ichigo → Seraphina: longs for
  * her (romantic)". `mutual` is false when the pair is marked Not mutual.
  */
 export function pairSummary(store, a, b, nameOf) {

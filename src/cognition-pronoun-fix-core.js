@@ -1,7 +1,7 @@
 /**
  * WorldKit Cognition: rewriting a reading's stray pronouns with names (fork).
  *
- * Saved texts name everyone (cognition-names-core.js). Models often write "Reina stands her ground"
+ * Saved texts name everyone (cognition-names-core.js). Models often write "Seraphina stands her ground"
  * anyway, and a text WorldKit cannot rewrite for sure is dropped, with whatever it held. So before a
  * reading is kept, its texts with a pronoun go back to the same model in one short request, with
  * the message for context, to be written with names. Only a rewrite with no pronoun left is used;

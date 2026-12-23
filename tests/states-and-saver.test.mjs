@@ -5,7 +5,7 @@ import { TRACKER_SAVER_SCRIPTS } from '../src/saver-scripts.js';
 import { cognitionBlockHtml } from '../src/cognition-section-core.js';
 import { toRegExp } from '../src/tracker-themes.js';
 
-const table = { lines: () => ['P1 Ichigo', 'P2 Reina'] };
+const table = { lines: () => ['P1 Ichigo', 'P2 Seraphina'] };
 
 test('a message\'s Internal States go with it as context, and an inline block is not read as story', () => {
     const { user } = buildLightPrompt({ table, message: 'Ichigo calls Orihime.', states: 'Ichigo: Body/Mood tense' });

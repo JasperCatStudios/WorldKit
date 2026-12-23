@@ -373,7 +373,7 @@ export function sharedKnowledge(store, roster, scene, { recentText = '', most = 
         }
         if (mineNow.secrets.length || mineNow.known.length) own.set(holder, mineNow);
     }
-    // The same view held by several people here ("Reina does not believe what Mayuri said: …",
+    // The same view held by several people here ("Seraphina does not believe what Mayuri said: …",
     // the same words after each name) is written once, naming them.
     const alike = new Map();
     for (const [holder, mine] of own) {

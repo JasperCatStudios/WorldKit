@@ -98,7 +98,7 @@ export function withoutReply(feelings, messageId) {
 }
 
 /**
- * "Reina: embarrassment" for each person in `ids` with a feeling that says something (not neutral).
+ * "Seraphina: embarrassment" for each person in `ids` with a feeling that says something (not neutral).
  * @returns {string[]}
  */
 export function feelingLines(feelings, ids, nameOf) {

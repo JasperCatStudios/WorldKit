@@ -5,11 +5,11 @@ import { relationshipLine } from '../src/cognition-relations-core.js';
 import { buildCheckPrompt } from '../src/cognition-extract-core.js';
 import { whoKnowsEvent, rememberedBy, pairSummary, meterShare } from '../src/cognition-view-core.js';
 
-const roster = makeRoster([{ id: 'ich', name: 'Ichigo' }, { id: 'rei', name: 'Reina' }, { id: 'ruk', name: 'Rukia' }], { id: 'player:me', name: 'Jessie' });
+const roster = makeRoster([{ id: 'ich', name: 'Ichigo' }, { id: 'rei', name: 'Seraphina' }, { id: 'ruk', name: 'Rukia' }], { id: 'player:me', name: 'Jessie' });
 
 test('a card lists everyone an event touches, and who did not know stays so', () => {
     const store = normalizeStore({
-        events: [{ id: 'e1', summary: 'Ichigo kisses the sleeping Reina.', participants: ['ich', 'rei'], unaware: ['rei'], secret: { owners: ['ich'] } }],
+        events: [{ id: 'e1', summary: 'Ichigo kisses the sleeping Seraphina.', participants: ['ich', 'rei'], unaware: ['rei'], secret: { owners: ['ich'] } }],
         knowledge: [
             { id: 'k1', holder: 'ich', event_id: 'e1', awareness: 'full', status: 'current' },
             { id: 'k2', holder: 'ruk', event_id: 'e1', awareness: 'suspicion', status: 'current' },
@@ -31,20 +31,20 @@ test('Not mutual keeps each side its own locks and tells the story and the reade
     setRules(store, ba.id, { notMutual: true, platonic: true });
     assert.equal(findRelationship(store, 'ich', 'rei').rules.romance.on, true);
     assert.equal(findRelationship(store, 'rei', 'ich').rules.platonic, true);
-    assert.match(relationshipLine(ab, roster), /Not mutual: Reina does not see Ichigo the same way\./);
+    assert.match(relationshipLine(ab, roster), /Not mutual: Seraphina does not see Ichigo the same way\./);
     const { user } = buildCheckPrompt(store, { pairs: [{ from: 'ich', to: 'rei' }], roster });
-    assert.match(user, /NOT MUTUAL: Ichigo and Reina feel differently/);
-    assert.match(user, /Reina's side, for contrast: Close friend\./);
+    assert.match(user, /NOT MUTUAL: Ichigo and Seraphina feel differently/);
+    assert.match(user, /Seraphina's side, for contrast: Close friend\./);
     const sum = pairSummary(store, 'ich', 'rei', id => roster.nameOf(id));
     assert.ok(sum.notMutual);
-    assert.deepEqual(sum.lines, ['Ichigo → Reina: Longs for her (romantic)', 'Reina → Ichigo: Close friend']);
+    assert.deepEqual(sum.lines, ['Ichigo → Seraphina: Longs for her (romantic)', 'Seraphina → Ichigo: Close friend']);
     assert.equal(normalizeStore(store).relationships.find(r => r.from === 'ich').rules.notMutual, true);
 });
 
 test('the list keeps the filters and sort, and the search matches every word', async () => {
     const { matchesQuery, arrange } = await import('../src/ui-cognition-list.js');
-    assert.ok(matchesQuery('Reina shields Ichigo from the hollow', 'ichigo HOLLOW'));
-    assert.ok(!matchesQuery('Reina shields Ichigo', 'ichigo orihime'));
+    assert.ok(matchesQuery('Seraphina shields Ichigo from the hollow', 'ichigo HOLLOW'));
+    assert.ok(!matchesQuery('Seraphina shields Ichigo', 'ichigo orihime'));
     const items = [{ n: 2, k: 'a' }, { n: 5, k: 'b' }, { n: 1, k: 'a' }];
     const view = { sort: 'big', filters: { kind: 'a' } };
     const out = arrange(items, {
@@ -60,12 +60,12 @@ test('a pair kept twice (a persona card and the player) folds into one, keeping 
     const store = normalizeStore({
         relationships: [
             { id: 'r1', from: 'ich', to: 'player:me', status: 'Friend', stance_tags: ['loyal'], summary: 'Old summary.', created_at: 100, updated_at: 100, rules: { notMutual: true } },
-            { id: 'r2', from: 'ich', to: 'card-reina', status: 'Longs for her', created_at: 200, updated_at: 200, rules: { romance: { on: true, stage: 'quiet longing' } } },
-            { id: 'r3', from: 'card-reina', to: 'player:me', status: 'self', created_at: 50, updated_at: 50 },
+            { id: 'r2', from: 'ich', to: 'card-seraphina', status: 'Longs for her', created_at: 200, updated_at: 200, rules: { romance: { on: true, stage: 'quiet longing' } } },
+            { id: 'r3', from: 'card-seraphina', to: 'player:me', status: 'self', created_at: 50, updated_at: 50 },
         ],
-        moments: [{ id: 'm1', from: 'ich', to: 'card-reina', text: 'Ichigo kept quiet.' }],
+        moments: [{ id: 'm1', from: 'ich', to: 'card-seraphina', text: 'Ichigo kept quiet.' }],
     });
-    const canon = (id) => (id === 'card-reina' ? 'player:me' : id);
+    const canon = (id) => (id === 'card-seraphina' ? 'player:me' : id);
     assert.equal(mergeDuplicateRelationships(store, canon), 2);
     assert.equal(store.relationships.length, 1);
     const rel = store.relationships[0];

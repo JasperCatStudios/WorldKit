@@ -7,19 +7,19 @@
  * The pictures are files in one folder, user/images/worldkit-combat-art/ (SillyTavern lists and serves one folder there),
  * named WHO.WHAT.ext:
  *
- *   WHO    a character's name as the fight shows it ("Reina", "Ichigo Kurosaki"), a generic enemy's class name, or
+ *   WHO    a character's name as the fight shows it ("Seraphina", "Ichigo Kurosaki"), a generic enemy's class name, or
  *          "any" for anyone
  *   WHAT   a moment:  attack  crit  hurt  defend  evade  protect
  *          or the name of an ability, a weapon or an action ("Bolganone", "Killing Edge", "Getsuga Tensho"), which is
  *          shown in place of the attack (or the defend or evade) picture whenever it is used
  *   ext    webp, png, gif, jpg, jpeg or avif (animated webp and gif play)
  *
- * A number before the extension makes a variant ("Reina.attack.2.webp"); one of them is picked each time. Case, spaces,
+ * A number before the extension makes a variant ("Seraphina.attack.2.webp"); one of them is picked each time. Case, spaces,
  * dashes and accents do not matter: "kido_bolt", "Kidō Bolt" and "kido-bolt" are the same WHAT.
  *
  * Which picture a moment uses, best first:
- *   1. the person's own picture for the ability, weapon or action used        Reina.bolganone.webp
- *   2. the person's own picture for the moment (a crit falls back to attack)  Reina.crit.webp, Reina.attack.webp
+ *   1. the person's own picture for the ability, weapon or action used        Seraphina.bolganone.webp
+ *   2. the person's own picture for the moment (a crit falls back to attack)  Seraphina.crit.webp, Seraphina.attack.webp
  *   3. a picture of the ability, weapon or action for anyone                  any.bolganone.webp
  *   4. a picture of the moment for anyone                                     any.hurt.webp
  * With none of these, nothing is shown and nothing is played.
@@ -157,11 +157,11 @@ export function figureSize(file) {
 /**
  * Reads one file name. Returns { who, what, whoName, whatName, variant, ext } (who and what as slugs, the names as written) or null when the name does not follow
  * WHO.WHAT[.N].ext. A name with dots in it ("Dr. Mori.attack.webp") keeps them in WHO. A doubled extension
- * ("Reina.attack.png.png", what an older SillyTavern makes of a name it is sent with its extension) counts once.
+ * ("Seraphina.attack.png.png", what an older SillyTavern makes of a name it is sent with its extension) counts once.
  *
  * `known` (optional): what a picture can be for besides the moments (ability, action and weapon names). With it, a name
  * written WHO_WHAT[_N].ext is read too: SillyTavern's own save turns every dot of a name into an underscore, so the first
- * uploads from the Combat Art tab were saved as "Reina_attack.png". WHAT must then be a moment or one of `known`.
+ * uploads from the Combat Art tab were saved as "Seraphina_attack.png". WHAT must then be a moment or one of `known`.
  */
 export function parseArtFileName(file, known = null) {
     let name = String(file ?? '').split('/').pop();
@@ -441,7 +441,7 @@ export function slotFiles(files, whoName, what) {
 
 /**
  * What a batch of picked files would be saved as, before anything is saved. A file named after a moment or an ability
- * ("attack.png", "Bolganone.webp", "hurt 2.png") goes to the person picked; one already named WHO.WHAT ("Reina.crit.png")
+ * ("attack.png", "Bolganone.webp", "hurt 2.png") goes to the person picked; one already named WHO.WHAT ("Seraphina.crit.png")
  * keeps its own WHO. Names that match nothing this world knows are skipped, so a typo never sits there unused.
  *
  * @param {string[]} names the picked files' names
@@ -480,7 +480,7 @@ export function uploadRequest(whoName, what, variant, format) {
     return { ch_name: ART_FOLDER, filename: `${artFileStem(whoName, what, variant)}.${format}`, format };
 }
 
-/** The file name in the path the upload answers with ("user/images/worldkit-combat-art/Reina.attack.png", either slash). */
+/** The file name in the path the upload answers with ("user/images/worldkit-combat-art/Seraphina.attack.png", either slash). */
 export function savedFileName(path) {
     const last = String(path ?? '').split(/[\\/]/).pop() || '';
     try { return decodeURIComponent(last); } catch { return last; }

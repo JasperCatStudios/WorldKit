@@ -207,9 +207,9 @@ test('giving up ends the fight for the whole side', () => {
 });
 
 test('pictures: their own, then their class, then their weapon; frames in order', () => {
-    const { index } = buildArtIndex(['Reina.idle.webp', 'Reina.attack.2.webp', 'Reina.attack.webp', 'Paladin.idle.webp', 'Sword.idle.webp'], '/m/');
-    assert.deepEqual(M.spriteFor(index, ['Reina', 'Paladin'], 'attack'), ['/m/Reina.attack.webp', '/m/Reina.attack.2.webp']);
-    assert.deepEqual(M.spriteFor(index, ['Reina'], 'hurt'), ['/m/Reina.idle.webp']);
+    const { index } = buildArtIndex(['Seraphina.idle.webp', 'Seraphina.attack.2.webp', 'Seraphina.attack.webp', 'Paladin.idle.webp', 'Sword.idle.webp'], '/m/');
+    assert.deepEqual(M.spriteFor(index, ['Seraphina', 'Paladin'], 'attack'), ['/m/Seraphina.attack.webp', '/m/Seraphina.attack.2.webp']);
+    assert.deepEqual(M.spriteFor(index, ['Seraphina'], 'hurt'), ['/m/Seraphina.idle.webp']);
     assert.deepEqual(M.spriteFor(index, ['Bandit', 'Paladin', 'Sword'], 'idle'), ['/m/Paladin.idle.webp']);
     assert.deepEqual(M.spriteFor(index, ['Bandit'], 'idle'), []);
 });
@@ -232,8 +232,8 @@ test('figures: the folder name stays one plain folder', () => {
 });
 
 test('figures: a batch goes by its names', () => {
-    const plan = M.planFigures(['Reina.idle.webp', 'attack.png', 'Reina Bankai.hurt.webp', 'holiday.png', 'Reina.idle.txt', 'Reina.constructor.png'], 'Edda');
-    assert.deepEqual(plan.map(p => [p.who, p.pose]), [['Reina', 'idle'], ['Edda', 'attack'], ['Reina Bankai', 'hurt'], ['Edda', ''], ['Reina.idle', ''], ['Reina', '']]);
+    const plan = M.planFigures(['Seraphina.idle.webp', 'attack.png', 'Seraphina Bankai.hurt.webp', 'holiday.png', 'Seraphina.idle.txt', 'Seraphina.constructor.png'], 'Edda');
+    assert.deepEqual(plan.map(p => [p.who, p.pose]), [['Seraphina', 'idle'], ['Edda', 'attack'], ['Seraphina Bankai', 'hurt'], ['Edda', ''], ['Seraphina.idle', ''], ['Seraphina', '']]);
 });
 
 test('figures: a soldier without a picture rides, flies or wears what their class says', () => {
@@ -409,10 +409,10 @@ test('a chain blade is a whip once it is let out, by its name or by what is writ
 });
 
 test('a figure larger than the rest says so in its file name', () => {
-    assert.deepEqual(['Renji.attack.x2.5.webp', '/user/images/s/Menos%20Grande.idle.x2.webp?v=3', 'Reina.idle.webp', 'Reina.x2.webp', 'A.idle.x9.png', '100%.idle.png'].map(figureSize), [2.5, 2, 1, 2, 4, 1]);
+    assert.deepEqual(['Renji.attack.x2.5.webp', '/user/images/s/Menos%20Grande.idle.x2.webp?v=3', 'Seraphina.idle.webp', 'Seraphina.x2.webp', 'A.idle.x9.png', '100%.idle.png'].map(figureSize), [2.5, 2, 1, 2, 4, 1]);
     assert.equal(parseArtFileName('Renji.attack.x2.5.webp').what, 'attack');
-    assert.deepEqual([parseArtFileName('Reina.attack.2.x2.webp').variant, parseArtFileName('Reina.attack.2.webp').variant], [2, 2]);
-    assert.equal(parseArtFileName('Reina.x2.webp').what, 'x2');
+    assert.deepEqual([parseArtFileName('Seraphina.attack.2.x2.webp').variant, parseArtFileName('Seraphina.attack.2.webp').variant], [2, 2]);
+    assert.equal(parseArtFileName('Seraphina.x2.webp').what, 'x2');
     assert.deepEqual(M.planFigures(['Renji.attack.x2.5.webp', 'idle.png'], 'Lyn').map(x => [x.who, x.pose, x.size]), [['Renji', 'attack', 2.5], ['Lyn', 'idle', 1]]);
 });
 
