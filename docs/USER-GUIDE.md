@@ -1551,7 +1551,7 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 - **Cooking:** a hands-on kitchen (chop, stir, sear, season, pour, plate). **Classic cooking** switches to three timing taps. **Share a Meal** serves the dish to a character afterwards.
 - **Share a Meal:** choose a dish and eat with somebody, no cooking needed. Food from your pack can go on the table too, and one you cooked well counts for more.
 - **A portrait for the table:** on a character's profile, **Gallery**, **Tea Time and Share a Meal portrait** takes an upload or one of their pictures. The best size is 800 x 1200, upright. See [the portrait guide](ACTIVITIES.md#portraits-for-tea-time-and-share-a-meal).
-- **Fishing and Gardening:** wait for a bite and reel it in, or tend beds over several days.
+- **Fishing and Gardening:** wait for a bite and reel it in, or keep plants happy three visits in a row, coming back later in between.
 - **Crafting:** alchemy and smithing.
 - **Study:** a matching-pairs game that builds what a character knows.
 - **Missions:** a dungeon for you and up to three others, on Easy, Normal or Hard. Climb a map that is new every time, choose your way past fights, elites, **?** places, treasure and camps, and beat the boss. Fights are in the Combat window. **Make a dungeon with AI** makes more. See [Missions](ACTIVITIES.md#missions).

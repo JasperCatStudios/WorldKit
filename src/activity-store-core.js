@@ -1,6 +1,6 @@
 import { normalizeBoards } from './activity-board-core.js';
 import { normalizeStreaks } from './activity-streak-core.js';
-import { normalizeGarden } from './activity-harvest-core.js';
+import { normalizeGarden } from './activity-garden-core.js';
 import { normalizeBests } from './activity-drill-moves-core.js';
 
 /**

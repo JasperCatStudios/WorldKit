@@ -5,176 +5,67 @@ import { setup, openWindow, baseline, leftovers } from './harness.mjs';
 const t = await setup({ device: 'desktop' });
 const win = await openWindow(t);
 const { runGarden } = await t.load('modules/activities/games/garden-ui.js');
-const { activePreset, saveGarden } = await t.load('modules/activities/activities-runtime.js');
-const { bedView, BED_COLS, BAND } = await t.load('src/activity-garden-bed-core.js');
+const { activePreset, saveGarden, gardenState } = await t.load('modules/activities/activities-runtime.js');
+const { isTidy, LATER_MS } = await t.load('src/activity-garden-core.js');
 const { seeded } = await t.load('src/activity-harvest-core.js');
 const main = () => win.main;
-const press = (text, root = main()) => { const b = t.button(root, text); assert.ok(b, `a "${text}" button (have: ${t.buttons(root).join(' | ')})`); b.click(); };
+const press = (text, root = main()) => { const b = t.button(root, text); assert.ok(b && !b.hidden, `a "${text}" button (have: ${t.buttons(root).join(' | ')})`); b.click(); };
+const hidden = (text) => { const b = t.button(main(), text); return !b || b.hidden; };
+const status = () => main().querySelector('.snpc-act-status').textContent;
+let now = 1e12;
+Object.defineProperty(t.document, 'hidden', { configurable: true, get: () => false });
+const open = (partner = '') => { const calls = { leave: 0 }; const g = runGarden(win, { partner, label: 'Gardening', preset: activePreset(), rng: seeded(6), nowMs: () => now, onLeave: () => calls.leave++ }); t.advance(50); return { g, calls }; };
+const key = (code) => t.key(code, { target: t.document.body });
+const plot = (bed, more = {}) => ({ id: `p${bed + 1}`, seed: 'Daikon Seeds', produce: 'Daikon', kind: 'food', needs: 2, yield: 2, planted: 'old', bed, streak: 0, best: 0, breaks: 0, last: null, ...more });
 
-function open() {
-    const calls = { leave: 0 };
-    const g = runGarden(win, { partner: '', label: 'Gardening', preset: activePreset(), rng: seeded(6), onLeave: () => calls.leave++ });
-    return { g, calls };
-}
-
-/** Moves the bed's cursor to a cell with the arrow keys. */
-function cursorTo(s, cell) {
-    for (let guard = 0; guard < 20 && s.cursor !== cell; guard++) {
-        const [r, c] = [Math.floor(s.cursor / BED_COLS), s.cursor % BED_COLS];
-        const [tr, tc] = [Math.floor(cell / BED_COLS), cell % BED_COLS];
-        t.key(tc > c ? 'ArrowRight' : tc < c ? 'ArrowLeft' : tr > r ? 'ArrowDown' : 'ArrowUp', { target: t.document.body });
+/** Cares for every plant with the keyboard. */
+function careFor(g) {
+    let sel = Math.min(...g.visit().pots.map(p => p.bed));
+    const c = g.spot(2).y === g.spot(0).y ? 3 : 2;
+    for (let guard = 0; guard < 400 && g.visit().started; guard++) {
+        const p = g.visit().pots.find(q => !isTidy(q));
+        if (!p) { t.advance(30); continue; }
+        while (sel % c < p.bed % c) { key('ArrowRight'); sel++; } while (sel % c > p.bed % c) { key('ArrowLeft'); sel--; }
+        while (sel < p.bed) { key('ArrowDown'); sel += c; } while (sel > p.bed) { key('ArrowUp'); sel -= c; }
+        if (g.jobs(p)) { key('Space'); t.advance(20); } else t.hold('Space', 200, { target: t.document.body });
     }
 }
 
-/** Tends the open bed with the device's controls: keys on desktop, a finger on the phone. */
-function tendBed(g) {
-    const s = g.session();
-    const bedEl = () => main().querySelector('.snpc-garden-bed');
-    const xy = (cell) => [((cell % BED_COLS) + 0.5) / BED_COLS, (Math.floor(cell / BED_COLS) + 0.5) / 3];
-    for (let guard = 0; guard < 200 && g.session() === s; guard++) {
-        const v = bedView(s.bed);
-        const job = v.cells.findIndex(c => c.pest || c.weed || c.leaf === 'brown' || c.debris);
-        if (job >= 0) {
-            if (t.device === 'phone') { t.button(main(), 'Hands').click(); t.tap(bedEl(), { x: xy(job)[0], y: xy(job)[1], hold: 20 }); }
-            else { t.key('Digit2', { target: t.document.body }); cursorTo(s, job); t.key('Space', { target: t.document.body }); }
-            t.advance(20);
-            continue;
-        }
-        const dry = v.cells.findIndex(c => c.moisture < BAND[0] + 0.1);
-        if (dry < 0) { t.advance(50); continue; }
-        if (t.device === 'phone') { t.button(main(), 'Watering can').click(); t.tap(bedEl(), { x: xy(dry)[0], y: xy(dry)[1], hold: 420 }); }
-        else { t.key('Digit1', { target: t.document.body }); cursorTo(s, dry); t.hold('Space', 420, { target: t.document.body }); }
-    }
-}
-
-for (const device of ['desktop', 'phone']) {
-    test(`${device}: plant in a chosen bed, tend it hands on, and the care counts`, async () => {
-        t.setDevice(device);
-        saveGarden({ plots: [], next: 1 });
-        const { g } = open();
-        assert.equal(main().querySelectorAll('.snpc-act-plot').length, 6, 'six beds');
-        const third = main().querySelector('.snpc-act-plot[data-bed="2"]');
-        press('Plant something', third);
-        const seed = [...main().querySelectorAll('.snpc-act-plot[data-bed="2"] button')][0];
-        seed.click();
-        const card = main().querySelector('.snpc-act-plot[data-bed="2"]');
-        assert.ok(!card.classList.contains('is-empty'), 'planted in the bed that was picked');
-        assert.match(card.textContent, /Today:/, 'the plot shows its need for today');
-        press('Tend', card);
-        assert.equal(main().querySelector('.snpc-garden-panel').hidden, false, 'the bed opens');
-        assert.equal(main().querySelectorAll('.snpc-garden-cell').length, 15);
-        tendBed(g);
-        t.advance(100);
-        assert.equal(g.session(), null, 'the session ended');
-        assert.equal(main().querySelector('.snpc-garden-panel').hidden, true);
-        assert.match(main().querySelector('.snpc-act-status').textContent, /(Perfect care|Well tended)/);
-        assert.match(main().querySelector('.snpc-act-plot[data-bed="2"]').textContent, /Tended today/);
-        press('Finish');
-        assert.ok(main().querySelector('.snpc-act-result'));
-    });
-}
-
-test('neighbours show on the cards: a flower helps the vegetable next to it', async () => {
-    t.setDevice('desktop');
-    saveGarden({ plots: [{ id: 'p1', seed: 'Daikon Seeds', produce: 'Daikon', kind: 'food', needs: 2, yield: 2, planted: 'old', tended: [], bed: 0 }, { id: 'p2', seed: 'Chrysanthemum Seeds', produce: 'Chrysanthemum', kind: 'plant', needs: 2, yield: 1, planted: 'old', tended: [], bed: 1 }], next: 3 });
-    open();
-    assert.match(main().querySelector('.snpc-act-plot[data-bed="0"]').textContent, /helped by the Chrysanthemum/i);
-    assert.match(main().querySelector('.snpc-act-plot[data-bed="1"]').textContent, /helped by the Daikon/i);
-    main().replaceChildren();
-});
-
-test('redraw: leaving or closing mid-tending stops the bed and lets go of its keys; turning the phone keeps one bed', async () => {
-    t.setDevice('phone');
-    const before = await baseline(t);
-    saveGarden({ plots: [{ id: 'p1', seed: 'Daikon Seeds', produce: 'Daikon', kind: 'food', needs: 2, yield: 2, planted: 'old', tended: [], bed: 0 }], next: 2 });
+test('plant, care, come back later, three in a row, harvest', async () => {
+    t.setDevice('desktop'); saveGarden({ plots: [], next: 1 });
     let { g } = open();
-    press('Tend');
-    t.advance(300);
-    t.setDevice('phone', { width: 844, height: 390 });
-    t.advance(50);
-    assert.equal(main().querySelectorAll('.snpc-garden-bed').length, 1);
-    assert.equal(main().querySelectorAll('.snpc-garden-cell').length, 15, 'the cells are not drawn twice');
-    main().replaceChildren();
-    t.advance(100);
-    let left = (await leftovers(t, before));
-    assert.equal(left.frames, 0, 'no frame keeps running after the garden is left');
-    assert.equal(left.listeners, 0, JSON.stringify(left.by));
-    ({ g } = open());
-    press('Tend');
-    t.advance(300);
-    win.close();
-    t.advance(200);
-    left = (await leftovers(t, before));
-    assert.equal(left.frames, 0);
-    win.open();
-    win.setView('play');
-    // A stray key after the window is gone and back must not move a bed that is no longer there.
-    t.key('ArrowRight', { target: t.document.body });
-    assert.equal(left.listeners <= 0 || (await leftovers(t, before)).listeners === 0, true);
-    main().replaceChildren();
-    t.advance(50);
-    assert.equal((await leftovers(t, before)).listeners, 0);
-    t.setDevice('desktop');
+    assert.ok(main().querySelectorAll('.snpc-garden-seeds button').length >= 2, 'an empty garden offers the seeds at once');
+    main().querySelector('.snpc-garden-seeds button').click();
+    main().querySelector('.snpc-garden-seeds button').click();
+    assert.equal(gardenState().plots.length, 2);
+    for (let n = 1; n <= 3; n++) {
+        press('Care for 2 plants'); assert.ok(hidden('Finish'), 'no way out of the row while the clock runs'); careFor(g);
+        assert.match(status(), /2 of 2 are happy/); t.advance(3000);
+        assert.deepEqual(gardenState().plots.map(p => p.streak), [n, n]);
+        if (n === 3) break;
+        assert.ok(hidden('Care'), 'they rest'); assert.match(main().querySelector('.snpc-act-guide-text').textContent, /Come back later/); assert.match(main().querySelector('.snpc-garden-list').textContent, /in 3 h/);
+        press('Finish'); assert.match(main().querySelector('.snpc-act-result').textContent, /want care again/);
+        now += LATER_MS; ({ g } = open());
+    }
+    press('Harvest the'); press('Harvest the'); assert.equal(gardenState().plots.length, 0);
+    press('Finish'); assert.match(main().querySelector('.snpc-act-result').textContent, /You harvested 4 x/);
 });
 
-test('one tap on a weed pulls one weed', async () => {
-    t.setDevice('phone');
-    saveGarden({ plots: [{ id: 'p1', seed: 'Daikon Seeds', produce: 'Daikon', kind: 'food', needs: 2, yield: 2, planted: 'old', tended: [], bed: 0 }], next: 2 });
-    const { g } = open();
-    press('Tend');
-    const s = g.session();
-    const weed = s.bed.cells.findIndex(c => c.weed);
-    t.button(main(), 'Hands').click();
-    const bedEl = main().querySelector('.snpc-garden-bed');
-    t.tap(bedEl, { x: ((weed % BED_COLS) + 0.5) / BED_COLS, y: (Math.floor(weed / BED_COLS) + 0.5) / 3, hold: 20 });
-    t.advance(40);
-    assert.equal(s.bed.counts.weedsPulled, 1);
-    main().replaceChildren();
-    t.advance(50);
-    t.setDevice('desktop');
+test('phone: weeds are pulled with a finger, and an unfinished plant loses its streak', async () => {
+    t.setDevice('phone'); saveGarden({ plots: [plot(0, { streak: 2, best: 2 })], next: 5 });
+    const { g } = open(); press('Care for 1 plant');
+    const root = main().querySelector('.snpc-garden'); const pot = g.visit().pots[0]; pot.weeds = [{ x: 0.6, s: 1, taps: 0 }]; pot.bugs = []; pot.dead = []; pot.wet = 0.1;
+    const r = root.getBoundingClientRect(); const a = g.spot(0); const at = { x: (a.x + 0.6 * a.s) / r.width, y: a.y / r.height, hold: 20 };
+    t.tap(root, at); assert.equal(pot.weeds.length, 1); t.tap(root, at); assert.equal(pot.weeds.length, 0, 'two taps pull it');
+    press('Done'); assert.match(status(), /Streak lost: Daikon/); assert.equal(gardenState().plots[0].streak, 0);
+    main().replaceChildren(); t.advance(50); t.setDevice('desktop');
 });
 
-for (const device of ['desktop', 'phone']) {
-    test(`${device}: the "what to do" box always says the next step, and the bed waits for Start with a key to what each thing is`, async () => {
-        t.setDevice(device);
-        saveGarden({ plots: [], next: 1 });
-        const { g } = open();
-        const guide = () => main().querySelector('.snpc-act-guide-text').textContent;
-        const how = () => main().querySelector('.snpc-act-guide-how').textContent;
-        assert.match(guide(), /Plant something/);
-        assert.equal(main().querySelector('.snpc-act-guide-steps li.is-now').textContent, 'Plant a seed');
-        assert.ok(main().querySelector('.snpc-act-plot.is-empty.is-next'), 'the bed to plant in is lit');
-        press('Plant something', main().querySelector('.snpc-act-plot[data-bed="0"]'));
-        assert.match(guide(), /Pick a seed/);
-        main().querySelector('.snpc-act-plot[data-bed="0"] button').click();
-        assert.match(guide(), /Press Tend on the/);
-        assert.equal(main().querySelector('.snpc-act-guide-steps li.is-now').textContent, 'Tend it once a day');
-        assert.ok(main().querySelector('.snpc-act-plot[data-bed="0"].is-next'));
-        press('Tend');
-        const s = g.session();
-        assert.ok(t.button(main(), 'Start tending'), 'a Start button');
-        assert.match(guide(), /press Start tending/);
-        assert.ok(main().querySelectorAll('.snpc-garden-legend-row').length >= 2, 'a key row for each job in the bed, and bugs');
-        assert.ok(main().querySelector('.snpc-garden-legend-row.is-pests'));
-        t.advance(3000);
-        assert.equal(s.bed.t, 0, 'the clock waits for Start');
-        assert.match(main().querySelector('.snpc-garden-timeleft').textContent, /seconds once you start/);
-        press('Start tending');
-        t.advance(500);
-        assert.ok(s.bed.t > 0, 'the clock runs after Start');
-        assert.match(main().querySelector('.snpc-garden-timeleft').textContent, /seconds left/);
-        assert.ok(t.button(main(), 'Done tending'));
-        // The line tells what the chosen tool does now, in the device's own words.
-        s.tool = 'hand';
-        s.bed.pests = [];
-        t.advance(20);
-        const handJob = s.bed.cells.some(c => c.weed || c.leaf === 'brown' || c.debris);
-        if (handJob) {
-            assert.match(guide(), /Clear the/);
-            assert.match(how(), device === 'phone' ? /finger/ : /arrow keys/);
-            assert.ok(main().querySelector('.snpc-garden-cell.is-job'), 'the cells to work on glow');
-        }
-        press('Done tending');
-        assert.match(guide(), /Everything is tended for today|Press Tend/);
-    });
-}
+test('redraw: leaving or closing in the middle lets go of everything, and nothing is drawn twice', async () => {
+    const before = await baseline(t); const mess = () => saveGarden({ plots: [plot(0), plot(1)], next: 5 });
+    mess(); open(); press('Care for 2'); t.advance(300); t.setDevice('phone', { width: 844, height: 390 }); t.advance(50); assert.equal(main().querySelectorAll('.snpc-garden').length, 1);
+    main().replaceChildren(); t.advance(100); let left = await leftovers(t, before); assert.equal(left.frames, 0); assert.equal(left.listeners, 0, JSON.stringify(left.by));
+    assert.equal(gardenState().plots[0].last, null, 'an unfinished visit costs nothing');
+    const { calls } = open(); press('Back'); assert.equal(calls.leave, 1); main().replaceChildren(); t.advance(50); left = await leftovers(t, before); assert.equal(left.listeners, 0); assert.equal(left.frames, 0);
+    open(); press('Care for 2'); win.close(); t.advance(200); win.open(); win.setView('play'); main().replaceChildren(); t.advance(50); left = await leftovers(t, before); assert.equal(left.frames, 0); assert.equal(left.listeners, 0, JSON.stringify(left.by)); t.setDevice('desktop');
+});

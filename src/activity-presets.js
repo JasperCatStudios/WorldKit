@@ -34,7 +34,7 @@ export const FIRE_EMBLEM_PRESET = Object.freeze({
         { id: 'archery', label: 'Archery Range', kind: 'archery', tab: 'training', icon: 'fa-bullseye', blurb: 'Bow or fire magic, ten shots against your partner. Mind the distance and the wind.', solo: true },
         { id: 'flight', label: 'Flying and Riding', kind: 'flight', tab: 'training', icon: 'fa-horse', blurb: 'Take a pegasus, wyvern or horse through the rings before time runs out, or race.', solo: true },
         { id: 'exam', label: 'Certification exam', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass to raise a skill one rank and earn a seal. A professor examines you.' },
-        { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Tend the greenhouse beds. Plants grow as you tend them on different days.', solo: true },
+        { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Look after the greenhouse and come back later. Three good visits in a row and it is harvest time.', solo: true },
     ],
     // Study trains the magic-like skills. Without runes of its own the generic glyphs are used.
     study: { runes: [], profs: ['reason', 'faith', 'authority'] },
@@ -417,7 +417,7 @@ export const BLEACH_PRESET = Object.freeze({
         { id: 'gigai', label: 'Gigai Workshop', kind: 'craft', craft: 'gigai', tab: 'crafting', icon: 'fa-person', blurb: 'Seat the parts, wire the nerves, tune the soul and seat the core.', solo: true },
         { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Cook a dish in the kitchen, hands on, then share the meal with your partner.', solo: true },
         { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Wait for a bite at the river, hook it and reel it in.', solo: true },
-        { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Tend the garden beds. Plants grow as you tend them on different days.', solo: true },
+        { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Look after the garden and come back later. Three good visits in a row and it is harvest time.', solo: true },
         { id: 'missions', label: 'Hollow hunts', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'Take up to three people on a hunt: hollows, souls to protect, and a rating.', solo: true, minutes: 180 },
         { id: 'zanjutsu', label: 'Sword Practice', kind: 'drill', drill: 'zanjutsu', tab: 'training', icon: 'fa-khanda', blurb: 'Swipe the way the arrow points as the ring closes.', solo: true },
         { id: 'kido', label: 'Kidō Practice', kind: 'drill', drill: 'kido', tab: 'training', icon: 'fa-wand-sparkles', blurb: 'Trace the incantation through its points before it fizzles.', solo: true },

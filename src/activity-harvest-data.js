@@ -40,7 +40,7 @@ export const GENERIC_FISH = Object.freeze([
 ]);
 
 /**
- * What can be planted: the seed item's name, what it grows, how many visits (days tended) it needs, how many it yields, what the
+ * What can be planted: the seed item's name, what it grows, how fussy it is (needs: 1 to 3, more weeds and beetles), how many it yields, what the
  * produce is (food or a plant such as a flower), and whether the seed is free (always on hand, so a garden can always be started).
  */
 export const GENERIC_SEEDS = Object.freeze([

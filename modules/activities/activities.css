@@ -374,16 +374,6 @@
 .snpc-act-fishlog .is-caught::before { content: "\2713  "; color: #6fd6ae; }
 .snpc-act-fishlog .is-lost::before { content: "\2717  "; color: #e07a5f; }
 
-.snpc-act-plots { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; width: 100%; }
-.snpc-act-plot { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; text-align: center; color: #eee7da; background: linear-gradient(145deg, #3b3834, #2a2927); border: 1px solid #a4947d; border-radius: 10px; }
-.snpc-act-plot i { font-size: 1.6rem; color: #6fd6ae; }
-.snpc-act-plot small { color: #c8bfb2; }
-.snpc-act-plot.is-ready { border: 2px solid #ffe08a; }
-.snpc-act-plot.is-ready i { color: #ffe08a; }
-.snpc-act-plot.is-empty { border-style: dashed; }
-.snpc-act-plot.is-empty i { color: #b5a58d; }
-.snpc-act-plot-done { color: #f0dfbc; }
-.snpc-act-plot .snpc-act-meter { height: 30px; }
 
 @media (max-width: 900px) {
     .snpc-act-reel { height: 150px; }
@@ -769,42 +759,9 @@
 @media (prefers-reduced-motion: reduce) { .snpc-exam-stamp.is-new { animation: none; } }
 
 /* ---- The garden's beds (fork): six beds in 3 by 2, and the hands-on bed of soil cells ---- */
-.snpc-garden-beds { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
-.snpc-garden-needline { color: #9fc5e8 !important; }
-.snpc-garden-needline i { font-size: 0.9rem !important; color: #9fc5e8 !important; }
-.snpc-garden-near { color: #b4d6a0 !important; font-style: italic; }
-.snpc-garden-panel { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
-.snpc-garden-need { text-align: center; }
-.snpc-garden-need i { color: #9fc5e8; margin-right: 4px; }
-.snpc-garden-tools { display: flex; gap: 8px; }
-.snpc-garden-tool.is-chosen { border-color: #6fd6ae; box-shadow: 0 0 0 2px rgba(111, 214, 174, 0.4) inset; }
-.snpc-garden-bed { display: grid; grid-template-columns: repeat(var(--cols, 5), 1fr); grid-template-rows: repeat(var(--rows, 3), 1fr); gap: 4px; width: 100%; max-width: 520px; aspect-ratio: 5 / 3; padding: 6px; border-radius: 12px; background: #3b2a1c; border: 2px solid #6b4f36; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
-.snpc-garden-bed:focus-visible { box-shadow: 0 0 0 3px #ead4ae; }
-.snpc-garden-bed[data-tool="can"] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ctext y='20' font-size='20'%3E%F0%9F%92%A7%3C/text%3E%3C/svg%3E") 4 20, crosshair; }
-.snpc-garden-bed[data-tool="hand"] { cursor: grab; }
-.snpc-garden-cell { position: relative; display: flex; align-items: center; justify-content: center; border-radius: 6px; transition: background 0.25s; }
-.snpc-garden-cell.is-parched { background: #a88a64; }
-.snpc-garden-cell.is-dry { background: #8c6b48; }
-.snpc-garden-cell.is-damp { background: #5a3d24; }
-.snpc-garden-cell.is-flooded { background: #3d5a73; box-shadow: inset 0 0 8px #9fc5e8; }
-.snpc-garden-cell.is-cursor { outline: 2px solid #ead4ae; outline-offset: -2px; }
-.snpc-garden-cell.is-under { box-shadow: inset 0 0 0 2px #9fc5e8; }
-.snpc-garden-thing { font-size: clamp(16px, 4.5vw, 26px); pointer-events: none; }
-.snpc-garden-thing.is-weed { color: #8fbf4a; }
-.snpc-garden-thing.is-pest { color: #e0b04a; animation: snpc-garden-crawl 0.6s ease-in-out infinite alternate; }
-.snpc-garden-thing.is-brown { color: #a0632b; }
-.snpc-garden-thing.is-green { color: #4fae5a; }
-.snpc-garden-thing.is-debris { color: #c9a26b; }
-@keyframes snpc-garden-crawl { from { transform: translateX(-3px) rotate(-8deg); } to { transform: translateX(3px) rotate(8deg); } }
-.snpc-garden-timer { position: relative; left: auto; right: auto; bottom: auto; width: 100%; max-width: 520px; }
 @media (max-width: 600px), (pointer: coarse) {
     /* Still 3 across on a phone, so the beds next to each other on screen are the neighbours the game counts. */
-    .snpc-garden-beds { gap: 6px; }
-    .snpc-garden-beds .snpc-act-plot { padding: 8px 4px; font-size: 13px; }
-    .snpc-garden-beds .snpc-act-plot .snpc-act-btn { padding: 6px 8px; }
-    .snpc-garden-bed { aspect-ratio: 5 / 3.6; }
 }
-@media (prefers-reduced-motion: reduce) { .snpc-garden-thing.is-pest { animation: none; } }
 
 /* ---- Crafts: experiments and the recipe book (fork) ---- */
 .snpc-craft-notice { border: 1px solid #e6c38f; border-radius: 8px; padding: 6px 10px; background: rgba(230, 195, 143, 0.12); }
@@ -879,23 +836,6 @@
 .snpc-act-guide-steps li::before { content: counter(guide) ". "; }
 .snpc-act-guide-steps li.is-now { background: #6fd6ae; color: #10221a; font-weight: 700; }
 .snpc-act-guide-steps li.is-done { color: #8fbf9a; text-decoration: line-through; }
-.snpc-act-plot.is-next { border-color: #6fd6ae !important; box-shadow: 0 0 0 2px rgba(111, 214, 174, 0.45); }
-.snpc-garden-legend { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 4px; }
-.snpc-garden-legend-row { display: flex; align-items: flex-start; gap: 8px; padding: 4px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); font-size: 0.92em; line-height: 1.35; }
-.snpc-garden-legend-row.is-tool { background: rgba(111, 214, 174, 0.14); }
-.snpc-garden-legend-row.is-done { opacity: 0.55; }
-.snpc-garden-legend-icon { width: 1.2em; text-align: center; margin-top: 2px; }
-.snpc-garden-legend-row.is-dry .snpc-garden-legend-icon { color: #9fc5e8; }
-.snpc-garden-legend-row.is-weeds .snpc-garden-legend-icon { color: #8fbf4a; }
-.snpc-garden-legend-row.is-pests .snpc-garden-legend-icon { color: #e0b04a; }
-.snpc-garden-legend-row.is-brown .snpc-garden-legend-icon { color: #a0632b; }
-.snpc-garden-legend-row.is-debris .snpc-garden-legend-icon { color: #c9a26b; }
-.snpc-garden-legend-left { margin-left: auto; flex: none; color: #c8bfb2; font-size: 0.9em; }
-.snpc-garden-start { font-size: 1.05em; padding: 8px 18px; }
-.snpc-garden-bed.is-waiting { opacity: 0.8; }
-.snpc-garden-cell.is-job { box-shadow: inset 0 0 0 2px rgba(234, 212, 174, 0.8); animation: snpc-garden-glow 1.2s ease-in-out infinite alternate; }
-@keyframes snpc-garden-glow { from { box-shadow: inset 0 0 0 2px rgba(234, 212, 174, 0.35); } to { box-shadow: inset 0 0 0 3px rgba(234, 212, 174, 0.95); } }
-@media (prefers-reduced-motion: reduce) { .snpc-garden-cell.is-job { animation: none; } }
 
 /* ---- Moving Targets (fork): a target that glides about an open range ---- */
 /* The shooting range of Moving Targets, and the partner watching a game from its corner. */
@@ -951,6 +891,14 @@
 .snpc-archery .snpc-fly-pops { top: 34px; }
 .snpc-archery .snpc-fly-pops .is-rival { font: 600 14px system-ui, sans-serif; }
 .snpc-archery .snpc-fly-pops .is-bad { color: #ffc2b4; }
+.snpc-garden { cursor: grab; aspect-ratio: 16 / 10; max-height: 47dvh; }
+.snpc-act-garden { display: grid; gap: 6px; }
+.snpc-act-garden .snpc-act-status { min-height: 1.4em; margin: 0; }
+.snpc-garden-seeds { display: flex; flex-wrap: wrap; gap: 6px; }
+.snpc-garden-seeds p { flex-basis: 100%; margin: 0; }
+.snpc-garden-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 14px; }
+.snpc-act-garden [hidden] { display: none; }
+@media (max-height: 480px) { .snpc-act-garden .snpc-act-guide { display: none; } .snpc-garden { min-height: 200px; max-height: 56dvh; } }
 .snpc-fly [hidden] { display: none; }
 .snpc-board { max-width: 440px; margin: 14px 0 4px; padding: 10px 14px; border: 1px solid #a4947d80; border-radius: 10px; background: #0003; text-align: left; }
 .snpc-act-result .snpc-board { margin-inline: auto; }
@@ -975,6 +923,7 @@
 .snpc-fly-sheet p { margin: 2px 0; }
 @media (max-width: 600px) {
     .snpc-fly { aspect-ratio: 4 / 5; max-height: 66dvh; }
+    .snpc-garden { aspect-ratio: 4 / 5.4; max-height: 54dvh; }
     .snpc-fly-time { font-size: 23px; }
     .snpc-fly-count, .snpc-fly-points { font-size: 12px; max-width: 30%; }
     .snpc-fly-big { font-size: 42px; }

@@ -2,10 +2,10 @@ import { matchPref, normKey, isFavoriteMeal } from './likes-core.js';
 import { GRADE_XP, seeded } from './activity-memory-core.js';
 
 /**
- * Cooking, fishing and gardening (fork): the rules, without the screen.
+ * Cooking and fishing (fork): the rules, without the screen.
  *
  * All three are small and tap-based. Cooking and fishing share a timing idea (a marker sweeps, tap when it is in the zone), and
- * the zone gets narrower and the marker faster with the difficulty. Gardening is not timed: plots grow by visits (see tendPlot).
+ * the zone gets narrower and the marker faster with the difficulty. The garden is in activity-garden-core.js.
  * Every function that needs chance takes an injected `rng`.
  *
  * Pure: no DOM, no SillyTavern imports.
@@ -409,144 +409,6 @@ export function contestWinner(mine, theirs) {
     const a = totalWeight(mine);
     const b = totalWeight(theirs);
     return { winner: a > b ? 'A' : b > a ? 'B' : 'draw', mine: a, theirs: b };
-}
-
-/* ------------------------------------------------------------------ gardening */
-
-export const MAX_PLOTS = 6;
-export const MAX_TENDED = 30;
-
-/**
- * The garden, repaired: { plots: [{ id, seed, produce, kind, needs, yield, planted, tended: [dayKey], care }], next }.
- * A plot grows by being tended on different days: it is ready once it has been tended on `needs` of them (1 to 3).
- */
-export function normalizeGarden(raw) {
-    const r = obj(raw);
-    const plots = [];
-    for (const p of Array.isArray(r.plots) ? r.plots : []) {
-        if (plots.length >= MAX_PLOTS) break;
-        const q = obj(p);
-        const seed = text(q.seed, 60);
-        const produce = text(q.produce, 60);
-        if (!seed || !produce) continue;
-        const planted = text(q.planted, 90);
-        const all = [...new Set((Array.isArray(q.tended) ? q.tended : []).map(d => text(d, 90)).filter(Boolean))];
-        const tended = all.filter(d => d !== planted).slice(0, MAX_TENDED);
-        const wateredFirst = q.wateredFirst === true || (planted !== '' && all.includes(planted));
-        plots.push({
-            id: text(q.id, 20) || `p${plots.length + 1}`, seed, produce,
-            kind: text(q.kind, 24) || 'food',
-            needs: clamp(whole(q.needs) || 1, 1, 3), yield: clamp(whole(q.yield) || 1, 1, 5),
-            planted, tended, wateredFirst, care: clamp(Number(q.care) || 0, 0, 999),
-            // Which of the six beds (a 3 by 2 layout) the plot is in, so its neighbours stay the same when another plot is harvested.
-            bed: Number.isInteger(q.bed) && q.bed >= 0 && q.bed < MAX_PLOTS ? q.bed : -1,
-        });
-    }
-    // Plots from before beds had places get the free beds in order; two plots in one bed keep the first there.
-    const taken = new Set();
-    for (const p of plots) { if (p.bed >= 0 && !taken.has(p.bed)) taken.add(p.bed); else p.bed = -1; }
-    for (const p of plots) if (p.bed < 0) { let b = 0; while (taken.has(b)) b++; p.bed = b; taken.add(b); }
-    const used = new Set(plots.map(p => p.id));
-    let next = whole(r.next) || 1;
-    while (used.has(`p${next}`)) next += 1;
-    return { plots, next };
-}
-
-/** A plot is ready after `needs` tending days, and never on the day it was planted (those days are counted after it). */
-export const isReady = (plot) => plot.tended.length >= plot.needs;
-
-/** What the screen shows for a plot on `day`: ready, how many tending days are left, and whether it was tended today. */
-export function plotState(plot, day) {
-    const plantedToday = plot.planted !== '' && plot.planted === day;
-    return {
-        ready: isReady(plot), left: Math.max(0, plot.needs - plot.tended.length), plantedToday,
-        tendedToday: plot.tended.includes(day) || (plantedToday && Boolean(plot.wateredFirst)),
-    };
-}
-
-/** Plants a seed in a new plot. A full garden refuses. */
-export function plantSeed(garden, seed, day, bed = -1) {
-    const g = normalizeGarden(garden);
-    if (g.plots.length >= MAX_PLOTS) return { garden: g, ok: false, reason: `The garden has room for ${MAX_PLOTS} plots.` };
-    const name = text(seed?.name, 60);
-    const produce = text(seed?.produce, 60);
-    if (!name || !produce) return { garden: g, ok: false, reason: 'That is not a seed.' };
-    const used = new Set(g.plots.map(p => p.bed));
-    let at = Number.isInteger(bed) && bed >= 0 && bed < MAX_PLOTS && !used.has(bed) ? bed : -1;
-    if (at < 0) { at = 0; while (used.has(at)) at++; }
-    const plot = {
-        id: `p${g.next}`, seed: name, produce, kind: text(seed.kind, 24) || 'food',
-        needs: clamp(whole(seed.needs) || 1, 1, 3), yield: clamp(whole(seed.yield) || 1, 1, 5), planted: text(day, 90), tended: [], wateredFirst: false, care: 0, bed: at,
-    };
-    g.plots.push(plot);
-    g.next += 1;
-    return { garden: g, ok: true, plot };
-}
-
-/**
- * Tends a plot (waters it). It counts toward growth once per day: a second visit the same day does nothing more. `quality` is
- * the watering tap ('perfect', 'good' or 'miss') and adds to the plot's care.
- * @returns {{ garden: object, ok: boolean, counted: boolean, ready: boolean, reason?: string }}
- */
-export function tendPlot(garden, plotId, day, quality = 'good', { bonus = 0 } = {}) {
-    const g = normalizeGarden(garden);
-    const plot = g.plots.find(p => p.id === plotId);
-    if (!plot) return { garden: g, ok: false, counted: false, ready: false, reason: 'No such plot.' };
-    if (isReady(plot)) return { garden: g, ok: false, counted: false, ready: true, reason: 'It is ready to harvest.' };
-    const dayKey = text(day, 90);
-    // The planting day: watering it is care, but growth only starts the next day, so nothing can be planted and harvested at once.
-    if (plot.planted !== '' && plot.planted === dayKey) {
-        if (plot.wateredFirst) return { garden: g, ok: true, counted: false, ready: false, reason: 'Already watered today.' };
-        plot.wateredFirst = true;
-        plot.care += (STEP_POINTS[quality] ?? 1) + clamp(Number(bonus) || 0, 0, 2);
-        return { garden: g, ok: true, counted: true, grew: false, ready: false };
-    }
-    if (plot.tended.includes(dayKey)) return { garden: g, ok: true, counted: false, ready: false, reason: 'Already tended today.' };
-    plot.tended.push(dayKey);
-    // A bonus (the day's need met, a helpful neighbour) adds to the care, which decides the extra yield at harvest.
-    plot.care += (STEP_POINTS[quality] ?? 1) + clamp(Number(bonus) || 0, 0, 2);
-    return { garden: g, ok: true, counted: true, grew: true, ready: isReady(plot) };
-}
-
-/** Takes the harvest: the produce, more when the plot was well cared for, and the plot is cleared. */
-export function harvestPlot(garden, plotId) {
-    const g = normalizeGarden(garden);
-    const at = g.plots.findIndex(p => p.id === plotId);
-    if (at < 0) return { garden: g, ok: false, reason: 'No such plot.' };
-    const plot = g.plots[at];
-    if (!isReady(plot)) return { garden: g, ok: false, reason: 'It is not ready yet.' };
-    // Care is 0 to 2 per visit; an average of 1.5 or more is a careful grower.
-    const avg = plot.care / Math.max(1, plot.tended.length + (plot.wateredFirst ? 1 : 0));
-    // Care above 2.6 a visit (good tending with the day's needs met and helpful neighbours) gives one more on top.
-    const qty = plot.yield + (avg >= 1.5 ? 1 : 0) + (avg >= 2.6 ? 1 : 0);
-    g.plots.splice(at, 1);
-    return {
-        garden: g, ok: true, qty,
-        item: { name: plot.produce, qty, kind: plot.kind, note: avg >= 2.6 ? 'lovingly grown' : avg >= 1.5 ? 'carefully grown' : 'home grown' },
-    };
-}
-
-/** Gardening session grade: by how many plots were tended or harvested this visit and how well. */
-export function gardenGrade(acts) {
-    const list = acts || [];
-    if (!list.length) return 'poor';
-    const pts = list.reduce((n, a) => n + (STEP_POINTS[a.quality] ?? 1), 0);
-    const avg = pts / list.length;
-    return avg >= 1.7 ? 'perfect' : avg >= 1.2 ? 'good' : avg >= 0.5 ? 'fair' : 'poor';
-}
-
-/** What a garden visit is worth: a little XP by how it went. The harvest itself is the reward items. */
-export function gardenRewards(acts, items = []) {
-    const grade = gardenGrade(acts);
-    return { grade, items, levelXp: Math.round(6 * GRADE_XP[grade]) };
-}
-
-/** How the soon-to-be-ready plots read: "ready", "needs 2 more days", "tended today". */
-export function plotText(plot, day) {
-    const s = plotState(plot, day);
-    if (s.ready) return 'ready to harvest';
-    if (s.plantedToday) return `planted today, ${s.left} more day${s.left === 1 ? '' : 's'} of tending from tomorrow${s.tendedToday ? ' (watered today)' : ''}`;
-    return `${s.left} more day${s.left === 1 ? '' : 's'} of tending${s.tendedToday ? ' (tended today)' : ''}`;
 }
 
 /** Whether two names mean the same item (used to find a seed in the pack). */
