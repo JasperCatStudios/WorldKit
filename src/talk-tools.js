@@ -1,5 +1,5 @@
 /**
- * Edit and regenerate buttons for one line of table talk, shared by the Combat, Games and
+ * Read aloud, edit and regenerate buttons for one line of table talk, shared by the Combat, Games and
  * Activities windows. They keep their talk in different shapes; this only draws the buttons and
  * the inline editor, and each window decides what editing or regenerating a line means.
  */
@@ -12,11 +12,11 @@ const make = (tag, className, text) => {
 };
 
 /**
- * A small button strip for a line. Pass `edit` and/or `regen`; each is called with no arguments.
- * @param {{ edit?: () => void, regen?: () => void }} actions
+ * A small button strip for a line. Pass any of `narrate`, `edit` and `regen`; each is called with its button.
+ * @param {{ narrate?: (button: HTMLElement) => void, edit?: () => void, regen?: () => void }} actions
  * @returns {HTMLElement}
  */
-export function lineTools({ edit, regen } = {}) {
+export function lineTools({ narrate, edit, regen } = {}) {
     const bar = make('span', 'snpc-line-tools');
     const add = (icon, label, fn) => {
         const b = make('button', 'snpc-line-tool');
@@ -24,9 +24,11 @@ export function lineTools({ edit, regen } = {}) {
         b.title = label;
         b.setAttribute('aria-label', label);
         b.append(make('i', `fa-solid ${icon}`));
-        b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+        b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); fn(b); });
         bar.append(b);
+        return b;
     };
+    if (narrate) add('fa-volume-high', 'Read this line aloud', narrate).classList.add('is-narrate');
     if (edit) add('fa-pen', 'Edit this line', edit);
     if (regen) add('fa-rotate', 'Regenerate this reply', regen);
     return bar;

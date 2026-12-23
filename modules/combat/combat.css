@@ -175,7 +175,7 @@
     box-shadow: 0 6px 20px rgba(224, 122, 95, 0.6);
 }
 
-/* The fight window: same "living paper" look as the games window. Centered, on a sheet. */
+/* The fight window. Centered, in the dark frame of the other menus. */
 .snpc-fight {
     position: fixed;
     top: 8vh;
@@ -190,15 +190,12 @@
     gap: 10px;
     padding: 16px 20px 18px;
     overflow: auto;
-    color: #33312c;
+    color: #eee7da;
     font-family: "Segoe UI", system-ui, sans-serif;
-    background-color: #f4ecda;
-    background-image: var(--rpg-paper-noise, linear-gradient(transparent, transparent)), linear-gradient(168deg, #f7f1e3 0%, #efe4cd 100%);
-    background-size: 180px 180px, auto;
-    background-blend-mode: multiply, normal;
-    border: 1px solid #d8ccae;
+    background: linear-gradient(145deg, #373532, #1b1b1d 45%, #252320);
+    border: 1px solid #a4947d;
     border-radius: 12px;
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255,255,255,0.12);
 }
 
 .snpc-fight.is-open { display: flex; }
@@ -226,42 +223,42 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
     padding-bottom: 6px;
-    border-bottom: 2px dashed rgba(90, 70, 40, 0.35);
+    border-bottom: 2px dashed #a4947d;
 }
 
 .snpc-fight-close {
     background: none;
     border: none;
-    color: #6b1f1f;
+    color: #e8d6b9;
     font-size: 1.5rem;
     cursor: pointer;
     line-height: 1;
 }
 
 .snpc-fight-body { display: flex; flex-direction: column; gap: 10px; }
-.snpc-fight .notes, .snpc-fight small { color: #6b6354; }
-.snpc-fight-type { margin: 0; font-family: var(--rpg-type, monospace); font-size: 1.05rem; color: #6b1f1f; }
+.snpc-fight .notes, .snpc-fight small { color: #c8bfb2; }
+.snpc-fight-type { margin: 0; font-family: var(--rpg-type, monospace); font-size: 1.05rem; color: #e8d6b9; }
 .snpc-fight-field { display: flex; flex-direction: column; gap: 3px; font-size: 0.85rem; font-weight: 600; }
 
-/* Inputs read as ink on paper, not as the dark theme's controls. */
+/* Inputs. */
 .snpc-fight .text_pole,
 .snpc-fight select,
 .snpc-fight input {
-    color: #33312c;
-    background: rgba(255, 252, 244, 0.85);
-    border: 1px solid #c9bb98;
+    color: #eee7da;
+    background: #282727;
+    border: 1px solid #a4947d;
     border-radius: 6px;
 }
 
 .snpc-fight .menu_button {
-    color: #33312c;
-    background: #efe2c0;
-    border: 1px solid #b9a679;
+    color: #eee7da;
+    background: linear-gradient(#504b43, #34312d);
+    border: 1px solid #a4947d;
     border-radius: 6px;
-    box-shadow: 0 2px 0 rgba(120, 95, 50, 0.35);
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
     font-family: var(--rpg-type, monospace);
 }
-.snpc-fight .menu_button:hover:not(:disabled) { background: #f6e9c6; transform: translateY(-1px); }
+.snpc-fight .menu_button:hover:not(:disabled) { background: #665340; transform: translateY(-1px); }
 .snpc-fight .menu_button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Weapons */
@@ -269,8 +266,8 @@
 .snpc-fight-weapon-edit {
     display: flex; flex-direction: column; gap: 4px;
     padding: 8px 10px;
-    background: rgba(255, 252, 244, 0.55);
-    border: 1px dashed #c9bb98;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px dashed #a4947d;
     border-radius: 8px;
 }
 .snpc-fight-weapon-title { font-family: var(--rpg-type, monospace); font-size: 0.9rem; }
@@ -287,13 +284,13 @@
     align-self: center;
     font-family: var(--rpg-type, monospace);
     font-size: 1rem;
-    color: #6b1f1f;
+    color: #e8d6b9;
 }
 .snpc-fight-person {
     display: flex;
     gap: 10px;
     padding: 10px;
-    background: rgba(255, 252, 244, 0.7);
+    background: rgba(255, 255, 255, 0.05);
     border: 1px solid #d3c49f;
     border-radius: 10px;
     box-shadow: 0 3px 8px rgba(80, 60, 30, 0.18);
@@ -306,8 +303,8 @@
     width: 56px;
     height: 56px;
     border-radius: 50%;
-    border: 2px solid #b9a679;
-    background: #e5d8b6 center / cover no-repeat;
+    border: 2px solid #a4947d;
+    background: #3a3732 center / cover no-repeat;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -317,8 +314,8 @@
 }
 .snpc-fight-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .snpc-fight-name { font-family: var(--rpg-type, monospace); font-size: 1.05rem; }
-.snpc-fight-weapon { font-size: 0.78rem; font-style: italic; color: #6b6354; }
-.snpc-fight-downtag { font-weight: 700; color: #6b1f1f; }
+.snpc-fight-weapon { font-size: 0.78rem; font-style: italic; color: #c8bfb2; }
+.snpc-fight-downtag { font-weight: 700; color: #e8d6b9; }
 .snpc-fight-pool { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; }
 .snpc-fight-pool-label { width: 2.4em; font-weight: 600; }
 .snpc-fight-pool-num { width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
@@ -340,7 +337,7 @@
     overflow: auto;
     padding: 8px 12px;
     font-size: 0.88rem;
-    background: repeating-linear-gradient(to bottom, rgba(255, 252, 244, 0.7) 0, rgba(255, 252, 244, 0.7) 22px, rgba(150, 130, 90, 0.18) 22px, rgba(150, 130, 90, 0.18) 23px);
+    background: linear-gradient(145deg, #34312e, #252426);
     border: 1px solid #d3c49f;
     border-radius: 8px;
 }
@@ -348,7 +345,7 @@
 .snpc-fight-turn { margin: 0; font-family: var(--rpg-type, monospace); }
 .snpc-fight-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .snpc-fight-result { text-align: center; }
-.snpc-fight-end { margin: 0; font-family: var(--rpg-type, monospace); font-size: 1.3rem; color: #6b1f1f; }
+.snpc-fight-end { margin: 0; font-family: var(--rpg-type, monospace); font-size: 1.3rem; color: #e8d6b9; }
 .snpc-fight-start { align-self: flex-start; }
 
 @media (max-width: 600px) {
@@ -376,14 +373,14 @@
     flex-direction: column;
     gap: 6px;
     padding: 10px;
-    background: rgba(255, 252, 244, 0.6);
+    background: rgba(255, 255, 255, 0.05);
     border: 1px solid #d3c49f;
     border-radius: 10px;
 }
 .snpc-fight-chat.is-hidden { display: none; }
-.snpc-fight-chat-title { font-family: var(--rpg-type, monospace); color: #6b1f1f; }
+.snpc-fight-chat-title { font-family: var(--rpg-type, monospace); color: #e8d6b9; }
 .snpc-fight-chat-log { display: flex; flex-direction: column; gap: 6px; max-height: 360px; min-height: 160px; overflow: auto; }
-.snpc-fight-bubble { display: flex; flex-direction: column; padding: 6px 9px; border-radius: 8px; background: #efe2c0; align-self: flex-start; max-width: 92%; font-size: 0.88rem; }
+.snpc-fight-bubble { display: flex; flex-direction: column; padding: 6px 9px; border-radius: 8px; background: #49443d; align-self: flex-start; max-width: 92%; font-size: 0.88rem; }
 .snpc-fight-bubble.is-mine { align-self: flex-end; background: #d8e4ee; }
 .snpc-fight-bubble b { font-size: 0.75rem; color: #6b5a36; }
 .snpc-fight-chat-form { display: flex; gap: 6px; }
@@ -395,7 +392,7 @@
     .snpc-fight-chat { flex: none; width: 100%; box-sizing: border-box; }
 }
 
-.snpc-fight .menu_button.is-ability { border-color: #6b1f1f; }
+.snpc-fight .menu_button.is-ability { border-color: #e8d6b9; }
 .sillynpc-combat-abilities { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
 
 /* history of fights and games */
@@ -543,14 +540,14 @@
 .sillynpc-xp-wrap { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 3px; }
 .sillynpc-xp { height: 8px; border-radius: 4px; background: rgba(128, 128, 128, 0.3); overflow: hidden; }
 .sillynpc-xp-fill { height: 100%; background: #c9a23a; transition: width 0.3s; }
-.snpc-fight-xp { display: block; color: #6b6354; }
+.snpc-fight-xp { display: block; color: #c8bfb2; }
 
 .snpc-fight-tools { display: flex; align-items: center; gap: 12px; }
 .snpc-fight-histbtn {
-    padding: 2px 10px; cursor: pointer; font: inherit; font-size: 0.8rem; color: #33312c;
-    background: #efe2c0; border: 1px solid #b9a679; border-radius: 6px; box-shadow: 0 2px 0 rgba(120, 95, 50, 0.35);
+    padding: 2px 10px; cursor: pointer; font: inherit; font-size: 0.8rem; color: #eee7da;
+    background: linear-gradient(#504b43, #34312d); border: 1px solid #a4947d; border-radius: 6px; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
 }
-.snpc-fight-histbtn:hover { background: #f6e9c6; }
+.snpc-fight-histbtn:hover { background: #665340; }
 
 /* the Combat heading and the Persona checkbox on one line */
 .sillynpc-combat-headrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
@@ -1118,3 +1115,14 @@
 .wk-unit-badge.is-flier { --wk-unit: #2b86c9; }
 .wk-map-unit > .wk-unit-badge { position: absolute; right: 0; top: 0; margin: 0; font-size: 3.7cqw; z-index: 2; }
 .wk-map-float.is-word { font-size: 4.6cqw; }
+.wk-map-hint { flex: 1 1 100%; text-align: center; line-height: 1.4; }
+
+/* Combat sheets first (fork): shown where a fight or a mission would start. */
+.snpc-starter { flex: 1 1 100%; box-sizing: border-box; width: 100%; margin: 6px 0; padding: 10px 12px; color: #eee7da; background: #252425; border: 1px solid #d9b45a; border-radius: 6px; text-align: left; }
+.snpc-starter h4 { margin: 0 0 4px; }
+.snpc-starter .notes { margin: 0 0 8px; color: #c8bfb2; }
+.snpc-starter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px 10px; align-items: end; padding: 8px 0; border-top: 1px solid #5f574b; }
+.snpc-starter-row > b { grid-column: 1 / -1; }
+.snpc-starter-row label { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 0.85rem; }
+.snpc-starter-row :is(select, input) { width: 100%; min-height: 40px; box-sizing: border-box; margin: 0; color: #eee7da; background: #282727; border: 1px solid #a4947d; border-radius: 6px; }
+.snpc-starter .menu_button { width: auto; min-height: 40px; margin: 4px 0 0; padding: 6px 16px; color: #fff; background: #2f6d50; border: 1px solid #6fbf98; border-radius: 6px; }

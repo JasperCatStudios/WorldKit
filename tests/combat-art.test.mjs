@@ -253,3 +253,9 @@ test('specials are saved in place by person and name, and removed', () => {
     assert.equal(list.length, 2);
     assert.deepEqual(A.removeSpecial(list, 'Reina', 'Bolganone Burst').map(s => s.who), ['any']);
 });
+
+test('the sounds of the battle map have a switch of their own', async () => {
+    const { normalizeArtSettings: n } = await import('../src/combat-art-core.js');
+    assert.deepEqual([n({}).mapSound, n({ sound: false }).mapSound], [true, false]);
+    assert.deepEqual([n({ sound: true, mapSound: false }).sound, n({ sound: false, mapSound: true }).mapSound], [true, true]);
+});

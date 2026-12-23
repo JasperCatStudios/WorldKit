@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES } from '../src/content-kit.js';
-import { standIn } from '../src/combat-standin.js';
+import { mergeKitPacks, packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES, kitPageUrl } from '../src/content-kit.js';
+import { standIn, standInFace, creatureOf } from '../src/combat-standin.js';
 import { WEAPON_STYLES } from '../src/combat-map-core.js';
 
 const dir = (path) => ({ path, type: 'tree', sha: `sha-${path}` });
@@ -51,6 +51,15 @@ test('every kind of content has a place on the screen; a big file may be a link'
     assert.deepEqual([a.link, b.link], ['https://example.com/l', undefined]);
 });
 
+test('a tool has a section of its own, a guide and nothing to import', () => {
+    const [good, bad] = normalizeCatalog({ items: [{ type: 'tool', name: 'T', file: 'tools/t.zip', guide: 'tools/t/README.md' }, { type: 'tool', name: 'U', file: 'tools/u.zip', guide: '../x' }] }).items;
+    assert.equal(good.guide, 'tools/t/README.md');
+    assert.equal(bad.guide, undefined);
+    assert.deepEqual(KIT_AREAS.find(a => a.id === 'tools').types, ['tool']);
+    assert.equal(kitPageUrl('https://github.com/me/kit.git', good.guide), 'https://github.com/me/kit/blob/HEAD/tools/t/README.md');
+    assert.equal(kitPageUrl('https://example.com/me/kit.git', good.guide), '');
+});
+
 test('WorldKit carries no game art, and draws a stand-in for every kind of weapon', () => {
     const seen = new Set();
     for (const style of Object.keys(WEAPON_STYLES)) {
@@ -59,7 +68,32 @@ test('WorldKit carries no game art, and draws a stand-in for every kind of weapo
         seen.add(url);
     }
     assert.ok(seen.size >= Object.keys(WEAPON_STYLES).length - 1);
+    // A monster is drawn as what it is, and a person stays a person whatever they are called.
+    const kinds = { 'Giant Wolf': 'beast', 'Giant Bat': 'flier', Golem: 'golem', 'Stalker Hollow': 'hollow', Gillian: 'hollow', 'Fire Drake': 'dragon', 'Carnivorous Vine': 'plant', 'Lesser Devil': 'devil', 'Roaming Titan': 'titan', 'Wyvern Rider': '', 'Soul Reaper Recruit': '', 'Purple Orcas Senior': '', 'Interior Squad Gunner': '' };
+    for (const [name, kind] of Object.entries(kinds)) assert.equal(creatureOf(name), kind, name);
+    assert.notEqual(standIn('fists', 'foe', 'Giant Wolf'), standIn('fists', 'foe', 'Bandit'));
+    assert.ok(standInFace('', 'foe').startsWith('data:image/svg+xml,') && standInFace('Giant Wolf', 'foe') !== standInFace('', 'foe'));
     const root = new URL('../', import.meta.url);
     const pictures = fs.readdirSync(root, { recursive: true }).map(String).filter(f => /\.(png|webp|jpe?g|gif|mp3|ogg|wav)$/i.test(f) && !/^(\.git|docs|tests|node_modules)[\\/]/.test(f));
     assert.deepEqual(pictures.map(f => f.replace(/\\/g, '/')), ['img/worldkit-logo.png'], 'optional art belongs in Worldkit-Content');
+});
+
+test('kit packs: your private ones first, and only plain picture paths', () => {
+    const mine = { maps: [{ path: 'local/maps', files: ['A.map.webp'], ground: { a: ['......'] } }] };
+    const kit = { maps: [{ path: 'maps/town', files: ['B.map.webp', '../x.map.webp', 'readme.md'] }, { path: '../out', files: ['C.map.webp'] }], 'combat-art': [{ path: 'combat-art/x', files: [] }], sounds: ['sounds/common', 'sounds/common', '/etc'] };
+    const out = mergeKitPacks(mine, kit);
+    assert.deepEqual(out.maps.map(p => [p.path, p.files]), [['local/maps', ['A.map.webp']], ['maps/town', ['B.map.webp']]]);
+    assert.deepEqual([out['combat-art'], out.sounds, out.sprites], [[], ['sounds/common'], []]);
+    assert.deepEqual(mergeKitPacks(null, 'x').maps, []);
+    assert.deepEqual(mergeKitPacks({ names: { Jab: 'Thrust' } }, { names: { Jab: 'Other', Cut: 'Slash', Bad: 3 } }).names, { Jab: 'Thrust', Cut: 'Slash' });
+});
+
+test('a pack stops downloading as soon as one of its files fails', async () => {
+    const { runJobs } = await import('../src/content-kit.js');
+    const begun = [];
+    const run = async (n) => { begun.push(n); await new Promise(r => setTimeout(r, 1)); if (n === 3) throw new Error('no'); };
+    const failed = await runJobs(Array.from({ length: 100 }, (_, i) => i), run, 6);
+    assert.equal(failed.error.message, 'no');
+    assert.ok(begun.length <= 12, `${begun.length} begun`);
+    assert.equal(await runJobs([1, 2], async () => {}, 6), null);
 });

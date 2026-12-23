@@ -3,14 +3,16 @@ import {
 } from '../../src/combat-fight.js';
 import {
     COLS, ROWS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
-    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
+    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, swingNames, stepNames, downNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
     shotOf,
 } from '../../src/combat-map-core.js';
 import { unitBadge } from '../../src/ui-unit-badge.js';
 import { UNIT_LABELS, unitType, hasUnitTypes } from '../../src/combat-mov.js';
 import { standIn } from '../../src/combat-standin.js';
+import { paintFace, whenLost } from '../../src/portrait-face.js';
+import { artSettings, saveArtSettings } from '../../src/combat-art.js';
 import { figureSize } from '../../src/combat-art-core.js';
-import { spriteIndex, framesOf, allMaps, mapById, effectFor, playMapSound } from '../../src/combat-map-art.js';
+import { figureIndex, framesOf, allMaps, mapById, effectFor, playMapSound, stopMapSounds, mapSoundOn } from '../../src/combat-map-art.js';
 
 /**
  * The battle map on screen (fork). The rules are in combat-map-core.js; this shows them and takes taps and drags.
@@ -42,15 +44,17 @@ const percent = (cur, max) => (!(max > 0) || cur <= 0 ? 0 : cur >= max ? 100 : M
 export function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
     const ticket = (box.poseTicket || 0) + 1;
     box.poseTicket = ticket;
-    const url = spriteFor(spriteIndex(), person.names, pose)[0];
-    const plain = () => {
+    const url = spriteFor(figureIndex(), person.names, pose)[0];
+    const plain = (portrait = person.portrait) => {
         box.classList.remove('has-sprite');
         box.style.removeProperty('--wk-size');
-        const drawn = !person.portrait && person.style;
+        const drawn = !portrait && person.style;
         box.classList.toggle('is-standin', Boolean(drawn));
-        box.style.backgroundImage = person.portrait ? `url("${person.portrait.replace(/"/g, '%22')}")` : drawn ? `url("${standIn(person.style, person.side)}")` : '';
+        box.style.backgroundImage = portrait ? `url("${portrait.replace(/"/g, '%22')}")` : drawn ? `url("${standIn(person.style, person.side, person.words || person.name)}")` : '';
         box.style.backgroundSize = box.style.backgroundPosition = '';
-        box.textContent = person.portrait || drawn ? '' : person.name.slice(0, 1).toUpperCase();
+        box.textContent = portrait || drawn ? '' : person.name.slice(0, 1).toUpperCase();
+        // A portrait whose file is gone is as good as none.
+        if (portrait) whenLost(portrait, () => { if (box.poseTicket === ticket) plain(''); });
     };
     if (!url) { plain(); return; }
     framesOf(url).then((frames) => {
@@ -154,7 +158,7 @@ export function createMapView(ctx) {
     for (const id of state.order) {
         const f = state.fighters[id];
         const p = ctx.person(id);
-        people[id] = { name: f.name, side: f.side, portrait: p.portrait, style: weaponStyle(f), extra: p.names.slice(1), names: figureNames(f, p.names.slice(1)), form: f.form?.id || '' };
+        people[id] = { name: f.name, side: f.side, portrait: p.portrait, words: p.words || ' ', style: weaponStyle(f), extra: p.names.slice(1), names: figureNames(f, p.names.slice(1)), form: f.form?.id || '' };
     }
 
     let sel = null;        // { id, reach, at: {x,y}, targetId, key }
@@ -285,8 +289,7 @@ export function createMapView(ctx) {
         const f = state.fighters[id];
         const box = el('div', `wk-map-who is-${f.side}`);
         const face = el('div', 'wk-map-face');
-        if (people[id].portrait) face.style.backgroundImage = `url("${people[id].portrait.replace(/"/g, '%22')}")`;
-        else face.textContent = f.name.slice(0, 1).toUpperCase();
+        paintFace(face, { portrait: people[id].portrait, words: people[id].words || f.name, side: f.side });
         const text = el('div', 'wk-map-whotext');
         const name = el('b', '', f.name);
         const badge = unitBadge(type, f.view);
@@ -313,6 +316,7 @@ export function createMapView(ctx) {
                 if (!action) return { deal: 'cannot answer', left: `${now}%` };
                 const f = forecast(type, state, a.id, b.id, action);
                 const after = percent((b.view.pools[role]?.cur || 0) - f.expected, max);
+                if (f.body && !f.weak) return { deal: `Cuts it ${Math.round(f.hit * 100)}%`, left: f.open ? `${now}%, ${f.body.weak} open` : `${now}%, cuts ${f.cuts}/${f.body.cuts}` };
                 return {
                     deal: `${Math.round((f.min / max) * 100)}–${Math.round((f.max / max) * 100)}%, hits ${Math.round(f.hit * 100)}%${f.crit > 0 ? `, crit ${Math.round(f.crit * 100)}%` : ''}`,
                     left: `${now}% → ${after}%`,
@@ -332,6 +336,18 @@ export function createMapView(ctx) {
                 el('div', 'wk-map-versus', '⚔'),
                 personBox(foe.id, [back?.weaponLabel || back?.label || 'No answer', mine.left, theirs.deal]),
             );
+            return;
+        }
+        const picked = sel ? actionByKey(sel.key) : null;
+        if (picked) {
+            // An attack is chosen and aimed at nobody: say what it is waiting for.
+            const [lo, hi] = actionRange(state.fighters[sel.id], picked);
+            info.append(el('div', 'wk-map-hint', [
+                `${picked.name}, reach ${lo === hi ? hi : `${lo}–${hi}`}.`,
+                foesInReach(picked).length ? 'Tap a foe on a red tile to aim at them.'
+                    : 'Nobody is close enough this turn. Tap a blue tile to move closer, then Wait.',
+                picked.tip,
+            ].filter(Boolean).join(' ')));
             return;
         }
         const id = sel?.id || looked;
@@ -390,6 +406,12 @@ export function createMapView(ctx) {
     }
     function drop() { sel = null; looked = null; refresh(); }
 
+    /** The foes the selected fighter could use an attack on this turn, the nearest first. */
+    function foesInReach(a) {
+        return living(state, 'foe').filter(foe => attackTile(type, state, board, sel.id, foe.id, sel.reach, sel.at, a))
+            .sort((x, y) => distance(sel.at, board.units[x.id]) - distance(sel.at, board.units[y.id]));
+    }
+
     /** Aims the selected fighter at a foe, walking them to a tile it can be done from. False when it cannot. */
     function aim(targetId) {
         const a = actionByKey(sel.key);
@@ -419,10 +441,14 @@ export function createMapView(ctx) {
         for (const a of choices()) {
             const b = button(a.name, a.why || a.tip, () => {
                 if (a.self) { commit({ action: a.key, targetId: sel.id }); return; }
-                sel.key = sel.key === a.key ? null : a.key;
+                // Pressed again: done, when it is aimed at somebody; put away, when it is not.
+                if (sel.key === a.key) { if (sel.targetId) strike(); else { sel.key = null; refresh(); } return; }
                 const was = sel.targetId;
+                sel.key = a.key;
                 sel.targetId = null;
-                if (!was || !aim(was)) refresh();
+                if (was && aim(was)) return;
+                const near = foesInReach(a)[0];
+                if (!near || !aim(near.id)) refresh();
             }, `${a.ability ? 'is-ability' : ''} ${a.tool ? 'is-tool' : ''} ${sel.key === a.key ? 'is-active' : ''}`);
             b.disabled = Boolean(a.why);
             acts.append(b);
@@ -460,9 +486,10 @@ export function createMapView(ctx) {
         bar.replaceChildren();
         if (state.over) return;
         const dangerBtn = button('Danger area', 'Shows every tile the other side could strike next.', () => { danger = !danger; refresh(); }, danger ? 'is-active' : '');
-        const scenes = button('Scenes', 'Shows each blow as a close-up scene. Off is quicker.', () => { ctx.scenes.set(!ctx.scenes.get()); drawBar(); }, ctx.scenes.get() ? 'is-active' : '');
-        const quick = button('Fast', 'Twice as quick.', () => { speed = speed === 1 ? 2.5 : 1; drawBar(); }, speed > 1 ? 'is-active' : '');
-        bar.append(dangerBtn, scenes, quick);
+        const scenes = button(`Close-ups: ${ctx.scenes.get() ? 'on' : 'off'}`, 'Shows each blow as a close-up scene when it lands. Off is quicker.', () => { ctx.scenes.set(!ctx.scenes.get()); drawBar(); }, ctx.scenes.get() ? 'is-active' : '');
+        const quick = button(`Fast: ${speed > 1 ? 'on' : 'off'}`, 'Plays the fight\'s animations more than twice as quickly.', () => { speed = speed === 1 ? 2.5 : 1; drawBar(); }, speed > 1 ? 'is-active' : '');
+        const sound = button(`Sound: ${mapSoundOn() ? 'on' : 'off'}`, 'The sounds of the fight. How loud they are is set in Writing Rules, Sound Effects.', () => { artSettings().mapSound = !mapSoundOn(); if (!mapSoundOn()) stopMapSounds(); saveArtSettings(); drawBar(); }, mapSoundOn() ? 'is-active' : '');
+        bar.append(dangerBtn, scenes, quick, sound);
         if (watched) return;
         const mine = board.phase === 'player';
         const autoBtn = button('Auto', 'Your side fights by itself until you switch this off.', () => { auto = !auto; sel = null; refresh(); if (auto && !busy) runAuto(); }, auto ? 'is-active' : '');
@@ -483,8 +510,12 @@ export function createMapView(ctx) {
 
     /* ---- showing a turn ------------------------------------------------------ */
 
+    /** A sound of this fight. A turn still being shown when the fight is left or its window closed makes no more of them. */
+    const hear = (names, how) => { if (!gone && !paused) playMapSound(names, how); };
+
     async function walk(id, path) {
-        for (const at of path.slice(1)) { putAt(id, at); playMapSound(['step']); await nap(170); }
+        hear(stepNames(state.fighters[id]), { ms: path.length * 170 + 250 });
+        for (const at of path.slice(1)) { putAt(id, at); await nap(170); }
     }
 
     function floatText(host, text, className) {
@@ -502,8 +533,12 @@ export function createMapView(ctx) {
         const hit = state.fighters[e.target];
         if (hit && e.taken > 0 && e.pool === poolRole(hit)) health[e.target] = Math.max(0, health[e.target] - e.taken);
         if (hit && e.taken > 0) word.push([e.target, `${Math.max(1, Math.round((e.taken / Math.max(1, hit.view.pools[e.pool]?.max || 1)) * 100))}`, e.band === 'crit' ? 'is-crit' : 'is-hurt']);
-        if (e.bound) word.push([e.target, 'Held!', 'is-miss is-word']);
-        if (e.taken > 0) { /* said above */ } else if (hit && e.target !== e.actor && !e.guard && !e.tool) word.push([e.target, e.blocked > 0 ? 'Blocked' : e.evaded ? 'Dodged' : 'Miss', 'is-miss']);
+        if (e.bound) word.push([e.target, 'Bound!', 'is-miss is-word']);
+        if (e.seized) word.push([e.target, 'Seized!', 'is-miss is-word']);
+        if (e.freed) word.push([e.freed, 'Free!', 'is-heal is-word']);
+        if (e.cut > 0) word.push([e.target, e.opened ? `${e.weakName[0].toUpperCase()}${e.weakName.slice(1)} open!` : `Cut ${e.cuts}/${e.need}`, e.opened ? 'is-crit is-word' : 'is-hurt is-word']);
+        if (e.taken > 0 || e.cut > 0) { /* said above */ } else if (e.body && e.band !== 'miss' && e.band !== 'stalemate') word.push([e.target, e.weak ? 'Covered' : 'Glances off', 'is-miss']);
+        else if (hit && e.target !== e.actor && !e.guard && !e.tool) word.push([e.target, e.blocked > 0 ? 'Blocked' : e.evaded ? 'Dodged' : 'Miss', 'is-miss']);
         const gain = (id, n) => {
             if (!(n > 0) || poolRole(state.fighters[id]) !== 'health') return;
             health[id] = Math.min(maxOf(id), health[id] + n);
@@ -515,15 +550,24 @@ export function createMapView(ctx) {
     }
 
     /** What is heard as a weapon is swung, and what is seen and heard as it lands. `spot(id)` is where a fighter is shown. */
-    const swing = (e) => playMapSound(e.band === 'crit' ? ['crit'] : [`${people[e.actor].style} swing`, 'swing']);
+    const swing = (e) => hear(swingNames(e, state.fighters[e.actor]));
     function land(e, spot, mirrored) {
         const names = hitNames(e, state.fighters[e.actor]);
         const at = spot(e.target);
         // A ward that caught the blow is seen on the one it protects, if it has a picture of its own.
         const ward = at && (e.passives || []).find(n => effectFor([n], 'effect'));
         if (ward) showEffect(at, [ward], { ms: 1 / speed, mirrored: !mirrored });
-        if (at && (isBlow(e) || e.healed > 0 || e.release || (e.ability && e.braced > 0))) { showEffect(at, names, { ms: 1 / speed, mirrored }); playMapSound(names); }
-        if (e.down) setTimeout(() => { if (!gone) playMapSound(['down']); }, 380 / speed);
+        if (at && (isBlow(e) || e.healed > 0 || e.mended > 0 || e.release || (e.target === e.actor && (e.braced > 0 || e.evading > 0)))) { showEffect(at, names, { ms: 1 / speed, mirrored }); hear(names); }
+        else if (e.support) hear([e.again ? 'dance' : 'rally']);
+        else if (e.guard) hear(['defend']);
+        else if (e.tool) hear([e.toolType === 'stun' && e.landed ? 'stun' : e.toolType === 'smoke' || e.toolType === 'blind' ? 'smoke' : e.toolType === 'damage' ? 'fire crit' : 'miss']);
+        if (e.opened) setTimeout(() => { if (gone) return; hear(['weak open', 'crit']); if (at) showEffect(at, ['weak open'], { ms: 1 / speed }); }, 200 / speed);
+        if (e.bound) setTimeout(() => { if (!gone) hear(['bound']); }, 260 / speed);
+        // Heard once as somebody of yours falls to a quarter of their health, not at every blow after it.
+        const f = state.fighters[e.target];
+        const quarter = maxOf(e.target) / 4;
+        if (f?.side === 'player' && !e.down && e.taken > 0 && e.pool === poolRole(f) && health[e.target] > quarter && health[e.target] - e.taken <= quarter) setTimeout(() => { if (!gone) hear(['low health']); }, 500 / speed);
+        if (e.down) setTimeout(() => { if (!gone) hear(downNames(f)); }, 380 / speed);
     }
 
     /** Whether a blow is shot or cast from where they stand, and what flies. */
@@ -663,7 +707,7 @@ export function createMapView(ctx) {
         if (gone) return;
         sync();
         ctx.afterTurn(turn);
-        if (state.over && state.over.loser === 'foe') playMapSound(['victory']);
+        if (state.over) hear([watched || state.over.loser === 'foe' ? 'victory' : 'defeat']);
         if (state.over) await announce(state.over.loser === 'foe' ? (watched ? 'Team A wins' : 'Victory!') : (watched ? 'Team B wins' : 'Defeat'), state.over.loser === 'foe' ? 'player' : 'foe');
     }
 
@@ -676,7 +720,7 @@ export function createMapView(ctx) {
         sync();
         paintTiles();
         drawInfo();
-        playMapSound([`phase ${board.phase}`]);
+        hear([`phase ${board.phase}`]);
         await announce(`${phaseName()} · Turn ${board.turn}`, board.phase);
     }
 
@@ -745,6 +789,7 @@ export function createMapView(ctx) {
         if (sel && id && state.fighters[id].side === 'foe') {
             if (sel.targetId === id) { strike(); return; }
             if (aim(id)) return;
+            if (sel.key) { refresh(); return; }   // too far for the chosen attack: it stays chosen, and the line above says so
         }
         if (id && steerable(id)) { pick(id); return; }
         if (id) { const same = looked === id; sel = null; looked = same ? null : id; refresh(); return; }
@@ -815,9 +860,9 @@ export function createMapView(ctx) {
         step: () => during(computerTurn),
         /** A watched fight: everything at once, nothing shown. */
         finish: () => { if (busy) return false; playOut(type, state, board); ctx.onTurn(null); refresh(); ctx.onIdle(); return true; },
-        pause: () => { paused = true; auto = false; },
+        pause: () => { paused = true; auto = false; stopMapSounds(); },
         resume: () => { paused = false; if (!busy) refresh(); },
-        destroy: () => { gone = true; root.remove(); },
+        destroy: () => { gone = true; stopMapSounds(); root.remove(); },
     };
 }
 
@@ -852,7 +897,7 @@ export function setupBoard({ type, state, map, shown, person, onPick, add, alone
         b.setAttribute('aria-label', `${name}: change weapon and tools`);
         b.setAttribute('aria-pressed', String(shown === id));
         const body = el('span', 'wk-map-body');
-        showPose(body, { name, portrait: p.portrait, style: f ? weaponStyle(f) : 'fists', side: f?.side, names: f ? figureNames(f, p.names.slice(1)) : [name] }, 'idle', { loop: true });
+        showPose(body, { name, words: p.words, portrait: p.portrait, style: f ? weaponStyle(f) : 'fists', side: f?.side, names: f ? figureNames(f, p.names.slice(1)) : [name] }, 'idle', { loop: true });
         b.append(body);
         if (f) b.append(el('span', 'wk-map-icon', ICONS[weaponStyle(f)]));
         const badge = f && unitBadge(type, f.view);

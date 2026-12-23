@@ -158,6 +158,22 @@
     }
 }
 
+/* The folding parts of the pane. */
+.sillynpc-scene-fold { margin: 8px 0; border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3)); border-radius: 8px; }
+.sillynpc-scene-fold > summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; font-weight: 700; font-size: 1.05em; list-style: none; }
+.sillynpc-scene-fold > summary::-webkit-details-marker { display: none; }
+.sillynpc-scene-fold > summary::before { content: '\25B8'; width: 1em; flex: 0 0 auto; opacity: .8; }
+.sillynpc-scene-fold[open] > summary::before { content: '\25BE'; }
+.sillynpc-scene-fold > summary:focus-visible { outline: 2px solid var(--SmartThemeQuoteColor, #7aa7d9); outline-offset: -2px; border-radius: 8px; }
+.sillynpc-scene-fold-word { margin-left: auto; font-weight: 400; opacity: .75; text-align: right; }
+.sillynpc-scene-fold-body { padding: 0 12px 10px; }
+.sillynpc-scene-fold-inner { margin: 6px 0; background: rgba(128, 128, 128, .06); }
+.sillynpc-scene-fold-inner > summary { padding: 8px 10px; font-size: 1em; font-weight: 600; }
+.sillynpc-scene-fold-inner > .sillynpc-scene-fold-body { padding: 0 10px 8px; }
+
+.sillynpc-scene-fold-body .menu_button { box-sizing: border-box; max-width: 100%; min-width: 0 !important; height: auto; white-space: normal; }
+.sillynpc-scene-fold-body .menu_button span { white-space: normal; }
+
 /* Weather section */
 .sillynpc-weather-status { margin: 4px 0 8px; }
 .sillynpc-weather-density { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -220,6 +236,15 @@
     transition: opacity .25s ease, filter .25s ease;
 }
 #worldkit-sprite-stage.wk-placing .wk-sprite-dragging { cursor: grabbing; }
+#worldkit-sprite-stage.wk-placing .wk-sprite-picked { outline-style: solid; outline-width: 3px; }
+/* Size on the folded menu's bar while placing. */
+.sillynpc-placing-size { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; flex: 1 1 320px; }
+.sillynpc-placing-size select { width: auto; max-width: 11em; margin: 0; }
+.sillynpc-placing-size .sillynpc-sprite-slider { flex: 1 1 230px; margin: 0; }
+.sillynpc-placing-size .sillynpc-sprite-slider label { min-width: 0; }
+.sillynpc-placing-size .sillynpc-sprite-slider input[type="range"] { min-width: 80px; margin: 0; touch-action: none; }
+.sillynpc-placing-size .notes:empty { display: none; }
+.sillynpc-placing-size .notes { flex-basis: 100%; }
 #worldkit-sprite-stage.wk-placing .wk-sprite-name {
     display: block;
     position: absolute;
@@ -282,12 +307,10 @@ body.wk-sprites-hide-st #visual-novel-wrapper { display: none !important; }
 .sillynpc-sprite-who-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; min-height: 36px; }
 .sillynpc-sprite-who-row small { margin-left: auto; }
 
-/* ---- Scene sprite effects: stepping forward, small moves, marks above the head ---- */
+/* ---- Scene sprite effects: small moves, marks above the head ---- */
 #worldkit-sprite-stage .wk-sprite-body { width: 100%; height: 100%; display: flex; align-items: flex-end; justify-content: center; transform-origin: 50% 100%; }
 #worldkit-sprite-stage .wk-sprite-body img { transition: transform .3s ease; }
 #worldkit-sprite-stage .wk-sprite { transform-origin: 50% 100%; }
-#worldkit-sprite-stage .wk-sprite-speaking { transform: translateY(-1.5%) scale(1.04); }
-#worldkit-sprite-stage .wk-sprite-back { transform: scale(.97); }
 #worldkit-sprite-stage .wk-sprite { transition: left .4s ease, bottom .4s ease, width .3s ease, height .3s ease, opacity .25s ease, filter .25s ease, transform .3s ease; }
 
 #worldkit-sprite-stage .wk-move-hop { animation: wk-sprite-hop .5s ease-out 1; }
@@ -302,7 +325,7 @@ body.wk-sprites-hide-st #visual-novel-wrapper { display: none !important; }
 @keyframes wk-sprite-jolt { 0% { transform: scale(1); } 30% { transform: scale(1.04, .97) translateY(-2%); } 100% { transform: scale(1); } }
 
 #worldkit-sprite-stage .wk-sprite-mark {
-    position: absolute; left: 50%; top: var(--wk-mark-top, 4%); width: var(--wk-mark-size, 14%); aspect-ratio: 1;
+    position: absolute; left: var(--wk-mark-left, 68%); top: var(--wk-mark-top, 4%); width: var(--wk-mark-size, 14%); aspect-ratio: 1;
     transform: translate(-50%, 0) scale(.6); opacity: 0; pointer-events: none; transition: opacity .3s ease, transform .3s ease;
 }
 #worldkit-sprite-stage .wk-sprite-mark img { width: 100%; height: 100%; object-fit: contain; }
@@ -312,15 +335,13 @@ body.wk-sprites-hide-st #visual-novel-wrapper { display: none !important; }
 /* Reduced motion (the device's setting, or SillyTavern's own): no moves or pops, only fades. */
 @media (prefers-reduced-motion: reduce) {
     #worldkit-sprite-stage .wk-sprite-body, #worldkit-sprite-stage .wk-sprite-mark { animation: none !important; }
-    #worldkit-sprite-stage .wk-sprite-speaking, #worldkit-sprite-stage .wk-sprite-back { transform: none; }
 }
 #worldkit-sprite-stage.wk-reduced .wk-sprite-body, #worldkit-sprite-stage.wk-reduced .wk-sprite-mark { animation: none !important; }
-#worldkit-sprite-stage.wk-reduced .wk-sprite-speaking, #worldkit-sprite-stage.wk-reduced .wk-sprite-back { transform: none; }
 @media (prefers-reduced-motion: reduce) {
     #worldkit-sprite-stage .wk-sprite { transition: opacity .2s ease; }
 }
 #worldkit-sprite-stage.wk-reduced .wk-sprite { transition: opacity .2s ease; }
-/* Placing by hand: no stepping forward, so the outline is where the sprite really stands. */
+/* Placing by hand: no easing, so the outline is where the sprite really stands. */
 #worldkit-sprite-stage.wk-placing .wk-sprite { transform: none; transition: opacity .25s ease, filter .25s ease; }
 .sillynpc-sprite-tile-builtin .sillynpc-sprite-tile-pick { border-style: dashed; }
 .sillynpc-sprite-tile-builtin .sillynpc-sprite-tile-pick img { padding: 18%; }

@@ -10,17 +10,33 @@ import { loadSavedScripts } from './activities-scripts.js';
 import { term } from '../../src/activity-terms.js';
 import { createActivityWindow } from './activity-window.js';
 import { runStudy } from './games/memory-ui.js';
+import { GENERIC_MEANINGS } from '../../src/activity-memory-core.js';
+import { journalRows } from '../../src/activity-fishing-core.js';
 import { runPotion } from './games/potion-ui.js';
 import { runTea } from './games/tea-ui.js';
-import { runCook, runFish, runGarden } from './games/harvest-ui.js';
+import { runFishing } from './games/fishing-ui.js';
+import { runRhythm, rhythmHow } from './games/rhythm-ui.js';
+import { stylesOf, songName, TOP as topRhythm } from '../../src/activity-rhythm-core.js';
+import { listSongs } from '../../src/music-folder.js';
+import { kitchenPlan, KITCHEN_TOP } from '../../src/activity-kitchen-core.js';
+import { RODS, LINES, unlocked, rodName, lineName, watersOf, TOP as topFishing } from '../../src/activity-tension-core.js';
+import { runGarden } from './games/garden-ui.js';
 import { runCraft } from './games/craft-ui.js';
 import { runDrill } from './games/drill-ui.js';
 import { runExam } from './games/exam-ui.js';
+import { runArchery, archeryHow } from './games/archery-ui.js';
+import { weaponsOf, topArchery } from '../../src/activity-archery-core.js';
+import { runFlight, flightHow } from './games/flight-ui.js';
+import { maybeBeaten } from './activities-runtime.js';
+import { boardCard } from './games/board.js';
+import { topScore } from '../../src/activity-drill-moves-core.js';
+import { mountsOf, topFlight } from '../../src/activity-flight-core.js';
+import { runMissions } from './games/mission-ui.js';
 import { examTarget, examPlan, credentialName, examAllowed } from '../../src/activity-exam-core.js';
-import { runKitchen } from './games/mech/kitchen-ui.js';
+import { runKitchen } from './games/kitchen-ui.js';
 import { runMeal } from './games/meal-ui.js';
 import { normalizePrefs } from '../../src/likes-core.js';
-import { availableRecipes, recipeBook } from '../../src/activity-harvest-core.js';
+import { availableRecipes, recipeBook, mealChoices } from '../../src/activity-harvest-core.js';
 import { allRecipes } from '../../src/activity-recipe-creator-core.js';
 import { renderRecipeCreator } from './activities-recipe-creator.js';
 import { cookedCounts } from '../../src/activity-progress-core.js';
@@ -31,7 +47,7 @@ import { teaMenu, teaChoices, snackChoices } from '../../src/activity-tea-core.j
 import { tiredText } from '../../src/activity-energy-core.js';
 import {
     activitySettings, saveActivitySettings, activePreset, partnerList, cardOf, studySubjects, subjectsOf, userName,
-    inventoryActive, craftTier, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable,
+    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal, missionRun, runnerFor, bestSkillOf, worldId,
 } from './activities-runtime.js';
 
 /**
@@ -70,7 +86,7 @@ try { window.WorldkitActivities = Object.freeze({ register: registry.register, u
  */
 function openActivity(a) {
     const harvest = { cook: showCookSetup, fish: showFishSetup, garden: showGardenScreen };
-    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, exam: showExam, [CUSTOM_KIND]: showCustom };
+    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, meal: showMealChoice, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, flight: showFlight, archery: showArchery, rhythm: showRhythm, exam: showExam, mission: showMission, [CUSTOM_KIND]: showCustom };
     const open = byKind[a.kind];
     if (!open) return false;
     // Every screen after the menu has a Back button in the header.
@@ -194,13 +210,15 @@ function showHub() {
         for (const a of items) {
             const needsPartner = alone && !a.solo && !a.soon && !activitySettings().debugMode;
             const es = energyStatus(a);
-            const tired = !a.soon && !es.ok;
+            // A mission already under way is taken up again, tired or not.
+            const under = a.kind === 'mission' && Boolean(missionRun());
+            const tired = !a.soon && !es.ok && !under;
             const tile = el('button', `snpc-act-tile-card${a.soon ? ' is-soon' : ''}${needsPartner || tired ? ' is-locked' : ''}`);
             tile.type = 'button';
             if (a.soon || needsPartner || tired) tile.setAttribute('aria-disabled', 'true');
             tile.append(el('i', `fa-solid ${a.icon}`));
             tile.append(el('strong', '', a.label));
-            tile.append(el('small', '', a.unsupported ? `Unknown kind: ${a.kind}` : a.soon ? 'Coming soon' : (a.blurb || '')));
+            tile.append(el('small', '', a.unsupported ? `Unknown kind: ${a.kind}` : a.soon ? 'Coming soon' : under ? 'A mission is under way. Go on with it.' : (a.blurb || '')));
             if (needsPartner) tile.append(el('small', 'snpc-act-lock', 'Needs a partner'));
             else if (tired) tile.append(el('small', 'snpc-act-lock', tiredText(es.energy, es.cost)));
             else if (!a.soon && es.active && es.cost > 0) tile.append(el('small', 'snpc-act-cost', `Costs ${es.cost} energy`));
@@ -284,7 +302,20 @@ function showStudySetup(activity) {
     for (const d of ['easy', 'normal', 'hard']) difficulty.append(new Option(d[0].toUpperCase() + d.slice(1), d));
     difficulty.value = s.difficulty;
 
-    box.append(field('Subject', subject), field('Board', pairs), field('Difficulty', difficulty));
+    // How to play: together (the usual game, with concentration) or against the partner, in turns.
+    const play = el('select', 'snpc-act-select');
+    play.setAttribute('aria-label', 'How to play');
+    play.append(new Option(partner.alone ? 'On your own' : 'Together', 'together'));
+    if (!partner.alone) play.append(new Option(`Against ${partner.name} (take turns)`, 'versus'));
+    play.value = !partner.alone && s.studyVersus ? 'versus' : 'together';
+    play.disabled = partner.alone;
+    // The pairs: two of the same (as always) or, if chosen, a symbol and its meaning.
+    const kind = el('select', 'snpc-act-select');
+    kind.setAttribute('aria-label', 'Pairs');
+    kind.append(new Option('Matching symbols', 'same'), new Option('A symbol and its meaning', 'meaning'));
+    kind.value = s.studyPairs === 'meaning' ? 'meaning' : 'same';
+
+    box.append(field('Subject', subject), field('Board', pairs), field('Difficulty', difficulty), field('Play', play), field('Pairs', kind));
     if (!subjects.length) box.append(el('p', 'snpc-act-note is-small', `No combat type with a matching skill is active, so this session earns ${term(preset, 'knowledge').toLowerCase()} but no skill XP.`));
 
     const row = el('div', 'snpc-act-row');
@@ -293,12 +324,17 @@ function showStudySetup(activity) {
     start.addEventListener('click', () => {
         s.pairs = Number(pairs.value);
         s.difficulty = difficulty.value;
+        s.studyPairs = kind.value === 'meaning' ? 'meaning' : 'same';
+        if (!partner.alone) s.studyVersus = play.value === 'versus';
         saveActivitySettings();
-        seat(w, partner, 'Studying together');
+        const versus = !partner.alone && play.value === 'versus';
+        seat(w, partner, versus ? `Studying against ${partner.name}` : 'Studying together');
         w.userName = userName();
         runStudy(w, {
             partner: partner.name, activityId: activity.id, label: activity.label, pairs: s.pairs, difficulty: s.difficulty,
             runes: preset.study.runes, subject: subject.value || '',
+            versus, partnerTier: versus ? craftTier(subject.value || '', partner.name) : 0,
+            meanings: s.studyPairs === 'meaning' ? { ...GENERIC_MEANINGS, ...(preset.study.meanings || {}) } : null,
             onLeave: () => showHub(),
             onAgain: () => showStudySetup(activity),
         });
@@ -400,8 +436,59 @@ function showTeaSetup(activity) {
     });
 }
 
-/** Share a Meal: the optional step after cooking. The table with the dish you made, a drink and things to lay the table with. */
-function showMealSetup(activity, partner, recipe, grade) {
+/** Share a Meal on its own: choose what goes on the table, from the pack or ready made, and sit down. */
+function showMealChoice(activity) {
+    stopMusic();
+    const w = ensureWindow();
+    const preset = activePreset();
+    const partner = pickedPartner();
+    if (partner.alone) { toast('info', `${activity.label} needs somebody to eat with. Pick a partner first.`); showHub(); return; }
+    w.setView('hub');
+    w.setTitle(activity.label, activity.icon || 'fa-bowl-food');
+    const box = el('div', 'snpc-act-setup');
+    { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
+    box.append(el('p', 'snpc-act-note', `What will you and ${partner.name} eat? Any dish can be on the table, no cooking needed. One you cooked well yourself counts for more.`));
+    const choices = mealChoices(allRecipes(preset.harvest.recipes, activitySettings().myRecipes), inventoryActive() ? packItems() : []);
+    let chosen = choices[0]?.id || '';
+    const list = el('div', 'snpc-act-recipes');
+    list.setAttribute('role', 'radiogroup');
+    list.setAttribute('aria-label', 'Choose a dish');
+    const tiles = choices.map((c) => {
+        const b = el('button', 'snpc-act-recipe');
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.append(el('strong', '', c.recipe.name), el('small', '', c.recipe.desc || ''),
+            el('small', 'snpc-act-recipe-needs', c.own ? `From your pack${c.note ? `, ${c.note}` : ''}. Uses 1 of ${c.qty}` : 'Ready made'));
+        b.addEventListener('click', () => { chosen = c.id; mark(); });
+        list.append(b);
+        return b;
+    });
+    const mark = () => tiles.forEach((b, i) => { const on = choices[i].id === chosen; b.classList.toggle('is-chosen', on); b.setAttribute('aria-checked', String(on)); });
+    mark();
+    box.append(list);
+    const row = el('div', 'snpc-act-row snpc-act-stickyrow');
+    const start = el('button', 'snpc-act-btn', 'Sit down to eat');
+    start.type = 'button';
+    start.disabled = !choices.length;
+    start.addEventListener('click', () => {
+        const c = choices.find(x => x.id === chosen);
+        if (!c) return;
+        showMealSetup(activity, partner, c.recipe, c.grade, {
+            activityId: activity.id, label: activity.label, bought: !c.own, again: 'Eat together again', consume: c.own ? [{ name: c.recipe.name, qty: 1 }] : [], onAgain: () => showMealChoice(activity),
+        });
+    });
+    const back = el('button', 'snpc-act-btn is-quiet', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', showHub);
+    row.append(start, back);
+    box.append(row);
+    tiredGuard(activity, box, start);
+    w.main.replaceChildren(box);
+    start.focus({ preventScroll: true });
+}
+
+/** The table itself, with the dish: from the step after cooking, or from Share a Meal (`own` says what differs there). */
+function showMealSetup(activity, partner, recipe, grade, own = {}) {
     stopMusic();
     preloadSounds();
     const w = ensureWindow();
@@ -410,7 +497,7 @@ function showMealSetup(activity, partner, recipe, grade) {
     w.userName = userName();
     runMeal(w, {
         partner: partner.name, activityId: 'meal', label: 'Share a meal', preset, recipe, grade,
-        onLeave: () => showHub(), onAgain: () => showCookSetup(activity),
+        onLeave: () => showHub(), onAgain: () => showCookSetup(activity), ...own,
     });
 }
 
@@ -427,7 +514,10 @@ function showCookSetup(activity) {
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
     box.append(el('p', 'snpc-act-note',
-        `${activity.label}${partner.alone ? ', cooking alone' : ` with ${partner.name}`}. Choose a dish. Some need ingredients from your pack, which are used up; the simple ones need nothing. Then time three steps: chop, heat and season.`));
+        `${activity.label}${partner.alone ? ', cooking alone' : ` with ${partner.name}`}. Choose a dish and press Start cooking. Some need ingredients from your pack, which are used up; the simple ones need nothing. Then cook it by hand, one step at a time: every dish has its own.`));
+    box.append(el('p', 'snpc-act-note is-small snpc-act-sharehint', partner.alone
+        ? 'Share a Meal: cook with someone (pick a partner at the top of the hub) and you can serve them the dish when it is done.'
+        : `Share a Meal: when the dish is done, press "Share it with ${partner.name}" to lay the table and eat together.`));
 
     const tracked = inventoryActive();
     // The preset's dishes plus the ones the player made in the recipe creator.
@@ -437,6 +527,7 @@ function showCookSetup(activity) {
     const list = el('div', 'snpc-act-recipes');
     list.setAttribute('role', 'radiogroup');
     list.setAttribute('aria-label', 'Choose a dish');
+    const stepLine = (recipe) => kitchenPlan(recipe).steps.map(x => x.title).join(' · ');
     const draw = () => {
         list.replaceChildren();
         for (const r of rows) {
@@ -450,7 +541,7 @@ function showCookSetup(activity) {
                 : !tracked ? `Ingredients: ${r.recipe.needs.map(n => n.label).join(' and ')} (not tracked, the Inventory is off)`
                 : r.ok ? `Uses ${r.recipe.needs.map(n => n.label).join(' and ')}`
                     : `Needs ${r.missing.map(m => `${m.label}${m.have ? ` (you have ${m.have})` : ''}`).join(' and ')}`;
-            b.append(el('small', 'snpc-act-recipe-needs', needs));
+            b.append(el('small', 'snpc-act-recipe-needs', needs), el('small', 'snpc-act-recipe-steps', stepLine(r.recipe)));
             b.addEventListener('click', () => {
                 if (!r.ok) { toast('info', `${r.recipe.name}: ${needs}.`); return; }
                 chosen = r.recipe.id;
@@ -486,13 +577,24 @@ function showCookSetup(activity) {
     };
     book.addEventListener('toggle', () => { if (book.open) fillBook(); });
     box.append(book);
-    box.append(renderRecipeCreator({ presetRecipes: preset.harvest.recipes, onChange: () => showCookSetup(activity) }));
+    box.append(renderRecipeCreator({ presetRecipes: preset.harvest.recipes, partner: partner.alone ? '' : partner.name, world: preset.label || '', onChange: () => showCookSetup(activity) }));
 
     const difficulty = el('select', 'snpc-act-select');
     difficulty.setAttribute('aria-label', 'Difficulty');
     for (const d of ['easy', 'normal', 'hard']) difficulty.append(new Option(d[0].toUpperCase() + d.slice(1), d));
     difficulty.value = s.difficulty;
     box.append(field('Difficulty', difficulty));
+    const sheet = el('div', 'snpc-fly-sheet');
+    sheet.append(sheetLine(['cooking'], userName(), ''));
+    box.append(sheet);
+    const standings = el('div', '');
+    const paintBoard = () => {
+        const best = drillBest(`cook-${difficulty.value}`);
+        const board = boardCard({ board: `cook-${difficulty.value}`, profs: ['cooking'], taste: 'cooking', top: KITCHEN_TOP, partner: partner.alone ? '' : partner.name });
+        standings.replaceChildren(...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points.`)] : []), ...(board ? [board] : []));
+    };
+    difficulty.addEventListener('change', paintBoard);
+    paintBoard();
 
     const row = el('div', 'snpc-act-row');
     const start = el('button', 'snpc-act-btn', 'Start cooking');
@@ -504,28 +606,25 @@ function showCookSetup(activity) {
         saveActivitySettings();
         seat(w, partner, 'Cooking together');
         w.userName = userName();
-        // The hands-on kitchen, unless the player chose the classic three-tap cooking (kept as a fallback).
-        if (s.classicCooking) {
-            runCook(w, { partner: partner.name, activityId: activity.id, label: activity.label, recipe, difficulty: s.difficulty, onLeave: () => showHub(), onAgain: () => showCookSetup(activity) });
-        } else {
-            runKitchen(w, {
-                partner: partner.name, activityId: activity.id, label: activity.label, recipe, difficulty: s.difficulty, assist: assistOn(s), tier: craftTier('cooking'),
-                pack: tracked ? packItems() : null, prefs: partner.alone ? undefined : cardOf(partner.name)?.prefs, onLeave: () => showHub(), onAgain: () => showCookSetup(activity),
-                onShare: partner.alone ? null : ({ recipe: made, grade }) => showMealSetup(activity, partner, made, grade),
-            });
-        }
+        runKitchen(w, {
+            partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, icon: activity.icon, recipe, difficulty: s.difficulty, tier: craftTier('cooking'), world: worldId(), bestKey: `cook-${s.difficulty}`,
+            pack: tracked ? packItems() : null, prefs: partner.alone ? undefined : cardOf(partner.name)?.prefs, onLeave: () => showHub(), onAgain: () => showCookSetup(activity),
+            onShare: partner.alone ? null : ({ recipe: made, grade }) => showMealSetup(activity, partner, made, grade),
+        });
     });
     const back = el('button', 'snpc-act-btn is-quiet', 'Back');
     back.type = 'button';
     back.addEventListener('click', showHub);
     row.append(start, back);
-    box.append(row);
+    box.append(row, standings);
     tiredGuard(activity, box, start);
     w.main.replaceChildren(box);
     start.focus();
 }
 
-/** Fishing: choose the difficulty, and a contest if there is a partner, then go. */
+/** Fishing: pick a rod and a line, how hard, and whether the partner fishes for the heavier catch, then go. */
+const ROD_WORDS = { light: 'Bends with every lunge, reels in slowly.', allround: 'Some give, some pull.', heavy: 'Hauls fish in fast, but every lunge jolts the line.', master: 'Gives well, reels fast, steers best.' };
+const LINE_WORDS = { fine: 'Hardly seen by fish, snaps the soonest.', standard: 'Holds most fish; the biggest are a little shy of it.', heavy: 'Almost nothing breaks it, but big fish keep away.', braid: 'The strongest, and not easy to see.' };
 function showFishSetup(activity) {
     stopMusic();
     const w = ensureWindow();
@@ -534,36 +633,71 @@ function showFishSetup(activity) {
     const partner = pickedPartner();
     w.setView('hub');
     w.setTitle(activity.label, activity.icon || 'fa-fish');
+    const world = worldId();
+    const table = fishTable(preset);
+    const have = s.fishPoints || 0;
+    if (!unlocked(RODS.find(g => g.id === s.fishRod) || { unlock: Infinity }, have)) s.fishRod = 'light';
+    if (!unlocked(LINES.find(g => g.id === s.fishLine) || { unlock: Infinity }, have)) s.fishLine = 'standard';
 
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
-    box.append(el('p', 'snpc-act-note',
-        `${activity.label}${partner.alone ? ', fishing alone' : ` with ${partner.name}`}. Cast your line three times. Wait for a bite without tapping, hook it the moment it twitches, then keep the cursor on the fish while you reel. Every fish you land goes in your pack.`));
+    box.append(el('p', 'snpc-act-note', `Five casts${partner.alone ? '' : ` beside ${partner.name}`}: land the lure near a shadow, strike when the float goes right under, then keep the line tight but never too tight. Every fish you land goes in your pack.`));
+    const gear = (list, name, words) => list.map(g => [g.id, name(world, g.id), unlocked(g, have) ? words[g.id] : `Opens at ${g.unlock.toLocaleString('en')} catch points (you have ${have.toLocaleString('en')}).`, !unlocked(g, have)]);
+    const rods = choiceRow('Rod', gear(RODS, rodName, ROD_WORDS), () => s.fishRod, (v) => { s.fishRod = v; }, () => paint());
+    const reels = choiceRow('Line', gear(LINES, lineName, LINE_WORDS), () => s.fishLine, (v) => { s.fishLine = v; }, () => paint());
+    box.append(el('h4', 'snpc-act-subhead', 'Rod'), rods.group, el('h4', 'snpc-act-subhead', 'Line'), reels.group);
+
+    // The fish journal: every kind in this world, caught or not yet.
+    const rows = journalRows(fishJournal(), watersOf(table, world));
+    const journal = el('details', 'snpc-act-book snpc-fish-journal');
+    journal.append(el('summary', '', `Fish journal: ${rows.filter(r => r.caught).length} of ${rows.length} kinds caught`));
+    const ul = el('ul', 'snpc-act-book-list');
+    for (const r of rows) {
+        const li = el('li', r.caught ? 'is-known' : '');
+        li.append(el('strong', '', r.name), el('small', '', r.caught ? `Caught ${r.count} time${r.count === 1 ? '' : 's'}, the heaviest ${r.best} kg` : 'Not caught yet'));
+        ul.append(li);
+    }
+    journal.append(ul);
+    box.append(journal);
+    const sheet = el('div', 'snpc-fly-sheet');
+    sheet.append(sheetLine([], userName(), ''), ...(partner.alone ? [] : [sheetLine([], partner.name, partner.name)]));
+    box.append(sheet);
 
     const difficulty = el('select', 'snpc-act-select');
     difficulty.setAttribute('aria-label', 'Difficulty');
     for (const d of ['easy', 'normal', 'hard']) difficulty.append(new Option(d[0].toUpperCase() + d.slice(1), d));
     difficulty.value = s.difficulty;
+    difficulty.addEventListener('change', () => { s.difficulty = difficulty.value; saveActivitySettings(); paint(); });
     box.append(field('Difficulty', difficulty));
 
     const contestBox = el('input');
     contestBox.type = 'checkbox';
+    contestBox.checked = !partner.alone;
     contestBox.disabled = partner.alone;
     contestBox.setAttribute('aria-label', 'A contest with your partner');
     const contestRow = el('label', 'snpc-act-field-row');
-    contestRow.append(el('span', '', 'Contest'), contestBox, el('small', 'snpc-act-note is-small', partner.alone ? 'Needs a partner.' : `Fish against ${partner.name}: the heavier catch wins.`));
+    contestRow.append(el('span', '', 'Contest'), contestBox, el('small', 'snpc-act-note is-small', partner.alone ? 'Needs a partner.' : `${partner.name} fishes too, as well as their sheet says: the heavier catch wins.`));
     box.append(contestRow);
+
+    const bestKey = () => `fish-${s.difficulty}`;
+    const standings = el('div', '');
+    function paint() {
+        rods.paint(); reels.paint();
+        const best = drillBest(bestKey());
+        const board = boardCard({ board: bestKey(), profs: [], taste: 'fishing', top: topFishing, partner: partner.alone ? '' : partner.name });
+        standings.replaceChildren(...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points.`)] : []), ...(board ? [board] : []));
+    }
+    paint();
 
     const row = el('div', 'snpc-act-row');
     const start = el('button', 'snpc-act-btn', 'Go fishing');
     start.type = 'button';
     start.addEventListener('click', () => {
-        s.difficulty = difficulty.value;
-        saveActivitySettings();
         seat(w, partner, 'Fishing together');
         w.userName = userName();
-        runFish(w, {
-            partner: partner.name, activityId: activity.id, label: activity.label, difficulty: s.difficulty, contest: contestBox.checked, table: fishTable(preset),
+        runFishing(w, {
+            partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, icon: activity.icon, difficulty: s.difficulty, contest: contestBox.checked, table, world,
+            rodId: s.fishRod, lineId: s.fishLine, me: runnerFor(''), them: partner.alone ? null : runnerFor('', partner.name), bestKey: bestKey(),
             onLeave: () => showHub(), onAgain: () => showFishSetup(activity),
         });
     });
@@ -571,7 +705,7 @@ function showFishSetup(activity) {
     back.type = 'button';
     back.addEventListener('click', showHub);
     row.append(start, back);
-    box.append(row);
+    box.append(row, standings);
     tiredGuard(activity, box, start);
     w.main.replaceChildren(box);
     start.focus();
@@ -607,6 +741,264 @@ function showCraft(activity) {
     start();
 }
 
+/** A row of big buttons, one of them chosen: { group, paint }. `changed` is called after a press. */
+function choiceRow(label, options, get, set, changed) {
+    const group = el('div', 'snpc-fly-choices');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', label);
+    const buttons = options.map(([id, name, blurb, locked]) => {
+        const b = el('button', 'snpc-fly-choice');
+        b.type = 'button';
+        b.disabled = Boolean(locked);
+        b.append(el('strong', '', name));
+        if (blurb) b.append(el('small', '', blurb));
+        b.addEventListener('click', () => { set(id); saveActivitySettings(); changed(); });
+        group.append(b);
+        return [id, b];
+    });
+    return { group, paint: () => { for (const [id, b] of buttons) { b.classList.toggle('is-chosen', get() === id); b.setAttribute('aria-pressed', String(get() === id)); } } };
+}
+
+/** One person's line: their skill and the stats that count. */
+function sheetLine(profs, name, who) {
+    const skill = bestSkillOf(profs, who);
+    const at = skill && skillStanding(skill.id, who);
+    const me = runnerFor(skill?.id || '', who);
+    const parts = [...(skill ? [`${skill.label} ${at && at.rankIndex >= 0 ? at.rungs[at.rankIndex] : 'untrained'}`] : []), ...me.shown.map(x => `${x.label} ${x.value}`)];
+    const p = el('p', '');
+    p.append(el('strong', '', `${name}: `), me.shown.length ? parts.join(', ') : 'no combat sheet, so they do as anybody would');
+    return p;
+}
+
+/** Ring Flight: pick what to ride, which game and how hard, see what the sheets bring, then go. */
+function showFlight(activity) {
+    stopMusic();
+    const w = ensureWindow();
+    const s = activitySettings();
+    const partner = pickedPartner();
+    const es = energyStatus(activity);
+    if (!es.ok) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
+    w.setView('hub');
+    w.setTitle(activity.label, activity.icon || 'fa-wind');
+    const mounts = mountsOf(worldId());
+    if (!mounts.some(m => m.id === s.flightRide)) s.flightRide = mounts[0].id;
+
+    const box = el('div', 'snpc-act-setup');
+    { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
+    box.append(el('p', 'snpc-act-note', activity.blurb));
+    const choose = (...a) => choiceRow(...a, () => paint());
+    const rides = choose('What to ride', mounts.map(m => [m.id, m.label, m.blurb]), () => s.flightRide, (v) => { s.flightRide = v; });
+    const games = choose('The game', [['rings', 'Collect rings', 'As many as you can before time runs out.'], ['race', 'Race', partner.alone ? 'Two laps against a rival as good as you.' : `Two laps against ${partner.name}.`]], () => s.flightGame, (v) => { s.flightGame = v; });
+    if (mounts.length > 1) box.append(rides.group);
+    box.append(games.group);
+    const sheet = el('div', 'snpc-fly-sheet');
+    sheet.setAttribute('aria-live', 'polite');
+    box.append(sheet);
+
+    const difficulty = el('select', 'snpc-act-select');
+    difficulty.setAttribute('aria-label', 'Difficulty');
+    for (const d of ['easy', 'normal', 'hard']) difficulty.append(new Option(d[0].toUpperCase() + d.slice(1), d));
+    difficulty.value = s.difficulty;
+    difficulty.addEventListener('change', () => { s.difficulty = difficulty.value; saveActivitySettings(); paint(); });
+    box.append(field('Difficulty', difficulty));
+    const updown = el('select', 'snpc-act-select');
+    updown.setAttribute('aria-label', 'Up and down');
+    updown.append(new Option('Up goes up', ''), new Option('Up goes down, like a plane', 'flip'));
+    updown.value = s.flightInvert ? 'flip' : '';
+    updown.addEventListener('change', () => { s.flightInvert = updown.value === 'flip'; saveActivitySettings(); });
+    const updownRow = field('Up and down', updown);
+    box.append(updownRow);
+
+    const mountNow = () => mounts.find(m => m.id === s.flightRide) || mounts[0];
+    const bestKey = () => `fly-${mountNow().id}-${s.flightGame}-${s.difficulty}`;
+    const standings = el('div', '');
+    const line = (name, who) => sheetLine(mountNow().profs, name, who);
+    function paint() {
+        rides.paint(); games.paint();
+        updownRow.hidden = mountNow().move === 'ride';
+        const best = drillBest(bestKey());
+        sheet.replaceChildren(line(userName(), ''), ...(partner.alone ? [] : [line(partner.name, partner.name)]),
+            el('p', 'snpc-act-note is-small', flightHow(mountNow())),
+            ...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (chain ${best.combo}).`)] : []));
+        const board = boardCard({ board: bestKey(), profs: mountNow().profs, top: topFlight(mountNow().id, s.flightGame, s.difficulty), partner: partner.alone ? '' : partner.name });
+        standings.replaceChildren(...(board ? [board] : []));
+    }
+    paint();
+    const row = el('div', 'snpc-act-row');
+    const go = el('button', 'snpc-act-btn', 'Start');
+    go.type = 'button';
+    go.addEventListener('click', () => {
+        const mount = mountNow();
+        const skill = bestSkillOf(mount.profs);
+        const theirs = partner.alone ? null : bestSkillOf(mount.profs, partner.name);
+        seat(w, partner, activity.label);
+        w.userName = userName();
+        const start = () => runFlight(w, {
+            partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, icon: activity.icon, mount: mount.id, game: s.flightGame, difficulty: s.difficulty,
+            subject: skill?.id || '', subjectLabel: skill?.label || '', me: runnerFor(skill?.id || ''), them: partner.alone ? null : runnerFor(theirs?.id || '', partner.name),
+            bestKey: bestKey(), onLeave: () => showHub(), onAgain: () => showFlight(activity),
+        });
+        start();
+    });
+    const back = el('button', 'snpc-act-btn is-quiet', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', showHub);
+    row.append(go, back);
+    box.append(row, standings);
+    w.main.replaceChildren(box);
+}
+
+/** Rhythm Duel: pick what to spar with, a song or none, and how hard, then go. */
+function showRhythm(activity) {
+    stopMusic();
+    const w = ensureWindow();
+    const s = activitySettings();
+    const partner = pickedPartner();
+    const es = energyStatus(activity);
+    if (!es.ok) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
+    w.setView('hub');
+    w.setTitle(activity.label, activity.icon || 'fa-music');
+    const styles = stylesOf(worldId());
+    // The first time: the one the player is best at.
+    if (!styles.some(x => x.id === s.rhythmStyle)) s.rhythmStyle = [...styles].sort((a, b) => rankAt(b) - rankAt(a))[0].id;
+    const now = () => styles.find(x => x.id === s.rhythmStyle) || styles[0];
+    const box = el('div', 'snpc-act-setup');
+    { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
+    box.append(el('p', 'snpc-act-note', activity.blurb));
+    const arms = choiceRow('What to spar with', styles.map(x => [x.id, x.label, x.blurb]), () => s.rhythmStyle, (v) => { s.rhythmStyle = v; }, () => paint());
+    if (styles.length > 1) box.append(arms.group);
+    const sheet = el('div', 'snpc-fly-sheet');
+    sheet.setAttribute('aria-live', 'polite');
+    box.append(sheet);
+    const pickOne = (label, options, value, set) => {
+        const sel = el('select', 'snpc-act-select');
+        sel.setAttribute('aria-label', label);
+        for (const [v, text] of options) sel.append(new Option(text, String(v)));
+        sel.value = String(value);
+        sel.addEventListener('change', () => { set(sel.value); saveActivitySettings(); paint(); });
+        return sel;
+    };
+    const difficulty = pickOne('Difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], s.difficulty, (v) => { s.difficulty = v; });
+    // The songs of the music folder; there is always the bout's own beat.
+    let songs = [];
+    const song = pickOne('Music', [['', 'None: it keeps its own beat']], '', (v) => { s.rhythmSong = v; s.rhythmSpeed = 'normal'; speed.value = 'normal'; });
+    const speed = pickOne('Strikes', [['normal', 'On every beat'], ['half', 'Half as many'], ['double', 'Twice as many']], s.rhythmSpeed, (v) => { s.rhythmSpeed = v; });
+    const length = pickOne('Length', [[60, 'One minute'], [120, 'Two minutes'], [0, 'The whole song']], s.rhythmSeconds, (v) => { s.rhythmSeconds = Number(v); });
+    const speedRow = field('Strikes', speed); const lengthRow = field('Length', length);
+    const songNote = el('p', 'snpc-act-note is-small', 'Looking for songs…');
+    box.append(field('Difficulty', difficulty), field('Music', song), songNote, speedRow, lengthRow);
+    listSongs(s.musicFolder).then((found) => {
+        songs = found;
+        for (const x of songs) song.append(new Option(songName(x.file), x.file));
+        song.value = songs.some(x => x.file === s.rhythmSong) ? s.rhythmSong : '';
+        songNote.textContent = songs.length ? '' : 'Songs are optional. Add some of your own under Modules, Activities, Music and sound, and the strikes follow their beat.';
+    }).catch((err) => { console.warn('[Worldkit] could not read the music folder', err); songNote.textContent = 'The music folder could not be read, so there is no music this time.'; }).finally(() => paint());
+    const bestKey = () => `duel-${now().id}-${s.difficulty}`;
+    const standings = el('div', '');
+    function paint() {
+        arms.paint();
+        songNote.hidden = !songNote.textContent;
+        speedRow.hidden = lengthRow.hidden = !song.value;
+        const best = drillBest(bestKey());
+        sheet.replaceChildren(sheetLine(now().profs, userName(), ''), ...(partner.alone ? [] : [sheetLine(now().profs, partner.name, partner.name)]), el('p', 'snpc-act-note is-small', rhythmHow()),
+            ...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (streak ${best.combo}).`)] : []));
+        const board = boardCard({ board: bestKey(), profs: now().profs, taste: 'sparring', top: topRhythm, partner: partner.alone ? '' : partner.name });
+        standings.replaceChildren(...(board ? [board] : []));
+    }
+    paint();
+    const row = el('div', 'snpc-act-row');
+    const go = el('button', 'snpc-act-btn', 'Start');
+    go.type = 'button';
+    go.addEventListener('click', () => {
+        const skill = bestSkillOf(now().profs);
+        seat(w, partner, activity.label);
+        w.userName = userName();
+        void runRhythm(w, {
+            partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, icon: activity.icon, style: now(), difficulty: s.difficulty, world: worldId(),
+            song: songs.find(x => x.file === song.value) || null, speed: s.rhythmSpeed, seconds: s.rhythmSeconds,
+            subject: skill?.id || '', subjectLabel: skill?.label || '', me: runnerFor(skill?.id || ''), bestKey: bestKey(), onLeave: () => showHub(), onAgain: () => showRhythm(activity),
+        });
+    });
+    const back = el('button', 'snpc-act-btn is-quiet', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', showHub);
+    row.append(go, back);
+    box.append(row, standings);
+    w.main.replaceChildren(box);
+}
+
+/** Archery Range: pick the weapon, how to aim and how hard, see what the sheets bring, then shoot. */
+function showArchery(activity) {
+    stopMusic();
+    const w = ensureWindow();
+    const s = activitySettings();
+    const partner = pickedPartner();
+    const es = energyStatus(activity);
+    if (!es.ok) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
+    w.setView('hub');
+    w.setTitle(activity.label, activity.icon || 'fa-bullseye');
+    const weapons = weaponsOf(worldId());
+    // The first time: the one the player is best at.
+    if (!weapons.some(x => x.id === s.archeryWeapon)) s.archeryWeapon = [...weapons].sort((a, b) => rankAt(b) - rankAt(a))[0].id;
+    const now = () => weapons.find(x => x.id === s.archeryWeapon) || weapons[0];
+    const box = el('div', 'snpc-act-setup');
+    { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
+    box.append(el('p', 'snpc-act-note', activity.blurb));
+    const arms = choiceRow('What to shoot with', weapons.map(x => [x.id, x.label, x.blurb]), () => s.archeryWeapon, (v) => { s.archeryWeapon = v; }, () => paint());
+    const aims = choiceRow('How to aim', [['point', 'Point and hold', 'Move the sight, hold to draw, let go.'], ['pull', 'Pull back', 'Press on the target and pull the string back.'], ['taps', 'Two taps', 'Stop a moving line, then another.']], () => s.archeryAim, (v) => { s.archeryAim = v; }, () => paint());
+    if (weapons.length > 1) box.append(arms.group);
+    box.append(aims.group);
+    const sheet = el('div', 'snpc-fly-sheet');
+    sheet.setAttribute('aria-live', 'polite');
+    box.append(sheet);
+    const difficulty = el('select', 'snpc-act-select');
+    difficulty.setAttribute('aria-label', 'Difficulty');
+    for (const d of ['easy', 'normal', 'hard']) difficulty.append(new Option(d[0].toUpperCase() + d.slice(1), d));
+    difficulty.value = s.difficulty;
+    difficulty.addEventListener('change', () => { s.difficulty = difficulty.value; saveActivitySettings(); paint(); });
+    const help = el('select', 'snpc-act-select');
+    help.setAttribute('aria-label', 'Aim help');
+    help.append(new Option('On: the shot lands where you point', '1'), new Option('Off: judge the drop yourself', ''));
+    help.value = s.archeryHelp ? '1' : '';
+    help.addEventListener('change', () => { s.archeryHelp = help.value === '1'; saveActivitySettings(); paint(); });
+    const helpRow = field('Aim help', help);
+    box.append(field('Difficulty', difficulty), helpRow);
+    const bestKey = () => `aim-${now().id}-${s.difficulty}`;
+    const standings = el('div', '');
+    function paint() {
+        arms.paint(); aims.paint();
+        helpRow.hidden = s.archeryAim === 'taps';
+        const best = drillBest(bestKey());
+        sheet.replaceChildren(sheetLine(now().profs, userName(), ''), ...(partner.alone ? [] : [sheetLine(now().profs, partner.name, partner.name)]),
+            el('p', 'snpc-act-note is-small', archeryHow(s.archeryAim, s.archeryHelp)),
+            ...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (chain ${best.combo}).`)] : []));
+        const board = boardCard({ board: bestKey(), profs: now().profs, top: topArchery(), partner: partner.alone ? '' : partner.name });
+        standings.replaceChildren(...(board ? [board] : []));
+    }
+    paint();
+    const row = el('div', 'snpc-act-row');
+    const go = el('button', 'snpc-act-btn', 'Start');
+    go.type = 'button';
+    go.addEventListener('click', () => {
+        const skill = bestSkillOf(now().profs);
+        const theirs = partner.alone ? null : bestSkillOf(now().profs, partner.name);
+        seat(w, partner, activity.label);
+        w.userName = userName();
+        runArchery(w, {
+            partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, icon: activity.icon, weapon: now().id, aim: s.archeryAim, help: s.archeryHelp, difficulty: s.difficulty,
+            subject: skill?.id || '', subjectLabel: skill?.label || '', me: runnerFor(skill?.id || ''), them: partner.alone ? null : runnerFor(theirs?.id || '', partner.name),
+            bestKey: bestKey(), onLeave: () => showHub(), onAgain: () => showArchery(activity),
+        });
+    });
+    const back = el('button', 'snpc-act-btn is-quiet', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', showHub);
+    row.append(go, back);
+    box.append(row, standings);
+    w.main.replaceChildren(box);
+}
+const rankAt = (weapon) => { const k = bestSkillOf(weapon.profs); return k ? skillStanding(k.id)?.rankIndex ?? -1 : -1; };
+
 /** A skill drill: pick what it trains (when the drill does not say) and how hard, then drill. The drill itself is preset data. */
 function showDrill(activity) {
     stopMusic();
@@ -623,7 +1015,9 @@ function showDrill(activity) {
 
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
-    box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}`}.`.trim()));
+    box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}, and the last three are a spar against them`}.`.trim()));
+    const best = drillBest(activity.id);
+    if (best) box.append(el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (combo ${best.combo}).`));
 
     // What it trains: the drill's own proficiency when it names one the combat type has, else any the player picks.
     const subjects = allSubjects();
@@ -654,6 +1048,8 @@ function showDrill(activity) {
         runDrill(w, {
             partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, drill, difficulty: s.difficulty,
             subject: subject.value, subjectLabel: subject.selectedOptions[0]?.textContent || '', onLeave: () => showHub(), onAgain: again,
+            // The partner's skill in what the drill trains sets how well they do in the spar at the end.
+            partnerTier: partner.alone ? 0 : craftTier(subject.value, partner.name),
         });
     });
     const back = el('button', 'snpc-act-btn is-quiet', 'Back');
@@ -661,6 +1057,10 @@ function showDrill(activity) {
     back.addEventListener('click', showHub);
     row.append(go, back);
     box.append(row);
+    {
+        const board = boardCard({ board: activity.id, profs: [drill.prof || subject.value].filter(Boolean), top: topScore(drill.rounds, drill.mechanic), partner: partner.alone ? '' : partner.name });
+        if (board) box.append(board);
+    }
     w.main.replaceChildren(box);
 }
 
@@ -722,14 +1122,14 @@ function showExam(activity) {
     const planFor = () => {
         const o = options.find(x => x.id === subject.value) || options[0];
         const ids = Object.keys(drills).filter(id => !drills[id].prof || drills[id].prof === o.id);
-        const plan = examPlan(preset, o.target, ids.length ? ids : Object.keys(drills));
+        const plan = examPlan(preset, o.target, ids.length ? ids : Object.keys(drills), drills);
         return { o, plan, name: credentialName(o.target.tierName, credential) };
     };
     const drawInfo = () => {
         const { o, plan, name } = planFor();
         const top = plan.length ? Math.max(...plan.map(t => t.need)) : 0;
         info.textContent = o.allowed.ok
-            ? `${o.label}: ${o.target.fromRung || 'no rank'} to ${o.target.targetRung}. Earns a ${name}. ${plan.length} test${plan.length === 1 ? '' : 's'}, up to ${Math.round(top * 100)}% of the points to pass each.`
+            ? `${o.label}: ${o.target.fromRung || 'no rank'} to ${o.target.targetRung}. Earns a ${name}. ${plan.length} test${plan.length === 1 ? '' : 's'}, each a different move, with a twist from the ${examiner.toLowerCase()} after the first, and up to ${Math.round(top * 100)}% of the points to pass each. A perfect test earns a second chance.`
             : `${o.label}: ${o.allowed.reason}`;
         go.disabled = !o.allowed.ok;
     };
@@ -753,6 +1153,16 @@ function showExam(activity) {
     });
     row.append(go, back);
     finishScreen(row);
+}
+
+/** Missions: choose one and a party, or go on with the one under way (games/mission-ui.js). */
+function showMission(activity) {
+    stopMusic();
+    const w = ensureWindow();
+    const es = energyStatus(activity);
+    if (!es.ok && !missionRun()) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
+    w.userName = userName();
+    runMissions(w, { activity, partner: pickedPartner(), seat, onLeave: () => showHub(), onAgain: () => showMission(activity) });
 }
 
 /** A drop-in activity: seats the partner, checks the energy and hands the registered run function its api. */
@@ -861,5 +1271,5 @@ jQuery(() => {
         if (win?.isOpen()) win.close();
         renderActivitiesButton();
     });
-    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => renderActivitiesButton());
+    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => { renderActivitiesButton(); maybeBeaten(); });
 });

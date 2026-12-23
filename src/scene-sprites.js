@@ -15,7 +15,7 @@ import {
     folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,
     latestSpeaker, repairPlacement, isDefaultPlacement, spriteStage, normLabel, spriteLabels, checkCustomName, normalizeMoods, withMoods,
     normalizeHidden, withHidden, splitHidden,
-    faceToward, moveFor, overlayPicture,
+    moveFor, overlayPicture,
 } from './scene-sprites-core.js';
 import { power_user } from '../../../../power-user.js';
 import { onMenuClosed } from './menu-fold.js';
@@ -48,6 +48,8 @@ let attached = false;
 let drawTimer = 0;
 let generation = 0;
 let placing = false;
+/** Whose size the bar changes while placing: a card id, or '' for everyone. */
+let picked = '';
 /** folder -> Promise of its sprite list */
 const folders = new Map();
 /** image path -> { w, h } */
@@ -440,7 +442,7 @@ async function draw() {
         const why = s.source === 'none' ? 'always the fallback'
             : classified && (!tagged?.label || classified.messageId > tagged.messageId) && normLabel(classified.label) === label ? `the classifier, message #${classified.messageId}`
                 : tagged?.label === label ? `a tag in message #${tagged.messageId}` : 'the fallback';
-        items.push({ p, folder, list, part, file, why });
+        items.push({ p, folder, list, part, file, why, feeling: normLabel(label) });
     }
 
     for (const item of items) {
@@ -465,14 +467,12 @@ async function draw() {
     const area = where.area;
     const sized = items.map((i, n) => {
         const place = repairPlacement(s.place[i.p.id]);
-        const h = where.room * (place.scale / 100);
-        return { key: i.p.id, width: h * (size[n].w / size[n].h), height: h };
+        return { key: i.p.id, width: where.room * (size[n].w / size[n].h), height: where.room, scale: place.scale / 100 };
     });
     const spots = layoutSprites({ area, items: sized, spacing: s.spacing, align: where.align, offsetX: s.offsetX, offsetY: s.offsetY + where.floor, place: s.place, overlap: vn ? 0.4 : 0 });
     const z = stackOrder(items.map(i => i.p.id), lastSpoke);
     const speaker = latestSpeaker(items.map(i => i.p.id), lastSpoke);
     const focus = s.focusLatest && items.length > 1 ? speaker : '';
-    const facing = fx.faceSpeaker && items.length > 1 ? faceToward(spots, speaker) : new Map();
 
     const keep = new Set();
     items.forEach((item, n) => {
@@ -501,15 +501,13 @@ async function draw() {
         }
         holder.classList.remove('wk-sprite-leaving');
         const before = holder.dataset.expression || '';
-        const changed = before !== item.file.label;
+        // The feeling, not the picture: somebody with only a few pictures still gets the move and the mark for it.
+        const changed = before !== item.file.label || holder.dataset.feeling !== item.feeling;
+        holder.dataset.feeling = item.feeling;
         const img = holder.querySelector('.wk-sprite-body img');
         if (img.getAttribute('src') !== item.file.path) img.setAttribute('src', item.file.path);
         const place = repairPlacement(s.place[item.p.id]);
-        // Mirrored: keeps your Mirror switch, or turns toward whoever spoke last when that effect is on.
-        let mirror;
-        if (facing.has(item.p.id)) mirror = facing.get(item.p.id) !== (place.flip ? (fx.drawnFacing === 'right' ? 'left' : 'right') : fx.drawnFacing);
-        else mirror = place.flip;
-        img.style.transform = mirror ? 'scaleX(-1)' : '';
+        img.style.transform = place.flip ? 'scaleX(-1)' : '';
         holder.title = `${item.p.name}: ${item.file.label}`;
         holder.dataset.expression = item.file.label;
         holder.querySelector('.wk-sprite-name').textContent = `${item.p.name} · ${item.file.label}`;
@@ -517,14 +515,13 @@ async function draw() {
             left: `${spot.left}px`, bottom: `${spot.bottom}px`, width: `${spot.width}px`, height: `${spot.height}px`,
             zIndex: String(z.get(item.p.id) || 1),
         });
+        holder.classList.toggle('wk-sprite-picked', placing && picked === item.p.id);
         holder.classList.toggle('wk-sprite-dim', Boolean(focus) && focus !== item.p.id);
-        holder.classList.toggle('wk-sprite-speaking', Boolean(fx.stepForward && items.length > 1 && speaker === item.p.id));
-        holder.classList.toggle('wk-sprite-back', Boolean(fx.stepForward && items.length > 1 && speaker && speaker !== item.p.id));
         holder.style.setProperty('--wk-sprite-dim', String(1 - s.dim / 100));
 
         // A small move when the expression changes (once, not on a loop).
         const body = holder.querySelector('.wk-sprite-body');
-        const move = fx.moves && changed && before ? moveFor(item.file.label) : '';
+        const move = fx.moves && changed && before ? moveFor(item.feeling) : '';
         if (move) {
             body.className = 'wk-sprite-body';
             void body.offsetWidth;
@@ -534,8 +531,9 @@ async function draw() {
 
         // The mark above the head: shown when the expression changes, for a few seconds, or kept on.
         const mark = holder.querySelector('.wk-sprite-mark');
-        const pic = fx.overlays ? overlayPicture(item.file.label, overlayList) : null;
+        const pic = fx.overlays ? overlayPicture(item.feeling, overlayList) : null;
         mark.style.setProperty('--wk-mark-size', `${fx.overlaySize}%`);
+        mark.style.setProperty('--wk-mark-left', `${fx.overlayX}%`);
         mark.style.setProperty('--wk-mark-top', `${fx.overlayY}%`);
         if (!pic) { mark.classList.remove('wk-mark-show'); mark.dataset.kind = ''; }
         else if (changed || fx.overlayStay || mark.dataset.kind !== pic.kind) {
@@ -593,6 +591,23 @@ function onPlacingKey(e) {
 // Placing is started from the menu, and the sprites catch every tap while it lasts: closing the menu ends it.
 onMenuClosed(() => { if (placing) setPlacing(false); });
 
+/** Who the size slider on the bar is for while placing: a card id, or '' for everyone. */
+export function pickedSprite() {
+    return picked;
+}
+
+export function pickSprite(id) {
+    picked = String(id || '');
+    for (const h of document.querySelectorAll(`#${STAGE_ID} .wk-sprite`)) h.classList.toggle('wk-sprite-picked', placing && h.dataset.id === picked);
+    notify();
+}
+
+/** One person's size, 20 to 300 percent; their place and mirror stay. */
+export function setSpriteScale(id, scale) {
+    savePlace(id, { ...repairPlacement(spriteSettings().place[id]), scale });
+    scheduleDraw(0);
+}
+
 function savePlace(id, place) {
     const s = spriteSettings();
     const fixed = repairPlacement(place);
@@ -607,6 +622,7 @@ function wireDrag(holder) {
         if (!placing || e.button !== 0) return;
         e.preventDefault();
         const id = holder.dataset.id;
+        pickSprite(id);
         const start = repairPlacement(spriteSettings().place[id]);
         const from = { x: e.clientX, y: e.clientY, left: parseFloat(holder.style.left) || 0, bottom: parseFloat(holder.style.bottom) || 0 };
         holder.setPointerCapture?.(e.pointerId);
@@ -632,8 +648,8 @@ function wireDrag(holder) {
         e.preventDefault();
         const id = holder.dataset.id;
         const p = repairPlacement(spriteSettings().place[id]);
-        savePlace(id, { ...p, scale: p.scale + (e.deltaY < 0 ? 5 : -5) });
-        scheduleDraw(0);
+        if (picked !== id) pickSprite(id);
+        setSpriteScale(id, p.scale + (e.deltaY < 0 ? 5 : -5));
     }, { passive: false });
 }
 

@@ -2,6 +2,8 @@ import { redrawWhenIdle } from './ui-edit-guard.js';
 import { buildResultInjectionPanel } from './ui-result-injection.js';
 import { buildLevelingPanel } from './ui-leveling.js';
 import { renderVoiceSettings } from './ui-character-extras.js';
+import { refreshSpeakButtons } from './tts.js';
+import { applyDeliveryPrompt } from './delivery.js';
 import { getSettings, saveSettings } from './settings.js';
 import { moduleSends, setModuleSends } from './context-blocks.js';
 import { getModulePane, moduleLoadState, onModuleLoad, missingModuleText } from './module-panes.js';
@@ -205,9 +207,9 @@ export function renderModulesView(view) {
         head.className = 'sillynpc-pane-head';
         const text = document.createElement('small');
         text.className = 'notes';
-        text.textContent = 'Characters read aloud through AllTalk, a voice each. Off, nothing is read and AllTalk is never contacted.';
+        text.textContent = 'Characters read aloud through AllTalk, Chatterbox or ElevenLabs, a voice each. Off, nothing is read and the voice engine is never contacted.';
         // Drawn again on a change, so the voice lists below fill in (they ask the voice server only while voices are on).
-        head.append(text, makeSwitch(getSettings().ttsEnabled, (on) => { getSettings().ttsEnabled = on; saveSettings(); redrawWhenIdle(view, () => renderModulesView(view)); }));
+        head.append(text, makeSwitch(getSettings().ttsEnabled, (on) => { getSettings().ttsEnabled = on; saveSettings(); refreshSpeakButtons(); applyDeliveryPrompt(); redrawWhenIdle(view, () => renderModulesView(view)); }));
         pane.append(head);
         renderVoiceSettings(pane);
     });

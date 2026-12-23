@@ -1,0 +1,8 @@
+{
+  "name": "worldkit-ui-tests",
+  "private": true,
+  "type": "module",
+  "description": "Desktop, phone and redraw tests for the Activities screens. They run the real screens in a simulated page (jsdom).",
+  "scripts": { "test": "node --test --test-concurrency=1 ./*.ui.mjs" },
+  "devDependencies": { "jsdom": "^24.1.0" }
+}

@@ -350,6 +350,7 @@ The help text for the feature mentions agendas, thoughts, body scale, Chekhov (a
 **Tips and gotchas.**
 
 - Internal States are written after the reply (the default timing).
+- Each tracker shows once per reply, in its labelled section. If the reply's own text also has that tracker's block (an older chat, or the story model wrote one), the copy in the text is hidden. The saved message is not changed, and with **Internal States** written in the reply it shows as before.
 - If you turn off the tracker, nothing is read or changed, but the states already recorded are kept.
 
 ---
@@ -837,12 +838,33 @@ These settings choose how phone texts reach the story. The modes are:
 
 When this is on, contacts from the phone can appear in the next scene.
 
+#### Voices
+
+Under **Modules**, **Voices**, switch voices on and choose a **Voice Engine**:
+
+| Engine | Address | Delivery tags |
+|---|---|---|
+| AllTalk | usually `http://localhost:7851` | None: only the words are read |
+| Chatterbox | usually `http://localhost:8004` | The ones listed below |
+| ElevenLabs | through SillyTavern | All, with Eleven v3, v4 and v4 Turbo |
+
+- On a phone or another computer, use the LAN address of the computer the engine runs on, not `localhost`.
+- Voices belong to an engine. Choose the engine first, then pick each character's voice on their page.
+- Every line a character says has a **Read aloud** button right after the words. It reads only that line. Press it again to stop. A line that has been read before plays at once. The Combat, Games and Activities windows have the same button in their talk.
+
+**Chatterbox and delivery tags.** Chatterbox has no true whisper or shout, and makes no laugh or sigh sounds. A tag makes the voice more or less intense:
+
+- Much stronger: shout, angry, snarl, sobbing, cry, seething, pleading, scared, defiant
+- Stronger: excited, laugh, command, bite, sneer, trembling, ominous, nervous, playful, teasing
+- Calmer: whisper, murmur, hushed, breathy, intimate, tired, resigned, steady, dreamy, wistful
+- Flat: deadpan
+
+While Chatterbox is the engine, the story model is told to use only these. **Tonal Typography** marks the others as not used. This needs a Chatterbox server that takes a `tone`; another server reads the plain words.
+
 #### Voice notes
 
-Voice notes need the **AllTalk** text-to-speech service.
+Voice notes are read by the voice engine chosen under **Modules**, **Voices** (see [Voices](#voices)).
 
-- Enter the AllTalk address, usually `http://localhost:7851` on the same computer.
-- If you use a phone or another computer, use the LAN address of the computer that runs AllTalk.
 - **Speak new ones right away**: reads new voice notes aloud as they arrive.
 
 #### Photos from characters
@@ -917,7 +939,7 @@ The result of a game or fight can be sent to the story. The panel offers these m
 
 ### What it is
 
-A system for fights and sparring, run by a world's **world rules** (once called world types). Worldkit ships with rules inspired by Fire Emblem, Bleach and Black Clover, and you can write your own.
+A system for fights and sparring, run by a world's **world rules** (once called world types). Worldkit ships with rules inspired by Fire Emblem, Bleach, Black Clover and Attack on Titan, and you can write your own.
 
 ### Why you might want it
 
@@ -939,7 +961,7 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 4. Tap a **+** to add somebody to that side: up to four characters each, and enemies with no character card on theirs. Tap a figure to change who it is, their weapon and their tools, or to take them out.
 5. Open **Options** for the **Stakes** (**Spar**: you lose by running out of guard, then yield; **Fight**: health), the **Difficulty**, the extra rules, everybody's condition, and spectators.
 6. You can talk to anybody there before the fight, beside the battlefield (under it on a phone).
-7. Press **Start battle**.
+7. Press **Start battle**. If somebody has no combat sheet yet, it stays off until you make one just above it: **Automatic** gives balanced stats, about equal to your other characters of that level, or pick a preset (Strong, Swift, Guardian, Magic), what they fight with, and their level.
 8. On a map, tap or drag your people, then choose what they do. Without a map, pick an action on your turn, and click **Continue** when it is someone else's.
 9. When the fight ends, click **New fight** to start another.
 
@@ -968,7 +990,7 @@ World rules live in **World Management**, under **World rules**: one list of eve
 
 **Enemies that come with a world**
 
-Fire Emblem, Bleach and Black Clover each bring a list of bandits, soldiers and monsters, so there is somebody to fight before you make anything. Each has a note saying who it is a match for. Change, copy or delete them under **Modules, Combat, Enemies**; from your first change on, the list is yours.
+Fire Emblem, Bleach, Black Clover and Attack on Titan each bring a list of bandits, soldiers and monsters, so there is somebody to fight before you make anything. Each has a note saying who it is a match for. Change, copy or delete them under **Modules, Combat, Enemies**; from your first change on, the list is yours.
 
 The Fire Emblem list has two halves. The first is for school days, on the scale the game starts its students on (Strength about 10). The second, from Veteran Soldier on, is for the war years, on the scale of characters who have grown as far as they can (Strength about 60). If your sheets sit somewhere else, make your own or change these.
 
@@ -989,7 +1011,7 @@ A combat window with the people in the fight, their stats, and the turn order. W
 
 - **Enable Combat**: the switch in **Modules**.
 - **Connection**: the connection used for generating combat stats from lore, and for the table talk during a fight. Choose it on **Connections**, under **Combat**.
-- **World rules**: the rules a fight follows, picked in **World Management, World rules**. The built-in ones are Fire Emblem, Bleach and Black Clover.
+- **World rules**: the rules a fight follows, picked in **World Management, World rules**. The built-in ones are Fire Emblem, Bleach, Black Clover and Attack on Titan. If you had made or imported Attack on Titan rules under the same id, the built-in ones take their place; abilities you added or changed and named gear of your own are kept as your changes to it.
 
 #### Leveling
 
@@ -1009,10 +1031,10 @@ Fights give experience points (XP), and enough XP raises a character's level. Th
 A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Battlefield** at the top of the setup screen (Fight or Watch). Until you do, every fight is on a different map. **No map** keeps the turn list. The choice is remembered. In a real fight anybody you steer can also **Run**, with the chance shown on the button; who gets away is out of the fight.
 
 - The map is 6 tiles wide and 8 tall. Your side starts at the bottom and moves first, everyone once and in any order; then theirs. **You steer everyone on your side**, or let them fight by themselves with **Auto**.
-- **Tap** one of your people: blue tiles are where they can go, red ones what they can strike. Tap a tile to stand there, then choose an action or **Wait**. Tap a foe to walk into reach and see the forecast; tap them again to strike. You can also **drag** someone onto a tile or a foe. With the keyboard: arrows, Enter, Escape.
+- **Tap** one of your people: blue tiles are where they can go, red ones what they can strike. Tap a tile to stand there, then choose an action or **Wait**. Tap a foe to walk into reach and see the forecast; tap them again to strike. Or press an attack or spell first: it aims at the nearest foe it can reach, and pressing it again does it. When nobody is close enough, the line above the buttons says so. You can also **drag** someone onto a tile or a foe. With the keyboard: arrows, Enter, Escape.
 - **Moving** goes by **MOV**, a stat on the sheet beside HP and the others: the number of steps in one turn, from 1 to 5. Left blank, it comes from the class: 2 for most people and for flyers, 1 in heavy armour, 3 for the quick (assassins, dancers, grapplers and the like, and classes trained to ride). Type a number to change it; levels never do. A forest costs 2 steps, though anybody may always take one step into it. Mountains and water are only for flyers, who pay 1 step for everything. Nobody passes walls or foes. Riding makes no other difference.
 - **Reach** goes by weapon: blades and fists 1, bows exactly 2, magic, guns, whips, gadgets and thrown weapons 1 or 2. Whoever is struck and still stands strikes back, if their own weapon reaches.
-- **Danger area** shows every tile the other side could strike next. **Scenes** shows each blow close up; off is quicker. **Fast** speeds everything up. Guarding a friend works only side by side. There is no running from a map: **Fall back** gives up the field.
+- **Danger area** shows every tile the other side could strike next. **Close-ups** shows each blow as a close-up scene when it lands; off is quicker. **Fast** speeds the animations up. Each says whether it is on. Guarding a friend works only side by side. There is no running from a map: **Fall back** gives up the field.
 
 To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New map** starts an empty one: pick **Forest**, **Mountain**, **Water**, **Wall** or **Open ground**, then tap or drag over the tiles, and choose its **Look**. **Add a picture...** takes any picture seen from above, cuts it to the shape of the board, and lets you mark the ground the same way. **Copy left to right** and **Copy bottom to top** make the halves match. The page warns you when part of a map is cut off or a side has nowhere to start. **Fight here** picks the map for the next fight; **Share...** saves a drawn map as a file somebody else can open with **Open a shared map...**. The maps that came with WorldKit are changed by making a copy.
 
@@ -1023,7 +1045,7 @@ To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New 
 - `Works as magic damage` (Levin Sword, Bolt Axe) uses Magic against Resistance. `Strikes twice` (Brave weapons, gauntlets) adds a second, lighter blow.
 - **The class type** is the small hexagon by everybody's name and figure: a boot for infantry, a shield for heavy armour, a horse for cavalry, wings for fliers. It comes from the class. A Great Knight counts as both cavalry and armour.
 - **Rally and Dance** are abilities for a friend standing next to you, and take your turn. A **Rally** raises stats until your side's next turn (without a map, until the friend has had their next turn). A **Dance** or **Song** lets a friend who has already acted act again; Dancers and Songstresses always have it, and nobody can dance for a dancer. To make one of your own, choose the kind **For a friend** in the ability editor.
-- **Stores**, **Pays out** and **Holds** can be given to any ability in **Techniques**. A ward that *stores* keeps a share of what it blocks: you carry it, and the more you carry the fewer steps you have and the easier you are to hit. A blow that *pays out* adds all of it and frees you. A blow that *holds* may keep whoever it hurts where they stand for their next turn. **Reaches** says how many tiles off an ability can be used.
+- **Stores**, **Pays out** and **Binds** can be given to any ability in **Techniques**. A ward that *stores* keeps a share of what it blocks: you carry it, and the more you carry the fewer steps you have and the easier you are to hit. A blow that *pays out* adds all of it and frees you. A blow that *binds* may cost whoever it hurts their next turn: they cannot move, strike back or give chase, and are easier to hit until it has passed. They always get a turn of their own before they can be bound again. **Reaches** says how many tiles off an ability can be used.
 - **Bleach**: a fight starts with the blade sealed. **Release** lets it go one step further (Shikai, Bankai, Resurrección, Fullbring, Complete Fullbring), once a turn, and does not use the turn. Flash steps decide how far somebody moves. Anybody trained in Kidō, Bakudō or Zanjutsu knows a few spells and sword forms by their rank, on top of the abilities you pick.
 - **Fire Emblem**: somebody with the ability **Beast Form** or **Demonic Beast** can turn once a fight (**Become: ...**). It is free, lasts until the fight is over, changes their stats and puts claws in their hands. A home-made ability can do the same. A picture named after them and the form (`Edgar Beast.idle.webp`) is used when there is one.
 
@@ -1067,13 +1089,31 @@ You can also put the files in your data under `user/images/` yourself:
 | `combat-sprites/horse lance.idle.webp` | The same for soldiers who ride, fly or wear heavy armour: `horse`, `pegasus`, `wyvern` or `armor` and a way of fighting. Read from their class, else from their name ("Imperial Cavalier") |
 | `combat-sprites/bow.shot.webp` | What flies to the target, pointing right: `bow`, `gun`, an ability by its name or an element. Without it a bow or gun has a drawn streak |
 | `combat-sprites/Cero.beam.webp` | What reaches from one fighter to the other at once, pointing right, by an ability's name. It is stretched to the distance |
-| `combat-sprites/fire.effect.webp` | What a blow looks like as it lands: an ability by its name, an element (`fire`, `thunder`, `wind`, `ice`, `light`, `dark`, `poison`), a way of fighting, or `slash`, `pierce`, `blow`, `magic`. `slash crit` for a critical hit, `block`, `heal` |
+| `combat-sprites/fire.effect.webp` | What a blow looks like as it lands: an ability by its name, an element (`fire`, `thunder`, `ice`, `water`, `wind`, `earth`, `plant`, `light`, `dark`, `poison`, `blood`, `space`, `illusion`, `anti`), a way of fighting, or `slash`, `pierce`, `blow`, `magic`. `slash crit` for a critical hit, `block`, `heal`, `ward`, `defend`, `release` |
 | `worldkit-battle-maps/Old Bridge.map.webp` | A battlefield, 6 by 8 tiles (540 by 720 fits exactly). Mark its woods, water and walls under **Battle maps**. A set of maps can bring its ground along in `user/files/worldkit-battle-maps.json`: `{ "old_bridge": ["..f...", ...] }`, eight rows of six, `f` forest, `m` mountain, `w` water, `#` wall. |
 | `worldkit-battle-maps/Old Bridge.scene.webp` | What stands behind the fighters in a scene there; `any.scene.webp` for every map |
 
-The map has its own sounds when there is a sound pack in `data/<your user>/user/files/worldkit-battle-sounds/`: a `map.json` like any other sound map, with names such as `battle_slash`, `battle_fire`, `battle_swing`, `battle_bow_swing`, `battle_miss`, `battle_block`, `battle_heal`, `battle_crit`, `battle_down`, `battle_step`, `battle_phase_player`, `battle_phase_foe` and `battle_victory`. An ability's own name works too (`battle_thoron`). They play when sound effects and combat art sounds are on.
+With the **Content Kit** the map has effects and sounds for every element, for weapons, healing, guarding and more. WorldKit uses the kit's battle maps, figures, effects, combat art and sounds by itself, whatever it holds. Either download the whole kit, or choose the packs **Battle Effects**, **Common** and **Effects**. A picture of your own with the same name goes first. **Sound: on/off** above the map is for the map's own sounds only; combat art has its own switch. They do not need the story's Sound Effects to be on.
+
+To use one set of battle maps in every profile, download the whole kit and put them in `local/maps/` in its folder (`public/scripts/extensions/third-party/Worldkit-Content/`), named as above, with their ground in `local/maps/ground.json`. Then run `node tools/build-local.mjs` there. That folder is never part of the kit's repository, and updating the kit leaves it alone. **Removing the kit deletes it**, so keep a copy.
+
+You can also give the map sounds of your own with a sound pack in `data/<your user>/user/files/worldkit-battle-sounds/`: a `map.json` like any other sound map, with names such as `battle_slash`, `battle_fire`, `battle_swing`, `battle_bow_swing`, `battle_miss`, `battle_block`, `battle_heal`, `battle_crit`, `battle_down`, `battle_step`, `battle_phase_player`, `battle_phase_foe` and `battle_victory`. An ability's own name works too (`battle_thoron`). These go before the Content Kit's.
 
 The way a weapon moves is read from its kind and name (boots fight like fists, a chain like a whip) and only decides the figure, the icon and the reach. What it does stays with your weapon rules and abilities.
+
+#### Bodies with a weak spot
+
+Some foes cannot be worn down: a Titan, a golem, a machine. World rules can give an ability a **body**, and whoever has that ability fights like this:
+
+- **Ordinary blows only cut it.** The number over it says how far you are ("Cut 1/2"). Some weapons cannot cut it at all and glance off. Armoured bodies need a strong blow or one that pierces.
+- **Enough cuts open the weak spot** ("Nape open!"). A move aimed at the weak spot then takes most or all of its health. Aimed at a closed one, only a perfect hit gets through, at half its worth.
+- **Its wounds close** on each of its own turns, so go in together: one opens it, the next one strikes.
+- **It can seize somebody.** They lose their turn, and on its next turn it bites down. Any friend who cuts it first sets them free.
+- **Somebody can turn into one** in the middle of a fight, with a full bar of health for that form. In a spar nobody does.
+
+Such a fight is not stretched or shortened to a set length: it uses the numbers on the sheets, and the setup screen judges it by how often your side would win. In world rules the keys are `body` on a passive ability, `weak`, `cut`, `pierce`, `grab` and `bite` in the effect of an active one, and `health` in `turns`.
+
+The Content Kit's **Battle Effects** pack has pictures for all of this. Your own go in `combat-sprites/` as `Body Cut.effect.webp`, `Weak Open.effect.webp`, `Weak Struck.effect.webp`, `Seized.effect.webp`, `Titan Bite.effect.webp`, `Titan Release.effect.webp`, `Titan.effect.webp` and `Steam.effect.webp`. Guns sound like what they are called: pistol, revolver, rifle, musket, sniper, shotgun, machine gun or silenced.
 
 #### Combat art
 
@@ -1135,6 +1175,8 @@ Turn it on in **Modules > Scene**. It is off by default, and while it is off it 
 
 Other parts of Worldkit can read the scene too.
 
+The Scene pane is folded into three parts, **Places and backgrounds**, **Weather effects** and **Expression sprites**, with smaller folds inside, and **Where this gets its information** at the bottom. Tap a title to open it; what you opened stays open until SillyTavern is reloaded.
+
 ### Weather effects and the performance test
 
 The **Weather effects** part of the Scene pane draws the scene's weather over the chat. It needs the Scene module on, and it is off by default; while the **Show weather effects** switch is off nothing is drawn or running.
@@ -1154,7 +1196,7 @@ The **Weather effects** part of the Scene pane draws the scene's weather over th
 - If a past test ended because the page froze or was closed by the system, the next test says which weather and density it was on and runs in safe mode at a lower density.
 - The results list each step as good, fair or poor, and the highest density that stayed smooth for each weather. **Copy results** copies them as text. **Disable the ones that struggled** applies them at once. The last result is kept on this device.
 
-**Turn off the ones my phone struggles with** (in the Scene pane) applies the last saved test: weathers that were poor at every density are switched off, and weathers that were only smooth at a lower density get a limit. It tells you what it changed in the line below the button. You can switch any of them back on in the list.
+**Turn off the ones this device struggles with** (in the Scene pane) applies the last saved test: weathers that were poor at every density are switched off, and weathers that were only smooth at a lower density get a limit. It tells you what it changed in the line below the button. You can switch any of them back on in the list.
 
 
 ### Expression sprites
@@ -1180,21 +1222,21 @@ The **Expression sprites** part of the Scene pane shows a sprite outside the cha
 
 A label the folder has no sprite for falls back to the nearest one of the 28 (happy becomes joy), then to the fallback, then to neutral.
 
+**Big animated pictures on a phone.** Any picture SillyTavern takes works, and making it smaller is never required. Animated expressions of several MB each can be slow on mobile data or an older phone, so lighter copies help there. `tools/shrink-sprites.py` in the WorldKit folder makes them for a whole folder at once (it needs Python and Pillow, `pip install pillow`): `python shrink-sprites.py "Seraphina" "Seraphina small"`. The copies are 720 pixels tall with every second frame, and your originals are only read. `--height`, `--keep-every` and `--quality` change that. Then add the copies with **Sprites: add or change pictures**. Without Python, any program or site that resizes animated WebP does the same: about 720 pixels tall, 12 to 15 frames a second, quality 75, saved as WebP with its see-through background.
+
 **Custom expressions.** Character Expressions keeps a list of custom expressions beside the 28, and WorldKit uses the same list. Add one under **Custom expressions** (a to z, numbers, - and _, and not starting with one of the 28, which are SillyTavern's own rules), or in Character Expressions; both see it, though SillyTavern's own settings show a new one after their next redraw. A custom expression gets a tile in every person's Sprites, an upload named after it (`smug.png`) goes to it, a tag such as `[smug]` picks it, and it can be the fallback. An LLM classifier is offered the custom expressions the way Character Expressions offers them; the Local classifier only knows the 28. Removing one asks first and only takes it off the list: its pictures stay in every folder. Where a folder has no picture for a custom expression, the nearest of the 28 is shown (smug shows pride).
 
 **Placing them.** **Side** puts the row left of the chat, right of the chat, or across the whole width behind the chat; a side with no room (a phone) uses the whole width. **Line up**, **Height**, **Spacing** (below zero they overlap; a row too wide for its side is squeezed to fit), **Move the row sideways** and **Raise the row** place the row as a whole. **Order** is the order they joined, by name, or your own order, set with the arrows under **Each person**. **Most shown at once** (5 by default, and 5 is recommended on a phone) keeps whoever spoke most recently. Whoever spoke last is drawn on top, and **Brighten whoever spoke last** dims the others.
 
-Each person also has their own **Size**, **Move sideways**, **Move up** and **Mirror**. **Place them by hand** lets you drag a sprite on the page (with a finger on a phone; the sprites come in front of the chat while you place them) and turn the mouse wheel over it to resize it (on a phone, use **Size**); each person keeps the place you give them until you press **Reset** (theirs) or **Reset everyone's place**. The WorldKit menu folds to a small bar at the top while you place them, so the page can be seen and the sprites dragged; press **Done placing** on the bar (or in the menu) when finished, or **Open the menu** to go back to the settings without stopping. Closing the menu, or pressing Escape, also ends placing, so the sprites never keep catching taps. Any time, the fold button beside the menu's close button folds it the same way. **Hide SillyTavern's own expression sprite while these show** (on by default) stops the card you chat with being drawn twice when Character Expressions is on too.
+Each person also has their own **Size**, **Move sideways**, **Move up** and **Mirror**. **Place them by hand** lets you drag a sprite on the page (with a finger on a phone; the sprites come in front of the chat while you place them) and resize it with **Size** on the bar the menu folds to, so you see the change as you make it: tap a sprite (or pick a name, or **Everyone**), then use the slider or its - and + buttons. The mouse wheel over a sprite works too; each person keeps the place you give them until you press **Reset** (theirs) or **Reset everyone's place**. The WorldKit menu folds to a small bar at the top while you place them, so the page can be seen and the sprites dragged; press **Done placing** on the bar (or in the menu) when finished, or **Open the menu** to go back to the settings without stopping. Closing the menu, or pressing Escape, also ends placing, so the sprites never keep catching taps. Any time, the fold button beside the menu's close button folds it the same way. **Hide SillyTavern's own expression sprite while these show** (on by default) stops the card you chat with being drawn twice when Character Expressions is on too.
 
 **Visual Novel mode.** SillyTavern's Visual Novel mode (User Settings) moves the chat into a strip along the bottom of the screen, on a phone too. The sprites follow it by themselves: the row spans the whole width, in the middle, and by default stands on top of the chat strip so everyone is seen whole (**In Visual Novel mode, Stand**). **Behind the chat strip** makes them tall and lets the chat cover their legs, the way SillyTavern's own Visual Novel sprites look; on a phone that hides most of them, so keep **On top of the chat strip** there. **Height in Visual Novel mode** sizes them. When there are more people than fit across, they are made smaller rather than piled on top of each other. Switching Visual Novel mode on or off, or turning a phone, lays them out again.
 
 To try it: turn on Visual Novel mode in SillyTavern's User Settings, open a chat with the test cast, and have a reply tag two or three of them. On a phone, open the same chat in the phone's browser with Visual Novel mode on; the row stands above the chat strip, and **Who's showing** in the wand menu picks who is on.
 
-**Effects.** Each has its own switch under **Effects**. They are light: nothing loops, and a move plays once when an expression changes. With reduced motion on (on the device, or in SillyTavern's settings) only fades are kept.
-- **Whoever spoke last steps forward** (on by default): the speaker comes forward a little and the others sit back.
-- **Everyone turns to face whoever spoke last**: sprites left of the speaker look right, sprites right of them look left. Set **The pictures are drawn looking** to the way your sprites face as drawn; someone whose pictures face the other way gets **Mirror** under **Each person**.
+**Moves and marks.** Each has its own switch under **Brightness, moves and marks**. They are light: nothing loops, and a move plays once when an expression changes. With reduced motion on (on the device, or in SillyTavern's settings) only fades are kept.
 - **A small move when the expression changes**: a hop for joy and excitement, a shake for anger, a slow sink for sadness and grief, a lean for admiration and love, a jolt for surprise and fear.
-- **A mark above the head**: a heart for love, sparkles for joy, a sweat drop for nerves, an anger mark, a question mark, an exclamation mark or a tear. It fades after a few seconds unless **Keep the marks showing** is on; **Mark size** and **Mark height** place it. The marks are built in and work for every character. To use your own, press **Marks: use my own pictures** and tap a mark: your pictures go into one sprite folder (**Marks folder**, "WorldKit overlays" unless you change it), named after the mark (`heart.png`, `tear.png`). A picture named after a feeling (`smug.png`) is used for that feeling alone. The bin takes your picture away and the built-in mark shows again.
+- **A mark beside the head**: a heart for love, sparkles for joy, a sweat drop for nerves, an anger mark, a question mark, an exclamation mark or a tear. It fades after a few seconds unless **Keep the marks showing** is on; **Mark size**, **Mark height** and **Mark sideways** place it. The marks are built in and work for every character. To use your own, press **Marks: use my own pictures** and tap a mark: your pictures go into one sprite folder (**Marks folder**, "WorldKit overlays" unless you change it), named after the mark (`heart.png`, `tear.png`). A picture named after a feeling (`smug.png`) is used for that feeling alone. The bin takes your picture away and the built-in mark shows again.
 
 **Trying it with Seraphina.** SillyTavern installs its sample character Seraphina with 28 expression sprites. `docs/examples/seraphina-sprite-cast.characters.json` is a test cast of four people who all use them: Seraphina, Elowen (alias "Elowen the Herbalist"), Thalia ("Sir Thalia") and Mira ("Mira the Bard"). Import it under **Characters, Import characters**, add them to a chat's cast, turn on the Scene module and **Show expression sprites**, then have the story model write a reply such as this one (or edit the last reply into it):
 
@@ -1391,7 +1433,7 @@ When it works, each speaker's line is styled and drawn with their portrait.
 
 - **Hidden Identities**: lets a character be known by another name, or not at all, to chosen people. See [Hidden identities](#hidden-identities-secret-alter-egos-and-disguises).
 - **Scene Header**: the prompt that asks the model to open each reply with a place, weather and time line, which the [Scene](#scene) module reads.
-- **Delivery Tags**: lets the model mark how a line is spoken (for example whispered), so the line can be styled and, with ElevenLabs voices, performed. Each tag has its own style.
+- **Delivery Tags**: lets the model mark how a line is spoken (for example whispered), so the line can be styled and, with ElevenLabs or Chatterbox voices, performed. Each tag has its own style.
 - **Sound Effects**: off by default. When on, the model is told the names of the sounds in your sound map and can write `[sfx:name]` in a reply. Each one shows as a small tappable chip under the text; you can also let a new reply play its sounds by itself. Set the map address (empty uses the Content Kit sound pack), the volume, and a **Play a sound** test button. The list of names costs tokens on every reply, and the token estimate is shown.
 - **Speak buttons**: a button on each message reads it aloud. A line already saved shows a filled, green button so you know replaying it costs nothing.
 
@@ -1461,7 +1503,7 @@ The chat reflects each choice straight away.
 
 ### What it is
 
-A tab that lists what the separate **Worldkit-Content** repository has (sample worlds, character packs, a lorebook, item lists, scene maps, artwork, sounds, regex looks and picture workflows) and downloads only the pieces you choose.
+A tab that lists what the separate **Worldkit-Content** repository has (sample worlds, character packs, a lorebook, item lists, scene maps, artwork, sounds, regex looks and picture workflows) and downloads only the pieces you choose. **Import** on a ComfyUI workflow saves it straight into your profile's own folder, `data/<your user>/user/workflows/`; pick it afterwards from the drop-down in the Phone's ComfyUI settings.
 
 ### Why you might want it
 
@@ -1470,13 +1512,14 @@ WorldKit works fully without it. Fights, the battle map, the terrain and the fig
 ### How to use it
 
 1. Open the Worldkit menu and go to **Content Kit**. It asks GitHub for the list. Nothing is downloaded yet.
-2. Open an area: Worlds and characters, Battle figures and maps, Artwork, Sounds, Tracker looks and presets, or Making your own pictures. An area with nothing in it is not shown. Each entry shows its size.
+2. Open an area: Worlds and characters, Battle figures and maps, Artwork, Sounds, Tracker looks and presets, Making your own pictures, or Tools. An area with nothing in it is not shown. Each entry shows its size.
 3. Press **Import** on a world, a character pack, a look and so on. That one file is fetched and goes into Worldkit. Pressing it again refreshes it and never makes a copy.
    - A **world with people and rules together** is added to your saved worlds, beside the one you are in, which is not changed. Open it in World Management. To start it afresh, press **Remove** and import it again; that deletes what you played there.
    - **Family trees and circles** are for when you have the characters already. They go into the world you have open, for all its chats. Import the characters first: the trees find them by name. Nothing already in your tree is changed, and **Remove** takes out only what the file added.
 4. Press **Download** on artwork or sounds. Only that pack is fetched. A big sound library asks which categories you want and fetches only those; **Change** lets you pick again.
-5. **Remove** takes it off again. For a pack, that deletes exactly the files it brought.
-6. **Update** appears on a pack when a newer version is out.
+5. **Tools** are programs for your own computer, such as the **Expression Animator**, which makes expression pictures breathe, blink and talk. **Download** saves a zip where your browser keeps downloads, and **Guide** opens its instructions. Nothing is added to SillyTavern.
+6. **Remove** takes it off again. For a pack, that deletes exactly the files it brought.
+7. **Update** appears on a pack when a newer version is out.
 
 **Downloading everything.** Open **Address, and downloading everything at once** at the bottom and press **Download everything**. SillyTavern fetches the whole repository with git, the same way **Extensions, Install extension** does. If you already have the whole kit it keeps working as before. To keep only parts of it, press **Delete download** there, then pick what you want.
 
@@ -1496,7 +1539,7 @@ WorldKit works fully without it. Fights, the battle map, the terrain and the fig
 
 ### What it is
 
-A hub of things to do with a character, or alone, opened with the green floating button. Tabs: Leisure, Study, Crafting and Training (Training is not built yet).
+A hub of things to do with a character, or alone, opened with the green floating button. Tabs: Leisure, Study, Crafting, Training and Missions.
 
 ### Turn it on or off
 
@@ -1505,16 +1548,20 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 ### What you can do
 
 - **Tea Time:** pick a tea, steep it, pour it in the right moment, offer a plate and talk. The guest reacts to the tea, the food and the talk.
-- **Cooking:** a hands-on kitchen (chop, stir, sear, season, pour, plate). **Classic cooking** switches to three timing taps. **Share a Meal** serves the dish to a character afterwards.
-- **Fishing and Gardening:** wait for a bite and reel it in, or tend beds over several days.
+- **Cooking:** a busy kitchen with different steps for every dish, such as scaling, kneading, frying, grilling and seasoning. The **Recipe creator** builds a recipe from your items, has one written by your model, or takes one pasted from a chat. **Share a Meal** serves the dish to a character afterwards.
+- **Share a Meal:** choose a dish and eat with somebody, no cooking needed. Food from your pack can go on the table too, and one you cooked well counts for more.
+- **A portrait for the table:** on a character's profile, **Gallery**, **Tea Time and Share a Meal portrait** takes an upload or one of their pictures. The best size is 800 x 1200, upright. See [the portrait guide](ACTIVITIES.md#portraits-for-tea-time-and-share-a-meal).
+- **Fishing and Gardening:** cast near a shadow, strike when the float goes under and keep the line's tension in the green; or keep plants happy three visits in a row, coming back later in between. A caught fish can go into any recipe that asks for a fish.
+- **Rhythm Duel:** a sparring bout to a beat, or to a song of your own from the music folder.
 - **Crafting:** alchemy and smithing.
 - **Study:** a matching-pairs game that builds what a character knows.
+- **Missions:** a dungeon for you and up to three others, on Easy, Normal or Hard. Climb a map that is new every time, choose your way past fights, elites, **?** places, treasure and camps, and beat the boss. Fights are in the Combat window. **Make a dungeon with AI** makes more. See [Missions](ACTIVITIES.md#missions).
 - **Done with someone:** the partner remembers it in Cognition, once a day in the story. See [From Activities](#cognition) under Cognition.
 - **Your own activities:** see `docs/MAKE-AN-ACTIVITY.md`. **Customize** renames activities and terms for a world; see `docs/ASSETS-README.md` for art and sounds.
 
 ### Settings
 
-The Activities pane groups its settings: **General** (on, button, How to play), **Table talk and the model** (talk, built-in lines, cooldowns, messages sent), **How the games play** (classic cooking, easier timing, study board, difficulty, controls, action keys), **Skills and energy** (XP, energy cost, story minutes) and **Music and sound** (music, volume, sound map address).
+The Activities pane groups its settings: **General** (on, button, How to play), **Table talk and the model** (talk, built-in lines, cooldowns, messages sent), **How the games play** (easier timing, study board, difficulty, controls, action keys), **Skills and energy** (XP, energy cost, story minutes) and **Music and sound** (music, volume, music folder, sound map address).
 
 - Energy cost only works while the Vitals tracker is on and tracks energy.
 - The sound map address points at a sound map file of your own. An example is in `docs/examples/sound-map-example.json`. A missing file is silent.
@@ -1604,7 +1651,7 @@ Each item says what you may see, and what to try. Items marked (code reading) we
   Check the mode under **Send phone texts to the main chat**. In Manual mode, use the button or `/phone-send-texts`.
 
 - **Voice notes do not play.**
-  Check that AllTalk is running and that the address is correct. Use the computer's LAN address if you are on another device.
+  Under **Modules**, **Voices**, press **Test**. Check that AllTalk or Chatterbox is running and that the address is correct. Use the computer's LAN address if you are on another device.
 
 - **World Management shows "World Management failed" or the star button does nothing.**
   (code reading) The page appears to use two functions for the default world without importing them. This would affect the world list whenever a world exists. Try the other World Management buttons. This has not been tested in a running copy.

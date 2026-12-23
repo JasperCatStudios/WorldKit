@@ -17,7 +17,7 @@ import {
     IMAGE_PROMPT_BY_BACKEND
 } from './constants.js';
 import { resolveImageFolder } from './utils.js';
-import { normalizeCombatPrefs, normalizeTypeLibrary } from './combat-types.js';
+import { normalizeCombatPrefs, normalizeTypeLibrary, keepOwnParts } from './combat-types.js';
 import { normalizeCombatBlock } from './combat-store.js';
 import { normalizeGallery } from './gallery-core.js';
 import { normalizeGenericLibrary } from './combat-generic.js';
@@ -209,7 +209,9 @@ export const defaultSettings = {
     /** AllTalk, spoken to directly. */
     alltalkUrl: 'http://localhost:7851',
     alltalkLanguage: 'en',
-    /** Which engine speaks: 'alltalk' or 'elevenlabs' (through SillyTavern). */
+    /** The Chatterbox server, spoken to directly. */
+    chatterboxUrl: 'http://localhost:8004',
+    /** Which engine speaks: 'alltalk', 'chatterbox' or 'elevenlabs' (through SillyTavern). */
     ttsEngine: 'alltalk',
     elevenModel: 'eleven_v4',
     elevenStability: 0.5,
@@ -359,6 +361,8 @@ export const defaultSettings = {
     combatGear: {},
     /** Generic enemies with no character card, per world type: classes with their own stats. See combat-generic.js. */
     combatEnemies: {},
+    /** Missions made here, per world type. See mission-data.js and mission-make.js. */
+    combatMissions: {},
     // The ground painted on your battle maps, by map: eight rows of six letters (combat-map-core.js).
     combatMaps: {},
     combatDrawnMaps: [],
@@ -856,7 +860,10 @@ export function normalizeSettings(settings) {
     }
 
     settings.combat = normalizeCombatPrefs(settings.combat);
+    // Before the library drops a world that ships with Worldkit now: what only yours had is kept, and written down at once.
+    const adopted = keepOwnParts(settings);
     settings.combatTypes = normalizeTypeLibrary(settings.combatTypes);
+    if (adopted) saveSettings();
     settings.combatEnemies = normalizeGenericLibrary(settings.combatEnemies);
     settings.enemyPortraits = normalizeEnemyPortraits(settings.enemyPortraits);
     // The Memory module was removed (Dec 2026); WorldKit Cognition replaces it. Its settings and connection go.

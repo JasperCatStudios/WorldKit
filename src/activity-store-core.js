@@ -1,5 +1,7 @@
+import { normalizeBoards } from './activity-board-core.js';
 import { normalizeStreaks } from './activity-streak-core.js';
-import { normalizeGarden } from './activity-harvest-core.js';
+import { normalizeGarden } from './activity-garden-core.js';
+import { normalizeBests } from './activity-drill-moves-core.js';
 
 /**
  * The chat's activity record (fork): the streaks, the garden, the exam attempts, and the key for "today".
@@ -38,11 +40,95 @@ export function noteExamAttempt(store, prof, day) {
     return { ...obj(store), exams };
 }
 
-/** The chat's activity record, repaired: { version, streaks, garden, exams, open }. */
+/** The mission being played, or null. Whether it still fits its mission is asked when it is opened (runFits in mission-core.js). */
+export function normalizeMissionRun(raw) {
+    const r = obj(raw);
+    return r.v === 2 && r.missionId && r.at && Array.isArray(r.party) && r.party.length ? r : null;
+}
+
+/** How many kinds of thing the trophy shelf holds. */
+export const TROPHIES_MAX = 80;
+
+/** Rewards of missions kept outside the inventory, oldest first: { name, qty, kind, note, from, at }. The same thing is one entry. */
+export function normalizeTrophies(raw) {
+    const out = [];
+    for (const t of (Array.isArray(raw) ? raw : []).map(obj)) {
+        const name = text(t.name, 60);
+        if (!name) continue;
+        const qty = Math.min(9999, Math.max(1, Math.round(Number(t.qty)) || 1));
+        const had = out.find(x => x.name === name);
+        if (had) had.qty = Math.min(9999, had.qty + qty);
+        else out.push({ name, qty, kind: text(t.kind, 24), note: text(t.note, 120), from: text(t.from, 60), at: Number(t.at) || 0 });
+    }
+    return out.slice(-TROPHIES_MAX);
+}
+
+/** Who died on a mission, by the player's word: { id, name, from, at }, one entry a person. They are not asked along again. */
+export function normalizeMissionDead(raw) {
+    const out = new Map();
+    for (const p of (Array.isArray(raw) ? raw : []).map(obj)) if (text(p.id, 80) && text(p.name, 80)) out.set(text(p.id, 80), { id: text(p.id, 80), name: text(p.name, 80), from: text(p.from, 60), at: Number(p.at) || 0 });
+    return [...out.values()].slice(-200);
+}
+
+/** The best of each mission at each difficulty: { 'world/mission/hard': { grade, score, times } }. */
+export function normalizeMissionBest(raw) {
+    const out = {};
+    for (const [k, v] of Object.entries(obj(raw)).slice(0, 400)) {
+        const grade = text(obj(v).grade, 1);
+        if (k && /^[SABCD]$/.test(grade)) out[text(k, 160)] = { grade, score: Math.max(0, Math.min(100, Math.round(Number(v.score)) || 0)), times: Math.max(1, Math.floor(Number(v.times)) || 1) };
+    }
+    return out;
+}
+
+/** How many finished missions a chat remembers. */
+export const MISSION_LOG_MAX = 40;
+
+/** The missions finished in this chat, oldest first: { at, date, name, difficulty, drawn, over, grade, score, with, ranks, died, loot, report }. */
+export function normalizeMissionLog(raw) {
+    return (Array.isArray(raw) ? raw : []).map(obj).filter(m => text(m.name, 120) && /^[SABCD]$/.test(m.grade)).slice(-MISSION_LOG_MAX).map(m => ({
+        at: Math.max(0, Number(m.at) || 0), date: text(m.date, 80), name: text(m.name, 120), difficulty: text(m.difficulty, 12), drawn: m.drawn === true,
+        over: ['won', 'left', 'fallen'].includes(m.over) ? m.over : 'left', grade: m.grade, score: Math.max(0, Math.min(100, Math.round(Number(m.score)) || 0)),
+        with: (Array.isArray(m.with) ? m.with : []).map(n => text(n, 80)).filter(Boolean).slice(0, 3), ranks: text(m.ranks, 300), died: text(m.died, 200), loot: text(m.loot, 300), report: String(m.report ?? '').trim().slice(0, 1500),
+    }));
+}
+
+/** The chat's activity record, repaired: { version, streaks, garden, exams, bests, journal, discoveries, open, mission, missionBest, missionLog, trophies, missionDead }. */
 export function normalizeActivityStore(raw) {
     const r = obj(raw);
     // How many days in a row each activity has been done (see activity-streak-core.js).
-    return { version: STORE_VERSION, streaks: normalizeStreaks(r.streaks), garden: normalizeGarden(r.garden), exams: normalizeExamAttempts(r.exams), open: null };
+    return {
+        version: STORE_VERSION, streaks: normalizeStreaks(r.streaks), garden: normalizeGarden(r.garden), exams: normalizeExamAttempts(r.exams),
+        // The best drill scores (activity-drill-moves-core.js), the fish journal and the recipes found by experimenting.
+        bests: normalizeBests(r.bests), journal: normalizeJournal(r.journal), discoveries: normalizeDiscoveries(r.discoveries),
+        open: null,
+        // The leaderboards the player is on, who beat them there, and the day that was last decided (activity-board-core.js).
+        boards: normalizeBoards(r.boards), rivalDay: text(r.rivalDay, 80),
+        mission: normalizeMissionRun(r.mission), trophies: normalizeTrophies(r.trophies), missionDead: normalizeMissionDead(r.missionDead), missionBest: normalizeMissionBest(r.missionBest), missionLog: normalizeMissionLog(r.missionLog),
+    };
+}
+
+/** The fish journal: { [fish name]: { count, best, first } }, best being the heaviest weight landed. */
+export function normalizeJournal(raw) {
+    const out = {};
+    for (const [k, v] of Object.entries(obj(raw)).slice(-200)) {
+        const name = text(k, 60);
+        const count = Math.max(0, Math.min(99999, Math.floor(Number(obj(v).count)) || 0));
+        if (!name || !count) continue;
+        const best = Math.max(0, Math.min(9999, Math.round((Number(obj(v).best) || 0) * 10) / 10));
+        out[name] = { count, best, first: text(obj(v).first, 80) };
+    }
+    return out;
+}
+
+/** The recipes found by experimenting, by craft: { [craftId]: [recipeId, ...] }. */
+export function normalizeDiscoveries(raw) {
+    const out = {};
+    for (const [k, v] of Object.entries(obj(raw)).slice(-40)) {
+        const craft = String(k).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30);
+        const ids = [...new Set((Array.isArray(v) ? v : []).map(x => String(x ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30)).filter(Boolean))].slice(0, 60);
+        if (craft && ids.length) out[craft] = ids;
+    }
+    return out;
 }
 
 /**

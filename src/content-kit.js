@@ -24,28 +24,32 @@ export const KIT_TYPES = Object.freeze({
     art: 'Artwork',
     sprites: 'Battle figures',
     maps: 'Battle maps',
+    'combat-art': 'Combat art',
+    backdrops: 'Painted backdrops (missions and games)',
     lora: 'LoRAs (picture styles)',
     animation: 'Animation data',
+    tool: 'Tools',
 });
 
 /** How the screen arranges them. */
 export const KIT_AREAS = Object.freeze([
     { id: 'worlds', label: 'Worlds and characters', icon: 'fa-earth-europe', types: ['system', 'world', 'characters', 'families', 'lorebook', 'items', 'scenes'] },
-    { id: 'battle', label: 'Battle figures and maps', icon: 'fa-chess-board', types: ['sprites', 'maps'] },
-    { id: 'art', label: 'Artwork', icon: 'fa-image', types: ['art'] },
+    { id: 'battle', label: 'Battle figures, maps and art', icon: 'fa-chess-board', types: ['sprites', 'maps', 'combat-art'] },
+    { id: 'art', label: 'Artwork', icon: 'fa-image', types: ['art', 'backdrops'] },
     { id: 'sounds', label: 'Sounds', icon: 'fa-volume-high', types: ['sounds'] },
     { id: 'looks', label: 'Tracker looks and presets', icon: 'fa-palette', types: ['regex', 'preset'] },
     { id: 'making', label: 'Making your own pictures', icon: 'fa-wand-magic-sparkles', types: ['workflow', 'lora', 'animation'] },
+    { id: 'tools', label: 'Tools', icon: 'fa-screwdriver-wrench', types: ['tool'], note: 'Programs you run on your own computer, outside SillyTavern. Download saves a zip where your browser keeps downloads: unzip it, then follow its guide.' },
 ]);
 
 /* ---- packs: the parts of the kit that are many files ------------------------------------- */
 
-const PACK_TYPES = { art: 'art', sounds: 'sounds', sprites: 'sprites', maps: 'maps' };
+const PACK_TYPES = { art: 'art', sounds: 'sounds', sprites: 'sprites', maps: 'maps', 'combat-art': 'combat-art', backdrops: 'backdrops' };
 export const isPicture = (name) => /\.(png|webp|jpe?g|gif|avif|bmp)$/i.test(String(name));
 const words = (s) => s.replace(/[-_.]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
 
 /**
- * The packs in a repository, from GitHub's list of its files. A pack is a folder under art/, sounds/, sprites/ or maps/; an
+ * The packs in a repository, from GitHub's list of its files. A pack is a folder under art/, sounds/, sprites/, maps/, combat-art/ or backdrops/; an
  * art folder that holds nothing but folders is one pack for each of those (banners, crests...), so they can be chosen apart.
  * @param {{ path: string, type: string, size?: number, sha: string }[]} tree
  */
@@ -69,6 +73,26 @@ export function packsFromTree(tree) {
         for (const sub of folders) if (sub.path.startsWith(`${folder.path}/`) && sub.path.split('/').length === 3) add(sub, type, `${words(name)}: ${words(sub.path.split('/')[2]).toLowerCase()}`);
     }
     return packs;
+}
+
+/**
+ * The lists of a downloaded kit made one, the first given before the next: { sprites, maps, 'combat-art': [{ path, files, ground? }],
+ * sounds: [path], names: { 'my spell': 'whose picture it uses' } }. Anything that is not a plain path inside the kit is left out.
+ */
+export function mergeKitPacks(...lists) {
+    const out = { sprites: [], maps: [], 'combat-art': [], backdrops: [], sounds: [], names: {} };
+    for (const list of lists) {
+        for (const [name, uses] of Object.entries(list?.names && typeof list.names === 'object' && !Array.isArray(list.names) ? list.names : {})) if (typeof uses === 'string' && !Object.hasOwn(out.names, name)) out.names[name] = uses;
+        for (const kind of ['sprites', 'maps', 'combat-art', 'backdrops']) {
+            for (const p of Array.isArray(list?.[kind]) ? list[kind] : []) {
+                if (!safePath(p?.path) || !Array.isArray(p.files)) continue;
+                const files = p.files.filter(f => typeof f === 'string' && safePath(f) && isPicture(f));
+                if (files.length) out[kind].push({ path: p.path, files, ...(p.ground && typeof p.ground === 'object' ? { ground: p.ground } : {}) });
+            }
+        }
+        for (const p of Array.isArray(list?.sounds) ? list.sounds : []) if (safePath(p) && !out.sounds.includes(p)) out.sounds.push(p);
+    }
+    return out;
 }
 
 /** The pack a file belongs to, of the ones that are here, or ''. */
@@ -161,6 +185,7 @@ export function normalizeCatalog(raw) {
             description: String(it.description ?? '').trim().slice(0, 300),
             group: String(it.group ?? '').trim().slice(0, 80),
             ...(/^https:\/\//.test(String(it.link ?? '')) ? { link: String(it.link) } : {}),
+            ...(safePath(it.guide) ? { guide: String(it.guide) } : {}),
             size: Number.isFinite(Number(it.size)) && Number(it.size) >= 0 ? Math.round(Number(it.size)) : 0,
         });
     }
@@ -209,6 +234,12 @@ export function githubRepoOf(address) {
     }
 }
 
+/** The page on github.com that shows a file of the kit, or '' when the kit is kept somewhere else. */
+export function kitPageUrl(address, file) {
+    const repo = githubRepoOf(address);
+    return repo && safePath(file) ? `https://github.com/${repo.owner}/${repo.repo}/blob/HEAD/${String(file).split('/').map(encodeURIComponent).join('/')}` : '';
+}
+
 /** A regex file may hold one script or a list of them. */
 export function scriptsFromFile(data) {
     const list = Array.isArray(data) ? data : [data];
@@ -234,4 +265,19 @@ export function mergeRegexScripts(existing, incoming) {
         if (at >= 0) { merged[at] = { ...script, id: merged[at].id ?? script.id }; replaced++; } else { merged.push(script); added++; }
     }
     return { merged, added, replaced };
+}
+
+/**
+ * Does the jobs a few at a time. The first one that fails stops the rest: what is under way ends, nothing new begins.
+ * @returns {Promise<{ error: any }|null>} null when all went well
+ */
+export async function runJobs(jobs, run, lanes = 6) {
+    const queue = [...jobs];
+    let failed = null;
+    await Promise.all(Array.from({ length: lanes }, async () => {
+        while (queue.length && !failed) {
+            try { await run(queue.shift()); } catch (error) { failed ??= { error }; }
+        }
+    }));
+    return failed;
 }

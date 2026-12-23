@@ -18,7 +18,7 @@ let current = 0;
 
 /**
  * The menu says how it folds and opens again. Called by ui-manage.js once.
- * @param {{ fold: (bar: { text: string, actions: { label: string, icon?: string, run: () => void }[] }) => boolean, unfold: () => void }} impl
+ * @param {{ fold: (bar: { text: string, actions: { label: string, icon?: string, run: () => void }[], content?: HTMLElement|null, low?: boolean }) => boolean, unfold: () => void }} impl
  */
 export function registerMenuFold(impl) {
     menu = impl && typeof impl.fold === 'function' ? impl : null;
@@ -26,12 +26,13 @@ export function registerMenuFold(impl) {
 
 /**
  * Folds the WorldKit menu to a bar, if it is open, saying why and offering `actions` beside
- * "Open the menu". Asking again while folded only changes what the bar says.
+ * "Open the menu". Asking again while folded only changes what the bar says. `content` is an element
+ * of the asker's own, shown on the bar (a size slider); `low` puts the bar at the bottom of the screen.
  * @returns {number} an id for unfoldMenu, or 0 when no menu is open to fold
  */
-export function foldMenu({ text = '', actions = [] } = {}) {
+export function foldMenu({ text = '', actions = [], content = null, low = false } = {}) {
     if (!menu) return 0;
-    if (!menu.fold({ text, actions })) return 0;
+    if (!menu.fold({ text, actions, content, low })) return 0;
     current = nextId++;
     return current;
 }

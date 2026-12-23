@@ -3,6 +3,7 @@ import { project } from './combat-roles.js';
 import { resolveAttack, rollInitiative, grantsFollowUp, previewOdds, abilityChance } from './combat-math.js';
 import { resolveAbilities, abilityList, abilityActions, passivesFor, fires, heals, blowMult, formAbilities, supportActions, classAbilities, refreshes, sharedAbilities, weightOf, keepBlow, payoutOf } from './combat-abilities.js';
 import { resolveLoadout, releaseSteps, drawWeapon, weaponName, gearRules, gatedAbilities } from './combat-gear.js';
+import { bodyOf, strikeBody, worthOf, weakHit, weakShare, cutsOf, isOpen } from './combat-body.js';
 import { resolveStyle } from './combat-style.js';
 import { unarmedAttack, buildGearActions } from './combat-weapons.js';
 
@@ -156,6 +157,8 @@ function takeForm(type, fighter) {
     fighter.weaponName = weaponName(loadout);
     fighter.holds = loadout.main.prof;
     fighter.form = { id: form.id, label: form.label };
+    // A form that is a body of its own (a Titan) comes with a full bar of health of its own.
+    if (Number(form.health) > 0 && was.pools.health) was.pools.health = { ...was.pools.health, cur: Number(form.health), max: Number(form.health) };
     fighter.plain = { view: { ...project(next, type), pools: was.pools }, sig: `${fighter.release.sig}|form:${form.id}`, data: next };
     fighter.refresh();
 }
@@ -208,10 +211,14 @@ function offeredAttacks(type, view, weapon, abilities = [], mode = 'fight', load
     // Somebody with no magic at all, and no training in it, casts nothing from the book they carry.
     if (gear) gear.focus = gear.focus.filter(a => view.prof?.(a.prof)?.rankIndex >= 0 || view.role('attack', a.channel || view.prof?.(a.prof)?.channel) > 0);
     // A weapon in hand that the world has no basic attack for (gauntlets) has its own: nobody boxes and shoots a bow.
-    const base = [...(withWeapon.length ? withWeapon : gear?.weapon ? [] : pool), ...abilityActions(abilities, mode)];
+    // What comes from the body and needs no weapon or book (a cero, a spirit shot) is there whatever they hold.
+    const itemProfs = new Set(gearRules(type).kinds.map(k => k.prof).filter(Boolean));
+    const innate = trained.filter(a => a.cost?.amount > 0 && held.has(a.prof) && !itemProfs.has(a.prof) && view.prof?.(a.prof)?.roles?.includes('magic'));
+    const basics = withWeapon.length ? withWeapon : gear?.weapon ? [] : pool;
+    const base = [...basics, ...innate.filter(a => !basics.includes(a)), ...abilityActions(abilities, mode)];
     // Holding a weapon: its own attack, named after it, stands in for the world's basic one.
     // Holding nothing: the weapons the world lists are not theirs to swing. One plain Attack stands in for them.
-    if (loadout && gear && !gear.weapon && !weapon?.prof) {
+    if (loadout && gear && !gear.weapon && (!weapon?.prof || loadout.main?.sheathed)) {
         const weaponProfs = new Set((view.profs || []).filter(p => p.roles.includes('weapon')).map(p => p.id));
         const rest = base.filter(a => a.ability || !weaponProfs.has(a.prof));
         const fists = unarmedAction(type, view);
@@ -264,8 +271,64 @@ function gearForPreview(action) {
 
 const oddsCache = new Map();
 
+/** The body somebody's blows meet (combat-body.js), or null: they have none, or the one who strikes is built the same. */
+export function bodyFor(attacker, target) {
+    const body = bodyOf(activeAbilities(target));
+    return body && !bodyOf(activeAbilities(attacker)) ? body : null;
+}
+
+/** Whoever this fighter holds is free again. */
+function letGo(state, holder) {
+    const held = holder?.holding && state.fighters[holder.holding];
+    if (holder) holder.holding = null;
+    if (!held) return '';
+    held.held = null;
+    held.stun = 0;
+    return held.id;
+}
+
+/** A blow against a body, put on the event it becomes: the cuts it makes, or what it takes from the open weak spot. */
+function meetBody(state, actor, target, action, band, damage) {
+    const body = bodyFor(actor, target);
+    if (!body) return null;
+    if (!(damage > 0)) return { damage: 0, note: {} };
+    const max = target.view.pools[state.mode === 'spar' && target.view.pools.guard ? 'guard' : 'health']?.max || 1;
+    const out = strikeBody(target, body, action, band, max);
+    const freed = (out.cut > 0 || out.damage > 0) ? letGo(state, target) : '';
+    return { damage: out.damage, note: { body: true, cut: out.cut, cuts: target.cuts || 0, need: body.cuts, weakName: body.weak, ...(out.opened ? { opened: true } : {}), ...(out.weak ? { weak: out.weak } : {}), ...(freed ? { freed } : {}) } };
+}
+
+/** What a body does as its own turn comes: wounds close. */
+function mendBody(state, actor, events) {
+    const body = bodyOf(activeAbilities(actor));
+    if (!body) return;
+    const before = actor.cuts || 0;
+    // Somebody alone has no friend to cut again before the wounds close, so in a mission for one they stay (opts.woundsStay).
+    actor.cuts = Math.max(0, before - (state.woundsStay ? 0 : body.heal));
+    const gain = state.mode !== 'spar' && body.regen > 0 ? healFighter(actor, body.regen) : 0;
+    if (before > actor.cuts || gain > 0) events.push({ actor: actor.id, target: actor.id, passive: true, mended: before - actor.cuts, label: 'Wounds close', healed: gain, cuts: actor.cuts, need: body.cuts, pool: 'health', band: '', taken: 0, down: false });
+}
+
+/** Somebody still in its hand when its turn comes: it bites down. Takes the turn, and nothing is rolled. */
+function biteDown(state, actor, events) {
+    const held = state.fighters[actor.holding];
+    if (!held || held.down || held.held !== actor.id) { letGo(state, actor); return false; }
+    const role = state.mode === 'spar' && held.view.pools.guard ? 'guard' : 'health';
+    const applied = applyDamage(held, Math.ceil((held.view.pools[role]?.max || 1) * (actor.bite || 0.5)), state.mode);
+    letGo(state, actor);
+    events.push({ actor: actor.id, target: held.id, action: 'bite', label: 'Bites down', bite: true, follow: false, band: 'strong', damage: applied.taken, advantage: [], pool: applied.pool, taken: applied.taken, down: applied.down, passives: [], blocked: 0, healed: 0, drained: 0 });
+    return true;
+}
+
 /** Expected damage of one action, cached: it depends on the two sheets, not on how hurt anyone is. */
 export function expectedDamage(type, me, foe, action, diff) {
+    const body = bodyFor(me, foe);
+    if (body) {
+        const at = diff + weakHit(foe, body, action);
+        const k = `body|${type.id}|${me.sig}|${foe.sig}|${action.key}|${at}`;
+        if (!oddsCache.has(k)) oddsCache.set(k, previewOdds(type, me.view, foe.view, blowOf(me, action), { diff: at, holds: foe.holds, gear: gearForPreview(action) }).odds);
+        return worthOf(foe, body, action, oddsCache.get(k), foe.view.pools.health?.max || 1);
+    }
     const key = `${type.id}|${me.sig}|${foe.sig}|${action.key}|${diff}`;
     if (!oddsCache.has(key)) {
         const out = previewOdds(type, me.view, foe.view, blowOf(me, action), { diff, holds: foe.holds, gear: gearForPreview(action) });
@@ -276,16 +339,58 @@ export function expectedDamage(type, me, foe, action, diff) {
 }
 
 /**
+ * The share of a grab's bite the computer counts on: a friend may cut its victim free first. With a random source it feels
+ * surer at one time than at another, so a giant now strikes and now reaches.
+ */
+const GRAB_TRUST = Object.freeze([0.3, 1]);
+
+/** What seizing somebody is worth beside the blow itself, as a share of their health: the bite that may follow. */
+function grabWorth(type, me, foe, action, diff, rng) {
+    const grab = Number(action.effect?.grab) || 0;
+    if (!(grab > 0) || me.holding || foe.held || bodyOf(activeAbilities(foe))) return 0;
+    const key = `grab|${type.id}|${me.sig}|${foe.sig}|${action.key}|${diff}`;
+    if (!oddsCache.has(key)) oddsCache.set(key, previewOdds(type, me.view, foe.view, blowOf(me, action), { diff, holds: foe.holds, gear: gearForPreview(action) }).odds);
+    const odds = oddsCache.get(key);
+    const lands = ['hit', 'strong', 'crit'].reduce((n, b) => n + (odds[b] || 0), 0);
+    const [least, most] = GRAB_TRUST;
+    return lands * grab * (Number(action.effect.bite) || 0.5) * (least + (most - least) * (typeof rng === 'function' ? rng() : 0.5));
+}
+
+/** What binding somebody is worth beside the blow itself: the turn they would lose, as a share of my own health. */
+function bindWorth(type, me, foe, action, diff, spared) {
+    const bind = Number(action.effect?.bind) || 0;
+    if (!(bind > 0) || !canBeBound(foe)) return 0;
+    const key = `bind|${type.id}|${me.sig}|${foe.sig}|${action.key}|${diff}`;
+    if (!oddsCache.has(key)) oddsCache.set(key, previewOdds(type, me.view, foe.view, blowOf(me, action), { diff, holds: foe.holds, gear: gearForPreview(action) }).odds);
+    const odds = oddsCache.get(key);
+    return ['hit', 'strong', 'crit'].reduce((n, b) => n + (odds[b] || 0), 0) * bind * spared;
+}
+
+/**
  * What one blow of this action is likely to do right now, for a screen that shows it before it is struck.
  * @returns {{ hit: number, crit: number, min: number, max: number, expected: number, pool: string }} hit and crit are shares
  */
 export function forecast(type, state, fromId, toId, action) {
     const me = state.fighters[fromId];
     const foe = state.fighters[toId];
-    const out = previewOdds(type, me.view, foe.view, blowOf(me, action), { holds: foe.holds, diff: playerDiff(state, me) + effectHit(me, foe), gear: gearForPreview(action) });
+    const body = bodyFor(me, foe);
+    const out = previewOdds(type, me.view, foe.view, blowOf(me, action), { holds: foe.holds, diff: playerDiff(state, me) + effectHit(me, foe) + (body ? weakHit(foe, body, action) : 0), gear: gearForPreview(action) });
     const mult = blowMult(action.effect, me.view);
     const hit = 1 - (out.odds.miss || 0) - (out.odds.stalemate || 0);
     const paid = payoutOf(action.effect, me);
+    if (body) {
+        const pool = state.mode === 'spar' && foe.view.pools.guard ? 'guard' : 'health';
+        const max = foe.view.pools[pool]?.max || 1;
+        const open = isOpen(foe, body, action);
+        const bands = ['hit', 'strong', 'crit'].filter(b => out.odds[b] > 0);
+        const shares = action.effect?.weak ? bands.map(b => [out.odds[b], weakShare(body, b, open) * max]) : [];
+        const through = shares.filter(([, n]) => n > 0);
+        return {
+            hit: action.effect?.weak ? through.reduce((n, [p]) => n + p, 0) : bands.reduce((n, b) => n + (cutsOf(body, action, b) > 0 ? out.odds[b] : 0), 0),
+            crit: out.odds.crit || 0, min: Math.min(...through.map(([, n]) => n), max) * (through.length ? 1 : 0), max: Math.max(0, ...through.map(([, n]) => n)),
+            expected: shares.reduce((n, [p, d]) => n + p * d, 0), pool, body, cuts: foe.cuts || 0, open, weak: Boolean(action.effect?.weak),
+        };
+    }
     return {
         hit, crit: out.odds.crit || 0,
         min: out.damage.min * mult + (out.damage.min > 0 ? paid : 0), max: out.damage.max * mult + paid, expected: out.expected * mult + paid * hit,
@@ -349,7 +454,7 @@ export function chooseAction(type, view, weapon, extra = {}) {
 
     const valueOf = (act) => {
         const worth = costFactor(view, act);
-        if (!act.self) return (expectedDamage(type, me, foe, act, diff) / theirMax + (foe.effects?.some(e => e.type === 'bind') ? 0 : (Number(act.effect?.bind) || 0) * 0.015)) * worth;
+        if (!act.self) return (expectedDamage(type, me, foe, act, diff) / theirMax + bindWorth(type, me, foe, act, diff, incoming / mineMax) + grabWorth(type, me, foe, act, diff, rng)) * worth;
         let v = 0;
         const block = Number(act.effect?.block) || 0;
         const heal = Number(act.effect?.heal) || 0;
@@ -460,6 +565,18 @@ export function effectHit(attacker, defender) {
     hit += Math.floor(weightOf(defender) * 3);
     return hit;
 }
+
+/** Caught in a binding (effect.bind): their next turn is lost. */
+export const isBound = (fighter) => (fighter?.effects || []).some(e => e.type === 'bind');
+
+/** Stunned or bound: no turn, no answering blow, no chase. */
+export const isHelpless = (fighter) => fighter?.stun > 0 || isBound(fighter);
+
+/**
+ * Whether a binding could take hold now. Whoever has just lost a turn to one gets a turn of their own
+ * before the next (brokeLoose, cleared in endTurn), so nobody is kept out of a whole fight.
+ */
+const canBeBound = (fighter) => !isHelpless(fighter) && !fighter.brokeLoose;
 
 /** A lasting effect on a fighter. It wears off after `turns` of that fighter's own turns. */
 function addEffect(state, fighter, effect) {
@@ -675,7 +792,7 @@ function checkOver(state) {
 }
 
 /**
- * Moves the turn to the next combatant still standing. A full lap starts the next round. A stunned
+ * Moves the turn to the next combatant still standing. A full lap starts the next round. A stunned or bound
  * fighter's turn passes at once (written in the log), and the turn moves on again.
  */
 function advance(state) {
@@ -693,18 +810,21 @@ function advance(state) {
             }
         }
         const next = state.fighters[state.order[state.turn]];
-        if (!moved || !(next?.stun > 0)) return;
-        next.stun--;
+        if (!moved || !isHelpless(next)) return;
+        const bound = isBound(next);
+        if (next.stun > 0) next.stun--;
         // A guard holds until its owner next acts; a turn lost to a stun counts as that turn.
         if (next.guarding) { if (next.guarding.fresh) next.guarding.fresh = false; else next.guarding = null; }
         state.turnNo = (state.turnNo || 0) + 1;
-        state.log.push({ actor: next.id, skip: true, stunned: true, reason: `${next.name} is stunned and loses the turn.` });
+        state.log.push(lostTurn(next, bound));
         tickEffects(state, next);
+        if (bound) next.brokeLoose = true;
     }
 }
 
 /** The current fighter's turn is over: their effects count down and the next one is up. */
 function endTurn(state, actor) {
+    if (actor) actor.brokeLoose = false;
     // A guard holds until its owner next acts: it is "fresh" through the turn it was declared, and lapses at the end of the next.
     if (actor?.guarding) { if (actor.guarding.fresh) actor.guarding.fresh = false; else actor.guarding = null; }
     if (actor?.release) actor.release.spent = false;
@@ -720,6 +840,14 @@ function endTurn(state, actor) {
         if (next >= 0 && !checkOver(state)) { state.resumeAt = state.turn; state.turn = next; } else advance(state);
     }
     state.justFled = null;
+}
+
+/** The line in the log for a turn somebody could not take. */
+export function lostTurn(fighter, bound) {
+    return {
+        actor: fighter.id, skip: true, ...(bound ? { heldFast: true } : { stunned: true }),
+        reason: bound ? `${fighter.name} is bound and cannot act.` : `${fighter.name} is stunned and loses the turn.`,
+    };
 }
 
 /** On a map: this fighter's turn ends without an action (they moved, or waited). Nothing is written in the log. */
@@ -741,24 +869,27 @@ export function concede(state, side, reason) {
 
 /**
  * On a map: the one who was attacked strikes back, with the best attack that costs nothing and reaches. A blow of
- * its own, with no follow-up and no turn spent. Nothing when they cannot (down, stunned, out of reach).
+ * its own, with no follow-up and no turn spent. Nothing when they cannot (down, stunned, bound, out of reach).
  * @returns {object[]} the events, already in the log
  */
 export function counterStrike(type, state, fromId, toId) {
     const from = state?.fighters?.[fromId];
     const to = state?.fighters?.[toId];
-    if (!from || !to || state.over || from.down || to.down || from.stun > 0) return [];
+    if (!from || !to || state.over || from.down || to.down || isHelpless(from)) return [];
+    if (bodyOf(activeAbilities(from))?.slow) return [];
     const back = offeredActions(type, from.view, from.weapon, [], state.mode, from.loadout)
         .find(x => !x.self && !(x.cost?.amount) && inReach(state, from, to, x));
     if (!back) return [];
     const r = resolveAttack(type, from.view, to.view, blowOf(from, back), { holds: to.holds, rng: state.rng, diff: playerDiff(state, from) + effectHit(from, to), gear: back.gear });
-    const applied = applyDamage(to, r.damage, state.mode);
+    const met = meetBody(state, from, to, back, r.band, r.damage);
+    const applied = applyDamage(to, met ? met.damage : r.damage, state.mode);
     const event = {
         actor: from.id, target: to.id, action: back.key, label: back.label, counter: true, answered: true,
         ...(back.prof ? { prof: back.prof } : {}),
         weapon: from.weaponName || '', follow: false, band: r.band, total: r.total, natural: r.natural,
         damage: r.damage, advantage: r.element ? [...r.advantage.labels, r.element.label] : r.advantage.labels,
         pool: applied.pool, taken: applied.taken, down: applied.down, passives: [], blocked: 0, healed: 0, drained: 0,
+        ...(met ? met.note : {}),
     };
     state.log.push(event);
     checkOver(state);
@@ -855,6 +986,7 @@ export function startFight(type, people, opts = {}) {
     const state = {
         typeId: type.id,
         poolScale,
+        woundsStay: Boolean(opts.woundsStay),
         mode,
         diff: Number(opts.diff) || 0,
         seed,
@@ -936,10 +1068,22 @@ export function takeTurn(type, state, actionKey, targetId) {
         return { ok: false, reason: 'Pick someone still standing on the other side.' };
     }
     if (!action.self && !inReach(state, actor, target, action)) return { ok: false, reason: 'They are out of reach.' };
+    const opened = [];
     const defensive = Boolean(action.generic && (action.key === 'defend' || action.key === 'evade'));
     if (defensive) {
         const lock = defensiveLocked(actor);
         if (lock) return { ok: false, reason: lock };
+    }
+    if (actor.cuts > 0 || actor.holding || bodyOf(activeAbilities(actor))) {
+        const first = [];
+        mendBody(state, actor, first);
+        if (actor.holding && biteDown(state, actor, first)) {
+            actor.turns = (actor.turns || 0) + 1;
+            state.log.push(...first);
+            endTurn(state, actor);
+            return { ok: true, events: first };
+        }
+        opened.push(...first);
     }
     // A dodge or a brace lasts until this fighter next acts; an opening from a dodge is spent on this turn's attack.
     actor.evade = 0;
@@ -949,7 +1093,7 @@ export function takeTurn(type, state, actionKey, targetId) {
     const opening = !action.self ? actor.opening : null;
     if (!action.self) actor.opening = null;
 
-    const events = [];
+    const events = [...opened];
     const foeView = action.self ? actor.view : target.view;
 
     // The turn opens: passives that heal.
@@ -995,7 +1139,7 @@ export function takeTurn(type, state, actionKey, targetId) {
         const edge = teamEdge(type, state, actor);
         // Crowding and lasting effects: both 0 in a fight that has neither, so the roll is as it was.
         const press = crowdPenalty(type, state, actor, target) + effectHit(actor, target) + (opening ? opening.hit : 0);
-        const result = resolveAttack(type, actor.view, target.view, blowOf(actor, action, off), { holds: target.holds, rng: state.rng, diff: playerDiff(state, actor) + edge.hit + press, gear: off ? off.gear : action.gear });
+        const result = resolveAttack(type, actor.view, target.view, blowOf(actor, action, off), { holds: target.holds, rng: state.rng, diff: playerDiff(state, actor) + edge.hit + press + (bodyFor(actor, target) ? weakHit(target, bodyFor(actor, target), action) : 0), gear: off ? off.gear : action.gear });
         let damage = result.damage;
         const notes = [];
         let braceUsed = false;
@@ -1037,8 +1181,19 @@ export function takeTurn(type, state, actionKey, targetId) {
             if (blocked > 0) damage = Math.round(damage * (1 - blocked));
             if (keeps > 0) kept = keepBlow(target, (whole - damage) * keeps);
         }
+        const met = meetBody(state, actor, target, action, result.band, damage);
+        if (met) damage = met.damage;
         const applied = applyDamage(target, damage, state.mode);
-        if (applied.taken > 0 && !target.down && Number(action.effect?.bind) > 0 && !(target.effects || []).some(e => e.type === 'bind') && state.rng() < Number(action.effect.bind)) {
+        if (target.down && target.holding) letGo(state, target);
+        let seized = false;
+        if (applied.taken > 0 && !target.down && Number(action.effect?.grab) > 0 && !actor.holding && !target.held && !bodyOf(activeAbilities(target)) && state.rng() < Number(action.effect.grab)) {
+            actor.holding = target.id;
+            actor.bite = Number(action.effect.bite) || 0.5;
+            target.held = actor.id;
+            target.stun = Math.max(target.stun || 0, 1);
+            seized = true;
+        }
+        if (applied.taken > 0 && !target.down && Number(action.effect?.bind) > 0 && canBeBound(target) && state.rng() < Number(action.effect.bind)) {
             addEffect(state, target, { type: 'bind', left: 1 });
             bound = true;
         }
@@ -1059,6 +1214,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             ...(action.prof ? { prof: action.prof } : {}),
             // A weapon attack is already named after the weapon; other actions keep the weapon beside them.
             weapon: actor.weaponName || '', follow, band: result.band,
+            ...(action.element && !off ? { element: action.element } : {}),
             ...(action.weapon ? { tier: actor.loadout.main.tierLabel } : {}),
             ...(off ? { offhand: true, ...(off.again ? { twice: true } : {}) } : {}),
             ...(result.gearCrit ? { gearCrit: true } : {}), total: result.total, natural: result.natural,
@@ -1070,15 +1226,17 @@ export function takeTurn(type, state, actionKey, targetId) {
             ...(kept > 0 ? { stored: Math.round(weightOf(target) * 100) } : {}),
             ...(paid > 0 ? { paid: true } : {}),
             ...(bound ? { bound: true } : {}),
+            ...(seized ? { seized: true } : {}),
+            ...(met ? met.note : {}),
             ...(target !== aimed ? { guarded: aimed.id } : {}),
         });
         // A brace that turned a blow aside is answered at once: a riposte at the defender's own best free attack.
-        if (braceUsed && result.damage > 0 && !target.down && !actor.down) {
+        if (braceUsed && result.damage > 0 && !target.down && !actor.down && !isBound(target)) {
             const back = offeredActions(type, target.view, target.weapon, [], state.mode, target.loadout).find(x => !x.self && !(x.cost?.amount) && inReach(state, target, actor, x));
             if (back) {
                 const r = resolveAttack(type, target.view, actor.view, blowOf(target, back), { holds: actor.holds, rng: state.rng, diff: playerDiff(state, target) + effectHit(target, actor), gear: back.gear });
                 const dealt = r.damage > 0 ? Math.max(1, Math.round(r.damage * 0.6)) : 0;
-                const hitBack = applyDamage(actor, dealt, state.mode);
+                const hitBack = applyDamage(actor, bodyFor(target, actor) ? 0 : dealt, state.mode);
                 events.push({
                     actor: target.id, target: actor.id, action: back.key, label: 'Riposte', counter: true, riposte: true,
                     ...(back.prof ? { prof: back.prof } : {}),
@@ -1090,7 +1248,7 @@ export function takeTurn(type, state, actionKey, targetId) {
         }
         // A counter: the one who was struck hits back at once, with the best attack that costs nothing.
         // Not at someone a riposte has just put down.
-        if (damage > 0 && !target.down && !actor.down) {
+        if (damage > 0 && !target.down && !actor.down && !isBound(target)) {
             for (const ab of firedDefend) {
                 const strength = Number(ab.effect?.counter) || 0;
                 if (!(strength > 0)) continue;
@@ -1098,7 +1256,7 @@ export function takeTurn(type, state, actionKey, targetId) {
                 if (!back) continue;
                 const r = resolveAttack(type, target.view, actor.view, blowOf(target, back), { holds: actor.holds, rng: state.rng, diff: playerDiff(state, target) + effectHit(target, actor), gear: back.gear });
                 const dealt = r.damage > 0 ? Math.max(1, Math.round(r.damage * strength)) : 0;
-                const hitBack = applyDamage(actor, dealt, state.mode);
+                const hitBack = applyDamage(actor, bodyFor(target, actor) ? 0 : dealt, state.mode);
                 events.push({
                     actor: target.id, target: actor.id, action: back.key, label: ab.label, counter: true,
                     ...(back.prof ? { prof: back.prof } : {}),
@@ -1111,8 +1269,10 @@ export function takeTurn(type, state, actionKey, targetId) {
         }
     };
     strike(false);
-    if (action.weapon && actor.gearActions?.off && !target.down && !actor.down) strike(false, 'off');
-    if (!target.down && !actor.down && grantsFollowUp(type, actor.view, target.view, state.rng)) strike(true);
+    // A second blade and a follow-up are part of the same pass at a body: one pass, one cut.
+    const pass = Boolean(bodyFor(actor, target));
+    if (!pass && action.weapon && actor.gearActions?.off && !target.down && !actor.down) strike(false, 'off');
+    if (!pass && !target.down && !actor.down && grantsFollowUp(type, actor.view, target.view, state.rng)) strike(true);
     engage(state, actor, target);
     state.log.push(...events);
     endTurn(state, actor);
@@ -1172,6 +1332,7 @@ export function supportBlocked(state, actor, action, ally) {
     if (action.effect.again) {
         if (refreshes(ally.abilities)) return `${ally.name} is a dancer too: nobody can dance for them.`;
         if (ally.stun > 0) return `${ally.name} is stunned.`;
+        if (isBound(ally)) return `${ally.name} is bound.`;
         if (typeof state.hasActed === 'function' && !state.hasActed(ally.id)) return `${ally.name} has not acted yet.`;
         if (state.resumeAt !== undefined) return 'One dance at a time.';
     }
@@ -1302,7 +1463,7 @@ function useTool(type, state, actor, itemId, targetId) {
         if (e.type === 'damage') {
             const r = resolveAttack(type, actor.view, t.view, { prof: '', power: Number(e.power) || 0, channel: toolChannel(type) },
                 { rng: state.rng, diff: playerDiff(state, actor) + effectHit(actor, t) });
-            const applied = applyDamage(t, r.damage, state.mode);
+            const applied = applyDamage(t, bodyFor(actor, t) ? 0 : r.damage, state.mode);
             Object.assign(ev, { band: r.band, total: r.total, natural: r.natural, damage: r.damage, pool: applied.pool, taken: applied.taken, down: applied.down });
             if (Number(e.slow) > 0 && !t.down) { addEffect(state, t, { type: 'slow', slow: Number(e.slow), left: e.turns || 1 }); ev.slowed = Number(e.slow); }
         } else if (e.type === 'blind' || e.type === 'stun') {
@@ -1335,14 +1496,14 @@ function agility(view) {
  * The odds of getting away, before the roll. The gear's flee numbers:
  *   base + perSpeed x (my agility - the quickest pursuer's) + perCover x friends who stay (two at most)
  *   + the cover smoke gives + perTry x earlier tries - perExtraFoe x each pursuer after the first,
- * kept between min and max. A pursuer who is stunned does not chase; one slowed is slower.
+ * kept between min and max. A pursuer who is stunned or bound does not chase; one slowed is slower.
  * Null in a spar (there you yield) or when the fight is over.
  * @returns {{ chance: number, pursuers: object[], quickest: object|null } | null}
  */
 export function fleeChance(type, state, actor) {
     if (!state || state.over || state.mode === 'spar' || !actor || actor.down) return null;
     const r = gearRules(type).flee;
-    const pursuers = livingOf(state, otherSide(actor.side)).filter(f => !(f.stun > 0));
+    const pursuers = livingOf(state, otherSide(actor.side)).filter(f => !isHelpless(f));
     let quickest = null;
     let best = -Infinity;
     for (const p of pursuers) {
@@ -1394,7 +1555,7 @@ export function attemptFlee(type, state) {
                 const hit = resolveAttack(type, chaser.view, actor.view, { prof: back.prof, power: actionPower(back, chaser), channel: back.channel },
                     { rng: state.rng, diff: playerDiff(state, chaser) + effectHit(chaser, actor), gear: back.gear });
                 const dealt = hit.damage > 0 ? Math.max(1, Math.round(hit.damage * r.partingMult)) : 0;
-                const applied = applyDamage(actor, dealt, state.mode);
+                const applied = applyDamage(actor, bodyFor(chaser, actor) ? 0 : dealt, state.mode);
                 events.push({
                     actor: chaser.id, target: actor.id, action: back.key, label: back.label, parting: true,
                     weapon: back.weapon ? '' : (chaser.weaponName || ''), follow: false, band: hit.band, total: hit.total, natural: hit.natural,

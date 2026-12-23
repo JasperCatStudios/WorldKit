@@ -12,7 +12,7 @@ import { calibrate } from '../src/combat-pace.js';
 import { validateType } from '../src/combat-types.js';
 import * as M from '../src/combat-map-core.js';
 
-const { bleach, bc, fe } = BUILTIN_TYPES;
+const { bleach, bc, fe, aot } = BUILTIN_TYPES;
 const OPEN = { id: 'o', name: 'Open', rows: Array(8).fill('......') };
 const soul = (id, side, { faction = 'Shinigami', profs = { zanjutsu: 'A', hoho: 'B' }, blade = null, abilities = [], stats = {} } = {}) => ({ id, name: id, side, data: {
     stats: { offense: 60, defense: 60, mobility: 60, kido: 60, intellect: 60, endurance: 60, reiatsu: 60, ...stats }, meta: { faction, level: 40 },
@@ -112,11 +112,11 @@ test('in Black Clover speed and the kind of magic move people', () => {
 });
 
 test('the elemental wheel counts on the map as it does in the list', () => {
-    const one = (id, side, affinity) => ({ id, name: id, side, data: { stats: { mag: 60, res: 40, hp: 60 }, meta: { affinity, level: 30 }, profs: { mana_control: { rank: 'B' } } } });
+    const one = (id, side, affinity) => ({ id, name: id, side, data: { stats: { mag: 60, res: 40, hp: 60 }, meta: { affinity, level: 30 }, profs: { mana_control: { rank: 'B' } }, abilities: ['water_minor'] } });
     const s = startFight(bc, [one('a', 'player', 'Water Magic'), one('z', 'foe', 'Fire Magic')], { seed: 5, mode: 'fight' });
     const b = M.createBoard(s, OPEN);
     Object.assign(b.units.a, { x: 2, y: 3 }); Object.assign(b.units.z, { x: 2, y: 2 });
-    const out = M.actOnMap(bc, s, b, 'a', { action: 'spell', targetId: 'z' });
+    const out = M.actOnMap(bc, s, b, 'a', { action: 'ability:water_minor', targetId: 'z' });
     assert.ok(out.ok);
     assert.ok(out.events[0].advantage.some(x => /water/i.test(x)), JSON.stringify(out.events[0].advantage));
 });
@@ -179,10 +179,16 @@ test('a binding holds somebody for one turn of their own', () => {
     let hit;
     for (let i = 0; i < 60 && !hit; i++) { s.turn = s.order.indexOf('a'); hit = takeTurn(type, s, 'ability:b', 'd').events.find(e => e.bound); }
     const d = s.fighters.d;
-    assert.equal(M.movOf(d), 0);
+    const lost = s.log.filter(e => e.actor === 'd' && e.skip);
+    assert.equal(lost.length, 1);
+    assert.match(lost[0].reason, /bound and cannot act/);
+    assert.equal(s.order[s.turn], 'a', 'the turn came straight back');
+    assert.ok(M.movOf(d) > 0);
+    // Not again before they have had a turn of their own.
+    for (let i = 0; i < 20 && !d.down; i++) { d.view.pools.health.cur = d.view.pools.health.max; s.turn = s.order.indexOf('a'); d.brokeLoose = true; assert.ok(!takeTurn(type, s, 'ability:b', 'd').events.some(e => e.bound)); }
     s.turn = s.order.indexOf('d');
     takeTurn(type, s, 'defend', 'd');
-    assert.ok(M.movOf(d) > 0);
+    assert.equal(d.brokeLoose, false);
 });
 
 test('the ability editor keeps the new fields, and only where they mean something', () => {
@@ -211,9 +217,9 @@ test('a Fullbring goes as far as a sword does: Shikai strength, and Bankai stren
 });
 
 test('every built-in world comes with enemies that fit its rules, and a changed list is left alone', () => {
-    for (const type of [bleach, bc, fe]) {
+    for (const type of [bleach, bc, fe, aot]) {
         const list = normalizeGenericList(starterEnemies(type.id));
-        assert.ok(list.length >= 15, type.id);
+        assert.ok(list.length >= 14, type.id);
         const [stats, skills, abilities] = [type.stats, type.proficiencies, type.abilities].map(l => new Set(l.map(x => x.id)));
         for (const c of list) {
             for (const id of Object.keys(c.stats)) assert.ok(stats.has(id), `${c.name} ${id}`);
@@ -254,4 +260,49 @@ test('somebody who turns into a beast: free, once, stronger, with claws, and the
     let n = 0;
     while (!s.over && n++ < 300) autoTurn(type, s);
     assert.ok(s.over);
+});
+
+test('there is no nameless Spell: every spell is a button of its own, and everybody can still attack', () => {
+    const keys = (abilities, mana) => {
+        const s = startFight(bc, [{ id: 'a', name: 'a', side: 'player', data: { stats: { mag: 90, hp: 60 }, meta: { affinity: 'Fire Magic', level: 34 }, profs: { mana_control: { rank: 'A' } }, abilities } }], { seed: 1 });
+        const f = s.fighters.a;
+        if (mana !== undefined) f.view.pools.resource.cur = mana;
+        return offeredActions(bc, f.view, f.weapon, activeAbilities(f), 'fight', f.loadout, { generic: true, fighter: f }).map(a => a.key);
+    };
+    for (const [abilities, mana] of [[['fire_major']], [[]], [['mana_skin']], [['fire_major'], 0], [['crushing_blow']]]) {
+        const got = keys(abilities, mana);
+        assert.ok(!got.includes('spell'), `${got}`);
+        assert.ok(got.some(k => !k.startsWith('ability:') && !['defend', 'evade', 'heal'].includes(k)), `a plain attack in ${got}`);
+    }
+    assert.ok(keys(['fire_major', 'fire_minor']).includes('ability:fire_major'));
+    assert.ok(keys(['fire_major', 'fire_minor']).includes('ability:fire_minor'));
+});
+
+test('a fighter who starts wounded does not make everybody\'s health larger', () => {
+    const fresh = [soul('a', 'player', {}), soul('z', 'foe', {})];
+    const hurt = structuredClone(fresh);
+    hurt[1].data.pools = { health: 2 };
+    assert.equal(calibrate(bleach, hurt, { mode: 'fight' }).scale, calibrate(bleach, fresh, { mode: 'fight' }).scale);
+});
+
+test('a world of your own that ships with Worldkit now gives way, and what only yours had is kept', async () => {
+    const { keepOwnParts, normalizeTypeLibrary, validateType } = await import('../src/combat-types.js');
+    assert.deepEqual(validateType(aot).errors, []);
+    const mine = structuredClone(aot);
+    mine.builtin = false;
+    mine.abilities[0] = { ...mine.abilities[0], power: 9 };
+    mine.abilities.push({ id: 'my_move', label: 'My Move', kind: 'active', prof: 'blades', power: 3 });
+    mine.gear.catalogue.push({ id: 'my_blade', name: 'My Blade', kind: 'odm_blade', tier: 'issue' });
+    const settings = { combatTypes: { aot: mine, other: { id: 'other', name: 'Other' } }, combatAbilities: { bleach: { added: [], edited: {}, removed: [] }, aot: { added: [{ id: 'older', label: 'Older' }], edited: {}, removed: [] } } };
+    assert.equal(keepOwnParts(settings), true);
+    assert.deepEqual(settings.combatAbilities.aot.added.map(a => a.id), ['older', 'my_move']);
+    assert.deepEqual(Object.keys(settings.combatAbilities.aot.edited), [aot.abilities[0].id]);
+    assert.deepEqual(settings.combatGear.aot.catalogue.map(i => i.id), ['my_blade']);
+    const once = JSON.stringify([settings.combatAbilities, settings.combatGear]);
+    keepOwnParts(settings);
+    assert.equal(JSON.stringify([settings.combatAbilities, settings.combatGear]), once, 'twice changes nothing');
+    settings.combatTypes = normalizeTypeLibrary(settings.combatTypes);
+    assert.deepEqual(Object.keys(settings.combatTypes), ['other']);
+    assert.equal(keepOwnParts(settings), false);
+    assert.equal(keepOwnParts({}), false);
 });

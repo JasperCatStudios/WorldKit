@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BUILTIN_TYPES } from '../src/combat-builtins.js';
 import { startFight, takeTurn, currentActor, concede, offeredActions, activeAbilities } from '../src/combat-fight.js';
 import { buildArtIndex, figureSize, parseArtFileName } from '../src/combat-art-core.js';
+import { battleSound, BATTLE_SOUNDS } from '../src/battle-sounds.js';
 import * as M from '../src/combat-map-core.js';
 import { addXp } from '../src/combat-edit.js';
 
@@ -148,6 +149,25 @@ test('the stunned lose one phase, then act again', () => {
     assert.equal(M.waiting(state, board).length, 2);
 });
 
+test('the bound lose one phase, cannot answer a blow meanwhile, and act before they can be bound again', () => {
+    const { state, board } = setup([person('a', 'player'), person('y', 'foe'), person('z', 'foe')]);
+    const z = state.fighters.z;
+    put(board, 'a', 2, 3); put(board, 'z', 2, 4);
+    assert.equal(M.canAnswer(fe, state, board, 'z', board.units.a), true);
+    z.effects = [{ type: 'bind', left: 1, at: -1 }];
+    assert.equal(M.canAnswer(fe, state, board, 'z', board.units.a), false);
+    M.endPhase(state, board);
+    assert.deepEqual(M.waiting(state, board).map(f => f.id), ['y']);
+    assert.match(state.log.at(-1).reason, /bound and cannot act/);
+    assert.equal(z.brokeLoose, true);
+    M.endPhase(state, board);
+    M.endPhase(state, board);
+    assert.equal(M.waiting(state, board).length, 2);
+    assert.equal(z.brokeLoose, true, 'still theirs until they have acted');
+    M.endPhase(state, board);
+    assert.equal(z.brokeLoose, false);
+});
+
 test('the computer closes in, and every map can be fought to an end by either way of moving', () => {
     const classes = ['', 'Paladin', 'Fortress Knight', 'Falcon Knight'];
     for (const map of M.BUILTIN_MAPS) {
@@ -198,7 +218,7 @@ test('figures: a picture for one kind of weapon comes before the plain one, and 
     const f = { name: 'Ashe', loadout: { main: { kind: 'bow', name: 'Iron Bow' } }, view: { meta: { class: 'Archer' } } };
     assert.equal(M.weaponStyle(f), 'bow');
     assert.deepEqual(M.figureNames(f).slice(0, 2), ['Ashe bow', 'Ashe']);
-    assert.deepEqual(M.figureNames({ ...f, form: { label: 'Masked' } }).slice(0, 3), ['Ashe Masked', 'Ashe bow', 'Ashe']);
+    assert.deepEqual(M.figureNames({ ...f, form: { label: 'Masked' } }).slice(0, 3), ['Ashe Masked', 'Masked', 'Ashe bow']);
     const { index } = buildArtIndex(['Ashe.idle.webp', 'Ashe axe.idle.webp'], '/x/');
     assert.deepEqual(M.spriteFor(index, M.figureNames(f), 'attack'), ['/x/Ashe.idle.webp']);
 });
@@ -238,6 +258,26 @@ test('effects: a blow is named after its ability, its element, then its weapon',
     assert.deepEqual(M.hitNames({ taken: 0 }, f('axe')), ['miss']);
     assert.deepEqual(M.hitNames({ taken: 0, healed: 9, label: 'Physic' }, f('staff')), ['Physic', 'heal']);
     assert.deepEqual(M.hitNames(null, f('staff')), []);
+});
+
+test('effects: spells go by their element, then by what is closest to it', () => {
+    const mage = (affinity, kind = 'sword') => ({ name: 'A', loadout: { main: { kind, name: 'Iron sword' } }, view: { meta: { affinity }, prof: (id) => ({ roles: id === 'magic' ? ['magic'] : ['weapon'] }) } });
+    const names = M.hitNames({ taken: 5, label: 'Leo Rugiens', element: 'fire', prof: 'magic', band: 'crit' }, mage(''));
+    assert.ok(names.indexOf('fire crit') >= 0 && names.indexOf('fire crit') < names.indexOf('fire') && names.indexOf('fire') < names.indexOf('sword'));
+    const sea = M.hitNames({ taken: 5, label: "Sea Dragon's Roar", element: 'water', band: 'hit' }, mage(''));
+    assert.ok(sea.indexOf('water') >= 0 && sea.indexOf('water') < sea.indexOf('ice'));
+    assert.equal(M.elementOf({ label: 'Spell', prof: 'magic' }, mage('Lightning Magic & Fire Magic')), 'thunder');
+    assert.equal(M.elementOf({ label: 'Iron sword', prof: 'sword', tier: 'Iron' }, mage('Fire Magic')), '', 'a sword is not on fire because its owner casts');
+    assert.equal(M.swingNames({ label: 'Spell', prof: 'magic', band: 'hit' }, mage(''))[0], 'tome swing');
+    assert.deepEqual(M.swingNames({ band: 'crit' }, mage('')), ['crit']);
+    assert.deepEqual(M.hitNames({ taken: 0, evaded: true }, mage('')), ['dodge', 'miss']);
+});
+
+test('sounds: each moment finds a sound that is there', () => {
+    assert.deepEqual(battleSound(['Leo Rugiens', 'fire'], (s) => s === 'magic_fire'), { sounds: ['magic_fire'], ms: 1500 });
+    assert.equal(battleSound(['fire'], () => false), null);
+    assert.equal(battleSound(['toString', 'nothing']), null);
+    for (const [name, row] of Object.entries(BATTLE_SOUNDS)) assert.ok(row.sounds.length && row.ms <= 3000, name);
 });
 
 test('maps: a fight opens on the picked map, else on any, else on the list when that is asked for', () => {

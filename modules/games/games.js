@@ -9,7 +9,7 @@ import { phoneCharacters as characters, activeCharacterNames, lastTaggedSpeaker,
 import { recordTalk } from '../../src/talk-store.js';
 import { newTalkId } from '../../src/talk-log.js';
 import { contextBlocks } from '../../src/context-blocks.js';
-import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js';
+import { DIALOGUE_RULE, dialogueOnly, speakLine, narrateAction } from '../../src/spoken-line.js';
 import { addRecord, tallyAgainst, rivalryBlock } from '../../src/rivalry.js';
 import { tallyText } from '../../src/rivalry-core.js';
 import { MAX_TABLE_OPPONENTS, clampTable, tableLimit, tableOk, gameRecord, gameTalkEntry } from '../../src/game-seats.js';
@@ -2790,7 +2790,7 @@ function refreshGameTools() {
                 onCancel: () => { text.textContent = m.text; refreshGameTools(); },
             });
         };
-        row.append(lineTools({ edit, regen: asked && i === L.length - 1 ? regen : undefined }));
+        row.append(lineTools({ narrate: m.sender === 'bot' ? narrateAction(m.who || gameState.opponentName, m.text) : undefined, edit, regen: asked && i === L.length - 1 ? regen : undefined }));
     });
 }
 

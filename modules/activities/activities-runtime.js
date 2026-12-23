@@ -1,7 +1,7 @@
 import { getContext } from '../../../../../extensions.js';
 import { getSettings, saveSettings } from '../../src/settings.js';
 import { term } from '../../src/activity-terms.js';
-import { queueResult } from '../../src/result-runtime.js';
+import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
 import { requestOnConnection } from '../../src/connections.js';
 import { contextBlocks } from '../../src/context-blocks.js';
 import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js';
@@ -18,32 +18,42 @@ import { rankTier } from '../../src/craft/craft-core.js';
 import { findPerson as findVitalsPerson } from '../../src/vitals-core.js';
 import { normalizeKnownStore, mergeKnown, teaPool, snackPool } from '../../src/activity-tea-core.js';
 import { kitAssetUrl } from '../../src/kit-store.js';
+import { matchPref } from '../../src/likes-core.js';
 import { assetCandidates, entryFor } from '../../src/activity-assets.js';
 import { ASSET_MANIFEST } from '../../src/activity-assets-manifest.js';
 import { recordTalk } from '../../src/talk-store.js';
 import { newTalkId } from '../../src/talk-log.js';
-import { combatPrefs, activeCombatType, personaRecordFor, isPersonaChar, isCombatDisabled } from '../../src/combat-access.js';
+import { combatPrefs, activeCombatType, isPersonaChar, isCombatDisabled } from '../../src/combat-access.js';
 import { getTypeData, hasTypeData } from '../../src/combat-store.js';
-import { addXp, setRank } from '../../src/combat-edit.js';
+import { playerRecord } from '../../src/ui-starter-sheet.js';
+import { addXp, setRank, setStat } from '../../src/combat-edit.js';
 import { levelUpReport } from '../../src/combat-level.js';
 import { levelingSettings } from '../../src/leveling.js';
 import { likesPromptText } from '../../src/likes-core.js';
-import { playSound, playLoop, stopLoops, setLoopVolume, loadSoundMap, loadMapAt } from '../../src/sound-runtime.js';
+import { playSound, playLoop, stopLoop, stopLoops, setLoopVolume, loadSoundMap, loadMapAt } from '../../src/sound-runtime.js';
+import { betterGrade } from '../../src/mission-core.js';
 import { sceneClock } from '../shim.js';
 import {
     normalizeActivitySettings, presetFor,
 } from '../../src/activity-config-core.js';
 import {
-    normalizeActivityStore, dayKey, examAttemptsToday, noteExamAttempt,
+    normalizeActivityStore, dayKey, examAttemptsToday, noteExamAttempt, normalizeDiscoveries, normalizeJournal, normalizeMissionLog, normalizeTrophies, normalizeMissionDead,
 } from '../../src/activity-store-core.js';
-import { buildTalkRequest, cannedLine, talkDecision, cooldownOk, hasBuiltIn } from '../../src/activity-talk-core.js';
+import { groupInstruction, parseGroupReply } from '../../src/group-talk.js';
+import { profileText } from '../../src/profile-text.js';
+import { buildGroupRequest, buildTalkRequest, cannedLine, talkDecision, cooldownOk, hasBuiltIn } from '../../src/activity-talk-core.js';
 import { activityRecord, activityTalkEntry, activityReport } from '../../src/activity-record.js';
 import { recordActivity } from '../../src/cognition.js';
 import {
     applyProfXp, unlocksFor, applyUnlocks, progressLine, recordPlay, noteCooked, xpToRung,
 } from '../../src/activity-progress-core.js';
 import { describeState } from '../../src/activity-memory-core.js';
+import { normalizeBests, noteBest } from '../../src/activity-drill-moves-core.js';
+import { noteFound } from '../../src/craft/discovery-core.js';
+import { noteCatches } from '../../src/activity-fishing-core.js';
 import { BUILT_IN_PRESETS } from '../../src/activity-presets.js';
+import { makeBoard, abilityOf, highScoreKey, boardId, passedText, pickChallenger } from '../../src/activity-board-core.js';
+import { runnerOf, trainStat } from '../../src/activity-stat-core.js';
 import { touchStreak, streakView, streakBonus, boostXp, runText, totalText } from '../../src/activity-streak-core.js';
 
 /**
@@ -76,6 +86,11 @@ export function activePreset() {
     let typeId = '';
     try { typeId = combatPrefs().activeType || ''; } catch { /* combat not set up */ }
     return presetFor({ presetId: s.presetId, typeId, builtIns: BUILT_IN_PRESETS, userPresets: s.presets });
+}
+
+/** Which world the games dress themselves for: the active combat type's id ('fe', 'bleach', 'bc', 'aot' or somebody's own), or ''. */
+export function worldId() {
+    try { return activeCombatType()?.id || ''; } catch { return ''; }
 }
 
 /** This chat's activity record (streaks, garden, exam attempts), or null with no chat open. */
@@ -176,12 +191,26 @@ export function craftTier(profId, who = '') {
     try {
         const type = activeCombatType();
         const prof = type && profId ? (type.proficiencies || []).find(p => p.id === profId) : null;
-        const record = prof ? (who ? cardOf(who) : personaRecordFor(userName())) : null;
+        const record = prof ? (who ? cardOf(who) : playerRecord()) : null;
         if (!prof || !record || !hasTypeData(record, type.dataKey)) return 0;
         const ladder = ladderOf(type, prof.ladder);
         const rank = getTypeData(record, type.dataKey)?.profs?.[profId]?.rank;
         return rankTier(rank == null ? -1 : rungIndex(ladder, rank), (ladder?.rungs || []).length);
     } catch { return 0; }
+}
+
+/** What somebody's combat sheet brings to a run (the player's, or with `who` a character's); see runnerOf. `skill` is a skill's id. */
+export function runnerFor(skill, who = '') {
+    const type = activeCombatType();
+    const record = who ? cardOf(who) : playerRecord();
+    return runnerOf(type, type && record && hasTypeData(record, type.dataKey) ? getTypeData(record, type.dataKey) : null, craftTier(skill, who));
+}
+
+/** The one of these skills somebody is best at (the first when none is trained), as { id, label }, or null when the world has none of them. */
+export function bestSkillOf(ids, who = '') {
+    const own = (ids || []).map(id => allSubjects().find(p => p.id === id)).filter(Boolean);
+    const at = (p) => { const k = skillStanding(p.id, who); return k ? k.rankIndex + k.xp / 1e6 : -1; };
+    return own.reduce((best, p) => (at(p) > at(best) ? p : best), own[0]) || null;
 }
 
 /**
@@ -192,7 +221,7 @@ export function skillStanding(profId, who = '') {
     try {
         const type = activeCombatType();
         const prof = type && profId ? (type.proficiencies || []).find(p => p.id === profId) : null;
-        const record = prof ? (who ? cardOf(who) : personaRecordFor(userName())) : null;
+        const record = prof ? (who ? cardOf(who) : playerRecord()) : null;
         if (!prof || !record || !hasTypeData(record, type.dataKey)) return null;
         const ladder = ladderOf(type, prof.ladder);
         if (!ladder?.rungs?.length) return null;
@@ -261,7 +290,7 @@ export function energyStatus(activity) {
 }
 
 /** The activity kinds that train a skill and so earn the streak bonus. */
-const TRAINING_KINDS = ['memory', 'mastermind', 'drill'];
+const TRAINING_KINDS = ['memory', 'mastermind', 'drill', 'flight', 'archery', 'rhythm'];
 
 /**
  * What the screens show about an activity's streak: the days in a row (overall and with this partner), how many times in all,
@@ -282,9 +311,9 @@ export function activityStreakInfo(activity, partner) {
     };
 }
 
-/** The sound map the activities use: the one typed in the Activities pane, else the world preset's. '' means only the main map. */
+/** The sound map the activities use: the one typed in the Activities pane, else the world preset's, else the Content Kit's activity sounds. */
 export function activeSoundMap() {
-    return activitySettings().soundMapUrl || activePreset().soundMap || '';
+    return activitySettings().soundMapUrl || activePreset().soundMap || kitAssetUrl('sounds/activities/map.json');
 }
 
 /**
@@ -315,9 +344,23 @@ export function preloadSounds() {
     } catch { /* sound is optional */ }
 }
 
-/** Plays a sound by id; a missing map or tag is silent. */
+/** Plays a sound by id: from the main map, the activity sounds, or the Content Kit's effects library. A missing map or tag is silent. */
 export function sfx(name) {
-    try { Promise.resolve(playSound(name, { mapUrl: activeSoundMap() })).catch(() => { }); } catch { /* sound is optional */ }
+    try {
+        Promise.resolve(playSound(name, { mapUrl: activeSoundMap() }))
+            .then(played => played || String(name).startsWith('activity_') || playSound(name, { mapUrl: kitAssetUrl('sounds/effects/map.json') })).catch(() => { });
+    } catch { /* sound is optional */ }
+}
+
+let looping = '';
+/** Keeps one looping effect going (a reel, a sizzle, a stir), or stops it with ''. Not music, so the music switch does not matter. */
+export function loopSfx(name) {
+    if (name === looping) return;
+    try {
+        if (looping) stopLoop(looping, { fadeMs: 150 });
+        if (name) Promise.resolve(playLoop(name, { mapUrl: activeSoundMap() })).catch(() => { });
+    } catch { /* sound is optional */ }
+    looping = name;
 }
 
 /* ------------------------------------------------------------------ talk */
@@ -375,6 +418,33 @@ export async function askPartner({ partner, label, beat, stateText = '', playerT
     }
 }
 
+/**
+ * Several people answering at once, in one request. Never throws. Returns [{ who, text }], empty when nobody says anything.
+ * `enemies` ({ name, note }) are those of the names who are not friends; `others` is everybody who must not be spoken for.
+ */
+export async function askGroup({ names, enemies = [], others = [], label, stateText = '', playerText, talkSoFar = [] }) {
+    const s = activitySettings();
+    if (decide('chat') !== 'model') return [];
+    lastAskAt = Date.now();
+    try {
+        const me = userName();
+        const chat = (getContext()?.chat || []).filter(m => !m.is_system).slice(-Math.max(0, s.contextMessages));
+        const req = buildGroupRequest({
+            names, user: me, activity: label.toLowerCase(), enemies, stateText, playerText, talkSoFar,
+            people: names.filter(n => !enemies.some(e => e.name === n)).map(n => { const card = cardOf(n); return { name: n, about: card ? String(profileText(card) || '') : '' }; }),
+            story: chat.map(m => `${m.name}: ${m.mes}`).join('\n\n'), blocks: contextBlocks('activities'), rule: DIALOGUE_RULE, how: groupInstruction(names, me),
+        });
+        const raw = await requestOnConnection('activitiesProfileId', req.system, req.user, Math.max(Number(s.talkTokens) || 0, Math.min(700, 110 * names.length)));
+        const out = parseGroupReply(raw, names, { also: [me, 'You', ...others].filter(n => !names.includes(n)) }).map(l => ({ who: l.who, text: dialogueOnly(l.text, l.who) })).filter(l => l.text);
+        for (const l of out) if (!enemies.some(e => e.name === l.who)) speakLine(l.who, l.text, { save: false });
+        if (out.length) lastSpokeAt = Date.now();
+        return out;
+    } catch (err) {
+        console.warn('[Worldkit] group talk failed', err);
+        return [];
+    }
+}
+
 /* ------------------------------------------------------------------ settling */
 
 /** The dangerous characters for a prompt block, as the other modules clean them. */
@@ -395,7 +465,7 @@ function activityById(id) {
     try { return globalThis.window?.WorldkitActivities?.list?.().find(a => a.id === id) || null; } catch { return null; }
 }
 
-export function settleActivity({ activityId, label, partner, subject = '', summary, rewards, lines, extra: extraReport = [], winners = [] }) {
+export function settleActivity({ activityId, label, partner, subject = '', summary, rewards, lines, extra: extraReport = [], winners = [], partners = [], lost = [], onReport = null }) {
     const s = activitySettings();
     const user = userName();
     const shown = [];
@@ -403,17 +473,23 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
     const grade = rewards.grade === 'failed' ? 'poor' : rewards.grade;
     // An empty partner means the activity was played alone.
     const alone = !String(partner || '').trim();
+    // Most activities are for two. A mission names everybody who came (partners), the first of them as the partner.
+    const company = alone ? [] : [...new Set([partner, ...partners])];
+    // Whoever died on the way (lost, by name) is in the records and the story, and takes nothing home.
+    const living = company.filter(n => !lost.includes(n));
     try {
         const id = newTalkId();
         const at = Date.now();
         const date = sceneClock()?.dateText || '';
         // Played alone there is nobody to record a game against and no talk to keep.
         if (!alone) {
-            try { addRecord(activityRecord({ id, label, user, partners: [partner], at, summary, winners })); } catch (err) { console.warn('[Worldkit] could not record the activity', err); }
-            recordTalk('activities', activityTalkEntry({ id, at, label, activity: activityId, outcome: grade, user, partners: [partner], date, lines, result: summary }));
+            try { addRecord(activityRecord({ id, label, user, partners: company, at, summary, winners })); } catch (err) { console.warn('[Worldkit] could not record the activity', err); }
+            recordTalk('activities', activityTalkEntry({ id, at, label, activity: activityId, outcome: grade, user, partners: company, date, lines, result: summary }));
             // Cognition: the partner's memory of it and a moment toward you, once per partner per in-story day.
-            const kept = recordActivity({ partner, label, grade, date, day: dayKey(date), lines });
-            if (kept) shown.push(kept);
+            for (const name of living) {
+                const kept = recordActivity({ partner: name, label, grade, date, day: dayKey(date), lines });
+                if (kept) shown.push(kept);
+            }
         }
 
         // The streak: today counts, and a skill-training activity pays a bonus for the days in a row.
@@ -431,8 +507,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
         if (trains && streakBonus(streakRun) > 0) shown.push(`Streak bonus: +${streakBonus(streakRun)}% skill XP.`);
 
         const type = activeCombatType();
-        const mine = personaRecordFor(user);
-        const theirs = alone ? null : cardOf(partner);
+        const mine = playerRecord();
         if (s.xpOn && type && (rewards.profXp || rewards.levelXp)) {
             const ups = [];
             const credit = (record, name, profXp, levelXp) => {
@@ -451,7 +526,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
                 }
             };
             credit(mine, user, profXp, rewards.levelXp || 0);
-            credit(theirs, partner, rewards.partnerProfXp || 0, 0);
+            for (const name of living) credit(cardOf(name), name, name === partner ? rewards.partnerProfXp || 0 : 0, rewards.partnerLevelXp || 0);
             if (ups.length) {
                 const report = safe(levelUpReport(ups));
                 if (report) queueResult('levelup', report, { append: true });
@@ -459,6 +534,25 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
             if (!mine || !hasTypeData(mine, type.dataKey)) shown.push('You have no combat sheet, so no XP was kept.');
             else if (subject && profXp) shown.push(`+${profXp} XP in ${(type.proficiencies || []).find(p => p.id === subject)?.label || 'your subject'}`);
             else if (rewards.levelXp) shown.push(`+${rewards.levelXp} XP`);
+        }
+        // A good run trains the stat it used: a point at a time, at most once a day for each person.
+        if (rewards.trainStat && s.statTraining && s.xpOn && type) {
+            const stat = (type.stats || []).find(x => x.id === rewards.trainStat.stat);
+            const train = (record, name) => {
+                if (!stat || !record || !hasTypeData(record, type.dataKey)) return;
+                const had = getTypeData(record, type.dataKey)?.stats?.[stat.id];
+                const value = had === undefined || had === null || had === '' || !Number.isFinite(Number(had)) ? Number(stat.default) || 0 : Number(had);
+                const kept = record.statTraining?.[type.dataKey] || {};
+                const out = trainStat(kept[stat.id], stat, value, rewards.trainStat.points, currentDay());
+                if (out.full) return;
+                record.statTraining = { ...(record.statTraining || {}), [type.dataKey]: { ...kept, [stat.id]: out.held } };
+                const whose = name === user ? 'Your' : `${name}'s`;
+                if (out.to > out.from && setStat(record, type, stat.id, out.to).ok) {
+                    shown.push(`${whose} ${stat.label} rose from ${out.from} to ${out.to}!`);
+                    extra.push(`${name}'s ${stat.label} has improved with training.`);
+                } else shown.push(out.held.points >= out.need ? `${whose} ${stat.label} training is full for today: play on another day to raise it.` : `${whose} ${stat.label} training: ${out.held.points} of ${out.need}.`);
+            };
+            try { train(mine, user); if (rewards.trainStat.partner && !alone) train(cardOf(partner), partner); } catch (err) { console.warn('[Worldkit] could not train the stat', err); }
         }
         // A passed exam raises the skill by one rank (the credential itself comes through rewards.items below).
         if (rewards.promote?.prof && mine && type && hasTypeData(mine, type.dataKey)) {
@@ -500,13 +594,13 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
                 shown.push(spentText(before, after));
             }
             // The partner spends the same amount, when they have a vitals record (nobody is added to the tracker for this).
-            if (cost > 0 && !alone) {
+            for (const name of cost > 0 ? living : []) {
                 try {
-                    const theirEnergy = Number(getVitals(partner)?.energy);
-                    if (getVitals(partner) && Number.isFinite(theirEnergy)) {
+                    const theirEnergy = Number(getVitals(name)?.energy);
+                    if (getVitals(name) && Number.isFinite(theirEnergy)) {
                         const left = afterSpend(theirEnergy, cost);
-                        setVitalFor(partner, 'energy', left);
-                        shown.push(`${partner}: ${spentText(theirEnergy, left).toLowerCase()}`);
+                        setVitalFor(name, 'energy', left);
+                        shown.push(`${name}: ${spentText(theirEnergy, left).toLowerCase()}`);
                     }
                 } catch { /* the partner's vitals are optional */ }
             }
@@ -538,7 +632,9 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
         const act = activityById(activityId);
         const minutes = Number.isFinite(Number(act?.minutes)) ? act.minutes : s.activityMinutes;
         // Added to a report that has not gone yet: two activities before one story reply both reach it.
-        queueResult('activities', safe(activityReport({ label, user, partners: alone ? [] : [partner], grade, extra, minutes })), { append: true });
+        const report = safe(activityReport({ label, user, partners: company, grade, extra, minutes, lost }));
+        queueResult('activities', report, { append: true });
+        if (onReport) onReport(report); else lastReport = report;
         saveSettings();
     } catch (err) {
         console.warn('[Worldkit] could not settle the activity', err);
@@ -546,11 +642,15 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
     return shown;
 }
 
+let lastReport = '';
+/** The report of the activity that was just settled, once: for the Send to story button under its result. */
+export function takeReport() { const r = lastReport; lastReport = ''; return r; }
+
 /** Study: the rune memory game's settle step. */
-export function settleStudy({ partner, label, subject, game, rewards, lines, activityId = 'study' }) {
+export function settleStudy({ partner, label, subject, game, rewards, lines, activityId = 'study', summary = '', winners = [] }) {
     return settleActivity({
-        activityId, label, partner, subject, lines,
-        summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${describeState(game, { cursedTile: term(activePreset(), 'cursedTile') })}.`,
+        activityId, label, partner, subject, lines, winners,
+        summary: summary || `${label}${partner ? ` with ${partner}` : ' alone'}: ${describeState(game, { cursedTile: term(activePreset(), 'cursedTile') })}.`,
         rewards,
     });
 }
@@ -652,7 +752,7 @@ export function inventoryActive() {
 
 /** The player's inventory as [{ name, qty }] (empty with no chat). */
 export function packItems() {
-    try { return (getInventory(userName())?.items || []).filter(i => i?.name).map(i => ({ name: i.name, qty: i.qty || 1 })); } catch { return []; }
+    try { return (getInventory(userName())?.items || []).filter(i => i?.name).map(i => ({ name: i.name, qty: i.qty || 1, note: i.note || '' })); } catch { return []; }
 }
 
 /** Gives items to the player right now (a harvest). Never throws. */
@@ -665,6 +765,172 @@ export function giveItemsNow(items) {
 export function takeItemNow(name, qty = 1) {
     if (!activitySettings().itemsOn) return;
     try { takeItemFor(userName(), name, qty); } catch (err) { console.warn('[Worldkit] could not take the item', err); }
+}
+
+/** The mission being played in this chat, or null; and saving it, after every step. */
+export const missionRun = () => activityStore()?.mission || null;
+export function saveMissionRun(run) {
+    const store = activityStore();
+    if (!store) return;
+    store.mission = run;
+    saveStore();
+}
+
+/** The best rating of each mission in this chat, by its key; and noting one more. */
+export const missionBest = () => activityStore()?.missionBest || {};
+export function noteMission(key, grade, score) {
+    const store = activityStore();
+    if (!store) return;
+    const had = store.missionBest[key];
+    store.missionBest[key] = { grade: betterGrade(had?.grade || '', grade), score: Math.max(had?.score || 0, score), times: (had?.times || 0) + 1 };
+    saveStore();
+}
+
+/** Who died on a mission in this chat, as the player said: { id, name, from, at }. And saying so, or taking it back. */
+export const missionDead = () => activityStore()?.missionDead || [];
+export function markDead(people, from) {
+    const store = activityStore();
+    if (!store || !people.length) return;
+    store.missionDead = normalizeMissionDead([...(store.missionDead || []), ...people.map(p => ({ id: p.id, name: p.name, from, at: Date.now() }))]);
+    saveStore();
+}
+export function bringBack(id) {
+    const store = activityStore();
+    if (!store) return;
+    store.missionDead = (store.missionDead || []).filter(p => p.id !== id);
+    saveStore();
+}
+
+/** The trophy shelf of this chat: rewards of missions when there is no inventory to put them in. And putting some on it. */
+export const trophies = () => activityStore()?.trophies || [];
+export function shelveTrophies(items, from) {
+    const store = activityStore();
+    if (!store || !items.length) return;
+    store.trophies = normalizeTrophies([...(store.trophies || []), ...items.map(i => ({ ...i, from, at: Date.now() }))]);
+    saveStore();
+}
+
+/** The missions finished in this chat, oldest first; and one more. */
+export const missionLog = () => activityStore()?.missionLog || [];
+export function logMission(entry) {
+    const store = activityStore();
+    if (!store) return;
+    store.missionLog = normalizeMissionLog([...(store.missionLog || []), { at: Date.now(), date: sceneClock()?.dateText || '', ...entry }]);
+    saveStore();
+}
+
+/** The player's best score for a drill or a run: the one kept across chats, or this chat's own from before those were kept. Null when there is none. */
+export function drillBest(drillId) {
+    const id = boardId(drillId);
+    const kept = normalizeBests(activitySettings().highScores?.[highScoreKey(worldId(), userName())])[id] || null;
+    const here = normalizeBests(activityStore()?.bests)[id] || null;
+    return kept && here ? (here.points > kept.points ? here : kept) : kept || here;
+}
+
+/** The leaderboard of a game in this world: everybody with a combat sheet, by their real skill and stats, and the player's best. */
+export function boardFor({ board, profs = [], top, partner = '', taste = '' }) {
+    try {
+        const type = activeCombatType();
+        const me = userName();
+        const gone = new Set(missionDead().map(d => String(d?.name || '').toLowerCase()));
+        const people = !type ? [] : (getSettings().characters || []).filter(c => c?.name && !isPersonaChar(c) && !isCombatDisabled(c) && !gone.has(String(c.name).toLowerCase()) && hasTypeData(c, type.dataKey)).map((c) => {
+            const held = getTypeData(c, type.dataKey)?.profs || {};
+            const rank = Math.max(0, ...profs.map((id) => { const p = (type.proficiencies || []).find(x => x.id === id); const ladder = p && ladderOf(type, p.ladder); const r = held[id]?.rank; return !ladder?.rungs?.length || r == null ? 0 : (rungIndex(ladder, r) + 1) / ladder.rungs.length; }));
+            return { name: c.name, ability: abilityOf({ rank, taste: taste ? matchPref(c.prefs, 'activity', taste) : null, ...(({ speed, handling }) => ({ speed, handling }))(runnerOf(type, getTypeData(c, type.dataKey))) }) };
+        });
+        const mine = drillBest(board);
+        return makeBoard({ board: `${type?.id || ''}|${board}`, people, player: mine ? { name: me, points: mine.points } : null, top, keep: partner, beaten: activityStore()?.boards?.[boardId(board)]?.beaten || {} });
+    } catch (err) { console.warn('[Worldkit] could not make the leaderboard', err); return null; }
+}
+
+/** Records a finished drill run against the best score. Returns { isBest, previous }. */
+/** After a new best: whose score it beat, for the story (nothing while that is switched off). Also remembers the board for this chat. */
+export function scoreNews({ board, label, profs = [], top, partner = '', taste = '' }, record, points) {
+    const id = boardId(board);
+    const b = boardFor({ board, profs, top, partner, taste });
+    // Asked for after the board: each call to activityStore gives a new, repaired record, and only the newest is saved.
+    const store = activityStore();
+    if (!store || !id) return [];
+    const beaten = store.boards[id]?.beaten || {};
+    store.boards = { ...store.boards, [id]: { label, profs, taste, top: Math.round(top), beaten } };
+    saveStore();
+    if (!record.isBest || !b || !activitySettings().scoreStory) return [];
+    const text = passedText({ all: b.all, player: userName(), label, before: record.previous?.points || 0, after: points, partner, beaten });
+    return text ? [text] : [];
+}
+
+const RIVAL_CHANCE = 0.2;
+/** Once per story day, perhaps: somebody near the player on one of their boards beats their score, and the next reply hears of it. */
+export function maybeBeaten(rng = Math.random) {
+    try {
+        const s = activitySettings();
+        if (!s.enabled || !s.rivalScores) return null;
+        const store = activityStore();
+        const boards = Object.entries(store?.boards || {});
+        const day = currentDay();
+        if (!boards.length || store.rivalDay === day) return null;
+        store.rivalDay = day;
+        saveStore();
+        if (rng() >= RIVAL_CHANCE) return null;
+        const [id, meta] = boards[Math.min(boards.length - 1, Math.floor(rng() * boards.length))];
+        const b = boardFor({ board: id, profs: meta.profs, taste: meta.taste, top: meta.top });
+        const who = b && pickChallenger({ all: b.all, top: meta.top, rng });
+        if (!who) return null;
+        const mine = b.all.find(r => r.me).points;
+        const now = activityStore();
+        now.boards[id].beaten = { ...meta.beaten, [who.name.trim().toLowerCase()]: { points: who.points, day } };
+        saveStore();
+        const label = meta.label || 'an activity';
+        const report = safe(`[Activity news: ${label}]\n${who.name} beat ${userName()}'s best score in ${label}, ${who.points} points to ${mine}. ${who.name} may bring it up, or word of it may get around.`);
+        // Anything else that waits unsent stays the player's to send; this then goes along with it.
+        const { pending, armed, mode } = resultStatus('activities');
+        if (queueResult('activities', report, { force: true, append: true }) && (!pending || armed) && mode !== 'always') armResult('activities', true);
+        globalThis.toastr?.info(`${who.name} beat your best score in ${label}: ${who.points} to ${mine}.`, 'Activities');
+        return { ...who, board: id, report };
+    } catch (err) { console.warn('[Worldkit] could not decide about the leaderboard', err); return null; }
+}
+
+export function saveDrillBest(drillId, run) {
+    const s = activitySettings();
+    const previous = drillBest(drillId);
+    const store = activityStore();
+    const score = { points: run.points, combo: run.bestCombo ?? run.bestChain };
+    const isBest = score.points > (previous?.points || 0);
+    const inChat = noteBest(store?.bests, drillId, score, currentDay());
+    if (store && inChat.isBest) { store.bests = inChat.bests; saveStore(); }
+    // And across chats, for this player in this world (an older chat's better score comes along).
+    const key = highScoreKey(worldId(), userName());
+    const kept = noteBest(s.highScores?.[key], drillId, isBest ? score : previous || score, currentDay());
+    if (kept.isBest) { s.highScores = { ...(s.highScores || {}), [key]: kept.bests }; saveActivitySettings(); }
+    return { isBest, previous };
+}
+
+/** The hidden recipes of a craft found by experimenting in this chat (their ids). */
+export function craftDiscoveries(craftId) {
+    return normalizeDiscoveries(activityStore()?.discoveries)[String(craftId ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30)] || [];
+}
+
+/** Keeps a found recipe. Returns the craft's found list. */
+export function saveDiscovery(craftId, recipeId) {
+    const store = activityStore();
+    const id = String(craftId ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30);
+    const all = normalizeDiscoveries(store?.discoveries);
+    all[id] = noteFound(all[id], recipeId);
+    if (store) { store.discoveries = all; saveStore(); }
+    return all[id];
+}
+
+/** The fish journal of this chat: { [fish name]: { count, best, first } }. */
+export function fishJournal() {
+    return normalizeJournal(activityStore()?.journal);
+}
+
+/** Notes a fishing session's catches in the journal. Returns { newKinds, records }. */
+export function saveFishJournal(results) {
+    const store = activityStore();
+    const out = noteCatches(normalizeJournal(store?.journal), results, currentDay());
+    if (store) { store.journal = normalizeJournal(out.journal); saveStore(); }
+    return { newKinds: out.newKinds, records: out.records };
 }
 
 /** This chat's garden. */

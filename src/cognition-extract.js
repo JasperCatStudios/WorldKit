@@ -13,6 +13,7 @@ import { charactersMentionedIn } from './mentions.js';
 import { sceneClock } from '../modules/shim.js';
 import { profileText } from './profile-text.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
+import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
 import { statesTextOf, statesTextWhenReady } from './internal-states.js';
 import { DOMPurify } from '../../../../../lib.js';
 import { getRegexedString, regex_placement } from '../../../regex/engine.js';
@@ -762,6 +763,7 @@ function place(mesEl, section) {
     const after = [...mesEl.querySelectorAll('.sillynpc-inventory-section, .sillynpc-vitals-section, .sillynpc-internal-states')].pop()
         || mesEl.querySelector('.sillynpc-status-box') || mesEl.querySelector('.mes_text');
     after?.insertAdjacentElement('afterend', section);
+    hideTextCopy(mesEl, 'COGNITION');
 }
 
 /** How each kind is grouped under a message, in this order: what closed comes first. */
@@ -823,6 +825,7 @@ function undoButton(it, messageId) {
 export function drawSection(mesEl) {
     if (!mesEl) return;
     mesEl.querySelector(':scope .snpc-cog-section')?.remove();
+    showTextCopy(mesEl, 'COGNITION');
     const cs = cognitionSettings();
     if (!cs.showSection || !active()) return;
     const id = Number(mesEl.getAttribute('mesid'));

@@ -9,6 +9,7 @@ const STATS = {
     fe: ['hp', 'str', 'mag', 'dex', 'spd', 'lck', 'def', 'res', 'cha'],
     bleach: ['offense', 'defense', 'mobility', 'kido', 'intellect', 'endurance', 'reiatsu'],
     bc: ['hp', 'str', 'mag', 'dex', 'spd', 'lck', 'def', 'res', 'cha'],
+    aot: ['hp', 'str', 'dex', 'con', 'int', 'wis', 'cha'],
 };
 
 const ROWS = {
@@ -43,22 +44,22 @@ const ROWS = {
         ['Golem', 38, [170, 104, 20, 66, 36, 24, 102, 62, 10], { lance: 'A' }, ['pavise', 'aegis'], ['Stone Lance', 'lance'], { class: 'Golem', mov: 1 }, 'Ancient guardian of the monastery. War years.'],
     ],
     bleach: [
-        ['Hollow Spawn', 12, [30, 24, 40, 20, 16, 26, 22], { hand_to_hand: 'D' }, [], ['Teeth', 'hand_to_hand'], { faction: 'Arrancar', tier: 'D', mov: 2 }, 'Small, many, and a risk to people without powers.'],
-        ['Hollow', 20, [42, 40, 40, 28, 22, 42, 34], { hand_to_hand: 'C' }, [], ['Claws', 'hand_to_hand'], { faction: 'Arrancar', tier: 'D', mov: 2 }, 'What a new Soul Reaper is sent after.'],
-        ['Clawed Hollow', 22, [50, 36, 50, 24, 24, 38, 34], { hand_to_hand: 'C' }, ['iron_fist'], ['Hooked Claws', 'hand_to_hand'], { faction: 'Arrancar', tier: 'D', mov: 3 }, 'All blades and hurry.'],
-        ['Toad Hollow', 24, [46, 54, 28, 34, 20, 60, 40], { hand_to_hand: 'C' }, ['hollow_regeneration'], ['Tongue', 'hand_to_hand'], { faction: 'Arrancar', tier: 'D', mov: 2 }, 'Slow, and takes a long time to put down.'],
-        ['Scythe Hollow', 25, [54, 38, 48, 34, 32, 40, 42], { hand_to_hand: 'C' }, ['bloodlust'], ['Bone Scythe', 'hand_to_hand'], { faction: 'Arrancar', tier: 'C', mov: 2 }, 'Feeds on what it cuts.'],
-        ['Beaked Hollow', 26, [46, 44, 46, 44, 44, 44, 46], { bala: 'C' }, [], ['Beak', 'bala'], { faction: 'Arrancar', tier: 'C', mov: 2 }, 'Spits bolts from a distance.'],
-        ['Tentacle Hollow', 27, [48, 46, 34, 46, 48, 52, 48], { hand_to_hand: 'C' }, ['combat_instinct'], ['Tendril Whip', 'hand_to_hand'], { faction: 'Arrancar', tier: 'C', mov: 2 }, 'Reaches further than it looks.'],
-        ['Serpent Hollow', 28, [56, 46, 54, 36, 36, 48, 46], { hand_to_hand: 'B' }, [], ['Fangs', 'hand_to_hand'], { faction: 'Arrancar', tier: 'C', mov: 3 }, 'Comes up out of its own shadow.'],
-        ['Stalker Hollow', 30, [58, 50, 58, 36, 42, 50, 48], { hand_to_hand: 'B' }, ['riposte_step'], ['Talons', 'hand_to_hand'], { faction: 'Arrancar', tier: 'C', mov: 3 }, 'Old enough to be cunning. For a seated officer.'],
-        ['Gillian', 34, [56, 62, 24, 62, 20, 78, 70], { cero: 'B' }, ['cero_debil', 'hierro'], ['Cero', 'cero', 2], { faction: 'Arrancar', tier: 'B', mov: 1 }, 'A Menos Grande: slow, huge, and it has a cero. For a lieutenant.'],
-        ['Adjuchas', 42, [68, 66, 64, 60, 60, 68, 70], { cero: 'B', hand_to_hand: 'A' }, ['cero_debil', 'hierro'], ['Claws', 'hand_to_hand', 4], { faction: 'Arrancar', tier: 'A', mov: 3 }, 'Thinks, leads and hunts. For a lieutenant with help.'],
-        ['Vasto Lorde', 54, [92, 86, 88, 88, 84, 88, 95], { cero: 'S', hand_to_hand: 'A', sonido: 'S' }, ['gran_rey_cero', 'hierro', 'hollow_regeneration'], ['Claws', 'hand_to_hand', 7], { faction: 'Arrancar', tier: 'S' }, 'Captains only.'],
-        ['Soul Reaper Recruit', 20, [40, 38, 42, 38, 40, 40, 38], { zanjutsu: 'D', kido: 'D', bakudo: 'E' }, [], ['Asauchi', 'zanjutsu'], { faction: 'Shinigami', tier: 'D' }, 'Fresh from the academy.'],
-        ['Seated Soul Reaper', 32, [56, 52, 56, 52, 52, 54, 54], { zanjutsu: 'B', kido: 'C', bakudo: 'C', hoho: 'B' }, [], ['Zanpakutō', 'zanjutsu'], { faction: 'Shinigami', tier: 'C' }, 'An officer of the Thirteen.'],
-        ['Arrancar Soldier', 36, [60, 60, 60, 54, 48, 60, 58], { zanjutsu: 'B', bala: 'C', sonido: 'B' }, ['hierro'], ['Zanpakutō', 'zanjutsu'], { faction: 'Arrancar', tier: 'B' }, 'A nameless number in white.'],
-        ['Quincy Soldat', 34, [44, 48, 58, 66, 60, 50, 58], { archery: 'B', hirenkyaku: 'C' }, ['heilig_pfeil'], ['Spirit Bow', 'archery'], { faction: 'Quincy', tier: 'B' }, 'Shoots in ranks. Get close.'],
+        ['Hollow Spawn', 12, [25, 20, 33, 16, 13, 21, 18], { hand_to_hand: 'D' }, [], ['Teeth', 'hand_to_hand'], { faction: 'Arrancar', tier: 'D', mov: 2 }, 'Small, many, and a risk to people without powers.'],
+        ['Hollow', 20, [31, 30, 30, 21, 16, 31, 25], { hand_to_hand: 'C' }, [], ['Claws', 'hand_to_hand'], { faction: 'Arrancar', tier: 'D', mov: 2 }, 'What a new Soul Reaper is sent after.'],
+        ['Clawed Hollow', 22, [37, 27, 37, 18, 18, 28, 25], { hand_to_hand: 'C' }, ['iron_fist'], ['Hooked Claws', 'hand_to_hand'], { faction: 'Arrancar', tier: 'D', mov: 3 }, 'All blades and hurry.'],
+        ['Toad Hollow', 24, [34, 40, 21, 25, 15, 44, 30], { hand_to_hand: 'C' }, ['hollow_regeneration'], ['Tongue', 'hand_to_hand'], { faction: 'Arrancar', tier: 'D', mov: 2 }, 'Slow, and takes a long time to put down.'],
+        ['Scythe Hollow', 25, [43, 30, 38, 27, 26, 32, 34], { hand_to_hand: 'C' }, ['bloodlust'], ['Bone Scythe', 'hand_to_hand'], { faction: 'Arrancar', tier: 'C', mov: 2 }, 'Feeds on what it cuts.'],
+        ['Beaked Hollow', 26, [40, 38, 40, 38, 38, 38, 40], { bala: 'C' }, [], ['Beak', 'bala'], { faction: 'Arrancar', tier: 'C', mov: 2 }, 'Spits bolts from a distance.'],
+        ['Tentacle Hollow', 27, [45, 43, 32, 43, 45, 49, 45], { hand_to_hand: 'C' }, ['combat_instinct'], ['Tendril Whip', 'hand_to_hand'], { faction: 'Arrancar', tier: 'C', mov: 2 }, 'Reaches further than it looks.'],
+        ['Serpent Hollow', 28, [47, 39, 45, 30, 30, 40, 39], { hand_to_hand: 'B' }, [], ['Fangs', 'hand_to_hand'], { faction: 'Arrancar', tier: 'C', mov: 3 }, 'Comes up out of its own shadow.'],
+        ['Stalker Hollow', 30, [53, 46, 53, 33, 39, 46, 44], { hand_to_hand: 'B' }, ['riposte_step'], ['Talons', 'hand_to_hand'], { faction: 'Arrancar', tier: 'C', mov: 3 }, 'Old enough to be cunning. For a seated officer.'],
+        ['Gillian', 34, [53, 58, 23, 58, 19, 73, 66], { cero: 'B' }, ['cero_debil', 'hierro'], ['Cero', 'cero', 2], { faction: 'Arrancar', tier: 'B', mov: 1 }, 'A Menos Grande: slow, huge, and it has a cero. For a lieutenant.'],
+        ['Adjuchas', 42, [78, 76, 74, 69, 69, 78, 80], { cero: 'B', hand_to_hand: 'A' }, ['cero_debil', 'hierro'], ['Claws', 'hand_to_hand', 4], { faction: 'Arrancar', tier: 'A', mov: 3 }, 'Thinks, leads and hunts. For a lieutenant with help.'],
+        ['Vasto Lorde', 54, [100, 96, 99, 99, 94, 99, 100], { cero: 'S', hand_to_hand: 'A', sonido: 'S' }, ['gran_rey_cero', 'hierro', 'hollow_regeneration'], ['Claws', 'hand_to_hand', 7], { faction: 'Arrancar', tier: 'S' }, 'Captains only.'],
+        ['Soul Reaper Recruit', 20, [29, 27, 30, 27, 29, 29, 27], { zanjutsu: 'D', kido: 'D', bakudo: 'E' }, [], ['Asauchi', 'zanjutsu'], { faction: 'Shinigami', tier: 'D' }, 'Fresh from the academy.'],
+        ['Seated Soul Reaper', 32, [49, 46, 49, 46, 46, 48, 48], { zanjutsu: 'B', kido: 'C', bakudo: 'C', hoho: 'B' }, [], ['Zanpakutō', 'zanjutsu'], { faction: 'Shinigami', tier: 'C' }, 'An officer of the Thirteen.'],
+        ['Arrancar Soldier', 36, [56, 56, 56, 51, 45, 56, 55], { zanjutsu: 'B', bala: 'C', sonido: 'B' }, ['hierro'], ['Zanpakutō', 'zanjutsu'], { faction: 'Arrancar', tier: 'B' }, 'A nameless number in white.'],
+        ['Quincy Soldat', 34, [39, 42, 51, 58, 53, 44, 51], { archery: 'B', hirenkyaku: 'C' }, ['heilig_pfeil'], ['Spirit Bow', 'archery'], { faction: 'Quincy', tier: 'B' }, 'Shoots in ranks. Get close.'],
     ],
     bc: [
         ['Village Thug', 3, [42, 34, 22, 28, 30, 22, 28, 22, 15], { hand_to_hand: 'D' }, [], ['Club', 'hand_to_hand'], { grade: 'E', affinity: 'Fire Magic' }, 'A nuisance with a little magic.'],
@@ -77,14 +78,30 @@ const ROWS = {
         ['Lesser Devil', 30, [76, 74, 76, 66, 74, 10, 60, 60, 20], { mana_control: 'B', hand_to_hand: 'B' }, ['dark_mid', 'blood_feast'], ['Claws', 'hand_to_hand'], { grade: 'B', affinity: 'Dark Magic', mov: 3 }, 'From the first level below.'],
         ['High-Ranking Devil', 48, [96, 90, 96, 84, 90, 10, 82, 86, 40], { mana_control: 'S', hand_to_hand: 'A' }, ['dark_major', 'mana_zone', 'mana_regeneration'], ['Claws', 'hand_to_hand', 3], { grade: 'S', affinity: 'Dark Magic', mov: 4 }, 'Captains, and more than one of them.'],
     ],
+    aot: [
+        ['Crawler Titan', 1, [30, 17, 14, 13, 3, 8, 3], { close: 'Trained' }, ['titan_small', 'titan_lunge', 'titan_swipe'], ['Titan Reach', 'close', 5], { id: 'crawler-titan', titan_size: 'Small', titan_height: 3, mov: 3 }, '3 m, on all fours, quick. For two soldiers.'],
+        ['Scrambler Titan', 1, [34, 18, 14, 14, 3, 8, 3], { close: 'Trained' }, ['titan_small', 'titan_swipe', 'titan_grab'], ['Titan Reach', 'close', 5], { id: 'scrambler-titan', titan_size: 'Small', titan_height: 5, mov: 2 }, '5 m, long arms, uneven gait. For two soldiers.'],
+        ['Roaming Titan', 1, [45, 19, 12, 16, 3, 8, 3], { close: 'Proficient' }, ['titan_medium', 'titan_grab', 'titan_swipe'], ['Titan Reach', 'close', 5], { id: 'roaming-titan', titan_size: 'Medium', titan_height: 7, mov: 2 }, '7 m, steady. It bares its back when it reaches. For three soldiers.'],
+        ['Loping Titan', 1, [46, 18, 13, 15, 3, 8, 3], { close: 'Proficient' }, ['titan_medium', 'titan_lunge', 'titan_grab'], ['Titan Reach', 'close', 5], { id: 'loping-titan', titan_size: 'Medium', titan_height: 9, mov: 3 }, '9 m, an Abnormal that runs. For three or four soldiers.'],
+        ['Heavy Titan', 1, [60, 19, 8, 17, 3, 8, 3], { close: 'Proficient' }, ['titan_large', 'titan_stomp', 'titan_swipe'], ['Titan Reach', 'close', 5], { id: 'heavy-titan', titan_size: 'Large', titan_height: 12, mov: 1 }, '12 m, broad and slow to turn. For four soldiers.'],
+        ['Longreach Titan', 1, [64, 19, 9, 17, 3, 8, 3], { close: 'Proficient' }, ['titan_large', 'titan_grab', 'titan_stomp'], ['Titan Reach', 'close', 5], { id: 'longreach-titan', titan_size: 'Large', titan_height: 15, mov: 2 }, '15 m, long arms. For four soldiers.'],
+        ['Smiling Titan', 1, [62, 19, 9, 17, 3, 8, 3], { close: 'Proficient' }, ['titan_large', 'titan_grab', 'titan_swipe'], ['Titan Reach', 'close', 5], { id: 'smiling-titan', titan_size: 'Large', titan_height: 14, mov: 2 }, '14 m, and it never stops smiling. For four soldiers.'],
+        ['Trainee', 1, [26, 11, 12, 12, 10, 11, 10], { odm: 'Trained', blades: 'Trained', close: 'Trained' }, ['odm_guard', 'nape_strike'], ['ODM Blades', 'blades', 1], { id: 'trainee' }, 'Fresh from the training corps.'],
+        ['Garrison Soldier', 1, [30, 12, 13, 13, 11, 12, 11], { odm: 'Proficient', blades: 'Trained', close: 'Trained' }, ['odm_guard', 'nape_strike'], ['ODM Blades', 'blades', 2], { id: 'garrison-soldier' }, 'Holds the wall.'],
+        ['Survey Scout', 1, [33, 13, 15, 14, 11, 13, 11], { odm: 'Advanced', blades: 'Proficient', close: 'Proficient' }, ['odm_guard', 'nape_strike', 'squad_call'], ['ODM Blades', 'blades', 2], { id: 'survey-scout' }, 'Lived through at least one expedition.'],
+        ['Military Policeman', 1, [29, 12, 12, 12, 11, 11, 11], { guns: 'Trained', close: 'Trained' }, ['eye_shot'], ['Long Gun', 'guns', 4], { id: 'military-police' }, 'A long gun and little practice.'],
+        ['Interior Squad Gunner', 1, [33, 13, 15, 14, 12, 13, 10], { odm: 'Advanced', guns: 'Advanced', close: 'Proficient' }, ['odm_guard', 'pistol_volley', 'eye_shot'], ['Anti-Personnel ODM Pistols', 'guns', 3], { id: 'interior-gunner' }, 'Anti-personnel ODM gear. Trained to hunt soldiers.'],
+        ['Marleyan Soldier', 1, [30, 12, 13, 13, 11, 12, 10], { guns: 'Proficient', close: 'Trained' }, ['eye_shot'], ['Marleyan Rifle', 'guns', 5], { id: 'marleyan-soldier' }, 'A rifleman from across the sea.'],
+        ['Underground Thug', 1, [26, 12, 12, 12, 9, 10, 9], { close: 'Trained' }, [], ['Knife', 'close', 1], { id: 'underground-thug' }, 'A knife and nothing to lose.'],
+    ],
 };
 
 /** The enemies a world comes with, shaped like the ones somebody makes (combat-generic.js). */
 export function starterEnemies(typeId) {
     return (ROWS[typeId] || []).map(([name, level, stats, profs, abilities, [weapon, prof, power = 0], more, note]) => {
-        const { mov, ...meta } = more;
+        const { id, mov, ...meta } = more;
         return {
-            name, note, meta: { ...meta, level }, profs, abilities, weapon: { name: weapon, prof, power },
+            ...(id ? { id } : {}), name, note, meta: { ...meta, level }, profs, abilities, weapon: { name: weapon, prof, power },
             stats: { ...Object.fromEntries(STATS[typeId].map((id, i) => [id, stats[i]])), ...(mov ? { mov } : {}) },
         };
     });

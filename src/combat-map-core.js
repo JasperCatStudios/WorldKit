@@ -1,8 +1,9 @@
 import { weightOf } from './combat-abilities.js';
 import {
-    RELEASE, wantsRelease, supportsOf, supportBlocked, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee,
+    RELEASE, wantsRelease, supportsOf, supportBlocked, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee, isBound, isHelpless, lostTurn,
 } from './combat-fight.js';
 import { artSlug, figureSize } from './combat-art-core.js';
+import { bodyOf } from './combat-body.js';
 import { clampMov, classFlies, classMov } from './combat-mov.js';
 
 /**
@@ -156,9 +157,9 @@ export const WEAPON_STYLES = Object.freeze({
 });
 const WHIPS = /\b(whip|chain|flail|ribbon|lash)s?\b|whip.?(sword|blade)|(sword|blade).?whip|(snake|segmented|extending|serpent).?(sword|blade)|zabimaru|urumi/i;
 const STYLE_WORDS = [
-    ['gun', /\b(gun|pistol|rifle|revolver|firearm|cannon|blaster)s?\b/i], ['whip', WHIPS],
+    ['gun', /\b((shot|hand|machine )?gun|pistol|rifle|revolver|musket|carbine|sniper|flintlock|firearm|cannon|blaster)s?\b/i], ['whip', WHIPS],
     ['greatsword', /great ?sword|claymore|zweihander|demon.slayer|odachi|cleaver/i], ['gadget', /\b(trap|gadget|bomb|grenade|device)s?\b/i],
-    ['beast', /\b(beast|fangs?|talons?|claws?|teeth|tusks?|beak|tongue|tendrils?)\b/i], ['breath', /\bbreath\b|dragonstone/i],
+    ['beast', /\b(titan|beast|fangs?|talons?|claws?|teeth|tusks?|beak|tongue|tendrils?)\b/i], ['breath', /\bbreath\b|dragonstone/i],
     ['bow', /bow\b|archery/i], ['dagger', /dagger|knife|kunai|shuriken|\bfans?\b|bookmark|sickle/i],
     ['lance', /lance|spear|javelin|trident|halberd|naginata|scythe/i], ['axe', /\baxe|hammer|mace\b|\bclub|\bbat\b/i],
     ['fists', /fist|gauntlet|brawl|hakuda|hand.to.hand|hand_to_hand|unarmed|reinforcement|strength|\bboots?\b|glove|\bbrazo\b/i],
@@ -222,7 +223,8 @@ export function figureNames(fighter, extra = []) {
     const build = soldierBuild(fighter);
     const kin = WEAPON_STYLES[style];
     return [
-        form ? `${fighter.name} ${form}` : '', fighter?.name ? `${fighter.name} ${style}` : '', fighter?.name, ...extra, fighter?.view?.meta?.class,
+        // Then the form alone: whoever becomes an Armored Titan looks like one.
+        form ? `${fighter.name} ${form}` : '', form || '', fighter?.name ? `${fighter.name} ${style}` : '', fighter?.name, ...extra, fighter?.view?.meta?.class,
         build ? `${build} ${style}` : '', build && kin ? `${build} ${kin}` : '', style, kin,
     ].filter(Boolean);
 }
@@ -232,11 +234,17 @@ const HIT_KIND = Object.freeze({
     fists: 'blow', beast: 'blow', gadget: 'blow', tome: 'magic', staff: 'magic', breath: 'fire',
 });
 const ELEMENT_WORDS = [
-    ['fire', /fire|flame|burn|\bbolganone|ragnarok|meteor|magma|lava|explo|inferno|ash\b/i], ['thunder', /thunder|lightning|levin|bolt axe|thoron|bolting|electr|spark|shock/i],
-    ['ice', /\bice|icicle|blizzard|frost|fimbulvetr|freez|snow|water|hyou|sea\b/i], ['wind', /\bwind|cutting gale|excalibur|gale\b|tornado|storm|air\b/i],
-    ['poison', /poison|venom|toxi/i], ['light', /light|nosferatu|seraphim|\baura\b|abraxas|holy|star\b|sun\b/i],
-    ['dark', /dark|miasma|\bmire\b|swarm|banshee|death|hades|luna\b|shadow|cero|curse|anti.?magic|gravity/i],
+    ['anti', /anti.?magic|black (meteorite|divider)/i],
+    ['fire', /thunder spear|fire|flame|burn|\bbolganone|ragnarok|meteor|magma|lava|explo|inferno|ash\b/i], ['thunder', /thunder|lightning|levin|bolt axe|thoron|bolting|electr|spark|shock/i],
+    ['ice', /\bice|icicle|blizzard|frost|fimbulvetr|freez|snow|hyou|glacier/i], ['water', /water|torrent|\bsea\b|\baqua|\btid(e|al)\b/i],
+    ['wind', /\bwind|cutting gale|excalibur|gale\b|tornado|storm|\bair\b/i], ['earth', /\bearth|\bstone\b|\brock\b|\bsand\b|quake|boulder/i],
+    ['plant', /\bplant|\bvine|\bthorn|\btree\b/i], ['poison', /poison|venom|toxi/i],
+    ['dark', /^dark/i], ['space', /spatial|dimension|gravity|time magic/i], ['illusion', /illusion|mirage|phantom|nightmare/i], ['blood', /\bblood/i],
+    ['light', /light|nosferatu|seraphim|\baura\b|abraxas|holy|star\b|sun\b/i],
+    ['dark', /dark|miasma|\bmire\b|swarm|banshee|death|hades|luna\b|shadow|cero|curse/i],
 ];
+/** What an element borrows its picture and sound from when it has none of its own. */
+const LIKE = Object.freeze({ water: 'ice', anti: 'dark', space: 'dark' });
 
 /**
  * What a blow looks and sounds like, best first: its own name, its element, then the kind of weapon. A miss, a block and
@@ -246,17 +254,31 @@ export function hitNames(event, fighter) {
     if (!event) return [];
     // A ward put up is seen on whoever put it up.
     if (event.ability && event.braced > 0 && event.target === event.actor) return [event.label, /bakud[oō]/i.test(event.label) ? 'Bakudo' : '', 'ward'].filter(Boolean);
+    if (event.braced > 0 && event.target === event.actor) return ['defend'];
+    if (event.evading > 0) return ['dodge'];
     // A blade let loose, or another form taken up: seen on whoever did it.
-    if (event.release) return [`${event.label} ${event.form}`, event.form, 'release'];
-    if (!(event.taken > 0)) {
+    if (event.release) return [`${event.label} ${event.form}`, event.form, TITAN.test(event.form || '') ? 'titan release' : '', TITAN.test(event.form || '') ? 'thunder crit' : '', 'release'].filter(Boolean);
+    // Wounds of a body that close, and a blow that glances off one (combat-body.js). A cut takes no health, and is a hit all the same.
+    if (event.mended !== undefined) return event.healed > 0 || event.mended > 0 ? ['steam', ...(event.healed > 0 ? ['heal'] : [])] : [];
+    if (event.bite) return ['titan bite', 'pierce crit', 'pierce'];
+    if (event.body && !event.cut && !(event.taken > 0) && !['miss', 'stalemate'].includes(event.band)) return ['block'];
+    if (!(event.taken > 0) && !(event.cut > 0)) {
         if (event.healed > 0) return [event.label, 'heal'].filter(Boolean);
-        return [event.blocked > 0 ? 'block' : 'miss'];
+        return event.evaded ? ['dodge', 'miss'] : [event.blocked > 0 ? 'block' : 'miss'];
     }
+    // What a blow does to a body with a weak spot is seen before what it was made with.
+    const giant = event.weak === 'struck' ? 'weak struck' : event.cut > 0 ? 'body cut' : event.seized ? 'seized' : '';
     const style = weaponStyle(fighter);
-    const element = elementOf(event);
-    const kinds = [element, style, HIT_KIND[style]].filter(Boolean);
-    return [event.label, ...ownNames(event, fighter), ...kinds.flatMap(k => (event.band === 'crit' ? [`${k} crit`, k] : [k]))].filter(Boolean);
+    const element = elementOf(event, fighter);
+    // A spell of no element is a spell all the same, whatever is in the other hand.
+    const plain = !element && isMagic(event, fighter) ? 'magic' : '';
+    const kinds = [element, LIKE[element], plain, isTitan(fighter) && !GUNS.test(event.label || '') ? 'titan' : '', GUNS.test(event.label || '') ? 'gun' : '', style, HIT_KIND[style]].filter(Boolean);
+    return [event.label, ...ownNames(event, fighter), giant, ...kinds.flatMap(k => (event.band === 'crit' ? [`${k} crit`, k] : [k]))].filter(Boolean);
 }
+
+const TITAN = /\btitan\b/i;
+const GUNS = /\bguns?\b/i;
+const isTitan = (fighter) => TITAN.test(`${fighter?.form?.label || ''} ${fighter?.loadout?.main?.name || ''} ${fighter?.weapon?.name || ''}`);
 
 /** Arts that go by many names and look alike: one picture serves them all. They are loosed from where their owner stands. */
 const ARTS = [['Cero', /\bcero\b/i], ['Bala', /\bbala\b/i], ['Getsuga', /getsuga/i], ['Card', /\bcards?\b/i], ['Bakudo', /bakud[oō]/i], ['Reishi Arrow', /pfeil|licht regen|sprenger|kojaku/i], ['Kido', /had[oō]\b|had[oō] |kid[oō] bolt/i], ['Spirit Shot', /spirit shot/i]];
@@ -267,14 +289,40 @@ function ownNames(event, fighter) {
     return [artOf(event.label), main?.name, main?.kindLabel].filter(Boolean);
 }
 
-/** The element of a blow, from what it is said to be, its name, then the weapon's. '' for none. */
-function elementOf(event) {
+const elementIn = (text) => (text ? ELEMENT_WORDS.find(([, re]) => re.test(String(text)))?.[0] || '' : '');
+const isMagic = (event, fighter) => Boolean(event.prof && !event.tier && fighter?.view?.prof?.(event.prof)?.roles?.includes('magic'));
+
+/** The element of a blow: what it is said to be, its name, the weapon's, then for a plain spell the caster's own magic. '' for none. */
+export function elementOf(event, fighter = null) {
     for (const w of [event.element, event.label, event.offhand ? '' : event.weapon]) {
-        const found = w && ELEMENT_WORDS.find(([, re]) => re.test(String(w)));
-        if (found) return found[0];
+        const found = elementIn(w);
+        if (found) return found;
     }
-    return '';
+    // "Lightning Magic & Fire Magic": the first is the one they are known for.
+    return isMagic(event, fighter) ? elementIn(String(fighter?.view?.meta?.affinity || '').split(/[&,/]/)[0]) : '';
 }
+
+/** The guns that sound like themselves, the most particular first. */
+const GUN_KINDS = [['silenced', /silence|suppress/i], ['shotgun', /shotgun|scatter/i], ['sniper', /sniper|marksman|anti-titan/i], ['machine gun', /machine ?gun|\bsmg\b|gatling|assault/i], ['revolver', /revolver|magnum/i], ['musket', /musket|flintlock|blunderbuss/i], ['rifle', /rifle|carbine|long gun/i]];
+const gunOf = (event, fighter) => { const said = `${event?.label || ''} ${event?.weapon || ''} ${fighter?.loadout?.main?.name || ''} ${fighter?.weapon?.name || ''}`; return GUN_KINDS.find(([, re]) => re.test(said))?.[0] || ''; };
+
+/** What is heard as a blow is made: a spell is cast, whatever its caster holds. */
+export function swingNames(event, fighter) {
+    const style = GUNS.test(event?.label || '') ? 'gun' : weaponStyle(fighter);
+    const gun = style === 'gun' ? gunOf(event, fighter) : '';
+    // A gun is heard as a gun however well it is aimed.
+    if (event?.band === 'crit' && style !== 'gun') return ['crit'];
+    return [gun && `${gun} swing`, style !== 'gun' && isTitan(fighter) ? 'titan swing' : '', event?.element || isMagic(event || {}, fighter) ? 'tome swing' : '', `${style} swing`, 'swing'].filter(Boolean);
+}
+
+/** What is heard as somebody moves: a giant's tread, a soldier on wires, or feet. */
+export function stepNames(fighter) {
+    const worn = Object.values(fighter?.loadout || {}).map(g => g?.name || '').join(' ');
+    return [isTitan(fighter) ? 'titan step' : /\bodm\b/i.test(worn) ? 'odm step' : '', 'walk', 'step'].filter(Boolean);
+}
+
+/** What is heard as somebody falls. */
+export const downNames = (fighter) => [isTitan(fighter) ? 'titan down' : '', 'down'].filter(Boolean);
 
 const SHOOTS = new Set(['bow', 'gun']);
 const CASTS = new Set(['tome', 'staff', 'breath']);
@@ -287,10 +335,10 @@ const CASTS = new Set(['tome', 'staff', 'breath']);
 export function shotOf(event, fighter, far = false) {
     const style = weaponStyle(fighter);
     const shoots = SHOOTS.has(style);
-    if (!shoots && !CASTS.has(style) && !artOf(event.label) && (!far || style === 'whip')) return null;
-    const element = elementOf(event);
+    if (!shoots && !CASTS.has(style) && !artOf(event.label) && !event.element && (!far || style === 'whip')) return null;
+    const element = elementOf(event, fighter);
     const bolt = shoots || (!CASTS.has(style) && !element);
-    return { names: [event.label, ...ownNames(event, fighter), element, style, bolt ? 'bow' : ''].filter(Boolean), bolt };
+    return { names: [event.label, ...ownNames(event, fighter), element, LIKE[element], style, bolt ? 'bow' : ''].filter(Boolean), bolt };
 }
 
 const STYLE_RANGE = Object.freeze({ gun: [1, 2], whip: [1, 2], gadget: [1, 2], breath: [1, 2] });
@@ -501,7 +549,7 @@ export function attackTile(type, state, board, id, targetId, reach = reachable(s
 
 /** The reaches somebody can strike back at: their attacks that cost nothing. */
 function answersOf(type, state, fighter) {
-    if (fighter.stun > 0) return [];
+    if (isHelpless(fighter) || bodyOf(activeAbilities(fighter))?.slow) return [];
     return offeredActions(type, fighter.view, fighter.weapon, [], state.mode, fighter.loadout)
         .filter(a => !a.self && !(a.cost?.amount)).map(a => actionRange(fighter, a));
 }
@@ -515,7 +563,7 @@ export function canAnswer(type, state, board, targetId, from) {
 
 const otherSide = (side) => (side === 'player' ? 'foe' : 'player');
 
-/** A phase opens: everyone on that side may act again, except the stunned, who lose it. */
+/** A phase opens: everyone on that side may act again, except the stunned and the bound, who lose it. */
 function openPhase(state, board) {
     state.round = board.turn;
     for (const f of living(state, board.phase)) {
@@ -523,11 +571,13 @@ function openPhase(state, board) {
         unit.acted = false;
         endRallies(f);
         unit.steps = movOf(f);
-        if (!(f.stun > 0)) continue;
-        f.stun--;
+        if (!isHelpless(f)) continue;
+        const bound = isBound(f);
+        if (f.stun > 0) f.stun--;
         unit.acted = true;
-        state.log.push({ actor: f.id, skip: true, stunned: true, reason: `${f.name} is stunned and loses the turn.` });
+        state.log.push(lostTurn(f, bound));
         passTurn(state, f.id);
+        if (bound) f.brokeLoose = true;
     }
 }
 
@@ -635,6 +685,11 @@ export function planTurn(type, state, board, id) {
     const unit = board.units[id];
     const reach = reachable(state, board, id);
     if (wantsRelease(state, me)) return { to: { x: unit.x, y: unit.y }, action: RELEASE, targetId: id };
+    // Somebody is in its hand: it stays where it is and bites down (combat-body.js).
+    if (me.holding && state.fighters[me.holding] && !state.fighters[me.holding].down) {
+        const any = offeredActions(type, me.view, me.weapon, activeAbilities(me), state.mode, me.loadout).find(a => a.self || within(distance(unit, board.units[me.holding]), actionRange(me, a)));
+        if (any) return { to: { x: unit.x, y: unit.y }, action: any.key, targetId: any.self ? id : me.holding };
+    }
     const h = me.view.pools.health;
     if (state.mode === 'fight' && h?.max > 0 && h.cur / h.max < 0.35) {
         const salve = toolActions(state, me).find(t => t.usable && t.effect.type === 'heal');
@@ -700,7 +755,7 @@ function bestStrike(type, state, board, id, reach) {
     for (const foe of living(state, otherSide(me.side))) {
         const at = board.units[foe.id];
         const left = Math.max(1, poolOf(state, foe)?.cur || 1);
-        const back = foe.stun > 0 ? [] : offeredActions(type, foe.view, foe.weapon, [], state.mode, foe.loadout)
+        const back = isHelpless(foe) || bodyOf(activeAbilities(foe))?.slow ? [] : offeredActions(type, foe.view, foe.weapon, [], state.mode, foe.loadout)
             .filter(a => !a.self && !(a.cost?.amount)).slice(0, 1)
             .map(a => ({ range: actionRange(foe, a), hurt: expectedDamage(type, foe, me, a, edgeOf(state, foe)) / myPool }));
         for (const { action, range } of attacks) {

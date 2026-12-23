@@ -12,6 +12,7 @@ import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../../../../popup.js';
 import { speakNamed } from '../../src/tts.js';
 import { toneForCaption, phoneToneRuleText } from '../../src/spoken-line.js';
 import { getSettings as getWorldkitSettings } from '../../src/settings.js';
+import { listWorkflowFiles as wfList, readWorkflowFile as wfRead, saveWorkflowFile as wfSave, deleteWorkflowFile as wfDelete, WORKFLOWS_CHANGED } from '../../src/comfy-workflow-files.js';
 import { bindWorkflow, substituteValue, hasPromptHelper } from '../../src/comfy-workflow-bind.js';
 import { fixModelNames } from '../../src/comfy-model-names.js';
 import { personaBlock as corePersona, extensionMemoryBlock as coreMemory } from '../../src/context-blocks.js';
@@ -361,8 +362,8 @@ const L = {
         e_404: 'The provider does not know this model — check the name.', e_429: 'The provider is rate-limiting. Wait a minute.',
         e_5xx: 'The provider answers with error {n} — retried, no luck. Try later or switch models.', e_other: 'Could not draw: {m}',
         e_empty: 'no picture in the answer',
-        set_voice: 'Voice notes', tts_on: 'Speak them in the contact\'s voice (AllTalk)', tts_auto: 'Speak new ones right away',
-        tts_none: 'AllTalk is not answering — check its address in the Worldkit voice settings.',
+        set_voice: 'Voice notes', tts_on: 'Speak them in the contact\'s voice', tts_auto: 'Speak new ones right away',
+        tts_none: 'The voice engine is not answering — check it in the Worldkit voice settings.',
         tts_novoice: '{name} has no voice — pick one on their Worldkit page.',
         set_wall: 'Wallpaper', wall_pick: 'Choose image', wall_clear: 'Remove', wall_dim: 'Veil', wall_nostore: 'Browser storage is unavailable — the wallpaper cannot be saved.',
         set_lite: 'No blur behind the bubbles (faster)',
@@ -1332,15 +1333,6 @@ function sizeOptions(current) {
 }
 /* Saved ComfyUI workflows are files in SillyTavern's own workflow folder (data/<profile>/user/workflows), the same ones its
    Image Generation extension lists, so they are kept on disk, shared with the phone, and not in the settings. */
-async function wfApi(path, body) {
-    const r = await fetch(`/api/sd/comfy/${path}`, { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify(body || {}) });
-    if (!r.ok) throw new Error(`workflow files: HTTP ${r.status}`);
-    return r;
-}
-const wfList = async () => (await (await wfApi('workflows')).json()).map(String);
-const wfRead = async (file) => String(await (await wfApi('workflow', { file_name: file })).json());
-const wfSave = (file, text) => wfApi('save-workflow', { file_name: file, workflow: text });
-const wfDelete = (file) => wfApi('delete-workflow', { file_name: file });
 /** A name typed or taken from a file, as a safe .json file name. */
 function wfFileName(name) {
     const base = String(name || '').replace(/\.json$/i, '').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -2507,7 +2499,7 @@ function openGallery(id) {
    never goes through the slash-command parser (no | or {{…}} surprises). The voice
    is chosen by the character's name, exactly as Tavern's own voice map does it.
    ============================================================ */
-/* Fork: voice notes are read through Worldkit's own AllTalk voices, in the voice chosen on the
+/* Fork: voice notes are read through Worldkit's own voices, in the voice chosen on the
    contact's Worldkit page. Nothing of SillyTavern's TTS is involved. */
 async function speakVoice(name, text, _thread, tone = '') {
     const words = String(text || '').trim();
@@ -5706,9 +5698,9 @@ function setupImageUI() {
         const file = wfFileName(fileName);
         if (s && file) await keepAs(s, file);
     };
-    // once at start: the folder's list; a slot's file read again (so an edit made elsewhere, or on the computer, is picked up);
+    // at start, and when a workflow is imported or removed elsewhere: the folder's list; a slot's file read again (so an edit made elsewhere, or on the computer, is picked up);
     // and a workflow loaded before the folder was used is kept there under a name
-    (async () => {
+    const syncFiles = async () => {
         await loadFiles();
         for (const s of SLOTS) {
             try {
@@ -5729,7 +5721,9 @@ function setupImageUI() {
             } catch (e) { console.warn('[Phone] workflow file sync failed', e); }
         }
         fillPicks();
-    })();
+    };
+    syncFiles();
+    window.addEventListener(WORKFLOWS_CHANGED, syncFiles);
     $('#rph-comfy-test').on('click', () => comfyTest(false));
     $('#rph-img-mode, #rph-img-url').on('change', () => { if (refresh() && !comfyInfoCache) comfyTest(true); });
     if (refresh() && comfyBaseUrl()) comfyTest(true);

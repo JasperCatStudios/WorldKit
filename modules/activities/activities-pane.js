@@ -1,6 +1,8 @@
 import { BUILT_IN_PRESETS } from '../../src/activity-presets.js';
 import { normalizeActionKey, actionKeyLabel } from '../../src/activity-config-core.js';
 import { renderCustomize } from './activities-customize.js';
+import { listSongs, addSong } from '../../src/music-folder.js';
+import { cleanFolder } from '../../src/activity-rhythm-core.js';
 import { renderScriptsSection } from './activities-scripts.js';
 import { activitySettings, saveActivitySettings, activePreset, stopMusic, refreshMusicVolume } from './activities-runtime.js';
 
@@ -32,11 +34,11 @@ const CATEGORY_OF = {
     'Activities on': 'general', 'Show the button': 'general', 'Show How to play': 'general',
     'Show the table talk': 'talk', 'Built-in lines when the model is off': 'talk', 'The partner talks': 'talk',
     'Story messages sent': 'talk', 'Seconds between partner requests': 'talk', 'Seconds between spoken lines': 'talk',
-    'Classic cooking': 'play', 'Easier timing (assist)': 'play', 'Study board': 'play', 'Difficulty': 'play', 'Controls': 'play',
-    'Action key': 'play', 'Second action key': 'play',
-    'Skill XP and levels': 'progress', 'XP for skills used in fights': 'progress', 'Activities cost energy': 'progress',
+    'Easier timing (assist)': 'play', 'Study board': 'play', 'Difficulty': 'play', 'Controls': 'play',
+    'Action key': 'play',
+    'Skill XP and levels': 'progress', 'Good runs train stats': 'progress', 'XP for skills used in fights': 'progress', 'Activities cost energy': 'progress',
     'Energy per activity': 'progress', 'Story minutes per activity': 'progress',
-    'Activity music': 'sound', 'Music volume': 'sound', 'Sound map address': 'sound',
+    'Activity music': 'sound', 'Music volume': 'sound', 'Sound map address': 'sound', 'Music folder': 'sound',
 };
 
 export function renderActivitiesPane(pane, { head, makeSwitch } = {}) {
@@ -91,18 +93,20 @@ export function renderActivitiesPane(pane, { head, makeSwitch } = {}) {
         toggle('Activity music', 'musicOn', 'Plays an activity\'s looping music from the sound map while it is open (each activity names its tag under Customize an activity; Tea Time uses its preset tag). Off means silence.'),
         toggle('Activities cost energy', 'vitalsOn', 'Each activity costs the player some energy, and one is refused when there is not enough. Only works while the Vitals Tracker is on and tracks energy.'),
         toggle('Debug mode (testing)', 'debugMode', 'For testing: ignores energy costs, the need for a partner, who may examine, and the exam readiness and daily attempt limits. Turn it off to play normally.'),
-        toggle('Classic cooking', 'classicCooking', 'Cooking uses the old three timing taps instead of the hands-on kitchen (chopping, stirring, searing, seasoning). Off is the new kitchen.'),
-        toggle('Easier timing (assist)', 'assist', 'Cooking, fishing and gardening: a wider zone and a slower marker.'),
+        toggle('Easier timing (assist)', 'assist', 'Everything that is played by hand gets a wider zone, a slower marker and more time.'),
         toggle('Skill XP and levels', 'xpOn', 'Finished activities add skill XP and a little level XP.'),
+        toggle('Good runs train stats', 'statTraining', 'Flights, the Archery Range, the Rhythm Duel, fishing and cooking: a good run trains the stat it uses (races and duels the speed, a range the handling or the magic, the others the handling). With enough training the stat rises by one, at most once a day for each person.'),
+        toggle('Beaten scores go in the story', 'scoreStory', 'When you set a new best in a drill or a run, its result also says whose score you beat and where you stand on the leaderboard.'),
+        toggle('Others can beat your score', 'rivalScores', 'Now and then, at most once per story day, somebody near you on a leaderboard beats your score, and your next story reply hears about it. They keep that score until you win your place back.'),
         toggle('XP for skills used in fights', 'combatProfXp', 'Each fight adds XP to the skills the fighters used, so ranks grow from fighting too.'),
     );
     pane.append(
         row('Study board', select('pairs', [[4, 'Small (4 pairs)'], [8, 'Medium (8 pairs)'], [12, 'Large (12 pairs)']], '', Number)),
         row('Difficulty', select('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]), 'Harder difficulties give more skill XP.'),
-        row('Controls', select('controls', [['auto', 'Automatic'], ['pointer', 'Mouse or touch'], ['button', 'Action button or key']]), 'How the hands-on games are played. The action button (the action key, Space or the on-screen button) works for every step and scores about the same.'),
+        row('Controls', select('controls', [['auto', 'Automatic'], ['pointer', 'Mouse or touch'], ['button', 'Action button or key']]), 'How crafts are played. The action button (the action key, Space or the on-screen button) works for every step and scores about the same.'),
     );
 
-    // Action key: the key or mouse button that presses the big button in cooking and fishing (the button itself always works by click or tap).
+    // Action key: the key or mouse button that presses the big button in crafts and drills (the button itself always works by click or tap).
     const keyBtn = el('button', 'menu_button');
     keyBtn.type = 'button';
     keyBtn.style.minWidth = '9em';
@@ -123,29 +127,7 @@ export function renderActivitiesPane(pane, { head, makeSwitch } = {}) {
     const keyBox = el('div');
     keyBox.style.cssText = 'display: flex; gap: 6px; align-items: center;';
     keyBox.append(keyBtn, keyReset);
-    const flipBtn = el('button', 'menu_button');
-    flipBtn.type = 'button';
-    flipBtn.style.minWidth = '9em';
-    const flipReset = el('button', 'menu_button', 'Reset');
-    flipReset.type = 'button';
-    const showFlip = () => { flipBtn.textContent = actionKeyLabel(s.flipKey); flipReset.disabled = s.flipKey === 'KeyF'; };
-    flipBtn.addEventListener('click', () => {
-        flipBtn.textContent = 'Press a key or mouse button... (Esc cancels)';
-        const stop = () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onMouse, true); setTimeout(showFlip, 0); };
-        const take = (code) => { s.flipKey = normalizeActionKey(code); changed(); stop(); };
-        const onKey = (e) => { e.preventDefault(); e.stopPropagation(); if (e.code === 'Escape') { stop(); return; } take(e.code); };
-        const onMouse = (e) => { if (window.matchMedia?.('(pointer: coarse)').matches) { stop(); return; } e.preventDefault(); e.stopPropagation(); if (e.target === flipBtn) return; take(`Mouse${e.button}`); };
-        document.addEventListener('keydown', onKey, true);
-        setTimeout(() => document.addEventListener('mousedown', onMouse, true), 150);
-    });
-    flipReset.addEventListener('click', () => { s.flipKey = 'KeyF'; changed(); showFlip(); });
-    showFlip();
-    const flipBox = el('div');
-    flipBox.style.cssText = 'display: flex; gap: 6px; align-items: center;';
-    flipBox.append(flipBtn, flipReset);
-    pane.append(row('Action key', keyBox, 'The key (or mouse button) that presses the big button in cooking and fishing; Space always works too. Click the button, then press the key or mouse button you want. The on-screen button still works by click or tap.'));
-    pane.append(row('Second action key', flipBox, 'Flips the fish while cooking (and serves it on the second side). Tapping the main action key only keeps the heat up. Click the button, then press the key or mouse button you want.'));
-
+    pane.append(row('Action key', keyBox, 'The key (or mouse button) that presses the big button in crafts and drills; Space always works too. Click the button, then press the key or mouse button you want. The on-screen button still works by click or tap.'));
     const messages = el('input', 'text_pole');
     messages.type = 'number'; messages.min = '0'; messages.max = '30'; messages.style.width = '6em';
     messages.value = String(s.contextMessages);
@@ -182,13 +164,48 @@ export function renderActivitiesPane(pane, { head, makeSwitch } = {}) {
     numberField('talkCooldownSec', 'Seconds between partner requests', 'The least time between two table-talk requests to the model, so a busy moment does not send one after another. The start, the end and your own typed messages are never held back. 0 means no limit.');
     numberField('speakCooldownSec', 'Seconds between spoken lines', 'The least time between two lines the partner speaks aloud (text-to-speech). The text still appears; only the voice waits. 0 means no limit.');
 
+    // The music folder: its name, what is in it, and a button that puts songs there (from the phone too).
+    const folderBox = el('div');
+    folderBox.style.cssText = 'display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end;';
+    const folder = el('input', 'text_pole');
+    folder.type = 'text'; folder.value = s.musicFolder; folder.style.cssText = 'width: 12em; margin: 0;';
+    folder.setAttribute('aria-label', 'Music folder name');
+    const picker = el('input');
+    picker.type = 'file'; picker.multiple = true; picker.accept = 'audio/*,.mp3,.wav,.ogg,.flac,.aac,.m4a'; picker.hidden = true;
+    const add = el('button', 'menu_button', 'Add songs');
+    add.type = 'button';
+    const songsNote = el('small', 'notes', '');
+    songsNote.style.flexBasis = '100%';
+    songsNote.setAttribute('aria-live', 'polite');
+    const count = async (before = '') => {
+        try { const n = (await listSongs(s.musicFolder)).length; songsNote.textContent = `${before}${n ? `${n} song${n === 1 ? '' : 's'}` : 'No songs yet'} in user/images/${s.musicFolder}`; }
+        catch (err) { songsNote.textContent = `${before}The folder could not be read (${err.message || err}).`; }
+    };
+    folder.addEventListener('change', () => { s.musicFolder = cleanFolder(folder.value) || 'activity-music'; folder.value = s.musicFolder; changed(); void count(); });
+    add.addEventListener('click', () => picker.click());
+    picker.addEventListener('change', async () => {
+        const files = [...picker.files]; picker.value = '';
+        if (!files.length) return;
+        add.disabled = true;
+        let done = 0; const failed = [];
+        for (const file of files) {
+            songsNote.textContent = `Adding ${file.name} (${done + failed.length + 1} of ${files.length})...`;
+            try { await addSong(s.musicFolder, file); done++; } catch (err) { failed.push(`${file.name}: ${err.message || err}.`); }
+        }
+        add.disabled = false;
+        void count(`${done ? `${done} added. ` : ''}${failed.length ? `Not added: ${failed.join(' ')} ` : ''}`);
+    });
+    folderBox.append(folder, add, picker, songsNote);
+    pane.append(row('Music folder', folderBox, 'Songs of your own for the games that can play to music, such as the Rhythm Duel. Optional: they work without. The folder is in your SillyTavern profile under user/images; put mp3, wav, ogg, flac, aac or m4a files there, or use Add songs.'));
+    void count();
+
     const mapBox = el('input', 'text_pole');
     mapBox.type = 'text';
-    mapBox.placeholder = 'Leave empty to use the world preset\'s';
+    mapBox.placeholder = 'Leave empty to use the Content Kit\'s';
     mapBox.style.cssText = 'width: 100%; min-width: 12em;';
     mapBox.value = s.soundMapUrl;
     mapBox.addEventListener('change', () => { s.soundMapUrl = mapBox.value.trim(); changed(); });
-    pane.append(row('Sound map address', mapBox, 'A sound map just for activities: their music and effects. A world preset can point at its own sound folder. A missing file is silent.'));
+    pane.append(row('Sound map address', mapBox, 'A sound map just for activities: their music and effects. Left empty it is the world preset\'s, or the Content Kit\'s activity sounds. A missing file is silent.'));
 
     // Group the rows above under headings, in a fixed order.
     const rows = [...pane.children].filter((n) => n.dataset?.cat);

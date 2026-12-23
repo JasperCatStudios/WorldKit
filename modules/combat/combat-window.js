@@ -1,3 +1,4 @@
+import { bodyOf, isOpen } from '../../src/combat-body.js';
 import { weightOf } from '../../src/combat-abilities.js';
 import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
 import { getContext } from '../../../../../extensions.js';
@@ -18,11 +19,12 @@ import { wheelNote } from '../../src/combat-elements.js';
 import { profileText } from '../../src/profile-text.js';
 import { contextBlocks } from '../../src/context-blocks.js';
 import { requestOnConnection } from '../../src/connections.js';
-import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js';
+import { DIALOGUE_RULE, dialogueOnly, speakLine, narrateAction } from '../../src/spoken-line.js';
 import { addRecord, tallyAgainst, rivalryBlock } from '../../src/rivalry.js';
 import { tallyText } from '../../src/rivalry-core.js';
 import { openRivalryEditor } from '../../src/ui-rivalry.js';
-import { rate, calibrate, SPAR_SHARE } from '../../src/combat-pace.js';
+import { rate, calibrate, hasBody, easeFor, easedFoe, SPAR_SHARE } from '../../src/combat-pace.js';
+import { armPeople, sheetGate, withoutSheet } from '../../src/ui-starter-sheet.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 import { activeCombatType, combatPrefs, personaRecordFor, isPersonaChar, isCombatDisabled, genericClasses, enemyPortraitUrl } from '../../src/combat-access.js';
 import { expandGenericPicks, tidyGenericPicks, genericCount, isGeneric, MAX_GENERIC_COUNT, MAX_GENERIC_SIDE } from '../../src/combat-generic.js';
@@ -39,11 +41,12 @@ import {
 } from '../../src/combat-fight.js';
 
 import { playTurnArt, primeArt, artBusy, stopArt, whenArtDone } from '../../src/combat-art.js';
-import { createBoard, pickMap, NO_MAP } from '../../src/combat-map-core.js';
+import { createBoard, pickMap, NO_MAP, weaponStyle, figureNames } from '../../src/combat-map-core.js';
 import { loadMapArt, allMaps } from '../../src/combat-map-art.js';
-import { createMapView, setupBoard } from './combat-map.js';
+import { createMapView, setupBoard, showPose } from './combat-map.js';
 
 import { unitBadge } from '../../src/ui-unit-badge.js';
+import { paintFace } from '../../src/portrait-face.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 /**
  * The combat button, in the same corner row as the phone and the games (fork).
@@ -127,12 +130,22 @@ function dataOf(record, type) {
 }
 
 /** A fight starts at the health their status grade stands for; everything else starts full. */
-function startData(record, type) {
+function startData(record, type, carried = null) {
     const data = dataOf(record, type);
+    if (carried) return { ...data, pools: carriedPools(data, type, carried) };
     const full = project({ ...data, pools: {} }, type).pools.health;
     const pools = {};
     if (full?.max > 0) pools.health = Math.max(1, Math.round(full.max * fractionFromStatus(data.status)));
     return { ...data, pools };
+}
+
+/** What a mission's party brings into its next fight: health, and what they fight with (mana, gas), as shares of full. */
+function carriedPools(data, type, carried) {
+    const full = project({ ...data, pools: {} }, type).pools;
+    const pools = {};
+    if (full.health?.max > 0) pools.health = Math.max(1, Math.round(full.health.max * carried.health));
+    if (full.resource?.max > 0 && Number.isFinite(carried.resource)) pools.resource = Math.round(full.resource.max * carried.resource);
+    return pools;
 }
 
 function persist(type, fighter, record) {
@@ -257,6 +270,8 @@ function persistAll() {
     session.saved = true;
     awardXp();
     awardProfXp();
+    // A fight of a mission belongs to it: the mission keeps the health and tells the story how it all went.
+    if (session.mission) { keepTalk(); endMissionFight(); return; }
     recordFight();
     keepTalk();
     for (const fighter of Object.values(session.state.fighters)) {
@@ -284,13 +299,12 @@ function playOneFoe() {
 function showArt(turn, watched = false) {
     if (!session || !turn?.events?.length) return undefined;
     const { state, records } = session;
-    const namesOf = (id) => [state.fighters[id]?.name, records?.get(id)?.className].filter(Boolean);
+    const namesOf = (id) => [state.fighters[id]?.name, records?.get(id)?.className, records?.get(id)?.like].filter(Boolean);
     return playTurnArt(turn, { fighters: state.fighters, namesOf, watched }).catch(err => console.warn('[Worldkit] combat art failed', err));
 }
 
 /** Puts the fight on the battlefield picked at setup, if one was. Everything else about the fight stays the same. */
-function openMap() {
-    const map = nextMap();
+function openMap(map = nextMap()) {
     rolledMap = '';   // the next fight is somewhere else
     if (!session || !map) return;
     const mine = session;
@@ -299,7 +313,7 @@ function openMap() {
     const watched = Boolean(session.spectator);
     session.map = createMapView({
         type, state, board, watched,
-        person: (id) => ({ names: [state.fighters[id].name, mine.records.get(id)?.className], portrait: portraitOf(id) }),
+        person: (id) => ({ names: [state.fighters[id].name, mine.records.get(id)?.className, mine.records.get(id)?.like], words: lookWords(mine.records.get(id)), portrait: portraitOf(id) }),
         onTurn: () => { if (session === mine) persistAll(); },
         afterTurn: (turn) => {
             if (session !== mine) return;
@@ -320,7 +334,7 @@ function openMap() {
 function primeFightArt() {
     if (!session) return;
     const names = [];
-    for (const [id, f] of Object.entries(session.state.fighters)) names.push(f.name, session.records?.get(id)?.className);
+    for (const [id, f] of Object.entries(session.state.fighters)) names.push(f.name, session.records?.get(id)?.className, session.records?.get(id)?.like);
     primeArt(names.filter(Boolean)).catch(() => {});
 }
 
@@ -347,6 +361,9 @@ function percentOf(cur, max) {
     return Math.max(1, Math.min(99, Math.round(raw)));
 }
 
+/** What says how somebody looks when there is no picture of them. A person is a person, whatever their name: only generic enemies are read. */
+const lookWords = (record) => (record?.generic ? [record.name, record.className, record.like].filter(Boolean).join(' | ') : ' ');
+
 function portraitOf(id) {
     const record = session?.records.get(id);
     return typeof record?.imageUrl === 'string' ? record.imageUrl : '';
@@ -355,9 +372,7 @@ function portraitOf(id) {
 function fighterCard(fighter) {
     const card = el('div', `snpc-fight-person is-${fighter.side}${fighter.down ? ' is-down' : ''}`);
     const face = el('div', 'snpc-fight-face');
-    const img = portraitOf(fighter.id);
-    if (img) face.style.backgroundImage = `url("${img.replace(/"/g, '%22')}")`;
-    else face.textContent = fighter.name.slice(0, 1).toUpperCase();
+    paintFace(face, { portrait: portraitOf(fighter.id), words: lookWords(session.records.get(fighter.id)) || fighter.name, side: fighter.side });
     card.append(face);
     const info = el('div', 'snpc-fight-info');
     const name = el('div', 'snpc-fight-name', fighter.name);
@@ -382,10 +397,13 @@ function fighterCard(fighter) {
         info.append(row);
     }
     if (fighter.down) info.append(el('small', 'snpc-fight-downtag', fighter.fled ? 'Fled' : session.state.mode === 'spar' ? 'Yielded' : 'Down'));
+    else if (fighter.held) info.append(el('small', 'snpc-fight-downtag', `Seized by ${session.state.fighters[fighter.held]?.name || 'the enemy'}`));
     else if (fighter.stun > 0) info.append(el('small', 'snpc-fight-downtag', 'Stunned'));
-    else if ((fighter.effects || []).some(e => e.type === 'bind')) info.append(el('small', 'snpc-fight-downtag', 'Held'));
+    else if ((fighter.effects || []).some(e => e.type === 'bind')) info.append(el('small', 'snpc-fight-downtag', 'Bound'));
     else if (weightOf(fighter) > 0) info.append(el('small', 'snpc-fight-downtag', `Carries ${Math.round(weightOf(fighter) * 100)}%`));
     else if (fighter.guarding) info.append(el('small', 'snpc-fight-downtag', `Guarding ${session.state.fighters[fighter.guarding.id]?.name || ''}`.trim()));
+    const body = !fighter.down && bodyOf(fighter.abilities);
+    if (body) info.append(el('small', 'snpc-fight-downtag', isOpen(fighter, body) ? `The ${body.weak} lies open` : `Cuts ${fighter.cuts || 0}/${body.cuts}`));
     card.append(info);
     return card;
 }
@@ -394,6 +412,8 @@ function describe(event) {
     if (event.skip) return event.reason;
     const actor = session.state.fighters[event.actor];
     const target = session.state.fighters[event.target];
+    if (event.passive && event.mended !== undefined) return `${actor.name}'s wounds close${event.mended > 0 ? ` (cuts ${event.cuts}/${event.need})` : ''}${event.healed > 0 ? `, ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health back` : ''}.`;
+    if (event.bite) return `${actor.name} bites down on ${target.name}: ${Math.max(1, Math.round((event.taken / Math.max(1, target.view.pools[event.pool]?.max || 1)) * 100))}% to ${event.pool}.${event.down ? ` ${target.name} falls.` : ''}`;
     if (event.passive) return `${actor.name} — ${event.label}: recovers ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health.`;
     const share = (who, n) => `${Math.max(1, Math.round((n / Math.max(1, who.view.pools.health?.max || 1)) * 100))}%`;
     // Running away (fork): the try, and how it went.
@@ -446,7 +466,13 @@ function describe(event) {
     if (event.healed > 0) extras.push(`recovers ${Math.max(1, Math.round((event.healed / target.view.pools.health.max) * 100))}% health`);
     if (event.paid) extras.push(`everything ${actor.name} had stored goes into it`);
     if (event.stored > 0) extras.push(`${target.name} keeps the force of it (${event.stored}% of what they can carry)`);
-    if (event.bound) extras.push(`${target.name} is held in place`);
+    if (event.cut > 0) extras.push(event.opened ? `the ${event.weakName} lies open` : `cut ${event.cuts}/${event.need}`);
+    else if (event.body && !event.weak && event.band !== 'miss' && event.band !== 'stalemate') extras.push('it glances off');
+    if (event.weak === 'struck') extras.push(`into the ${event.weakName}`);
+    if (event.weak === 'closed') extras.push(`the ${event.weakName} is still covered`);
+    if (event.freed) extras.push(`${session.state.fighters[event.freed]?.name || 'a friend'} is free`);
+    if (event.seized) extras.push(`${target.name} is seized`);
+    if (event.bound) extras.push(`${target.name} is bound and loses the next turn`);
     if (event.drained > 0) extras.push(`${actor.name} drains ${Math.max(1, Math.round((event.drained / actor.view.pools.health.max) * 100))}% health`);
     const note = extras.length ? ` [${extras.join('; ')}]` : '';
     const blow = event.taken > 0 ? `${band}, ${amount} to ${event.pool}${edge}${note}.` : (event.blocked > 0 ? `${band}, blocked${edge}${note}.` : `${band}${edge}${note}.`);
@@ -574,6 +600,20 @@ function drawBattle(body) {
     // The last blow is shown before the result is.
     if (session.map?.busy()) return;
 
+    if (state.over && session.mission) {
+        const end = el('div', 'snpc-fight-result');
+        end.append(el('p', 'snpc-fight-end', outcomeWord(state)));
+        for (const line of xpLines()) end.append(el('small', 'snpc-fight-xp', line));
+        const back = el('button', 'menu_button', 'Back to the mission');
+        back.type = 'button';
+        back.addEventListener('click', () => { const { onBack } = session.mission; closeFight(); onBack?.(); });
+        const row = el('div', 'snpc-fight-actions');
+        row.append(back);
+        const box = el('div', 'snpc-fight-over');
+        box.append(end, row);
+        if (session.map) session.map.result(box); else body.append(box);
+        return;
+    }
     if (state.over) {
         const end = el('div', 'snpc-fight-result');
         end.append(el('p', 'snpc-fight-end', outcomeWord(state)));
@@ -900,7 +940,7 @@ function drawSetup(body) {
     const state = people.some(p => p.side === 'foe') ? startFight(type, people, { mode, seed: setupSeed }) : null;
     stage.append(bar, setupBoard({
         type, state, map, shown: setupShown,
-        person: (id) => { const r = everyone.find(p => p.id === id)?.record; return { names: [r?.name, r?.className], portrait: typeof r?.imageUrl === 'string' ? r.imageUrl : '' }; },
+        person: (id) => { const r = everyone.find(p => p.id === id)?.record; return { names: [r?.name, r?.className, r?.like], words: lookWords(r), portrait: typeof r?.imageUrl === 'string' ? r.imageUrl : '' }; },
         onPick: show,
         add: { player: sides.player.room ? () => show('+player') : null, foe: sides.foe.room ? () => show('+foe') : null },
         alone: state ? null : { id: 'player', name: player.name || 'You' },
@@ -957,7 +997,7 @@ function drawSetup(body) {
             label.append(count);
             who.append(label);
         }
-        if (p.id === 'player' && !hasTypeData(player, type.dataKey)) who.append(el('small', 'notes', "You have no combat sheet for this world, so the type's defaults are used. Choosing a weapon here gives you one."));
+        if (p.id === 'player' && !hasTypeData(player, type.dataKey)) who.append(el('small', 'notes', 'You have no combat sheet for this world yet: make one below.'));
         who.append(isGeneric(p.record) ? genericGearNote(p.record, type) : renderLoadoutPicker(p.record, type, { mode, onChange: () => draw() }));
     }
 
@@ -1016,8 +1056,8 @@ function drawSetup(body) {
     if (state) {
         if (!watch) {
             // How hard this fight is, from level and the gap between their stats and yours.
-            const r = rate(type, people);
-            words.push(`${r.label}: about ${mode === 'spar' ? Math.max(2, Math.round(r.turns * SPAR_SHARE)) : Math.round(r.turns)} turns.`);
+            const r = hasBody(type, people) ? calibrate(type, people, { mode }) : rate(type, people);
+            words.push(`${r.label}: about ${mode === 'spar' && !r.scale ? Math.max(2, Math.round(r.turns * SPAR_SHARE)) : Math.round(r.turns)} turns.`);
             // A world with an elemental wheel (Black Clover): how the two affinities meet. Nothing for the others.
             const wheel = wheelNote(type, project(people[0].data, type), project(people.find(p => p.side === 'foe').data, type), player.name || 'You', ready.foe.name);
             if (wheel) words.push(wheel);
@@ -1030,14 +1070,17 @@ function drawSetup(body) {
         if (!watch && want > came) words.push(`Only ${came} of ${want} generic enemies can join: at most ${MAX_GENERIC_SIDE} on that side.`);
     } else words.push('Tap + at the top of the battlefield to add somebody to fight.');
     const start = button('Start battle', '', () => (watch ? beginWatch() : beginFight()), 'snpc-fight-start');
-    start.disabled = !state || Boolean(ready.talking);
+    // Nobody fights without a sheet: it is made here first.
+    const gate = sheetGate(type, everyone.map(p => p.record), { level: Number(project(getTypeData(everyone[1]?.record, type.dataKey), type).metaRole('level')) || 1, onDone: () => draw() });
+    start.disabled = !state || Boolean(ready.talking) || Boolean(gate);
+    if (gate) { start.title = 'Make the combat sheets above first.'; }
     foot.append(start, el('small', 'snpc-fight-pace', words.join(' ')));
 
     const side = el('div', 'snpc-fight-side');
     side.append(who, options);
     const both = el('div', 'snpc-fight-setup');
     both.append(stage, side);
-    body.append(both, foot);
+    body.append(both, ...(gate ? [gate] : []), foot);
     // Search and sort for every list of characters on this screen: it follows them as they are drawn.
     if (body.querySelector('select[data-chars]')) attachCharacterFinder(body, { place: (find) => who.prepend(find) });
 }
@@ -1047,7 +1090,7 @@ function charSelect(cast, type, value, used = new Set()) {
     const select = el('select', 'text_pole');
     select.dataset.chars = '1';   // the search and sort bar orders and filters this list
     for (const r of cast) {
-        const option = new Option(r.name + (hasTypeData(r, type.dataKey) ? '' : ' (defaults)'), r.id);
+        const option = new Option(r.name + (hasTypeData(r, type.dataKey) ? '' : ' (no sheet yet)'), r.id);
         option.disabled = used.has(r.id) && r.id !== value;
         select.append(option);
     }
@@ -1078,9 +1121,11 @@ function genericGearNote(record, type) {
 /** Starts the fight as set up. */
 function beginFight() {
     if (!ready?.foe || ready.watch || ready.talking) return;
+    if (withoutSheet(ready.type, [ready.player, ready.foe, ...(ready.allies || []), ...(ready.more || [])]).length) { draw(); return; }
     const { type, player, foe, mode, diffMod, diffLevel } = ready;
     const allies = ready.allies || [];
     const more = ready.more || [];
+    armPeople(type, [player, foe, ...allies, ...more]);
     const watchers = (ready.spectators || []).map(r => r.name);
     const people = peopleFor(type, player, foe, allies, more);
     rememberJoiners([foe, ...allies, ...more].filter(r => r && !isGeneric(r)).map(r => r.name));   // for the "Picked lately first" order
@@ -1112,6 +1157,100 @@ function beginFight() {
     draw();
 }
 
+
+/* ------------------------------------------------------------------- missions (fork) */
+
+/** Takes the finished fight off the screen. */
+function closeFight() {
+    stopArt();
+    keepTalk();
+    session?.map?.destroy();
+    session = null;
+    panel?.classList.remove('is-open');
+}
+
+/** Tells the mission how its fight went, once, the moment it is decided. */
+/** On the map the first rounds go into walking up to each other: a mission does not hold them against anybody. */
+const WALK_ROUNDS = 3;
+function endMissionFight() {
+    const { state, records, mission, pace } = session;
+    const people = {};
+    for (const f of Object.values(state.fighters)) {
+        if (f.side !== 'player') continue;
+        const { health, resource } = f.view.pools;
+        const dealt = state.log.reduce((n, e) => {
+            const foe = state.fighters[e.target];
+            return e.actor === f.id && foe?.side === 'foe' && e.taken > 0 ? n + e.taken / Math.max(1, foe.view.pools[e.pool]?.max || 1) : n;
+        }, 0);
+        people[f.id] = { health: health?.max > 0 ? Math.max(0, health.cur) / health.max : (f.down && !f.fled ? 0 : 1), resource: resource?.max > 0 ? resource.cur / resource.max : null, dealt };
+    }
+    try { mission.onEnd({ won: state.over.loser === 'foe', rounds: state.round, par: Math.max(1, (pace?.target || 0) / Math.max(1, records.size)) + (session.map ? WALK_ROUNDS : 0), people }); } catch (err) { console.error('[Worldkit] the mission did not take the result of its fight', err); }
+}
+
+/** The map figures of a mission's party and enemies, for its walks: { party, foes, show }. show is showPose of the battle map. */
+export function missionFigures(party, foes) {
+    const type = activeCombatType();
+    const people = [...party.map(p => ({ id: p.id, record: p.record, side: 'player' })), ...foes.map(r => ({ id: r.id, record: r, side: 'foe' }))];
+    const { fighters } = startFight(type, people.map(p => ({ id: p.id, name: p.record.name, side: p.side, basic: p.side === 'player', data: startData(p.record, type) })), { mode: 'fight', seed: 1 });
+    const look = ({ id, record, side }) => ({ name: record.name, words: lookWords(record), side, style: weaponStyle(fighters[id]), portrait: typeof record.imageUrl === 'string' ? record.imageUrl : '', names: figureNames(fighters[id], [record.className, record.like].filter(Boolean)) });
+    return { party: people.filter(p => p.side === 'player').map(look), foes: people.filter(p => p.side === 'foe').map(look), show: showPose };
+}
+
+/** Whether the fight this mission began is still going on; `show` brings its window back. */
+export function missionFightOpen(token, show = false) {
+    if (session?.mission?.token !== token || session.state.over) return false;
+    if (show) openPanel();
+    return true;
+}
+
+/**
+ * Begins a fight of a mission in the Combat window: its people with the health they carry, its enemies at full health.
+ * @param {{ token: string, party: { id: string, record: object, health: number, resource: number|null }[], foes: object[], level: number, maps: string[],
+ *   onEnd: (result: object) => void, onBack: () => void }} m foes: records from expandGenericPicks; maps: words for the battlefields that suit
+ * @returns {Promise<{ ok: boolean, reason?: string }>}
+ */
+export async function beginMissionFight(m) {
+    if (session && !session.state.over) return { ok: false, reason: 'There is still a fight going on in the Combat window. Finish it first.' };
+    const type = activeCombatType();
+    if (!type) return { ok: false, reason: 'Pick world rules for this world in World Management first.' };
+    const bare = withoutSheet(type, m.party.map(p => p.record));
+    if (bare.length) return { ok: false, reason: `${bare.map(r => r.name || 'You').join(', ')} needs a combat sheet for this world first.` };
+    armPeople(type, m.party.map(p => p.record));
+    const chat = getContext()?.chatId;
+    await loadMapArt();
+    if (getContext()?.chatId !== chat) return { ok: false, reason: 'The chat was changed.' };
+    if (session && !session.state.over) return { ok: false, reason: 'There is still a fight going on in the Combat window. Finish it first.' };
+    const people = [
+        ...m.party.map(p => ({ id: p.id, name: p.record.name || 'You', side: 'player', basic: true, data: startData(p.record, type, p) })),
+        ...m.foes.map(r => ({ id: r.id, name: r.name, side: 'foe', basic: false, data: startData(r, type) })),
+    ];
+    const rows = difficultyRows(type);
+    const row = rows.find(r => Number(r.level) === m.level) || rows.find(r => !Number(r.mod)) || rows[0];
+    const diff = Number(row?.mod) || 0;
+    const seed = Date.now();
+    // Fewer people, weaker enemies: only as far as it takes (PARTY_SCALE in mission-core.js).
+    const step = m.ease ? easeFor(type, people, { diff, ...m.ease }) : 0;
+    for (const p of people) if (p.side === 'foe') p.data = easedFoe(type, p.data, step);
+    const woundsStay = Boolean(m.ease?.woundsStay);
+    const pace = calibrate(type, people, { mode: 'fight', diff, woundsStay });
+    // What the party found on the way counts on top, so it is not taken into the measure (edgeHere in mission-core.js).
+    for (const p of people) if (p.side === 'foe') p.data = easedFoe(type, p.data, Number(m.edge) || 0);
+    const state = startFight(type, people, { mode: 'fight', diff, seed, poolScale: pace.scale, woundsStay });
+    if (session) closeFight();
+    ready = null;
+    session = {
+        type, state, pace, records: new Map([...m.party, ...m.foes.map(r => ({ id: r.id, record: r }))].map(p => [p.id, p.record])),
+        targetId: m.foes[0]?.id, spectators: [], diffLevel: Number(row?.level) || 0, chat: [], talkTo: m.party.find(p => p.id !== 'player')?.record.name || m.foes[0]?.name,
+        talking: false, saved: false, reported: false, posting: false, failed: false, mission: { token: m.token, onEnd: m.onEnd, onBack: m.onBack },
+    };
+    primeFightArt();
+    // A battlefield that suits the place, else any. Whoever plays in a list has no map here either.
+    const all = allMaps();
+    const suits = m.maps.map(w => all.filter(x => `${x.id} ${x.name}`.toLowerCase().includes(w))).find(l => l.length) || all;
+    openMap(combatPrefs().playMap === NO_MAP ? null : suits[Math.floor(Math.random() * suits.length)]);
+    openPanel();
+    return { ok: true };
+}
 
 /* ------------------------------------------------------------------- watching (fork) */
 
@@ -1163,7 +1302,9 @@ function tidyPicks(cast) {
 /** Starts the watched fight as set up. */
 function beginWatch() {
     if (!ready?.watch || ready.talking) return;
+    if (withoutSheet(ready.type, [...ready.a, ...ready.b]).length) { draw(); return; }
     const { type, mode, a, b } = ready;
+    armPeople(type, [...a, ...b]);
     const watchers = (ready.spectators || []).map(r => r.name);
     const openingChat = ready.chat || [];
     const records = new Map();
@@ -1561,7 +1702,7 @@ function groupNames() {
 /** Who answers: one person, everyone ('*'), or one team of a watched fight ('@player' / '@foe'). */
 function talkTargets(to) {
     if (to === '*') return groupNames();
-    if (to === '@player' || to === '@foe') return Object.values(session.state.fighters).filter(f => f.side === to.slice(1)).map(f => f.name);
+    if (to === '@player' || to === '@foe') return Object.values(session.state.fighters).filter(f => f.side === to.slice(1) && (session.spectator || f.id !== 'player')).map(f => f.name);
     return [to];
 }
 
@@ -1693,6 +1834,7 @@ function talkBubble(chat, m, { busy, redraw, regen, persist }) {
     row.append(el('b', '', m.who), body);
     if (!busy) {
         row.append(lineTools({
+            narrate: m.mine ? undefined : narrateAction(m.who, m.text),
             edit: () => editLine(body, m.text, { onSave: (t) => { m.text = t; persist(); redraw(); }, onCancel: redraw }),
             regen: m.reply && m === chat[chat.length - 1] ? regen : undefined,
         }));
@@ -1774,6 +1916,7 @@ function drawChat() {
     const groups = [];
     if (groupNames().length > 1) groups.push(['*', 'Talk to everyone']);
     if (session.spectator) groups.push(['@player', 'Talk to Team A'], ['@foe', 'Talk to Team B']);
+    else if (talkTargets('@player').length > 1) groups.unshift(['@player', 'Talk to the party']);
     for (const [value, label] of groups) to.append(new Option(label, value));
     for (const n of chatCast()) to.append(new Option(`Talk to ${n}`, n));
     const valid = (v) => groups.some(g => g[0] === v) || chatCast().includes(v);

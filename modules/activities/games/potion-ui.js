@@ -1,3 +1,4 @@
+import { addStory } from './mission-story.js';
 import {
     newGame, submit, feedbackText, rewardsOf, describeState, CODE_LENGTH, ALLOW_REPEATS,
 } from '../../../src/activity-mastermind-core.js';
@@ -202,6 +203,7 @@ export function runPotion(win, ctx) {
         leave.addEventListener('click', onLeave);
         row.append(again, leave);
         box.append(row);
+        addStory(box);
         win.main.replaceChildren(box);
         again.focus();
     }

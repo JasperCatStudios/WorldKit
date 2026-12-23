@@ -291,7 +291,8 @@ export function holdsFor(rules, needs, loadout) {
     const held = [loadout?.main, loadout?.off, loadout?.focus].filter(i => i && !i.default);
     const weapons = list(n.weapon).map(w => String(w).toLowerCase());
     const together = list(n.together).map(w => String(w).toLowerCase());
-    if (!held.length) return !weapons.length && !together.length;
+    // Bare hands noted on the sheet are still bare hands.
+    if (!held.length || held.every(i => i.kind === rules.unarmed)) return !weapons.length && !together.length;
     if (together.length) {
         // Every named weapon must be held, and each at the needed tier.
         const ok = together.every(name => held.some(item => String(item.name || '').toLowerCase() === name && holdsFor(rules, { ...n, together: undefined, weapon: [name] }, { main: item })));
@@ -509,6 +510,17 @@ function plainWeapon(type, rules, data) {
     return normalizeCharGear({ items: [{ id: 'basic', name: defaultName(kind, tier), kind: kind.id, tier: tier?.id || '' }] }).items[0];
 }
 
+/**
+ * Whoever casts far better than they fence leaves a sealed blade in its sheath (Nanao and her Kidō): with a focus in hand
+ * and at least two ranks between the two. A blade with a name of its own, or a released one, is used (Momo's Tobiume).
+ */
+function leavesItSheathed(type, data, main, focus) {
+    if (main?.name && main.name !== main.kindLabel && !String(main.name).endsWith(` ${main.kindLabel}`)) return false;
+    if (!main || !focus || main.ladder !== 'release' || !['asauchi', 'sealed'].includes(main.tier)) return false;
+    const rank = (id) => { const p = list(type?.proficiencies).find(x => x.id === id); return p ? rungIndex(ladderOf(type, p.ladder), data?.profs?.[id]?.rank) : -1; };
+    return rank(focus.prof) >= rank(main.prof) + 2;
+}
+
 /** The numbers and words of one strike, from an item (or a default) of a kind and a tier. */
 function strike(rules, kind, tier, item, extra = {}) {
     const bonus = item?.bonus || { power: 0, hit: 0, crit: 0 };
@@ -611,6 +623,11 @@ export function resolveLoadout(type, data, opts = {}) {
     if (offApart) off = { ...offApart, off: true };
     const focusApart = apart(focus);
     if (focusApart) focus = focusApart;
+
+    if (!main.default && !off && leavesItSheathed(type, data, main, focus)) {
+        const kind = kindOf(rules, rules.unarmed);
+        if (kind) main = strike(rules, kind, tierOf(ladderFor(rules, kind), ''), null, { sheathed: main.name });
+    }
 
     const tools = [];
     for (const id of gear?.belt || []) {

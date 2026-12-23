@@ -98,11 +98,14 @@ async function fetchMap(url) {
 
 /** Extra sound maps a module brings along (its own private folder), by address: url -> Promise of the parsed map or null. */
 const extraMaps = new Map();
+const missingMaps = new Map();
 
 /** Reads a sound map at an address once; a missing or unreadable one is null (and silent). Never throws. */
 export function loadMapAt(url) {
     const at = String(url || '').trim();
     if (!at) return Promise.resolve(null);
+    // A map that was not there is asked for again after a while: it may be downloaded from the Content Kit meanwhile.
+    if (Date.now() - (missingMaps.get(at) || 0) < 30000) return Promise.resolve(null);
     if (!extraMaps.has(at)) {
         const loading = (async () => {
             try {
@@ -115,14 +118,13 @@ export function loadMapAt(url) {
             }
         })();
         extraMaps.set(at, loading);
-        // A missing map is asked for again next time: it may be downloaded from the Content Kit meanwhile.
-        loading.then(map => { if (!map && extraMaps.get(at) === loading) extraMaps.delete(at); });
+        loading.then(map => { if (!map && extraMaps.get(at) === loading) { extraMaps.delete(at); missingMaps.set(at, Date.now()); } });
     }
     return extraMaps.get(at);
 }
 
 /** A map that was downloaded again is read again. */
-export const forgetSoundMap = (url) => extraMaps.delete(String(url || '').trim());
+export const forgetSoundMap = (url) => { const at = String(url || '').trim(); missingMaps.delete(at); return extraMaps.delete(at); };
 
 /** Finds a sound: in the main map, else in the extra map at `extraUrl`. Returns { sound, base } or null. */
 async function findSound(name, extraUrl = '') {
@@ -137,9 +139,10 @@ async function findSound(name, extraUrl = '') {
 
 /**
  * Plays one sound by name. Returns false when the name is not in the map or the browser refuses.
+ * `maxMs` (optional): fades it out after this long.
  * `mapUrl` (optional): a second map to look in when the main one does not have the name.
  */
-export async function playSound(name, { mapUrl: extraUrl = '', tag = '' } = {}) {
+export async function playSound(name, { mapUrl: extraUrl = '', tag = '', maxMs = 0 } = {}) {
     const asked = stopsOf(tag);
     const found = await findSound(name, extraUrl);
     if (!found) return false;
@@ -157,12 +160,24 @@ export async function playSound(name, { mapUrl: extraUrl = '', tag = '' } = {}) 
     audio.addEventListener('error', done, { once: true });
     try {
         await audio.play();
+        if (maxMs > 0) setTimeout(() => fadeAway(audio, done), Math.max(100, maxMs - 300));
         return true;
     } catch (err) {
         done();
         debugLog('Sound refused', err);
         return false;
     }
+}
+
+/** Turns a one-shot sound down over about a third of a second, then ends it. */
+function fadeAway(audio, done) {
+    const from = audio.volume;
+    let n = 0;
+    const timer = setInterval(() => {
+        n++;
+        if (n >= 10 || audio.paused || audio.ended) { clearInterval(timer); audio.pause(); done(); return; }
+        audio.volume = from * (1 - n / 10);
+    }, 30);
 }
 
 /** Which sounds were started by whom (playSound's tag), so one part can stop only its own. */

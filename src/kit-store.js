@@ -1,7 +1,8 @@
 import { getRequestHeaders } from '../../../../../script.js';
 import { getSettings, saveSettings } from './settings.js';
-import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl, githubRepoOf, packsFromTree, flatName, packFileUrl, packOf, isPicture, trimSoundMap } from './content-kit.js';
+import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl, githubRepoOf, packsFromTree, flatName, packFileUrl, packOf, isPicture, trimSoundMap, runJobs } from './content-kit.js';
 import { spriteFolderName } from './combat-map-core.js';
+import { ART_FOLDER } from './combat-art-core.js';
 
 /**
  * The parts of the Content Kit somebody chose, fetched one file at a time from GitHub and kept in this user's own folders:
@@ -12,7 +13,7 @@ import { spriteFolderName } from './combat-map-core.js';
  * whole kit would be, and whoever asked already copes with a file that is not there.
  */
 const FOLDER = 'worldkit-kit';
-const TARGETS = { sprites: () => spriteFolderName(getSettings().combatSpriteFolder), maps: () => 'worldkit-battle-maps' };
+const TARGETS = { sprites: () => spriteFolderName(getSettings().combatSpriteFolder), maps: () => 'worldkit-battle-maps', 'combat-art': () => ART_FOLDER, backdrops: () => 'mission-walks' };
 
 export const kitUrl = () => String(getSettings().contentKitUrl || '').trim() || DEFAULT_KIT_URL;
 
@@ -121,19 +122,13 @@ export async function downloadPack(pack, { groups = null, onProgress = () => {} 
     }
     const saved = [];
     let done = 0;
-    const queue = jobs.slice();
-    const work = async () => {
-        for (let job = queue.shift(); job; job = queue.shift()) {
-            saved.push(await job.save(job.rel ? await (await fetchRemote(job.rel)).blob() : null));
-            onProgress(++done, jobs.length);
-        }
-    };
-    const results = await Promise.allSettled(Array.from({ length: 6 }, work));
-    const failed = results.find(r => r.status === 'rejected');
+    const failed = await runJobs(jobs, async (job) => {
+        saved.push(await job.save(job.rel ? await (await fetchRemote(job.rel)).blob() : null));
+        onProgress(++done, jobs.length);
+    });
     if (failed) {
-        queue.length = 0;
         await drop(saved.filter(p => !before.includes(p)));
-        throw new Error(`The download stopped: ${failed.reason?.message || failed.reason} Nothing of it was kept.`);
+        throw new Error(`The download stopped: ${failed.error?.message || failed.error} Nothing of it was kept.`);
     }
     await drop(before.filter(p => !saved.includes(p)));
     await saveFile(indexName(pack.path), new Blob([JSON.stringify(saved)]));

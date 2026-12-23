@@ -3,6 +3,7 @@ import { extension_settings } from '../../../../extensions.js';
 import { importWorldInfo, deleteWorldInfo, world_names } from '../../../../world-info.js';
 import { Popup } from '../../../../popup.js';
 import { isAdmin } from '../../../../user.js';
+import { listWorkflowFiles, readWorkflowFile, saveWorkflowFile, deleteWorkflowFile, WORKFLOWS_CHANGED } from './comfy-workflow-files.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import { getSettings, saveSettings } from './settings.js';
 import { LOG_PREFIX, PRODUCT_NAME } from './constants.js';
@@ -17,7 +18,7 @@ import { chooseSoundCategories } from './ui-sound-library.js';
 import { soundSettings, saveSoundSettings, loadSoundMap, forgetSoundMap, effectiveMapUrl } from './sound-runtime.js';
 import {
     DEFAULT_KIT_URL, KIT_AREAS, isKitUrl, kitFolderName, kitFileUrl, normalizeCatalog, groupCatalog, scriptsFromFile, mergeRegexScripts,
-    formatBytes, kitPlace, packFileUrl,
+    formatBytes, kitPlace, kitPageUrl, packFileUrl,
 } from './content-kit.js';
 import { chosenPacks, readRemote, fetchRemote, downloadPack, removePack } from './kit-store.js';
 
@@ -63,7 +64,7 @@ async function loadRemote() {
     try {
         const { catalog, packs } = await readRemote();
         const { items } = normalizeCatalog(catalog);
-        const loose = items.filter(i => !['art', 'sounds', 'sprites', 'maps'].includes(i.type));
+        const loose = items.filter(i => !['art', 'sounds', 'sprites', 'maps', 'combat-art', 'backdrops'].includes(i.type));
         const packed = packs.map((pack) => {
             const said = items.find(i => i.type === pack.type && i.file.startsWith(`${pack.path}/`) && i.type !== 'art');
             const what = pack.type === 'sounds' ? 'sound file' : 'picture';
@@ -86,7 +87,7 @@ async function loadRemote() {
 /** What the screen lists: the whole download when it is here, else what GitHub has. */
 const listing = () => (state.status === 'ready' ? state.catalog : state.remote?.listing);
 /** What goes into Worldkit's own lists, and so can be found there and taken out again. */
-const IMPORTS = new Set(['system', 'world', 'characters', 'families', 'lorebook', 'items', 'scenes', 'regex', 'sounds']);
+const IMPORTS = new Set(['system', 'world', 'characters', 'families', 'lorebook', 'items', 'scenes', 'regex', 'sounds', 'workflow']);
 
 const savedUrl = () => {
     const url = String(getSettings().contentKitUrl || '').trim();
@@ -225,6 +226,19 @@ function isRegexInstalled(item) {
     return !!name && list.some(s => String(s?.scriptName ?? '').trim().toLowerCase() === name);
 }
 
+/** Saves a workflow into this profile's own workflow folder, asking before it goes over a file that differs. */
+async function importWorkflow(item, text) {
+    JSON.parse(text);   // a page or an error instead of the file must never be saved as a workflow
+    const file = baseName(item.file);
+    if ((await listWorkflowFiles()).includes(file)) {
+        if (await readWorkflowFile(file) === text) return `${file} is already in your workflows, and up to date.`;
+        if (!await Popup.show.confirm(`Replace ${file}?`, 'A workflow with this name is in your workflows folder and is not the same as this one. If you changed it yourself, your changes are lost.')) return null;
+    }
+    await saveWorkflowFile(file, text);
+    window.dispatchEvent(new CustomEvent(WORKFLOWS_CHANGED));
+    return `Saved in your workflows folder as ${file}. Pick it in the Phone's ComfyUI settings.`;
+}
+
 /** Imports one catalog entry. Returns a short sentence for the toast. */
 async function importItem(item) {
     const text = item.type === 'regex' ? '' : await fetchKitText(item.file);
@@ -323,8 +337,7 @@ async function importItem(item) {
             return `Saved as "${item.name}". Reload SillyTavern, then pick it in the Chat Completion presets.`;
         }
         case 'workflow':
-            await navigator.clipboard.writeText(text);
-            return 'Copied. Paste it into the Phone\'s ComfyUI workflow box.';
+            return importWorkflow(item, text);
         case 'regex': {
             const { added, replaced } = await importRegex(item);
             return `${added} added, ${replaced} updated. They work now; reload SillyTavern to see them in the Regex list.`;
@@ -387,6 +400,18 @@ async function footprint(item) {
                 saveSoundSettings();
                 await loadSoundMap(true);
                 return 'Sound Effects is switched off and no longer points at the kit.';
+            },
+        };
+    }
+    if (item.type === 'workflow') {
+        const file = baseName(item.file);
+        if (!(await listWorkflowFiles()).includes(file)) return null;
+        return {
+            names: [file],
+            remove: async () => {
+                await deleteWorkflowFile(file);
+                window.dispatchEvent(new CustomEvent(WORKFLOWS_CHANGED));
+                return `${file} is deleted from your workflows folder.`;
             },
         };
     }
@@ -492,7 +517,7 @@ async function scanInstalled() {
     const online = state.status !== 'ready';
     const imported = new Set(getSettings().kitImported || []);
     for (const item of listing()?.items || []) {
-        if (item.pack || !IMPORTS.has(item.type) || (online && !imported.has(item.file))) continue;
+        if (item.pack || !IMPORTS.has(item.type) || (online && item.type !== 'workflow' && !imported.has(item.file))) continue;
         try {
             const f = await footprint(item);
             if (f) found.set(item.file, f);
@@ -576,6 +601,7 @@ function itemRow(item, rerender) {
     const said = item.type === 'art'
         ? 'Used straight from this download: nothing to copy. The pictures show as soon as the download is here. To use '
             + 'your own instead, put files with the same names under data/<your user>/user/images/worldkit-art/.'
+        : item.type === 'workflow' ? 'A ComfyUI workflow for the Phone. Import saves it in your profile\'s workflows folder (user/workflows).'
         : item.description;
     if (said) text.append(document.createElement('br'), el('small', 'notes', said));
     row.append(text);
@@ -584,20 +610,27 @@ function itemRow(item, rerender) {
         row.append(button('Open the page', 'fa-arrow-up-right-from-square', () => { window.open(item.link, '_blank', 'noopener'); }, { title: item.link }));
         return row;
     }
+    if (item.type === 'tool') {
+        const buttons = el('div', 'snpc-kit-buttons');
+        const page = item.guide ? kitPageUrl(savedUrl(), item.guide) : '';
+        buttons.append(button('Download', 'fa-download', () => saveToBrowser(item), { title: 'Saves a zip where your browser keeps downloads' }));
+        if (page) buttons.append(button('Guide', 'fa-book-open', () => { window.open(page, '_blank', 'noopener'); }, { title: 'How to set it up and use it, on GitHub' }));
+        row.append(buttons);
+        return row;
+    }
     if (item.type === 'lora' || item.type === 'animation') {
         row.append(button('Download', 'fa-download', () => saveToBrowser(item), { title: 'Saves the file where your browser keeps downloads' }));
         return row;
     }
-    const copies = item.type === 'workflow';
     const mark = state.found.get(item.file) || (isRegexInstalled(item) ? {} : null);
     const installed = Boolean(mark);
-    if (installed) text.append(document.createElement('br'), el('small', 'notes', item.type === 'families' ? 'In the world you have open. Pressing Update adds back what is missing.' : item.type === 'system' ? 'In your worlds. Open it in World Management.' : 'Installed. Pressing Update refreshes it in place; it is never added twice.'));
-    const verb = copies ? 'Copy' : (installed ? 'Update' : 'Import');
+    if (installed) text.append(document.createElement('br'), el('small', 'notes', item.type === 'families' ? 'In the world you have open. Pressing Update adds back what is missing.' : item.type === 'workflow' ? 'In your workflows folder. Pick it in the Phone\'s ComfyUI settings.' : item.type === 'system' ? 'In your worlds. Open it in World Management.' : 'Installed. Pressing Update refreshes it in place; it is never added twice.'));
+    const verb = installed ? 'Update' : 'Import';
     const online = state.status !== 'ready';
     const buttons = el('div');
     buttons.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap;';
     // A world that is played in is never refreshed over: it is there, or it is removed and imported again.
-    if (!(installed && item.type === 'system')) buttons.append(button(verb, copies ? 'fa-copy' : (installed ? 'fa-rotate' : 'fa-file-import'), async () => {
+    if (!(installed && item.type === 'system')) buttons.append(button(verb, installed ? 'fa-rotate' : 'fa-file-import', async () => {
         state.busy = item.file;
         try {
             const sentence = await importItem(item);
@@ -692,6 +725,7 @@ function packRow(item, rerender) {
         if (item.type === 'sounds') return importItem({ ...item, onProgress: progress });
         const out = await downloadPack(pack, { onProgress: progress });
         if (item.type === 'sprites' || item.type === 'maps') await (await import('./combat-map-art.js')).loadMapArt();
+        if (item.type === 'combat-art') await (await import('./combat-art.js')).loadArtIndex(true);
         return `${out.files} picture${out.files === 1 ? '' : 's'} downloaded.${out.kept ? ` ${out.kept} of your own with the same name were left alone.` : ''}`;
     });
     if (busy) buttons.append(el('span', 'notes', 'Working... '), el('span', 'notes snpc-kit-progress', state.progress));
@@ -704,6 +738,7 @@ function packRow(item, rerender) {
                 if (item.type === 'sounds') await (await footprint(item))?.remove();
                 await removePack(pack.path);
                 if (item.type === 'sprites' || item.type === 'maps') await (await import('./combat-map-art.js')).loadMapArt();
+                if (item.type === 'combat-art') await (await import('./combat-art.js')).loadArtIndex(true);
                 return 'Removed.';
             }), { disabled: Boolean(state.busy) }));
         }
@@ -729,6 +764,7 @@ function renderCatalog(view, rerender) {
         const bytes = formatBytes(mine.reduce((n, s) => n + s.bytes, 0));
         head.append(el('b', '', area.label), el('small', 'notes', ` ${items.length}${bytes ? ` · ${bytes}` : ''}${here ? ` · ${here} on this computer` : ''}`));
         details.append(head);
+        if (area.note) details.append(el('p', 'notes', area.note));
         for (const section of mine) {
             if (mine.length > 1) details.append(el('h4', 'snpc-kit-type', section.label));
             if (section.type === 'families') details.append(el('p', 'notes', 'These go into the world you have open, for all its chats. Import the characters first: the trees find them by name.'));

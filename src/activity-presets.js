@@ -8,6 +8,8 @@
  * Pure data: no DOM, no SillyTavern imports.
  */
 
+import { withSteps } from './activity-craft-data.js';
+
 /** The Fire Emblem world preset. The world is the built-in combat type 'fe'. */
 export const FIRE_EMBLEM_PRESET = Object.freeze({
     format: 'worldkit-activities',
@@ -21,14 +23,19 @@ export const FIRE_EMBLEM_PRESET = Object.freeze({
         { id: 'study', label: 'Study', kind: 'memory', tab: 'study', icon: 'fa-book-open', blurb: 'Match the runes in the library. What you learn counts toward a class change.', solo: true },
         { id: 'potion', label: 'Brewing', kind: 'mastermind', off: true, tab: 'study', icon: 'fa-flask', blurb: 'Work out the recipe from the clues and brew a tonic.', solo: true },
         { id: 'tea', label: 'Tea Time', kind: 'tea', tab: 'leisure', icon: 'fa-mug-hot', blurb: 'Share a cup in the garden and see how the talk goes.' },
+        { id: 'meal', label: 'Share a Meal', kind: 'meal', tab: 'leisure', icon: 'fa-bowl-food', blurb: 'Sit down in the dining hall and eat with somebody. No cooking needed.' },
         { id: 'alchemy', label: 'Alchemy', kind: 'craft', craft: 'alchemy', tab: 'crafting', icon: 'fa-flask', blurb: 'Choose herbs and water, grind, simmer and seal a tonic.', solo: true },
         { id: 'smithing', label: 'Smithing', kind: 'craft', craft: 'smithing', tab: 'crafting', icon: 'fa-hammer', blurb: 'Choose metal and a handle, heat the work and strike it on the beat.', solo: true },
-        { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Time three steps and cook a dish in the kitchen.', solo: true },
-        { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Wait for a bite at the pond, hook it and reel it in.', solo: true },
-        { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'A steady mark crosses the lane. Tap when it is inside the ring.', solo: true },
-        { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'The mark speeds up and slows down. Tap when it is inside the ring.', solo: true },
+        { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Cook a dish by hand in the kitchen, then share the meal with your partner.', solo: true },
+        { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Cast into the pond near a shadow, strike, and keep the line tight, but never too tight.', solo: true },
+        { id: 'missions', label: 'Missions', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'The month\'s mission: take up to three people, clear the way and be graded for it.', solo: true, minutes: 180 },
+        { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'Targets pop up and fade. Tap each one before it is gone.', solo: true },
+        { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'Targets run, pop up, swing and fly past. Hit them before they get away.', solo: true },
+        { id: 'archery', label: 'Archery Range', kind: 'archery', tab: 'training', icon: 'fa-bullseye', blurb: 'Bow or fire magic, ten shots against your partner. Mind the distance and the wind.', solo: true },
+        { id: 'flight', label: 'Flying and Riding', kind: 'flight', tab: 'training', icon: 'fa-horse', blurb: 'Take a pegasus, wyvern or horse through the rings before time runs out, or race.', solo: true },
+        { id: 'rhythm', label: 'Sparring', kind: 'rhythm', tab: 'training', icon: 'fa-khanda', blurb: 'Parry on the beat with sword, lance, axe or fists. To its own beat, or to a song of yours.', solo: true },
         { id: 'exam', label: 'Certification exam', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass to raise a skill one rank and earn a seal. A professor examines you.' },
-        { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Tend the greenhouse beds. Plants grow as you tend them on different days.', solo: true },
+        { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Look after the greenhouse and come back later. Three good visits in a row and it is harvest time.', solo: true },
     ],
     // Study trains the magic-like skills. Without runes of its own the generic glyphs are used.
     study: { runes: [], profs: ['reason', 'faith', 'authority'] },
@@ -59,6 +66,33 @@ export const FIRE_EMBLEM_PRESET = Object.freeze({
  * reishi dust, wire and casings). Healing is done by kidō and special abilities and swords are not made, so neither is crafted.
  * Both use the shared craft engine: choose materials, prepare, tend (hold the gauge) and finish. Pure data.
  */
+
+/** Sewing: cut the cloth along its lines, stitch the seams, sew on any buttons, and knot it off. */
+const BL_SEAMS = [
+    [[[0.25, 0.3], [0.75, 0.3]]],
+    [[[0.25, 0.3], [0.75, 0.3]], [[0.75, 0.3], [0.75, 0.7]]],
+    [[[0.25, 0.3], [0.75, 0.3], [0.75, 0.7]], [[0.25, 0.3], [0.25, 0.7], [0.75, 0.7]]],
+];
+const BL_SEWING_STEPS = (level, recipe) => [
+    { id: 'cut', mech: 'slice', weight: 1, params: { lines: 2 + level }, art: { item: 'cloth' }, words: { title: 'Cut the cloth', hint: 'Swipe across each chalk line to cut along it.', done: 'Cleanly cut.' } },
+    { id: 'stitch', mech: 'trace', weight: 3, params: { paths: BL_SEAMS[Math.min(2, level - 1)], width: Math.max(0.045, 0.068 - 0.007 * level), ink: false }, art: { surface: 'paper' }, words: { title: 'Stitch the seams', hint: 'Sew along each seam from its dot, staying on the line.', hintButton: 'Hold the button to sew along the seam; let go to pause.', done: 'Neat stitches.', action: 'Sew (hold)' } },
+    ...((recipe?.slots || []).some(sl => (sl.tags || []).includes('trim')) ? [{ id: 'buttons', mech: 'assemble', weight: 1, params: { count: 2 + Math.min(2, level - 1) }, art: { surface: 'bench' }, words: { title: 'Sew on the buttons', hint: 'Press and drag each button to its mark. The lit one goes next.', hintButton: 'A marker sweeps across: press to stop it across, then press again to stop it down.', done: 'Buttons on.', action: 'Stop the marker' } }] : []),
+    { id: 'knot', mech: 'stamp', weight: 1, params: { rings: 1, markR: 0.09 }, art: { surface: 'paper' }, words: { title: 'Knot it off', hint: 'Tap the knot just as the ring closes on it.', done: 'Knotted off.', action: 'Knot' } },
+];
+
+/** Gadgetry: seat the parts, wire the circuit, tune the charge, and seal the casing. */
+const BL_CIRCUITS = [
+    [[[0.25, 0.35], [0.5, 0.35], [0.5, 0.65]]],
+    [[[0.25, 0.35], [0.5, 0.35], [0.5, 0.65]], [[0.5, 0.65], [0.75, 0.65], [0.75, 0.35]]],
+    [[[0.25, 0.35], [0.5, 0.35], [0.5, 0.65]], [[0.5, 0.65], [0.75, 0.65], [0.75, 0.35]], [[0.25, 0.35], [0.25, 0.7], [0.5, 0.65]]],
+];
+const BL_GADGET_STEPS = (level) => [
+    { id: 'seat', mech: 'assemble', weight: 1, params: { count: 2 + level }, art: { surface: 'bench' }, words: { title: 'Seat the parts', hint: 'Press and drag each part to its outline. The lit one goes next.', hintButton: 'A marker sweeps across: press to stop it across, then press again to stop it down.', done: 'Every part seated.', action: 'Stop the marker' } },
+    { id: 'wire', mech: 'trace', weight: 1, params: { paths: BL_CIRCUITS[Math.min(2, level - 1)], width: 0.06, ink: false }, art: { surface: 'board' }, words: { title: 'Wire the circuit', hint: 'Draw along each wire from its dot, staying on the line.', hintButton: 'Hold the button to move along the wire; let go to pause.', done: 'Wired up.', action: 'Draw (hold)' } },
+    { id: 'tune', mech: 'tune', weight: 2, params: { durationMs: 7000 + 1000 * level, drift: 0.2 + 0.04 * level, band: Math.max(0.07, 0.1 - 0.01 * level), surges: level - 1 }, art: { surface: 'board' }, words: { title: 'Tune the charge', hint: 'Press and drag: keep the ring on the glowing charge as it drifts.', hintButton: 'Hold the button to make the ring chase the charge.', done: 'The charge holds steady.', action: 'Hold to chase' } },
+    { id: 'seal', mech: 'stamp', weight: 1, params: { rings: 1, markR: 0.09 }, art: { surface: 'board' }, words: { title: 'Seal the casing', hint: 'Tap the seal just as the ring closes on it.', done: 'Sealed.', action: 'Seal' } },
+];
+
 const BL_SEWING = {
     id: 'sewing',
     label: 'Sewing',
@@ -82,13 +116,13 @@ const BL_SEWING = {
         { id: 'reishi-thread', name: 'Reishi Thread', match: ['reishi thread'], category: 'Thread', props: { warmth: 1, sturdiness: 9, fraying: 0 }, tags: ['thread', 'fine'], tier: 3, shape: '⬟', letter: 'R', color: '#9fc5e8' },
     ],
     effects: [
-        { prop: 'fraying', stage: 'tend', param: 'drift', per: 0.1, from: 3, label: 'Frayed cloth: the stitching will wander.' },
-        { prop: 'sturdiness', stage: 'finish', param: 'zone', per: 0.05, from: 5, label: 'Sturdy cloth: the last knot is easier.' },
-        { prop: 'warmth', stage: 'tend', param: 'progress', per: 0.04, from: 8, label: 'A thick piece: it takes longer to stitch.' },
+        { prop: 'fraying', stage: 'mech', param: 'ease', per: -0.03, from: 3, label: 'Frayed cloth: the seams are harder to keep straight.' },
+        { prop: 'sturdiness', stage: 'mech', param: 'ease', per: 0.02, from: 6, label: 'Sturdy cloth: every step is a little easier.' },
     ],
-    stages: [{ stage: 'prep', weight: 1 }, { stage: 'tend', weight: 3 }, { stage: 'finish', weight: 1 }],
+    // Prepare the materials, then the hands-on steps: cut, stitch, sew on buttons, knot off.
+    stages: [{ stage: 'prep', weight: 1 }, { stage: 'mech', weight: 4 }],
     terms: { tended: 'the stitching', craftVerb: 'Sew', workplace: 'the sewing room', prep: 'Cut', finish: 'Knot off' },
-    recipes: [
+    recipes: withSteps(BL_SEWING_STEPS, 'sewing', [
         {
             id: 'cloth-pouch', name: 'Cloth Pouch', level: 1, desc: 'A small drawstring pouch. Any cloth and plain thread.',
             slots: [{ id: 'cloth', label: 'a cloth', tags: ['cloth'] }, { id: 'thread', label: 'thread', tags: ['thread'] }],
@@ -119,7 +153,20 @@ const BL_SEWING = {
             targets: { warmth: { min: 9, ideal: [11, 16], max: 20 }, sturdiness: { min: 5, ideal: [6, 10], max: 10 }, fraying: { ideal: [0, 3], max: 5 } },
             outputs: { perfect: { name: 'Warm Coat', note: 'finely tailored', qty: 1 }, good: { name: 'Warm Coat', note: 'well tailored' }, fair: { name: 'Warm Coat', note: 'ill-fitting' }, failed: { name: 'Tangled Mess', note: 'a knot of thread' } },
         },
-    ],
+        // Hidden recipes: not on the list until found by experimenting.
+        {
+            id: 'patchwork-quilt', name: 'Patchwork Quilt', level: 2, hidden: true, desc: 'Two kinds of cloth pieced together and quilted.',
+            slots: [{ id: 'cloth', label: 'a soft cloth', materials: ['cotton-cloth'] }, { id: 'cloth2', label: 'a rough cloth', materials: ['hemp-cloth'] }, { id: 'thread', label: 'thread', tags: ['thread'] }],
+            targets: { sturdiness: { min: 4, ideal: [5, 8], max: 10 } },
+            outputs: { perfect: { name: 'Patchwork Quilt', note: 'beautifully pieced', qty: 1 }, good: { name: 'Patchwork Quilt', note: 'well made' }, fair: { name: 'Patchwork Quilt', note: 'a little uneven' }, failed: { name: 'Scraps', note: 'cut wrong' } },
+        },
+        {
+            id: 'spirit-ribbon', name: 'Spirit Ribbon', level: 3, hidden: true, desc: 'A silk ribbon sewn with reishi thread. It shimmers.',
+            slots: [{ id: 'cloth', label: 'a fine cloth', materials: ['silk-cloth'] }, { id: 'thread', label: 'a glowing thread', materials: ['reishi-thread'] }],
+            targets: { fraying: { ideal: [0, 4], max: 5 } },
+            outputs: { perfect: { name: 'Spirit Ribbon', note: 'shimmering', qty: 1 }, good: { name: 'Spirit Ribbon', note: 'well made' }, fair: { name: 'Spirit Ribbon', note: 'a little frayed' }, failed: { name: 'Scraps', note: 'cut wrong' } },
+        },
+    ]),
 };
 
 const BL_GADGETRY = {
@@ -145,13 +192,13 @@ const BL_GADGETRY = {
         { id: 'hollow-residue', name: 'Hollow Residue', match: ['hollow residue', 'residue'], category: 'Reishi', props: { charge: 10, precision: 2, instability: 8 }, tags: ['reishi', 'volatile'], tier: 3, shape: '♥', letter: 'R', color: '#7b4a8c' },
     ],
     effects: [
-        { prop: 'instability', stage: 'tend', param: 'drift', per: 0.1, from: 3, label: 'An unstable build: the tuning will drift.' },
-        { prop: 'precision', stage: 'finish', param: 'zone', per: 0.05, from: 6, label: 'A precise build: the final seal is easier.' },
-        { prop: 'charge', stage: 'tend', param: 'progress', per: 0.04, from: 8, label: 'A heavy charge: it takes longer to tune.' },
+        { prop: 'instability', stage: 'mech', param: 'drift', per: 0.1, from: 3, label: 'An unstable build: the charge will drift.' },
+        { prop: 'precision', stage: 'mech', param: 'ease', per: 0.03, from: 6, label: 'A precise build: every step is a little easier.' },
     ],
-    stages: [{ stage: 'prep', weight: 1 }, { stage: 'tend', weight: 3 }, { stage: 'finish', weight: 1 }],
+    // Prepare the materials, then the hands-on steps: seat the parts, wire it, tune the charge, seal the casing.
+    stages: [{ stage: 'prep', weight: 1 }, { stage: 'mech', weight: 4 }],
     terms: { tended: 'the tuning', craftVerb: 'Build', workplace: 'the back room of the shop', prep: 'Assemble', finish: 'Seal' },
-    recipes: [
+    recipes: withSteps(BL_GADGET_STEPS, 'workshop', [
         {
             id: 'soul-candy', name: 'Soul Candy', level: 1, desc: 'A small pill packed with spirit energy. Reishi and a binder.',
             slots: [{ id: 'reishi', label: 'reishi', tags: ['reishi'] }, { id: 'binder', label: 'a binder', tags: ['binder'] }],
@@ -176,8 +223,22 @@ const BL_GADGETRY = {
             targets: { charge: { min: 10, ideal: [12, 17], max: 20 }, precision: { min: 6, ideal: [7, 10], max: 10 }, instability: { ideal: [0, 4], max: 6 } },
             outputs: { perfect: { name: 'Spirit Lantern', note: 'glows beautifully', qty: 1 }, good: { name: 'Spirit Lantern', note: 'glows steadily' }, fair: { name: 'Spirit Lantern', note: 'dim' }, failed: { name: 'Fizzled Gadget', note: 'a failed build' } },
         },
-    ],
+        // Hidden recipes: not on the list until found by experimenting.
+        {
+            id: 'signal-charm', name: 'Signal Charm', level: 1, hidden: true, desc: 'A little charm that hums when a friend is near. Wire and paste.',
+            slots: [{ id: 'wire', label: 'a wire', tags: ['wire'] }, { id: 'binder', label: 'a binder', tags: ['binder'] }],
+            targets: { precision: { min: 5, ideal: [6, 9], max: 10 } },
+            outputs: { perfect: { name: 'Signal Charm', note: 'hums clearly', qty: 2 }, good: { name: 'Signal Charm', note: 'works well' }, fair: { name: 'Signal Charm', note: 'faint' }, failed: { name: 'Fizzled Gadget', note: 'a failed build' } },
+        },
+        {
+            id: 'memory-replacer', name: 'Memory Replacer', level: 2, hidden: true, desc: 'A small device that fogs a memory. A crystal, a coil and a casing.',
+            slots: [{ id: 'crystal', label: 'a strong reishi', materials: ['reishi-crystal'] }, { id: 'coil', label: 'a coil', materials: ['spring-coil'] }, { id: 'casing', label: 'a casing', tags: ['casing'] }],
+            targets: { instability: { ideal: [0, 4], max: 5 } },
+            outputs: { perfect: { name: 'Memory Replacer', note: 'works smoothly', qty: 1 }, good: { name: 'Memory Replacer', note: 'works well' }, fair: { name: 'Memory Replacer', note: 'leaves a headache' }, failed: { name: 'Fizzled Gadget', note: 'a failed build' } },
+        },
+    ]),
 };
+
 
 /**
  * The Bleach sealing craft: paper charms written with a brush and sealed with a stamp. It is a hands-on craft: after the paper is
@@ -350,38 +411,44 @@ export const BLEACH_PRESET = Object.freeze({
     activities: [
         { id: 'study', label: 'Study', kind: 'memory', tab: 'study', icon: 'fa-book-open', blurb: 'Match the kanji in the academy library. What you learn deepens your spiritual insight.', solo: true },
         { id: 'tea', label: 'Tea Time', kind: 'tea', tab: 'leisure', icon: 'fa-mug-hot', blurb: 'Share a cup of tea and a sweet, and see how the talk goes.' },
+        { id: 'meal', label: 'Share a Meal', kind: 'meal', tab: 'leisure', icon: 'fa-bowl-food', blurb: 'Sit down to a meal with somebody, at a table laid by you. No cooking needed.' },
         { id: 'sewing', label: 'Sewing', kind: 'craft', craft: 'sewing', tab: 'crafting', icon: 'fa-scissors', blurb: 'Choose cloth, thread and buttons, cut, stitch and knot off a small good.', solo: true },
         { id: 'gadgetry', label: 'Gadgetry', kind: 'craft', craft: 'gadgetry', tab: 'crafting', icon: 'fa-gears', blurb: 'Assemble reishi, wire and casings into a shop invention, then tune and seal it.', solo: true },
         { id: 'sealing', label: 'Sealing Tags', kind: 'craft', craft: 'sealing', tab: 'crafting', icon: 'fa-scroll', blurb: 'Write a charm stroke by stroke with a brush and ink, then press the seal.', solo: true },
         { id: 'gigai', label: 'Gigai Workshop', kind: 'craft', craft: 'gigai', tab: 'crafting', icon: 'fa-person', blurb: 'Seat the parts, wire the nerves, tune the soul and seat the core.', solo: true },
-        { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Cook a dish in the kitchen, hands on.', solo: true },
-        { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Wait for a bite at the river, hook it and reel it in.', solo: true },
-        { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Tend the garden beds. Plants grow as you tend them on different days.', solo: true },
-        { id: 'zanjutsu', label: 'Sword Practice', kind: 'drill', drill: 'zanjutsu', tab: 'training', icon: 'fa-khanda', blurb: 'Strike the swinging post inside the ring.', solo: true },
-        { id: 'kido', label: 'Kidō Practice', kind: 'drill', drill: 'kido', tab: 'training', icon: 'fa-wand-sparkles', blurb: 'Release the spell when the mark is in the ring.', solo: true },
-        { id: 'hoho', label: 'Flash Step Drill', kind: 'drill', drill: 'hoho', tab: 'training', icon: 'fa-wind', blurb: 'Step on the beat as the marker darts across.', solo: true },
+        { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Cook a dish in the kitchen, hands on, then share the meal with your partner.', solo: true },
+        { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Cast into the river near a shadow, strike, and keep the line tight, but never too tight.', solo: true },
+        { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Look after the garden and come back later. Three good visits in a row and it is harvest time.', solo: true },
+        { id: 'missions', label: 'Hollow hunts', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'Take up to three people on a hunt: hollows, souls to protect, and a rating.', solo: true, minutes: 180 },
+        { id: 'zanjutsu', label: 'Sword Practice', kind: 'drill', drill: 'zanjutsu', tab: 'training', icon: 'fa-khanda', blurb: 'Swipe the way the arrow points as the ring closes.', solo: true },
+        { id: 'kido', label: 'Kidō Practice', kind: 'drill', drill: 'kido', tab: 'training', icon: 'fa-wand-sparkles', blurb: 'Trace the incantation through its points before it fizzles.', solo: true },
+        { id: 'hoho', label: 'Flash Step Drill', kind: 'drill', drill: 'hoho', tab: 'training', icon: 'fa-wind', blurb: 'Step into the right lane on the beat.', solo: true },
+        { id: 'moving', label: 'Hollow Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'Hollow masks run, pop up, swing and fly past. Hit them, and spare the lost souls.', solo: true },
+        { id: 'archery', label: 'Kidō Range', kind: 'archery', tab: 'training', icon: 'fa-fire', blurb: 'Kidō or a spirit bow, ten shots against your partner. Mind the distance and the wind.', solo: true },
+        { id: 'flight', label: 'Flash Step Run', kind: 'flight', tab: 'training', icon: 'fa-bolt', blurb: 'Run on the air over the Seireitei: collect the rings in time, or race.', solo: true },
+        { id: 'rhythm', label: 'Sparring Kata', kind: 'rhythm', tab: 'training', icon: 'fa-khanda', blurb: 'Zanjutsu or hakuda on the beat; let the feints pass. To its own beat, or to a song of yours.', solo: true },
         { id: 'exam', label: 'Promotion trial', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass to raise a skill one grade and earn a writ. A captain sets it.' },
     ],
     // Kanji for the matching game (demon/spirit art, way, slash, fist, step, bind, spirit, blade).
-    study: { runes: ['鬼', '道', '斬', '拳', '歩', '縛', '霊', '刀'], profs: ['kido', 'bakudo', 'healing_kido'] },
+    study: { runes: ['鬼', '道', '斬', '拳', '歩', '縛', '霊', '刀'], meanings: { '鬼': 'demon', '道': 'way', '斬': 'cut', '拳': 'fist', '歩': 'step', '縛': 'bind', '霊': 'spirit', '刀': 'sword' }, profs: ['kido', 'bakudo', 'healing_kido'] },
     // The drills: each trains one of the Bleach skills (ids of the Bleach combat type).
     drills: {
-        zanjutsu: { id: 'zanjutsu', label: 'Sword Practice', prof: 'zanjutsu', rounds: 6, wobble: 0.25, speed: 1.05, ring: 0.95, blurb: 'Strike the swinging post when it is inside the ring.', sound: 'sword_slash', terms: { mark: 'practice post', action: 'Strike', place: 'the dojo' } },
-        kido: { id: 'kido', label: 'Kidō Practice', prof: 'kido', rounds: 6, wobble: 0, speed: 1, ring: 1, blurb: 'Hold the incantation, then release when the mark is inside the ring.', sound: 'magic_cast', terms: { mark: 'target', action: 'Release', place: 'the training grounds' } },
-        hoho: { id: 'hoho', label: 'Flash Step Drill', prof: 'hoho', rounds: 8, wobble: 0.6, speed: 1.2, ring: 0.85, blurb: 'The marker darts and slows. Step when it is inside the ring.', sound: 'flash_step', terms: { mark: 'marker', action: 'Step', place: 'the training grounds' } },
+        zanjutsu: { id: 'zanjutsu', label: 'Sword Practice', mechanic: 'swipe', prof: 'zanjutsu', rounds: 8, wobble: 0.25, speed: 1.05, ring: 0.95, blurb: 'Strike the way the arrow on the post points, just as the ring closes.', sound: 'sword_slash', terms: { mark: 'practice post', action: 'Strike', place: 'the dojo' } },
+        kido: { id: 'kido', label: 'Kidō Practice', mechanic: 'sigil', prof: 'kido', rounds: 6, wobble: 0, speed: 1, ring: 1, blurb: 'Trace the incantation through its points in order before the spell fizzles.', sound: 'magic_cast', terms: { mark: 'incantation', action: 'Release', place: 'the training grounds' } },
+        hoho: { id: 'hoho', label: 'Flash Step Drill', mechanic: 'beat', prof: 'hoho', rounds: 12, wobble: 0.6, speed: 1.1, ring: 0.85, blurb: 'Step into the right lane on the beat as each mark reaches the line.', sound: 'flash_step', terms: { mark: 'step', action: 'Step', place: 'the training grounds' } },
     },
     crafts: { sewing: BL_SEWING, gadgetry: BL_GADGETRY, sealing: BL_SEALING, gigai: BL_GIGAI },
     potion: { recipe: 'Soul Remedy', failed: 'Bitter Draught', names: {}, profs: [] },
     harvest: {
         recipes: [
-            { id: 'misosoup', name: 'Miso Soup', needs: [], desc: 'Warm, salty and always possible.', restore: 16 },
-            { id: 'onigiri', name: 'Onigiri', needs: [], desc: 'Pressed rice with a pickled plum.', restore: 14 },
-            { id: 'tamagoyaki', name: 'Tamagoyaki', needs: [], desc: 'A rolled sweet omelette.', restore: 12 },
-            { id: 'shioyaki', name: 'Grilled Fish', needs: [{ label: 'a fish', any: BL_FISH, qty: 1 }], desc: 'Salted and grilled over coals.', restore: 28 },
+            { id: 'misosoup', name: 'Miso Soup', needs: [], desc: 'Warm, salty and always possible.', restore: 16, steps: [{ do: 'chop', what: ['Tofu', 'Spring onion'] }, { do: 'pour', what: ['Water', 'Dashi'] }, { do: 'skim' }, { do: 'stir' }, { do: 'season', taste: 'salty' }], dish: 'stew' },
+            { id: 'onigiri', name: 'Onigiri', needs: [], desc: 'Pressed rice with a pickled plum.', restore: 14, steps: [{ do: 'pour', what: ['Rice', 'Water'] }, { do: 'skim' }, { do: 'drain' }, { do: 'fold', what: ['Pickled plum'] }, { do: 'season', taste: 'salty' }], dish: 'rice' },
+            { id: 'tamagoyaki', name: 'Tamagoyaki', needs: [], desc: 'A rolled sweet omelette.', restore: 12, steps: [{ do: 'crack' }, { do: 'whisk' }, { do: 'season', taste: 'sweet' }, { do: 'flip' }, { do: 'draw', what: ['Soy sauce'] }] },
+            { id: 'shioyaki', name: 'Grilled Fish', needs: [{ label: 'a fish', any: BL_FISH, qty: 1 }], desc: 'Salted and grilled over coals.', restore: 28, steps: [{ do: 'scale', what: ['Fish'] }, { do: 'season', taste: 'salty' }, { do: 'grill', what: ['Fish'] }, { do: 'grate', what: ['Daikon'] }, { do: 'squeeze', what: ['Yuzu'] }] },
             { id: 'nabe', name: 'Fish Hotpot', needs: [{ label: 'a fish', any: BL_FISH, qty: 1 }, { label: 'a vegetable', any: BL_VEG, qty: 1 }], desc: 'A bubbling pot for sharing.', restore: 38 },
             { id: 'tempura', name: 'Vegetable Tempura', needs: [{ label: '2 vegetables', any: BL_VEG, qty: 2 }], desc: 'Light and crisp.', restore: 22 },
             { id: 'nimono', name: 'Simmered Vegetables', needs: [{ label: '2 vegetables', any: BL_VEG, qty: 2 }], desc: 'Slowly simmered in dashi.', restore: 20 },
-            { id: 'fruitdango', name: 'Fruit Dango', needs: [{ label: '2 fruits', any: BL_FRUIT, qty: 2 }], desc: 'Sweet rice dumplings on a stick.', restore: 14 },
+            { id: 'fruitdango', name: 'Fruit Dango', needs: [{ label: '2 fruits', any: BL_FRUIT, qty: 2 }], desc: 'Sweet rice dumplings on a stick.', restore: 14, steps: [{ do: 'pound' }, { do: 'chop' }, { do: 'thread' }, { do: 'grill' }, { do: 'spread', what: ['Honey'] }] },
         ],
         fish: [
             { name: 'Dojo Loach', weight: 34, difficulty: 1, size: 1 },
