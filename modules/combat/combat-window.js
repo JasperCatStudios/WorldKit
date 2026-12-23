@@ -18,6 +18,7 @@ import { project } from '../../src/combat-roles.js';
 import { wheelNote } from '../../src/combat-elements.js';
 import { profileText } from '../../src/profile-text.js';
 import { contextBlocks } from '../../src/context-blocks.js';
+import { cognitionForVoice, voiceSkips } from '../../src/cognition-voice.js';
 import { requestOnConnection } from '../../src/connections.js';
 import { DIALOGUE_RULE, dialogueOnly, speakLine, narrateAction } from '../../src/spoken-line.js';
 import { addRecord, tallyAgainst, rivalryBlock } from '../../src/rivalry.js';
@@ -1533,17 +1534,28 @@ function fightSoFar() {
     return `[THE FIGHT SO FAR: round ${state.round}. ${people}.\n${recent}]`;
 }
 
-function watcherSystem(name) {
+/**
+ * What the people who speak now remember, how they see the others here and what they know, from Cognition ('' when that is off, and
+ * for a fighter with no card). Everyone in the fight and at its side counts as there, and so does the player.
+ */
+function fightCognition(names) {
+    const { state } = session;
+    const said = state.log.slice(-6).map(describe).concat((session.chat || []).slice(-6).map(m => `${m.who}: ${m.text}`)).join('\n');
+    return cognitionForVoice('combat', { voices: names, present: [...Object.values(state.fighters).map(f => f.name), ...(session.spectators || [])], said });
+}
+
+function watcherSystem(name, know = '') {
     const { state, type } = session;
     const record = (getSettings().characters || []).find(c => c?.name === name);
     const profile = record ? String(profileText(record) || '').slice(0, 2500) : '';
     const sides = sidesOfFight(state);
     const fighting = `${andList(sides.mine.map(f => f.name))} against ${andList(sides.foes.map(f => f.name))}`;
     return [
-        ...contextBlocks('combat'),
+        ...contextBlocks('combat', { skip: voiceSkips('combat') }),
         `You are ${name}, watching ${state.mode === 'spar' ? 'a sparring match' : 'a real fight'} (${type.name}) between ${fighting}. `
         + 'You are standing to the side and are not fighting. Do not decide how any blow lands. ' + DIALOGUE_RULE,
         profile ? `[ABOUT ${name}:\n${profile}\n]` : '',
+        know,
         fightSoFar(),
     ].filter(Boolean).join('\n\n');
 }
@@ -1557,10 +1569,12 @@ async function watcherLine(turn) {
     if (session.notableCount % 2) return;
     session.watcherAt = ((session.watcherAt ?? -1) + 1) % session.spectators.length;
     const name = session.spectators[session.watcherAt];
-    const system = `${watcherSystem(name)}\n\n[React to what just happened in one short line, in your own voice.] ${DIALOGUE_RULE}`;
     session.talking = true;
     drawChat();
     try {
+        const know = await fightCognition([name]);
+        if (session !== fight) return;
+        const system = `${watcherSystem(name, know)}\n\n[React to what just happened in one short line, in your own voice.] ${DIALOGUE_RULE}`;
         const raw = await requestOnConnection('combatProfileId', system, `${name}:`, 120);
         const line = dialogueOnly(raw, name);
         if (session === fight && line) {
@@ -1602,8 +1616,8 @@ function standing(f) {
     return h ? `${percentOf(h.cur, h.max)}% health` : 'unknown condition';
 }
 
-function chatSystem(name) {
-    if (session.spectators?.includes(name)) return watcherSystem(name);
+function chatSystem(name, know = '') {
+    if (session.spectators?.includes(name)) return watcherSystem(name, know);
     const { state, type } = session;
     const record = (getSettings().characters || []).find(c => c?.name === name);
     const profile = record ? String(profileText(record) || '').slice(0, 2500) : '';
@@ -1611,12 +1625,13 @@ function chatSystem(name) {
     const recent = state.log.slice(-6).map(describe).join('\n');
     const people = state.order.map(id => `${state.fighters[id].name}: ${standing(state.fighters[id])}${state.fighters[id].down ? ', out of it' : ''}`).join('; ');
     return [
-        ...contextBlocks('combat'),
+        ...contextBlocks('combat', { skip: voiceSkips('combat') }),
         (session.spectator
             ? `You are ${name}, in the middle of ${state.mode === 'spar' ? 'a sparring match' : 'a real fight'} (${type.name}). Someone is watching from the side and talking to you; they are not fighting. `
             : `You are ${name}, in the middle of ${state.mode === 'spar' ? 'a sparring match' : 'a real fight'} (${type.name}) with ${me} present. `)
         + 'Do not decide how any blow lands. ' + DIALOGUE_RULE,
         profile ? `[ABOUT ${name}:\n${profile}\n]` : '',
+        know,
         rivalryBlock(name, me),
         `[THE FIGHT SO FAR: round ${state.round}. ${people}.\n${recent}]`,
     ].filter(Boolean).join('\n\n');
@@ -1633,12 +1648,14 @@ async function lineAfterTurn(turn) {
     const what = events.length
         ? events.map(e => (e.flee || e.tool ? describe(e) : `${BANDS[e.band] || e.band}${e.taken > 0 ? `, took ${Math.round(e.taken / Math.max(1, session.state.fighters[e.target].view.pools[e.pool]?.max || 1) * 100)}% of ${e.pool}` : ''}`)).join('; ')
         : 'they could not act';
-    const system = chatSystem(actor.name) + '\n\n'
-        + `[You just took your turn against ${target?.name || 'them'}: ${what}.] `
-        + 'Say one short line about it, in your own voice. ' + DIALOGUE_RULE;
     session.talking = true;
     drawChat();
     try {
+        const know = await fightCognition([actor.name]);
+        if (session !== fight) return;
+        const system = chatSystem(actor.name, know) + '\n\n'
+            + `[You just took your turn against ${target?.name || 'them'}: ${what}.] `
+            + 'Say one short line about it, in your own voice. ' + DIALOGUE_RULE;
         const raw = await requestOnConnection('combatProfileId', system, `${actor.name}:`, 120);
         const line = dialogueOnly(raw, actor.name);
         if (session === fight && line) {
@@ -1670,12 +1687,14 @@ async function fleeReaction(turn) {
     if (!speaker) return;
     const how = ev.escaped ? 'got away from the fight' : ev.cutDown ? 'was cut down trying to run' : 'tried to run and was caught';
     const whose = speaker.side === runner.side ? 'your own side' : 'the other side';
-    const system = chatSystem(speaker.name) + '\n\n'
-        + `[${runner.name}, from ${whose}, just ${how}.] `
-        + 'Say one short line about it, in your own voice. ' + DIALOGUE_RULE;
     session.talking = true;
     drawChat();
     try {
+        const know = await fightCognition([speaker.name]);
+        if (session !== fight) return;
+        const system = chatSystem(speaker.name, know) + '\n\n'
+            + `[${runner.name}, from ${whose}, just ${how}.] `
+            + 'Say one short line about it, in your own voice. ' + DIALOGUE_RULE;
         const raw = await requestOnConnection('combatProfileId', system, `${speaker.name}:`, 120);
         const line = dialogueOnly(raw, speaker.name);
         if (session === fight && line) {
@@ -1710,7 +1729,7 @@ const GROUP_TALK_MAX = 8;
 const isGroupTalk = (to) => to === '*' || to === '@player' || to === '@foe';
 
 /** The system prompt for answering a whole group in one request: everyone's profile, the fight so far, how to reply. */
-function groupChatSystem(names, me) {
+function groupChatSystem(names, me, know = '') {
     const { state, type } = session;
     const profiles = names.map((n) => {
         const record = (getSettings().characters || []).find(c => c?.name === n);
@@ -1718,11 +1737,12 @@ function groupChatSystem(names, me) {
         return profile ? `[ABOUT ${n}:\n${profile}\n]` : '';
     });
     return [
-        ...contextBlocks('combat'),
+        ...contextBlocks('combat', { skip: voiceSkips('combat') }),
         `You are voicing ${andList(names)} in the middle of ${state.mode === 'spar' ? 'a sparring match' : 'a real fight'} (${type.name}). `
         + (session.spectator ? 'Someone is watching from the side and talking to them; they are not fighting. ' : `${me} is present. `)
         + 'Do not decide how any blow lands. ' + DIALOGUE_RULE,
         ...profiles,
+        know,
         fightSoFar(),
         groupInstruction(names, me),
     ].filter(Boolean).join('\n\n');
@@ -1732,7 +1752,9 @@ function groupChatSystem(names, me) {
 async function groupReply(names, me) {
     const fight = session;
     const history = session.chat.slice(-10).map(m => `${m.who}: ${m.text}`).join('\n');
-    const raw = await requestOnConnection('combatProfileId', groupChatSystem(names, me), history, Math.min(500, 110 * names.length));
+    const know = await fightCognition(names);
+    if (session !== fight) return;
+    const raw = await requestOnConnection('combatProfileId', groupChatSystem(names, me, know), history, Math.min(500, 110 * names.length));
     if (session !== fight) return;
     const lines = parseGroupReply(raw, names, { also: [me, ...Object.values(session.state.fighters).map(f => f.name), ...(session.spectators || [])].filter(n => !names.includes(n)) });
     if (!lines.length) { toastr.info('None of them had anything to say.', PRODUCT_NAME); return; }
@@ -1771,7 +1793,9 @@ async function answerTalk(to) {
             const name = targets[0];
             const history = session.chat.slice(-8).map(m => `${m.who}: ${m.text}`).join('\n');
             const label = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const reply = String(await requestOnConnection('combatProfileId', chatSystem(name),
+            const know = await fightCognition([name]);
+            if (session !== fight) return;
+            const reply = String(await requestOnConnection('combatProfileId', chatSystem(name, know),
                 `${history}\n${name}:`, 300) || '').trim().replace(new RegExp(`^${label}\\s*:\\s*`, 'i'), '');
             const line = dialogueOnly(reply, name);
             if (session === fight) {
@@ -1807,7 +1831,8 @@ async function answerReadyTalk(name) {
         const record = records.find(r => r.name === name);
         const profile = record ? String(profileText(record) || (isGeneric(record) ? `A ${record.className}. ${record.note || ''}` : '') || '').slice(0, 2500) : '';
         const history = current.chat.slice(-8).map(m => `${m.who}: ${m.text}`).join('\n');
-        const prompt = [...contextBlocks('combat'), `You are ${name}, preparing for a ${current.mode === 'spar' ? 'spar' : 'fight'} in ${current.type.name}. The fight has not started. Respond in character without deciding the outcome. ${DIALOGUE_RULE}`, profile ? `[ABOUT ${name}:\n${profile}\n]` : ''].filter(Boolean).join('\n\n');
+        const know = await cognitionForVoice('combat', { voices: [name], present: records.filter(Boolean).map(r => r.name), said: history });
+        const prompt = [...contextBlocks('combat', { skip: voiceSkips('combat') }), `You are ${name}, preparing for a ${current.mode === 'spar' ? 'spar' : 'fight'} in ${current.type.name}. The fight has not started. Respond in character without deciding the outcome. ${DIALOGUE_RULE}`, profile ? `[ABOUT ${name}:\n${profile}\n]` : '', know].filter(Boolean).join('\n\n');
         const reply = await requestOnConnection('combatProfileId', prompt, `${history}\n${name}:`, 300);
         const line = dialogueOnly(String(reply || ''), name);
         current.chat.push({ who: name, text: line || '...', reply: true });
