@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chatterboxTable, CHATTERBOX_TONES, DEFAULT_TONE_TAGS } from '../src/tts-text.js';
 import { buildDeliveryPrompt } from '../src/delivery-core.js';
-import { faceForReaction, framePortrait, readMovingPack, talkTime, MOVING_FORMAT, MOVING_FORMAT_PICTURES } from '../src/moving-portrait-core.js';
+import { faceForFeeling, faceForReaction, framePortrait, readMovingPack, talkTime, MOVING_FORMAT, MOVING_FORMAT_PICTURES } from '../src/moving-portrait-core.js';
 
 test('Chatterbox is offered only the tags it acts on', () => {
     const table = chatterboxTable(DEFAULT_TONE_TAGS);
@@ -59,4 +59,17 @@ test('a frame is filled and comes closer to a small head', () => {
         assert.ok(v.y <= rig.head[1] && v.y + v.h >= rig.head[1] + rig.head[2], 'the whole head shows');
     }
     assert.ok(150 / framePortrait(figure, 154, 150).h > 0.4, 'close on a phone');
+});
+
+test('every expression has a face, and a portrait with few faces still answers', async () => {
+    const { SPRITE_LABELS, normalizeSpriteSettings } = await import('../src/scene-sprites-core.js');
+    const all = ['Neutral', 'Happy', 'Angry', 'Sad', 'Surprised', 'Blush'];
+    const say = (l, names = all) => faceForFeeling(l, names);
+    assert.deepEqual(['joy', 'anger', 'grief', 'fear', 'love', 'neutral', 'curiosity'].map(l => say(l)), ['Happy', 'Angry', 'Sad', 'Surprised', 'Blush', 'Neutral', 'Neutral']);
+    for (const l of SPRITE_LABELS) { assert.ok(all.includes(say(l))); assert.equal(say(l, ['Neutral']), 'Neutral'); }
+    assert.equal(say('love', ['Neutral', 'Happy']), 'Happy');
+    assert.equal(say('smug', ['Neutral', 'Smug']), 'Smug', 'a custom expression with a face of that name');
+    assert.equal(say('joy', ['Angry']), 'Angry');
+    assert.equal(normalizeSpriteSettings({}).moving, true);
+    assert.equal(normalizeSpriteSettings({ moving: false }).moving, false);
 });

@@ -104,6 +104,8 @@ export function repairSpriteSettings(raw) {
     s.source = pick(s.source, SPRITE_SOURCES, 'classifier');
     // Any label, a custom expression's too; a fallback with no picture in a folder falls to neutral there (chooseSprite).
     s.fallback = normLabel(s.fallback) || 'neutral';
+    // Someone with a moving portrait shows it instead of a still picture.
+    s.moving = s.moving !== false;
     s.focusLatest = s.focusLatest !== false;
     s.dim = num(s.dim, 0, 90, 30);
     s.hideSillyTavern = s.hideSillyTavern !== false;

@@ -212,6 +212,7 @@
     transition: left .4s ease, bottom .4s ease, width .3s ease, height .3s ease, opacity .25s ease, filter .25s ease;
     filter: drop-shadow(2px 2px 2px #51515199);
 }
+#worldkit-sprite-stage .wk-sprite canvas { width: 100%; height: 100%; display: block; }
 #worldkit-sprite-stage .wk-sprite img {
     width: 100%;
     height: 100%;
@@ -309,7 +310,7 @@ body.wk-sprites-hide-st #visual-novel-wrapper { display: none !important; }
 
 /* ---- Scene sprite effects: small moves, marks above the head ---- */
 #worldkit-sprite-stage .wk-sprite-body { width: 100%; height: 100%; display: flex; align-items: flex-end; justify-content: center; transform-origin: 50% 100%; }
-#worldkit-sprite-stage .wk-sprite-body img { transition: transform .3s ease; }
+#worldkit-sprite-stage .wk-sprite-body img, #worldkit-sprite-stage .wk-sprite-body canvas { transition: transform .3s ease; }
 #worldkit-sprite-stage .wk-sprite { transform-origin: 50% 100%; }
 #worldkit-sprite-stage .wk-sprite { transition: left .4s ease, bottom .4s ease, width .3s ease, height .3s ease, opacity .25s ease, filter .25s ease, transform .3s ease; }
 

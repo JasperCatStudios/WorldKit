@@ -719,6 +719,8 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         + 'one more request, so at most three speakers per reply are asked.'));
 
     part('look', 'Brightness, moves and marks');
+    at.append(opt('Moving portraits for those who have one', s.moving, (on) => { s.moving = on; change(); drawCast(); },
+        'They breathe, blink, change face and talk instead of a still sprite. Add one on the character\'s Gallery tab. Switch this off on a slow device.'));
     at.append(opt('Brighten whoever spoke last, dim the others', s.focusLatest, (on) => { s.focusLatest = on; change(); }));
     const dim = slider('Dim the others by', { min: 0, max: 90, value: s.dim, unit: '%' }, (v) => { s.dim = v; change(); });
     at.append(dim.row);
@@ -816,6 +818,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
             const count = el('small', 'notes');
             const countFor = () => {
                 const f = folderFor(c);
+                if (s.moving && c.teaMoving) { count.textContent = 'uses their moving portrait'; return; }
                 count.textContent = '…';
                 describeFolder(f).then(({ count: n }) => {
                     count.textContent = n ? `"${f}": ${n} sprites` : `"${f}" has no sprites`;

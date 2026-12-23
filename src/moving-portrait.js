@@ -12,27 +12,36 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = (v) => { v = clamp(v); return v * v * (3 - 2 * v); };
 const wave = (t, ...f) => f.reduce((s, [speed, size, shift]) => s + Math.sin(t * speed + shift) * size, 0);
 
-let kept = { url: '', pack: null };
+/** url -> its checked file, the one used last at the end. A whole scene stands beside the chat, so a few are kept. */
+const kept = new Map();
+const KEPT_MAX = 8;
 
-/** Fetches and checks a moving portrait file. The last one is kept, so opening the table again does not fetch it again. */
+/** Fetches and checks a moving portrait file. The last few are kept, so opening the table again does not fetch them again. */
 export async function loadMovingPack(url) {
-    if (kept.url === url) return kept.pack;
+    if (kept.has(url)) {
+        const pack = kept.get(url);
+        kept.delete(url);
+        kept.set(url, pack);
+        return pack;
+    }
     // Only this SillyTavern's own files.
     const at = new URL(url, location.href);
     if (at.origin !== location.origin) throw new Error('A moving portrait must be a file on this SillyTavern.');
     const response = await fetch(at);
     if (!response.ok) throw new Error(`The moving portrait could not be read (HTTP ${response.status}).`);
     const pack = readMovingPack(await response.json());
-    kept = { url, pack };
+    kept.set(url, pack);
+    if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value);
     return pack;
 }
 
 /**
  * @param {{ rig: object, img: Record<string,string> }} pack from loadMovingPack or readMovingPack
- * @param {{ label?: string, still?: boolean }} [options] still: hold it still except for the mouth and the faces (reduced motion)
+ * @param {{ label?: string, still?: boolean, uncut?: boolean }} [options] still: hold it still except for the mouth and the faces
+ *   (reduced motion); uncut: show the whole picture, for a place that has its shape, instead of framing the head
  * @returns {Promise<{ el: HTMLCanvasElement, names: string[], face: (name: string) => void, talk: (on: boolean) => void, start: () => void, stop: () => void }>}
  */
-export async function createMovingPortrait(pack, { label = '', still = matchMedia('(prefers-reduced-motion: reduce)').matches } = {}) {
+export async function createMovingPortrait(pack, { label = '', still = matchMedia('(prefers-reduced-motion: reduce)').matches, uncut = false } = {}) {
     const { rig, img } = pack;
     const whole = pack.kind === 'pictures';
     const M = rig.motion;
@@ -256,7 +265,7 @@ export async function createMovingPortrait(pack, { label = '', still = matchMedi
                     const k = Math.min(sharp, 1600 / Math.max(width, height));
                     canvas.width = Math.max(1, Math.round(width * k));
                     canvas.height = Math.max(1, Math.round(height * k));
-                    look(framePortrait(rig, width, height));
+                    if (!uncut) look(framePortrait(rig, width, height));
                 } else canvas.width = canvas.height = clamp(Math.round(Math.max(width, height) * sharp), 256, W);
             };
             fit();

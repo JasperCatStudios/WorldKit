@@ -77,7 +77,7 @@ function buildMovingRow(char) {
         remove.hidden = !char.teaMoving;
         view.hidden = !char.teaMoving;
         view.replaceChildren();
-        status.textContent = char.teaMoving ? 'It takes the picture\u2019s place on those two screens.' : 'One file that makes the guest breathe, blink and talk at the table. The Expression Animator makes one from ordinary expression pictures: Content Kit, Tools.';
+        status.textContent = char.teaMoving ? 'It takes the picture\u2019s place on those two screens, and stands beside the chat when expression sprites are on.' : 'One file that makes the guest breathe, blink and talk at the table. The Expression Animator makes one from ordinary expression pictures: Content Kit, Tools.';
         if (!char.teaMoving) return;
         try {
             const made = await createMovingPortrait(await loadMovingPack(char.teaMoving), { label: `${char.name || 'The character'}, moving` });

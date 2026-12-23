@@ -26,6 +26,22 @@ export function faceForReaction(word, names) {
     return (REACTION_FACES[word] || ['Neutral']).find(n => names.includes(n)) || (names.includes('Neutral') ? 'Neutral' : names[0]);
 }
 
+/** The 28 expressions (scene-sprites-core.js) by the face that shows each best; the ones left out are calm enough for Neutral. */
+const FEELING_FACES = {
+    Happy: ['admiration', 'amusement', 'approval', 'caring', 'excitement', 'gratitude', 'joy', 'optimism', 'pride', 'relief'],
+    Blush: ['desire', 'embarrassment', 'love'],
+    Angry: ['anger', 'annoyance', 'disapproval', 'disgust'],
+    Sad: ['disappointment', 'grief', 'remorse', 'sadness'],
+    Surprised: ['confusion', 'fear', 'nervousness', 'realization', 'surprise'],
+};
+
+/** The face for an expression label: a face of that very name first, then the nearest, then Neutral, then its first one. */
+export function faceForFeeling(label, names) {
+    const want = String(label ?? '').toLowerCase();
+    const near = Object.keys(FEELING_FACES).find(f => FEELING_FACES[f].includes(want));
+    return names.find(n => n.toLowerCase() === want) || [near, near === 'Blush' ? 'Happy' : '', 'Neutral'].find(n => n && names.includes(n)) || names[0];
+}
+
 /** How long a line that is not read aloud keeps the mouth moving, in milliseconds. */
 export const talkTime = (text) => Math.min(6000, Math.max(700, String(text ?? '').trim().length * 55));
 

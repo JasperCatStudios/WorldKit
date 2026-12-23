@@ -15,8 +15,11 @@ import {
     folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,
     latestSpeaker, repairPlacement, isDefaultPlacement, spriteStage, normLabel, spriteLabels, checkCustomName, normalizeMoods, withMoods,
     normalizeHidden, withHidden, splitHidden,
-    moveFor, overlayPicture,
+    moveFor, overlayPicture, labelForWord,
 } from './scene-sprites-core.js';
+import { faceForFeeling, talkTime } from './moving-portrait-core.js';
+import { createMovingPortrait, loadMovingPack } from './moving-portrait.js';
+import { hostPortraitOf } from './host-portrait-core.js';
 import { power_user } from '../../../../power-user.js';
 import { onMenuClosed } from './menu-fold.js';
 
@@ -54,6 +57,13 @@ let picked = '';
 const folders = new Map();
 /** image path -> { w, h } */
 const sizes = new Map();
+/** A browser draws only so many of these at once (a phone the fewest); the rest of a crowd shows the still face. */
+const MOVING_MAX = 6;
+/** Moving portrait files that could not be read this session, so each is asked for and warned about once. */
+const movingBroken = new Set();
+/** Card id -> the newest message they spoke in, so a mouth moves for a new line and not for an old one drawn again. */
+const heard = new Map();
+let settled = false;
 /** The last draw, for the status line and the settings section. */
 let lastReport = { lines: [], shown: [] };
 const statusListeners = new Set();
@@ -392,6 +402,66 @@ function sceneCards() {
     return out;
 }
 
+/** Someone's moving portrait file, or null: none, switched off, or not readable (then their sprites are used). */
+async function movingPackOf(card) {
+    const url = spriteSettings().moving ? card?.teaMoving : '';
+    if (!url || movingBroken.has(url)) return null;
+    try {
+        return await loadMovingPack(url);
+    } catch (err) {
+        movingBroken.add(url);
+        console.warn(LOG_PREFIX, `The moving portrait of ${card.name} could not be read, so their sprites are used`, err);
+        return null;
+    }
+}
+
+function dropMoving(holder) {
+    clearTimeout(holder.wkMoving?.timer);
+    holder.wkMoving?.made?.stop();
+    holder.wkMoving?.made?.el.remove();
+    delete holder.wkMoving;
+    holder.querySelector('.wk-sprite-body img').style.display = '';
+}
+
+/** Puts the moving portrait over the still face, or takes it off. The still face stays until the moving one is ready. */
+function showMoving(holder, item, moves) {
+    const url = item.pack && moves ? item.p.card.teaMoving : '';
+    const still = Boolean(power_user?.reduced_motion) || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (holder.wkMoving && (holder.wkMoving.url !== url || holder.wkMoving.still !== still)) dropMoving(holder);
+    if (!url) return;
+    if (!holder.wkMoving) {
+        const mine = holder.wkMoving = { url, still, made: null, timer: 0, face: '', until: 0 };
+        createMovingPortrait(item.pack, { still, uncut: true }).then(made => {
+            if (holder.wkMoving !== mine || !holder.isConnected) { made.stop(); return; }
+            mine.made = made;
+            const img = holder.querySelector('.wk-sprite-body img');
+            made.el.style.transform = img.style.transform;
+            img.style.display = 'none';
+            img.before(made.el);
+            made.face(mine.face);
+            made.talk(Date.now() < mine.until);
+            made.start();
+        }).catch(err => {
+            movingBroken.add(url);
+            console.warn(LOG_PREFIX, `The moving portrait of ${item.p.name} could not be drawn, so the still picture stays`, err);
+        });
+    }
+    const m = holder.wkMoving;
+    m.face = item.file.label;
+    m.made?.face(m.face);
+}
+
+/** The mouth moves for about as long as the line takes to say. */
+function speakNow(holder, text) {
+    const m = holder.wkMoving;
+    if (!m) return;
+    const ms = talkTime(text);
+    m.until = Date.now() + ms;
+    m.made?.talk(true);
+    clearTimeout(m.timer);
+    m.timer = setTimeout(() => m.made?.talk(false), ms);
+}
+
 async function draw() {
     const gen = ++generation;
     if (!spritesActive() || !chatMeta()) {
@@ -427,9 +497,10 @@ async function draw() {
     const items = [];
     for (const p of ordered) {
         const folder = folderFor(p.card);
-        const list = await listSprites(folder);
+        const pack = await movingPackOf(p.card);
+        const list = pack ? [] : await listSprites(folder);
         if (gen !== generation) return;
-        if (!list.length) {
+        if (!pack && !list.length) {
             lines.push(`${p.name}: in the scene, but the sprite folder "${folder}" has no sprites.`);
             continue;
         }
@@ -437,21 +508,24 @@ async function draw() {
         const tagged = s.source === 'none' ? null : (part ? { label: labelFromTags(part.text, labels), messageId: part.messageId } : null);
         const classified = classifiedFor(p.id);
         const label = s.source === 'none' ? s.fallback : pickLabel({ classified, tagged: tagged?.label ? tagged : null, fallback: s.fallback });
-        const file = chooseSprite(list, label, s.fallback);
+        const face = pack ? faceForFeeling(labelForWord(label, labels) || label, pack.rig.names) : '';
+        const file = pack ? { label: face, path: pack.img[`face-${face}`], mirrored: false } : chooseSprite(list, label, s.fallback);
+        // A portrait cut in layers has no whole picture of a face.
+        if (pack && pack.kind !== 'pictures') file.path = hostPortraitOf(p.card);
         if (!file) continue;
         const why = s.source === 'none' ? 'always the fallback'
             : classified && (!tagged?.label || classified.messageId > tagged.messageId) && normLabel(classified.label) === label ? `the classifier, message #${classified.messageId}`
                 : tagged?.label === label ? `a tag in message #${tagged.messageId}` : 'the fallback';
-        items.push({ p, folder, list, part, file, why, feeling: normLabel(label) });
+        items.push({ p, folder, list, part, file, pack, why, feeling: normLabel(label) });
     }
 
     for (const item of items) {
-        lines.push(`${item.p.name}: in the scene, folder "${item.folder}" (${item.list.length} sprites), showing ${item.file.label}${item.file.mirrored ? ' mirrored' : ''} (from ${item.why}).`);
+        lines.push(item.pack ? `${item.p.name}: in the scene, moving portrait, showing ${item.file.label} (from ${item.why}).` : `${item.p.name}: in the scene, folder "${item.folder}" (${item.list.length} sprites), showing ${item.file.label}${item.file.mirrored ? ' mirrored' : ''} (from ${item.why}).`);
     }
 
     // The effects' switches (removing pairs took this line with it, and every draw then stopped here).
     const fx = s.fx;
-    const size = await Promise.all(items.map(i => sizeOf(i.file.path)));
+    const size = await Promise.all(items.map(i => (i.pack ? { w: i.pack.rig.width || i.pack.rig.size, h: i.pack.rig.height || i.pack.rig.size } : sizeOf(i.file.path))));
     const overlayList = fx.overlays ? await listSprites(fx.overlayFolder) : [];
     if (gen !== generation) return;
 
@@ -508,6 +582,11 @@ async function draw() {
         if (img.getAttribute('src') !== item.file.path) img.setAttribute('src', item.file.path);
         const place = repairPlacement(s.place[item.p.id]);
         img.style.transform = place.flip ? 'scaleX(-1)' : '';
+        if (holder.wkMoving?.made) holder.wkMoving.made.el.style.transform = img.style.transform;
+        showMoving(holder, item, items.slice(0, n).filter(i => i.pack).length < MOVING_MAX);
+        const spokeIn = item.part?.messageId;
+        if (settled && spokeIn !== undefined && spokeIn !== heard.get(item.p.id) && spokeIn === context.chat.length - 1) speakNow(holder, item.part.text);
+        if (spokeIn !== undefined) heard.set(item.p.id, spokeIn);
         holder.title = `${item.p.name}: ${item.file.label}`;
         holder.dataset.expression = item.file.label;
         holder.querySelector('.wk-sprite-name').textContent = `${item.p.name} · ${item.file.label}`;
@@ -554,6 +633,7 @@ async function draw() {
     }
     document.body.classList.toggle(HIDE_ST_CLASS, Boolean(s.hideSillyTavern && items.length));
 
+    settled = true;
     lastReport = { lines, shown: items.map((i, n) => ({ id: i.p.id, name: i.p.name, folder: i.folder, label: i.file.label, mirrored: Boolean(i.file.mirrored), ...spots[n] })) };
     notify();
 }
@@ -675,6 +755,8 @@ const onChat = () => {
     generation++;
     const host = document.getElementById(STAGE_ID);
     if (host) host.replaceChildren();
+    heard.clear();
+    settled = false;
     scheduleDraw(800);
 };
 const onResize = () => scheduleDraw(120);
