@@ -3753,11 +3753,14 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .sillynpc-sfx-chip[role="button"]:hover, .sillynpc-sfx-chip[role="button"]:focus-visible, .sillynpc-sfx-chip.is-playing { border-color: var(--SmartThemeQuoteColor, #6cc070); color: var(--SmartThemeQuoteColor, #6cc070); }
 .sillynpc-sfx-chip.is-missing { opacity: 0.5; font-style: italic; }
 
-/* A speak button before each spoken line */
-.sillynpc-speak-line { cursor: pointer; margin: 0 0.4em 0 0.2em; opacity: 0.65; font-size: 0.85em; user-select: none; }
-.sillynpc-speak-line:hover, .sillynpc-speak-line:focus-visible { opacity: 1; }
-/* A line already saved: plays from the saved audio */
-.sillynpc-speak-line.is-saved { opacity: 1; color: var(--SmartThemeQuoteColor, #6cc070); }
+/* A Read aloud button after each spoken line. Its own colours on its own dark spot: a speaker's gradient paints everything else in the
+   line, and a dark one made the icon impossible to see. */
+.mes_text .sillynpc-speech-block .sillynpc-speech-text .sillynpc-speak-line, .sillynpc-speak-line { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 26px; height: 26px; margin: 0 5px; vertical-align: middle; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 50%; background: #26262a; color: #f2efe8; -webkit-text-fill-color: #f2efe8; font-size: 12px; line-height: 1; text-indent: 0; cursor: pointer; user-select: none; }
+.sillynpc-speak-line:hover, .sillynpc-speak-line:focus-visible { border-color: #fff; outline: none; }
+/* A line already saved plays at once */
+.mes_text .sillynpc-speech-block .sillynpc-speech-text .sillynpc-speak-line.is-saved, .sillynpc-speak-line.is-saved { border-color: #6fd6ae; }
+.mes_text .sillynpc-speech-block .sillynpc-speech-text .sillynpc-speak-line.is-reading, .sillynpc-speak-line.is-reading { background: #6fd6ae; color: #14201b; -webkit-text-fill-color: #14201b; }
+@media (hover: none) { .mes_text .sillynpc-speech-block .sillynpc-speech-text .sillynpc-speak-line, .sillynpc-speak-line { width: 32px; height: 32px; font-size: 14px; } }
 .sillynpc-delivery-status { margin: 6px 0; padding-left: 1.2em; }
 .sillynpc-delivery-status li[data-ok="0"] { opacity: 0.75; }
 .sillynpc-delivery-block { margin-top: 8px; }
@@ -3768,12 +3771,16 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .sillynpc-icon-dagger { display: inline-block; width: 1em; height: 1em; vertical-align: -0.125em; background-color: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201l2.3%2010H9.7zM6.5%2011h11v2h-11zM11%2013h2v6h-2zM12%2019.4a1.7%201.7%200%201%201%200%203.4%201.7%201.7%200%200%201%200-3.4z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201l2.3%2010H9.7zM6.5%2011h11v2h-11zM11%2013h2v6h-2zM12%2019.4a1.7%201.7%200%201%201%200%203.4%201.7%201.7%200%200%201%200-3.4z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
 .sillynpc-icon-dagger::before { content: none !important; }
 
-/* Edit / regenerate buttons on table-talk lines (Combat, Games, Activities) */
-.snpc-line-tools { display: inline-flex; gap: 4px; margin-left: 6px; opacity: 0; transition: opacity 0.12s; vertical-align: middle; }
-:hover > .snpc-line-tools, .snpc-line-tools:focus-within { opacity: 0.85; }
-@media (hover: none) { .snpc-line-tools { opacity: 0.7; } }
-.snpc-line-tool { background: none; border: 0; padding: 0 3px; color: inherit; cursor: pointer; font-size: 0.75em; }
-.snpc-line-tool:hover { opacity: 1; }
+/* Read aloud / edit / regenerate buttons on table-talk lines (Combat, Games, Activities) */
+.snpc-line-tools { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.snpc-line-tool { background: none; border: 0; padding: 0 3px; color: inherit; cursor: pointer; font-size: 0.75em; opacity: 0; transition: opacity 0.12s; }
+:hover > .snpc-line-tools > .snpc-line-tool, .snpc-line-tools:focus-within > .snpc-line-tool { opacity: 0.85; }
+@media (hover: none) { .snpc-line-tool { opacity: 0.7; } }
+/* Read aloud is always there, not only under the pointer. */
+.snpc-line-tools > .snpc-line-tool.is-narrate { opacity: 0.9; font-size: 0.85em; }
+.snpc-line-tools > .snpc-line-tool.is-narrate.is-reading { color: #6fd6ae; opacity: 1; }
+@media (hover: none) { .snpc-line-tools > .snpc-line-tool.is-narrate { min-width: 32px; min-height: 28px; } }
+.snpc-line-tools > .snpc-line-tool:hover { opacity: 1; }
 .snpc-line-edit { width: 100%; box-sizing: border-box; resize: vertical; font-size: inherit; }
 .snpc-line-edit-actions { display: flex; gap: 6px; margin-top: 4px; }
 
@@ -4341,6 +4348,9 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .wk-hostportrait-view.is-computer img { width: 100px; }
 .wk-hostportrait-view.is-phone img { width: 100px; height: 100px; }
 .wk-hostportrait-view img[hidden] { display: none; }
+.wk-hostportrait-moving { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 12px; }
+.wk-hostportrait-movingview canvas { display: block; width: 130px; height: 130px; border: 1px solid #a4947d; border-radius: 8px; background: radial-gradient(circle at 50% 32%, #57504a, #2c2a28 78%); }
+.wk-hostportrait-movingview[hidden], .wk-hostportrait-moving [hidden] { display: none; }
 .wk-hostportrait-side { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .wk-hostportrait-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .wk-hostportrait-buttons .menu_button { width: auto; margin: 0; white-space: normal; }

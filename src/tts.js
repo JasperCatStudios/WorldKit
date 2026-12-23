@@ -9,7 +9,7 @@ import { toneAt } from './tts-text.js';
 import { engineOf, elevenReady, elevenVoices } from './tts-engines.js';
 
 /**
- * A voice per character (fork), spoken through AllTalk directly.
+ * A voice per character (fork), spoken through AllTalk, Chatterbox or ElevenLabs directly.
  *
  * A character's voice is a voice file chosen on their page and kept on their record. Speakers
  * with no card are read in a generic voice for their gender, the player in their own, and
@@ -33,7 +33,7 @@ export function ttsEnabled() {
     return !!getSettings().ttsEnabled;
 }
 
-/** Whether AllTalk answers, and if not, why in one sentence. */
+/** Whether the voice engine answers, and if not, why in one sentence. */
 export async function ttsStatus() {
     const engine = engineOf();
     if (engine === 'elevenlabs') {
@@ -42,13 +42,15 @@ export async function ttsStatus() {
             : { ready: false, reason: 'ElevenLabs gave no voices. The key is set in the SillyTavern TTS extension panel (choose ElevenLabs there once). Reload the page after adding it, and check the server console.' };
     }
     if (!await alltalkReady()) {
-        return { ready: false, reason: 'AllTalk is not answering. Check its address under Voices in the Modules or Writing Rules settings, and that it is running.' };
+        return { ready: false, reason: `${engine === 'chatterbox' ? 'Chatterbox' : 'AllTalk'} is not answering. Check its address under Voices in the Modules or Writing Rules settings, and that it is running.` };
     }
     return { ready: true, reason: '' };
 }
 
 /** The voices the chosen engine offers, as { value, label }. */
 let voicesAsked = null;
+/** The next picker asks the server again: its address was changed. */
+export function forgetVoices() { voicesAsked = null; }
 /**
  * The voices on offer. Asked once for a little while: every redraw of a page with voice pickers
  * (two on Appearance alone) asked the voice server again.
@@ -154,76 +156,129 @@ function queueBeat(beat) {
     let queued = 0;
     for (const segment of spokenSegments(beat)) {
         if (segment.thought && !settings.ttsSpeakThoughts) continue;
-        if (speakWith(voice, segment.text, { tone: segment.tone })) queued++;
+        if (speakWith(voice, segment.text, { tone: segment.tone, who: beat.speaker || '' })) queued++;
     }
     return queued;
+}
+
+const plain = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+const unquoted = (text) => plain(text).replace(/^["\u201c\u00ab]+|["\u201d\u00bb]+$/g, '').trim();
+
+/** The beat as one speaker's: in a paragraph with two portraits, a line belongs to the last portrait before it. */
+function speakerBefore(beat, node) {
+    if (!beat.ambiguous) return beat;
+    const lead = beat.avatars.filter(a => a.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1) || beat.avatars[0];
+    return { ...beat, avatars: [lead], speaker: lead.dataset.charName || null, isPersona: lead.dataset.persona === 'true' };
 }
 
 /**
- * Reads just the speaker line a button sits in. The audio of a line that was spoken before is replayed
- * from the saved copy (see tts-cache.js), so pressing it again costs nothing.
+ * Every spoken line of a message: each "quote" in a speaker's paragraph, where its button goes, and how it is said. A paragraph
+ * whose quotes are not marked in the page gets one entry at its end for all of its speech.
+ * @returns {{ after: Element|null, host: Element, beat: object, pieces: { text: string, tone: string }[] }[]}
  */
-export async function speakLineIn(mesEl, button) {
-    if (!ttsEnabled()) return 0;
+function linesOf(mesEl) {
+    const lines = [];
+    for (const beat of beatsOfMessage(mesEl)) {
+        if (beat.isNarration && !getSettings().ttsSpeakNarration) continue;
+        const speech = spokenSegments(beat).filter(s => !s.thought);
+        if (!speech.length) continue;
+        const quotes = [...beat.element.querySelectorAll('q')].filter(q => !q.parentElement.closest('q') && unquoted(q.textContent));
+        if (!quotes.length) {
+            const words = beat.element.querySelector('.sillynpc-speech-text') || beat.element;
+            lines.push({ after: null, host: words, beat, pieces: speech.map(s => ({ text: s.text, tone: s.tone || '' })) });
+            continue;
+        }
+        const left = [...speech];
+        for (const q of quotes) {
+            const text = unquoted(q.textContent);
+            // The same words twice in a paragraph: taken in order.
+            const at = left.findIndex(s => plain(s.text) === text);
+            const tone = (at >= 0 ? left.splice(at, 1)[0].tone : q.closest('[data-tone]')?.getAttribute('data-tone')) || '';
+            // Outside a styled delivery ([whisper] and so on), so the button does not whisper too.
+            const styled = q.closest('[data-tone]');
+            const after = styled && beat.element.contains(styled) && styled !== beat.element && styled.querySelectorAll('q').length === 1 ? styled : q;
+            lines.push({ after, host: after.parentElement, beat: speakerBefore(beat, q), pieces: [{ text, tone }] });
+        }
+    }
+    return lines;
+}
+
+/** Reads one spoken line, or stops it when it is already being read. Audio made before is replayed (see tts-cache.js), at no cost. */
+async function readLine(btn, line) {
+    const busy = btn.classList.contains('is-reading');
+    stopSpeech();
+    if (busy) return;
+    const mark = (on) => btn.classList.toggle('is-reading', on);
+    mark(true);
     const status = await ttsStatus();
     if (!status.ready) {
         toastr.info(status.reason, PRODUCT_NAME);
-        return 0;
+        mark(false);
+        return;
     }
-    stopSpeech();
-    const beat = beatsOfMessage(mesEl).find(b => b.element?.contains?.(button));
-    const queued = beat ? queueBeat(beat) : 0;
-    if (!queued) toastr.info('Nothing to read in this line, or this speaker has no voice set.', PRODUCT_NAME);
-    return queued;
+    const voice = voiceForBeat(line.beat);
+    let left = 0;
+    for (const piece of line.pieces) {
+        if (speakWith(voice, piece.text, { tone: piece.tone, who: line.beat.speaker || '', onState: (state) => { if (state === 'done' && --left <= 0) mark(false); } })) left++;
+    }
+    if (left) return;
+    mark(false);
+    toastr.info(voice ? 'There is nothing to read in this line.' : `${line.beat.speaker || 'This line'} has no voice yet. Pick one on their Worldkit page, or a default voice in the Voices settings.`, PRODUCT_NAME);
 }
 
-/** A speak button just before the words of each spoken line (the thought lines keep their bubble). */
+/** A Read aloud button right after each spoken line. Drawn afresh each time, so none is doubled or left behind. */
 function ensureLineButtons(mesEl) {
-    if (!ttsEnabled() || !mesEl?.querySelectorAll) return;
-    for (const name of mesEl.querySelectorAll('.sillynpc-speaker-name[data-marker][data-kind="speech"]')) {
-        if (name.nextElementSibling?.classList?.contains('sillynpc-speak-line')) continue;
+    if (!mesEl?.querySelectorAll) return;
+    mesEl.querySelectorAll('.sillynpc-speak-line').forEach(b => b.remove());
+    if (!ttsEnabled()) return;
+    for (const line of linesOf(mesEl)) {
         const btn = document.createElement('span');
         btn.className = 'sillynpc-speak-line fa-solid fa-volume-low';
-        btn.title = 'Read this line aloud (played from the saved audio if it was spoken before)';
+        btn.title = 'Read this line aloud';
         btn.setAttribute('role', 'button');
+        btn.setAttribute('aria-label', 'Read this line aloud');
         btn.tabIndex = 0;
+        btn._line = line;
         const go = (e) => {
             e.stopPropagation();
             e.preventDefault();
-            speakLineIn(mesEl, btn).catch(err => console.warn(LOG_PREFIX, 'Reading the line failed', err));
+            readLine(btn, line).catch(err => { btn.classList.remove('is-reading'); console.warn(LOG_PREFIX, 'Reading the line failed', err); });
         };
         btn.addEventListener('click', go);
         btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
-        name.after(btn);
+        if (line.after) line.after.after(btn); else line.host.append(btn);
     }
     markSavedLines(mesEl);
 }
 
+/** Draws or removes the buttons on every message on screen: after voices are switched on or off. */
+export function refreshSpeakButtons() {
+    for (const mesEl of document.querySelectorAll('#chat .mes')) {
+        if (!ttsEnabled()) mesEl.querySelector('.sillynpc-speak-btn')?.remove();
+        ensureSpeakButton(mesEl);
+        ensureLineButtons(mesEl);
+    }
+}
+
 /**
- * Marks the speak buttons whose line is already saved (a filled, accented icon with a different tooltip), so you can see
+ * Marks the buttons whose line is already saved (a fuller icon with a different tooltip), so you can see
  * which lines replay instantly. A line with several pieces counts as saved only when every piece is.
  */
 async function markSavedLines(mesEl) {
     try {
-        const buttons = [...(mesEl?.querySelectorAll?.('.sillynpc-speak-line') || [])];
-        if (!buttons.length) return;
-        const beats = beatsOfMessage(mesEl);
-        for (const btn of buttons) {
-            const beat = beats.find(b => b.element?.contains?.(btn));
-            const voice = beat ? voiceForBeat(beat) : '';
-            const pieces = beat && voice
-                ? spokenSegments(beat).filter(s => !s.thought || getSettings().ttsSpeakThoughts)
-                : [];
-            let saved = pieces.length > 0;
+        for (const btn of mesEl?.querySelectorAll?.('.sillynpc-speak-line') || []) {
+            const { beat, pieces } = btn._line || {};
+            if (!beat) continue;
+            const voice = voiceForBeat(beat);
+            let saved = Boolean(voice);
             for (const piece of pieces) {
-                if (!await isLineSaved(voice, piece.text, piece.tone)) { saved = false; break; }
+                if (!saved) break;
+                saved = await isLineSaved(voice, piece.text, piece.tone);
             }
             btn.classList.toggle('is-saved', saved);
             btn.classList.toggle('fa-volume-high', saved);
             btn.classList.toggle('fa-volume-low', !saved);
-            btn.title = saved
-                ? 'Saved: plays from the saved audio, free and instant'
-                : 'Read this line aloud (it is made now, then saved for next time)';
+            btn.title = saved ? 'Read this line aloud (saved: plays at once)' : 'Read this line aloud';
         }
     } catch (err) {
         debugLog('Marking saved lines failed', err);
@@ -237,7 +292,7 @@ function markAllSavedLines() {
 }
 
 /** Reads a line in somebody's voice, by name. For the phone and the games. `save: false` plays it without keeping the audio. */
-export async function speakNamed(name, text, { save = true, tone = '' } = {}) {
+export async function speakNamed(name, text, { save = true, tone = '', onState } = {}) {
     if (!ttsEnabled()) return false;
     const settings = getSettings();
     const voice = recordVoice(name) || String(settings[VOICE_KEYS.default] || '').trim();
@@ -245,7 +300,7 @@ export async function speakNamed(name, text, { save = true, tone = '' } = {}) {
         toastr.info(`${name} has no voice yet. Pick one on their Worldkit page.`, PRODUCT_NAME);
         return false;
     }
-    return speakWith(voice, text, { save, tone });
+    return speakWith(voice, text, { save, tone, who: name, onState });
 }
 
 /** Whether this person has a voice to read lines in (their own, or the default one). */

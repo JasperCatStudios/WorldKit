@@ -1,7 +1,9 @@
 import { getSettings, saveSettings } from './settings.js';
 import { eventSource } from '../../../../events.js';
 import { buildSettingToggle, buildSettingNumber, buildSettingTextArea } from './ui-shared.js';
-import { previewVoice, voiceChoices, ttsStatus, VOICE_KEYS } from './tts.js';
+import { previewVoice, voiceChoices, ttsStatus, VOICE_KEYS, forgetVoices } from './tts.js';
+import { applyDeliveryPrompt } from './delivery.js';
+import { CHATTERBOX_TONES } from './tts-text.js';
 import { generateFromCard, DEFAULT_IMAGE_INJECT_TEMPLATE } from './image-prompts.js';
 import { buildSettingSelect } from './ui-shared.js';
 import { engineOf, ENGINES, ELEVEN_MODELS } from './tts-engines.js';
@@ -157,7 +159,7 @@ export function buildPhoneticField(char) {
 }
 
 /**
- * A dropdown of the voices AllTalk offers, bound to whatever the caller keeps a voice in.
+ * A dropdown of the voices the engine offers, bound to whatever the caller keeps a voice in.
  *
  * @param {{ label: string, get: () => string, set: (voice: string) => void, sample?: string }} spec
  * @returns {HTMLElement}
@@ -278,7 +280,7 @@ function buildCloudEngineSettings(engine) {
 }
 
 /**
- * The Voices settings: where AllTalk is, who reads what, and what is read.
+ * The Voices settings: where the voice engine is, who reads what, and what is read.
  *
  * @param {HTMLElement} container
  */
@@ -307,7 +309,7 @@ function drawVoiceSettings(container) {
         label: 'Voice Engine',
         help: 'Voices are per engine: a voice picked under one is not valid under another, so change engines before picking voices.',
         options: Object.entries(ENGINES).map(([value, text]) => ({ value, label: text })),
-        onChange: () => { container.replaceChildren(); drawVoiceSettings(container); },
+        onChange: () => { applyDeliveryPrompt(); container.replaceChildren(); drawVoiceSettings(container); },
     }));
 
     // connection
@@ -319,9 +321,16 @@ function drawVoiceSettings(container) {
     url.type = 'text';
     url.className = 'text_pole';
     url.style.cssText = 'flex:1; min-width:14em;';
-    url.placeholder = 'http://localhost:7851';
-    url.value = settings.alltalkUrl || '';
-    url.addEventListener('change', () => { settings.alltalkUrl = url.value.trim(); saveSettings(); });
+    const chatterbox = engine === 'chatterbox';
+    const urlKey = chatterbox ? 'chatterboxUrl' : 'alltalkUrl';
+    const engineName = chatterbox ? 'Chatterbox' : 'AllTalk';
+    const port = chatterbox ? '8004' : '7851';
+    url.placeholder = `http://localhost:${port}`;
+    url.setAttribute('aria-label', `${engineName} address`);
+    url.value = settings[urlKey] || '';
+    // Saved as typed. The voice lists are asked for again once the address is finished.
+    url.addEventListener('input', () => { settings[urlKey] = url.value.trim(); saveSettings(); });
+    url.addEventListener('change', () => { forgetVoices(); container.replaceChildren(); drawVoiceSettings(container); });
     const language = document.createElement('input');
     language.type = 'text';
     language.className = 'text_pole';
@@ -331,13 +340,16 @@ function drawVoiceSettings(container) {
     language.addEventListener('change', () => { settings.alltalkLanguage = language.value.trim() || 'en'; saveSettings(); });
     const status = document.createElement('small');
     status.className = 'notes';
-    urlRow.append(label('AllTalk address'), url, label('Language'), language, button('fa-plug', 'Test', async () => {
+    urlRow.append(label(`${engineName} address`), url, ...(chatterbox ? [] : [label('Language'), language]), button('fa-plug', 'Test', async () => {
         status.textContent = 'Checking...';
         const result = await ttsStatus();
         status.textContent = result.ready ? 'Connected.' : result.reason;
     }));
-    connection.append(urlRow, status, note('On a phone, use the address of the computer running AllTalk (for example http://192.168.1.20:7851), not localhost.'));
-    if (engine === 'alltalk') container.append(connection);
+    connection.append(urlRow, status, note(`On a phone, use the address of the computer running ${engineName} (for example http://192.168.1.20:${port}), not localhost.`));
+    if (chatterbox) {
+        connection.append(note(`English only. Chatterbox acts on these delivery tags, by making the voice more or less intense: ${CHATTERBOX_TONES.join(', ')}. It has no true whisper or shout, and no laugh or sigh sounds. The story model is told to use only these, and any other tag is left out.`));
+    }
+    if (engine !== 'elevenlabs') container.append(connection);
     else container.append(buildCloudEngineSettings(engine));
 
     // who reads whom
@@ -356,7 +368,7 @@ function drawVoiceSettings(container) {
         key: 'ttsAutoSpeak',
         label: 'Read New Replies Aloud',
         help: 'Reads each new reply as it finishes: only "quoted" speech and (thoughts), each in its '
-            + 'speaker\'s voice. Each spoken line also has its own speak button just before its words, and the '
+            + 'speaker\'s voice. Each spoken line also has its own Read aloud button right after its words, and the '
             + 'message toolbar (the three dots) has one that reads the whole message. A line that has been '
             + 'spoken before is replayed from the saved audio instead of being requested again. This follows '
             + 'the Voices settings here only; SillyTavern\'s own TTS is not involved.',
@@ -380,7 +392,8 @@ function drawVoiceSettings(container) {
     container.append(buildSettingToggle({
         key: 'ttsToneTags',
         label: 'Send Delivery To The Voice',
-        help: 'A line marked [whisper]...[/whisper] is sent to Eleven v4 or v3 as [whispers] and the closing tag is dropped. '
+        onChange: () => applyDeliveryPrompt(),
+        help: 'A line marked [whisper]...[/whisper] is sent to Eleven v4 or v3 as [whispers], and to Chatterbox as a calmer voice. '
             + 'Off, or on any other model or engine, the tags are removed and only the words are read.',
     }));
 }

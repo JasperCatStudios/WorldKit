@@ -44,6 +44,17 @@ Your guest sits beside the table in a large portrait. It is their ordinary portr
 - Keep the face and shoulders between about 15% and 70% of the height, and inside the middle three quarters of the width, so both frames show them.
 - Square and wide pictures work too, but their sides are cut off on a computer. A full-body picture shows its upper part, so the face is small.
 - The name is written over the bottom left corner on a computer, and the guest's reaction over the top right.
+
+### Moving portraits
+
+A guest can also breathe, blink and talk. Under the portrait on the same page, press **Add a moving portrait** and choose the file. It takes the picture's place on both screens, and **Remove it** goes back to the picture.
+
+- Their face changes with their reaction to the tea or the meal.
+- Their mouth moves while their line is read aloud. With voices off it moves for about as long as the line takes to read.
+- If your device asks for reduced motion, only the face and the mouth move.
+- If the file cannot be shown, the picture is used.
+
+A moving portrait is one `.json` file of up to 12 MB, holding the picture cut into layers. WorldKit does not include any and cannot make one from a picture. The format is described in `src/moving-portrait-core.js`.
 - PNG, WebP and JPG all work, and a see-through background gets a dark one behind it. An animated WebP or GIF keeps moving. Still pictures larger than 1536 pixels are made smaller when you upload them.
 
 ## Missions

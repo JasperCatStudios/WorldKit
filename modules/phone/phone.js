@@ -362,8 +362,8 @@ const L = {
         e_404: 'The provider does not know this model — check the name.', e_429: 'The provider is rate-limiting. Wait a minute.',
         e_5xx: 'The provider answers with error {n} — retried, no luck. Try later or switch models.', e_other: 'Could not draw: {m}',
         e_empty: 'no picture in the answer',
-        set_voice: 'Voice notes', tts_on: 'Speak them in the contact\'s voice (AllTalk)', tts_auto: 'Speak new ones right away',
-        tts_none: 'AllTalk is not answering — check its address in the Worldkit voice settings.',
+        set_voice: 'Voice notes', tts_on: 'Speak them in the contact\'s voice', tts_auto: 'Speak new ones right away',
+        tts_none: 'The voice engine is not answering — check it in the Worldkit voice settings.',
         tts_novoice: '{name} has no voice — pick one on their Worldkit page.',
         set_wall: 'Wallpaper', wall_pick: 'Choose image', wall_clear: 'Remove', wall_dim: 'Veil', wall_nostore: 'Browser storage is unavailable — the wallpaper cannot be saved.',
         set_lite: 'No blur behind the bubbles (faster)',
@@ -2499,7 +2499,7 @@ function openGallery(id) {
    never goes through the slash-command parser (no | or {{…}} surprises). The voice
    is chosen by the character's name, exactly as Tavern's own voice map does it.
    ============================================================ */
-/* Fork: voice notes are read through Worldkit's own AllTalk voices, in the voice chosen on the
+/* Fork: voice notes are read through Worldkit's own voices, in the voice chosen on the
    contact's Worldkit page. Nothing of SillyTavern's TTS is involved. */
 async function speakVoice(name, text, _thread, tone = '') {
     const words = String(text || '').trim();

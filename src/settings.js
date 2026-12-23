@@ -209,7 +209,9 @@ export const defaultSettings = {
     /** AllTalk, spoken to directly. */
     alltalkUrl: 'http://localhost:7851',
     alltalkLanguage: 'en',
-    /** Which engine speaks: 'alltalk' or 'elevenlabs' (through SillyTavern). */
+    /** The Chatterbox server, spoken to directly. */
+    chatterboxUrl: 'http://localhost:8004',
+    /** Which engine speaks: 'alltalk', 'chatterbox' or 'elevenlabs' (through SillyTavern). */
     ttsEngine: 'alltalk',
     elevenModel: 'eleven_v4',
     elevenStability: 0.5,

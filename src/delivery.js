@@ -8,7 +8,7 @@ import { withTrackerSavers } from './saver-scripts.js';
 import { KNOWN_TAG_NAMES } from './eleven-tags.js';
 import { buildDeliveryPrompt, deliveryScripts, deliveryNames, normalizeDeliveryInject, DELIVERY_SCRIPT_IDS } from './delivery-core.js';
 import { deliveryCss, fontsUrl } from './delivery-style.js';
-import { toneTable, toneInline } from './alltalk.js';
+import { toneTable, toneInline, offeredToneTable } from './alltalk.js';
 import { debugLog } from './constants.js';
 
 /**
@@ -27,7 +27,13 @@ export function deliveryEnabled() {
 
 /** The instruction text: the owner's if they have written their own, else built from the tag names. */
 export function deliveryPromptText() {
-    return String(getSettings().deliveryTagsPrompt ?? '').trim() || buildDeliveryPrompt(toneTable(), getSettings().deliveryMeanings, { inline: toneInline() });
+    const offered = offeredToneTable();
+    const names = Object.keys(offered);
+    if (!names.length) return '';
+    const own = String(getSettings().deliveryTagsPrompt ?? '').trim();
+    if (!own) return buildDeliveryPrompt(offered, getSettings().deliveryMeanings, { inline: toneInline() });
+    // Their own wording may name tags the voice engine cannot act on.
+    return names.length === Object.keys(toneTable()).length ? own : `${own}\n- Use only these delivery tags, whatever is listed above: ${names.map(n => `[${n}]`).join(', ')}.`;
 }
 
 const POSITIONS = {

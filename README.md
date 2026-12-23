@@ -63,7 +63,7 @@ Click any picture to see it full size.
 - **Cognition:** what each person remembers, knows, keeps secret and still has open (promises, debts, plans), and how each one sees the others, kept per chat.
 - **Character disguises (hidden identities):** link two characters as one secret person, such as an alter ego or a double life. Each keeps their own portrait, lore and sheet. While either is in the scene, the model is told never to reveal the link, together with a prompt you wrote for that identity, and you can list who already knows the truth. Set it up on a character's **Identity** tab. See the [guide](docs/USER-GUIDE.md#hidden-identities-secret-alter-egos-and-disguises).
 - **Writing rules and delivery tags:** dialogue format, a ban list, and tags for how a line is said (whispered, shouted).
-- **Voices and sound effects:** lines read aloud with AllTalk or ElevenLabs (with emotion tags), and tappable sound chips.
+- **Voices and sound effects:** lines read aloud with AllTalk, Chatterbox or ElevenLabs (the last two with emotion tags), and tappable sound chips.
 - **Vectors:** optional search through older parts of the story.
 - **Content Kit:** download and import worlds, packs, looks, sounds and more from the [content pack](docs/CONTENT-PACK.md).
 

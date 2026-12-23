@@ -2,8 +2,8 @@ import { runRegexScript } from '../../../regex/engine.js';
 import { getSettings, saveSettings } from './settings.js';
 import { promptListAvailable } from './prompt-slot.js';
 import { toneTable, toneInline } from './alltalk.js';
-import { toneAt, speechFor } from './tts-text.js';
-import { engineOf, engineReadsAudioTags, ENGINES } from './tts-engines.js';
+import { toneAt, speechFor, CHATTERBOX_TONES } from './tts-text.js';
+import { engineOf, engineReadsAudioTags, engineTakesTone, engineActsOnTags, ENGINES } from './tts-engines.js';
 import {
     DELIVERY_POSITIONS, DELIVERY_ROLES, normalizeDeliveryInject, describeDeliveryPlacement,
 } from './delivery-core.js';
@@ -150,7 +150,7 @@ export function buildDeliveryChecker() {
         li.append(toggle);
     }
     const engine = engineOf();
-    item(engineReadsAudioTags(), `the voice engine (${ENGINES[engine]}) ${engineReadsAudioTags() ? 'reads delivery tags' : 'does not read delivery tags: only the words are spoken'}`);
+    item(engineActsOnTags(), `the voice engine (${ENGINES[engine]}) ${engineTakesTone() ? 'acts on the delivery tags it supports, and only those are offered to the story model' : engineReadsAudioTags() ? 'reads delivery tags' : 'does not read delivery tags: only the words are spoken'}`);
     wrap.append(lines);
     wrap.append(el('small', 'notes', `The instruction is sent: ${describeDeliveryPlacement(status.inject)}`));
 
@@ -196,9 +196,11 @@ export function buildDeliveryChecker() {
         const audio = engineReadsAudioTags() && getSettings().ttsToneTags !== false;
         const sent = [];
         for (const m of text.matchAll(/"([^"]+)"/g)) {
-            sent.push(speechFor(m[1], { tone: toneAt(text, m.index, table, inline), table, audioTags: audio, inline }));
+            const tone = toneAt(text, m.index, table, inline);
+            const beside = engineTakesTone() && getSettings().ttsToneTags !== false && CHATTERBOX_TONES.includes(tone) ? `(${tone}) ` : '';
+            sent.push(beside + speechFor(m[1], { tone, table, audioTags: audio, inline }));
         }
-        block(`Sent to the voice (${ENGINES[engine]}${audio ? ', tags on' : ', tags off'}):`, el('pre', 'snpc-hi-preview', sent.join('\n') || 'No quoted speech in the sample.'));
+        block(`Sent to the voice (${ENGINES[engine]}${audio || (engineTakesTone() && getSettings().ttsToneTags !== false) ? ', tags on' : ', tags off'}):`, el('pre', 'snpc-hi-preview', sent.join('\n') || 'No quoted speech in the sample.'));
     });
     wrap.append(button, out);
     return wrap;

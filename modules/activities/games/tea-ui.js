@@ -66,7 +66,7 @@ export function runTea(win, ctx) {
 
     const speak = talker(win, partner, label, () => describeHost(hostSession({ guest: partner, drink: chosenTea, food: chosenFood ? { name: chosenFood } : null, perf, brewWord, prefs }), { drinkWord: teaWord, stage: stage === 'offered' ? 'offered' : 'before' }));
     const table = createHostTable({
-        partner, portraitUrl: hostPortraitOf(card),
+        partner, portraitUrl: hostPortraitOf(card), movingUrl: card?.teaMoving || '',
         groups: [{ id: 'tins', cols: 3, label: `${teaWord} tins` }, { id: 'set', cols: 1, label: 'The tea set' }, { id: 'plates', cols: 2, label: 'Things to eat' }],
     });
     win.main.replaceChildren(table.el);

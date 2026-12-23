@@ -19,7 +19,7 @@ import { wheelNote } from '../../src/combat-elements.js';
 import { profileText } from '../../src/profile-text.js';
 import { contextBlocks } from '../../src/context-blocks.js';
 import { requestOnConnection } from '../../src/connections.js';
-import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js';
+import { DIALOGUE_RULE, dialogueOnly, speakLine, narrateAction } from '../../src/spoken-line.js';
 import { addRecord, tallyAgainst, rivalryBlock } from '../../src/rivalry.js';
 import { tallyText } from '../../src/rivalry-core.js';
 import { openRivalryEditor } from '../../src/ui-rivalry.js';
@@ -1834,6 +1834,7 @@ function talkBubble(chat, m, { busy, redraw, regen, persist }) {
     row.append(el('b', '', m.who), body);
     if (!busy) {
         row.append(lineTools({
+            narrate: m.mine ? undefined : narrateAction(m.who, m.text),
             edit: () => editLine(body, m.text, { onSave: (t) => { m.text = t; persist(); redraw(); }, onCancel: redraw }),
             regen: m.reply && m === chat[chat.length - 1] ? regen : undefined,
         }));

@@ -16,6 +16,7 @@ const el = (tag, className, text) => {
 };
 
 import { lineTools, editLine } from '../../src/talk-tools.js';
+import { narrateAction } from '../../src/spoken-line.js';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -201,7 +202,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
                     onCancel: () => { text.textContent = line.text; refreshTools(); },
                 });
             };
-            row.append(lineTools({ edit, regen: asked && lines.indexOf(line) === lines.length - 1 ? regen : undefined }));
+            row.append(lineTools({ narrate: line.kind === 'bot' ? narrateAction(line.who, line.text) : undefined, edit, regen: asked && lines.indexOf(line) === lines.length - 1 ? regen : undefined }));
         }
     }
 
@@ -266,6 +267,8 @@ export function createActivityWindow({ onClose, onBack } = {}) {
             if (kind === 'bot' || kind === 'typing') row.append(el('b', '', `${name}: `));
             row.append(el('span', 'snpc-act-text', text));
             if (line) row._line = line;
+            // A moving portrait on the table moves its mouth to a line that is not read aloud.
+            if (line?.kind === 'bot') document.dispatchEvent(new CustomEvent('worldkit-line', { detail: { who: name, text } }));
             chat.append(row);
             chat.scrollTop = chat.scrollHeight;
             refreshTools();

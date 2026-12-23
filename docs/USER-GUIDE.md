@@ -838,12 +838,33 @@ These settings choose how phone texts reach the story. The modes are:
 
 When this is on, contacts from the phone can appear in the next scene.
 
+#### Voices
+
+Under **Modules**, **Voices**, switch voices on and choose a **Voice Engine**:
+
+| Engine | Address | Delivery tags |
+|---|---|---|
+| AllTalk | usually `http://localhost:7851` | None: only the words are read |
+| Chatterbox | usually `http://localhost:8004` | The ones listed below |
+| ElevenLabs | through SillyTavern | All, with Eleven v3, v4 and v4 Turbo |
+
+- On a phone or another computer, use the LAN address of the computer the engine runs on, not `localhost`.
+- Voices belong to an engine. Choose the engine first, then pick each character's voice on their page.
+- Every line a character says has a **Read aloud** button right after the words. It reads only that line. Press it again to stop. A line that has been read before plays at once. The Combat, Games and Activities windows have the same button in their talk.
+
+**Chatterbox and delivery tags.** Chatterbox has no true whisper or shout, and makes no laugh or sigh sounds. A tag makes the voice more or less intense:
+
+- Much stronger: shout, angry, snarl, sobbing, cry, seething, pleading, scared, defiant
+- Stronger: excited, laugh, command, bite, sneer, trembling, ominous, nervous, playful, teasing
+- Calmer: whisper, murmur, hushed, breathy, intimate, tired, resigned, steady, dreamy, wistful
+- Flat: deadpan
+
+While Chatterbox is the engine, the story model is told to use only these. **Tonal Typography** marks the others as not used. This needs a Chatterbox server that takes a `tone`; another server reads the plain words.
+
 #### Voice notes
 
-Voice notes need the **AllTalk** text-to-speech service.
+Voice notes are read by the voice engine chosen under **Modules**, **Voices** (see [Voices](#voices)).
 
-- Enter the AllTalk address, usually `http://localhost:7851` on the same computer.
-- If you use a phone or another computer, use the LAN address of the computer that runs AllTalk.
 - **Speak new ones right away**: reads new voice notes aloud as they arrive.
 
 #### Photos from characters
@@ -1412,7 +1433,7 @@ When it works, each speaker's line is styled and drawn with their portrait.
 
 - **Hidden Identities**: lets a character be known by another name, or not at all, to chosen people. See [Hidden identities](#hidden-identities-secret-alter-egos-and-disguises).
 - **Scene Header**: the prompt that asks the model to open each reply with a place, weather and time line, which the [Scene](#scene) module reads.
-- **Delivery Tags**: lets the model mark how a line is spoken (for example whispered), so the line can be styled and, with ElevenLabs voices, performed. Each tag has its own style.
+- **Delivery Tags**: lets the model mark how a line is spoken (for example whispered), so the line can be styled and, with ElevenLabs or Chatterbox voices, performed. Each tag has its own style.
 - **Sound Effects**: off by default. When on, the model is told the names of the sounds in your sound map and can write `[sfx:name]` in a reply. Each one shows as a small tappable chip under the text; you can also let a new reply play its sounds by itself. Set the map address (empty uses the Content Kit sound pack), the volume, and a **Play a sound** test button. The list of names costs tokens on every reply, and the token estimate is shown.
 - **Speak buttons**: a button on each message reads it aloud. A line already saved shows a filled, green button so you know replaying it costs nothing.
 
@@ -1628,7 +1649,7 @@ Each item says what you may see, and what to try. Items marked (code reading) we
   Check the mode under **Send phone texts to the main chat**. In Manual mode, use the button or `/phone-send-texts`.
 
 - **Voice notes do not play.**
-  Check that AllTalk is running and that the address is correct. Use the computer's LAN address if you are on another device.
+  Under **Modules**, **Voices**, press **Test**. Check that AllTalk or Chatterbox is running and that the address is correct. Use the computer's LAN address if you are on another device.
 
 - **World Management shows "World Management failed" or the star button does nothing.**
   (code reading) The page appears to use two functions for the default world without importing them. This would affect the world list whenever a world exists. Try the other World Management buttons. This has not been tested in a running copy.
