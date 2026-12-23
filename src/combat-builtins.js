@@ -320,7 +320,7 @@ const BLEACH = {
 
 /* ------------------------------------------------------------------ Black Clover */
 
-/** [id, label, roles, channel, rollRole, aliases]: the six skills, each graded E to S. */
+/** [id, label, roles, channel, rollRole, aliases]: the skills, each graded E to S. */
 const BC_PROFS = [
     ['mana_sensory', 'Mana Sensory', ['support'], 'magic', 'awareness', ['Mana Sensing', 'Mana Sense', 'Sensory']],
     ['mana_control', 'Mana Control', ['magic'], 'magic', 'attack', ['Magic Control', 'Spellcasting']],
@@ -328,6 +328,9 @@ const BC_PROFS = [
     ['creation', 'Creation Magic', ['magic'], 'magic', 'attack', ['Creation']],
     ['hand_to_hand', 'Hand-to-Hand Combat', ['weapon'], 'physical', 'attack', ['Hand-to-Hand', 'Melee', 'Swordsmanship', 'Martial Arts']],
     ['teamwork', 'Teamwork/Strategy', ['support'], 'magic', 'presence', ['Teamwork', 'Strategy', 'Teamwork / Strategy']],
+    // Getting about: trained by Ring Flight, and never used to strike.
+    ['broom', 'Broom Flight', ['support'], 'magic', 'awareness', ['Broom', 'Flying', 'Flight', 'Broom Riding']],
+    ['riding', 'Riding', ['support'], 'physical', 'awareness', ['Horse Riding', 'Horsemanship']],
 ];
 
 const BC = {

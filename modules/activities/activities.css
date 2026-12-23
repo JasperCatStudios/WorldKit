@@ -921,3 +921,46 @@
     .snpc-cheer-face { width: 72px; height: 72px; font-size: 38px; }
     .snpc-cheer-says { font-size: 13px; }
 }
+/* Ring Flight: the picture, what is written over it, and the buttons. */
+.snpc-fly { position: relative; width: 100%; max-width: 1100px; aspect-ratio: 16 / 9.4; max-height: 74dvh; min-height: 260px; margin: 0 auto; border: 1px solid #a4947d; border-radius: 12px; overflow: hidden; background: #6f9fc0; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; outline: none; }
+.snpc-fly:focus-visible { outline: 2px solid #ffd65a; outline-offset: 2px; }
+.snpc-fly-view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.snpc-fly-time, .snpc-fly-count, .snpc-fly-points { position: absolute; top: 10px; pointer-events: none; text-shadow: 0 1px 3px #000, 0 0 7px #000a; font-variant-numeric: tabular-nums; }
+.snpc-fly-time { left: 50%; transform: translateX(-50%); font: 700 28px Georgia, serif; }
+.snpc-fly-time.is-low { color: #ffb0a0; }
+.snpc-fly-count { left: 12px; font-size: 15px; font-weight: 600; max-width: 36%; }
+.snpc-fly-points { right: 12px; font-size: 15px; font-weight: 600; text-align: right; max-width: 34%; }
+.snpc-fly-big { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font: 700 54px Georgia, serif; text-shadow: 0 2px 6px #000, 0 0 18px #000a; pointer-events: none; opacity: 0; }
+.snpc-fly-big.is-on { opacity: 1; animation: snpc-fly-big 0.9s ease-out; }
+.snpc-fly-big.is-bad { font-size: 30px; color: #ffc2b4; }
+@keyframes snpc-fly-big { 0% { transform: scale(1.5); opacity: 0; } 18% { transform: scale(1); opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+.snpc-fly-pops { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); display: grid; justify-items: center; pointer-events: none; font: 700 19px Georgia, serif; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
+.snpc-fly-pops .is-gold { color: #ffd65a; }
+.snpc-fly-arrow { position: absolute; transform: translate(-50%, -50%); font-size: 42px; color: #ffd65a; text-shadow: 0 0 6px #000, 0 0 2px #000; pointer-events: none; }
+.snpc-fly-arrow i { display: block; }
+.snpc-fly-name { position: absolute; transform: translate(-50%, -100%); padding: 1px 8px; border-radius: 9px; background: #1b1a19c4; font-size: 13px; white-space: nowrap; pointer-events: none; }
+.snpc-fly-stick { position: absolute; width: 116px; height: 116px; margin: -58px 0 0 -58px; border: 2px solid #ffffff80; border-radius: 50%; background: #0003; pointer-events: none; }
+.snpc-fly-stick i { position: absolute; left: 33px; top: 33px; width: 46px; height: 46px; border-radius: 50%; background: #ffffffb0; }
+.snpc-fly-buttons { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; align-items: flex-end; }
+.snpc-fly-button { min-width: 92px; min-height: 64px; padding: 6px 12px; border: 1px solid #e6d8bd; border-radius: 14px; color: #fff; font: 600 15px system-ui, sans-serif; text-shadow: 0 1px 2px #000; cursor: pointer; touch-action: none; background: linear-gradient(90deg, #39799bd0 var(--full, 0%), #1b1a19c0 var(--full, 0%)); }
+.snpc-fly-button.is-down { border-color: #ffd65a; box-shadow: 0 0 12px #ffd65a90; }
+.snpc-fly .snpc-cheer { max-width: calc(100% - 250px); }
+.snpc-fly [hidden] { display: none; }
+.snpc-act-flight { display: grid; gap: 8px; }
+.snpc-fly-place { min-height: 260px; }
+.snpc-fly-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+.snpc-fly-choice { display: grid; gap: 2px; align-content: start; min-height: 58px; padding: 8px 12px; border: 1px solid #a4947d; border-radius: 10px; background: #ffffff0a; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.snpc-fly-choice small { opacity: 0.75; }
+.snpc-fly-choice.is-chosen { border-color: #6fd6ae; background: #6fd6ae22; }
+.snpc-fly-choice:focus-visible { outline: 2px solid #ffd65a; outline-offset: 1px; }
+.snpc-fly-sheet { margin: 8px 0; padding: 8px 12px; border-left: 3px solid #a4947d; }
+.snpc-fly-sheet p { margin: 2px 0; }
+@media (max-width: 600px) {
+    .snpc-fly { aspect-ratio: 4 / 5; max-height: 66dvh; }
+    .snpc-fly-time { font-size: 23px; }
+    .snpc-fly-count, .snpc-fly-points { font-size: 12px; max-width: 30%; }
+    .snpc-fly-big { font-size: 42px; }
+    .snpc-fly-button { min-width: 84px; }
+    .snpc-fly .snpc-cheer-says { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .snpc-fly-big.is-on { animation: none; } }

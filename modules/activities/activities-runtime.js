@@ -22,10 +22,10 @@ import { assetCandidates, entryFor } from '../../src/activity-assets.js';
 import { ASSET_MANIFEST } from '../../src/activity-assets-manifest.js';
 import { recordTalk } from '../../src/talk-store.js';
 import { newTalkId } from '../../src/talk-log.js';
-import { combatPrefs, activeCombatType, personaRecordFor, isPersonaChar, isCombatDisabled } from '../../src/combat-access.js';
+import { combatPrefs, activeCombatType, isPersonaChar, isCombatDisabled } from '../../src/combat-access.js';
 import { getTypeData, hasTypeData } from '../../src/combat-store.js';
 import { playerRecord } from '../../src/ui-starter-sheet.js';
-import { addXp, setRank } from '../../src/combat-edit.js';
+import { addXp, setRank, setStat } from '../../src/combat-edit.js';
 import { levelUpReport } from '../../src/combat-level.js';
 import { levelingSettings } from '../../src/leveling.js';
 import { likesPromptText } from '../../src/likes-core.js';
@@ -51,6 +51,7 @@ import { normalizeBests, noteBest } from '../../src/activity-drill-moves-core.js
 import { noteFound } from '../../src/craft/discovery-core.js';
 import { noteCatches } from '../../src/activity-fishing-core.js';
 import { BUILT_IN_PRESETS } from '../../src/activity-presets.js';
+import { runnerOf, trainStat } from '../../src/activity-stat-core.js';
 import { touchStreak, streakView, streakBonus, boostXp, runText, totalText } from '../../src/activity-streak-core.js';
 
 /**
@@ -188,12 +189,26 @@ export function craftTier(profId, who = '') {
     try {
         const type = activeCombatType();
         const prof = type && profId ? (type.proficiencies || []).find(p => p.id === profId) : null;
-        const record = prof ? (who ? cardOf(who) : personaRecordFor(userName())) : null;
+        const record = prof ? (who ? cardOf(who) : playerRecord()) : null;
         if (!prof || !record || !hasTypeData(record, type.dataKey)) return 0;
         const ladder = ladderOf(type, prof.ladder);
         const rank = getTypeData(record, type.dataKey)?.profs?.[profId]?.rank;
         return rankTier(rank == null ? -1 : rungIndex(ladder, rank), (ladder?.rungs || []).length);
     } catch { return 0; }
+}
+
+/** What somebody's combat sheet brings to a run (the player's, or with `who` a character's); see runnerOf. `skill` is a skill's id. */
+export function runnerFor(skill, who = '') {
+    const type = activeCombatType();
+    const record = who ? cardOf(who) : playerRecord();
+    return runnerOf(type, type && record && hasTypeData(record, type.dataKey) ? getTypeData(record, type.dataKey) : null, craftTier(skill, who));
+}
+
+/** The one of these skills somebody is best at (the first when none is trained), as { id, label }, or null when the world has none of them. */
+export function bestSkillOf(ids, who = '') {
+    const own = (ids || []).map(id => allSubjects().find(p => p.id === id)).filter(Boolean);
+    const at = (p) => { const k = skillStanding(p.id, who); return k ? k.rankIndex + k.xp / 1e6 : -1; };
+    return own.reduce((best, p) => (at(p) > at(best) ? p : best), own[0]) || null;
 }
 
 /**
@@ -204,7 +219,7 @@ export function skillStanding(profId, who = '') {
     try {
         const type = activeCombatType();
         const prof = type && profId ? (type.proficiencies || []).find(p => p.id === profId) : null;
-        const record = prof ? (who ? cardOf(who) : personaRecordFor(userName())) : null;
+        const record = prof ? (who ? cardOf(who) : playerRecord()) : null;
         if (!prof || !record || !hasTypeData(record, type.dataKey)) return null;
         const ladder = ladderOf(type, prof.ladder);
         if (!ladder?.rungs?.length) return null;
@@ -273,7 +288,7 @@ export function energyStatus(activity) {
 }
 
 /** The activity kinds that train a skill and so earn the streak bonus. */
-const TRAINING_KINDS = ['memory', 'mastermind', 'drill'];
+const TRAINING_KINDS = ['memory', 'mastermind', 'drill', 'flight'];
 
 /**
  * What the screens show about an activity's streak: the days in a row (overall and with this partner), how many times in all,
@@ -503,6 +518,25 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
             if (!mine || !hasTypeData(mine, type.dataKey)) shown.push('You have no combat sheet, so no XP was kept.');
             else if (subject && profXp) shown.push(`+${profXp} XP in ${(type.proficiencies || []).find(p => p.id === subject)?.label || 'your subject'}`);
             else if (rewards.levelXp) shown.push(`+${rewards.levelXp} XP`);
+        }
+        // A good run trains the stat it used: a point at a time, at most once a day for each person.
+        if (rewards.trainStat && s.statTraining && s.xpOn && type) {
+            const stat = (type.stats || []).find(x => x.id === rewards.trainStat.stat);
+            const train = (record, name) => {
+                if (!stat || !record || !hasTypeData(record, type.dataKey)) return;
+                const had = getTypeData(record, type.dataKey)?.stats?.[stat.id];
+                const value = had === undefined || had === null || had === '' || !Number.isFinite(Number(had)) ? Number(stat.default) || 0 : Number(had);
+                const kept = record.statTraining?.[type.dataKey] || {};
+                const out = trainStat(kept[stat.id], stat, value, rewards.trainStat.points, currentDay());
+                if (out.full) return;
+                record.statTraining = { ...(record.statTraining || {}), [type.dataKey]: { ...kept, [stat.id]: out.held } };
+                const whose = name === user ? 'Your' : `${name}'s`;
+                if (out.to > out.from && setStat(record, type, stat.id, out.to).ok) {
+                    shown.push(`${whose} ${stat.label} rose from ${out.from} to ${out.to}!`);
+                    extra.push(`${name}'s ${stat.label} has improved with training.`);
+                } else shown.push(out.held.points >= out.need ? `${whose} ${stat.label} training is full for today: play on another day to raise it.` : `${whose} ${stat.label} training: ${out.held.points} of ${out.need}.`);
+            };
+            try { train(mine, user); if (rewards.trainStat.partner && !alone) train(cardOf(partner), partner); } catch (err) { console.warn('[Worldkit] could not train the stat', err); }
         }
         // A passed exam raises the skill by one rank (the credential itself comes through rewards.items below).
         if (rewards.promote?.prof && mine && type && hasTypeData(mine, type.dataKey)) {

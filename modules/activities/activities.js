@@ -19,6 +19,8 @@ import { runGarden } from './games/garden-ui.js';
 import { runCraft } from './games/craft-ui.js';
 import { runDrill } from './games/drill-ui.js';
 import { runExam } from './games/exam-ui.js';
+import { runFlight, flightHow } from './games/flight-ui.js';
+import { mountsOf } from '../../src/activity-flight-core.js';
 import { runMissions } from './games/mission-ui.js';
 import { examTarget, examPlan, credentialName, examAllowed } from '../../src/activity-exam-core.js';
 import { runKitchen } from './games/mech/kitchen-ui.js';
@@ -35,7 +37,7 @@ import { teaMenu, teaChoices, snackChoices } from '../../src/activity-tea-core.j
 import { tiredText } from '../../src/activity-energy-core.js';
 import {
     activitySettings, saveActivitySettings, activePreset, partnerList, cardOf, studySubjects, subjectsOf, userName,
-    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal, missionRun,
+    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal, missionRun, runnerFor, bestSkillOf, worldId,
 } from './activities-runtime.js';
 
 /**
@@ -74,7 +76,7 @@ try { window.WorldkitActivities = Object.freeze({ register: registry.register, u
  */
 function openActivity(a) {
     const harvest = { cook: showCookSetup, fish: showFishSetup, garden: showGardenScreen };
-    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, meal: showMealChoice, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, exam: showExam, mission: showMission, [CUSTOM_KIND]: showCustom };
+    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, meal: showMealChoice, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, flight: showFlight, exam: showExam, mission: showMission, [CUSTOM_KIND]: showCustom };
     const open = byKind[a.kind];
     if (!open) return false;
     // Every screen after the menu has a Back button in the header.
@@ -695,6 +697,105 @@ function showCraft(activity) {
         tier: craftTier(craft.prof), partnerTier: partner.alone ? 0 : craftTier(craft.prof, partner.name), partnerFeedback: partner.alone ? {} : feedbackOf(partner.name), pack: inventoryActive() ? packItems() : null, onLeave: () => showHub(), onAgain: again,
     });
     start();
+}
+
+/** Ring Flight: pick what to ride, which game and how hard, see what the sheets bring, then go. */
+function showFlight(activity) {
+    stopMusic();
+    const w = ensureWindow();
+    const s = activitySettings();
+    const partner = pickedPartner();
+    const es = energyStatus(activity);
+    if (!es.ok) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
+    w.setView('hub');
+    w.setTitle(activity.label, activity.icon || 'fa-wind');
+    const mounts = mountsOf(worldId());
+    if (!mounts.some(m => m.id === s.flightRide)) s.flightRide = mounts[0].id;
+
+    const box = el('div', 'snpc-act-setup');
+    { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
+    box.append(el('p', 'snpc-act-note', activity.blurb));
+    const choose = (label, options, get, set) => {
+        const group = el('div', 'snpc-fly-choices');
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', label);
+        const buttons = options.map(([id, name, blurb]) => {
+            const b = el('button', 'snpc-fly-choice');
+            b.type = 'button';
+            b.append(el('strong', '', name));
+            if (blurb) b.append(el('small', '', blurb));
+            b.addEventListener('click', () => { set(id); saveActivitySettings(); paint(); });
+            group.append(b);
+            return [id, b];
+        });
+        return { group, paint: () => { for (const [id, b] of buttons) { b.classList.toggle('is-chosen', get() === id); b.setAttribute('aria-pressed', String(get() === id)); } } };
+    };
+    const rides = choose('What to ride', mounts.map(m => [m.id, m.label, m.blurb]), () => s.flightRide, (v) => { s.flightRide = v; });
+    const games = choose('The game', [['rings', 'Collect rings', 'As many as you can before time runs out.'], ['race', 'Race', partner.alone ? 'Two laps against a rival as good as you.' : `Two laps against ${partner.name}.`]], () => s.flightGame, (v) => { s.flightGame = v; });
+    if (mounts.length > 1) box.append(rides.group);
+    box.append(games.group);
+    const sheet = el('div', 'snpc-fly-sheet');
+    sheet.setAttribute('aria-live', 'polite');
+    box.append(sheet);
+
+    const difficulty = el('select', 'snpc-act-select');
+    difficulty.setAttribute('aria-label', 'Difficulty');
+    for (const d of ['easy', 'normal', 'hard']) difficulty.append(new Option(d[0].toUpperCase() + d.slice(1), d));
+    difficulty.value = s.difficulty;
+    difficulty.addEventListener('change', () => { s.difficulty = difficulty.value; saveActivitySettings(); paint(); });
+    box.append(field('Difficulty', difficulty));
+    const updown = el('select', 'snpc-act-select');
+    updown.setAttribute('aria-label', 'Up and down');
+    updown.append(new Option('Up goes up', ''), new Option('Up goes down, like a plane', 'flip'));
+    updown.value = s.flightInvert ? 'flip' : '';
+    updown.addEventListener('change', () => { s.flightInvert = updown.value === 'flip'; saveActivitySettings(); });
+    const updownRow = field('Up and down', updown);
+    box.append(updownRow);
+
+    const mountNow = () => mounts.find(m => m.id === s.flightRide) || mounts[0];
+    const bestKey = () => `fly-${mountNow().id}-${s.flightGame}-${s.difficulty}`;
+    /** One person's line: their skill and the stats that count. */
+    const line = (name, who) => {
+        const skill = bestSkillOf(mountNow().profs, who);
+        const at = skill && skillStanding(skill.id, who);
+        const me = runnerFor(skill?.id || '', who);
+        const parts = [...(skill ? [`${skill.label} ${at && at.rankIndex >= 0 ? at.rungs[at.rankIndex] : 'untrained'}`] : []), ...me.shown.map(x => `${x.label} ${x.value}`)];
+        const p = el('p', '');
+        p.append(el('strong', '', `${name}: `), me.shown.length ? parts.join(', ') : 'no combat sheet, so they go as anybody would');
+        return p;
+    };
+    function paint() {
+        rides.paint(); games.paint();
+        updownRow.hidden = mountNow().move === 'ride';
+        const best = drillBest(bestKey());
+        sheet.replaceChildren(line(userName(), ''), ...(partner.alone ? [] : [line(partner.name, partner.name)]),
+            el('p', 'snpc-act-note is-small', flightHow(mountNow())),
+            ...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (chain ${best.combo}).`)] : []));
+    }
+    paint();
+
+    const row = el('div', 'snpc-act-row');
+    const go = el('button', 'snpc-act-btn', 'Start');
+    go.type = 'button';
+    go.addEventListener('click', () => {
+        const mount = mountNow();
+        const skill = bestSkillOf(mount.profs);
+        const theirs = partner.alone ? null : bestSkillOf(mount.profs, partner.name);
+        seat(w, partner, activity.label);
+        w.userName = userName();
+        const start = () => runFlight(w, {
+            partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, mount: mount.id, game: s.flightGame, difficulty: s.difficulty,
+            subject: skill?.id || '', subjectLabel: skill?.label || '', me: runnerFor(skill?.id || ''), them: partner.alone ? null : runnerFor(theirs?.id || '', partner.name),
+            bestKey: bestKey(), onLeave: () => showHub(), onAgain: () => showFlight(activity),
+        });
+        start();
+    });
+    const back = el('button', 'snpc-act-btn is-quiet', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', showHub);
+    row.append(go, back);
+    box.append(row);
+    w.main.replaceChildren(box);
 }
 
 /** A skill drill: pick what it trains (when the drill does not say) and how hard, then drill. The drill itself is preset data. */

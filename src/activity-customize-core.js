@@ -46,6 +46,8 @@ export const KIND_EXAMPLES = Object.freeze({
     harvest: 'timing and growing (Fire Emblem: Cooking, Fishing, Gardening)',
     drill: 'skill drill',
     exam: 'certification exam',
+    meal: 'share a meal with a guest',
+    flight: 'fly, ride or run through rings, or race (Fire Emblem: Flying and Riding)',
     mission: 'Missions, a dungeon with a party of up to four, fights, loot and a rating',
 });
 
