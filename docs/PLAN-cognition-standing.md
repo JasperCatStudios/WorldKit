@@ -18,7 +18,7 @@ All seven were decided by Jessie on Dec 21, 2026: each one goes with the suggest
 | How standing reads in prompts | Words (“cold, worse lately”) or numbers (“-35”) | Words. Numbers show only in the Circles tab. |
 | What changes standing by itself | Only the reading pass after each reply, or also fights, truces and wars | Start with the reading pass and hand edits. Add fights and truces as a switch, off by default. |
 | Secrets in replies with several voices (a group text thread, a group combat chat) | Leave secrets out, or send them with the “each person knows only their own” line | Leave them out. One request with several voices cannot keep secrets apart reliably. |
-| A person’s standing with a circle (the player’s reputation with a house) | Now, later, or never | Later. The data model leaves room for it, so it costs nothing to add. |
+| A person’s standing with a circle (the player’s reputation with a house) | Now, later, or never | Later. The data model leaves room for it, so it costs nothing to add. Asked for and built on Dec 23, 2026 (`src/cognition-reputation-core.js`), with a place for both in the Cognition tracker. |
 | Internal States in the phone, combat and activities | Keep out, or send | Keep out. It is the whole cast’s agendas and secrets in one block. |
 | Searching memories by meaning for each request | On or off per place | On for the phone and activities, off for combat lines, which come many times a turn. |
 

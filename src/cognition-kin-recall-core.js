@@ -20,6 +20,7 @@
 
 import { familyLines, personOf, kinWord, personKey } from './cognition-kin-core.js';
 import { standingLinesFor } from './cognition-standing-core.js';
+import { reputationLinesFor } from './cognition-reputation-core.js';
 import { conflictLinesFor, conflictNoteLines } from './cognition-conflicts-core.js';
 import { circlesOf, membershipSentence, sharedCircleSentence, isFormer, pathOf, membersOf, insideOf } from './cognition-circles-core.js';
 import { isPlayerId } from './cognition-store-core.js';
@@ -143,6 +144,7 @@ export function kinFactRecords(worldName, world, nameOf, { family = true, circle
  *   A world's `standings` (standingsOf) adds how its circles stand with each other: said once, by the first person it is about,
  *   except a secret circle's, which stays with each of its members. secrets false leaves out what only members know: for one
  *   answer that speaks for several people.
+ *   Its `reputations` (reputationsOf, keyed by roster ID) add what circles think of people, picked and said the same way.
  * @returns {Map<string, { family: string[], circles: string[] }>} By roster ID.
  */
 export function kinBlockLines({
@@ -216,7 +218,9 @@ export function kinBlockLines({
                 if (!secrets && world.conflicts.find(x => x.id === c.id)?.secret) continue;
                 if (!shared.has(c.line)) { shared.add(c.line); rows.push({ part: 'circles', line: c.line, score: c.score }); }
             }
-            for (const x of standingLinesFor(world, rec.standings, { me, sceneKeys, said: (n) => said(text, n) })) {
+            const sceneWho = scene.filter(x => x !== id);
+            for (const x of [...standingLinesFor(world, rec.standings, { me, sceneKeys, said: (n) => said(text, n) }),
+                ...reputationLinesFor(world, rec.reputations, { me, meWho: id, sceneKeys, sceneWho, said: (n) => said(text, n) })]) {
                 if (x.secret ? secrets : !told.has(x.line)) rows.push({ part: 'circles', line: x.line, score: x.score, once: !x.secret });
             }
         }

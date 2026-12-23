@@ -18,6 +18,7 @@ import {
     normalizeStore, KINDS, isPlayerId, UNLISTED_PREFIX, nextOrder, findRelationship, newId, normalizeRules, emptyStore,
 } from './cognition-store-core.js';
 import { standingChangesFromFile } from './cognition-standing-core.js';
+import { reputationChangesFromFile } from './cognition-reputation-core.js';
 
 export const FILE_FORMAT = 'worldkit-cognition';
 export const FILE_VERSION = 1;
@@ -32,7 +33,7 @@ function idsIn(kind, r) {
     if (kind === 'memory') return [r.holder];
     if (kind === 'loop') return [r.owes, r.to, ...r.aware];
     // These go by name.
-    if (kind === 'kinChange' || kind === 'standing') return [];
+    if (kind === 'kinChange' || kind === 'standing' || kind === 'reputation') return [];
     return [r.from, r.to];
 }
 
@@ -63,6 +64,7 @@ export function exportCognition(store, roster, { character = '', memoryId = '', 
     } else {
         for (const kind of KIND_NAMES) out[KINDS[kind].list] = s[KINDS[kind].list];
         out.standingBase = s.standingBase;
+        out.reputationBase = s.reputationBase;
         out.lastDate = s.lastDate;
     }
     if (memoryId || character) {
@@ -148,6 +150,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
         store.tidy = [];
         store.readKeys = [];
         store.standingBase = [];
+        store.reputationBase = [];
         store.feelings = {};
         store.pronouns = {};
         store.clock = { day: '', kind: '' };
@@ -158,7 +161,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
     const eventIds = new Map();
 
     // Events first, so the rows that point at them can follow their new IDs.
-    for (const kind of ['event', 'knowledge', 'memory', 'relationship', 'moment', 'kinChange', 'loop', 'standing']) {
+    for (const kind of ['event', 'knowledge', 'memory', 'relationship', 'moment', 'kinChange', 'loop', 'standing', 'reputation']) {
         const list = store[KINDS[kind].list];
         for (const raw of file[KINDS[kind].list]) {
             const r = structuredClone(raw);
@@ -181,7 +184,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
             } else if (kind === 'standing') {
                 // The fight it came from is not in this chat.
                 r.fight = '';
-            } else if (kind !== 'kinChange') {
+            } else if (kind !== 'kinChange' && kind !== 'reputation') {
                 r.from = need(r.from);
                 r.to = need(r.to);
                 if (r.event_id) r.event_id = eventIds.get(r.event_id) || '';
@@ -232,9 +235,12 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
     if (!added.kinChange) delete added.kinChange;
     if (!added.loop) delete added.loop;
     if (!added.standing) delete added.standing;
+    if (!added.reputation) delete added.reputation;
     // What older gains and losses added up to: only for a pair that has none here, so a second import adds nothing.
     const older = standingChangesFromFile(store, file.standingBase.map(x => ({ ...x, folded: true }))).base;
     if (older.length) store.standingBase = [...(store.standingBase || []), ...older];
+    const olderNames = reputationChangesFromFile(store, file.reputationBase.map(x => ({ ...x, folded: true }))).base;
+    if (olderNames.length) store.reputationBase = [...(store.reputationBase || []), ...olderNames];
     if (mode === 'replace' && file.lastDate) store.lastDate = file.lastDate;
     return { ok: true, added, skipped, unknown: [...unknown].filter(Boolean) };
 }
@@ -252,6 +258,7 @@ export function describeImport(result) {
     if (a.loop) parts.push(`${a.loop} unfinished business`);
     if (a.kinChange) parts.push(`${a.kinChange} ${a.kinChange === 1 ? 'story change' : 'story changes'} to families and circles`);
     if (a.standing) parts.push(`${a.standing} ${a.standing === 1 ? 'change' : 'changes'} in how circles stand`);
+    if (a.reputation) parts.push(`${a.reputation} ${a.reputation === 1 ? 'change' : 'changes'} in reputation`);
     let text = parts.length ? `Added ${parts.join(', ')}.` : 'Nothing new to add.';
     if (result.skipped) text += ` ${result.skipped} already here or left out.`;
     if (result.unknown.length) text += ` Not in this chat: ${result.unknown.join(', ')}.`;

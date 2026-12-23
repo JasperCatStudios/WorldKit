@@ -8,7 +8,8 @@ import {
 import { normalizeCircle, circleById, canNest, pathOf, setMember, removeCircle, renameCircle, membersOf, countsIn, isFormer, rankedMembers } from './cognition-circles-core.js';
 import { canonWorld, chatWorld, cardsOf, storyChanges, worldList, chatStandings, forgetStandingOf } from './cognition-kin.js';
 import { standingKey, standingGoWarning, standingLine } from './cognition-standing-core.js';
-import { standingBox, resetStandingBox } from './ui-cognition-standing.js';
+import { standingBox, reputationBox, resetStandingBox } from './ui-cognition-standing.js';
+import { reputationGoWarning } from './cognition-reputation-core.js';
 import { treeLayout, circleLayout, circleBoard, portraitSpots, initials, removeWarning, TREE, CIRCLES } from './cognition-kin-layout-core.js';
 import { changeCanon, linkEditor, canonLabel, chatCopySwitch } from './ui-cognition-kin.js';
 import { personPicker } from './ui-cognition-pick.js';
@@ -1270,6 +1271,7 @@ function circleSide(w, rec, nameOf, source, ctx) {
     side.append(add);
     crRedraw = () => ctx.redraw();
     side.append(standingBox(c, { redraw: () => ctx.redraw(), show: (id) => { crSel = id; ctx.redraw(); } }));
+    if (cognitionSettings().standing.reputation) side.append(reputationBox(c, { redraw: () => ctx.redraw() }));
     side.append(conflictsBox(w, rec, c));
 
     // Inside it, and taking it away.
@@ -1279,7 +1281,7 @@ function circleSide(w, rec, nameOf, source, ctx) {
     inner.append(button('fa-circle-plus', 'Circle inside', `A new circle inside ${c.name}`, () => { crSel = '__new__'; newInside = c.id; ctx.redraw(); }));
     side.append(inner);
     side.append(button('fa-trash', 'Remove circle', 'Asks first, and says what happens to the circles inside it.', async () => {
-        const yes = await Popup.show.confirm(`Remove ${c.name}?`, removeWarning(rec.circles, c.id, (x) => x.members, nameOf, [conflictsGoWarning(rec, c.id), standingGoWarning(chatWorld(w).world, cognitionStore(), c.id)].filter(Boolean).join(' ')));
+        const yes = await Popup.show.confirm(`Remove ${c.name}?`, removeWarning(rec.circles, c.id, (x) => x.members, nameOf, [conflictsGoWarning(rec, c.id), standingGoWarning(chatWorld(w).world, cognitionStore(), c.id), reputationGoWarning(chatWorld(w).world, cognitionStore(), c.id)].filter(Boolean).join(' ')));
         if (!yes) return;
         forgetStandingOf(c.id);
         changeCanon(w, (r) => { r.circles = removeCircle(r.circles, c.id); return true; });

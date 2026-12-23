@@ -29,6 +29,7 @@
 import { normalizeLoop } from './cognition-loops-core.js';
 import { normalizeFeelings } from './cognition-emotion-core.js';
 import { normalizeStandingChange, normalizeStandingBase, foldStanding } from './cognition-standing-core.js';
+import { normalizeReputationChange, normalizeReputationBase, foldReputation } from './cognition-reputation-core.js';
 
 export const STORE_KEY = 'worldkit_cognition';
 export const SCHEMA_VERSION = 1;
@@ -441,11 +442,11 @@ function normalizeStoredLoop(raw, now = Date.now()) {
     return l;
 }
 
-/** A gain or loss between two circles, with what the store keeps for every record. */
-function normalizeStoredStanding(raw, now = Date.now()) {
+/** A gain or loss, between two circles or of one person with a circle, with what the store keeps for every record. */
+const storedAs = (norm) => (raw, now = Date.now()) => {
     const r = isObj(raw) ? raw : {};
-    return { ...normalizeStandingChange(r), story_order: int(r.story_order, 0, 1e9, 0), source: normalizeSource(r.source), ...stamp(r, now) };
-}
+    return { ...norm(r), story_order: int(r.story_order, 0, 1e9, 0), source: normalizeSource(r.source), ...stamp(r, now) };
+};
 
 export const KINDS = Object.freeze({
     event: { list: 'events', norm: normalizeEvent, prefix: 'ev' },
@@ -455,11 +456,12 @@ export const KINDS = Object.freeze({
     moment: { list: 'moments', norm: normalizeMoment, prefix: 'mo' },
     kinChange: { list: 'kinChanges', norm: normalizeKinChange, prefix: 'kc' },
     loop: { list: 'loops', norm: normalizeStoredLoop, prefix: 'lp' },
-    standing: { list: 'standing', norm: normalizeStoredStanding, prefix: 'st' },
+    standing: { list: 'standing', norm: storedAs(normalizeStandingChange), prefix: 'st' },
+    reputation: { list: 'reputation', norm: storedAs(normalizeReputationChange), prefix: 'rp' },
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {} };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {} };
 }
 
 /* ---- the memory file's index ---------------------------------------------------------- */
@@ -607,6 +609,8 @@ export function normalizeStore(raw, now = Date.now()) {
     out.moments = out.moments.filter(m => m.from && m.to && m.from !== m.to);
     out.standing = out.standing.filter(x => x.a && x.b && x.delta);
     out.standingBase = normalizeStandingBase(r.standingBase);
+    out.reputation = out.reputation.filter(x => x.who && x.circle && x.delta);
+    out.reputationBase = normalizeReputationBase(r.reputationBase);
     const reads = (Array.isArray(r.reads) ? r.reads : []).map(normalizeRead).filter(x => x.key);
     out.readKeys = [...new Set([
         ...(Array.isArray(r.readKeys) ? r.readKeys : []).filter(k => typeof k === 'string' && k.length <= 80),
@@ -665,8 +669,9 @@ function trimByHolder(list, holder, cap, weight) {
  */
 export function applyCaps(store, { memoryCap = CAPS.memoriesPerHolder } = {}) {
     const dropped = { event: [], knowledge: [], memory: [], moment: [] };
-    // Nothing is dropped here: the oldest gains and losses between circles are added up.
+    // Nothing is dropped here: the oldest gains and losses with circles are added up.
     foldStanding(store);
+    foldReputation(store);
     for (const holder of new Set(store.memories.map(m => m.holder))) {
         dropped.memory.push(...trimByHolder(store.memories, holder, memoryCap, m => m.importance + m.emotional_intensity / 2));
     }
@@ -1086,7 +1091,7 @@ export function reconcileWithChat(store, chat) {
         moved++;
     }
     if (renames.size) {
-        for (const list2 of ['events', 'knowledge', 'memories', 'relationships', 'moments', 'kinChanges', 'loops', 'standing']) {
+        for (const list2 of ['events', 'knowledge', 'memories', 'relationships', 'moments', 'kinChanges', 'loops', 'standing', 'reputation']) {
             for (const rec of store[list2] || []) {
                 const bySource = rec.source?.key !== undefined ? renames.get(rec.source.key) : undefined;
                 if (bySource) { rec.source.key = bySource.key; rec.source.messageId = bySource.at; }

@@ -14,6 +14,8 @@ import {
 import { kinBlockLines, kinFactRecords, kinNamesForAgent } from './cognition-kin-recall-core.js';
 import { addRecord, removeRecord, undoOne } from './cognition-store-core.js';
 import { standingsOf, fightPairs, dropFightStanding, addToStart, dropStandingChanges, STANDING_SIZES, standingKey } from './cognition-standing-core.js';
+import { reputationsOf, setReputationStart, reputationStart, dropReputationChanges, reputationKey } from './cognition-reputation-core.js';
+import { circleByName } from './cognition-circles-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
 
 /**
@@ -181,7 +183,7 @@ export function kinLinesForBlock({ scene, recentText, similarity, threshold, mos
     if (!on.any) return null;
     const most = Math.min(cognitionSettings().inject.kinPerCharacter, only ?? Infinity);
     return kinBlockLines({
-        worlds: new Map([...chatWorlds()].map(([name, rec]) => [name, { ...rec, standings: on.circles ? chatStandings(rec.world) : null }])),
+        worlds: new Map([...chatWorlds()].map(([name, rec]) => [name, { ...rec, standings: on.circles ? chatStandings(rec.world) : null, reputations: reputationOn() ? chatReputations(rec.world) : null }])),
         worldOf: worldOfId, roster: cognitionRoster(), scene, recentText, similarity, threshold, most, secrets,
         family: on.family, circles: on.circles,
     });
@@ -301,7 +303,57 @@ export function forgetFightStanding(fight) {
 /** A circle that is being removed takes this chat's changes about it along. Called while the circle is still there. */
 export function forgetStandingOf(circleId) {
     const { world } = chatWorld(ALL);
-    if (cognitionStore()) changeCognition(s => dropStandingChanges(s, world.circles, circleId));
+    if (cognitionStore()) changeCognition(s => { dropStandingChanges(s, world.circles, circleId); dropReputationChanges(s, world.circles, circleId); });
+}
+
+/* ---- what circles think of people ------------------------------------------------------------ */
+
+/** Whether reputations are read and sent. */
+export const reputationOn = () => { const s = cognitionSettings(); return s.circles && s.standing.reputation; };
+
+/** One key for all of a person's names: their roster ID (the player's too), or the name when nobody has it. */
+export function reputationWho(name) {
+    const n = String(name ?? '').replace(/\s+/g, ' ').trim();
+    return cognitionRoster().idOf(n) || n.toLowerCase();
+}
+/** The same, with the roster made once, for a whole list. */
+const whoKeys = () => { const r = cognitionRoster(); return (n) => r.idOf(n) || String(n ?? '').trim().toLowerCase(); };
+
+/** Everyone's reputation as the open chat has it (reputationsOf), by circle ID and roster ID. */
+export const chatReputations = (world = chatWorld(ALL).world) => reputationsOf(world, cognitionStore(), whoKeys());
+
+/** Raises (way 1) or lowers (way -1) what a circle thinks of someone in this chat. No read holds it, so no swipe takes it back. */
+export function changeReputationByHand(who, circle, { way, size = 'small', why = '' }) {
+    if (!cognitionStore()) throw new Error('Open a chat first.');
+    return changeCognition(s => addRecord(s, 'reputation', {
+        who, circle, delta: way * STANDING_SIZES[size], size, why, date: s.lastDate || '', by: 'hand', source: { type: 'hand' },
+    }));
+}
+
+/** Takes one gain or loss out of this chat. */
+export const undoReputation = (id) => changeCognition(s => undoOne(s, 'reputation', id));
+
+/** Makes what this chat made of someone's name with a circle where every story starts, and takes the changes out of this chat. */
+export function saveReputationToWorld(who, circleId) {
+    const { world } = chatWorld(ALL);
+    const keyOf = whoKeys();
+    const entry = chatReputations(world).get(reputationKey(circleId, keyOf(who)));
+    if (!entry?.sum) return false;
+    const circleName = world.circles.find(c => c.id === circleId)?.name || '';
+    const put = (rec) => {
+        const next = normalizeWorld(structuredClone(rec));
+        const circle = circleByName(next.circles, circleName);
+        if (!circle) return null;
+        setReputationStart(next, entry.who, circle.id, { score: (reputationStart(next, entry.who, circle.id, keyOf)?.score || 0) + entry.sum }, keyOf);
+        return next;
+    };
+    const copy = chatCopy() ? put(canonWorld(ALL)) : null;
+    const main = put(defaultWorld());
+    if (chatCopy() ? !copy : !main) throw new Error('This circle is only in this chat\'s story. Add it to the world first.');
+    if (copy) saveCanonWorld(ALL, copy);
+    if (main) saveDefaultWorld(main);
+    changeCognition(s => dropReputationChanges(s, world.circles, circleId, who, keyOf));
+    return true;
 }
 
 const date = () => new Date().toISOString().slice(0, 10);
@@ -311,7 +363,7 @@ export function exportStoryChanges(world = null) {
     const store = cognitionStore();
     if (!store) throw new Error('Open a chat first.');
     const file = storyChangesToFile(store.kinChanges, { world: null, store });
-    const count = file.changes.length + file.standing.length;
+    const count = file.changes.length + file.standing.length + file.reputation.length;
     if (!count) return 0;
     offerDownload(file, `worldkit-story-changes-${date()}.json`);
     return count;
@@ -469,6 +521,7 @@ export function kinForCharacterFile(characters) {
         const rec = defaultWorld();
         const keys = new Set(rec.people.filter(p => p.id && ids.has(p.id)).map(p => p.key));
         if (!keys.size) continue;
+        const { keyOf } = kinNames(rec, cardsOf(world));
         // The links of the people going out, and the name-only people they reach.
         const part = normalizeWorld({
             people: rec.people,
@@ -479,6 +532,7 @@ export function kinForCharacterFile(characters) {
             // The conflicts and standings between the circles that go out (normalizing drops the rest).
             conflicts: rec.conflicts,
             standing: rec.standing,
+            reputation: rec.reputation.filter(x => keys.has(keyOf(x.who))),
         });
         const used = new Set([...part.parents.flatMap(l => [l.parent, l.child]), ...part.partners.flatMap(l => [l.a, l.b]), ...part.circles.flatMap(c => c.members.map(m => m.key))]);
         part.people = part.people.filter(p => used.has(p.key) || keys.has(p.key));

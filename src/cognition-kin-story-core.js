@@ -23,6 +23,7 @@ import {
 } from './cognition-kin-core.js';
 import { circleByName, normalizeCircle, setMember, countsIn, isLead, isFormer, membersOf } from './cognition-circles-core.js';
 import { standingChangesToFile, standingChangesFromFile, STANDING_SIZES, standingSize, standingWay, sizeOfDelta, standingKey, standingChangeLine } from './cognition-standing-core.js';
+import { reputationChangesToFile, reputationChangesFromFile, reputationChangeLine } from './cognition-reputation-core.js';
 import { conflictBetween, normalizeConflict, conflictKind, CONFLICT_KINDS } from './cognition-conflicts-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -218,7 +219,15 @@ export const STANDING_RULES = [
 
 export const STANDING_SHAPE = ' "standing":[{"circle":"","with":"","change":"down","size":"small","why":""}]';
 
-/** At most this many standing changes from one message. */
+/** Extra rules for the light pass when there is a circle to have a name with. */
+export const REPUTATION_RULES = [
+    '- reputation: only when the NEW MESSAGE shows someone from PEOPLE do something that a circle from CIRCLES, as a group, will think better or worse of them for: they helped it, shamed it, broke its rules, won its trust. One member\'s own feeling about them is not enough. P can be in it. At most two, and usually none.',
+    '  who is an ID from PEOPLE. circle is a name from CIRCLES. change: "up" (better) or "down" (worse). size: "small", "big" or "huge". why: a few words on what they did.',
+].join('\n');
+
+export const REPUTATION_SHAPE = ' "reputation":[{"who":"P","circle":"","change":"up","size":"small","why":""}]';
+
+/** At most this many standing changes, and as many reputation changes, from one message. */
 const STANDING_PER_READ = 2;
 
 const TYPE_OP = Object.freeze({
@@ -386,13 +395,51 @@ export function applyStandingPass(store, list, { table, read, source, worldOf, s
     return { added, dropped };
 }
 
+/**
+ * Keeps the reputation changes a light pass found, each noted on the read. The same care as applyStandingPass: only people it was
+ * given, only circles that exist, one change a pair.
+ *
+ * @param {object} store
+ * @param {object[]} list The answer's "reputation" list.
+ * @param {{ table: object, roster: object, read: object, source: object, worldOf: (id: string) => string, storyOf: (world: string) => object, date?: string, now?: number }} ctx
+ * @returns {{ added: object[], dropped: object[] }}
+ */
+export function applyReputationPass(store, list, { table, roster, read, source, worldOf, storyOf, date = '', now = Date.now() }) {
+    const added = [];
+    const dropped = [];
+    const worlds = [...new Set((table.ids || []).map(worldOf))];
+    const seen = new Set();
+    for (const f of (Array.isArray(list) ? list : []).filter(isObj).slice(0, 6)) {
+        const [said, name] = [str(f.who, 80), str(f.circle ?? f.with, 80)];
+        if (!said && !name) continue;
+        const no = (why) => dropped.push({ what: `reputation of ${said} with ${name}`, why });
+        const id = table.real(said);
+        const who = id ? roster.nameOf(id) : '';
+        if (!who) { no('nobody from the list'); continue; }
+        const circle = worlds.map(w => circleByName(storyOf(w)?.circles || [], name)).find(Boolean);
+        if (!circle) { no('not a circle of this world'); continue; }
+        const way = standingWay(f.change);
+        if (!way) { no('neither up nor down'); continue; }
+        const key = `${circle.id}|${id}`;
+        if (seen.has(key)) { no('that pair again'); continue; }
+        if (added.length >= STANDING_PER_READ) { no('too many for one message'); continue; }
+        seen.add(key);
+        const points = [f.size, f.change].map(v => Math.abs(Number(v))).find(n => n > 0);
+        const size = standingSize(f.size) || (points ? sizeOfDelta(points) : 'small');
+        const rec = addRecord(store, 'reputation', { who, circle: circle.name, delta: way * STANDING_SIZES[size], size, why: str(f.why ?? f.about, 200), date, by: 'read', source }, { now });
+        noteAdded(read, 'reputation', rec.id);
+        added.push({ kind: 'reputation', id: rec.id, label: reputationChangeLine(rec) });
+    }
+    return { added, dropped };
+}
+
 export { KIN_OPS };
 
 /* ---- files ----------------------------------------------------------------------------- */
 
 /**
- * One chat's story changes as a file (all worlds, or one). `store`: the chat's store, for how its circles stand; an older
- * WorldKit reads the file and leaves that part out.
+ * One chat's story changes as a file (all worlds, or one). `store`: the chat's store, for how its circles stand and
+ * what they think of people; an older WorldKit reads the file and leaves those parts out.
  */
 export function storyChangesToFile(changes, { world = null, store = null, now = Date.now() } = {}) {
     const list = (changes || []).filter(c => world === null || fold(c.world) === fold(world))
@@ -401,7 +448,7 @@ export function storyChangesToFile(changes, { world = null, store = null, now = 
             const { world: w, op, who, with: w2, name, circle, kind, role, heat, words, note } = normalizeKinChange(c);
             return { world: w, op, who, with: w2, name, circle, kind, role, heat, words, note };
         });
-    return { format: STORY_FILE_FORMAT, version: STORY_FILE_VERSION, exported: now, world: world ?? '', changes: list, standing: standingChangesToFile(store) };
+    return { format: STORY_FILE_FORMAT, version: STORY_FILE_VERSION, exported: now, world: world ?? '', changes: list, standing: standingChangesToFile(store), reputation: reputationChangesToFile(store) };
 }
 
 /**
@@ -425,8 +472,11 @@ export function storyChangesFromFile(store, data, { world = null, now = Date.now
     const stood = standingChangesFromFile(store, data.standing);
     for (const x of stood.add) addRecord(store, 'standing', { ...x, world: world ?? '', source: { type: 'import' } }, { now });
     if (stood.base.length) store.standingBase = [...(store.standingBase || []), ...stood.base];
-    added += stood.add.length + stood.base.length;
-    skipped += stood.skipped;
+    const thought = reputationChangesFromFile(store, data.reputation);
+    for (const x of thought.add) addRecord(store, 'reputation', { ...x, by: 'import', source: { type: 'import' } }, { now });
+    if (thought.base.length) store.reputationBase = [...(store.reputationBase || []), ...thought.base];
+    added += stood.add.length + stood.base.length + thought.add.length + thought.base.length;
+    skipped += stood.skipped + thought.skipped;
     return { ok: true, added, skipped };
 }
 

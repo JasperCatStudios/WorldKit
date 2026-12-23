@@ -55,8 +55,11 @@ export const COGNITION_DEFAULTS = Object.freeze({
     familyTrees: true,
     /** Circles: groups a character belongs to that are not family. */
     circles: true,
-    /** What else moves how two circles stand: a fight between their members, a truce, a war. All off until asked for. */
-    standing: Object.freeze({ fights: false, truces: false, wars: false }),
+    /**
+     * What else moves how two circles stand: a fight between their members, a truce, a war. All off until asked for.
+     * reputation: what circles think of people is read and sent. now: the newest reply's section also lists where everyone stands.
+     */
+    standing: Object.freeze({ fights: false, truces: false, wars: false, reputation: true, now: true }),
     /** Open loops: promises, threats, debts, deadlines, plans and open questions, kept until the story settles them. */
     loops: true,
     /** Most open loops kept; past it the least worth goes (pinned ones and ones written by hand never do). */
@@ -177,7 +180,7 @@ export function normalizeCognitionSettings(raw) {
         readButton: bool(r.readButton, d.readButton),
         familyTrees: bool(r.familyTrees, d.familyTrees),
         circles: bool(r.circles, d.circles),
-        standing: { fights: bool(r.standing?.fights, d.standing.fights), truces: bool(r.standing?.truces, d.standing.truces), wars: bool(r.standing?.wars, d.standing.wars) },
+        standing: { fights: bool(r.standing?.fights, d.standing.fights), truces: bool(r.standing?.truces, d.standing.truces), wars: bool(r.standing?.wars, d.standing.wars), reputation: bool(r.standing?.reputation, d.standing.reputation), now: bool(r.standing?.now, d.standing.now) },
         loops: bool(r.loops, d.loops),
         loopsOpenMax: int(r.loopsOpenMax, 1, 200, d.loopsOpenMax),
         loopsStaleAfter: int(r.loopsStaleAfter, 0, 5000, d.loopsStaleAfter),

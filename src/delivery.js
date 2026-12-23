@@ -179,9 +179,9 @@ export function applyDelivery({ force = false } = {}) {
 
 /** Reapply Worldkit saver preferences after SillyTavern loads a regex preset. */
 export function syncContextSavers() {
-    const { list, added } = withTrackerSavers(extension_settings.regex);
+    const { list, added, updated } = withTrackerSavers(extension_settings.regex);
     const settings = getSettings();
-    let changed = added > 0;
+    let changed = added > 0 || updated > 0;
     const apply = (script, on, depth) => {
         if (!script) return;
         if (script.disabled !== !on) {
@@ -199,6 +199,6 @@ export function syncContextSavers() {
     }
     apply(list.find(script => script?.id === DELIVERY_SCRIPT_IDS.saver),
         settings.deliverySaverOn !== false, settings.deliverySaverDepth ?? 2);
-    if (added) extension_settings.regex = list;
+    if (added || updated) extension_settings.regex = list;
     if (changed) saveSettingsDebounced();
 }

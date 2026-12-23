@@ -18,7 +18,7 @@ import { statesTextOf, statesTextWhenReady } from './internal-states.js';
 import { DOMPurify } from '../../../../../lib.js';
 import { getRegexedString, regex_placement } from '../../../regex/engine.js';
 import { dressWithTheme, TRACKER_LOOK_CHANGED_EVENT } from './tracker-theme-setting.js';
-import { cognitionBlockHtml } from './cognition-section-core.js';
+import { cognitionBlockHtml, standMark } from './cognition-section-core.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import {
     cognitionSettings, cognitionStore, saveCognitionStore, changeCognition, cognitionRoster, currentPlayerId,
@@ -31,9 +31,10 @@ import {
     castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, describeBadReply,
     checkPairs, buildCheckPrompt, applyCheck, describeCheck, storyTextOf,
 } from './cognition-extract-core.js';
-import { applyKinPass, applyStandingPass, standingFromChanges, kinChangeLine } from './cognition-kin-story-core.js';
-import { standingChangeLine } from './cognition-standing-core.js';
-import { kinOn, kinTiesForChat, worldOfId, chatWorld, syncKinKnowledge, forgetFightStanding } from './cognition-kin.js';
+import { applyKinPass, applyStandingPass, applyReputationPass, standingFromChanges, kinChangeLine } from './cognition-kin-story-core.js';
+import { standingChangeLine, bandOf, scoreAfter } from './cognition-standing-core.js';
+import { reputationChangeLine, reputationBand } from './cognition-reputation-core.js';
+import { kinOn, kinTiesForChat, worldOfId, chatWorld, syncKinKnowledge, forgetFightStanding, chatStandings, chatReputations, reputationOn } from './cognition-kin.js';
 import { RIVALRY_REMOVED_EVENT } from './rivalry.js';
 import { pathOf } from './cognition-circles-core.js';
 import { openLoopsTable, touchLoops, pruneLoops, loopLine, endedLine, advanceClock, noteLoopsSeen } from './cognition-loops-core.js';
@@ -189,7 +190,7 @@ function kinForPrompt(ids) {
             }
         }
     }
-    return { circles: [...new Set(lines)] };
+    return { circles: [...new Set(lines)], reputation: reputationOn() };
 }
 
 /**
@@ -320,6 +321,11 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
                 const stood = applyStandingPass(s, answer.standing, { table, read, source, date, done: stoodPairs, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
                 found.added.push(...stood.added);
                 found.dropped.push(...stood.dropped);
+            }
+            if (reputationOn() && Array.isArray(answer?.reputation) && answer.reputation.length) {
+                const thought = applyReputationPass(s, answer.reputation, { table, roster, read, source, date, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
+                found.added.push(...thought.added);
+                found.dropped.push(...thought.dropped);
             }
             // The story day this message is on, for when a loop was made and when it runs out.
             s.clock = advanceClock(s.clock, { scene: date, text, sent: source.sendDate });
@@ -760,6 +766,7 @@ function lineFor(item, roster) {
         case 'change': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}`;
         case 'kinChange': return `In this story: ${kinChangeLine(r)}`;
         case 'standing': return `Standing: ${standingChangeLine(r)}`;
+        case 'reputation': return `Reputation: ${reputationChangeLine(r)}`;
         case 'loop': return `Open: ${loopLine(r)}`;
         case 'closed': return endedLine(r);
         default: return '';
@@ -790,14 +797,53 @@ const SECTION_GROUPS = [
     { kinds: ['relationship', 'change'], block: 'views', title: 'Views', icon: 'fa-people-arrows', one: 'view', many: 'views' },
     { kinds: ['moment'], block: 'moment', title: 'Lately', icon: 'fa-clock-rotate-left', one: 'moment', many: 'moments' },
     { kinds: ['kinChange'], block: 'story', title: 'Story changes', icon: 'fa-sitemap', one: 'story change', many: 'story changes' },
+    { kinds: ['reputation'], block: 'reputation', title: 'Reputation', icon: 'fa-award', one: 'reputation change', many: 'reputation changes' },
     { kinds: ['standing'], block: 'standing', title: 'How circles stand', icon: 'fa-scale-balanced', one: 'standing change', many: 'standing changes' },
+    { kinds: ['now'], block: 'now', title: 'Where things stand', icon: 'fa-ranking-star', one: 'standing kept', many: 'standings kept' },
 ];
 /** Sections opened or closed by hand, by "id:swipe": true open, false closed. */
 const sectionOpen = new Map();
 
-/** One row under a group: who, in bold, and what. */
-function rowParts(item, roster) {
+const SIZE_WORDS = { small: 'a little', big: 'a lot', huge: 'hugely' };
+/** "Up a lot: pulled Dimitri out of the fire" */
+const changeWords = (r) => `${r.delta < 0 ? 'Down' : 'Up'} ${SIZE_WORDS[r.size] || ''}${r.why ? `: ${r.why}` : ''}`;
+/** "Better lately: pulled Dimitri out of the fire" */
+const nowWords = (e) => `${e.trend === 'better' ? 'Better lately' : e.trend === 'worse' ? 'Worse lately' : 'Steady'}${e.why ? `: ${e.why}` : ''}`;
+/** At most this many lines of where things stand. */
+const NOW_MOST = 6;
+
+/** Every standing and reputation of the open chat, once for a whole section: { all: [{ who, entry }], of(change) }. */
+function standsNow() {
+    const { world } = chatWorld('');
+    const circle = (id) => world.circles.find(c => c.id === id)?.name || '?';
+    const player = cognitionRoster().player?.id;
+    const people = reputationOn() ? [...chatReputations(world).values()].map(e => ({ who: `${e.who} with ${circle(e.circle)}`, entry: e, mine: e.whoKey === player })) : [];
+    const pairs = [...chatStandings(world).values()].map(e => ({ who: `${circle(e.a)} and ${circle(e.b)}`, entry: e, mine: false }));
+    return { people, pairs, of: (list, id) => list.find(x => x.entry.changes.some(c => c.id === id)) };
+}
+
+/** The strongest standings this message did not change: the player's own name first, then other people's, then the circles'. */
+function nowRows(stands, items) {
+    const told = new Set(items.map(it => it.record?.id));
+    const strong = (a, b) => (b.mine - a.mine) || Math.abs(b.entry.score) - Math.abs(a.entry.score);
+    return [...stands.people.sort(strong), ...stands.pairs.sort(strong)]
+        .filter(x => (x.entry.band.id !== 'neutral' || x.entry.trend) && !x.entry.changes.some(c => told.has(c.id)))
+        .slice(0, NOW_MOST).map(x => ({ kind: 'now', stand: x }));
+}
+
+/** One row under a group: who, in bold, and what. A standing also says where it is on the bar. */
+function rowParts(item, roster, stands) {
     const r = item.record;
+    if (item.kind === 'now') return { who: item.stand.who, text: nowWords(item.stand.entry), stand: standMark(item.stand.entry.score, item.stand.entry.band) };
+    if (item.kind === 'standing' || item.kind === 'reputation') {
+        const people = item.kind === 'reputation';
+        const x = stands.of(people ? stands.people : stands.pairs, r.id);
+        const who = people ? `${r.who} with ${r.circle}` : `${r.a} and ${r.b}`;
+        // The circle is gone, or reputations are switched off: the change is told, with no bar to put it on.
+        if (!x) return { who, text: changeWords(r) };
+        const score = scoreAfter(x.entry, r.id);
+        return { who, text: changeWords(r), stand: standMark(score, people ? reputationBand(score) : bandOf(score)) };
+    }
     const name = (id) => roster.nameOf(id) || '?';
     switch (item.kind) {
         case 'memory': return { who: name(r.holder), text: r.title || r.summary };
@@ -806,7 +852,6 @@ function rowParts(item, roster) {
         case 'change': return { who: `${name(r.from)} → ${name(r.to)}`, text: `${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}` };
         case 'loop': return { who: '', text: loopLine(r) };
         case 'kinChange': return { who: '', text: kinChangeLine(r) };
-        case 'standing': return { who: '', text: standingChangeLine(r) };
         default: return { who: '', text: lineFor(item, roster) };
     }
 }
@@ -851,12 +896,21 @@ export function drawSection(mesEl) {
     const swipeId = message.swipe_id ?? 0;
     const key = readKey(id, swipeId);
     const items = addedByMessage(store, id, swipeId);
+    // Where everyone stands is only under the newest reply; the one that had it before is drawn again without it.
+    const newest = id === latestReplyId();
+    const stands = kinOn().circles ? standsNow() : { people: [], pairs: [], of: () => null };
+    if (newest && kinOn().circles && cs.standing.now) items.push(...nowRows(stands, items));
     const working = [...busy].some(k => k.endsWith(`:${key}`) || k.endsWith(`:${key}:check`));
     const failure = failures.get(key) || '';
     if (!items.length && !working && !failure) return;
 
     const roster = cognitionRoster();
     const section = el('div', 'snpc-cog-section sillynpc-tracker-section');
+    if (items.some(it => it.kind === 'now')) section.dataset.now = '1';
+    if (newest) for (const old of document.querySelectorAll('#chat .snpc-cog-section[data-now]')) {
+        const mes = old.closest('.mes');
+        if (mes && mes !== mesEl) drawSection(mes);
+    }
     const groups = SECTION_GROUPS.map(g => ({ ...g, items: items.filter(it => g.kinds.includes(it.kind)) })).filter(g => g.items.length);
     // The newest message opens by itself; older ones stay folded unless opened by hand.
     const latest = id === (getContext()?.chat?.length ?? 0) - 1 || id === latestReplyId();
@@ -883,14 +937,14 @@ export function drawSection(mesEl) {
         const { html, rows } = cognitionBlockHtml(groups.map(g => ({
             title: g.title,
             kind: g.block,
-            rows: g.items.map(it => ({ ...rowParts(it, roster), item: it })),
+            rows: g.items.map(it => ({ ...rowParts(it, roster, stands), item: it })),
         })));
         if (html) {
             const body = el('div', 'sillynpc-is-body snpc-cog-body');
             body.innerHTML = dressBlock(html);
             for (const slot of body.querySelectorAll('[data-cog-ref]')) {
                 const it = rows[Number(slot.getAttribute('data-cog-ref'))]?.item;
-                if (it) slot.replaceWith(undoButton(it, id));
+                if (it?.record) slot.replaceWith(undoButton(it, id));
                 else slot.remove();
             }
             section.append(body);

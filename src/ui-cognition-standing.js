@@ -1,8 +1,12 @@
-import { chatWorld, canonWorld, chatStandings, changeStandingByHand, undoStanding, saveStandingToWorld } from './cognition-kin.js';
-import { cognitionStore } from './cognition.js';
+import {
+    chatWorld, canonWorld, cardsOf, chatStandings, changeStandingByHand, undoStanding, saveStandingToWorld,
+    chatReputations, changeReputationByHand, undoReputation, saveReputationToWorld, reputationWho,
+} from './cognition-kin.js';
+import { cognitionStore, cognitionRoster } from './cognition.js';
 import { circleById } from './cognition-circles-core.js';
 import { conflictBetween, CONFLICT_KIND_LABELS } from './cognition-conflicts-core.js';
 import { standingBetween, standingKey, standingStart, setStandingStart, conflictSuggestion, STANDING_SIZES } from './cognition-standing-core.js';
+import { reputationStart, setReputationStart, reputationKey, reputationBand } from './cognition-reputation-core.js';
 import { changeCanon } from './ui-cognition-kin.js';
 
 /**
@@ -10,6 +14,8 @@ import { changeCanon } from './ui-cognition-kin.js';
  * with: the band in words, a bar, whether it got better or worse lately, Raise and Lower, and a fold with where the pair starts and
  * every change with its undo. The numbers are for this screen only; the story gets words. Every rule is in
  * cognition-standing-core.js.
+ *
+ * Under it, what the circle thinks of people (cognition-reputation-core.js), in the same rows.
  */
 
 const el = (tag, className, text) => {
@@ -41,6 +47,8 @@ const signed = (n) => (n > 0 ? `+${n}` : String(n));
 const folds = new Set();
 let form = null;       // { key, way, size, why }
 let extra = new Set(); // pairs shown by hand although nothing is known of them yet
+let extraWho = new Map(); // the same for people: reputation key to name
+let typed = ''; // the name being typed for a new reputation
 
 /** Where a change came from, in words. */
 function cameFrom(x) {
@@ -64,7 +72,8 @@ function bar(entry) {
     return b;
 }
 
-function changeForm(names, redraw) {
+/** `change({ way, size, why })` keeps it. */
+function changeForm(change, redraw) {
     const f = el('div', 'snpc-cr-stand-form');
     const size = el('select', 'text_pole');
     size.setAttribute('aria-label', 'How much');
@@ -80,7 +89,7 @@ function changeForm(names, redraw) {
         const { way, size: s } = form;
         const reason = why.value.trim();
         form = null;
-        changeStandingByHand(names[0], names[1], { way, size: s, why: reason });
+        change({ way, size: s, why: reason });
         redraw();
     };
     why.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
@@ -91,16 +100,18 @@ function changeForm(names, redraw) {
     return f;
 }
 
-/** Where the pair starts, and what has changed it in this chat. */
-function historyFold(entry, a, b, { redraw, canon, open }) {
+/**
+ * Where the pair starts, and what has changed it in this chat.
+ * how: { known, had, set({ score, note }), undo(id), save(), startHelp }: a standing's or a reputation's own ways.
+ */
+function historyFold(entry, how, { redraw, open }) {
     const fold = el('details', 'snpc-cr-details snpc-cr-stand-history');
     // Every row has a fold of the same name: this tells them apart when the screen keeps what was open.
     fold.dataset.fold = `standing ${entry.key}`;
     fold.open = folds.has(entry.key);
     fold.addEventListener('toggle', () => { if (fold.open) folds.add(entry.key); else folds.delete(entry.key); });
     fold.append(el('summary', '', entry.changes.length ? `History (${entry.changes.length})` : 'History'));
-    const had = standingStart(canon, a, b);
-    const known = circleById(canon.circles, a) && circleById(canon.circles, b);
+    const { known, had, set } = how;
     if (known) {
         const row = el('div', 'snpc-cr-stand-start');
         const score = el('input', 'text_pole');
@@ -114,11 +125,10 @@ function historyFold(entry, a, b, { redraw, canon, open }) {
         note.placeholder = 'Why (optional)';
         note.value = had?.note || '';
         note.setAttribute('aria-label', 'Why they start there');
-        const set = (what) => changeCanon('', (r) => setStandingStart(r, a, b, what));
         score.addEventListener('change', () => set({ score: score.value }));
         note.addEventListener('change', () => set({ note: note.value.trim() }));
         const label = el('span', 'notes', 'Starts at');
-        label.title = 'Where the two stand when a story begins, from -100 (hostile) to 100 (close). This is part of the world, like the circles.';
+        label.title = how.startHelp;
         row.append(label, score, note);
         fold.append(row);
     }
@@ -127,16 +137,36 @@ function historyFold(entry, a, b, { redraw, canon, open }) {
         const words = el('span', 'snpc-cr-stand-why', x.why || (x.delta > 0 ? 'Better' : 'Worse'));
         words.append(el('small', 'notes', [x.date, cameFrom(x)].filter(Boolean).join(' · ')));
         row.append(el('b', `snpc-cr-stand-delta ${x.delta > 0 ? 'is-up' : 'is-down'}`, signed(x.delta)), words,
-            button('fa-rotate-left', '', 'Undo: takes this change out of this chat', () => { undoStanding(x.id); redraw(); }));
+            button('fa-rotate-left', '', 'Undo: takes this change out of this chat', () => { how.undo(x.id); redraw(); }));
         fold.append(row);
     }
     const older = entry.sum - entry.changes.reduce((n, x) => n + x.delta, 0);
     if (older) fold.append(el('p', 'notes', `Older changes add up to ${signed(older)}.`));
     if (!entry.changes.length && !older) fold.append(el('p', 'notes', open ? 'Nothing has changed it in this chat.' : 'Open a chat to see what changed it there.'));
     else if (known) {
-        fold.append(button('fa-globe', 'Save to world', 'Makes where they stand now the place every story starts from. The changes then leave this chat\'s list.', () => { saveStandingToWorld(a, b); redraw(); }));
+        fold.append(button('fa-globe', 'Save to world', 'Makes where they stand now the place every story starts from. The changes then leave this chat\'s list.', () => { how.save(); redraw(); }));
     }
     return fold;
+}
+
+/** The band, the trend, the bar, and Raise and Lower: what a standing's row and a reputation's share. */
+function fillRow(row, e, name, how, { redraw, open }) {
+    const head = el('div', 'snpc-cr-stand-head');
+    head.append(name, el('span', `snpc-cr-band is-${e.band.id}`, e.band.label));
+    if (e.trend) {
+        const t = el('span', `snpc-cr-trend is-${e.trend}`, TREND_LABELS[e.trend]);
+        t.prepend(el('i', `fa-solid ${e.trend === 'better' ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'}`));
+        if (e.why) t.title = e.why;
+        head.append(t);
+    }
+    row.append(head, bar(e));
+    if (form?.key === e.key && open) row.append(changeForm(how.change, redraw));
+    else if (open) {
+        const tools = el('div', 'snpc-cog-bar');
+        const start = (way) => () => { form = { key: e.key, way, size: 'small', why: '' }; redraw(); };
+        tools.append(button('fa-arrow-up', 'Raise', how.raiseHelp, start(1)), button('fa-arrow-down', 'Lower', how.lowerHelp, start(-1)));
+        row.append(tools);
+    }
 }
 
 /** The Standing part of a circle's panel. `show(id)` opens another circle's panel. */
@@ -162,26 +192,22 @@ export function standingBox(c, { redraw, show }) {
         const other = otherOf(e);
         const row = el('div', 'snpc-cr-stand');
         row.dataset.with = other.id;
-        const head = el('div', 'snpc-cr-stand-head');
         const name = el('button', 'snpc-cr-stand-name', other.name);
         name.type = 'button';
         name.title = `Show ${other.name}`;
         name.addEventListener('click', () => show(other.id));
-        head.append(name, el('span', `snpc-cr-band is-${e.band.id}`, e.band.label));
-        if (e.trend) {
-            const t = el('span', `snpc-cr-trend is-${e.trend}`, TREND_LABELS[e.trend]);
-            t.prepend(el('i', `fa-solid ${e.trend === 'better' ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'}`));
-            if (e.why) t.title = e.why;
-            head.append(t);
-        }
-        row.append(head, bar(e));
-        if (form?.key === e.key && open) row.append(changeForm([c.name, other.name], redraw));
-        else if (open) {
-            const tools = el('div', 'snpc-cog-bar');
-            const start = (way) => () => { form = { key: e.key, way, size: 'small', why: '' }; redraw(); };
-            tools.append(button('fa-arrow-up', 'Raise', `They get on better, in this chat`, start(1)), button('fa-arrow-down', 'Lower', `They get on worse, in this chat`, start(-1)));
-            row.append(tools);
-        }
+        const how = {
+            known: circleById(canon.circles, e.a) && circleById(canon.circles, e.b),
+            had: standingStart(canon, e.a, e.b),
+            set: (what) => changeCanon('', (r) => setStandingStart(r, e.a, e.b, what)),
+            change: (what) => changeStandingByHand(c.name, other.name, what),
+            undo: undoStanding,
+            save: () => saveStandingToWorld(e.a, e.b),
+            raiseHelp: 'They get on better, in this chat',
+            lowerHelp: 'They get on worse, in this chat',
+            startHelp: 'Where the two stand when a story begins, from -100 (hostile) to 100 (close). This is part of the world, like the circles.',
+        };
+        fillRow(row, e, name, how, { redraw, open });
         const conflict = conflictBetween(world.conflicts, e.a, e.b);
         const hint = conflictSuggestion(e, conflict);
         if (hint) {
@@ -195,7 +221,7 @@ export function standingBox(c, { redraw, show }) {
             }
             row.append(say);
         }
-        row.append(historyFold(e, e.a, e.b, { redraw, canon, open }));
+        row.append(historyFold(e, how, { redraw, open }));
         box.append(row);
     }
     if (!rows.length) box.append(el('p', 'notes', 'Neutral with every circle. It changes when the story shows their members act toward each other, or by hand.'));
@@ -219,5 +245,75 @@ export function standingBox(c, { redraw, show }) {
     return box;
 }
 
+/** The Reputation part of a circle's panel: what it thinks of people, the player first. */
+export function reputationBox(c, { redraw }) {
+    const box = el('div', 'snpc-cr-reputation');
+    const { world } = chatWorld('');
+    const canon = canonWorld('');
+    const open = Boolean(cognitionStore());
+    const roster = cognitionRoster();
+    const player = roster.player;
+    const all = chatReputations(world);
+    const rows = [...all].filter(([, e]) => e.circle === c.id).map(([key, e]) => ({ ...e, key }));
+    for (const [key, who] of extraWho) {
+        if (all.has(key) || !key.startsWith(`${c.id}|`)) continue;
+        rows.push({ who, whoKey: key.slice(c.id.length + 1), circle: c.id, start: 0, sum: 0, note: '', changes: [], score: 0, band: reputationBand(0), trend: '', why: '', key });
+    }
+    const mine = (e) => Number(e.whoKey === player?.id);
+    rows.sort((x, y) => mine(y) - mine(x) || Math.abs(y.score) - Math.abs(x.score) || x.who.localeCompare(y.who));
+    const title = el('div', 'snpc-kin-gen-title', rows.length ? `Reputation (${rows.length})` : 'Reputation');
+    title.title = 'What this circle, as a group, thinks of someone. The story is told in words, never the number.';
+    box.append(title);
+
+    for (const e of rows) {
+        const row = el('div', 'snpc-cr-stand');
+        row.dataset.who = e.whoKey;
+        const name = el('span', 'snpc-cr-stand-name', mine(e) ? `${e.who} (you)` : e.who);
+        const how = {
+            known: circleById(canon.circles, c.id),
+            had: reputationStart(canon, e.who, c.id, reputationWho),
+            set: (what) => changeCanon('', (r) => setReputationStart(r, e.who, c.id, what, reputationWho)),
+            change: (what) => changeReputationByHand(e.who, c.name, what),
+            undo: undoReputation,
+            save: () => saveReputationToWorld(e.who, c.id),
+            raiseHelp: 'They think better of them, in this chat',
+            lowerHelp: 'They think worse of them, in this chat',
+            startHelp: 'What they think when a story begins, from -100 (hated) to 100 (honored). This is part of the world, like the circles.',
+        };
+        fillRow(row, e, name, how, { redraw, open });
+        row.append(historyFold(e, how, { redraw, open }));
+        box.append(row);
+    }
+    if (!rows.length) box.append(el('p', 'notes', 'They think nothing much of anyone yet. It changes when the story shows someone win or lose their respect, or by hand.'));
+
+    const add = el('div', 'snpc-cog-bar snpc-cr-rep-add');
+    const who = el('input', 'text_pole');
+    who.placeholder = 'Whose reputation? Type a name…';
+    who.maxLength = 80;
+    who.value = typed;
+    who.setAttribute('aria-label', `Someone ${c.name} thinks something of`);
+    who.addEventListener('input', () => { typed = who.value; });
+    const list = el('datalist');
+    list.id = 'snpc-cr-rep-names';
+    who.setAttribute('list', list.id);
+    const there = new Set(rows.map(e => e.whoKey));
+    for (const n of new Set([player?.name, ...cardsOf('').map(x => x.name)].filter(Boolean))) if (!there.has(reputationWho(n))) list.append(new Option(n));
+    const go = () => {
+        const name = who.value.replace(/\s+/g, ' ').trim();
+        if (!name) { who.focus(); return; }
+        const id = roster.idOf(name);
+        const key = reputationKey(c.id, reputationWho(name));
+        typed = '';
+        if (!there.has(key.slice(c.id.length + 1))) extraWho.set(key, id ? roster.nameOf(id) : name);
+        folds.add(key);
+        who.blur();
+        redraw();
+    };
+    who.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    add.append(who, list, button('fa-plus', 'Add', 'Shows a row for them, neutral until you change it.', go));
+    box.append(add);
+    return box;
+}
+
 /** For tests: forget what was open. */
-export function resetStandingBox() { folds.clear(); form = null; extra = new Set(); }
+export function resetStandingBox() { folds.clear(); form = null; extra = new Set(); extraWho = new Map(); typed = ''; }

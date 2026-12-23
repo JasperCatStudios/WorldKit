@@ -196,17 +196,26 @@ export function standingsOf(world, store) {
         p.sum += x.delta;
         p.changes.push(x);
     }
-    const latest = store?.order || 0;
-    for (const p of out.values()) {
-        p.score = clampStanding(p.start + p.sum);
-        p.band = bandOf(p.score);
-        p.changes.sort((x, y) => (y.story_order || 0) - (x.story_order || 0));
-        const lately = p.changes.filter(x => (x.story_order || 0) > latest - TREND_STEPS);
-        const way = Math.sign(lately.reduce((n, x) => n + x.delta, 0));
-        p.trend = way > 0 ? 'better' : way < 0 ? 'worse' : '';
-        p.why = way ? lately.find(x => Math.sign(x.delta) === way && x.why)?.why || '' : p.note;
-    }
+    for (const p of out.values()) settleStanding(p, store?.order || 0);
     return out;
+}
+
+/** Works out an entry's score, band, trend and reason from its start, its sum and its changes, in place. Reputations use it too. */
+export function settleStanding(p, latest = 0, band = bandOf) {
+    p.score = clampStanding(p.start + p.sum);
+    p.band = band(p.score);
+    p.changes.sort((x, y) => (y.story_order || 0) - (x.story_order || 0));
+    const lately = p.changes.filter(x => (x.story_order || 0) > latest - TREND_STEPS);
+    const way = Math.sign(lately.reduce((n, x) => n + x.delta, 0));
+    p.trend = way > 0 ? 'better' : way < 0 ? 'worse' : '';
+    p.why = way ? lately.find(x => Math.sign(x.delta) === way && x.why)?.why || '' : p.note;
+    return p;
+}
+
+/** The score as it was right after one of an entry's changes: what came later is left out. */
+export function scoreAfter(entry, id) {
+    const at = entry.changes.findIndex(x => x.id === id);
+    return clampStanding(entry.start + entry.sum - entry.changes.slice(0, Math.max(0, at)).reduce((n, x) => n + x.delta, 0));
 }
 
 /** The standing of one pair, neutral when nothing is known of it. */

@@ -4040,11 +4040,12 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cr-conflict .snpc-cog-bar select { flex: 1; min-width: 0; }
 
 /* Cognition: how circles stand with each other */
-.snpc-cr-standing { display: flex; flex-direction: column; gap: 8px; }
+.snpc-cr-standing, .snpc-cr-reputation { display: flex; flex-direction: column; gap: 8px; }
 .snpc-cr-stand { --band: #9a9aa4; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--SmartThemeBorderColor, #555); border-radius: 8px; }
 .snpc-cr-stand-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .snpc-cr-stand-name { flex: 1 1 120px; min-width: 0; margin: 0; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.snpc-cr-stand-name:hover, .snpc-cr-stand-name:focus-visible { color: var(--snpc-ft-accent); text-decoration: underline; }
+span.snpc-cr-stand-name { cursor: default; }
+button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color: var(--snpc-ft-accent); text-decoration: underline; }
 .snpc-cr-band { padding: 1px 9px; border: 1px solid var(--band); border-radius: 999px; font-size: 0.85em; font-weight: 600; }
 :is(.snpc-cr-stand, .snpc-cr-band, .snpc-cr-standbar, .snpc-cr-line.is-band).is-close { --band: #5cb85c; }
 :is(.snpc-cr-stand, .snpc-cr-band, .snpc-cr-standbar, .snpc-cr-line.is-band).is-warm { --band: #b5c94a; }
@@ -4058,6 +4059,9 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cr-stand, .snpc-cr-stand .notes { text-align: left; }
 .snpc-cr-stand .snpc-cog-btn { min-height: 32px; min-width: 32px; justify-content: center; }
 .snpc-cr-stand-name { min-height: 32px; }
+.snpc-cog-bar.snpc-cr-rep-add { display: flex; flex-wrap: nowrap; align-items: center; }
+.snpc-cr-rep-add > .text_pole { flex: 1 1 0; width: auto; min-width: 0; margin: 0; }
+.snpc-cr-rep-add > .snpc-cog-btn { flex: none; min-height: 32px; }
 .snpc-cr-stand-form { display: flex; flex-direction: column; gap: 6px; }
 .snpc-cr-stand .text_pole { margin: 0; min-width: 0; }
 .snpc-cr-stand-start { display: flex; align-items: center; gap: 6px; margin: 6px 0; }

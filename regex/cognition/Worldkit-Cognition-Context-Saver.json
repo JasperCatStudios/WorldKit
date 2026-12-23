@@ -1,7 +1,7 @@
 {
   "id": "d50c7a79-12b3-4491-a192-b74b4948fd90",
   "scriptName": "Worldkit - Cognition Context Saver",
-  "findRegex": "/(?:```(?:html|xml|markdown)?\\s{0,8})?<details>\\s{0,8}<summary>[^<]{0,80}COGNITION[^<]{0,80}<\\/summary>[\\s\\S]{0,20000}?<\\/details>(?:\\s{0,8}```)?/gi",
+  "findRegex": "/(?:```(?:html|xml|markdown)?\\s{0,8})?<details>\\s{0,8}<summary>[^<]{0,80}COGNITION[^<]{0,80}<\\/summary>[\\s\\S]{0,20000}?<\\/details>(?:\\s{0,8}```)?|^[ \\t]{0,8}(?:-[ \\t]{0,8})?COG(?:GROUP|ROW|NOTE|STAND):[^\\n]{0,1600}(?:\\n|$)/gim",
   "replaceString": "",
   "trimStrings": [],
   "placement": [

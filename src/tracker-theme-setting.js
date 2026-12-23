@@ -1,6 +1,6 @@
 import { getSettings, saveSettings } from './settings.js';
 import { getRegexScripts, runRegexScript } from '../../../regex/engine.js';
-import { TRACKER_THEMES, THEMED_TRACKERS, THEME_PLAIN, THEME_CUSTOM, THEME_FONTS_URL, CUSTOM_REGEX_PREFIX_DEFAULT, applyThemeRegexes, dressDefault, customScripts, applyCustomScripts } from './tracker-themes.js';
+import { TRACKER_THEMES, THEMED_TRACKERS, THEME_PLAIN, THEME_CUSTOM, THEME_FONTS_URL, CUSTOM_REGEX_PREFIX_DEFAULT, applyThemeRegexes, dressDefault, customScripts, applyCustomScripts, dressNewLines } from './tracker-themes.js';
 
 /**
  * Which look each tracker uses, kept in the settings as { states, vitals, inventory, cognition }.
@@ -60,7 +60,7 @@ export function dressWithTheme(html, tracker, fallback) {
     const theme = getTrackerTheme(tracker);
     if (theme === THEME_PLAIN) return dressDefault(html, tracker, fallback);
     // Custom: only the person's own scripts. SillyTavern's regexes (the Freaky Frankenstein set) and the built-in default stay out of it.
-    if (theme === THEME_CUSTOM) return applyCustomScripts(html, customRegexScripts(), runRegexScript);
+    if (theme === THEME_CUSTOM) return dressNewLines(applyCustomScripts(html, customRegexScripts(), runRegexScript), html, tracker);
     ensureThemeFonts();
     return applyThemeRegexes(html, tracker, theme);
 }

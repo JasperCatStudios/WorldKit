@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cognitionBlockHtml } from '../src/cognition-section-core.js';
-import { applyThemeRegexes, applyDefaultRegexes, themeRegexes, THEME_PARCHMENT, THEME_PERSONA, THEME_TACTICAL } from '../src/tracker-themes.js';
+import { cognitionBlockHtml, standMark } from '../src/cognition-section-core.js';
+import { applyThemeRegexes, applyDefaultRegexes, dressNewLines, themeRegexes, THEME_PARCHMENT, THEME_PERSONA, THEME_TACTICAL } from '../src/tracker-themes.js';
 
 const groups = [
     { title: 'Settled this turn', kind: 'closed', rows: [{ text: 'Reina asked Ichigo to call Orihime: kept' }] },
@@ -37,7 +37,36 @@ test('every look restyles every Cognition line and keeps a slot for each undo', 
 test('each look has its Cognition regexes, named for the export', () => {
     for (const t of [THEME_PARCHMENT, THEME_PERSONA, THEME_TACTICAL]) {
         const names = themeRegexes('cognition', t).map(r => r.name);
-        assert.equal(names.length, 6);
+        assert.equal(names.length, 10);
         assert.ok(names.every(n => n.startsWith('Worldkit - Cognition ')));
     }
+});
+
+const stands = [
+    { title: 'Reputation', kind: 'reputation', rows: [{ who: 'Byleth with Blue Lions', text: 'Up a lot: <pulled> Dimitri | out', stand: standMark(30, { id: 'warm', label: 'Liked' }) }] },
+    { title: 'How circles stand', kind: 'standing', rows: [{ who: 'Blue Lions and Black Eagles', text: 'Down hugely', stand: standMark(-100, { id: 'hostile', label: 'Hostile' }) }] },
+    { title: 'Where things stand', kind: 'now', rows: [{ who: 'Hilda with Golden Deer', text: 'Steady', stand: standMark(0, { id: 'neutral', label: 'Neutral' }) }] },
+];
+
+test('a standing says who, its mood, its band and its place on the bar, and every look draws it with a slot', () => {
+    const { html } = cognitionBlockHtml(stands);
+    assert.match(html, /- COGGROUP: Reputation \| KIND: reputation \| COUNT: 1/);
+    assert.match(html, /- COGSTAND: Byleth with Blue Lions \| MOOD: good \| BAND: Liked \| AT: 65 \| Up a lot: &lt;pulled&gt; Dimitri \/ out \| REF: 0/);
+    assert.match(html, /MOOD: poor \| BAND: Hostile \| AT: 0 \|/);
+    assert.equal(standMark(100, { id: 'close', label: 'Close' }).at, 100);
+    for (const out of [...[THEME_PARCHMENT, THEME_PERSONA, THEME_TACTICAL].map(t => applyThemeRegexes(html, 'cognition', t)), applyDefaultRegexes(html, 'cognition')]) {
+        assert.doesNotMatch(out, /COGGROUP|COGSTAND|MOOD:|REF:|COLOR|\$\d/);
+        assert.deepEqual([...out.matchAll(/data-cog-ref="(\d+)"/g)].map(m => m[1]), ['0', '1', '2']);
+        for (const at of ['65', '0', '50']) assert.ok(out.includes(`left:${at}%`), at);
+        for (const word of ['Liked', 'Hostile', 'Neutral', 'Where things stand']) assert.ok(out.includes(word));
+    }
+});
+
+test('a Custom look from before standings gets them drawn; one that dresses nothing is left alone', () => {
+    const { html } = cognitionBlockHtml([...groups, ...stands]);
+    const theirs = html.replace('<details>', '<details class="mine">');
+    const out = dressNewLines(theirs, html, 'cognition');
+    assert.doesNotMatch(out, /COGSTAND|KIND: (standing|reputation|now)/);
+    assert.match(out, /COGROW: Ichigo/, 'their own lines stay theirs');
+    assert.equal(dressNewLines(html, html, 'cognition'), html);
 });

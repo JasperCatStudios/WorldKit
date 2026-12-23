@@ -382,8 +382,8 @@ test('a truce and a war move standing only when switched on, go back with the re
     S.revertRead(on.s, '1:0', 'light');
     assert.equal(on.s.standing.length + on.s.kinChanges.length, 0);
     assert.equal(run({ truces: false, wars: false }).s.standing.length, 1, 'only what was read');
-    assert.deepEqual(COGNITION_DEFAULTS.standing, { fights: false, truces: false, wars: false });
-    assert.deepEqual(normalizeCognitionSettings({ standing: { wars: true, fights: 0 } }).standing, { fights: false, truces: false, wars: true });
+    assert.deepEqual(COGNITION_DEFAULTS.standing, { fights: false, truces: false, wars: false, reputation: true, now: true });
+    assert.deepEqual(normalizeCognitionSettings({ standing: { wars: true, fights: 0 } }).standing, { fights: false, truces: false, wars: true, reputation: true, now: true });
 });
 
 test('the story file carries standing beside the changes; older files and older readers do without', () => {

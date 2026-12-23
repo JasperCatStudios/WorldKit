@@ -162,12 +162,15 @@ const COG_OTHER = 'memory|event|knowledge|views|moment|story';
 export const COG_GROUP_FIND = (kinds) => `/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(${kinds})\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi`;
 export const COG_ROW_FIND = '/-?[ \\t]{0,8}COGROW:\\s{0,8}([^|\\n<]{1,120}?)\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi';
 export const COG_NOTE_FIND = '/-?[ \\t]{0,8}COGNOTE:\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi';
+/** A standing or a reputation: who, its colour (MOOD), its band, its place on the bar and what happened. */
+export const COG_STAND_FIND = (mood) => `/-?[ \\t]{0,8}COGSTAND:\\s{0,8}([^|\\n<]{1,200}?)\\s{0,8}\\|\\s{0,8}MOOD:\\s{0,8}(${mood})\\s{0,8}\\|\\s{0,8}BAND:\\s{0,8}([^|\\n<]{1,30}?)\\s{0,8}\\|\\s{0,8}AT:\\s{0,8}(\\d{1,3})\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi`;
+const COG_STANDS = 'standing|reputation|now';
 export const cogUndoSlot = (ref) => `<span class="snpc-cog-undo" data-cog-ref="${ref}"></span>`;
 
 const cogColors = {
-    [THEME_PARCHMENT]: { closed: PA.green, loop: PA.gold, other: PA.plum },
-    [THEME_TACTICAL]: { closed: TG.green, loop: TG.amber, other: TG.sky },
-    [THEME_PERSONA]: { closed: '#4ade80', loop: PE.yellow, other: PE.sky },
+    [THEME_PARCHMENT]: { closed: PA.green, loop: PA.gold, other: PA.plum, stands: PA.red, good: PA.green, even: PA.soft, poor: PA.red },
+    [THEME_TACTICAL]: { closed: TG.green, loop: TG.amber, other: TG.sky, stands: '#c084fc', good: TG.green, even: TG.mute, poor: TG.rose },
+    [THEME_PERSONA]: { closed: '#4ade80', loop: PE.yellow, other: PE.sky, stands: PE.violet, good: '#4ade80', even: PE.mute, poor: PE.rose },
 };
 
 function cogGroup(theme, color) {
@@ -180,13 +183,25 @@ function cogGroup(theme, color) {
     return `<div style="margin:8px 0 4px;">${skew('$1 <span style="opacity:.7;">$3</span>', `font-family:${PE.head};letter-spacing:.8px;font-size:.9em;background:${color};color:${PE.ink};padding:1px 10px;`)}</div>`;
 }
 
-function cogRow(theme, withWho) {
-    const text = withWho ? '$2' : '$1';
-    const ref = withWho ? '$3' : '$2';
+/** The bar of a standing, poor on the left and good on the right, with a mark where it is. */
+function cogBar(theme, c) {
+    const line = theme === THEME_PARCHMENT ? PA.edge : theme === THEME_TACTICAL ? TG.edge : PE.white;
+    const round = theme === THEME_PERSONA ? '0' : '999px';
+    const base = theme === THEME_PARCHMENT ? PA.track : theme === THEME_TACTICAL ? TG.edge : PE.track;
+    return `<span style="display:block;position:relative;height:5px;margin:7px 6px 6px;border-radius:${round};background:linear-gradient(90deg,${c.poor},${base} 50%,${c.good});"><span style="position:absolute;top:-3px;left:$4%;width:11px;height:11px;margin-left:-6px;box-sizing:border-box;border-radius:${round};background:COLOR;border:2px solid ${line};"></span></span>`;
+}
+
+/** kind: 'who' (COGROW), 'note' (COGNOTE), or a mood (COGSTAND). */
+function cogRow(theme, kind) {
+    const withWho = kind !== 'note';
+    const mood = withWho && kind !== 'who' ? cogColors[theme][kind] : '';
+    const pill = mood ? `<span style="display:inline-block;color:${mood};border:1px solid ${mood};border-radius:${theme === THEME_PERSONA ? '0' : '999px'};padding:0 7px;margin-left:3px;font-size:.85em;font-weight:700;">$3</span>${cogBar(theme, cogColors[theme]).replace('COLOR', mood)}` : '';
+    const text = mood ? '$5' : withWho ? '$2' : '$1';
+    const ref = mood ? '$6' : withWho ? '$3' : '$2';
     const T = theme === THEME_TACTICAL;
     const P = theme === THEME_PARCHMENT;
     const whoStyle = T ? `color:${TG.sky};font-weight:700;` : P ? `color:${PA.red};font-weight:700;` : `color:${PE.yellow};font-weight:800;`;
-    const inner = `<span style="flex:1;min-width:0;overflow-wrap:anywhere;">${withWho ? `<span style="${whoStyle}">$1</span> ` : ''}${text}</span>${cogUndoSlot(ref)}`;
+    const inner = `<span style="flex:1;min-width:0;overflow-wrap:anywhere;">${withWho ? `<span style="${whoStyle}">$1</span> ` : ''}${pill}${text}</span>${cogUndoSlot(ref)}`;
     if (T) return `<div style="display:flex;align-items:flex-start;gap:6px;background:rgba(30,41,59,.65);border:1px solid rgba(148,163,184,.18);border-radius:6px;padding:4px 8px;margin-bottom:4px;font-family:${TG.sans};font-size:.82em;line-height:1.4;color:${TG.text};">${inner}</div>`;
     if (P) return `<div style="display:flex;align-items:flex-start;gap:6px;background:${PA.row};border:1px solid ${PA.edge};border-left:3px solid ${PA.edge};border-radius:4px;padding:4px 8px;margin-bottom:4px;font-family:${PA.serif};font-size:.92em;line-height:1.4;color:${PA.ink};">${inner}</div>`;
     return `<div style="display:flex;align-items:flex-start;gap:6px;background:${PE.row};border:1px solid ${PE.edge};border-left:4px solid ${PE.white};padding:4px 8px;margin-bottom:4px;font-family:${PE.sans};font-size:.8em;line-height:1.45;color:${PE.white};">${inner}</div>`;
@@ -200,8 +215,10 @@ function cognitionThemeRegexes(theme, label) {
         { name: `Worldkit - Cognition ${label} Closed`, find: COG_GROUP_FIND('closed'), replace: cogGroup(theme, colors.closed) },
         { name: `Worldkit - Cognition ${label} Opened`, find: COG_GROUP_FIND('loop'), replace: cogGroup(theme, colors.loop) },
         { name: `Worldkit - Cognition ${label} Groups`, find: COG_GROUP_FIND(COG_OTHER), replace: cogGroup(theme, colors.other) },
-        { name: `Worldkit - Cognition ${label} Row`, find: COG_ROW_FIND, replace: cogRow(theme, true) },
-        { name: `Worldkit - Cognition ${label} Note`, find: COG_NOTE_FIND, replace: cogRow(theme, false) },
+        { name: `Worldkit - Cognition ${label} Standings`, find: COG_GROUP_FIND(COG_STANDS), replace: cogGroup(theme, colors.stands) },
+        { name: `Worldkit - Cognition ${label} Row`, find: COG_ROW_FIND, replace: cogRow(theme, 'who') },
+        { name: `Worldkit - Cognition ${label} Note`, find: COG_NOTE_FIND, replace: cogRow(theme, 'note') },
+        ...['good', 'even', 'poor'].map(m => ({ name: `Worldkit - Cognition ${label} Standing ${m[0].toUpperCase()}${m.slice(1)}`, find: COG_STAND_FIND(m), replace: cogRow(theme, m) })),
     ];
 }
 
@@ -302,6 +319,17 @@ export function applyCustomScripts(html, scripts, run) {
  */
 export function dressDefault(html, tracker, stRegexes) {
     return applyDefaultRegexes(stRegexes(html), tracker);
+}
+
+/**
+ * A Custom look made before the Cognition tracker had standings and reputations knows nothing of their lines, and would show them
+ * raw. When a person's own scripts dress the rest of the Cognition block, the default look's draw what they left of these.
+ */
+export function dressNewLines(html, before, tracker) {
+    if (tracker !== 'cognition' || html === before || !/COGSTAND:|KIND:\s{0,8}(?:standing|reputation|now)\b/i.test(html)) return html;
+    let out = html;
+    for (const r of DEFAULT_REGEXES.cognition) if (/ Standing/.test(r.name)) out = out.replace(toRegExp(r.find), r.replace);
+    return out;
 }
 
 /* ---------------------------------------------------------------- Internal States */
