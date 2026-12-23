@@ -691,10 +691,11 @@ function drawMap(win, ctx, w, mission, run, news = '') {
         for (const p of run.party.filter(x => x.health <= 0)) acts.append(button(`Revive ${p.name}`, () => { if (core.revive(mission, run, p.id)) step(`${p.name} is back on their feet.`); }));
     }
     if (things.includes('rest')) campCard();
-    if (things.includes('leave')) {
+    // Before the first step there is nothing to bring home: no button there, where a second tap on Set out could land. Give up asks first.
+    if (things.includes('leave') && (run.boss || run.seen.length > 1)) {
         const quiet = !run.boss && ways.length;
         acts.append(button(run.boss ? 'Finish the mission' : 'Turn back and leave', () => {
-            if (!run.boss && run.seen.length > 1 && !window.confirm('Leave now? You keep the rewards you found, for a lower rating.')) return;
+            if (!run.boss && !window.confirm('Are you sure you want to leave the mission? You keep the rewards you found, for a lower rating.')) return;
             if (!core.leave(mission, run)) return;
             save();
             finish();
@@ -763,7 +764,7 @@ function drawMap(win, ctx, w, mission, run, news = '') {
     seen.append(box, document.createTextNode(' Show the walk'));
     foot.append(seen);
     if (!run.fighting) foot.append(button('Give up', () => {
-        if (!window.confirm('Give up the mission? The rewards you found are lost.')) return;
+        if (!window.confirm('Are you sure you want to give up the mission? The rewards you found are lost.')) return;
         if (core.giveUp(run)) { save(); finish(); }
     }, 'wk-mission-giveup'));
 

@@ -109,7 +109,7 @@ Each world has three missions, Bleach five (Monthly missions, Hollow hunts, Dung
    - **Treasure:** a keepsake of your choice out of three. Now and then trapped or guarded.
    - **Camp** (tent): see below. There is always one before the boss.
 3. **Health carries over** from fight to fight, with a breath after each one you win. Whoever falls is out until a camp; nothing is written on their sheet. Lose with somebody still standing and you are driven back a step. If everybody falls, the mission is over and its rewards are lost.
-4. **Turn back** wherever no enemies stand, and keep the rewards you found, for a lower rating.
+4. **Turn back** wherever no enemies stand, once you have been somewhere, and keep the rewards you found, for a lower rating. It asks first.
 5. **The rating** counts the boss, how few fell, health left, speed, and what you dared on the way (elites, treasure, **?** places, time with somebody at a camp). It decides how good the choices after the boss are, and the XP.
 
 **Camps** are good for one thing: **Rest** (the most health, and all your mana or gas), **Sit with somebody** (a talk by the fire; they get back up at once, one time, when they fall, and the story hears you sat together) or **Look ahead** (what the **?** places of the next three floors hold). On top of that, every camp can **revive** one of the fallen.
