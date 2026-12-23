@@ -130,6 +130,8 @@ export function normalizeStandingChange(raw) {
         delta: whole(r.delta, -30, 30),
         size,
         why: str(r.why, 200),
+        /** The story's date, as the scene clock wrote it. */
+        date: str(r.date, 80),
         by: STANDING_BY.includes(r.by) ? r.by : 'read',
         /** The fight a change came from, so undoing the fight takes it back. */
         fight: str(r.fight, 80),
@@ -271,6 +273,16 @@ export function conflictSuggestion(entry, conflict) {
 
 /* ---- one pair into the world, and circles that go -------------------------------------------- */
 
+/**
+ * Adds what a chat made of a pair to where the world has it start, in place. The names come from the chat's story, so a world that
+ * does not have both circles takes nothing.
+ */
+export function addToStart(world, nameA, nameB, sum) {
+    const [a, b] = [circleByName(world.circles || [], nameA), circleByName(world.circles || [], nameB)];
+    if (!a || !b || a === b || !sum) return false;
+    return setStandingStart(world, a.id, b.id, { score: clampStanding((standingStart(world, a.id, b.id)?.score || 0) + sum) });
+}
+
 /** Which of a chat's changes are about a pair (or, with no `b`, about one circle), by circle ID. */
 function aboutPair(circles, a, b = '') {
     return (x) => {
@@ -328,7 +340,7 @@ export function standingChangesToFile(store) {
     return [
         ...(store?.standingBase || []).map(x => ({ a: x.a, b: x.b, sum: x.sum, folded: true })),
         ...[...(store?.standing || [])].sort((x, y) => (x.story_order || 0) - (y.story_order || 0))
-            .map(x => { const { a, b, delta, size, why, by } = normalizeStandingChange(x); return { a, b, delta, size, why, by }; }),
+            .map(x => { const { a, b, delta, size, why, date, by } = normalizeStandingChange(x); return { a, b, delta, size, why, date, by }; }),
     ];
 }
 

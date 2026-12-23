@@ -114,7 +114,9 @@ export function normalizeCircles(raw, keys = null) {
 export const circleById = (circles, id) => circles.find(c => c.id === id) || null;
 export const circleByName = (circles, name) => {
     const n = fold(name);
-    return n ? circles.find(c => fold(c.name) === n || c.aliases.some(a => fold(a) === n)) || null : null;
+    if (!n) return null;
+    // A circle's own name comes before another's old name or alias.
+    return circles.find(c => fold(c.name) === n) || circles.find(c => c.aliases.some(a => fold(a) === n)) || null;
 };
 
 /** The circles a circle sits inside, closest first. */
@@ -281,6 +283,16 @@ export function rankSentence(circle, member) {
     const low = lowestRank(circle);
     if (low <= 1) return '';
     return `Rank ${member.rank} of ${low} there, where 1 is the highest.`;
+}
+
+/** Gives a circle another name, in place. The old one stays as an alias, so what was kept under it still finds the circle. */
+export function renameCircle(circles, id, name) {
+    const c = circleById(circles, id);
+    const n = str(name, 80);
+    if (!c || !n || circles.some(o => o.id !== id && fold(o.name) === fold(n))) return false;
+    if (fold(c.name) !== fold(n)) c.aliases = [c.name, ...c.aliases.filter(a => fold(a) !== fold(n) && fold(a) !== fold(c.name))].slice(0, 10);
+    c.name = n;
+    return true;
 }
 
 /** Removes a circle. Its smaller circles move up to where it was. */

@@ -5,8 +5,10 @@ import {
     PARENT_KINDS, PARTNER_KINDS, ensurePerson, personKey, personOf, kinNames, parentProblem,
     normalizeParentLink, normalizePartnerLink, relativesOf, kinLabel, removePerson, groupView, groupCircles,
 } from './cognition-kin-core.js';
-import { normalizeCircle, circleById, canNest, pathOf, setMember, removeCircle, membersOf, countsIn, isFormer, rankedMembers } from './cognition-circles-core.js';
-import { canonWorld, chatWorld, cardsOf, storyChanges, worldList } from './cognition-kin.js';
+import { normalizeCircle, circleById, canNest, pathOf, setMember, removeCircle, renameCircle, membersOf, countsIn, isFormer, rankedMembers } from './cognition-circles-core.js';
+import { canonWorld, chatWorld, cardsOf, storyChanges, worldList, chatStandings, forgetStandingOf } from './cognition-kin.js';
+import { standingKey, standingGoWarning, standingLine } from './cognition-standing-core.js';
+import { standingBox, resetStandingBox } from './ui-cognition-standing.js';
 import { treeLayout, circleLayout, circleBoard, portraitSpots, initials, removeWarning, TREE, CIRCLES } from './cognition-kin-layout-core.js';
 import { changeCanon, linkEditor, canonLabel, chatCopySwitch } from './ui-cognition-kin.js';
 import { personPicker } from './ui-cognition-pick.js';
@@ -722,9 +724,12 @@ export function renderCirclesTab(body, ctx) {
         onChange: (v) => { crFind = isUnlisted(v) ? '' : v; ctx.redraw(); },
     });
     find.classList.add('snpc-cr-find');
-    if (rec.conflicts.length) {
-        tools.append(button('fa-diagram-project', crLines ? 'Hide conflicts' : 'Show conflicts',
-            'Draws a line between circles in conflict on this board, and marks circles at odds with everyone outside them.',
+    // Only pairs with something to say: not neutral.
+    const stood = [...chatStandings().values()].filter(e => e.band.id !== 'neutral' && circleById(rec.circles, e.a) && circleById(rec.circles, e.b));
+    if (rec.conflicts.length || stood.length) {
+        const what = [rec.conflicts.length ? 'conflicts' : '', stood.length ? 'standing' : ''].filter(Boolean).join(' and ');
+        tools.append(button('fa-diagram-project', `${crLines ? 'Hide' : 'Show'} ${what}`,
+            'Draws a line between circles in conflict, or that get on well or badly, on this board, and marks circles at odds with everyone outside them.',
             () => { crLines = !crLines; ctx.redraw(); }, crLines ? 'is-on' : ''));
     }
     tools.append(crumbs, find, ...partButtons('circles', ctx), button('fa-plus', 'New circle', crFocus ? 'A new circle inside the one you are in' : 'A new circle', () => { crSel = '__new__'; ctx.redraw(); }, 'is-primary'));
@@ -794,7 +799,7 @@ export function renderCirclesTab(body, ctx) {
         setZoom(zoom() * (e.deltaY < 0 ? 1.1 : 0.9));
     }, { passive: false });
     main.append(viewport);
-    if (crLines) drawConflictLines(board, rec, zoom);
+    if (crLines) drawConflictLines(board, rec, zoom, stood);
     main.append(el('p', 'notes snpc-cr-hint',
         `A small circle shows each member's portrait around its name. A circle with more than ${CIRCLES.smallMax} people, or with circles inside it, is a ring: press its name to see who is in it, and Open to go inside. Ctrl and the mouse wheel zoom, and the bottom corner of the board drags to make it taller.`));
     const later = globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0));
@@ -943,9 +948,10 @@ function drawCircle(w, rec, n, nameOf, ctx) {
 
 /**
  * Lines between the circles in conflict that this board shows, drawn once the board is laid out.
- * A circle at odds with everyone outside it gets a marked edge instead.
+ * A circle at odds with everyone outside it gets a marked edge instead. A pair that gets on well or
+ * badly with no conflict line between them gets a line in its band's colour (stood: standingsOf entries).
  */
-function drawConflictLines(board, rec, zoom = () => 1) {
+function drawConflictLines(board, rec, zoom = () => 1, stood = []) {
     const draw = () => {
         board.querySelector('.snpc-cr-lines')?.remove();
         const box = board.getBoundingClientRect();
@@ -972,7 +978,19 @@ function drawConflictLines(board, rec, zoom = () => 1) {
             for (const [k, v] of Object.entries({ x1: a.x, y1: a.y, x2: b.x, y2: b.y })) line.setAttribute(k, String(Math.round(v)));
             line.setAttribute('class', `snpc-cr-line is-${c.kind} heat-${c.heat}${c.secret ? ' is-secret' : ''}`);
             const t = document.createElementNS(ns, 'title');
-            t.textContent = conflictSentence(c, rec.circles);
+            const known = stood.find(e => standingKey(e.a, e.b) === standingKey(c.a, c.b));
+            t.textContent = [conflictSentence(c, rec.circles), known ? standingLine(known, rec.circles) : ''].filter(Boolean).join('\n');
+            line.append(t);
+            svg.append(line);
+        }
+        for (const e of stood) {
+            const [a, b] = [at(e.a), at(e.b)];
+            if (!a || !b || conflictBetween(rec.conflicts, e.a, e.b)) continue;
+            const line = document.createElementNS(ns, 'line');
+            for (const [k, v] of Object.entries({ x1: a.x, y1: a.y, x2: b.x, y2: b.y })) line.setAttribute(k, String(Math.round(v)));
+            line.setAttribute('class', `snpc-cr-line is-band is-${e.band.id}`);
+            const t = document.createElementNS(ns, 'title');
+            t.textContent = standingLine(e, rec.circles);
             line.append(t);
             svg.append(line);
         }
@@ -1129,10 +1147,7 @@ function circleSide(w, rec, nameOf, source, ctx) {
     details.append(el('summary', '', 'Name, kind and where it sits'));
     details.append(
         field('Name', c.name, 'Circle name', (x, v, r) => {
-            const n = v.trim();
-            if (!n || r.circles.some(o => o.id !== x.id && o.name.toLowerCase() === n.toLowerCase())) return false;
-            x.name = n;
-            return true;
+            return renameCircle(r.circles, x.id, v);
         }),
         field('What kind', c.kind, 'house, order, crew, club', (x, v) => { x.kind = v.trim(); return true; }),
         field('About', c.about, 'One line about it (optional)', (x, v) => { x.about = v.trim(); return true; }),
@@ -1254,6 +1269,7 @@ function circleSide(w, rec, nameOf, source, ctx) {
     }));
     side.append(add);
     crRedraw = () => ctx.redraw();
+    side.append(standingBox(c, { redraw: () => ctx.redraw(), show: (id) => { crSel = id; ctx.redraw(); } }));
     side.append(conflictsBox(w, rec, c));
 
     // Inside it, and taking it away.
@@ -1263,8 +1279,9 @@ function circleSide(w, rec, nameOf, source, ctx) {
     inner.append(button('fa-circle-plus', 'Circle inside', `A new circle inside ${c.name}`, () => { crSel = '__new__'; newInside = c.id; ctx.redraw(); }));
     side.append(inner);
     side.append(button('fa-trash', 'Remove circle', 'Asks first, and says what happens to the circles inside it.', async () => {
-        const yes = await Popup.show.confirm(`Remove ${c.name}?`, removeWarning(rec.circles, c.id, (x) => x.members, nameOf, conflictsGoWarning(rec, c.id)));
+        const yes = await Popup.show.confirm(`Remove ${c.name}?`, removeWarning(rec.circles, c.id, (x) => x.members, nameOf, [conflictsGoWarning(rec, c.id), standingGoWarning(chatWorld(w).world, cognitionStore(), c.id)].filter(Boolean).join(' ')));
         if (!yes) return;
+        forgetStandingOf(c.id);
         changeCanon(w, (r) => { r.circles = removeCircle(r.circles, c.id); return true; });
         if (crFocus === c.id) crFocus = c.parentId || '';
         crSel = '';
@@ -1280,4 +1297,5 @@ export const familyTabsOn = () => ({ family: Boolean(cognitionSettings().familyT
 export function resetFamilyTabs() {
     group = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famFill = null; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: '' };
     crSel = ''; crFocus = ''; crFind = ''; newInside = ''; crLines = false;
+    resetStandingBox();
 }

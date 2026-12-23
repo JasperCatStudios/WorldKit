@@ -310,7 +310,7 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
                 found.dropped.push(...kin.dropped);
             }
             if (kinOn().circles && Array.isArray(answer?.standing) && answer.standing.length) {
-                const stood = applyStandingPass(s, answer.standing, { table, read, source, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
+                const stood = applyStandingPass(s, answer.standing, { table, read, source, date, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
                 found.added.push(...stood.added);
                 found.dropped.push(...stood.dropped);
             }

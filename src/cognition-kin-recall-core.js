@@ -19,6 +19,7 @@
  */
 
 import { familyLines, personOf, kinWord, personKey } from './cognition-kin-core.js';
+import { standingLinesFor } from './cognition-standing-core.js';
 import { conflictLinesFor, conflictNoteLines } from './cognition-conflicts-core.js';
 import { circlesOf, membershipSentence, sharedCircleSentence, isFormer, pathOf, membersOf, insideOf } from './cognition-circles-core.js';
 import { isPlayerId } from './cognition-store-core.js';
@@ -138,15 +139,19 @@ export function kinFactRecords(worldName, world, nameOf, { family = true, circle
  *
  * @param {{ worlds: Map<string, { world: object, nameOf: Function, keyOf: Function }>, worldOf: (id: string) => string,
  *           roster: object, scene: string[], recentText?: string, similarity?: Map<string, number>|null,
- *           threshold?: number, most?: number, family?: boolean, circles?: boolean }} opts
+ *           threshold?: number, most?: number, family?: boolean, circles?: boolean, secrets?: boolean }} opts
+ *   A world's `standings` (standingsOf) adds how its circles stand with each other: said once, by the first person it is about,
+ *   except a secret circle's, which stays with each of its members. secrets false leaves out what only members know: for one
+ *   answer that speaks for several people.
  * @returns {Map<string, { family: string[], circles: string[] }>} By roster ID.
  */
 export function kinBlockLines({
-    worlds, worldOf, roster, scene = [], recentText = '', similarity = null, threshold = 0.25, most = 4, family = true, circles = true,
+    worlds, worldOf, roster, scene = [], recentText = '', similarity = null, threshold = 0.25, most = 4, family = true, circles = true, secrets = true,
 }) {
     const out = new Map();
     if (!most || (!family && !circles)) return out;
     const text = String(recentText || '');
+    const told = new Set();
     // A relative named lately, by name or by what they are to someone here ("your mother"), is
     // named for everyone in the scene who is related to them.
     const named = new Map();
@@ -208,11 +213,16 @@ export function kinBlockLines({
             // Conflicts between circles, or with everyone outside one (cognition-conflicts-core.js).
             const sceneKeys = scene.filter(x => x !== id).map(x => keyInWorld(world, x, roster, keyOf) || null);
             for (const c of conflictLinesFor(world, { me, sceneKeys, said: (n) => said(text, n) })) {
+                if (!secrets && world.conflicts.find(x => x.id === c.id)?.secret) continue;
                 if (!shared.has(c.line)) { shared.add(c.line); rows.push({ part: 'circles', line: c.line, score: c.score }); }
+            }
+            for (const x of standingLinesFor(world, rec.standings, { me, sceneKeys, said: (n) => said(text, n) })) {
+                if (x.secret ? secrets : !told.has(x.line)) rows.push({ part: 'circles', line: x.line, score: x.score, once: !x.secret });
             }
         }
         rows.sort((a, b) => b.score - a.score);
         const kept = rows.slice(0, most);
+        for (const r of kept) if (r.once) told.add(r.line);
         if (!kept.length) continue;
         out.set(id, { family: kept.filter(r => r.part === 'family').map(r => r.line), circles: kept.filter(r => r.part === 'circles').map(r => r.line) });
     }

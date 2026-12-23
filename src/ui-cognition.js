@@ -149,7 +149,7 @@ function openDetailKeys(view) {
 }
 function detailKey(d) {
     const parts = [];
-    for (let n = d; n && n.matches; n = n.parentElement?.closest('details')) parts.unshift(n.querySelector(':scope > summary')?.textContent?.trim() || '');
+    for (let n = d; n && n.matches; n = n.parentElement?.closest('details')) parts.unshift(n.dataset.fold || n.querySelector(':scope > summary')?.textContent?.trim() || '');
     return parts.join(' / ');
 }
 function reopenDetails(view, keys, keep) {

@@ -317,10 +317,10 @@ function conflictChange(f, op, kind, { table, worldOf, storyOf, source, now }) {
  *
  * @param {object} store
  * @param {object[]} list The answer's "standing" list.
- * @param {{ table: object, read: object, source: object, worldOf: (id: string) => string, storyOf: (world: string) => object, now?: number }} ctx
+ * @param {{ table: object, read: object, source: object, worldOf: (id: string) => string, storyOf: (world: string) => object, date?: string, now?: number }} ctx
  * @returns {{ added: object[], dropped: object[] }}
  */
-export function applyStandingPass(store, list, { table, read, source, worldOf, storyOf, now = Date.now() }) {
+export function applyStandingPass(store, list, { table, read, source, worldOf, storyOf, date = '', now = Date.now() }) {
     const added = [];
     const dropped = [];
     const worlds = [...new Set((table.ids || []).map(worldOf))];
@@ -346,7 +346,7 @@ export function applyStandingPass(store, list, { table, read, source, worldOf, s
         const points = [f.size, f.change].map(v => Math.abs(Number(v))).find(n => n > 0);
         const size = standingSize(f.size) || (points ? sizeOfDelta(points) : 'small');
         const rec = addRecord(store, 'standing', {
-            world: found.w, a: found.a.name, b: found.b.name, delta: way * STANDING_SIZES[size], size, why: str(f.why ?? f.about, 200), by: 'read', source,
+            world: found.w, a: found.a.name, b: found.b.name, delta: way * STANDING_SIZES[size], size, why: str(f.why ?? f.about, 200), date, by: 'read', source,
         }, { now });
         noteAdded(read, 'standing', rec.id);
         added.push({ kind: 'standing', id: rec.id, label: standingChangeLine(rec) });

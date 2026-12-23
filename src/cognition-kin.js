@@ -12,7 +12,8 @@ import {
     storyWorld, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets,
 } from './cognition-kin-story-core.js';
 import { kinBlockLines, kinFactRecords, kinNamesForAgent } from './cognition-kin-recall-core.js';
-import { removeRecord } from './cognition-store-core.js';
+import { addRecord, removeRecord, undoOne } from './cognition-store-core.js';
+import { standingsOf, addToStart, dropStandingChanges, STANDING_SIZES, standingKey } from './cognition-standing-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
 
 /**
@@ -175,12 +176,13 @@ export function kinTiesForChat() {
 }
 
 /** The Family and Circles lines for the block. `most`: at most this many a person, when fewer than the setting. */
-export function kinLinesForBlock({ scene, recentText, similarity, threshold, most: only = null }) {
+export function kinLinesForBlock({ scene, recentText, similarity, threshold, most: only = null, secrets = true }) {
     const on = kinOn();
     if (!on.any) return null;
     const most = Math.min(cognitionSettings().inject.kinPerCharacter, only ?? Infinity);
     return kinBlockLines({
-        worlds: chatWorlds(), worldOf: worldOfId, roster: cognitionRoster(), scene, recentText, similarity, threshold, most,
+        worlds: new Map([...chatWorlds()].map(([name, rec]) => [name, { ...rec, standings: on.circles ? chatStandings(rec.world) : null }])),
+        worldOf: worldOfId, roster: cognitionRoster(), scene, recentText, similarity, threshold, most, secrets,
         family: on.family, circles: on.circles,
     });
 }
@@ -237,6 +239,44 @@ export function saveStoryChangeToWorld(id) {
     saveDefaultWorld(saveChangeToWorld(defaultWorld(), made, cardsOf(ALL)));
     changeCognition(s => removeRecord(s, 'kinChange', id));
     return true;
+}
+
+/* ---- how circles stand with each other ----------------------------------------------------- */
+
+/** Every pair's standing as the open chat has it, by standingKey of the circle IDs (standingsOf). */
+export const chatStandings = (world = chatWorld(ALL).world) => standingsOf(world, cognitionStore());
+
+/** Raises (way 1) or lowers (way -1) two circles' standing in this chat. No read holds it, so no swipe or delete takes it back. */
+export function changeStandingByHand(nameA, nameB, { way, size = 'small', why = '' }) {
+    if (!cognitionStore()) throw new Error('Open a chat first.');
+    return changeCognition(s => addRecord(s, 'standing', {
+        world: ALL, a: nameA, b: nameB, delta: way * STANDING_SIZES[size], size, why, date: s.lastDate || '', by: 'hand', source: { type: 'hand' },
+    }));
+}
+
+/** Takes one gain or loss out of this chat. */
+export const undoStanding = (id) => changeCognition(s => undoOne(s, 'standing', id));
+
+/** Makes what this chat made of a pair part of where every story starts, and takes the changes out of this chat. */
+export function saveStandingToWorld(a, b) {
+    const { world } = chatWorld(ALL);
+    const entry = chatStandings(world).get(standingKey(a, b));
+    if (!entry?.sum) return false;
+    const [na, nb] = [a, b].map(id => world.circles.find(c => c.id === id)?.name || '');
+    const put = (rec) => { const next = normalizeWorld(structuredClone(rec)); return addToStart(next, na, nb, entry.sum) ? next : null; };
+    const copy = chatCopy() ? put(canonWorld(ALL)) : null;
+    const main = put(defaultWorld());
+    if (chatCopy() ? !copy : !main) throw new Error('One of these circles is only in this chat\'s story. Add it to the world first.');
+    if (copy) saveCanonWorld(ALL, copy);
+    if (main) saveDefaultWorld(main);
+    changeCognition(s => dropStandingChanges(s, world.circles, a, b));
+    return true;
+}
+
+/** A circle that is being removed takes this chat's changes about it along. Called while the circle is still there. */
+export function forgetStandingOf(circleId) {
+    const { world } = chatWorld(ALL);
+    if (cognitionStore()) changeCognition(s => dropStandingChanges(s, world.circles, circleId));
 }
 
 const date = () => new Date().toISOString().slice(0, 10);

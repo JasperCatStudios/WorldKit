@@ -154,6 +154,7 @@ test('a conflict that says the opposite is only pointed out', () => {
 const S = await import('../src/cognition-store-core.js');
 const K = await import('../src/cognition-kin-core.js');
 const T = await import('../src/cognition-transfer-core.js');
+const CC = await import('../src/cognition-circles-core.js');
 
 const chatLog = () => ['d0', 'd1', 'd2', 'd3'].map(d => ({ send_date: d }));
 /** One message's read that kept one change. */
@@ -285,4 +286,58 @@ test('a reading is asked for standing only with two circles to choose from', () 
     assert.ok(both.trim().endsWith('}]}'), 'the shape still closes');
     assert.ok(both.indexOf('"family"') < both.indexOf('"standing":['));
     assert.ok(shape.includes('"standing":[{"circle":"","with":"","change":"down","size":"small","why":""}]'));
+});
+
+/* ---- what the story is told ---- */
+
+const { kinBlockLines } = await import('../src/cognition-kin-recall-core.js');
+
+test('the prompt line: once for everyone, never a number, a secret circle only to its own', () => {
+    const roster = S.makeRoster([['dim', 'Dimitri'], ['ded', 'Dedue'], ['ede', 'Edelgard'], ['hub', 'Hubert']].map(([id, name]) => ({ id, name })), { id: 'player:me', name: 'Jess' });
+    const w = K.normalizeWorld({
+        people: [['dim', 'Dimitri'], ['ded', 'Dedue'], ['ede', 'Edelgard'], ['hub', 'Hubert']].map(([id, name]) => ({ key: K.personKey(id, name), id, name })),
+        circles: circles.filter(c => c.id !== 'gd').map(c => ({ ...c, parentId: '', members: c.members.filter(m => m.key !== 'c:old') })),
+        standing: [{ a: 'fe', b: 'bl', score: -90 }],
+    });
+    assert.ok(w.circles.find(c => c.id === 'bl').members.length === 2, 'the test world is whole');
+    const s = S.emptyStore();
+    S.addRecord(s, 'standing', { a: 'Blue Lions', b: 'Black Eagles', delta: -30, why: 'a public insult at the duel' });
+    const nameOf = (key) => w.people.find(p => p.key === key)?.name || '';
+    const lines = (scene, more = {}) => kinBlockLines({
+        worlds: new Map([['', { world: w, nameOf, keyOf: (n) => w.people.find(p => p.name === n)?.key || '', standings: D.standingsOf(w, s) }]]),
+        worldOf: () => '', roster, scene, recentText: '', ...more,
+    });
+    const said = (m, id) => (m.get(id)?.circles || []);
+    const line = 'Blue Lions and Black Eagles: cold, worse lately (a public insult at the duel).';
+    const secret = 'Flame Emperor\'s Guard and Blue Lions: hostile.';
+    const all = lines(['dim', 'ded', 'ede', 'hub']);
+    assert.equal([...all.values()].flatMap(x => x.circles).filter(x => x === line).length, 1, 'once');
+    assert.ok(said(all, 'dim').includes(line));
+    assert.ok(said(all, 'ede').includes(secret) && said(all, 'hub').includes(secret), 'each member has their own secret in mind');
+    assert.ok(!said(all, 'dim').includes(secret) && !said(all, 'ded').includes(secret));
+    assert.ok(![...lines(['dim', 'ded', 'ede'], { secrets: false }).values()].flatMap(x => x.circles).includes(secret), 'not in one answer for several people');
+    assert.ok(![...lines(['dim', 'ded']).values()].flatMap(x => x.circles).includes(line), 'nobody from the other side');
+    assert.ok(said(lines(['dim'], { recentText: 'The Black Eagles rode by.' }), 'dim').includes(line), 'named lately');
+    assert.equal(said(lines(['dim', 'ede'], { most: 1 }), 'dim').length, 1, 'counted in the limit');
+    assert.deepEqual(said(lines(['dim', 'ede'], { circles: false, family: true }), 'dim'), []);
+});
+
+test('a renamed circle keeps its changes, and its own name wins over an old one', () => {
+    const C = K.normalizeWorld({ circles: [{ id: 'x', name: 'Blue Lions' }, { id: 'y', name: 'Black Eagles' }] });
+    const s = S.emptyStore();
+    S.addRecord(s, 'standing', { a: 'Blue Lions', b: 'Black Eagles', delta: -30 });
+    assert.equal(CC.renameCircle(C.circles, 'x', 'Azure Lions'), true);
+    assert.equal(CC.renameCircle(C.circles, 'x', 'black eagles'), false, 'taken');
+    assert.equal(D.standingBetween(C, s, 'x', 'y').score, -30);
+    C.circles.push(...K.normalizeWorld({ circles: [{ id: 'z', name: 'Blue Lions' }] }).circles);
+    assert.equal(CC.circleByName(C.circles, 'Blue Lions').id, 'z');
+    CC.renameCircle(C.circles, 'x', 'Blue Lionesses'); CC.renameCircle(C.circles, 'x', 'Azure Lions');
+    assert.deepEqual(C.circles[0].aliases, ['Blue Lionesses', 'Blue Lions'], 'never its own name');
+});
+
+test('save to world: the start takes the sum, by name, held in range', () => {
+    const w = K.normalizeWorld({ circles: [{ id: 'x', name: 'Blue Lions' }, { id: 'y', name: 'Black Eagles' }], standing: [{ a: 'x', b: 'y', score: -80 }] });
+    assert.equal(D.addToStart(w, 'Black Eagles', 'Blue Lions', -45), true);
+    assert.equal(w.standing[0].score, -100);
+    assert.equal(D.addToStart(w, 'Black Eagles', 'Nobody', 5), false);
 });
