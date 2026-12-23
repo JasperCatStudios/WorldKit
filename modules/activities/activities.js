@@ -227,7 +227,7 @@ function showHub() {
             tile.type = 'button';
             if (a.soon || needsPartner || tired) tile.setAttribute('aria-disabled', 'true');
             tile.append(el('i', `fa-solid ${a.icon}`));
-            tile.append(el('strong', '', a.label));
+            tile.append(el('strong', '', ARCADE[a.kind] ? arcadeName(a, worldId()) : a.label)); // the name the game has in this world, as in its window
             tile.append(el('small', '', a.unsupported ? `Unknown kind: ${a.kind}` : a.soon ? 'Coming soon' : under ? 'A mission is under way. Go on with it.' : (a.blurb || '')));
             if (needsPartner) tile.append(el('small', 'snpc-act-lock', 'Needs a partner'));
             else if (tired) tile.append(el('small', 'snpc-act-lock', tiredText(es.energy, es.cost)));
