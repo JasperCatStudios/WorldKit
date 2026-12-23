@@ -1562,6 +1562,9 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 - **A portrait for the table:** on a character's profile, **Gallery**, **Tea Time and Share a Meal portrait** takes an upload or one of their pictures. The best size is 800 x 1200, upright. See [the portrait guide](ACTIVITIES.md#portraits-for-tea-time-and-share-a-meal).
 - **Fishing and Gardening:** cast near a shadow, strike when the float goes under and keep the line's tension in the green; or keep plants happy three visits in a row, coming back later in between. A caught fish can go into any recipe that asks for a fish.
 - **Rhythm Duel:** a sparring bout to a beat, or to a song of your own from the music folder.
+- **Signs in a Row:** repeat a chain of signs that grows by one each time.
+- **Survival Dodge:** stay out of everything that comes for 75 seconds.
+- **Quest Run:** a run with a job to do, another one in each world: rescue villagers, bury souls, take a relic out of a dungeon, or carry orders on the gear.
 - **Crafting:** alchemy and smithing.
 - **Study:** a matching-pairs game that builds what a character knows.
 - **Missions:** a dungeon for you and up to three others, on Easy, Normal or Hard. Climb a map that is new every time, choose your way past fights, elites, **?** places, treasure and camps, and beat the boss. Fights are in the Combat window. **Make a dungeon with AI** makes more. See [Missions](ACTIVITIES.md#missions).

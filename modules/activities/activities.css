@@ -947,9 +947,68 @@
     .snpc-kitchen { aspect-ratio: 4 / 5; max-height: min(54dvh, calc(100dvh - 352px)); }
     .snpc-rhythm { aspect-ratio: 1; max-height: 40dvh; }
     .snpc-fly-time { font-size: 23px; }
-    .snpc-fly-count, .snpc-fly-points { font-size: 12px; max-width: 30%; }
+    .snpc-fly-count, .snpc-fly-points { font-size: 12px; max-width: 26%; }
     .snpc-fly-big { font-size: 42px; }
     .snpc-fly-button { min-width: 84px; }
     .snpc-fly .snpc-cheer-says { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .snpc-fly-big.is-on { animation: none; } }
+/* The arcade games: Spell Chain, Survival Dodge and Quest Run. */
+.snpc-arcade-says { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); max-width: 46%; pointer-events: none; text-align: center; font-size: 14px; font-weight: 600; text-shadow: 0 1px 3px #000, 0 0 7px #000a; font-variant-numeric: tabular-nums; }
+.snpc-arcade-says:empty { display: none; }
+.snpc-chain { container-type: size; }
+.snpc-chain-ring { position: absolute; top: 50%; left: 50%; width: min(92cqh, 96cqw); aspect-ratio: 1; transform: translate(-50%, -50%); }
+.snpc-chain-sign { position: absolute; display: grid; place-items: center; align-content: center; gap: 1px; width: 25%; aspect-ratio: 1; padding: 2px; transform: translate(-50%, -50%); border: 3px solid var(--sign); border-radius: 50%; background: #14151fe0; color: #fff; font: 600 13px system-ui, sans-serif; cursor: pointer; touch-action: none; }
+.snpc-chain-sign b { color: var(--sign); font-size: 30px; line-height: 1.1; }
+.snpc-chain-sign small { max-width: 100%; font-size: 11px; line-height: 1.15; overflow-wrap: anywhere; }
+.snpc-chain-sign.is-lit { background: var(--sign); color: #14151f; box-shadow: 0 0 22px var(--sign); }
+.snpc-chain-sign.is-lit b { color: #14151f; }
+.snpc-chain-sign:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.snpc-chain-ring:not(.is-yours) .snpc-chain-sign { cursor: default; }
+.snpc-chain-mid { position: absolute; top: 50%; left: 50%; display: grid; justify-items: center; gap: 4px; width: 34%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
+.snpc-chain-mid strong { font-size: 20px; }
+.snpc-chain-mid span { font-size: 13px; }
+.snpc-chain-mid i { justify-self: start; height: 6px; border-radius: 3px; background: #6fd6ae; }
+.snpc-quest + .snpc-pads .snpc-pad { white-space: nowrap; }
+@media (max-width: 600px) {
+    .snpc-dodge { max-height: 58dvh; }
+    .snpc-quest { aspect-ratio: 1; max-height: 46dvh; }
+    .snpc-quest .snpc-fly-count { max-width: 62%; }
+    .snpc-chain { aspect-ratio: 1 / 1.12; }
+    .snpc-chain-ring { top: 53%; width: min(88cqh, 94cqw); }
+    .snpc-chain-sign b { font-size: 24px; }
+    .snpc-chain-sign small { font-size: 10px; }
+    .snpc-chain-mid strong { font-size: 16px; }
+    .snpc-arcade-says { top: 30px; max-width: 90%; font-size: 12px; white-space: nowrap; }
+    .snpc-quest + .snpc-pads { gap: 6px; }
+    .snpc-quest + .snpc-pads .snpc-pad { padding: 6px 4px; font-size: 15px; }
+}
+/* Their partner watches from beside the guide, so nothing in the field is hidden. */
+.snpc-arcade-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.snpc-arcade-head > :first-child { flex: 1 1 auto; min-width: 0; }
+.snpc-arcade-head .snpc-cheer { position: relative; inset: auto; flex: 0 0 auto; max-width: none; }
+.snpc-arcade-head .snpc-cheer-face { width: 62px; height: 62px; }
+.snpc-arcade-head .snpc-cheer-says { position: absolute; top: calc(100% + 6px); right: 0; z-index: 3; width: max-content; max-width: 200px; }
+@media (max-width: 600px) {
+    .snpc-arcade-head .snpc-cheer-face { width: 48px; height: 48px; }
+    .snpc-arcade-head .snpc-cheer-says { display: none; }
+    .is-arcade .snpc-act-guide { padding: 5px 9px; font-size: 13px; }
+    .is-arcade .snpc-act-guide-tag { display: none; }
+}
+/* In a narrow window the partner's bar lies below: the field takes the height that is left, and no more. */
+@media (max-width: 900px) and (min-height: 481px) {
+    .is-arcade .snpc-fly { min-height: 180px; max-height: min(58dvh, calc(100dvh - 325px)); }
+    .is-arcade .snpc-fishing-box:has(.snpc-pads:not([hidden])) .snpc-fly { max-height: min(46dvh, calc(100dvh - 372px)); }
+}
+/* A phone held sideways: the field takes the room, and the buttons lie on its lower edge. */
+@media (max-height: 480px) {
+    .snpc-act:has(.is-arcade):not(.is-chat-big) .snpc-act-side { display: none; }
+    .snpc-arcade-head { display: none; }
+    .is-arcade .snpc-fly { min-height: 0; aspect-ratio: auto; height: calc(100dvh - 165px); max-height: none; }
+    .is-arcade .snpc-fishing-box { position: relative; }
+    .is-arcade .snpc-pads { position: absolute; right: 8px; bottom: 6px; left: 8px; max-width: none; margin: 0; }
+    .is-arcade .snpc-pad { flex: 0 0 74px; min-height: 48px; background: #14151f90; color: #fff; }
+    .is-arcade .snpc-pad:nth-child(2) { margin-right: auto; }
+    .is-arcade .snpc-pad.is-main { flex: 0 0 96px; background: #1f5a42c0; }
+}
+@container (max-height: 260px) { .snpc-chain-sign small { display: none; } }

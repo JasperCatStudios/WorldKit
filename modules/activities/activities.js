@@ -16,6 +16,7 @@ import { runPotion } from './games/potion-ui.js';
 import { runTea } from './games/tea-ui.js';
 import { runFishing } from './games/fishing-ui.js';
 import { runRhythm, rhythmHow } from './games/rhythm-ui.js';
+import { runArcade, arcadeName, ARCADE } from './games/arcade-ui.js';
 import { stylesOf, songName, TOP as topRhythm } from '../../src/activity-rhythm-core.js';
 import { listSongs } from '../../src/music-folder.js';
 import { kitchenPlan, KITCHEN_TOP } from '../../src/activity-kitchen-core.js';
@@ -86,7 +87,7 @@ try { window.WorldkitActivities = Object.freeze({ register: registry.register, u
  */
 function openActivity(a) {
     const harvest = { cook: showCookSetup, fish: showFishSetup, garden: showGardenScreen };
-    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, meal: showMealChoice, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, flight: showFlight, archery: showArchery, rhythm: showRhythm, exam: showExam, mission: showMission, [CUSTOM_KIND]: showCustom };
+    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, meal: showMealChoice, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, flight: showFlight, archery: showArchery, rhythm: showRhythm, chain: showArcade, dodge: showArcade, quest: showArcade, exam: showExam, mission: showMission, [CUSTOM_KIND]: showCustom };
     const open = byKind[a.kind];
     if (!open) return false;
     // Every screen after the menu has a Back button in the header.
@@ -933,6 +934,58 @@ function showRhythm(activity) {
     back.addEventListener('click', showHub);
     row.append(go, back);
     box.append(row, standings);
+    w.main.replaceChildren(box);
+}
+
+/** Spell Chain, Survival Dodge and Quest Run: what this world makes of it, how hard, what the sheets bring, then go. */
+function showArcade(activity) {
+    stopMusic();
+    const w = ensureWindow();
+    const s = activitySettings();
+    const partner = pickedPartner();
+    const es = energyStatus(activity);
+    if (!es.ok) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
+    w.setView('hub');
+    const A = ARCADE[activity.kind]; const world = worldId(); const name = arcadeName(activity, world);
+    w.setTitle(name, activity.icon || 'fa-gamepad'); const skin = A.skin(world);
+    const box = el('div', 'snpc-act-setup');
+    { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
+    box.append(el('p', 'snpc-act-note', A.job(skin)));
+    const sheet = el('div', 'snpc-fly-sheet');
+    sheet.setAttribute('aria-live', 'polite');
+    const difficulty = el('select', 'snpc-act-select');
+    difficulty.setAttribute('aria-label', 'Difficulty');
+    for (const [v, text] of [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]) difficulty.append(new Option(text, v));
+    difficulty.value = s.difficulty;
+    difficulty.addEventListener('change', () => { s.difficulty = difficulty.value; saveActivitySettings(); paint(); });
+    const standings = el('div', '');
+    // Each world has a game of its own, so each has a board of its own too.
+    const bestKey = () => `${activity.kind}-${world || 'plain'}-${s.difficulty}`;
+    function paint() {
+        const best = drillBest(bestKey());
+        sheet.replaceChildren(sheetLine(skin.profs, userName(), ''), ...(partner.alone ? [] : [sheetLine(skin.profs, partner.name, partner.name)]), el('p', 'snpc-act-note is-small', A.how(skin)),
+            ...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points.`)] : []));
+        const board = boardCard({ board: bestKey(), profs: skin.profs, taste: A.taste, top: A.top(world, s.difficulty), partner: partner.alone ? '' : partner.name });
+        standings.replaceChildren(...(board ? [board] : []));
+    }
+    paint();
+    const row = el('div', 'snpc-act-row');
+    const go = el('button', 'snpc-act-btn', 'Start');
+    go.type = 'button';
+    go.addEventListener('click', () => {
+        const skill = bestSkillOf(skin.profs);
+        seat(w, partner, name);
+        w.userName = userName();
+        void runArcade(w, {
+            kind: activity.kind, partner: partner.alone ? '' : partner.name, activityId: activity.id, label: name, icon: activity.icon, difficulty: s.difficulty, world,
+            subject: skill?.id || '', subjectLabel: skill?.label || '', me: runnerFor(skill?.id || ''), bestKey: bestKey(), onLeave: () => showHub(), onAgain: () => showArcade(activity),
+        });
+    });
+    const back = el('button', 'snpc-act-btn is-quiet', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', showHub);
+    row.append(go, back);
+    box.append(sheet, field('Difficulty', difficulty), row, standings);
     w.main.replaceChildren(box);
 }
 
