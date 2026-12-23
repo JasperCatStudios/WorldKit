@@ -10,6 +10,7 @@ import { actionKeyLabel } from '../../../src/activity-config-core.js';
 import { createMeter, bigButton, talker } from './harvest-ui.js';
 import { runMechSteps } from './mech/runner.js';
 import { whenGone } from './gone.js';
+import { guideBox, pick } from './guide.js';
 
 /**
  * The crafting screen (fork): choose materials, then play the craft's stages (prep, tend, finish) and settle. The rules are in
@@ -97,8 +98,11 @@ export function runCraft(win, ctx) {
     function showSelect() {
         stop();
         wrap.replaceChildren();
-        const intro = el('p', 'snpc-act-note', `${say('workplace', 'The workshop')}. Choose a recipe, then fill each slot from the shelf.`);
-        wrap.append(intro);
+        const place = say('workplace', 'The workshop');
+        const guide = guideBox({ steps: ['Pick a recipe', 'Fill the slots', `${say('craftVerb', 'Start')} it`] });
+        const verb = say('craftVerb', 'Start');
+        const intro = el('p', 'snpc-act-note is-small', `${place[0].toUpperCase()}${place.slice(1)}.`);
+        wrap.append(guide.el, intro);
         if (notice) { const n = el('p', 'snpc-act-note snpc-craft-notice', notice); n.setAttribute('role', 'status'); wrap.append(n); }
 
         // Recipes: the ones on the list and the hidden ones found, then Experiment when there is something still to find.
@@ -126,8 +130,12 @@ export function runCraft(win, ctx) {
         }
         wrap.append(recipes);
         wrap.append(recipeBook());
-        if (mode === 'experiment') { showExperiment(); return; }
-        if (!recipe) { wrap.append(el('p', 'snpc-act-note is-small', 'Pick a recipe to begin.')); return; }
+        if (mode === 'experiment') {
+            guide.set(`Put up to ${EXPERIMENT_SLOTS} materials in the slots, then press Try it.`, { how: 'Tap a material on the shelf to put it in the next slot, and tap a slot to take it out. Nothing is used up by trying.', step: 1 });
+            showExperiment();
+            return;
+        }
+        if (!recipe) { guide.set('Pick a recipe from the list below.', { how: 'Each one says what it needs. The recipe book has clues to the hidden ones, which Experiment can find.', step: 0 }); return; }
 
         // Slots.
         const slotBox = el('div', 'snpc-act-slots');
@@ -202,6 +210,10 @@ export function runCraft(win, ctx) {
         const status = el('p', 'snpc-act-note is-small');
         status.setAttribute('role', 'status');
         status.textContent = check.ok ? `Ready. How well it fits: ${Math.round(check.fit * 100)}%.` : check.reasons.join(' ');
+        const missing = recipe.slots.filter(sl => !sl.optional && !filled[sl.id]);
+        if (missing.length) guide.set(`Fill the ${missing[0].label} slot: tap a material on the shelf.`, { how: 'A material goes into the first empty slot it fits (greyed-out ones do not fit). Tap a filled slot to take it out.', step: 1 });
+        else if (!check.ok) guide.set(check.reasons[0] || 'This mix will not work yet.', { how: 'Swap in other materials from the shelf: the bars show what the recipe wants.', step: 1 });
+        else guide.set(`Press ${verb} to begin.`, { how: 'Then play each step in turn: each one shows what to do before it starts.', step: 2 });
         const row = el('div', 'snpc-act-row snpc-act-stickyrow');
         const start = el('button', 'snpc-act-btn', say('craftVerb', 'Start'));
         start.type = 'button';
@@ -305,8 +317,11 @@ export function runCraft(win, ctx) {
         runStages(0);
     }
 
-    const stageBox = (title, sub) => {
-        wrap.replaceChildren(el('h3', '', title), el('p', 'snpc-act-note', sub));
+    /** A stage's screen: its name, and the "what to do" box with the stage's instruction and the controls for the device in hand. */
+    const stageBox = (title, sub, how = '') => {
+        const guide = guideBox();
+        guide.set(sub, { how });
+        wrap.replaceChildren(el('h3', '', title), guide.el);
         const status = el('div', 'snpc-act-status');
         status.setAttribute('aria-live', 'polite');
         return status;
@@ -392,7 +407,7 @@ export function runCraft(win, ctx) {
                 return;
             }
             const m = mats[i];
-            const status = stageBox(`${say('prep', 'Prepare')}: ${m.name}`, `Tap when the marker is in the green zone. ${i + 1} of ${mats.length}.${helper ? ` ${partner} will take ${helper.name}.` : ''}`);
+            const status = stageBox(`${say('prep', 'Prepare')}: ${m.name}`, `Press when the marker is inside the green zone. ${i + 1} of ${mats.length}.${helper ? ` ${partner} will take ${helper.name}.` : ''}`, pick('Tap the big button. The middle of the zone is perfect.', `Click the big button, or press ${actionKeyLabel(activitySettings().actionKey)} or Space. The middle of the zone is perfect.`));
             const meter = createMeter({ difficulty, assist, scale });
             meter.setCenter(0.25 + Math.random() * 0.5);
             const press = bigButton(win, say('prep', 'Prepare'), () => {
@@ -420,7 +435,7 @@ export function runCraft(win, ctx) {
             driftEffect: effectScale(craft, mix, 'tend', 'drift'), progressEffect: effectScale(craft, mix, 'tend', 'progress'),
         });
         const state = newTend(params, Math.random);
-        const status = stageBox(say('tended', 'Tend the work'), 'Hold the button (or your action key) to raise the gauge, let go to lower it. Stay in the green band.');
+        const status = stageBox(say('tended', 'Tend the work'), 'Keep the level inside the green band until the time runs out.', pick('Hold the big button to raise it, let go to lower it.', `Hold the big button, ${actionKeyLabel(activitySettings().actionKey)} or Space to raise it, let go to lower it.`));
         const gauge = el('div', 'snpc-act-gauge');
         gauge.style.cssText = 'position:relative; width:46px; height:clamp(90px,calc(28dvh - 90px),200px); margin:8px auto; border:1px solid #a4947d; border-radius:10px; overflow:hidden;';
         const band = el('div');
@@ -511,7 +526,7 @@ export function runCraft(win, ctx) {
         });
         const state = newWork(params);
         const worked = say('worked', 'the work');
-        const status = stageBox(say('tended', 'Heat and strike'), 'Hold the button (or your action key) to heat the work. When it glows and is ready, tap on each beat. If it goes cold, let that beat pass and heat it again.');
+        const status = stageBox(say('tended', 'Heat and strike'), 'Heat the work, then strike on each beat while it glows.', pick('Hold the big button to heat it. When it glows, tap on each beat. If it goes cold, let a beat pass and heat it again.', `Hold the big button, ${actionKeyLabel(activitySettings().actionKey)} or Space to heat it. When it glows, tap on each beat. If it goes cold, let a beat pass and heat it again.`));
         const banner = el('div', 'snpc-act-banner');
         banner.style.cssText = 'text-align:center; font-weight:bold; margin:4px 0;';
         const row = el('div');
@@ -583,7 +598,7 @@ export function runCraft(win, ctx) {
     /** One last precise tap. */
     function stageFinish(stage, next) {
         const scale = difficultyScale(recipe.level, tier) * effectScale(craft, mix, 'finish', 'zone');
-        const status = stageBox(say('finish', 'Finish'), 'One last tap in the green zone seals it.');
+        const status = stageBox(say('finish', 'Finish'), 'One last press inside the green zone seals it.', pick('Tap the big button.', `Click the big button, or press ${actionKeyLabel(activitySettings().actionKey)} or Space.`));
         const meter = createMeter({ difficulty, assist, scale });
         meter.setCenter(0.25 + Math.random() * 0.5);
         const press = bigButton(win, say('finish', 'Finish'), () => {

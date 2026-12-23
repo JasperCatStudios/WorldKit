@@ -1,4 +1,5 @@
 import { assistOn } from '../../../src/touch-ease.js';
+import { pick } from './guide.js';
 import { mealRestore, gradedRestore } from '../../../src/activity-hunger-core.js';
 import { teaSprite, snackSprite, knownLine } from '../../../src/activity-tea-core.js';
 import {
@@ -125,7 +126,7 @@ export function runTea(win, ctx) {
         if (stage !== 'tin') return;
         chosenTea = name;
         sfx('activity_tea_cup');
-        table.setHint(`${name}. Now click the tea set to start steeping.`);
+        table.setHint(`${name}. Now start the tea steeping.`, pick('Tap the tea set.', 'Click the tea set.'));
         paintChoices();
     }
 
@@ -164,7 +165,7 @@ export function runTea(win, ctx) {
         meter.hidden = false;
         pourBtn.hidden = false;
         sfx('activity_tea_pour');
-        table.setHint(`Steeping ${chosenTea}... click the tea set (or press ${key} or Space) when the strength is in the green.`);
+        table.setHint(`Steeping ${chosenTea}... stop it when the strength is in the green.`, pick('Tap the tea set when the bar is in the green.', `Click the tea set, or press ${key} or Space, when the bar is in the green.`));
         paintChoices();
         let last = performance.now();
         const frame = (now) => {
@@ -233,7 +234,7 @@ export function runTea(win, ctx) {
         cupLine.style.marginBottom = `${-pour.tol * 100}%`;
         pourBox.hidden = false;
         tilt = 0; held = false;
-        table.setHint(`Pour the ${teaWord}: hold the button (or ${key} or Space), or drag down over the cup to tip the pot. Stop at the line.`);
+        table.setHint(`Pour the ${teaWord} and stop at the line on the cup.`, pick('Hold the Hold to pour button, or drag down over the cup to tip the pot. Let go at the line.', `Hold the Hold to pour button, ${key} or Space, or drag down over the cup to tip the pot. Let go at the line.`));
         paintChoices();
         let last = performance.now();
         const frame = (now) => {
@@ -302,7 +303,7 @@ export function runTea(win, ctx) {
         stage = 'whisking';
         whisk = newWhisk({ ease: assistOn(settings) ? 1.3 : 1 });
         whiskBox.hidden = false;
-        table.setHint('Whisk the matcha: back and forth across the bowl (drag, the arrow keys, or the two buttons), at a brisk, steady pace.');
+        table.setHint('Whisk the matcha to a froth: back and forth, brisk and steady.', pick('Drag your finger side to side across the bowl, or tap the two Whisk buttons in turn.', 'Drag side to side across the bowl, press the Left and Right arrow keys (or A and D) in turn, or click the two Whisk buttons.'));
         let last = performance.now();
         const frame = (now) => {
             if (!alive() || stage !== 'whisking') return;
@@ -446,7 +447,7 @@ export function runTea(win, ctx) {
     if (bringSelect) table.buttons.append(bringSelect);
     buildSpread();
     paintChoices();
-    table.setHint(`Welcome ${partner}. Choose a ${teaWord} tin to begin.`);
+    table.setHint(`${partner ? `Welcome ${partner}. ` : ''}Choose a ${teaWord} tin to begin.`, 'Click a tin on the table to pick that tea.');
     sfx('activity_tea_cup');
     startMusic(preset.tea?.music);
     speak('start');

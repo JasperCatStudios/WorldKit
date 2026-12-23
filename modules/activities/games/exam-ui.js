@@ -23,7 +23,7 @@ const el = (tag, className, text) => {
 };
 
 const percent = (n) => `${Math.round(n * 100)}%`;
-const MOVE_NAME = { target: 'the lane', popup: 'pop-up targets', swipe: 'strikes', sigil: 'a sigil', beat: 'the beat' };
+const MOVE_NAME = { target: 'the lane', popup: 'pop-up targets', swipe: 'strikes', sigil: 'a sigil', beat: 'the beat', track: 'a moving target' };
 const TWIST_NAME = { feint: 'Feints', fast: 'Faster', small: 'Smaller window' };
 
 /**
@@ -108,6 +108,7 @@ export function runExam(win, ctx) {
             `This one is ${MOVE_NAME[test.mechanic] || 'the drill'}, ${drill.rounds} rounds, ${test.difficulty} setting.`,
             ...(test.twist ? [`${examiner}'s twist: ${TWIST_TEXT[test.twist]}`] : []),
             `You need ${percent(test.need)} of the points to pass.`,
+            'Press Begin when you are ready. The box above the drill says what to do and which keys to use.',
         ], [['Begin', () => begin(i)], ['Give up', () => conclude(), true]]);
     }
 

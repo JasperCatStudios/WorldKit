@@ -1,4 +1,5 @@
 import { mealRestore, gradedRestore } from '../../../src/activity-hunger-core.js';
+import { pick } from './guide.js';
 import { knownLine } from '../../../src/activity-tea-core.js';
 import { hostSession, offerReaction, cannedReaction, hostRewards, describeHost, hostGradeOf } from '../../../src/activity-host-core.js';
 import { PLACES, newSetting, placeItem, takeBack, placeAt, settingScore, newMeal, stepMeal, refill, talked, moodBonus, moodWord } from '../../../src/activity-meal-table-core.js';
@@ -156,10 +157,12 @@ export function runMeal(win, ctx) {
         picked = '';
         if (out === 'wrong') { table.setHint(`That does not go there. ${ITEMS.find(i => i.id === item).label} has a spot of its own.`); sfx('activity_mech_miss'); buzz(30); }
         else if (out === 'taken') table.setHint('Something is already there.');
-        else { sfx('activity_tea_cup'); buzz(8); table.setHint(nextHint()); }
+        else { sfx('activity_tea_cup'); buzz(8); table.setHint(nextHint(), placeHow()); }
         paintSetting();
     }
 
+    /** How to move a thing from the tray to the table, for the device in hand. */
+    const placeHow = () => pick('Drag it from the tray onto its spot, or tap it and then tap the spot.', 'Drag it from the tray onto its spot, or click it and then click the spot.');
     function nextHint() {
         const sc = settingScore(setting);
         if (!sc.dish) return `Put your ${recipe.name} on the plate's spot in the middle.`;
@@ -265,7 +268,7 @@ export function runMeal(win, ctx) {
         meal = newMeal({ reaction, neat: settingScore(setting).neat, assist });
         table.setReaction(reaction);
         sfx(reaction === 'uneasy' || reaction === 'displeased' ? 'activity_tea_bad' : 'activity_tea_good');
-        table.setHint(`${partner} tucks in. Talk with them, and keep their glass topped up.`);
+        table.setHint(`${partner} tucks in. Talk with them, and keep their glass topped up.`, 'Type in the chat to talk. When the glass meter runs low, press "Top up the glass". Finish when you are both done.');
         tray.hidden = true;
         meters.hidden = false;
         paintSetting();
@@ -324,7 +327,7 @@ export function runMeal(win, ctx) {
     const serveBtn = table.button('Serve it', serve, { primary: true });
     const finishBtn = table.button('Finish', finish, { primary: true });
     paintSetting();
-    table.setHint(nextHint());
+    table.setHint(nextHint(), placeHow());
     sfx('activity_tea_cup');
     startMusic(preset.tea?.music);
     speak('start');

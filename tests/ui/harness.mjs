@@ -210,11 +210,13 @@ export async function setup({ device = 'desktop', settings = {} } = {}) {
     Object.defineProperty(w, 'performance', { configurable: true, value: perf });
 
     // Listeners on the page itself (the window and the document) are counted, to catch any a screen leaves behind.
+    // Listeners on the page, counted to catch a screen that forgets its own. jsdom's selector engine adds a pair of its own once
+    // (mouseover and mouseout); those are left out, since no screen of ours added them.
     const pageListeners = new Map();
     for (const target of [w, w.document]) {
         const add = target.addEventListener.bind(target);
         const remove = target.removeEventListener.bind(target);
-        target.addEventListener = (type, fn, opts) => { const key = `${target === w ? 'window' : 'document'}:${type}`; if (!pageListeners.has(key)) pageListeners.set(key, new Set()); pageListeners.get(key).add(fn); add(type, fn, opts); };
+        target.addEventListener = (type, fn, opts) => { if (/nwsapi/.test(new Error().stack || '')) { add(type, fn, opts); return; } const key = `${target === w ? 'window' : 'document'}:${type}`; if (!pageListeners.has(key)) pageListeners.set(key, new Set()); pageListeners.get(key).add(fn); add(type, fn, opts); };
         target.removeEventListener = (type, fn, opts) => { const key = `${target === w ? 'window' : 'document'}:${type}`; pageListeners.get(key)?.delete(fn); remove(type, fn, opts); };
     }
 

@@ -1,4 +1,5 @@
 import { newGame, flip, hideMiss, canFlip, rewardsOf, describeState, knowledgeOf, GRADES } from '../../../src/activity-memory-core.js';
+import { guideBox, pick } from './guide.js';
 import { startVersus, versusFlip, partnerPick, versusOutcome, versusRewards, describeVersus } from '../../../src/activity-memory-versus-core.js';
 import { askPartner, settleStudy, sfx, talkAllowed, activePreset } from '../activities-runtime.js';
 import { term } from '../../../src/activity-terms.js';
@@ -84,7 +85,8 @@ export function runStudy(win, ctx) {
     grid.style.setProperty('--rows', String(rows));
     grid.setAttribute('role', 'group');
     grid.setAttribute('aria-label', `${tile} tiles`);
-    wrap.append(versus ? score : gauge, grid, status);
+    const guide = guideBox();
+    wrap.append(guide.el, versus ? score : gauge, grid, status);
     win.main.replaceChildren(wrap);
     whenGone(wrap, () => { for (const id of timers) clearTimeout(id); timers.clear(); });
 
@@ -122,7 +124,16 @@ export function runStudy(win, ctx) {
     });
 
     const partnersTurn = () => versus && game.versus.turn === 'partner';
+    /** The "what to do" line: whose turn it is, and what makes a pair. */
+    const drawGuide = () => {
+        const pair = meaning ? 'a symbol and its meaning' : `two ${tile}s that match`;
+        const how = pick('Tap a tile, then another.', 'Click a tile, then another, or move with the arrow keys and press Enter or Space.');
+        if (game.over) { guide.set('All pairs found.', { how: '' }); return; }
+        if (versus && partnersTurn()) { guide.set(`Wait: it is ${partner}'s turn.`, { how: `Watch what ${partner} turns over: it helps you remember where things are.` }); return; }
+        guide.set(versus ? `Your turn: find ${pair}.` : `Find ${pair}: turn two tiles over.`, { how: versus ? `${how} A pair scores and you go again; a miss passes the turn to ${partner}.` : `${how} A miss turns them back and costs one dot of concentration.` });
+    };
     const draw = () => {
+        drawGuide();
         game.tiles.forEach((t, i) => {
             const b = tiles[i];
             const open = t.state !== 'down';
