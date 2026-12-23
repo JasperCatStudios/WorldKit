@@ -939,7 +939,7 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 4. Tap a **+** to add somebody to that side: up to four characters each, and enemies with no character card on theirs. Tap a figure to change who it is, their weapon and their tools, or to take them out.
 5. Open **Options** for the **Stakes** (**Spar**: you lose by running out of guard, then yield; **Fight**: health), the **Difficulty**, the extra rules, everybody's condition, and spectators.
 6. You can talk to anybody there before the fight, beside the battlefield (under it on a phone).
-7. Press **Start battle**.
+7. Press **Start battle**. If somebody has no combat sheet yet, it stays off until you make one just above it: **Automatic** gives balanced stats, about equal to your other characters of that level, or pick a preset (Strong, Swift, Guardian, Magic), what they fight with, and their level.
 8. On a map, tap or drag your people, then choose what they do. Without a map, pick an action on your turn, and click **Continue** when it is someone else's.
 9. When the fight ends, click **New fight** to start another.
 
@@ -1516,7 +1516,7 @@ WorldKit works fully without it. Fights, the battle map, the terrain and the fig
 
 ### What it is
 
-A hub of things to do with a character, or alone, opened with the green floating button. Tabs: Leisure, Study, Crafting and Training (Training is not built yet).
+A hub of things to do with a character, or alone, opened with the green floating button. Tabs: Leisure, Study, Crafting, Training and Missions.
 
 ### Turn it on or off
 
@@ -1529,6 +1529,7 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 - **Fishing and Gardening:** wait for a bite and reel it in, or tend beds over several days.
 - **Crafting:** alchemy and smithing.
 - **Study:** a matching-pairs game that builds what a character knows.
+- **Missions:** a dungeon for you and up to three others, on Easy, Normal or Hard. Climb a map that is new every time, choose your way past fights, elites, **?** places, treasure and camps, and beat the boss. Fights are in the Combat window. **Make a dungeon with AI** makes more. See [Missions](ACTIVITIES.md#missions).
 - **Done with someone:** the partner remembers it in Cognition, once a day in the story. See [From Activities](#cognition) under Cognition.
 - **Your own activities:** see `docs/MAKE-AN-ACTIVITY.md`. **Customize** renames activities and terms for a world; see `docs/ASSETS-README.md` for art and sounds.
 

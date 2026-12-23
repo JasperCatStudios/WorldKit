@@ -211,10 +211,14 @@ function offeredAttacks(type, view, weapon, abilities = [], mode = 'fight', load
     // Somebody with no magic at all, and no training in it, casts nothing from the book they carry.
     if (gear) gear.focus = gear.focus.filter(a => view.prof?.(a.prof)?.rankIndex >= 0 || view.role('attack', a.channel || view.prof?.(a.prof)?.channel) > 0);
     // A weapon in hand that the world has no basic attack for (gauntlets) has its own: nobody boxes and shoots a bow.
-    const base = [...(withWeapon.length ? withWeapon : gear?.weapon ? [] : pool), ...abilityActions(abilities, mode)];
+    // What comes from the body and needs no weapon or book (a cero, a spirit shot) is there whatever they hold.
+    const itemProfs = new Set(gearRules(type).kinds.map(k => k.prof).filter(Boolean));
+    const innate = trained.filter(a => a.cost?.amount > 0 && held.has(a.prof) && !itemProfs.has(a.prof) && view.prof?.(a.prof)?.roles?.includes('magic'));
+    const basics = withWeapon.length ? withWeapon : gear?.weapon ? [] : pool;
+    const base = [...basics, ...innate.filter(a => !basics.includes(a)), ...abilityActions(abilities, mode)];
     // Holding a weapon: its own attack, named after it, stands in for the world's basic one.
     // Holding nothing: the weapons the world lists are not theirs to swing. One plain Attack stands in for them.
-    if (loadout && gear && !gear.weapon && !weapon?.prof) {
+    if (loadout && gear && !gear.weapon && (!weapon?.prof || loadout.main?.sheathed)) {
         const weaponProfs = new Set((view.profs || []).filter(p => p.roles.includes('weapon')).map(p => p.id));
         const rest = base.filter(a => a.ability || !weaponProfs.has(a.prof));
         const fists = unarmedAction(type, view);
@@ -299,7 +303,8 @@ function mendBody(state, actor, events) {
     const body = bodyOf(activeAbilities(actor));
     if (!body) return;
     const before = actor.cuts || 0;
-    actor.cuts = Math.max(0, before - body.heal);
+    // Somebody alone has no friend to cut again before the wounds close, so in a mission for one they stay (opts.woundsStay).
+    actor.cuts = Math.max(0, before - (state.woundsStay ? 0 : body.heal));
     const gain = state.mode !== 'spar' && body.regen > 0 ? healFighter(actor, body.regen) : 0;
     if (before > actor.cuts || gain > 0) events.push({ actor: actor.id, target: actor.id, passive: true, mended: before - actor.cuts, label: 'Wounds close', healed: gain, cuts: actor.cuts, need: body.cuts, pool: 'health', band: '', taken: 0, down: false });
 }
@@ -948,6 +953,7 @@ export function startFight(type, people, opts = {}) {
     const state = {
         typeId: type.id,
         poolScale,
+        woundsStay: Boolean(opts.woundsStay),
         mode,
         diff: Number(opts.diff) || 0,
         seed,

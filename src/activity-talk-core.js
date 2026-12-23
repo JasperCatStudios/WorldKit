@@ -82,6 +82,27 @@ const clip = (s, n) => String(s ?? '').replace(/\r/g, '').trim().slice(0, n);
  * }} a
  * @returns {{ system: string, user: string }}
  */
+/**
+ * One request for several people at once: each answers in the same reply, as "Name: line" (group-talk.js splits it).
+ * @param {{ names: string[], user: string, activity: string, people?: { name: string, about: string }[], enemies?: { name: string, note: string }[],
+ *   story?: string, blocks?: string[], stateText?: string, talkSoFar?: object[], playerText: string, how: string, rule?: string }} a
+ */
+export function buildGroupRequest(a) {
+    const foes = a.enemies || [];
+    const sections = [
+        `You are voicing ${a.names.join(', ')}, who are with ${a.user}: ${a.activity}.`,
+        a.story ? `Story context:\n${clip(a.story, 4000)}` : '',
+        ...(a.blocks || []).map(b => clip(b, 1500)).filter(Boolean),
+        ...(a.people || []).filter(p => p.about).map(p => `[ABOUT ${p.name}:\n${clip(p.about, 700)}\n]`),
+        foes.length ? `Enemies, not friends: ${foes.map(f => `${f.name}${f.note ? ` (${clip(f.note, 120)})` : ''}`).join('; ')}. They answer as enemies. A beast or a monster that cannot speak says nothing, or makes a sound.` : '',
+        a.stateText ? `How it stands: ${clip(a.stateText, 600)}` : '',
+        (a.talkSoFar || []).length ? `What was said so far:\n${a.talkSoFar.slice(-8).map(l => `${l.who}: ${clip(l.text, 200)}`).join('\n')}` : '',
+        `Do not decide what happens next: no fight, find or movement, only what they say. ${a.rule || DEFAULT_RULE}`,
+        a.how,
+    ];
+    return { system: sections.filter(Boolean).join('\n\n'), user: `${a.user}: ${clip(a.playerText, 300)}` };
+}
+
 export function buildTalkRequest(a) {
     const beat = BEATS.includes(a.beat) ? a.beat : 'chat';
     const sections = [

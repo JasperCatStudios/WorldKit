@@ -45,13 +45,14 @@ export function openLightbox(src) {
  * @returns {{ preview: HTMLElement, buttons: HTMLElement }} Appended by the caller, which
  *   knows where they go on its own page.
  */
-export function buildPortraitBlock(char, { onChange }) {
+export function buildPortraitBlock(char, { onChange, standIn = '' }) {
     const preview = document.createElement('div');
     preview.className = 'sillynpc-editor-bigpreview';
     preview.style.position = 'relative';
     if (char.imageUrl) {
         const img = document.createElement('img');
         img.src = char.imageUrl;
+        if (standIn) img.addEventListener('error', () => { img.src = standIn; }, { once: true });
         // The preview is small and cropped; this is the only way to see the whole picture
         // without opening the file on disk.
         img.title = 'Click to view full size';
@@ -62,7 +63,14 @@ export function buildPortraitBlock(char, { onChange }) {
 
         const empty = document.createElement('div');
         empty.className = 'sillynpc-editor-bigpreview-empty';
-        empty.innerHTML = '<i class="fa-solid fa-user-large"></i><span>no image</span>';
+        if (standIn) {
+            // What the screens show until there is a picture.
+            const drawn = document.createElement('img');
+            drawn.src = standIn;
+            drawn.alt = 'Drawn stand-in';
+            drawn.title = 'Shown until you add a picture';
+            empty.append(drawn);
+        } else empty.innerHTML = '<i class="fa-solid fa-user-large"></i><span>no image</span>';
         preview.appendChild(empty);
     }
     

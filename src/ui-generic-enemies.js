@@ -1,6 +1,7 @@
 import { getSettings } from './settings.js';
 import { activeCombatType, genericClasses, saveGenericClassFor, addGenericClassFor, removeGenericClassFor, isCombatDisabled, personaRecordFor, enemyPortraitHolder } from './combat-access.js';
 import { buildPortraitBlock } from './ui-portrait.js';
+import { standInFace } from './combat-standin.js';
 import { blankGenericClass, normalizeGenericClass, MAX_GENERIC_CLASSES } from './combat-generic.js';
 import { ladderOf, project } from './combat-roles.js';
 import { detectLegacy, legacyPreviewData } from './combat-migrate.js';
@@ -154,7 +155,7 @@ function classEditor(type, saved, rerender, sources = []) {
     // never touches it (portraits-core.js, enemyPortraitKey).
     const holder = enemyPortraitHolder(type.id, saved);
     const portrait = el('div', 'snpc-generic-portrait');
-    const block = buildPortraitBlock(holder, { onChange: rerender });
+    const block = buildPortraitBlock(holder, { onChange: rerender, standIn: standInFace([saved.name, saved.like, saved.meta?.class].filter(Boolean).join(' | '), 'foe') });
     portrait.append(block.preview, block.buttons);
     box.append(portrait);
 

@@ -46,6 +46,7 @@ export const KIND_EXAMPLES = Object.freeze({
     harvest: 'timing and growing (Fire Emblem: Cooking, Fishing, Gardening)',
     drill: 'skill drill',
     exam: 'certification exam',
+    mission: 'Missions, a dungeon with a party of up to four, fights, loot and a rating',
 });
 
 /** What to tell a person about an activity whose kind this version does not know. */

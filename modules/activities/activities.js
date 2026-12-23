@@ -16,6 +16,7 @@ import { runCook, runFish, runGarden } from './games/harvest-ui.js';
 import { runCraft } from './games/craft-ui.js';
 import { runDrill } from './games/drill-ui.js';
 import { runExam } from './games/exam-ui.js';
+import { runMissions } from './games/mission-ui.js';
 import { examTarget, examPlan, credentialName, examAllowed } from '../../src/activity-exam-core.js';
 import { runKitchen } from './games/mech/kitchen-ui.js';
 import { runMeal } from './games/meal-ui.js';
@@ -31,7 +32,7 @@ import { teaMenu, teaChoices, snackChoices } from '../../src/activity-tea-core.j
 import { tiredText } from '../../src/activity-energy-core.js';
 import {
     activitySettings, saveActivitySettings, activePreset, partnerList, cardOf, studySubjects, subjectsOf, userName,
-    inventoryActive, craftTier, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable,
+    inventoryActive, craftTier, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, missionRun,
 } from './activities-runtime.js';
 
 /**
@@ -70,7 +71,7 @@ try { window.WorldkitActivities = Object.freeze({ register: registry.register, u
  */
 function openActivity(a) {
     const harvest = { cook: showCookSetup, fish: showFishSetup, garden: showGardenScreen };
-    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, exam: showExam, [CUSTOM_KIND]: showCustom };
+    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, exam: showExam, mission: showMission, [CUSTOM_KIND]: showCustom };
     const open = byKind[a.kind];
     if (!open) return false;
     // Every screen after the menu has a Back button in the header.
@@ -194,13 +195,15 @@ function showHub() {
         for (const a of items) {
             const needsPartner = alone && !a.solo && !a.soon && !activitySettings().debugMode;
             const es = energyStatus(a);
-            const tired = !a.soon && !es.ok;
+            // A mission already under way is taken up again, tired or not.
+            const under = a.kind === 'mission' && Boolean(missionRun());
+            const tired = !a.soon && !es.ok && !under;
             const tile = el('button', `snpc-act-tile-card${a.soon ? ' is-soon' : ''}${needsPartner || tired ? ' is-locked' : ''}`);
             tile.type = 'button';
             if (a.soon || needsPartner || tired) tile.setAttribute('aria-disabled', 'true');
             tile.append(el('i', `fa-solid ${a.icon}`));
             tile.append(el('strong', '', a.label));
-            tile.append(el('small', '', a.unsupported ? `Unknown kind: ${a.kind}` : a.soon ? 'Coming soon' : (a.blurb || '')));
+            tile.append(el('small', '', a.unsupported ? `Unknown kind: ${a.kind}` : a.soon ? 'Coming soon' : under ? 'A mission is under way. Go on with it.' : (a.blurb || '')));
             if (needsPartner) tile.append(el('small', 'snpc-act-lock', 'Needs a partner'));
             else if (tired) tile.append(el('small', 'snpc-act-lock', tiredText(es.energy, es.cost)));
             else if (!a.soon && es.active && es.cost > 0) tile.append(el('small', 'snpc-act-cost', `Costs ${es.cost} energy`));
@@ -753,6 +756,16 @@ function showExam(activity) {
     });
     row.append(go, back);
     finishScreen(row);
+}
+
+/** Missions: choose one and a party, or go on with the one under way (games/mission-ui.js). */
+function showMission(activity) {
+    stopMusic();
+    const w = ensureWindow();
+    const es = energyStatus(activity);
+    if (!es.ok && !missionRun()) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
+    w.userName = userName();
+    runMissions(w, { activity, partner: pickedPartner(), seat, onLeave: () => showHub(), onAgain: () => showMission(activity) });
 }
 
 /** A drop-in activity: seats the partner, checks the energy and hands the registered run function its api. */

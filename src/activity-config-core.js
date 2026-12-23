@@ -60,6 +60,7 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     actionKey: 'KeyA',            // the key (or mouse button, e.g. 'Mouse1') that presses the big action button in cooking and fishing
     soundMapUrl: '',              // a sound map just for activities (music and effects); '' uses the world preset's
     difficulty: 'normal',
+    missionWalk: true,            // missions: the party is seen walking from place to place
     pairs: 8,                     // Study board size: 4, 8 or 12
     // Tea Time
     teaLlm: true,                 // off: built-in openers and lines, no request
@@ -120,7 +121,7 @@ export function normalizeActivitySettings(raw) {
         controls: ['auto', 'pointer', 'button'].includes(r.controls) ? r.controls : 'auto',
         mechControls: Object.fromEntries(Object.entries(obj(r.mechControls)).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && (v === 'pointer' || v === 'button')).slice(0, 30)),
         myRecipes: normalizeMyRecipes(r.myRecipes, normalizeRecipe),
-        assist: bool('assist'),
+        assist: bool('assist'), missionWalk: bool('missionWalk'),
         actionKey: normalizeActionKey(r.actionKey, d.actionKey),
         flipKey: normalizeActionKey(r.flipKey, d.flipKey),
         soundMapUrl: text(r.soundMapUrl, 300),
@@ -140,7 +141,7 @@ export function normalizeActivitySettings(raw) {
 /* ------------------------------------------------------------------ presets */
 
 /** The kinds of activity the module can run. A preset lists which are on, and may relabel them. */
-export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam']);
+export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission']);
 
 /** Tabs of the hub. */
 export const HUB_TABS = Object.freeze([
@@ -148,6 +149,7 @@ export const HUB_TABS = Object.freeze([
     ['study', 'Study'],
     ['crafting', 'Crafting'],
     ['training', 'Training'],
+    ['missions', 'Missions'],
 ]);
 
 /**
@@ -163,6 +165,7 @@ export const GENERIC_ACTIVITIES = Object.freeze([
     { id: 'smithing', label: 'Smithing', kind: 'craft', craft: 'smithing', tab: 'crafting', icon: 'fa-hammer', blurb: 'Choose metal and a handle, heat the work and strike it on the beat.', solo: true },
     { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Time three steps and cook a dish together.', solo: true },
     { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Wait for a bite, hook it and reel it in.', solo: true },
+    { id: 'missions', label: 'Missions', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'Take up to three people into a dungeon: fights, treasure, a boss and a rating.', solo: true, minutes: 180 },
     { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'A steady mark crosses the lane. Tap when it is inside the ring.', solo: true },
     { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'The mark speeds up and slows down. Tap when it is inside the ring.', solo: true },
     { id: 'exam', label: 'Exam', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass it to raise a skill one rank and earn a credential. Needs an examiner.' },
@@ -246,7 +249,7 @@ function normalizeActivity(raw) {
         ...(kind === 'harvest' ? { mode: HARVEST_MODES.includes(r.mode) ? r.mode : (HARVEST_MODES.includes(id) ? id : '') } : {}),
         ...(Object.keys(extra).length ? { extra } : {}),
         label: text(r.label, 40) || id,
-        tab: HUB_TABS.some(t => t[0] === r.tab) ? r.tab : (kind === 'memory' || kind === 'mastermind' || kind === 'exam' ? 'study' : kind === 'craft' ? 'crafting' : kind === 'drill' ? 'training' : 'leisure'),
+        tab: HUB_TABS.some(t => t[0] === r.tab) ? r.tab : (kind === 'memory' || kind === 'mastermind' || kind === 'exam' ? 'study' : kind === 'craft' ? 'crafting' : kind === 'mission' ? 'missions' : kind === 'drill' ? 'training' : 'leisure'),
         icon: /^fa-[a-z0-9-]+$/.test(String(r.icon || '')) ? r.icon : 'fa-star',
         blurb: text(r.blurb, 120),
         // A looping music tag from the sound map, played while this activity is open (empty means none).

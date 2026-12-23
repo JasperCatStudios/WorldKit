@@ -62,6 +62,8 @@ export function normalizeGenericClass(raw) {
         profs,
         abilities: Array.isArray(c.abilities) ? [...new Set(c.abilities.map(String).filter(Boolean))] : [],
         weapon: normalizeWeapon(c.weapon),
+        // Whose map figure it has while it has none of its own: a monster made for a mission (mission-make.js).
+        ...(text(c.like) ? { like: text(c.like) } : {}),
     };
 }
 
@@ -197,6 +199,7 @@ export function expandGenericPicks(picks, classes, type, opts = {}) {
                 generic: true,
                 classId: cls.id,
                 className: cls.name,
+                ...(cls.like ? { like: cls.like } : {}),
                 note: cls.note,
                 imageUrl: typeof opts.imageOf === 'function' ? String(opts.imageOf(cls.id) || '') : '',
                 combat: { version: 2, types: { [dataKey]: genericSheet(cls) }, conditions: [], dead: false },

@@ -9,6 +9,7 @@ import {
 import { unitBadge } from '../../src/ui-unit-badge.js';
 import { UNIT_LABELS, unitType, hasUnitTypes } from '../../src/combat-mov.js';
 import { standIn } from '../../src/combat-standin.js';
+import { paintFace, whenLost } from '../../src/portrait-face.js';
 import { artSettings, saveArtSettings } from '../../src/combat-art.js';
 import { figureSize } from '../../src/combat-art-core.js';
 import { figureIndex, framesOf, allMaps, mapById, effectFor, playMapSound, stopMapSounds, mapSoundOn } from '../../src/combat-map-art.js';
@@ -44,14 +45,16 @@ export function showPose(box, person, pose, { loop = false, ms = 0 } = {}) {
     const ticket = (box.poseTicket || 0) + 1;
     box.poseTicket = ticket;
     const url = spriteFor(figureIndex(), person.names, pose)[0];
-    const plain = () => {
+    const plain = (portrait = person.portrait) => {
         box.classList.remove('has-sprite');
         box.style.removeProperty('--wk-size');
-        const drawn = !person.portrait && person.style;
+        const drawn = !portrait && person.style;
         box.classList.toggle('is-standin', Boolean(drawn));
-        box.style.backgroundImage = person.portrait ? `url("${person.portrait.replace(/"/g, '%22')}")` : drawn ? `url("${standIn(person.style, person.side)}")` : '';
+        box.style.backgroundImage = portrait ? `url("${portrait.replace(/"/g, '%22')}")` : drawn ? `url("${standIn(person.style, person.side, person.words || person.name)}")` : '';
         box.style.backgroundSize = box.style.backgroundPosition = '';
-        box.textContent = person.portrait || drawn ? '' : person.name.slice(0, 1).toUpperCase();
+        box.textContent = portrait || drawn ? '' : person.name.slice(0, 1).toUpperCase();
+        // A portrait whose file is gone is as good as none.
+        if (portrait) whenLost(portrait, () => { if (box.poseTicket === ticket) plain(''); });
     };
     if (!url) { plain(); return; }
     framesOf(url).then((frames) => {
@@ -155,7 +158,7 @@ export function createMapView(ctx) {
     for (const id of state.order) {
         const f = state.fighters[id];
         const p = ctx.person(id);
-        people[id] = { name: f.name, side: f.side, portrait: p.portrait, style: weaponStyle(f), extra: p.names.slice(1), names: figureNames(f, p.names.slice(1)), form: f.form?.id || '' };
+        people[id] = { name: f.name, side: f.side, portrait: p.portrait, words: p.words || ' ', style: weaponStyle(f), extra: p.names.slice(1), names: figureNames(f, p.names.slice(1)), form: f.form?.id || '' };
     }
 
     let sel = null;        // { id, reach, at: {x,y}, targetId, key }
@@ -286,8 +289,7 @@ export function createMapView(ctx) {
         const f = state.fighters[id];
         const box = el('div', `wk-map-who is-${f.side}`);
         const face = el('div', 'wk-map-face');
-        if (people[id].portrait) face.style.backgroundImage = `url("${people[id].portrait.replace(/"/g, '%22')}")`;
-        else face.textContent = f.name.slice(0, 1).toUpperCase();
+        paintFace(face, { portrait: people[id].portrait, words: people[id].words || f.name, side: f.side });
         const text = el('div', 'wk-map-whotext');
         const name = el('b', '', f.name);
         const badge = unitBadge(type, f.view);
@@ -895,7 +897,7 @@ export function setupBoard({ type, state, map, shown, person, onPick, add, alone
         b.setAttribute('aria-label', `${name}: change weapon and tools`);
         b.setAttribute('aria-pressed', String(shown === id));
         const body = el('span', 'wk-map-body');
-        showPose(body, { name, portrait: p.portrait, style: f ? weaponStyle(f) : 'fists', side: f?.side, names: f ? figureNames(f, p.names.slice(1)) : [name] }, 'idle', { loop: true });
+        showPose(body, { name, words: p.words, portrait: p.portrait, style: f ? weaponStyle(f) : 'fists', side: f?.side, names: f ? figureNames(f, p.names.slice(1)) : [name] }, 'idle', { loop: true });
         b.append(body);
         if (f) b.append(el('span', 'wk-map-icon', ICONS[weaponStyle(f)]));
         const badge = f && unitBadge(type, f.view);

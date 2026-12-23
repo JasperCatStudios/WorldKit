@@ -1,0 +1,183 @@
+import { enemyPortraitUrl } from '../../../src/combat-access.js';
+import { andList } from '../../../src/combat-talk.js';
+import { dbItemNamed, toInventoryItem } from '../../../src/item-database.js';
+import { databaseItems } from '../../../src/inventory.js';
+import { paintFace } from '../../../src/portrait-face.js';
+import { rollLoot, difficultyOf } from '../../../src/mission-core.js';
+import * as draw from '../../../src/mission-draw-core.js';
+import { storyRow } from './mission-story.js';
+import { sheetGate } from '../../../src/ui-starter-sheet.js';
+import { hasTypeData } from '../../../src/combat-store.js';
+import { partnerList, cardOf, userName, settleActivity, logMission, inventoryActive, activitySettings } from '../activities-runtime.js';
+
+/**
+ * Drawn missions (fork): the screens of the quick way to play one. The rules are in src/mission-draw-core.js. It needs no
+ * Combat window. A drawn mission takes a few minutes and is not saved: closing the page drops it, with nothing spent.
+ */
+
+const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+};
+const button = (text, onClick, className = 'snpc-act-btn') => {
+    const b = el('button', className, text);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+};
+const icon = (name) => { const i = el('i', `fa-solid ${name}`); i.setAttribute('aria-hidden', 'true'); return i; };
+const signed = (n) => (n >= 0 ? `+${n}` : String(n));
+
+/**
+ * @param {object} win the activity window
+ * @param {object} ctx as for runMissions; onSetup goes back to choosing
+ * @param {object} w the world as missions see it: { type, classes, words, missions }
+ * @param {{ recordOf: (id: string) => object, levelOf: (record: object) => number }} kit
+ */
+export function runDrawn(win, ctx, w, kit) {
+    const nameOf = (id) => w.classes.find(c => c.id === id)?.name || '';
+    // You need a sheet to be drawn, and only people who have one are drawn with you.
+    const gate = sheetGate(w.type, [kit.recordOf('player')], { level: w.missions[0]?.level, onDone: () => runDrawn(win, ctx, w, kit) });
+    if (gate) {
+        win.setView('hub');
+        win.setTitle('Drawn mission', 'fa-dice-d20');
+        const box = el('div', 'snpc-act-setup wk-draw');
+        const row = el('div', 'snpc-act-row');
+        row.append(button('Back', ctx.onAgain, 'snpc-act-btn is-quiet'));
+        box.append(gate, row);
+        win.main.replaceChildren(box);
+        return;
+    }
+    const people = partnerList().map(p => cardOf(p.name)).filter(c => c?.id && hasTypeData(c, w.type.dataKey)).map(c => ({ id: c.id, name: c.name, level: kit.levelOf(c) }));
+    const deal = () => draw.drawMission({ missions: w.missions, people, player: { name: userName(), level: kit.levelOf(kit.recordOf('player')) }, nameOf }, { id: `${Date.now()}` });
+    let { mission, run } = deal();
+    win.setView('hub');
+    win.setTitle('Drawn mission', 'fa-dice-d20');
+
+    const hearts = (now, most) => {
+        const h = el('span', 'wk-draw-hearts');
+        h.setAttribute('role', 'img');
+        h.setAttribute('aria-label', `${now} of ${most} left`);
+        for (let i = 0; i < most; i++) h.append(el('i', i < now ? 'is-full' : ''));
+        return h;
+    };
+    const person = (p) => {
+        const c = el('div', `wk-mission-person${p.hearts > 0 ? '' : ' is-down'}`);
+        const f = el('span', 'wk-mission-face');
+        const url = kit.recordOf(p.id)?.imageUrl;
+        paintFace(f, { portrait: typeof url === 'string' ? url : '', words: ' ' });
+        c.append(f, el('b', '', p.name), el('small', '', `Tier ${p.tier}${p.commander ? ' · Commander' : ''}`), hearts(p.hearts, draw.HEARTS));
+        return c;
+    };
+    const enemy = (f) => {
+        const c = el('div', `wk-mission-person is-foe${f.hearts > 0 ? '' : ' is-down'}`);
+        const face = el('span', 'wk-mission-face');
+        const own = w.classes.find(x => x.id === f.classId);
+        paintFace(face, { portrait: enemyPortraitUrl(w.type.id, f.classId), words: [own?.name, own?.like], side: 'foe' });
+        c.append(face, el('b', '', f.name), el('small', '', f.boss ? w.words.boss : 'Enemy'), hearts(f.hearts, f.most));
+        return c;
+    };
+    const group = (label, nodes) => { const g = el('div', 'wk-mission-party'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', label); g.append(...nodes); return g; };
+
+    function briefing() {
+        const box = el('div', 'snpc-act-setup wk-draw');
+        const rules = draw.DRAW_RULES[run.difficulty];
+        box.append(el('h3', '', mission.name), el('p', '', mission.blurb));
+        box.append(el('p', 'wk-mission-news', `${difficultyOf(run.difficulty).label}: ${signed(rules.roll)} on your dice. ${run.foes.length} ${run.foes.length === 1 ? 'enemy' : 'enemies'}${rules.boss ? `, one of them ${nameOf(mission.boss.id)}` : ''}.`));
+        box.append(el('h4', '', 'Your squad'), group('Your squad', run.squad.map(person)));
+        const lead = run.squad.find(p => p.commander);
+        box.append(el('p', 'snpc-act-note', `${lead.id === 'player' ? 'You command' : `${lead.name} commands`}${run.squad.length > 1 ? ': +1 for everybody else while the commander stands' : ''}. Tiers go by level: S +4, A +2, B +1, C 0, D -1.`));
+        const row = el('div', 'snpc-act-row');
+        row.append(button('Set out', () => round([])), button('Draw again', () => { ({ mission, run } = deal()); briefing(); win.main.querySelector('.wk-draw-again')?.focus({ preventScroll: true }); }, 'snpc-act-btn is-quiet wk-draw-again'), button('Back', ctx.onSetup, 'snpc-act-btn is-quiet'));
+        box.append(row);
+        win.main.replaceChildren(box);
+    }
+
+    function round(lines) {
+        const box = el('div', 'snpc-act-setup wk-draw');
+        box.append(el('h3', '', run.round ? `${mission.name}, round ${run.round} of ${draw.ROUNDS_MAX}` : mission.name));
+        box.append(group('Your squad', run.squad.map(person)), group('Enemies', run.foes.map(enemy)));
+        const log = el('ol', 'wk-draw-log');
+        log.setAttribute('aria-live', 'polite');
+        for (const l of lines) {
+            const li = el('li', `is-${l.kind}${l.roll?.kind ? ` is-${l.roll.kind}` : ''}`);
+            if (l.title) li.append(el('b', '', `${l.title}. `));
+            li.append(el('span', '', l.text));
+            if (l.roll) { const r = el('small', '', `d20: ${l.roll.nat}${l.roll.total === l.roll.nat ? '' : `, with bonuses ${l.roll.total}`}`); li.append(r); }
+            log.append(li);
+        }
+        if (lines.length) box.append(log);
+        const row = el('div', 'snpc-act-row wk-draw-acts');
+        if (run.over) row.append(button('See how it went', result));
+        else if (run.squad[0].hearts > 0) {
+            for (const a of draw.ACTIONS) {
+                const b = button('', () => { if (row.isConnected) step(a.id); }, 'snpc-act-btn wk-draw-act');
+                b.append(icon(a.icon), el('b', '', a.label), el('small', '', a.about));
+                row.append(b);
+            }
+        } else row.append(button('The others fight on', () => { if (row.isConnected) step('strike'); }));
+        if (!run.over) box.append(el('p', 'snpc-act-note', run.squad[0].hearts > 0 ? (run.round ? 'What do you do?' : 'They have seen you. What do you do?') : 'You are out of the fight.'));
+        box.append(row);
+        if (!run.over) { const out = el('div', 'snpc-act-row'); out.append(button('Fall back', () => { draw.fallBack(run); result(); }, 'snpc-act-btn is-quiet')); box.append(out); }
+        win.main.replaceChildren(box);
+        win.main.scrollTop = 0;
+        row.querySelector('button')?.focus({ preventScroll: true });
+    }
+    const step = (action) => round(draw.playRound(mission, run, action, { nameOf }));
+
+    let settled = false;
+    function result() {
+        if (settled) return;
+        settled = true;
+        const out = draw.settleDraw(run);
+        const db = (() => { try { return databaseItems(); } catch { return []; } })();
+        const found = Array.from({ length: out.finds }, () => rollLoot(mission, Math.random)).flat();
+        const items = found.map((i) => { const known = dbItemNamed(db, i.name); return known ? toInventoryItem(known, i.qty) : i; });
+        const mates = run.squad.slice(1).map(p => p.name);
+        const lead = run.squad.find(p => p.commander);
+        const how = { won: 'They did what they came for.', left: 'They pulled back before it was done.', fallen: 'The whole squad fell and had to be brought home.' }[run.over];
+        const hurt = out.people.filter(p => p.hearts <= 1).map(p => `${p.name} (${p.injury.toLowerCase()})`);
+        const story = [
+            `${andList(run.squad.map(p => p.name))} were drawn for a mission together${mates.length ? `, with ${lead.name} in command` : ''}: ${mission.name}. ${mission.blurb} ${how}`,
+            hurt.length ? `Came back the worst for it: ${andList(hurt)}. They will recover.` : '',
+            run.friends?.length ? `${andList(run.friends)} turned up to help.` : '',
+            mates.length ? `Ranks: ${out.people.map(p => `${p.name} ${p.grade}`).join(', ')}.` : '',
+        ].filter(Boolean);
+        let report = '';
+        const shown = settleActivity({
+            onReport: (text) => { report = text; },
+            activityId: ctx.activity.id, label: w.words.one, partner: mates[0] || '', partners: mates.slice(1), lines: [],
+            summary: `${mission.name} (drawn, ${difficultyOf(run.difficulty).label}): ${w.words.ratings[out.grade]}.`,
+            extra: story, rewards: { grade: { S: 'perfect', A: 'good', B: 'good', C: 'fair', D: 'poor' }[out.grade], levelXp: out.xp, partnerLevelXp: out.xp, items: inventoryActive() ? items : [] },
+        });
+        const foundText = items.map(i => (i.qty > 1 ? `${i.qty} x ${i.name}` : i.name)).join(', ');
+        logMission({ name: mission.name, difficulty: run.difficulty, drawn: true, over: run.over, grade: out.grade, score: out.score, with: mates, ranks: out.people.map(p => `${p.name} ${p.grade}`).join(', '), loot: foundText, report });
+        const box = el('div', 'snpc-act-result wk-mission-result wk-draw');
+        box.append(el('h3', '', { won: 'Mission complete', left: 'Pulled back', fallen: 'The squad has fallen' }[run.over]));
+        const grade = el('p', 'wk-mission-grade');
+        grade.append(el('b', '', w.words.ratings[out.grade]), el('small', '', ` ${out.score} of 100`));
+        box.append(grade);
+        const cards = out.people.map((p) => {
+            const c = person(p);
+            c.classList.remove('is-down');
+            c.lastChild.remove();
+            c.append(el('small', '', `Rank ${p.grade} · ${'★'.repeat(p.stars)}${'☆'.repeat(5 - p.stars)}`), el('small', '', `Beat ${p.beaten} · ${p.injury}`));
+            return c;
+        });
+        box.append(group('Ranks', cards));
+        const list = el('ul');
+        if (mates.length) list.append(el('li', '', `MVP: ${out.best}`));
+        if (items.length && !inventoryActive()) list.append(el('li', '', `Found: ${foundText} (not kept: the Inventory${activitySettings().itemsOn ? '' : ' setting of Activities'} is off).`));
+        for (const line of shown) list.append(el('li', '', line));
+        box.append(list);
+        const row = el('div', 'snpc-act-row');
+        if (report) box.append(storyRow(report));
+        row.append(button('Another mission', ctx.onAgain), button('Back to the hub', ctx.onLeave, 'snpc-act-btn is-quiet'));
+        box.append(row);
+        win.main.replaceChildren(box);
+    }
+
+    briefing();
+}

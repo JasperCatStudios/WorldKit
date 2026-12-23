@@ -359,6 +359,8 @@ export const defaultSettings = {
     combatGear: {},
     /** Generic enemies with no character card, per world type: classes with their own stats. See combat-generic.js. */
     combatEnemies: {},
+    /** Missions made here, per world type. See mission-data.js and mission-make.js. */
+    combatMissions: {},
     // The ground painted on your battle maps, by map: eight rows of six letters (combat-map-core.js).
     combatMaps: {},
     combatDrawnMaps: [],

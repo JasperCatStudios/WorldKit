@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { mergeKitPacks, packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES } from '../src/content-kit.js';
-import { standIn } from '../src/combat-standin.js';
+import { standIn, standInFace, creatureOf } from '../src/combat-standin.js';
 import { WEAPON_STYLES } from '../src/combat-map-core.js';
 
 const dir = (path) => ({ path, type: 'tree', sha: `sha-${path}` });
@@ -59,6 +59,11 @@ test('WorldKit carries no game art, and draws a stand-in for every kind of weapo
         seen.add(url);
     }
     assert.ok(seen.size >= Object.keys(WEAPON_STYLES).length - 1);
+    // A monster is drawn as what it is, and a person stays a person whatever they are called.
+    const kinds = { 'Giant Wolf': 'beast', 'Giant Bat': 'flier', Golem: 'golem', 'Stalker Hollow': 'hollow', Gillian: 'hollow', 'Fire Drake': 'dragon', 'Carnivorous Vine': 'plant', 'Lesser Devil': 'devil', 'Roaming Titan': 'titan', 'Wyvern Rider': '', 'Soul Reaper Recruit': '', 'Purple Orcas Senior': '', 'Interior Squad Gunner': '' };
+    for (const [name, kind] of Object.entries(kinds)) assert.equal(creatureOf(name), kind, name);
+    assert.notEqual(standIn('fists', 'foe', 'Giant Wolf'), standIn('fists', 'foe', 'Bandit'));
+    assert.ok(standInFace('', 'foe').startsWith('data:image/svg+xml,') && standInFace('Giant Wolf', 'foe') !== standInFace('', 'foe'));
     const root = new URL('../', import.meta.url);
     const pictures = fs.readdirSync(root, { recursive: true }).map(String).filter(f => /\.(png|webp|jpe?g|gif|mp3|ogg|wav)$/i.test(f) && !/^(\.git|docs|tests|node_modules)[\\/]/.test(f));
     assert.deepEqual(pictures.map(f => f.replace(/\\/g, '/')), ['img/worldkit-logo.png'], 'optional art belongs in Worldkit-Content');

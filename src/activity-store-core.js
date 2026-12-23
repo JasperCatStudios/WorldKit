@@ -38,11 +38,56 @@ export function noteExamAttempt(store, prof, day) {
     return { ...obj(store), exams };
 }
 
-/** The chat's activity record, repaired: { version, streaks, garden, exams, open }. */
+/** The mission being played, or null. Whether it still fits its mission is asked when it is opened (runFits in mission-core.js). */
+export function normalizeMissionRun(raw) {
+    const r = obj(raw);
+    return r.v === 2 && r.missionId && r.at && Array.isArray(r.party) && r.party.length ? r : null;
+}
+
+/** How many kinds of thing the trophy shelf holds. */
+export const TROPHIES_MAX = 80;
+
+/** Rewards of missions kept outside the inventory, oldest first: { name, qty, kind, note, from, at }. The same thing is one entry. */
+export function normalizeTrophies(raw) {
+    const out = [];
+    for (const t of (Array.isArray(raw) ? raw : []).map(obj)) {
+        const name = text(t.name, 60);
+        if (!name) continue;
+        const qty = Math.min(9999, Math.max(1, Math.round(Number(t.qty)) || 1));
+        const had = out.find(x => x.name === name);
+        if (had) had.qty = Math.min(9999, had.qty + qty);
+        else out.push({ name, qty, kind: text(t.kind, 24), note: text(t.note, 120), from: text(t.from, 60), at: Number(t.at) || 0 });
+    }
+    return out.slice(-TROPHIES_MAX);
+}
+
+/** The best of each mission at each difficulty: { 'world/mission/hard': { grade, score, times } }. */
+export function normalizeMissionBest(raw) {
+    const out = {};
+    for (const [k, v] of Object.entries(obj(raw)).slice(0, 400)) {
+        const grade = text(obj(v).grade, 1);
+        if (k && /^[SABCD]$/.test(grade)) out[text(k, 160)] = { grade, score: Math.max(0, Math.min(100, Math.round(Number(v.score)) || 0)), times: Math.max(1, Math.floor(Number(v.times)) || 1) };
+    }
+    return out;
+}
+
+/** How many finished missions a chat remembers. */
+export const MISSION_LOG_MAX = 40;
+
+/** The missions finished in this chat, oldest first: { at, date, name, difficulty, drawn, over, grade, score, with, ranks, loot, report }. */
+export function normalizeMissionLog(raw) {
+    return (Array.isArray(raw) ? raw : []).map(obj).filter(m => text(m.name, 120) && /^[SABCD]$/.test(m.grade)).slice(-MISSION_LOG_MAX).map(m => ({
+        at: Math.max(0, Number(m.at) || 0), date: text(m.date, 80), name: text(m.name, 120), difficulty: text(m.difficulty, 12), drawn: m.drawn === true,
+        over: ['won', 'left', 'fallen'].includes(m.over) ? m.over : 'left', grade: m.grade, score: Math.max(0, Math.min(100, Math.round(Number(m.score)) || 0)),
+        with: (Array.isArray(m.with) ? m.with : []).map(n => text(n, 80)).filter(Boolean).slice(0, 3), ranks: text(m.ranks, 300), loot: text(m.loot, 300), report: String(m.report ?? '').trim().slice(0, 1500),
+    }));
+}
+
+/** The chat's activity record, repaired: { version, streaks, garden, exams, open, mission, missionBest, missionLog, trophies }. */
 export function normalizeActivityStore(raw) {
     const r = obj(raw);
     // How many days in a row each activity has been done (see activity-streak-core.js).
-    return { version: STORE_VERSION, streaks: normalizeStreaks(r.streaks), garden: normalizeGarden(r.garden), exams: normalizeExamAttempts(r.exams), open: null };
+    return { version: STORE_VERSION, streaks: normalizeStreaks(r.streaks), garden: normalizeGarden(r.garden), exams: normalizeExamAttempts(r.exams), open: null, mission: normalizeMissionRun(r.mission), trophies: normalizeTrophies(r.trophies), missionBest: normalizeMissionBest(r.missionBest), missionLog: normalizeMissionLog(r.missionLog) };
 }
 
 /**

@@ -24,19 +24,23 @@ import { recordTalk } from '../../src/talk-store.js';
 import { newTalkId } from '../../src/talk-log.js';
 import { combatPrefs, activeCombatType, personaRecordFor, isPersonaChar, isCombatDisabled } from '../../src/combat-access.js';
 import { getTypeData, hasTypeData } from '../../src/combat-store.js';
+import { playerRecord } from '../../src/ui-starter-sheet.js';
 import { addXp, setRank } from '../../src/combat-edit.js';
 import { levelUpReport } from '../../src/combat-level.js';
 import { levelingSettings } from '../../src/leveling.js';
 import { likesPromptText } from '../../src/likes-core.js';
 import { playSound, playLoop, stopLoops, setLoopVolume, loadSoundMap, loadMapAt } from '../../src/sound-runtime.js';
+import { betterGrade } from '../../src/mission-core.js';
 import { sceneClock } from '../shim.js';
 import {
     normalizeActivitySettings, presetFor,
 } from '../../src/activity-config-core.js';
 import {
-    normalizeActivityStore, dayKey, examAttemptsToday, noteExamAttempt,
+    normalizeActivityStore, normalizeMissionLog, normalizeTrophies, dayKey, examAttemptsToday, noteExamAttempt,
 } from '../../src/activity-store-core.js';
-import { buildTalkRequest, cannedLine, talkDecision, cooldownOk, hasBuiltIn } from '../../src/activity-talk-core.js';
+import { groupInstruction, parseGroupReply } from '../../src/group-talk.js';
+import { profileText } from '../../src/profile-text.js';
+import { buildGroupRequest, buildTalkRequest, cannedLine, talkDecision, cooldownOk, hasBuiltIn } from '../../src/activity-talk-core.js';
 import { activityRecord, activityTalkEntry, activityReport } from '../../src/activity-record.js';
 import { recordActivity } from '../../src/cognition.js';
 import {
@@ -375,6 +379,33 @@ export async function askPartner({ partner, label, beat, stateText = '', playerT
     }
 }
 
+/**
+ * Several people answering at once, in one request. Never throws. Returns [{ who, text }], empty when nobody says anything.
+ * `enemies` ({ name, note }) are those of the names who are not friends; `others` is everybody who must not be spoken for.
+ */
+export async function askGroup({ names, enemies = [], others = [], label, stateText = '', playerText, talkSoFar = [] }) {
+    const s = activitySettings();
+    if (decide('chat') !== 'model') return [];
+    lastAskAt = Date.now();
+    try {
+        const me = userName();
+        const chat = (getContext()?.chat || []).filter(m => !m.is_system).slice(-Math.max(0, s.contextMessages));
+        const req = buildGroupRequest({
+            names, user: me, activity: label.toLowerCase(), enemies, stateText, playerText, talkSoFar,
+            people: names.filter(n => !enemies.some(e => e.name === n)).map(n => { const card = cardOf(n); return { name: n, about: card ? String(profileText(card) || '') : '' }; }),
+            story: chat.map(m => `${m.name}: ${m.mes}`).join('\n\n'), blocks: contextBlocks('activities'), rule: DIALOGUE_RULE, how: groupInstruction(names, me),
+        });
+        const raw = await requestOnConnection('activitiesProfileId', req.system, req.user, Math.max(Number(s.talkTokens) || 0, Math.min(700, 110 * names.length)));
+        const out = parseGroupReply(raw, names, { also: [me, 'You', ...others].filter(n => !names.includes(n)) }).map(l => ({ who: l.who, text: dialogueOnly(l.text, l.who) })).filter(l => l.text);
+        for (const l of out) if (!enemies.some(e => e.name === l.who)) speakLine(l.who, l.text, { save: false });
+        if (out.length) lastSpokeAt = Date.now();
+        return out;
+    } catch (err) {
+        console.warn('[Worldkit] group talk failed', err);
+        return [];
+    }
+}
+
 /* ------------------------------------------------------------------ settling */
 
 /** The dangerous characters for a prompt block, as the other modules clean them. */
@@ -395,7 +426,7 @@ function activityById(id) {
     try { return globalThis.window?.WorldkitActivities?.list?.().find(a => a.id === id) || null; } catch { return null; }
 }
 
-export function settleActivity({ activityId, label, partner, subject = '', summary, rewards, lines, extra: extraReport = [], winners = [] }) {
+export function settleActivity({ activityId, label, partner, subject = '', summary, rewards, lines, extra: extraReport = [], winners = [], partners = [], onReport = null }) {
     const s = activitySettings();
     const user = userName();
     const shown = [];
@@ -403,17 +434,21 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
     const grade = rewards.grade === 'failed' ? 'poor' : rewards.grade;
     // An empty partner means the activity was played alone.
     const alone = !String(partner || '').trim();
+    // Most activities are for two. A mission names everybody who came (partners), the first of them as the partner.
+    const company = alone ? [] : [...new Set([partner, ...partners])];
     try {
         const id = newTalkId();
         const at = Date.now();
         const date = sceneClock()?.dateText || '';
         // Played alone there is nobody to record a game against and no talk to keep.
         if (!alone) {
-            try { addRecord(activityRecord({ id, label, user, partners: [partner], at, summary, winners })); } catch (err) { console.warn('[Worldkit] could not record the activity', err); }
-            recordTalk('activities', activityTalkEntry({ id, at, label, activity: activityId, outcome: grade, user, partners: [partner], date, lines, result: summary }));
+            try { addRecord(activityRecord({ id, label, user, partners: company, at, summary, winners })); } catch (err) { console.warn('[Worldkit] could not record the activity', err); }
+            recordTalk('activities', activityTalkEntry({ id, at, label, activity: activityId, outcome: grade, user, partners: company, date, lines, result: summary }));
             // Cognition: the partner's memory of it and a moment toward you, once per partner per in-story day.
-            const kept = recordActivity({ partner, label, grade, date, day: dayKey(date), lines });
-            if (kept) shown.push(kept);
+            for (const name of company) {
+                const kept = recordActivity({ partner: name, label, grade, date, day: dayKey(date), lines });
+                if (kept) shown.push(kept);
+            }
         }
 
         // The streak: today counts, and a skill-training activity pays a bonus for the days in a row.
@@ -431,8 +466,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
         if (trains && streakBonus(streakRun) > 0) shown.push(`Streak bonus: +${streakBonus(streakRun)}% skill XP.`);
 
         const type = activeCombatType();
-        const mine = personaRecordFor(user);
-        const theirs = alone ? null : cardOf(partner);
+        const mine = playerRecord();
         if (s.xpOn && type && (rewards.profXp || rewards.levelXp)) {
             const ups = [];
             const credit = (record, name, profXp, levelXp) => {
@@ -451,7 +485,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
                 }
             };
             credit(mine, user, profXp, rewards.levelXp || 0);
-            credit(theirs, partner, rewards.partnerProfXp || 0, 0);
+            for (const name of company) credit(cardOf(name), name, name === partner ? rewards.partnerProfXp || 0 : 0, rewards.partnerLevelXp || 0);
             if (ups.length) {
                 const report = safe(levelUpReport(ups));
                 if (report) queueResult('levelup', report, { append: true });
@@ -500,13 +534,13 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
                 shown.push(spentText(before, after));
             }
             // The partner spends the same amount, when they have a vitals record (nobody is added to the tracker for this).
-            if (cost > 0 && !alone) {
+            for (const name of cost > 0 ? company : []) {
                 try {
-                    const theirEnergy = Number(getVitals(partner)?.energy);
-                    if (getVitals(partner) && Number.isFinite(theirEnergy)) {
+                    const theirEnergy = Number(getVitals(name)?.energy);
+                    if (getVitals(name) && Number.isFinite(theirEnergy)) {
                         const left = afterSpend(theirEnergy, cost);
-                        setVitalFor(partner, 'energy', left);
-                        shown.push(`${partner}: ${spentText(theirEnergy, left).toLowerCase()}`);
+                        setVitalFor(name, 'energy', left);
+                        shown.push(`${name}: ${spentText(theirEnergy, left).toLowerCase()}`);
                     }
                 } catch { /* the partner's vitals are optional */ }
             }
@@ -538,7 +572,9 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
         const act = activityById(activityId);
         const minutes = Number.isFinite(Number(act?.minutes)) ? act.minutes : s.activityMinutes;
         // Added to a report that has not gone yet: two activities before one story reply both reach it.
-        queueResult('activities', safe(activityReport({ label, user, partners: alone ? [] : [partner], grade, extra, minutes })), { append: true });
+        const report = safe(activityReport({ label, user, partners: company, grade, extra, minutes }));
+        queueResult('activities', report, { append: true });
+        onReport?.(report);
         saveSettings();
     } catch (err) {
         console.warn('[Worldkit] could not settle the activity', err);
@@ -665,6 +701,43 @@ export function giveItemsNow(items) {
 export function takeItemNow(name, qty = 1) {
     if (!activitySettings().itemsOn) return;
     try { takeItemFor(userName(), name, qty); } catch (err) { console.warn('[Worldkit] could not take the item', err); }
+}
+
+/** The mission being played in this chat, or null; and saving it, after every step. */
+export const missionRun = () => activityStore()?.mission || null;
+export function saveMissionRun(run) {
+    const store = activityStore();
+    if (!store) return;
+    store.mission = run;
+    saveStore();
+}
+
+/** The best rating of each mission in this chat, by its key; and noting one more. */
+export const missionBest = () => activityStore()?.missionBest || {};
+export function noteMission(key, grade, score) {
+    const store = activityStore();
+    if (!store) return;
+    const had = store.missionBest[key];
+    store.missionBest[key] = { grade: betterGrade(had?.grade || '', grade), score: Math.max(had?.score || 0, score), times: (had?.times || 0) + 1 };
+    saveStore();
+}
+
+/** The trophy shelf of this chat: rewards of missions when there is no inventory to put them in. And putting some on it. */
+export const trophies = () => activityStore()?.trophies || [];
+export function shelveTrophies(items, from) {
+    const store = activityStore();
+    if (!store || !items.length) return;
+    store.trophies = normalizeTrophies([...(store.trophies || []), ...items.map(i => ({ ...i, from, at: Date.now() }))]);
+    saveStore();
+}
+
+/** The missions finished in this chat, oldest first; and one more. */
+export const missionLog = () => activityStore()?.missionLog || [];
+export function logMission(entry) {
+    const store = activityStore();
+    if (!store) return;
+    store.missionLog = normalizeMissionLog([...(store.missionLog || []), { at: Date.now(), date: sceneClock()?.dateText || '', ...entry }]);
+    saveStore();
 }
 
 /** This chat's garden. */

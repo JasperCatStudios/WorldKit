@@ -62,7 +62,7 @@ export function activityReport({ label, user, partners, grade = 'fair', extra = 
     const list = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others[others.length - 1]}` : others[0];
     const head = `[Activity report: ${label}]`;
     const body = list
-        ? `${user} and ${list} spent time on ${label.toLowerCase()} together, and it ${GRADE_WORDS[grade] || GRADE_WORDS.fair}.`
+        ? `${others.length > 1 ? `${user}, ${list}` : `${user} and ${list}`} spent time on ${label.toLowerCase()} together, and it ${GRADE_WORDS[grade] || GRADE_WORDS.fair}.`
         : `${user} spent time on ${label.toLowerCase()} alone, and it ${GRADE_WORDS[grade] || GRADE_WORDS.fair}.`;
     const time = Number(minutes) > 0 ? `About ${timeWords(minutes)} of story time passed.` : '';
     return [head, body, time, ...(extra || []).map(s => String(s).trim())].filter(Boolean).join('\n');

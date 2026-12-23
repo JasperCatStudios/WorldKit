@@ -127,6 +127,55 @@ export function simulate(type, people, opts, poolScale, runs = 41, tally = null)
     return lengths[Math.floor(lengths.length / 2)];
 }
 
+/** Enemies made weaker: step 0 as they are, every step 6% off their stats and 6% off their health. Below 0, stronger. */
+export function easedFoe(type, data, step) {
+    if (!step) return data;
+    const stats = Object.fromEntries(Object.entries(data.stats || {}).map(([k, v]) => [k, Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.max(1, Math.round(Number(v) * (1 - step * 0.06))) : v]));
+    const out = { ...data, stats, pools: {} };
+    const full = project(out, type).pools.health;
+    const share = project({ ...data, pools: {} }, type).pools.health?.max > 0 && data.pools?.health > 0 ? Math.min(1, data.pools.health / project({ ...data, pools: {} }, type).pools.health.max) : 1;
+    if (full?.max > 0) out.pools = { health: Math.max(1, Math.round(full.max * share * (1 - step * 0.06))) };
+    return out;
+}
+
+/**
+ * How far enemies are eased: only until the party wins as often as wanted, and never past `most`, so whoever is far too
+ * weak still loses. With `tough`, a fight won more often than `atMost` is made harder, by that many steps at the most. Measured with the party unhurt: a wound carried in still counts.
+ * @returns {number} the step for easedFoe
+ */
+export function easeFor(type, people, { diff = 0, want = 0.7, most = 0, tough = 0, atMost = 1, woundsStay = false } = {}) {
+    // Big fights take longer to work out, and vary less.
+    const runs = people.length > 4 ? 17 : 31;
+    const odds = (step) => {
+        const at = people.map(p => ({ ...p, data: p.side === 'foe' ? easedFoe(type, p.data, step) : { ...p.data, pools: {} } }));
+        const pace = calibrate(type, at, { mode: 'fight', diff, woundsStay });
+        const tally = {};
+        simulate(type, at, { mode: 'fight', diff, woundsStay }, pace.scale, runs, tally);
+        return (tally.wins || 0) / runs;
+    };
+    const enough = (step) => odds(step) >= want;
+    const plain = odds(0);
+    if (plain > atMost) {
+        // The first step that is hard enough, found by halving; one less if that one would be too hard.
+        if (!(tough > 0)) return 0;
+        const last = odds(-tough);
+        if (last > atMost) return -tough;
+        let easy = 0;
+        let hard = tough;
+        let at = last;
+        while (hard - easy > 1) { const mid = (easy + hard) >> 1; const won = odds(-mid); if (won <= atMost) { hard = mid; at = won; } else easy = mid; }
+        return -(at >= want ? hard : hard - 1) || 0;
+    }
+    if (!(most > 0) || plain >= want) return 0;
+    // Making a Titan weaker does not make its nape easier to open, so it takes more of it.
+    if (hasBody(type, people)) most = Math.min(14, most + 6);
+    // Every step is easier than the one before, so the first that will do is found by halving.
+    let lo = 0;
+    let hi = most;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (enough(mid)) hi = mid; else lo = mid; }
+    return hi;
+}
+
 /**
  * Sizes the pools so the fight comes out near its target length.
  * @returns {{ scale: number, expected: number, target: number, ratio: number, label: string }}

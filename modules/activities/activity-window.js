@@ -95,7 +95,12 @@ export function createActivityWindow({ onClose, onBack } = {}) {
     send.append(el('i', 'fa-solid fa-paper-plane'));
     inputRow.append(input, send);
 
-    side.append(partnerRow, tabs, chat, help, inputRow);
+    // Who hears you, for an activity with more than one person in it (setTalkTo). Hidden otherwise.
+    const talkTo = el('select', 'snpc-act-select snpc-act-talkto');
+    talkTo.setAttribute('aria-label', 'Who you talk to');
+    talkTo.hidden = true;
+
+    side.append(partnerRow, tabs, chat, help, talkTo, inputRow);
     body.append(main, side);
     root.append(head, body);
 
@@ -103,6 +108,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
     const lines = [];
     let sayHandler = null;
     let returnFocus = null;
+    let lastTo = '';
 
     /** Which side-panel parts the player wants (settings): the table talk and the How to play tab. Both on by default. */
     let panels = { talk: true, howTo: true };
@@ -129,6 +135,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         chatTab.hidden = !talk;
         logTab.hidden = !panels.talk;
         inputRow.hidden = !talk;
+        talkTo.hidden = !talk || talkTo.options.length < 2;
         helpTab.hidden = !panels.howTo;
         tabs.hidden = !(panels.talk || panels.howTo);
         side.hidden = !isPlay || !(panels.talk || panels.howTo);
@@ -147,7 +154,8 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         if (!text) return;
         input.value = '';
         api.addLine(api.userName, text, 'user');
-        sayHandler?.(text);
+        lastTo = talkTo.value;
+        sayHandler?.(text, { to: lastTo });
     };
     send.addEventListener('click', submit);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
@@ -180,7 +188,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
             const gone = new Set(lines.splice(start));
             chat.querySelectorAll('.snpc-act-msg').forEach(r => { if (gone.has(r._line)) r.remove(); });
             refreshTools();
-            sayHandler?.(asked.text, { regen: true });
+            sayHandler?.(asked.text, { regen: true, to: lastTo });
         };
         for (const row of chat.querySelectorAll('.snpc-act-msg')) {
             const line = row._line;
@@ -248,7 +256,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
             applyPanels();
         },
         /** Starts a new conversation (the talk of a new session). */
-        resetTalk() { lines.length = 0; chat.replaceChildren(); preview.textContent = ''; },
+        resetTalk() { api.setTalkTo([]); lines.length = 0; chat.replaceChildren(); preview.textContent = ''; },
         /** kind: 'bot' (the partner), 'user', 'system' (shows in the Log tab only), 'typing' (removed by removeTyping). */
         addLine(name, text, kind = 'bot') {
             const line = kind !== 'typing' ? { who: name, text, kind } : null;
@@ -267,6 +275,16 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         /** The partner's and the player's lines (not the log), for the talk entry kept in the chat history. */
         talk() { return lines.filter(l => l.kind === 'bot' || l.kind === 'user').map(l => ({ who: l.who, text: l.text })); },
         onSay(fn) { sayHandler = fn; },
+        /** Who can be spoken to: [value, label] pairs. The one chosen stays while it is there; else the first. The handler gets it as { to }. */
+        setTalkTo(options) {
+            const had = talkTo.value;
+            const same = options.length === talkTo.options.length && options.every(([v, l], i) => talkTo.options[i].value === v && talkTo.options[i].text === l);
+            if (!same) {
+                talkTo.replaceChildren(...options.map(([v, l]) => new Option(l, v)));
+                talkTo.value = options.some(([v]) => v === had) ? had : options[0]?.[0] ?? '';
+            }
+            applyPanels();
+        },
         setTalkVisible(on) { side.hidden = !on; },
         open(from) {
             returnFocus = from || document.activeElement;

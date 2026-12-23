@@ -24,8 +24,54 @@ You can copy either one under **Customize an activity** and change it for your o
 - **Study:** a matching-pairs game with three board sizes and three difficulties.
 - **Training drills:** short, repeatable practice for one skill. A mark crosses a lane and you tap when it is in the ring. Drills are data, so a world can add its own. Phones get a wider ring and a slower mark.
 - **Certification exam:** a graded set of drills for a skill's next rank. Pass every test to raise the skill by one rank and earn a credential (a seal, a badge, whatever the world calls it). Which credential depends on where the new rank sits on the skill's ladder. See [Who can examine](#who-can-examine) below.
+- **Missions:** a dungeon for you and up to three others, with fights, finds, a boss, loot and a rating. See [Missions](#missions) below.
 - **Your own activities:** add a small activity file of your own. See [MAKE-AN-ACTIVITY.md](MAKE-AN-ACTIVITY.md).
 - **Customize:** a world can rename activities and terms and change items, so the hub fits your story. Art and sounds are listed in [ASSETS-README.md](ASSETS-README.md).
+
+## Missions
+
+Each world has three missions, Bleach five (Monthly missions, Hollow hunts, Dungeon raids, Expeditions, or plain Missions), on their own Missions tab. **Draw a mission** is the quick way: a random squad with a commander, a random mission and difficulty, up to ten rounds of d20 rolls with twist cards, and a rank for everybody. It works with Combat off. For the others Combat must be on: fights are played in the Combat window, by its rules. The world must have rules.
+
+**Combat sheets first.** Nobody sets out without a combat sheet. Whoever has none is listed, with a button that makes it: **Automatic** gives balanced stats, or pick a preset (Strong, Swift, Guardian, Magic), what they fight with, and their level. The numbers are about equal to those of your other characters of that level.
+
+**Starting weapons.** Somebody with a sheet but no weapon is given one as a mission or a fight begins, by what they are trained in, their group, and what others of it carry: a rifle for a soldier of Marley, a saber for a noble, a knife for a townsperson, fists for a Hollow. It is on their sheet, where you can change it. Whoever put their weapon away keeps their hands empty.
+
+1. **Choose** a mission, a difficulty and up to three people. The line at the bottom says how hard the boss is for this party. Easy is 6 stops and the boss, Normal 8, Hard 10. Harder means more ways to choose from, more enemies and more elites.
+2. **Climb.** A new map is drawn for every visit. You start at the bottom, the boss is at the top, and there is no way back down: choosing one way is letting the others go. The icons say what waits:
+   - **Fight** (crossed blades): ordinary enemies. They wear you down more than they stop you.
+   - **Elite** (skull and crossed bones, Normal and Hard): tougher, and always leaves a keepsake.
+   - **?**: a choice to make, an offer with a catch, a treasure or an ambush.
+   - **Treasure:** a keepsake of your choice out of three. Now and then trapped or guarded.
+   - **Camp** (tent): see below. There is always one before the boss.
+3. **Health carries over** from fight to fight, with a breath after each one you win. Whoever falls is out until a camp; nothing is written on their sheet. Lose with somebody still standing and you are driven back a step. If everybody falls, the mission is over and its rewards are lost.
+4. **Turn back** wherever no enemies stand, and keep the rewards you found, for a lower rating.
+5. **The rating** counts the boss, how few fell, health left, speed, and what you dared on the way (elites, treasure, **?** places, time with somebody at a camp). It decides how good the choices after the boss are, and the XP.
+
+**Camps** are good for one thing: **Rest** (the most health, and all your mana or gas), **Sit with somebody** (a talk by the fire; they get back up at once, one time, when they fall, and the story hears you sat together) or **Look ahead** (what the **?** places of the next three floors hold). On top of that, every camp can **revive** one of the fallen.
+
+**Keepsakes** help for the rest of the mission and work by themselves: health after each fight, better luck, weaker enemies, a second chance. There are 25, the same in every world. The red ones come with a catch. They are shown above the map (tap one to read it), are never in the inventory, and stay behind when the mission ends.
+
+**Rewards** are what you bring home. Fights and **?** places leave some, and after the boss you choose one more of three: the better the rating, the better the choices. With the inventory on they go there. Without it they go on the **trophy shelf** at the bottom of the menu, where **Send to story** takes one out in the next reply.
+
+**Fewer people, a smaller mission.** Alone, enemies come one at a time (two at most on Hard), the boss has no guards, and a rest gives back more; a Titan's cuts stay open, since nobody is there to cut again. For two it is somewhat smaller. Against Titans there are fewer at a time, since a weaker Titan is no easier to cut.
+
+**Made for your party.** Every enemy is sized from the stats of whoever comes, so a mission fits first-year students and captains alike, in any arc or year. How strong the ordinary ones are goes by the difficulty: a little weaker than you on Easy, close to you on Normal, slightly stronger on Hard. The boss stays above them, and is eased or made tougher until the fight can be won and lost. Ordinary fights are eased the most, so that five or more in a row can be done. Keepsakes count on top. One thing no difficulty changes: a Titan falls only to somebody with blades or a Titan of their own, and the menu says so when nobody in the party can do it. Fights outside missions are not changed.
+
+**Talking.** Above the text box you choose who hears you: one person, **Talk to the party**, or **Talk to everyone here**, which takes in the enemies in front of you. A message is one request, however many answer. The fight itself has the same choices.
+
+**The result** shows the rating, the MVP, rewards and XP. **Past missions**, at the bottom of the menu, keeps the last 40 of the chat, and **Send to story** on any of them puts it in the next reply, as often as you like, even when sending results is off.
+
+The mission is saved in the chat after every step. A fight that was going on when the page closed starts again with the health from before it.
+
+**Make a dungeon with AI** asks the connection of Activities for a dungeon: its name, enemies, boss, names for its rooms, events and rewards. Say what it should be like, or leave it empty. The map is drawn by WorldKit for every visit, so there is always a way to the boss. With **It may invent monsters** on, up to three new ones are added to Combat, Generic Enemies, where you can change them: each has the numbers and the figure of an enemy you already have, made weaker or stronger. A dungeon you made can be removed again. The prompt, tips and which local models work: [MAKE-A-DUNGEON.md](MAKE-A-DUNGEON.md).
+
+### Pictures for the walk
+
+Between two places the party walks past a scene. **Show the walk** under the map turns it off, and a tap skips it. The scenes are drawn; to use your own, put pictures in `user/images/mission-walks/` of your SillyTavern profile, named `NAME.LAYER.webp` (or png, jpg):
+
+- **LAYER** is `back` (sky, far away), `mid` (walls, houses, trees), `floor`, or `front` (pillars that pass between you and the party). Any may be missing; one `back` picture with everything in it works too. All but `back` need a see-through background.
+- **NAME** is the first of these that has a picture: the mission (`night-patrol`), the world and the kind of place (`bleach-town`), the world (`bleach`), the kind of place (`stone`, `forest`, `cave`, `sand`, `town`). Worlds are `fe`, `bleach`, `bc` and `aot`.
+- All layers of a scene have the same size, the floor begins about three quarters down, and the left edge must meet the right edge, because they repeat.
 
 ![Tea Time](images/activities-tea.png)
 ![The kitchen](images/activities-kitchen.png)
