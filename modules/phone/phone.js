@@ -16,6 +16,7 @@ import { listWorkflowFiles as wfList, readWorkflowFile as wfRead, saveWorkflowFi
 import { bindWorkflow, substituteValue, hasPromptHelper } from '../../src/comfy-workflow-bind.js';
 import { fixModelNames } from '../../src/comfy-model-names.js';
 import { personaBlock as corePersona, extensionMemoryBlock as coreMemory } from '../../src/context-blocks.js';
+import { voiceBlock, voiceSkips } from '../../src/cognition-voice.js';
 import { mountVectorPanel } from '../../src/ui-vectors.js';
 import { pickVisionImages, buildVisionContent, fitSize, visionKeysOf, shouldRetryWithoutImages, visionReport, newestPlayerPhoto, MAX_VISION_IMAGES, VISION_SIDE, VISION_QUALITY } from '../../src/phone-vision.js';
 import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge, chooseBridge, bridgeText, markShown, agoText } from '../../src/phone-bridge.js';
@@ -997,6 +998,15 @@ function diaryPersonaOf(name) {
 // Nina's chat is open, and Alex got Nina's story as "what is happening right
 // now". The story is now passed only to characters who are really in the open chat —
 // the same check the diary already used (openChatHas).
+/** The story's last messages that involve these people, at most `count`: { m, i } with the place in the chat. */
+function involvedStory(names, count) {
+    const chat = getContext().chat || [];
+    const n = Math.max(0, count);
+    if (!n || !Array.isArray(names) || !names.length) return [];
+    const from = Math.max(0, chat.length - Math.max(40, n * 6));
+    return chat.slice(from).map((m, i) => ({ m, i: from + i }))
+        .filter(({ m }) => !m.is_system && names.some(nm => messageInvolves(nm, m.mes))).slice(-n);
+}
 /* The main story as a contact sees it (fork).
 
    Not the tail of the chat handed to everybody, and not only to people standing in the
@@ -1010,14 +1020,12 @@ function mainChatContext(names, count) {
         if (!chat.length) return '';
         const n = Math.max(0, count === undefined ? settings.mainChatMessages : count);
         if (!n) return '';
-        const scan = chat.slice(-Math.max(40, n * 6)).filter(m => !m.is_system);
-        const involved = scan.filter(m => names.some(nm => messageInvolves(nm, m.mes)));
         // Messages go in whole. The story section as a whole has a token budget instead:
         // the newest involved messages are kept until it is full, older ones are dropped.
         const budget = Math.max(500, settings.mainChatTokens || 50000);
         const lines = [];
         let used = 0;
-        for (const m of involved.slice(-n).reverse()) {
+        for (const { m } of involvedStory(names, n).reverse()) {
             const line = `${m.name}: ${String(m.mes || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim()}`;
             const cost = estTokens(line);
             if (lines.length && used + cost > budget) break;
@@ -2787,9 +2795,14 @@ function openPromptViewer(contactId) {
     };
     const mk = (text, fn) => { const b = document.createElement('div'); b.className = 'menu_button'; b.textContent = text; b.addEventListener('click', fn); bar.append(b); };
     const target = (contactId && !isGroup(contactId)) ? contactId : currentContact();
-    const preview = () => {
+    // Building takes a moment (Cognition is searched), so a later press of another button wins.
+    let asked = 0;
+    const preview = async () => {
+        const mine = ++asked;
         if (!target) { show(null, 'No contact is open.'); return; }
-        const req = buildRequest(contactMembers(target), '', false, target);
+        info.textContent = 'Building the next request...';
+        const req = await buildRequest(contactMembers(target), '', false, target);
+        if (mine !== asked) return;
         const would = { enabled: Boolean(settings.vision), hasProfile: Boolean(settings.profileId), found: 0, sent: 0, retried: false, error: '', items: [] };
         const picks = pickVisionImages(threadOf(target), { max: MAX_VISION_IMAGES });
         would.found = picks.length;
@@ -2799,11 +2812,12 @@ function openPromptViewer(contactId) {
     };
     mk('Next request', preview);
     mk('Test vision', async () => {
+        asked++;
         info.textContent = 'Vision test: the model is asked plainly what is in your latest photo, with no character and no story.';
         pre.textContent = 'Asking...';
         pre.textContent = await testVision(target);
     });
-    mk('Last sent', () => show(lastSent, lastSent ? `Last sent: ${lastSent.kind} for ${lastSent.contact}, ${new Date(lastSent.at).toLocaleTimeString()}` : 'Nothing has been sent yet.'));
+    mk('Last sent', () => { asked++; show(lastSent, lastSent ? `Last sent: ${lastSent.kind} for ${lastSent.contact}, ${new Date(lastSent.at).toLocaleTimeString()}` : 'Nothing has been sent yet.'); });
     mk('Copy', async () => { try { await navigator.clipboard.writeText(pre.textContent); toastr.success('Copied.'); } catch (e) { toastr.error('Could not copy.'); } });
     wrap.append(bar, info, pre);
     preview();
@@ -3199,19 +3213,28 @@ function setupBridgeUI() {
 // Fork: who the player is, and what other extensions remember. Shared with every module and
 // switched per module in the Modules tab - see src/context-blocks.js.
 function personaBlock() { return corePersona('phone'); }
-function extensionMemoryBlock() { return coreMemory('phone'); }
+// The story's Cognition block stays out while the phone has its own (src/cognition-voice.js): that one is for the last scene's people.
+function extensionMemoryBlock() { return coreMemory('phone', { skip: voiceSkips('phone') }); }
+/** What the people in this thread remember, how they see the player and what they know, from Cognition. */
+function cognitionFor(names, contactId) {
+    return voiceBlock('phone', {
+        voices: names, said: threadOf(contactId).slice(-6).map(m => `${m.who === 'user' ? (name1 || 'You') : m.name}: ${m.text}`).join('\n'),
+        shown: involvedStory(names, settings.mainChatMessages).map(x => x.i), group: isGroup(contactId) || names.length > 1,
+    });
+}
 
 // the last request actually sent, for the viewer
 let lastSent = null;
 
 /** Builds the request for a reply, without sending it. */
-function buildRequest(names, reasonLine, isInitiative, contactId) {
+async function buildRequest(names, reasonLine, isInitiative, contactId) {
     const primary = contactId || names[0];
     const th = threadOf(primary);
     const lastTs = th.length ? th[th.length - 1].ts : 0;
     const sys = buildSystem(names, reasonLine);
     const lastSc = th.length ? storyTimeOf(th[th.length - 1], sceneClock()) : null;
-    const head = [personaBlock(), extensionMemoryBlock(), timeContext(lastTs, lastSc)];
+    const cognition = await cognitionFor(names, primary);
+    const head = (know) => [personaBlock(), know, extensionMemoryBlock(), timeContext(lastTs, lastSc)];
     // Photos from the player waiting for an answer, which the model is shown when vision is on: say so,
     // so a custom prompt without the photo rule still reacts to what is in them.
     const seeing = settings.vision && settings.profileId ? pickVisionImages(th, { max: MAX_VISION_IMAGES }).length : 0;
@@ -3222,9 +3245,9 @@ function buildRequest(names, reasonLine, isInitiative, contactId) {
             ? '[Write the next message(s) NOW, on your own initiative. Do not greet formally; continue naturally from everything above.]'
             : '[Write your reply now.]'
     ];
-    const build = (mainN, thN) => {
+    const build = (mainN, thN, know) => {
         const th = threadContext(primary, thN);
-        return head.concat([mainChatContext(names, mainN), th ?`[YOUR TEXT CONVERSATION SO FAR. The time in brackets after a name is how long ago that text was sent; it is not part of the text, so never write it in your reply.]\n${th}` : ''], tail)
+        return head(know).concat([mainChatContext(names, mainN), th ?`[YOUR TEXT CONVERSATION SO FAR. The time in brackets after a name is how long ago that text was sent; it is not part of the text, so never write it in your reply.]\n${th}` : ''], tail)
             .filter(Boolean).join('\n\n');
     };
     // BUG FIX (1.9.0): «Контекст (токенов)» was in the panel but used nowhere. It is now
@@ -3232,11 +3255,17 @@ function buildRequest(names, reasonLine, isInitiative, contactId) {
     // story lines go first, then the oldest texts (the last few always stay).
     let mainN = Math.max(0, settings.mainChatMessages);
     let thN = Math.max(2, settings.threadMemory || 24);
-    let user = build(mainN, thN);
+    let know = cognition.text;
+    let user = build(mainN, thN, know);
     const budget = Math.max(1000, settings.contextTokens) - Math.max(120, settings.maxTokens || 900);
+    // What they remember gives way first, to half its size; then the story, then the texts.
+    if (estTokens(sys) + estTokens(user) > budget && cognition.small !== know) {
+        know = cognition.small;
+        user = build(mainN, thN, know);
+    }
     while (estTokens(sys) + estTokens(user) > budget && (mainN > 0 || thN > 4)) {
         if (mainN > 0) mainN--; else thN--;
-        user = build(mainN, thN);
+        user = build(mainN, thN, know);
     }
     return { sys, user, primary };
 }
@@ -3281,7 +3310,7 @@ async function visionUrlsFor(contactId) {
 async function generateReply(names, reasonLine, isInitiative, contactId) {
     // Fork: the phone's own request never carries remembered texts. Worldkit's vectors bring old
     // texts back to the MAIN story only (src/vectors.js), so a reply here is exactly as it was.
-    const { sys, user, primary } = buildRequest(names, reasonLine, isInitiative, contactId);
+    const { sys, user, primary } = await buildRequest(names, reasonLine, isInitiative, contactId);
     lastSent = { at: Date.now(), contact: primary, kind: isInitiative ? 'initiative' : 'reply', sys, user };
     const pics = await visionUrlsFor(primary);
     lastSent.vision = lastVision;

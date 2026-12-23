@@ -45,10 +45,10 @@ export const voiceSkips = (place) => (voiceOn(place) ? [STORY_SLOT] : []);
  * The block for the people a request voices. Never throws: a failure, like nothing to say, is an empty text.
  *
  * @param {'phone'|'activities'|'combat'} place
- * @param {{ voices: string[], present?: string[], said?: string, shown?: number, group?: boolean, player?: boolean }} opts
+ * @param {{ voices: string[], present?: string[], said?: string, shown?: number|number[], group?: boolean, player?: boolean }} opts
  *   voices, present: names (or roster IDs); the player is added to those present unless `player` is false.
  *   said: what was last said there (the texts, the table talk, the fight's last lines).
- *   shown: how many of the story's last messages the request already carries, so memories of those are left out.
+ *   shown: how many of the story's last messages the request already carries (or which, by index), so memories of those are left out.
  *   group: several people answer in this one request; by default, more than one voice.
  * @returns {Promise<{ text: string, small: string, tokens: number, searched: boolean, error: string }>}
  *   small: the same at half the size, for a request that runs out of room
@@ -105,7 +105,7 @@ async function build({ store, settings, mine, roster, speaking, others, several,
         present: others,
         group: several,
         recentText,
-        recentIds: shown > 0 ? recentWindow(chat, { count: shown }).ids : null,
+        recentIds: Array.isArray(shown) ? new Set(shown) : (shown > 0 ? recentWindow(chat, { count: shown }).ids : null),
         similarity,
         threshold,
         halfLife: settings.inject.halfLife,
