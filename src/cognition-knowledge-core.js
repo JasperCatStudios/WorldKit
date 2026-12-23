@@ -318,13 +318,14 @@ export function syncIdentities(store, characters, roster, { now = Date.now() } =
  * @param {object} store
  * @param {object} roster
  * @param {string[]} scene everyone in the scene, the player too
- * @param {{ recentText?: string, most?: number }} opts
+ * @param {{ recentText?: string, most?: number, holders?: string[]|null }} opts
+ *   holders: pick only what these people know (a request that voices some of the people there); null: everyone
  * @returns {{ shared: { line: string, score: number, secret: boolean, event: string }[],
  *             own: Map<string, { secrets: { line: string, score: number }[], known: { line: string, score: number }[] }> }}
  */
-export function sharedKnowledge(store, roster, scene, { recentText = '', most = 4 } = {}) {
+export function sharedKnowledge(store, roster, scene, { recentText = '', most = 4, holders: only = null } = {}) {
     const here = new Set(scene);
-    const holders = [...here].filter(id => !isPlayerId(id));
+    const holders = [...here].filter(id => !isPlayerId(id) && (!only || only.includes(id)));
     const own = new Map();
     if (!most) return { shared: [], own };
     const events = new Map(store.events.map(e => [e.id, e]));
