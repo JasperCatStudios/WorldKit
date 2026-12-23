@@ -393,6 +393,13 @@ export function describeMoveRun(s, mark = 'target') {
 
 /* ------------------------------------------------------------------ personal bests */
 
+/** What a faultless drill of this many rounds scores: the top of its leaderboard. A range has targets that are worth more. */
+export function topScore(rounds, mechanic = '') {
+    let sum = 0;
+    for (let i = 0; i < rounds; i++) sum += POINTS.perfect * (1 + COMBO_STEP * Math.min(COMBO_CAP, i));
+    return Math.round(sum * (mechanic === 'track' ? 1.35 : 1));
+}
+
 /** The best scores kept in the chat: { [drillId]: { points, combo, day } }, repaired. */
 export function normalizeBests(raw) {
     const out = {};

@@ -1,7 +1,7 @@
 import { queueResult, armResult, resultStatus } from '../../../src/result-runtime.js';
 import { difficultyOf } from '../../../src/mission-core.js';
 import { paintFace } from '../../../src/portrait-face.js';
-import { missionLog, trophies, missionDead, bringBack, userName } from '../activities-runtime.js';
+import { missionLog, trophies, missionDead, bringBack, userName, takeReport } from '../activities-runtime.js';
 
 /** What stays of a mission (fork): the line about the story under a result, and the list of past missions. */
 
@@ -42,6 +42,12 @@ export function storyRow(report, short = false) {
     };
     draw();
     return box;
+}
+
+/** The same line under the result of any activity that was just settled. */
+export function addStory(box) {
+    const report = takeReport();
+    if (report) box.append(storyRow(report));
 }
 
 /**

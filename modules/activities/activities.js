@@ -20,7 +20,10 @@ import { runCraft } from './games/craft-ui.js';
 import { runDrill } from './games/drill-ui.js';
 import { runExam } from './games/exam-ui.js';
 import { runFlight, flightHow } from './games/flight-ui.js';
-import { mountsOf } from '../../src/activity-flight-core.js';
+import { maybeBeaten } from './activities-runtime.js';
+import { boardCard } from './games/board.js';
+import { topScore } from '../../src/activity-drill-moves-core.js';
+import { mountsOf, topFlight } from '../../src/activity-flight-core.js';
 import { runMissions } from './games/mission-ui.js';
 import { examTarget, examPlan, credentialName, examAllowed } from '../../src/activity-exam-core.js';
 import { runKitchen } from './games/mech/kitchen-ui.js';
@@ -754,6 +757,7 @@ function showFlight(activity) {
 
     const mountNow = () => mounts.find(m => m.id === s.flightRide) || mounts[0];
     const bestKey = () => `fly-${mountNow().id}-${s.flightGame}-${s.difficulty}`;
+    const standings = el('div', '');
     /** One person's line: their skill and the stats that count. */
     const line = (name, who) => {
         const skill = bestSkillOf(mountNow().profs, who);
@@ -771,9 +775,10 @@ function showFlight(activity) {
         sheet.replaceChildren(line(userName(), ''), ...(partner.alone ? [] : [line(partner.name, partner.name)]),
             el('p', 'snpc-act-note is-small', flightHow(mountNow())),
             ...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (chain ${best.combo}).`)] : []));
+        const board = boardCard({ board: bestKey(), profs: mountNow().profs, top: topFlight(mountNow().id, s.flightGame, 'normal'), partner: partner.alone ? '' : partner.name });
+        standings.replaceChildren(...(board ? [board] : []));
     }
     paint();
-
     const row = el('div', 'snpc-act-row');
     const go = el('button', 'snpc-act-btn', 'Start');
     go.type = 'button';
@@ -794,7 +799,7 @@ function showFlight(activity) {
     back.type = 'button';
     back.addEventListener('click', showHub);
     row.append(go, back);
-    box.append(row);
+    box.append(row, standings);
     w.main.replaceChildren(box);
 }
 
@@ -856,6 +861,10 @@ function showDrill(activity) {
     back.addEventListener('click', showHub);
     row.append(go, back);
     box.append(row);
+    {
+        const board = boardCard({ board: activity.id, profs: [drill.prof || subject.value].filter(Boolean), top: topScore(drill.rounds, drill.mechanic), partner: partner.alone ? '' : partner.name });
+        if (board) box.append(board);
+    }
     w.main.replaceChildren(box);
 }
 
@@ -1066,5 +1075,5 @@ jQuery(() => {
         if (win?.isOpen()) win.close();
         renderActivitiesButton();
     });
-    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => renderActivitiesButton());
+    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => { renderActivitiesButton(); maybeBeaten(); });
 });

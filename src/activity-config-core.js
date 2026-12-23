@@ -1,3 +1,5 @@
+import { normalizeHighScores } from './activity-board-core.js';
+import { normalizeBests } from './activity-drill-moves-core.js';
 import { DEFAULT_TERMS, normalizeTerms } from './activity-terms.js';
 import { GENERIC_RECIPES, GENERIC_FISH, GENERIC_SEEDS } from './activity-harvest-data.js';
 import { normalizeScripts } from './activity-scripts-core.js';
@@ -63,6 +65,9 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     flightRide: '',               // Ring Flight: what was ridden last, which game, and whether up and down are the other way round
     flightGame: 'rings',
     flightInvert: false,
+    highScores: {},               // the best scores, by world and player, kept across chats
+    scoreStory: true,             // a new best tells the story whose score was beaten
+    rivalScores: true,            // now and then somebody beats the player's score
     statTraining: true,           // good runs slowly raise the stats they use
     missionWalk: true,            // missions: the party is seen walking from place to place
     pairs: 8,                     // Study board size: 4, 8 or 12
@@ -128,7 +133,8 @@ export function normalizeActivitySettings(raw) {
         mechControls: Object.fromEntries(Object.entries(obj(r.mechControls)).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && (v === 'pointer' || v === 'button')).slice(0, 30)),
         myRecipes: normalizeMyRecipes(r.myRecipes, normalizeRecipe),
         assist: bool('assist'), missionWalk: bool('missionWalk'),
-        flightRide: text(r.flightRide, 20), flightGame: r.flightGame === 'race' ? 'race' : 'rings', flightInvert: bool('flightInvert'), statTraining: bool('statTraining'),
+        flightRide: text(r.flightRide, 20), flightGame: r.flightGame === 'race' ? 'race' : 'rings', flightInvert: bool('flightInvert'), statTraining: bool('statTraining'), scoreStory: bool('scoreStory'), rivalScores: bool('rivalScores'),
+        highScores: normalizeHighScores(r.highScores, normalizeBests),
         actionKey: normalizeActionKey(r.actionKey, d.actionKey),
         flipKey: normalizeActionKey(r.flipKey, d.flipKey),
         soundMapUrl: text(r.soundMapUrl, 300),

@@ -1,3 +1,4 @@
+import { addStory } from './games/mission-story.js';
 import { term } from '../../src/activity-terms.js';
 import {
     askPartner, settleActivity, sfx, activitySettings, talkAllowed, packItems, giveItemsNow, takeItemNow, inventoryActive, userName,
@@ -98,6 +99,7 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart 
             back.addEventListener('click', () => leave());
             row.append(again1, back);
             box.append(row);
+            addStory(box);
             win.main.replaceChildren(box);
             again1.focus();
         },

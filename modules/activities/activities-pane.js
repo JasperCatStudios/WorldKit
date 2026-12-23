@@ -95,6 +95,8 @@ export function renderActivitiesPane(pane, { head, makeSwitch } = {}) {
         toggle('Easier timing (assist)', 'assist', 'Cooking, fishing and gardening: a wider zone and a slower marker.'),
         toggle('Skill XP and levels', 'xpOn', 'Finished activities add skill XP and a little level XP.'),
         toggle('Good runs train stats', 'statTraining', 'Ring Flight: a good run trains the stat it uses (ring runs the handling, races the speed). With enough training the stat rises by one, at most once a day for each person.'),
+        toggle('Beaten scores go in the story', 'scoreStory', 'When you set a new best in a drill or a run, its result also says whose score you beat and where you stand on the leaderboard.'),
+        toggle('Others can beat your score', 'rivalScores', 'Now and then, at most once per story day, somebody near you on a leaderboard beats your score, and your next story reply hears about it. They keep that score until you win your place back.'),
         toggle('XP for skills used in fights', 'combatProfXp', 'Each fight adds XP to the skills the fighters used, so ranks grow from fighting too.'),
     );
     pane.append(

@@ -1,3 +1,4 @@
+import { addStory } from './mission-story.js';
 import { hostPortraitOf } from '../../../src/host-portrait-core.js';
 import { assistOn } from '../../../src/touch-ease.js';
 import { pick } from './guide.js';
@@ -422,6 +423,7 @@ export function runTea(win, ctx) {
         leave.addEventListener('click', () => { stopMusic(); onLeave(); });
         row.append(again, leave);
         box.append(row);
+        addStory(box);
         win.main.replaceChildren(box);
         again.focus();
     }

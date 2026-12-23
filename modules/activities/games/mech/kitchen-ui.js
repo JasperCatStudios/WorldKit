@@ -1,3 +1,4 @@
+import { addStory } from '../mission-story.js';
 import { scriptFor, mainItem } from '../../../../src/mech/script-core.js';
 import { createSession, beginNext, stepSession, sessionResult, gradeOfP, skipStep, describeSession } from '../../../../src/mech/session-core.js';
 import { mechanicOf } from '../../../../src/mech/registry.js';
@@ -409,6 +410,7 @@ export function runKitchen(win, ctx) {
         const why = shareNote(partner, grade === 'failed');
         if (why) box.append(el('p', 'snpc-act-note is-small snpc-act-result-note', why));
         box.append(row);
+        addStory(box);
         wrap.append(box);
         again.focus();
     }

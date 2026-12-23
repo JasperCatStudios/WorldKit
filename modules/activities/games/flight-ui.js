@@ -1,12 +1,13 @@
-import { newFlight, goalOf, raceOutcome, flightRewards, describeFlight, MOUNTS } from '../../../src/activity-flight-core.js';
+import { newFlight, goalOf, raceOutcome, flightRewards, describeFlight, topFlight, MOUNTS } from '../../../src/activity-flight-core.js';
 import { trainingPoints, runStatsOf } from '../../../src/activity-stat-core.js';
 import { readWalkPictures, scenePicture, calm } from '../../../src/mission-walk.js';
 import { activeCombatType } from '../../../src/combat-access.js';
 import { assistOn, touchDevice } from '../../../src/touch-ease.js';
-import { settleActivity, sfx, activitySettings, saveDrillBest, cardOf } from '../activities-runtime.js';
+import { settleActivity, sfx, activitySettings, saveDrillBest, scoreNews, cardOf } from '../activities-runtime.js';
 import { talker, resultCard } from './harvest-ui.js';
 import { guideBox, pick } from './guide.js';
 import { whenGone } from './gone.js';
+import { boardCard } from './board.js';
 import { createCheer } from './cheer.js';
 import { createFlightStage, clock } from './flight-stage.js';
 import { HORIZONS } from './flight-draw.js';
@@ -95,7 +96,9 @@ export function runFlight(win, ctx) {
         const stat = runStatsOf(activeCombatType())[race ? 'speed' : 'handling'];
         const points = trainingPoints(rewards.grade, run.difficulty);
         const told = out ? (out.winner === 'player' ? `You beat ${rival}` : out.winner === 'draw' ? `A draw with ${rival}` : `${rival} won`) : `${run.got} of ${goalOf(run)} rings`;
+        const board = { board: ctx.bestKey, label: `${label} (${mount.label.toLowerCase()}, ${race ? 'race' : 'rings'})`, profs: mount.profs, top: topFlight(mount.id, ctx.game, 'normal'), partner };
         const lines = settleActivity({
+            extra: scoreNews(board, record, run.points),
             activityId: ctx.activityId, label, partner, subject: ctx.subject || '', lines: win.talk(),
             winners: out && partner ? (out.winner === 'player' ? [win.userName] : out.winner === 'rival' ? [partner] : []) : [],
             summary: `${label}, ${mount.label.toLowerCase()} ${race ? 'race' : 'ring run'}${partner ? ` with ${partner}` : ' alone'}: ${out && partner ? (out.winner === 'player' ? `${win.userName} won` : out.winner === 'draw' ? 'a draw' : `${partner} won`) : told}, ${run.points} points.`,
@@ -107,6 +110,8 @@ export function runFlight(win, ctx) {
         if (record.isBest) top.push(record.previous ? `A new best! Your old best was ${record.previous.points}.` : 'Your first score here, and your best so far.');
         else if (record.previous) top.push(`Your best here is ${record.previous.points}.`);
         resultCard({ title: told, grade: rewards.grade, extra: record.isBest ? 'new best' : '', lines: [...top, ...lines], again: 'Go again', onAgain, onLeave, win });
+        const card = boardCard(board);
+        if (card) win.main.querySelector('.snpc-act-result')?.append(card);
     }
 
     const theirs = partner ? cardOf(partner) : null;

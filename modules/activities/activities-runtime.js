@@ -1,7 +1,7 @@
 import { getContext } from '../../../../../extensions.js';
 import { getSettings, saveSettings } from '../../src/settings.js';
 import { term } from '../../src/activity-terms.js';
-import { queueResult } from '../../src/result-runtime.js';
+import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
 import { requestOnConnection } from '../../src/connections.js';
 import { contextBlocks } from '../../src/context-blocks.js';
 import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js';
@@ -51,6 +51,7 @@ import { normalizeBests, noteBest } from '../../src/activity-drill-moves-core.js
 import { noteFound } from '../../src/craft/discovery-core.js';
 import { noteCatches } from '../../src/activity-fishing-core.js';
 import { BUILT_IN_PRESETS } from '../../src/activity-presets.js';
+import { makeBoard, abilityOf, highScoreKey, boardId, passedText, pickChallenger } from '../../src/activity-board-core.js';
 import { runnerOf, trainStat } from '../../src/activity-stat-core.js';
 import { touchStreak, streakView, streakBonus, boostXp, runText, totalText } from '../../src/activity-streak-core.js';
 
@@ -618,13 +619,17 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
         // Added to a report that has not gone yet: two activities before one story reply both reach it.
         const report = safe(activityReport({ label, user, partners: company, grade, extra, minutes, lost }));
         queueResult('activities', report, { append: true });
-        onReport?.(report);
+        if (onReport) onReport(report); else lastReport = report;
         saveSettings();
     } catch (err) {
         console.warn('[Worldkit] could not settle the activity', err);
     }
     return shown;
 }
+
+let lastReport = '';
+/** The report of the activity that was just settled, once: for the Send to story button under its result. */
+export function takeReport() { const r = lastReport; lastReport = ''; return r; }
 
 /** Study: the rune memory game's settle step. */
 export function settleStudy({ partner, label, subject, game, rewards, lines, activityId = 'study', summary = '', winners = [] }) {
@@ -799,17 +804,90 @@ export function logMission(entry) {
     saveStore();
 }
 
-/** The best score kept for a drill in this chat, or null. */
+/** The player's best score for a drill or a run: the one kept across chats, or this chat's own from before those were kept. Null when there is none. */
 export function drillBest(drillId) {
-    return normalizeBests(activityStore()?.bests)[String(drillId ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30)] || null;
+    const id = boardId(drillId);
+    const kept = normalizeBests(activitySettings().highScores?.[highScoreKey(worldId(), userName())])[id] || null;
+    const here = normalizeBests(activityStore()?.bests)[id] || null;
+    return kept && here ? (here.points > kept.points ? here : kept) : kept || here;
+}
+
+/** The leaderboard of a game in this world: everybody with a combat sheet, by their real skill and stats, and the player's best. */
+export function boardFor({ board, profs = [], top, partner = '' }) {
+    try {
+        const type = activeCombatType();
+        const me = userName();
+        const gone = new Set(missionDead().map(d => String(d?.name || '').toLowerCase()));
+        const people = !type ? [] : (getSettings().characters || []).filter(c => c?.name && !isPersonaChar(c) && !isCombatDisabled(c) && !gone.has(String(c.name).toLowerCase()) && hasTypeData(c, type.dataKey)).map((c) => {
+            const held = getTypeData(c, type.dataKey)?.profs || {};
+            const rank = Math.max(0, ...profs.map((id) => { const p = (type.proficiencies || []).find(x => x.id === id); const ladder = p && ladderOf(type, p.ladder); const r = held[id]?.rank; return !ladder?.rungs?.length || r == null ? 0 : (rungIndex(ladder, r) + 1) / ladder.rungs.length; }));
+            return { name: c.name, ability: abilityOf({ rank, ...(({ speed, handling }) => ({ speed, handling }))(runnerOf(type, getTypeData(c, type.dataKey))) }) };
+        });
+        const mine = drillBest(board);
+        return makeBoard({ board: `${type?.id || ''}|${board}`, people, player: mine ? { name: me, points: mine.points } : null, top, keep: partner, beaten: activityStore()?.boards?.[boardId(board)]?.beaten || {} });
+    } catch (err) { console.warn('[Worldkit] could not make the leaderboard', err); return null; }
 }
 
 /** Records a finished drill run against the best score. Returns { isBest, previous }. */
-export function saveDrillBest(drillId, run) {
+/** After a new best: whose score it beat, for the story (nothing while that is switched off). Also remembers the board for this chat. */
+export function scoreNews({ board, label, profs = [], top, partner = '' }, record, points) {
+    const id = boardId(board);
+    const b = boardFor({ board, profs, top, partner });
+    // Asked for after the board: each call to activityStore gives a new, repaired record, and only the newest is saved.
     const store = activityStore();
-    const out = noteBest(store?.bests, drillId, { points: run.points, combo: run.bestCombo }, currentDay());
-    if (store && out.isBest) { store.bests = out.bests; saveStore(); }
-    return { isBest: out.isBest, previous: out.previous };
+    if (!store || !id) return [];
+    const beaten = store.boards[id]?.beaten || {};
+    store.boards = { ...store.boards, [id]: { label, profs, top: Math.round(top), beaten } };
+    saveStore();
+    if (!record.isBest || !b || !activitySettings().scoreStory) return [];
+    const text = passedText({ all: b.all, player: userName(), label, before: record.previous?.points || 0, after: points, partner, beaten });
+    return text ? [text] : [];
+}
+
+const RIVAL_CHANCE = 0.2;
+/** Once per story day, perhaps: somebody near the player on one of their boards beats their score, and the next reply hears of it. */
+export function maybeBeaten(rng = Math.random) {
+    try {
+        const s = activitySettings();
+        if (!s.enabled || !s.rivalScores) return null;
+        const store = activityStore();
+        const boards = Object.entries(store?.boards || {});
+        const day = currentDay();
+        if (!boards.length || store.rivalDay === day) return null;
+        store.rivalDay = day;
+        saveStore();
+        if (rng() >= RIVAL_CHANCE) return null;
+        const [id, meta] = boards[Math.min(boards.length - 1, Math.floor(rng() * boards.length))];
+        const b = boardFor({ board: id, profs: meta.profs, top: meta.top });
+        const who = b && pickChallenger({ all: b.all, top: meta.top, rng });
+        if (!who) return null;
+        const mine = b.all.find(r => r.me).points;
+        const now = activityStore();
+        now.boards[id].beaten = { ...meta.beaten, [who.name.trim().toLowerCase()]: { points: who.points, day } };
+        saveStore();
+        const label = meta.label || 'an activity';
+        const report = safe(`[Activity news: ${label}]\n${who.name} beat ${userName()}'s best score in ${label}, ${who.points} points to ${mine}. ${who.name} may bring it up, or word of it may get around.`);
+        // Anything else that waits unsent stays the player's to send; this then goes along with it.
+        const { pending, armed, mode } = resultStatus('activities');
+        if (queueResult('activities', report, { force: true, append: true }) && (!pending || armed) && mode !== 'always') armResult('activities', true);
+        globalThis.toastr?.info(`${who.name} beat your best score in ${label}: ${who.points} to ${mine}.`, 'Activities');
+        return { ...who, board: id, report };
+    } catch (err) { console.warn('[Worldkit] could not decide about the leaderboard', err); return null; }
+}
+
+export function saveDrillBest(drillId, run) {
+    const s = activitySettings();
+    const previous = drillBest(drillId);
+    const store = activityStore();
+    const score = { points: run.points, combo: run.bestCombo ?? run.bestChain };
+    const isBest = score.points > (previous?.points || 0);
+    const inChat = noteBest(store?.bests, drillId, score, currentDay());
+    if (store && inChat.isBest) { store.bests = inChat.bests; saveStore(); }
+    // And across chats, for this player in this world (an older chat's better score comes along).
+    const key = highScoreKey(worldId(), userName());
+    const kept = noteBest(s.highScores?.[key], drillId, isBest ? score : previous || score, currentDay());
+    if (kept.isBest) { s.highScores = { ...(s.highScores || {}), [key]: kept.bests }; saveActivitySettings(); }
+    return { isBest, previous };
 }
 
 /** The hidden recipes of a craft found by experimenting in this chat (their ids). */

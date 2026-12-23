@@ -361,7 +361,12 @@ function tick(s, input, events) {
     moveRival(s);
     if (s.next >= rings.length) {
         if (s.lap < LAPS) { s.lap += 1; s.next = 0; for (const r of rings) { r.got = false; r.missed = false; } events.push({ type: 'lap', lap: s.lap }); }
-        else s.finishedAt = s.t;
+        else {
+            s.finishedAt = s.t;
+            // A quick race scores more: up to about half as much again as its gates.
+            const pace = (s.course.way.length * LAPS) / MOUNTS[s.mount.id].speed / (s.t + s.penalty);
+            s.points += Math.round(clamp(pace / PAR[s.mount.move] - 0.6, 0, 0.6) * 6000);
+        }
     }
     // A race is over when you are home, or ten seconds after the rival is, or when it has gone on far too long.
     if (s.finishedAt || (s.rival.finishedAt && s.t > s.rival.finishedAt + 10) || s.t > s.limit * 3) { s.over = true; events.push({ type: 'over' }); }
@@ -442,6 +447,12 @@ function bumpInto(s, events) {
 }
 
 /* ------------------------------------------------------------------ how it went */
+
+/** How much faster than its plain speed a faultless pilot goes round, by how it moves. */
+const PAR = { fly: 1.28, step: 2.2, odm: 1.34, ride: 1.24 };
+const TOP_RINGS = { fly: [4400, 4950, 5250], step: [4950, 5100, 5450], odm: [3900, 4650, 4900], ride: [3850, 4000, 4700] };
+/** What a faultless run scores: the top of its leaderboard. */
+export const topFlight = (mountId, game, difficulty) => (game === 'race' ? 7400 : by(difficulty, ...TOP_RINGS[MOUNTS[mountId]?.move || 'fly']));
 
 const GRADE_WORTH = { perfect: 1.5, good: 1.2, fair: 1, poor: 0.6 };
 

@@ -1,15 +1,16 @@
 import { assistOn, touchDevice } from '../../../src/touch-ease.js';
 import { drillRewards } from '../../../src/activity-drill-core.js';
 import {
-    newMoveRun, stepMoveRun, actMoveRun, moveView, swipeDir, keyDir, combineDirs, laneOfKey, cellOfKey, sparOutcome, describeMoveRun, TWIST_TEXT,
+    newMoveRun, stepMoveRun, actMoveRun, moveView, swipeDir, keyDir, combineDirs, laneOfKey, cellOfKey, sparOutcome, describeMoveRun, topScore, TWIST_TEXT,
 } from '../../../src/activity-drill-moves-core.js';
 import { FOCUS_FULL, sizeRange } from '../../../src/activity-range-core.js';
 import { readWalkPictures, scenePicture, calm } from '../../../src/mission-walk.js';
 import { actionKeyLabel, normalizeActionKey } from '../../../src/activity-config-core.js';
-import { settleActivity, sfx, activitySettings, drillBest, saveDrillBest, worldId } from '../activities-runtime.js';
+import { settleActivity, sfx, activitySettings, drillBest, saveDrillBest, scoreNews, worldId } from '../activities-runtime.js';
 import { bigButton, talker, resultCard } from './harvest-ui.js';
 import { guideBox, pick } from './guide.js';
 import { createRangePainter, rangeOf, RANGES } from './range-draw.js';
+import { boardCard } from './board.js';
 import { createCheer } from './cheer.js';
 
 /**
@@ -110,7 +111,7 @@ export function runDrill(win, ctx) {
     win.setHelp([
         { title: 'The goal', text: `${run.rounds} rounds. ${ctx.subjectLabel ? `Each good round trains ${ctx.subjectLabel}.` : 'Hit as many as you can.'}` },
         { title: 'How it works', text: moveHelp(mech, mark, drill.terms?.action || 'Tap', lanesNow, range?.friend) },
-        { title: 'Combo and points', text: 'Every hit in a row adds to your combo, and a longer combo makes each hit worth more points. The drill also speeds up a little with each hit. A miss ends the combo. Your best score in this chat is kept.' },
+        { title: 'Combo and points', text: 'Every hit in a row adds to your combo, and a longer combo makes each hit worth more points. The drill also speeds up a little with each hit. A miss ends the combo. Your best score is kept.' },
         ...(spar ? [{ title: 'The spar', text: `The last three rounds are a spar against ${partner}: they come quicker, and ${partner} scores too. Beat their points to win the spar.` }] : []),
         ...(ctx.twist ? [{ title: 'The twist', text: TWIST_TEXT[ctx.twist] }] : []),
         { title: 'The result', text: 'Your hits decide the grade. A better grade trains the skill more. A drill can be done again and again.' },
@@ -538,7 +539,9 @@ export function runDrill(win, ctx) {
         const record = saveDrillBest(ctx.activityId || drill.id, run);
         const sparText = !sparOut ? '' : sparOut.winner === 'player' ? `You won the spar against ${partner}, ${sparOut.mine} to ${sparOut.theirs}.`
             : sparOut.winner === 'partner' ? `${partner} won the spar, ${sparOut.theirs} to ${sparOut.mine}.` : `The spar with ${partner} was a draw, ${sparOut.mine} each.`;
+        const board = { board: ctx.activityId || drill.id, label, profs: [ctx.subject || drill.prof].filter(Boolean), top: topScore(run.rounds, mech), partner };
         const lines = settleActivity({
+            extra: scoreNews(board, record, run.points),
             activityId: ctx.activityId || drill.id, label, partner, subject: ctx.subject || '', lines: win.talk(),
             winners: sparOut ? (sparOut.winner === 'player' ? [win.userName] : sparOut.winner === 'partner' ? [partner] : []) : [],
             summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${hits} of ${run.rounds} hit, ${run.points} points${sparText ? `; ${sparText.replace(/\.$/, '')}` : ''}.`,
@@ -552,6 +555,8 @@ export function runDrill(win, ctx) {
             title: `${hits} of ${run.rounds} hit`, grade: rewards.grade, extra: record.isBest ? 'new best' : `${run.results.filter(q => q === 'perfect').length} perfect`,
             lines: [...top, ...lines], again: 'Drill again', onAgain, onLeave, win,
         });
+        const card = boardCard(board);
+        if (card) win.main.querySelector('.snpc-act-result')?.append(card);
     }
 
     draw();

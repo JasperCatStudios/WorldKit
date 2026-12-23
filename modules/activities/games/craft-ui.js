@@ -1,3 +1,4 @@
+import { addStory } from './mission-story.js';
 import {
     mixture, mixtureFit, slotAccepts, checkStart, difficultyScale, effectScale, effectForecasts, qualityScore, processScore, craftQuality, craftRewards,
     consumeFor, shelf, outputNamesOf, outputFor, autofillStarters, rollHelp, HELP_SCORE, reactionEffect,
@@ -651,6 +652,7 @@ export function runCraft(win, ctx) {
         leave.addEventListener('click', onLeave);
         row.append(again, leave);
         box.append(row);
+        addStory(box);
         wrap.replaceChildren(box);
         again.focus();
     }

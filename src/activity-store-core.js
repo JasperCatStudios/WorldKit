@@ -1,3 +1,4 @@
+import { normalizeBoards } from './activity-board-core.js';
 import { normalizeStreaks } from './activity-streak-core.js';
 import { normalizeGarden } from './activity-harvest-core.js';
 import { normalizeBests } from './activity-drill-moves-core.js';
@@ -100,6 +101,8 @@ export function normalizeActivityStore(raw) {
         // The best drill scores (activity-drill-moves-core.js), the fish journal and the recipes found by experimenting.
         bests: normalizeBests(r.bests), journal: normalizeJournal(r.journal), discoveries: normalizeDiscoveries(r.discoveries),
         open: null,
+        // The leaderboards the player is on, who beat them there, and the day that was last decided (activity-board-core.js).
+        boards: normalizeBoards(r.boards), rivalDay: text(r.rivalDay, 80),
         mission: normalizeMissionRun(r.mission), trophies: normalizeTrophies(r.trophies), missionDead: normalizeMissionDead(r.missionDead), missionBest: normalizeMissionBest(r.missionBest), missionLog: normalizeMissionLog(r.missionLog),
     };
 }

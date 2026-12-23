@@ -1,3 +1,4 @@
+import { addStory } from './mission-story.js';
 import { hostPortraitOf } from '../../../src/host-portrait-core.js';
 import { mealRestore, gradedRestore } from '../../../src/activity-hunger-core.js';
 import { pick } from './guide.js';
@@ -321,6 +322,7 @@ export function runMeal(win, ctx) {
         leave.addEventListener('click', () => { stopMusic(); onLeave(); });
         row.append(again, leave);
         box.append(row);
+        addStory(box);
         win.main.replaceChildren(box);
         again.focus();
     }

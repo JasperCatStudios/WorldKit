@@ -1,3 +1,4 @@
+import { addStory } from './mission-story.js';
 import { newGame, flip, hideMiss, canFlip, rewardsOf, describeState, knowledgeOf, GRADES } from '../../../src/activity-memory-core.js';
 import { guideBox, pick } from './guide.js';
 import { startVersus, versusFlip, partnerPick, versusOutcome, versusRewards, describeVersus } from '../../../src/activity-memory-versus-core.js';
@@ -200,6 +201,7 @@ export function runStudy(win, ctx) {
         leave.addEventListener('click', onLeave, { once: true });
         row.append(again, leave);
         box.append(row);
+        addStory(box);
         win.main.replaceChildren(box);
         again.focus();
     }

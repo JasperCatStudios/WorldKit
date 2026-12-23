@@ -1,3 +1,4 @@
+import { addStory } from './mission-story.js';
 import { assistOn } from '../../../src/touch-ease.js';
 import {
     zoneWidth, sweepMs, markerAt, hitQuality, newCook, tapStep, cookRewards, COOK_STEPS,
@@ -164,6 +165,7 @@ export function resultCard({ title, grade, extra, lines, again, onAgain, onLeave
     leave.addEventListener('click', onLeave);
     row.append(leave);
     box.append(row);
+    addStory(box);
     win.main.replaceChildren(box);
     (row.firstChild)?.focus();
 }
