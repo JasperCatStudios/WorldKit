@@ -63,14 +63,14 @@ export const DEFAULT_TONE_TAGS = Object.freeze({
 export const TAG_MODELS = Object.freeze(['eleven_v4', 'eleven_v4_turbo', 'eleven_v3', 'eleven_ttv_v3']);
 
 /**
- * The delivery tags the Chatterbox server acts on (its TONES table). It has no whisper or shout as such: each of these moves how
- * strongly the voice is acted, up or down. Any other tag does nothing there, so none is offered while Chatterbox speaks.
+ * The delivery tags the Chatterbox server acts on (its TONES table). Each of these moves how strongly the voice
+ * is acted, up or down; a server that can also whispers for real, and laughs or sighs before the words. Any other tag does nothing there, so none is offered while Chatterbox speaks.
  */
 export const CHATTERBOX_TONES = Object.freeze([
     'shout', 'angry', 'snarl', 'sobbing', 'cry', 'seething', 'pleading', 'scared', 'defiant',
     'excited', 'laugh', 'command', 'bite', 'sneer', 'trembling', 'ominous', 'nervous', 'playful', 'teasing',
     'whisper', 'murmur', 'hushed', 'breathy', 'intimate', 'tired', 'resigned', 'steady', 'dreamy', 'wistful',
-    'deadpan',
+    'deadpan', 'sigh',
 ]);
 
 /** The part of a tag table Chatterbox can act on: supported names that are written around the words (it has no standalone tags). */

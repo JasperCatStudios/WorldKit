@@ -24,6 +24,7 @@ export const FIRE_EMBLEM_PRESET = Object.freeze({
         { id: 'potion', label: 'Brewing', kind: 'mastermind', off: true, tab: 'study', icon: 'fa-flask', blurb: 'Work out the recipe from the clues and brew a tonic.', solo: true },
         { id: 'tea', label: 'Tea Time', kind: 'tea', tab: 'leisure', icon: 'fa-mug-hot', blurb: 'Share a cup in the garden and see how the talk goes.' },
         { id: 'meal', label: 'Share a Meal', kind: 'meal', tab: 'leisure', icon: 'fa-bowl-food', blurb: 'Sit down in the dining hall and eat with somebody. No cooking needed.' },
+        { id: 'explore', label: 'Explore the monastery', kind: 'explore', tab: 'leisure', icon: 'fa-map-location-dot', blurb: 'Walk the monastery grounds, see who is about and join in.', solo: true, energy: 0, minutes: 10 },
         { id: 'alchemy', label: 'Alchemy', kind: 'craft', craft: 'alchemy', tab: 'crafting', icon: 'fa-flask', blurb: 'Choose herbs and water, grind, simmer and seal a tonic.', solo: true },
         { id: 'smithing', label: 'Smithing', kind: 'craft', craft: 'smithing', tab: 'crafting', icon: 'fa-hammer', blurb: 'Choose metal and a handle, heat the work and strike it on the beat.', solo: true },
         { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Cook a dish by hand in the kitchen, then share the meal with your partner.', solo: true },
@@ -31,6 +32,7 @@ export const FIRE_EMBLEM_PRESET = Object.freeze({
         { id: 'missions', label: 'Missions', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'The month\'s mission: take up to three people, clear the way and be graded for it.', solo: true, minutes: 180 },
         { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'Targets pop up and fade. Tap each one before it is gone.', solo: true },
         { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'Targets run, pop up, swing and fly past. Hit them before they get away.', solo: true },
+        { id: 'skills', label: 'Skill Drills', kind: 'drill', drill: 'skills', tab: 'training', icon: 'fa-dumbbell', blurb: 'A drill for every weapon and skill, from the sword to triage.', solo: true },
         { id: 'archery', label: 'Archery Range', kind: 'archery', tab: 'training', icon: 'fa-bullseye', blurb: 'Bow or fire magic, ten shots against your partner. Mind the distance and the wind.', solo: true },
         { id: 'flight', label: 'Flying and Riding', kind: 'flight', tab: 'training', icon: 'fa-horse', blurb: 'Take a pegasus, wyvern or horse through the rings before time runs out, or race.', solo: true },
         { id: 'rhythm', label: 'Sparring', kind: 'rhythm', tab: 'training', icon: 'fa-khanda', blurb: 'Parry on the beat with sword, lance, axe or fists. To its own beat, or to a song of yours.', solo: true },
@@ -415,6 +417,7 @@ export const BLEACH_PRESET = Object.freeze({
         { id: 'study', label: 'Study', kind: 'memory', tab: 'study', icon: 'fa-book-open', blurb: 'Match the kanji in the academy library. What you learn deepens your spiritual insight.', solo: true },
         { id: 'tea', label: 'Tea Time', kind: 'tea', tab: 'leisure', icon: 'fa-mug-hot', blurb: 'Share a cup of tea and a sweet, and see how the talk goes.' },
         { id: 'meal', label: 'Share a Meal', kind: 'meal', tab: 'leisure', icon: 'fa-bowl-food', blurb: 'Sit down to a meal with somebody, at a table laid by you. No cooking needed.' },
+        { id: 'explore', label: 'Explore', kind: 'explore', tab: 'leisure', icon: 'fa-map-location-dot', blurb: 'Walk the Seireitei or the town, see who is about and join in.', solo: true, energy: 0, minutes: 10 },
         { id: 'sewing', label: 'Sewing', kind: 'craft', craft: 'sewing', tab: 'crafting', icon: 'fa-scissors', blurb: 'Choose cloth, thread and buttons, cut, stitch and knot off a small good.', solo: true },
         { id: 'gadgetry', label: 'Gadgetry', kind: 'craft', craft: 'gadgetry', tab: 'crafting', icon: 'fa-gears', blurb: 'Assemble reishi, wire and casings into a shop invention, then tune and seal it.', solo: true },
         { id: 'sealing', label: 'Sealing Tags', kind: 'craft', craft: 'sealing', tab: 'crafting', icon: 'fa-scroll', blurb: 'Write a charm stroke by stroke with a brush and ink, then press the seal.', solo: true },
@@ -427,6 +430,7 @@ export const BLEACH_PRESET = Object.freeze({
         { id: 'kido', label: 'Kidō Practice', kind: 'drill', drill: 'kido', tab: 'training', icon: 'fa-wand-sparkles', blurb: 'Trace the incantation through its points before it fizzles.', solo: true },
         { id: 'hoho', label: 'Flash Step Drill', kind: 'drill', drill: 'hoho', tab: 'training', icon: 'fa-wind', blurb: 'Step into the right lane on the beat.', solo: true },
         { id: 'moving', label: 'Hollow Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'Hollow masks run, pop up, swing and fly past. Hit them, and spare the lost souls.', solo: true },
+        { id: 'skills', label: 'Skill Drills', kind: 'drill', drill: 'skills', tab: 'training', icon: 'fa-dumbbell', blurb: 'Hakuda, guard, healing, cero, sensing: a drill for every skill.', solo: true },
         { id: 'archery', label: 'Kidō Range', kind: 'archery', tab: 'training', icon: 'fa-fire', blurb: 'Kidō or a spirit bow, ten shots against your partner. Mind the distance and the wind.', solo: true },
         { id: 'flight', label: 'Flash Step Run', kind: 'flight', tab: 'training', icon: 'fa-bolt', blurb: 'Run on the air over the Seireitei: collect the rings in time, or race.', solo: true },
         { id: 'rhythm', label: 'Sparring Kata', kind: 'rhythm', tab: 'training', icon: 'fa-khanda', blurb: 'Zanjutsu or hakuda on the beat; let the feints pass. To its own beat, or to a song of yours.', solo: true },
@@ -438,11 +442,7 @@ export const BLEACH_PRESET = Object.freeze({
     // Kanji for the matching game (demon/spirit art, way, slash, fist, step, bind, spirit, blade).
     study: { runes: ['鬼', '道', '斬', '拳', '歩', '縛', '霊', '刀'], meanings: { '鬼': 'demon', '道': 'way', '斬': 'cut', '拳': 'fist', '歩': 'step', '縛': 'bind', '霊': 'spirit', '刀': 'sword' }, profs: ['kido', 'bakudo', 'healing_kido'] },
     // The drills: each trains one of the Bleach skills (ids of the Bleach combat type).
-    drills: {
-        zanjutsu: { id: 'zanjutsu', label: 'Sword Practice', mechanic: 'swipe', prof: 'zanjutsu', rounds: 8, wobble: 0.25, speed: 1.05, ring: 0.95, blurb: 'Strike the way the arrow on the post points, just as the ring closes.', sound: 'sword_slash', terms: { mark: 'practice post', action: 'Strike', place: 'the dojo' } },
-        kido: { id: 'kido', label: 'Kidō Practice', mechanic: 'sigil', prof: 'kido', rounds: 6, wobble: 0, speed: 1, ring: 1, blurb: 'Trace the incantation through its points in order before the spell fizzles.', sound: 'magic_cast', terms: { mark: 'incantation', action: 'Release', place: 'the training grounds' } },
-        hoho: { id: 'hoho', label: 'Flash Step Drill', mechanic: 'beat', prof: 'hoho', rounds: 12, wobble: 0.6, speed: 1.1, ring: 0.85, blurb: 'Step into the right lane on the beat as each mark reaches the line.', sound: 'flash_step', terms: { mark: 'step', action: 'Step', place: 'the training grounds' } },
-    },
+    // Its drills (one for every skill) are in drill-presets.js.
     crafts: { sewing: BL_SEWING, gadgetry: BL_GADGETRY, sealing: BL_SEALING, gigai: BL_GIGAI },
     potion: { recipe: 'Soul Remedy', failed: 'Bitter Draught', names: {}, profs: [] },
     harvest: {

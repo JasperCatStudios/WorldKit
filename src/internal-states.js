@@ -10,7 +10,7 @@ import { placeWritingPrompt } from './prompt-slot.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import { dressWithTheme } from './tracker-theme-setting.js';
-import { requestOnConnection } from './connections.js';
+import { requestOnConnection, isNoApi } from './connections.js';
 import { THEME_PLAIN, dressDefault } from './tracker-themes.js';
 import { tidyStatesHtml } from './internal-states-format.js';
 import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
@@ -325,7 +325,8 @@ export async function generateInternalStates(messageId, { force = false, button 
         console.warn(LOG_PREFIX, 'Internal States failed', err);
         if (!isCurrent() || !canRequest()) return;
         failures.set(key, String(err?.message || err));
-        toastr.warning(`Internal States could not be written: ${err?.message || err}`, PRODUCT_NAME);
+        // Opening a chat with no API is not worth a message on the screen: the section under the reply says it.
+        if (button || !isNoApi(err)) toastr.warning(`Internal States could not be written: ${err?.message || err}`, PRODUCT_NAME);
     } finally {
         inFlight.delete(key);
         if (isCurrent()) {

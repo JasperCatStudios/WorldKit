@@ -13,7 +13,7 @@ Worldkit is a SillyTavern extension that makes a story feel like a living world.
 
 Most parts are off until you switch them on, so you can start small.
 
-> **Beta.** **Activities** is not finished (some tiles say "Coming soon"), and **mobile** works but is in beta, with a proper optimization pass planned. See [Activities](docs/ACTIVITIES.md) and [how to report a bug](docs/REPORTING-BUGS.md).
+> **Beta.** **Mobile** works but is in beta. See [how to report a bug](docs/REPORTING-BUGS.md).
 
 ![The Worldkit menu](docs/images/modules-tab.png)
 
@@ -41,13 +41,13 @@ Click any picture to see it full size.
 | :---: | :---: |
 | [![Combat, 4 against 4](docs/images/combat.png)](docs/images/combat.png) | [![Combat result](docs/images/combat-result.png)](docs/images/combat-result.png) |
 
-| Activities hub (beta) | Tea Time (beta) |
+| Activities hub | Tea Time |
 | :---: | :---: |
-| [![Activities hub (beta)](docs/images/activities-hub.png)](docs/images/activities-hub.png) | [![Tea Time (beta)](docs/images/activities-tea.png)](docs/images/activities-tea.png) |
+| [![Activities hub](docs/images/activities-hub.png)](docs/images/activities-hub.png) | [![Tea Time](docs/images/activities-tea.png)](docs/images/activities-tea.png) |
 
-| Kitchen (beta) | Scene and weather |
+| Kitchen | Scene and weather |
 | :---: | :---: |
-| [![Kitchen (beta)](docs/images/activities-kitchen.png)](docs/images/activities-kitchen.png) | [![Scene and weather](docs/images/scene-settings.png)](docs/images/scene-settings.png) |
+| [![Kitchen](docs/images/activities-kitchen.png)](docs/images/activities-kitchen.png) | [![Scene and weather](docs/images/scene-settings.png)](docs/images/scene-settings.png) |
 
 | Remembering battle history | Content Kit |
 | :---: | :---: |
@@ -75,7 +75,7 @@ Click any picture to see it full size.
 | **Games** | Chess, 21, poker, whist, battleship and more, played against your characters. |
 | **Combat** | Battles on a map, or turn by turn, by the rules of your world. Fire Emblem, Bleach, Black Clover and Attack on Titan are built in, or write your own. No art needed. |
 | **Scene** | A map of places with backgrounds, and weather over the chat. |
-| **Activities** (beta) | Missions with a party, flying, archery, a rhythm duel and arcade games, and cooking, fishing, gardening, crafting, tea and study. See [Activities](docs/ACTIVITIES.md). |
+| **Activities** | Maps to explore, missions with a party, a drill for every skill, flying, archery, a rhythm duel and arcade games, and cooking, fishing, gardening, crafting, tea and study. See [Activities](docs/ACTIVITIES.md). |
 
 ## Install
 
@@ -90,7 +90,7 @@ Or clone it by hand into `SillyTavern/public/scripts/extensions/third-party`.
 | | |
 | :--- | :--- |
 | [User guide](docs/USER-GUIDE.md) | Every tab and feature, step by step |
-| [Activities](docs/ACTIVITIES.md) | What works in the beta, and its settings |
+| [Activities](docs/ACTIVITIES.md) | What there is to do, and its settings |
 | [Content pack](docs/CONTENT-PACK.md) | The optional Worldkit-Content repository |
 | [Make an activity](docs/MAKE-AN-ACTIVITY.md) · [Art and sounds](docs/ASSETS-README.md) | Customize Activities |
 | [World builder agent](docs/WORLD-BUILDER-AGENT.md) | Have an AI agent build a world from wiki pages |

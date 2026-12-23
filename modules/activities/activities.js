@@ -33,6 +33,8 @@ import { boardCard } from './games/board.js';
 import { topScore } from '../../src/activity-drill-moves-core.js';
 import { mountsOf, topFlight } from '../../src/activity-flight-core.js';
 import { runMissions } from './games/mission-ui.js';
+import { runExplore } from './games/explore-ui.js';
+import { renderExploreEditor } from './explore-editor.js';
 import { examTarget, examPlan, credentialName, examAllowed } from '../../src/activity-exam-core.js';
 import { runKitchen } from './games/kitchen-ui.js';
 import { runMeal } from './games/meal-ui.js';
@@ -45,6 +47,7 @@ import { unknownKindHelp } from '../../src/activity-customize-core.js';
 import { renderActivitiesPane, ACTIVITIES_CHANGED_EVENT } from './activities-pane.js';
 import { attachCharacterFinder, rememberJoiners } from '../../src/character-find.js';
 import { teaMenu, teaChoices, snackChoices } from '../../src/activity-tea-core.js';
+import { drillSkills, drillsForSkill } from '../../src/activity-drill-core.js';
 import { tiredText } from '../../src/activity-energy-core.js';
 import {
     activitySettings, saveActivitySettings, activePreset, partnerList, cardOf, studySubjects, subjectsOf, userName,
@@ -53,7 +56,7 @@ import {
 
 /**
  * The Activities module (fork): a fourth floating button that opens a hub of things to do together with a
- * character: Study now, with Brewing, Tea Time, Cooking, Fishing, Gardening and training drills to come. The
+ * character: tea, meals, cooking, crafting, study, drills, games, missions and maps to explore. The
  * button has its own colour (green) so the four are told apart at a glance; the window uses the same black
  * theme as Games and Combat. Loading is isolated by index.js, so a fault here takes nothing else with it.
  */
@@ -72,6 +75,11 @@ const ALONE = '__alone__';
 
 let win = null;
 let partnerName = '';
+/** Where the player was on the Explore map when they went to do something there; leaving that leads back. */
+let mapBack = null;
+/** Where they were last in this chat, for the next time Explore is opened. */
+let lastPlace = null;
+let stopExplore = null;
 let currentTab = 'study';
 
 /**
@@ -87,11 +95,11 @@ try { window.WorldkitActivities = Object.freeze({ register: registry.register, u
  */
 function openActivity(a) {
     const harvest = { cook: showCookSetup, fish: showFishSetup, garden: showGardenScreen };
-    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, meal: showMealChoice, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, flight: showFlight, archery: showArchery, rhythm: showRhythm, chain: showArcade, dodge: showArcade, quest: showArcade, exam: showExam, mission: showMission, [CUSTOM_KIND]: showCustom };
+    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, meal: showMealChoice, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, flight: showFlight, archery: showArchery, rhythm: showRhythm, chain: showArcade, dodge: showArcade, quest: showArcade, exam: showExam, mission: showMission, explore: showExplore, [CUSTOM_KIND]: showCustom };
     const open = byKind[a.kind];
     if (!open) return false;
     // Every screen after the menu has a Back button in the header.
-    ensureWindow().setBack(true);
+    ensureWindow().setBack(true, mapBack ? 'Map' : 'Menu');
     open(a);
     // Any activity can name a looping music tag; the setup screens above stop earlier music first, so this starts after them.
     const track = a.music || (a.kind === 'craft' ? activePreset().crafts?.[a.craft]?.music : '');
@@ -114,7 +122,7 @@ function endCustomRun() {
 
 function ensureWindow() {
     if (win) return win;
-    win = createActivityWindow({ onClose: () => { endCustomRun(); stopMusic(); }, onBack: () => backToMenu() });
+    win = createActivityWindow({ onClose: () => { mapBack = null; stopExplore?.(); endCustomRun(); stopMusic(); }, onBack: () => backToMenu() });
     return win;
 }
 
@@ -165,6 +173,12 @@ function toast(kind, message) {
 function showHub() {
     endCustomRun();
     stopMusic();
+    if (mapBack && chatOpen()) {
+        const back = mapBack;
+        const map = activePreset().activities.find(a => a.kind === 'explore');
+        mapBack = null;
+        if (map) { showExplore(map, back); return; }
+    }
     const w = ensureWindow();
     const preset = activePreset();
     w.setView('hub');
@@ -218,21 +232,21 @@ function showHub() {
         if (!items.length) grid.append(el('p', 'snpc-act-note', 'Nothing here yet.'));
         const alone = partnerName === ALONE;
         for (const a of items) {
-            const needsPartner = alone && !a.solo && !a.soon && !activitySettings().debugMode;
+            const needsPartner = alone && !a.solo && !a.unsupported && !activitySettings().debugMode;
             const es = energyStatus(a);
             // A mission already under way is taken up again, tired or not.
             const under = a.kind === 'mission' && Boolean(missionRun());
-            const tired = !a.soon && !es.ok && !under;
-            const tile = el('button', `snpc-act-tile-card${a.soon ? ' is-soon' : ''}${needsPartner || tired ? ' is-locked' : ''}`);
+            const tired = !a.unsupported && !es.ok && !under;
+            const tile = el('button', `snpc-act-tile-card${a.unsupported ? ' is-soon' : ''}${needsPartner || tired ? ' is-locked' : ''}`);
             tile.type = 'button';
-            if (a.soon || needsPartner || tired) tile.setAttribute('aria-disabled', 'true');
+            if (a.unsupported || needsPartner || tired) tile.setAttribute('aria-disabled', 'true');
             tile.append(el('i', `fa-solid ${a.icon}`));
             tile.append(el('strong', '', ARCADE[a.kind] ? arcadeName(a, worldId()) : a.label)); // the name the game has in this world, as in its window
-            tile.append(el('small', '', a.unsupported ? `Unknown kind: ${a.kind}` : a.soon ? 'Coming soon' : under ? 'A mission is under way. Go on with it.' : (a.blurb || '')));
+            tile.append(el('small', '', a.unsupported ? `Unknown kind: ${a.kind}` : under ? 'A mission is under way. Go on with it.' : (a.blurb || '')));
             if (needsPartner) tile.append(el('small', 'snpc-act-lock', 'Needs a partner'));
             else if (tired) tile.append(el('small', 'snpc-act-lock', tiredText(es.energy, es.cost)));
-            else if (!a.soon && es.active && es.cost > 0) tile.append(el('small', 'snpc-act-cost', `Costs ${es.cost} energy`));
-            if (!a.soon) {
+            else if (!a.unsupported && es.active && es.cost > 0) tile.append(el('small', 'snpc-act-cost', `Costs ${es.cost} energy`));
+            if (!a.unsupported) {
                 const info = activityStreakInfo(a, alone ? '' : partnerName);
                 if (info.text || info.bonus) {
                     const streak = el('small', 'snpc-act-streak');
@@ -245,10 +259,9 @@ function showHub() {
             }
             tile.addEventListener('click', () => {
                 if (a.unsupported) { toast('info', unknownKindHelp(a.kind)); return; }
-                if (a.soon) { toast('info', `${a.label} is coming soon.`); return; }
                 if (needsPartner) { toast('info', `${a.label} needs someone to share it with. Pick a partner above.`); return; }
                 if (tired) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); return; }
-                if (!openActivity(a)) toast('info', `${a.label} is coming soon.`);
+                if (!openActivity(a)) toast('info', `${a.label} cannot be opened: its preset names something this version does not have.`);
             });
             grid.append(tile);
         }
@@ -1062,7 +1075,7 @@ function showArchery(activity) {
 const rankAt = (weapon) => { const k = bestSkillOf(weapon.profs); return k ? skillStanding(k.id)?.rankIndex ?? -1 : -1; };
 
 /** A skill drill: pick what it trains (when the drill does not say) and how hard, then drill. The drill itself is preset data. */
-function showDrill(activity) {
+function showDrill(activity, chosen = '') {
     stopMusic();
     const w = ensureWindow();
     const preset = activePreset();
@@ -1070,24 +1083,37 @@ function showDrill(activity) {
     const partner = pickedPartner();
     const es = energyStatus(activity);
     if (!es.ok) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
-    const drill = preset.drills?.[activity.drill];
+    const subjects = allSubjects();
+    // The tile with all the drills of the world: one for each skill, and the player picks.
+    const many = activity.drill === 'skills';
+    const ids = Object.keys(preset.drills || {});
+    const known = ids.filter(id => drillSkills(preset.drills[id]).some(p => subjects.some(q => q.id === p)));
+    const choices = many ? (known.length ? known : ids) : [];
+    const drillId = many ? [chosen, s.skillDrill].find(id => choices.includes(id)) || choices[0] : activity.drill;
+    const drill = preset.drills?.[drillId];
     if (!drill) { toast('warning', `${activity.label} has no drill data.`); showHub(); return; }
     w.setView('hub');
     w.setTitle(activity.label, activity.icon || 'fa-bullseye');
 
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
+    if (many) {
+        const row = choiceRow('Which drill', choices.map(id => [id, preset.drills[id].label, drillSkills(preset.drills[id]).map(p => subjects.find(q => q.id === p)?.label).filter(Boolean).slice(0, 2).join(', ')]), () => drillId, (id) => { s.skillDrill = id; }, () => { showDrill(activity, s.skillDrill); w.main.querySelector('.snpc-fly-choice.is-chosen')?.focus({ preventScroll: true }); });
+        row.paint();
+        box.append(row.group);
+    }
     box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}, and the last three are a spar against them`}.`.trim()));
-    const best = drillBest(activity.id);
+    const bestKey = many ? `skill-${drillId}` : activity.id;
+    const best = drillBest(bestKey);
     if (best) box.append(el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (combo ${best.combo}).`));
 
     // What it trains: the drill's own proficiency when it names one the combat type has, else any the player picks.
-    const subjects = allSubjects();
-    const fixed = subjects.find(p => p.id === drill.prof);
+    const fits = subjects.filter(p => drillSkills(drill).includes(p.id));
+    const fixed = fits.length === 1 ? fits[0] : null;
     const subject = el('select', 'snpc-act-select');
     subject.setAttribute('aria-label', 'Skill to train');
     if (fixed) subject.append(new Option(fixed.label, fixed.id));
-    else for (const p of subjects) subject.append(new Option(p.label, p.id));
+    else for (const p of fits.length ? fits : subjects) subject.append(new Option(p.label, p.id));
     if (!subjects.length) subject.append(new Option('No skill (just practice)', ''));
     subject.disabled = Boolean(fixed) || !subjects.length;
     box.append(field('Trains', subject));
@@ -1106,9 +1132,9 @@ function showDrill(activity) {
         saveActivitySettings();
         seat(w, partner, drill.terms.place ? `At ${drill.terms.place}` : activity.label);
         w.userName = userName();
-        const again = () => showDrill(activity);
+        const again = () => showDrill(activity, drillId);
         runDrill(w, {
-            partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, drill, difficulty: s.difficulty,
+            partner: partner.alone ? '' : partner.name, activityId: activity.id, bestKey, label: many ? drill.label : activity.label, drill, difficulty: s.difficulty,
             subject: subject.value, subjectLabel: subject.selectedOptions[0]?.textContent || '', onLeave: () => showHub(), onAgain: again,
             // The partner's skill in what the drill trains sets how well they do in the spar at the end.
             partnerTier: partner.alone ? 0 : craftTier(subject.value, partner.name),
@@ -1120,7 +1146,7 @@ function showDrill(activity) {
     row.append(go, back);
     box.append(row);
     {
-        const board = boardCard({ board: activity.id, profs: [drill.prof || subject.value].filter(Boolean), top: topScore(drill.rounds, drill.mechanic), partner: partner.alone ? '' : partner.name });
+        const board = boardCard({ board: bestKey, profs: [drill.prof || subject.value].filter(Boolean), top: topScore(drill.rounds, drill.mechanic), partner: partner.alone ? '' : partner.name });
         if (board) box.append(board);
     }
     w.main.replaceChildren(box);
@@ -1183,8 +1209,7 @@ function showExam(activity) {
     const info = el('p', 'snpc-act-note');
     const planFor = () => {
         const o = options.find(x => x.id === subject.value) || options[0];
-        const ids = Object.keys(drills).filter(id => !drills[id].prof || drills[id].prof === o.id);
-        const plan = examPlan(preset, o.target, ids.length ? ids : Object.keys(drills), drills);
+        const plan = examPlan(preset, o.target, drillsForSkill(drills, o.id), drills);
         return { o, plan, name: credentialName(o.target.tierName, credential) };
     };
     const drawInfo = () => {
@@ -1225,6 +1250,27 @@ function showMission(activity) {
     if (!es.ok && !missionRun()) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
     w.userName = userName();
     runMissions(w, { activity, partner: pickedPartner(), seat, onLeave: () => showHub(), onAgain: () => showMission(activity) });
+}
+
+/** Exploring: walk about on the maps of this world (games/explore-ui.js). What is done in a place leads back to it. */
+function showExplore(activity, from = lastPlace) {
+    stopMusic();
+    const w = ensureWindow();
+    w.setBack(true);
+    w.userName = userName();
+    void runExplore(w, {
+        activity, from, seat,
+        openActivity: (a, partner, back) => { partnerName = partner || ALONE; mapBack = back; if (!openActivity(a)) { mapBack = null; showExplore(activity, back); } },
+        onPlace: (at) => { lastPlace = at; },
+        onStop: (fn) => { stopExplore = fn; },
+        onEdit: () => {
+            w.setView('hub'); w.setTitle('Explore maps', 'fa-pen');
+            const host = el('div', 'snpc-act-setup wk-exped');
+            w.main.replaceChildren(host);
+            void renderExploreEditor(host, { onDone: () => showExplore(activity) });
+        },
+        onLeave: () => showHub(),
+    });
 }
 
 /** A drop-in activity: seats the partner, checks the energy and hands the registered run function its api. */
@@ -1335,6 +1381,7 @@ jQuery(() => {
     eventSource.on(event_types.CHAT_CHANGED, () => {
         // A new chat has other people in it: the window closes and the partner pick starts over.
         partnerName = '';
+        lastPlace = null;
         stopMusic();
         if (win?.isOpen()) win.close();
         renderActivitiesButton();

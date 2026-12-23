@@ -24,7 +24,7 @@ import { assetCandidates, entryFor } from '../../src/activity-assets.js';
 import { ASSET_MANIFEST } from '../../src/activity-assets-manifest.js';
 import { recordTalk } from '../../src/talk-store.js';
 import { newTalkId } from '../../src/talk-log.js';
-import { combatPrefs, activeCombatType, isPersonaChar, isCombatDisabled } from '../../src/combat-access.js';
+import { combatPrefs, activeCombatType, isMarkedPersona, isCombatDisabled } from '../../src/combat-access.js';
 import { getTypeData, hasTypeData } from '../../src/combat-store.js';
 import { playerRecord } from '../../src/ui-starter-sheet.js';
 import { addXp, setRank, setStat } from '../../src/combat-edit.js';
@@ -107,7 +107,7 @@ export function activityStore() {
 const saveStore = () => getContext()?.saveMetadataDebounced?.();
 
 /**
- * Who can be the partner: every Worldkit character except persona cards and the ones switched off for combat,
+ * Who can be the partner: every Worldkit character except who you are playing, cards with the persona box ticked and the ones switched off for combat,
  * and the chat's current character if it is not one of them.
  * @returns {{ name: string, id: string, avatar: string }[]}
  */
@@ -115,7 +115,7 @@ export function partnerList() {
     const me = userName().toLowerCase();
     const out = [];
     for (const c of getSettings().characters || []) {
-        if (!c?.name || isPersonaChar(c) || isCombatDisabled(c)) continue;
+        if (!c?.name || isMarkedPersona(c) || isCombatDisabled(c)) continue;
         if (String(c.name).trim().toLowerCase() === me) continue;
         out.push({ name: c.name, id: c.id || c.name, avatar: c.imageUrl || '' });
     }
@@ -859,7 +859,7 @@ export function boardFor({ board, profs = [], top, partner = '', taste = '' }) {
         const type = activeCombatType();
         const me = userName();
         const gone = new Set(missionDead().map(d => String(d?.name || '').toLowerCase()));
-        const people = !type ? [] : (getSettings().characters || []).filter(c => c?.name && !isPersonaChar(c) && !isCombatDisabled(c) && !gone.has(String(c.name).toLowerCase()) && hasTypeData(c, type.dataKey)).map((c) => {
+        const people = !type ? [] : (getSettings().characters || []).filter(c => c?.name && !isMarkedPersona(c) && String(c.name).trim().toLowerCase() !== me.toLowerCase() && !isCombatDisabled(c) && !gone.has(String(c.name).toLowerCase()) && hasTypeData(c, type.dataKey)).map((c) => {
             const held = getTypeData(c, type.dataKey)?.profs || {};
             const rank = Math.max(0, ...profs.map((id) => { const p = (type.proficiencies || []).find(x => x.id === id); const ladder = p && ladderOf(type, p.ladder); const r = held[id]?.rank; return !ladder?.rungs?.length || r == null ? 0 : (rungIndex(ladder, r) + 1) / ladder.rungs.length; }));
             return { name: c.name, ability: abilityOf({ rank, taste: taste ? matchPref(c.prefs, 'activity', taste) : null, ...(({ speed, handling }) => ({ speed, handling }))(runnerOf(type, getTypeData(c, type.dataKey))) }) };

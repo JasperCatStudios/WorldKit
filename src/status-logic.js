@@ -711,7 +711,7 @@ export function getChatSystem() {
 }
 
 /** Ties the open chat to the system in use. */
-function rememberChatSystem() {
+export function rememberChatSystem() {
     const metadata = getMetadata();
     if (!metadata || !hasOpenChat()) return false;
 

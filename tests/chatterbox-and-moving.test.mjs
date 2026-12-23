@@ -7,12 +7,12 @@ import { faceForFeeling, faceForReaction, framePortrait, readMovingPack, talkTim
 test('Chatterbox is offered only the tags it acts on', () => {
     const table = chatterboxTable(DEFAULT_TONE_TAGS);
     for (const name of Object.keys(table)) assert.ok(CHATTERBOX_TONES.includes(name));
-    for (const gone of ['sigh', 'curious', 'uncertain', 'flirtatious', 'amused', 'reverent']) assert.ok(!(gone in table), gone);
+    for (const gone of ['curious', 'uncertain', 'flirtatious', 'amused', 'reverent']) assert.ok(!(gone in table), gone);
     assert.equal(Object.keys(table).length, CHATTERBOX_TONES.length);
     assert.ok(!('whisper' in chatterboxTable(DEFAULT_TONE_TAGS, new Set(['whisper']))), 'a tag made standalone is not offered');
     const prompt = buildDeliveryPrompt(table, {}, { inline: new Set() });
     assert.match(prompt, /  whisper:/);
-    assert.doesNotMatch(prompt, /  (sigh|amused|reverent):/);
+    assert.doesNotMatch(prompt, /  (amused|reverent):/);
 });
 
 test('a reaction picks a face the portrait has', () => {

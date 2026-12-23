@@ -51,13 +51,13 @@ const typing = (t) => { const tag = (t?.tagName || '').toLowerCase(); return tag
 const buzz = (ms) => { try { if (touchDevice()) navigator.vibrate?.(ms); } catch { /* no vibration */ } };
 
 /** The "what to do" line for each move, and how to do it on the device in hand, shown above the stage all through the drill. */
-function moveGuide(mech, mark, lanes, twist, friend) {
+function moveGuide(mech, mark, lanes, twist, friend, hit = 'Hit') {
     const key = actionKeyLabel(activitySettings().actionKey);
     const laneKeys = lanes === 3 ? 'Left, Down or Right (or A, S or D)' : 'Left or Right (or A or D)';
     const g = {
         target: [`Press when the ${mark} is inside the green ring.`, pick('Tap the big button. The middle of the ring scores most.', `Press the big button, ${key} or Space. The middle of the ring scores most.`)],
-        popup: [`Hit each ${mark} as it pops up, before it fades.`, pick('Tap it with your finger. Tapping an empty square breaks your combo.', 'Click it, or press its number: 1 2 3 is the top row, 7 8 9 the bottom (or use the number pad).')],
-        swipe: ['Strike the way the arrow points, just as the ring closes on it.', pick('Swipe across the picture that way, or tap the arrow buttons under it.', 'Press that arrow key (or W A S D), or click the arrow buttons under the picture.')],
+        popup: [`${hit} each ${mark} as it pops up, before it fades.`, pick('Tap it with your finger. Tapping an empty square breaks your combo.', 'Click it, or press its number: 1 2 3 is the top row, 7 8 9 the bottom (or use the number pad).')],
+        swipe: ['Strike the way the arrow points, just as the ring closes on it.', pick('Swipe across the picture that way, or tap the arrow buttons under it.', 'Press that arrow key (or W A S D), or click the arrow buttons.')],
         sigil: ['Join the numbered points in order: 1, then 2, then 3, before the bar runs out.', pick('Drag your finger through them, or tap them one by one. Leave a crossed-out point alone.', 'Drag the mouse through them, click them one by one, or press their numbers. Leave a crossed-out point alone.')],
         beat: ['Hit each lane as its mark reaches the line at the bottom.', pick('Tap the lane, or the buttons under it.', `Press ${laneKeys}, or click the buttons under the lanes.`)],
         track: [`Hit each ${mark}. Leave the ${friend} alone.`, pick('Tap it. The middle scores most, and small ones far away are worth more. Five hits fill Focus, which slows time.', 'Click it, or aim with the arrow keys and press Space. The middle scores most, and small ones far away are worth more. Five hits fill Focus (press F), which slows time.')],
@@ -96,7 +96,7 @@ export function runDrill(win, ctx) {
     const range = mech === 'track' ? RANGES[rangeOf(worldId())] : null;
     const own = drill.terms?.mark || 'target';
     const mark = range && own === 'target' ? range.mark : own;
-    const best = exam ? null : drillBest(ctx.activityId || drill.id);
+    const best = exam ? null : drillBest(ctx.bestKey || ctx.activityId || drill.id);
     let raf = 0;
     let last = 0;
     let finished = false;
@@ -190,7 +190,8 @@ export function runDrill(win, ctx) {
             b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (drill.sound) sfx(drill.sound); act({ type: 'cell', cell: i }); });
             // A keyboard press of a focused cell (Enter or Space) counts too; a pointer press already counted above.
             b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); act({ type: 'cell', cell: i }); } });
-            const ringEl = el('span', 'snpc-drill-cellring');
+            const ringEl = el('span', `snpc-drill-cellring${drill.terms?.icon ? ' has-icon' : ''}`);
+            if (drill.terms?.icon) { const i = el('i', `fa-solid ${drill.terms.icon}`); i.setAttribute('aria-hidden', 'true'); ringEl.append(i); }
             b.append(ringEl);
             field.append(b);
             return { b, ringEl };
@@ -536,10 +537,10 @@ export function runDrill(win, ctx) {
         speak('end', '', rewards.grade);
         const hits = run.results.filter(q => q !== 'miss').length;
         const sparOut = sparOutcome(run);
-        const record = saveDrillBest(ctx.activityId || drill.id, run);
+        const record = saveDrillBest(ctx.bestKey || ctx.activityId || drill.id, run);
         const sparText = !sparOut ? '' : sparOut.winner === 'player' ? `You won the spar against ${partner}, ${sparOut.mine} to ${sparOut.theirs}.`
             : sparOut.winner === 'partner' ? `${partner} won the spar, ${sparOut.theirs} to ${sparOut.mine}.` : `The spar with ${partner} was a draw, ${sparOut.mine} each.`;
-        const board = { board: ctx.activityId || drill.id, label, profs: [ctx.subject || drill.prof].filter(Boolean), top: topScore(run.rounds, mech), partner };
+        const board = { board: ctx.bestKey || ctx.activityId || drill.id, label, profs: [ctx.subject || drill.prof].filter(Boolean), top: topScore(run.rounds, mech), partner };
         const lines = settleActivity({
             extra: scoreNews(board, record, run.points),
             activityId: ctx.activityId || drill.id, label, partner, subject: ctx.subject || '', lines: win.talk(),
@@ -561,7 +562,7 @@ export function runDrill(win, ctx) {
 
     draw();
     speak('start');
-    { const [line, how] = moveGuide(mech, mark, lanesNow, ctx.twist || '', range?.friend); guide.set(line, { how }); }
+    { const [line, how] = moveGuide(mech, mark, lanesNow, ctx.twist || '', range?.friend, drill.terms?.hit); guide.set(line, { how }); }
     status.textContent = 'Get ready...';
     last = performance.now();
     raf = requestAnimationFrame(frame);

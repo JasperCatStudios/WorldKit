@@ -243,7 +243,12 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         },
         setSub(text) { whoSub.textContent = text; },
         /** Shows or hides the header's Back button (it takes the player to the menu). */
-        setBack(on) { backBtn.hidden = !on; },
+        setBack(on, to = 'Menu') {
+            backBtn.hidden = !on;
+            backBtn.lastChild.textContent = ` ${to}`;
+            backBtn.title = `Back to the ${to.toLowerCase()}`;
+            backBtn.setAttribute('aria-label', backBtn.title);
+        },
         /** Removes the window for good (the Back button builds a fresh one), so anything still running in it sees it closed. */
         destroy() { root.classList.remove('is-open'); root.remove(); },
         /**

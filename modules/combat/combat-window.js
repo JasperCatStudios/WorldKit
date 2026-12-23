@@ -27,7 +27,7 @@ import { addRecord, tallyAgainst, rivalryBlock } from '../../src/rivalry.js';
 import { tallyText } from '../../src/rivalry-core.js';
 import { openRivalryEditor } from '../../src/ui-rivalry.js';
 import { rate, calibrate, hasBody, easeFor, easedFoe, SPAR_SHARE } from '../../src/combat-pace.js';
-import { armPeople, sheetGate, withoutSheet } from '../../src/ui-starter-sheet.js';
+import { armPeople, playerRecord, sheetGate, withoutSheet } from '../../src/ui-starter-sheet.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 import { activeCombatType, combatPrefs, personaRecordFor, isPersonaChar, isCombatDisabled, genericClasses, enemyPortraitUrl } from '../../src/combat-access.js';
 import { expandGenericPicks, tidyGenericPicks, genericCount, isGeneric, MAX_GENERIC_COUNT, MAX_GENERIC_SIDE } from '../../src/combat-generic.js';
@@ -1257,6 +1257,28 @@ export function missionFigures(party, foes) {
     const { fighters } = startFight(type, people.map(p => ({ id: p.id, name: p.record.name, side: p.side, basic: p.side === 'player', data: startData(p.record, type) })), { mode: 'fight', seed: 1 });
     const look = ({ id, record, side }) => ({ name: record.name, words: lookWords(record), side, style: weaponStyle(fighters[id]), portrait: typeof record.imageUrl === 'string' ? record.imageUrl : '', names: figureNames(fighters[id], [record.className, record.like].filter(Boolean)) });
     return { party: people.filter(p => p.side === 'player').map(look), foes: people.filter(p => p.side === 'foe').map(look), show: showPose };
+}
+
+/**
+ * The map figures of the player and these people, for exploring: by name, as showPose takes them. Somebody without a combat sheet,
+ * or in a world without a combat type, has the picture in their name or their portrait.
+ */
+export function folkFigures(me, names) {
+    const type = activeCombatType();
+    const cards = (getSettings().characters || []);
+    const out = {};
+    const wanted = [[me, playerRecord()], ...names.map(n => [n, cards.find(c => String(c?.name || '').trim().toLowerCase() === String(n).trim().toLowerCase())])];
+    for (const [name, record] of wanted) {
+        const extra = [record?.className, record?.like].filter(Boolean);
+        const look = { name, words: record ? lookWords(record) : name, side: 'player', style: 'fists', portrait: typeof record?.imageUrl === 'string' ? record.imageUrl : '', names: [name, ...extra] };
+        out[name] = look;
+        if (!type || !record) continue;
+        try {
+            const { fighters } = startFight(type, [{ id: 'x', name, side: 'player', basic: true, data: startData(record, type) }], { mode: 'fight', seed: 1 });
+            Object.assign(look, { style: weaponStyle(fighters.x), names: figureNames(fighters.x, extra) });
+        } catch (err) { console.warn(`[Worldkit] no combat look for ${name}`, err); }
+    }
+    return out;
 }
 
 /** Whether the fight this mission began is still going on; `show` brings its window back. */

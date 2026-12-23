@@ -347,7 +347,7 @@ function drawVoiceSettings(container) {
     }));
     connection.append(urlRow, status, note(`On a phone, use the address of the computer running ${engineName} (for example http://192.168.1.20:${port}), not localhost.`));
     if (chatterbox) {
-        connection.append(note(`English only. Chatterbox acts on these delivery tags, by making the voice more or less intense: ${CHATTERBOX_TONES.join(', ')}. It has no true whisper or shout, and no laugh or sigh sounds. The story model is told to use only these, and any other tag is left out.`));
+        connection.append(note(`English only. Chatterbox acts on these delivery tags, by making the voice more or less intense: ${CHATTERBOX_TONES.join(', ')}. A real whisper, and the sound of a laugh or a sigh, depend on the server you run. The story model is told to use only these, and any other tag is left out.`));
     }
     if (engine !== 'elevenlabs') container.append(connection);
     else container.append(buildCloudEngineSettings(engine));

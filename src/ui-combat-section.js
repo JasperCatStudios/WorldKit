@@ -6,7 +6,7 @@ import { planFromLegacy } from './combat-plan.js';
 import { setStyle } from './combat-edit.js';
 import { STYLE_KEYS, STYLE_LABELS, defaultStyle, normalizeStyle } from './combat-style.js';
 import { setStat, setMeta, setRank, setStatus, setAbilities, setXp, setLevel, removeUnknown, visibleProfs } from './combat-edit.js';
-import { combatPrefs, allTypes, activeCombatType, isPersonaChar, setPersonaChar } from './combat-access.js';
+import { combatPrefs, allTypes, activeCombatType, isMarkedPersona, setPersonaChar } from './combat-access.js';
 import { runMigration } from './combat-run.js';
 import { generateCombatSheet } from './combat-generate.js';
 import { abilityPicker } from './ui-abilities.js';
@@ -55,10 +55,10 @@ const field = (label, input, hint) => {
 /** The "Persona" checkbox: whether this character is somebody the player can play. */
 export function buildPersonaToggle(record) {
     const wrap = el('label', 'sillynpc-combat-persona');
-    wrap.title = 'A persona is somebody you can play. When your active persona has this name, you fight with the stats on this character. Characters in the OC category are personas automatically.';
+    wrap.title = 'A persona is somebody you can play. When your active persona has this name, you fight with the stats on this character. Somebody with this ticked is not offered as a partner in Activities.';
     const box = el('input');
     box.type = 'checkbox';
-    box.checked = isPersonaChar(record);
+    box.checked = isMarkedPersona(record);
     box.addEventListener('change', () => setPersonaChar(record, box.checked));
     wrap.append(el('span', '', 'Persona'), box);
     const hint = el('small', 'notes sillynpc-persona-hint', 'Tick this on the card that is you. If a card has the same name as your persona and this is not ticked, you appear twice in combat, the games, the phone and the scene.');

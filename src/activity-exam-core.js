@@ -104,8 +104,10 @@ export function examPlan(preset, target, drillIds, drills = {}) {
         const drill = pool[i % pool.length];
         const own = MOVE_MECHANICS.includes(drills?.[drill]?.mechanic) ? drills[drill].mechanic : 'target';
         // The drill's own move the first time, then a move not used yet in this exam (all five before any comes back).
-        const order = [own, ...MOVE_MECHANICS.filter(m => m !== own)];
-        if (used.size >= MOVE_MECHANICS.length) used.clear();
+        // A drill that names its moves is only tested by those, so the exam stays about the skill.
+        const fit = drills?.[drill]?.moves?.length ? drills[drill].moves : MOVE_MECHANICS;
+        const order = [own, ...fit.filter(m => m !== own)];
+        if (order.every(m => used.has(m))) used.clear();
         const mechanic = order.find(m => !used.has(m)) || own;
         used.add(mechanic);
         tests.push({

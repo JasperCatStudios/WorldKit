@@ -1,6 +1,6 @@
-# Activities (beta)
+# Activities
 
-> **Beta, not complete.** Activities is the newest part of Worldkit. It is switched on by default, and you can turn the whole thing off, button included, with **Activities on** in **Modules, Activities**. Some tiles say "Coming soon". More is planned with no dates promised. Expect changes, and please [report what you find](REPORTING-BUGS.md).
+It is switched on by default. **Activities on** in **Modules, Activities** turns the whole thing off, button included. Something not right? See [how to report a bug](REPORTING-BUGS.md).
 
 Activities is a hub (the green floating button) of things to do with a character, or alone. Finished activities can earn skill XP and cost a little energy.
 
@@ -15,7 +15,7 @@ Activities fits itself to the combat type you are playing. Fire Emblem and Bleac
 
 You can copy either one under **Customize an activity** and change it for your own world.
 
-## Working today
+## What there is to do
 
 Every activity has a highlighted **What to do** box at the top. It always says the next thing to do, and how, in the words of your device (a finger on a phone, a mouse and keys on a computer).
 
@@ -28,6 +28,8 @@ Every activity has a highlighted **What to do** box at the top. It always says t
 - **Crafting:** alchemy, smithing, sewing and gadgetry, where you pick materials and play hands-on steps (stirring, pouring, drawing a glyph, seating parts, tuning a drifting target, pressing a seal); see [CRAFT-STEPS.md](CRAFT-STEPS.md). **Experiment** lets you try materials with no recipe and find hidden ones, and the recipe book shows a clue for each one not found yet.
 - **Study:** a matching-pairs game with three board sizes and three difficulties. Play together, or take turns against your partner, who remembers what was turned over. **Pairs** can be switched from matching symbols to a symbol and its meaning (off by default).
 - **Training drills:** short, repeatable practice for one skill. Each drill has its own move: tap when the mark is in the ring, hit targets that pop up and fade, shoot on a range (Moving Targets, below), swipe the way the blade comes, trace a sigil, or keep a beat. Hits in a row build a combo that speeds the drill up, the last rounds can be a spar against your partner, and your best score is kept. Drills are data, so a world can add its own. Phones get bigger targets and a slower pace.
+- **Skill Drills**: a drill for every skill of the world. Fire Emblem has sword, lance, axe, bow, pads for brawling, black magic, triage for Faith, battle orders, a riding course, flying and a shield wall, and drills for the crafts; Bleach, Black Clover and Attack on Titan have their own. Each keeps its own best score.
+- **Explore:** walk around on maps made from your own pictures. See [Explore](#explore) below.
 - **Moving Targets:** targets run along rails, pop up, swing on ropes and fly past. Tap or click them, or steer a crosshair with the arrow keys and press Space. The middle scores most, small ones far away are worth more, gold ones three times as much. Leave the friendly one alone: it costs 50 points. Five hits fill **Focus** (F), which slows time for a few seconds, and the last targets come together. Your partner watches from the corner and reacts. Each world has its own range and targets, all drawn by WorldKit; painted backdrops from the Content Kit replace the drawn scenery when you have them.
 - **Archery Range** (Kidō Range in Bleach): ten shots against your partner, first at a standing target, then in wind, then at targets that move, and one long shot that counts three times. Fire Emblem has a longbow and fire magic, Bleach Kidō (a cero works the same way) and a spirit bow, Black Clover light arrows, Attack on Titan a rifle. Fire burns the target. **Three ways to aim:** *Point and hold* (move the sight, hold to draw, let go), *Pull back* (press on the target and pull the string back) and *Two taps* (stop a moving line, then another: one finger or one key is enough). **Aim help** makes a shot land where you point, so only the wind is left; off, you judge the drop by the marks. Your sheet counts: handling steadies your hand, speed draws faster, the third stat holds a full draw for longer; your partner shoots as well as their own sheet says. It trains the skill (Bow, Reason, Kidō, Cero, Archery, Mana Control, Marksmanship) and slowly a stat. No pictures are needed; the Content Kit's painted backdrops go behind the lane when they are there.
 - **Ring Flight** (Flying and Riding in Fire Emblem, Flash Step Run in Bleach): steer through a small country and collect the rings before time runs out, or race two laps against your partner. Fire Emblem has a pegasus, a wyvern and a horse; Black Clover a broom and a horse; Bleach flash step; Attack on Titan the ODM gear and a horse; any other world a glider and a horse. Drag to steer on a phone; arrow keys or W A S D, Space and Shift on a computer. **Your combat sheet counts:** speed, handling and a third stat make you faster, sharper in the turns and able to hurry for longer, your rank gives a little more reach, and your partner's own sheet decides how fast they race. Each run trains the skill (Flying, Riding, Broom Flight, Hohō, ODM Mobility, Mounted Work), and good runs slowly raise the stat itself, at most one point a day (**Good runs train stats** in the Activities settings turns that off). Your partner's portrait sits on their figure's head; without one they wear a hood. The country is drawn by WorldKit and needs WebGL, which nearly every browser has.
@@ -37,7 +39,7 @@ Every activity has a highlighted **What to do** box at the top. It always says t
 - **Quest Run:** run, jump and climb with a job to do, and every world has its own. **Fire Emblem, Village Rescue:** reach the villages before they burn and lead the people to the gate. **Bleach, Soul Burial:** send lost souls on before they become Hollows, with a flash step to cross the air. **Black Clover, Dungeon Relic:** find three keystones, take the relic and fly out on the broom while the dungeon falls in behind you. **Attack on Titan, Relay Across the District:** carry orders from post to post, swinging on the gear while the gas lasts. Other worlds lead lost travellers home. The road is put together anew for every run.
 - **High scores and leaderboards:** your best score in every drill, in Ring Flight, Rhythm Duel, Fishing, Cooking and at the Archery Range is kept across chats, for each player and world. Each has a leaderboard of the world's own characters: their scores come from the skill the game trains and from their stats, so the best of your world stand at the top. Only characters with a combat sheet are on it.
 - **Send to story:** every result has the button, like missions. Two switches in the Activities settings: **Beaten scores go in the story** adds whose score you beat, and **Others can beat your score** lets somebody near you beat it now and then, at most once per story day; your next reply hears about it, and they keep the score until you win your place back.
-- **Certification exam:** a graded set of drills for a skill's next rank, mixing the drill moves with twists (a feint, a faster pace, smaller targets). A scorecard fills in as you go, and a perfect test earns a second chance for a later miss. Pass every test to raise the skill by one rank and earn a credential (a seal, a badge, whatever the world calls it). Which credential depends on where the new rank sits on the skill's ladder. See [Who can examine](#who-can-examine) below.
+- **Certification exam:** a graded set of drills for a skill's next rank, made of the drills of that skill (a sword exam has sword tests), with twists (a feint, a faster pace, smaller targets). A scorecard fills in as you go, and a perfect test earns a second chance for a later miss. Pass every test to raise the skill by one rank and earn a credential (a seal, a badge, whatever the world calls it). Which credential depends on where the new rank sits on the skill's ladder. See [Who can examine](#who-can-examine) below.
 - **Share a Meal:** pick a dish and sit down to eat with somebody. No cooking needed: any dish of the world is there ready made, and food from your pack can go on the table (one is used up). A dish you cooked well counts for more. You can still share one straight after cooking.
 - **Missions:** a dungeon for you and up to three others, with fights, finds, a boss, loot and a rating. See [Missions](#missions) below.
 - **Your own activities:** add a small activity file of your own. See [MAKE-AN-ACTIVITY.md](MAKE-AN-ACTIVITY.md).
@@ -143,13 +145,29 @@ Between two places the party walks past a scene. What waits at the end is shown 
 ![Tea Time](images/activities-tea.png)
 ![The kitchen](images/activities-kitchen.png)
 
-## Not built yet
+## Explore
 
-More drill kinds (a flying run, a riding course, spell chains, triage) are planned.
+Your map figure walks around a picture of a place seen from above. Tap the ground to walk there, or use the arrow keys. Tap a person to go up to them: talk, have tea, eat, spar, or ask them to come along. A blue mark is a door. A gold mark is something to do, such as fishing at the pond, and leaving that activity brings you back to the map. **Places** goes straight to any place and shows who is where. People move about twice a day of your story, and somebody who died is not there. A talk is remembered like any other activity.
+
+WorldKit has no maps of its own: you add them, one set for each world. Without map figures, people are their portraits.
+
+### Making a set
+
+1. Open **Explore** and press **Edit maps** (or **Modules, Activities, Explore maps**), then **New set**. It belongs to the world you are in; **For** changes that.
+2. Press **Add pictures** and choose as many as you like. Square pictures work best; of any other the middle is used. Each becomes a place named after its file, and it can be explored right away. A name such as "Fishing pond" or "Library" already offers what is done there.
+3. If you want more, open a place and draw on it:
+   - **Wall** and **Floor**: drag over what cannot be walked on.
+   - **Door**: choose where it leads, then tap where it is. Put one in the other place too, for the way back.
+   - **To do**: choose an activity, then tap where it is done.
+   - **Start**: where you come in. **Size of people**: smaller for a wide view.
+   - **Often here**: somebody who is there about two times out of three.
+4. **Never on these maps** keeps enemies and people from elsewhere away.
+
+**Share** saves a set as a file, without its pictures. The maps are kept in `user/files/worldkit-explore.json` and the pictures in `user/images/worldkit-explore`.
 
 ## The certification exam
 
-The exam is for the **next rank** of one skill. It is a short run of drills, each harder than the last, and every test needs a share of the points. The first test you miss ends the exam, unless you earned a second chance with a perfect test and choose to use it. A pass raises the skill by one rank and gives the credential. A fail gives only a little XP.
+The exam is for the **next rank** of one skill. It is a short run of that skill's own drills, each harder than the last, and every test needs a share of the points. The first test you miss ends the exam, unless you earned a second chance with a perfect test and choose to use it. A pass raises the skill by one rank and gives the credential. A fail gives only a little XP.
 
 - **Ready first:** a skill must already hold about half of the XP toward its next rank, so train it before you sit the exam.
 - **Attempts:** one attempt per skill per story day.
@@ -176,4 +194,4 @@ The pane in **Modules, Activities** is grouped into **General**, **Table talk an
 - Energy cost only works while the Vitals tracker is on and tracks energy.
 - The sound map address points at a sound map file of your own. An example with one sound is in [examples/sound-map-example.json](examples/sound-map-example.json). A missing file is silent.
 
-More detail is in the [user guide](USER-GUIDE.md#activities-beta).
+More detail is in the [user guide](USER-GUIDE.md#activities).

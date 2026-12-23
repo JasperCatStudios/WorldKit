@@ -183,6 +183,9 @@ export function isPersonaChar(char) {
     return String(char.category || '').trim().toLowerCase() === 'oc';
 }
 
+/** Whether the persona box on the card was ticked by hand: somebody only the player plays, so nobody to invite or to rank against. */
+export const isMarkedPersona = (char) => Boolean(char) && !char.isPlayer && char.isPersona === true;
+
 export function setPersonaChar(char, on) {
     char.isPersona = Boolean(on);
     saveSettings();

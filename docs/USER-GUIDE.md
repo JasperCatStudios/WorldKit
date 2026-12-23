@@ -33,7 +33,7 @@ Worldkit makes a chat feel like a living world. Characters get their own portrai
 14. [Writing Rules](#writing-rules)
 15. [Appearance](#appearance)
 16. [Content Kit](#content-kit)
-17. [Activities (beta)](#activities-beta)
+17. [Activities](#activities)
 18. [Advanced](#advanced)
 19. [Troubleshooting](#troubleshooting)
 20. [Credits and licences](#credits-and-licences)
@@ -242,6 +242,7 @@ Worldkit's worlds are always available. Open the Worldkit menu and go to **World
 
 1. Go to **World Management**.
 2. In the list of worlds, click the radio button beside the world you want. The world marked **(in use)** is the current one.
+3. A chat keeps the world it was started in. With a chat open, you are asked whether it moves to the new world, as after a time skip. If not, opening that chat again brings its own world back.
 
 **Creating a world**
 
@@ -866,11 +867,11 @@ Under **Modules**, **Voices**, switch voices on and choose a **Voice Engine**:
 - Voices belong to an engine. Choose the engine first, then pick each character's voice on their page.
 - Every line a character says has a **Read aloud** button right after the words. It reads only that line. Press it again to stop. A line that has been read before plays at once. The Combat, Games and Activities windows have the same button in their talk.
 
-**Chatterbox and delivery tags.** Chatterbox has no true whisper or shout, and makes no laugh or sigh sounds. A tag makes the voice more or less intense:
+**Chatterbox and delivery tags.** A tag makes the voice more or less intense. Whether you also hear a real whisper, or a laugh or a sigh before the words, depends on the Chatterbox server you run. These tags are sent to it:
 
 - Much stronger: shout, angry, snarl, sobbing, cry, seething, pleading, scared, defiant
 - Stronger: excited, laugh, command, bite, sneer, trembling, ominous, nervous, playful, teasing
-- Calmer: whisper, murmur, hushed, breathy, intimate, tired, resigned, steady, dreamy, wistful
+- Calmer: whisper, murmur, hushed, breathy, intimate, sigh, tired, resigned, steady, dreamy, wistful
 - Flat: deadpan
 
 While Chatterbox is the engine, the story model is told to use only these. **Tonal Typography** marks the others as not used. This needs a Chatterbox server that takes a `tone`; another server reads the plain words.
@@ -1552,9 +1553,7 @@ WorldKit works fully without it. Fights, the battle map, the terrain and the fig
 
 ---
 
-## Activities (beta)
-
-> **Beta.** Activities is still being built. Some tiles say "Coming soon", and things may change.
+## Activities
 
 ### What it is
 
@@ -1572,12 +1571,15 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 - **A portrait for the table:** on a character's profile, **Gallery**, **Tea Time and Share a Meal portrait** takes an upload or one of their pictures. The best size is 800 x 1200, upright. See [the portrait guide](ACTIVITIES.md#portraits-for-tea-time-and-share-a-meal).
 - **Fishing and Gardening:** cast near a shadow, strike when the float goes under and keep the line's tension in the green; or keep plants happy three visits in a row, coming back later in between. A caught fish can go into any recipe that asks for a fish.
 - **Rhythm Duel:** a sparring bout to a beat, or to a song of your own from the music folder.
+- **Skill Drills:** a drill for every skill of the world, weapons included. An exam uses the drills of its own skill.
+- **Explore:** walk around on your own maps, meet people and find things to do. See [Explore](ACTIVITIES.md#explore).
 - **Signs in a Row:** repeat a chain of signs that grows by one each time.
 - **Survival Dodge:** stay out of everything that comes for 75 seconds.
 - **Quest Run:** a run with a job to do, another one in each world: rescue villagers, bury souls, take a relic out of a dungeon, or carry orders on the gear.
 - **Crafting:** alchemy and smithing.
 - **Study:** a matching-pairs game that builds what a character knows.
 - **Missions:** a dungeon for you and up to three others, on Easy, Normal or Hard. Climb a map that is new every time, choose your way past fights, elites, **?** places, treasure and camps, and beat the boss. Fights are in the Combat window. **Make a dungeon with AI** makes more. See [Missions](ACTIVITIES.md#missions).
+- **Who can come:** anybody in the world. Only a card whose **Persona** box is ticked, or one with your persona's name, is left out, because that is you.
 - **Done with someone:** the partner remembers it in Cognition, once a day in the story. See [From Activities](#cognition) under Cognition.
 - **Your own activities:** see `docs/MAKE-AN-ACTIVITY.md`. **Customize** renames activities and terms for a world; see `docs/ASSETS-README.md` for art and sounds.
 

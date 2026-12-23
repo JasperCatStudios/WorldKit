@@ -3,6 +3,10 @@ import { getSettings } from './settings.js';
 import { textFromRaw } from './raw-text.js';
 import { buildConnectionProfilePicker } from './ui-connection-profiles.js';
 
+/** What a request says when SillyTavern is not connected: its own error there is about unreadable JSON. */
+export const NO_API = 'No API is connected. Connect one under API Connections (the plug at the top), or pick a connection profile in WorldKit.';
+export const isNoApi = (err) => Boolean(err?.noApi);
+
 /**
  * Which connection profile each part of Worldkit runs on (fork).
  *
@@ -195,6 +199,12 @@ export async function requestOnConnection(settingKey, system, user, maxTokens = 
             console.warn('[Worldkit] Connection unavailable, using the main API:', err);
         }
     }
-    const raw = await context.generateRawData({ prompt: user, systemPrompt: system, responseLength: maxTokens });
+    let raw;
+    try {
+        raw = await context.generateRawData({ prompt: user, systemPrompt: system, responseLength: maxTokens });
+    } catch (err) {
+        if (context.onlineStatus === 'no_connection') throw Object.assign(new Error(NO_API), { noApi: true, cause: err });
+        throw err;
+    }
     return textFromRaw(context, raw) || '';
 }

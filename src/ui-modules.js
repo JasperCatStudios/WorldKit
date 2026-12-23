@@ -52,7 +52,7 @@ export const MODULES = [
         id: 'activities',
         name: 'Activities',
         icon: 'fa-seedling',
-        blurb: 'Things to do with a character: tea, cooking, fishing, gardening, crafting and study. Beta: more is planned.',
+        blurb: 'Things to do with a character: tea, meals, cooking, fishing, crafting, study, drills, games, missions and maps to explore.',
         // Drawn by modules/activities/activities.js through registerModulePane.
         render: true,
     },

@@ -1,3 +1,4 @@
+import { WORLD_DRILLS } from './drill-presets.js';
 import { GRADE_XP } from './activity-memory-core.js';
 import { zoneWidth, sweepMs, markerAt, hitQuality } from './activity-harvest-core.js';
 
@@ -48,6 +49,9 @@ export function normalizeDrill(raw, fallbackId = '') {
         blurb: text(r.blurb, 120),
         // The proficiency this drill trains (an id of the active combat type); empty lets the player pick one at the start.
         prof: text(r.prof, 40),
+        // Other skills it trains too, and the moves an exam may set with it (without them: any move).
+        ...(Array.isArray(r.profs) && r.profs.length ? { profs: r.profs.map(p => text(p, 40)).filter(Boolean).slice(0, 12) } : {}),
+        ...(Array.isArray(r.moves) && r.moves.some(m => DRILL_MECHANICS.includes(m)) ? { moves: [...new Set(r.moves.filter(m => DRILL_MECHANICS.includes(m)))] } : {}),
         rounds: Math.round(num(r.rounds, 3, 15, 6)),
         // 0 is steady; up to 1 the speed swings strongly.
         wobble: num(r.wobble, 0, 1, 0),
@@ -58,6 +62,8 @@ export function normalizeDrill(raw, fallbackId = '') {
             mark: text(terms.mark, 24) || 'target',
             action: text(terms.action, 20) || 'Tap',
             place: text(terms.place, 30) || 'the range',
+            ...(text(terms.hit, 14) ? { hit: text(terms.hit, 14) } : {}),
+            ...(/^fa-[a-z0-9-]{1,40}$/.test(terms.icon || '') ? { icon: terms.icon } : {}),
         },
         ...(text(r.music, 60) ? { music: text(r.music, 60) } : {}),
         // A sound-map tag played each time the button is pressed (a sword swing, a spell, a step). Empty is silence.
@@ -65,10 +71,21 @@ export function normalizeDrill(raw, fallbackId = '') {
     };
 }
 
+/** Every skill a drill is for. */
+export const drillSkills = (drill) => [drill?.prof, ...(drill?.profs || [])].filter(Boolean);
+
+/** The ids of the drills that belong to a skill; when none does, the neutral ones, and with none of those every drill. */
+export function drillsForSkill(drills, skill) {
+    const ids = Object.keys(drills || {});
+    const own = ids.filter(id => drillSkills(drills[id]).includes(skill));
+    const neutral = ids.filter(id => !drills[id].prof);
+    return own.length ? own : neutral.length ? neutral : ids;
+}
+
 /** The drills of a preset: its own, plus any built-in one it does not replace. */
-export function normalizeDrills(raw) {
+export function normalizeDrills(raw, world = '') {
     const out = {};
-    for (const [id, d] of Object.entries(obj(raw))) {
+    for (const [id, d] of Object.entries({ ...(Object.hasOwn(WORLD_DRILLS, world) ? WORLD_DRILLS[world] : {}), ...obj(raw) })) {
         const drill = normalizeDrill(d, id);
         if (drill) out[drill.id] = drill;
     }
