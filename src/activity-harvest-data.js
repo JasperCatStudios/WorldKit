@@ -7,7 +7,7 @@
  */
 
 /** Words that make an item count as a fish, a vegetable, a herb or a fruit for a recipe's needs. */
-export const FISH_WORDS = Object.freeze(['fish', 'trout', 'carp', 'perch', 'pike', 'loach', 'goby', 'herring', 'eel', 'minnow', 'gar', 'crayfish', 'bullhead', 'bass']);
+export const FISH_WORDS = Object.freeze(['fish', 'trout', 'carp', 'perch', 'pike', 'loach', 'goby', 'herring', 'eel', 'minnow', 'gar', 'crayfish', 'bullhead', 'bass', 'gudgeon', 'roach', 'sturgeon', 'koi', 'ayu', 'unagi', 'salmon', 'tuna', 'mackerel', 'sardine']);
 export const VEG_WORDS = Object.freeze(['carrot', 'cabbage', 'onion', 'turnip', 'tomato', 'potato', 'pumpkin', 'vegetable', 'chickpea', 'radish']);
 export const HERB_WORDS = Object.freeze(['herb', 'salad', 'lettuce', 'angelica', 'basil', 'mint', 'weed']);
 export const FRUIT_WORDS = Object.freeze(['berry', 'berries', 'currant', 'plum', 'fruit', 'peach', 'apple']);
@@ -17,11 +17,11 @@ export const FRUIT_WORDS = Object.freeze(['berry', 'berries', 'currant', 'plum',
  * description. A recipe with no needs is simple: it can always be cooked.
  */
 export const GENERIC_RECIPES = Object.freeze([
-    { id: 'porridge', name: 'Plain Porridge', needs: [], desc: 'Oats and water. Always possible.', restore: 18 },
-    { id: 'toast', name: 'Buttered Toast', needs: [], desc: 'Bread, butter and a hot pan.', restore: 12 },
-    { id: 'flatbread', name: 'Flatbread', needs: [], desc: 'Quick and filling.', restore: 14 },
+    { id: 'porridge', name: 'Plain Porridge', needs: [], desc: 'Oats and water. Always possible.', restore: 18, steps: [{ do: 'pour', what: ['Oats', 'Milk', 'Honey'] }, { do: 'stir' }, { do: 'skim' }, { do: 'chop', what: ['Apple'] }, { do: 'season', taste: 'sweet' }] },
+    { id: 'toast', name: 'Buttered Toast', needs: [], desc: 'Bread, butter and a hot pan.', restore: 12, steps: [{ do: 'chop', what: ['Bread'] }, { do: 'spread', what: ['Butter'] }, { do: 'grill', what: ['Bread'] }, { do: 'draw', what: ['Honey'] }], dish: 'bread' },
+    { id: 'flatbread', name: 'Flatbread', needs: [], desc: 'Quick and filling.', restore: 14, steps: [{ do: 'pour', what: ['Flour', 'Water', 'Oil'] }, { do: 'knead' }, { do: 'roll' }, { do: 'flip' }, { do: 'season', taste: 'herby' }], dish: 'pancake' },
     { id: 'fishstew', name: 'Fish Stew', needs: [{ label: 'a fish', any: FISH_WORDS, qty: 1 }], desc: 'A warm stew of the day\'s catch.', restore: 30 },
-    { id: 'grilledfish', name: 'Grilled Fish', needs: [{ label: 'a fish', any: FISH_WORDS, qty: 1 }], desc: 'Simple, over the coals.', restore: 28 },
+    { id: 'grilledfish', name: 'Grilled Fish', needs: [{ label: 'a fish', any: FISH_WORDS, qty: 1 }], desc: 'Simple, over the coals.', restore: 28, steps: [{ do: 'scale', what: ['Fish'] }, { do: 'season', taste: 'herby' }, { do: 'grill', what: ['Fish'] }, { do: 'squeeze', what: ['Lemon'] }] },
     { id: 'vegsoup', name: 'Vegetable Soup', needs: [{ label: '2 vegetables', any: VEG_WORDS, qty: 2 }], desc: 'Thick and hearty.', restore: 24 },
     { id: 'roastveg', name: 'Roast Vegetables', needs: [{ label: '2 vegetables', any: VEG_WORDS, qty: 2 }], desc: 'Golden at the edges.', restore: 22 },
     { id: 'herbsalad', name: 'Herb Salad', needs: [{ label: 'some herbs', any: HERB_WORDS, qty: 1 }], desc: 'Fresh and green.', restore: 10 },

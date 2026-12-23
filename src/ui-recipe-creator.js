@@ -1,5 +1,5 @@
 import {
-    creatorAvailability, filterItems, categoriesOf, usableItems, buildCustomRecipe, suggestRestore, allRecipes, MAX_INGREDIENTS, MAX_QTY,
+    creatorAvailability, recipeFromAnswer, filterItems, categoriesOf, usableItems, buildCustomRecipe, suggestRestore, allRecipes, MAX_INGREDIENTS, MAX_QTY, MAX_MY_RECIPES,
 } from './activity-recipe-creator-core.js';
 
 /**
@@ -11,14 +11,17 @@ import {
  */
 
 let wasOpen = false;
+/** What was typed, kept while the setup is drawn again. */
+const making = { wish: '', busy: false, problem: '', paste: false, pasted: '' };
 
 /**
  * @param {{ presetRecipes: object[], onChange: () => void, doc: Document, settings: object, save: () => void, getItems: () => object[] }} hooks
  *   `onChange` redraws the cooking setup after a recipe is saved or deleted; `doc`, `settings` (the Activities settings), `save` and
- *   `getItems` (the item database) are passed in so the screen can be tested without SillyTavern.
+ *   `getItems` (the item database) are passed in, and so are `ask(wish)` (one request to the model, gives the parsed answer or throws),
+ *   `read(text)` (the JSON in a pasted answer, or null), `normalizeRecipe` and `connection` (the name of the connection it asks), so the screen can be tested without SillyTavern.
  * @returns {HTMLDetailsElement}
  */
-export function renderRecipeCreator({ presetRecipes, onChange, doc, settings, save: saveSettings, getItems }) {
+export function renderRecipeCreator({ presetRecipes, onChange, doc, settings, save: saveSettings, getItems, ask, read, normalizeRecipe, connection = 'your main API connection' }) {
     const el = (tag, className, text) => {
         const node = doc.createElement(tag);
         if (className) node.className = className;
@@ -34,6 +37,64 @@ export function renderRecipeCreator({ presetRecipes, onChange, doc, settings, sa
     box.open = wasOpen;
     box.addEventListener('toggle', () => { wasOpen = box.open; });
     box.append(el('summary', '', 'Recipe creator'));
+
+    /** Adds a recipe that was written elsewhere; returns why not, or ''. */
+    function addWritten(answer) {
+        if ((s.myRecipes || []).length >= MAX_MY_RECIPES) return `There are already ${MAX_MY_RECIPES} recipes of yours. Delete one first.`;
+        const made = recipeFromAnswer(answer, { taken: allRecipes(presetRecipes, s.myRecipes), normalizeRecipe });
+        if (!made.ok) return made.reason;
+        s.myRecipes = (s.myRecipes || []).concat([made.recipe]);
+        saveSettings();
+        return '';
+    }
+    /** One written by the model, or pasted from a chat with an assistant. */
+    function writtenRecipes() {
+        const part = el('div', 'snpc-recipe-writer');
+        const wish = el('textarea', 'snpc-act-select');
+        wish.rows = 2; wish.maxLength = 400; wish.value = making.wish;
+        wish.placeholder = 'What would you like? Something warm with the fish I caught... Leave it empty for a surprise.';
+        wish.setAttribute('aria-label', 'What would you like to cook?');
+        wish.addEventListener('input', () => { making.wish = wish.value; });
+        const status = el('p', 'snpc-act-note is-small', making.busy ? 'Being written. This can take a minute.' : making.problem || `One request to ${connection}. The recipe chooses its own steps in the kitchen.`);
+        status.setAttribute('role', 'status');
+        const go = el('button', 'snpc-act-btn', making.busy ? 'Being written...' : making.problem ? 'Try again' : 'Write a recipe');
+        go.type = 'button';
+        go.disabled = making.busy;
+        go.addEventListener('click', async () => {
+            if (making.busy) return;
+            making.busy = true; making.problem = ''; go.disabled = true; go.textContent = 'Being written...'; status.textContent = 'Being written. This can take a minute.';
+            try {
+                making.problem = addWritten(await ask(wish.value));
+                if (!making.problem) making.wish = '';
+            } catch (err) { console.warn('[Worldkit] a recipe could not be written', err); making.problem = `That did not work: ${String(err?.message || err).slice(0, 140)}.`; }
+            making.busy = false;
+            wasOpen = true;
+            // Whoever has gone on to something else is left there: the recipe is on the list next time.
+            if (doc.querySelector('.snpc-act-creator')) onChange();
+        });
+        const paste = el('details');
+        paste.open = making.paste;
+        paste.addEventListener('toggle', () => { making.paste = paste.open; });
+        const area = el('textarea', 'snpc-act-select');
+        area.rows = 4; area.value = making.pasted; area.placeholder = '{ "name": "...", "steps": [...] }';
+        area.setAttribute('aria-label', 'The recipe, as JSON');
+        area.addEventListener('input', () => { making.pasted = area.value; });
+        const told = el('p', 'snpc-act-note is-small', 'The WorldKit assistant card can write one with you in a chat. Paste its answer here.');
+        told.setAttribute('role', 'status');
+        const add = el('button', 'snpc-act-btn is-quiet', 'Add it');
+        add.type = 'button';
+        add.addEventListener('click', () => {
+            const answer = area.value.trim() ? read(area.value) : null;
+            const problem = !area.value.trim() ? 'Paste a recipe first.' : !answer ? 'That is not a recipe. Copy everything from the first { to the last }.' : addWritten(answer);
+            if (problem) { told.textContent = problem; return; }
+            Object.assign(making, { paste: false, pasted: '' });
+            wasOpen = true;
+            onChange();
+        });
+        paste.append(el('summary', '', 'Paste a recipe from a chat'), area, add, told);
+        part.append(el('strong', '', 'Have one written'), wish, go, status, paste);
+        return part;
+    }
 
     if (!avail.ok) {
         const note = el('p', 'snpc-act-note is-small', avail.message);
@@ -127,6 +188,8 @@ export function renderRecipeCreator({ presetRecipes, onChange, doc, settings, sa
         drawChosen();
     }
 
+    if (ask && read) box.querySelector('summary').after(writtenRecipes());
+
     // The player's own recipes, with a way to remove one.
     const mine = s.myRecipes || [];
     if (mine.length) {
@@ -135,7 +198,7 @@ export function renderRecipeCreator({ presetRecipes, onChange, doc, settings, sa
         list.append(el('strong', '', 'My recipes'));
         for (const r of mine) {
             const row = el('div', 'snpc-act-row');
-            row.append(el('span', '', `${r.name}: ${r.needs.map(n => `${n.qty > 1 ? `${n.qty} ` : ''}${n.label}`).join(', ')}${r.restore !== undefined ? ` (restores ${r.restore} hunger)` : ''}`));
+            row.append(el('span', '', `${r.name}: ${r.needs.map(n => `${n.qty > 1 ? `${n.qty} ` : ''}${n.label}`).join(', ') || 'no ingredients'}${r.restore !== undefined ? ` (restores ${r.restore} hunger)` : ''}`));
             const del = el('button', 'snpc-act-btn is-quiet', 'Delete');
             del.type = 'button';
             del.addEventListener('click', () => {

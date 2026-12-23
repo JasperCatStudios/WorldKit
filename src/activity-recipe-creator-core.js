@@ -29,7 +29,7 @@ export function creatorAvailability(items) {
     if (!list.length) {
         return {
             ok: false, count: 0, categories: [],
-            message: 'No item database is active, so there is nothing to build a recipe from. Import an item list (Worldkit menu, Items, Content Kit) or add items of your own, then come back.',
+            message: 'To put one together from items yourself you need an item database, and none is active. Import an item list (Worldkit menu, Items, Content Kit) or add items of your own, then come back.',
         };
     }
     return { ok: true, count: list.length, categories: categoriesOf(list), message: '' };
@@ -88,13 +88,39 @@ export function buildCustomRecipe({ name, desc = '', picks = [], restore, taken 
     };
 }
 
+/** What is in every kitchen and never in a pack. */
+const STAPLE = /^(salt|pepper|water|oil|olive oil|flour|sugar|butter|broth|stock|spices?)$/;
+/**
+ * A recipe a model wrote (or somebody pasted) made fit to be cooked, or why it cannot be. Steps the kitchen does not know are left out;
+ * with fewer than two left it still works, because the kitchen then finds steps by the name of the dish.
+ * @param {object} raw the parsed answer: the recipe, or an object or list that holds it
+ * @param {{ taken?: object[], normalizeRecipe: (raw: object) => object | null }} o
+ */
+export function recipeFromAnswer(raw, { taken = [], normalizeRecipe }) {
+    const inside = Array.isArray(raw) ? raw[0] : raw?.recipe || (Array.isArray(raw?.recipes) ? raw.recipes[0] : raw);
+    if (!inside || typeof inside !== 'object') return { ok: false, reason: 'There is no recipe in it.' };
+    const needs = (Array.isArray(inside.needs) ? inside.needs : []).map(n => (typeof n === 'string' ? { label: n, any: [n] } : { ...n, any: Array.isArray(n?.any) && n.any.length ? n.any : [n?.any || n?.label].filter(Boolean) }))
+        .filter(n => n.any.length && !STAPLE.test(text(n.label || n.any[0], 40).toLowerCase()));
+    // Small models like to write the same step again and again: one of each is enough.
+    const once = new Set();
+    const steps = Array.isArray(inside.steps) ? inside.steps.filter(x => { const k = JSON.stringify(x).toLowerCase(); return !once.has(k) && once.add(k); }) : inside.steps;
+    const r = normalizeRecipe({ ...inside, needs, steps, dish: String(inside.dish || '').toLowerCase() });
+    if (!r) return { ok: false, reason: 'There is no recipe in it: it has no name.' };
+    if (!r.needs.length && !r.steps) return { ok: false, reason: 'There is no recipe in it: it has neither ingredients nor steps.' };
+    if ((taken || []).some(t => key(t?.name) === key(r.name))) return { ok: false, reason: `A recipe called "${r.name}" already exists.` };
+    const ids = new Set((taken || []).map(t => String(t?.id ?? '')));
+    let id = `my-${key(r.name).slice(0, 24) || 'dish'}`;
+    for (let n = 2; ids.has(id); n += 1) id = `my-${key(r.name).slice(0, 20)}-${n}`;
+    return { ok: true, recipe: { ...r, id, custom: true, restore: r.restore ?? suggestRestore(r.needs) } };
+}
+
 /** The saved recipes repaired: valid names and needs, no repeats of name, at most MAX_MY_RECIPES. `normalizeRecipe` is the preset's. */
 export function normalizeMyRecipes(list, normalizeRecipe) {
     const out = [];
     const seen = new Set();
     for (const raw of Array.isArray(list) ? list : []) {
         const r = normalizeRecipe(raw);
-        if (!r || !r.needs.length || seen.has(key(r.name))) continue;
+        if (!r || !(r.needs.length || r.steps) || seen.has(key(r.name))) continue;
         seen.add(key(r.name));
         out.push({ ...r, custom: true });
         if (out.length >= MAX_MY_RECIPES) break;

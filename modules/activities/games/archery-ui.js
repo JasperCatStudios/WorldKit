@@ -15,7 +15,7 @@ import { LANES } from './archery-draw.js';
 /** The Archery Range in the Activities window (fork): one round of ten shots against the partner, from the first aim to the result. */
 const el = (tag, className) => { const n = document.createElement(tag); n.className = className; return n; };
 const buzz = (ms) => { try { if (touchDevice()) navigator.vibrate?.(ms); } catch { /* fine */ } };
-const SOUNDS = { bow: 'activity_bow_loose', fire: 'activity_kido_cast', gun: 'activity_rifle_shot' };
+const SOUNDS = { bow: 'activity_bow_loose', fire: 'activity_cast_fire', gun: 'sniper_rifle_shot' };
 
 /** How to aim, in a line or two for the device in hand. */
 export function archeryHow(aim, help) {
@@ -61,11 +61,11 @@ export function runArchery(win, ctx) {
 
     function onEvent(e) {
         if (e.type === 'shot') { sfx(SOUNDS[weapon.look]); buzz(18); }
-        else if (e.type === 'full') { sfx('activity_bow_draw'); buzz(10); }
+        else if (e.type === 'full') { sfx('activity_armor_strain'); buzz(10); }
         else if (e.type === 'hit') {
-            sfx(e.ring >= 9 ? 'activity_mech_perfect' : 'activity_mech_good'); buzz(28);
+            sfx('activity_bow_hit'); if (e.ring >= 9) sfx('activity_mech_perfect'); buzz(28);
             if (e.ring === 10) cheer?.react('delighted', ['Dead centre!', 'Show-off.', 'Beautiful.']); else if (e.ring >= 7) cheer?.react('pleased', ['Clean shot.', 'Good. Again.']); else cheer?.react('neutral', ['It counts.', 'Nearer the middle.']);
-        } else if (e.type === 'miss') { sfx('activity_mech_miss'); cheer?.react('uneasy', ['The wind took it.', 'Breathe out, then let go.']); }
+        } else if (e.type === 'miss') { sfx('activity_bow_miss'); cheer?.react('uneasy', ['The wind took it.', 'Breathe out, then let go.']); }
         else if (e.type === 'round' && round.round === 3) speak('moment', '', '', `the last, long shot is next: the player has ${archeryOutcome(round).mine}, ${rival} has ${archeryOutcome(round).theirs}`);
     }
     function finish() {

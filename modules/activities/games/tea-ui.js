@@ -298,7 +298,7 @@ export function runTea(win, ctx) {
         if (stage !== 'whisking' || !whisk) return;
         const out = whiskStroke(whisk, dir);
         if (out === 'splash') table.setHint('Too fast: it splashes. Steady now.');
-        else if (out === 'froth') sfx('activity_cook_stir');
+        else if (out === 'froth') sfx('activity_mech_stir_splash');
         whiskEl.style.transform = `translateX(${dir * 30}%) rotate(${dir * 18}deg)`;
     }
     function startWhisk() {

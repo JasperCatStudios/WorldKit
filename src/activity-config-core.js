@@ -1,4 +1,6 @@
+import { readSteps, DISHES } from './activity-kitchen-core.js';
 import { normalizeHighScores } from './activity-board-core.js';
+import { cleanFolder } from './activity-rhythm-core.js';
 import { normalizeBests } from './activity-drill-moves-core.js';
 import { DEFAULT_TERMS, normalizeTerms } from './activity-terms.js';
 import { GENERIC_RECIPES, GENERIC_FISH, GENERIC_SEEDS } from './activity-harvest-data.js';
@@ -52,14 +54,12 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     musicOn: true,
     scripts: [],                  // the activity files the player added: [{ name, url }]
     debugMode: false,             // testing: ignores energy, the partner requirement and exam limits
-    classicCooking: false,        // the old three-tap cooking instead of the hands-on kitchen (kept as a fallback)
     mechControls: {},             // the way you last played each kind of step: { stir: 'button', ... }
     controls: 'auto',             // how the hands-on games are played: auto, pointer (mouse and touch) or button (the action button or key)
     myRecipes: [],                // dishes the player made in the recipe creator (see activity-recipe-creator-core.js)
     musicVolume: 0.5,
     assist: false,                // timing games: a wider zone and a slower marker
-    flipKey: 'KeyF',              // the second action key: flips the fish (and serves it on the last side)
-    actionKey: 'KeyA',            // the key (or mouse button, e.g. 'Mouse1') that presses the big action button in cooking and fishing
+    actionKey: 'KeyA',            // the key (or mouse button, e.g. 'Mouse1') that presses the big action button in crafts and drills
     soundMapUrl: '',              // a sound map just for activities (music and effects); '' uses the world preset's
     difficulty: 'normal',
     flightRide: '',               // Ring Flight: what was ridden last, which game, and whether up and down are the other way round
@@ -68,6 +68,14 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     archeryWeapon: '',            // Archery Range: the weapon, the way to aim (point, pull or taps) and whether the sight allows for the drop
     archeryAim: 'point',
     archeryHelp: true,
+    fishRod: 'light',             // Fishing: the rod and the line used last, and what the catches so far add up to (better gear opens with it)
+    fishLine: 'standard',
+    fishPoints: 0,
+    rhythmStyle: '',              // Rhythm Duel: what was sparred with last, the song (a file in the music folder; '' for none), its speed and how long it plays
+    rhythmSong: '',
+    rhythmSpeed: 'normal',
+    rhythmSeconds: 120,
+    musicFolder: 'activity-music', // the folder under user/images with songs of the player's own
     highScores: {},               // the best scores, by world and player, kept across chats
     scoreStory: true,             // a new best tells the story whose score was beaten
     rivalScores: true,            // now and then somebody beats the player's score
@@ -130,16 +138,17 @@ export function normalizeActivitySettings(raw) {
         combatProfXpCap: int(r.combatProfXpCap, 0, 500, d.combatProfXpCap),
         musicOn: bool('musicOn'),
         scripts: normalizeScripts(r.scripts),
-        classicCooking: bool('classicCooking'),
         debugMode: bool('debugMode'),
         controls: ['auto', 'pointer', 'button'].includes(r.controls) ? r.controls : 'auto',
         mechControls: Object.fromEntries(Object.entries(obj(r.mechControls)).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && (v === 'pointer' || v === 'button')).slice(0, 30)),
         myRecipes: normalizeMyRecipes(r.myRecipes, normalizeRecipe),
         assist: bool('assist'), missionWalk: bool('missionWalk'),
         flightRide: text(r.flightRide, 20), flightGame: r.flightGame === 'race' ? 'race' : 'rings', flightInvert: bool('flightInvert'), archeryWeapon: text(r.archeryWeapon, 20), archeryAim: ['pull', 'taps'].includes(r.archeryAim) ? r.archeryAim : 'point', archeryHelp: bool('archeryHelp'), statTraining: bool('statTraining'), scoreStory: bool('scoreStory'), rivalScores: bool('rivalScores'),
+        fishRod: text(r.fishRod, 20) || d.fishRod, fishLine: text(r.fishLine, 20) || d.fishLine, fishPoints: int(r.fishPoints, 0, 1e9, 0),
+        rhythmStyle: text(r.rhythmStyle, 20), rhythmSong: String(r.rhythmSong ?? '').slice(0, 260), rhythmSpeed: ['half', 'double'].includes(r.rhythmSpeed) ? r.rhythmSpeed : 'normal',
+        rhythmSeconds: [0, 60, 120].includes(r.rhythmSeconds) ? r.rhythmSeconds : d.rhythmSeconds, musicFolder: cleanFolder(r.musicFolder) || d.musicFolder,
         highScores: normalizeHighScores(r.highScores, normalizeBests),
         actionKey: normalizeActionKey(r.actionKey, d.actionKey),
-        flipKey: normalizeActionKey(r.flipKey, d.flipKey),
         soundMapUrl: text(r.soundMapUrl, 300),
         musicVolume: Math.min(1, Math.max(0, Number.isFinite(Number(r.musicVolume)) ? Number(r.musicVolume) : d.musicVolume)),
         difficulty: DIFFICULTY_IDS.includes(r.difficulty) ? r.difficulty : d.difficulty,
@@ -160,7 +169,7 @@ export function normalizeActivitySettings(raw) {
 /* ------------------------------------------------------------------ presets */
 
 /** The kinds of activity the module can run. A preset lists which are on, and may relabel them. */
-export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission', 'meal', 'flight', 'archery']);
+export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission', 'meal', 'flight', 'archery', 'rhythm']);
 
 /** Tabs of the hub. */
 export const HUB_TABS = Object.freeze([
@@ -184,12 +193,13 @@ export const GENERIC_ACTIVITIES = Object.freeze([
     { id: 'alchemy', label: 'Alchemy', kind: 'craft', craft: 'alchemy', tab: 'crafting', icon: 'fa-flask', blurb: 'Choose herbs and water, grind, simmer and seal a potion.', solo: true },
     { id: 'smithing', label: 'Smithing', kind: 'craft', craft: 'smithing', tab: 'crafting', icon: 'fa-hammer', blurb: 'Choose metal and a handle, heat the work and strike it on the beat.', solo: true },
     { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Cook a dish by hand in the kitchen, then share the meal with your partner.', solo: true },
-    { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Wait for a bite, hook it and reel it in.', solo: true },
+    { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Cast near a shadow, strike, and play the fish: tight, but never too tight.', solo: true },
     { id: 'missions', label: 'Missions', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'Take up to three people into a dungeon: fights, treasure, a boss and a rating.', solo: true, minutes: 180 },
     { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'Targets pop up and fade. Tap each one before it is gone.', solo: true },
     { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'Targets run, pop up, swing and fly past. Hit them before they get away.', solo: true },
     { id: 'archery', label: 'Archery Range', kind: 'archery', tab: 'training', icon: 'fa-bullseye', blurb: 'Ten shots against your partner: mind the distance and the wind, and let go.', solo: true },
     { id: 'flight', label: 'Ring Flight', kind: 'flight', tab: 'training', icon: 'fa-wind', blurb: 'Fly or ride through the rings before time runs out, or race for them.', solo: true },
+    { id: 'rhythm', label: 'Rhythm Duel', kind: 'rhythm', tab: 'training', icon: 'fa-music', blurb: 'Parry on the beat and let the feints pass. To its own beat, or to a song of yours.', solo: true },
     { id: 'exam', label: 'Exam', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass it to raise a skill one rank and earn a credential. Needs an examiner.' },
     { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Plant, care and come back later. Three good visits in a row and it is harvest time.', solo: true },
 ]);
@@ -271,7 +281,7 @@ function normalizeActivity(raw) {
         ...(kind === 'harvest' ? { mode: HARVEST_MODES.includes(r.mode) ? r.mode : (HARVEST_MODES.includes(id) ? id : '') } : {}),
         ...(Object.keys(extra).length ? { extra } : {}),
         label: text(r.label, 40) || id,
-        tab: HUB_TABS.some(t => t[0] === r.tab) ? r.tab : (kind === 'memory' || kind === 'mastermind' || kind === 'exam' ? 'study' : kind === 'craft' ? 'crafting' : kind === 'mission' ? 'missions' : kind === 'drill' || kind === 'flight' || kind === 'archery' ? 'training' : 'leisure'),
+        tab: HUB_TABS.some(t => t[0] === r.tab) ? r.tab : (kind === 'memory' || kind === 'mastermind' || kind === 'exam' ? 'study' : kind === 'craft' ? 'crafting' : kind === 'mission' ? 'missions' : kind === 'drill' || kind === 'flight' || kind === 'archery' || kind === 'rhythm' ? 'training' : 'leisure'),
         icon: /^fa-[a-z0-9-]+$/.test(String(r.icon || '')) ? r.icon : 'fa-star',
         blurb: text(r.blurb, 120),
         // A looping music tag from the sound map, played while this activity is open (empty means none).
@@ -297,8 +307,10 @@ export function normalizeRecipe(raw) {
         return any.length ? { label: text(q.label, 40) || 'an ingredient', any, qty: int(q.qty, 1, 9, 1) } : null;
     }).filter(Boolean);
     const restore = restoreValue(r.restore);
+    // steps: what is done in the kitchen, when the recipe says so itself; dish: how it looks on the table (activity-kitchen-core.js).
+    const steps = readSteps(r.steps);
     // restore: the hunger (0 to 100) eating this dish gives while the Vitals Tracker is on; without one the default for a dish is used.
-    return { id: text(r.id, 30).toLowerCase().replace(/[^a-z0-9_-]/g, '') || name.toLowerCase().replace(/[^a-z0-9]+/g, ''), name, needs, desc: text(r.desc, 90), ...(restore !== null ? { restore } : {}) };
+    return { id: text(r.id, 30).toLowerCase().replace(/[^a-z0-9_-]/g, '') || name.toLowerCase().replace(/[^a-z0-9]+/g, ''), name, needs, desc: text(r.desc, 90), ...(restore !== null ? { restore } : {}), ...(steps.length > 1 ? { steps } : {}), ...(DISHES.includes(r.dish) ? { dish: r.dish } : {}) };
 }
 
 /**

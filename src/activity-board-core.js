@@ -6,8 +6,8 @@
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const hash = (text) => { let h = 2166136261; for (const ch of String(text)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
 
-/** How able somebody is at a game, 0 to 1: mostly the skill it trains, then speed and handling. */
-export const abilityOf = ({ rank = 0, speed = 0, handling = 0 } = {}) => clamp(0.55 * rank + 0.25 * speed + 0.2 * handling, 0, 1);
+/** How able somebody is at a game, 0 to 1: mostly the skill it trains, then speed and handling. Whoever likes doing it ('like') does it more, and better. */
+export const abilityOf = ({ rank = 0, speed = 0, handling = 0, taste = null } = {}) => clamp(0.55 * rank + 0.25 * speed + 0.2 * handling + (taste === 'like' ? 0.25 : taste === 'dislike' ? -0.15 : 0), 0, 1);
 
 /**
  * @param {{ board: string, people: { name: string, ability: number }[], player?: { name: string, points: number } | null, top: number, show?: number, keep?: string, beaten?: Object<string, { points: number }> }} o
@@ -84,7 +84,7 @@ export function normalizeBoards(raw) {
         const id = boardId(k); const top = num(o(v).top);
         if (!id || !top) continue;
         const beaten = Object.fromEntries(Object.entries(o(v.beaten)).slice(-20).map(([n, b]) => [n.trim().toLowerCase().slice(0, 100), { points: num(o(b).points), day: String(o(b).day ?? '').slice(0, 80) }]).filter(([n, b]) => n && b.points));
-        out[id] = { label: String(v.label ?? '').slice(0, 100), profs: (Array.isArray(v.profs) ? v.profs : []).map(String).slice(0, 6), top, beaten };
+        out[id] = { label: String(v.label ?? '').slice(0, 100), profs: (Array.isArray(v.profs) ? v.profs : []).map(String).slice(0, 6), ...(v.taste ? { taste: String(v.taste).slice(0, 40) } : {}), top, beaten };
     }
     return out;
 }

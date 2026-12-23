@@ -1,12 +1,10 @@
 import { matchPref, normKey, isFavoriteMeal } from './likes-core.js';
 import { GRADE_XP, seeded } from './activity-memory-core.js';
+import { isFishName } from './activity-kitchen-core.js';
 
 /**
- * Cooking and fishing (fork): the rules, without the screen.
- *
- * All three are small and tap-based. Cooking and fishing share a timing idea (a marker sweeps, tap when it is in the zone), and
- * the zone gets narrower and the marker faster with the difficulty. The garden is in activity-garden-core.js.
- * Every function that needs chance takes an injected `rng`.
+ * Cooking (fork): ingredients, the recipe book and what a dish is worth; and the timing marker some crafts and drills use. What is done in
+ * the kitchen is in activity-kitchen-core.js, fishing in activity-tension-core.js, the garden in activity-garden-core.js.
  *
  * Pure: no DOM, no SillyTavern imports.
  */
@@ -56,18 +54,15 @@ export function hitQuality(pos, center, width) {
 
 /* ------------------------------------------------------------------ cooking */
 
-export const COOK_STEPS = Object.freeze([
-    { id: 'chop', label: 'Chop' },
-    { id: 'heat', label: 'Heat' },
-    { id: 'season', label: 'Season' },
-]);
-export const STEP_POINTS = Object.freeze({ perfect: 2, good: 1, miss: 0 });
 export const FAILED_DISH = 'Burnt Mess';
 
-/** Whether an inventory item's name satisfies a need (any of its words appears in the name). */
+/** Whether a word is in a name. Words of up to three letters must stand alone (an "eel" is not in "steel", nor a "gar" in "sugar"). */
+const hasWord = (name, word) => (word.length > 3 ? name.includes(word) : new RegExp(`(^|[^\\p{L}])${word.replace(/[^\p{L}\p{N}]/gu, '.')}s?($|[^\\p{L}])`, 'u').test(name));
+/** Whether an inventory item's name satisfies a need (any of its words appears in the name). Asking for "fish" takes any fish, whatever it is called. */
 export function matchesNeed(need, itemName) {
     const n = String(itemName ?? '').toLowerCase();
-    return (need?.any || []).some(w => n.includes(String(w).toLowerCase()));
+    const words = (need?.any || []).map(w => String(w).toLowerCase().trim()).filter(Boolean);
+    return words.some(w => hasWord(n, w)) || (words.includes('fish') && isFishName(n));
 }
 
 /**
@@ -142,34 +137,6 @@ export function recipeBook(recipes, { made = {}, pack = [], tracked = false, car
     });
 }
 
-/** A new dish: three steps, each with a zone somewhere along the bar. */
-export function newCook({ recipe, difficulty = 'normal', rng = Math.random } = {}) {
-    return {
-        recipe, difficulty: diff(difficulty),
-        steps: COOK_STEPS.map(s => ({ ...s, center: 0.22 + rng() * 0.56, quality: null })),
-        index: 0, over: false,
-    };
-}
-
-/** A tap on the current step. Returns the quality, or null when the dish is already done. */
-export function tapStep(state, pos, assist = false) {
-    if (state.over) return null;
-    const step = state.steps[state.index];
-    step.quality = hitQuality(pos, step.center, zoneWidth(state.difficulty, assist));
-    state.index += 1;
-    if (state.index >= state.steps.length) state.over = true;
-    return step.quality;
-}
-
-/** Points so far: 2 for a perfect step, 1 for a good one. */
-export const cookPoints = (state) => state.steps.reduce((n, s) => n + (STEP_POINTS[s.quality] || 0), 0);
-
-/** perfect (5 or 6 points), good (3 or 4), fair (2), poor (1), failed (0: burnt). */
-export function cookGrade(state) {
-    const p = cookPoints(state);
-    return p >= 5 ? 'perfect' : p >= 3 ? 'good' : p >= 2 ? 'fair' : p >= 1 ? 'poor' : 'failed';
-}
-
 const DISH_NOTE = Object.freeze({ perfect: 'perfectly cooked', good: 'well cooked', fair: 'plain but fine', poor: 'a little overcooked', failed: 'burnt beyond saving' });
 
 /**
@@ -193,15 +160,6 @@ export function mealChoices(dishes, pack = []) {
     return [...own, ...(dishes || []).map(d => ({ id: `made:${d.id || key(d.name)}`, recipe: d, grade: 'fair', own: false, qty: 0, note: '' }))];
 }
 
-/**
- * What the dish is worth. A perfect dish is a double portion. `liked` and `favorite` say whether the partner likes the food, so the
- * story can say so. Played alone there is no partner to serve (pass `partner: false`).
- * @returns {{ grade: string, levelXp: number, item: object, consume: object[], liked: boolean, favorite: boolean }}
- */
-export function cookRewards(state, { prefs, partner = true, pack = [] } = {}) {
-    return cookRewardsForGrade(state.recipe, cookGrade(state), { prefs, partner, pack });
-}
-
 /** Whether a dish came out well enough for the partner to enjoy it (good or perfect). */
 export const goodDish = (grade) => grade === 'perfect' || grade === 'good';
 
@@ -209,8 +167,7 @@ export const goodDish = (grade) => grade === 'perfect' || grade === 'good';
 export const DIFFICULTY_XP = Object.freeze({ easy: 0.8, normal: 1, hard: 1.3 });
 
 /**
- * What a dish of a given grade is worth. The grade comes from the old three-tap game or the new step game; everything after it is the
- * same: the dish and its quantity, whether the partner likes it, level XP, and cooking skill
+ * What a dish of a given grade (kitchenGrade in activity-kitchen-core.js) is worth: the dish and its quantity, whether the partner likes it, level XP, and cooking skill
  * XP (more for a harder recipe and a harder difficulty, half when the recipe is far below the cook's tier so it cannot be farmed).
  * @param {object} recipe
  * @param {string} grade perfect | good | fair | poor | failed
@@ -243,172 +200,6 @@ export function recipeLevel(recipe) {
     if (Number.isFinite(own) && own >= 1) return Math.min(5, Math.round(own));
     const needs = (recipe?.needs || []).length;
     return needs >= 2 ? 3 : needs === 1 ? 2 : 1;
-}
-
-/* ------------------------------------------------------------------ fishing */
-
-export const BITE_WINDOW_MS = 1400;
-/** With assist (and always on a touch screen) the bite window lasts this many times longer. */
-export const BITE_ASSIST = 2;
-export const REEL_TIMEOUT_MS = 22000;
-
-/** One fish from a table by weight. */
-export function pickFish(table, rng = Math.random) {
-    const list = (table || []).filter(f => Number(f.weight) > 0);
-    if (!list.length) return null;
-    const total = list.reduce((n, f) => n + f.weight, 0);
-    let roll = rng() * total;
-    for (const f of list) { roll -= f.weight; if (roll < 0) return f; }
-    return list[list.length - 1];
-}
-
-/** How long the wait for a bite is, 2 to 6 seconds. */
-export const biteDelayMs = (rng = Math.random) => 2000 + Math.floor(rng() * 4000);
-
-/**
- * A new cast. Phases: 'wait' (the line is out), 'bite' (tap now to hook it), 'reel' (keep the cursor on the fish), 'done'.
- * The bite window gives the player BITE_WINDOW_MS to hook it.
- */
-export function newCast({ fish, difficulty = 'normal', rng = Math.random } = {}) {
-    return { fish, difficulty: diff(difficulty), phase: 'wait', waited: 0, delay: biteDelayMs(rng), windowLeft: BITE_WINDOW_MS, reel: null, result: null };
-}
-
-/** Time passes while waiting. Returns 'bite' when the fish takes, 'escaped' when the bite window runs out, else ''. */
-export function advanceWait(cast, dtMs, assist = false) {
-    if (cast.phase === 'wait') {
-        cast.waited += dtMs;
-        if (cast.waited >= cast.delay) { cast.phase = 'bite'; cast.windowLeft = BITE_WINDOW_MS; return 'bite'; }
-    } else if (cast.phase === 'bite') {
-        cast.windowLeft -= assist ? dtMs / BITE_ASSIST : dtMs;
-        if (cast.windowLeft <= 0) { cast.phase = 'done'; cast.result = { caught: false, why: 'escaped', fish: cast.fish, quality: 0 }; return 'escaped'; }
-    }
-    return '';
-}
-
-/** How wide the band is for a fish (the harder the fish, the narrower) and a difficulty. */
-export function reelBand(fishDifficulty, difficulty) {
-    const base = [0.32, 0.25, 0.19][clamp(whole(fishDifficulty) || 1, 1, 3) - 1];
-    return clamp(base + { easy: 0.06, normal: 0, hard: -0.04 }[diff(difficulty)], 0.1, 0.5);
-}
-
-/** The tap during the wait: too early scares the fish; in the bite window it hooks it and the reel begins. Returns what happened. */
-export function tapCast(cast, rng = Math.random) {
-    if (cast.phase === 'wait') {
-        cast.phase = 'done';
-        cast.result = { caught: false, why: 'scared', fish: cast.fish, quality: 0 };
-        return 'scared';
-    }
-    if (cast.phase === 'bite') {
-        cast.phase = 'reel';
-        cast.reel = { fish: 0.5, target: rng(), retarget: 700, cursor: 0.5, vel: 0, progress: 0.35, inBandMs: 0, totalMs: 0, band: reelBand(cast.fish?.difficulty, cast.difficulty) };
-        return 'hooked';
-    }
-    return '';
-}
-
-/**
- * One step of the reel. Holding lifts the cursor, letting go drops it; the fish drifts about; progress grows while the cursor is
- * on the fish and shrinks while it is not. Caught at 1, lost at 0 or when time runs out.
- * @param {object} cast
- * @param {number} dtMs
- * @param {boolean} holding
- * @param {() => number} [rng]
- * @param {boolean} [assist] a wider band
- * @returns {'caught'|'lost'|''}
- */
-export function stepReel(cast, dtMs, holding, rng = Math.random, assist = false) {
-    if (cast.phase !== 'reel' || !cast.reel) return '';
-    const r = cast.reel;
-    const dt = Math.max(0, dtMs) / 1000;
-    const fd = clamp(whole(cast.fish?.difficulty) || 1, 1, 3);
-    r.retarget -= dtMs;
-    if (r.retarget <= 0) { r.target = rng(); r.retarget = 600 + rng() * 900; }
-    const calm = assist ? ASSIST_SLOWER : 1;   // on a phone (assist) the fish and the cursor move more slowly and a miss costs less
-    const speed = (0.3 + 0.18 * fd) / calm;
-    r.fish += clamp(r.target - r.fish, -speed * dt, speed * dt);
-    r.vel = clamp(r.vel + (holding ? 2.4 : -1.9) / calm * dt, -0.9, 0.9);
-    r.cursor += r.vel * dt;
-    if (r.cursor < 0) { r.cursor = 0; r.vel = 0; }
-    if (r.cursor > 1) { r.cursor = 1; r.vel = 0; }
-    const band = Math.min(0.7, r.band * (assist ? ASSIST_WIDER : 1));
-    const inBand = Math.abs(r.cursor - r.fish) <= band / 2;
-    r.progress += (inBand ? 0.30 : (-0.17 - 0.03 * fd) * (assist ? 0.7 : 1)) * dt;
-    r.totalMs += dtMs;
-    if (inBand) r.inBandMs += dtMs;
-    const quality = r.totalMs > 0 ? r.inBandMs / r.totalMs : 0;
-    if (r.progress >= 1) {
-        cast.phase = 'done';
-        cast.result = { caught: true, why: '', fish: cast.fish, quality };
-        return 'caught';
-    }
-    if (r.progress <= 0 || r.totalMs >= REEL_TIMEOUT_MS) {
-        cast.phase = 'done';
-        cast.result = { caught: false, why: 'lost', fish: cast.fish, quality };
-        return 'lost';
-    }
-    return '';
-}
-
-/** A caught fish's size word by how well it was reeled in. */
-export const sizeWord = (quality) => (quality >= 0.75 ? 'a fine one' : quality >= 0.55 ? 'a good size' : 'a small one');
-
-/** The fish a cast gave, as an inventory item, or null when it got away. */
-export function catchItem(result) {
-    if (!result?.caught || !result.fish) return null;
-    return { name: text(result.fish.name, 60), qty: 1, kind: 'food', note: sizeWord(result.quality) };
-}
-
-/**
- * The session grade from its casts: every fish landed with good reeling is perfect, at least two thirds landed is good, any is
- * fair, none is poor.
- * @param {{ caught: boolean, quality: number }[]} results
- */
-export function fishGrade(results) {
-    const list = results || [];
-    if (!list.length) return 'poor';
-    const caught = list.filter(r => r.caught);
-    if (!caught.length) return 'poor';
-    const avg = caught.reduce((n, r) => n + r.quality, 0) / caught.length;
-    if (caught.length === list.length && avg >= 0.7) return 'perfect';
-    return caught.length * 3 >= list.length * 2 ? 'good' : 'fair';
-}
-
-/** What a fishing session is worth. Items are the fish caught. */
-export function fishRewards(results) {
-    const grade = fishGrade(results);
-    const items = (results || []).map(catchItem).filter(Boolean);
-    return { grade, items, levelXp: Math.round(8 * GRADE_XP[grade]) };
-}
-
-/* ---- the contest: you and your partner fish, the heavier catch wins ---- */
-
-/** Weight of a catch: its size scaled by how well it was landed (0.6 to 1.4 times). */
-export const catchWeight = (fish, quality) => Math.round((Number(fish?.size) || 1) * (0.6 + 0.8 * clamp(quality, 0, 1)) * 10) / 10;
-
-/**
- * The partner's casts, played by chance: the harder the fish, the likelier it is lost. `skill` is 0 to 1 (0.5 is an average angler).
- * @returns {{ caught: boolean, fish: object, quality: number }[]}
- */
-export function rivalCasts(table, count, rng = Math.random, skill = 0.5) {
-    const out = [];
-    for (let i = 0; i < count; i++) {
-        const fish = pickFish(table, rng);
-        if (!fish) continue;
-        const p = clamp(0.8 - 0.17 * (fish.difficulty - 1) + (skill - 0.5) * 0.4, 0.15, 0.95);
-        const caught = rng() < p;
-        out.push({ caught, fish, quality: caught ? clamp(0.45 + rng() * 0.5, 0, 1) : 0 });
-    }
-    return out;
-}
-
-/** The total weight of a side's catches. */
-export const totalWeight = (results) => Math.round((results || []).filter(r => r.caught).reduce((n, r) => n + catchWeight(r.fish, r.quality), 0) * 10) / 10;
-
-/** Who won: 'A' (the player), 'B' (the partner) or 'draw'. */
-export function contestWinner(mine, theirs) {
-    const a = totalWeight(mine);
-    const b = totalWeight(theirs);
-    return { winner: a > b ? 'A' : b > a ? 'B' : 'draw', mine: a, theirs: b };
 }
 
 /** Whether two names mean the same item (used to find a seed in the pack). */

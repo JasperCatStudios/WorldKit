@@ -130,7 +130,7 @@ export function runExam(win, ctx) {
         verdicts[i] = v;
         stampAt = i;
         const line = `You scored ${percent(v.score)}; ${percent(test.need)} was needed.`;
-        sfx(v.passed ? 'activity_exam_stamp' : 'activity_exam_fail');
+        sfx(v.passed ? 'activity_mech_stamp_thud' : 'activity_exam_fail');
         let earned = false;
         if (v.passed && isPerfectTest(v) && !chance) { chance = true; earned = true; }
         const extra = earned ? ['A perfect test: you earned a second chance.'] : [];

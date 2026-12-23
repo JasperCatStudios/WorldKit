@@ -13,7 +13,6 @@ import { whenGone } from '../gone.js';
  * the rules in src/mech read, draws the step with its view, keeps the flow meter, a pause, and the choice between playing with the
  * pointer or with the action button. It knows no world: every word comes from the step's data.
  *
- * (The kitchen keeps its own screen for now, because the searing step needs a knob and a flip key this runner does not have.)
  */
 
 const el = (tag, className, text) => {

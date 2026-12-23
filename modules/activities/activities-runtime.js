@@ -18,6 +18,7 @@ import { rankTier } from '../../src/craft/craft-core.js';
 import { findPerson as findVitalsPerson } from '../../src/vitals-core.js';
 import { normalizeKnownStore, mergeKnown, teaPool, snackPool } from '../../src/activity-tea-core.js';
 import { kitAssetUrl } from '../../src/kit-store.js';
+import { matchPref } from '../../src/likes-core.js';
 import { assetCandidates, entryFor } from '../../src/activity-assets.js';
 import { ASSET_MANIFEST } from '../../src/activity-assets-manifest.js';
 import { recordTalk } from '../../src/talk-store.js';
@@ -29,7 +30,7 @@ import { addXp, setRank, setStat } from '../../src/combat-edit.js';
 import { levelUpReport } from '../../src/combat-level.js';
 import { levelingSettings } from '../../src/leveling.js';
 import { likesPromptText } from '../../src/likes-core.js';
-import { playSound, playLoop, stopLoops, setLoopVolume, loadSoundMap, loadMapAt } from '../../src/sound-runtime.js';
+import { playSound, playLoop, stopLoop, stopLoops, setLoopVolume, loadSoundMap, loadMapAt } from '../../src/sound-runtime.js';
 import { betterGrade } from '../../src/mission-core.js';
 import { sceneClock } from '../shim.js';
 import {
@@ -289,7 +290,7 @@ export function energyStatus(activity) {
 }
 
 /** The activity kinds that train a skill and so earn the streak bonus. */
-const TRAINING_KINDS = ['memory', 'mastermind', 'drill', 'flight', 'archery'];
+const TRAINING_KINDS = ['memory', 'mastermind', 'drill', 'flight', 'archery', 'rhythm'];
 
 /**
  * What the screens show about an activity's streak: the days in a row (overall and with this partner), how many times in all,
@@ -310,9 +311,9 @@ export function activityStreakInfo(activity, partner) {
     };
 }
 
-/** The sound map the activities use: the one typed in the Activities pane, else the world preset's. '' means only the main map. */
+/** The sound map the activities use: the one typed in the Activities pane, else the world preset's, else the Content Kit's activity sounds. */
 export function activeSoundMap() {
-    return activitySettings().soundMapUrl || activePreset().soundMap || '';
+    return activitySettings().soundMapUrl || activePreset().soundMap || kitAssetUrl('sounds/activities/map.json');
 }
 
 /**
@@ -343,9 +344,23 @@ export function preloadSounds() {
     } catch { /* sound is optional */ }
 }
 
-/** Plays a sound by id; a missing map or tag is silent. */
+/** Plays a sound by id: from the main map, the activity sounds, or the Content Kit's effects library. A missing map or tag is silent. */
 export function sfx(name) {
-    try { Promise.resolve(playSound(name, { mapUrl: activeSoundMap() })).catch(() => { }); } catch { /* sound is optional */ }
+    try {
+        Promise.resolve(playSound(name, { mapUrl: activeSoundMap() }))
+            .then(played => played || String(name).startsWith('activity_') || playSound(name, { mapUrl: kitAssetUrl('sounds/effects/map.json') })).catch(() => { });
+    } catch { /* sound is optional */ }
+}
+
+let looping = '';
+/** Keeps one looping effect going (a reel, a sizzle, a stir), or stops it with ''. Not music, so the music switch does not matter. */
+export function loopSfx(name) {
+    if (name === looping) return;
+    try {
+        if (looping) stopLoop(looping, { fadeMs: 150 });
+        if (name) Promise.resolve(playLoop(name, { mapUrl: activeSoundMap() })).catch(() => { });
+    } catch { /* sound is optional */ }
+    looping = name;
 }
 
 /* ------------------------------------------------------------------ talk */
@@ -813,7 +828,7 @@ export function drillBest(drillId) {
 }
 
 /** The leaderboard of a game in this world: everybody with a combat sheet, by their real skill and stats, and the player's best. */
-export function boardFor({ board, profs = [], top, partner = '' }) {
+export function boardFor({ board, profs = [], top, partner = '', taste = '' }) {
     try {
         const type = activeCombatType();
         const me = userName();
@@ -821,7 +836,7 @@ export function boardFor({ board, profs = [], top, partner = '' }) {
         const people = !type ? [] : (getSettings().characters || []).filter(c => c?.name && !isPersonaChar(c) && !isCombatDisabled(c) && !gone.has(String(c.name).toLowerCase()) && hasTypeData(c, type.dataKey)).map((c) => {
             const held = getTypeData(c, type.dataKey)?.profs || {};
             const rank = Math.max(0, ...profs.map((id) => { const p = (type.proficiencies || []).find(x => x.id === id); const ladder = p && ladderOf(type, p.ladder); const r = held[id]?.rank; return !ladder?.rungs?.length || r == null ? 0 : (rungIndex(ladder, r) + 1) / ladder.rungs.length; }));
-            return { name: c.name, ability: abilityOf({ rank, ...(({ speed, handling }) => ({ speed, handling }))(runnerOf(type, getTypeData(c, type.dataKey))) }) };
+            return { name: c.name, ability: abilityOf({ rank, taste: taste ? matchPref(c.prefs, 'activity', taste) : null, ...(({ speed, handling }) => ({ speed, handling }))(runnerOf(type, getTypeData(c, type.dataKey))) }) };
         });
         const mine = drillBest(board);
         return makeBoard({ board: `${type?.id || ''}|${board}`, people, player: mine ? { name: me, points: mine.points } : null, top, keep: partner, beaten: activityStore()?.boards?.[boardId(board)]?.beaten || {} });
@@ -830,14 +845,14 @@ export function boardFor({ board, profs = [], top, partner = '' }) {
 
 /** Records a finished drill run against the best score. Returns { isBest, previous }. */
 /** After a new best: whose score it beat, for the story (nothing while that is switched off). Also remembers the board for this chat. */
-export function scoreNews({ board, label, profs = [], top, partner = '' }, record, points) {
+export function scoreNews({ board, label, profs = [], top, partner = '', taste = '' }, record, points) {
     const id = boardId(board);
-    const b = boardFor({ board, profs, top, partner });
+    const b = boardFor({ board, profs, top, partner, taste });
     // Asked for after the board: each call to activityStore gives a new, repaired record, and only the newest is saved.
     const store = activityStore();
     if (!store || !id) return [];
     const beaten = store.boards[id]?.beaten || {};
-    store.boards = { ...store.boards, [id]: { label, profs, top: Math.round(top), beaten } };
+    store.boards = { ...store.boards, [id]: { label, profs, taste, top: Math.round(top), beaten } };
     saveStore();
     if (!record.isBest || !b || !activitySettings().scoreStory) return [];
     const text = passedText({ all: b.all, player: userName(), label, before: record.previous?.points || 0, after: points, partner, beaten });
@@ -858,7 +873,7 @@ export function maybeBeaten(rng = Math.random) {
         saveStore();
         if (rng() >= RIVAL_CHANCE) return null;
         const [id, meta] = boards[Math.min(boards.length - 1, Math.floor(rng() * boards.length))];
-        const b = boardFor({ board: id, profs: meta.profs, top: meta.top });
+        const b = boardFor({ board: id, profs: meta.profs, taste: meta.taste, top: meta.top });
         const who = b && pickChallenger({ all: b.all, top: meta.top, rng });
         if (!who) return null;
         const mine = b.all.find(r => r.me).points;
