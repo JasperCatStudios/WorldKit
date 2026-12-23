@@ -9,6 +9,7 @@ const STATS = {
     fe: ['hp', 'str', 'mag', 'dex', 'spd', 'lck', 'def', 'res', 'cha'],
     bleach: ['offense', 'defense', 'mobility', 'kido', 'intellect', 'endurance', 'reiatsu'],
     bc: ['hp', 'str', 'mag', 'dex', 'spd', 'lck', 'def', 'res', 'cha'],
+    aot: ['hp', 'str', 'dex', 'con', 'int', 'wis', 'cha'],
 };
 
 const ROWS = {
@@ -77,14 +78,30 @@ const ROWS = {
         ['Lesser Devil', 30, [76, 74, 76, 66, 74, 10, 60, 60, 20], { mana_control: 'B', hand_to_hand: 'B' }, ['dark_mid', 'blood_feast'], ['Claws', 'hand_to_hand'], { grade: 'B', affinity: 'Dark Magic', mov: 3 }, 'From the first level below.'],
         ['High-Ranking Devil', 48, [96, 90, 96, 84, 90, 10, 82, 86, 40], { mana_control: 'S', hand_to_hand: 'A' }, ['dark_major', 'mana_zone', 'mana_regeneration'], ['Claws', 'hand_to_hand', 3], { grade: 'S', affinity: 'Dark Magic', mov: 4 }, 'Captains, and more than one of them.'],
     ],
+    aot: [
+        ['Crawler Titan', 1, [30, 17, 14, 13, 3, 8, 3], { close: 'Trained' }, ['titan_small', 'titan_lunge', 'titan_swipe'], ['Titan Reach', 'close', 5], { id: 'crawler-titan', titan_size: 'Small', titan_height: 3, mov: 3 }, '3 m, on all fours, quick. For two soldiers.'],
+        ['Scrambler Titan', 1, [34, 18, 14, 14, 3, 8, 3], { close: 'Trained' }, ['titan_small', 'titan_swipe', 'titan_grab'], ['Titan Reach', 'close', 5], { id: 'scrambler-titan', titan_size: 'Small', titan_height: 5, mov: 2 }, '5 m, long arms, uneven gait. For two soldiers.'],
+        ['Roaming Titan', 1, [45, 19, 12, 16, 3, 8, 3], { close: 'Proficient' }, ['titan_medium', 'titan_grab', 'titan_swipe'], ['Titan Reach', 'close', 5], { id: 'roaming-titan', titan_size: 'Medium', titan_height: 7, mov: 2 }, '7 m, steady. It bares its back when it reaches. For three soldiers.'],
+        ['Loping Titan', 1, [46, 18, 13, 15, 3, 8, 3], { close: 'Proficient' }, ['titan_medium', 'titan_lunge', 'titan_grab'], ['Titan Reach', 'close', 5], { id: 'loping-titan', titan_size: 'Medium', titan_height: 9, mov: 3 }, '9 m, an Abnormal that runs. For three or four soldiers.'],
+        ['Heavy Titan', 1, [60, 19, 8, 17, 3, 8, 3], { close: 'Proficient' }, ['titan_large', 'titan_stomp', 'titan_swipe'], ['Titan Reach', 'close', 5], { id: 'heavy-titan', titan_size: 'Large', titan_height: 12, mov: 1 }, '12 m, broad and slow to turn. For four soldiers.'],
+        ['Longreach Titan', 1, [64, 19, 9, 17, 3, 8, 3], { close: 'Proficient' }, ['titan_large', 'titan_grab', 'titan_stomp'], ['Titan Reach', 'close', 5], { id: 'longreach-titan', titan_size: 'Large', titan_height: 15, mov: 2 }, '15 m, long arms. For four soldiers.'],
+        ['Smiling Titan', 1, [62, 19, 9, 17, 3, 8, 3], { close: 'Proficient' }, ['titan_large', 'titan_grab', 'titan_swipe'], ['Titan Reach', 'close', 5], { id: 'smiling-titan', titan_size: 'Large', titan_height: 14, mov: 2 }, '14 m, and it never stops smiling. For four soldiers.'],
+        ['Trainee', 1, [26, 11, 12, 12, 10, 11, 10], { odm: 'Trained', blades: 'Trained', close: 'Trained' }, ['odm_guard', 'nape_strike'], ['ODM Blades', 'blades', 1], { id: 'trainee' }, 'Fresh from the training corps.'],
+        ['Garrison Soldier', 1, [30, 12, 13, 13, 11, 12, 11], { odm: 'Proficient', blades: 'Trained', close: 'Trained' }, ['odm_guard', 'nape_strike'], ['ODM Blades', 'blades', 2], { id: 'garrison-soldier' }, 'Holds the wall.'],
+        ['Survey Scout', 1, [33, 13, 15, 14, 11, 13, 11], { odm: 'Advanced', blades: 'Proficient', close: 'Proficient' }, ['odm_guard', 'nape_strike', 'squad_call'], ['ODM Blades', 'blades', 2], { id: 'survey-scout' }, 'Lived through at least one expedition.'],
+        ['Military Policeman', 1, [29, 12, 12, 12, 11, 11, 11], { guns: 'Trained', close: 'Trained' }, ['eye_shot'], ['Long Gun', 'guns', 4], { id: 'military-police' }, 'A long gun and little practice.'],
+        ['Interior Squad Gunner', 1, [33, 13, 15, 14, 12, 13, 10], { odm: 'Advanced', guns: 'Advanced', close: 'Proficient' }, ['odm_guard', 'pistol_volley', 'eye_shot'], ['Anti-Personnel ODM Pistols', 'guns', 3], { id: 'interior-gunner' }, 'Anti-personnel ODM gear. Trained to hunt soldiers.'],
+        ['Marleyan Soldier', 1, [30, 12, 13, 13, 11, 12, 10], { guns: 'Proficient', close: 'Trained' }, ['eye_shot'], ['Marleyan Rifle', 'guns', 5], { id: 'marleyan-soldier' }, 'A rifleman from across the sea.'],
+        ['Underground Thug', 1, [26, 12, 12, 12, 9, 10, 9], { close: 'Trained' }, [], ['Knife', 'close', 1], { id: 'underground-thug' }, 'A knife and nothing to lose.'],
+    ],
 };
 
 /** The enemies a world comes with, shaped like the ones somebody makes (combat-generic.js). */
 export function starterEnemies(typeId) {
     return (ROWS[typeId] || []).map(([name, level, stats, profs, abilities, [weapon, prof, power = 0], more, note]) => {
-        const { mov, ...meta } = more;
+        const { id, mov, ...meta } = more;
         return {
-            name, note, meta: { ...meta, level }, profs, abilities, weapon: { name: weapon, prof, power },
+            ...(id ? { id } : {}), name, note, meta: { ...meta, level }, profs, abilities, weapon: { name: weapon, prof, power },
             stats: { ...Object.fromEntries(STATS[typeId].map((id, i) => [id, stats[i]])), ...(mov ? { mov } : {}) },
         };
     });

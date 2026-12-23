@@ -189,6 +189,37 @@ export function normalizeType(raw) {
     return t;
 }
 
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v);
+const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+/**
+ * A world you made can become one that ships with Worldkit under the same id (Attack on Titan did). The built-in then takes its place,
+ * and what only yours had is kept where your changes to a built-in world live: abilities you added or changed, and named gear.
+ * Changes `settings` and says whether it did. Nothing you already have there is replaced.
+ */
+export function keepOwnParts(settings) {
+    let kept = false;
+    for (const raw of Object.values(obj(settings.combatTypes))) {
+        const base = BUILTIN_IDS.includes(raw?.id) ? BUILTIN_TYPES[raw.id] : null;
+        if (!base) continue;
+        const ov = { added: [], edited: {}, removed: [], ...obj(obj(settings.combatAbilities)[base.id]) };
+        ov.added = [...list(ov.added)];
+        ov.edited = { ...obj(ov.edited) };
+        for (const a of list(raw.abilities)) {
+            if (!a?.id || ov.added.some(x => x.id === a.id) || ov.edited[a.id] || list(ov.removed).includes(a.id)) continue;
+            const shipped = base.abilities.find(x => x.id === a.id);
+            if (!shipped) ov.added.push(structuredClone(a)); else if (!same(shipped, a)) ov.edited[a.id] = structuredClone(a);
+        }
+        if (ov.added.length || Object.keys(ov.edited).length) settings.combatAbilities = { ...obj(settings.combatAbilities), [base.id]: ov };
+        const gear = obj(obj(settings.combatGear)[base.id]);
+        const shelf = [...list(gear.catalogue)];
+        for (const i of list(raw.gear?.catalogue)) if (i?.id && ![...shelf, ...list(base.gear?.catalogue)].some(x => x.id === i.id)) shelf.push(structuredClone(i));
+        if (shelf.length) settings.combatGear = { ...obj(settings.combatGear), [base.id]: { ...gear, catalogue: shelf } };
+        kept = true;
+    }
+    return kept;
+}
+
 /** The global library of custom types: only valid-shaped objects, keyed by their own id. */
 export function normalizeTypeLibrary(raw) {
     const out = {};

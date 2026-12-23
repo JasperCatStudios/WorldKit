@@ -7,6 +7,8 @@ import { FE_CLASSES } from './combat-classes-fe.js';
 import { BLEACH_GEAR } from './combat-gear-bleach.js';
 import { BC_ABILITIES } from './combat-abilities-bc.js';
 import { BC_GEAR } from './combat-gear-bc.js';
+import { AOT_ABILITIES } from './combat-abilities-aot.js';
+import { AOT_GEAR } from './combat-gear-aot.js';
 import { BC_ELEMENTS, BC_AFFINITY_OPTIONS, BC_GRADES } from './combat-elements-bc.js';
 
 /**
@@ -426,5 +428,60 @@ const BC = {
     stakes: { injuries: false, death: false },
 };
 
-export const BUILTIN_TYPES = deepFreeze({ fe: FE, bleach: BLEACH, bc: BC });
+/* ------------------------------------------------------------------ Attack on Titan */
+
+const AOT = {
+    format: 'worldkit-combat-type',
+    version: 2,
+    roleSchema: ROLE_SCHEMA_VERSION,
+    builtin: true,
+    stats: [
+        { id: 'hp', label: 'Health', abbr: 'HP', scale: { min: 1, max: 120 }, default: 30 },
+        { id: 'str', label: 'Strength', abbr: 'STR', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'dex', label: 'Dexterity', abbr: 'DEX', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'con', label: 'Constitution', abbr: 'CON', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'int', label: 'Intelligence', abbr: 'INT', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'wis', label: 'Wisdom', abbr: 'WIS', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'cha', label: 'Charisma', abbr: 'CHA', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'mov', label: 'Movement', abbr: 'MOV', scale: { min: 1, max: 5 }, default: 2, aliases: ['Mov', 'Move'] },
+    ],
+    proficiencies: [
+        { id: 'odm', label: 'ODM Mobility', ladder: 'skill', roles: ['support'], rollRole: 'accuracy', channel: 'physical', aliases: ['ODM Mobility'] },
+        { id: 'blades', label: 'Titan Combat', ladder: 'skill', roles: ['weapon'], rollRole: 'accuracy', channel: 'physical', aliases: ['Titan Combat'] },
+        { id: 'guns', label: 'Marksmanship', ladder: 'skill', roles: ['weapon'], rollRole: 'accuracy', channel: 'physical', aliases: ['Marksmanship', 'Firearms', 'Archery'] },
+        { id: 'mounted', label: 'Mounted Work', ladder: 'skill', roles: ['support'], rollRole: 'awareness', channel: 'physical', aliases: ['Mounted Work'] },
+        { id: 'close', label: 'Close Combat', ladder: 'skill', roles: ['weapon'], rollRole: 'attack', channel: 'physical', aliases: ['Close Combat'] },
+        { id: 'tactics', label: 'Field Tactics', ladder: 'skill', roles: ['support'], rollRole: 'awareness', channel: 'physical', aliases: ['Field Tactics'] },
+        { id: 'support', label: 'Field Support', ladder: 'skill', roles: ['support'], rollRole: 'awareness', channel: 'physical', aliases: ['Field Support'] },
+    ],
+    id: 'aot',
+    dataKey: 'aot',
+    name: 'Attack on Titan',
+    description: 'People fight people with an opposed d20. A Titan only dies by its nape: cuts from friends open it, its wounds close again every turn, and it seizes people. Titans come as generic enemies; those with a mind are boss fights.',
+    meta: [
+        { id: 'level', label: 'Level', type: 'number', min: 1, max: 30, default: 1 },
+        { id: 'titan_size', label: 'Titan Size', type: 'choice', options: ['Unclassified', 'Small', 'Medium', 'Large'], default: 'Unclassified' },
+        { id: 'titan_height', label: 'Titan Height (m)', type: 'number', min: 0, max: 60, default: 0 },
+    ],
+    channels: [{ id: 'physical', label: 'Physical' }],
+    roles: { attack: { physical: 'stat.str' }, defense: { physical: 'stat.con' }, accuracy: 'stat.dex', initiative: 'stat.dex', speed: 'stat.dex', evasion: 'stat.dex', luck: '10', endurance: 'stat.con', awareness: 'stat.wis', presence: 'stat.cha', level: 'meta.level' },
+    pools: [
+        { role: 'health', label: 'Health', abbr: 'HP', max: 'stat.hp', color: '#a14d47' },
+        { role: 'guard', label: 'Stamina', abbr: 'STA', max: '8 + stat.con', color: '#8aab74' },
+        { role: 'resource', label: 'ODM Gas', abbr: 'GAS', max: '20', color: '#79a6b5' },
+    ],
+    modifier: { type: 'table', table: [[2, -5], [4, -4], [6, -3], [8, -2], [10, -1], [12, 0], [14, 1], [16, 2], [18, 3], [20, 4], [22, 5], [24, 6], [26, 7], [28, 8], [30, 9], [32, 10]] },
+    ladders: { skill: { rungs: ['Untrained', 'Basic', 'Trained', 'Proficient', 'Advanced', 'Elite'], zeroAt: 'Untrained', bonusPerRung: 1 } },
+    actions: [{ key: 'close_strike', label: 'Close Strike', prof: 'close', power: 0 }],
+    resolution: { mode: 'opposed', roll: 'd20 + a.mod.roll + a.prof.bonus + diff + adv.hit', damage: 'max(1, band.base + act.power + a.mod.attack - d.mod.defense)', natural: { "20": 'crit' }, bands: [{ upTo: 0, result: 'stalemate' }, { upTo: 5, result: 'hit' }, { upTo: 10, result: 'strong' }, { upTo: 999, result: 'crit' }], bandBase: { hit: 5, strong: 8, crit: 12 }, initiative: 'a.initiative + d10', followUpChance: '0' },
+    stakes: { injuries: false, death: false },
+    skillCards: { skills: ['odm', 'blades', 'mounted', 'close', 'tactics', 'support'] },
+    advantage: [],
+    art: { factions: { titans: { label: 'Titans', bg: '#211916', panel: '#382921', accent: '#c97451', accent2: '#edb489', text: '#fff1e7' } } },
+    movement: { base: 2, ranks: { profs: ['odm'], steps: { Trained: 3, Advanced: 4 }, air: 'Trained', pass: 'Advanced' } },
+    abilities: AOT_ABILITIES,
+    gear: AOT_GEAR,
+};
+
+export const BUILTIN_TYPES = deepFreeze({ fe: FE, bleach: BLEACH, bc: BC, aot: AOT });
 export const BUILTIN_IDS = Object.freeze(Object.keys(BUILTIN_TYPES));

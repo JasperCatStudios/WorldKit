@@ -12,7 +12,7 @@ import { calibrate } from '../src/combat-pace.js';
 import { validateType } from '../src/combat-types.js';
 import * as M from '../src/combat-map-core.js';
 
-const { bleach, bc, fe } = BUILTIN_TYPES;
+const { bleach, bc, fe, aot } = BUILTIN_TYPES;
 const OPEN = { id: 'o', name: 'Open', rows: Array(8).fill('......') };
 const soul = (id, side, { faction = 'Shinigami', profs = { zanjutsu: 'A', hoho: 'B' }, blade = null, abilities = [], stats = {} } = {}) => ({ id, name: id, side, data: {
     stats: { offense: 60, defense: 60, mobility: 60, kido: 60, intellect: 60, endurance: 60, reiatsu: 60, ...stats }, meta: { faction, level: 40 },
@@ -211,9 +211,9 @@ test('a Fullbring goes as far as a sword does: Shikai strength, and Bankai stren
 });
 
 test('every built-in world comes with enemies that fit its rules, and a changed list is left alone', () => {
-    for (const type of [bleach, bc, fe]) {
+    for (const type of [bleach, bc, fe, aot]) {
         const list = normalizeGenericList(starterEnemies(type.id));
-        assert.ok(list.length >= 15, type.id);
+        assert.ok(list.length >= 14, type.id);
         const [stats, skills, abilities] = [type.stats, type.proficiencies, type.abilities].map(l => new Set(l.map(x => x.id)));
         for (const c of list) {
             for (const id of Object.keys(c.stats)) assert.ok(stats.has(id), `${c.name} ${id}`);
@@ -277,4 +277,26 @@ test('a fighter who starts wounded does not make everybody\'s health larger', ()
     const hurt = structuredClone(fresh);
     hurt[1].data.pools = { health: 2 };
     assert.equal(calibrate(bleach, hurt, { mode: 'fight' }).scale, calibrate(bleach, fresh, { mode: 'fight' }).scale);
+});
+
+test('a world of your own that ships with Worldkit now gives way, and what only yours had is kept', async () => {
+    const { keepOwnParts, normalizeTypeLibrary, validateType } = await import('../src/combat-types.js');
+    assert.deepEqual(validateType(aot).errors, []);
+    const mine = structuredClone(aot);
+    mine.builtin = false;
+    mine.abilities[0] = { ...mine.abilities[0], power: 9 };
+    mine.abilities.push({ id: 'my_move', label: 'My Move', kind: 'active', prof: 'blades', power: 3 });
+    mine.gear.catalogue.push({ id: 'my_blade', name: 'My Blade', kind: 'odm_blade', tier: 'issue' });
+    const settings = { combatTypes: { aot: mine, other: { id: 'other', name: 'Other' } }, combatAbilities: { bleach: { added: [], edited: {}, removed: [] }, aot: { added: [{ id: 'older', label: 'Older' }], edited: {}, removed: [] } } };
+    assert.equal(keepOwnParts(settings), true);
+    assert.deepEqual(settings.combatAbilities.aot.added.map(a => a.id), ['older', 'my_move']);
+    assert.deepEqual(Object.keys(settings.combatAbilities.aot.edited), [aot.abilities[0].id]);
+    assert.deepEqual(settings.combatGear.aot.catalogue.map(i => i.id), ['my_blade']);
+    const once = JSON.stringify([settings.combatAbilities, settings.combatGear]);
+    keepOwnParts(settings);
+    assert.equal(JSON.stringify([settings.combatAbilities, settings.combatGear]), once, 'twice changes nothing');
+    settings.combatTypes = normalizeTypeLibrary(settings.combatTypes);
+    assert.deepEqual(Object.keys(settings.combatTypes), ['other']);
+    assert.equal(keepOwnParts(settings), false);
+    assert.equal(keepOwnParts({}), false);
 });

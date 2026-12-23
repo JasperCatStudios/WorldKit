@@ -917,7 +917,7 @@ The result of a game or fight can be sent to the story. The panel offers these m
 
 ### What it is
 
-A system for fights and sparring, run by a world's **world rules** (once called world types). Worldkit ships with rules inspired by Fire Emblem, Bleach and Black Clover, and you can write your own.
+A system for fights and sparring, run by a world's **world rules** (once called world types). Worldkit ships with rules inspired by Fire Emblem, Bleach, Black Clover and Attack on Titan, and you can write your own.
 
 ### Why you might want it
 
@@ -968,7 +968,7 @@ World rules live in **World Management**, under **World rules**: one list of eve
 
 **Enemies that come with a world**
 
-Fire Emblem, Bleach and Black Clover each bring a list of bandits, soldiers and monsters, so there is somebody to fight before you make anything. Each has a note saying who it is a match for. Change, copy or delete them under **Modules, Combat, Enemies**; from your first change on, the list is yours.
+Fire Emblem, Bleach, Black Clover and Attack on Titan each bring a list of bandits, soldiers and monsters, so there is somebody to fight before you make anything. Each has a note saying who it is a match for. Change, copy or delete them under **Modules, Combat, Enemies**; from your first change on, the list is yours.
 
 The Fire Emblem list has two halves. The first is for school days, on the scale the game starts its students on (Strength about 10). The second, from Veteran Soldier on, is for the war years, on the scale of characters who have grown as far as they can (Strength about 60). If your sheets sit somewhere else, make your own or change these.
 
@@ -989,7 +989,7 @@ A combat window with the people in the fight, their stats, and the turn order. W
 
 - **Enable Combat**: the switch in **Modules**.
 - **Connection**: the connection used for generating combat stats from lore, and for the table talk during a fight. Choose it on **Connections**, under **Combat**.
-- **World rules**: the rules a fight follows, picked in **World Management, World rules**. The built-in ones are Fire Emblem, Bleach and Black Clover.
+- **World rules**: the rules a fight follows, picked in **World Management, World rules**. The built-in ones are Fire Emblem, Bleach, Black Clover and Attack on Titan. If you had made or imported Attack on Titan rules under the same id, the built-in ones take their place; abilities you added or changed and named gear of your own are kept as your changes to it.
 
 #### Leveling
 

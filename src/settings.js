@@ -17,7 +17,7 @@ import {
     IMAGE_PROMPT_BY_BACKEND
 } from './constants.js';
 import { resolveImageFolder } from './utils.js';
-import { normalizeCombatPrefs, normalizeTypeLibrary } from './combat-types.js';
+import { normalizeCombatPrefs, normalizeTypeLibrary, keepOwnParts } from './combat-types.js';
 import { normalizeCombatBlock } from './combat-store.js';
 import { normalizeGallery } from './gallery-core.js';
 import { normalizeGenericLibrary } from './combat-generic.js';
@@ -858,7 +858,10 @@ export function normalizeSettings(settings) {
     }
 
     settings.combat = normalizeCombatPrefs(settings.combat);
+    // Before the library drops a world that ships with Worldkit now: what only yours had is kept, and written down at once.
+    const adopted = keepOwnParts(settings);
     settings.combatTypes = normalizeTypeLibrary(settings.combatTypes);
+    if (adopted) saveSettings();
     settings.combatEnemies = normalizeGenericLibrary(settings.combatEnemies);
     settings.enemyPortraits = normalizeEnemyPortraits(settings.enemyPortraits);
     // The Memory module was removed (Dec 2026); WorldKit Cognition replaces it. Its settings and connection go.

@@ -249,10 +249,9 @@ test('a drawn map: every place leads to the boss, no ways cross, a camp comes be
 });
 
 test('every mission of every world can be climbed to the end at every difficulty', () => {
-    const src = { fe: 'fe', bleach: 'bleach', bc: 'bc' };
-    const aot = ['crawler', 'scrambler', 'roaming', 'loping', 'heavy', 'longreach', 'smiling'].map(n => ({ id: `${n}-titan`, name: n, meta: {} }));
+    const src = { fe: 'fe', bleach: 'bleach', bc: 'bc', aot: 'aot' };
     for (const typeId of [...Object.keys(MISSION_PACKS), 'my-own']) {
-        const classes = typeId === 'aot' ? aot : normalizeGenericList(starterEnemies(src[typeId] || 'fe'));
+        const classes = normalizeGenericList(starterEnemies(src[typeId] || 'fe'));
         const pack = packFor(typeId, classes);
         const all = missionsFor(pack, classes);
         assert.equal(all.length, pack.missions.length, typeId);
@@ -481,7 +480,8 @@ test('enemies are made for the party: weak or strong, by the difficulty, each st
         const boss = genericSheet(classes.find(c => c.id === m.boss.id));
         const party = (n) => Array.from({ length: 3 }, () => ({ stats: Object.fromEntries(type.stats.filter(s => s.id !== 'mov').map(s => [s.id, n])), meta: {}, profs: {}, pools: {} }));
         const avg = (list) => list.reduce((a, d) => a + B.sizeOf(type, d).stat, 0) / list.length;
-        for (const n of [12, 60]) for (const [id, by] of Object.entries(B.STRENGTH)) {
+        const top = Math.max(...type.stats.filter(s => s.id !== 'hp' && s.id !== 'mov').map(s => s.scale?.max ?? 100));
+        for (const n of [12, Math.round(top * 0.6)]) for (const [id, by] of Object.entries(B.STRENGTH)) {
             const scale = B.partyScale(type, party(n), sheets, id);
             const got = avg(sheets.map(s => B.fitFoe(type, s, scale)));
             assert.ok(Math.abs(got - n * by) <= Math.max(1.5, n * 0.12), `${type.id} ${id} ${n}: ${got}`);
