@@ -3873,7 +3873,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-settings { margin: 8px 0 12px; border: 1px solid var(--SmartThemeBorderColor, #555); border-radius: 6px; padding: 4px 8px; }
 .snpc-cog-settings-summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .snpc-cog-settings-body { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; }
-.snpc-cog-preview-text { white-space: pre-wrap; max-height: 360px; overflow: auto; font-size: 0.85em; padding: 6px; border-radius: 4px; background: var(--black30a, rgba(0,0,0,0.3)); }
+.snpc-cog-preview-text { white-space: pre-wrap; text-align: left; max-height: 360px; overflow: auto; font-size: 0.85em; padding: 6px; border-radius: 4px; background: var(--black30a, rgba(0,0,0,0.3)); }
 
 /* Cognition: what a reply kept, under the reply */
 .snpc-cog-section .snpc-cog-head { display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
@@ -4359,3 +4359,6 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .wk-hostportrait-choice { padding: 0; width: 64px; height: 84px; border: 1px solid #a4947d; border-radius: 6px; overflow: hidden; background: #2c2a28; cursor: pointer; }
 .wk-hostportrait-choice:hover, .wk-hostportrait-choice:focus-visible { outline: 2px solid #6fd6ae; }
 .wk-hostportrait-choice img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+
+/* Cognition settings: the preview's place and person */
+.snpc-cog-actions .snpc-cog-place-pick { flex: 1 1 130px; width: auto; max-width: 240px; min-height: 34px; margin: 0; }

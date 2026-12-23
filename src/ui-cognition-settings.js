@@ -1,7 +1,8 @@
 import { buildSettingToggle, buildSettingNumber, buildSettingSelect } from './ui-shared.js';
-import { cognitionSettings, saveCognitionSettings } from './cognition.js';
-import { COGNITION_DEFAULTS, INJECT_POSITIONS, INJECT_ROLES, INJECT_WHO, DEFAULT_WEIGHTS } from './cognition-settings-core.js';
+import { cognitionSettings, saveCognitionSettings, castCharacters } from './cognition.js';
+import { COGNITION_DEFAULTS, INJECT_POSITIONS, INJECT_ROLES, INJECT_WHO, DEFAULT_WEIGHTS, VOICE_PLACES } from './cognition-settings-core.js';
 import { buildCurrentCognition } from './cognition-inject.js';
+import { voiceBlock, voiceOn } from './cognition-voice.js';
 import { moduleInUse } from './vectors.js';
 import { readNewestReply, checkNow } from './cognition-extract.js';
 import { recallAgentReady } from './cognition-agent.js';
@@ -174,6 +175,77 @@ function actionButton(icon, text, title, run) {
 function lookPicker() {
     const picker = buildThemePicker('cognition', { onChange: () => picker.replaceWith(lookPicker()) });
     return picker;
+}
+
+/* ---- the phone, the activities and the fights ------------------------------------------- */
+
+const PLACE_WORDS = {
+    phone: { on: 'The contact you text gets their own.', group: 'For a group chat on the phone, all its members together.' },
+    activities: { on: 'Your partner in an activity and your guest at tea get their own.', group: 'For several people answering at once, all together.' },
+    combat: { on: 'Whoever speaks during a fight, or before it, gets their own: fighters and those watching.', group: 'For everyone answering at once, all together.' },
+};
+
+/** Several of the chat's cast at once, in the preview's list of people, and how many at most. */
+const ALL = '*';
+const ALL_MOST = 8;
+
+/** Builds the block one place would send for one person, or for the whole cast, and shows it. */
+function placePreview(box) {
+    const row = el('div', 'snpc-cog-actions');
+    const place = el('select', 'text_pole snpc-cog-place-pick');
+    place.setAttribute('aria-label', 'Place');
+    place.append(...Object.entries(VOICE_PLACES).map(([v, l]) => new Option(l, v)));
+    const person = el('select', 'text_pole snpc-cog-place-pick');
+    person.setAttribute('aria-label', 'Who speaks');
+    const out = el('div', 'snpc-cog-preview');
+    // The cast can change while the box is open, so the list is filled again each time it is opened or used.
+    const fill = () => {
+        const cast = castCharacters();
+        const had = person.value;
+        const want = [...(cast.length > 1 ? [[ALL, cast.length > ALL_MOST ? `The first ${ALL_MOST} at once` : 'Everyone at once']] : []), ...cast.map(c => [String(c.id), c.name])];
+        if (want.length === person.options.length && want.every(([v, l], i) => person.options[i].value === v && person.options[i].text === l)) return cast;
+        person.replaceChildren(...want.map(([v, l]) => new Option(l, v)));
+        person.value = want.some(([v]) => v === had) ? had : String(cast[0]?.id ?? '');
+        return cast;
+    };
+    person.addEventListener('pointerdown', fill);
+    person.addEventListener('focus', fill);
+    row.append(place, person, actionButton('fa-eye', 'Preview', 'Builds the block this person would get in this place now. Nothing is sent.', async () => {
+        const cast = fill();
+        const where = VOICE_PLACES[place.value];
+        if (!cast.length) { out.replaceChildren(el('p', 'notes', 'This chat has no cast yet.')); return; }
+        if (!voiceOn(place.value)) { out.replaceChildren(el('p', 'notes', `${where} is switched off above, or Use Cognition is.`)); return; }
+        out.replaceChildren(el('p', 'notes', 'Building…'));
+        const all = person.value === ALL;
+        const r = await voiceBlock(place.value, { voices: all ? cast.slice(0, ALL_MOST).map(c => String(c.id)) : [person.value], group: all });
+        const who = all ? 'them' : cast.find(c => String(c.id) === person.value)?.name || 'this person';
+        out.replaceChildren(el('p', 'notes', r.text ? `${where}: about ${r.tokens} tokens${r.searched ? ', picked with Cognition vectors' : ''}.`
+            : `Nothing to send for ${who} yet: no view of you, no memory and nothing they know.`));
+        if (r.error) out.append(el('p', 'notes', `Something failed: ${r.error}`));
+        if (r.text) out.append(el('pre', 'snpc-cog-preview-text', r.text));
+    }));
+    fill();
+    box.append(row, out);
+}
+
+/** The box for what the phone, the activities and the fights get. */
+export function buildCognitionPlacesBox() {
+    const box = el('details', 'snpc-cog-settings');
+    box.append(el('summary', 'snpc-cog-settings-summary', 'Phone, activities and combat'));
+    const body = el('div', 'snpc-cog-settings-body');
+    body.append(el('p', 'notes', 'These write their own requests. Each gets a small block about whoever speaks there: what they remember, how they see you, and what they know. One person speaking gets their own secrets; when several answer in one request, secrets are left out. Needs Use Cognition on.'));
+    for (const [id, label] of Object.entries(VOICE_PLACES)) {
+        const words = PLACE_WORDS[id];
+        body.append(
+            buildSettingToggle({ store: STORE, key: `places.${id}.on`, label: `Use In ${label}`, help: `${words.on} Off: it gets a copy of the story's block instead, as before, which is about whoever was in the last scene.` }),
+            buildSettingNumber({ store: STORE, key: `places.${id}.budget`, label: `${label}: Room`, suffix: 'tokens', help: 'About this many tokens for one person speaking. What does not fit is left out whole. 100 to 8000.' }),
+            buildSettingNumber({ store: STORE, key: `places.${id}.groupBudget`, label: `${label}: Room For A Group`, suffix: 'tokens', help: `${words.group} 100 to 8000.` }),
+            buildSettingToggle({ store: STORE, key: `places.${id}.search`, label: `${label}: Search By Meaning`, help: `Finds the memories closest to what is being said, with the Cognition vectors on. Each request waits for the search.${id === 'combat' ? ' Fights ask several times a turn, so it starts off here.' : ''} Off: picked by trigger words, importance and how recent they are.` }),
+        );
+    }
+    placePreview(body);
+    box.append(body);
+    return box;
 }
 
 /** The box for reading the story: the light pass after each reply and the relationship check. */

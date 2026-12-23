@@ -537,6 +537,14 @@ A person with nothing carries the message **Carrying nothing.**
 - **Room for memories.** Memories always keep at least 40% of **Room For The Block**. When the scene is full, what is known and still open is cut first (least wanted first), then the "Lately" moments, then secrets, then how people see each other. How someone sees your persona always goes in. **Room For The Block** starts at 4000 tokens, about what VectFox sends, and a block still at the old 1200 grows to 4000 once. **Most Memories** (10 to start) caps the memories in the whole block, as VectFox caps its events; one that several people share counts once. Each person first gets their best one, by relevance, until half of that is used; then the recall agent's finds go in; then the rest by relevance.
 - **Preview what is sent** shows the block exactly as the next reply would get it.
 
+**Phone, activities and combat.** The phone, the activities and the fights write their own requests, so each gets a small Cognition block of its own, about whoever is speaking there: what they remember, how they see you and the others present, their family and circles, and what they know. A contact who was not in the last scene still remembers you, and no longer sees what the people in that scene keep to themselves.
+
+- **Secrets.** One person speaking gets their own secrets, with a line saying never to tell them to someone who does not know. When several people answer in one request (a group chat on the phone, a word to everyone in a fight), secrets are left out, because one model voicing several people cannot keep them apart.
+- **Room.** Each place has its own size, for one person and for a group. On the phone the block gives way first when a request runs out of room, to half its size, before any of the story or the texts go.
+- **Search By Meaning** finds the memories closest to what is being said, with the Cognition vectors on. It starts off in combat, where people speak several times a turn.
+- **Preview** shows what one person, or several at once, would get in a place now, with its tokens. The phone's own **View the prompt** shows it inside the whole request.
+- **Switched off**, a place gets a copy of the story's block instead, as before.
+
 **Reading the story.** Open **Reading the story** on the Cognition screen. With **Use Cognition** on, WorldKit reads each reply on its own connection (**Connections → Cognition**), so nothing waits on the story model. A small, fast model is enough, local or online; pick whichever you like.
 
 - **Read Each Reply.** After each reply it notes what happened, who took part and who saw or heard which part, each character's own memories of it with the words said, and moments between two people. Your persona keeps no memories.
