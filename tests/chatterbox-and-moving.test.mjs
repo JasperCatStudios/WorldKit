@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chatterboxTable, CHATTERBOX_TONES, DEFAULT_TONE_TAGS } from '../src/tts-text.js';
 import { buildDeliveryPrompt } from '../src/delivery-core.js';
-import { faceForReaction, readMovingPack, talkTime, MOVING_FORMAT } from '../src/moving-portrait-core.js';
+import { faceForReaction, framePortrait, readMovingPack, talkTime, MOVING_FORMAT, MOVING_FORMAT_PICTURES } from '../src/moving-portrait-core.js';
 
 test('Chatterbox is offered only the tags it acts on', () => {
     const table = chatterboxTable(DEFAULT_TONE_TAGS);
@@ -38,4 +38,25 @@ test('a moving portrait file is checked before it is used', () => {
     assert.throws(() => readMovingPack(outside), /missing a picture/);
     const still = good(); delete still.rig.motion;
     assert.throws(() => readMovingPack(still), /how it moves/);
+});
+
+test('a moving portrait of whole pictures: neutral is enough, blinking and talking are optional', () => {
+    const pic = 'data:image/webp;base64,AAAA';
+    const good = () => ({ format: MOVING_FORMAT_PICTURES, rig: { width: 200, height: 300, head: [100, 20, 60], faces: { Neutral: { eyes: null, mouth: null } }, motion: { still: 300, chest: [100, 120, 30], neck: [100, 80, 110] } }, img: { 'face-Neutral': pic } });
+    assert.deepEqual(readMovingPack(good()).rig.names, ['Neutral']);
+    const blinks = good(); blinks.rig.faces.Neutral.eyes = [80, 40, 120, 60];
+    assert.throws(() => readMovingPack(blinks), /missing a picture \(eyes-Neutral-1\)/);
+    const outside = good(); outside.rig.faces.Neutral.mouth = [80, 40, 900, 60];
+    assert.throws(() => readMovingPack(outside), /measurements/);
+});
+
+test('a frame is filled and comes closer to a small head', () => {
+    const bust = { width: 1000, height: 1000, head: [460, 70, 430] }, figure = { width: 896, height: 1184, head: [450, 60, 150] };
+    for (const rig of [bust, figure]) for (const [w, h] of [[226, 368], [226, 458], [154, 150], [70, 150]]) {
+        const v = framePortrait(rig, w, h);
+        assert.ok(v.x >= 0 && v.y >= 0 && v.x + v.w <= rig.width + 0.01 && v.y + v.h <= rig.height + 0.01, 'inside the picture');
+        assert.ok(Math.abs(v.w / v.h - w / h) < 0.001, 'not stretched');
+        assert.ok(v.y <= rig.head[1] && v.y + v.h >= rig.head[1] + rig.head[2], 'the whole head shows');
+    }
+    assert.ok(150 / framePortrait(figure, 154, 150).h > 0.4, 'close on a phone');
 });

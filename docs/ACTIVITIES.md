@@ -50,11 +50,33 @@ Your guest sits beside the table in a large portrait. It is their ordinary portr
 A guest can also breathe, blink and talk. Under the portrait on the same page, press **Add a moving portrait** and choose the file. It takes the picture's place on both screens, and **Remove it** goes back to the picture.
 
 - Their face changes with their reaction to the tea or the meal.
-- Their mouth moves while their line is read aloud. With voices off it moves for about as long as the line takes to read.
+- If the file has mouth pictures, their mouth moves while their line is read aloud. With voices off it moves for about as long as the line takes to read.
 - If your device asks for reduced motion, only the face and the mouth move.
 - If the file cannot be shown, the picture is used.
 
-A moving portrait is one `.json` file of up to 12 MB, holding the picture cut into layers. WorldKit does not include any and cannot make one from a picture. The format is described in `src/moving-portrait-core.js`.
+A moving portrait is one `.json` file of up to 12 MB. WorldKit does not include any.
+
+#### Making one
+
+You need ordinary expression pictures of the character: PNG, transparent background, all the same size. 1024 x 1024 from the waist up is a good choice. Whole figures work too: the screens come closer to the face.
+
+| Face | Picture | Shown when the guest is |
+|---|---|---|
+| Neutral | `neutral.png` (the only one you must have) | Neutral, and before they react |
+| Happy | `joy.png` | Pleased |
+| Blush | `embarrassment.png` | Delighted (Happy if there is none) |
+| Sad | `sadness.png` | Uneasy |
+| Angry | `anger.png` | Displeased |
+| Surprised | `surprise.png` | Uneasy, when there is no Sad |
+
+1. Put the pictures in one folder.
+2. Drag the folder onto `worldkit.bat` of the **Expression Animator**. It finds the eyes, paints the blinks and writes the file into `animated`. WorldKit does the breathing and swaying itself, so the file stays small (about 1 MB).
+3. If a blink looks wrong, drag the folder onto `fix_eyes.bat`, mark the eyes, and do step 2 again.
+4. Add the file on the character's **Gallery** tab.
+
+**Talking is an optional extra step, by hand.** Make a folder `mouths` beside the pictures. Copy a picture into it twice, and paint the mouth a little open in one (`neutral-1.png`) and wide open in the other (`neutral-2.png`). Change nothing else in them. Do it for as many faces as you like, then repeat step 2.
+
+The file format, and a second kind made of hand-cut layers whose hair swings by itself, are described in `src/moving-portrait-core.js`.
 - PNG, WebP and JPG all work, and a see-through background gets a dark one behind it. An animated WebP or GIF keeps moving. Still pictures larger than 1536 pixels are made smaller when you upload them.
 
 ## Missions

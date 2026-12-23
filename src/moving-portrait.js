@@ -1,9 +1,10 @@
-import { readMovingPack } from './moving-portrait-core.js';
+import { framePortrait, readMovingPack } from './moving-portrait-core.js';
 
 /**
  * Draws a moving portrait (fork): it breathes, blinks, sways, its hair follows, its mouth moves while it talks, and its face changes.
  *
- * Each picture lies on a net of small squares, and every movement is a small push on the points of that net (WebGL). The drawing
+ * There are two kinds of file (see moving-portrait-core.js): layers cut by hand, where the hair swings by itself, and whole pictures,
+ * which breathe, sway a little and change from one to the next. Each picture lies on a net of small squares, and every movement is a small push on the points of that net (WebGL). The drawing
  * stops by itself when the canvas leaves the page. The file and its checks are in moving-portrait-core.js.
  */
 
@@ -33,12 +34,15 @@ export async function loadMovingPack(url) {
  */
 export async function createMovingPortrait(pack, { label = '', still = matchMedia('(prefers-reduced-motion: reduce)').matches } = {}) {
     const { rig, img } = pack;
+    const whole = pack.kind === 'pictures';
     const M = rig.motion;
-    const W = rig.size;
+    const W = whole ? rig.width : rig.size;
+    const H = whole ? rig.height : rig.size;
     const pictures = await Promise.all(Object.entries(img).map(async ([name, src]) => { const i = new Image(); i.src = src; await i.decode(); return [name, i]; }));
 
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = W;
+    canvas.width = W;
+    canvas.height = H;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', label);
     const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: true });
@@ -52,13 +56,15 @@ export async function createMovingPortrait(pack, { label = '', still = matchMedi
         return o;
     };
     const program = gl.createProgram();
-    gl.attachShader(program, shader(gl.VERTEX_SHADER, 'attribute vec2 p,u;uniform float h;varying vec2 v;void main(){v=u;gl_Position=vec4(p.x/h-1.,1.-p.y/h,0.,1.);}'));
+    gl.attachShader(program, shader(gl.VERTEX_SHADER, 'attribute vec2 p,u;uniform vec4 w;varying vec2 v;void main(){v=u;gl_Position=vec4((p.x-w.x)/w.z*2.-1.,1.-(p.y-w.y)/w.w*2.,0.,1.);}'));
     gl.attachShader(program, shader(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 v;uniform sampler2D t;uniform float a;void main(){gl_FragColor=texture2D(t,v)*a;}'));
     gl.linkProgram(program);
     gl.useProgram(program);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.uniform1f(gl.getUniformLocation(program, 'h'), W / 2);
+    // The part of the picture that is shown.
+    const look = ({ x, y, w, h }) => gl.uniform4f(gl.getUniformLocation(program, 'w'), x, y, w, h);
+    look({ x: 0, y: 0, w: W, h: H });
     const alphaAt = gl.getUniformLocation(program, 'a');
     const pointAt = gl.getAttribLocation(program, 'p');
     const uvAt = gl.getAttribLocation(program, 'u');
@@ -79,11 +85,12 @@ export async function createMovingPortrait(pack, { label = '', still = matchMedi
         return { tex, at, now: new Float32Array(at.length), p: gl.createBuffer(), u: buffer(gl.ARRAY_BUFFER, new Float32Array(uv)), i: buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix)), n: ix.length };
     };
     // The net is kept under 65536 points whatever the size of the picture.
-    const full = [0, 0, W, W];
+    const full = [0, 0, W, H];
     const sheets = {};
     for (const [name, image] of pictures) {
-        const box = name.startsWith('face') ? rig.face : name.startsWith('eyes') ? rig.eyes : name.startsWith('mouth') ? rig.mouth : full;
-        sheets[name] = sheet(image, box, box === full ? W / 60 : W / 90);
+        const [part, face] = name.split('-');
+        const box = whole ? (part === 'face' ? full : rig.faces[face][part]) : name.startsWith('face') ? rig.face : name.startsWith('eyes') ? rig.eyes : name.startsWith('mouth') ? rig.mouth : full;
+        sheets[name] = sheet(image, box, Math.max(W, H) / (box === full ? 60 : 90));
     }
     const draw = (s, bend, alpha = 1) => {
         if (alpha <= 0) return;
@@ -120,6 +127,19 @@ export async function createMovingPortrait(pack, { label = '', still = matchMedi
     const hair = (x, y) => {
         const w = clamp((y - M.hair[0]) / M.hair[1]) ** 1.7, q = head(x, y);
         return [q[0] + pose.hair * 11 * w, q[1] - Math.abs(pose.hair) * 1.5 * w];
+    };
+
+    /* ---- the same for whole pictures: gentler, since nothing can come loose from anything else ---- */
+    const unit = whole ? rig.head[2] / 300 : 1;
+    const figure = (x, y) => {
+        const up = ease((M.still - y) / Math.max(M.still - M.neck[1], 1));
+        const chest = Math.exp(-(((y - M.chest[1]) / M.chest[2]) ** 2) - ((x - M.chest[0]) / (M.chest[2] * 2.2)) ** 2);
+        const headed = 1 - ease((y - M.neck[1]) / (M.neck[2] - M.neck[1]));
+        const a = pose.tilt * 0.016 * headed, dx = x - M.neck[0], dy = y - M.neck[2];
+        return [
+            M.neck[0] + dx * Math.cos(a) - dy * Math.sin(a) + pose.lean * 5 * unit * up + pose.turn * 3 * unit * headed + dx * 0.012 * pose.breath * chest,
+            M.neck[2] + dx * Math.sin(a) + dy * Math.cos(a) - pose.breath * 5 * unit * up + pose.nod * 3 * unit * headed,
+        ];
     };
 
     const first = rig.names.includes('Neutral') ? 'Neutral' : rig.names[0];
@@ -175,6 +195,20 @@ export async function createMovingPortrait(pack, { label = '', still = matchMedi
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
+        if (whole) {
+            if (mix < 1) {
+                // Added together, so the change is even and an arm that moved fades instead of vanishing.
+                gl.blendFunc(gl.ONE, gl.ONE);
+                draw(sheets[`face-${show.from}`], figure, 1 - mix);
+                draw(sheets[`face-${now}`], figure, mix);
+                gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+                return;
+            }
+            draw(sheets[`face-${now}`], figure);
+            if (e && rig.faces[now].eyes) draw(sheets[`eyes-${now}-${e}`], figure);
+            if (m && rig.faces[now].mouth) draw(sheets[`mouth-${now}-${m}`], figure);
+            return;
+        }
         draw(sheets.body, body);
         draw(sheets.head, head);
         if (mix < 1) draw(sheets[`face-${show.from}`], head);
@@ -202,23 +236,36 @@ export async function createMovingPortrait(pack, { label = '', still = matchMedi
             show.from = show.face;
             show.face = name;
             show.at = clock;
-            // A blink hides the change.
-            if (on) { show.blinkAt = clock; show.twice = true; }
+            // A blink hides the change. Whole pictures fade instead.
+            if (on && whole) show.blinkAt = Math.max(show.blinkAt, clock + 0.8);
+            else if (on) { show.blinkAt = clock; show.twice = true; }
         },
         talk(speaking) { show.talk = Boolean(speaking); },
         /** Draws from now on, until it is stopped or taken off the page. Put it on the page first. */
         start() {
             if (running || gone) return;
             running = true;
-            // No sharper than it is shown, for the phone's sake.
-            const box = canvas.getBoundingClientRect();
-            canvas.width = canvas.height = clamp(Math.round(Math.max(box.width, box.height) * (window.devicePixelRatio || 1)), 256, W);
+            // No sharper than it is shown, for the phone's sake. Whole pictures are framed for the space they have, again when it changes.
+            let had = '';
+            const fit = () => {
+                const width = canvas.clientWidth, height = canvas.clientHeight, size = `${width}x${height}`;
+                if (size === had || !width || !height) return;
+                had = size;
+                const sharp = window.devicePixelRatio || 1;
+                if (whole) {
+                    const k = Math.min(sharp, 1600 / Math.max(width, height));
+                    canvas.width = Math.max(1, Math.round(width * k));
+                    canvas.height = Math.max(1, Math.round(height * k));
+                    look(framePortrait(rig, width, height));
+                } else canvas.width = canvas.height = clamp(Math.round(Math.max(width, height) * sharp), 256, W);
+            };
+            fit();
             frame(0);
             let last = performance.now();
             const tick = (now) => {
                 if (!running) return;
                 if (!canvas.isConnected) { stop(); return; }
-                if (canvas.offsetParent) frame((now - last) / 1000 || 0);
+                if (canvas.offsetParent) { fit(); frame((now - last) / 1000 || 0); }
                 last = now;
                 requestAnimationFrame(tick);
             };
