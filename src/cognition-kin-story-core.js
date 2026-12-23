@@ -22,6 +22,7 @@ import {
     normalizeWorld, ensurePerson, personOf, kinNames, parentProblem, normalizePartnerLink, normalizeParentLink, PARTNER_KINDS, kinWord, relativesOf, kinSentence,
 } from './cognition-kin-core.js';
 import { circleByName, normalizeCircle, setMember, countsIn, isLead, isFormer, membersOf } from './cognition-circles-core.js';
+import { STANDING_SIZES, standingSize, standingWay, sizeOfDelta, standingKey, standingChangeLine } from './cognition-standing-core.js';
 import { conflictBetween, normalizeConflict, conflictKind, CONFLICT_KINDS } from './cognition-conflicts-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -209,6 +210,17 @@ export const KIN_RULES = [
 
 export const KIN_SHAPE = ' "family":[{"type":"wedding","who":"C1","with":"C2","child":"","circle":"","role":""},{"type":"conflict","circle":"","against":"","kind":"","heat":"","about":""}]';
 
+/** Extra rules for the light pass when there are two circles or more to stand with each other. */
+export const STANDING_RULES = [
+    '- standing: only when the NEW MESSAGE shows members of one circle from CIRCLES act for their circle toward another circle from CIRCLES, so that the two circles get on better or worse. Two people getting on better or worse is not enough. At most two, and usually none.',
+    '  circle and with are two different names from CIRCLES. change: "up" (better) or "down" (worse). size: "small", "big" or "huge". why: a few words on what was done.',
+].join('\n');
+
+export const STANDING_SHAPE = ' "standing":[{"circle":"","with":"","change":"down","size":"small","why":""}]';
+
+/** At most this many standing changes from one message. */
+const STANDING_PER_READ = 2;
+
 const TYPE_OP = Object.freeze({
     wedding: ['partner', 'spouse'], married: ['partner', 'spouse'], engaged: ['partner', 'engaged'], separated: ['partner', 'ex'], divorce: ['partner', 'ex'],
     birth: ['birth', ''], born: ['birth', ''], adopted: ['adopted', ''], death: ['death', ''], died: ['death', ''], join: ['join', ''], leave: ['leave', ''],
@@ -296,6 +308,50 @@ function conflictChange(f, op, kind, { table, worldOf, storyOf, source, now }) {
         };
     }
     return { ok: false, why: 'not circles of this world' };
+}
+
+/**
+ * Keeps the standing changes a light pass found, each noted on the read, so whatever takes the read back takes them back. Small
+ * models get this wrong in the same few ways: a circle that does not exist, a circle with itself, a number for a word, the same
+ * pair twice.
+ *
+ * @param {object} store
+ * @param {object[]} list The answer's "standing" list.
+ * @param {{ table: object, read: object, source: object, worldOf: (id: string) => string, storyOf: (world: string) => object, now?: number }} ctx
+ * @returns {{ added: object[], dropped: object[] }}
+ */
+export function applyStandingPass(store, list, { table, read, source, worldOf, storyOf, now = Date.now() }) {
+    const added = [];
+    const dropped = [];
+    const worlds = [...new Set((table.ids || []).map(worldOf))];
+    const seen = new Set();
+    for (const f of (Array.isArray(list) ? list : []).filter(isObj).slice(0, 6)) {
+        const [na, nb] = [str(f.circle, 80), str(f.with ?? f.against, 80)];
+        if (!na && !nb) continue;
+        const no = (why) => dropped.push({ what: `standing ${na} and ${nb}`, why });
+        let found = null;
+        for (const w of worlds) {
+            const circles = storyOf(w)?.circles || [];
+            const [a, b] = [circleByName(circles, na), circleByName(circles, nb)];
+            if (a && b) { found = { w, a, b }; break; }
+        }
+        if (!found) { no('not circles of this world'); continue; }
+        if (found.a === found.b) { no('a circle has no standing with itself'); continue; }
+        const way = standingWay(f.change);
+        if (!way) { no('neither up nor down'); continue; }
+        const key = standingKey(found.a.id, found.b.id);
+        if (seen.has(key)) { no('that pair again'); continue; }
+        if (added.length >= STANDING_PER_READ) { no('too many for one message'); continue; }
+        seen.add(key);
+        const points = [f.size, f.change].map(v => Math.abs(Number(v))).find(n => n > 0);
+        const size = standingSize(f.size) || (points ? sizeOfDelta(points) : 'small');
+        const rec = addRecord(store, 'standing', {
+            world: found.w, a: found.a.name, b: found.b.name, delta: way * STANDING_SIZES[size], size, why: str(f.why ?? f.about, 200), by: 'read', source,
+        }, { now });
+        noteAdded(read, 'standing', rec.id);
+        added.push({ kind: 'standing', id: rec.id, label: standingChangeLine(rec) });
+    }
+    return { added, dropped };
 }
 
 export { KIN_OPS };

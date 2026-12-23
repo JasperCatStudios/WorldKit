@@ -25,7 +25,7 @@ import {
 import { AWARE_RANK, currentKnowledge, rowsForEvent, usefulPart } from './cognition-knowledge-core.js';
 import { findPronouns, fixPronouns, fixPronounsBy, namesIn } from './cognition-names-core.js';
 import { relationshipLine } from './cognition-relations-core.js';
-import { KIN_RULES, KIN_SHAPE } from './cognition-kin-story-core.js';
+import { KIN_RULES, KIN_SHAPE, STANDING_RULES, STANDING_SHAPE } from './cognition-kin-story-core.js';
 import { LOOP_RULES, LOOP_SHAPE } from './cognition-loops-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -312,13 +312,16 @@ export function buildLightPrompt({ table, earlier = '', message, speaker = '', d
         states ? `### INTERNAL STATES AFTER THE NEW MESSAGE (context only)\nThe tracker's notes on thoughts, moods, agendas and whereabouts. Use them to tell who feels what, who is where and who is aware of what. A private thought is known only to its thinker, and nothing here happened unless the NEW MESSAGE shows it.\n${states}` : '',
         '### TASK\nReturn the JSON.',
     ].filter(Boolean).join('\n\n');
-    return { system: lightSystem({ kin: Boolean(kin), loops: Boolean(loops) }), user };
+    return { system: lightSystem({ kin: Boolean(kin), standing: standingAsked(kin), loops: Boolean(loops) }), user };
 }
 
-/** The light pass's system prompt, with the family rules and the loop rules (and their lists in its shape) when each is on. */
-export function lightSystem({ kin = false, loops = false } = {}) {
+/** Whether a reading is asked how circles stand: only with two circles or more to choose from. */
+export const standingAsked = (kin) => (kin?.circles?.length || 0) >= 2;
+
+/** The light pass's system prompt, with the family rules, the standing rules and the loop rules (and their lists in its shape) when each is on. */
+export function lightSystem({ kin = false, standing = false, loops = false } = {}) {
     let out = LIGHT_SYSTEM;
-    for (const [on, rules, shape] of [[kin, KIN_RULES, KIN_SHAPE], [loops, LOOP_RULES, LOOP_SHAPE]]) {
+    for (const [on, rules, shape] of [[kin, KIN_RULES, KIN_SHAPE], [kin && standing, STANDING_RULES, STANDING_SHAPE], [loops, LOOP_RULES, LOOP_SHAPE]]) {
         if (!on) continue;
         out = out.replace('\n- Nothing worth keeping', `\n${rules}\n- Nothing worth keeping`).replace(/\}\]\}$/, `}],\n${shape}}`);
     }

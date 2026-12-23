@@ -237,3 +237,52 @@ test('a chat file carries the changes and what older ones added up to, once', ()
     T.importCognition(into, T.exportCognition(S.emptyStore(), roster), roster, { mode: 'replace' });
     assert.equal(scoreOf(into), 10);
 });
+
+/* ---- the reading pass ---- */
+
+const E = await import('../src/cognition-extract-core.js');
+const R = await import('../src/cognition-kin-story-core.js');
+
+test('a reading keeps what circles did to each other, and nothing small models get wrong', () => {
+    const roster = S.makeRoster([{ id: 'dim', name: 'Dimitri' }, { id: 'ede', name: 'Edelgard' }], null);
+    const table = E.castTable(roster, ['dim', 'ede']);
+    const w = world();
+    const run = (list, s = S.emptyStore(), key = '1:0') => {
+        const read = S.beginRead(s, { key, messageId: 1 });
+        return { s, read, ...R.applyStandingPass(s, list, { table, read, source: { type: 'chat', key, messageId: 1 }, worldOf: () => '', storyOf: () => w }) };
+    };
+    const one = run([{ circle: 'Lions', with: 'Black Eagles', change: 'down', size: 'big', why: 'a public insult at the duel' }]);
+    assert.deepEqual(one.s.standing.map(x => [x.a, x.b, x.delta, x.size, x.by]), [['Blue Lions', 'Black Eagles', -15, 'big', 'read']]);
+    assert.equal(one.added[0].label, 'Blue Lions and Black Eagles: down, big (a public insult at the duel).');
+    S.revertRead(one.s, '1:0', 'light');
+    assert.equal(one.s.standing.length, 0, 'the read owns it');
+
+    const wrong = run([
+        { circle: 'Knights of Nowhere', with: 'Blue Lions', change: 'up', size: 'small' },
+        { circle: 'Blue Lions', with: 'Lions', change: 'up', size: 'small' },
+        { circle: 'Blue Lions', with: 'Golden Deer', change: 'sideways', size: 'small' },
+        { circle: 'Blue Lions', with: 'Golden Deer', change: -15, size: '' },
+        { circle: 'Golden Deer', with: 'Blue Lions', change: 'down', size: 'big' },
+        'x', null, {},
+    ]);
+    assert.deepEqual(wrong.s.standing.map(x => [x.b, x.delta]), [['Golden Deer', -15]]);
+    assert.deepEqual(wrong.dropped.map(d => d.why), ['not circles of this world', 'a circle has no standing with itself', 'neither up nor down', 'that pair again']);
+    assert.equal(run([{ circle: 'Blue Lions', with: 'Golden Deer', change: 'up', size: 30 }]).s.standing[0].size, 'huge');
+    assert.equal(run([{ circle: 'Blue Lions', with: 'Golden Deer', change: 'up', size: 'purple' }]).s.standing[0].delta, 5);
+    assert.equal(run([['Blue Lions', 'Golden Deer'], ['Blue Lions', 'Black Eagles'], ['Golden Deer', 'Black Eagles']].map(([circle, b]) => ({ circle, with: b, change: 'up', size: 'small' }))).s.standing.length, 2);
+    for (const bad of [undefined, 'none', {}, 7]) assert.equal(run(bad).added.length, 0);
+});
+
+test('a reading is asked for standing only with two circles to choose from', () => {
+    const table = { lines: () => ['C1: Dimitri'] };
+    const ask = (kin) => E.buildLightPrompt({ table, message: 'x', kin }).system;
+    assert.ok(!ask({ circles: ['Blue Lions'] }).includes('"standing"'));
+    assert.ok(!ask(null).includes('"standing"'));
+    const two = ask({ circles: ['Blue Lions', 'Black Eagles'] });
+    assert.ok(two.includes('- standing:'));
+    const shape = two.slice(two.lastIndexOf('\n{') + 1);
+    const both = E.lightSystem({ kin: true, standing: true, loops: true });
+    assert.ok(both.trim().endsWith('}]}'), 'the shape still closes');
+    assert.ok(both.indexOf('"family"') < both.indexOf('"standing":['));
+    assert.ok(shape.includes('"standing":[{"circle":"","with":"","change":"down","size":"small","why":""}]'));
+});

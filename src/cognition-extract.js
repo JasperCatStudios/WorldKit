@@ -31,7 +31,8 @@ import {
     castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, describeBadReply,
     checkPairs, buildCheckPrompt, applyCheck, describeCheck, storyTextOf,
 } from './cognition-extract-core.js';
-import { applyKinPass, kinChangeLine } from './cognition-kin-story-core.js';
+import { applyKinPass, applyStandingPass, kinChangeLine } from './cognition-kin-story-core.js';
+import { standingChangeLine } from './cognition-standing-core.js';
 import { kinOn, kinTiesForChat, worldOfId, chatWorld, syncKinKnowledge } from './cognition-kin.js';
 import { pathOf } from './cognition-circles-core.js';
 import { openLoopsTable, touchLoops, pruneLoops, loopLine, endedLine, advanceClock, noteLoopsSeen } from './cognition-loops-core.js';
@@ -307,6 +308,11 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
                 const kin = applyKinPass(s, answer.family, { table, roster, read, source, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
                 found.added.push(...kin.added);
                 found.dropped.push(...kin.dropped);
+            }
+            if (kinOn().circles && Array.isArray(answer?.standing) && answer.standing.length) {
+                const stood = applyStandingPass(s, answer.standing, { table, read, source, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
+                found.added.push(...stood.added);
+                found.dropped.push(...stood.dropped);
             }
             // The story day this message is on, for when a loop was made and when it runs out.
             s.clock = advanceClock(s.clock, { scene: date, text, sent: source.sendDate });
@@ -746,6 +752,7 @@ function lineFor(item, roster) {
         case 'relationship': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}`;
         case 'change': return `${roster.nameOf(r.from)}'s view of ${roster.nameOf(r.to)}: ${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}`;
         case 'kinChange': return `In this story: ${kinChangeLine(r)}`;
+        case 'standing': return `Standing: ${standingChangeLine(r)}`;
         case 'loop': return `Open: ${loopLine(r)}`;
         case 'closed': return endedLine(r);
         default: return '';
@@ -776,6 +783,7 @@ const SECTION_GROUPS = [
     { kinds: ['relationship', 'change'], block: 'views', title: 'Views', icon: 'fa-people-arrows', one: 'view', many: 'views' },
     { kinds: ['moment'], block: 'moment', title: 'Lately', icon: 'fa-clock-rotate-left', one: 'moment', many: 'moments' },
     { kinds: ['kinChange'], block: 'story', title: 'Story changes', icon: 'fa-sitemap', one: 'story change', many: 'story changes' },
+    { kinds: ['standing'], block: 'standing', title: 'How circles stand', icon: 'fa-scale-balanced', one: 'standing change', many: 'standing changes' },
 ];
 /** Sections opened or closed by hand, by "id:swipe": true open, false closed. */
 const sectionOpen = new Map();
@@ -791,6 +799,7 @@ function rowParts(item, roster) {
         case 'change': return { who: `${name(r.from)} → ${name(r.to)}`, text: `${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}` };
         case 'loop': return { who: '', text: loopLine(r) };
         case 'kinChange': return { who: '', text: kinChangeLine(r) };
+        case 'standing': return { who: '', text: standingChangeLine(r) };
         default: return { who: '', text: lineFor(item, roster) };
     }
 }

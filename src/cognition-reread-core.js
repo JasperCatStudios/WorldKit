@@ -9,7 +9,7 @@
  * Pure: no DOM, no SillyTavern imports, so node can test it.
  */
 
-import { lightSystem } from './cognition-extract-core.js';
+import { lightSystem, standingAsked } from './cognition-extract-core.js';
 
 export const REREAD_DEFAULTS = Object.freeze({
     /** Used when the profile's preset gives no context size (tokens). 0 in settings means "from the profile". */
@@ -151,7 +151,7 @@ export function buildBatchPrompt({ table, earlier = '', items, date = '', known 
         ...items.map(it => `### MESSAGE [${it.n}]${it.speaker ? ` (${it.speaker})` : ''}\n${it.text}`),
         `### TASK\nReturn the JSON with ${items.length} readings, n 1 to ${items.length}.`,
     ].filter(Boolean).join('\n\n');
-    return { system: batchSystem({ kin: Boolean(kin), loops: Boolean(loops) }), user };
+    return { system: batchSystem({ kin: Boolean(kin), standing: standingAsked(kin), loops: Boolean(loops) }), user };
 }
 
 /**
