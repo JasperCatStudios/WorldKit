@@ -4,6 +4,7 @@ import { renderCustomize } from './activities-customize.js';
 import { listSongs, addSong } from '../../src/music-folder.js';
 import { cleanFolder } from '../../src/activity-rhythm-core.js';
 import { renderScriptsSection } from './activities-scripts.js';
+import { ACTIVITIES_CHANGED_EVENT } from '../../src/activity-registry.js';
 import { activitySettings, saveActivitySettings, activePreset, stopMusic, refreshMusicVolume } from './activities-runtime.js';
 
 /**
@@ -13,7 +14,7 @@ import { activitySettings, saveActivitySettings, activePreset, stopMusic, refres
  * below this one.
  */
 
-export const ACTIVITIES_CHANGED_EVENT = 'worldkit-activities-changed';
+export { ACTIVITIES_CHANGED_EVENT };
 
 const el = (tag, className, text) => {
     const node = document.createElement(tag);

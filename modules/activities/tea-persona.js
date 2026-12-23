@@ -5,6 +5,7 @@ import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js
 import { profileText } from '../../src/profile-text.js';
 import { likesPromptText } from '../../src/likes-core.js';
 import { term } from '../../src/activity-terms.js';
+import { cutBlock } from '../../src/text-cut-core.js';
 import { viewOfPlayer } from '../../src/cognition.js';
 import { parseTeaReply, moodWord, historyLine, KINDS } from '../../src/activity-tea-core.js';
 import { activitySettings, cardOf, userName } from './activities-runtime.js';
@@ -40,7 +41,7 @@ export function teaSystem({ state, preset }) {
         view ? `[how ${guest} sees ${user}] ${clip(view, 400)}` : '',
         `[mood now] ${moodWord(state)}`,
         story ? `[story]\n${clip(story, 2500)}` : '',
-        ...blocks.map(b => clip(b, 1200)),
+        ...blocks.map(b => cutBlock(b, 1200)),
         DIALOGUE_RULE,
         'Rules: reply with JSON only. Never reveal a like or dislike by name. Empty flattery, a repeated declaration, or an answer that ignores what you said is "neutral" or "uneasy". '
         + 'A good answer shows attention to you, or to the story, or to your tastes.',

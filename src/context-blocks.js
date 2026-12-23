@@ -2,6 +2,7 @@ import { name1, substituteParams } from '../../../../../script.js';
 import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { debugLog } from './constants.js';
+import { cutAtLine } from './text-cut-core.js';
 
 /**
  * What every module sends along with its own request (fork): who the player is, and what the
@@ -59,7 +60,7 @@ export function extensionMemoryBlock(moduleId) {
         }
         if (!parts.length) return '';
         const max = Math.max(500, Number(settings.contextMemoryMaxChars) || 6000);
-        return `[MEMORY OF THE STORY SO FAR (from the main roleplay):\n${parts.join('\n\n').slice(0, max)}\n]`;
+        return `[MEMORY OF THE STORY SO FAR (from the main roleplay):\n${cutAtLine(parts.join('\n\n'), max)}\n]`;
     } catch (err) {
         debugLog('Could not read the extension memory', err);
         return '';

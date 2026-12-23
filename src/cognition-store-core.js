@@ -1074,7 +1074,7 @@ export function reconcileWithChat(store, chat) {
         moved++;
     }
     if (renames.size) {
-        for (const list2 of ['events', 'knowledge', 'memories', 'relationships', 'moments', 'loops']) {
+        for (const list2 of ['events', 'knowledge', 'memories', 'relationships', 'moments', 'kinChanges', 'loops']) {
             for (const rec of store[list2] || []) {
                 const bySource = rec.source?.key !== undefined ? renames.get(rec.source.key) : undefined;
                 if (bySource) { rec.source.key = bySource.key; rec.source.messageId = bySource.at; }

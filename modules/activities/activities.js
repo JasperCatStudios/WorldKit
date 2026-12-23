@@ -4,7 +4,7 @@ import { eventSource, event_types } from '../../../../../../script.js';
 import { ensureButtonRow } from '../../src/floating-buttons.js';
 import { registerModulePane } from '../../src/module-panes.js';
 import { HUB_TABS } from '../../src/activity-config-core.js';
-import { createRegistry, tilesForTab, CUSTOM_KIND } from '../../src/activity-registry.js';
+import { createRegistry, createRun, tilesForTab, CUSTOM_KIND } from '../../src/activity-registry.js';
 import { buildCustomApi } from './activities-custom.js';
 import { loadSavedScripts } from './activities-scripts.js';
 import { term } from '../../src/activity-terms.js';
@@ -103,9 +103,17 @@ const chatOpen = () => {
     return Boolean(c && (c.groupId || (c.characterId !== undefined && c.characterId !== null)));
 };
 
+/** The drop-in activity on the screen, if any: ended when its window closes, the hub is drawn or it starts again. */
+let customRun = null;
+function endCustomRun() {
+    const run = customRun;
+    customRun = null;
+    run?.end();
+}
+
 function ensureWindow() {
     if (win) return win;
-    win = createActivityWindow({ onClose: () => stopMusic(), onBack: () => backToMenu() });
+    win = createActivityWindow({ onClose: () => { endCustomRun(); stopMusic(); }, onBack: () => backToMenu() });
     return win;
 }
 
@@ -154,6 +162,7 @@ function toast(kind, message) {
 /* ------------------------------------------------------------------ views */
 
 function showHub() {
+    endCustomRun();
     stopMusic();
     const w = ensureWindow();
     const preset = activePreset();
@@ -1184,11 +1193,16 @@ function showCustom(activity) {
         start();
     };
     const start = () => {
+        endCustomRun();
+        const run = createRun({ isOpen: () => w.isOpen(), onError: (err) => console.warn(`[Worldkit] activity "${activity.id}" failed while closing`, err) });
+        customRun = run;
         w.resetTalk();
+        // The last game's answer to typing must not reach this one: a file sets its own with api.win.onSay.
+        w.onSay(null);
         w.setView('play');
         w.setTitle(activity.label, activity.icon);
-        const api = buildCustomApi({ activity, win: w, partner, preset, leave: () => showHub(), restart: again });
-        const fail = (err) => { console.error(`[Worldkit] activity "${activity.id}" failed`, err); toast('error', `${activity.label} ran into a problem and was closed.`); showHub(); };
+        const api = buildCustomApi({ activity, win: w, partner, preset, leave: () => showHub(), restart: again, run });
+        const fail = (err) => { console.error(`[Worldkit] activity "${activity.id}" failed`, err); if (!run.alive()) return; toast('error', `${activity.label} ran into a problem and was closed.`); showHub(); };
         try {
             const out = runner(api);
             if (out && typeof out.catch === 'function') out.catch(fail);
@@ -1217,6 +1231,7 @@ function showGardenScreen(activity) {
 function backToMenu() {
     const old = win;
     win = null;
+    endCustomRun();
     stopMusic();
     try { old?.destroy(); } catch { /* it may already be gone */ }
     const w = ensureWindow();

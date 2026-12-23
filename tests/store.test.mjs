@@ -196,3 +196,18 @@ test('reconcileWithChat keeps later reads when the chat was read out of order an
     assert.deepEqual(S.reconcileWithChat(s, chat), { moved: 2, reverted: 1 });
     assert.deepEqual(s.memories.map(m => [m.summary, m.source.key]).sort(), [['mem of 2', '1:0'], ['mem of 3', '2:0']]);
 });
+
+test('a story change keeps pointing at its message when an earlier one is deleted', () => {
+    const s = S.emptyStore();
+    const chat = ['d0', 'd1', 'd2', 'd3'].map(d => ({ send_date: d }));
+    const read = S.beginRead(s, { key: S.readKey(3, 0), messageId: 3, swipeId: 0, sendDate: 'd3' });
+    const change = S.addRecord(s, 'kinChange', { world: 'FE', op: 'conflict', circle: 'Blue Lions', with: 'Black Eagles', source: { type: 'chat', key: read.key, messageId: 3 } });
+    S.noteAdded(read, 'kinChange', change.id);
+    chat.splice(1, 1);
+    assert.deepEqual(S.reconcileWithChat(s, chat), { moved: 1, reverted: 0 });
+    assert.equal(s.kinChanges[0].source.key, S.readKey(2, 0));
+    assert.equal(s.kinChanges[0].source.messageId, 2);
+    chat.pop();
+    S.reconcileWithChat(s, chat);
+    assert.equal(s.kinChanges.length, 0, 'its own message deleted takes it away');
+});

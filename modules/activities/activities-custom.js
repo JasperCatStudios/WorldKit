@@ -21,9 +21,10 @@ const el = (tag, className, text) => {
 };
 
 /**
- * @param {{ activity: object, win: object, partner: { name: string, alone: boolean }, preset: object, leave: () => void, restart: () => void }} ctx
+ * @param {{ activity: object, win: object, partner: { name: string, alone: boolean }, preset: object, leave: () => void, restart: () => void,
+ *   run: { alive: () => boolean, onEnd: (fn: Function) => void } }} ctx `run` is this run's life (createRun in activity-registry.js)
  */
-export function buildCustomApi({ activity, win, partner, preset, leave, restart }) {
+export function buildCustomApi({ activity, win, partner, preset, leave, restart, run }) {
     const who = partner.alone ? '' : partner.name;
     let settled = false;
     const api = {
@@ -41,32 +42,37 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart 
         /** The wording of the active world: api.term('knowledge'). */
         term: (key, vars) => term(preset, key, vars),
         rng: Math.random,
+        /** Whether this run is still on the screen: false once the player closed the window, left for the hub or started again. */
+        alive: () => run.alive(),
+        /** Runs fn once when this run is over, however it ends: the place to stop timers and remove listeners. */
+        onEnd: (fn) => run.onEnd(fn),
 
         /**
          * The partner says something short (never blocks, never throws). beat is 'start', 'moment', 'end' or 'chat';
          * detail: { state, player, outcome, event } describes what is going on in plain words.
          */
         async talk(beat, detail = {}) {
-            if (!who || !win.isOpen() || !talkAllowed(beat)) return;
+            if (!who || !run.alive() || !talkAllowed(beat)) return;
             try {
                 win.addLine(who, '...', 'typing');
                 const out = await askPartner({
                     partner: who, label: activity.label, beat, stateText: String(detail.state || ''), playerText: String(detail.player || ''),
                     talkSoFar: win.talk(), outcome: String(detail.outcome || ''), event: String(detail.event || ''),
                 });
+                if (!run.alive()) return;
                 win.removeTyping();
-                if (win.isOpen() && out?.text) win.addLine(who, out.text, 'bot');
-            } catch (err) { console.warn('[Worldkit] custom activity talk failed', err); try { win.removeTyping(); } catch { /* window gone */ } }
+                if (out?.text) win.addLine(who, out.text, 'bot');
+            } catch (err) { console.warn('[Worldkit] custom activity talk failed', err); try { if (run.alive()) win.removeTyping(); } catch { /* window gone */ } }
         },
 
         /**
          * Ends the activity: records it, pays XP, hands out items, writes the story report. Safe to call once;
          * a second call does nothing. result: { grade: 'perfect'|'good'|'fair'|'poor'|'failed', summary, levelXp?, profXp?,
          * subject?, items?: [{ name, qty, kind, note }], consume?: [{ name, qty }], winners?: [] }.
-         * Returns the lines to show on the result card.
+         * Returns the lines to show on the result card. Ignored once the run is over (a timer left running out of sight pays nothing).
          */
         settle(result = {}) {
-            if (settled) return [];
+            if (settled || !run.alive()) return [];
             settled = true;
             const grade = GRADES[result.grade] ? result.grade : 'fair';
             return settleActivity({
@@ -84,6 +90,7 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart 
 
         /** Shows the result card: { title, grade, extra, lines, again } with Play again and Back to the hub buttons. */
         result({ title = 'Done', grade = '', extra = '', lines = [], again = 'Play again' } = {}) {
+            if (!run.alive()) return;
             const box = el('div', 'snpc-act-result');
             box.append(el('h3', '', title));
             if (grade) box.append(el('p', 'snpc-act-grade', `${GRADES[grade] || grade}${extra ? `: ${extra}` : ''}`));
@@ -113,8 +120,8 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart 
         /** The inventory, when the player uses one (api.inventory.active). */
         inventory: { active: inventoryActive(), items: () => packItems(), give: (items) => giveItemsNow(items), take: (name, qty = 1) => takeItemNow(name, qty) },
         /** Back to the hub, and run again. */
-        leave: () => leave(),
-        restart: () => restart(),
+        leave: () => { if (run.alive()) leave(); },
+        restart: () => { if (run.alive()) restart(); },
     };
     return api;
 }

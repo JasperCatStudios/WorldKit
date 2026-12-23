@@ -9,6 +9,8 @@
  * Pure: no DOM, no SillyTavern imports.
  */
 
+import { cutBlock } from './text-cut-core.js';
+
 /** Used when the caller does not pass spoken-line.js's DIALOGUE_RULE (that file needs the browser). */
 const DEFAULT_RULE = 'Reply with ONLY the words you say out loud: one or two short sentences of plain speech. No narration, no actions, no asterisks, no parentheses, no quotation marks. Never mention numbers or game terms.';
 
@@ -73,6 +75,8 @@ export function cannedLine(beat, outcome = '', rng = Math.random) {
 }
 
 const clip = (s, n) => String(s ?? '').replace(/\r/g, '').trim().slice(0, n);
+/** The persona and memory blocks are lists: they end at a whole line. */
+const clipBlock = (s, n) => cutBlock(String(s ?? '').replace(/\r/g, ''), n);
 
 /**
  * The request for one line.
@@ -92,7 +96,7 @@ export function buildGroupRequest(a) {
     const sections = [
         `You are voicing ${a.names.join(', ')}, who are with ${a.user}: ${a.activity}.`,
         a.story ? `Story context:\n${clip(a.story, 4000)}` : '',
-        ...(a.blocks || []).map(b => clip(b, 1500)).filter(Boolean),
+        ...(a.blocks || []).map(b => clipBlock(b, 1500)).filter(Boolean),
         ...(a.people || []).filter(p => p.about).map(p => `[ABOUT ${p.name}:\n${clip(p.about, 700)}\n]`),
         foes.length ? `Enemies, not friends: ${foes.map(f => `${f.name}${f.note ? ` (${clip(f.note, 120)})` : ''}`).join('; ')}. They answer as enemies. A beast or a monster that cannot speak says nothing, or makes a sound.` : '',
         a.stateText ? `How it stands: ${clip(a.stateText, 600)}` : '',
@@ -108,7 +112,7 @@ export function buildTalkRequest(a) {
     const sections = [
         `You are the character "${a.partner}", spending time with ${a.user}: ${a.activity}.`,
         a.story ? `Story context:\n${clip(a.story, 4000)}` : '',
-        ...(a.blocks || []).map(b => clip(b, 1500)).filter(Boolean),
+        ...(a.blocks || []).map(b => clipBlock(b, 1500)).filter(Boolean),
         a.rivalry ? clip(a.rivalry, 800) : '',
         a.likes ? `About you: ${clip(a.likes, 400)}` : '',
         a.stateText ? `How it stands: ${clip(a.stateText, 300)}.` : '',

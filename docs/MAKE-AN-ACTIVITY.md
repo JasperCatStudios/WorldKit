@@ -96,6 +96,8 @@ Everything from here to the end is for whoever writes the file.
 | `api.win.main` | element | Where the game is drawn. Start with `api.win.main.replaceChildren(root)`. |
 | `api.win.setHelp(sections)` | function | The How to play tab: `[{ title: 'The goal', text: 'One line of text.' }]`. |
 | `api.win.isOpen()` | function → boolean | False once the player closed the window. |
+| `api.alive()` | function → boolean | False once this run is over: the window was closed, the player left for the hub, or Play again started a new run. |
+| `api.onEnd(fn)` | function | Runs `fn()` once when this run is over, however it ends. Stop timers and remove listeners here. |
 | `api.win.onSay(fn)` | function | Optional. `fn(text)` runs when the player types to the partner; answer with `api.talk('chat', { player: text })`. |
 | `api.partner` | string | The partner's name, `''` when alone. |
 | `api.alone` | boolean | True when the player plays alone. |
@@ -288,7 +290,7 @@ These come from real files that failed.
 | `'She reacts...'` / `'He reacts...'` picked by a guessed gender | Wrong for many characters | Use the name: `` `${who} smiles.` `` |
 | `bar.append(label); bar.append(track); bar.append(fill)` | The fill sits beside its bar | `track.append(fill)` |
 | `window.addEventListener('keydown', ...)` | The key keeps working after the game, and Space types in the chat box also fires it | Focus your button, or listen on `root` |
-| A `setInterval` stopped only when the game is won or lost | After the window closes, the game keeps running and settles later, out of sight | `if (!alive()) { stopTimer(); return; }` in every tick |
+| A `setInterval` stopped only when the game is won or lost | After the window closes, the game keeps running out of sight (a `settle` it makes then is ignored) | `if (!alive()) { stopTimer(); return; }` in every tick, or `api.onEnd(stopTimer)` |
 | `function endGame(win, reason)` | The name `win` hides `api.win` inside it | Use other names: `finish(won)` |
 | `api.result({ again: true, extra: { score: 5 } })` | A button that reads "true" and a line with "[object Object]" | `again: 'Play again'`, `extra: '5 points'` |
 | `api.loadArt(img, 'bedroom_scene', {}, (err) => { if (err) ... else show })` | The key is not a WorldKit picture, so nothing shows; on success the callback is never called | Built-in keys only; put the `<img>` in the page first and hide it in `onMissing` |
