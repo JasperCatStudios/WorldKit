@@ -58,6 +58,7 @@ function tip(type, a) {
     if (a.effect?.again) lines.push('They may act again');
     if (a.effect?.block) lines.push(`Blocks ${Math.round(a.effect.block * 100)}%`);
     if (a.effect?.heal) lines.push(`Heals ${Math.round(a.effect.heal * 100)}% (not in a spar)`);
+    if (a.effect?.bind) lines.push(`Binds ${Math.round(a.effect.bind * 100)}%: whoever it hurts loses their next turn`);
     if (a.power) lines.push(`Power ${a.power}`);
     if (a.needs) lines.push(needsText(gearRules(type), a.needs));
     return lines.filter(Boolean).join('\n');
@@ -300,7 +301,7 @@ export function renderAbilityEditor(host, rerender) {
         again: field('They act again', again, 'A dance: a friend who has acted may act once more'),
         store: field('Stores (0 to 1)', store, 'Share of what it blocks that you keep. It weighs you down until a blow pays it out.'),
         payout: field('Pays out (0 to 3)', payout, 'Adds what you have stored to the blow, this many times over, and frees you of the weight'),
-        bind: field('Holds (0 to 1)', bind, 'Chance that whoever it hurts cannot move on their next turn, and is easier to hit'),
+        bind: field('Binds (0 to 1)', bind, 'Chance that whoever it hurts loses their next turn, and is easier to hit until then. They always get a turn before they can be bound again.'),
         reach: field('Reaches on the map (tiles)', reach, 'Such as 1-3. Empty: as far as the weapon or spell usually goes.'),
         counter: field('Strikes back (0 to 3)', counter, 'After being struck you hit back at once, at this strength'),
     };

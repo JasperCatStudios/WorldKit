@@ -103,7 +103,7 @@ export const BLEACH_ABILITIES = Object.freeze([
     { id: 'bakudo_hyapporankan', label: 'Bakudō 62: Hyapporankan', category: 'Barriers', kind: 'defensive', cost: { pool: 'resource', amount: 11 },
       effect: { block: 0.8 }, desc: 'A hundred rods of light rain down between you and the foe.' },
 
-    // Binding spells (Bakudō): little harm, but whoever is caught cannot move for a turn.
+    // Binding spells (Bakudō): little harm, but whoever is caught cannot act for a turn.
     { id: 'bakudo_hainawa', label: 'Bakudō 4: Hainawa', category: 'Barriers', kind: 'active', prof: 'bakudo', power: 1, range: [1, 2],
       cost: { pool: 'resource', amount: 9 }, effect: { bind: 0.5 }, desc: 'A crackling rope of light around the arms.' },
     { id: 'bakudo_shitotsu', label: 'Bakudō 30: Shitotsu Sansen', category: 'Barriers', kind: 'active', prof: 'bakudo', power: 2, range: [1, 3],

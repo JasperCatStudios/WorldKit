@@ -22,7 +22,7 @@ import { madeAgainst } from './combat-weapon-traits.js';
  *   effect.store    on a ward or a defend passive: this share of what it turns aside is kept. What is kept weighs its
  *                   owner down (fewer steps, easier to hit) until a blow lets it go again
  *   effect.payout   on an active: the blow carries what was kept, this many times over, and the weight is gone
- *   effect.bind     on an active: the chance that whoever it hurts is held where they stand for their next turn
+ *   effect.bind     on an active: the chance that whoever it hurts is bound: they lose their next turn, and get one of their own before they can be bound again
  *
  *   body            on a passive: ordinary blows only cut it, and a weak spot has to be opened (combat-body.js). effect.weak,
  *                   effect.cut, effect.pierce and effect.grab on an active go with it

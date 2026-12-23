@@ -149,6 +149,25 @@ test('the stunned lose one phase, then act again', () => {
     assert.equal(M.waiting(state, board).length, 2);
 });
 
+test('the bound lose one phase, cannot answer a blow meanwhile, and act before they can be bound again', () => {
+    const { state, board } = setup([person('a', 'player'), person('y', 'foe'), person('z', 'foe')]);
+    const z = state.fighters.z;
+    put(board, 'a', 2, 3); put(board, 'z', 2, 4);
+    assert.equal(M.canAnswer(fe, state, board, 'z', board.units.a), true);
+    z.effects = [{ type: 'bind', left: 1, at: -1 }];
+    assert.equal(M.canAnswer(fe, state, board, 'z', board.units.a), false);
+    M.endPhase(state, board);
+    assert.deepEqual(M.waiting(state, board).map(f => f.id), ['y']);
+    assert.match(state.log.at(-1).reason, /bound and cannot act/);
+    assert.equal(z.brokeLoose, true);
+    M.endPhase(state, board);
+    M.endPhase(state, board);
+    assert.equal(M.waiting(state, board).length, 2);
+    assert.equal(z.brokeLoose, true, 'still theirs until they have acted');
+    M.endPhase(state, board);
+    assert.equal(z.brokeLoose, false);
+});
+
 test('the computer closes in, and every map can be fought to an end by either way of moving', () => {
     const classes = ['', 'Paladin', 'Fortress Knight', 'Falcon Knight'];
     for (const map of M.BUILTIN_MAPS) {

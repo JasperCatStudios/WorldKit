@@ -179,10 +179,16 @@ test('a binding holds somebody for one turn of their own', () => {
     let hit;
     for (let i = 0; i < 60 && !hit; i++) { s.turn = s.order.indexOf('a'); hit = takeTurn(type, s, 'ability:b', 'd').events.find(e => e.bound); }
     const d = s.fighters.d;
-    assert.equal(M.movOf(d), 0);
+    const lost = s.log.filter(e => e.actor === 'd' && e.skip);
+    assert.equal(lost.length, 1);
+    assert.match(lost[0].reason, /bound and cannot act/);
+    assert.equal(s.order[s.turn], 'a', 'the turn came straight back');
+    assert.ok(M.movOf(d) > 0);
+    // Not again before they have had a turn of their own.
+    for (let i = 0; i < 20 && !d.down; i++) { d.view.pools.health.cur = d.view.pools.health.max; s.turn = s.order.indexOf('a'); d.brokeLoose = true; assert.ok(!takeTurn(type, s, 'ability:b', 'd').events.some(e => e.bound)); }
     s.turn = s.order.indexOf('d');
     takeTurn(type, s, 'defend', 'd');
-    assert.ok(M.movOf(d) > 0);
+    assert.equal(d.brokeLoose, false);
 });
 
 test('the ability editor keeps the new fields, and only where they mean something', () => {

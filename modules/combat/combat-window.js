@@ -399,7 +399,7 @@ function fighterCard(fighter) {
     if (fighter.down) info.append(el('small', 'snpc-fight-downtag', fighter.fled ? 'Fled' : session.state.mode === 'spar' ? 'Yielded' : 'Down'));
     else if (fighter.held) info.append(el('small', 'snpc-fight-downtag', `Seized by ${session.state.fighters[fighter.held]?.name || 'the enemy'}`));
     else if (fighter.stun > 0) info.append(el('small', 'snpc-fight-downtag', 'Stunned'));
-    else if ((fighter.effects || []).some(e => e.type === 'bind')) info.append(el('small', 'snpc-fight-downtag', 'Held'));
+    else if ((fighter.effects || []).some(e => e.type === 'bind')) info.append(el('small', 'snpc-fight-downtag', 'Bound'));
     else if (weightOf(fighter) > 0) info.append(el('small', 'snpc-fight-downtag', `Carries ${Math.round(weightOf(fighter) * 100)}%`));
     else if (fighter.guarding) info.append(el('small', 'snpc-fight-downtag', `Guarding ${session.state.fighters[fighter.guarding.id]?.name || ''}`.trim()));
     const body = !fighter.down && bodyOf(fighter.abilities);
@@ -472,7 +472,7 @@ function describe(event) {
     if (event.weak === 'closed') extras.push(`the ${event.weakName} is still covered`);
     if (event.freed) extras.push(`${session.state.fighters[event.freed]?.name || 'a friend'} is free`);
     if (event.seized) extras.push(`${target.name} is seized`);
-    if (event.bound) extras.push(`${target.name} is held in place`);
+    if (event.bound) extras.push(`${target.name} is bound and loses the next turn`);
     if (event.drained > 0) extras.push(`${actor.name} drains ${Math.max(1, Math.round((event.drained / actor.view.pools.health.max) * 100))}% health`);
     const note = extras.length ? ` [${extras.join('; ')}]` : '';
     const blow = event.taken > 0 ? `${band}, ${amount} to ${event.pool}${edge}${note}.` : (event.blocked > 0 ? `${band}, blocked${edge}${note}.` : `${band}${edge}${note}.`);

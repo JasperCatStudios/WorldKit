@@ -356,6 +356,16 @@ function grabWorth(type, me, foe, action, diff, rng) {
     return lands * grab * (Number(action.effect.bite) || 0.5) * (least + (most - least) * (typeof rng === 'function' ? rng() : 0.5));
 }
 
+/** What binding somebody is worth beside the blow itself: the turn they would lose, as a share of my own health. */
+function bindWorth(type, me, foe, action, diff, spared) {
+    const bind = Number(action.effect?.bind) || 0;
+    if (!(bind > 0) || !canBeBound(foe)) return 0;
+    const key = `bind|${type.id}|${me.sig}|${foe.sig}|${action.key}|${diff}`;
+    if (!oddsCache.has(key)) oddsCache.set(key, previewOdds(type, me.view, foe.view, blowOf(me, action), { diff, holds: foe.holds, gear: gearForPreview(action) }).odds);
+    const odds = oddsCache.get(key);
+    return ['hit', 'strong', 'crit'].reduce((n, b) => n + (odds[b] || 0), 0) * bind * spared;
+}
+
 /**
  * What one blow of this action is likely to do right now, for a screen that shows it before it is struck.
  * @returns {{ hit: number, crit: number, min: number, max: number, expected: number, pool: string }} hit and crit are shares
@@ -444,7 +454,7 @@ export function chooseAction(type, view, weapon, extra = {}) {
 
     const valueOf = (act) => {
         const worth = costFactor(view, act);
-        if (!act.self) return (expectedDamage(type, me, foe, act, diff) / theirMax + (foe.effects?.some(e => e.type === 'bind') ? 0 : (Number(act.effect?.bind) || 0) * 0.015) + grabWorth(type, me, foe, act, diff, rng)) * worth;
+        if (!act.self) return (expectedDamage(type, me, foe, act, diff) / theirMax + bindWorth(type, me, foe, act, diff, incoming / mineMax) + grabWorth(type, me, foe, act, diff, rng)) * worth;
         let v = 0;
         const block = Number(act.effect?.block) || 0;
         const heal = Number(act.effect?.heal) || 0;
@@ -555,6 +565,18 @@ export function effectHit(attacker, defender) {
     hit += Math.floor(weightOf(defender) * 3);
     return hit;
 }
+
+/** Caught in a binding (effect.bind): their next turn is lost. */
+export const isBound = (fighter) => (fighter?.effects || []).some(e => e.type === 'bind');
+
+/** Stunned or bound: no turn, no answering blow, no chase. */
+export const isHelpless = (fighter) => fighter?.stun > 0 || isBound(fighter);
+
+/**
+ * Whether a binding could take hold now. Whoever has just lost a turn to one gets a turn of their own
+ * before the next (brokeLoose, cleared in endTurn), so nobody is kept out of a whole fight.
+ */
+const canBeBound = (fighter) => !isHelpless(fighter) && !fighter.brokeLoose;
 
 /** A lasting effect on a fighter. It wears off after `turns` of that fighter's own turns. */
 function addEffect(state, fighter, effect) {
@@ -770,7 +792,7 @@ function checkOver(state) {
 }
 
 /**
- * Moves the turn to the next combatant still standing. A full lap starts the next round. A stunned
+ * Moves the turn to the next combatant still standing. A full lap starts the next round. A stunned or bound
  * fighter's turn passes at once (written in the log), and the turn moves on again.
  */
 function advance(state) {
@@ -788,18 +810,21 @@ function advance(state) {
             }
         }
         const next = state.fighters[state.order[state.turn]];
-        if (!moved || !(next?.stun > 0)) return;
-        next.stun--;
+        if (!moved || !isHelpless(next)) return;
+        const bound = isBound(next);
+        if (next.stun > 0) next.stun--;
         // A guard holds until its owner next acts; a turn lost to a stun counts as that turn.
         if (next.guarding) { if (next.guarding.fresh) next.guarding.fresh = false; else next.guarding = null; }
         state.turnNo = (state.turnNo || 0) + 1;
-        state.log.push({ actor: next.id, skip: true, stunned: true, reason: `${next.name} is stunned and loses the turn.` });
+        state.log.push(lostTurn(next, bound));
         tickEffects(state, next);
+        if (bound) next.brokeLoose = true;
     }
 }
 
 /** The current fighter's turn is over: their effects count down and the next one is up. */
 function endTurn(state, actor) {
+    if (actor) actor.brokeLoose = false;
     // A guard holds until its owner next acts: it is "fresh" through the turn it was declared, and lapses at the end of the next.
     if (actor?.guarding) { if (actor.guarding.fresh) actor.guarding.fresh = false; else actor.guarding = null; }
     if (actor?.release) actor.release.spent = false;
@@ -815,6 +840,14 @@ function endTurn(state, actor) {
         if (next >= 0 && !checkOver(state)) { state.resumeAt = state.turn; state.turn = next; } else advance(state);
     }
     state.justFled = null;
+}
+
+/** The line in the log for a turn somebody could not take. */
+export function lostTurn(fighter, bound) {
+    return {
+        actor: fighter.id, skip: true, ...(bound ? { heldFast: true } : { stunned: true }),
+        reason: bound ? `${fighter.name} is bound and cannot act.` : `${fighter.name} is stunned and loses the turn.`,
+    };
 }
 
 /** On a map: this fighter's turn ends without an action (they moved, or waited). Nothing is written in the log. */
@@ -836,13 +869,13 @@ export function concede(state, side, reason) {
 
 /**
  * On a map: the one who was attacked strikes back, with the best attack that costs nothing and reaches. A blow of
- * its own, with no follow-up and no turn spent. Nothing when they cannot (down, stunned, out of reach).
+ * its own, with no follow-up and no turn spent. Nothing when they cannot (down, stunned, bound, out of reach).
  * @returns {object[]} the events, already in the log
  */
 export function counterStrike(type, state, fromId, toId) {
     const from = state?.fighters?.[fromId];
     const to = state?.fighters?.[toId];
-    if (!from || !to || state.over || from.down || to.down || from.stun > 0) return [];
+    if (!from || !to || state.over || from.down || to.down || isHelpless(from)) return [];
     if (bodyOf(activeAbilities(from))?.slow) return [];
     const back = offeredActions(type, from.view, from.weapon, [], state.mode, from.loadout)
         .find(x => !x.self && !(x.cost?.amount) && inReach(state, from, to, x));
@@ -1160,7 +1193,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             target.stun = Math.max(target.stun || 0, 1);
             seized = true;
         }
-        if (applied.taken > 0 && !target.down && Number(action.effect?.bind) > 0 && !(target.effects || []).some(e => e.type === 'bind') && state.rng() < Number(action.effect.bind)) {
+        if (applied.taken > 0 && !target.down && Number(action.effect?.bind) > 0 && canBeBound(target) && state.rng() < Number(action.effect.bind)) {
             addEffect(state, target, { type: 'bind', left: 1 });
             bound = true;
         }
@@ -1198,7 +1231,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             ...(target !== aimed ? { guarded: aimed.id } : {}),
         });
         // A brace that turned a blow aside is answered at once: a riposte at the defender's own best free attack.
-        if (braceUsed && result.damage > 0 && !target.down && !actor.down) {
+        if (braceUsed && result.damage > 0 && !target.down && !actor.down && !isBound(target)) {
             const back = offeredActions(type, target.view, target.weapon, [], state.mode, target.loadout).find(x => !x.self && !(x.cost?.amount) && inReach(state, target, actor, x));
             if (back) {
                 const r = resolveAttack(type, target.view, actor.view, blowOf(target, back), { holds: actor.holds, rng: state.rng, diff: playerDiff(state, target) + effectHit(target, actor), gear: back.gear });
@@ -1215,7 +1248,7 @@ export function takeTurn(type, state, actionKey, targetId) {
         }
         // A counter: the one who was struck hits back at once, with the best attack that costs nothing.
         // Not at someone a riposte has just put down.
-        if (damage > 0 && !target.down && !actor.down) {
+        if (damage > 0 && !target.down && !actor.down && !isBound(target)) {
             for (const ab of firedDefend) {
                 const strength = Number(ab.effect?.counter) || 0;
                 if (!(strength > 0)) continue;
@@ -1299,6 +1332,7 @@ export function supportBlocked(state, actor, action, ally) {
     if (action.effect.again) {
         if (refreshes(ally.abilities)) return `${ally.name} is a dancer too: nobody can dance for them.`;
         if (ally.stun > 0) return `${ally.name} is stunned.`;
+        if (isBound(ally)) return `${ally.name} is bound.`;
         if (typeof state.hasActed === 'function' && !state.hasActed(ally.id)) return `${ally.name} has not acted yet.`;
         if (state.resumeAt !== undefined) return 'One dance at a time.';
     }
@@ -1462,14 +1496,14 @@ function agility(view) {
  * The odds of getting away, before the roll. The gear's flee numbers:
  *   base + perSpeed x (my agility - the quickest pursuer's) + perCover x friends who stay (two at most)
  *   + the cover smoke gives + perTry x earlier tries - perExtraFoe x each pursuer after the first,
- * kept between min and max. A pursuer who is stunned does not chase; one slowed is slower.
+ * kept between min and max. A pursuer who is stunned or bound does not chase; one slowed is slower.
  * Null in a spar (there you yield) or when the fight is over.
  * @returns {{ chance: number, pursuers: object[], quickest: object|null } | null}
  */
 export function fleeChance(type, state, actor) {
     if (!state || state.over || state.mode === 'spar' || !actor || actor.down) return null;
     const r = gearRules(type).flee;
-    const pursuers = livingOf(state, otherSide(actor.side)).filter(f => !(f.stun > 0));
+    const pursuers = livingOf(state, otherSide(actor.side)).filter(f => !isHelpless(f));
     let quickest = null;
     let best = -Infinity;
     for (const p of pursuers) {

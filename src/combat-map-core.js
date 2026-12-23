@@ -1,6 +1,6 @@
 import { weightOf } from './combat-abilities.js';
 import {
-    RELEASE, wantsRelease, supportsOf, supportBlocked, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee,
+    RELEASE, wantsRelease, supportsOf, supportBlocked, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee, isBound, isHelpless, lostTurn,
 } from './combat-fight.js';
 import { artSlug, figureSize } from './combat-art-core.js';
 import { bodyOf } from './combat-body.js';
@@ -549,7 +549,7 @@ export function attackTile(type, state, board, id, targetId, reach = reachable(s
 
 /** The reaches somebody can strike back at: their attacks that cost nothing. */
 function answersOf(type, state, fighter) {
-    if (fighter.stun > 0 || bodyOf(activeAbilities(fighter))?.slow) return [];
+    if (isHelpless(fighter) || bodyOf(activeAbilities(fighter))?.slow) return [];
     return offeredActions(type, fighter.view, fighter.weapon, [], state.mode, fighter.loadout)
         .filter(a => !a.self && !(a.cost?.amount)).map(a => actionRange(fighter, a));
 }
@@ -563,7 +563,7 @@ export function canAnswer(type, state, board, targetId, from) {
 
 const otherSide = (side) => (side === 'player' ? 'foe' : 'player');
 
-/** A phase opens: everyone on that side may act again, except the stunned, who lose it. */
+/** A phase opens: everyone on that side may act again, except the stunned and the bound, who lose it. */
 function openPhase(state, board) {
     state.round = board.turn;
     for (const f of living(state, board.phase)) {
@@ -571,11 +571,13 @@ function openPhase(state, board) {
         unit.acted = false;
         endRallies(f);
         unit.steps = movOf(f);
-        if (!(f.stun > 0)) continue;
-        f.stun--;
+        if (!isHelpless(f)) continue;
+        const bound = isBound(f);
+        if (f.stun > 0) f.stun--;
         unit.acted = true;
-        state.log.push({ actor: f.id, skip: true, stunned: true, reason: `${f.name} is stunned and loses the turn.` });
+        state.log.push(lostTurn(f, bound));
         passTurn(state, f.id);
+        if (bound) f.brokeLoose = true;
     }
 }
 
@@ -753,7 +755,7 @@ function bestStrike(type, state, board, id, reach) {
     for (const foe of living(state, otherSide(me.side))) {
         const at = board.units[foe.id];
         const left = Math.max(1, poolOf(state, foe)?.cur || 1);
-        const back = foe.stun > 0 || bodyOf(activeAbilities(foe))?.slow ? [] : offeredActions(type, foe.view, foe.weapon, [], state.mode, foe.loadout)
+        const back = isHelpless(foe) || bodyOf(activeAbilities(foe))?.slow ? [] : offeredActions(type, foe.view, foe.weapon, [], state.mode, foe.loadout)
             .filter(a => !a.self && !(a.cost?.amount)).slice(0, 1)
             .map(a => ({ range: actionRange(foe, a), hurt: expectedDamage(type, foe, me, a, edgeOf(state, foe)) / myPool }));
         for (const { action, range } of attacks) {

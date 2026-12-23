@@ -533,7 +533,7 @@ export function createMapView(ctx) {
         const hit = state.fighters[e.target];
         if (hit && e.taken > 0 && e.pool === poolRole(hit)) health[e.target] = Math.max(0, health[e.target] - e.taken);
         if (hit && e.taken > 0) word.push([e.target, `${Math.max(1, Math.round((e.taken / Math.max(1, hit.view.pools[e.pool]?.max || 1)) * 100))}`, e.band === 'crit' ? 'is-crit' : 'is-hurt']);
-        if (e.bound) word.push([e.target, 'Held!', 'is-miss is-word']);
+        if (e.bound) word.push([e.target, 'Bound!', 'is-miss is-word']);
         if (e.seized) word.push([e.target, 'Seized!', 'is-miss is-word']);
         if (e.freed) word.push([e.freed, 'Free!', 'is-heal is-word']);
         if (e.cut > 0) word.push([e.target, e.opened ? `${e.weakName[0].toUpperCase()}${e.weakName.slice(1)} open!` : `Cut ${e.cuts}/${e.need}`, e.opened ? 'is-crit is-word' : 'is-hurt is-word']);
