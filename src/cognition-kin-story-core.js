@@ -22,7 +22,7 @@ import {
     normalizeWorld, ensurePerson, personOf, kinNames, parentProblem, normalizePartnerLink, normalizeParentLink, PARTNER_KINDS, kinWord, relativesOf, kinSentence,
 } from './cognition-kin-core.js';
 import { circleByName, normalizeCircle, setMember, countsIn, isLead, isFormer, membersOf } from './cognition-circles-core.js';
-import { STANDING_SIZES, standingSize, standingWay, sizeOfDelta, standingKey, standingChangeLine } from './cognition-standing-core.js';
+import { standingChangesToFile, standingChangesFromFile, STANDING_SIZES, standingSize, standingWay, sizeOfDelta, standingKey, standingChangeLine } from './cognition-standing-core.js';
 import { conflictBetween, normalizeConflict, conflictKind, CONFLICT_KINDS } from './cognition-conflicts-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -311,6 +311,37 @@ function conflictChange(f, op, kind, { table, worldOf, storyOf, source, now }) {
 }
 
 /**
+ * What a truce or a war the same reading found does to the two circles' standing, when that is switched on. Noted on the same
+ * read, so they go back together.
+ *
+ * @param {object} store
+ * @param {object[]} found What applyKinPass added.
+ * @param {{ read: object, source: object, storyOf: (world: string) => object, on: { truces?: boolean, wars?: boolean }, date?: string, now?: number }} ctx
+ * @returns {{ added: object[], pairs: string[] }} pairs: standingKey of the circle IDs
+ */
+export function standingFromChanges(store, found, { read, source, storyOf, on, date = '', now = Date.now() }) {
+    const added = [];
+    const pairs = [];
+    for (const f of found || []) {
+        const c = f.kind === 'kinChange' ? store.kinChanges.find(x => x.id === f.id) : null;
+        const truce = c?.op === 'truce' && on?.truces;
+        const war = c?.op === 'conflict' && c.kind === 'war' && on?.wars;
+        if (!c?.with || !(truce || war)) continue;
+        const circles = storyOf(c.world)?.circles || [];
+        const [a, b] = [circleByName(circles, c.circle), circleByName(circles, c.with)];
+        if (!a || !b || a === b) continue;
+        const size = truce ? 'big' : 'huge';
+        const rec = addRecord(store, 'standing', {
+            world: c.world, a: a.name, b: b.name, delta: (truce ? 1 : -1) * STANDING_SIZES[size], size, why: c.note || (truce ? 'they made peace' : 'they went to war'), date, by: truce ? 'truce' : 'war', source,
+        }, { now });
+        noteAdded(read, 'standing', rec.id);
+        added.push({ kind: 'standing', id: rec.id, label: standingChangeLine(rec) });
+        pairs.push(standingKey(a.id, b.id));
+    }
+    return { added, pairs };
+}
+
+/**
  * Keeps the standing changes a light pass found, each noted on the read, so whatever takes the read back takes them back. Small
  * models get this wrong in the same few ways: a circle that does not exist, a circle with itself, a number for a word, the same
  * pair twice.
@@ -318,13 +349,14 @@ function conflictChange(f, op, kind, { table, worldOf, storyOf, source, now }) {
  * @param {object} store
  * @param {object[]} list The answer's "standing" list.
  * @param {{ table: object, read: object, source: object, worldOf: (id: string) => string, storyOf: (world: string) => object, date?: string, now?: number }} ctx
+ * @param {string[]} [ctx.done] Pairs this message already changed (standingFromChanges), which are not changed twice.
  * @returns {{ added: object[], dropped: object[] }}
  */
-export function applyStandingPass(store, list, { table, read, source, worldOf, storyOf, date = '', now = Date.now() }) {
+export function applyStandingPass(store, list, { table, read, source, worldOf, storyOf, date = '', done = [], now = Date.now() }) {
     const added = [];
     const dropped = [];
     const worlds = [...new Set((table.ids || []).map(worldOf))];
-    const seen = new Set();
+    const seen = new Set(done);
     for (const f of (Array.isArray(list) ? list : []).filter(isObj).slice(0, 6)) {
         const [na, nb] = [str(f.circle, 80), str(f.with ?? f.against, 80)];
         if (!na && !nb) continue;
@@ -358,15 +390,18 @@ export { KIN_OPS };
 
 /* ---- files ----------------------------------------------------------------------------- */
 
-/** One chat's story changes as a file (all worlds, or one). */
-export function storyChangesToFile(changes, { world = null, now = Date.now() } = {}) {
+/**
+ * One chat's story changes as a file (all worlds, or one). `store`: the chat's store, for how its circles stand; an older
+ * WorldKit reads the file and leaves that part out.
+ */
+export function storyChangesToFile(changes, { world = null, store = null, now = Date.now() } = {}) {
     const list = (changes || []).filter(c => world === null || fold(c.world) === fold(world))
         .sort((a, b) => (a.story_order || 0) - (b.story_order || 0))
         .map(c => {
             const { world: w, op, who, with: w2, name, circle, kind, role, heat, words, note } = normalizeKinChange(c);
             return { world: w, op, who, with: w2, name, circle, kind, role, heat, words, note };
         });
-    return { format: STORY_FILE_FORMAT, version: STORY_FILE_VERSION, exported: now, world: world ?? '', changes: list };
+    return { format: STORY_FILE_FORMAT, version: STORY_FILE_VERSION, exported: now, world: world ?? '', changes: list, standing: standingChangesToFile(store) };
 }
 
 /**
@@ -387,6 +422,11 @@ export function storyChangesFromFile(store, data, { world = null, now = Date.now
         addRecord(store, 'kinChange', c, { now });
         added++;
     }
+    const stood = standingChangesFromFile(store, data.standing);
+    for (const x of stood.add) addRecord(store, 'standing', { ...x, world: world ?? '', source: { type: 'import' } }, { now });
+    if (stood.base.length) store.standingBase = [...(store.standingBase || []), ...stood.base];
+    added += stood.add.length + stood.base.length;
+    skipped += stood.skipped;
     return { ok: true, added, skipped };
 }
 

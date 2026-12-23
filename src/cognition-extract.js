@@ -31,9 +31,10 @@ import {
     castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, describeBadReply,
     checkPairs, buildCheckPrompt, applyCheck, describeCheck, storyTextOf,
 } from './cognition-extract-core.js';
-import { applyKinPass, applyStandingPass, kinChangeLine } from './cognition-kin-story-core.js';
+import { applyKinPass, applyStandingPass, standingFromChanges, kinChangeLine } from './cognition-kin-story-core.js';
 import { standingChangeLine } from './cognition-standing-core.js';
-import { kinOn, kinTiesForChat, worldOfId, chatWorld, syncKinKnowledge } from './cognition-kin.js';
+import { kinOn, kinTiesForChat, worldOfId, chatWorld, syncKinKnowledge, forgetFightStanding } from './cognition-kin.js';
+import { RIVALRY_REMOVED_EVENT } from './rivalry.js';
 import { pathOf } from './cognition-circles-core.js';
 import { openLoopsTable, touchLoops, pruneLoops, loopLine, endedLine, advanceClock, noteLoopsSeen } from './cognition-loops-core.js';
 import { applyLoopPass, expireLoops } from './cognition-loops-story-core.js';
@@ -304,13 +305,19 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
             applyKnownTies(s, getSettings().characters || [], roster, { only: new Set(table.ids), extra: kinTiesForChat() });
             const read = beginRead(s, { key, pass: 'light', messageId, swipeId, sendDate: source.sendDate });
             const found = applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known, strict: cognitionSettings().dropPronouns });
+            let stoodPairs = [];
             if (kinOn().any && Array.isArray(answer?.family) && answer.family.length) {
                 const kin = applyKinPass(s, answer.family, { table, roster, read, source, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
                 found.added.push(...kin.added);
                 found.dropped.push(...kin.dropped);
+                if (kinOn().circles) {
+                    const moved = standingFromChanges(s, kin.added, { read, source, date, storyOf: (w) => chatWorld(w).world, on: cs.standing });
+                    found.added.push(...moved.added);
+                    stoodPairs = moved.pairs;
+                }
             }
             if (kinOn().circles && Array.isArray(answer?.standing) && answer.standing.length) {
-                const stood = applyStandingPass(s, answer.standing, { table, read, source, date, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
+                const stood = applyStandingPass(s, answer.standing, { table, read, source, date, done: stoodPairs, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
                 found.added.push(...stood.added);
                 found.dropped.push(...stood.dropped);
             }
@@ -929,6 +936,7 @@ export function syncIdentityKnowledge() {
 /* ---- wiring -------------------------------------------------------------------------- */
 
 export function initCognitionExtract() {
+    eventSource.on(RIVALRY_REMOVED_EVENT, (fight) => forgetFightStanding(fight));
     eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
         if (dryRun) return;
         syncIdentityKnowledge();

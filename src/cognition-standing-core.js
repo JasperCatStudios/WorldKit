@@ -258,6 +258,36 @@ export function standingLinesFor(world, standings, { me, sceneKeys = [], said = 
     return out.sort((a, b) => b.score - a.score || b.strong - a.strong).map(({ strong, ...x }) => x);
 }
 
+/* ---- what a fight does, when that is switched on --------------------------------------------- */
+
+/** At most this many pairs from one fight. */
+const FIGHT_PAIRS = 4;
+
+/**
+ * The pairs of circles a fight was between: someone of one on each side. Only circles they are openly and directly in, and not a
+ * circle with people on both sides, which was not fighting as one.
+ * @param {object[]} circles
+ * @param {string[]} sideA Person keys. @param {string[]} sideB
+ * @returns {[string, string][]} circle IDs
+ */
+export function fightPairs(circles, sideA, sideB) {
+    const of = (keys) => (circles || []).filter(c => !c.secret && !pathOf(circles, c.id).some(p => p.secret)
+        && c.members.some(m => keys.includes(m.key) && !m.secret && !isFormer(m.role)));
+    const [a, b] = [of(sideA || []), of(sideB || [])];
+    const both = new Set((circles || []).filter(c => [sideA, sideB].every(s => (s || []).some(k => countsIn(circles, c.id, k)))).map(c => c.id));
+    const out = [];
+    for (const x of a) for (const y of b) if (!both.has(x.id) && !both.has(y.id) && out.length < FIGHT_PAIRS) out.push([x.id, y.id]);
+    return out;
+}
+
+/** Takes back what one fight did, in place. Returns how many changes went. */
+export function dropFightStanding(store, fight) {
+    const before = (store.standing || []).length;
+    if (!fight) return 0;
+    store.standing = (store.standing || []).filter(x => x.fight !== fight);
+    return before - store.standing.length;
+}
+
 /* ---- what a conflict and a standing say together ------------------------------------------ */
 
 /**

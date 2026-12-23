@@ -1,5 +1,5 @@
 import { buildSettingToggle, buildSettingNumber, buildSettingSelect } from './ui-shared.js';
-import { cognitionSettings, saveCognitionSettings, castCharacters } from './cognition.js';
+import { cognitionSettings, saveCognitionSettings, castCharacters, currentPlayerId } from './cognition.js';
 import { COGNITION_DEFAULTS, INJECT_POSITIONS, INJECT_ROLES, INJECT_WHO, DEFAULT_WEIGHTS, VOICE_PLACES } from './cognition-settings-core.js';
 import { buildCurrentCognition } from './cognition-inject.js';
 import { voiceBlock, voiceOn } from './cognition-voice.js';
@@ -200,7 +200,9 @@ function placePreview(box) {
     const out = el('div', 'snpc-cog-preview');
     // The cast can change while the box is open, so the list is filled again each time it is opened or used.
     const fill = () => {
-        const cast = castCharacters();
+        // Never the player's own card: nobody in these places speaks for the player.
+        const roster = cognitionRoster();
+        const cast = castCharacters().filter(c => (roster.get(String(c.id))?.id ?? roster.idOf(c.name)) !== currentPlayerId());
         const had = person.value;
         const want = [...(cast.length > 1 ? [[ALL, cast.length > ALL_MOST ? `The first ${ALL_MOST} at once` : 'Everyone at once']] : []), ...cast.map(c => [String(c.id), c.name])];
         if (want.length === person.options.length && want.every(([v, l], i) => person.options[i].value === v && person.options[i].text === l)) return cast;
@@ -299,6 +301,9 @@ export function buildCognitionSettingsBox() {
         buildSettingNumber({ store: STORE, key: 'inject.loopsPerCharacter', label: 'Unfinished Per Person', suffix: 'items', help: 'At most this many unfinished items for one person, and the same again for the ones everyone knows of, the most pressing first. 0 sends none. 0 to 20.' }),
         buildSettingToggle({ store: STORE, key: 'familyTrees', label: 'Family Trees', help: 'Family links from each world\'s trees (a profile\'s Family tab) start relationships and reach the story as plain lines when they matter: the people are together, one is named, or the talk is close in meaning. Off: no family lines, and characters with no tree are never affected.' }),
         buildSettingToggle({ store: STORE, key: 'circles', label: 'Circles', help: 'Groups a character belongs to (a profile\'s Circles tab), which can sit inside bigger groups. They reach the story the same way as family. Off: no circle lines.' }),
+        buildSettingToggle({ store: STORE, key: 'standing.fights', label: 'Fights Change Standing', help: 'A fight between members of two circles makes the circles get on a little worse in this chat. Spars and mission fights do not count. Removing the fight\'s record takes it back.' }),
+        buildSettingToggle({ store: STORE, key: 'standing.truces', label: 'Truces Change Standing', help: 'When the story has two circles make peace, they get on a lot better in this chat.' }),
+        buildSettingToggle({ store: STORE, key: 'standing.wars', label: 'Wars Change Standing', help: 'When the story has two circles go to war, they get on hugely worse in this chat.' }),
         buildSettingNumber({ store: STORE, key: 'inject.kinPerCharacter', label: 'Family and Circles Per Person', suffix: 'lines', help: 'At most this many family and circle lines for one person, the people in the scene first. 0 sends none. 0 to 20.' }),
         buildSettingToggle({ store: STORE, key: 'inject.causes', label: 'Cause And Result', help: 'Adds what led to each memory and what came of it ("Because:", "Then:"), when the reader wrote them. About 15 tokens a memory.' }),
         buildSettingToggle({ store: STORE, key: 'inject.boundaries', label: 'Say Who Knows What', help: 'Adds a line telling the story that each person knows only what is under their own name.' }),

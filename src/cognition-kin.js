@@ -13,7 +13,7 @@ import {
 } from './cognition-kin-story-core.js';
 import { kinBlockLines, kinFactRecords, kinNamesForAgent } from './cognition-kin-recall-core.js';
 import { addRecord, removeRecord, undoOne } from './cognition-store-core.js';
-import { standingsOf, addToStart, dropStandingChanges, STANDING_SIZES, standingKey } from './cognition-standing-core.js';
+import { standingsOf, fightPairs, dropFightStanding, addToStart, dropStandingChanges, STANDING_SIZES, standingKey } from './cognition-standing-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
 
 /**
@@ -273,6 +273,31 @@ export function saveStandingToWorld(a, b) {
     return true;
 }
 
+/**
+ * A finished fight between members of two circles: they get on a little worse, when that is switched on. `fight` is the fight's
+ * id, so removing its record takes this back (forgetFightStanding). sideA and sideB are names.
+ */
+export function standingFromFight({ fight, sideA, sideB, date = '' }) {
+    try {
+        const s = cognitionSettings();
+        if (!s.enabled || !s.circles || !s.standing.fights || !fight || !cognitionStore()) return 0;
+        const { world } = chatWorld(ALL);
+        const { keyOf } = kinNames(world, cardsOf(ALL));
+        const keys = (names) => names.map(n => keyOf(n)).filter(Boolean);
+        const pairs = fightPairs(world.circles, keys(sideA), keys(sideB));
+        if (!pairs.length || cognitionStore().standing.some(x => x.fight === fight)) return 0;
+        const nameOf = (id) => world.circles.find(c => c.id === id).name;
+        const why = `${sideA[0]} and ${sideB[0]} fought`;
+        changeCognition(st => { for (const [a, b] of pairs) addRecord(st, 'standing', { world: ALL, a: nameOf(a), b: nameOf(b), delta: -STANDING_SIZES.small, size: 'small', why, date, by: 'fight', fight, source: { type: 'activity' } }); });
+        return pairs.length;
+    } catch (err) { debugLog('Cognition: the fight changed no standing', err); return 0; }
+}
+
+/** The record of a fight was removed: what it did to standings goes too. */
+export function forgetFightStanding(fight) {
+    if (fight && cognitionStore()?.standing.some(x => x.fight === fight)) changeCognition(s => dropFightStanding(s, fight));
+}
+
 /** A circle that is being removed takes this chat's changes about it along. Called while the circle is still there. */
 export function forgetStandingOf(circleId) {
     const { world } = chatWorld(ALL);
@@ -285,10 +310,11 @@ const date = () => new Date().toISOString().slice(0, 10);
 export function exportStoryChanges(world = null) {
     const store = cognitionStore();
     if (!store) throw new Error('Open a chat first.');
-    const file = storyChangesToFile(store.kinChanges, { world: null });
-    if (!file.changes.length) return 0;
+    const file = storyChangesToFile(store.kinChanges, { world: null, store });
+    const count = file.changes.length + file.standing.length;
+    if (!count) return 0;
     offerDownload(file, `worldkit-story-changes-${date()}.json`);
-    return file.changes.length;
+    return count;
 }
 
 function pickFile() {

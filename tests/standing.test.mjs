@@ -341,3 +341,62 @@ test('save to world: the start takes the sum, by name, held in range', () => {
     assert.equal(w.standing[0].score, -100);
     assert.equal(D.addToStart(w, 'Black Eagles', 'Nobody', 5), false);
 });
+
+/* ---- fights, truces, wars and the story file ---- */
+
+const { normalizeCognitionSettings, COGNITION_DEFAULTS } = await import('../src/cognition-settings-core.js');
+
+test('a fight is between the circles openly on each side, and goes back with the fight', () => {
+    const w = world();
+    assert.deepEqual(D.fightPairs(circles, ['c:dim'], ['c:ede']), [['bl', 'be']], 'not the secret guard');
+    assert.deepEqual(D.fightPairs(circles, ['c:dim', 'c:cla'], ['c:ede']), [['bl', 'be'], ['gd', 'be']]);
+    assert.deepEqual(D.fightPairs(circles, ['c:dim'], ['c:ded']), [], 'the same circle on both sides');
+    assert.deepEqual(D.fightPairs(circles, ['c:dim', 'c:ede'], ['c:ede']), [], 'people of one circle on both sides');
+    assert.deepEqual(D.fightPairs(circles, ['c:dim'], ['c:spy']), [], 'a secret member gives nothing away');
+    assert.deepEqual(D.fightPairs(circles, ['c:dim'], ['c:old']), []);
+    assert.deepEqual(D.fightPairs(undefined, undefined, ['x']), []);
+    const s = S.emptyStore();
+    for (const fight of ['f1', 'f2']) S.addRecord(s, 'standing', { a: 'Blue Lions', b: 'Black Eagles', delta: -5, by: 'fight', fight });
+    assert.equal(D.dropFightStanding(s, 'f1'), 1);
+    assert.equal(D.dropFightStanding(s, ''), 0, 'never the changes with no fight');
+    assert.deepEqual(S.normalizeStore(s).standing.map(x => [x.by, x.fight]), [['fight', 'f2']]);
+    assert.equal(D.standingBetween(w, s, 'bl', 'be').score, -5);
+});
+
+test('a truce and a war move standing only when switched on, go back with the read, and count once', () => {
+    const roster = S.makeRoster([{ id: 'dim', name: 'Dimitri' }], null);
+    const table = E.castTable(roster, ['dim']);
+    const w = K.normalizeWorld({ circles: circles.map(c => ({ ...c, members: [] })), conflicts: [{ a: 'gd', b: 'be', kind: 'feud' }] });
+    const run = (on) => {
+        const s = S.emptyStore();
+        const read = S.beginRead(s, { key: '1:0', messageId: 1 });
+        const ctx = { table, roster, read, source: { type: 'chat', key: '1:0', messageId: 1 }, worldOf: () => '', storyOf: () => w };
+        const kin = R.applyKinPass(s, [{ type: 'war', circle: 'Blue Lions', against: 'Black Eagles', about: 'a stolen banner' }, { type: 'truce', circle: 'Golden Deer', against: 'Black Eagles' }, { type: 'war', circle: 'Blue Lions', against: 'outsiders' }], ctx);
+        const moved = R.standingFromChanges(s, kin.added, { ...ctx, on });
+        const more = R.applyStandingPass(s, [{ circle: 'Blue Lions', with: 'Black Eagles', change: 'down', size: 'huge' }], { ...ctx, done: moved.pairs });
+        return { s, more };
+    };
+    const on = run({ truces: true, wars: true });
+    assert.deepEqual(on.s.standing.map(x => [x.a, x.b, x.delta, x.by, x.why]), [['Blue Lions', 'Black Eagles', -30, 'war', 'a stolen banner'], ['Golden Deer', 'Black Eagles', 15, 'truce', 'they made peace']]);
+    assert.equal(on.more.added.length, 0, 'the reading says the same thing again');
+    S.revertRead(on.s, '1:0', 'light');
+    assert.equal(on.s.standing.length + on.s.kinChanges.length, 0);
+    assert.equal(run({ truces: false, wars: false }).s.standing.length, 1, 'only what was read');
+    assert.deepEqual(COGNITION_DEFAULTS.standing, { fights: false, truces: false, wars: false });
+    assert.deepEqual(normalizeCognitionSettings({ standing: { wars: true, fights: 0 } }).standing, { fights: false, truces: false, wars: true });
+});
+
+test('the story file carries standing beside the changes; older files and older readers do without', () => {
+    const s = S.emptyStore();
+    S.addRecord(s, 'standing', { a: 'Blue Lions', b: 'Black Eagles', delta: -15, why: 'an insult', date: '12 Horsebow' });
+    s.standingBase = [{ a: 'Golden Deer', b: 'Black Eagles', sum: 40 }];
+    const file = JSON.parse(JSON.stringify(R.storyChangesToFile(s.kinChanges, { store: s })));
+    assert.equal(file.version, 1);
+    const into = S.emptyStore();
+    assert.deepEqual(R.storyChangesFromFile(into, file, { world: '' }), { ok: true, added: 2, skipped: 0 });
+    assert.equal(into.standing[0].date, '12 Horsebow');
+    assert.equal(D.standingBetween(world(), into, 'gd', 'be').score, 40);
+    assert.deepEqual(R.storyChangesFromFile(into, file, { world: '' }), { ok: true, added: 0, skipped: 2 });
+    const { standing, ...older } = file;
+    assert.deepEqual(R.storyChangesFromFile(S.emptyStore(), older), { ok: true, added: 0, skipped: 0 });
+});

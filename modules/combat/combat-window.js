@@ -18,6 +18,7 @@ import { project } from '../../src/combat-roles.js';
 import { wheelNote } from '../../src/combat-elements.js';
 import { profileText } from '../../src/profile-text.js';
 import { contextBlocks } from '../../src/context-blocks.js';
+import { standingFromFight } from '../../src/cognition-kin.js';
 import { cognitionForVoice, voiceSkips } from '../../src/cognition-voice.js';
 import { requestOnConnection } from '../../src/connections.js';
 import { DIALOGUE_RULE, dialogueOnly, speakLine, narrateAction } from '../../src/spoken-line.js';
@@ -172,6 +173,7 @@ function recordFight() {
     const record = fightRecord({ state, id: session.talkId, percentOf, spectators: session.spectators });
     if (!record) return;
     try { addRecord(record); } catch (err) { console.warn('[Worldkit] could not record the fight', err); }
+    if (state.mode !== 'spar') standingFromFight({ fight: session.talkId, sideA: record.sideA, sideB: record.sideB, date: sceneClock()?.dateText || '' });
 }
 
 /** Everyone who fought gets XP for each enemy, win or lose, spar or fight. Only a sheet can keep it. */
