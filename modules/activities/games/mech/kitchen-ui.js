@@ -6,7 +6,7 @@ import { difficultyScale } from '../../../../src/craft/craft-core.js';
 import { cookRewardsForGrade, recipeLevel, goodDish } from '../../../../src/activity-harvest-core.js';
 import { normalizeActionKey, actionKeyLabel } from '../../../../src/activity-config-core.js';
 import { settleActivity, sfx, startMusic, stopMusic, activitySettings, saveActivitySettings } from '../../activities-runtime.js';
-import { talker } from '../harvest-ui.js';
+import { talker, shareNote } from '../harvest-ui.js';
 import { VIEWS, dishDrawing, paintBench } from './views.js';
 
 /**
@@ -406,6 +406,8 @@ export function runKitchen(win, ctx) {
             row.append(share);
         }
         row.append(again, leave);
+        const why = shareNote(partner, grade === 'failed');
+        if (why) box.append(el('p', 'snpc-act-note is-small snpc-act-result-note', why));
         box.append(row);
         wrap.append(box);
         again.focus();

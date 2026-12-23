@@ -17,13 +17,17 @@ You can copy either one under **Customize an activity** and change it for your o
 
 ## Working today
 
-- **Tea Time:** host a character at a table. Pick a tea, steep it and pour it in the right moment, offer a plate, and talk in the chat. The guest reacts to the tea, the food and the talk.
-- **Cooking:** a hands-on kitchen with mini-games for chopping, stirring, searing, seasoning, pouring and plating. A simpler three-tap version can be switched on. An optional **Share a Meal** step serves the dish to a character.
-- **Fishing and Gardening:** wait for a bite and reel it in, or plant and tend beds over several days.
-- **Crafting:** alchemy and smithing, where you pick materials and play through a few stages. A craft can also play hands-on steps (drawing a glyph, seating parts, tuning a drifting target); see [CRAFT-STEPS.md](CRAFT-STEPS.md).
-- **Study:** a matching-pairs game with three board sizes and three difficulties.
-- **Training drills:** short, repeatable practice for one skill. A mark crosses a lane and you tap when it is in the ring. Drills are data, so a world can add its own. Phones get a wider ring and a slower mark.
-- **Certification exam:** a graded set of drills for a skill's next rank. Pass every test to raise the skill by one rank and earn a credential (a seal, a badge, whatever the world calls it). Which credential depends on where the new rank sits on the skill's ladder. See [Who can examine](#who-can-examine) below.
+Every activity has a highlighted **What to do** box at the top. It always says the next thing to do, and how, in the words of your device (a finger on a phone, a mouse and keys on a computer).
+
+
+- **Tea Time:** host a character at a table. Pick a tea, steep it, then hold to pour (or drag on the cup) and stop at the line. Matcha is whisked to a froth with side-to-side strokes. Offer a plate and talk in the chat. The guest reacts to the tea, the food and the talk.
+- **Cooking:** a hands-on kitchen with mini-games for chopping, stirring, searing, seasoning, pouring and plating. A simpler three-tap version can be switched on. **Share a Meal** is not a tile of its own: cook with a partner picked, and when the dish is done press **Share it with** your partner to lay the table and eat together. It works in every world.
+- **Fishing:** pick a lure and cast. A quick tap of the button, your action key or Space casts at once; to aim at the shallows, the reeds or deep water, hold the button or key and let go, or pull back on the pond. Each spot and lure brings different fish. A fish journal keeps your best catch of each kind.
+- **Gardening:** plant and tend beds over several days. Tending opens the bed with a key to what needs doing, and the clock starts when you press Start: water dry soil, give sun or shade, and pull weeds, cell by cell. Some plants help their neighbours and some crowd them. Well-kept plants give an extra harvest.
+- **Crafting:** alchemy, smithing, sewing and gadgetry, where you pick materials and play hands-on steps (stirring, pouring, drawing a glyph, seating parts, tuning a drifting target, pressing a seal); see [CRAFT-STEPS.md](CRAFT-STEPS.md). **Experiment** lets you try materials with no recipe and find hidden ones, and the recipe book shows a clue for each one not found yet.
+- **Study:** a matching-pairs game with three board sizes and three difficulties. Play together, or take turns against your partner, who remembers what was turned over. **Pairs** can be switched from matching symbols to a symbol and its meaning (off by default).
+- **Training drills:** short, repeatable practice for one skill. Each drill has its own move: tap when the mark is in the ring, hit targets that pop up and fade, hit a target that glides about the range (Moving Targets: tap or click it, or steer a crosshair with the arrow keys), swipe the way the blade comes, trace a sigil, or keep a beat. Hits in a row build a combo that speeds the drill up, the last rounds can be a spar against your partner, and your best score is kept. Drills are data, so a world can add its own. Phones get bigger targets and a slower pace.
+- **Certification exam:** a graded set of drills for a skill's next rank, mixing the drill moves with twists (a feint, a faster pace, smaller targets). A scorecard fills in as you go, and a perfect test earns a second chance for a later miss. Pass every test to raise the skill by one rank and earn a credential (a seal, a badge, whatever the world calls it). Which credential depends on where the new rank sits on the skill's ladder. See [Who can examine](#who-can-examine) below.
 - **Share a Meal:** pick a dish and sit down to eat with somebody. No cooking needed: any dish of the world is there ready made, and food from your pack can go on the table (one is used up). A dish you cooked well counts for more. You can still share one straight after cooking.
 - **Missions:** a dungeon for you and up to three others, with fights, finds, a boss, loot and a rating. See [Missions](#missions) below.
 - **Your own activities:** add a small activity file of your own. See [MAKE-AN-ACTIVITY.md](MAKE-AN-ACTIVITY.md).
@@ -131,11 +135,11 @@ Between two places the party walks past a scene. **Show the walk** under the map
 
 ## Not built yet
 
-More drill kinds (a flying run, a riding course, spell chains, triage) are planned. Today there is one drill kind, a tap-when-it-is-in-the-ring test.
+More drill kinds (a flying run, a riding course, spell chains, triage) are planned.
 
 ## The certification exam
 
-The exam is for the **next rank** of one skill. It is a short run of drills, each harder than the last, and every test needs a share of the points. The first test you miss ends the exam. A pass raises the skill by one rank and gives the credential. A fail gives only a little XP.
+The exam is for the **next rank** of one skill. It is a short run of drills, each harder than the last, and every test needs a share of the points. The first test you miss ends the exam, unless you earned a second chance with a perfect test and choose to use it. A pass raises the skill by one rank and gives the credential. A fail gives only a little XP.
 
 - **Ready first:** a skill must already hold about half of the XP toward its next rank, so train it before you sit the exam.
 - **Attempts:** one attempt per skill per story day.

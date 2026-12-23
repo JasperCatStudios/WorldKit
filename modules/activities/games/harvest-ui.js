@@ -2,12 +2,14 @@ import { assistOn } from '../../../src/touch-ease.js';
 import {
     zoneWidth, sweepMs, markerAt, hitQuality, newCook, tapStep, cookRewards, COOK_STEPS,
     newCast, advanceWait, tapCast, stepReel, pickFish, rivalCasts, contestWinner, totalWeight, fishRewards, catchItem,
-    plantSeed, tendPlot, harvestPlot, plotState, plotText, gardenRewards, MAX_PLOTS, goodDish,
+    goodDish,
 } from '../../../src/activity-harvest-core.js';
 import { normalizeActionKey, actionKeyLabel } from '../../../src/activity-config-core.js';
-import { term } from '../../../src/activity-terms.js';
+import { whenGone } from './gone.js';
+import { guideBox, pick } from './guide.js';
+import { SPOTS, LURES, spotOf, chargePower, pullPower, fishFor, biteDelayFor } from '../../../src/activity-fishing-core.js';
 import {
-    askPartner, settleActivity, sfx, inventoryActive, activitySettings, cardOf, packItems, availableSeeds, gardenState, saveGarden, giveItemsNow, takeItemNow, currentDay, talkAllowed,
+    askPartner, settleActivity, sfx, inventoryActive, activitySettings, cardOf, packItems, talkAllowed, saveFishJournal,
 } from '../activities-runtime.js';
 
 /**
@@ -54,6 +56,8 @@ export function createMeter({ difficulty, assist, scale = 1 }) {
     };
     const frame = () => {
         if (!running) return;
+        // A meter whose screen is gone stops by itself (the window was closed or another screen took its place).
+        if (!wrap.isConnected) { running = false; return; }
         shown = now();
         marker.style.left = `${shown * 100}%`;
         raf = requestAnimationFrame(frame);
@@ -117,6 +121,8 @@ export function bigButton(win, label, onPress, onRelease) {
     document.addEventListener('mousedown', mouseKey);
     document.addEventListener('mouseup', mouseKey);
     document.addEventListener('contextmenu', noMenu);
+    // The listeners also go as soon as the button leaves the page, not only at the next key press.
+    whenGone(button, destroy);
     return { button, destroy };
 }
 
@@ -132,14 +138,21 @@ export function talker(win, partner, label, stateText) {
 }
 
 /** A result card with lines and two buttons. */
-export function resultCard({ title, grade, extra, lines, again, onAgain, onLeave, win }) {
+export function resultCard({ title, grade, extra, lines, again, onAgain, onLeave, win, share = null, note = '' }) {
     const box = el('div', 'snpc-act-result');
     box.append(el('h3', '', title));
     if (grade) box.append(el('p', 'snpc-act-grade', `${GRADE_TEXT[grade] || grade}${extra ? `: ${extra}` : ''}`));
     const list = el('ul');
     for (const l of lines || []) list.append(el('li', '', l));
     box.append(list);
+    if (note) box.append(el('p', 'snpc-act-note is-small snpc-act-result-note', note));
     const row = el('div', 'snpc-act-row');
+    if (share) {
+        const b = el('button', 'snpc-act-btn', share.label);
+        b.type = 'button';
+        b.addEventListener('click', share.onClick);
+        row.append(b);
+    }
     if (onAgain) {
         const a = el('button', 'snpc-act-btn', again || 'Again');
         a.type = 'button';
@@ -156,6 +169,13 @@ export function resultCard({ title, grade, extra, lines, again, onAgain, onLeave
 }
 
 /* ------------------------------------------------------------------ cooking */
+
+/** Why a cooked dish cannot be shared (Share a Meal follows cooking with a partner), or ''. */
+export function shareNote(partner, failed) {
+    if (!partner) return 'To share a meal, cook with someone: pick a partner at the top of the hub before you start cooking.';
+    if (failed) return 'A burnt dish cannot be served. Cook it again to share a meal.';
+    return '';
+}
 
 /**
  * @param {object} win
@@ -242,6 +262,8 @@ export function runCook(win, ctx) {
         setTimeout(() => resultCard({
             title: rewards.grade === 'failed' ? 'It burnt' : `${recipe.name} is ready`, grade: rewards.grade, extra: `${state.steps.filter(s => s.quality === 'perfect').length} perfect steps`,
             lines, again: 'Cook again', onAgain, onLeave, win,
+            share: ctx.onShare && partner && rewards.grade !== 'failed' ? { label: `Share it with ${partner}`, onClick: () => ctx.onShare({ recipe, grade: rewards.grade }) } : null,
+            note: shareNote(partner, rewards.grade === 'failed'),
         }), 800);
     }
 
@@ -252,6 +274,8 @@ export function runCook(win, ctx) {
 /* ------------------------------------------------------------------ fishing */
 
 const CASTS = 3;
+/** A press shorter than this is a tap: it casts at once instead of charging. */
+const QUICK_TAP_MS = 220;
 
 /**
  * @param {object} win
@@ -259,6 +283,7 @@ const CASTS = 3;
  */
 export function runFish(win, ctx) {
     const { partner, label, table, onLeave, onAgain } = ctx;
+    const rng = ctx.rng || Math.random;
     const contest = Boolean(ctx.contest && partner);
     const assist = assistOn(activitySettings());
     const results = [];
@@ -268,14 +293,18 @@ export function runFish(win, ctx) {
     let raf = 0;
     let last = 0;
     let finished = false;
-    const alive = () => win.isOpen() && !finished;
+    const alive = () => win.isOpen() && !finished && (!wrapNode || wrapNode.isConnected);
+    let wrapNode = null;
 
     win.resetTalk();
     win.setView('play');
     win.setTitle(label, 'fa-fish');
     win.setHelp([
         { title: 'The goal', text: `Land ${CASTS} fish. You cast ${CASTS} times, and each cast is a wait, a hook and a reel.` },
-        { title: 'Casting and waiting', text: 'Press the big button (or your action key) to cast. Then wait, and do not press: tapping early scares the fish away.' },
+        { title: 'Aiming the cast', text: 'Pick a lure, then cast. A quick tap of the big button (or your action key, or Space) casts straight away, to the reeds the first time and then wherever your last cast went. To aim, hold the button or key and let go when the power is where you want it, or pull back on the pond and let go (further back casts further). Close in are the shallows (small fish, quick bites), then the reeds, then the deep water (big, rare fish that take their time).' },
+        { title: 'Lures', text: 'A worm gets quick bites from small fish. A spinner draws the middling ones. A feather fly is for the big, rare fish.' },
+        { title: 'Waiting', text: 'Once the line is out, wait, and do not press: tapping early scares the fish away.' },
+        { title: 'The journal', text: 'Every kind of fish you land goes in your fish journal for this story, with the heaviest you have caught.' },
         { title: 'The bite', text: 'When the line twitches the button says "Hook it!". Tap straight away, you have about a second and a half or it escapes.' },
         { title: 'Reeling', text: `A tall bar shows the fish and a cursor. Hold the button, or your action key (${actionKeyLabel(activitySettings().actionKey)} or Space), to raise the cursor and let go to lower it. Keep the cursor on the fish: the catch bar fills while you are on it and drains while you are not. Fill it and the fish is yours; empty it and it gets away.` },
         { title: 'The result', text: `Every fish you land goes in your pack. Landing all of them well is a perfect day. ${contest ? 'In the contest your partner fishes too, and the heavier catch wins (a bigger fish, landed well, weighs more).' : ''}` },
@@ -283,6 +312,7 @@ export function runFish(win, ctx) {
     ]);
 
     const wrap = el('div', 'snpc-act-fish');
+    wrapNode = wrap;
     const counter = el('div', 'snpc-act-fishcount');
     const pond = el('div', 'snpc-act-pond');
     const reel = el('div', 'snpc-act-reel');
@@ -302,11 +332,93 @@ export function runFish(win, ctx) {
     const log = el('ol', 'snpc-act-fishlog');
     const status = el('div', 'snpc-act-status');
     status.setAttribute('aria-live', 'polite');
+    const guide = guideBox({ steps: ['Cast', 'Wait for a bite', 'Hook it', 'Reel it in'] });
+    const boundKey = normalizeActionKey(activitySettings().actionKey);
+    const keyName = boundKey === 'Space' ? 'Space' : `${actionKeyLabel(boundKey)} or Space`;
+    /** The "what to do" box for the phase the cast is in, in the words of the device in hand. */
+    const drawGuide = () => {
+        const btn = pick('the big button', `the big button (or ${keyName})`);
+        if (mode === 'done') return guide.set('All casts made. Press See the result.', { how: '', step: 3 });
+        if (mode === 'idle') return guide.set(charging ? 'Let go to cast.' : `Tap ${btn} to cast.`, { how: charging ? 'The longer you hold, the further it goes: the bar on the pond shows where it will land.' : pick('Hold it instead to aim further out, or pull back on the pond and let go. Pick a lure first if you like.', 'Hold it instead to aim further out, or pull back on the pond with the mouse and let go. Pick a lure first if you like.'), step: 0 });
+        if (!cast) return;
+        if (cast.phase === 'wait') return guide.set('Wait. Do not press anything yet.', { how: 'Pressing before the line twitches scares the fish away.', step: 1 });
+        if (cast.phase === 'bite') return guide.set(`A bite! Press ${btn} now!`, { how: 'You have about a second and a half.', step: 2 });
+        if (cast.phase === 'reel') return guide.set('Keep the white cursor on the fish.', { how: pick('Hold the big button to raise the cursor; let go to lower it.', `Hold the big button, ${keyName} to raise the cursor; let go to lower it.`), step: 3 });
+    };
     const speak = talker(win, partner, label, () => `${results.filter(r => r.caught).length} of ${results.length} fish landed so far`);
     win.onSay((text) => { speak('chat', text); });
-    const press = bigButton(win, 'Cast line', () => onPress(), () => { holding = false; });
-    wrap.append(counter, pond, press.button, status, log);
+    // The lure for the next cast, and the cast's aim: a power bar over the pond's three spots.
+    let lure = LURES[0];
+    const lures = el('div', 'snpc-fish-lures');
+    lures.setAttribute('role', 'radiogroup');
+    lures.setAttribute('aria-label', 'Lure');
+    const lureBtns = LURES.map(l => {
+        const b = el('button', 'snpc-act-chip snpc-fish-lure');
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.append(el('i', `fa-solid ${l.icon}`), el('span', '', ` ${l.label}`));
+        b.title = l.blurb;
+        b.addEventListener('click', () => { if (mode !== 'idle' || charging) return; lure = l; drawAim(); });
+        lures.append(b);
+        return b;
+    });
+    const zones = el('div', 'snpc-fish-zones');
+    for (const sp of [...SPOTS].reverse()) { const z = el('div', `snpc-fish-zone is-${sp.id}`, sp.label[4].toUpperCase() + sp.label.slice(5)); z.style.flex = String(sp.to - sp.from); zones.append(z); }
+    const power = el('div', 'snpc-fish-power');
+    const powerFill = el('div', 'snpc-fish-powerfill');
+    power.append(powerFill);
+    power.setAttribute('role', 'meter');
+    power.setAttribute('aria-label', 'Cast power');
+    const bob = el('div', 'snpc-fish-bob');
+    bob.hidden = true;
+    pond.append(zones, power, bob);
+    let charging = false;
+    let chargeAt = 0;
+    let pull = null;
+    let castRaf = 0;
+    const spotName = (sp) => sp.label;
+    function drawAim(p = null) {
+        lureBtns.forEach((b, i) => { const on = LURES[i] === lure; b.classList.toggle('is-chosen', on); b.setAttribute('aria-checked', String(on)); b.disabled = mode !== 'idle'; });
+        lures.hidden = mode !== 'idle';
+        zones.hidden = power.hidden = mode !== 'idle';
+        const v = p ?? 0;
+        powerFill.style.height = `${v * 100}%`;
+        power.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+        if (p !== null) status.textContent = `Power ${Math.round(v * 100)}%: ${spotName(spotOf(v))}.`;
+    }
+    const chargeFrame = (now) => {
+        if (!charging || !alive()) return;
+        drawAim(chargePower(now - chargeAt));
+        castRaf = requestAnimationFrame(chargeFrame);
+    };
+    // Pull back on the pond and let go: the further back, the further the cast.
+    pond.addEventListener('pointerdown', (e) => {
+        if (mode !== 'idle' || !alive() || e.target.closest('button')) return;
+        // Only a finger or the main mouse button aims. Any other button (and the main one when it is the action key) is left alone,
+        // so the action key still works over the pond: stopping this press would stop the mouse button's own events too.
+        if (e.button > 0 || (e.pointerType === 'mouse' && boundKey === `Mouse${e.button}`)) return;
+        e.preventDefault();
+        try { pond.setPointerCapture(e.pointerId); } catch { /* fine */ }
+        pull = { y0: e.clientY };
+    });
+    pond.addEventListener('pointermove', (e) => {
+        if (!pull || mode !== 'idle') return;
+        const h = pond.getBoundingClientRect().height || 1;
+        drawAim(pullPower((e.clientY - pull.y0) / h));
+    });
+    pond.addEventListener('pointerup', (e) => {
+        if (!pull || mode !== 'idle') { pull = null; return; }
+        const h = pond.getBoundingClientRect().height || 1;
+        const p = pullPower((e.clientY - pull.y0) / h);
+        pull = null;
+        if (p >= 0.05) castAt(p);
+        else status.textContent = 'Pull back further on the pond, then let go to cast.';
+    });
+
+    const press = bigButton(win, 'Tap to cast', () => onPress(), () => onRelease());
+    wrap.append(counter, guide.el, lures, pond, press.button, status, log);
     win.main.replaceChildren(wrap);
+    whenGone(wrap, () => { cancelAnimationFrame(raf); cancelAnimationFrame(castRaf); charging = false; });
 
     const drawCount = () => { counter.textContent = mode === 'done' ? 'All casts made' : `Cast ${Math.min(CASTS, results.length + 1)} of ${CASTS}`; win.setSub(counter.textContent); };
     const drawLog = () => {
@@ -341,43 +453,76 @@ export function runFish(win, ctx) {
         note.textContent = result.caught ? `You landed a ${result.fish.name}!` : ({ scared: 'You moved too soon and scared it away.', escaped: 'It took the bait and got away.', lost: 'The fish got away.' }[result.why] || 'Nothing.');
         status.textContent = note.textContent;
         mode = results.length >= CASTS ? 'done' : 'idle';
-        press.button.textContent = mode === 'done' ? 'See the result' : 'Cast again';
+        press.button.textContent = mode === 'done' ? 'See the result' : 'Tap to cast';
+        bob.hidden = true;
+        drawAim();
+        drawGuide();
         drawLog();
         drawCount();
     }
 
     const frame = (now) => {
-        if (!cast) return;
+        if (!cast || !alive()) return;
         const dt = Math.min(100, now - last);
         last = now;
         if (cast.phase === 'wait' || cast.phase === 'bite') {
             const ev = advanceWait(cast, dt, assist);
-            if (ev === 'bite') { speak('moment', '', '', 'a fish just took the bait'); status.textContent = 'A bite! Tap now!'; note.textContent = 'The line twitches!'; press.button.textContent = 'Hook it!'; sfx('activity_fish_bite'); }
+            if (ev === 'bite') { speak('moment', '', '', 'a fish just took the bait'); status.textContent = 'A bite! Tap now!'; note.textContent = 'The line twitches!'; press.button.textContent = 'Hook it!'; sfx('activity_fish_bite'); drawGuide(); }
             if (ev === 'escaped') { endCast(); return; }
         } else if (cast.phase === 'reel') {
-            const ev = stepReel(cast, dt, holding, Math.random, assist);
+            const ev = stepReel(cast, dt, holding, rng, assist);
             drawReel();
             if (ev) { endCast(); return; }
         }
         raf = requestAnimationFrame(frame);
     };
 
-    let castAt = 0;
+    let castTime = 0;
+    let spot = SPOTS[0];
+    let lastPower = 0.55;
+    /** Casts at a power: the spot it lands on and the lure decide which fish bites and how soon. */
+    function castAt(p) {
+        if (!alive() || mode !== 'idle') return;
+        spot = spotOf(p);
+        lastPower = p;
+        cast = newCast({ fish: fishFor(table, spot, lure, rng) || pickFish(table, rng), difficulty: ctx.difficulty, rng });
+        cast.delay = biteDelayFor(spot, lure, rng);
+        cast.spot = spot.id;
+        cast.lure = lure.id;
+        mode = 'cast';
+        castTime = performance.now();
+        sfx('activity_fish_cast');
+        bob.hidden = false;
+        bob.style.bottom = `${8 + p * 78}%`;
+        note.textContent = `The ${lure.label.toLowerCase()} lands in ${spotName(spot)}. Wait for a bite...`;
+        status.textContent = 'Wait for the line to twitch. Do not tap yet.';
+        press.button.textContent = 'Wait...';
+        drawAim();
+        drawGuide();
+        last = performance.now();
+        raf = requestAnimationFrame(frame);
+    }
+    function onRelease() {
+        holding = false;
+        if (!charging) return;
+        charging = false;
+        cancelAnimationFrame(castRaf);
+        const held = performance.now() - chargeAt;
+        // A quick tap casts straight away (as fishing always did): to the reeds the first time, then where the last cast went.
+        castAt(held < QUICK_TAP_MS ? lastPower : Math.max(0.05, chargePower(held)));
+    }
     function onPress() {
         if (!alive()) return;
-        // A double-tap on "Cast line" must not count as a tap that scares the fish.
-        if (cast && cast.phase === 'wait' && performance.now() - castAt < 400) return;
+        // A double-tap right after the cast must not count as a tap that scares the fish.
+        if (cast && cast.phase === 'wait' && performance.now() - castTime < 400) return;
         if (mode === 'done') { finish(); return; }
         if (mode === 'idle') {
-            cast = newCast({ fish: pickFish(table), difficulty: ctx.difficulty });
-            mode = 'cast';
-            castAt = performance.now();
-            sfx('activity_fish_cast');
-            note.textContent = 'The line is out. Wait for a bite...';
-            status.textContent = 'Wait for the line to twitch. Do not tap yet.';
-            press.button.textContent = 'Wait...';
-            last = performance.now();
-            raf = requestAnimationFrame(frame);
+            // Hold to charge the cast; it goes when the button (or key) is let go.
+            charging = true;
+            chargeAt = performance.now();
+            press.button.textContent = 'Let go to cast';
+            drawGuide();
+            castRaf = requestAnimationFrame(chargeFrame);
             return;
         }
         if (!cast) return;
@@ -391,6 +536,7 @@ export function runFish(win, ctx) {
                 reel.hidden = false;
                 holding = true;
                 drawReel();
+                drawGuide();
             }
             return;
         }
@@ -401,7 +547,9 @@ export function runFish(win, ctx) {
         finished = true;
         press.destroy();
         cancelAnimationFrame(raf);
+        cancelAnimationFrame(castRaf);
         const rewards = fishRewards(results);
+        const journal = saveFishJournal(results);
         let winners = [];
         let contestText = '';
         let rival = [];
@@ -419,6 +567,8 @@ export function runFish(win, ctx) {
             rewards: { grade: rewards.grade, levelXp: rewards.levelXp, items: rewards.items },
         });
         if (contest) lines.unshift(contestText, `Your catch weighed ${totalWeight(results)}; ${partner}'s weighed ${totalWeight(rival)}.`);
+        for (const r of journal.records) lines.unshift(`A new record ${r.name}: ${r.weight}.`);
+        if (journal.newKinds.length) lines.unshift(`New in your fish journal: ${journal.newKinds.join(', ')}!`);
         setTimeout(() => resultCard({
             title: caught ? `${caught} fish landed` : 'No luck today', grade: rewards.grade, extra: `${caught} of ${CASTS}`,
             lines, again: 'Fish again', onAgain, onLeave, win,
@@ -426,178 +576,12 @@ export function runFish(win, ctx) {
     }
 
     drawCount();
+    drawAim();
+    drawGuide();
     speak('start');
+    return { cast: () => cast, mode: () => mode };
 }
 
-/* ------------------------------------------------------------------ gardening */
-
-/**
- * The garden: plots that grow by being tended on different days. State is saved as you go, so closing the window loses nothing.
- * @param {object} win
- * @param {{ partner: string, label: string, preset: object, onLeave: () => void }} ctx
- */
-export function runGarden(win, ctx) {
-    const { partner, label, preset, onLeave } = ctx;
-    const gardenPlace = term(preset, 'gardenPlace');
-    const assist = assistOn(activitySettings());
-    const day = currentDay();
-    let garden = gardenState();
-    const acts = [];
-    const harvested = [];
-    let watering = null;          // the plot being watered, with its timing bar
-    let planting = false;
-    let finished = false;
-    const alive = () => win.isOpen() && !finished;
-
-    win.resetTalk();
-    win.setView('play');
-    win.setTitle(label, 'fa-seedling');
-    win.setHelp([
-        { title: 'The goal', text: 'Grow food and flowers. Plant a seed, then tend it on different days until it is ready to harvest.' },
-        { title: 'Planting', text: `Choose "Plant something" on an empty bed and pick a seed. A free bag of seeds is always on hand; other seeds come from your pack and are used up. ${gardenPlace[0].toUpperCase()}${gardenPlace.slice(1)} has room for ${MAX_PLOTS} plots.` },
-        { title: 'Tending', text: 'Press Water on a plot, then tap when the marker is in the green zone. A plot counts a day of growth once per story day, however many times you tend it, and the day you plant it does not count, so come back on another day. Every seed needs 1 to 3 days of tending.' },
-        { title: 'Harvest', text: 'When a plot says it is ready, press Harvest. Careful watering (mostly perfect or good taps) gives an extra one. The produce goes in your pack: vegetables to cook with, flowers for gifts.' },
-        { title: 'Finishing', text: 'Press Finish when you are done. Your garden is saved as you go, so nothing is lost if you close the window. A partner helps and chats; alone, you just work.' },
-    ]);
-
-    const wrap = el('div', 'snpc-act-garden');
-    const note = el('p', 'snpc-act-note', 'Tend each plot once a day. The day you plant does not count toward growth. A plot is ready after it has been tended on enough different days.');
-    const grid = el('div', 'snpc-act-plots');
-    const status = el('div', 'snpc-act-status');
-    status.setAttribute('aria-live', 'polite');
-    const row = el('div', 'snpc-act-row');
-    const done = el('button', 'snpc-act-btn', 'Finish');
-    done.type = 'button';
-    const back = el('button', 'snpc-act-btn is-quiet', 'Back');
-    back.type = 'button';
-    back.addEventListener('click', () => { finished = true; onLeave(); });
-    row.append(done, back);
-    wrap.append(note, grid, status, row);
-    win.main.replaceChildren(wrap);
-
-    const speak = talker(win, partner, label, () => `${garden.plots.length} plots, ${acts.length} things done this visit`);
-    win.onSay((text) => { speak('chat', text); });
-
-    const save = (g) => { garden = g; saveGarden(g); };
-
-    function water(plot) {
-        const meter = createMeter({ difficulty: activitySettings().difficulty, assist });
-        meter.setCenter(0.25 + Math.random() * 0.5);
-        watering = { plot, meter };
-        meter.start();
-        render();
-    }
-
-    function tap() {
-        if (!watering) return;
-        const { plot, meter } = watering;
-        const q = meter.quality();
-        meter.stop();
-        watering = null;
-        const res = tendPlot(garden, plot.id, day, q);
-        if (res.ok && res.counted) { speak('moment', '', '', `the ${plot.produce} was just watered ${{ perfect: 'carefully', good: 'well', miss: 'carelessly' }[q]}${res.ready ? ' and is now ready to harvest' : ''}`); save(res.garden); acts.push({ quality: q }); sfx('activity_garden_water'); status.textContent = `${plot.produce}: ${QUALITY_TEXT[q]}${res.grew === false ? ' It was only just planted, so it starts growing tomorrow.' : ''}${res.ready ? ' It is ready to harvest!' : ''}`; }
-        else status.textContent = res.reason || 'Nothing happened.';
-        render();
-    }
-
-    function harvest(plot) {
-        const res = harvestPlot(garden, plot.id);
-        if (!res.ok) { status.textContent = res.reason; return; }
-        save(res.garden);
-        giveItemsNow([res.item]);
-        harvested.push(res.item);
-        speak('moment', '', '', `${res.qty} ${res.item.name} were just harvested`);
-        acts.push({ quality: 'good' });
-        sfx('activity_garden_harvest');
-        status.textContent = `Harvested ${res.qty} x ${res.item.name} (${res.item.note}).`;
-        render();
-    }
-
-    function plant(entry) {
-        const res = plantSeed(garden, entry.seed, day);
-        if (!res.ok) { status.textContent = res.reason; return; }
-        if (entry.qty !== null) takeItemNow(entry.seed.name, 1);
-        save(res.garden);
-        speak('moment', '', '', `${entry.seed.name} were just planted`);
-        acts.push({ quality: 'good' });
-        planting = false;
-        sfx('activity_garden_dig');
-        status.textContent = `Planted ${entry.seed.name}. It needs ${entry.seed.needs} day${entry.seed.needs === 1 ? '' : 's'} of tending.`;
-        render();
-    }
-
-    function render() {
-        grid.replaceChildren();
-        for (const plot of garden.plots) {
-            const st = plotState(plot, day);
-            const card = el('div', `snpc-act-plot${st.ready ? ' is-ready' : ''}`);
-            card.append(el('i', `fa-solid ${st.ready ? 'fa-basket-shopping' : 'fa-seedling'}`), el('strong', '', plot.produce), el('small', '', plotText(plot, day)));
-            if (watering && watering.plot.id === plot.id) {
-                card.append(watering.meter.el);
-                const t = el('button', 'snpc-act-btn', 'Tap');
-                t.type = 'button';
-                t.addEventListener('click', tap);
-                card.append(t);
-            } else if (st.ready) {
-                const b = el('button', 'snpc-act-btn', 'Harvest');
-                b.type = 'button';
-                b.addEventListener('click', () => harvest(plot));
-                card.append(b);
-            } else if (st.tendedToday) {
-                card.append(el('small', 'snpc-act-plot-done', 'Tended today'));
-            } else {
-                const b = el('button', 'snpc-act-btn', 'Water');
-                b.type = 'button';
-                b.disabled = Boolean(watering);
-                b.addEventListener('click', () => water(plot));
-                card.append(b);
-            }
-            grid.append(card);
-        }
-        if (garden.plots.length < MAX_PLOTS) {
-            const empty = el('div', 'snpc-act-plot is-empty');
-            empty.append(el('i', 'fa-solid fa-plus'), el('strong', '', 'Empty bed'));
-            if (planting) {
-                const seeds = availableSeeds(preset);
-                if (!seeds.length) empty.append(el('small', '', 'No seeds in your pack.'));
-                for (const entry of seeds) {
-                    const b = el('button', 'snpc-act-btn is-quiet', `${entry.seed.name}${entry.qty === null ? ' (free)' : ` (x${entry.qty})`}, ${entry.seed.needs} day${entry.seed.needs === 1 ? '' : 's'}`);
-                    b.type = 'button';
-                    b.addEventListener('click', () => plant(entry));
-                    empty.append(b);
-                }
-                const cancel = el('button', 'snpc-act-btn is-quiet', 'Cancel');
-                cancel.type = 'button';
-                cancel.addEventListener('click', () => { planting = false; render(); });
-                empty.append(cancel);
-            } else {
-                const b = el('button', 'snpc-act-btn', 'Plant something');
-                b.type = 'button';
-                b.disabled = Boolean(watering);
-                b.addEventListener('click', () => { planting = true; render(); });
-                empty.append(b);
-            }
-            grid.append(empty);
-        }
-    }
-
-    done.addEventListener('click', () => {
-        if (!alive()) return;
-        finished = true;
-        if (!acts.length) { onLeave(); return; }
-        const rewards = gardenRewards(acts, []);
-        speak('end', '', rewards.grade);
-        const lines = settleActivity({
-            activityId: ctx.activityId || 'garden', label, partner, lines: win.talk(),
-            summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${acts.length} things done, ${harvested.length} harvested.`,
-            rewards: { grade: rewards.grade, levelXp: rewards.levelXp },
-        });
-        for (const it of harvested) lines.unshift(`You harvested ${it.qty} x ${it.name} (${it.note}).`);
-        resultCard({ title: 'A good day in the garden', grade: rewards.grade, extra: `${acts.length} thing${acts.length === 1 ? '' : 's'} done`, lines, onLeave, win });
-    });
-
-    render();
-    speak('start');
-}
+/* Gardening has its own screen: garden-ui.js. */
 
 export { GRADE_TEXT };

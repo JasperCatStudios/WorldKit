@@ -36,7 +36,7 @@ import {
     normalizeActivitySettings, presetFor,
 } from '../../src/activity-config-core.js';
 import {
-    normalizeActivityStore, normalizeMissionLog, normalizeTrophies, normalizeMissionDead, dayKey, examAttemptsToday, noteExamAttempt,
+    normalizeActivityStore, dayKey, examAttemptsToday, noteExamAttempt, normalizeDiscoveries, normalizeJournal, normalizeMissionLog, normalizeTrophies, normalizeMissionDead,
 } from '../../src/activity-store-core.js';
 import { groupInstruction, parseGroupReply } from '../../src/group-talk.js';
 import { profileText } from '../../src/profile-text.js';
@@ -47,6 +47,9 @@ import {
     applyProfXp, unlocksFor, applyUnlocks, progressLine, recordPlay, noteCooked, xpToRung,
 } from '../../src/activity-progress-core.js';
 import { describeState } from '../../src/activity-memory-core.js';
+import { normalizeBests, noteBest } from '../../src/activity-drill-moves-core.js';
+import { noteFound } from '../../src/craft/discovery-core.js';
+import { noteCatches } from '../../src/activity-fishing-core.js';
 import { BUILT_IN_PRESETS } from '../../src/activity-presets.js';
 import { touchStreak, streakView, streakBonus, boostXp, runText, totalText } from '../../src/activity-streak-core.js';
 
@@ -585,10 +588,10 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
 }
 
 /** Study: the rune memory game's settle step. */
-export function settleStudy({ partner, label, subject, game, rewards, lines, activityId = 'study' }) {
+export function settleStudy({ partner, label, subject, game, rewards, lines, activityId = 'study', summary = '', winners = [] }) {
     return settleActivity({
-        activityId, label, partner, subject, lines,
-        summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${describeState(game, { cursedTile: term(activePreset(), 'cursedTile') })}.`,
+        activityId, label, partner, subject, lines, winners,
+        summary: summary || `${label}${partner ? ` with ${partner}` : ' alone'}: ${describeState(game, { cursedTile: term(activePreset(), 'cursedTile') })}.`,
         rewards,
     });
 }
@@ -755,6 +758,47 @@ export function logMission(entry) {
     if (!store) return;
     store.missionLog = normalizeMissionLog([...(store.missionLog || []), { at: Date.now(), date: sceneClock()?.dateText || '', ...entry }]);
     saveStore();
+}
+
+/** The best score kept for a drill in this chat, or null. */
+export function drillBest(drillId) {
+    return normalizeBests(activityStore()?.bests)[String(drillId ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30)] || null;
+}
+
+/** Records a finished drill run against the best score. Returns { isBest, previous }. */
+export function saveDrillBest(drillId, run) {
+    const store = activityStore();
+    const out = noteBest(store?.bests, drillId, { points: run.points, combo: run.bestCombo }, currentDay());
+    if (store && out.isBest) { store.bests = out.bests; saveStore(); }
+    return { isBest: out.isBest, previous: out.previous };
+}
+
+/** The hidden recipes of a craft found by experimenting in this chat (their ids). */
+export function craftDiscoveries(craftId) {
+    return normalizeDiscoveries(activityStore()?.discoveries)[String(craftId ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30)] || [];
+}
+
+/** Keeps a found recipe. Returns the craft's found list. */
+export function saveDiscovery(craftId, recipeId) {
+    const store = activityStore();
+    const id = String(craftId ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30);
+    const all = normalizeDiscoveries(store?.discoveries);
+    all[id] = noteFound(all[id], recipeId);
+    if (store) { store.discoveries = all; saveStore(); }
+    return all[id];
+}
+
+/** The fish journal of this chat: { [fish name]: { count, best, first } }. */
+export function fishJournal() {
+    return normalizeJournal(activityStore()?.journal);
+}
+
+/** Notes a fishing session's catches in the journal. Returns { newKinds, records }. */
+export function saveFishJournal(results) {
+    const store = activityStore();
+    const out = noteCatches(normalizeJournal(store?.journal), results, currentDay());
+    if (store) { store.journal = normalizeJournal(out.journal); saveStore(); }
+    return { newKinds: out.newKinds, records: out.records };
 }
 
 /** This chat's garden. */

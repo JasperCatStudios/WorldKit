@@ -438,8 +438,14 @@ export function normalizeGarden(raw) {
             kind: text(q.kind, 24) || 'food',
             needs: clamp(whole(q.needs) || 1, 1, 3), yield: clamp(whole(q.yield) || 1, 1, 5),
             planted, tended, wateredFirst, care: clamp(Number(q.care) || 0, 0, 999),
+            // Which of the six beds (a 3 by 2 layout) the plot is in, so its neighbours stay the same when another plot is harvested.
+            bed: Number.isInteger(q.bed) && q.bed >= 0 && q.bed < MAX_PLOTS ? q.bed : -1,
         });
     }
+    // Plots from before beds had places get the free beds in order; two plots in one bed keep the first there.
+    const taken = new Set();
+    for (const p of plots) { if (p.bed >= 0 && !taken.has(p.bed)) taken.add(p.bed); else p.bed = -1; }
+    for (const p of plots) if (p.bed < 0) { let b = 0; while (taken.has(b)) b++; p.bed = b; taken.add(b); }
     const used = new Set(plots.map(p => p.id));
     let next = whole(r.next) || 1;
     while (used.has(`p${next}`)) next += 1;
@@ -459,15 +465,18 @@ export function plotState(plot, day) {
 }
 
 /** Plants a seed in a new plot. A full garden refuses. */
-export function plantSeed(garden, seed, day) {
+export function plantSeed(garden, seed, day, bed = -1) {
     const g = normalizeGarden(garden);
     if (g.plots.length >= MAX_PLOTS) return { garden: g, ok: false, reason: `The garden has room for ${MAX_PLOTS} plots.` };
     const name = text(seed?.name, 60);
     const produce = text(seed?.produce, 60);
     if (!name || !produce) return { garden: g, ok: false, reason: 'That is not a seed.' };
+    const used = new Set(g.plots.map(p => p.bed));
+    let at = Number.isInteger(bed) && bed >= 0 && bed < MAX_PLOTS && !used.has(bed) ? bed : -1;
+    if (at < 0) { at = 0; while (used.has(at)) at++; }
     const plot = {
         id: `p${g.next}`, seed: name, produce, kind: text(seed.kind, 24) || 'food',
-        needs: clamp(whole(seed.needs) || 1, 1, 3), yield: clamp(whole(seed.yield) || 1, 1, 5), planted: text(day, 90), tended: [], wateredFirst: false, care: 0,
+        needs: clamp(whole(seed.needs) || 1, 1, 3), yield: clamp(whole(seed.yield) || 1, 1, 5), planted: text(day, 90), tended: [], wateredFirst: false, care: 0, bed: at,
     };
     g.plots.push(plot);
     g.next += 1;
@@ -479,7 +488,7 @@ export function plantSeed(garden, seed, day) {
  * the watering tap ('perfect', 'good' or 'miss') and adds to the plot's care.
  * @returns {{ garden: object, ok: boolean, counted: boolean, ready: boolean, reason?: string }}
  */
-export function tendPlot(garden, plotId, day, quality = 'good') {
+export function tendPlot(garden, plotId, day, quality = 'good', { bonus = 0 } = {}) {
     const g = normalizeGarden(garden);
     const plot = g.plots.find(p => p.id === plotId);
     if (!plot) return { garden: g, ok: false, counted: false, ready: false, reason: 'No such plot.' };
@@ -489,12 +498,13 @@ export function tendPlot(garden, plotId, day, quality = 'good') {
     if (plot.planted !== '' && plot.planted === dayKey) {
         if (plot.wateredFirst) return { garden: g, ok: true, counted: false, ready: false, reason: 'Already watered today.' };
         plot.wateredFirst = true;
-        plot.care += STEP_POINTS[quality] ?? 1;
+        plot.care += (STEP_POINTS[quality] ?? 1) + clamp(Number(bonus) || 0, 0, 2);
         return { garden: g, ok: true, counted: true, grew: false, ready: false };
     }
     if (plot.tended.includes(dayKey)) return { garden: g, ok: true, counted: false, ready: false, reason: 'Already tended today.' };
     plot.tended.push(dayKey);
-    plot.care += STEP_POINTS[quality] ?? 1;
+    // A bonus (the day's need met, a helpful neighbour) adds to the care, which decides the extra yield at harvest.
+    plot.care += (STEP_POINTS[quality] ?? 1) + clamp(Number(bonus) || 0, 0, 2);
     return { garden: g, ok: true, counted: true, grew: true, ready: isReady(plot) };
 }
 
@@ -507,11 +517,12 @@ export function harvestPlot(garden, plotId) {
     if (!isReady(plot)) return { garden: g, ok: false, reason: 'It is not ready yet.' };
     // Care is 0 to 2 per visit; an average of 1.5 or more is a careful grower.
     const avg = plot.care / Math.max(1, plot.tended.length + (plot.wateredFirst ? 1 : 0));
-    const qty = plot.yield + (avg >= 1.5 ? 1 : 0);
+    // Care above 2.6 a visit (good tending with the day's needs met and helpful neighbours) gives one more on top.
+    const qty = plot.yield + (avg >= 1.5 ? 1 : 0) + (avg >= 2.6 ? 1 : 0);
     g.plots.splice(at, 1);
     return {
         garden: g, ok: true, qty,
-        item: { name: plot.produce, qty, kind: plot.kind, note: avg >= 1.5 ? 'carefully grown' : 'home grown' },
+        item: { name: plot.produce, qty, kind: plot.kind, note: avg >= 2.6 ? 'lovingly grown' : avg >= 1.5 ? 'carefully grown' : 'home grown' },
     };
 }
 

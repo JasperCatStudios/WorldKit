@@ -4,6 +4,7 @@ import { faceForReaction, talkTime } from '../../../src/moving-portrait-core.js'
 import { createMovingPortrait, loadMovingPack } from '../../../src/moving-portrait.js';
 import { hasVoiceFor } from '../../../src/tts.js';
 import { getSettings } from '../../../src/settings.js';
+import { guideBox } from './guide.js';
 
 /**
  * The hosting table (fork): the screen shared by Tea Time and Share a Meal:
@@ -119,8 +120,10 @@ export function createHostTable({ partner, portraitUrl = '', movingUrl = '', gro
 
     // 3. The bar: what to do next, anything that needs room (a meter), and the buttons.
     const bar = el('div', 'snpc-act-hostbar');
-    const hint = el('p', 'snpc-act-hosthint');
-    hint.setAttribute('aria-live', 'polite');
+    // What to do next, in the same highlighted box as every other activity.
+    const guide = guideBox();
+    const hint = guide.el;
+    hint.classList.add('snpc-act-hosthint');
     const slot = el('div', 'snpc-act-hostslot');
     const buttons = el('div', 'snpc-act-row snpc-act-hostbuttons');
     bar.append(hint, slot, buttons);
@@ -209,7 +212,7 @@ export function createHostTable({ partner, portraitUrl = '', movingUrl = '', gro
 
     return {
         el: root, table, bar, slot, buttons, addSpot, addDecor, button, group: (id) => boxes.get(id),
-        setHint: (text) => { hint.textContent = text; },
+        setHint: (text, how = '') => { guide.set(text, { how }); },
         /** The guest's face: an icon and a word, never colour alone. */
         setReaction(word) {
             reaction = word;

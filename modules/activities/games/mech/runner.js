@@ -5,6 +5,7 @@ import { normalizeActionKey } from '../../../../src/activity-config-core.js';
 import { sfx, activitySettings, saveActivitySettings } from '../../activities-runtime.js';
 import { VIEWS } from './views.js';
 import { CRAFT_VIEWS } from './craft-views.js';
+import { whenGone } from '../gone.js';
 
 /**
  * The step runner for crafts (fork): plays a recipe's script of hands-on steps (draw, stamp, ...) inside a craft's `mech` stage and
@@ -305,7 +306,8 @@ export function runMechSteps(opts) {
     }
 
     function frameLoop(now) {
-        if (!alive()) return;
+        // Closed, or another screen took this one's place: stop the clock and let go of the listeners.
+        if (!alive() || !wrap.isConnected) { stop(); return; }
         if (paused) { last = now; raf = requestAnimationFrame(frameLoop); return; }
         const dt = Math.min(100, now - last);
         last = now;
@@ -343,6 +345,7 @@ export function runMechSteps(opts) {
         onDone(result);
     }
 
+    whenGone(wrap, stop);
     showIntro();
     return { stop };
 }

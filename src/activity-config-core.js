@@ -62,6 +62,8 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     difficulty: 'normal',
     missionWalk: true,            // missions: the party is seen walking from place to place
     pairs: 8,                     // Study board size: 4, 8 or 12
+    studyPairs: 'same',           // Study pairs: 'same' (two of a rune) or 'meaning' (a rune and its meaning, optional)
+    studyVersus: false,           // Study against the partner (turns) instead of together
     // Tea Time
     teaLlm: true,                 // off: built-in openers and lines, no request
     teaRounds: 3,                 // 3 or 5
@@ -128,6 +130,9 @@ export function normalizeActivitySettings(raw) {
         musicVolume: Math.min(1, Math.max(0, Number.isFinite(Number(r.musicVolume)) ? Number(r.musicVolume) : d.musicVolume)),
         difficulty: DIFFICULTY_IDS.includes(r.difficulty) ? r.difficulty : d.difficulty,
         pairs: [4, 8, 12].includes(Number(r.pairs)) ? Number(r.pairs) : d.pairs,
+        // Study: 'same' pairs (two of a rune, the default) or 'meaning' pairs (a rune and its meaning); and together or against the partner.
+        studyPairs: r.studyPairs === 'meaning' ? 'meaning' : 'same',
+        studyVersus: bool('studyVersus'),
         teaLlm: bool('teaLlm'),
         teaRounds: Number(r.teaRounds) === 5 ? 5 : 3,
         teaFreeText: bool('teaFreeText'), teaGuestAsks: bool('teaGuestAsks'), teaShowKnown: bool('teaShowKnown'), teaBatchOpeners: bool('teaBatchOpeners'),
@@ -164,11 +169,11 @@ export const GENERIC_ACTIVITIES = Object.freeze([
     { id: 'meal', label: 'Share a Meal', kind: 'meal', tab: 'leisure', icon: 'fa-bowl-food', blurb: 'Lay the table and eat with somebody. No cooking needed.' },
     { id: 'alchemy', label: 'Alchemy', kind: 'craft', craft: 'alchemy', tab: 'crafting', icon: 'fa-flask', blurb: 'Choose herbs and water, grind, simmer and seal a potion.', solo: true },
     { id: 'smithing', label: 'Smithing', kind: 'craft', craft: 'smithing', tab: 'crafting', icon: 'fa-hammer', blurb: 'Choose metal and a handle, heat the work and strike it on the beat.', solo: true },
-    { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Time three steps and cook a dish together.', solo: true },
+    { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Cook a dish by hand in the kitchen, then share the meal with your partner.', solo: true },
     { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Wait for a bite, hook it and reel it in.', solo: true },
     { id: 'missions', label: 'Missions', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'Take up to three people into a dungeon: fights, treasure, a boss and a rating.', solo: true, minutes: 180 },
-    { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'A steady mark crosses the lane. Tap when it is inside the ring.', solo: true },
-    { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'The mark speeds up and slows down. Tap when it is inside the ring.', solo: true },
+    { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'Targets pop up and fade. Tap each one before it is gone.', solo: true },
+    { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'A target glides about the range, speeding up and turning. Hit it before it gets away.', solo: true },
     { id: 'exam', label: 'Exam', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass it to raise a skill one rank and earn a credential. Needs an examiner.' },
     { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Plant, tend and harvest. Plants grow as you tend them on different days.', solo: true },
 ]);
@@ -350,6 +355,8 @@ export function normalizePreset(raw, idHint = '') {
         study: {
             runes: (Array.isArray(study.runes) ? study.runes : []).map(v => text(v, 4)).filter(Boolean).slice(0, 12),
             profs: (Array.isArray(study.profs) ? study.profs : []).map(v => text(v, 40)).filter(Boolean).slice(0, 6),
+            // What each rune means, for meaning pairs: { rune: meaning }.
+            meanings: Object.fromEntries(Object.entries(obj(study.meanings)).map(([k, v]) => [text(k, 4), text(v, 24)]).filter(([k, v]) => k && v).slice(0, 24)),
         },
         potion: {
             recipe: text(obj(r.potion).recipe, 40) || 'Herbal Tonic',

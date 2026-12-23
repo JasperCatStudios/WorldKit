@@ -683,3 +683,238 @@
 .wk-mission-pastlist .wk-mission-story > p:empty { display: none; }
 .wk-mission-pastgrade { margin-left: 8px; color: #ffd97a; }
 .snpc-act-row .snpc-act-btn:disabled { opacity: 0.45; filter: grayscale(0.8); cursor: not-allowed; }
+
+/* ============================================================
+   Drills with moves of their own (fork): popup, swipe, sigil and beat, with a combo meter and a spar.
+   One stage for every move; on a phone it is taller so a thumb has room.
+   ============================================================ */
+.snpc-act-drill { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+.snpc-drill-hud { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; max-width: 560px; font-size: 14px; }
+.snpc-drill-combo { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; justify-content: center; }
+.snpc-drill-combobar { position: relative; width: 110px; height: 8px; border: 1px solid #a4947d; border-radius: 5px; overflow: hidden; }
+.snpc-drill-combofill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #e69138, #f1c232); transition: width 0.15s; }
+.snpc-drill-combo.is-hot b { color: #f1c232; text-shadow: 0 0 6px #e69138; }
+.snpc-drill-points { font-variant-numeric: tabular-nums; color: #f0dfbc; }
+.snpc-drill-spar { width: 100%; max-width: 560px; text-align: center; font-weight: bold; color: #ffd9a0; background: rgba(192, 80, 77, 0.25); border: 1px solid #c0504d; border-radius: 8px; padding: 3px 8px; }
+.snpc-drill-stage { position: relative; width: 100%; max-width: 560px; aspect-ratio: 16 / 10; background: radial-gradient(ellipse at center, #2b2f36, #1b1d21); border: 1px solid #4a4640; border-radius: 12px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.snpc-act-drill.is-target .snpc-drill-stage { aspect-ratio: auto; display: flex; align-items: center; padding: 18px 10px; }
+.snpc-drill-pop { position: absolute; left: 0; right: 0; top: 6%; text-align: center; font-size: 24px; font-weight: bold; color: #fff; text-shadow: 0 2px 4px #000; pointer-events: none; opacity: 0; transform: scale(0.8); transition: opacity 0.2s, transform 0.2s; }
+.snpc-drill-pop.is-on { opacity: 1; transform: scale(1); }
+.snpc-drill-pop.is-perfect { color: #f1c232; }
+.snpc-drill-pop.is-miss { color: #e07a5f; }
+.snpc-drill-controls { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; max-width: 560px; }
+.snpc-drill-timer { position: absolute; left: 6%; right: 6%; bottom: 6px; height: 6px; border-radius: 4px; background: #3a3632; overflow: hidden; }
+.snpc-drill-timerfill { height: 100%; width: 100%; background: #6fd6ae; }
+
+/* popup: a 3 by 3 field */
+.snpc-drill-field { position: absolute; inset: 8px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 6px; }
+.snpc-drill-cell { position: relative; border: 1px dashed #4a4640; border-radius: 10px; background: transparent; cursor: crosshair; padding: 0; }
+.snpc-drill-cell:focus-visible { outline: 2px solid #ead4ae; }
+.snpc-drill-cellring { position: absolute; left: 50%; top: 50%; width: 64%; aspect-ratio: 1; margin: 0; translate: -50% -50%; border-radius: 50%; transform: scale(0); background: radial-gradient(circle, #fff 0 18%, #c0504d 19% 36%, #fff 37% 52%, #c0504d 53%); box-shadow: 0 0 10px rgba(255, 255, 255, 0.4); pointer-events: none; }
+.snpc-drill-cell.is-decoy .snpc-drill-cellring { background: radial-gradient(circle, #555 0 30%, #7b4a8c 31%); box-shadow: none; }
+
+/* swipe: the post, its arrow and the closing ring */
+.snpc-drill-post { position: absolute; left: 50%; top: 46%; width: 34%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: #3d342a; border: 3px solid #6b5a46; display: flex; align-items: center; justify-content: center; }
+.snpc-drill-post.is-live { border-color: #e6c38f; }
+.snpc-drill-arrow { font-size: clamp(34px, 9vw, 64px); color: #fff4df; line-height: 1; }
+.snpc-drill-arrow.is-feint { color: #f1c232; }
+.snpc-drill-closering { position: absolute; inset: -6%; border-radius: 50%; border: 3px solid #6fd6ae; transform: scale(0); pointer-events: none; }
+.snpc-drill-closering.is-closed { border-color: #f1c232; box-shadow: 0 0 12px #f1c232; }
+.snpc-drill-pad { display: grid; grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 40px); gap: 4px; }
+.snpc-drill-padbtn { border: 1px solid #a4947d; border-radius: 8px; background: #2a2725; color: #eee7da; font-size: 20px; cursor: pointer; }
+.snpc-drill-padbtn:active { background: #3d3833; }
+
+/* sigil: numbered points */
+.snpc-drill-sigil { position: absolute; inset: 0; }
+.snpc-drill-point { position: absolute; width: clamp(34px, 9%, 52px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 2px solid #9fc5e8; background: rgba(111, 168, 220, 0.18); color: #e8f4ff; font-weight: bold; font-size: 16px; padding: 0; cursor: pointer; }
+.snpc-drill-point.is-next { border-color: #fff; box-shadow: 0 0 12px #9fc5e8; }
+.snpc-drill-point.is-hit { background: #6fa8dc; border-color: #e8f4ff; color: #10202e; }
+.snpc-drill-point.is-decoy { border-color: #7b4a8c; color: #c39bd3; background: rgba(123, 74, 140, 0.2); }
+
+/* beat: lanes and notes */
+.snpc-drill-lanes { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--lanes, 2), 1fr); }
+.snpc-drill-lane { position: relative; border-right: 1px solid #3a3632; cursor: pointer; }
+.snpc-drill-lane:last-of-type { border-right: 0; }
+.snpc-drill-lane.is-hit { animation: snpc-drill-lanehit 0.18s ease-out; }
+@keyframes snpc-drill-lanehit { from { background: rgba(111, 214, 174, 0.25); } to { background: transparent; } }
+.snpc-drill-hitline { position: absolute; left: 0; right: 0; top: 86%; height: 4px; background: #6fd6ae; box-shadow: 0 0 8px #6fd6ae; pointer-events: none; }
+.snpc-drill-note { position: absolute; left: 18%; right: 18%; height: 9%; translate: 0 -50%; border-radius: 8px; background: linear-gradient(#fff4df, #e6c38f); pointer-events: none; }
+.snpc-drill-note.is-ghost { background: transparent; border: 2px dashed #9a8f80; }
+.snpc-drill-note.is-done { opacity: 0.25; }
+.snpc-drill-lanebtns { display: flex; gap: 8px; width: 100%; justify-content: center; }
+.snpc-drill-lanebtns .snpc-act-btn { flex: 1 1 0; max-width: 180px; }
+
+@media (max-width: 600px), (pointer: coarse) {
+    .snpc-drill-stage { aspect-ratio: 4 / 3.4; }
+    .snpc-act-drill.is-beat .snpc-drill-stage { aspect-ratio: 3 / 4; max-height: 52dvh; }
+    .snpc-drill-pad { grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 46px); }
+    .snpc-drill-hud { font-size: 13px; }
+    .snpc-drill-combobar { width: 70px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .snpc-drill-pop, .snpc-drill-combofill { transition: none; }
+    .snpc-drill-lane.is-hit { animation: none; }
+}
+
+/* ---- The exam's live scorecard (fork) ---- */
+.snpc-exam-sheet { margin: 8px 0; }
+.snpc-exam-card { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.snpc-exam-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #4a4640; border-radius: 8px; background: #23211f; }
+.snpc-exam-row.is-now { border-color: #e6c38f; }
+.snpc-exam-row.is-waiting { opacity: 0.7; }
+.snpc-exam-what { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; min-width: 0; }
+.snpc-exam-what small { color: #b8ad9c; }
+.snpc-exam-now { font-size: 12px; color: #e6c38f; }
+.snpc-exam-stamp { flex: 0 0 auto; padding: 2px 8px; border: 2px solid currentColor; border-radius: 6px; font-weight: bold; text-transform: uppercase; font-size: 12px; letter-spacing: 0.04em; transform: rotate(-6deg); }
+.snpc-exam-stamp.is-passed { color: #6fd6ae; }
+.snpc-exam-stamp.is-failed { color: #e07a5f; }
+.snpc-exam-stamp.is-new { animation: snpc-exam-stamp 0.45s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes snpc-exam-stamp { from { transform: rotate(-20deg) scale(2.2); opacity: 0; } to { transform: rotate(-6deg) scale(1); opacity: 1; } }
+.snpc-exam-chance { margin: 6px 0 0; font-size: 13px; color: #b8ad9c; }
+.snpc-exam-chance.is-held { color: #f1c232; }
+.snpc-exam-chance.is-held::before { content: "\2605  "; }
+@media (prefers-reduced-motion: reduce) { .snpc-exam-stamp.is-new { animation: none; } }
+
+/* ---- The garden's beds (fork): six beds in 3 by 2, and the hands-on bed of soil cells ---- */
+.snpc-garden-beds { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); }
+.snpc-garden-needline { color: #9fc5e8 !important; }
+.snpc-garden-needline i { font-size: 0.9rem !important; color: #9fc5e8 !important; }
+.snpc-garden-near { color: #b4d6a0 !important; font-style: italic; }
+.snpc-garden-panel { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+.snpc-garden-need { text-align: center; }
+.snpc-garden-need i { color: #9fc5e8; margin-right: 4px; }
+.snpc-garden-tools { display: flex; gap: 8px; }
+.snpc-garden-tool.is-chosen { border-color: #6fd6ae; box-shadow: 0 0 0 2px rgba(111, 214, 174, 0.4) inset; }
+.snpc-garden-bed { display: grid; grid-template-columns: repeat(var(--cols, 5), 1fr); grid-template-rows: repeat(var(--rows, 3), 1fr); gap: 4px; width: 100%; max-width: 520px; aspect-ratio: 5 / 3; padding: 6px; border-radius: 12px; background: #3b2a1c; border: 2px solid #6b4f36; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+.snpc-garden-bed:focus-visible { box-shadow: 0 0 0 3px #ead4ae; }
+.snpc-garden-bed[data-tool="can"] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ctext y='20' font-size='20'%3E%F0%9F%92%A7%3C/text%3E%3C/svg%3E") 4 20, crosshair; }
+.snpc-garden-bed[data-tool="hand"] { cursor: grab; }
+.snpc-garden-cell { position: relative; display: flex; align-items: center; justify-content: center; border-radius: 6px; transition: background 0.25s; }
+.snpc-garden-cell.is-parched { background: #a88a64; }
+.snpc-garden-cell.is-dry { background: #8c6b48; }
+.snpc-garden-cell.is-damp { background: #5a3d24; }
+.snpc-garden-cell.is-flooded { background: #3d5a73; box-shadow: inset 0 0 8px #9fc5e8; }
+.snpc-garden-cell.is-cursor { outline: 2px solid #ead4ae; outline-offset: -2px; }
+.snpc-garden-cell.is-under { box-shadow: inset 0 0 0 2px #9fc5e8; }
+.snpc-garden-thing { font-size: clamp(16px, 4.5vw, 26px); pointer-events: none; }
+.snpc-garden-thing.is-weed { color: #8fbf4a; }
+.snpc-garden-thing.is-pest { color: #e0b04a; animation: snpc-garden-crawl 0.6s ease-in-out infinite alternate; }
+.snpc-garden-thing.is-brown { color: #a0632b; }
+.snpc-garden-thing.is-green { color: #4fae5a; }
+.snpc-garden-thing.is-debris { color: #c9a26b; }
+@keyframes snpc-garden-crawl { from { transform: translateX(-3px) rotate(-8deg); } to { transform: translateX(3px) rotate(8deg); } }
+.snpc-garden-timer { position: relative; left: auto; right: auto; bottom: auto; width: 100%; max-width: 520px; }
+@media (max-width: 600px), (pointer: coarse) {
+    /* Still 3 across on a phone, so the beds next to each other on screen are the neighbours the game counts. */
+    .snpc-garden-beds { gap: 6px; }
+    .snpc-garden-beds .snpc-act-plot { padding: 8px 4px; font-size: 13px; }
+    .snpc-garden-beds .snpc-act-plot .snpc-act-btn { padding: 6px 8px; }
+    .snpc-garden-bed { aspect-ratio: 5 / 3.6; }
+}
+@media (prefers-reduced-motion: reduce) { .snpc-garden-thing.is-pest { animation: none; } }
+
+/* ---- Crafts: experiments and the recipe book (fork) ---- */
+.snpc-craft-notice { border: 1px solid #e6c38f; border-radius: 8px; padding: 6px 10px; background: rgba(230, 195, 143, 0.12); }
+.snpc-act-recipe.is-found strong { color: #f1c232; }
+.snpc-craft-experiment { border-style: dashed !important; }
+.snpc-craft-book .is-unknown strong { color: #9a8f80; }
+
+/* ---- Share a Meal: the living table (fork) ---- */
+.snpc-meal-mat { position: relative; width: min(100%, 460px); aspect-ratio: 16 / 10; margin: 8px auto; border-radius: 14px; background: radial-gradient(ellipse at center, rgba(255, 244, 223, 0.12), rgba(0, 0, 0, 0.15)); border: 2px dashed rgba(234, 212, 174, 0.35); touch-action: none; }
+.snpc-meal-spot { position: absolute; width: 18%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 2px dashed #a4947d; background: rgba(0, 0, 0, 0.18); color: #fff4df; font-size: clamp(18px, 4.5vw, 28px); padding: 0; cursor: pointer; }
+.snpc-meal-spot[data-place="plate"] { width: 26%; }
+.snpc-meal-spot.is-filled { border-style: solid; border-color: #e6c38f; background: rgba(230, 195, 143, 0.18); }
+.snpc-meal-spot.is-target { border-color: #6fd6ae; box-shadow: 0 0 10px rgba(111, 214, 174, 0.6); }
+.snpc-meal-ghost { position: absolute; translate: -50% -50%; font-size: 28px; color: #fff4df; pointer-events: none; opacity: 0.85; filter: drop-shadow(0 2px 4px #000); }
+.snpc-meal-tray { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.snpc-meal-item { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #a4947d; border-radius: 18px; background: #2a2725; color: #eee7da; cursor: grab; touch-action: none; }
+.snpc-meal-item.is-picked { border-color: #6fd6ae; box-shadow: 0 0 0 2px rgba(111, 214, 174, 0.4) inset; }
+.snpc-meal-item.is-placed { opacity: 0.55; }
+.snpc-meal-meters { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 460px; margin: 0 auto; }
+.snpc-meal-mood, .snpc-meal-glass { display: flex; align-items: center; gap: 8px; }
+.snpc-meal-mood i { font-size: 22px; color: #f1c232; }
+.snpc-meal-track { position: relative; flex: 1 1 auto; height: 12px; border: 1px solid #a4947d; border-radius: 7px; overflow: hidden; }
+.snpc-meal-fill { height: 100%; width: 50%; transition: width 0.2s; }
+.snpc-meal-fill.is-mood { background: linear-gradient(90deg, #c0504d, #f1c232, #6fd6ae); }
+.snpc-meal-fill.is-glass { background: #4fa3d1; }
+.snpc-meal-track.is-glass.is-low { border-color: #e07a5f; animation: snpc-meal-low 0.9s ease-in-out infinite alternate; }
+@keyframes snpc-meal-low { to { box-shadow: 0 0 8px #e07a5f; } }
+@media (prefers-reduced-motion: reduce) { .snpc-meal-track.is-glass.is-low { animation: none; } .snpc-meal-fill { transition: none; } }
+
+/* ---- Study: against the partner, and meaning pairs (fork) ---- */
+.snpc-study-score { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; max-width: 520px; margin: 0 auto 6px; }
+.snpc-study-side { padding: 3px 10px; border: 1px solid #4a4640; border-radius: 12px; font-variant-numeric: tabular-nums; }
+.snpc-study-side.is-turn { border-color: #6fd6ae; box-shadow: 0 0 8px rgba(111, 214, 174, 0.4); }
+.snpc-study-turn { color: #f0dfbc; }
+.snpc-act-grid.is-waiting { opacity: 0.85; cursor: wait; }
+.snpc-act-tile.is-word { font-size: clamp(11px, 2.6vw, 15px); letter-spacing: 0; }
+
+/* ---- Fishing: lures, the aimed cast and the journal (fork) ---- */
+.snpc-act-pond { position: relative; touch-action: none; }
+.snpc-fish-lures { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.snpc-fish-lure.is-chosen { border-color: #6fd6ae; box-shadow: 0 0 0 2px rgba(111, 214, 174, 0.4) inset; }
+.snpc-fish-zones { position: absolute; left: 8px; top: 8px; bottom: 8px; width: 34%; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
+.snpc-fish-zone { display: flex; align-items: center; padding: 0 6px; font-size: 11px; color: #cfe6f4; border-radius: 6px; background: rgba(79, 163, 209, 0.16); }
+.snpc-fish-zone.is-deep { background: rgba(30, 70, 120, 0.45); }
+.snpc-fish-zone.is-reeds { background: rgba(90, 140, 90, 0.35); }
+.snpc-fish-zone.is-shallows { background: rgba(180, 210, 230, 0.22); }
+.snpc-fish-power { position: absolute; right: 10px; top: 10px; bottom: 10px; width: 14px; border: 1px solid #a4947d; border-radius: 8px; overflow: hidden; display: flex; align-items: flex-end; pointer-events: none; }
+.snpc-fish-powerfill { width: 100%; height: 0; background: linear-gradient(0deg, #6fd6ae, #f1c232, #e06666); }
+.snpc-fish-bob { position: absolute; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #e06666; border: 2px solid #fff; animation: snpc-fish-bob 1.4s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes snpc-fish-bob { to { transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .snpc-fish-bob { animation: none; } }
+
+/* ---- Tea Time: pouring by tilting the pot, and whisking matcha (fork) ---- */
+.snpc-tea-pour, .snpc-tea-whisk { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.snpc-tea-pot { font-size: 34px; color: #e6c38f; transform-origin: 80% 80%; transition: transform 0.1s; }
+.snpc-tea-cup { position: relative; width: 120px; height: 110px; border: 3px solid #e8eef2; border-top: 0; border-radius: 0 0 46px 46px; overflow: hidden; background: rgba(255, 255, 255, 0.06); touch-action: none; cursor: ns-resize; }
+.snpc-tea-cupfill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#c9a06a, #8c5a2b); }
+.snpc-tea-cupline { position: absolute; left: 0; right: 0; background: rgba(111, 214, 174, 0.3); border-top: 1px dashed #9fe08a; border-bottom: 1px dashed #9fe08a; pointer-events: none; }
+.snpc-tea-bowl { position: relative; width: 160px; height: 90px; border: 3px solid #b7a97a; border-top: 0; border-radius: 0 0 80px 80px; overflow: hidden; background: #5f7f3a; touch-action: none; cursor: ew-resize; }
+.snpc-tea-froth { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#e9f2c8, #b9d27a); opacity: 0.9; }
+.snpc-tea-whiskicon { position: absolute; left: 50%; top: 10%; margin-left: -10px; font-size: 26px; color: #f4ecd8; transition: transform 0.08s; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .snpc-tea-pot, .snpc-tea-whiskicon { transition: none; } }
+
+/* ---- The "what to do now" box (fork), at the top of each activity ---- */
+.snpc-act-guide { width: 100%; max-width: 560px; box-sizing: border-box; padding: 8px 12px; border-radius: 10px; background: rgba(111, 214, 174, 0.12); border: 1px solid rgba(111, 214, 174, 0.55); color: #f3eee4; text-align: left; }
+.snpc-act-guide-line { display: flex; gap: 8px; align-items: baseline; line-height: 1.4; }
+.snpc-act-guide-tag { flex: none; font-size: 0.75em; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #6fd6ae; }
+.snpc-act-guide-text { font-weight: 600; }
+.snpc-act-guide-how { display: block; margin-top: 3px; color: #c8bfb2; line-height: 1.35; }
+.snpc-act-guide-steps { display: flex; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; counter-reset: guide; flex-wrap: wrap; }
+.snpc-act-guide-steps li { counter-increment: guide; font-size: 0.82em; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: #b9b1a5; }
+.snpc-act-guide-steps li::before { content: counter(guide) ". "; }
+.snpc-act-guide-steps li.is-now { background: #6fd6ae; color: #10221a; font-weight: 700; }
+.snpc-act-guide-steps li.is-done { color: #8fbf9a; text-decoration: line-through; }
+.snpc-act-plot.is-next { border-color: #6fd6ae !important; box-shadow: 0 0 0 2px rgba(111, 214, 174, 0.45); }
+.snpc-garden-legend { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 4px; }
+.snpc-garden-legend-row { display: flex; align-items: flex-start; gap: 8px; padding: 4px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); font-size: 0.92em; line-height: 1.35; }
+.snpc-garden-legend-row.is-tool { background: rgba(111, 214, 174, 0.14); }
+.snpc-garden-legend-row.is-done { opacity: 0.55; }
+.snpc-garden-legend-icon { width: 1.2em; text-align: center; margin-top: 2px; }
+.snpc-garden-legend-row.is-dry .snpc-garden-legend-icon { color: #9fc5e8; }
+.snpc-garden-legend-row.is-weeds .snpc-garden-legend-icon { color: #8fbf4a; }
+.snpc-garden-legend-row.is-pests .snpc-garden-legend-icon { color: #e0b04a; }
+.snpc-garden-legend-row.is-brown .snpc-garden-legend-icon { color: #a0632b; }
+.snpc-garden-legend-row.is-debris .snpc-garden-legend-icon { color: #c9a26b; }
+.snpc-garden-legend-left { margin-left: auto; flex: none; color: #c8bfb2; font-size: 0.9em; }
+.snpc-garden-start { font-size: 1.05em; padding: 8px 18px; }
+.snpc-garden-bed.is-waiting { opacity: 0.8; }
+.snpc-garden-cell.is-job { box-shadow: inset 0 0 0 2px rgba(234, 212, 174, 0.8); animation: snpc-garden-glow 1.2s ease-in-out infinite alternate; }
+@keyframes snpc-garden-glow { from { box-shadow: inset 0 0 0 2px rgba(234, 212, 174, 0.35); } to { box-shadow: inset 0 0 0 3px rgba(234, 212, 174, 0.95); } }
+@media (prefers-reduced-motion: reduce) { .snpc-garden-cell.is-job { animation: none; } }
+
+/* ---- Moving Targets (fork): a target that glides about an open range ---- */
+.snpc-drill-range { position: absolute; inset: 0; cursor: crosshair; background: repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 40px), repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 40px); }
+.snpc-drill-trackmark { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #f3eee4 0 22%, #c0392b 22% 45%, #f3eee4 45% 68%, #c0392b 68% 100%); box-shadow: 0 0 0 2px rgba(0,0,0,0.35), 0 4px 10px rgba(0,0,0,0.4); pointer-events: none; }
+.snpc-drill-trackmark.is-decoy { background: radial-gradient(circle, #3b1f1f 0 30%, #8e2b2b 30% 100%); filter: saturate(0.7); }
+.snpc-drill-trackmark.is-decoy::after { content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #f3d0d0; font-weight: 700; }
+.snpc-drill-trackeye { position: absolute; left: 50%; top: 50%; width: calc(var(--eye, 0.45) * 100%); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; box-shadow: inset 0 0 0 2px #ffd65a; }
+.snpc-drill-cross { position: absolute; width: 28px; height: 28px; transform: translate(-50%, -50%); pointer-events: none; border: 2px solid #ffd65a; border-radius: 50%; }
+.snpc-drill-cross::before, .snpc-drill-cross::after { content: ''; position: absolute; background: #ffd65a; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.snpc-drill-cross::before { width: 2px; height: 40px; }
+.snpc-drill-cross::after { width: 40px; height: 2px; }
+.snpc-drill-shot { position: absolute; width: 14px; height: 14px; transform: translate(-50%, -50%) scale(0); border-radius: 50%; background: #ffd65a; pointer-events: none; opacity: 0; }
+.snpc-drill-shot.is-on { animation: snpc-drill-shot 0.35s ease-out; }
+@keyframes snpc-drill-shot { from { transform: translate(-50%, -50%) scale(0.4); opacity: 1; } to { transform: translate(-50%, -50%) scale(2.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .snpc-drill-shot.is-on { animation: none; } }

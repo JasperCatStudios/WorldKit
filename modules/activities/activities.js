@@ -10,9 +10,12 @@ import { loadSavedScripts } from './activities-scripts.js';
 import { term } from '../../src/activity-terms.js';
 import { createActivityWindow } from './activity-window.js';
 import { runStudy } from './games/memory-ui.js';
+import { GENERIC_MEANINGS } from '../../src/activity-memory-core.js';
+import { journalRows } from '../../src/activity-fishing-core.js';
 import { runPotion } from './games/potion-ui.js';
 import { runTea } from './games/tea-ui.js';
-import { runCook, runFish, runGarden } from './games/harvest-ui.js';
+import { runCook, runFish } from './games/harvest-ui.js';
+import { runGarden } from './games/garden-ui.js';
 import { runCraft } from './games/craft-ui.js';
 import { runDrill } from './games/drill-ui.js';
 import { runExam } from './games/exam-ui.js';
@@ -32,7 +35,7 @@ import { teaMenu, teaChoices, snackChoices } from '../../src/activity-tea-core.j
 import { tiredText } from '../../src/activity-energy-core.js';
 import {
     activitySettings, saveActivitySettings, activePreset, partnerList, cardOf, studySubjects, subjectsOf, userName,
-    inventoryActive, craftTier, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, missionRun,
+    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal, missionRun,
 } from './activities-runtime.js';
 
 /**
@@ -287,7 +290,20 @@ function showStudySetup(activity) {
     for (const d of ['easy', 'normal', 'hard']) difficulty.append(new Option(d[0].toUpperCase() + d.slice(1), d));
     difficulty.value = s.difficulty;
 
-    box.append(field('Subject', subject), field('Board', pairs), field('Difficulty', difficulty));
+    // How to play: together (the usual game, with concentration) or against the partner, in turns.
+    const play = el('select', 'snpc-act-select');
+    play.setAttribute('aria-label', 'How to play');
+    play.append(new Option(partner.alone ? 'On your own' : 'Together', 'together'));
+    if (!partner.alone) play.append(new Option(`Against ${partner.name} (take turns)`, 'versus'));
+    play.value = !partner.alone && s.studyVersus ? 'versus' : 'together';
+    play.disabled = partner.alone;
+    // The pairs: two of the same (as always) or, if chosen, a symbol and its meaning.
+    const kind = el('select', 'snpc-act-select');
+    kind.setAttribute('aria-label', 'Pairs');
+    kind.append(new Option('Matching symbols', 'same'), new Option('A symbol and its meaning', 'meaning'));
+    kind.value = s.studyPairs === 'meaning' ? 'meaning' : 'same';
+
+    box.append(field('Subject', subject), field('Board', pairs), field('Difficulty', difficulty), field('Play', play), field('Pairs', kind));
     if (!subjects.length) box.append(el('p', 'snpc-act-note is-small', `No combat type with a matching skill is active, so this session earns ${term(preset, 'knowledge').toLowerCase()} but no skill XP.`));
 
     const row = el('div', 'snpc-act-row');
@@ -296,12 +312,17 @@ function showStudySetup(activity) {
     start.addEventListener('click', () => {
         s.pairs = Number(pairs.value);
         s.difficulty = difficulty.value;
+        s.studyPairs = kind.value === 'meaning' ? 'meaning' : 'same';
+        if (!partner.alone) s.studyVersus = play.value === 'versus';
         saveActivitySettings();
-        seat(w, partner, 'Studying together');
+        const versus = !partner.alone && play.value === 'versus';
+        seat(w, partner, versus ? `Studying against ${partner.name}` : 'Studying together');
         w.userName = userName();
         runStudy(w, {
             partner: partner.name, activityId: activity.id, label: activity.label, pairs: s.pairs, difficulty: s.difficulty,
             runes: preset.study.runes, subject: subject.value || '',
+            versus, partnerTier: versus ? craftTier(subject.value || '', partner.name) : 0,
+            meanings: s.studyPairs === 'meaning' ? { ...GENERIC_MEANINGS, ...(preset.study.meanings || {}) } : null,
             onLeave: () => showHub(),
             onAgain: () => showStudySetup(activity),
         });
@@ -481,7 +502,10 @@ function showCookSetup(activity) {
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
     box.append(el('p', 'snpc-act-note',
-        `${activity.label}${partner.alone ? ', cooking alone' : ` with ${partner.name}`}. Choose a dish. Some need ingredients from your pack, which are used up; the simple ones need nothing. Then time three steps: chop, heat and season.`));
+        `${activity.label}${partner.alone ? ', cooking alone' : ` with ${partner.name}`}. Choose a dish and press Start cooking. Some need ingredients from your pack, which are used up; the simple ones need nothing. ${s.classicCooking ? 'Then time three steps: chop, heat and season.' : 'Then cook it by hand, one step at a time: the kitchen shows what to do at each step.'}`));
+    box.append(el('p', 'snpc-act-note is-small snpc-act-sharehint', partner.alone
+        ? 'Share a Meal: cook with someone (pick a partner at the top of the hub) and you can serve them the dish when it is done.'
+        : `Share a Meal: when the dish is done, press "Share it with ${partner.name}" to lay the table and eat together.`));
 
     const tracked = inventoryActive();
     // The preset's dishes plus the ones the player made in the recipe creator.
@@ -560,7 +584,7 @@ function showCookSetup(activity) {
         w.userName = userName();
         // The hands-on kitchen, unless the player chose the classic three-tap cooking (kept as a fallback).
         if (s.classicCooking) {
-            runCook(w, { partner: partner.name, activityId: activity.id, label: activity.label, recipe, difficulty: s.difficulty, onLeave: () => showHub(), onAgain: () => showCookSetup(activity) });
+            runCook(w, { partner: partner.name, activityId: activity.id, label: activity.label, recipe, difficulty: s.difficulty, onLeave: () => showHub(), onAgain: () => showCookSetup(activity), onShare: partner.alone ? null : ({ recipe: made, grade }) => showMealSetup(activity, partner, made, grade) });
         } else {
             runKitchen(w, {
                 partner: partner.name, activityId: activity.id, label: activity.label, recipe, difficulty: s.difficulty, assist: assistOn(s), tier: craftTier('cooking'),
@@ -592,7 +616,19 @@ function showFishSetup(activity) {
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
     box.append(el('p', 'snpc-act-note',
-        `${activity.label}${partner.alone ? ', fishing alone' : ` with ${partner.name}`}. Cast your line three times. Wait for a bite without tapping, hook it the moment it twitches, then keep the cursor on the fish while you reel. Every fish you land goes in your pack.`));
+        `${activity.label}${partner.alone ? ', fishing alone' : ` with ${partner.name}`}. Cast your line three times: pick a lure, and aim near for small fish or far for big ones. Wait for a bite without tapping, hook it the moment it twitches, then keep the cursor on the fish while you reel. Every fish you land goes in your pack.`));
+    // The fish journal: every kind in this world, caught or not yet.
+    const rows = journalRows(fishJournal(), fishTable(preset));
+    const journal = el('details', 'snpc-act-book snpc-fish-journal');
+    journal.append(el('summary', '', `Fish journal: ${rows.filter(r => r.caught).length} of ${rows.length} kinds caught`));
+    const ul = el('ul', 'snpc-act-book-list');
+    for (const r of rows) {
+        const li = el('li', r.caught ? 'is-known' : '');
+        li.append(el('strong', '', r.name), el('small', '', r.caught ? `Caught ${r.count} time${r.count === 1 ? '' : 's'}, the heaviest ${r.best}` : 'Not caught yet'));
+        ul.append(li);
+    }
+    journal.append(ul);
+    box.append(journal);
 
     const difficulty = el('select', 'snpc-act-select');
     difficulty.setAttribute('aria-label', 'Difficulty');
@@ -677,7 +713,9 @@ function showDrill(activity) {
 
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
-    box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}`}.`.trim()));
+    box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}, and the last three are a spar against them`}.`.trim()));
+    const best = drillBest(activity.id);
+    if (best) box.append(el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (combo ${best.combo}).`));
 
     // What it trains: the drill's own proficiency when it names one the combat type has, else any the player picks.
     const subjects = allSubjects();
@@ -708,6 +746,8 @@ function showDrill(activity) {
         runDrill(w, {
             partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, drill, difficulty: s.difficulty,
             subject: subject.value, subjectLabel: subject.selectedOptions[0]?.textContent || '', onLeave: () => showHub(), onAgain: again,
+            // The partner's skill in what the drill trains sets how well they do in the spar at the end.
+            partnerTier: partner.alone ? 0 : craftTier(subject.value, partner.name),
         });
     });
     const back = el('button', 'snpc-act-btn is-quiet', 'Back');
@@ -776,14 +816,14 @@ function showExam(activity) {
     const planFor = () => {
         const o = options.find(x => x.id === subject.value) || options[0];
         const ids = Object.keys(drills).filter(id => !drills[id].prof || drills[id].prof === o.id);
-        const plan = examPlan(preset, o.target, ids.length ? ids : Object.keys(drills));
+        const plan = examPlan(preset, o.target, ids.length ? ids : Object.keys(drills), drills);
         return { o, plan, name: credentialName(o.target.tierName, credential) };
     };
     const drawInfo = () => {
         const { o, plan, name } = planFor();
         const top = plan.length ? Math.max(...plan.map(t => t.need)) : 0;
         info.textContent = o.allowed.ok
-            ? `${o.label}: ${o.target.fromRung || 'no rank'} to ${o.target.targetRung}. Earns a ${name}. ${plan.length} test${plan.length === 1 ? '' : 's'}, up to ${Math.round(top * 100)}% of the points to pass each.`
+            ? `${o.label}: ${o.target.fromRung || 'no rank'} to ${o.target.targetRung}. Earns a ${name}. ${plan.length} test${plan.length === 1 ? '' : 's'}, each a different move, with a twist from the ${examiner.toLowerCase()} after the first, and up to ${Math.round(top * 100)}% of the points to pass each. A perfect test earns a second chance.`
             : `${o.label}: ${o.allowed.reason}`;
         go.disabled = !o.allowed.ok;
     };
