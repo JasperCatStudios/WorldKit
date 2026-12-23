@@ -626,6 +626,13 @@
 .wk-mission-walkbox { display: flex; align-items: center; gap: 6px; min-height: 44px; margin-left: auto; cursor: pointer; }
 .wk-mission-maker { display: flex; flex-direction: column; gap: 8px; }
 .wk-mission-maker textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.wk-fallen-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 10px; border: 1px solid #a4947d66; border-radius: 8px; text-align: left; }
+.wk-fallen-row > b { flex: 1 1 120px; }
+.wk-fallen-row.is-dead .wk-mission-face { filter: grayscale(1); opacity: 0.6; }
+.wk-fallen-pick { display: flex; gap: 6px; }
+.wk-fallen-pick .is-chosen { border-color: #6fd3a8; box-shadow: inset 0 0 0 1px #6fd3a8; }
+.wk-fallen-pick .is-death.is-chosen { border-color: #e0776d; box-shadow: inset 0 0 0 1px #e0776d; }
+.wk-mission-dead .wk-fallen-row { margin-top: 6px; }
 .wk-mission-paste summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .wk-mission-paste summary::before { content: '\25B8'; margin-right: 8px; }
 .wk-mission-paste[open] summary::before { content: '\25BE'; }

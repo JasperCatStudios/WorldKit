@@ -538,6 +538,19 @@ export function prizesOf(mission, run, { rng = Math.random } = {}) {
     return run.prizes;
 }
 
+/** Who was still down when it ended. They recover, unless the player says they died (run.dead, ids). */
+export const fallenOf = (run) => run.party.filter(p => p.health <= 0);
+
+/** The words for that in the story: who died, and who will recover. `names` puts names in a row. */
+export function fallenStory(fallen, dead, names) {
+    const died = fallen.filter(p => dead.includes(p.id)).map(p => p.name);
+    const hurt = fallen.filter(p => !dead.includes(p.id)).map(p => p.name);
+    return [
+        died.length ? `${names(died)} fell there and died. ${died.length > 1 ? 'Their deaths are' : 'This death is'} real and final, and the others know it.` : '',
+        hurt.length ? `${names(hurt)} fell on the way and had to be carried out, but will recover.` : '',
+    ].filter(Boolean);
+}
+
 /** Takes one of them, by its place in the list. */
 export function takePrize(run, at) {
     const p = run.prizes;

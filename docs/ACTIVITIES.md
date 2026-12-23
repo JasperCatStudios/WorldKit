@@ -24,6 +24,7 @@ You can copy either one under **Customize an activity** and change it for your o
 - **Study:** a matching-pairs game with three board sizes and three difficulties.
 - **Training drills:** short, repeatable practice for one skill. A mark crosses a lane and you tap when it is in the ring. Drills are data, so a world can add its own. Phones get a wider ring and a slower mark.
 - **Certification exam:** a graded set of drills for a skill's next rank. Pass every test to raise the skill by one rank and earn a credential (a seal, a badge, whatever the world calls it). Which credential depends on where the new rank sits on the skill's ladder. See [Who can examine](#who-can-examine) below.
+- **Share a Meal:** pick a dish and sit down to eat with somebody. No cooking needed: any dish of the world is there ready made, and food from your pack can go on the table (one is used up). A dish you cooked well counts for more. You can still share one straight after cooking.
 - **Missions:** a dungeon for you and up to three others, with fights, finds, a boss, loot and a rating. See [Missions](#missions) below.
 - **Your own activities:** add a small activity file of your own. See [MAKE-AN-ACTIVITY.md](MAKE-AN-ACTIVITY.md).
 - **Customize:** a world can rename activities and terms and change items, so the hub fits your story. Art and sounds are listed in [ASSETS-README.md](ASSETS-README.md).
@@ -58,6 +59,8 @@ Each world has three missions, Bleach five (Monthly missions, Hollow hunts, Dung
 **Made for your party.** Every enemy is sized from the stats of whoever comes, so a mission fits first-year students and captains alike, in any arc or year. How strong the ordinary ones are goes by the difficulty: a little weaker than you on Easy, close to you on Normal, slightly stronger on Hard. The boss stays above them, and is eased or made tougher until the fight can be won and lost. Ordinary fights are eased the most, so that five or more in a row can be done. Keepsakes count on top. One thing no difficulty changes: a Titan falls only to somebody with blades or a Titan of their own, and the menu says so when nobody in the party can do it. Fights outside missions are not changed.
 
 **Talking.** Above the text box you choose who hears you: one person, **Talk to the party**, or **Talk to everyone here**, which takes in the enemies in front of you. A message is one request, however many answer. The fight itself has the same choices.
+
+**Who survived?** If somebody is still down when a mission ends, you are asked before the result. They recover, unless you mark them **Died**. A death goes in the report for the story, in the history and in what the others remember, and that person is not asked along on missions in this chat again. **In memory**, at the bottom of the menu, brings them back. Drawn missions ask too.
 
 **The result** shows the rating, the MVP, rewards and XP. **Past missions**, at the bottom of the menu, keeps the last 40 of the chat, and **Send to story** on any of them puts it in the next reply, as often as you like, even when sending results is off.
 

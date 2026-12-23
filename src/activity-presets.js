@@ -21,6 +21,7 @@ export const FIRE_EMBLEM_PRESET = Object.freeze({
         { id: 'study', label: 'Study', kind: 'memory', tab: 'study', icon: 'fa-book-open', blurb: 'Match the runes in the library. What you learn counts toward a class change.', solo: true },
         { id: 'potion', label: 'Brewing', kind: 'mastermind', off: true, tab: 'study', icon: 'fa-flask', blurb: 'Work out the recipe from the clues and brew a tonic.', solo: true },
         { id: 'tea', label: 'Tea Time', kind: 'tea', tab: 'leisure', icon: 'fa-mug-hot', blurb: 'Share a cup in the garden and see how the talk goes.' },
+        { id: 'meal', label: 'Share a Meal', kind: 'meal', tab: 'leisure', icon: 'fa-bowl-food', blurb: 'Sit down in the dining hall and eat with somebody. No cooking needed.' },
         { id: 'alchemy', label: 'Alchemy', kind: 'craft', craft: 'alchemy', tab: 'crafting', icon: 'fa-flask', blurb: 'Choose herbs and water, grind, simmer and seal a tonic.', solo: true },
         { id: 'smithing', label: 'Smithing', kind: 'craft', craft: 'smithing', tab: 'crafting', icon: 'fa-hammer', blurb: 'Choose metal and a handle, heat the work and strike it on the beat.', solo: true },
         { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Time three steps and cook a dish in the kitchen.', solo: true },
@@ -351,6 +352,7 @@ export const BLEACH_PRESET = Object.freeze({
     activities: [
         { id: 'study', label: 'Study', kind: 'memory', tab: 'study', icon: 'fa-book-open', blurb: 'Match the kanji in the academy library. What you learn deepens your spiritual insight.', solo: true },
         { id: 'tea', label: 'Tea Time', kind: 'tea', tab: 'leisure', icon: 'fa-mug-hot', blurb: 'Share a cup of tea and a sweet, and see how the talk goes.' },
+        { id: 'meal', label: 'Share a Meal', kind: 'meal', tab: 'leisure', icon: 'fa-bowl-food', blurb: 'Sit down to a meal with somebody, at a table laid by you. No cooking needed.' },
         { id: 'sewing', label: 'Sewing', kind: 'craft', craft: 'sewing', tab: 'crafting', icon: 'fa-scissors', blurb: 'Choose cloth, thread and buttons, cut, stitch and knot off a small good.', solo: true },
         { id: 'gadgetry', label: 'Gadgetry', kind: 'craft', craft: 'gadgetry', tab: 'crafting', icon: 'fa-gears', blurb: 'Assemble reishi, wire and casings into a shop invention, then tune and seal it.', solo: true },
         { id: 'sealing', label: 'Sealing Tags', kind: 'craft', craft: 'sealing', tab: 'crafting', icon: 'fa-scroll', blurb: 'Write a charm stroke by stroke with a brush and ink, then press the seal.', solo: true },

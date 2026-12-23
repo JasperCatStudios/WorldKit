@@ -57,13 +57,15 @@ export const GRADE_WORDS = Object.freeze({ perfect: 'went perfectly', good: 'wen
  * The story report for a finished activity, one short paragraph with no numbers and no game words, so the story
  * model can mention it naturally. `extra` lines (a rank reached, something learned) are added as they are.
  */
-export function activityReport({ label, user, partners, grade = 'fair', extra = [], minutes = 0 }) {
+export function activityReport({ label, user, partners, grade = 'fair', extra = [], minutes = 0, lost = [] }) {
     const others = uniq(partners).filter(n => n !== user);
     const list = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others[others.length - 1]}` : others[0];
     const head = `[Activity report: ${label}]`;
+    // Somebody died: however well it was played, the story does not call it a success.
+    const went = lost.length ? 'not everybody came back alive' : `it ${GRADE_WORDS[grade] || GRADE_WORDS.fair}`;
     const body = list
-        ? `${others.length > 1 ? `${user}, ${list}` : `${user} and ${list}`} spent time on ${label.toLowerCase()} together, and it ${GRADE_WORDS[grade] || GRADE_WORDS.fair}.`
-        : `${user} spent time on ${label.toLowerCase()} alone, and it ${GRADE_WORDS[grade] || GRADE_WORDS.fair}.`;
+        ? `${others.length > 1 ? `${user}, ${list}` : `${user} and ${list}`} spent time on ${label.toLowerCase()} together, and ${went}.`
+        : `${user} spent time on ${label.toLowerCase()} alone, and ${went}.`;
     const time = Number(minutes) > 0 ? `About ${timeWords(minutes)} of story time passed.` : '';
     return [head, body, time, ...(extra || []).map(s => String(s).trim())].filter(Boolean).join('\n');
 }

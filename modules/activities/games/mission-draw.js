@@ -3,12 +3,12 @@ import { andList } from '../../../src/combat-talk.js';
 import { dbItemNamed, toInventoryItem } from '../../../src/item-database.js';
 import { databaseItems } from '../../../src/inventory.js';
 import { paintFace } from '../../../src/portrait-face.js';
-import { rollLoot, difficultyOf } from '../../../src/mission-core.js';
+import { rollLoot, difficultyOf, fallenStory } from '../../../src/mission-core.js';
 import * as draw from '../../../src/mission-draw-core.js';
-import { storyRow } from './mission-story.js';
+import { storyRow, askFallen } from './mission-story.js';
 import { sheetGate } from '../../../src/ui-starter-sheet.js';
 import { hasTypeData } from '../../../src/combat-store.js';
-import { partnerList, cardOf, userName, settleActivity, logMission, inventoryActive, activitySettings } from '../activities-runtime.js';
+import { partnerList, cardOf, userName, settleActivity, logMission, missionDead, markDead, inventoryActive, activitySettings } from '../activities-runtime.js';
 
 /**
  * Drawn missions (fork): the screens of the quick way to play one. The rules are in src/mission-draw-core.js. It needs no
@@ -50,7 +50,8 @@ export function runDrawn(win, ctx, w, kit) {
         win.main.replaceChildren(box);
         return;
     }
-    const people = partnerList().map(p => cardOf(p.name)).filter(c => c?.id && hasTypeData(c, w.type.dataKey)).map(c => ({ id: c.id, name: c.name, level: kit.levelOf(c) }));
+    const gone = new Set(missionDead().map(p => p.id));
+    const people = partnerList().map(p => cardOf(p.name)).filter(c => c?.id && !gone.has(c.id) && hasTypeData(c, w.type.dataKey)).map(c => ({ id: c.id, name: c.name, level: kit.levelOf(c) }));
     const deal = () => draw.drawMission({ missions: w.missions, people, player: { name: userName(), level: kit.levelOf(kit.recordOf('player')) }, nameOf }, { id: `${Date.now()}` });
     let { mission, run } = deal();
     win.setView('hub');
@@ -129,18 +130,25 @@ export function runDrawn(win, ctx, w, kit) {
 
     let settled = false;
     function result() {
+        const down = run.squad.filter(p => p.hearts <= 0);
+        if (settled || !down.length) return show([]);
+        askFallen(win, { title: mission.name, onDone: show, people: down.map(p => { const url = kit.recordOf(p.id)?.imageUrl; return { id: p.id, name: p.name, picture: typeof url === 'string' ? url : '' }; }) });
+    }
+    function show(ids) {
         if (settled) return;
         settled = true;
+        const dead = run.squad.filter(p => ids.includes(p.id));
         const out = draw.settleDraw(run);
         const db = (() => { try { return databaseItems(); } catch { return []; } })();
         const found = Array.from({ length: out.finds }, () => rollLoot(mission, Math.random)).flat();
         const items = found.map((i) => { const known = dbItemNamed(db, i.name); return known ? toInventoryItem(known, i.qty) : i; });
         const mates = run.squad.slice(1).map(p => p.name);
         const lead = run.squad.find(p => p.commander);
-        const how = { won: 'They did what they came for.', left: 'They pulled back before it was done.', fallen: 'The whole squad fell and had to be brought home.' }[run.over];
-        const hurt = out.people.filter(p => p.hearts <= 1).map(p => `${p.name} (${p.injury.toLowerCase()})`);
+        const how = { won: 'They did what they came for.', left: 'They pulled back before it was done.', fallen: dead.length ? 'The whole squad fell.' : 'The whole squad fell and had to be brought home.' }[run.over];
+        const hurt = out.people.filter(p => p.hearts <= 1 && !ids.includes(p.id)).map(p => `${p.name} (${p.injury.toLowerCase()})`);
         const story = [
             `${andList(run.squad.map(p => p.name))} were drawn for a mission together${mates.length ? `, with ${lead.name} in command` : ''}: ${mission.name}. ${mission.blurb} ${how}`,
+            ...fallenStory(dead, ids, andList),
             hurt.length ? `Came back the worst for it: ${andList(hurt)}. They will recover.` : '',
             run.friends?.length ? `${andList(run.friends)} turned up to help.` : '',
             mates.length ? `Ranks: ${out.people.map(p => `${p.name} ${p.grade}`).join(', ')}.` : '',
@@ -148,12 +156,13 @@ export function runDrawn(win, ctx, w, kit) {
         let report = '';
         const shown = settleActivity({
             onReport: (text) => { report = text; },
-            activityId: ctx.activity.id, label: w.words.one, partner: mates[0] || '', partners: mates.slice(1), lines: [],
+            activityId: ctx.activity.id, label: w.words.one, partner: mates[0] || '', partners: mates.slice(1), lost: dead.map(p => p.name), lines: [],
             summary: `${mission.name} (drawn, ${difficultyOf(run.difficulty).label}): ${w.words.ratings[out.grade]}.`,
             extra: story, rewards: { grade: { S: 'perfect', A: 'good', B: 'good', C: 'fair', D: 'poor' }[out.grade], levelXp: out.xp, partnerLevelXp: out.xp, items: inventoryActive() ? items : [] },
         });
         const foundText = items.map(i => (i.qty > 1 ? `${i.qty} x ${i.name}` : i.name)).join(', ');
-        logMission({ name: mission.name, difficulty: run.difficulty, drawn: true, over: run.over, grade: out.grade, score: out.score, with: mates, ranks: out.people.map(p => `${p.name} ${p.grade}`).join(', '), loot: foundText, report });
+        logMission({ name: mission.name, difficulty: run.difficulty, drawn: true, over: run.over, grade: out.grade, score: out.score, with: mates, ranks: out.people.map(p => `${p.name} ${p.grade}`).join(', '), died: dead.map(p => p.name).join(', '), loot: foundText, report });
+        markDead(dead.filter(p => p.id !== 'player'), mission.name);
         const box = el('div', 'snpc-act-result wk-mission-result wk-draw');
         box.append(el('h3', '', { won: 'Mission complete', left: 'Pulled back', fallen: 'The squad has fallen' }[run.over]));
         const grade = el('p', 'wk-mission-grade');
@@ -163,7 +172,7 @@ export function runDrawn(win, ctx, w, kit) {
             const c = person(p);
             c.classList.remove('is-down');
             c.lastChild.remove();
-            c.append(el('small', '', `Rank ${p.grade} · ${'★'.repeat(p.stars)}${'☆'.repeat(5 - p.stars)}`), el('small', '', `Beat ${p.beaten} · ${p.injury}`));
+            c.append(el('small', '', `Rank ${p.grade} · ${'★'.repeat(p.stars)}${'☆'.repeat(5 - p.stars)}`), el('small', '', `Beat ${p.beaten} · ${ids.includes(p.id) ? 'Died' : p.injury}`));
             return c;
         });
         box.append(group('Ranks', cards));

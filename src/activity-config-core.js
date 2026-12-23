@@ -141,7 +141,7 @@ export function normalizeActivitySettings(raw) {
 /* ------------------------------------------------------------------ presets */
 
 /** The kinds of activity the module can run. A preset lists which are on, and may relabel them. */
-export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission']);
+export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission', 'meal']);
 
 /** Tabs of the hub. */
 export const HUB_TABS = Object.freeze([
@@ -161,6 +161,7 @@ export const GENERIC_ACTIVITIES = Object.freeze([
     // ARCHIVED (off): the clue puzzle (kind 'mastermind', src/activity-mastermind-core.js, games/potion-ui.js) is kept but hidden. It is not a crafting game; a new crafting design replaces it. Remove `off` to bring the tile back.
     { id: 'potion', label: 'Brewing', kind: 'mastermind', off: true, tab: 'study', icon: 'fa-flask', blurb: 'Work out the recipe from the clues.', solo: true },
     { id: 'tea', label: 'Tea Time', kind: 'tea', tab: 'leisure', icon: 'fa-mug-hot', blurb: 'Share a cup and see how the conversation goes.' },
+    { id: 'meal', label: 'Share a Meal', kind: 'meal', tab: 'leisure', icon: 'fa-bowl-food', blurb: 'Lay the table and eat with somebody. No cooking needed.' },
     { id: 'alchemy', label: 'Alchemy', kind: 'craft', craft: 'alchemy', tab: 'crafting', icon: 'fa-flask', blurb: 'Choose herbs and water, grind, simmer and seal a potion.', solo: true },
     { id: 'smithing', label: 'Smithing', kind: 'craft', craft: 'smithing', tab: 'crafting', icon: 'fa-hammer', blurb: 'Choose metal and a handle, heat the work and strike it on the beat.', solo: true },
     { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Time three steps and cook a dish together.', solo: true },

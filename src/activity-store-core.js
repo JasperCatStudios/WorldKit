@@ -61,6 +61,13 @@ export function normalizeTrophies(raw) {
     return out.slice(-TROPHIES_MAX);
 }
 
+/** Who died on a mission, by the player's word: { id, name, from, at }, one entry a person. They are not asked along again. */
+export function normalizeMissionDead(raw) {
+    const out = new Map();
+    for (const p of (Array.isArray(raw) ? raw : []).map(obj)) if (text(p.id, 80) && text(p.name, 80)) out.set(text(p.id, 80), { id: text(p.id, 80), name: text(p.name, 80), from: text(p.from, 60), at: Number(p.at) || 0 });
+    return [...out.values()].slice(-200);
+}
+
 /** The best of each mission at each difficulty: { 'world/mission/hard': { grade, score, times } }. */
 export function normalizeMissionBest(raw) {
     const out = {};
@@ -74,20 +81,20 @@ export function normalizeMissionBest(raw) {
 /** How many finished missions a chat remembers. */
 export const MISSION_LOG_MAX = 40;
 
-/** The missions finished in this chat, oldest first: { at, date, name, difficulty, drawn, over, grade, score, with, ranks, loot, report }. */
+/** The missions finished in this chat, oldest first: { at, date, name, difficulty, drawn, over, grade, score, with, ranks, died, loot, report }. */
 export function normalizeMissionLog(raw) {
     return (Array.isArray(raw) ? raw : []).map(obj).filter(m => text(m.name, 120) && /^[SABCD]$/.test(m.grade)).slice(-MISSION_LOG_MAX).map(m => ({
         at: Math.max(0, Number(m.at) || 0), date: text(m.date, 80), name: text(m.name, 120), difficulty: text(m.difficulty, 12), drawn: m.drawn === true,
         over: ['won', 'left', 'fallen'].includes(m.over) ? m.over : 'left', grade: m.grade, score: Math.max(0, Math.min(100, Math.round(Number(m.score)) || 0)),
-        with: (Array.isArray(m.with) ? m.with : []).map(n => text(n, 80)).filter(Boolean).slice(0, 3), ranks: text(m.ranks, 300), loot: text(m.loot, 300), report: String(m.report ?? '').trim().slice(0, 1500),
+        with: (Array.isArray(m.with) ? m.with : []).map(n => text(n, 80)).filter(Boolean).slice(0, 3), ranks: text(m.ranks, 300), died: text(m.died, 200), loot: text(m.loot, 300), report: String(m.report ?? '').trim().slice(0, 1500),
     }));
 }
 
-/** The chat's activity record, repaired: { version, streaks, garden, exams, open, mission, missionBest, missionLog, trophies }. */
+/** The chat's activity record, repaired: { version, streaks, garden, exams, open, mission, missionBest, missionLog, trophies, missionDead }. */
 export function normalizeActivityStore(raw) {
     const r = obj(raw);
     // How many days in a row each activity has been done (see activity-streak-core.js).
-    return { version: STORE_VERSION, streaks: normalizeStreaks(r.streaks), garden: normalizeGarden(r.garden), exams: normalizeExamAttempts(r.exams), open: null, mission: normalizeMissionRun(r.mission), trophies: normalizeTrophies(r.trophies), missionBest: normalizeMissionBest(r.missionBest), missionLog: normalizeMissionLog(r.missionLog) };
+    return { version: STORE_VERSION, streaks: normalizeStreaks(r.streaks), garden: normalizeGarden(r.garden), exams: normalizeExamAttempts(r.exams), open: null, mission: normalizeMissionRun(r.mission), trophies: normalizeTrophies(r.trophies), missionDead: normalizeMissionDead(r.missionDead), missionBest: normalizeMissionBest(r.missionBest), missionLog: normalizeMissionLog(r.missionLog) };
 }
 
 /**

@@ -531,3 +531,32 @@ test('a starting weapon fits who they are, is given once, and never takes the pl
     arrancar.combat.types.bleach.gear.items = [];
     assert.deepEqual(giveWeapons(type, arrancar), [], 'put away by hand: left alone');
 });
+
+test('who is down at the end recovers, unless the player says they died', async () => {
+    const m = mission(); const run = start();
+    assert.deepEqual(core.fallenOf(run), []);
+    run.party[1].health = 0;
+    const row = (l) => l.join(' and ');
+    assert.deepEqual(core.fallenOf(run).map(p => p.id), ['x']);
+    assert.match(core.fallenStory(core.fallenOf(run), [], row).join(' '), /^Ada fell on the way.*will recover\.$/);
+    const told = core.fallenStory([...core.fallenOf(run), { id: 'y', name: 'Bo' }], ['x'], row);
+    assert.equal(told.length, 2);
+    assert.match(told[0], /Ada fell there and died/); assert.match(told[1], /Bo .*recover/);
+    const { activityReport } = await import('../src/activity-record.js');
+    assert.match(activityReport({ label: 'Hunt', user: 'You', partners: ['Ada'], grade: 'perfect', lost: ['Ada'] }), /You and Ada .*not everybody came back alive/);
+    assert.match(activityReport({ label: 'Hunt', user: 'You', partners: ['Ada'], grade: 'perfect' }), /went perfectly/);
+    const { normalizeActivityStore } = await import('../src/activity-store-core.js');
+    const kept = normalizeActivityStore({ missionDead: [{ id: 'x', name: 'Ada', from: 'Cave' }, { id: 'x', name: 'Ada' }, { name: 'no id' }, null], missionLog: [{ name: 'Cave', grade: 'S', died: 'Ada' }] });
+    assert.deepEqual([kept.missionDead.map(p => p.name), kept.missionLog[0].died], [['Ada'], 'Ada']);
+    assert.deepEqual(normalizeActivityStore({}).missionDead, []);
+});
+
+test('Share a Meal is an activity in every world, with food from the pack first', async () => {
+    const { mealChoices } = await import('../src/activity-harvest-core.js');
+    const { GENERIC_PRESET, normalizePreset } = await import('../src/activity-config-core.js');
+    const { FIRE_EMBLEM_PRESET, BLEACH_PRESET } = await import('../src/activity-presets.js');
+    for (const w of [GENERIC_PRESET, FIRE_EMBLEM_PRESET, BLEACH_PRESET]) assert.equal(normalizePreset(w).activities.find(a => a.kind === 'meal')?.tab, 'leisure', w.id);
+    const got = mealChoices([{ id: 'stew', name: 'Stew' }, { id: 'pie', name: 'Pie' }], [{ name: 'stew', qty: 2, note: 'perfectly cooked' }, { name: 'Iron' }, { name: 'Pie', note: 'burnt beyond saving' }, { name: 'Old roast', note: 'well cooked' }]);
+    assert.deepEqual(got.map(c => [c.recipe.name, c.grade, c.own]), [['Stew', 'perfect', true], ['Old roast', 'good', true], ['Stew', 'fair', false], ['Pie', 'fair', false]]);
+    assert.equal(new Set(got.map(c => c.id)).size, got.length);
+});

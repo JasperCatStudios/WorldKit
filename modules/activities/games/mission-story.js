@@ -1,6 +1,7 @@
 import { queueResult, armResult, resultStatus } from '../../../src/result-runtime.js';
 import { difficultyOf } from '../../../src/mission-core.js';
-import { missionLog, trophies, userName } from '../activities-runtime.js';
+import { paintFace } from '../../../src/portrait-face.js';
+import { missionLog, trophies, missionDead, bringBack, userName } from '../activities-runtime.js';
 
 /** What stays of a mission (fork): the line about the story under a result, and the list of past missions. */
 
@@ -43,6 +44,66 @@ export function storyRow(report, short = false) {
     return box;
 }
 
+/**
+ * Asked before the result, when somebody was still down at the end: do they recover, or did they die? Nobody dies unless it is
+ * said here. The answer goes in the report, the history and the memories of the others.
+ * @param {object} win the activity window
+ * @param {{ title: string, people: { id: string, name: string, picture?: string }[], dead?: string[], onChange?: (ids: string[]) => void, onDone: (ids: string[]) => void }} o
+ */
+export function askFallen(win, { title, people, dead = [], onChange = () => {}, onDone }) {
+    const died = new Set(dead);
+    win.setView('hub');
+    win.setTitle(title, 'fa-dungeon');
+    const box = el('div', 'snpc-act-result wk-mission-result wk-fallen');
+    box.append(el('h3', '', 'Who survived?'), el('p', '', 'They were down when it ended. They recover, unless you say they died. The story hears it the way you leave it here.'));
+    for (const p of people) {
+        const row = el('div', 'wk-fallen-row');
+        const face = el('span', 'wk-mission-face');
+        paintFace(face, { portrait: p.picture || '', words: ' ' });
+        const pick = el('div', 'wk-fallen-pick');
+        pick.setAttribute('role', 'radiogroup');
+        pick.setAttribute('aria-label', p.name);
+        const options = [['Recovers', false], ['Died', true]].map(([label, value]) => {
+            const b = el('button', `snpc-act-btn is-quiet${value ? ' is-death' : ''}`, label);
+            b.type = 'button';
+            b.setAttribute('role', 'radio');
+            b.addEventListener('click', () => { if (value) died.add(p.id); else died.delete(p.id); paint(); onChange([...died]); });
+            pick.append(b);
+            return [b, value];
+        });
+        const paint = () => { for (const [b, value] of options) { const on = died.has(p.id) === value; b.classList.toggle('is-chosen', on); b.setAttribute('aria-checked', String(on)); } row.classList.toggle('is-dead', died.has(p.id)); };
+        paint();
+        row.append(face, el('b', '', p.name), pick);
+        box.append(row);
+    }
+    const foot = el('div', 'snpc-act-row');
+    const go = el('button', 'snpc-act-btn', 'Continue');
+    go.type = 'button';
+    go.addEventListener('click', () => onDone([...died]), { once: true });
+    foot.append(go);
+    box.append(foot);
+    win.main.replaceChildren(box);
+    win.main.scrollTop = 0;
+}
+
+/** Who died on earlier missions, each with a way back; null when nobody did. */
+export function theDead(onBack) {
+    const list = missionDead();
+    if (!list.length) return null;
+    const box = unfolds(el('details', 'wk-mission-past wk-mission-dead'), 'dead');
+    box.append(el('summary', '', `In memory (${list.length})`));
+    for (const p of list) {
+        const row = el('div', 'wk-fallen-row');
+        const b = el('button', 'snpc-act-btn is-quiet', 'Bring back');
+        b.type = 'button';
+        b.title = 'They can come along on missions again';
+        b.addEventListener('click', () => { bringBack(p.id); onBack(); });
+        row.append(el('b', '', p.name), el('small', '', p.from ? `Died in ${p.from}` : 'Died on a mission'), b);
+        box.append(row);
+    }
+    return box;
+}
+
 const OVER = { won: 'Complete', left: 'Turned back', fallen: 'Fell' };
 /** Which are unfolded, for as long as the page is open: the menu is drawn again on every choice. */
 const open = new Set();
@@ -61,6 +122,7 @@ export function pastMissions(words) {
         head.append(el('b', '', m.name), el('span', 'wk-mission-pastgrade', words.ratings[m.grade] || m.grade),
             el('small', '', [OVER[m.over], `${difficultyOf(m.difficulty).label}${m.drawn ? ', drawn' : ''}`, m.with.length ? `with ${m.with.join(', ')}` : 'alone', m.date || new Date(m.at).toLocaleDateString()].filter(Boolean).join(' · ')));
         one.append(head);
+        if (m.died) one.append(el('p', '', `Died: ${m.died}`));
         if (m.ranks) one.append(el('p', '', `Ranks: ${m.ranks}`));
         if (m.loot) one.append(el('p', '', `Found: ${m.loot}`));
         if (m.report) one.append(el('p', '', m.report.split('\n').filter(l => !/^\[/.test(l)).join(' ')));

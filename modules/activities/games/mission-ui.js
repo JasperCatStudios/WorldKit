@@ -24,9 +24,9 @@ import { keepsakeOf } from '../../../src/mission-keepsakes.js';
 import { partyScale, fitFoe, onlyOpenedBy } from '../../../src/mission-balance.js';
 import { sheetGate, playerRecord, armPeople } from '../../../src/ui-starter-sheet.js';
 import { runDrawn } from './mission-draw.js';
-import { storyRow, pastMissions, trophyShelf } from './mission-story.js';
+import { storyRow, pastMissions, trophyShelf, askFallen, theDead } from './mission-story.js';
 import {
-    partnerList, cardOf, userName, askPartner, askGroup, settleActivity, inventoryActive, missionRun, saveMissionRun, missionBest, noteMission, logMission, shelveTrophies, activityStore, activitySettings, saveActivitySettings,
+    partnerList, cardOf, userName, askPartner, askGroup, settleActivity, inventoryActive, missionRun, saveMissionRun, missionBest, noteMission, logMission, shelveTrophies, missionDead, markDead, activityStore, activitySettings, saveActivitySettings,
 } from '../activities-runtime.js';
 
 /**
@@ -172,7 +172,8 @@ function drawSetup(win, ctx, w, note = '') {
     if (note) saveMissionRun(null);
     win.setView('hub');
     win.setTitle(w.words.title, ctx.activity.icon || 'fa-dungeon');
-    const people = partnerList().map(p => cardOf(p.name)).filter(c => c?.id);
+    const gone = new Set(missionDead().map(p => p.id));
+    const people = partnerList().map(p => cardOf(p.name)).filter(c => c?.id && !gone.has(c.id));
     if (!picked.party) picked.party = [];
     if (!ctx.partner.alone && !picked.party.length) { const c = cardOf(ctx.partner.name); if (c?.id) picked.party.push(c.id); }
     picked.party = picked.party.filter((id, i, all) => people.some(p => p.id === id) && all.indexOf(id) === i).slice(0, core.PARTY_MAX - 1);
@@ -309,6 +310,8 @@ function drawSetup(win, ctx, w, note = '') {
     box.append(row);
     const past = pastMissions(w.words);
     if (past) box.append(past);
+    const memory = theDead(again);
+    if (memory) box.append(memory);
     const shelf = trophyShelf();
     if (shelf) box.append(shelf);
     win.main.replaceChildren(box);
@@ -860,7 +863,16 @@ function dragToMove(port) {
 function drawEnd(win, ctx, w, mission, run) {
     const prizes = core.prizesOf(mission, run);
     const left = prizes ? prizes.take - prizes.taken.length : 0;
-    if (!left) return drawResult(win, ctx, w, mission, run);
+    if (!left) {
+        const fallen = core.fallenOf(run);
+        if (!fallen.length || run.judged) return drawResult(win, ctx, w, mission, run);
+        saveMissionRun(run);
+        const done = (ids, over) => { run.dead = ids; if (over) run.judged = true; saveMissionRun(run); };
+        return askFallen(win, {
+            title: mission.name, dead: run.dead || [], onChange: (ids) => done(ids, false), onDone: (ids) => { done(ids, true); drawResult(win, ctx, w, mission, run); },
+            people: fallen.map(p => { const url = recordOf(p.id)?.imageUrl; return { id: p.id, name: p.name, picture: typeof url === 'string' ? url : '' }; }),
+        });
+    }
     saveMissionRun(run);
     win.setView('hub');
     win.setTitle(mission.name, ctx.activity.icon || 'fa-dungeon');
@@ -891,22 +903,24 @@ function drawResult(win, ctx, w, mission, run) {
     if (shelved) shelveTrophies(items, mission.name);
     const mates = run.party.filter(p => p.id !== 'player').map(p => p.name);
     const sat = [...new Set(run.bonds)];
-    const how = { won: `reached the end of it and beat ${foesText(w, [mission.boss.id])}`, left: 'turned back before the end', fallen: 'did not make it through and had to be brought home' }[run.over];
-    const fallen = run.party.filter(p => p.health <= 0).map(p => p.name);
+    const fallen = core.fallenOf(run);
+    const dead = fallen.filter(p => (run.dead || []).includes(p.id));
+    const how = { won: `reached the end of it and beat ${foesText(w, [mission.boss.id])}`, left: 'turned back before the end', fallen: dead.length ? 'did not make it through' : 'did not make it through and had to be brought home' }[run.over];
     const story = [
         `${andList(run.party.map(p => p.name))} went on a mission together: ${mission.name}. ${mission.blurb} They ${how}.`,
-        fallen.length && run.over !== 'fallen' ? `${andList(fallen)} fell on the way and had to be carried out, but will recover.` : '',
+        ...(run.over === 'fallen' && !dead.length ? [] : core.fallenStory(fallen, dead.map(p => p.id), andList)),
         sat.length ? `On the way, ${userName()} sat by the fire with ${andList(sat)} for a while.` : '',
         out.best && mates.length ? `${out.best} was the MVP.` : '',
     ].filter(Boolean);
     let report = '';
     const shown = settleActivity({
         onReport: (text) => { report = text; },
-        activityId: ctx.activity.id, label: w.words.one, partner: mates[0] || '', partners: mates.slice(1), lines: win.talk(),
+        activityId: ctx.activity.id, label: w.words.one, partner: mates[0] || '', partners: mates.slice(1), lost: dead.map(p => p.name), lines: win.talk(),
         summary: `${mission.name} (${core.difficultyOf(run.difficulty).label}): ${w.words.ratings[out.grade]}.`,
         extra: story, rewards: { grade: { S: 'perfect', A: 'good', B: 'good', C: 'fair', D: 'poor' }[out.grade], levelXp: out.xp, partnerLevelXp: out.xp, items: inventoryActive() ? items : [] },
     });
-    logMission({ name: mission.name, difficulty: run.difficulty, over: run.over, grade: out.grade, score: out.score, with: mates, loot: items.length ? lootText(items) : '', report });
+    logMission({ name: mission.name, difficulty: run.difficulty, over: run.over, grade: out.grade, score: out.score, with: mates, died: dead.map(p => p.name).join(', '), loot: items.length ? lootText(items) : '', report });
+    markDead(dead.filter(p => p.id !== 'player'), mission.name);
     saveSettings();
     picked.party = null;
     view.run = '';
@@ -921,6 +935,7 @@ function drawResult(win, ctx, w, mission, run) {
     if (goal.of && mission.goal) table.append(el('dt', '', mission.goal), el('dd', '', `${goal.did} of ${goal.of}`));
     box.append(table);
     const list = el('ul');
+    if (dead.length) list.append(el('li', '', `Died: ${andList(dead.map(p => p.name))}`));
     if (out.best && mates.length) list.append(el('li', '', `MVP: ${out.best}`));
     if (run.over === 'fallen') list.append(el('li', '', 'The rewards you found were lost on the way.'));
     if (run.keeps.length) list.append(el('li', '', `Keepsakes that helped: ${keepText(run.keeps.map(x => x.id))}.`));

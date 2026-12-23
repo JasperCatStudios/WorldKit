@@ -173,6 +173,27 @@ export function cookGrade(state) {
 const DISH_NOTE = Object.freeze({ perfect: 'perfectly cooked', good: 'well cooked', fair: 'plain but fine', poor: 'a little overcooked', failed: 'burnt beyond saving' });
 
 /**
+ * What can be put on the table without cooking first: the food in the pack (one portion is used up; a dish cooked earlier is as good as
+ * its note says), then every dish of the world, ready made, which is plain but fine.
+ * @param {{ name: string }[]} dishes the recipes of the world
+ * @param {{ name: string, qty?: number, note?: string, kind?: string }[]} [pack]
+ * @returns {{ id: string, recipe: object, grade: string, own: boolean, qty: number, note: string }[]}
+ */
+export function mealChoices(dishes, pack = []) {
+    const key = (v) => String(v ?? '').trim().toLowerCase();
+    const cooked = Object.entries(DISH_NOTE);
+    const own = [];
+    for (const it of pack || []) {
+        const grade = cooked.find(([, note]) => key(it?.note) === key(note))?.[0];
+        const dish = (dishes || []).find(d => key(d.name) === key(it?.name));
+        if (!key(it?.name) || grade === 'failed' || key(it.name) === key(FAILED_DISH) || !(dish || grade)) continue;
+        if (own.some(o => key(o.recipe.name) === key(it.name))) continue;
+        own.push({ id: `own:${key(it.name)}`, recipe: dish || { name: it.name }, grade: grade || 'good', own: true, qty: Math.max(1, Number(it.qty) || 1), note: String(it.note || '') });
+    }
+    return [...own, ...(dishes || []).map(d => ({ id: `made:${d.id || key(d.name)}`, recipe: d, grade: 'fair', own: false, qty: 0, note: '' }))];
+}
+
+/**
  * What the dish is worth. A perfect dish is a double portion. `liked` and `favorite` say whether the partner likes the food, so the
  * story can say so. Played alone there is no partner to serve (pass `partner: false`).
  * @returns {{ grade: string, levelXp: number, item: object, consume: object[], liked: boolean, favorite: boolean }}

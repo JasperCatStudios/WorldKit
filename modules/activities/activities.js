@@ -21,7 +21,7 @@ import { examTarget, examPlan, credentialName, examAllowed } from '../../src/act
 import { runKitchen } from './games/mech/kitchen-ui.js';
 import { runMeal } from './games/meal-ui.js';
 import { normalizePrefs } from '../../src/likes-core.js';
-import { availableRecipes, recipeBook } from '../../src/activity-harvest-core.js';
+import { availableRecipes, recipeBook, mealChoices } from '../../src/activity-harvest-core.js';
 import { allRecipes } from '../../src/activity-recipe-creator-core.js';
 import { renderRecipeCreator } from './activities-recipe-creator.js';
 import { cookedCounts } from '../../src/activity-progress-core.js';
@@ -71,7 +71,7 @@ try { window.WorldkitActivities = Object.freeze({ register: registry.register, u
  */
 function openActivity(a) {
     const harvest = { cook: showCookSetup, fish: showFishSetup, garden: showGardenScreen };
-    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, exam: showExam, mission: showMission, [CUSTOM_KIND]: showCustom };
+    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, meal: showMealChoice, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, exam: showExam, mission: showMission, [CUSTOM_KIND]: showCustom };
     const open = byKind[a.kind];
     if (!open) return false;
     // Every screen after the menu has a Back button in the header.
@@ -403,8 +403,59 @@ function showTeaSetup(activity) {
     });
 }
 
-/** Share a Meal: the optional step after cooking. The table with the dish you made, a drink and things to lay the table with. */
-function showMealSetup(activity, partner, recipe, grade) {
+/** Share a Meal on its own: choose what goes on the table, from the pack or ready made, and sit down. */
+function showMealChoice(activity) {
+    stopMusic();
+    const w = ensureWindow();
+    const preset = activePreset();
+    const partner = pickedPartner();
+    if (partner.alone) { toast('info', `${activity.label} needs somebody to eat with. Pick a partner first.`); showHub(); return; }
+    w.setView('hub');
+    w.setTitle(activity.label, activity.icon || 'fa-bowl-food');
+    const box = el('div', 'snpc-act-setup');
+    { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
+    box.append(el('p', 'snpc-act-note', `What will you and ${partner.name} eat? Any dish can be on the table, no cooking needed. One you cooked well yourself counts for more.`));
+    const choices = mealChoices(allRecipes(preset.harvest.recipes, activitySettings().myRecipes), inventoryActive() ? packItems() : []);
+    let chosen = choices[0]?.id || '';
+    const list = el('div', 'snpc-act-recipes');
+    list.setAttribute('role', 'radiogroup');
+    list.setAttribute('aria-label', 'Choose a dish');
+    const tiles = choices.map((c) => {
+        const b = el('button', 'snpc-act-recipe');
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.append(el('strong', '', c.recipe.name), el('small', '', c.recipe.desc || ''),
+            el('small', 'snpc-act-recipe-needs', c.own ? `From your pack${c.note ? `, ${c.note}` : ''}. Uses 1 of ${c.qty}` : 'Ready made'));
+        b.addEventListener('click', () => { chosen = c.id; mark(); });
+        list.append(b);
+        return b;
+    });
+    const mark = () => tiles.forEach((b, i) => { const on = choices[i].id === chosen; b.classList.toggle('is-chosen', on); b.setAttribute('aria-checked', String(on)); });
+    mark();
+    box.append(list);
+    const row = el('div', 'snpc-act-row snpc-act-stickyrow');
+    const start = el('button', 'snpc-act-btn', 'Sit down to eat');
+    start.type = 'button';
+    start.disabled = !choices.length;
+    start.addEventListener('click', () => {
+        const c = choices.find(x => x.id === chosen);
+        if (!c) return;
+        showMealSetup(activity, partner, c.recipe, c.grade, {
+            activityId: activity.id, label: activity.label, bought: !c.own, again: 'Eat together again', consume: c.own ? [{ name: c.recipe.name, qty: 1 }] : [], onAgain: () => showMealChoice(activity),
+        });
+    });
+    const back = el('button', 'snpc-act-btn is-quiet', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', showHub);
+    row.append(start, back);
+    box.append(row);
+    tiredGuard(activity, box, start);
+    w.main.replaceChildren(box);
+    start.focus({ preventScroll: true });
+}
+
+/** The table itself, with the dish: from the step after cooking, or from Share a Meal (`own` says what differs there). */
+function showMealSetup(activity, partner, recipe, grade, own = {}) {
     stopMusic();
     preloadSounds();
     const w = ensureWindow();
@@ -413,7 +464,7 @@ function showMealSetup(activity, partner, recipe, grade) {
     w.userName = userName();
     runMeal(w, {
         partner: partner.name, activityId: 'meal', label: 'Share a meal', preset, recipe, grade,
-        onLeave: () => showHub(), onAgain: () => showCookSetup(activity),
+        onLeave: () => showHub(), onAgain: () => showCookSetup(activity), ...own,
     });
 }
 

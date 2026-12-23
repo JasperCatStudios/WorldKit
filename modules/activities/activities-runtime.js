@@ -36,7 +36,7 @@ import {
     normalizeActivitySettings, presetFor,
 } from '../../src/activity-config-core.js';
 import {
-    normalizeActivityStore, normalizeMissionLog, normalizeTrophies, dayKey, examAttemptsToday, noteExamAttempt,
+    normalizeActivityStore, normalizeMissionLog, normalizeTrophies, normalizeMissionDead, dayKey, examAttemptsToday, noteExamAttempt,
 } from '../../src/activity-store-core.js';
 import { groupInstruction, parseGroupReply } from '../../src/group-talk.js';
 import { profileText } from '../../src/profile-text.js';
@@ -426,7 +426,7 @@ function activityById(id) {
     try { return globalThis.window?.WorldkitActivities?.list?.().find(a => a.id === id) || null; } catch { return null; }
 }
 
-export function settleActivity({ activityId, label, partner, subject = '', summary, rewards, lines, extra: extraReport = [], winners = [], partners = [], onReport = null }) {
+export function settleActivity({ activityId, label, partner, subject = '', summary, rewards, lines, extra: extraReport = [], winners = [], partners = [], lost = [], onReport = null }) {
     const s = activitySettings();
     const user = userName();
     const shown = [];
@@ -436,6 +436,8 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
     const alone = !String(partner || '').trim();
     // Most activities are for two. A mission names everybody who came (partners), the first of them as the partner.
     const company = alone ? [] : [...new Set([partner, ...partners])];
+    // Whoever died on the way (lost, by name) is in the records and the story, and takes nothing home.
+    const living = company.filter(n => !lost.includes(n));
     try {
         const id = newTalkId();
         const at = Date.now();
@@ -445,7 +447,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
             try { addRecord(activityRecord({ id, label, user, partners: company, at, summary, winners })); } catch (err) { console.warn('[Worldkit] could not record the activity', err); }
             recordTalk('activities', activityTalkEntry({ id, at, label, activity: activityId, outcome: grade, user, partners: company, date, lines, result: summary }));
             // Cognition: the partner's memory of it and a moment toward you, once per partner per in-story day.
-            for (const name of company) {
+            for (const name of living) {
                 const kept = recordActivity({ partner: name, label, grade, date, day: dayKey(date), lines });
                 if (kept) shown.push(kept);
             }
@@ -485,7 +487,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
                 }
             };
             credit(mine, user, profXp, rewards.levelXp || 0);
-            for (const name of company) credit(cardOf(name), name, name === partner ? rewards.partnerProfXp || 0 : 0, rewards.partnerLevelXp || 0);
+            for (const name of living) credit(cardOf(name), name, name === partner ? rewards.partnerProfXp || 0 : 0, rewards.partnerLevelXp || 0);
             if (ups.length) {
                 const report = safe(levelUpReport(ups));
                 if (report) queueResult('levelup', report, { append: true });
@@ -534,7 +536,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
                 shown.push(spentText(before, after));
             }
             // The partner spends the same amount, when they have a vitals record (nobody is added to the tracker for this).
-            for (const name of cost > 0 ? company : []) {
+            for (const name of cost > 0 ? living : []) {
                 try {
                     const theirEnergy = Number(getVitals(name)?.energy);
                     if (getVitals(name) && Number.isFinite(theirEnergy)) {
@@ -572,7 +574,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
         const act = activityById(activityId);
         const minutes = Number.isFinite(Number(act?.minutes)) ? act.minutes : s.activityMinutes;
         // Added to a report that has not gone yet: two activities before one story reply both reach it.
-        const report = safe(activityReport({ label, user, partners: company, grade, extra, minutes }));
+        const report = safe(activityReport({ label, user, partners: company, grade, extra, minutes, lost }));
         queueResult('activities', report, { append: true });
         onReport?.(report);
         saveSettings();
@@ -688,7 +690,7 @@ export function inventoryActive() {
 
 /** The player's inventory as [{ name, qty }] (empty with no chat). */
 export function packItems() {
-    try { return (getInventory(userName())?.items || []).filter(i => i?.name).map(i => ({ name: i.name, qty: i.qty || 1 })); } catch { return []; }
+    try { return (getInventory(userName())?.items || []).filter(i => i?.name).map(i => ({ name: i.name, qty: i.qty || 1, note: i.note || '' })); } catch { return []; }
 }
 
 /** Gives items to the player right now (a harvest). Never throws. */
@@ -719,6 +721,21 @@ export function noteMission(key, grade, score) {
     if (!store) return;
     const had = store.missionBest[key];
     store.missionBest[key] = { grade: betterGrade(had?.grade || '', grade), score: Math.max(had?.score || 0, score), times: (had?.times || 0) + 1 };
+    saveStore();
+}
+
+/** Who died on a mission in this chat, as the player said: { id, name, from, at }. And saying so, or taking it back. */
+export const missionDead = () => activityStore()?.missionDead || [];
+export function markDead(people, from) {
+    const store = activityStore();
+    if (!store || !people.length) return;
+    store.missionDead = normalizeMissionDead([...(store.missionDead || []), ...people.map(p => ({ id: p.id, name: p.name, from, at: Date.now() }))]);
+    saveStore();
+}
+export function bringBack(id) {
+    const store = activityStore();
+    if (!store) return;
+    store.missionDead = (store.missionDead || []).filter(p => p.id !== id);
     saveStore();
 }
 

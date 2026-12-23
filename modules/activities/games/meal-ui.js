@@ -7,7 +7,7 @@ import { talker } from './harvest-ui.js';
 import { createHostTable } from './host-table.js';
 
 /**
- * Share a Meal (fork): an optional step after cooking. The same table as Tea Time: the guest on top, the table with things to click on
+ * Share a Meal (fork): an activity of its own, and an optional step after cooking. The same table as Tea Time: the guest on top, the table with things to click on
  * (the plate you made, a drink, a candle and a napkin to set the table), the bar with what to do next, and the chat beside it.
  * Serve the dish, talk while you eat, and finish. How well the dish turned out, how well it suits the guest and whether you laid the
  * table nicely decide the grade. A meal you made yourself is worth a little extra warmth. Hunger is restored from the recipe's value.
@@ -44,7 +44,7 @@ export function runMeal(win, ctx) {
     win.setView('play');
     win.setTitle(label, 'fa-utensils');
     win.setHelp([
-        { title: 'The goal', text: `Share the ${recipe.name} you made with ${partner}. Set the table, serve it and talk while you eat.` },
+        { title: 'The goal', text: `Share the ${recipe.name}${ctx.bought ? '' : ' you made'} with ${partner}. Set the table, serve it and talk while you eat.` },
         { title: 'The table', text: 'The plate is your dish. Click a drink if you like, and click the candle, napkin or cutlery to lay the table. Then press "Serve it".' },
         { title: 'Their tastes', text: 'You are not told what they like. Watch their face and what they say: what they reveal is kept for next time.' },
         { title: 'Talking', text: 'Use the chat while you eat. Talking at least twice is worth a point. Laying the table nicely is worth a point too.' },
@@ -121,7 +121,7 @@ export function runMeal(win, ctx) {
         const lines = settleActivity({
             activityId: ctx.activityId || 'meal', label, partner,
             summary: `${label} with ${partner}: ${recipe.name}, ${GRADE_TEXT[gradeNow].toLowerCase()}.`, lines: win.talk(),
-            rewards: { grade: gradeNow, levelXp: rewards.levelXp, restore: { hunger: gradedRestore(mealRestore({ drink: chosenDrink, food: recipe.name, recipes: preset.harvest?.recipes, defaults: preset.tea?.restore }), gradeNow) } },
+            rewards: { grade: gradeNow, levelXp: rewards.levelXp, consume: ctx.consume || [], restore: { hunger: gradedRestore(mealRestore({ drink: chosenDrink, food: recipe.name, recipes: preset.harvest?.recipes, defaults: preset.tea?.restore }), gradeNow) } },
         });
         const box = el('div', 'snpc-act-result');
         box.append(el('h3', '', `${GRADE_TEXT[gradeNow]} meal`));
@@ -132,7 +132,7 @@ export function runMeal(win, ctx) {
         for (const l of lines) list.append(el('li', '', l));
         box.append(list);
         const row = el('div', 'snpc-act-row');
-        const again = el('button', 'snpc-act-btn', 'Back to cooking');
+        const again = el('button', 'snpc-act-btn', ctx.again || 'Back to cooking');
         again.type = 'button';
         again.addEventListener('click', () => { stopMusic(); onAgain(); });
         const leave = el('button', 'snpc-act-btn is-quiet', 'Back to the hub');
