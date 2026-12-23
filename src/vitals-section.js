@@ -8,6 +8,7 @@ import { debugLog } from './constants.js';
 import { dressWithTheme } from './tracker-theme-setting.js';
 import { vitalsBlockHtml, vitalsToText } from './vitals-core.js';
 import { isEditingIn } from './ui-edit-guard.js';
+import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
 import { vitalsSettings, vitalsStore, latestReplyId, runVitalsUpdate, editVitalsText, VITALS_CHANGED_EVENT } from './vitals.js';
 
 /**
@@ -28,6 +29,7 @@ function place(mesEl, section) {
         || mesEl.querySelector('.sillynpc-status-box')
         || mesEl.querySelector('.mes_text');
     anchor?.insertAdjacentElement('afterend', section);
+    hideTextCopy(mesEl, 'VITALS');
 }
 
 function dress(html) {
@@ -46,6 +48,7 @@ function dress(html) {
 export function drawVitalsSection(mesEl) {
     if (!mesEl) return;
     mesEl.querySelector(':scope .sillynpc-vitals-section')?.remove();
+    showTextCopy(mesEl, 'VITALS');
     const settings = vitalsSettings();
     if (!settings.enabled || !getSettings().enabled) return;
     const id = Number(mesEl.getAttribute('mesid'));

@@ -13,6 +13,7 @@ import { dressWithTheme } from './tracker-theme-setting.js';
 import { requestOnConnection } from './connections.js';
 import { THEME_PLAIN, dressDefault } from './tracker-themes.js';
 import { tidyStatesHtml } from './internal-states-format.js';
+import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
 
 /**
  * The preset's Internal States, kept outside the story (fork).
@@ -138,6 +139,14 @@ function stored(message) {
     return bag?.[String(message.swipe_id ?? 0)] ?? null;
 }
 
+/** The block written in the message's own text (by the story model, or pasted in), read like a stored one. Null when there is none. */
+function writtenInText(message) {
+    const mes = String(message?.mes ?? '');
+    if (!/<internal_states>|INTERNAL STATES/i.test(mes)) return null;
+    const html = extractBlock(mes);
+    return html ? { html, ct: Number(/Turn:\s*(\d+)/i.exec(html)?.[1]) || 0, at: 0 } : null;
+}
+
 function store(message, record) {
     message.extra = message.extra || {};
     message.extra[EXTRA_KEY] = message.extra[EXTRA_KEY] || {};
@@ -193,7 +202,7 @@ export async function statesTextWhenReady(messageId) {
 /** The newest stored state before a given message, for continuity. */
 function previousState(chat, beforeId) {
     for (let i = beforeId - 1; i >= 0; i--) {
-        const record = stored(chat[i]);
+        const record = stored(chat[i]) || (chat[i]?.is_user ? null : writtenInText(chat[i]));
         if (record) return record;
     }
     return null;
@@ -359,13 +368,17 @@ function dress(html) {
 export function drawSection(mesEl) {
     if (!mesEl) return;
     mesEl.querySelector(':scope .sillynpc-internal-states')?.remove();
+    showTextCopy(mesEl, 'INTERNAL STATES');
     if (!usesSeparateInternalStates()) return;
 
     const id = Number(mesEl.getAttribute('mesid'));
     const message = getContext().chat?.[id];
     if (!message || message.is_user || message.is_system) return;
 
-    const record = stored(message);
+    const inText = writtenInText(message);
+    const record = stored(message) || inText;
+    // One set of states per reply: the labelled section, not a second one in the text.
+    if (record) hideTextCopy(mesEl, 'INTERNAL STATES', inText?.html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&') || '');
     const tail = `:${id}:${message.swipe_id ?? 0}`;
     const busy = [...inFlight].some(k => k.endsWith(tail));
     const failure = [...failures].find(([k]) => k.endsWith(tail))?.[1] || '';

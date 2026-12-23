@@ -8,6 +8,7 @@ import { debugLog } from './constants.js';
 import { dressWithTheme } from './tracker-theme-setting.js';
 import { inventoryBlockHtml, inventoryToText } from './inventory-core.js';
 import { isEditingIn } from './ui-edit-guard.js';
+import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
 import { inventorySettings, inventoryStore, latestReplyId, runInventoryUpdate, editInventoryText, INVENTORY_CHANGED_EVENT } from './inventory.js';
 
 /**
@@ -29,6 +30,7 @@ function place(mesEl, section) {
         || mesEl.querySelector('.sillynpc-status-box')
         || mesEl.querySelector('.mes_text');
     anchor?.insertAdjacentElement('afterend', section);
+    hideTextCopy(mesEl, 'INVENTORY');
 }
 
 function dress(html) {
@@ -47,6 +49,7 @@ function dress(html) {
 export function drawInventorySection(mesEl) {
     if (!mesEl) return;
     mesEl.querySelector(':scope .sillynpc-inventory-section')?.remove();
+    showTextCopy(mesEl, 'INVENTORY');
     const settings = inventorySettings();
     if (!settings.enabled || !getSettings().enabled) return;
     const id = Number(mesEl.getAttribute('mesid'));
