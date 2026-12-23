@@ -50,6 +50,9 @@ export const KIND_EXAMPLES = Object.freeze({
     meal: 'share a meal with a guest',
     archery: 'aim and shoot at a range (Fire Emblem: Archery Range; Bleach: Kidō Range)',
     rhythm: 'parry on the beat, with a song of your own if you like (Fire Emblem: Sparring; Bleach: Sparring Kata)',
+    chain: 'repeat a chain of signs that grows by one each time (Fire Emblem: Tome Recitation; Bleach: Kidō Incantation)',
+    dodge: 'stay out of everything that comes for 75 seconds (Fire Emblem: Mock Battle Gauntlet; Bleach: Cero Barrage)',
+    quest: 'a run with a job, another one in each world (Fire Emblem: Village Rescue; Bleach: Soul Burial; Black Clover: Dungeon Relic; Attack on Titan: Relay Across the District)',
     flight: 'fly, ride or run through rings, or race (Fire Emblem: Flying and Riding)',
     mission: 'Missions, a dungeon with a party of up to four, fights, loot and a rating',
 });

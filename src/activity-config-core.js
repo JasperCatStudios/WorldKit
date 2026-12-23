@@ -169,7 +169,7 @@ export function normalizeActivitySettings(raw) {
 /* ------------------------------------------------------------------ presets */
 
 /** The kinds of activity the module can run. A preset lists which are on, and may relabel them. */
-export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission', 'meal', 'flight', 'archery', 'rhythm']);
+export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission', 'meal', 'flight', 'archery', 'rhythm', 'chain', 'dodge', 'quest']);
 
 /** Tabs of the hub. */
 export const HUB_TABS = Object.freeze([
@@ -200,6 +200,9 @@ export const GENERIC_ACTIVITIES = Object.freeze([
     { id: 'archery', label: 'Archery Range', kind: 'archery', tab: 'training', icon: 'fa-bullseye', blurb: 'Ten shots against your partner: mind the distance and the wind, and let go.', solo: true },
     { id: 'flight', label: 'Ring Flight', kind: 'flight', tab: 'training', icon: 'fa-wind', blurb: 'Fly or ride through the rings before time runs out, or race for them.', solo: true },
     { id: 'rhythm', label: 'Rhythm Duel', kind: 'rhythm', tab: 'training', icon: 'fa-music', blurb: 'Parry on the beat and let the feints pass. To its own beat, or to a song of yours.', solo: true },
+    { id: 'chain', label: 'Signs in a Row', kind: 'chain', tab: 'training', icon: 'fa-link', blurb: 'Signs light up one after another. Repeat them, and the row grows.', solo: true },
+    { id: 'dodge', label: 'Survival Dodge', kind: 'dodge', tab: 'training', icon: 'fa-shield-halved', blurb: 'Things come from every side. Stay out of all of it for 75 seconds.', solo: true },
+    { id: 'quest', label: 'Quest Run', kind: 'quest', tab: 'training', icon: 'fa-person-running', blurb: 'Run, jump and climb with a job to do. Every world has its own.', solo: true },
     { id: 'exam', label: 'Exam', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass it to raise a skill one rank and earn a credential. Needs an examiner.' },
     { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Plant, care and come back later. Three good visits in a row and it is harvest time.', solo: true },
 ]);
@@ -281,7 +284,7 @@ function normalizeActivity(raw) {
         ...(kind === 'harvest' ? { mode: HARVEST_MODES.includes(r.mode) ? r.mode : (HARVEST_MODES.includes(id) ? id : '') } : {}),
         ...(Object.keys(extra).length ? { extra } : {}),
         label: text(r.label, 40) || id,
-        tab: HUB_TABS.some(t => t[0] === r.tab) ? r.tab : (kind === 'memory' || kind === 'mastermind' || kind === 'exam' ? 'study' : kind === 'craft' ? 'crafting' : kind === 'mission' ? 'missions' : kind === 'drill' || kind === 'flight' || kind === 'archery' || kind === 'rhythm' ? 'training' : 'leisure'),
+        tab: HUB_TABS.some(t => t[0] === r.tab) ? r.tab : (kind === 'memory' || kind === 'mastermind' || kind === 'exam' ? 'study' : kind === 'craft' ? 'crafting' : kind === 'mission' ? 'missions' : kind === 'drill' || kind === 'flight' || kind === 'archery' || kind === 'rhythm' || kind === 'chain' || kind === 'dodge' || kind === 'quest' ? 'training' : 'leisure'),
         icon: /^fa-[a-z0-9-]+$/.test(String(r.icon || '')) ? r.icon : 'fa-star',
         blurb: text(r.blurb, 120),
         // A looping music tag from the sound map, played while this activity is open (empty means none).

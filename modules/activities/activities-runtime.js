@@ -290,7 +290,7 @@ export function energyStatus(activity) {
 }
 
 /** The activity kinds that train a skill and so earn the streak bonus. */
-const TRAINING_KINDS = ['memory', 'mastermind', 'drill', 'flight', 'archery', 'rhythm'];
+const TRAINING_KINDS = ['memory', 'mastermind', 'drill', 'flight', 'archery', 'rhythm', 'chain', 'dodge', 'quest'];
 
 /**
  * What the screens show about an activity's streak: the days in a row (overall and with this partner), how many times in all,
