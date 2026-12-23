@@ -1548,10 +1548,11 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 ### What you can do
 
 - **Tea Time:** pick a tea, steep it, pour it in the right moment, offer a plate and talk. The guest reacts to the tea, the food and the talk.
-- **Cooking:** a hands-on kitchen (chop, stir, sear, season, pour, plate). **Classic cooking** switches to three timing taps. **Share a Meal** serves the dish to a character afterwards.
+- **Cooking:** a busy kitchen with different steps for every dish, such as scaling, kneading, frying, grilling and seasoning. The **Recipe creator** builds a recipe from your items, has one written by your model, or takes one pasted from a chat. **Share a Meal** serves the dish to a character afterwards.
 - **Share a Meal:** choose a dish and eat with somebody, no cooking needed. Food from your pack can go on the table too, and one you cooked well counts for more.
 - **A portrait for the table:** on a character's profile, **Gallery**, **Tea Time and Share a Meal portrait** takes an upload or one of their pictures. The best size is 800 x 1200, upright. See [the portrait guide](ACTIVITIES.md#portraits-for-tea-time-and-share-a-meal).
-- **Fishing and Gardening:** wait for a bite and reel it in, or keep plants happy three visits in a row, coming back later in between.
+- **Fishing and Gardening:** cast near a shadow, strike when the float goes under and keep the line's tension in the green; or keep plants happy three visits in a row, coming back later in between. A caught fish can go into any recipe that asks for a fish.
+- **Rhythm Duel:** a sparring bout to a beat, or to a song of your own from the music folder.
 - **Crafting:** alchemy and smithing.
 - **Study:** a matching-pairs game that builds what a character knows.
 - **Missions:** a dungeon for you and up to three others, on Easy, Normal or Hard. Climb a map that is new every time, choose your way past fights, elites, **?** places, treasure and camps, and beat the boss. Fights are in the Combat window. **Make a dungeon with AI** makes more. See [Missions](ACTIVITIES.md#missions).
@@ -1560,7 +1561,7 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 
 ### Settings
 
-The Activities pane groups its settings: **General** (on, button, How to play), **Table talk and the model** (talk, built-in lines, cooldowns, messages sent), **How the games play** (classic cooking, easier timing, study board, difficulty, controls, action keys), **Skills and energy** (XP, energy cost, story minutes) and **Music and sound** (music, volume, sound map address).
+The Activities pane groups its settings: **General** (on, button, How to play), **Table talk and the model** (talk, built-in lines, cooldowns, messages sent), **How the games play** (easier timing, study board, difficulty, controls, action keys), **Skills and energy** (XP, energy cost, story minutes) and **Music and sound** (music, volume, music folder, sound map address).
 
 - Energy cost only works while the Vitals tracker is on and tracks energy.
 - The sound map address points at a sound map file of your own. An example is in `docs/examples/sound-map-example.json`. A missing file is silent.

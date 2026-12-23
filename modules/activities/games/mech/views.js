@@ -76,11 +76,10 @@ function firstOf(id, makeUrls) {
  * Adds an SVG <image> for a manifest key, invisible until its picture loads. `onLoad` runs then (hide the plain shape there).
  * Returns { el, loaded }.
  */
-function artImage(parent, key, vars, attrs, onLoad, alsoKey = null) {
+function artImage(parent, key, vars, attrs, onLoad) {
     const el = S('image', { ...attrs, opacity: 0, 'pointer-events': 'none' }, parent);
     const handle = { el, loaded: false };
-    const lookup = alsoKey ? firstOf(`${key}+${alsoKey}|${JSON.stringify(vars)}`, () => [...artUrls(key, vars), ...artUrls(alsoKey, vars)]) : firstArt(key, vars);
-    lookup.then((url) => {
+    firstArt(key, vars).then((url) => {
         if (!url || !el.isConnected) return;
         el.setAttribute('href', url);
         el.setAttribute('opacity', attrs.opacity ?? 1);
@@ -91,12 +90,7 @@ function artImage(parent, key, vars, attrs, onLoad, alsoKey = null) {
 }
 
 const prop = (part, parent, attrs, onLoad) => artImage(parent, 'mech.prop', { set: 'kitchen', part }, { preserveAspectRatio: 'xMidYMid meet', ...attrs }, onLoad);
-const food = (item, parent, attrs, onLoad) => artImage(parent, 'mech.food', { item }, { preserveAspectRatio: 'xMidYMid meet', ...attrs }, onLoad, 'mech.item');
-
-/** Puts the kitchen background behind a stage element when its picture is there. */
-export function paintBench(stageEl) {
-    firstArt('mech.bench', {}).then((url) => { if (url && stageEl.isConnected) stageEl.style.background = `#23262b url("${url}") center / cover`; });
-}
+const food = (item, parent, attrs, onLoad) => artImage(parent, 'mech.item', { item }, { preserveAspectRatio: 'xMidYMid meet', ...attrs }, onLoad);
 
 /** A plain colour for a food by its picture name, used when there is no picture of it. */
 export function itemColor(item) {
@@ -225,73 +219,6 @@ function stirView(svg) {
             set(needle, { x: 30 + Math.min(1, v.speed / max) * 100 - 1 });
             set(cue, { opacity: v.cue ? 1 : 0 });
             void withArt;
-        },
-    };
-}
-
-/* ------------------------------------------------------------------ sear */
-
-const DONE_COLOR = { pale: '#e8dcc8', 'almost golden': '#e5c27a', golden: '#d9a441', dark: '#8b5a1e', burnt: '#1d1b19' };
-const PAN_AT = { x: 70, y: 66 };       // the middle of the inside of the frying pan, on the stage
-const PAN_SCALE = 0.46;
-const FISH_SCALE = 62 / 270;
-
-function searView(svg, step) {
-    const item = step?.art?.item || 'fish-fillet';
-    const g = S('g', {}, svg);
-    const panShapes = [
-        S('ellipse', { cx: PAN_AT.x, cy: PAN_AT.y + 2, rx: 52, ry: 28, fill: '#bfc3c8' }, g),
-        S('ellipse', { cx: PAN_AT.x, cy: PAN_AT.y, rx: 46, ry: 23, fill: COLORS.pan }, g),
-        S('rect', { x: 112, y: PAN_AT.y - 2, width: 40, height: 6, rx: 3, fill: '#555' }, g),
-    ];
-    const flames = Array.from({ length: 5 }, (_, i) => S('ellipse', { cx: 40 + i * 15, cy: 94, rx: 4, ry: 6, fill: '#f6b26b' }, g));
-    // The burner picture sits under the pan and its flame brightens with the heat; the plain flames hide when it is there.
-    const stove = prop('stove', g, place('stove', PAN_AT.x, PAN_AT.y - 1, 0.62), () => flames.forEach(f => set(f, { opacity: 0 })));
-    prop('pan', g, place('pan', PAN_AT.x, PAN_AT.y, PAN_SCALE), () => panShapes.forEach(p => set(p, { opacity: 0 })));
-    const fish = S('g', {}, g);
-    const body = S('rect', { x: -22, y: -7, width: 44, height: 14, rx: 7, fill: itemColor(item) }, fish);
-    const tail = S('polygon', { points: '22,0 30,-7 30,7', fill: '#d9a441', opacity: 0.8 }, fish);
-    const eye = S('circle', { cx: -15, cy: -1, r: 1.4, fill: '#333' }, fish);
-    const hideFish = () => [body, tail, eye].forEach(n => set(n, { opacity: 0 }));
-    // The fillet: raw underneath, cooked fading in on top as it browns. The middle of the fillet is the middle of the group.
-    const fishBox = place('fish', 0, 0, FISH_SCALE);
-    const raw = food(item, fish, fishBox, hideFish);
-    const cooked = food(`${item}-cooked`, fish, { ...fishBox, opacity: 0 });
-    const smoke = Array.from({ length: 4 }, (_, i) => S('circle', { cx: 60 + i * 8, cy: 34 - i * 4, r: 3 + i, fill: '#ddd', opacity: 0 }, g));
-    const ringEl = S('circle', { cx: PAN_AT.x, cy: PAN_AT.y, r: 14, fill: 'none', stroke: '#6aa84f', 'stroke-width': 1.4, opacity: 0 }, g);
-    const knob = S('g', {}, svg);
-    S('rect', { x: 146, y: 18, width: 6, height: 64, rx: 3, fill: '#555' }, knob);
-    const win = S('rect', { x: 146, width: 6, rx: 3, fill: '#6aa84f' }, knob);
-    const handle = S('circle', { cx: 149, r: 6, fill: '#e69138' }, knob);
-    const knobArt = artImage(knob, 'mech.prop', { set: 'kitchen', part: 'knob' }, { x: 141, width: 16, height: 16, preserveAspectRatio: 'xMidYMid meet' }, () => set(handle, { opacity: 0 }));
-    const label = S('text', { x: 70, y: 10, 'text-anchor': 'middle', 'font-size': 6, fill: '#fff' }, svg);
-    const hint = S('text', { x: 70, y: 98, 'text-anchor': 'middle', 'font-size': 5, fill: '#fff', opacity: 0.9 }, svg);
-    return {
-        update(v) {
-            const f = v.fillets[0];
-            const flight = f.flight ? f.flight.progress : null;
-            const lift = flight === null ? 0 : Math.sin(flight * Math.PI) * 38;
-            const flip = flight === null ? 0 : flight * 360;
-            set(fish, { transform: `translate(${PAN_AT.x} ${PAN_AT.y - lift}) rotate(${flip})` });
-            set(body, { fill: f.word === 'pale' ? itemColor(item) : (DONE_COLOR[f.word] || DONE_COLOR.pale) });
-            if (cooked.loaded) {
-                const done = clamp((f.d[f.side] - (v.window[0] - 0.3)) / 0.3, 0, 1);
-                set(cooked.el, { opacity: done });
-                cooked.el.style.filter = `brightness(${f.word === 'burnt' ? 0.3 : f.word === 'dark' ? 0.6 : 1})`;
-                if (raw.loaded) raw.el.style.filter = f.word === 'burnt' ? 'brightness(0.3)' : '';
-            }
-            if (stove.loaded) stove.el.style.filter = `brightness(${0.7 + v.heat * 0.6}) saturate(${0.8 + v.heat * 0.6})`;
-            flames.forEach((fl, i) => set(fl, { ry: 3 + v.heat * 9, opacity: 0.4 + v.heat * 0.6, cy: 94 - v.heat * 3 + (i % 2) }));
-            smoke.forEach((sm, i) => set(sm, { opacity: Math.max(0, f.smoke * 0.8 - i * 0.1), fill: f.smoke > 0.6 ? '#555' : '#ddd', cy: 38 - i * 4 - (f.smoke * 4) }));
-            set(ringEl, { opacity: flight !== null && flight > 0.6 ? 1 : 0, r: 14 - Math.max(0, (flight || 0) - 0.6) * 20 });
-            const top = 18 + (1 - v.window[1]) * 64;
-            const h = (v.window[1] - v.window[0]) * 64;
-            set(win, { y: top, height: h });
-            set(handle, { cy: 82 - v.heat * 64 });
-            set(knobArt.el, { y: 82 - v.heat * 64 - 8, transform: `rotate(${-60 + v.heat * 120} 149 ${82 - v.heat * 64})` });
-            const last = f.side >= 1;
-            label.textContent = `Side ${f.side + 1} of 2: ${f.word}`;
-            hint.textContent = flight !== null ? (flight > 0.5 ? 'Catch it now! (tap)' : '') : last ? (f.word === 'golden' ? 'Golden! Tap the food to serve it.' : 'Tap the food when it is golden to serve it.') : (v.controls === 'button' ? 'Hold or tap the action button to heat. Flip button or second action key flips.' : 'Drag the knob. Tap the food or flick it up to flip.');
         },
     };
 }
@@ -477,20 +404,4 @@ function plateView(svg) {
 }
 
 /** A view is `(svg, step) => { update(view, dtMs) }`; `step` is the script step (its art names the food or tool). */
-export const VIEWS = Object.freeze({ slice: sliceView, stir: stirView, sear: searView, sprinkle: sprinkleView, pour: pourView, plate: plateView });
-
-/** A plain dish drawing for the serve reveal: a plate with a shape coloured by how well it went (the cooked fillet picture when it exists). */
-export function dishDrawing(parent, grade, item = 'fish-fillet') {
-    const svg = S('svg', { viewBox: '0 0 160 100', width: '100%', role: 'img', 'aria-label': `The finished dish, ${grade}` }, parent);
-    const plate = S('g', {}, svg);
-    S('ellipse', { cx: 80, cy: 52, rx: 40, ry: 40, fill: '#e9e4da' }, plate);
-    S('ellipse', { cx: 80, cy: 52, rx: 31, ry: 31, fill: '#f8f5ee' }, plate);
-    prop('plate', svg, place('plate', 80, 52, 0.4), () => plate.childNodes.forEach(n => n.setAttribute?.('opacity', 0)));
-    const color = ({ perfect: '#d9a441', good: '#d9b061', fair: '#cfa06a', poor: '#9a6a3a', failed: '#222' })[grade] || '#d9a441';
-    const shape = S('g', {}, svg);
-    S('rect', { x: 52, y: 44, width: 56, height: 18, rx: 9, fill: color }, shape);
-    S('circle', { cx: 60, cy: 50, r: 1.6, fill: '#333' }, shape);
-    if (grade === 'perfect' || grade === 'good') for (const [dx, dy] of [[-30, -8], [32, -6], [10, 14], [-20, 12]]) S('circle', { cx: 80 + dx, cy: 52 + dy, r: 2.4, fill: '#6aa84f' }, svg);
-    if (grade !== 'failed') food(`${item}-cooked`, svg, place('fish', 80, 52, 0.23), () => shape.setAttribute('opacity', 0));
-    return svg;
-}
+export const VIEWS = Object.freeze({ slice: sliceView, stir: stirView, sprinkle: sprinkleView, pour: pourView, plate: plateView });

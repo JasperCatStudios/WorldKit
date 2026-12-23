@@ -18,7 +18,7 @@ import { guideBox } from './guide.js';
  * This file only draws and reports clicks. What the things are, and what happens when they are clicked, is the activity's business
  * (tea-ui.js, meal-ui.js). Every thing is a button with a cut-out picture; when no picture is found it shows a plain icon, so the
  * screen works with no art at all. Art keys: 'tea.tabletop' behind the table, then whatever a spot asks for ('tea.tin', 'tea.set',
- * 'tea.food', 'tea.cup', 'mech.prop', 'mech.food', 'mech.table'); see docs/ASSETS-README.md.
+ * 'tea.food', 'tea.cup', 'mech.prop', 'mech.item', 'mech.table'); see docs/ASSETS-README.md.
  */
 
 const el = (tag, className, text) => {
