@@ -59,9 +59,13 @@ export function createActivityWindow({ onClose, onBack } = {}) {
     // On a phone the talk starts folded to one line: the latest thing said shows here, and a tap opens the chat and the rules.
     const preview = el('div', 'snpc-act-preview');
     who.append(whoName, whoSub, preview);
-    partnerRow.append(avatar, who);
-    partnerRow.title = 'Tap to make the talk bigger or smaller';
-    partnerRow.addEventListener('click', () => root.classList.toggle('is-chat-big'));
+    // Says what a tap on the folded bar does; a press on it is a press on the bar.
+    const talkButton = el('button', 'snpc-act-opentalk');
+    talkButton.type = 'button';
+    const showTalk = (big) => { root.classList.toggle('is-chat-big', big); talkButton.textContent = big ? 'Close chat' : 'Open chat'; talkButton.setAttribute('aria-expanded', String(Boolean(big))); };
+    partnerRow.append(avatar, who, talkButton);
+    partnerRow.title = 'Open or close the chat';
+    partnerRow.addEventListener('click', () => showTalk(!root.classList.contains('is-chat-big')));
 
     const tabs = el('div', 'snpc-act-tabs');
     tabs.setAttribute('role', 'tablist');
@@ -217,8 +221,10 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         setView(view) {
             const play = view === 'play';
             // Every new screen starts with the talk folded again (on a phone).
-            root.classList.remove('is-chat-big');
+            showTalk(false);
             root.dataset.view = play ? 'play' : 'hub';
+            // A long setup screen was scrolled down to its Start button; what comes next begins at its top.
+            main.scrollTop = 0;
             // The side panel belongs to the play view only; it must come back whenever a game starts.
             isPlay = play;
             applyPanels();
@@ -231,6 +237,8 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         setPartner(name, picture = '', sub = '') {
             whoName.textContent = name || '';
             whoSub.textContent = sub;
+            // On your own the folded bar has nobody to name, only the chat to open.
+            partnerRow.classList.toggle('is-alone', sub === 'Playing alone');
             if (picture) { avatar.src = picture; avatar.style.display = ''; } else { avatar.removeAttribute('src'); avatar.style.display = 'none'; }
         },
         setSub(text) { whoSub.textContent = text; },

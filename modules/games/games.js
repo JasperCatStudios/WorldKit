@@ -104,7 +104,7 @@ const I18N = {
         pig_to: 'to {target}', this_turn: 'This turn', roll: 'Roll', bank: 'Bank',
         trump: 'Trump', tricks: 'Tricks',
         send_result: 'Send result to chat', play_again: 'Play again',
-        game_table: 'Game Table', at_table: 'at the table', say_something: 'Say something to your opponent...',
+        game_table: 'Game Table', open_chat: 'Open chat', close_chat: 'Close chat', at_table: 'at the table', say_something: 'Say something to your opponent...',
         result_added: 'Result added to the input field — press Send.',
         gn_ttt: 'Tic-Tac-Toe', gn_bs: 'Battleship', gn_chess: 'Chess', gn_bj: '21 (Blackjack)',
         gn_rps: 'Rock-Paper-Scissors', gn_poker: 'Poker', gn_pig: 'Dice', gn_whist: 'Whist',
@@ -200,7 +200,7 @@ const I18N = {
         pig_to: 'до {target}', this_turn: 'За ход', roll: 'Бросок', bank: 'В банк',
         trump: 'Козырь', tricks: 'Взятки',
         send_result: 'Отправить результат в чат', play_again: 'Сыграть ещё',
-        game_table: 'Игровой стол', at_table: 'за столом', say_something: 'Скажи что-нибудь противнику...',
+        game_table: 'Игровой стол', open_chat: 'Открыть чат', close_chat: 'Закрыть чат', at_table: 'за столом', say_something: 'Скажи что-нибудь противнику...',
         result_added: 'Результат добавлен в поле ввода — нажми «Отправить».',
         gn_ttt: 'крестики-нолики', gn_bs: 'морской бой', gn_chess: 'шахматы', gn_bj: '21 (блэкджек)',
         gn_rps: 'камень-ножницы-бумага', gn_poker: 'покер', gn_pig: 'кости', gn_whist: 'вист',
@@ -2650,6 +2650,7 @@ function renderGameModal() {
                                 <div class="rpg-game-opp-name" id="rpg-game-opp-name">${escapeHtml(name)}</div>
                                 <div class="rpg-game-opp-status">${t('at_table')}</div>
                             </div>
+                            <button type="button" class="rpg-game-opentalk" aria-expanded="false">${t('open_chat')}</button>
                         </div>
                         <div class="rpg-game-chat-tabs" role="tablist"><button type="button" class="rpg-game-log-tab" role="tab" aria-selected="false" data-view="log">Game log</button><button type="button" class="rpg-game-log-tab is-active" role="tab" aria-selected="true" data-view="chat">Chat</button></div><div class="rpg-game-chat" id="rpg-game-chat-log" data-view="chat"></div>
                         <select id="rpg-game-talk-to" class="rpg-game-talk-to" style="display:none"></select>
@@ -2664,7 +2665,10 @@ function renderGameModal() {
         modal = $('#rpg-game-modal');
         // On a small screen the table chat is a strip under the game; tapping the opponent's row
         // grows it, and again shrinks it. (Only the small-screen CSS reads this class.)
-        modal.on('click', '.rpg-game-opponent', () => modal.toggleClass('rpg-chat-big'));
+        modal.on('click', '.rpg-game-opponent', () => {
+            modal.toggleClass('rpg-chat-big'); const big = modal.hasClass('rpg-chat-big');
+            modal.find('.rpg-game-opentalk').text(t(big ? 'close_chat' : 'open_chat')).attr('aria-expanded', String(big));
+        });
         makeModalDraggable(document.getElementById('rpg-game-modal'), document.getElementById('rpg-game-drag'));
     }
     // Refresh opponent name + avatar every time (so switching characters in a group updates the table)

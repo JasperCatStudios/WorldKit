@@ -33,3 +33,13 @@ test('redraw: each game opened again and again, nothing doubles or stays behind'
     for (const kind of ['chain', 'dodge', 'quest']) for (let i = 0; i < 5; i++) { await open(kind); assert.equal(main().querySelectorAll('.snpc-fly').length, 1); t.advance(400); }
     main().replaceChildren(); const left = await leftovers(t, before); assert.equal(left.frames, 0); assert.equal(left.listeners, 0, JSON.stringify(left.by));
 });
+test('a tap that starts and ends between two frames still counts once', async () => {
+    t.setDevice('phone'); const h = await open('quest', { world: 'bleach' }); const pads = main().querySelectorAll('.snpc-pad'); t.advance(300);
+    t.fire(pads[2], 'pointerdown', { pointerId: 1, pointerType: 'touch', button: 0 }); t.fire(pads[2], 'pointerup', { pointerId: 1, pointerType: 'touch', button: 0 }); const x = h.run.p.x; t.advance(120);
+    assert.ok(h.run.p.x > x + 1, 'the flash step happened'); const y = h.run.p.x; t.advance(1500); assert.ok(h.run.p.x - y < 5, 'and only one');
+});
+test('the folded talk says Open chat, and Close chat when it is open', async () => {
+    t.setDevice('phone'); const row = win.main.parentElement.querySelector('.snpc-act-partner'); const b = row.querySelector('.snpc-act-opentalk'); win.setPartner('Player', '', 'Playing alone'); win.setView('play');
+    assert.equal(b.textContent, 'Open chat'); assert.ok(row.classList.contains('is-alone')); b.click(); assert.equal(b.textContent, 'Close chat'); assert.equal(b.getAttribute('aria-expanded'), 'true'); row.click(); assert.equal(b.textContent, 'Open chat');
+    b.click(); win.setView('play'); assert.equal(b.textContent, 'Open chat', 'a new screen starts folded'); win.setPartner('Rukia', '', 'Easy'); assert.ok(!row.classList.contains('is-alone'));
+});

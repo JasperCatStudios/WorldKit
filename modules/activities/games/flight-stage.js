@@ -36,11 +36,11 @@ export function createFlightStage({ run, rival = 'Rival', backdrop = '', calm = 
     for (const n of [arrow, pops, name, stick]) n.setAttribute('aria-hidden', 'true');
     big.setAttribute('aria-live', 'assertive');
     const buttons = el('div', 'snpc-fly-buttons');
-    const held = new Set();
+    const held = new Set(); const tapped = new Set();   // tapped: a press so quick that it ended before the game looked; it still counts once
     const hold = (label, what) => {
         const b = el('button', `snpc-fly-button is-${what}`, label);
         b.type = 'button';
-        b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch { /* fine */ } held.add(what); b.classList.add('is-down'); });
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch { /* fine */ } held.add(what); tapped.add(what); b.classList.add('is-down'); });
         for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { held.delete(what); b.classList.remove('is-down'); });
         b.addEventListener('contextmenu', e => e.preventDefault());
         buttons.append(b);
@@ -85,15 +85,15 @@ export function createFlightStage({ run, rival = 'Rival', backdrop = '', calm = 
         if (!k || !isOpen() || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
         // Space on another button of the window presses that button.
         if (k === 'action' && e.target?.closest?.('button') && !root.contains(e.target)) return;
-        e.preventDefault(); held.add(k);
+        e.preventDefault(); held.add(k); if (!e.repeat) tapped.add(k);
     };
     const onKeyUp = (e) => { const k = KEYS[e.code]; if (k) held.delete(k); };
-    const letGo = () => { held.clear(); pull = null; stick.hidden = true; };
+    const letGo = () => { held.clear(); tapped.clear(); pull = null; stick.hidden = true; };
     document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKeyUp); window.addEventListener('blur', letGo);
     const input = () => {
         const x = pull ? pull.x : (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
         const y = pull ? pull.y : (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0);
-        return { x, y: invert ? -y : y, action: held.has('action'), boost: held.has('boost') };
+        return { x, y: invert ? -y : y, action: held.has('action') || tapped.has('action'), boost: held.has('boost') };
     };
 
     /* ---- what is written over the picture ---- */
@@ -138,7 +138,8 @@ export function createFlightStage({ run, rival = 'Rival', backdrop = '', calm = 
         last = now;
         // A window put away, or a page in the background, holds the clock.
         if (isOpen() && !document.hidden) {
-            for (const e of stepFlight(run, dt, input())) tell(e);
+            const was = run.t; const said = stepFlight(run, dt, input()); if (run.t !== was) tapped.clear();
+            for (const e of said) tell(e);
             if (done) return;
             if (along) keepUp(dt);
             painter.draw(dt); words();

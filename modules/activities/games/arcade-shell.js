@@ -22,10 +22,12 @@ export function createShell({ className, label, keys, pads = [], face = null, is
     const left = el('div', 'snpc-fly-count'); const right = el('div', 'snpc-fly-points'); const says = el('div', 'snpc-arcade-says'); says.setAttribute('role', 'status');
     root.append(canvas, left, right, says); if (face) root.append(face);
     const row = el('div', 'snpc-pads'); row.hidden = !touchDevice() || !pads.length;
-    const held = new Set(); const by = {};   // what is held, and how often (a key and a button may both hold it)
-    const down = (name) => { by[name] = (by[name] || 0) + 1; if (by[name] === 1) { held.add(name); if (!paused && !done) onDown(name); } };
-    const up = (name) => { by[name] = Math.max(0, (by[name] || 0) - 1); if (!by[name]) held.delete(name); };
-    const letGo = () => { for (const k of Object.keys(by)) by[k] = 0; held.clear(); pressed.clear(); row.querySelectorAll('.is-down').forEach(b => b.classList.remove('is-down')); };
+    const held = new Set(); const fresh = new Set(); const by = {};   // what is held, and how often (a key and a button may both hold it)
+    const down = (name) => { by[name] = (by[name] || 0) + 1; if (by[name] === 1) { held.add(name); fresh.add(name); if (!paused && !done) onDown(name); } };
+    const up = (name) => { by[name] = Math.max(0, (by[name] || 0) - 1); if (!by[name] && !fresh.has(name)) held.delete(name); };
+    // A tap so quick that it ended before the game looked still counts for one look.
+    const seen = () => { for (const name of fresh) if (!by[name]) held.delete(name); fresh.clear(); };
+    const letGo = () => { for (const k of Object.keys(by)) by[k] = 0; held.clear(); fresh.clear(); pressed.clear(); row.querySelectorAll('.is-down').forEach(b => b.classList.remove('is-down')); };
     for (const [name, words, more = ''] of pads) {
         const b = el('button', `snpc-pad ${more}`.trim(), words); b.type = 'button'; b.dataset.does = name;
         let on = false; const off = () => { if (on) { on = false; b.classList.remove('is-down'); up(name); } };
@@ -67,7 +69,7 @@ export function createShell({ className, label, keys, pads = [], face = null, is
         const hold = !isOpen() || document.hidden;
         if (hold !== paused) { paused = hold; if (hold) letGo(); }
         if (!paused) {
-            clock += dt; fit(); update(dt);
+            clock += dt; fit(); update(dt); if (dt) seen();
             // A fault in the drawing never stops the game: it is said once and the next picture is tried.
             if (!done && cx) { try { cx.save(); draw(cx, w, h, clock); } catch (err) { if (!broke++) console.warn('[Worldkit] a picture of the game failed', err); } finally { cx.restore(); cx.globalAlpha = 1; cx.setLineDash([]); cx.shadowBlur = 0; } }
         }

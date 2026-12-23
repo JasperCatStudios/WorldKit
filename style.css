@@ -3479,8 +3479,9 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     #rpg-game-modal.rpg-chat-big .rpg-game-sidebar { flex-basis: 64%; }
     #rpg-game-modal .rpg-game-opponent { padding: 6px 10px; gap: 8px; cursor: pointer; }
     #rpg-game-modal .rpg-game-opponent > div { display: flex; align-items: baseline; gap: 8px; }
-    #rpg-game-modal .rpg-game-opponent::after { content: '\f077'; font-family: 'Font Awesome 6 Free'; font-weight: 900; margin-left: auto; opacity: .55; font-size: .8rem; }
-    #rpg-game-modal.rpg-chat-big .rpg-game-opponent::after { content: '\f078'; }
+    #rpg-game-modal .rpg-game-opentalk { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-left: auto; padding: 4px 0 4px 8px; border: 0; background: none; color: #ead4ae; font-family: inherit; font-size: .9rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+    #rpg-game-modal .rpg-game-opentalk::after { content: '\f077'; font-family: 'Font Awesome 6 Free'; font-weight: 900; opacity: .7; font-size: .8rem; }
+    #rpg-game-modal.rpg-chat-big .rpg-game-opentalk::after { content: '\f078'; }
     #rpg-game-modal .rpg-game-opp-avatar { width: 30px; height: 30px; }
     #rpg-game-modal .rpg-game-input-container { padding: 6px 8px; }
     /* The boards were drawn at fixed pixel sizes made for a wide window. */

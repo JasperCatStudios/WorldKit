@@ -63,7 +63,7 @@
 /* A part that is hidden stays hidden, whatever its own rule says about flex or grid. */
 .snpc-act [hidden] { display: none !important; }
 .snpc-act-back:hover { border-color: #a4947d; }
-.snpc-act-preview { display: none; }
+.snpc-act-preview, .snpc-act-opentalk { display: none; }
 
 .snpc-act-body { display: flex; gap: 12px; padding: 12px; flex: 1 1 auto; min-height: 0; }
 .snpc-act-main {
@@ -439,8 +439,13 @@
     .snpc-act:not(.is-chat-big) :is(.snpc-act-input, .snpc-act-talkto) { display: none; }
     .snpc-act:not(.is-chat-big) .snpc-act-side { flex: 0 0 auto; min-height: 0; max-height: none; padding-top: 4px; padding-bottom: 4px; }
     .snpc-act-preview { display: block; font-size: 0.85rem; color: #d8cebf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; }
-    .snpc-act-partner::after { content: '\f077'; font-family: 'Font Awesome 6 Free'; font-weight: 900; margin-left: auto; opacity: .6; font-size: .85rem; }
-    .snpc-act.is-chat-big .snpc-act-partner::after { content: '\f078'; }
+    .snpc-act-partner > :nth-child(2) { min-width: 0; flex: 0 1 auto; }
+    .snpc-act-opentalk { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-left: auto; padding: 4px 0 4px 8px; border: 0; background: none; color: #ead4ae; font-family: inherit; font-size: 0.95rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+    .snpc-act-opentalk::after { content: '\f077'; font-family: 'Font Awesome 6 Free'; font-weight: 900; opacity: .7; font-size: .85rem; }
+    .snpc-act.is-chat-big .snpc-act-opentalk::after { content: '\f078'; }
+    /* On your own there is nobody to name on the folded bar. */
+    .snpc-act:not(.is-chat-big) .snpc-act-partner.is-alone > :not(.snpc-act-opentalk) { display: none; }
+    .snpc-act:not(.is-chat-big) .is-alone .snpc-act-opentalk { flex: 1 1 auto; margin: 0; padding-left: 0; justify-content: space-between; }
     .snpc-act.is-chat-big .snpc-act-preview { display: none; }
     /* A long setup screen keeps its Start / Back row in view. */
     .snpc-act-stickyrow { position: sticky; bottom: 0; z-index: 2; padding: 6px 0; background: #2b2a2c; }
@@ -941,7 +946,8 @@
 .snpc-fly-sheet { margin: 8px 0; padding: 8px 12px; border-left: 3px solid #a4947d; }
 .snpc-fly-sheet p { margin: 2px 0; }
 @media (max-width: 600px) {
-    .snpc-fly { aspect-ratio: 4 / 5; max-height: 66dvh; }
+    /* The buttons are in the lower corner of the picture, so all of it must be on the screen. */
+    .snpc-fly { aspect-ratio: 4 / 5; min-height: 200px; max-height: min(66dvh, calc(100dvh - 320px)); }
     .snpc-garden { aspect-ratio: 4 / 5.4; max-height: 54dvh; }
     .snpc-fishing { max-height: 54dvh; }
     .snpc-kitchen { aspect-ratio: 4 / 5; max-height: min(54dvh, calc(100dvh - 352px)); }
@@ -1000,8 +1006,37 @@
     .is-arcade .snpc-fly { min-height: 180px; max-height: min(58dvh, calc(100dvh - 325px)); }
     .is-arcade .snpc-fishing-box:has(.snpc-pads:not([hidden])) .snpc-fly { max-height: min(46dvh, calc(100dvh - 372px)); }
 }
+/* A drill on a phone: the lanes and the buttons under them are on the screen together. */
+@media (max-width: 600px) and (min-height: 481px) {
+    .snpc-act-drill.is-beat .snpc-drill-stage { max-height: min(52dvh, calc(100dvh - 405px)); }
+    .snpc-act-drill.is-swipe .snpc-drill-stage { min-height: 150px; max-height: calc(100dvh - 500px); }
+    .snpc-act-drill.is-swipe .snpc-drill-post { width: auto; height: 74%; }
+    .snpc-act-drill.is-swipe .snpc-drill-pad { grid-template-rows: repeat(3, 40px); }
+    .snpc-act-drill.is-swipe .snpc-act-guide-tag { display: none; }
+    .snpc-act-drill.is-track .snpc-drill-stage { min-height: 200px; max-height: min(60dvh, calc(100dvh - 350px)); }
+    .snpc-rhythm { min-height: 150px; max-height: min(40dvh, calc(100dvh - 420px)); }
+}
+@media (max-width: 600px) and (min-height: 481px) and (max-height: 600px) {
+    .snpc-act-drill .snpc-act-guide { display: none; }
+    .snpc-act-drill.is-beat .snpc-drill-stage { max-height: calc(100dvh - 320px); }
+    .snpc-act-drill.is-swipe .snpc-drill-stage { max-height: calc(100dvh - 410px); }
+}
 /* A phone held sideways: the field takes the room, and the buttons lie on its lower edge. */
 @media (max-height: 480px) {
+    .snpc-act:has(.snpc-act-flight, .snpc-act-drill):not(.is-chat-big) .snpc-act-side { display: none; }
+    .snpc-act-flight:has(.snpc-fly) .snpc-act-guide, .snpc-act-drill .snpc-act-guide { display: none; }
+    .snpc-fly-place { min-height: 0; }
+    .snpc-fly-place > .snpc-fly { min-height: 0; aspect-ratio: auto; height: calc(100dvh - 174px); max-height: none; }
+    .snpc-act-drill .snpc-drill-stage { max-height: calc(100dvh - 225px); min-height: 0; }
+    .snpc-act-drill.is-beat .snpc-drill-stage { aspect-ratio: auto; height: calc(100dvh - 275px); }
+    .snpc-act-drill.is-track .snpc-drill-stage { aspect-ratio: auto; height: calc(100dvh - 195px); min-height: 0; max-height: none; }
+    /* Swiping needs no arrows under it, and the post keeps to the height there is. */
+    .snpc-act-drill.is-swipe .snpc-drill-controls { display: none; }
+    .snpc-act-drill.is-swipe .snpc-drill-post { width: auto; height: 86%; }
+    /* The rhythm game: the arrows beside the picture instead of under it. */
+    .snpc-fishing-box:has(> .snpc-rhythm) { display: flex; align-items: center; gap: 10px; }
+    .snpc-fishing-box > .snpc-rhythm { flex: 1 1 auto; width: auto; min-width: 0; min-height: 0; aspect-ratio: auto; height: calc(100dvh - 165px); max-height: none; }
+    .snpc-rhythm + .snpc-pads.is-cross:not([hidden]) { flex: 0 0 216px; margin: 0; }
     .snpc-act:has(.is-arcade):not(.is-chat-big) .snpc-act-side { display: none; }
     .snpc-arcade-head { display: none; }
     .is-arcade .snpc-fly { min-height: 0; aspect-ratio: auto; height: calc(100dvh - 165px); max-height: none; }
