@@ -148,3 +148,92 @@ test('a conflict that says the opposite is only pointed out', () => {
     assert.equal(D.conflictSuggestion(at(-70), { kind: 'war' }), null);
     assert.equal(D.conflictSuggestion(at(-70), null), null);
 });
+
+/* ---- in the store and the world record ---- */
+
+const S = await import('../src/cognition-store-core.js');
+const K = await import('../src/cognition-kin-core.js');
+const T = await import('../src/cognition-transfer-core.js');
+
+const chatLog = () => ['d0', 'd1', 'd2', 'd3'].map(d => ({ send_date: d }));
+/** One message's read that kept one change. */
+function readChange(s, i, delta, { swipe = 0, why = '' } = {}) {
+    const key = S.readKey(i, swipe);
+    const read = S.beginRead(s, { key, messageId: i, swipeId: swipe, sendDate: `d${i}` });
+    const rec = S.addRecord(s, 'standing', { a: 'Blue Lions', b: 'Black Eagles', delta, why, source: { type: 'chat', messageId: i, swipeId: swipe, key, sendDate: `d${i}` } });
+    S.noteAdded(read, 'standing', rec.id);
+    return rec;
+}
+const scoreOf = (s) => D.standingBetween(world([{ a: 'bl', b: 'be', score: 10 }]), s, 'bl', 'be').score;
+
+test('a delete, a swipe and a re-read each take back only their own change', () => {
+    const s = S.emptyStore();
+    readChange(s, 1, -15); readChange(s, 2, -5); readChange(s, 3, 30);
+    S.addRecord(s, 'standing', { a: 'Blue Lions', b: 'Black Eagles', delta: 5, by: 'hand' });
+    assert.equal(scoreOf(s), 25);
+    const log = chatLog();
+    log.splice(2, 1);   // message 2 deleted
+    assert.deepEqual(S.reconcileWithChat(s, log), { moved: 1, reverted: 1 });
+    assert.equal(scoreOf(s), 30);
+    assert.equal(s.standing.find(x => x.delta === 30).source.key, S.readKey(2, 0), 'the later one follows its message');
+    S.revertRead(s, S.readKey(2, 0), 'light');   // swiped away
+    assert.equal(scoreOf(s), 0);
+    readChange(s, 1, -30);   // read again
+    assert.equal(scoreOf(s), -15);
+    assert.equal(s.standing.length, 2, 'the hand-made one stayed');
+});
+
+test('the store repairs and keeps standing, and an older chat has none', () => {
+    const old = S.normalizeStore({ version: 1, events: [] });
+    assert.deepEqual([old.standing, old.standingBase], [[], []]);
+    const s = S.emptyStore();
+    const rec = S.addRecord(s, 'standing', { a: 'Blue Lions', b: 'Black Eagles', delta: -15, why: 'an insult', source: { type: 'chat', messageId: 2, key: '2:0' } });
+    s.standing.push({ a: '', b: 'x', delta: 5 }, { a: 'A', b: 'B', delta: 0 }, null);
+    s.standingBase = [{ a: 'Blue Lions', b: 'Black Eagles', sum: 5 }, 'x'];
+    const again = S.normalizeStore(JSON.parse(JSON.stringify(s)));
+    assert.deepEqual(again.standing, [rec]);
+    assert.equal(scoreOf(again), 0);
+    for (let i = 0; i < 510; i++) S.addRecord(s, 'standing', { a: 'Blue Lions', b: 'Black Eagles', delta: i % 2 ? 5 : -5 });
+    const before = scoreOf(S.normalizeStore(s));
+    const full = S.normalizeStore(s);
+    S.applyCaps(full);
+    assert.equal(full.standing.length, 500);
+    assert.equal(scoreOf(full), before);
+});
+
+test('the world record, its file and a merge carry the starts; a file from before has none', () => {
+    const w = K.normalizeWorld({ circles: circles.map(c => ({ ...c, members: [] })), standing: [{ a: 'bl', b: 'be', score: -40, note: 'the border' }] });
+    assert.equal(w.standing.length, 1);
+    const file = JSON.parse(JSON.stringify(K.worldToFile(w, () => '')));
+    assert.deepEqual(file.standing, [{ a: 'Blue Lions', b: 'Black Eagles', score: -40, note: 'the border' }]);
+    const back = K.worldFromFile(file);
+    assert.equal(D.standingBetween(back, null, back.circles.find(c => c.name === 'Blue Lions').id, back.circles.find(c => c.name === 'Black Eagles').id).score, -40);
+    assert.equal(K.worldFromFile(K.partOf(file, 'circles')).standing.length, 1, 'the circles file has it');
+    assert.equal(K.partOf(file, 'tree').standing, undefined);
+    const { standing, ...older } = file;
+    assert.deepEqual(K.worldFromFile(older).standing, []);
+    const mine = K.normalizeWorld({ circles: [{ id: 'q', name: 'Blue Lions' }, { id: 'r', name: 'Golden Deer' }] });
+    const both = K.mergeWorld(mine, back);
+    assert.equal(both.standing.length, 1);
+    assert.equal(both.standing[0].a, 'q', 'by the circle already here');
+    assert.deepEqual(K.takeOut(both, K.addedTo(mine, both)), mine);
+    assert.deepEqual(K.normalizeWorld({ ...w, circles: w.circles.filter(c => c.id !== 'be') }).standing, [], 'a circle that goes takes its standing');
+});
+
+test('a chat file carries the changes and what older ones added up to, once', () => {
+    const roster = S.makeRoster([], null);
+    const s = S.emptyStore();
+    readChange(s, 1, -15, { why: 'an insult' }); readChange(s, 2, -15, { why: 'an insult' });
+    s.standingBase = [{ a: 'Blue Lions', b: 'Black Eagles', sum: 5 }];
+    const file = JSON.parse(JSON.stringify(T.exportCognition(s, roster)));
+    const into = S.emptyStore();
+    const got = T.importCognition(into, file, roster);
+    assert.equal(got.added.standing, 2);
+    assert.match(T.describeImport(got), /2 changes in how circles stand/);
+    assert.equal(scoreOf(into), scoreOf(s));
+    assert.equal(into.standing[0].source.type, 'import', 'no message of this chat takes it back');
+    T.importCognition(into, file, roster);
+    assert.equal(scoreOf(into), scoreOf(s), 'twice is once');
+    T.importCognition(into, T.exportCognition(S.emptyStore(), roster), roster, { mode: 'replace' });
+    assert.equal(scoreOf(into), 10);
+});

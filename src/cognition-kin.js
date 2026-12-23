@@ -410,8 +410,9 @@ export function kinForCharacterFile(characters) {
             partners: rec.partners.filter(l => keys.has(l.a) || keys.has(l.b)),
             circles: rec.circles.map(c => ({ ...c, members: c.members.filter(m => keys.has(m.key)) }))
                 .filter(c => c.members.length || rec.circles.some(x => x.parentId === c.id)),
-            // The conflicts between the circles that go out (normalizing drops the rest).
+            // The conflicts and standings between the circles that go out (normalizing drops the rest).
             conflicts: rec.conflicts,
+            standing: rec.standing,
         });
         const used = new Set([...part.parents.flatMap(l => [l.parent, l.child]), ...part.partners.flatMap(l => [l.a, l.b]), ...part.circles.flatMap(c => c.members.map(m => m.key))]);
         part.people = part.people.filter(p => used.has(p.key) || keys.has(p.key));

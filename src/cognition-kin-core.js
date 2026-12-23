@@ -27,6 +27,7 @@
  */
 
 import { normalizeCircles } from './cognition-circles-core.js';
+import { normalizeStandings, standingToFile, standingFromFile, mergeStandings } from './cognition-standing-core.js';
 import { normalizeConflicts, conflictsToFile, conflictsFromFile, conflictBetween } from './cognition-conflicts-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -140,7 +141,7 @@ export function normalizePartnerLink(raw) {
 }
 
 export function emptyWorld() {
-    return { people: [], parents: [], partners: [], circles: [], conflicts: [], pairSecrets: [] };
+    return { people: [], parents: [], partners: [], circles: [], conflicts: [], standing: [], pairSecrets: [] };
 }
 
 /** Whether `a` is an ancestor of `b` through any parent link (or is `b`). */
@@ -199,6 +200,7 @@ export function normalizeWorld(raw) {
     }
     out.circles = normalizeCircles(r.circles, keys);
     out.conflicts = normalizeConflicts(r.conflicts, out.circles);
+    out.standing = normalizeStandings(r.standing, out.circles);
     for (const x of Array.isArray(r.pairSecrets) ? r.pairSecrets : []) {
         const sec = normalizePairSecret(x);
         if (!known(sec.a) || !known(sec.b) || sec.a === sec.b || pairSecretOf(out, sec.a, sec.b)) continue;
@@ -527,6 +529,7 @@ export function worldToFile(world, nameOf) {
             members: c.members.map(m => ({ name: name(m.key), role: m.role, secret: m.secret, note: m.note, ...(m.rank ? { rank: m.rank } : {}) })),
         })),
         conflicts: conflictsToFile(world),
+        standing: standingToFile(world),
         pairSecrets: (world.pairSecrets || []).map(x => ({ a: name(x.a), b: name(x.b), knownBy: x.knownBy.map(name).filter(Boolean), cover: x.cover })),
     };
 }
@@ -572,6 +575,7 @@ export function worldFromFile(file, cards = []) {
     }
     world.circles = circles;
     world.conflicts = conflictsFromFile(f.conflicts, normalizeCircles(structuredClone(circles)));
+    world.standing = standingFromFile(f.standing, normalizeCircles(structuredClone(circles)));
     for (const x of Array.isArray(f.pairSecrets) ? f.pairSecrets : []) {
         if (!isObj(x)) continue;
         world.pairSecrets.push({ a: keyFor(x.a), b: keyFor(x.b), knownBy: (x.knownBy || []).map(keyFor).filter(Boolean), cover: x.cover });
@@ -581,7 +585,7 @@ export function worldFromFile(file, cards = []) {
 
 /**
  * One part of a whole file (worldToFile): the family tree (its people, links and the secrets
- * between two) or the circles (their members, the circles and their conflicts).
+ * between two) or the circles (their members, the circles, their conflicts and how they stand).
  * @param {object} file
  * @param {'tree'|'circles'} part
  */
@@ -594,7 +598,7 @@ export function partOf(file, part) {
         : list(f.circles).flatMap(c => list(c?.members).map(m => m?.name)));
     const out = { people: list(f.people).filter(p => keep.has(p?.name)) };
     if (part === 'tree') Object.assign(out, { parents: list(f.parents), partners: list(f.partners), pairSecrets: list(f.pairSecrets) });
-    else Object.assign(out, { circles: list(f.circles), conflicts: list(f.conflicts) });
+    else Object.assign(out, { circles: list(f.circles), conflicts: list(f.conflicts), standing: list(f.standing) });
     return out;
 }
 
@@ -632,6 +636,7 @@ export function mergeWorld(into, add) {
         if (!a || (x.b && !b) || conflictBetween(out.conflicts, a, b)) continue;
         out.conflicts.push({ ...x, a, b });
     }
+    out.standing = mergeStandings(out.standing, extra.standing, ids);
     for (const x of extra.pairSecrets || []) if (!pairSecretOf(out, x.a, x.b)) out.pairSecrets.push(x);
     return normalizeWorld(out);
 }
@@ -646,7 +651,7 @@ export function copyFits(copy, activeWorld) {
 
 /* ---- a file that can be taken out again ---- */
 
-const KIN_LISTS = ['parents', 'partners', 'circles', 'conflicts', 'pairSecrets'];
+const KIN_LISTS = ['parents', 'partners', 'circles', 'conflicts', 'standing', 'pairSecrets'];
 
 /** What `after` has that `before` had not: { people: [key], parents: [id], ..., members: ['circle id|key'] }. `was` is an earlier list, kept. */
 export function addedTo(before, after, was = {}) {
