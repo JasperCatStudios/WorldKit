@@ -8,7 +8,7 @@ import { readKitPacks, kitPacks, kitPackUrl, kitSoundPacks } from './kit-packs.j
 import { activeCombatType, armoury } from './combat-access.js';
 import { playSound, stopSounds, loadSoundMap, loadedMap, loadMapAt, effectiveMapUrl } from './sound-runtime.js';
 import {
-    ART_FOLDER, ANYONE, artSlug, normalizeArtSettings, buildArtIndex, cuesForTurn, resolveCue, soundForCue, cueMs, ART_KIND_LABELS,
+    ART_FOLDER, ANYONE, artSlug, normalizeArtSettings, buildArtIndex, cuesForTurn, resolveCue, soundForCue, cueMs, ART_KIND_LABELS, lookWho,
 } from './combat-art-core.js';
 
 /**
@@ -191,8 +191,9 @@ function preload(url, timeoutMs = 2500) {
 export async function primeArt(names) {
     if (!artSettings().enabled) return;
     await loadArtIndex(true);
-    const want = new Set((names || []).map(artSlug).filter(Boolean));
-    for (const f of indexFiles) if (f.who === ANYONE || want.has(f.who)) preload(f.url, 10000);
+    const { look } = artSettings();
+    const want = new Set([ANYONE, ...(names || [])].filter(Boolean).flatMap(n => [n, lookWho(n, look)]).map(artSlug).filter(Boolean));
+    for (const f of indexFiles) if (want.has(f.who)) preload(f.url, 10000);
     soundsNow().catch(() => {});
 }
 
@@ -303,7 +304,7 @@ export async function playTurnArt(turn, { fighters = {}, namesOf, watched = fals
     for (const cue of cuesForTurn(turn, fighters)) {
         const f = fighters[cue.actor];
         const names = namesOf ? namesOf(cue.actor) : [f?.name];
-        const match = resolveCue(index, cue, names, Math.random, s.specials);
+        const match = resolveCue(index, cue, names, Math.random, s.specials, s.look);
         if (!match) continue;
         queue.push({
             url: match.url, kind: cue.kind, side: cue.side, name: f?.name || '', label: match.label || cue.label, special: Boolean(match.label),

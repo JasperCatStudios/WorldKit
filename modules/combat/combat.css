@@ -828,6 +828,10 @@
 }
 .sillynpc-combat-art-card.is-empty .sillynpc-combat-art-face i { font-size: 1.6em; }
 .sillynpc-combat-art-face img { width: 100%; height: 100%; object-fit: contain; }
+.sillynpc-combat-art-shared { position: relative; width: 100%; height: 100%; }
+.sillynpc-combat-art-shared img { opacity: 0.35; }
+.sillynpc-combat-art-shared i { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-shadow: 0 1px 4px #000; }
+.sillynpc-combat-art-shared span { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 0.8em; text-shadow: 0 1px 3px #000; }
 .sillynpc-combat-art-count {
     position: absolute;
     top: 4px;

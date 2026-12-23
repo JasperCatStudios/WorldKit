@@ -10,7 +10,7 @@ import {
 } from './combat-art.js';
 import {
     ART_FOLDER, ART_KINDS, ART_KIND_LABELS, ANYONE, DEFAULT_KIND_SOUNDS, SPEEDS, artSlug, hintedSound,
-    slotFiles, planUploads, uploadRequest, savedFileName, parseArtFileName, normalizeSpecial, saveSpecial, removeSpecial,
+    slotFiles, planUploads, uploadRequest, savedFileName, parseArtFileName, normalizeSpecial, saveSpecial, removeSpecial, lookName, lookWho,
 } from './combat-art-core.js';
 
 import { PRODUCT_NAME } from './constants.js';
@@ -66,6 +66,8 @@ const nice = (slug) => String(slug || '').replace(/_/g, ' ');
 
 /** Which person the Pictures list shows; kept while the tab is redrawn. */
 let shownWho = '';
+/** In a world with a look of its own: whether the tiles show that look's pictures, or the shared ones. */
+let lookShown = true;
 
 /* ---- sounds ------------------------------------------------------------------------- */
 
@@ -294,6 +296,14 @@ export function renderCombatArt(host, rerender) {
     speed.value = cfg.speed;
     speed.addEventListener('change', () => set({ speed: speed.value }));
     host.append(field('Speed', speed));
+    const look = el('input', 'text_pole');
+    look.value = cfg.look;
+    look.maxLength = 30;
+    look.placeholder = 'None';
+    look.addEventListener('change', () => { set({ look: lookName(look.value) }); lookShown = true; rerender?.(); });
+    host.append(field('This World\'s Own Look (optional)', look));
+    host.append(el('p', 'notes', 'For a world where people look different, like a war after a time skip: type a name such as War. You can then '
+        + 'add pictures that only this world uses. Anyone without one keeps their shared picture.'));
 
     const pictures = el('div', 'sillynpc-combat-art-pictures');
     const abilitySounds = el('div', 'sillynpc-combat-art-kinds');
@@ -317,6 +327,7 @@ export function renderCombatArt(host, rerender) {
         'any.Bolganone.webp: anyone who uses Bolganone; any.hurt.webp: anyone who is hurt',
         'Seraphina.attack.2.webp: a second attack picture, one of the two is picked each time',
         'A generic enemy uses its class name: Brigand.attack.webp',
+        'Seraphina (War).attack.webp: used before Seraphina.attack.webp in a world whose own look is War',
     ]) examples.append(el('li', '', line));
     help.append(examples, button('Read the folder again', async () => { await loadArtIndex(true); rerender?.(); }));
     host.append(help);
@@ -335,21 +346,30 @@ function drawPictures(host, sounds, rerender) {
     host.replaceChildren();
     const everyone = people();
     const files = artFiles();
+    // With a look of its own, a world has two sets: its look's pictures, and the ones every world shares.
+    const { look } = artSettings();
+    const inLook = Boolean(look && lookShown);
+    const fileWho = (name) => (inLook ? lookWho(name, look) : name);
+    /** The person a file in some look belongs to ("Edelgard (War)" is Edelgard's), or ''. */
+    const looksOf = (f) => { const base = artSlug(/^(.+) \([^()]+\)$/.exec(f.whoName)?.[1]); return base && (base === ANYONE || everyone.some(p => artSlug(p.name) === base)) ? base : ''; };
     // Who to show: the last one picked, else whoever has pictures, else the first person.
     const byWho = new Map();
     for (const f of files) byWho.set(f.who, (byWho.get(f.who) || 0) + 1);
+    const count = (name) => { const n = byWho.get(artSlug(fileWho(name))); return n ? ` (${n})` : ''; };
     if (!shownWho || (artSlug(shownWho) !== ANYONE && !everyone.some(p => artSlug(p.name) === artSlug(shownWho)) && !byWho.has(artSlug(shownWho)))) {
         const firstWithArt = everyone.find(p => byWho.has(artSlug(p.name)));
         shownWho = firstWithArt?.name || everyone[0]?.name || ANYONE;
     }
 
     const who = el('select', 'text_pole');
-    who.append(new Option(`Anyone${byWho.get(ANYONE) ? ` (${byWho.get(ANYONE)})` : ''}`, ANYONE));
-    for (const p of everyone) who.append(new Option(`${p.name}${byWho.get(artSlug(p.name)) ? ` (${byWho.get(artSlug(p.name))})` : ''}`, p.name));
+    who.append(new Option(`Anyone${count(ANYONE)}`, ANYONE));
+    for (const p of everyone) who.append(new Option(`${p.name}${count(p.name)}`, p.name));
     // Pictures for a name that is not a character any more stay reachable.
     for (const f of files) {
         if (f.who === ANYONE || everyone.some(p => artSlug(p.name) === f.who) || [...who.options].some(o => artSlug(o.value) === f.who)) continue;
-        who.append(new Option(`${f.whoName} (${byWho.get(f.who)}, not a character now)`, f.whoName));
+        // A look's pictures are under the person, in the world that has the look; from another world they are here by themselves.
+        if (look && looksOf(f) && artSlug(lookWho(f.whoName.replace(/ \([^()]+\)$/, ''), look)) === f.who) continue;
+        who.append(new Option(`${f.whoName} (${byWho.get(f.who)}, ${looksOf(f) ? 'another look' : 'not a character now'})`, f.whoName));
     }
     who.value = [...who.options].find(o => artSlug(o.value) === artSlug(shownWho))?.value || ANYONE;
     who.addEventListener('change', () => { shownWho = who.value; drawPictures(host, sounds, rerender); });
@@ -363,16 +383,26 @@ function drawPictures(host, sounds, rerender) {
 
     const bar = el('div', 'sillynpc-combat-art-bar');
     bar.append(field('Pictures for', who));
+    if (look) {
+        const set = el('select', 'text_pole');
+        set.append(new Option(`${look}: only in this world`, 'look'), new Option('Shared by every world', ''));
+        set.value = inLook ? 'look' : '';
+        set.addEventListener('change', () => { lookShown = set.value === 'look'; drawPictures(host, sounds, rerender); });
+        bar.append(field('Look', set));
+    }
     bar.append(button('Add several...', async () => {
         const picked = await pickFiles(true);
-        if (picked.length) await addSeveral(picked, whoName, whoLabel, knownAll, rerender);
+        if (picked.length) await addSeveral(picked, whoName, whoLabel, knownAll, rerender, inLook ? look : '');
     }, 'menu_button', 'Pick several pictures at once, named after the moments or abilities: attack.png, crit.png, hurt.png, Bolganone.png ...'));
     host.append(bar);
-    host.append(el('p', 'notes', 'Tap a tile to add its picture. Several at once: pick files named after the moments or abilities, like attack.png, hurt.png or Bolganone.png.'));
+    host.append(el('p', 'notes', 'Tap a tile to add its picture. Several at once: pick files named after the moments or abilities, like attack.png, hurt.png or Bolganone.png.'
+        + (inLook ? ` A faded picture is the shared one: it plays here until you add one for ${look}.` : '')));
 
     const tiles = el('div', 'sillynpc-combat-art-tiles');
-    const mine = slot => slotFiles(files, whoName, slot);
-    const tile = (what, label) => tiles.append(slotTile({ whoName, whoLabel, what, label, have: mine(what), sounds, rerender }));
+    const mine = slot => slotFiles(files, fileWho(whoName), slot);
+    const shared = slot => (inLook ? slotFiles(files, whoName, slot) : []);
+    const slot = (what, label, key = what) => slotTile({ whoName, saveAs: fileWho(whoName), whoLabel, what, label, have: mine(key), shared: shared(key), sounds, rerender });
+    const tile = (what, label) => tiles.append(slot(what, label));
     for (const k of ART_KINDS) tile(k, ART_KIND_LABELS[k]);
     host.append(tiles);
 
@@ -382,11 +412,11 @@ function drawPictures(host, sounds, rerender) {
     const specials = specialsOf(whoName);
     const shownSlugs = new Set([...ART_KINDS, ...specials.map(sp => sp.what)]);
     const abilityTiles = el('div', 'sillynpc-combat-art-tiles');
-    for (const name of own) { if (!shownSlugs.has(artSlug(name))) { shownSlugs.add(artSlug(name)); abilityTiles.append(slotTile({ whoName, whoLabel, what: name, label: name, have: mine(name), sounds, rerender })); } }
-    for (const f of files.filter(x => x.who === artSlug(whoName))) {
+    for (const name of own) { if (!shownSlugs.has(artSlug(name))) { shownSlugs.add(artSlug(name)); abilityTiles.append(slot(name, name)); } }
+    for (const f of files.filter(x => x.who === artSlug(whoName) || x.who === artSlug(fileWho(whoName)))) {
         if (shownSlugs.has(f.what)) continue;
         shownSlugs.add(f.what);
-        abilityTiles.append(slotTile({ whoName, whoLabel, what: f.whatName, label: f.whatName, have: mine(f.what), sounds, rerender }));
+        abilityTiles.append(slot(f.whatName, f.whatName, f.what));
     }
     if (abilityTiles.childElementCount) {
         host.append(el('div', 'sillynpc-combat-art-sub', artSlug(whoName) === ANYONE ? 'Abilities and attacks, for anyone' : `${whoLabel}'s abilities and attacks`), abilityTiles);
@@ -412,11 +442,11 @@ function drawPictures(host, sounds, rerender) {
     other.append(what, typed, button('Add a picture for it', async () => {
         const name = what.value === '__typed' ? typed.value.trim() : what.value;
         if (!name || !artSlug(name)) { toastr.warning('Pick or type what the picture is for.', PRODUCT_NAME); return; }
-        await addToSlot({ whoName, whoLabel, what: name, label: name, have: mine(name), rerender });
+        await addToSlot({ whoName: fileWho(whoName), whoLabel, what: name, label: name, have: mine(name), rerender });
     }));
     host.append(other);
 
-    drawSpecials(host, { whoName, whoLabel, person, own, known, specials, mine, sounds, rerender });
+    drawSpecials(host, { whoName, saveAs: fileWho(whoName), shared, whoLabel, person, own, known, specials, mine, sounds, rerender });
 
     if (artIgnored().length) {
         host.append(el('p', 'notes', `In the folder but not used (not named WHO.WHAT.ext): ${artIgnored().slice(0, 12).join(', ')}${artIgnored().length > 12 ? '...' : ''}`));
@@ -453,7 +483,7 @@ function labelOfTrigger(slug, groups) {
     return nice(slug);
 }
 
-function drawSpecials(host, { whoName, whoLabel, own, known, specials, mine, sounds, rerender }) {
+function drawSpecials(host, { whoName, saveAs, shared, whoLabel, own, known, specials, mine, sounds, rerender }) {
     host.append(el('div', 'sillynpc-combat-art-sub', artSlug(whoName) === ANYONE ? 'Specials, for anyone' : `${whoLabel}'s specials`));
     host.append(el('p', 'notes', 'A special is art you name yourself, like Bankai, that plays with its name on screen when '
         + 'the abilities or moments you pick happen. It comes before the plain picture for those.'));
@@ -461,6 +491,7 @@ function drawSpecials(host, { whoName, whoLabel, own, known, specials, mine, sou
     const tiles = el('div', 'sillynpc-combat-art-tiles');
     for (const sp of specials) {
         const have = mine(sp.what);
+        const plain = shared(sp.what);
         const card = el('div', `sillynpc-combat-art-card is-special${have.length ? '' : ' is-empty'}`);
         const face = el('div', 'sillynpc-combat-art-face');
         face.setAttribute('role', 'button');
@@ -471,10 +502,12 @@ function drawSpecials(host, { whoName, whoLabel, own, known, specials, mine, sou
             img.src = shownUrl(have[0].url);
             img.alt = have[0].file;
             face.append(img);
+        } else if (plain.length) {
+            face.append(sharedPicture(plain[0]));
         } else {
             face.append(el('i', 'fa-solid fa-image'), el('span', '', 'No picture yet'));
         }
-        const open = () => editSpecial({ whoName, whoLabel, groups, special: sp, have, rerender });
+        const open = () => editSpecial({ whoName, saveAs, whoLabel, groups, special: sp, have, rerender });
         face.addEventListener('click', open);
         face.addEventListener('keydown', (e) => { if (e.target === face && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } });
         card.append(face, el('div', 'sillynpc-combat-art-what', sp.name));
@@ -484,21 +517,21 @@ function drawSpecials(host, { whoName, whoLabel, own, known, specials, mine, sou
             card.append(soundPicker(sounds, artSettings().picks[key] || '', defaultSoundFor(sp.what, sounds), (v) => setPick(key, v)));
         }
         const buttons = el('div', 'sillynpc-combat-art-buttons');
-        if (have.length) buttons.append(button('Play', () => playOverPage(have[0]), 'menu_button', 'Play it with its sound'));
+        if (have.length) buttons.append(button('Play', () => playOverPage({ ...have[0], who: sp.who, whoName }), 'menu_button', 'Play it with its sound'));
         buttons.append(button('Edit', open, 'menu_button', 'Change when it plays, or its picture'));
-        buttons.append(button('Remove', () => removeSpecialAsk({ whoLabel, special: sp, have, known, rerender }), 'menu_button', 'Remove this special'));
+        buttons.append(button('Remove', () => removeSpecialAsk({ whoLabel, special: sp, have: [...have, ...plain], known, rerender }), 'menu_button', 'Remove this special'));
         card.append(buttons);
         tiles.append(card);
     }
     if (tiles.childElementCount) host.append(tiles);
-    host.append(button('Create a special...', () => editSpecial({ whoName, whoLabel, groups, special: null, have: [], rerender }), 'menu_button sillynpc-combat-art-create'));
+    host.append(button('Create a special...', () => editSpecial({ whoName, saveAs, whoLabel, groups, special: null, have: [], rerender }), 'menu_button sillynpc-combat-art-create'));
 }
 
 /**
  * Makes or changes a special: its name, what it plays on and its picture. Nothing is saved until Save is pressed;
  * a new picture for a special that has one replaces it (the popup says so).
  */
-async function editSpecial({ whoName, whoLabel, groups, special, have, rerender }) {
+async function editSpecial({ whoName, saveAs, whoLabel, groups, special, have, rerender }) {
     const wrap = el('div', 'sillynpc-combat-art-ask sillynpc-combat-art-special-form');
     wrap.append(el('h3', '', special ? `${special.name} (${whoLabel})` : `A new special for ${whoLabel}`));
     const name = el('input', 'text_pole');
@@ -570,7 +603,7 @@ async function editSpecial({ whoName, whoLabel, groups, special, have, rerender 
     }
     if (file) {
         try {
-            const saved = await saveIntoSlot(file, whoName, made.what, have.length ? 'replace' : 'add');
+            const saved = await saveIntoSlot(file, saveAs, made.what, have.length ? 'replace' : 'add');
             toastr.success(`Saved its picture as ${saved}.`, PRODUCT_NAME);
         } catch (err) {
             toastr.error(err.message || String(err), PRODUCT_NAME);
@@ -640,8 +673,19 @@ async function playOverPage(file) {
     }
 }
 
+/** The shared picture in the tile of a look that has none of its own: faded, with the plus to add one. */
+function sharedPicture(file) {
+    const box = el('div', 'sillynpc-combat-art-shared');
+    const img = el('img');
+    img.src = shownUrl(file.url);
+    img.alt = '';
+    img.loading = 'lazy';
+    box.append(img, el('i', 'fa-solid fa-plus'), el('span', '', 'Shared'));
+    return box;
+}
+
 /** One slot: its picture (or an empty tile to add one), its sound with a play button, and its buttons. */
-function slotTile({ whoName, whoLabel, what, label, have, sounds, rerender }) {
+function slotTile({ whoName, saveAs, whoLabel, what, label, have, shared, sounds, rerender }) {
     const card = el('div', `sillynpc-combat-art-card${have.length ? '' : ' is-empty'}`);
     // A div, not a button, so the delete button can sit on the picture.
     const face = el('div', 'sillynpc-combat-art-face');
@@ -659,17 +703,19 @@ function slotTile({ whoName, whoLabel, what, label, have, sounds, rerender }) {
         // One tap to delete, right on the picture; it asks first.
         face.append(button('', () => deleteFromSlot({ whoLabel, label, have, rerender }),
             'sillynpc-combat-art-trash fa-solid fa-trash-can', `Delete ${whoLabel}'s ${label} picture`));
+    } else if (shared.length) {
+        face.append(sharedPicture(shared[0]));
     } else {
         face.append(el('i', 'fa-solid fa-plus'), el('span', '', 'Add'));
     }
-    face.addEventListener('click', () => addToSlot({ whoName, whoLabel, what, label, have, rerender }));
+    face.addEventListener('click', () => addToSlot({ whoName: saveAs, whoLabel, what, label, have, rerender }));
     card.append(face, el('div', 'sillynpc-combat-art-what', label));
     if (!have.length) return card;
 
     const key = `${artSlug(whoName)}|${artSlug(what)}`;
     card.append(soundPicker(sounds, artSettings().picks[key] || '', defaultSoundFor(artSlug(what), sounds), (v) => setPick(key, v)));
     const buttons = el('div', 'sillynpc-combat-art-buttons');
-    buttons.append(button('Play', () => playOverPage(have[Math.floor(Math.random() * have.length)]), 'menu_button', 'Play the picture with its sound'));
+    buttons.append(button('Play', () => playOverPage({ ...have[Math.floor(Math.random() * have.length)], who: artSlug(whoName), whoName }), 'menu_button', 'Play the picture with its sound'));
     buttons.append(button('Delete', () => deleteFromSlot({ whoLabel, label, have, rerender }), 'menu_button', 'Delete this picture'));
     card.append(buttons);
     return card;
@@ -738,9 +784,9 @@ async function addToSlot({ whoName, whoLabel, what, label, have, rerender }) {
 }
 
 /** Saves a batch: shows what each file becomes first, and asks what to do where a picture is already there. */
-async function addSeveral(picked, whoName, whoLabel, known, rerender) {
+async function addSeveral(picked, whoName, whoLabel, known, rerender, look = '') {
     await loadArtIndex(true);
-    const plan = planUploads(picked.map(f => f.name), whoName, artFiles(), known);
+    const plan = planUploads(picked.map(f => f.name), whoName, artFiles(), known, look);
     const wrap = el('div', 'sillynpc-combat-art-ask');
     wrap.append(el('h3', '', `Add ${picked.length} picture${picked.length === 1 ? '' : 's'}`));
     const list = el('ul', 'sillynpc-combat-art-plan');

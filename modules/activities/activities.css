@@ -988,7 +988,7 @@
     /* The buttons are in the lower corner of the picture, so all of it must be on the screen. */
     .snpc-fly { aspect-ratio: 4 / 5; min-height: 200px; max-height: min(66dvh, calc(100dvh - 320px)); }
     .snpc-garden { aspect-ratio: 4 / 5.4; max-height: 54dvh; }
-    .snpc-fishing { max-height: 54dvh; }
+    .snpc-fishing { max-height: min(54dvh, calc(100dvh - 385px)); }
     .snpc-kitchen { aspect-ratio: 4 / 5; max-height: min(54dvh, calc(100dvh - 352px)); }
     .snpc-rhythm { aspect-ratio: 1; max-height: 40dvh; }
     .snpc-fly-time { font-size: 23px; }

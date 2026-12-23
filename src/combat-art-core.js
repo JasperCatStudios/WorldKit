@@ -24,6 +24,10 @@
  *   4. a picture of the moment for anyone                                     any.hurt.webp
  * With none of these, nothing is shown and nothing is played.
  *
+ * A world can name its own look (settings `look`, "War"). There a person's files with the look in brackets come before
+ * their plain ones, for abilities and moments alike: "Edelgard (War).attack.webp" before "Edelgard.attack.webp". What has
+ * no picture in that look uses the plain one, and other worlds never see the look's files.
+ *
  * Which sound plays with it, best first: your pick for that picture (who and what), your pick for the ability for
  * anyone, a sound that fits the ability's name (fire, thunder, bow, lance...), your pick for the moment, the moment's
  * default. "none" is silence. A sound the maps do not have is skipped.
@@ -63,6 +67,7 @@ export const ART_DEFAULTS = Object.freeze({
     speed: 'normal',
     kindSounds: {},      // moment -> sound name ('' is the default, 'none' is silence)
     picks: {},           // "who|what" -> sound name, for one picture or (who "any") an ability for anyone
+    look: '',            // this world's own look ("War"): files named WHO (War).WHAT come first here
     specials: [],        // named specials: { whoName, name, on: [what] } (see normalizeSpecial)
 });
 
@@ -99,6 +104,18 @@ export function removeSpecial(list, whoName, name) {
     const who = artSlug(whoName) || ANYONE;
     const what = artSlug(name);
     return (Array.isArray(list) ? list : []).map(normalizeSpecial).filter(Boolean).filter(x => !(x.who === who && x.what === what));
+}
+
+/** A look's name as a file name can hold it, without brackets of its own. */
+export function lookName(v) {
+    return String(v ?? '').replace(/[\\/:*?"<>|()[\].\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30).trim();
+}
+
+/** The WHO of a person's files in a look: "Edelgard (War)". The plain name without a look, or when it is in there already. */
+export function lookWho(whoName, look) {
+    const l = lookName(look);
+    const who = String(whoName ?? '').trim() || ANYONE;
+    return l && !new RegExp(`\\(${l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)$`, 'i').test(who) ? `${who} (${l})` : who;
 }
 
 const SOUND_NAME = /^[a-z0-9_]{1,60}$/;
@@ -139,6 +156,7 @@ export function normalizeArtSettings(raw) {
         speed: Object.prototype.hasOwnProperty.call(SPEEDS, r.speed) ? r.speed : ART_DEFAULTS.speed,
         kindSounds,
         picks,
+        look: lookName(r.look),
         specials: (Array.isArray(r.specials) ? r.specials : []).reduce((list, x) => saveSpecial(list, x), []),
     };
 }
@@ -330,10 +348,13 @@ function labelOf(fighter, slug) {
  * @param {() => number} [rng]
  * @param {object[]} [specials] the named specials (normalizeArtSettings): one that is for this person (or anyone) and
  *   plays on one of the moment's abilities or on the moment itself comes first, with its own name as the label
+ * @param {string} [look] the world's own look: its files come before the plain ones. `who` in the answer stays the person,
+ *   so a sound picked for them holds in every look.
  * @returns {{ url: string, who: string, what: string, label?: string } | null}
  */
-export function resolveCue(index, cue, names = [], rng = Math.random, specials = []) {
+export function resolveCue(index, cue, names = [], rng = Math.random, specials = [], look = '') {
     if (!index || !cue?.kind) return null;
+    const faces = (w) => (lookName(look) ? [artSlug(lookWho(w, look)), w] : [w]);
     const who = uniq(names.map(artSlug));
     const keys = uniq((cue.keys || []).map(artSlug));
     const kinds = cue.keysOnly ? [] : cue.kind === 'crit' ? ['crit', 'attack'] : [cue.kind];
@@ -342,17 +363,18 @@ export function resolveCue(index, cue, names = [], rng = Math.random, specials =
     for (const w of [...who, ANYONE]) {
         for (const sp of (specials || []).map(normalizeSpecial).filter(Boolean)) {
             if (sp.who !== w || !sp.on.some(t => triggers.has(t))) continue;
-            const list = index.get(`${sp.who}|${sp.what}`);
-            if (list?.length) return { url: list[Math.floor(rng() * list.length) % list.length], who: sp.who, what: sp.what, label: sp.name };
+            const list = faces(sp.who).map(f => index.get(`${f}|${sp.what}`)).find(l => l?.length);
+            if (list) return { url: list[Math.floor(rng() * list.length) % list.length], who: sp.who, what: sp.what, label: sp.name };
         }
     }
     const tries = [];
-    for (const w of who) for (const k of keys) tries.push([w, k]);
-    for (const w of who) for (const k of kinds) tries.push([w, k]);
-    for (const k of keys) tries.push([ANYONE, k]);
-    for (const k of kinds) tries.push([ANYONE, k]);
-    for (const [w, k] of tries) {
-        const list = index.get(`${w}|${k}`);
+    const add = (w, whats) => { for (const f of faces(w)) for (const k of whats) tries.push([w, k, f]); };
+    for (const w of who) add(w, keys);
+    for (const w of who) add(w, kinds);
+    add(ANYONE, keys);
+    add(ANYONE, kinds);
+    for (const [w, k, f] of tries) {
+        const list = index.get(`${f}|${k}`);
         if (list?.length) return { url: list[Math.floor(rng() * list.length) % list.length], who: w, what: k };
     }
     return null;
@@ -448,9 +470,10 @@ export function slotFiles(files, whoName, what) {
  * @param {string} whoName the person picked ('any' for anyone)
  * @param {object[]} files the folder's files (buildArtIndex)
  * @param {Iterable<string>} known what a picture can be for besides the moments: ability, action and weapon names
+ * @param {string} [look] the look they are for: every one is saved under WHO (look)
  * @returns {{ name: string, who: string, whoName: string, what: string, status: 'new'|'taken'|'skip', reason?: string }[]}
  */
-export function planUploads(names, whoName, files = [], known = []) {
+export function planUploads(names, whoName, files = [], known = [], look = '') {
     const knownSet = new Set([...ART_KINDS, ...[...known].map(artSlug)].filter(Boolean));
     const seen = new Set();
     return (names || []).map((name) => {
@@ -461,6 +484,7 @@ export function planUploads(names, whoName, files = [], known = []) {
         let whatName = m[1].replace(/[\s_-]*\d{1,3}$/, '').trim() || m[1];
         const full = parseArtFileName(raw);
         if (full && !knownSet.has(artSlug(m[1])) && knownSet.has(full.what)) { who = full.whoName; whatName = full.whatName; }
+        who = lookWho(who, look);
         const what = artSlug(whatName);
         if (!knownSet.has(what)) return { name: raw, who: artSlug(who), whoName: who, what, status: 'skip', reason: 'not a moment, ability, action or weapon of this world' };
         const key = `${artSlug(who)}|${what}`;

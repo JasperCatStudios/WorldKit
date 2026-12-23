@@ -259,3 +259,32 @@ test('the sounds of the battle map have a switch of their own', async () => {
     assert.deepEqual([n({}).mapSound, n({ sound: false }).mapSound], [true, false]);
     assert.deepEqual([n({ sound: true, mapSound: false }).sound, n({ sound: false, mapSound: true }).mapSound], [true, true]);
 });
+
+test('a world\'s own look comes before the shared pictures, and what it lacks uses them', () => {
+    const { index: idx } = A.buildArtIndex(['Edelgard.attack.webp', 'Edelgard.crit.webp', 'Edelgard.hurt.webp', 'Edelgard (War).attack.webp', 'Edelgard.Raging Storm.webp', 'Edelgard (War).Raging Storm.webp', 'any.evade.webp', 'any (War).evade.webp', 'Edelgard.Flame Emperor.webp', 'Edelgard (War).Flame Emperor.webp']);
+    const pick = (kind, look, keys = [], specials = []) => A.resolveCue(idx, { kind, keys }, ['Edelgard'], () => 0, specials, look);
+    const file = (m) => decodeURIComponent(m.url.split('/').pop());
+    assert.equal(file(pick('attack', 'War')), 'Edelgard (War).attack.webp');
+    assert.equal(file(pick('attack', '')), 'Edelgard.attack.webp');
+    assert.equal(file(pick('attack', 'Winter')), 'Edelgard.attack.webp');
+    // A crit with no crit picture in this look keeps the look: its attack picture, not the other look's crit.
+    assert.equal(file(pick('crit', 'War')), 'Edelgard (War).attack.webp');
+    assert.equal(file(pick('hurt', 'war')), 'Edelgard.hurt.webp');
+    assert.equal(file(pick('evade', 'War')), 'any (War).evade.webp');
+    assert.equal(file(pick('attack', 'War', ['raging_storm'])), 'Edelgard (War).Raging Storm.webp');
+    const special = pick('attack', 'War', ['axe'], [{ whoName: 'Edelgard', name: 'Flame Emperor', on: ['axe'] }]);
+    assert.deepEqual([file(special), special.label], ['Edelgard (War).Flame Emperor.webp', 'Flame Emperor']);
+    // The answer stays the person, so a sound picked for them holds in every look.
+    assert.equal(pick('attack', 'War').who, 'edelgard');
+});
+
+test('a look is kept as a plain name, and a batch for it is saved under it', () => {
+    assert.equal(A.normalizeArtSettings({}).look, '');
+    assert.equal(A.normalizeArtSettings({ look: '  War (five/years)  ' }).look, 'War five years');
+    assert.equal(A.lookWho('Edelgard', 'War'), 'Edelgard (War)');
+    assert.equal(A.lookWho('Edelgard (war)', 'War'), 'Edelgard (war)');
+    assert.equal(A.lookWho('Edelgard', ''), 'Edelgard');
+    const { files: have } = A.buildArtIndex(['Edelgard.attack.webp', 'Edelgard (War).hurt.webp']);
+    const plan = A.planUploads(['attack.png', 'hurt.png', 'Dimitri.crit.png'], 'Edelgard', have, [], 'War');
+    assert.deepEqual(plan.map(p => [p.whoName, p.what, p.status]), [['Edelgard (War)', 'attack', 'new'], ['Edelgard (War)', 'hurt', 'taken'], ['Dimitri (War)', 'crit', 'new']]);
+});

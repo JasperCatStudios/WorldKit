@@ -2463,6 +2463,8 @@ export function setActiveSystem(name) {
     if (!target || settings.activeSystem === name) return false;
 
     captureActiveSystem();
+    // A world saved before it had combat art settings must not wear the look of the one being left.
+    if (settings.combatArt) settings.combatArt.look = '';
     applySystemPreset(target);
     // A saved system with no recorded world has an empty one - the starter systems ship
     // that way. Moving into it must not inherit the last system's cast, which is the
@@ -2498,6 +2500,7 @@ export function createSystem(name) {
     const defaults = structuredClone(defaultSettings);
     assignExcept(st, defaults.statusTracker, SYSTEM_EXCLUDED_TRACKER);
     assignExcept(settings, defaults, SYSTEM_EXCLUDED_ROOT);
+    if (settings.combatArt) settings.combatArt.look = '';
 
     settings.characters.splice(0, settings.characters.length);
     settings.personaData = {};
