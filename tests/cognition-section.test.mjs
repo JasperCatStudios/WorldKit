@@ -37,7 +37,7 @@ test('every look restyles every Cognition line and keeps a slot for each undo', 
 test('each look has its Cognition regexes, named for the export', () => {
     for (const t of [THEME_PARCHMENT, THEME_PERSONA, THEME_TACTICAL]) {
         const names = themeRegexes('cognition', t).map(r => r.name);
-        assert.equal(names.length, 10);
+        assert.equal(names.length, 11);
         assert.ok(names.every(n => n.startsWith('Worldkit - Cognition ')));
     }
 });

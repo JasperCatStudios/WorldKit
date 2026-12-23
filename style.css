@@ -3912,6 +3912,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-quote-row { display: grid; grid-template-columns: minmax(140px, 1fr) 2fr auto; gap: 6px; align-items: start; }
 @media (max-width: 600px) { .snpc-cog-quote-row { grid-template-columns: 1fr auto; } .snpc-cog-quote-row > .snpc-cog-picker { grid-column: 1 / -1; } }
 .snpc-cog-badge.is-guess { border-style: dashed; }
+.snpc-cog-badge.is-death { color: #e0776d; border-color: currentColor; }
 .snpc-cog-badge.is-stale { border-style: dashed; color: var(--SmartThemeQuoteColor, #e0a84f); border-color: currentColor; }
 .snpc-cog-stale { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
 .snpc-cog-filter { width: auto; margin: 0; }

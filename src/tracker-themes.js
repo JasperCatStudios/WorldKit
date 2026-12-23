@@ -212,6 +212,7 @@ function cognitionThemeRegexes(theme, label) {
     const c = card(theme, theme === THEME_PERSONA ? { bg: PE.violet, fg: PE.white, edge: PE.yellow } : theme === THEME_TACTICAL ? '#c084fc' : PA.plum);
     return [
         { name: `Worldkit - Cognition ${label} Frame`, find: headerRegex('COGNITION'), replace: `${c.open}${c.summary('$1')}` },
+        { name: `Worldkit - Cognition ${label} Deaths`, find: COG_GROUP_FIND('death'), replace: cogGroup(theme, colors.poor) },
         { name: `Worldkit - Cognition ${label} Closed`, find: COG_GROUP_FIND('closed'), replace: cogGroup(theme, colors.closed) },
         { name: `Worldkit - Cognition ${label} Opened`, find: COG_GROUP_FIND('loop'), replace: cogGroup(theme, colors.loop) },
         { name: `Worldkit - Cognition ${label} Groups`, find: COG_GROUP_FIND(COG_OTHER), replace: cogGroup(theme, colors.other) },
@@ -322,13 +323,13 @@ export function dressDefault(html, tracker, stRegexes) {
 }
 
 /**
- * A Custom look made before the Cognition tracker had standings and reputations knows nothing of their lines, and would show them
+ * A Custom look made before the Cognition tracker had standings, reputations and deaths knows nothing of their lines, and would show them
  * raw. When a person's own scripts dress the rest of the Cognition block, the default look's draw what they left of these.
  */
 export function dressNewLines(html, before, tracker) {
-    if (tracker !== 'cognition' || html === before || !/COGSTAND:|KIND:\s{0,8}(?:standing|reputation|now)\b/i.test(html)) return html;
+    if (tracker !== 'cognition' || html === before || !/COGSTAND:|KIND:\s{0,8}(?:standing|reputation|now|death)\b/i.test(html)) return html;
     let out = html;
-    for (const r of DEFAULT_REGEXES.cognition) if (/ Standing/.test(r.name)) out = out.replace(toRegExp(r.find), r.replace);
+    for (const r of DEFAULT_REGEXES.cognition) if (/ (?:Standing|Deaths)/.test(r.name)) out = out.replace(toRegExp(r.find), r.replace);
     return out;
 }
 

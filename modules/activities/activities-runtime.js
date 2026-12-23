@@ -45,6 +45,7 @@ import { profileText } from '../../src/profile-text.js';
 import { buildGroupRequest, buildTalkRequest, cannedLine, talkDecision, cooldownOk, hasBuiltIn } from '../../src/activity-talk-core.js';
 import { activityRecord, activityTalkEntry, activityReport } from '../../src/activity-record.js';
 import { recordActivity } from '../../src/cognition.js';
+import { chatDeaths, deathsOn, noteDeaths, noteReturn } from '../../src/cognition-deaths.js';
 import {
     applyProfXp, unlocksFor, applyUnlocks, progressLine, recordPlay, noteCooked, xpToRung,
 } from '../../src/activity-progress-core.js';
@@ -798,16 +799,30 @@ export function noteMission(key, grade, score) {
 }
 
 /** Who died on a mission in this chat, as the player said: { id, name, from, at }. And saying so, or taking it back. */
-export const missionDead = () => activityStore()?.missionDead || [];
-export function markDead(people, from) {
+export function missionDead() {
+    const kept = activityStore()?.missionDead || [];
+    if (!deathsOn()) return kept;
+    // Cognition keeps who died in the whole story: whoever died in a reply or a fight stays home too, and whoever it says lives comes along.
+    const dead = chatDeaths();
+    const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+    const here = kept.filter(p => !p.noted || dead.some(d => same(d.who, p.name)));
+    const more = dead.filter(d => !here.some(p => same(p.name, d.who))).map((d) => { const c = cardOf(d.who); return c?.id ? { id: c.id, name: c.name, from: d.from || d.place || 'the story', at: 0, noted: true } : null; }).filter(Boolean);
+    return [...here, ...more];
+}
+export function markDead(everyone, from) {
     const store = activityStore();
-    if (!store || !people.length) return;
-    store.missionDead = normalizeMissionDead([...(store.missionDead || []), ...people.map(p => ({ id: p.id, name: p.name, from, at: Date.now() }))]);
+    if (!store || !everyone.length) return;
+    const noted = deathsOn();
+    noteDeaths(everyone.map(p => p.name), { from, by: 'mission' });
+    const people = everyone.filter(p => p.id !== 'player');
+    store.missionDead = normalizeMissionDead([...(store.missionDead || []), ...people.map(p => ({ id: p.id, name: p.name, from, at: Date.now(), noted }))]);
     saveStore();
 }
 export function bringBack(id) {
     const store = activityStore();
     if (!store) return;
+    const who = missionDead().find(p => p.id === id);
+    if (who && deathsOn()) noteReturn(who.name);
     store.missionDead = (store.missionDead || []).filter(p => p.id !== id);
     saveStore();
 }

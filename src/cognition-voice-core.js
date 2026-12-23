@@ -99,7 +99,7 @@ export const VOICE_KIN = 2;
  */
 export function buildVoiceBlock(store, roster, {
     voices = [], present = [], recentText = '', recentIds = null, similarity = null, kin = null, feelings = null, budget = 400, group = null,
-    threshold = 0.25, halfLife = 40, weights = DEFAULT_WEIGHTS, causes = false,
+    threshold = 0.25, halfLife = 40, weights = DEFAULT_WEIGHTS, causes = false, deaths = [],
 } = {}) {
     if (!store || !roster) return EMPTY;
     const canon = roster.canon || ((id) => id);
@@ -113,7 +113,7 @@ export function buildVoiceBlock(store, roster, {
     const room = Math.max(0, budget - (last ? tokens(last) + 1 : 0));
     const block = buildCognitionBlock(store, roster, {
         scene: [...speaking, ...others], holders: speaking, heading: voiceHeading(names), secrets: !several,
-        recentText, recentIds, similarity, kin, feelings, threshold, halfLife, moments: 1,
+        recentText, recentIds, similarity, kin, feelings, threshold, halfLife, moments: 1, deaths,
         inject: voiceInject(room, speaking.length, { weights, causes }),
     });
     if (!block.text) return EMPTY;

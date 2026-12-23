@@ -18,7 +18,7 @@
 
 export const COGNITION_SUMMARY = 'COGNITION';
 /** The kinds a group line can carry. Looks colour closed and loop on their own, and the rest alike. */
-export const COGNITION_GROUP_KINDS = Object.freeze(['closed', 'loop', 'memory', 'event', 'knowledge', 'views', 'moment', 'story', 'standing', 'reputation', 'now']);
+export const COGNITION_GROUP_KINDS = Object.freeze(['death', 'closed', 'loop', 'memory', 'event', 'knowledge', 'views', 'moment', 'story', 'standing', 'reputation', 'now']);
 
 const escapeHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** One line of text: no newlines, and no bar, which splits the fields. */

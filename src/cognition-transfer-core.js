@@ -33,7 +33,7 @@ function idsIn(kind, r) {
     if (kind === 'memory') return [r.holder];
     if (kind === 'loop') return [r.owes, r.to, ...r.aware];
     // These go by name.
-    if (kind === 'kinChange' || kind === 'standing' || kind === 'reputation') return [];
+    if (['kinChange', 'standing', 'reputation', 'death'].includes(kind)) return [];
     return [r.from, r.to];
 }
 
@@ -161,7 +161,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
     const eventIds = new Map();
 
     // Events first, so the rows that point at them can follow their new IDs.
-    for (const kind of ['event', 'knowledge', 'memory', 'relationship', 'moment', 'kinChange', 'loop', 'standing', 'reputation']) {
+    for (const kind of ['event', 'knowledge', 'memory', 'relationship', 'moment', 'kinChange', 'loop', 'standing', 'reputation', 'death']) {
         const list = store[KINDS[kind].list];
         for (const raw of file[KINDS[kind].list]) {
             const r = structuredClone(raw);
@@ -181,7 +181,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
                 r.owes = may(r.owes);
                 r.to = may(r.to);
                 r.aware = r.aware.map(may).filter(Boolean);
-            } else if (kind === 'standing') {
+            } else if (kind === 'standing' || kind === 'death') {
                 // The fight it came from is not in this chat.
                 r.fight = '';
             } else if (kind !== 'kinChange' && kind !== 'reputation') {
@@ -236,6 +236,7 @@ export function importCognition(store, data, roster, { mode = 'merge', now = Dat
     if (!added.loop) delete added.loop;
     if (!added.standing) delete added.standing;
     if (!added.reputation) delete added.reputation;
+    if (!added.death) delete added.death;
     // What older gains and losses added up to: only for a pair that has none here, so a second import adds nothing.
     const older = standingChangesFromFile(store, file.standingBase.map(x => ({ ...x, folded: true }))).base;
     if (older.length) store.standingBase = [...(store.standingBase || []), ...older];
@@ -258,6 +259,7 @@ export function describeImport(result) {
     if (a.loop) parts.push(`${a.loop} unfinished business`);
     if (a.kinChange) parts.push(`${a.kinChange} ${a.kinChange === 1 ? 'story change' : 'story changes'} to families and circles`);
     if (a.standing) parts.push(`${a.standing} ${a.standing === 1 ? 'change' : 'changes'} in how circles stand`);
+    if (a.death) parts.push(`${a.death} ${a.death === 1 ? 'death' : 'deaths'}`);
     if (a.reputation) parts.push(`${a.reputation} ${a.reputation === 1 ? 'change' : 'changes'} in reputation`);
     let text = parts.length ? `Added ${parts.join(', ')}.` : 'Nothing new to add.';
     if (result.skipped) text += ` ${result.skipped} already here or left out.`;

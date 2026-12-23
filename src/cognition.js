@@ -286,7 +286,7 @@ export function exportCognitionFile({ character = '', memoryId = '', archived = 
     }
     const kin = Object.values(data.families || {}).reduce((a, f) => a + (f.circles?.length || 0) + (f.parents?.length || 0) + (f.partners?.length || 0), 0);
     const n = data.events.length + data.knowledge.length + data.memories.length + data.relationships.length + data.moments.length
-        + (data.loops?.length || 0) + (data.kinChanges?.length || 0) + (data.standing?.length || 0) + (data.standingBase?.length || 0) + (data.reputation?.length || 0) + (data.reputationBase?.length || 0) + kin;
+        + (data.loops?.length || 0) + (data.kinChanges?.length || 0) + (data.standing?.length || 0) + (data.standingBase?.length || 0) + (data.reputation?.length || 0) + (data.reputationBase?.length || 0) + (data.deaths?.length || 0) + kin;
     if (!n) return 0;
     const who = memoryId ? 'memory' : character ? roster.nameOf(character) || 'character' : 'chat';
     offerDownload(data, `worldkit-cognition-${fileSlug(who)}-${new Date().toISOString().slice(0, 10)}.json`);

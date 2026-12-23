@@ -66,7 +66,7 @@ export function normalizeTrophies(raw) {
 /** Who died on a mission, by the player's word: { id, name, from, at }, one entry a person. They are not asked along again. */
 export function normalizeMissionDead(raw) {
     const out = new Map();
-    for (const p of (Array.isArray(raw) ? raw : []).map(obj)) if (text(p.id, 80) && text(p.name, 80)) out.set(text(p.id, 80), { id: text(p.id, 80), name: text(p.name, 80), from: text(p.from, 60), at: Number(p.at) || 0 });
+    for (const p of (Array.isArray(raw) ? raw : []).map(obj)) if (text(p.id, 80) && text(p.name, 80)) out.set(text(p.id, 80), { id: text(p.id, 80), name: text(p.name, 80), from: text(p.from, 60), at: Number(p.at) || 0, ...(p.noted ? { noted: true } : {}) });
     return [...out.values()].slice(-200);
 }
 

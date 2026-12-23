@@ -25,6 +25,7 @@
  * Pure: no DOM, no SillyTavern imports.
  */
 
+import { DEATHS_HEADING } from './cognition-deaths-core.js';
 import { withoutQuotes } from './cognition-names-core.js';
 import { relationshipLine, recentMoments } from './cognition-relations-core.js';
 import { DEFAULT_WEIGHTS } from './cognition-settings-core.js';
@@ -280,13 +281,14 @@ function perspectiveLines(group, roster) {
  *   holders: only these people of the scene get a section, and only what they know goes in (a request that voices them, not the
  *   whole scene); the budget then binds even when nobody has a memory. null: everyone, as in the story.
  *   heading: the block's first line; '' for the story's own.
+ *   deaths: the lines about who died in this story (cognition-deaths-core.js); none while everybody is alive.
  *   secrets: false leaves out every secret, every memory of a secret event and every loop some of the holders do not know of.
  * @returns {{ text: string, tokens: number, people: { id: string, name: string, kept: string[], left: number, agent: string[] }[],
  *             agent: { id: string, search: number }[], cut: number }}
  */
 export function buildCognitionBlock(store, roster, {
     scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2, kin = null,
-    agent = null, feelings = null, holders: only = null, heading = '', secrets = true,
+    agent = null, feelings = null, holders: only = null, heading = '', secrets = true, deaths = [],
 } = {}) {
     // A persona card with the player's name is the player: one person, under the player's ID.
     store = withMergedIds(store, roster.merged);
@@ -363,6 +365,7 @@ export function buildCognitionBlock(store, roster, {
     const header = () => [
         heading || '[WHAT EACH PERSON IN THE SCENE REMEMBERS, AND HOW EACH SEES THE OTHERS]',
         inject?.boundaries !== false ? BOUNDARY_LINE : '',
+        deaths.length ? `${DEATHS_HEADING}\n${deaths.map(l => `- ${l}`).join('\n')}` : '',
         facts.length ? `${SHARED_HEADING}\n${facts.map(f => `- ${f.line}`).join('\n')}` : '',
         loopItems.length ? `${LOOPS_HEADING}\n${loopItems.map(f => `- ${f.line}`).join('\n')}` : '',
     ].filter(Boolean).join('\n');
@@ -474,7 +477,7 @@ export function buildCognitionBlock(store, roster, {
         id: p.id, name: p.name, kept: p.kept.map(x => x.m.id), left: p.pool.filter(x => !p.kept.some(k => k.m === x.m)).length,
         agent: p.kept.filter(x => x.agent).map(x => x.m.id),
     }));
-    if (!sections.length && !togetherText && !facts.length && !loopItems.length) return { text: '', tokens: 0, people: summary(), agent: [], cut };
+    if (!sections.length && !togetherText && !facts.length && !loopItems.length && !deaths.length) return { text: '', tokens: 0, people: summary(), agent: [], cut };
     const text = [top, togetherText, ...sections].filter(Boolean).join('\n\n');
     return { text, tokens: tokens(text), people: summary(), agent: agentAdded, cut };
 }

@@ -13,6 +13,8 @@ import { AWARENESS, METHODS, TRUTHS, EVENT_KINDS, MEMORY_KINDS, findRelationship
 import { MEMORY_KIND_WORDS, kindLabel, unsortedMemories } from './cognition-sort-core.js';
 import { personPicker, peoplePicker, quotesEditor } from './ui-cognition-pick.js';
 import { renderLoops } from './ui-cognition-loops.js';
+import { renderDeaths, anyDeaths } from './ui-cognition-deaths.js';
+import { deathsOn } from './cognition-deaths.js';
 import { sortOldMemories, sorting, stopSorting } from './cognition-sort.js';
 import { rereadChat, planReread, rereadConnection, catchingUp, stopCatchUp, checkEventAgain } from './cognition-extract.js';
 import { AWARE_STATES, awarenessOf, peopleOfEvent } from './cognition-knowledge-core.js';
@@ -88,6 +90,9 @@ const WORLD_TABS = [
     ['family', 'Family tree', 'fa-sitemap', 'Everyone in this world\'s family tree, with zoom. Press someone to see and add to their family.', 'family'],
     ['circles', 'Circles', 'fa-circle-nodes', 'This world\'s circles: houses, orders, crews, clubs, and the circles inside them.', 'circles'],
 ];
+/** Only there once somebody has died, or while a death is being written down. */
+const DEATHS_TAB = ['deaths', 'Who died', 'fa-cross', 'Everyone who died in this chat, how, and when and where it was in the story.'];
+let addingDeath = false;
 const WORLD_TAB_IDS = WORLD_TABS.map(t => t[0]);
 const worldTabs = () => { const on = familyTabsOn(); return WORLD_TABS.filter(t => on[t[4]]); };
 
@@ -404,7 +409,9 @@ function drawLive(view, next) {
     if (roster.canon && picked) picked = roster.canon(picked) || picked;
     if (!roster.has(picked)) picked = people.first.find(id => !isPlayerId(id)) || people.first[0] || '';
 
-    renderOverview(next);
+    const deaths = deathsOn() && (anyDeaths(store) || addingDeath) ? [DEATHS_TAB] : [];
+    if (tab === 'deaths' && !deaths.length) tab = 'memories';
+    renderOverview(next, view);
     if (!picked) {
         next.append(el('p', 'notes', 'Nobody to show yet: add characters to this chat\'s cast first.'));
         return;
@@ -430,7 +437,7 @@ function drawLive(view, next) {
     }
     next.append(pickRow);
 
-    next.append(tabBar(view, [...TABS, ...shownWorldTabs]));
+    next.append(tabBar(view, [...TABS, ...deaths, ...shownWorldTabs]));
 
     const body = el('div', 'snpc-cog-body');
     body.setAttribute('data-morph', '');
@@ -442,6 +449,7 @@ function drawLive(view, next) {
         else if (tab === 'relationships') renderRelationships(body, ctx);
         else if (tab === 'secrets') renderSecrets(body, ctx);
         else if (tab === 'loops') renderLoops(body, { ...ctx, buildForm, button, swapIn, sourceWords });
+        else if (tab === 'deaths') renderDeaths(body, { ...ctx, buildForm, button, swapIn, adding: addingDeath, setAdding: (on) => { addingDeath = on; renderCognitionView(view); } });
         else renderMemories(body, ctx);
     } catch (err) {
         console.error('[Worldkit] Cognition view failed', tab, err);
@@ -449,7 +457,7 @@ function drawLive(view, next) {
     }
 }
 
-function renderOverview(view) {
+function renderOverview(view, screen) {
     const c = cognitionCounts() || {};
     const box = el('div', 'snpc-cog-overview');
     box.append(el('div', 'snpc-cog-counts',
@@ -475,6 +483,7 @@ function renderOverview(view) {
             say('info', done.length ? `Started ${done.length} relationship sides from known ties.` : 'No new pairs: every tie in this cast is already set, or no card has ties.');
         }, { icon: 'fa-link', title: 'Start the relationships the cast\'s cards name (Jeralt\'s son, Flayn\'s brother). A pair already in this chat is left alone.' }),
     );
+    if (deathsOn() && !anyDeaths(cognitionStore())) bar.append(button('Someone died', () => { addingDeath = true; tab = 'deaths'; renderCognitionView(screen); }, { icon: 'fa-cross', title: 'Write down a death by hand. Deaths in replies, fights and missions are noted by themselves.' }));
     box.append(bar, catchUpRow(), sortRow());
     view.append(box);
 }

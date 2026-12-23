@@ -1,4 +1,5 @@
 import { eventSource, event_types } from '../../../../events.js';
+import { deathsForBlock } from './cognition-deaths.js';
 import { getContext } from '../../../../st-context.js';
 import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../script.js';
 import { getSettings } from './settings.js';
@@ -119,6 +120,7 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         halfLife: inject.halfLife,
         // The recall agent's searches can find a circle's note or a family fact too: they count with the normal search's.
         kin: kinLinesForBlock({ scene, recentText: recent.text, similarity: agent?.ran ? bestOf(similarity, agent.kin) : similarity, threshold: vectorSettings().threshold }),
+        deaths: deathsForBlock(store, roster, recent.text),
         agent: agent?.ran ? { lists: agent.lists, extra: agent.extra } : null,
         feelings,
     });

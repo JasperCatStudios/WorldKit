@@ -18,6 +18,7 @@
  * Pure: no DOM, no SillyTavern imports.
  */
 
+import { DEATH_RULES, DEATH_SHAPE, RETURN_RULES, RETURN_SHAPE } from './cognition-deaths-core.js';
 import {
     str, TEXT, tagList, addRecord, findRelationship, setRelationshipState, noteAdded, noteChanged, noteSuperseded,
     momentsOf, isPlayerId, AWARENESS, MEMORY_KINDS, memoryKind, learnPronouns, genderLookup,
@@ -299,20 +300,22 @@ export const LIGHT_SYSTEM = [
  *   so the model can note a wedding, a birth, a death or someone joining or leaving a circle.
  *   loops: while open loops are on, { lines } from openLoopsTable (may be empty), so the model can
  *   say which were settled and note new ones. null leaves loops out of the prompt.
+ *   deaths: while deaths are kept, { dead: names } of who died so far, so the model can note a death, or that one of them lives.
  */
-export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [], kin = null, loops = null, states = '' }) {
+export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [], kin = null, loops = null, states = '', deaths = null }) {
     const user = [
         `### PEOPLE\n${table.lines().join('\n')}`,
         kin?.circles?.length ? `### CIRCLES\n${kin.circles.join('\n')}` : '',
         known.length ? `### KNOWN EVENTS (for "learned" only)\n${known.join('\n')}` : '',
         loops?.lines?.length ? `### OPEN LOOPS (for "settled" only)\n${loops.lines.join('\n')}` : '',
+        deaths?.dead?.length ? `### DEAD SO FAR\n${deaths.dead.join('\n')}` : '',
         date || place ? `### WHEN AND WHERE\n${[date && `Date: ${date}`, place && `Place: ${place}`].filter(Boolean).join('\n')}` : '',
         earlier ? `### EARLIER (context only)\n${earlier}` : '',
         `### NEW MESSAGE${speaker ? ` (${speaker})` : ''}\n${message}`,
         states ? `### INTERNAL STATES AFTER THE NEW MESSAGE (context only)\nThe tracker's notes on thoughts, moods, agendas and whereabouts. Use them to tell who feels what, who is where and who is aware of what. A private thought is known only to its thinker, and nothing here happened unless the NEW MESSAGE shows it.\n${states}` : '',
         '### TASK\nReturn the JSON.',
     ].filter(Boolean).join('\n\n');
-    return { system: lightSystem({ kin: Boolean(kin), standing: standingAsked(kin), reputation: reputationAsked(kin), loops: Boolean(loops) }), user };
+    return { system: lightSystem({ kin: Boolean(kin), standing: standingAsked(kin), reputation: reputationAsked(kin), loops: Boolean(loops), deaths: Boolean(deaths), dead: Boolean(deaths?.dead?.length) }), user };
 }
 
 /** Whether a reading is asked how circles stand: only with two circles or more to choose from. */
@@ -321,10 +324,13 @@ export const standingAsked = (kin) => (kin?.circles?.length || 0) >= 2;
 export const reputationAsked = (kin) => (kin?.circles?.length || 0) >= 1 && kin.reputation === true;
 
 /** The light pass's system prompt, with the family, standing, reputation and loop rules (and their lists in its shape) when each is on. */
-export function lightSystem({ kin = false, standing = false, reputation = false, loops = false } = {}) {
+export function lightSystem({ kin = false, standing = false, reputation = false, loops = false, deaths = false, dead = false } = {}) {
     let out = LIGHT_SYSTEM;
-    for (const [on, rules, shape] of [[kin, KIN_RULES, KIN_SHAPE], [kin && standing, STANDING_RULES, STANDING_SHAPE],
-        [kin && reputation, REPUTATION_RULES, REPUTATION_SHAPE], [loops, LOOP_RULES, LOOP_SHAPE]]) {
+    // A death has a list of its own, with how it came, so the family list does not ask for it as well.
+    const family = deaths ? KIN_RULES.replace(' "death" (who died),', '') : KIN_RULES;
+    for (const [on, rules, shape] of [[kin, family, KIN_SHAPE], [kin && standing, STANDING_RULES, STANDING_SHAPE],
+        [kin && reputation, REPUTATION_RULES, REPUTATION_SHAPE], [loops, LOOP_RULES, LOOP_SHAPE],
+        [deaths, DEATH_RULES, DEATH_SHAPE], [deaths && dead, RETURN_RULES, RETURN_SHAPE]]) {
         if (!on) continue;
         out = out.replace('\n- Nothing worth keeping', `\n${rules}\n- Nothing worth keeping`).replace(/\}\]\}$/, `}],\n${shape}}`);
     }

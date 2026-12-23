@@ -24,7 +24,7 @@ import {
     cognitionSettings, cognitionStore, saveCognitionStore, changeCognition, cognitionRoster, currentPlayerId,
     castCharacters, COGNITION_CHANGED_EVENT, undoRecord, undoRelationshipChange, undoLoopClose,
 } from './cognition.js';
-import { readKey, beginRead, revertRead, findRead, wasRead, addedByMessage, readsOfOtherSwipes } from './cognition-store-core.js';
+import { addRecord, noteAdded, readKey, beginRead, revertRead, findRead, wasRead, addedByMessage, readsOfOtherSwipes } from './cognition-store-core.js';
 import { applyKnownTies, resolveTies } from './cognition-relations-core.js';
 import { knownEventsTable, syncIdentities, claimLine } from './cognition-knowledge-core.js';
 import {
@@ -34,6 +34,8 @@ import {
 import { applyKinPass, applyStandingPass, applyReputationPass, standingFromChanges, kinChangeLine } from './cognition-kin-story-core.js';
 import { standingChangeLine, bandOf, scoreAfter } from './cognition-standing-core.js';
 import { reputationChangeLine, reputationBand } from './cognition-reputation-core.js';
+import { applyDeathPass, deathLine, deathWords } from './cognition-deaths-core.js';
+import { deathsOn, chatDeaths, sceneAt, forgetFightDeaths, removeDeath } from './cognition-deaths.js';
 import { kinOn, kinTiesForChat, worldOfId, chatWorld, syncKinKnowledge, forgetFightStanding, chatStandings, chatReputations, reputationOn } from './cognition-kin.js';
 import { RIVALRY_REMOVED_EVENT } from './rivalry.js';
 import { pathOf } from './cognition-circles-core.js';
@@ -193,6 +195,9 @@ function kinForPrompt(ids) {
     return { circles: [...new Set(lines)], reputation: reputationOn() };
 }
 
+/** The light pass's part about deaths: null while they are not kept, else who is dead so far. */
+const deathsForPrompt = () => (deathsOn() ? { dead: chatDeaths().slice(0, 40).map(d => d.who) } : null);
+
 /**
  * Reads one message and keeps what its people will remember.
  * @param {number} messageId
@@ -257,7 +262,7 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
                 if (!stillHere(text)) return null;
             }
             const { system, user } = buildLightPrompt({
-                table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open, states,
+                table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open, states, deaths: deathsForPrompt(),
                 speaker: message.is_user ? `${message.name}, the player` : String(message.name || ''),
             });
             // request: the re-read's own connection, with no fallback to the main API (rereadChat).
@@ -307,8 +312,15 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
             const read = beginRead(s, { key, pass: 'light', messageId, swipeId, sendDate: source.sendDate });
             const found = applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known, strict: cognitionSettings().dropPronouns });
             let stoodPairs = [];
-            if (kinOn().any && Array.isArray(answer?.family) && answer.family.length) {
-                const kin = applyKinPass(s, answer.family, { table, roster, read, source, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
+            if (deathsOn()) {
+                const died = applyDeathPass(s, answer, { table, roster, read, source, scene: sceneAt(messageId), text, add: addRecord, note: noteAdded });
+                found.added.push(...died.added);
+                found.dropped.push(...died.dropped);
+            }
+            // A death on the list above shows in the family tree by itself (chatWorld).
+            const family = (Array.isArray(answer?.family) ? answer.family : []).filter(f => !deathsOn() || !/^(death|died)$/i.test(String(f?.type || '').trim()));
+            if (kinOn().any && family.length) {
+                const kin = applyKinPass(s, family, { table, roster, read, source, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
                 found.added.push(...kin.added);
                 found.dropped.push(...kin.dropped);
                 if (kinOn().circles) {
@@ -600,7 +612,7 @@ async function readBatch(batchIds, { chat, chatId, plan, request, cs, again = fa
     const loopRefs = open ? open.refs : new Map();
     const date = '';
     const { system, user } = buildBatchPrompt({
-        table, earlier, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open,
+        table, earlier, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open, deaths: deathsForPrompt(),
         items: snapshot.map((x, i) => ({ n: i + 1, speaker: speakerOf(x.message), text: x.text })),
     });
     const maxTokens = replyBudget(snapshot.length, {
@@ -767,6 +779,7 @@ function lineFor(item, roster) {
         case 'kinChange': return `In this story: ${kinChangeLine(r)}`;
         case 'standing': return `Standing: ${standingChangeLine(r)}`;
         case 'reputation': return `Reputation: ${reputationChangeLine(r)}`;
+        case 'death': case 'dead': return deathLine(r);
         case 'loop': return `Open: ${loopLine(r)}`;
         case 'closed': return endedLine(r);
         default: return '';
@@ -789,6 +802,7 @@ function place(mesEl, section) {
 
 /** How each kind is grouped under a message, in this order: what closed comes first. */
 const SECTION_GROUPS = [
+    { kinds: ['death', 'dead'], block: 'death', title: 'Died in this story', icon: 'fa-cross', one: 'death', many: 'deaths' },
     { kinds: ['closed'], block: 'closed', title: 'Settled this turn', icon: 'fa-circle-check', one: 'settled', many: 'settled' },
     { kinds: ['loop'], block: 'loop', title: 'Unfinished business', icon: 'fa-circle-dot', one: 'unfinished', many: 'unfinished' },
     { kinds: ['memory'], block: 'memory', title: 'Remembered', icon: 'fa-brain', one: 'memory', many: 'memories' },
@@ -811,6 +825,8 @@ const changeWords = (r) => `${r.delta < 0 ? 'Down' : 'Up'} ${SIZE_WORDS[r.size] 
 const nowWords = (e) => `${e.trend === 'better' ? 'Better lately' : e.trend === 'worse' ? 'Worse lately' : 'Steady'}${e.why ? `: ${e.why}` : ''}`;
 /** At most this many lines of where things stand. */
 const NOW_MOST = 6;
+/** At most this many of the earlier dead under the newest reply; the Who died tab has them all. */
+const DEAD_MOST = 8;
 
 /** Every standing and reputation of the open chat, once for a whole section: { all: [{ who, entry }], of(change) }. */
 function standsNow() {
@@ -850,6 +866,7 @@ function rowParts(item, roster, stands) {
         case 'knowledge': return r.believed_version ? { who: name(r.holder), text: `believes ${r.believed_version}` } : { who: '', text: lineFor(item, roster) };
         case 'relationship': return { who: `${name(r.from)} → ${name(r.to)}`, text: r.status };
         case 'change': return { who: `${name(r.from)} → ${name(r.to)}`, text: `${r.status}${item.before?.status ? ` (was ${item.before.status})` : ''}` };
+        case 'death': case 'dead': return { who: r.who, text: deathWords(r) };
         case 'loop': return { who: '', text: loopLine(r) };
         case 'kinChange': return { who: '', text: kinChangeLine(r) };
         default: return { who: '', text: lineFor(item, roster) };
@@ -875,6 +892,7 @@ function undoButton(it, messageId) {
     const b = iconButton(it.kind === 'closed' ? 'fa-rotate-left' : 'fa-xmark', title, () => {
         if (it.kind === 'change') undoRelationshipChange(it.key, it.record.id);
         else if (it.kind === 'closed') undoLoopClose(it.key, it.record.id);
+        else if (it.kind === 'dead') removeDeath(it.record);
         else undoRecord(it.kind, it.record.id);
         redraw(messageId);
     });
@@ -900,13 +918,15 @@ export function drawSection(mesEl) {
     const newest = id === latestReplyId();
     const stands = kinOn().circles ? standsNow() : { people: [], pairs: [], of: () => null };
     if (newest && kinOn().circles && cs.standing.now) items.push(...nowRows(stands, items));
+    // The newest reply also lists who died before it. While everybody is alive there is nothing to list.
+    if (newest) { const told = new Set(items.map(it => it.record?.id)); items.push(...chatDeaths().filter(d => !told.has(d.id)).slice(0, DEAD_MOST).map(d => ({ kind: 'dead', record: d }))); }
     const working = [...busy].some(k => k.endsWith(`:${key}`) || k.endsWith(`:${key}:check`));
     const failure = failures.get(key) || '';
     if (!items.length && !working && !failure) return;
 
     const roster = cognitionRoster();
     const section = el('div', 'snpc-cog-section sillynpc-tracker-section');
-    if (items.some(it => it.kind === 'now')) section.dataset.now = '1';
+    if (items.some(it => it.kind === 'now' || it.kind === 'dead')) section.dataset.now = '1';
     if (newest) for (const old of document.querySelectorAll('#chat .snpc-cog-section[data-now]')) {
         const mes = old.closest('.mes');
         if (mes && mes !== mesEl) drawSection(mes);
@@ -990,7 +1010,7 @@ export function syncIdentityKnowledge() {
 /* ---- wiring -------------------------------------------------------------------------- */
 
 export function initCognitionExtract() {
-    eventSource.on(RIVALRY_REMOVED_EVENT, (fight) => forgetFightStanding(fight));
+    eventSource.on(RIVALRY_REMOVED_EVENT, (fight) => { forgetFightStanding(fight); forgetFightDeaths(fight); });
     eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
         if (dryRun) return;
         syncIdentityKnowledge();

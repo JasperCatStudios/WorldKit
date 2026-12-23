@@ -66,6 +66,7 @@ const cognition = [
     display('Worldkit - Cognition Frame',
         '/<details>\\s{0,8}<summary>([^<]{0,20}COGNITION[^<]{0,40})<\\/summary>/gi',
         '<details open style="background:rgba(24,24,37,0.6);border:1px solid #313244;border-left:4px solid #cba6f7;border-radius:4px;margin:3px 0;padding:0 8px 6px;"><summary style="background:linear-gradient(90deg, rgba(203,166,247,0.25), rgba(203,166,247,0.04));margin:0 -8px 4px;padding:10px 14px;font-weight:bold;color:#cba6f7;cursor:pointer;text-transform:uppercase;letter-spacing:0.5px;list-style:none;">$1</summary>'),
+    display('Worldkit - Cognition Deaths', COG_GROUP('death'), cogGroup('#f38ba8', '243,139,168')),
     display('Worldkit - Cognition Closed', COG_GROUP('closed'), cogGroup('#a6e3a1', '166,227,161')),
     display('Worldkit - Cognition Opened', COG_GROUP('loop'), cogGroup('#f9e2af', '249,226,175')),
     display('Worldkit - Cognition Groups', COG_GROUP('memory|event|knowledge|views|moment|story'), cogGroup('#89b4fa', '137,180,250')),

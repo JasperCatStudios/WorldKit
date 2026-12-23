@@ -1,4 +1,5 @@
 import { getContext } from '../../../../st-context.js';
+import { deathsForBlock } from './cognition-deaths.js';
 import { getSettings } from './settings.js';
 import { debugLog } from './constants.js';
 import { cognitionSettings, cognitionStore, cognitionRoster, currentPlayerId } from './cognition.js';
@@ -111,6 +112,7 @@ async function build({ store, settings, mine, roster, speaking, others, several,
         halfLife: settings.inject.halfLife,
         weights: settings.inject.weights,
         feelings: settings.emotions ? feelingsForRecall(store.feelings, roster.canon || ((id) => id)) : null,
+        deaths: deathsForBlock(store, roster, recentText, 4),
         kin: kinLinesForBlock({ scene: [...speaking, ...others], recentText, similarity, threshold, most: VOICE_KIN, secrets: !several }),
     };
     if (!settings.loops) recallStore = { ...recallStore, loops: [] };

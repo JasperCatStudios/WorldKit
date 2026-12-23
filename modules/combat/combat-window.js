@@ -19,6 +19,7 @@ import { wheelNote } from '../../src/combat-elements.js';
 import { profileText } from '../../src/profile-text.js';
 import { contextBlocks } from '../../src/context-blocks.js';
 import { standingFromFight } from '../../src/cognition-kin.js';
+import { noteDeaths, forgetFightDeaths } from '../../src/cognition-deaths.js';
 import { cognitionForVoice, voiceSkips } from '../../src/cognition-voice.js';
 import { requestOnConnection } from '../../src/connections.js';
 import { DIALOGUE_RULE, dialogueOnly, speakLine, narrateAction } from '../../src/spoken-line.js';
@@ -517,6 +518,7 @@ function reportText() {
         lines.push(`Result: ${names(won)} won after ${rounds}. ${names(fell.length ? fell : lost)} ${state.mode === 'spar' ? 'yielded' : 'fell'}.`);
         if (ran.length) lines.push(`${names(ran)} fled the fight.`);
     }
+    if (session.died?.size) lines.push(deathWord([...session.died].map(id => state.fighters[id].name)));
     for (const f of [...players, ...foes]) {
         const parts = [];
         for (const [role, pool] of Object.entries(f.view.pools)) {
@@ -528,6 +530,62 @@ function reportText() {
     lines.push('Blow by blow:');
     for (const event of state.log) lines.push(`- ${describe(event)}`);
     return lines.join('\n');
+}
+
+const deathWord = (names) => `${andList(names)} died in this fight. ${names.length > 1 ? 'Their deaths are' : 'This death is'} real and final.`;
+
+/** Who went down in a real fight and has a name: the player and anybody with a card. Nobody in a spar, and never a nameless enemy. */
+function downInFight() {
+    const { state } = session;
+    if (state.mode === 'spar') return [];
+    return state.order.map(id => state.fighters[id]).filter(f => !f.fled && f.view.pools.health?.cur <= 0 && (f.id === 'player' || (session.records.get(f.id) && !isGeneric(session.records.get(f.id)))));
+}
+
+/**
+ * Under the result of a real fight that somebody went down in: did they die? They recover unless you say so. The story and
+ * Cognition hear it. Null when everybody is still standing.
+ */
+function fallenBox() {
+    const down = downInFight();
+    if (!down.length) return null;
+    if (!session.died) session.died = new Set();
+    const box = el('div', 'snpc-fight-fallen');
+    box.append(el('small', 'notes', 'Did anyone die? They recover, unless you say so.'));
+    for (const f of down) {
+        const row = el('div', 'snpc-fight-fallen-row');
+        const pick = el('div', 'snpc-fight-fallen-pick');
+        pick.setAttribute('role', 'radiogroup');
+        pick.setAttribute('aria-label', f.name);
+        for (const [label, died] of [['Recovers', false], ['Died', true]]) {
+            const on = session.died.has(f.id) === died;
+            const b = el('button', `menu_button${on ? ' is-chosen' : ''}${died ? ' is-death' : ''}`, label);
+            b.type = 'button';
+            b.setAttribute('role', 'radio');
+            b.setAttribute('aria-checked', String(on));
+            b.addEventListener('click', () => sayDied(f, died));
+            pick.append(b);
+        }
+        row.append(el('b', '', f.name), pick);
+        box.append(row);
+    }
+    return box;
+}
+
+function sayDied(fighter, died) {
+    if (!session || session.died.has(fighter.id) === died) return;
+    const { state } = session;
+    const foes = state.order.map(id => state.fighters[id]).filter(f => f.side !== fighter.side).map(f => f.name);
+    if (died) {
+        session.died.add(fighter.id);
+        noteDeaths([fighter.name], { by: 'battle', fight: session.talkId, from: `in the fight against ${andList(foes)}` });
+    } else {
+        session.died.delete(fighter.id);
+        forgetFightDeaths(session.talkId, fighter.name);
+    }
+    // The report still waits: it is written again. It went out already: the story hears the rest on its own.
+    if (resultStatus('combat').pending) { session.reported = false; postReport(); return; }
+    if (session.kept) queueResult('combat', died ? `[After the fight] ${deathWord([fighter.name])}` : `[After the fight] ${fighter.name} survived after all.`);
+    draw();
 }
 
 /**
@@ -624,6 +682,8 @@ function drawBattle(body) {
         end.append(el('small', 'notes', session.posting ? 'Keeping the combat result...'
             : session.reported ? (session.kept ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
             : 'The combat result has not been kept.'));
+        const fallen = fallenBox();
+        if (fallen) end.append(fallen);
         const row = el('div', 'snpc-fight-actions');
         if (!session.posting) {
             const post = el('button', 'menu_button', 'Send result to the story');
@@ -1397,6 +1457,8 @@ function drawWatch(body) {
         end.append(el('small', 'notes', session.posting ? 'Keeping the combat result...'
             : session.reported ? (session.kept ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
             : 'The combat result has not been kept.'));
+        const fallen = fallenBox();
+        if (fallen) end.append(fallen);
         const row = el('div', 'snpc-fight-actions');
         if (!session.posting) {
             const post = el('button', 'menu_button', 'Send result to the story');

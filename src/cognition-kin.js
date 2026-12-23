@@ -1,4 +1,5 @@
 import { eventSource } from '../../../../events.js';
+import { deadNow, backNow, whoKey } from './cognition-deaths-core.js';
 import { getContext } from '../../../../st-context.js';
 import { getSettings, saveSettings } from './settings.js';
 import { offerDownload } from './utils.js';
@@ -147,7 +148,18 @@ export function saveDefaultWorld(rec) {
 export function chatWorld(_world) {
     // A change read before the one tree may still name its group; it goes in all the same.
     const changes = liveKinChanges().map(c => ((c.world || '') === ALL ? c : { ...c, world: ALL }));
-    return storyWorld(canonWorld(ALL), changes, ALL, cardsOf(ALL));
+    const cards = cardsOf(ALL);
+    const story = storyWorld(canonWorld(ALL), changes, ALL, cards);
+    const store = cognitionStore();
+    if (!store?.deaths?.length || !cognitionSettings().deaths) return story;
+    // Whoever died in this chat (cognition-deaths-core.js) and is in the tree shows as dead there, and alive when they came back.
+    const key = whoKey(cognitionRoster());
+    const { keyOf } = kinNames(story.world, cards);
+    const inTree = (who) => story.world.people.some(p => p.key === keyOf(who));
+    const back = new Set(backNow(store, key).map(d => key(d.who)));
+    const died = deadNow(store, key).filter(d => !d.kin && inTree(d.who)).map(d => ({ id: d.id, op: 'death', who: d.who, world: ALL }));
+    if (!died.length && !back.size) return story;
+    return storyWorld(canonWorld(ALL), [...changes.filter(c => c.op !== 'death' || !back.has(key(c.who))), ...died], ALL, cards);
 }
 
 /** The open chat's story changes, oldest first. */

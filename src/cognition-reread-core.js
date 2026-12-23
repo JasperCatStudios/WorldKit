@@ -140,18 +140,19 @@ export function batchSystem(opts = {}) {
  * @param {{ table: object, earlier?: string, items: { n: number, speaker?: string, text: string }[],
  *           date?: string, known?: string[], kin?: object|null, loops?: object|null }} ctx
  */
-export function buildBatchPrompt({ table, earlier = '', items, date = '', known = [], kin = null, loops = null }) {
+export function buildBatchPrompt({ table, earlier = '', items, date = '', known = [], kin = null, loops = null, deaths = null }) {
     const user = [
         `### PEOPLE\n${table.lines().join('\n')}`,
         kin?.circles?.length ? `### CIRCLES\n${kin.circles.join('\n')}` : '',
         known.length ? `### KNOWN EVENTS (for "learned" only)\n${known.join('\n')}` : '',
         loops?.lines?.length ? `### OPEN LOOPS (for "settled" only)\n${loops.lines.join('\n')}` : '',
+        deaths?.dead?.length ? `### DEAD SO FAR\n${deaths.dead.join('\n')}` : '',
         date ? `### WHEN\nDate now: ${date} (the messages may be earlier)` : '',
         earlier ? `### EARLIER (context only)\n${earlier}` : '',
         ...items.map(it => `### MESSAGE [${it.n}]${it.speaker ? ` (${it.speaker})` : ''}\n${it.text}`),
         `### TASK\nReturn the JSON with ${items.length} readings, n 1 to ${items.length}.`,
     ].filter(Boolean).join('\n\n');
-    return { system: batchSystem({ kin: Boolean(kin), standing: standingAsked(kin), reputation: reputationAsked(kin), loops: Boolean(loops) }), user };
+    return { system: batchSystem({ kin: Boolean(kin), standing: standingAsked(kin), reputation: reputationAsked(kin), loops: Boolean(loops), deaths: Boolean(deaths), dead: Boolean(deaths?.dead?.length) }), user };
 }
 
 /**

@@ -162,7 +162,7 @@ export function runDrawn(win, ctx, w, kit) {
         });
         const foundText = items.map(i => (i.qty > 1 ? `${i.qty} x ${i.name}` : i.name)).join(', ');
         logMission({ name: mission.name, difficulty: run.difficulty, drawn: true, over: run.over, grade: out.grade, score: out.score, with: mates, ranks: out.people.map(p => `${p.name} ${p.grade}`).join(', '), died: dead.map(p => p.name).join(', '), loot: foundText, report });
-        markDead(dead.filter(p => p.id !== 'player'), mission.name);
+        markDead(dead.map(p => (p.id === 'player' ? { ...p, name: userName() } : p)), mission.name);
         const box = el('div', 'snpc-act-result wk-mission-result wk-draw');
         box.append(el('h3', '', { won: 'Mission complete', left: 'Pulled back', fallen: 'The squad has fallen' }[run.over]));
         const grade = el('p', 'wk-mission-grade');

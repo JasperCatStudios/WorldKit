@@ -60,6 +60,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
      * reputation: what circles think of people is read and sent. now: the newest reply's section also lists where everyone stands.
      */
     standing: Object.freeze({ fights: false, truces: false, wars: false, reputation: true, now: true }),
+    /** Who died in this story: read from replies, told by fights and missions, sent to the story. Nothing at all while everybody lives. */
+    deaths: true,
     /** Open loops: promises, threats, debts, deadlines, plans and open questions, kept until the story settles them. */
     loops: true,
     /** Most open loops kept; past it the least worth goes (pinned ones and ones written by hand never do). */

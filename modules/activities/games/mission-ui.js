@@ -921,7 +921,7 @@ function drawResult(win, ctx, w, mission, run) {
         extra: story, rewards: { grade: { S: 'perfect', A: 'good', B: 'good', C: 'fair', D: 'poor' }[out.grade], levelXp: out.xp, partnerLevelXp: out.xp, items: inventoryActive() ? items : [] },
     });
     logMission({ name: mission.name, difficulty: run.difficulty, over: run.over, grade: out.grade, score: out.score, with: mates, died: dead.map(p => p.name).join(', '), loot: items.length ? lootText(items) : '', report });
-    markDead(dead.filter(p => p.id !== 'player'), mission.name);
+    markDead(dead.map(p => (p.id === 'player' ? { ...p, name: userName() } : p)), mission.name);
     saveSettings();
     picked.party = null;
     view.run = '';

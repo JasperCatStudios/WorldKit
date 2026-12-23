@@ -30,6 +30,7 @@ import { normalizeLoop } from './cognition-loops-core.js';
 import { normalizeFeelings } from './cognition-emotion-core.js';
 import { normalizeStandingChange, normalizeStandingBase, foldStanding } from './cognition-standing-core.js';
 import { normalizeReputationChange, normalizeReputationBase, foldReputation } from './cognition-reputation-core.js';
+import { normalizeDeath } from './cognition-deaths-core.js';
 
 export const STORE_KEY = 'worldkit_cognition';
 export const SCHEMA_VERSION = 1;
@@ -458,10 +459,11 @@ export const KINDS = Object.freeze({
     loop: { list: 'loops', norm: normalizeStoredLoop, prefix: 'lp' },
     standing: { list: 'standing', norm: storedAs(normalizeStandingChange), prefix: 'st' },
     reputation: { list: 'reputation', norm: storedAs(normalizeReputationChange), prefix: 'rp' },
+    death: { list: 'deaths', norm: storedAs(normalizeDeath), prefix: 'de' },
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {} };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {} };
 }
 
 /* ---- the memory file's index ---------------------------------------------------------- */
@@ -611,6 +613,7 @@ export function normalizeStore(raw, now = Date.now()) {
     out.standingBase = normalizeStandingBase(r.standingBase);
     out.reputation = out.reputation.filter(x => x.who && x.circle && x.delta);
     out.reputationBase = normalizeReputationBase(r.reputationBase);
+    out.deaths = out.deaths.filter(x => x.who);
     const reads = (Array.isArray(r.reads) ? r.reads : []).map(normalizeRead).filter(x => x.key);
     out.readKeys = [...new Set([
         ...(Array.isArray(r.readKeys) ? r.readKeys : []).filter(k => typeof k === 'string' && k.length <= 80),
@@ -1091,7 +1094,7 @@ export function reconcileWithChat(store, chat) {
         moved++;
     }
     if (renames.size) {
-        for (const list2 of ['events', 'knowledge', 'memories', 'relationships', 'moments', 'kinChanges', 'loops', 'standing', 'reputation']) {
+        for (const list2 of ['events', 'knowledge', 'memories', 'relationships', 'moments', 'kinChanges', 'loops', 'standing', 'reputation', 'deaths']) {
             for (const rec of store[list2] || []) {
                 const bySource = rec.source?.key !== undefined ? renames.get(rec.source.key) : undefined;
                 if (bySource) { rec.source.key = bySource.key; rec.source.messageId = bySource.at; }
