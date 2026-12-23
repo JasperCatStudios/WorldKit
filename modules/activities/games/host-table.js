@@ -32,9 +32,9 @@ export const REACTION_ICON = { delighted: 'fa-face-grin-stars', pleased: 'fa-fac
 export const REACTION_WORD = { delighted: 'Delighted', pleased: 'Pleased', neutral: 'Neutral', uneasy: 'Uneasy', displeased: 'Displeased' };
 
 /**
- * @param {{ partner: string, portraitUrl?: string, movingUrl?: string, groups: { id: string, cols?: number, label?: string }[] }} o
+ * @param {{ partner: string, portraitUrl?: string, backupUrl?: string, movingUrl?: string, groups: { id: string, cols?: number, label?: string }[] }} o
  */
-export function createHostTable({ partner, portraitUrl = '', movingUrl = '', groups = [] }) {
+export function createHostTable({ partner, portraitUrl = '', backupUrl = '', movingUrl = '', groups = [] }) {
     const root = el('div', 'snpc-act-host');
 
     // 1. The guest.
@@ -50,7 +50,9 @@ export function createHostTable({ partner, portraitUrl = '', movingUrl = '', gro
             portrait.style.setProperty('--focus-phone', focus.phone);
         });
         face.src = portraitUrl;
-        face.addEventListener('error', () => { face.remove(); portrait.classList.add('is-plain'); });
+        // A picture that is gone gives way to their ordinary one, and that to the plain frame.
+        let spare = backupUrl === portraitUrl ? '' : backupUrl;
+        face.addEventListener('error', () => { if (spare) { face.src = spare; spare = ''; return; } face.remove(); portrait.classList.add('is-plain'); });
         portrait.append(face);
     } else portrait.classList.add('is-plain');
     portrait.append(el('div', 'snpc-act-portrait-name', partner));

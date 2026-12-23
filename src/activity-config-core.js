@@ -173,7 +173,7 @@ export const GENERIC_ACTIVITIES = Object.freeze([
     { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Wait for a bite, hook it and reel it in.', solo: true },
     { id: 'missions', label: 'Missions', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'Take up to three people into a dungeon: fights, treasure, a boss and a rating.', solo: true, minutes: 180 },
     { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'Targets pop up and fade. Tap each one before it is gone.', solo: true },
-    { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'A target glides about the range, speeding up and turning. Hit it before it gets away.', solo: true },
+    { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'Targets run, pop up, swing and fly past. Hit them before they get away.', solo: true },
     { id: 'exam', label: 'Exam', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass it to raise a skill one rank and earn a credential. Needs an examiner.' },
     { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Plant, tend and harvest. Plants grow as you tend them on different days.', solo: true },
 ]);

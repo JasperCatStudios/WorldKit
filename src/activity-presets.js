@@ -30,7 +30,7 @@ export const FIRE_EMBLEM_PRESET = Object.freeze({
         { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Wait for a bite at the pond, hook it and reel it in.', solo: true },
         { id: 'missions', label: 'Missions', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'The month\'s mission: take up to three people, clear the way and be graded for it.', solo: true, minutes: 180 },
         { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'Targets pop up and fade. Tap each one before it is gone.', solo: true },
-        { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'A target glides about the range, speeding up and turning. Hit it before it gets away.', solo: true },
+        { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'Targets run, pop up, swing and fly past. Hit them before they get away.', solo: true },
         { id: 'exam', label: 'Certification exam', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass to raise a skill one rank and earn a seal. A professor examines you.' },
         { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Tend the greenhouse beds. Plants grow as you tend them on different days.', solo: true },
     ],
@@ -420,6 +420,7 @@ export const BLEACH_PRESET = Object.freeze({
         { id: 'zanjutsu', label: 'Sword Practice', kind: 'drill', drill: 'zanjutsu', tab: 'training', icon: 'fa-khanda', blurb: 'Swipe the way the arrow points as the ring closes.', solo: true },
         { id: 'kido', label: 'Kidō Practice', kind: 'drill', drill: 'kido', tab: 'training', icon: 'fa-wand-sparkles', blurb: 'Trace the incantation through its points before it fizzles.', solo: true },
         { id: 'hoho', label: 'Flash Step Drill', kind: 'drill', drill: 'hoho', tab: 'training', icon: 'fa-wind', blurb: 'Step into the right lane on the beat.', solo: true },
+        { id: 'moving', label: 'Hollow Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'Hollow masks run, pop up, swing and fly past. Hit them, and spare the lost souls.', solo: true },
         { id: 'exam', label: 'Promotion trial', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass to raise a skill one grade and earn a writ. A captain sets it.' },
     ],
     // Kanji for the matching game (demon/spirit art, way, slash, fist, step, bind, spirit, blade).

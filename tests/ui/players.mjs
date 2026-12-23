@@ -43,27 +43,25 @@ export function makePlayer(t, win, moveView) {
                 const m = moveView(run).mark;
                 t.tap(st, { x: m.x, y: m.y, hold: 1 });
             } else {
-                // Steer the crosshair with the arrow keys onto the target, then shoot with Space.
-                const cross = main().querySelector('.snpc-drill-cross');
-                const held = new Set();
-                const want = (code, on) => {
-                    if (on && !held.has(code)) { held.add(code); t.fire(t.document.body, 'keydown', { code, key: code }); }
-                    if (!on && held.has(code)) { held.delete(code); t.fire(t.document.body, 'keyup', { code, key: code }); }
-                };
-                for (let i = 0; i < 400 && run.phase === 'live' && !run.over; i++) {
-                    const v = moveView(run);
-                    if (!v.mark) break;
-                    const cx = parseFloat(cross.style.left) / 100;
-                    const cy = parseFloat(cross.style.top) / 100;
-                    const dx = v.mark.x - cx;
-                    const dy = (v.mark.y - cy) * 0.625;
-                    if (Math.hypot(dx, dy) < v.r * 0.35) break;
-                    const tol = v.r * 0.2;
-                    want('ArrowRight', dx > tol); want('ArrowLeft', dx < -tol); want('ArrowDown', dy > tol); want('ArrowUp', dy < -tol);
+                // Steer the crosshair with the arrow keys onto the target, then shoot with Space. The aim is only drawn on the canvas,
+                // so the player keeps count of where the keys have taken it (0.8 of the range a second).
+                const at = run.__aim ||= { x: 0.5, y: 0.5 };
+                for (let i = 0; i < 400 && !run.over; i++) {
+                    const m = moveView(run).mark;
+                    if (!m) return;
+                    const dx = m.x - at.x;
+                    const dy = (m.y - at.y) * run.range.aspect;
+                    if (Math.hypot(dx, dy) < m.r * 0.6) break;
+                    const across = Math.abs(dx) > Math.abs(dy);
+                    const code = across ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp');
+                    t.fire(t.document.body, 'keydown', { code, key: code });
+                    const from = run.t;
                     t.advance(16);
+                    t.fire(t.document.body, 'keyup', { code, key: code });
+                    const step = 0.8 * (run.t - from) / 1000;
+                    if (across) at.x = Math.min(1, Math.max(0, at.x + Math.sign(dx) * step)); else at.y = Math.min(1, Math.max(0, at.y + Math.sign(dy) * step / run.range.aspect));
                 }
-                for (const code of [...held]) want(code, false);
-                if (run.phase === 'live') t.key('Space', { target: t.document.body });
+                t.key('Space', { target: t.document.body });
             }
         } else if (run.mechanic === 'target') {
             while (Math.abs(moveView(run).mark - moveView(run).center) > run.cur.width / 8 && !run.over && run.phase === 'live') t.advance(2);

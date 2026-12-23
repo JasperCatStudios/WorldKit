@@ -13,7 +13,7 @@ import { ART_FOLDER } from './combat-art-core.js';
  * whole kit would be, and whoever asked already copes with a file that is not there.
  */
 const FOLDER = 'worldkit-kit';
-const TARGETS = { sprites: () => spriteFolderName(getSettings().combatSpriteFolder), maps: () => 'worldkit-battle-maps', 'combat-art': () => ART_FOLDER };
+const TARGETS = { sprites: () => spriteFolderName(getSettings().combatSpriteFolder), maps: () => 'worldkit-battle-maps', 'combat-art': () => ART_FOLDER, backdrops: () => 'mission-walks' };
 
 export const kitUrl = () => String(getSettings().contentKitUrl || '').trim() || DEFAULT_KIT_URL;
 

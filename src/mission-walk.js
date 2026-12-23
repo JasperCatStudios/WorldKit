@@ -1,6 +1,7 @@
 import { getRequestHeaders } from '../../../../../script.js';
 import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
+import { readKitPacks, kitPackUrl } from './kit-packs.js';
 import { WALK_LAYERS, FLOOR_AT, drawnScene, sceneNames, layerPace } from './mission-scenery.js';
 
 /**
@@ -16,21 +17,26 @@ export const WALK_FOLDER = 'mission-walks';
 const FILE = /^(.+)\.(back|mid|floor|front)\.(webp|png|jpe?g)$/i;
 
 let pictures = null;
-/** What is in the folder: { name: { layer: address } }. Read once for each mission that is opened. */
+/** What there is: { name: { layer: address } }: the Content Kit's backdrops, and over them the folder. Read once for each game that is opened. */
 export async function readWalkPictures() {
     const out = {};
+    const add = (file, url) => {
+        const m = FILE.exec(file);
+        if (m) (out[m[1].trim().toLowerCase().replace(/[\s_]+/g, '-')] ||= {})[m[2].toLowerCase()] = url;
+    };
     try {
+        for (const p of (await readKitPacks()).backdrops) for (const file of p.files) add(file, `${kitPackUrl(p.path)}${encodeURIComponent(file)}`);
         // Listing makes the folder, so one that is not there yet is not asked about.
         if (folderExists(WALK_FOLDER, await existingImageFolders())) {
             const response = await fetch('/api/images/list', { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ folder: WALK_FOLDER, sortField: 'date', sortOrder: 'asc' }) });
-            for (const file of response.ok ? await response.json() : []) {
-                const m = FILE.exec(file);
-                if (m) (out[m[1].trim().toLowerCase().replace(/[\s_]+/g, '-')] ||= {})[m[2].toLowerCase()] = `/user/images/${WALK_FOLDER}/${encodeURIComponent(file)}`;
-            }
+            for (const file of response.ok ? await response.json() : []) add(file, `/user/images/${WALK_FOLDER}/${encodeURIComponent(file)}`);
         }
     } catch (err) { console.warn('[Worldkit] could not read the pictures for walks', err); }
     pictures = out;
 }
+
+/** The painting for a place behind a game: the first of the names there is one for, or ''. Read the pictures first. */
+export const scenePicture = (names) => names.map(n => pictures?.[n]?.back).find(Boolean) || '';
 
 const sceneFor = (mission, typeId) => sceneNames(mission, typeId).map(n => pictures?.[n]).find(Boolean) || drawnScene(typeId, mission.look, mission.id);
 

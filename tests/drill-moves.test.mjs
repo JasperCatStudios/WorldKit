@@ -206,20 +206,12 @@ test('exam: each test is a different move, with a twist after the first', async 
     assert.equal(judgeExam([{ score: 0.9, passed: true }, undefined], 2).passed, false);
 });
 
-test('track: the target glides and stays on the range; a shot off it is a stray, the bullseye is perfect, the edge good', () => {
-    const run = newMoveRun(drill('track', { wobble: 0.6 }), { rng: seeded(2), difficulty: 'hard' });
+test('track: targets stay in reach; a shot at nothing is a stray, the middle is perfect, the edge good', () => {
+    const run = newMoveRun(drill('track', { rounds: 12 }), { rng: seeded(2) });
     untilLive(run);
-    const start = { ...moveView(run).mark };
-    for (let i = 0; i < 40; i++) {
-        stepMoveRun(run, 25);
-        const m = moveView(run).mark;
-        if (!m) break;
-        assert.ok(m.x >= 0 && m.x <= 1 && m.y >= 0 && m.y <= 1, 'on the range');
-    }
     const v = moveView(run);
-    assert.ok(Math.hypot(v.mark.x - start.x, v.mark.y - start.y) > 0.05, 'it moved');
-    const far = { type: 'shot', x: v.mark.x > 0.5 ? 0.02 : 0.98, y: 0.5 };
-    assert.deepEqual(actMoveRun(run, far).map(e => e.type), ['stray']);
+    assert.ok(v.mark.x > 0 && v.mark.x < 1 && v.mark.y > 0 && v.mark.y < 1);
+    assert.deepEqual(actMoveRun(run, { type: 'shot', x: 0.01, y: 0.99 }).map(e => e.type), ['stray']);
     assert.equal(run.results.length, 0, 'a stray is not a round');
     const edge = actMoveRun(run, { type: 'shot', x: v.mark.x + v.r * 0.8, y: v.mark.y });
     assert.equal(edge[0].quality, 'good');
@@ -228,18 +220,65 @@ test('track: the target glides and stays on the range; a shot off it is a stray,
     assert.equal(actMoveRun(run, { type: 'shot', x: v2.mark.x, y: v2.mark.y })[0].quality, 'perfect');
 });
 
-test('track: with the feint twist, hitting the red target is a miss', () => {
-    let run;
-    for (let seed = 1; seed < 40; seed++) {
-        run = newMoveRun(drill('track'), { rng: seeded(seed), twist: 'feint' });
-        untilLive(run);
-        if (moveView(run).decoy) break;
+/** Plays a whole range, hitting every mark; `each` sees the view before every shot. */
+function playRange(opts, each = () => {}) {
+    const run = newMoveRun(drill('track', { rounds: 12, wobble: 0.6 }), opts);
+    const events = [];
+    for (let i = 0; i < 20000 && !run.over; i++) {
+        events.push(...stepMoveRun(run, 25));
+        const v = moveView(run);
+        each(run, v, events);
+        if (v.mark) events.push(...actMoveRun(run, { type: 'shot', x: v.mark.x, y: v.mark.y }));
     }
-    const v = moveView(run);
-    assert.ok(v.decoy, 'a red target glides too');
-    if (Math.hypot(v.decoy.x - v.mark.x, (v.decoy.y - v.mark.y) * 0.625) > v.r * 2) {
-        assert.equal(actMoveRun(run, { type: 'shot', x: v.decoy.x, y: v.decoy.y })[0].quality, 'miss');
+    return { run, events };
+}
+
+test('track: far and gold targets are worth more', () => {
+    const worth = {};
+    for (let seed = 1; seed < 12; seed++) for (const e of playRange({ rng: seeded(seed) }).events) if (e.type === 'round' && e.quality === 'perfect') (worth[e.target.gold ? 'gold' : e.target.lane] ||= new Set()).add(e.worth);
+    assert.deepEqual([[...worth.far], [...worth.mid], [...worth.near]], [[1.5], [1], [0.7]]);
+    assert.ok([...worth.gold].every(w => w >= 2));
+});
+
+test('track: hitting a friend costs points and the combo, and is not a round', () => {
+    let hit = 0;
+    for (let seed = 1; seed < 20 && !hit; seed++) {
+        playRange({ rng: seeded(seed), twist: 'feint' }, (run, v) => {
+            const f = v.targets.find(t => t.kind === 'friend' && t.seen && v.targets.every(o => o === t || Math.hypot(o.x - t.x, o.y - t.y) > 0.3));
+            if (hit || !f || run.points < 60) return;
+            const before = [run.points, run.results.length];
+            const [e] = actMoveRun(run, { type: 'shot', x: f.x, y: f.y });
+            assert.equal(e.type, 'friend');
+            assert.deepEqual([run.points, run.results.length, run.combo], [before[0] - 50, before[1], 0]);
+            hit += 1;
+        });
     }
+    assert.ok(hit, 'a friend crossed the range');
+});
+
+test('track: five hits fill Focus, which slows the range and then ends', () => {
+    let used = false;
+    playRange({ rng: seeded(3) }, (run, v) => {
+        if (used || v.focus < 5) { if (!used && v.focus < 5) assert.deepEqual(actMoveRun(run, { type: 'focus' }), []); return; }
+        used = true;
+        assert.equal(actMoveRun(run, { type: 'focus' })[0].type, 'focus');
+        assert.equal(moveView(run).focus, 0);
+        assert.ok(moveView(run).slow > 0);
+    });
+    assert.ok(used);
+});
+
+test('track: every run ends with as many rounds as it has, and the last ones come together', () => {
+    for (const difficulty of ['easy', 'normal', 'hard']) for (const spar of [null, { tier: 2 }]) for (let seed = 1; seed < 8; seed++) {
+        const { run, events } = playRange({ rng: seeded(seed), difficulty, spar });
+        assert.equal(run.results.length, 12);
+        assert.equal(events.filter(e => e.type === 'rush').length, 1);
+        assert.equal(events.find(e => e.type === 'rush').count, spar ? 3 : 4);
+    }
+    // An exam may ask for only a few rounds: no rush then.
+    const short = newMoveRun(drill('track', { rounds: 3 }), { rng: seeded(1) });
+    for (let i = 0; i < 4000 && !short.over; i++) stepMoveRun(short, 25);
+    assert.deepEqual(short.results, ['miss', 'miss', 'miss']);
 });
 
 test('Moving Targets is now the track move', () => {

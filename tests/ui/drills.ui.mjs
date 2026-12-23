@@ -152,20 +152,22 @@ test('phone: a tap on an empty cell breaks the combo once and is not a round', a
     t.advance(50);
 });
 
-test('track: a click off the target breaks the combo and is not a round; a red decoy must be left alone', async () => {
+test('track: a click off the target breaks the combo and is not a round; the range is drawn with its rounds, Focus and no art', async () => {
     t.setDevice('desktop');
     const { h } = start('track', { twist: 'feint', rounds: 6 });
     untilLive(h.run);
     const st = stage();
     st.__rect = { left: 0, top: 0, width: 560, height: 350, right: 560, bottom: 350, x: 0, y: 0 };
-    const v = moveView(h.run);
-    assert.ok(main().querySelector('.snpc-drill-trackmark:not(.is-decoy)').hidden === false, 'the target is drawn');
-    const far = v.mark.x > 0.5 ? 0.02 : 0.98;
-    t.tap(st, { x: far, y: v.mark.y > 0.5 ? 0.05 : 0.95, hold: 1 });
+    assert.equal(main().querySelectorAll('.snpc-drill-pips i').length, 6);
+    assert.match(main().textContent, /Hit each straw target\. Leave the blue shield alone\./);
+    t.tap(st, { x: 0.01, y: 0.99, hold: 1 });
     assert.equal(h.run.results.length, 0, 'a stray shot is not a round');
+    untilLive(h.run);
+    const v = moveView(h.run);
     t.tap(st, { x: v.mark.x, y: v.mark.y, hold: 1 });
     assert.equal(h.run.results.length, 1);
     assert.notEqual(h.run.results[0], 'miss');
+    assert.equal(main().querySelector('.snpc-drill-focus').style.getPropertyValue('--full'), '20%');
     main().replaceChildren();
     t.advance(50);
 });

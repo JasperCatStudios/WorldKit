@@ -25,6 +25,7 @@ export const KIT_TYPES = Object.freeze({
     sprites: 'Battle figures',
     maps: 'Battle maps',
     'combat-art': 'Combat art',
+    backdrops: 'Painted backdrops (missions and games)',
     lora: 'LoRAs (picture styles)',
     animation: 'Animation data',
     tool: 'Tools',
@@ -34,7 +35,7 @@ export const KIT_TYPES = Object.freeze({
 export const KIT_AREAS = Object.freeze([
     { id: 'worlds', label: 'Worlds and characters', icon: 'fa-earth-europe', types: ['system', 'world', 'characters', 'families', 'lorebook', 'items', 'scenes'] },
     { id: 'battle', label: 'Battle figures, maps and art', icon: 'fa-chess-board', types: ['sprites', 'maps', 'combat-art'] },
-    { id: 'art', label: 'Artwork', icon: 'fa-image', types: ['art'] },
+    { id: 'art', label: 'Artwork', icon: 'fa-image', types: ['art', 'backdrops'] },
     { id: 'sounds', label: 'Sounds', icon: 'fa-volume-high', types: ['sounds'] },
     { id: 'looks', label: 'Tracker looks and presets', icon: 'fa-palette', types: ['regex', 'preset'] },
     { id: 'making', label: 'Making your own pictures', icon: 'fa-wand-magic-sparkles', types: ['workflow', 'lora', 'animation'] },
@@ -43,12 +44,12 @@ export const KIT_AREAS = Object.freeze([
 
 /* ---- packs: the parts of the kit that are many files ------------------------------------- */
 
-const PACK_TYPES = { art: 'art', sounds: 'sounds', sprites: 'sprites', maps: 'maps', 'combat-art': 'combat-art' };
+const PACK_TYPES = { art: 'art', sounds: 'sounds', sprites: 'sprites', maps: 'maps', 'combat-art': 'combat-art', backdrops: 'backdrops' };
 export const isPicture = (name) => /\.(png|webp|jpe?g|gif|avif|bmp)$/i.test(String(name));
 const words = (s) => s.replace(/[-_.]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
 
 /**
- * The packs in a repository, from GitHub's list of its files. A pack is a folder under art/, sounds/, sprites/, maps/ or combat-art/; an
+ * The packs in a repository, from GitHub's list of its files. A pack is a folder under art/, sounds/, sprites/, maps/, combat-art/ or backdrops/; an
  * art folder that holds nothing but folders is one pack for each of those (banners, crests...), so they can be chosen apart.
  * @param {{ path: string, type: string, size?: number, sha: string }[]} tree
  */
@@ -79,10 +80,10 @@ export function packsFromTree(tree) {
  * sounds: [path], names: { 'my spell': 'whose picture it uses' } }. Anything that is not a plain path inside the kit is left out.
  */
 export function mergeKitPacks(...lists) {
-    const out = { sprites: [], maps: [], 'combat-art': [], sounds: [], names: {} };
+    const out = { sprites: [], maps: [], 'combat-art': [], backdrops: [], sounds: [], names: {} };
     for (const list of lists) {
         for (const [name, uses] of Object.entries(list?.names && typeof list.names === 'object' && !Array.isArray(list.names) ? list.names : {})) if (typeof uses === 'string' && !Object.hasOwn(out.names, name)) out.names[name] = uses;
-        for (const kind of ['sprites', 'maps', 'combat-art']) {
+        for (const kind of ['sprites', 'maps', 'combat-art', 'backdrops']) {
             for (const p of Array.isArray(list?.[kind]) ? list[kind] : []) {
                 if (!safePath(p?.path) || !Array.isArray(p.files)) continue;
                 const files = p.files.filter(f => typeof f === 'string' && safePath(f) && isPicture(f));

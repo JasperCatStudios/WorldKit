@@ -75,7 +75,7 @@ export function runMeal(win, ctx) {
         return hostSession({ guest: partner, drink, food: { name: recipe.name }, perf: DISH_QUALITY[madeGrade] ?? 0.6, said, brewWord: `${GRADE_TEXT[madeGrade]?.toLowerCase() || 'decent'} meal`, extra: sc.laid ? 1 : 0, prefs });
     };
     const speak = talker(win, partner, label, () => `${describeHost(sessionNow(), { drinkWord: 'drink', stage: stage === 'set' ? 'before' : 'offered' })}${meal ? `. ${partner} seems ${moodWord(meal.mood)}` : ''}`);
-    const table = createHostTable({ partner, portraitUrl: hostPortraitOf(card), movingUrl: card?.teaMoving || '', groups: [] });
+    const table = createHostTable({ partner, portraitUrl: hostPortraitOf(card), backupUrl: card?.imageUrl || '', movingUrl: card?.teaMoving || '', groups: [] });
     win.main.replaceChildren(table.el);
 
     /* ------------------------------------------------------------------ the mat and the tray */

@@ -1,23 +1,29 @@
 import { assistOn, touchDevice } from '../../../src/touch-ease.js';
 import { drillRewards } from '../../../src/activity-drill-core.js';
 import {
-    newMoveRun, stepMoveRun, actMoveRun, moveView, swipeDir, keyDir, combineDirs, laneOfKey, cellOfKey, sparOutcome, describeMoveRun, TWIST_TEXT, TRACK_ASPECT,
+    newMoveRun, stepMoveRun, actMoveRun, moveView, swipeDir, keyDir, combineDirs, laneOfKey, cellOfKey, sparOutcome, describeMoveRun, TWIST_TEXT,
 } from '../../../src/activity-drill-moves-core.js';
+import { FOCUS_FULL, sizeRange } from '../../../src/activity-range-core.js';
+import { readWalkPictures, scenePicture, calm } from '../../../src/mission-walk.js';
 import { actionKeyLabel, normalizeActionKey } from '../../../src/activity-config-core.js';
-import { settleActivity, sfx, activitySettings, drillBest, saveDrillBest } from '../activities-runtime.js';
+import { settleActivity, sfx, activitySettings, drillBest, saveDrillBest, worldId } from '../activities-runtime.js';
 import { bigButton, talker, resultCard } from './harvest-ui.js';
 import { guideBox, pick } from './guide.js';
+import { createRangePainter, rangeOf, RANGES } from './range-draw.js';
+import { createCheer } from './cheer.js';
 
 /**
  * The skill drill screen (fork). The rules are in src/activity-drill-moves-core.js; the drill itself is data (a preset's `drills`),
  * so this screen has no world words: what the mark is called comes from the drill's own terms.
  *
- * Each drill plays one of five moves, drawn on one stage:
+ * Each drill plays one of six moves, drawn on one stage:
  *   target  a lane and the big button (or the action key, or Space): press when the mark is in the ring.
  *   popup   a 3 by 3 field of cells: tap the mark (on a keyboard: the number keys, 1 2 3 on the top row).
  *   swipe   swipe on the stage the way the arrow points (on a keyboard: the arrow keys or WASD; two at once for a diagonal).
  *   sigil   draw through the numbered points in order (or tap them, or press their numbers).
  *   beat    tap the lane as the note reaches the line (on a keyboard: left and right, or A and D, with down or S for a middle lane).
+ *   track   a shooting range on a canvas (range-draw.js): tap, click, or steer the crosshair with the arrow keys and shoot with Space;
+ *           F or the button uses Focus. The partner watches from the corner (cheer.js).
  *
  * Every move has a combo meter (a hit in a row adds to it and quickens the drill), points, the best score kept for this chat, and
  * with a partner the last three rounds are a spar against them. A phone buzzes softly on a hit where it can.
@@ -44,7 +50,7 @@ const typing = (t) => { const tag = (t?.tagName || '').toLowerCase(); return tag
 const buzz = (ms) => { try { if (touchDevice()) navigator.vibrate?.(ms); } catch { /* no vibration */ } };
 
 /** The "what to do" line for each move, and how to do it on the device in hand, shown above the stage all through the drill. */
-function moveGuide(mech, mark, lanes, twist) {
+function moveGuide(mech, mark, lanes, twist, friend) {
     const key = actionKeyLabel(activitySettings().actionKey);
     const laneKeys = lanes === 3 ? 'Left, Down or Right (or A, S or D)' : 'Left or Right (or A or D)';
     const g = {
@@ -53,20 +59,20 @@ function moveGuide(mech, mark, lanes, twist) {
         swipe: ['Strike the way the arrow points, just as the ring closes on it.', pick('Swipe across the picture that way, or tap the arrow buttons under it.', 'Press that arrow key (or W A S D), or click the arrow buttons under the picture.')],
         sigil: ['Join the numbered points in order: 1, then 2, then 3, before the bar runs out.', pick('Drag your finger through them, or tap them one by one. Leave a crossed-out point alone.', 'Drag the mouse through them, click them one by one, or press their numbers. Leave a crossed-out point alone.')],
         beat: ['Hit each lane as its mark reaches the line at the bottom.', pick('Tap the lane, or the buttons under it.', `Press ${laneKeys}, or click the buttons under the lanes.`)],
-        track: [`Hit the moving ${mark} before it gets away. The bullseye scores most.`, pick('Tap the target. A tap that misses it breaks your combo; leave a red ✕ target alone.', 'Click it, or move the crosshair with the arrow keys and press Space. A shot that misses breaks your combo; leave a red ✕ target alone.')],
+        track: [`Hit each ${mark}. Leave the ${friend} alone.`, pick('Tap it. The middle scores most, and small ones far away are worth more. Five hits fill Focus, which slows time.', 'Click it, or aim with the arrow keys and press Space. The middle scores most, and small ones far away are worth more. Five hits fill Focus (press F), which slows time.')],
     }[mech] || ['', ''];
     return [g[0], `${g[1]}${twist ? ` ${TWIST_TEXT[twist]}` : ''}`];
 }
 
 /** How to play each move, for the How to play tab. */
-function moveHelp(mech, mark, action, lanes) {
+function moveHelp(mech, mark, action, lanes, friend) {
     const key = actionKeyLabel(activitySettings().actionKey);
     return {
         target: `A ${mark} crosses the lane. Press the big button (or ${key} or Space) when it is inside the green ring. Dead centre is worth the most.`,
         popup: `A ${mark} pops up on the field and fades. Tap it before it is gone: a quick tap is perfect. On a keyboard the number keys are the field (1 2 3 is the top row, or the number pad as it is laid out). Tapping an empty cell breaks your combo.`,
         swipe: `An arrow shows on the ${mark} and a ring closes in. Swipe on the stage the way the arrow points (or press that arrow key, or W A S D) just as the ring closes. The wrong way is a miss. On hard, arrows can point on the diagonal: swipe that way, or press two arrow keys together.`,
         sigil: `Numbered points appear. Draw through them in order, 1 first, before the bar runs out (or tap them one by one, or press their numbers). One wrong point is forgiven; two fail the round.`,
-        track: `A ${mark} glides about the range, speeding up, slowing down and turning. Hit it before it gets away: tap it, or click it with the mouse. On a keyboard, move the crosshair with the arrow keys (or W A S D) and press Space or Enter to shoot. The bullseye in the middle is perfect, the rest of the ${mark} is a hit, and a shot that misses the ${mark} breaks your combo.${''}`,
+        track: `Each ${mark} runs along a rail, pops up, swings on a rope or flies past. Hit it before it gets away: tap it, or click it with the mouse. On a keyboard, move the crosshair with the arrow keys (or W A S D) and press Space to shoot. The middle is perfect; small ones far away are worth more, and gold ones three times as much. A shot that hits nothing breaks your combo, and hitting a ${friend} costs 50 points. Five hits fill Focus: press it (or F) to slow time for a few seconds. The last targets pop up together.`,
         beat: `Marks slide down ${lanes === 3 ? 'three' : 'two'} lanes. Tap a lane (or press ${lanes === 3 ? 'left, down or right, or A, S or D' : 'left or right, or A or D'}) as its mark reaches the line. Tapping a lane with nothing near breaks your combo.`,
     }[mech] || '';
 }
@@ -86,7 +92,9 @@ export function runDrill(win, ctx) {
     const spar = !exam && partner ? { tier: ctx.partnerTier || 0 } : null;
     const run = newMoveRun(drill, { difficulty: ctx.difficulty, assist, twist: ctx.twist || '', mechanic: ctx.mechanic || '', spar, rng: ctx.rng || Math.random });
     const mech = run.mechanic;
-    const mark = drill.terms?.mark || 'target';
+    const range = mech === 'track' ? RANGES[rangeOf(worldId())] : null;
+    const own = drill.terms?.mark || 'target';
+    const mark = range && own === 'target' ? range.mark : own;
     const best = exam ? null : drillBest(ctx.activityId || drill.id);
     let raf = 0;
     let last = 0;
@@ -101,7 +109,7 @@ export function runDrill(win, ctx) {
     const lanesNow = mech === 'beat' ? moveView(run).lanes || (run.difficulty === 'hard' ? 3 : 2) : 0;
     win.setHelp([
         { title: 'The goal', text: `${run.rounds} rounds. ${ctx.subjectLabel ? `Each good round trains ${ctx.subjectLabel}.` : 'Hit as many as you can.'}` },
-        { title: 'How it works', text: moveHelp(mech, mark, drill.terms?.action || 'Tap', lanesNow) },
+        { title: 'How it works', text: moveHelp(mech, mark, drill.terms?.action || 'Tap', lanesNow, range?.friend) },
         { title: 'Combo and points', text: 'Every hit in a row adds to your combo, and a longer combo makes each hit worth more points. The drill also speeds up a little with each hit. A miss ends the combo. Your best score in this chat is kept.' },
         ...(spar ? [{ title: 'The spar', text: `The last three rounds are a spar against ${partner}: they come quicker, and ${partner} scores too. Beat their points to win the spar.` }] : []),
         ...(ctx.twist ? [{ title: 'The twist', text: TWIST_TEXT[ctx.twist] }] : []),
@@ -244,38 +252,49 @@ export function runDrill(win, ctx) {
         for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, () => { drawing = false; });
         parts.sigil = { board, timerFill, nodes: [] };
     } else if (mech === 'track') {
-        const range = el('div', 'snpc-drill-range');
-        const tgt = el('div', 'snpc-drill-trackmark');
-        tgt.append(el('span', 'snpc-drill-trackeye'));
-        const decoyEl = el('div', 'snpc-drill-trackmark is-decoy');
-        decoyEl.append(el('span', 'snpc-drill-trackeye'));
-        const cross = el('div', 'snpc-drill-cross');
-        cross.hidden = touchDevice();
-        const shotEl = el('div', 'snpc-drill-shot');
-        const timer = el('div', 'snpc-drill-timer');
-        const timerFill = el('div', 'snpc-drill-timerfill');
-        timer.append(timerFill);
-        range.append(tgt, decoyEl, shotEl, cross);
-        stage.append(range, timer);
-        stage.setAttribute('aria-label', `The range: hit the moving ${mark}. Arrow keys move the crosshair, Space shoots.`);
-        const aspectNow = () => { const r = stage.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r.height / r.width : TRACK_ASPECT; };
+        const canvas = document.createElement('canvas');
+        canvas.className = 'snpc-drill-range';
+        canvas.setAttribute('aria-hidden', 'true');
+        const pips = el('div', 'snpc-drill-pips');
+        pips.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < run.rounds; i++) pips.append(el('i'));
+        const focus = el('button', 'snpc-drill-focus', 'Focus');
+        focus.type = 'button';
+        focus.addEventListener('pointerdown', (e) => e.stopPropagation());
+        focus.addEventListener('click', () => act({ type: 'focus' }));
+        const cheer = partner ? createCheer(partner) : null;
+        stage.append(canvas, pips, focus, ...(cheer ? [cheer.el] : []));
+        stage.setAttribute('aria-label', `The range: hit each ${mark}. Arrow keys move the crosshair, Space shoots, F is Focus.`);
+        let painter = createRangePainter(canvas, { world: worldId(), calm: calm() });
+        const fit = () => sizeRange(run, painter.size());
+        fit();
+        // A painting of the world's own takes the place of the drawn scenery, when the Content Kit has one.
+        readWalkPictures().then(() => {
+            const backdrop = scenePicture(range.scene);
+            if (backdrop && alive()) { painter = createRangePainter(canvas, { world: worldId(), backdrop, calm: calm() }); fit(); }
+        });
+        window.addEventListener('resize', fit);
+        const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+        watch?.observe(stage);
+        cleanups.push(() => { window.removeEventListener('resize', fit); watch?.disconnect(); cheer?.stop(); });
         const shoot = (x, y, reach) => {
+            if (!alive()) return;
             if (drill.sound) sfx(drill.sound);
-            shotEl.style.left = `${x * 100}%`;
-            shotEl.style.top = `${y * 100}%`;
-            shotEl.classList.remove('is-on'); void shotEl.offsetWidth; shotEl.classList.add('is-on');
-            act({ type: 'shot', x, y, aspect: aspectNow(), reach });
+            const events = actMoveRun(run, { type: 'shot', x, y, reach });
+            painter.shoot(x, y, events[0]);
+            handle(events);
+            draw();
         };
         stage.addEventListener('pointerdown', (e) => {
             if (!alive()) return;
             e.preventDefault();
             const [x, y] = point(e);
-            aim.x = x; aim.y = y;
+            aim.x = x; aim.y = y; aim.on = e.pointerType !== 'touch';
             // A fingertip covers more than a mouse pointer, so a tap reaches a little further.
-            shoot(x, y, e.pointerType === 'touch' ? 1.2 : 1);
+            shoot(x, y, e.pointerType === 'touch' ? 1.25 : 1);
         });
-        stage.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; const [x, y] = point(e); aim.x = x; aim.y = y; cross.hidden = false; });
-        parts.track = { tgt, decoyEl, cross, timerFill, shoot };
+        stage.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; const [x, y] = point(e); aim.x = x; aim.y = y; aim.on = true; });
+        parts.track = { draw: (v, dt) => painter.draw(v, aim, dt), pips, focus, cheer, shoot };
     } else if (mech === 'beat') {
         const lanes = lanesNow;
         const road = el('div', 'snpc-drill-lanes');
@@ -316,7 +335,7 @@ export function runDrill(win, ctx) {
 
     let pendingDir = '';
     let dirTimer = 0;
-    const aim = { x: 0.5, y: 0.5 };
+    const aim = { x: 0.5, y: 0.5, on: false };
     const aimHeld = new Set();
     const onKey = (e) => {
         if (!wrap.isConnected || finished) { removeKeys(); return; }
@@ -341,9 +360,10 @@ export function runDrill(win, ctx) {
             if (at >= 0) { e.preventDefault(); act({ type: 'point', index: at }); }
         } else if (mech === 'track') {
             const dir = keyDir(e.code);
-            if (dir && !e.code.startsWith('Numpad')) { e.preventDefault(); aimHeld.add(dir); parts.track.cross.hidden = false; return; }
+            if (dir && !e.code.startsWith('Numpad')) { e.preventDefault(); aimHeld.add(dir); aim.on = true; return; }
             // A keyboard aim gets a slightly bigger target, since steering a crosshair with keys is harder than pointing.
-            if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); parts.track.shoot(aim.x, aim.y, 1.25); }
+            if (e.code === 'KeyF') { e.preventDefault(); act({ type: 'focus' }); return; }
+            if (e.code === 'Space' || (e.code === 'Enter' && e.target !== parts.track.focus)) { e.preventDefault(); aim.on = true; parts.track.shoot(aim.x, aim.y, 1.25); }
         } else if (mech === 'beat') {
             const lane = laneOfKey(e.code, lanesNow);
             if (lane < 0) return;
@@ -365,12 +385,13 @@ export function runDrill(win, ctx) {
         const len = Math.hypot(dx, dy) || 1;
         const step = (AIM_SPEED * dt) / 1000;
         aim.x = Math.min(1, Math.max(0, aim.x + (dx / len) * step));
-        aim.y = Math.min(1, Math.max(0, aim.y + ((dy / len) * step) / TRACK_ASPECT));
+        aim.y = Math.min(1, Math.max(0, aim.y + ((dy / len) * step) / run.range.aspect));
     }
 
     /* ------------------------------------------------------------------ drawing */
 
     let roundParts = -1;      // the round whose sigil points are drawn
+    let sinceDrawn = 0;       // for the range, whose shots and sparks move by themselves
     function draw() {
         const v = moveView(run);
         counter.textContent = run.over ? 'Drill done' : `${mark[0].toUpperCase()}${mark.slice(1)} ${v.round} of ${run.rounds}`;
@@ -432,20 +453,13 @@ export function runDrill(win, ctx) {
             s.timerFill.style.width = `${(v.live ? v.left : 0) * 100}%`;
         } else if (mech === 'track') {
             const k = parts.track;
-            const place = (node, m) => {
-                node.hidden = !(v.live && m);
-                if (!m || !v.live) return;
-                node.style.left = `${m.x * 100}%`;
-                node.style.top = `${m.y * 100}%`;
-                node.style.width = `${v.r * 200}%`;
-                node.style.setProperty('--eye', String(v.bullseye));
-                node.style.opacity = String(0.45 + 0.55 * v.left);
-            };
-            place(k.tgt, v.mark);
-            place(k.decoyEl, v.decoy);
-            k.cross.style.left = `${aim.x * 100}%`;
-            k.cross.style.top = `${aim.y * 100}%`;
-            k.timerFill.style.width = `${(v.live ? v.left : 0) * 100}%`;
+            run.results.forEach((q, i) => { if (!k.pips.children[i].className) k.pips.children[i].className = `is-${q}`; });
+            k.focus.style.setProperty('--full', `${(v.focus / FOCUS_FULL) * 100}%`);
+            k.focus.classList.toggle('is-ready', v.focus >= FOCUS_FULL);
+            k.focus.classList.toggle('is-on', v.slow > 0);
+            k.focus.setAttribute('aria-label', v.slow > 0 ? 'Focus is on' : v.focus >= FOCUS_FULL ? 'Focus is ready' : `Focus: ${v.focus} of ${FOCUS_FULL} hits`);
+            k.draw(v, sinceDrawn / 1000);
+            sinceDrawn = 0;
         } else if (mech === 'beat') {
             const b = parts.beat;
             const seen = new Set();
@@ -468,14 +482,24 @@ export function runDrill(win, ctx) {
 
     function handle(events) {
         for (const e of events) {
-            if (e.type === 'stray') { pop('Off!', 'miss'); buzz(25); continue; }
+            const cheer = parts.track?.cheer;
+            if (e.type === 'stray') { if (!parts.track) pop('Off!', 'miss'); else status.textContent = 'Off the mark.'; buzz(25); continue; }
+            if (e.type === 'friend') { sfx('activity_drill_miss'); buzz(45); status.textContent = `That was a ${range.friend}!${e.cost ? ` -${e.cost}` : ''}`; cheer?.react('displeased', ['Hey! Not that one!']); continue; }
+            if (e.type === 'focus') { sfx('activity_mech_good'); status.textContent = 'Focus: everything slows down.'; cheer?.react('neutral', ['Everything slows down. Use it.']); continue; }
+            if (e.type === 'rush') { status.textContent = e.spar || run.spar ? `${partner} squares up for the spar!` : 'Here they all come!'; cheer?.react('uneasy', ['Here they all come!']); if (run.spar) speak('moment', '', '', 'the spar against the player begins'); continue; }
             if (e.type === 'progress') { sfx('activity_mech_good'); continue; }
-            if (e.type === 'appear') { if (status.textContent === 'Get ready...') status.textContent = 'Go!'; if (e.spar && e.index === run.spar?.from && run.mechanic !== 'beat') { status.textContent = `${partner} squares up for the spar!`; speak('moment', '', '', 'the spar against the player begins'); } continue; }
+            if (e.type === 'appear') { if (status.textContent === 'Get ready...') status.textContent = 'Go!'; if (e.spar && e.index === run.spar?.from && run.mechanic !== 'beat' && !parts.track) { status.textContent = `${partner} squares up for the spar!`; speak('moment', '', '', 'the spar against the player begins'); } continue; }
             if (e.type !== 'round') continue;
             sfx(e.quality === 'miss' ? 'activity_drill_miss' : 'activity_drill_hit');
             buzz(e.quality === 'miss' ? 45 : 12);
             const comboWord = e.combo >= 3 ? ` x${e.combo}` : '';
-            pop(`${QUALITY_TEXT[e.quality]}${e.quality !== 'miss' ? comboWord : ''}`, e.quality);
+            if (!parts.track) pop(`${QUALITY_TEXT[e.quality]}${e.quality !== 'miss' ? comboWord : ''}`, e.quality);
+            if (cheer) {
+                if (e.combo === 5) cheer.react('delighted', ['You are on fire!']);
+                else if (e.quality === 'miss') cheer.react('uneasy', ['Too slow.', 'Breathe, then shoot.']);
+                else if (e.quality === 'perfect') cheer.react('delighted', ['Dead centre.', 'Now that was a shot.', 'Clean.']);
+                else if (e.combo % 2) cheer.react('pleased', ['Not bad.', 'That counts.']);
+            }
             status.textContent = e.spar && e.roll
                 ? `${QUALITY_TEXT[e.quality]} ${partner} ${e.roll === 'miss' ? 'missed' : e.roll === 'perfect' ? 'answered perfectly' : 'answered'}.`
                 : e.quality === 'miss' ? (e.late ? 'Too slow.' : 'Missed.') : `${QUALITY_TEXT[e.quality]} +${e.gained}`;
@@ -490,6 +514,7 @@ export function runDrill(win, ctx) {
         const dt = Math.min(100, now - last);
         last = now;
         if (mech === 'track') steer(dt);
+        sinceDrawn += dt;
         handle(stepMoveRun(run, dt));
         draw();
         if (!run.over) raf = requestAnimationFrame(frame);
@@ -531,7 +556,7 @@ export function runDrill(win, ctx) {
 
     draw();
     speak('start');
-    { const [line, how] = moveGuide(mech, mark, lanesNow, ctx.twist || ''); guide.set(line, { how }); }
+    { const [line, how] = moveGuide(mech, mark, lanesNow, ctx.twist || '', range?.friend); guide.set(line, { how }); }
     status.textContent = 'Get ready...';
     last = performance.now();
     raf = requestAnimationFrame(frame);

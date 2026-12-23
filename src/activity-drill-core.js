@@ -29,8 +29,8 @@ export const GENERIC_DRILLS = Object.freeze({
         terms: Object.freeze({ mark: 'target', action: 'Tap', place: 'the range' }),
     }),
     moving: Object.freeze({
-        id: 'moving', mechanic: 'track', label: 'Moving Targets', rounds: 8, wobble: 0.6, speed: 1, ring: 1,
-        blurb: 'A target glides about the range, speeding up and turning. Aim and hit it before it gets away: the bullseye scores most.',
+        id: 'moving', mechanic: 'track', label: 'Moving Targets', rounds: 12, wobble: 0.6, speed: 1, ring: 1,
+        blurb: 'Targets run, pop up, swing and fly past. Hit each one before it gets away, and leave the friends alone.',
         terms: Object.freeze({ mark: 'target', action: 'Tap', place: 'the range' }),
     }),
 });

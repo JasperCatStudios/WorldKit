@@ -64,7 +64,7 @@ async function loadRemote() {
     try {
         const { catalog, packs } = await readRemote();
         const { items } = normalizeCatalog(catalog);
-        const loose = items.filter(i => !['art', 'sounds', 'sprites', 'maps', 'combat-art'].includes(i.type));
+        const loose = items.filter(i => !['art', 'sounds', 'sprites', 'maps', 'combat-art', 'backdrops'].includes(i.type));
         const packed = packs.map((pack) => {
             const said = items.find(i => i.type === pack.type && i.file.startsWith(`${pack.path}/`) && i.type !== 'art');
             const what = pack.type === 'sounds' ? 'sound file' : 'picture';

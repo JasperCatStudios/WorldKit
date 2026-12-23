@@ -85,6 +85,11 @@ export function activePreset() {
     return presetFor({ presetId: s.presetId, typeId, builtIns: BUILT_IN_PRESETS, userPresets: s.presets });
 }
 
+/** Which world the games dress themselves for: the active combat type's id ('fe', 'bleach', 'bc', 'aot' or somebody's own), or ''. */
+export function worldId() {
+    try { return activeCombatType()?.id || ''; } catch { return ''; }
+}
+
 /** This chat's activity record (streaks, garden, exam attempts), or null with no chat open. */
 export function activityStore() {
     const ctx = getContext();

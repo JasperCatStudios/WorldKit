@@ -60,7 +60,8 @@
     order: -1; margin-right: 10px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px;
     background: transparent; color: #e8d6b9; border: 1px solid #756c5e; border-radius: 6px; font-size: 1rem; cursor: pointer;
 }
-.snpc-act-back[hidden] { display: none; }
+/* A part that is hidden stays hidden, whatever its own rule says about flex or grid. */
+.snpc-act [hidden] { display: none !important; }
 .snpc-act-back:hover { border-color: #a4947d; }
 .snpc-act-preview { display: none; }
 
@@ -75,7 +76,6 @@
     padding: 10px; border: 1px solid #a4947d; border-radius: 6px; background: #252425;
 }
 .snpc-act[data-view="hub"] .snpc-act-side { display: none; }
-.snpc-act-side[hidden] { display: none; }
 
 /* ---- Partner and talk ---- */
 .snpc-act-partner { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 44px; }
@@ -96,7 +96,6 @@
 .snpc-act-chat[data-view="chat"] .snpc-act-msg.system,
 .snpc-act-chat[data-view="log"] .snpc-act-msg:not(.system) { display: none; }
 .snpc-act-help { flex: 1 1 auto; min-height: 90px; overflow-y: auto; padding: 4px 6px; color: #e8dfd0; line-height: 1.45; }
-.snpc-act-help[hidden], .snpc-act-chat[hidden], .snpc-act-input[hidden], .snpc-act-talkto[hidden], .snpc-act-tab[hidden], .snpc-act-tabs[hidden] { display: none; }
 .snpc-act-help-title { font-family: Georgia, serif; color: #ede3d2; margin: 8px 0 4px; font-size: 1rem; }
 .snpc-act-help-text { margin: 0 0 8px; font-size: 0.93rem; }
 .snpc-act-input { display: flex; gap: 6px; }
@@ -271,12 +270,10 @@
 .snpc-act-teabar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .snpc-act-moodword { color: #f0dfbc; font-style: italic; }
 .snpc-act-modelnote { color: #f0c9a0; font-size: 0.88em; padding: 4px 8px; border-left: 3px solid #e07a5f; }
-.snpc-act-modelnote[hidden] { display: none; }
 .snpc-act-source { color: #c8bfb2; font-size: 0.8em; width: 100%; }
 .snpc-act-known { color: #c8bfb2; font-size: 0.9em; }
 .snpc-act-guestline { padding: 10px 12px; border-radius: 8px; background: #49443d; color: #eee7da; min-height: 3em; overflow-wrap: anywhere; }
 .snpc-act-reaction { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 4px 12px; border-radius: 16px; background: #1f1e1f; border: 1px solid #a4947d; color: #f0dfbc; }
-.snpc-act-reaction[hidden] { display: none; }
 .snpc-act-reaction i { font-size: 1.3rem; }
 .snpc-act-openers { display: flex; flex-direction: column; gap: 8px; }
 .snpc-act-opener {
@@ -289,7 +286,6 @@
 .snpc-act-opener:hover:not(:disabled) { border-color: #d4b98f; }
 .snpc-act-opener:disabled { opacity: 0.6; cursor: default; }
 .snpc-act-sayrow { display: flex; gap: 8px; }
-.snpc-act-sayrow[hidden] { display: none; }
 
 /* ---- Brewing ---- */
 .snpc-act-brew { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 560px; margin: 0 auto; }
@@ -367,7 +363,6 @@
 .snpc-act-pond { position: relative; width: 100%; min-height: 190px; padding: 10px; border-radius: 12px; border: 1px solid #a4947d; background: linear-gradient(#5aa6c8, #2f6f96); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 .snpc-act-pond-note { text-align: center; text-shadow: 0 1px 3px #0008; }
 .snpc-act-reel { display: flex; gap: 14px; align-items: stretch; height: 170px; }
-.snpc-act-reel[hidden] { display: none; }
 .snpc-act-reel-track { position: relative; width: 56px; height: 100%; border: 2px solid #ffffffaa; border-radius: 10px; background: #0b3550aa; overflow: hidden; }
 .snpc-act-reel-band { position: absolute; left: 0; right: 0; background: rgba(70, 195, 148, 0.45); border-top: 2px solid #6fd6ae; border-bottom: 2px solid #6fd6ae; }
 .snpc-act-reel-fish { position: absolute; left: 50%; transform: translate(-50%, 50%); font-size: 1.3rem; color: #ffe08a; }
@@ -415,7 +410,6 @@
 /* The name is a small label in the corner, so it never covers the picture (the full-width bar used to hide the bottom of it). */
 .snpc-act-hostportrait .snpc-act-portrait-name { left: 8px; right: auto; bottom: 8px; padding: 3px 12px; border-radius: 14px; background: rgba(0, 0, 0, 0.62); max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .snpc-act-hostmood { position: absolute; top: 8px; right: 8px; display: inline-flex; gap: 6px; align-items: center; padding: 4px 11px; border-radius: 16px; background: rgba(27, 27, 29, 0.86); color: #fff4df; font-size: 0.85rem; }
-.snpc-act-hostmood[hidden], .snpc-act-bigtap[hidden] { display: none; }
 /* The tabletop picture is a round cloth. The things on it are stacked inside the circle (tins, then the set, then the plates), never out on the wood. */
 .snpc-act-hosttable { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; align-content: space-evenly; justify-items: stretch; gap: 4px; padding: 10px 9%; min-height: 0; border: 1px solid #a4947d; border-radius: 12px; overflow: hidden; background: #d9cfba; }
 .snpc-act-hosttable.is-plain { background: radial-gradient(circle at 50% 50%, #f7f2ea 0 40%, #cdbf9f 41% 100%); }
@@ -483,7 +477,6 @@
     .snpc-act-bigtap { min-height: 56px; margin: 4px auto; }
     .snpc-kit-hint { font-size: 0.8rem; line-height: 1.25; margin: 0; }
 }
-.snpc-act-itemmark[hidden], .snpc-act-itemcheck[hidden] { display: none; }
 .snpc-act-hostgroup .snpc-act-itemname { white-space: normal; text-align: center; line-height: 1.15; max-width: 100%; }
 
 /* ============================================================
@@ -905,16 +898,26 @@
 @media (prefers-reduced-motion: reduce) { .snpc-garden-cell.is-job { animation: none; } }
 
 /* ---- Moving Targets (fork): a target that glides about an open range ---- */
-.snpc-drill-range { position: absolute; inset: 0; cursor: crosshair; background: repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 40px), repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 40px); }
-.snpc-drill-trackmark { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #f3eee4 0 22%, #c0392b 22% 45%, #f3eee4 45% 68%, #c0392b 68% 100%); box-shadow: 0 0 0 2px rgba(0,0,0,0.35), 0 4px 10px rgba(0,0,0,0.4); pointer-events: none; }
-.snpc-drill-trackmark.is-decoy { background: radial-gradient(circle, #3b1f1f 0 30%, #8e2b2b 30% 100%); filter: saturate(0.7); }
-.snpc-drill-trackmark.is-decoy::after { content: '✕'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #f3d0d0; font-weight: 700; }
-.snpc-drill-trackeye { position: absolute; left: 50%; top: 50%; width: calc(var(--eye, 0.45) * 100%); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; box-shadow: inset 0 0 0 2px #ffd65a; }
-.snpc-drill-cross { position: absolute; width: 28px; height: 28px; transform: translate(-50%, -50%); pointer-events: none; border: 2px solid #ffd65a; border-radius: 50%; }
-.snpc-drill-cross::before, .snpc-drill-cross::after { content: ''; position: absolute; background: #ffd65a; left: 50%; top: 50%; transform: translate(-50%, -50%); }
-.snpc-drill-cross::before { width: 2px; height: 40px; }
-.snpc-drill-cross::after { width: 40px; height: 2px; }
-.snpc-drill-shot { position: absolute; width: 14px; height: 14px; transform: translate(-50%, -50%) scale(0); border-radius: 50%; background: #ffd65a; pointer-events: none; opacity: 0; }
-.snpc-drill-shot.is-on { animation: snpc-drill-shot 0.35s ease-out; }
-@keyframes snpc-drill-shot { from { transform: translate(-50%, -50%) scale(0.4); opacity: 1; } to { transform: translate(-50%, -50%) scale(2.2); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .snpc-drill-shot.is-on { animation: none; } }
+/* The shooting range of Moving Targets, and the partner watching a game from its corner. */
+.snpc-act-drill.is-track .snpc-drill-hud, .snpc-act-drill.is-track .snpc-drill-stage { max-width: 900px; }
+.snpc-act-drill.is-track .snpc-drill-stage { max-height: 68dvh; min-height: 240px; cursor: crosshair; }
+.snpc-drill-range { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.snpc-drill-pips { position: absolute; left: 12px; top: 12px; display: flex; gap: 5px; pointer-events: none; }
+.snpc-drill-pips i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid #eee7da; background: #0008; }
+.snpc-drill-pips .is-perfect { background: #ffd65a; }
+.snpc-drill-pips .is-good { background: #6fd6ae; }
+.snpc-drill-pips .is-miss { background: #8e3b34; border-color: #c98d86; }
+.snpc-drill-focus { position: absolute; right: 10px; bottom: 10px; min-width: 104px; min-height: 44px; border: 1px solid #a4947d; border-radius: 10px; color: #eee7da; font: inherit; cursor: pointer; background: linear-gradient(90deg, #39799b var(--full, 0%), #1b1a19e0 var(--full, 0%)); }
+.snpc-drill-focus.is-ready { border-color: #9fe0ff; box-shadow: 0 0 14px #6fc3ee; }
+.snpc-drill-focus.is-on { background: #6fc3ee; color: #10222c; }
+.snpc-drill-focus:focus-visible { outline: 2px solid #ffd65a; outline-offset: 2px; }
+.snpc-cheer { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: flex-end; gap: 8px; max-width: calc(100% - 134px); pointer-events: none; }
+.snpc-cheer-face { flex: none; width: 104px; height: 104px; border: 2px solid #a4947d; border-radius: 12px; overflow: hidden; background: #3a332be0; color: #eee7da; display: grid; place-items: center; font: 54px Georgia, serif; }
+.snpc-cheer-face img, .snpc-cheer-face canvas { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
+.snpc-cheer-says { background: #1b1a19e6; border: 1px solid #a4947d; border-radius: 10px; padding: 5px 10px; margin-bottom: 12px; color: #eee7da; font-size: 14px; }
+.snpc-cheer-says:empty { display: none; }
+@media (max-width: 600px) {
+    .snpc-act-drill.is-track .snpc-drill-stage { aspect-ratio: 5 / 6; max-height: 60dvh; }
+    .snpc-cheer-face { width: 72px; height: 72px; font-size: 38px; }
+    .snpc-cheer-says { font-size: 13px; }
+}
