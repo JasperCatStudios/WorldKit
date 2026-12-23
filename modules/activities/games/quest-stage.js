@@ -1,3 +1,4 @@
+import { soft } from '../../../src/sharpness.js';
 import { step, nextGoal, spotOf, hookFor, titanPhase, titanHand, TITAN, ROWS, PW, PH, HEARTS, RITE, SOLID, LEDGE, SPIKE, BLOCK } from '../../../src/activity-quest-core.js';
 import { createShell, createSparks, hearts, cover, clamp, FONT } from './arcade-shell.js';
 
@@ -5,7 +6,7 @@ import { createShell, createSparks, hearts, cover, clamp, FONT } from './arcade-
 const DONE = { rescue: 'Follow me!', souls: 'At peace', relic: 'Keystone!', relay: 'Orders delivered' };
 const LOST = { rescue: 'Too late…', souls: 'A Hollow!', relay: 'Too late…' };
 export function createQuestStage({ game: q, calm = false, face = null, art = null, isOpen, onEvent, onOver }) {
-    const sparks = createSparks(calm); const S = q.skin; let camX = 0; let set = false; let shake = 0; let ended = 0; let legs = 0;
+    const sparks = createSparks(calm); const S = q.skin; let camX = 0; let set = false; let seen = 0; let shake = 0; let ended = 0; let legs = 0;
     const pads = [['left', '◀'], ['right', '▶'], ['act', S.act], ['jump', 'Jump', 'is-main']];
     const shell = createShell({
         className: 'snpc-quest', label: `${S.title}: ${S.job}`, pads, face, isOpen, update, draw,
@@ -40,7 +41,7 @@ export function createQuestStage({ game: q, calm = false, face = null, art = nul
     const drop = (cx, x, y, w, h, c) => { cx.fillStyle = c; cx.fillRect(x, y, w, h); };
     function draw(cx, w, h, time) {
         const k = Math.min(h / ROWS, w / 12.5); const floor = h - ROWS * k; const wide = w / k; const p = q.p;
-        const want = clamp(p.x + PW / 2 + p.face * wide * 0.12 - wide / 2, 0, Math.max(0, q.cols - wide)); camX = set ? camX + (want - camX) * 0.12 : want; set = true;
+        const want = clamp(p.x + PW / 2 + p.face * wide * 0.12 - wide / 2, 0, Math.max(0, q.cols - wide)); camX = set ? camX + (want - camX) * (1 - 0.88 ** (Math.max(0, time - seen) * 60)) : want; set = true; seen = time;   // by time, so it follows alike at 60 and 120 pictures a second
         const X = (x) => (x - camX) * k; const Y = (y) => floor + y * k; const place = (x, y) => [X(x), Y(y)];
         const g = cx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, S.sky[0]); g.addColorStop(1, S.sky[1]); cx.fillStyle = g; cx.fillRect(0, 0, w, h);
         if (!cover(cx, art, w, h, 0.5, clamp(camX / q.cols, 0, 1))) far(cx, w, h, k);
@@ -69,7 +70,7 @@ export function createQuestStage({ game: q, calm = false, face = null, art = nul
         if (p.dash > 0) { cx.globalAlpha = 0.35; for (const i of [1, 2, 3]) person(cx, px - p.face * i * k * 0.5, py, k, { ...HERO, dir: p.face }); cx.globalAlpha = 1; }
         if (!(q.inv > 0 && Math.floor(time * 12) % 2 && !calm)) {
             if (p.flying) { cx.save(); cx.translate(px, py - k * 0.12); cx.scale(p.face, 1); drop(cx, -k * 0.7, -2, k * 1.4, 4, '#8a5f38'); drop(cx, -k * 1.05, -k * 0.13, k * 0.4, k * 0.26, '#d8b565'); cx.restore(); }
-            cx.shadowColor = '#ffffffd0'; cx.shadowBlur = 6;   // a pale edge, so they stand out from any night
+            cx.shadowColor = '#ffffffd0'; cx.shadowBlur = soft(6);   // a pale edge, so they stand out from any night
             person(cx, px, py, k, { ...HERO, dir: p.face, run: p.ground ? legs * 2.4 : 1, arm: p.swing > 0 || p.rest > 0.2 || p.hook ? 1 : 0 }); cx.shadowBlur = 0;
         }
         if (p.swing > 0) { cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.beginPath(); const s = p.face > 0 ? 0 : Math.PI; cx.arc(px, py - k * 0.45, k * 1.35, s - 0.9, s + 0.9); cx.stroke(); }

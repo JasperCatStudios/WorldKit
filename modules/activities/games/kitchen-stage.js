@@ -1,3 +1,4 @@
+import { sharp, soft } from '../../../src/sharpness.js';
 import { foodLook } from '../../../src/activity-kitchen-core.js';
 
 /**
@@ -134,7 +135,7 @@ export function createKitchenStage({
     const label = (t, x, y, c = '#fff', px = 15, al = 'center', halo = 5) => {
         g.save();
         g.shadowColor = '#000';
-        g.shadowBlur = halo;
+        g.shadowBlur = soft(halo);
         g.fillStyle = c;
         g.textAlign = al;
         g.font = `600 ${px}px system-ui`;
@@ -3716,7 +3717,7 @@ export function createKitchenStage({
     }
     function size() {
         const r = cv.getBoundingClientRect(),
-            q = Math.min(2, devicePixelRatio || 1);
+            q = sharp();
         if (r.width && (cv.width !== Math.round(r.width * q) || cv.height !== Math.round(r.height * q))) {
             cv.width = Math.round(r.width * q);
             cv.height = Math.round(r.height * q);

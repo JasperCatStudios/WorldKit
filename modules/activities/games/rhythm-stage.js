@@ -1,3 +1,4 @@
+import { sharp, soft } from '../../../src/sharpness.js';
 import { touchDevice } from '../../../src/touch-ease.js';
 import { DIRS, judge, passed, multiplier, lastAt } from '../../../src/activity-rhythm-core.js';
 
@@ -88,7 +89,7 @@ export function createRhythmStage({ bout: b, style, song = null, backdrop = '', 
     /* ---- the picture ---- */
     let w = 0; let h = 0;
     function fit() {
-        const k = Math.min(2, window.devicePixelRatio || 1); const cw = root.clientWidth || 420; const ch = root.clientHeight || 420;
+        const k = sharp(); const cw = root.clientWidth || 420; const ch = root.clientHeight || 420;
         if (cw === w && ch === h && canvas.width === Math.round(w * k)) return;
         w = cw; h = ch; canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); cx.setTransform(k, 0, 0, k, 0, 0);
         const g = geo(); middle.style.width = middle.style.height = `${Math.round(g.r * 2 - 4)}px`;
@@ -104,7 +105,7 @@ export function createRhythmStage({ bout: b, style, song = null, backdrop = '', 
         } else if (look === 'slot') {
             cx.fillStyle = '#000a'; cx.fill(); cx.strokeStyle = COLOR[d]; cx.lineWidth = 3; cx.stroke(); cx.fillStyle = `${COLOR[d]}99`; cx.font = `700 ${Math.round(s)}px ${FONT}`; cx.fillText(ARROW[d], 0, 1);
         } else {
-            cx.fillStyle = COLOR[d]; cx.shadowColor = COLOR[d]; cx.shadowBlur = look === 'lit' ? 26 : 10; cx.fill(); cx.shadowBlur = 0; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.stroke();
+            cx.fillStyle = COLOR[d]; cx.shadowColor = COLOR[d]; cx.shadowBlur = soft(look === 'lit' ? 26 : 10); cx.fill(); cx.shadowBlur = 0; cx.strokeStyle = '#fff'; cx.lineWidth = 2; cx.stroke();
             cx.fillStyle = '#111'; cx.font = `800 ${Math.round(s * 1.05)}px ${FONT}`; cx.fillText(ARROW[d], 0, 1);
         }
         cx.restore();

@@ -1,3 +1,4 @@
+import { sharp, soft } from '../../../src/sharpness.js';
 import {
     CASTS, LEVELS, WIDE, MAX_LINE, rod, line, classOf, avgKg, tired, newPond, castInto, stepPond, tapPond, replaceShadow, reelIn, newFight, stepFight, castText,
 } from '../../../src/activity-tension-core.js';
@@ -164,7 +165,7 @@ export function createFishingStage({ waters, rodId, lineId, world = 'any', diffi
     /* ---- the picture ---- */
     let w = 0; let h = 0;
     function fit() {
-        const k = Math.min(2, window.devicePixelRatio || 1); const cw = root.clientWidth || 600; const ch = root.clientHeight || 360;
+        const k = sharp(); const cw = root.clientWidth || 600; const ch = root.clientHeight || 360;
         if (cw === w && ch === h && canvas.width === Math.round(w * k)) return;
         w = cw; h = ch; canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); cx.setTransform(k, 0, 0, k, 0, 0);
     }
@@ -210,7 +211,7 @@ export function createFishingStage({ waters, rodId, lineId, world = 'any', diffi
     }
     function drawFish(x, y, angle, long, alpha, { glow = false, color = '#04121a' } = {}) {
         cx.save(); cx.translate(x, y); cx.rotate(angle); cx.globalAlpha = alpha; cx.fillStyle = color;
-        if (glow) { cx.shadowColor = '#ffe69a'; cx.shadowBlur = 18; }
+        if (glow) { cx.shadowColor = '#ffe69a'; cx.shadowBlur = soft(18); }
         cx.beginPath(); cx.ellipse(0, 0, long * 0.38, long * 0.15, 0, 0, Math.PI * 2); cx.fill();
         cx.beginPath(); cx.moveTo(-long * 0.3, 0); cx.lineTo(-long * 0.52, -long * 0.15); cx.lineTo(-long * 0.45, 0); cx.lineTo(-long * 0.52, long * 0.15); cx.closePath(); cx.fill();
         cx.beginPath(); cx.moveTo(long * 0.08, -long * 0.12); cx.lineTo(-long * 0.1, -long * 0.24); cx.lineTo(-long * 0.12, -long * 0.1); cx.closePath(); cx.fill();

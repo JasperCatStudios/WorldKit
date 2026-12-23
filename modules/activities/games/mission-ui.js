@@ -16,7 +16,8 @@ import { rememberJoiners, attachCharacterFinder } from '../../../src/character-f
 import { packFor } from '../../../src/mission-packs.js';
 import { buildDungeonRequest, dungeonFrom, mendJson, MAX_OWN_MISSIONS } from '../../../src/mission-make.js';
 import { readMission, missionsFor, readWords } from '../../../src/mission-data.js';
-import { readWalkPictures, playWalk, calm } from '../../../src/mission-walk.js';
+import { readWalkPictures, playWalk, sceneFor, calm } from '../../../src/mission-walk.js';
+import { playChest, playCut } from '../../../src/mission-arrive.js';
 import { loadMapArt } from '../../../src/combat-map-art.js';
 import { paintFace } from '../../../src/portrait-face.js';
 import * as core from '../../../src/mission-core.js';
@@ -49,6 +50,7 @@ const button = (text, onClick, className = 'snpc-act-btn') => {
 };
 const icon = (name) => { const i = el('i', `fa-solid ${name}`); i.setAttribute('aria-hidden', 'true'); return i; };
 const chatId = () => getContext()?.chatId;
+const showsWalk = () => activitySettings().missionWalk !== false;
 const percent = (n) => (n <= 0 ? 0 : Math.max(1, Math.round(n * 100)));
 
 const ICONS = { entrance: 'fa-door-open', fight: 'fa-khanda', elite: 'fa-skull-crossbones', treasure: 'fa-box-open', rest: 'fa-campground', mystery: 'fa-question', event: 'fa-comment-dots', bargain: 'fa-hand-holding', boss: 'fa-skull' };
@@ -608,10 +610,11 @@ function drawMap(win, ctx, w, mission, run, news = '') {
         const been = run.seen.includes(s.id);
         const b = button('', () => {
             if (!open || walking || !alive()) return;
+            const hidden = kind === 'mystery';
             // Settled and saved first, shown after: closing the window half way loses nothing.
             core.moveTo(mission, run, s.id);
             save();
-            walk().then(() => { if (alive()) redraw(); });
+            walk(arrivalAt(s, hidden)).then(() => { if (alive()) redraw(); });
         }, `wk-mission-spot is-${s.kind}${open ? ' is-open' : ''}${here ? ' is-here' : ''}${been ? ' is-been' : ahead.has(s.id) ? '' : ' is-lost'}`);
         b.style.left = `${s.x * 100}%`;
         b.style.top = `${s.y * 100}%`;
@@ -651,18 +654,30 @@ function drawMap(win, ctx, w, mission, run, news = '') {
         card.append(el('p', '', `In the way: ${foesText(w, foes)}.${spot.kind === 'elite' ? ' Tougher than most. Beating them always leaves a keepsake.' : ''}`));
         const go = button(run.fighting ? 'Back to the fight' : 'Fight', async () => {
             go.disabled = true;
-            await fight();
+            await (showsWalk() && !calm() ? playCut(w.type.id, fight) : fight());
             if (win.isOpen()) redraw();
         });
         acts.append(go);
     }
     if (things.includes('loot')) {
         card.append(el('p', '', 'Nobody has opened it yet.'));
-        acts.append(button('Open it', () => {
+        acts.append(button('Open it', async () => {
+            if (walking || !alive()) return;
             const eyes = bestAt(w, mission, run, 'wits');
             const out = core.openChest(mission, run, { chance: eyes?.chance ?? 0.5 });
             const trap = out.trap && !out.spotted ? 'A trap! ' : out.trap ? `${eyes.person.name} sees the trap in time. ` : '';
-            step(`${trap}The treasure is open.${out.loot.length ? ` To bring home: ${lootText(out.loot)}.` : ''}`);
+            const news = `${trap}The treasure is open.${out.loot.length ? ` To bring home: ${lootText(out.loot)}.` : ''}`;
+            // Kept first, shown after, as with a walk.
+            say(news);
+            save();
+            if (showsWalk() && !calm() && frame.isConnected) {
+                walking = true;
+                try {
+                    const scene = sceneFor(mission, w.type.id);
+                    await playChest(frame, { typeId: w.type.id, items: out.loot.map(i => (i.qty > 1 ? `${i.qty} x ${i.name}` : i.name)), trap: !out.trap ? '' : out.spotted ? 'seen' : 'sprung', word: 'Empty', scene: scene.back || scene.mid || '' });
+                } catch (err) { console.warn('[Worldkit] the chest could not be shown', err); } finally { walking = false; }
+            }
+            if (alive()) redraw(news);
         }));
     }
     if (things.includes('event')) {
@@ -779,15 +794,26 @@ function drawMap(win, ctx, w, mission, run, news = '') {
     view.y = port.scrollTop;
     port.addEventListener('scroll', () => { view.y = port.scrollTop; }, { passive: true });
 
-    async function walk() {
-        if (activitySettings().missionWalk === false || calm()) return;
+    /** What the walk to a place ends with. hidden: nobody knew what was there. */
+    function arrivalAt(s, hidden) {
+        const kind = core.kindAt(run, s);
+        const note = s.name || '';
+        if (kind === 'fight' || kind === 'elite' || kind === 'boss') {
+            const foes = core.foesHere(run);
+            if (!foes.length) return null;
+            return { kind, hidden, word: kind === 'boss' ? kindWord('boss') : hidden ? 'Ambush!' : kind === 'elite' ? 'Elite fight!' : 'Fight!', note: foesText(w, foes) };
+        }
+        return ['treasure', 'event', 'bargain', 'rest'].includes(kind) ? { kind, hidden, word: kindWord(kind), note } : null;
+    }
+    async function walk(arrive) {
+        if (!showsWalk() || calm()) return;
         walking = true;
         try {
             await Promise.race([art, new Promise(r => setTimeout(r, 1500))]);
             const { missionFigures } = await combat();
             const people = core.standing(run).map(p => ({ id: p.id, record: recordOf(p.id) }));
             const figures = missionFigures(people, foeRecords(w, core.foesHere(run), runScale(w, mission, run), people.map(p => p.record.name)));
-            if (frame.isConnected) await playWalk(frame, { mission, typeId: w.type.id, back: false, ...figures });
+            if (frame.isConnected) await playWalk(frame, { mission, typeId: w.type.id, back: false, arrive, ...figures });
         } catch (err) { console.warn('[Worldkit] the walk could not be shown', err); } finally { walking = false; }
     }
 

@@ -1,3 +1,4 @@
+import { sharp, soft } from '../../../src/sharpness.js';
 import { targetAt, sightOf, driftOf, dropOf, helped, tired, EYE } from '../../../src/activity-archery-core.js';
 
 /**
@@ -30,7 +31,7 @@ export function createArcheryPainter(canvas, s, { backdrop = '', calm = false } 
     const disc = (x, y, r) => { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, 7); g.fill(); };
 
     function size() {
-        const r = canvas.getBoundingClientRect(); const q = Math.min(2, window.devicePixelRatio || 1);
+        const r = canvas.getBoundingClientRect(); const q = sharp();
         if (r.width && (canvas.width !== Math.round(r.width * q) || canvas.height !== Math.round(r.height * q))) { canvas.width = Math.round(r.width * q); canvas.height = Math.round(r.height * q); }
         // The box on the screen may be scaled by the page; the layout size is what pointers are measured against.
         W = r.width || 1; H = r.height || 1;
@@ -117,7 +118,7 @@ export function createArcheryPainter(canvas, s, { backdrop = '', calm = false } 
             const p = put(a.x, a.y, a.z);
             if (w.look === 'fire') { ball(p.x, p.y, Math.max(5, p.k * 0.16)); continue; }
             const l = Math.hypot(a.vx, a.vy, a.vz) || 1; const b = put(a.x - (a.vx / l) * 1.1, a.y - (a.vy / l) * 1.1, Math.max(0.5, a.z - (a.vz / l) * 1.1));
-            if (glow) { g.shadowColor = glow; g.shadowBlur = 14; } g.lineCap = 'round'; g.strokeStyle = glow || (w.look === 'gun' ? '#ffe2a0' : '#5b4028'); g.lineWidth = clamp(b.k * 0.035, 1.6, 14); line(p, b); g.shadowBlur = 0;
+            if (glow) { g.shadowColor = glow; g.shadowBlur = soft(14); } g.lineCap = 'round'; g.strokeStyle = glow || (w.look === 'gun' ? '#ffe2a0' : '#5b4028'); g.lineWidth = clamp(b.k * 0.035, 1.6, 14); line(p, b); g.shadowBlur = 0;
         }
     }
     function sights() {
@@ -143,7 +144,7 @@ export function createArcheryPainter(canvas, s, { backdrop = '', calm = false } 
         } else if (w.look === 'gun') {
             g.fillStyle = '#3e4248'; g.fillRect(-S * 0.035, -S * 0.95, S * 0.07, S * 0.8); g.fillStyle = '#6a4a30'; g.beginPath(); g.moveTo(-S * 0.07, -S * 0.55); g.lineTo(S * 0.07, -S * 0.55); g.lineTo(S * 0.12, S * 0.3); g.lineTo(-S * 0.12, S * 0.3); g.fill();
         } else {
-            if (glow) { g.shadowColor = glow; g.shadowBlur = 16; }
+            if (glow) { g.shadowColor = glow; g.shadowBlur = soft(16); }
             const b = S * (0.82 - 0.12 * d); const tip = -S * 0.3 + S * (0.03 + 0.16 * d); const nock = tip + S * 0.42 * d;
             g.strokeStyle = wood; g.lineWidth = S * 0.045; g.beginPath(); g.moveTo(-b, tip); g.quadraticCurveTo(-b * 0.5, -S * 0.52, 0, -S * 0.47); g.quadraticCurveTo(b * 0.5, -S * 0.52, b, tip); g.stroke();
             if (!glow) { g.strokeStyle = '#2d2018'; g.lineWidth = S * 0.06; line({ x: -S * 0.07, y: -S * 0.475 }, { x: S * 0.07, y: -S * 0.475 }); }

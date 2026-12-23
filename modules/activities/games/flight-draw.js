@@ -1,3 +1,4 @@
+import { sharp } from '../../../src/sharpness.js';
 import { groundOf, targetOf, MOUNTS, RING_RADIUS, EDGE } from '../../../src/activity-flight-core.js';
 
 /**
@@ -322,7 +323,7 @@ export function createFlightPainter(canvas, s, { backdrop = '', calm = false, sm
     let w = 1; let h = 1; let time = 0; let shake = 0; let wide = 0;
     let sparks = []; let ghosts = []; let ghostIn = 0;
     const eye = [0, 0, 0]; let camYaw = s.yaw; let camY = s.y; let vp = null;
-    const size = () => { const r = canvas.getBoundingClientRect(); const d = Math.min(globalThis.devicePixelRatio || 1, small ? 1.5 : 2); w = Math.max(1, Math.round((r.width || 560) * d)); h = Math.max(1, Math.round((r.height || 350) * d)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
+    const size = () => { const r = canvas.getBoundingClientRect(); const d = sharp(small ? 1.5 : 2); w = Math.max(1, Math.round((r.width || 560) * d)); h = Math.max(1, Math.round((r.height || 350) * d)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
     const show = (m, matrix, { tint = null, glow = 0, alpha = 1, lit = 1 } = {}) => {
         gl.bindBuffer(gl.ARRAY_BUFFER, m.b); at.forEach((a, i) => gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 36, i * 12));
         gl.uniformMatrix4fv(main.u.m, false, matrix); gl.uniform4f(main.u.tint, ...(tint || [0, 0, 0]), tint ? 1 : 0); gl.uniform1f(main.u.glow, glow); gl.uniform1f(main.u.alpha, alpha); gl.uniform1f(main.u.lit, lit);

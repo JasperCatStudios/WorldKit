@@ -1,3 +1,4 @@
+import { sharp, soft } from '../../../src/sharpness.js';
 /**
  * Draws the shooting range of Moving Targets (fork) on a canvas. The rules are in src/activity-range-core.js; this file only paints
  * what they say, with the shots, sparks and split targets that follow a hit.
@@ -36,14 +37,14 @@ export function createRangePainter(canvas, { world, backdrop = '', calm = false 
     const R = Math.random;
     let cw = 0; let ch = 0; let u = 1;
     let parts = []; let shots = []; let stuck = [];
-    let shake = 0; let flash = 0;
+    let shake = 0; let flash = 0; let dots = 0;
     const painting = new Image();
     if (backdrop) painting.src = backdrop;
 
     /** Fits the drawing to the canvas on the page. Returns what the rules need to know: { aspect, unit }. */
     function size() {
         const r = canvas.getBoundingClientRect();
-        const d = Math.min(globalThis.devicePixelRatio || 1, 2);
+        const d = sharp(); dots = d;
         cw = r.width || 560; ch = r.height || 350;
         canvas.width = Math.round(cw * d); canvas.height = Math.round(ch * d);
         x?.setTransform(d, 0, 0, d, 0, 0);
@@ -118,7 +119,7 @@ export function createRangePainter(canvas, { world, backdrop = '', calm = false 
             for (const y of [0.45, 0.68]) { x.beginPath(); x.moveTo(-r * 0.7, r * y); x.lineTo(r * 0.7, r * (y + 0.04)); x.stroke(); }
         },
         bc(r, gold, at) {
-            x.shadowColor = gold ? '#ffd65a' : '#c77dff'; x.shadowBlur = 18 * u; circ(r * 0.95, gold ? '#5a430f' : '#2b1450'); x.shadowBlur = 0;
+            x.shadowColor = gold ? '#ffd65a' : '#c77dff'; x.shadowBlur = soft(18 * u); circ(r * 0.95, gold ? '#5a430f' : '#2b1450'); x.shadowBlur = 0;
             x.strokeStyle = gold ? '#ffd65a' : '#d9a4ff'; x.lineWidth = r * 0.07;
             for (const k of [0.93, 0.7]) { x.beginPath(); x.arc(0, 0, r * k, 0, TAU); x.stroke(); }
             x.save(); x.rotate((at / 1000) * 0.9);
@@ -135,7 +136,7 @@ export function createRangePainter(canvas, { world, backdrop = '', calm = false 
         else if (t.how !== 'toss' && (w === 'fe' || w === 'aot')) rect('#3a2a1c', px - 4 * u * s, py, 8 * u * s, Math.max(0, fence + 24 * u - py));
         if (t.how === 'pop') { x.beginPath(); x.rect(0, 0, cw, fence + 24 * u * s); x.clip(); }
         x.translate(px, py); x.rotate(t.how === 'toss' ? t.turn : -t.turn * 0.6);
-        if (t.gold) { x.shadowColor = '#ffd65a'; x.shadowBlur = 22 * u; }
+        if (t.gold) { x.shadowColor = '#ffd65a'; x.shadowBlur = soft(22 * u); }
         face(t, r);
         x.restore();
     }
@@ -144,7 +145,7 @@ export function createRangePainter(canvas, { world, backdrop = '', calm = false 
     function scenery(look) {
         const p = PLAIN[w];
         rect(fade(0, 0, 0, ch * 0.6, [0, p[0]], [1, p[1]]), -9, -9, cw + 18, ch + 18);
-        x.save(); x.translate(cw * 0.76, ch * 0.18); x.shadowColor = p[5]; x.shadowBlur = 40 * u; circ(34 * u, p[5]); x.restore();
+        x.save(); x.translate(cw * 0.76, ch * 0.18); x.shadowColor = p[5]; x.shadowBlur = soft(40 * u); circ(34 * u, p[5]); x.restore();
         for (const [row, y0, amp, step] of [[2, 0.4, 0.1, 150], [3, 0.52, 0.09, 105]]) {
             const move = look * 30 * (row - 1.4); const st = step * u;
             x.fillStyle = p[row]; x.beginPath(); x.moveTo(-60, ch);
@@ -165,7 +166,7 @@ export function createRangePainter(canvas, { world, backdrop = '', calm = false 
         const s = RANGES[w].shot; const k = u;
         if (s === 'arrow') { rect('#6b4524', -44 * k, -2 * k, 42 * k, 4 * k); poly([[6 * k, 0], [-8 * k, -6 * k], [-8 * k, 6 * k]], '#dfe5ea'); rect('#c2412f', -46 * k, -6 * k, 12 * k, 4 * k); rect('#c2412f', -46 * k, 2 * k, 12 * k, 4 * k); }
         else if (s === 'blade') { poly([[12 * k, 0], [-34 * k, -6 * k], [-34 * k, 4 * k]], '#eef4f8'); rect('#5a4a3c', -48 * k, -5 * k, 15 * k, 9 * k); }
-        else { x.shadowColor = RANGES[w].color; x.shadowBlur = 20 * k; x.fillStyle = s === 'fire' ? '#ffd06b' : '#e9fbff'; x.beginPath(); x.moveTo(12 * k, 0); x.quadraticCurveTo(-6 * k, -13 * k, -38 * k, 0); x.quadraticCurveTo(-6 * k, 13 * k, 12 * k, 0); x.fill(); }
+        else { x.shadowColor = RANGES[w].color; x.shadowBlur = soft(20 * k); x.fillStyle = s === 'fire' ? '#ffd06b' : '#e9fbff'; x.beginPath(); x.moveTo(12 * k, 0); x.quadraticCurveTo(-6 * k, -13 * k, -38 * k, 0); x.quadraticCurveTo(-6 * k, 13 * k, 12 * k, 0); x.fill(); }
     }
     function burst(px, py, n, color, v) {
         for (let i = 0; i < (calm ? n / 3 : n); i++) {
@@ -204,6 +205,7 @@ export function createRangePainter(canvas, { world, backdrop = '', calm = false 
     /** @param {object} v moveView of the run @param {{ x: number, y: number, on: boolean }} aim @param {number} dt seconds */
     function draw(v, aim, dt) {
         if (!x) return;
+        if (sharp() !== dots) size();
         step(dt, v.slow > 0);
         x.save();
         if (shake && !calm) x.translate((R() - 0.5) * 7 * shake, (R() - 0.5) * 7 * shake);

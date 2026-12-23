@@ -260,7 +260,7 @@ export async function createMovingPortrait(pack, { label = '', still = matchMedi
                 const width = canvas.clientWidth, height = canvas.clientHeight, size = `${width}x${height}`;
                 if (size === had || !width || !height) return;
                 had = size;
-                const sharp = window.devicePixelRatio || 1;
+                const sharp = Math.min(2, window.devicePixelRatio || 1);
                 if (whole) {
                     const k = Math.min(sharp, 1600 / Math.max(width, height));
                     canvas.width = Math.max(1, Math.round(width * k));
@@ -274,6 +274,8 @@ export async function createMovingPortrait(pack, { label = '', still = matchMedi
             const tick = (now) => {
                 if (!running) return;
                 if (!canvas.isConnected) { stop(); return; }
+                // A blink looks the same at sixty: on a 120 Hz phone every other frame is left out.
+                if (now - last < 10) { requestAnimationFrame(tick); return; }
                 if (canvas.offsetParent) { fit(); frame((now - last) / 1000 || 0); }
                 last = now;
                 requestAnimationFrame(tick);

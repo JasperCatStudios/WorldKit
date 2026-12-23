@@ -1,3 +1,4 @@
+import { sharp, soft } from '../../../src/sharpness.js';
 import { STREAK, isReady, lookOf, qualityOf } from '../../../src/activity-garden-core.js';
 
 /**
@@ -52,7 +53,7 @@ export function createGardenPainter(canvas, world, { backdrop = '', calm = false
             for (let i = 0; i < 7; i++) leaf(x, y, r * 1.5 * (1 - sad * 0.2), -Math.PI * (0.06 + (i / 6) * 0.88), shade(c, -0.18), 0.42);
             for (let i = 0; i < 4; i++) oval(x + (i - 1.5) * r * 0.14, y - r * 0.5, r * (0.72 - i * 0.12), r * (0.62 - i * 0.1), shade(c, i * 0.1 - 0.05));
         } else if (look.kind === 'mushroom') for (const [dx, m] of [[-0.34, 0.55], [0.36, 0.68], [0, 1]]) {
-            const hh = h * 0.75 * m; const xx = x + dx * s; const cr = s * (0.12 + 0.3 * k) * m; if (k > 0.4) { g.shadowColor = look.col; g.shadowBlur = 16; }
+            const hh = h * 0.75 * m; const xx = x + dx * s; const cr = s * (0.12 + 0.3 * k) * m; if (k > 0.4) { g.shadowColor = look.col; g.shadowBlur = soft(16); }
             g.fillStyle = '#eadfd0'; g.beginPath(); g.moveTo(xx - cr * 0.26, y); g.lineTo(xx - cr * 0.17, y - hh); g.lineTo(xx + cr * 0.17, y - hh); g.lineTo(xx + cr * 0.26, y); g.fill();
             g.fillStyle = dry > 0.4 ? shade(look.col, -0.3) : look.col; g.beginPath(); g.ellipse(xx, y - hh, cr, cr * 0.75, sad * 0.4, Math.PI, 0); g.fill(); g.shadowBlur = 0; for (const q of [-0.5, 0, 0.45]) oval(xx + q * cr, y - hh - cr * 0.32, cr * 0.1, cr * 0.1, '#ffffffb0');
         } else {
@@ -89,7 +90,7 @@ export function createGardenPainter(canvas, world, { backdrop = '', calm = false
     }
     return {
         size() {
-            const r = canvas.getBoundingClientRect(); const q = Math.min(2, window.devicePixelRatio || 1);
+            const r = canvas.getBoundingClientRect(); const q = sharp();
             if (r.width && (canvas.width !== Math.round(r.width * q) || canvas.height !== Math.round(r.height * q))) { canvas.width = Math.round(r.width * q); canvas.height = Math.round(r.height * q); }
             W = r.width || 1; H = r.height || 1; g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
         },

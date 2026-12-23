@@ -465,3 +465,32 @@ test('thrown weapons, magic blades and far spells reach further', () => {
     const mage = { view: { prof: () => ({ id: 'reason', roles: ['magic'], tags: ['ranged'] }) } };
     assert.deepEqual(['Fire', 'Thoron', 'Meteor'].map(label => M.actionRange(mage, { prof: 'reason', label }).join('-')), ['1-2', '1-3', '3-5']);
 });
+
+test('the arrow of a walk ends in the last tile, and there is none for standing still', () => {
+    assert.deepEqual(M.walkArrow([{ x: 1, y: 1 }]), { points: '', head: '' });
+    assert.deepEqual(M.walkArrow(null), { points: '', head: '' });
+    const a = M.walkArrow([{ x: 0, y: 2 }, { x: 1, y: 2 }, { x: 1, y: 1 }]);
+    assert.equal(a.points.split(' ').length, 3);
+    const tip = a.head.split(' ')[0].split(',').map(Number);
+    assert.ok(tip[0] === 1.5 && tip[1] > 1 && tip[1] < 1.5, 'the point is in the upper half of the tile it went up into');
+});
+
+test('the arrow of a blow is straight beside them and a bow from afar, and stays on the field', () => {
+    const nums = (t) => t.match(/-?[\d.]+/g).map(Number);
+    const [sx, sy, cx, cy] = nums(M.aimArrow({ x: 2, y: 3 }, { x: 3, y: 3 }).d);
+    assert.ok(sx > 2.5 && sy === 3.5 && cx === 3 && cy === 3.5);
+    assert.ok(nums(M.aimArrow({ x: 1, y: 3 }, { x: 3, y: 3 }).d)[3] < 3, 'over the tile between');
+    assert.deepEqual(M.aimArrow({ x: 1, y: 1 }, { x: 1, y: 1 }), { d: '', head: '' });
+    for (let ax = 0; ax < M.COLS; ax++) for (let ay = 0; ay < M.ROWS; ay++) for (let bx = 0; bx < M.COLS; bx++) for (let by = 0; by < M.ROWS; by++) {
+        if (ax === bx && ay === by) continue;
+        const { d, head } = M.aimArrow({ x: ax, y: ay }, { x: bx, y: by });
+        const [x0, y0, x1, y1, x2, y2] = nums(d);
+        for (let t = 0; t <= 1; t += 0.1) {
+            const x = (1 - t) ** 2 * x0 + 2 * t * (1 - t) * x1 + t * t * x2;
+            const y = (1 - t) ** 2 * y0 + 2 * t * (1 - t) * y1 + t * t * y2;
+            assert.ok(x >= 0 && x <= M.COLS && y >= 0 && y <= M.ROWS, `${ax},${ay} to ${bx},${by} leaves the field`);
+        }
+        const [hx, hy] = nums(head);
+        assert.ok(Math.hypot(hx - bx - 0.5, hy - by - 0.5) < 0.2, 'it points at them');
+    }
+});

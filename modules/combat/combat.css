@@ -948,7 +948,18 @@
 .wk-map-tile.is-goal::after { box-shadow: inset 0 0 0 2px #fff; }
 .wk-map-tile.is-cursor::after { outline: 2px dashed #fff3c4; }
 .wk-map-path { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
-.wk-map-path polyline { fill: none; stroke: #7ff0ff; stroke-width: 0.13; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 0.05px #04384a); }
+.wk-map-path :is(polyline, path) { fill: none; stroke: #6fdcff; stroke-width: 0.17; stroke-linecap: round; stroke-linejoin: round; }
+.wk-map-path .is-edge { stroke: #063a55; stroke-width: 0.27; }
+.wk-map-path polygon { fill: #6fdcff; stroke: #063a55; stroke-width: 0.05; stroke-linejoin: round; }
+/* Over everybody: figures stand at 10 and up. */
+.wk-map-path.is-aim { z-index: 40; overflow: visible; }
+.wk-map-path.is-aim path { stroke: #ff5a48; stroke-width: 0.14; }
+.wk-map-path.is-aim .is-edge { stroke: #fff4e6; stroke-width: 0.25; }
+.wk-map-path.is-aim polygon { fill: #ff5a48; stroke: #fff4e6; stroke-width: 0.06; }
+@media (prefers-reduced-motion: no-preference) {
+    .wk-map-path.is-aim.is-on { animation: wk-map-aim 0.9s ease-in-out infinite alternate; }
+    @keyframes wk-map-aim { from { opacity: 1; } to { opacity: 0.72; } }
+}
 .wk-map-unit { position: absolute; width: 16.6667%; height: 12.5%; pointer-events: none; transition: left 0.16s linear, top 0.16s linear, opacity 0.35s; }
 .wk-map-body { position: absolute; left: 14%; top: 4%; width: 72%; aspect-ratio: 1; border-radius: 50%; border: 2px solid #5aa2ea; box-sizing: border-box; background: #33415a center top / cover no-repeat; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5); }
 .wk-map-unit.is-foe .wk-map-body { border-color: #e2554c; }
@@ -1013,8 +1024,8 @@
 .wk-map-acts, .wk-map-bar { justify-content: center; width: 100%; }
 .wk-map-acts { min-height: 34px; }
 .snpc-fight .wk-map .menu_button { width: auto; margin: 0; padding: 5px 11px; white-space: nowrap; }
-.snpc-fight .wk-map .menu_button.is-go { background: linear-gradient(#a43c34, #6f221e); }
-.snpc-fight .wk-map .menu_button.is-active { background: #665340; border-color: #ead4ae; color: #fff4df; }
+.snpc-fight .wk-map .menu_button.is-go { background: linear-gradient(#a43c34, #6f221e) !important; border-color: #ff9d8c; color: #fff; }
+.snpc-fight .wk-map .menu_button.is-active { background: #665340 !important; border-color: #ead4ae; color: #fff4df; }
 .wk-map-field.is-drawn[data-look="snow"] { background: linear-gradient(#eef4fa, #cfdcea); }
 .wk-map-field.is-drawn[data-look="desert"] { background: linear-gradient(#e3c78f, #cda566); }
 .wk-map-field.is-drawn[data-look="stone"] { background: linear-gradient(#8f929c, #6d707b); }

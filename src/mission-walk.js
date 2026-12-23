@@ -2,6 +2,7 @@ import { getRequestHeaders } from '../../../../../script.js';
 import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { readKitPacks, kitPackUrl } from './kit-packs.js';
+import { playArrival, tapOr } from './mission-arrive.js';
 import { WALK_LAYERS, FLOOR_AT, drawnScene, sceneNames, layerPace } from './mission-scenery.js';
 
 /**
@@ -38,7 +39,7 @@ export async function readWalkPictures() {
 /** The painting for a place behind a game: the first of the names there is one for, or ''. Read the pictures first. */
 export const scenePicture = (names) => names.map(n => pictures?.[n]?.back).find(Boolean) || '';
 
-const sceneFor = (mission, typeId) => sceneNames(mission, typeId).map(n => pictures?.[n]).find(Boolean) || drawnScene(typeId, mission.look, mission.id);
+export const sceneFor = (mission, typeId) => sceneNames(mission, typeId).map(n => pictures?.[n]).find(Boolean) || drawnScene(typeId, mission.look, mission.id);
 
 const el = (tag, className) => { const n = document.createElement(tag); n.className = className; return n; };
 export const calm = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -48,14 +49,18 @@ export const calm = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: 
  * @param {HTMLElement} host
  * @param {{ mission: object, typeId: string, party: object[], foes: object[], back: boolean, show: Function, ms?: number }} walk
  *   party and foes as showPose takes them; back: they walk to the left; show: showPose of the battle map
+ *   arrive: what is where they get to, as playArrival takes it; nothing for a walk that just ends
  */
-export async function playWalk(host, { mission, typeId, party, foes, back, show, ms = 2300 }) {
+export async function playWalk(host, { mission, typeId, party, foes, back, show, arrive = null, ms = arrive ? 1900 : 2300 }) {
     const layers = sceneFor(mission, typeId);
     const pace = layerPace(layers);
     const root = el('button', `wk-walk${back ? ' is-back' : ''}`);
     root.type = 'button';
     root.setAttribute('aria-label', 'Skip the walk');
     root.style.setProperty('--floor', String(FLOOR_AT));
+    // What shakes when a blow lands: the scene and the people, not the words over them.
+    const stage = el('span', 'wk-walk-stage');
+    root.append(stage);
     host.append(root);
     const far = root.clientWidth * 0.62;
     const moves = [];
@@ -63,8 +68,10 @@ export async function playWalk(host, { mission, typeId, party, foes, back, show,
         if (!layers[name]) return;
         const d = el('span', `wk-walk-layer is-${name}`);
         d.style.backgroundImage = `url("${layers[name]}")`;
-        root.append(d);
-        moves.push(d.animate([{ backgroundPositionX: '0px' }, { backgroundPositionX: `${-far * pace[name]}px` }], { duration: ms, easing: 'cubic-bezier(.3,.1,.7,.95)', fill: 'forwards' }));
+        // Wider by as far as it goes, and slid along: a phone moves a finished picture, where a moving background is painted anew for every frame.
+        d.style.right = `${-far * pace[name]}px`;
+        stage.append(d);
+        moves.push(d.animate([{ transform: 'translate3d(0, 0, 0)' }, { transform: `translate3d(${-far * pace[name]}px, 0, 0)` }], { duration: ms, easing: 'cubic-bezier(.3,.1,.7,.95)', fill: 'forwards' }));
     };
     for (const name of ['back', 'mid', 'floor']) layer(name);
     const group = (people, side) => {
@@ -77,26 +84,28 @@ export async function playWalk(host, { mission, typeId, party, foes, back, show,
             who.append(el('span', 'wk-walk-shadow'), body);
             g.append(who);
         });
-        root.append(g);
+        stage.append(g);
         return g;
     };
     group(party, 'party');
+    let enemies = null;
     if (foes.length) {
         // Three at most: some are large, and more would stand on top of the party.
-        const g = group(foes.slice(0, 3), 'foes');
-        // They come into view with the ground they stand on.
-        moves.push(g.animate([{ translate: '120% 0' }, { translate: '120% 0', offset: 0.6 }, { translate: '0 0' }], { duration: ms, easing: 'ease-out', fill: 'forwards' }));
-        const mark = el('span', 'wk-walk-mark');
-        mark.textContent = '!';
-        root.append(mark);
-        moves.push(mark.animate([{ opacity: 0, scale: 0.4 }, { opacity: 0, scale: 0.4, offset: 0.84 }, { opacity: 1, scale: 1.25, offset: 0.92 }, { opacity: 1, scale: 1 }], { duration: ms, fill: 'forwards' }));
+        enemies = group(foes.slice(0, 3), 'foes');
+        // They come into view with the ground they stand on. Those of an unknown place stay out of sight until it shows itself.
+        if (arrive?.hidden) enemies.style.visibility = 'hidden';
+        else moves.push(enemies.animate([{ translate: '120% 0' }, { translate: '120% 0', offset: 0.6 }, { translate: '0 0' }], { duration: ms, easing: 'ease-out', fill: 'forwards' }));
     }
     layer('front');
-    await new Promise((done) => {
-        const timer = setTimeout(done, ms + (foes.length ? 450 : 0));
-        root.addEventListener('click', () => { clearTimeout(timer); done(); }, { once: true });
-        root.focus({ preventScroll: true });
-    });
+    const foesIn = (quick) => { if (enemies) { enemies.style.visibility = ''; moves.push(enemies.animate([{ translate: '120% 0' }, { translate: '0 0' }], { duration: quick, easing: 'ease-out', fill: 'forwards' })); } };
+    let skipped = false;
+    root.addEventListener('click', () => { skipped = true; }, { once: true });
+    await tapOr(root, ms);
+    if (arrive && !skipped && root.isConnected) {
+        root.classList.add('has-arrived');
+        await tapOr(root, playArrival(root, { ...arrive, typeId, foesIn }));
+    }
+    root.dispatchEvent(new Event('wk-over'));
     for (const m of moves) m.cancel();
     root.remove();
 }

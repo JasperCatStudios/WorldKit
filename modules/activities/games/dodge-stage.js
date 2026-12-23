@@ -1,9 +1,9 @@
 import { stepDodge, LASTS, LIVES, DOT } from '../../../src/activity-dodge-core.js';
-import { createShell, createSparks, hearts, cover, clamp } from './arcade-shell.js';
+import { createShell, createSparks, createBackdrop, reachOf, hearts, cover, clamp } from './arcade-shell.js';
 
 /** Survival Dodge on the screen (fork): keys, the mouse (go where it points) or a finger (drag anywhere; the hand stays out of the way). */
 export function createDodgeStage({ game: s, calm = false, face = null, art = null, isOpen, onEvent, onOver }) {
-    const sparks = createSparks(calm); let to = null; let from = null; let ended = 0; let shake = 0; let hold = 1.2; let k = 1; let ox = 0; let oy = 0;
+    const sparks = createSparks(calm); const ground = createBackdrop(); let to = null; let from = null; let ended = 0; let shake = 0; let hold = 1.2; let k = 1; let ox = 0; let oy = 0;
     const shell = createShell({
         className: 'snpc-dodge', label: `${s.skin.title}: stay out of everything`, face, isOpen, update, draw,
         keys: { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' },
@@ -28,8 +28,10 @@ export function createDodgeStage({ game: s, calm = false, face = null, art = nul
     }
     function draw(cx, w, h, time) {
         k = Math.min(w / s.w, h / s.h); ox = (w - s.w * k) / 2; oy = (h - s.h * k) / 2; const p = (x, y) => [ox + x * k, oy + y * k];
-        const g = cx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, s.skin.sky[0]); g.addColorStop(1, s.skin.sky[1]); cx.fillStyle = g; cx.fillRect(0, 0, w, h); cover(cx, art, w, h, 0.28);
-        cx.fillStyle = '#0003'; cx.fillRect(0, 0, w, h);
+        ground(cx, w, h, art?.complete && art.naturalWidth ? 'art' : 'sky', (on) => {
+            const g = on.createLinearGradient(0, 0, 0, h); g.addColorStop(0, s.skin.sky[0]); g.addColorStop(1, s.skin.sky[1]); on.fillStyle = g; on.fillRect(0, 0, w, h); cover(on, art, w, h, 0.28);
+            on.globalAlpha = 1; on.fillStyle = '#0003'; on.fillRect(0, 0, w, h);
+        });
         if (shake && !calm) cx.translate((Math.random() - 0.5) * 9 * shake, (Math.random() - 0.5) * 9 * shake);
         for (const t of s.things) { const [x, y] = p(t.x, t.y); if (t.until - s.clock < 2 && !calm && Math.floor(time * 6) % 2) continue; cx.save(); cx.translate(x, y); cx.rotate(Math.PI / 4); cx.fillStyle = '#ffe680'; cx.strokeStyle = '#1a1420'; cx.lineWidth = 2; const r = k * 0.28; cx.fillRect(-r, -r, r * 2, r * 2); cx.strokeRect(-r, -r, r * 2, r * 2); cx.restore(); }
         for (const t of s.threats) {
@@ -37,7 +39,9 @@ export function createDodgeStage({ game: s, calm = false, face = null, art = nul
             if (age < t.warn) {
                 // Announced: yellow with a dark edge, filling up until it comes.
                 cx.setLineDash([8, 6]); cx.lineWidth = 2.5; cx.strokeStyle = '#ffd84d'; cx.fillStyle = '#ffd84d';
-                if (t.type === 'dart') { const [x, y] = p(t.x, t.y); const d = Math.hypot(t.vx, t.vy); const ux = t.vx / d; const uy = t.vy / d; cx.globalAlpha = 0.35 + 0.5 * soon; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + ux * k * 30, y + uy * k * 30); cx.stroke(); cx.setLineDash([]); const [ex, ey] = [clamp(x, 16, w - 16), clamp(y, 16, h - 16)]; cx.beginPath(); cx.arc(ex, ey, 11, 0, 7); cx.fill(); cx.fillStyle = '#221a08'; cx.font = '800 15px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.globalAlpha = 1; cx.fillText('!', ex, ey + 1); }
+                if (t.type === 'dart') { const [x, y] = p(t.x, t.y); const d = Math.hypot(t.vx, t.vy); const ux = t.vx / d; const uy = t.vy / d; cx.globalAlpha = 0.35 + 0.5 * soon; cx.setLineDash([]); const far = Math.min(k * 30, reachOf(x, y, ux, uy, w, h));
+                    // Dashes as bars: a long slanted line costs a phone twenty times as much.
+                    cx.save(); cx.translate(x, y); cx.rotate(Math.atan2(uy, ux)); for (let i = 0; i < far; i += 16) cx.fillRect(i, -1.25, 9, 2.5); cx.restore(); const [ex, ey] = [clamp(x, 16, w - 16), clamp(y, 16, h - 16)]; cx.beginPath(); cx.arc(ex, ey, 11, 0, 7); cx.fill(); cx.fillStyle = '#221a08'; cx.font = '800 15px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.globalAlpha = 1; cx.fillText('!', ex, ey + 1); }
                 else if (t.type === 'blast') { const [x, y] = p(t.x, t.y); cx.beginPath(); cx.arc(x, y, t.r * k, 0, 7); cx.stroke(); cx.globalAlpha = 0.3; cx.beginPath(); cx.arc(x, y, t.r * k * soon, 0, 7); cx.fill(); }
                 else { const [x, y] = t.flat ? [0, oy + (t.at - t.r) * k] : [ox + (t.at - t.r) * k, 0]; const [bw, bh] = t.flat ? [w, t.r * 2 * k] : [t.r * 2 * k, h]; cx.strokeRect(x, y, bw, bh); cx.globalAlpha = 0.3; if (t.flat) cx.fillRect(x, y + bh * (1 - soon) / 2, bw, bh * soon); else cx.fillRect(x + bw * (1 - soon) / 2, y, bw * soon, bh); }
                 cx.globalAlpha = 1; cx.setLineDash([]); continue;

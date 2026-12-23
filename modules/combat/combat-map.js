@@ -4,7 +4,7 @@ import {
 import {
     COLS, ROWS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
     attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, swingNames, stepNames, downNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
-    shotOf,
+    shotOf, walkArrow, aimArrow,
 } from '../../src/combat-map-core.js';
 import { unitBadge } from '../../src/ui-unit-badge.js';
 import { UNIT_LABELS, unitType, hasUnitTypes } from '../../src/combat-mov.js';
@@ -190,9 +190,15 @@ export function createMapView(ctx) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'wk-map-path');
     svg.setAttribute('viewBox', `0 0 ${COLS} ${ROWS}`);
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-    svg.append(line);
-    field.append(svg);
+    const shape = (tag, className) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); if (className) n.setAttribute('class', className); return n; };
+    // The way they walk, with a head on it; and over everybody, the way the blow goes from there.
+    const [lineEdge, line, lineHead] = [shape('polyline', 'is-edge'), shape('polyline'), shape('polygon')];
+    svg.append(lineEdge, line, lineHead);
+    const aimed = svg.cloneNode(false);
+    aimed.setAttribute('class', 'wk-map-path is-aim');
+    const [aimEdge, aimLine, aimHead] = [shape('path', 'is-edge'), shape('path'), shape('polygon')];
+    aimed.append(aimEdge, aimLine, aimHead);
+    field.append(svg, aimed);
     const pieces = {};
     for (const id of state.order) {
         const p = people[id];
@@ -282,7 +288,18 @@ export function createMapView(ctx) {
         }
         for (const id of state.order) pieces[id].piece.classList.toggle('is-target', sel?.targetId === id);
         const path = sel ? pathTo(sel.reach, sel.at.x, sel.at.y) : [];
-        line.setAttribute('points', path.length > 1 ? path.map(n => `${n.x + 0.5},${n.y + 0.5}`).join(' ') : '');
+        drawArrows(path, sel?.targetId ? board.units[sel.targetId] : null);
+    }
+
+    /** The two arrows of a turn being planned. Nothing for a path of one tile, and nothing when nobody is aimed at. */
+    function drawArrows(path = [], foe = null) {
+        const w = walkArrow(path);
+        for (const n of [lineEdge, line]) n.setAttribute('points', w.points);
+        lineHead.setAttribute('points', w.head);
+        const a = foe ? aimArrow(sel.at, foe) : { d: '', head: '' };
+        for (const n of [aimEdge, aimLine]) n.setAttribute('d', a.d);
+        aimHead.setAttribute('points', a.head);
+        aimed.classList.toggle('is-on', Boolean(foe));
     }
 
     function personBox(id, extra) {
@@ -437,12 +454,15 @@ export function createMapView(ctx) {
         acts.replaceChildren();
         if (!sel || busy) return;
         const f = state.fighters[sel.id];
-        if (sel.targetId) acts.append(button(`${strikeFor(sel.targetId)?.name || 'Attack'}!`, 'Do it. Tapping the foe again does the same.', () => strike(), 'is-go'));
+        // Aimed: one button does it, and says to whom. What it uses is not offered a second time beside it.
+        const ready = sel.targetId ? strikeFor(sel.targetId) : null;
+        if (ready) acts.append(button(`${ready.name}: ${state.fighters[sel.targetId].name}`, `${ready.tip ? `${ready.tip} ` : ''}Tapping the foe again does the same.`, () => strike(), 'is-go'));
         for (const a of choices()) {
+            if (a.key === ready?.key) continue;
             const b = button(a.name, a.why || a.tip, () => {
                 if (a.self) { commit({ action: a.key, targetId: sel.id }); return; }
-                // Pressed again: done, when it is aimed at somebody; put away, when it is not.
-                if (sel.key === a.key) { if (sel.targetId) strike(); else { sel.key = null; refresh(); } return; }
+                // Pressed again: put away.
+                if (sel.key === a.key) { sel.key = null; refresh(); return; }
                 const was = sel.targetId;
                 sel.key = a.key;
                 sel.targetId = null;
@@ -693,6 +713,7 @@ export function createMapView(ctx) {
     async function during(work) {
         if (busy || gone) return;
         busy = true;
+        drawArrows();
         drawBar();
         acts.replaceChildren();
         try { await work(); } catch (err) { console.warn('[Worldkit] the battle map stumbled', err); scene.classList.remove('is-on'); } finally {

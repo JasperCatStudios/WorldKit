@@ -134,7 +134,7 @@ The mission is saved in the chat after every step. A fight that was going on whe
 
 ### Pictures for the walk
 
-Between two places the party walks past a scene. **Show the walk** under the map turns it off, and a tap skips it. The scenes are drawn, or painted when you install **Painted backdrops** in the Content Kit; to use your own, put pictures in `user/images/mission-walks/` of your SillyTavern profile, named `NAME.LAYER.webp` (or png, jpg):
+Between two places the party walks past a scene. What waits at the end is shown as they get there: a fight, an elite and the boss each arrive in their own way, a treasure drops in, and a **?** place turns over to show what it was. Going into the fight and opening a treasure are played too. The colours go by the series. **Show the walk** under the map turns all of it off, and a tap skips it. The scenes are drawn, or painted when you install **Painted backdrops** in the Content Kit; to use your own, put pictures in `user/images/mission-walks/` of your SillyTavern profile, named `NAME.LAYER.webp` (or png, jpg):
 
 - **LAYER** is `back` (sky, far away), `mid` (walls, houses, trees), `floor`, or `front` (pillars that pass between you and the party). Any may be missing; one `back` picture with everything in it works too. All but `back` need a see-through background.
 - **NAME** is the first of these that has a picture: the mission (`night-patrol`), the world and the kind of place (`bleach-town`), the world (`bleach`), the kind of place (`stone`, `forest`, `cave`, `sand`, `town`). Worlds are `fe`, `bleach`, `bc` and `aot`.

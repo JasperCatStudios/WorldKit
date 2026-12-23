@@ -1,3 +1,4 @@
+import { sharp } from '../../../src/sharpness.js';
 import { touchDevice } from '../../../src/touch-ease.js';
 
 /**
@@ -57,7 +58,7 @@ export function createShell({ className, label, keys, pads = [], face = null, is
 
     let w = 0; let h = 0;
     function fit() {
-        const k = Math.min(2, window.devicePixelRatio || 1); const cw = root.clientWidth || 640; const ch = root.clientHeight || 400;
+        const k = sharp(); const cw = root.clientWidth || 640; const ch = root.clientHeight || 400;
         if (cw === w && ch === h && canvas.width === Math.round(w * k)) return;
         w = cw; h = ch; canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); cx?.setTransform(k, 0, 0, k, 0, 0);
     }
@@ -106,3 +107,21 @@ export function createSparks(calm) {
 export const hearts = (n, of = 3) => '♥'.repeat(Math.max(0, n)) + '♡'.repeat(Math.max(0, of - n));
 export function round(cx, x, y, w, h, r) { cx.beginPath(); if (cx.roundRect) cx.roundRect(x, y, w, h, r); else cx.rect(x, y, w, h); }
 export function cover(cx, img, w, h, alpha = 1, shift = 0.5) { if (!img?.complete || !img.naturalWidth) return false; const k = Math.max(w / img.naturalWidth, h / img.naturalHeight); cx.globalAlpha = alpha; cx.drawImage(img, (w - img.naturalWidth * k) * shift, (h - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k); cx.globalAlpha = 1; return true; }
+/** A ground that stays the same is painted once, at the picture's own sharpness, and laid down whole after that. `id` says what is on it. */
+export function createBackdrop() {
+    let kept = null; let had = '';
+    return (cx, w, h, id, paint) => {
+        const k = cx.getTransform?.().a || 1; const now = `${w}x${h}x${k}:${id}`;
+        if (now !== had || !kept) {
+            kept ||= document.createElement('canvas'); kept.width = Math.max(1, Math.round(w * k)); kept.height = Math.max(1, Math.round(h * k));
+            const on = kept.getContext('2d'); if (!on) { paint(cx, w, h); return; }
+            on.setTransform(k, 0, 0, k, 0, 0); paint(on, w, h); had = now;
+        }
+        cx.drawImage(kept, 0, 0, w, h);
+    };
+}
+/** How far a line from (x, y) along (ux, uy) goes before it is off a picture of w by h; 0 when it never comes onto it. */
+export function reachOf(x, y, ux, uy, w, h) {
+    const out = (at, u, end) => (Math.abs(u) < 1e-6 ? (at < 0 || at > end ? 0 : Infinity) : Math.max(0, ((u > 0 ? end : 0) - at) / u));
+    return Math.min(out(x, ux, w), out(y, uy, h));
+}

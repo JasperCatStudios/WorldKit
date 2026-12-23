@@ -835,3 +835,59 @@ export function spriteFor(index, names, pose) {
     }
     return [];
 }
+
+/* ---- the arrows of a turn being planned, in tiles ---------------------------------------------- */
+
+const at2 = (n) => Math.round(n * 1000) / 1000;
+/** An arrowhead with its point at (x, y), looking along (dx, dy). */
+function arrowHead(x, y, dx, dy, long, wide) {
+    const l = Math.hypot(dx, dy) || 1;
+    const [ux, uy] = [dx / l, dy / l];
+    const [bx, by] = [x - ux * long, y - uy * long];
+    return [[x, y], [bx - uy * wide, by + ux * wide], [bx + uy * wide, by - ux * wide]].map(p => p.map(at2).join(',')).join(' ');
+}
+
+/**
+ * The arrow along the way somebody walks: a line through the middles of the tiles, with its head in the last.
+ * @param {{ x: number, y: number }[]} path from pathTo
+ * @returns {{ points: string, head: string }} both empty when nobody moves
+ */
+export function walkArrow(path) {
+    if (!path || path.length < 2) return { points: '', head: '' };
+    const mid = path.map(n => [n.x + 0.5, n.y + 0.5]);
+    const [end, before] = [mid[mid.length - 1], mid[mid.length - 2]];
+    const [dx, dy] = [end[0] - before[0], end[1] - before[1]];
+    // The line stops inside the head, so its round end does not stick out of the point.
+    const line = [...mid.slice(0, -1), [end[0] - dx * 0.12, end[1] - dy * 0.12]];
+    return { points: line.map(p => p.map(at2).join(',')).join(' '), head: arrowHead(end[0] + dx * 0.24, end[1] + dy * 0.24, dx, dy, 0.42, 0.27) };
+}
+
+/**
+ * The arrow from where somebody will stand to the one they strike: straight beside them, a bow over the tiles between from further off.
+ * @returns {{ d: string, head: string }} the path of the line, and the points of its head
+ */
+export function aimArrow(from, to) {
+    const [ax, ay, bx, by] = [from.x + 0.5, from.y + 0.5, to.x + 0.5, to.y + 0.5];
+    const long = Math.hypot(bx - ax, by - ay);
+    if (!long) return { d: '', head: '' };
+    const [ux, uy] = [(bx - ax) / long, (by - ay) / long];
+    const far = Math.abs(from.x - to.x) + Math.abs(from.y - to.y) > 1;
+    const rise = far ? Math.min(0.9, long * 0.28) : 0;
+    // Sideways to the line, and first the way that goes up, or to the right when the line itself is upright.
+    let [nx, ny] = [uy, -ux];
+    if (ny > 0 || (Math.abs(ny) < 1e-9 && nx < 0)) [nx, ny] = [-nx, -ny];
+    const inside = (bend) => [0.2, 0.35, 0.5, 0.65, 0.8].every((t) => {
+        const x = ax + (bx - ax) * t + nx * bend * 4 * t * (1 - t);
+        const y = ay + (by - ay) * t + ny * bend * 4 * t * (1 - t);
+        return x > 0.1 && y > 0.1 && x < COLS - 0.1 && y < ROWS - 0.1;
+    });
+    // At the edge of the field it bends the other way, or less.
+    const bend = [rise, -rise, rise / 2, -rise / 2].find(inside) || 0;
+    const c = [(ax + bx) / 2 + nx * bend * 2, (ay + by) / 2 + ny * bend * 2];
+    const start = [ax + (c[0] - ax) * 0.3 / Math.hypot(c[0] - ax, c[1] - ay), ay + (c[1] - ay) * 0.3 / Math.hypot(c[0] - ax, c[1] - ay)];
+    const inLong = Math.hypot(bx - c[0], by - c[1]);
+    const [vx, vy] = [(bx - c[0]) / inLong, (by - c[1]) / inLong];
+    const tip = [bx - vx * 0.12, by - vy * 0.12];
+    const end = [tip[0] - vx * 0.28, tip[1] - vy * 0.28];
+    return { d: `M${start.map(at2).join(',')}Q${c.map(at2).join(',')} ${end.map(at2).join(',')}`, head: arrowHead(tip[0], tip[1], vx, vy, 0.4, 0.25) };
+}
