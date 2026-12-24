@@ -6,7 +6,7 @@ import { requestOnConnection } from '../../../src/connections.js';
 import { parseJsonReply, describeBadReply } from '../../../src/cognition-extract-core.js';
 import { getTypeData } from '../../../src/combat-store.js';
 import { expandGenericPicks, genericSheet, genericSummary } from '../../../src/combat-generic.js';
-import { fractionFromStatus } from '../../../src/combat-status.js';
+import { healthShare, keepHealth } from '../../../src/shared-health.js';
 import { project } from '../../../src/combat-roles.js';
 import { rate, calibrate, hasBody, easedFoe } from '../../../src/combat-pace.js';
 import { andList } from '../../../src/combat-talk.js';
@@ -244,10 +244,9 @@ function drawSetup(win, ctx, w, note = '') {
     box.append(el('h4', '', `Who comes along (${picked.party.length} of ${core.PARTY_MAX - 1})`));
     const party = el('div', 'wk-mission-party');
     const chip = (record, drop) => {
-        const status = getTypeData(record, w.type.dataKey)?.status;
         const level = Number(viewOf(w, record).metaRole('level')) || 0;
         const c = el('div', 'wk-mission-person');
-        c.append(face(record), el('b', '', record.name), el('small', '', [level ? `Level ${level}` : '', `${percent(fractionFromStatus(status))}% health`].filter(Boolean).join(' · ')));
+        c.append(face(record), el('b', '', record.name), el('small', '', [level ? `Level ${level}` : '', `${percent(healthShare(record, w.type))}% health`].filter(Boolean).join(' · ')));
         if (drop) { const x = button('×', drop, 'wk-mission-drop'); x.setAttribute('aria-label', `${record.name} stays behind`); c.append(x); }
         return c;
     };
@@ -296,7 +295,7 @@ function drawSetup(win, ctx, w, note = '') {
     const go = button('Set out', () => {
         const members = ['player', ...picked.party].map((id) => {
             const record = recordOf(id);
-            return { id, name: record.name, health: fractionFromStatus(getTypeData(record, w.type.dataKey)?.status), resource: viewOf(w, record).pools.resource?.max > 0 ? 1 : null };
+            return { id, name: record.name, health: healthShare(record, w.type), resource: viewOf(w, record).pools.resource?.max > 0 ? 1 : null };
         });
         armPeople(w.type, members.map(p => recordOf(p.id)));
         rememberJoiners(members.slice(1).map(p => p.name));
@@ -974,6 +973,18 @@ function drawEnd(win, ctx, w, mission, run) {
     win.main.replaceChildren(box);
 }
 
+/**
+ * What the run left each of the party with goes back to where health is kept (shared-health.js):
+ * this chat's Vitals health when the Vitals Tracker is on, the status grade otherwise. The dead are
+ * dead in Vitals; whoever fell and was brought home is alive, on 1. A small change is left out: each
+ * fight turns health into a pool and back, which is not exact.
+ */
+function keepPartyHealth(w, party, dead) {
+    for (const p of party) {
+        try { keepHealth(recordOf(p.id), w.type, Math.max(0, Number(p.health) || 0), { dead: dead.has(p.id), why: 'mission', tolerance: 0.02 }); } catch (err) { console.warn('[Worldkit] could not keep the health of', p.name, err); }
+    }
+}
+
 function drawResult(win, ctx, w, mission, run) {
     const out = core.settleRun(mission, run);
     const goal = core.goalCount(mission, run);
@@ -1004,6 +1015,7 @@ function drawResult(win, ctx, w, mission, run) {
     });
     logMission({ name: mission.name, difficulty: run.difficulty, over: run.over, grade: out.grade, score: out.score, with: mates, died: dead.map(p => p.name).join(', '), loot: items.length ? lootText(items) : '', report });
     markDead(dead.map(p => (p.id === 'player' ? { ...p, name: userName() } : p)), mission.name);
+    keepPartyHealth(w, run.party, new Set(dead.map(p => p.id)));
     saveSettings();
     picked.party = null;
     view.run = '';

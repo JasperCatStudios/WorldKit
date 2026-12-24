@@ -11,6 +11,7 @@ import { readWalkPictures, playWalk, calm } from '../../../src/mission-walk.js';
 import { carryIn, carryOut } from '../../../src/mission-carry.js';
 import { sheetGate } from '../../../src/ui-starter-sheet.js';
 import { hasTypeData } from '../../../src/combat-store.js';
+import { healthShare, keepHealth } from '../../../src/shared-health.js';
 import { partnerList, cardOf, userName, settleActivity, logMission, missionDead, markDead, inventoryActive, activitySettings } from '../activities-runtime.js';
 
 /**
@@ -118,6 +119,8 @@ export function runDrawn(win, ctx, w, kit) {
 
     /* ---- the fight ---- */
     let busy = false;
+    // What the battle-map fight left each of the squad with, by id (its result's people).
+    let fought = {};
     const chatId = () => SillyTavern.getContext().chatId;
     async function setOut() {
         if (busy) return;
@@ -130,7 +133,7 @@ export function runDrawn(win, ctx, w, kit) {
             const twist = draw.twistOnTheWay(mission, run, { nameOf, giants });
             run.twist = twist;
             const { beginMissionFight, missionFigures } = await kit.combat();
-            const party = run.squad.map(p => ({ id: p.id, record: kit.recordOf(p.id), health: 1, resource: kit.viewOf(w, kit.recordOf(p.id)).pools.resource?.max > 0 ? 1 : null }));
+            const party = run.squad.map(p => ({ id: p.id, record: kit.recordOf(p.id), health: healthShare(kit.recordOf(p.id), w.type), resource: kit.viewOf(w, kit.recordOf(p.id)).pools.resource?.max > 0 ? 1 : null }));
             const foes = kit.foeRecords(w, run.foes.map(f => f.classId), kit.scaleFor(w, mission, run.squad.map(p => p.id), run.difficulty), party.map(p => p.record.name));
             const token = `drawn:${run.id}`;
             const shows = kit.showsWalk() && !calm();
@@ -146,7 +149,7 @@ export function runDrawn(win, ctx, w, kit) {
             };
             const makeFight = () => beginMissionFight({
                 later: true, token, party, foes, level: difficultyOf(run.difficulty).level, ease: draw.battleTerms(run), edge: run.edge, maps: mission.fightMaps,
-                onEnd: (result) => { if (chatId() === chat) draw.takeBattle(run, result); fighting = ''; },
+                onEnd: (result) => { if (chatId() === chat) { draw.takeBattle(run, result); fought = result.people || {}; } fighting = ''; },
                 onBack: (figures) => {
                     const under = () => { win.open(); result(); return null; };
                     if (shows) carryOut(w.type.id, figures || [], under); else under();
@@ -244,6 +247,14 @@ export function runDrawn(win, ctx, w, kit) {
         const foundText = items.map(i => (i.qty > 1 ? `${i.qty} x ${i.name}` : i.name)).join(', ');
         logMission({ name: mission.name, difficulty: run.difficulty, drawn: true, over: run.over, grade: out.grade, score: out.score, with: mates, ranks: out.people.map(p => `${p.name} ${p.grade}`).join(', '), died: dead.map(p => p.name).join(', '), loot: foundText, report });
         markDead(dead.map(p => (p.id === 'player' ? { ...p, name: userName() } : p)), mission.name);
+        // Fought on the battle map: the health it left goes back to where health is kept (shared-health.js).
+        // Settled with dice, there is no health, only hearts, so nobody's health changes, but the dead are dead.
+        for (const p of run.squad) {
+            const left = fought[p.id]?.health;
+            const isDead = ids.includes(p.id);
+            if (!isDead && !Number.isFinite(Number(left))) continue;
+            try { keepHealth(kit.recordOf(p.id), w.type, isDead ? 0 : Math.max(0, Number(left)), { dead: isDead, why: 'mission', tolerance: 0.02 }); } catch (err) { console.warn('[Worldkit] could not keep the health of', p.name, err); }
+        }
         const box = el('div', 'snpc-act-result wk-mission-result wk-draw');
         box.append(el('h3', '', { won: 'Mission complete', left: 'Pulled back', fallen: 'The squad has fallen' }[run.over]));
         const grade = el('p', 'wk-mission-grade');

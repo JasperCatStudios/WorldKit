@@ -115,8 +115,9 @@ export function resetVitalFor(name, stat) {
     return editVitals(name, (p) => { resetVital(p, stat); });
 }
 
-export function setVitalFor(name, stat, value) {
-    return editVitals(name, (p) => { setVital(p, stat, value); });
+/** Sets one vital; `why` is what the change is put down to in the person's history ('fight', 'mission'). */
+export function setVitalFor(name, stat, value, { why } = {}) {
+    return editVitals(name, (p) => { setVital(p, stat, value, why ? { why } : {}); });
 }
 
 /* ---- remembering each swipe's update -------------------------------------------------- */
