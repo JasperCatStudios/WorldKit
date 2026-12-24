@@ -1,0 +1,108 @@
+import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../../script.js';
+import { eventSource, event_types } from '../../../../../events.js';
+import { getContext } from '../../../../../extensions.js';
+import { ensureButtonRow } from '../../src/floating-buttons.js';
+import { getSettings } from '../../src/settings.js';
+import { sceneSettings } from '../../src/scene-state.js';
+import { debugLog } from '../../src/constants.js';
+
+/**
+ * Explore, inside the Scene module (fork): walking on top-down maps of the Scene's places, in a panel beside the chat (a
+ * sheet on a phone). This file is the light part that is always loaded while the Scene module is: the floating button,
+ * and the notes that tell the story where the player went and who they went up to. The map itself (explore-dock.js) is
+ * loaded the first time it is opened, so a fault there takes nothing else with it.
+ *
+ * Off by default: it needs the Scene module and its Explore switch.
+ */
+
+const BUTTON_ID = 'worldkit-explore-btn';
+const NOTE_KEY = 'worldkit_explore';
+
+let dock = null;
+let loading = null;
+
+/** Whether Explore may be used now: the extension, the Scene module and its Explore switch all on. */
+export function exploreOn() {
+    try {
+        const s = sceneSettings();
+        return getSettings().enabled !== false && s.enabled && s.explore.enabled;
+    } catch { return false; }
+}
+
+async function dockModule() {
+    if (dock) return dock;
+    loading ||= import('./explore-dock.js').then((m) => { dock = m; return m; }).finally(() => { loading = null; });
+    return loading;
+}
+
+/** Opens the map beside the chat, or closes it when it is open. */
+export async function toggleExplore() {
+    if (!exploreOn()) return;
+    try { (await dockModule()).toggleDock(); } catch (err) {
+        console.error('[Worldkit] Explore failed to open', err);
+        try { toastr.error(`Explore could not open: ${err?.message || err}`, 'Worldkit'); } catch { /* no toastr */ }
+    }
+}
+
+/** Opens the map (used by the Activities tile). */
+export async function openExplore() {
+    if (!exploreOn()) return false;
+    try { (await dockModule()).openDock(); return true; } catch (err) { console.error('[Worldkit] Explore failed to open', err); return false; }
+}
+
+/** Shows the floating button while Explore is on, and closes the map when it is switched off. */
+export function syncExplore() {
+    const on = exploreOn();
+    let btn = document.getElementById(BUTTON_ID);
+    if (on && !btn) {
+        btn = document.createElement('button');
+        btn.id = BUTTON_ID;
+        btn.type = 'button';
+        btn.className = 'rpg-floating-btn wk-explore-btn';
+        btn.title = 'Explore';
+        btn.setAttribute('aria-label', 'Explore the map of this place');
+        btn.innerHTML = '<i class="fa-solid fa-compass"></i>';
+        btn.addEventListener('click', () => { void toggleExplore(); });
+        ensureButtonRow().append(btn);
+    }
+    if (!on && btn) btn.remove();
+    if (!on && dock?.isDockOpen()) dock.closeDock();
+    else if (dock?.isDockOpen()) dock.refreshDock();
+}
+
+/* ------------------------------------------------------------------ telling the story */
+
+let note = '';
+let noteChat = '';
+
+function place(text) {
+    try { setExtensionPrompt(NOTE_KEY, text, extension_prompt_types.IN_CHAT, 0, false, extension_prompt_roles.SYSTEM); } catch (err) { debugLog('Explore note not placed', err); }
+}
+
+/**
+ * Tells the story, with the next reply, something that happened on the map: "{{user}} walked from the Courtyard to the
+ * Blue Lions classroom". Notes pile up until a reply has been written with them, then they are gone.
+ */
+export function tellStory(text) {
+    const chat = String(getContext()?.chatId ?? '');
+    if (noteChat !== chat) note = '';
+    noteChat = chat;
+    note = [note, String(text || '').trim()].filter(Boolean).join(' ').slice(-1200);
+    place(note ? `[Explore: ${note}]` : '');
+}
+
+/** What the story will be told with the next reply, for the map's card. */
+export const pendingNote = () => note;
+
+function clearNote() { note = ''; place(''); }
+
+let attached = false;
+export function initExplore() {
+    syncExplore();
+    if (attached) return;
+    attached = true;
+    // A background request (a summary, the expression classifier) or your own impersonated line is not told; the story reply is.
+    eventSource.on(event_types.GENERATION_STARTED, (type) => { place(note && type !== 'quiet' && type !== 'impersonate' ? `[Explore: ${note}]` : ''); });
+    eventSource.on(event_types.MESSAGE_RECEIVED, (_id, type) => { if (type !== 'quiet' && note) clearNote(); });
+    eventSource.on(event_types.CHAT_CHANGED, () => { clearNote(); if (dock?.isDockOpen()) dock.refreshDock(); });
+}

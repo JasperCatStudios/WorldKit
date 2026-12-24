@@ -3,7 +3,6 @@ import { normalizeActionKey, actionKeyLabel } from '../../src/activity-config-co
 import { renderCustomize } from './activities-customize.js';
 import { listSongs, addSong } from '../../src/music-folder.js';
 import { cleanFolder } from '../../src/activity-rhythm-core.js';
-import { renderExploreEditor } from './explore-editor.js';
 import { renderScriptsSection } from './activities-scripts.js';
 import { ACTIVITIES_CHANGED_EVENT } from '../../src/activity-registry.js';
 import { activitySettings, saveActivitySettings, activePreset, stopMusic, refreshMusicVolume } from './activities-runtime.js';
@@ -234,12 +233,8 @@ export function renderActivitiesPane(pane, { head, makeSwitch } = {}) {
     let redrawCustomize = null;
     pane.append(row('World preset', presetSel, 'A preset says which activities a world has and what they are called. With none, Generic is used.'), note);
 
-    // The maps of Explore, read only once the section is opened.
-    const maps = el('details', 'wk-exped');
-    const mapsHost = el('div');
-    maps.append(el('summary', 'sillynpc-section-title', 'Explore maps'), mapsHost);
-    maps.addEventListener('toggle', () => { if (maps.open) void renderExploreEditor(mapsHost, {}); else mapsHost.replaceChildren(); });
-    pane.append(maps);
+    // Explore's maps belong to the Scene's places now.
+    pane.append(el('p', 'notes', 'Explore\'s maps are part of the Scene module now: Modules, Scene, Explore maps.'));
 
     // Your own activities: add an activity file and it is registered for you.
     const scriptsHost = el('div');

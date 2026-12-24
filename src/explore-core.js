@@ -48,7 +48,22 @@ export function normalizePlace(raw) {
         doors: list(r.doors, 24).map(d => ({ ...at(d), to: slug(d?.to) })).filter(d => d.x !== null && d.to),
         spots: list(r.spots, 24).map(s => ({ ...at(s), activity: slug(s?.activity), label: text(s?.label, 40) })).filter(s => s.activity),
         people: names(r.people, 40),
+        // Chairs, benches: where somebody sits. One tile each.
+        seats: list(r.seats, 40).map(at).filter((t, i, all) => t.x !== null && all.findIndex(o => o.x === t.x && o.y === t.y) === i),
+        // Parts of the picture drawn again over the people (a desk, an arch, a tree's crown): whole tiles, x and y the top left.
+        fronts: list(r.fronts, 24).map(boxOf).filter(Boolean),
+        // Under a roof: weather drawn on the map stays outside.
+        indoors: r.indoors === true,
     };
+}
+
+/** A box of whole tiles inside the place, or null. */
+function boxOf(raw) {
+    const x = whole(raw?.x); const y = whole(raw?.y);
+    if (x === null || y === null) return null;
+    const w = Math.max(1, Math.min(SIDE - x, Math.round(Number(raw?.w) || 1)));
+    const h = Math.max(1, Math.min(SIDE - y, Math.round(Number(raw?.h) || 1)));
+    return { x, y, w, h };
 }
 
 export function normalizeSet(raw) {
@@ -193,4 +208,131 @@ export function spotActivity(spot, activities, kindOf = () => '') {
     const open = activities.filter(a => !a.soon && !a.off && a.kind !== 'explore');
     const kind = kindOf(spot.activity);
     return open.find(a => a.id === spot.activity) || (kind && kind !== 'harvest' && kind !== 'craft' && kind !== 'drill' ? open.find(a => a.kind === kind) : null) || null;
+}
+
+/* ------------------------------------------------------------------ sitting */
+
+/** The seats of a place nobody is on. */
+export const freeSeats = (place, taken = []) => place.seats.filter(t => !taken.some(o => o.x === t.x && o.y === t.y));
+
+/** The free seat that is the shortest walk away, or null. */
+export function nearestSeat(place, from, taken = []) {
+    const seats = freeSeats(place, taken);
+    if (!seats.length) return null;
+    const came = spread(place, from);
+    const steps = (t) => { let n = 0; for (let k = t.y * SIDE + t.x; came.has(k) && came.get(k) !== -1 && n < 999; k = came.get(k)) n++; return came.has(t.y * SIDE + t.x) ? n : 999 + Math.hypot(t.x - from.x, t.y - from.y); };
+    return seats.map(t => [steps(t), t]).sort((a, b) => a[0] - b[0])[0][1];
+}
+
+/**
+ * Some of the people in a place sit down: about half, one each to a seat, by the same draw as where they stand. The rest
+ * keep their spot. A seat is a tile of its own, so a chair marked on a wall can be sat on and not walked over.
+ * @returns {{ name: string, x: number, y: number, sitting: boolean }[]}
+ */
+export function seatPeople(place, standingList, seed) {
+    const left = [...place.seats];
+    return standingList.map((p) => {
+        if (!left.length || hash(`${seed}|sit|${place.id}|${p.name}`) % 2) return { ...p, sitting: false };
+        const i = hash(`${seed}|seat|${p.name}`) % left.length;
+        const [seat] = left.splice(i, 1);
+        return { name: p.name, x: seat.x, y: seat.y, sitting: true };
+    });
+}
+
+/* ------------------------------------------------------------------ the maps of Scene places */
+
+/**
+ * Explore's maps belong to the places of the Scene module: one map for a place, kept under the place's id. The file
+ * holds { maps: { [placeId]: place }, away: { [world]: names } }.
+ */
+export function normalizeMaps(raw) {
+    const maps = {};
+    const src = raw?.maps && typeof raw.maps === 'object' && !Array.isArray(raw.maps) ? raw.maps : {};
+    for (const [id, m] of Object.entries(src).slice(0, 400)) {
+        const key = String(id ?? '').trim().slice(0, 80);
+        const place = key ? normalizePlace({ ...(m || {}), id: key, name: text(m?.name, 60) || key }) : null;
+        if (place) { place.id = key; maps[key] = place; }
+    }
+    const away = {};
+    const a = raw?.away && typeof raw.away === 'object' && !Array.isArray(raw.away) ? raw.away : {};
+    for (const [world, list_] of Object.entries(a).slice(0, 60)) away[text(world, 80)] = names(list_, 100);
+    return { maps, away };
+}
+
+/**
+ * The old sets of Explore, moved onto Scene places: each place goes to the Scene place of its name (or one of its other
+ * names), or to a new one that `add` makes. Doors lead to the Scene places their places went to. Nothing is lost: what
+ * cannot be placed is reported.
+ * @param {object[]} sets normalized sets
+ * @param {{ find: (name: string, world: string) => string|null, add: (name: string, world: string) => string }} places
+ * @returns {{ maps: Record<string, object>, away: Record<string, string[]>, moved: number, added: string[] }}
+ */
+export function migrateSets(sets, { find, add }) {
+    const maps = {}; const away = {}; const added = []; let moved = 0;
+    for (const set of sets) {
+        const world = set.worlds[0] || '';
+        const ids = new Map();
+        for (const p of set.places) {
+            let id = find(p.name, world);
+            if (!id || maps[id]) { id = add(p.name, world); added.push(p.name); }
+            ids.set(p.id, id);
+        }
+        for (const p of set.places) {
+            const id = ids.get(p.id);
+            maps[id] = { ...p, id, doors: p.doors.map(d => ({ ...d, to: ids.get(d.to) || '' })).filter(d => d.to) };
+            moved++;
+        }
+        if (set.away.length) away[world] = [...new Set([...(away[world] || []), ...set.away])];
+    }
+    return { maps, away, moved, added };
+}
+
+/**
+ * What the walking needs, made from the Scene places: the places that have a map, in this world (or with no world label),
+ * each named as the Scene names it, and who is kept away in this world.
+ * @param {{ maps: Record<string, object>, away: Record<string, string[]> }} store
+ * @param {{ id: string, name: string, world: string }[]} locations
+ */
+export function mapsFor(store, locations, world = '') {
+    const w = String(world ?? '');
+    const places = locations
+        .filter(l => store.maps[l.id] && (!l.world || !w || l.world === w))
+        .map(l => ({ ...store.maps[l.id], id: l.id, name: l.name || store.maps[l.id].name }));
+    const ids = new Set(places.map(p => p.id));
+    for (const p of places) p.doors = p.doors.filter(d => ids.has(d.to) || locations.some(l => l.id === d.to));
+    return { id: 'scene', name: 'Scene places', worlds: w ? [w] : [], away: [...(store.away[w] || []), ...(w ? (store.away[''] || []) : [])], places };
+}
+
+/* ------------------------------------------------------------------ what people are doing */
+
+/**
+ * What the people in a place are busy with, so the map shows it: one at each thing to do there (training at the range,
+ * fishing at the pond) about two times out of three, some of the rest in twos, together. Somebody sitting stays put.
+ * By the same draw as where they stand, so it changes when people move about (twice a day of the story).
+ * @param {object} place
+ * @param {{ name: string, x: number, y: number, sitting?: boolean }[]} people
+ * @param {{ x: number|null, y: number|null, activity: string }[]} spots the place's things to do that are open in this world
+ * @returns {{ name: string, x: number, y: number, sitting: boolean, doing: string, with: string }[]}
+ */
+export function busyPeople(place, people, spots, seed) {
+    const out = people.map(p => ({ ...p, sitting: Boolean(p.sitting), doing: '', with: '' }));
+    const taken = () => out.map(p => ({ x: p.x, y: p.y }));
+    const free = out.filter(p => !p.sitting).sort((a, b) => hash(`${seed}|busy|${a.name}`) - hash(`${seed}|busy|${b.name}`));
+    for (const s of spots.filter(s => s.x !== null)) {
+        if (!free.length || hash(`${seed}|spot|${place.id}|${s.activity}|${s.x},${s.y}`) % 3 === 0) continue;
+        const p = free.shift();
+        const others = taken().filter(t => t.x !== p.x || t.y !== p.y);
+        const at = nearestFree(place, s.x + 1, s.y, [...others, ...place.doors, { x: s.x, y: s.y }]);
+        Object.assign(p, at, { doing: s.activity });
+    }
+    while (free.length >= 2) {
+        const a = free.shift();
+        if (hash(`${seed}|pair|${a.name}`) % 2) continue;
+        const b = free.shift();
+        const others = taken().filter(t => (t.x !== a.x || t.y !== a.y) && (t.x !== b.x || t.y !== b.y));
+        const at = nearestFree(place, a.x + 1, a.y, [...others, { x: a.x, y: a.y }, ...place.doors]);
+        Object.assign(b, at, { with: a.name });
+        a.with = b.name;
+    }
+    return out;
 }
