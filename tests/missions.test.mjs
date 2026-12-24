@@ -414,6 +414,41 @@ test('a drawn mission: squad, commander, tiers, dice, and an end every time', as
     }
 });
 
+test('a drawn mission comes down to one fight: who waits there, what happens on the way, and how it is settled', async () => {
+    const draw = await import('../src/mission-draw-core.js');
+    let seed = 11;
+    const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const kinds = new Set();
+    for (const pack of Object.keys(MISSION_PACKS)) {
+        const classes = normalizeGenericList(starterEnemies(pack));
+        const missions = missionsFor(packFor(pack, classes), classes);
+        if (!missions.length) continue;
+        const nameOf = (id) => classes.find(c => c.id === id)?.name || '';
+        for (let i = 0; i < 200; i++) {
+            const people = Array.from({ length: i % 6 }, (_, n) => ({ id: `p${n}`, name: `P${n}`, level: 40 }));
+            const giants = i % 7 === 0;
+            const { mission, run } = draw.drawMission({ missions, people, player: { name: 'You', level: 40 }, nameOf }, { rng });
+            const boss = run.foes.some(f => f.boss);
+            run.foes = draw.battleFoes(run, giants);
+            assert.ok(run.foes.length >= 1 && run.foes.length <= Math.max(run.squad.length, 1) + 1 && run.foes.some(f => f.boss) === boss, `${run.foes.length} for ${run.squad.length}`);
+            const terms = draw.battleTerms(run);
+            assert.ok(terms.want > 0.5 && terms.want < 1 && terms.most > 0);
+            const twist = draw.twistOnTheWay(mission, run, { rng, nameOf, giants });
+            if (twist) { kinds.add(twist.kind); assert.ok(twist.title && twist.text && !/undefined/.test(twist.text)); }
+            assert.ok(run.edge >= -1 && run.edge <= 2 && run.foes.length <= 6);
+            const won = i % 3 === 0; const all = i % 3 === 1;
+            const health = Object.fromEntries(run.squad.map((p, n) => [p.id, { health: all ? 0 : n ? 0 : 0.4, dealt: 1 }]));
+            assert.ok(draw.takeBattle(run, { won, rounds: 6, par: 6, people: health }));
+            assert.equal(run.over, won ? 'won' : all ? 'fallen' : 'left');
+            assert.equal(draw.takeBattle(run, { won: true, people: {} }), false, 'a fight counts once');
+            assert.equal(run.squad[0].hearts, all ? 0 : 1);
+            const out = draw.settleDraw(run);
+            assert.ok(out.people.every(p => /^[SABCD]$/.test(p.grade)) && out.xp >= 0 && out.score >= 0 && out.score <= 100);
+        }
+    }
+    assert.deepEqual([...kinds].sort(), ['foe', 'friend', 'ground', 'object', 'personal']);
+});
+
 test('one or two people meet a smaller mission, and three or four the one that was written', () => {
     const party = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, health: 1 }));
     const classes = normalizeGenericList(starterEnemies('bleach'));

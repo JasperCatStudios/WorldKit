@@ -1612,7 +1612,6 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 - **Fishing and Gardening:** cast near a shadow, strike when the float goes under and keep the line's tension in the green; or keep plants happy three visits in a row, coming back later in between. A caught fish can go into any recipe that asks for a fish.
 - **Rhythm Duel:** a sparring bout to a beat, or to a song of your own from the music folder.
 - **Skill Drills:** a drill for every skill of the world, weapons included. An exam uses the drills of its own skill.
-- **Explore:** part of the Scene module now: walk around maps of the places beside the chat. See [Explore](#explore-walking-on-maps-of-the-places).
 - **Signs in a Row:** repeat a chain of signs that grows by one each time.
 - **Survival Dodge:** stay out of everything that comes for 75 seconds.
 - **Quest Run:** a run with a job to do, another one in each world: rescue villagers, bury souls, take a relic out of a dungeon, or carry orders on the gear.

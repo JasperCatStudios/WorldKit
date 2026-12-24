@@ -18,13 +18,14 @@ import { buildDungeonRequest, dungeonFrom, mendJson, MAX_OWN_MISSIONS } from '..
 import { readMission, missionsFor, readWords } from '../../../src/mission-data.js';
 import { readWalkPictures, playWalk, sceneFor, calm } from '../../../src/mission-walk.js';
 import { playChest, playCut } from '../../../src/mission-arrive.js';
+import { carryIn, carryOut } from '../../../src/mission-carry.js';
 import { loadMapArt } from '../../../src/combat-map-art.js';
 import { paintFace } from '../../../src/portrait-face.js';
 import * as core from '../../../src/mission-core.js';
 import { keepsakeOf } from '../../../src/mission-keepsakes.js';
 import { partyScale, fitFoe, onlyOpenedBy } from '../../../src/mission-balance.js';
 import { sheetGate, playerRecord, armPeople } from '../../../src/ui-starter-sheet.js';
-import { runDrawn } from './mission-draw.js';
+import { runDrawn, drawnFightOpen } from './mission-draw.js';
 import { storyRow, pastMissions, trophyShelf, askFallen, theDead } from './mission-story.js';
 import {
     partnerList, cardOf, userName, askPartner, askGroup, settleActivity, inventoryActive, missionRun, saveMissionRun, missionBest, noteMission, logMission, shelveTrophies, missionDead, markDead, activityStore, activitySettings, saveActivitySettings,
@@ -79,6 +80,8 @@ function keepPlace(main, redraw) {
 const picked = { mission: '', difficulty: 'normal', party: null };
 let art = null;
 let walking = false;
+/** The scene the party walked into, while there is something to do in it: { root, key }. */
+let still = null;
 const view = { run: '', y: null, at: '', keep: '' };
 
 /** The world as missions see it: its rules, enemies, words and missions. */
@@ -140,7 +143,7 @@ export function runMissions(win, ctx) {
     if (!w) return stop('Pick world rules for this world first, in World Management. Missions are fought by them.');
     if (!w.missions.length) return stop('This world has no enemies yet. Make some under Modules, Combat, Generic Enemies.');
     if (!combatPrefs().enabled) {
-        stop('Combat is switched off. Turn it on under Modules, Combat to explore dungeons: they are fought there. A drawn mission needs only dice.');
+        stop('Combat is switched off. Turn it on under Modules, Combat to explore dungeons: they are fought there. A drawn mission can be settled with dice.');
         win.main.firstChild.lastChild.before(button('Draw a mission', () => startDrawn(win, ctx, w)));
         return;
     }
@@ -164,8 +167,8 @@ export function runMissions(win, ctx) {
 }
 
 /** The quick way: everything is drawn, and played with dice (mission-draw.js). */
-const startDrawn = (win, ctx, w) => runDrawn(win, { ...ctx, onSetup: () => runMissions(win, ctx) }, w, {
-    recordOf, levelOf: (record) => { try { return Number(viewOf(w, record).metaRole('level')) || 0; } catch { return 0; } },
+const startDrawn = async (win, ctx, w) => (await drawnFightOpen(combat)) ? win.close() : runDrawn(win, { ...ctx, onSetup: () => runMissions(win, ctx) }, w, {
+    recordOf, combat, showsWalk, foeRecords, scaleFor, viewOf, giants, levelOf: (record) => { try { return Number(viewOf(w, record).metaRole('level')) || 0; } catch { return 0; } },
 });
 
 /* ------------------------------------------------------------------ choosing */
@@ -190,7 +193,7 @@ function drawSetup(win, ctx, w, note = '') {
     box.wkRefresh = () => keepPlace(win.main, () => runMissions(win, ctx));
     if (note) box.append(el('p', 'snpc-act-note', note));
     const quick = button('', () => startDrawn(win, ctx, w), 'wk-mission-card wk-draw-entry');
-    quick.append(icon('fa-dice-d20'), el('strong', '', 'Draw a mission'), el('small', '', 'The quick way: a random squad and mission, a few rounds of dice, and a rank for everybody.'));
+    quick.append(icon('fa-dice-d20'), el('strong', '', 'Draw a mission'), el('small', '', 'The quick way: a random squad and mission, one fight, and a rank for everybody.'));
     const make = button('', () => { making.open = !making.open; again(); }, `wk-mission-card wk-draw-entry wk-make-entry${making.open ? ' is-open' : ''}`);
     make.setAttribute('aria-expanded', String(making.open));
     make.append(icon('fa-wand-magic-sparkles'), el('strong', '', making.busy ? 'Your dungeon is being made...' : 'Make a dungeon with AI'), el('small', '', `A new dungeon with its own monsters, written by ${connectionName()}.`));
@@ -614,7 +617,7 @@ function drawMap(win, ctx, w, mission, run, news = '') {
             // Settled and saved first, shown after: closing the window half way loses nothing.
             core.moveTo(mission, run, s.id);
             save();
-            walk(arrivalAt(s, hidden)).then(() => { if (alive()) redraw(); });
+            walk(arrivalAt(s, hidden)).then(arrived);
         }, `wk-mission-spot is-${s.kind}${open ? ' is-open' : ''}${here ? ' is-here' : ''}${been ? ' is-been' : ahead.has(s.id) ? '' : ' is-lost'}`);
         b.style.left = `${s.x * 100}%`;
         b.style.top = `${s.y * 100}%`;
@@ -654,7 +657,11 @@ function drawMap(win, ctx, w, mission, run, news = '') {
         card.append(el('p', '', `In the way: ${foesText(w, foes)}.${spot.kind === 'elite' ? ' Tougher than most. Beating them always leaves a keepsake.' : ''}`));
         const go = button(run.fighting ? 'Back to the fight' : 'Fight', async () => {
             go.disabled = true;
-            await (showsWalk() && !calm() ? playCut(w.type.id, fight) : fight());
+            if (walking) return;
+            // Straight from the scene. One that isn't there (the page was loaded again) is put up first; a fight that is going on is only shown.
+            if (!showsWalk() || calm()) await fight();
+            else if (run.fighting) await playCut(w.type.id, fight);
+            else { const scene = still?.key === hereKey() ? still.root : await walk(arrivalAt(spot, false), 0); still = null; if (scene) return arrived(scene); await fight(); }
             if (win.isOpen()) redraw();
         });
         acts.append(go);
@@ -674,7 +681,9 @@ function drawMap(win, ctx, w, mission, run, news = '') {
                 walking = true;
                 try {
                     const scene = sceneFor(mission, w.type.id);
-                    await playChest(frame, { typeId: w.type.id, items: out.loot.map(i => (i.qty > 1 ? `${i.qty} x ${i.name}` : i.name)), trap: !out.trap ? '' : out.spotted ? 'seen' : 'sprung', word: 'Empty', scene: scene.back || scene.mid || '' });
+                    const over = still?.key === hereKey();
+                    if (over) for (const old of still.root.querySelectorAll('.wk-arr')) old.remove();
+                    await playChest(frame, { typeId: w.type.id, items: out.loot.map(i => (i.qty > 1 ? `${i.qty} x ${i.name}` : i.name)), trap: !out.trap ? '' : out.spotted ? 'seen' : 'sprung', word: 'Empty', over, scene: over ? '' : scene.back || scene.mid || '' });
                 } catch (err) { console.warn('[Worldkit] the chest could not be shown', err); } finally { walking = false; }
             }
             if (alive()) redraw(news);
@@ -784,11 +793,26 @@ function drawMap(win, ctx, w, mission, run, news = '') {
     }, 'wk-mission-giveup'));
 
     const root = el('div', 'wk-mission');
-    root.append(keepsakeRow(run), frame, legend, party, card, foot);
+    // What is asked here lies in the screen itself, along its lower edge: the scene, or the map when there is none.
+    const plain = things.every(t => t === 'leave');
+    card.classList.toggle('is-plain', plain);
+    if (still) {
+        const { root: scene, key } = still;
+        if (key === hereKey() && !plain) {
+            const peek = button('Map', () => { const off = frame.classList.toggle('is-peek'); peek.setAttribute('aria-pressed', String(off)); }, 'wk-mission-peek');
+            peek.setAttribute('aria-pressed', 'false');
+            frame.append(scene, peek);
+        } else {
+            still = null;
+            if (key.startsWith(`${run.id}:`) && !calm()) { frame.append(scene); Promise.race([scene.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, fill: 'both' }).finished, new Promise(r => setTimeout(r, 700))]).finally(() => scene.remove()); } else scene.remove();
+        }
+    }
+    frame.append(card);
+    root.append(keepsakeRow(run), frame, legend, party, foot);
     // The map stays where it was looked at; the first time, and after a step, where the party stands is in sight.
     win.main.replaceChildren(root);
     // Where the party stands is in sight, a little below the middle: what matters is above it.
-    const y = spot.y * map.offsetHeight - port.clientHeight * 0.68;
+    const y = spot.y * map.offsetHeight - Math.max(port.clientHeight * 0.4, Math.min(port.clientHeight * 0.68, port.clientHeight - card.offsetHeight - 60));
     port.scrollTop = view.at === run.at && view.y !== null ? view.y : y;
     view.at = run.at;
     view.y = port.scrollTop;
@@ -805,30 +829,57 @@ function drawMap(win, ctx, w, mission, run, news = '') {
         }
         return ['treasure', 'event', 'bargain', 'rest'].includes(kind) ? { kind, hidden, word: kindWord(kind), note } : null;
     }
-    async function walk(arrive) {
-        if (!showsWalk() || calm()) return;
+    function hereKey() { return `${run.id}:${run.at}`; }
+    /** The walk is over: into the fight it ended in, or on with what there is to do in the scene. */
+    async function arrived(scene) {
+        if (!alive()) { scene?.remove(); return; }
+        if (scene && core.thingsHere(mission, run).includes('fight')) {
+            walking = true;
+            try { await carryIn(scene, w.type.id, fight); } finally { walking = false; }
+            if (win.isOpen()) redraw();
+            return;
+        }
+        still = scene ? { root: scene, key: hereKey() } : null;
+        redraw();
+    }
+    /** Gives back the scene it ended in, when there is something there. */
+    async function walk(arrive, ms) {
+        if (!showsWalk() || calm()) return null;
         walking = true;
         try {
             await Promise.race([art, new Promise(r => setTimeout(r, 1500))]);
             const { missionFigures } = await combat();
             const people = core.standing(run).map(p => ({ id: p.id, record: recordOf(p.id) }));
             const figures = missionFigures(people, foeRecords(w, core.foesHere(run), runScale(w, mission, run), people.map(p => p.record.name)));
-            if (frame.isConnected) await playWalk(frame, { mission, typeId: w.type.id, back: false, arrive, ...figures });
+            if (frame.isConnected) return await playWalk(frame, { mission, typeId: w.type.id, back: false, arrive, stay: Boolean(arrive), meanwhile: core.foesHere(run).length ? prepare : null, ...(ms === undefined ? {} : { ms }), ...figures });
         } catch (err) { console.warn('[Worldkit] the walk could not be shown', err); } finally { walking = false; }
+        return null;
     }
 
+    let made = null;
+    /** The fight here, worked out once: ahead of time while the walk still plays, or when it is asked for. */
+    const prepare = () => { made ||= makeFight(); return made; };
     async function fight() {
+        const show = await prepare();
+        made = null;
+        if (!show) return false;
+        win.close();
+        show();
+        return true;
+    }
+    /** Gives what shows it, or null when it could not begin. */
+    async function makeFight() {
         try {
             const { beginMissionFight, missionFightOpen } = await combat();
             const token = () => `${run.id}:${run.fighting}`;
-            if (run.fighting && missionFightOpen(token(), true)) { win.close(); return; }
+            if (run.fighting && missionFightOpen(token())) return () => missionFightOpen(token(), true);
             // The page was loaded again in the middle of it: the fight starts over, with the health from before.
             core.dropFight(run);
             const no = core.beginFight(run);
             const place = run.at;
             const foes = foeRecords(w, core.foesHere(run), runScale(w, mission, run), run.party.map(p => p.name));
             const out = await beginMissionFight({
-                token: token(), foes, level: core.difficultyOf(run.difficulty).level,
+                token: token(), foes, later: true, level: core.difficultyOf(run.difficulty).level,
                 ease: core.fightTerms(mission, run), edge: core.edgeHere(mission, run), maps: mission.fightMaps,
                 party: core.standing(run).map(p => ({ id: p.id, record: recordOf(p.id), health: p.health, resource: p.resource })),
                 onEnd: (result) => {
@@ -843,22 +894,27 @@ function drawMap(win, ctx, w, mission, run, news = '') {
                     run.news = text;
                     saveMissionRun(run);
                 },
-                onBack: () => {
-                    win.open();
-                    if (run.over) { finish(); return; }
-                    const text = run.news || '';
-                    delete run.news;
-                    redraw(text);
+                onBack: (figures) => {
+                    const under = () => {
+                        win.open();
+                        if (run.over) { finish(); return null; }
+                        const text = run.news || '';
+                        delete run.news;
+                        redraw(text);
+                        return win.main.querySelector('.wk-mission-spot.is-here');
+                    };
+                    if (showsWalk() && !calm()) carryOut(w.type.id, figures || [], under); else under();
                 },
             });
-            if (!out.ok) { core.dropFight(run); save(); toastr.warning(out.reason, 'Worldkit'); return; }
+            if (!out.ok) { core.dropFight(run); save(); toastr.warning(out.reason, 'Worldkit'); return null; }
             save();
-            win.close();
+            return out.show;
         } catch (err) {
             console.error('[Worldkit] the fight of a mission could not begin', err);
             core.dropFight(run);
             save();
             toastr.error('The fight could not begin.', 'Worldkit');
+            return null;
         }
     }
 

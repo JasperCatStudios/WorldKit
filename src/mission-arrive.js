@@ -19,7 +19,7 @@ const THEMES = Object.freeze({
 });
 const FOE = Object.freeze({ elite: { a: '#e3a2ff', b: '#4a1766' }, boss: { a: '#ff7a5c', b: '#5c0d10' }, trap: { a: '#ff7a5c', b: '#5c0d10' } });
 export const themeOf = (typeId) => THEMES[Object.keys(THEMES).find(k => String(typeId || '').toLowerCase().replace(/[^a-z]/g, '').startsWith(k))] || THEMES.other;
-const paint = (node, typeId, kind = '') => { for (const [k, v] of Object.entries({ ...themeOf(typeId), ...FOE[kind] })) node.style.setProperty(`--${k}`, v); return node; };
+export const paint = (node, typeId, kind = '') => { for (const [k, v] of Object.entries({ ...themeOf(typeId), ...FOE[kind] })) node.style.setProperty(`--${k}`, v); return node; };
 
 /** How long each lasts, in milliseconds. */
 export const ARRIVE_MS = Object.freeze({ fight: 1250, elite: 1450, boss: 2100, treasure: 1300, bargain: 1100, event: 1000, rest: 1000, mystery: 1150, chest: 1900 });
@@ -121,10 +121,20 @@ export function playArrival(root, { kind, hidden = false, word, note = '', typeI
         if (!root.isConnected) return;
         if (fights || kind === 'treasure') veil.remove();
         if (fights) foesIn?.(260);
-        setTimeout(() => { if (root.isConnected) show(); }, fights ? 240 : 0);
+        setTimeout(() => { if (root.isConnected && !root.wkOver) show(); }, fights ? 240 : 0);
     }, ARRIVE_MS.mystery);
     root.addEventListener('wk-over', () => clearTimeout(timer), { once: true });
     return ARRIVE_MS.mystery + (fights ? 240 : 0) + (ARRIVE_MS[kind] || ARRIVE_MS.event);
+}
+
+/** The arrival as it is left standing when the walk is over: the chest, without the word and the dark. at once: nothing was seen of it. */
+export function settleArrival(root, a, atOnce) {
+    if (atOnce) {
+        for (const old of root.querySelectorAll('.wk-arr')) old.remove();
+        playArrival(root, { ...a, hidden: false });
+        for (const m of root.querySelector('.wk-arr')?.getAnimations({ subtree: true }) || []) m.finish();
+    }
+    for (const n of root.querySelectorAll('.wk-arr > :not(.wk-arr-chest), .wk-arr.is-mystery')) run(n, [{ opacity: getComputedStyle(n).opacity }, { opacity: 0 }], { duration: atOnce ? 1 : 420 });
 }
 
 /** Waits, or until a tap or a key. */
@@ -137,10 +147,10 @@ export const tapOr = (root, ms) => new Promise((done) => {
 /**
  * A chest is opened over `host`: the lid flies up and what was in it comes out. A trap goes off first.
  * @param {HTMLElement} host
- * @param {{ typeId: string, items: string[], trap?: 'sprung'|'seen'|'', word: string, note?: string, scene?: string }} c scene: the address of a picture for behind it
+ * @param {{ typeId: string, items: string[], trap?: 'sprung'|'seen'|'', word: string, note?: string, scene?: string, over?: boolean }} c scene: the address of a picture for behind it; over: it lies in the scene that is there already
  */
-export async function playChest(host, { typeId, items, trap = '', word, note = '', scene = '' }) {
-    const root = paint(el('button', 'wk-walk wk-arr-open'), typeId);
+export async function playChest(host, { typeId, items, trap = '', word, note = '', scene = '', over = false }) {
+    const root = paint(el('button', `wk-walk wk-arr-open${over ? ' is-over' : ''}`), typeId);
     root.type = 'button';
     root.setAttribute('aria-label', 'Skip');
     if (scene) { const s = el('span', 'wk-walk-layer is-back'); s.style.backgroundImage = `url("${scene}")`; root.append(s); }

@@ -2,7 +2,7 @@ import { getRequestHeaders } from '../../../../../script.js';
 import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { readKitPacks, kitPackUrl } from './kit-packs.js';
-import { playArrival, tapOr } from './mission-arrive.js';
+import { playArrival, settleArrival, tapOr } from './mission-arrive.js';
 import { WALK_LAYERS, FLOOR_AT, drawnScene, sceneNames, layerPace } from './mission-scenery.js';
 
 /**
@@ -50,8 +50,11 @@ export const calm = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: 
  * @param {{ mission: object, typeId: string, party: object[], foes: object[], back: boolean, show: Function, ms?: number }} walk
  *   party and foes as showPose takes them; back: they walk to the left; show: showPose of the battle map
  *   arrive: what is where they get to, as playArrival takes it; nothing for a walk that just ends
+ *   meanwhile: heavy work for what comes next, begun while the word stands still and nothing moves that could stutter
+ *   stay: the scene is left standing where the walk ended, and given back
+ * @returns {Promise<HTMLElement|null>} the scene, when it stays
  */
-export async function playWalk(host, { mission, typeId, party, foes, back, show, arrive = null, ms = arrive ? 1900 : 2300 }) {
+export async function playWalk(host, { mission, typeId, party, foes, back, show, arrive = null, stay = false, meanwhile = null, ms = arrive ? 1900 : 2300 }) {
     const layers = sceneFor(mission, typeId);
     const pace = layerPace(layers);
     const root = el('button', `wk-walk${back ? ' is-back' : ''}`);
@@ -79,6 +82,7 @@ export async function playWalk(host, { mission, typeId, party, foes, back, show,
         people.forEach((p, i) => {
             const who = el('span', 'wk-walk-who');
             who.style.setProperty('--at', String(i));
+            if (p.id) who.dataset.who = p.id;
             const body = el('span', 'wk-walk-body');
             show(body, p, 'idle', { loop: true });
             who.append(el('span', 'wk-walk-shadow'), body);
@@ -99,13 +103,30 @@ export async function playWalk(host, { mission, typeId, party, foes, back, show,
     layer('front');
     const foesIn = (quick) => { if (enemies) { enemies.style.visibility = ''; moves.push(enemies.animate([{ translate: '120% 0' }, { translate: '0 0' }], { duration: quick, easing: 'ease-out', fill: 'forwards' })); } };
     let skipped = false;
-    root.addEventListener('click', () => { skipped = true; }, { once: true });
-    await tapOr(root, ms);
+    let tapped = false;
+    root.addEventListener('click', () => { tapped = true; });
+    if (ms > 0) await tapOr(root, ms);
+    skipped = tapped;
     if (arrive && !skipped && root.isConnected) {
         root.classList.add('has-arrived');
-        await tapOr(root, playArrival(root, { ...arrive, typeId, foesIn }));
+        const lasts = playArrival(root, { ...arrive, typeId, foesIn });
+        const held = meanwhile && setTimeout(meanwhile, Math.max(0, lasts - 520));
+        await tapOr(root, lasts);
+        clearTimeout(held);
     }
+    root.wkOver = true;
     root.dispatchEvent(new Event('wk-over'));
+    if (stay && root.isConnected) {
+        for (const m of moves) m.finish();
+        if (enemies) enemies.style.visibility = '';
+        root.classList.add('has-arrived', 'is-still');
+        root.tabIndex = -1;
+        root.setAttribute('aria-hidden', 'true');
+        if (document.activeElement === root) root.blur();
+        if (arrive && !['fight', 'elite', 'boss'].includes(arrive.kind)) settleArrival(root, { ...arrive, typeId }, tapped);
+        return root;
+    }
     for (const m of moves) m.cancel();
     root.remove();
+    return null;
 }

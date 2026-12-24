@@ -974,6 +974,7 @@
 .wk-map-unit.is-picked .wk-map-body { filter: drop-shadow(0 0 5px #fff); }
 .wk-map-unit.is-done .wk-map-body { filter: grayscale(1) brightness(0.7); }
 .wk-map-unit.is-gone { opacity: 0; }
+.wk-map-field.is-arriving .wk-map-unit { opacity: 0; }
 .wk-map-unit.is-target::after { content: "\2694"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 9cqw; color: #fff; text-shadow: 0 0 6px #c00, 0 0 2px #000; }
 .wk-map-icon { position: absolute; left: 0; top: 0; font-size: 3.4cqw; line-height: 1; padding: 1px 2px; border-radius: 4px; background: rgba(20, 24, 34, 0.78); }
 .wk-map-hp { position: absolute; left: 3%; right: 3%; bottom: 1%; display: flex; align-items: center; gap: 3px; font-size: 3.3cqw; font-weight: 700; line-height: 1; color: #bfe0ff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 2px #000; }

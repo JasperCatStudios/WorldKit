@@ -258,7 +258,7 @@ export function standing(place, people, seed, entry) {
 
 /** The activity of this world a spot stands for: by its id, else the first of the kind that id has elsewhere. */
 export function spotActivity(spot, activities, kindOf = () => '') {
-    const open = activities.filter(a => !a.soon && !a.off && a.kind !== 'explore');
+    const open = activities.filter(a => !a.soon && !a.off);
     const kind = kindOf(spot.activity);
     return open.find(a => a.id === spot.activity) || (kind && kind !== 'harvest' && kind !== 'craft' && kind !== 'drill' ? open.find(a => a.kind === kind) : null) || null;
 }

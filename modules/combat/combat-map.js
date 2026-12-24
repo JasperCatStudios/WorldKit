@@ -203,6 +203,7 @@ export function createMapView(ctx) {
     for (const id of state.order) {
         const p = people[id];
         const piece = el('div', `wk-map-unit is-${p.side}`);
+        piece.dataset.who = id;
         const body = el('div', 'wk-map-body');
         showPose(body, p, 'idle', { loop: true });
         const hp = el('div', 'wk-map-hp');

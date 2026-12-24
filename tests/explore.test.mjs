@@ -84,8 +84,8 @@ test('what is done in a place is found in every world', () => {
     const kind = (id) => GENERIC_ACTIVITIES.find(a => a.id === id)?.kind || '';
     for (const w of [GENERIC_PRESET, FIRE_EMBLEM_PRESET, BLEACH_PRESET]) {
         const acts = normalizePreset(w).activities;
-        const map = acts.find(a => a.kind === 'explore');
-        assert.ok(map?.solo && map.tab === 'leisure' && map.energy === 0, w.id);
+        assert.ok(!acts.some(a => a.kind === 'explore' || a.id === 'explore'), `${w.id}: Explore is no activity`);
+        assert.ok(!normalizePreset({ ...w, activities: [...w.activities, { id: 'explore', label: 'Explore', kind: 'explore' }] }).activities.some(a => a.id === 'explore'), 'a tile kept from before is let go');
         for (const id of ['fish', 'garden', 'tea', 'meal', 'cook', 'study', 'archery', 'missions']) assert.equal(spotActivity({ activity: id }, acts, kind)?.id, id, `${w.id} ${id}`);
         assert.equal(spotActivity({ activity: 'explore' }, acts, kind), null);
     }

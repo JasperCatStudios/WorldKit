@@ -1,3 +1,4 @@
+import { takeFigures } from '../../src/mission-carry.js';
 import { bodyOf, isOpen } from '../../src/combat-body.js';
 import { weightOf } from '../../src/combat-abilities.js';
 import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
@@ -667,7 +668,7 @@ function drawBattle(body) {
         for (const line of xpLines()) end.append(el('small', 'snpc-fight-xp', line));
         const back = el('button', 'menu_button', 'Back to the mission');
         back.type = 'button';
-        back.addEventListener('click', () => { const { onBack } = session.mission; closeFight(); onBack?.(); });
+        back.addEventListener('click', () => { const { onBack } = session.mission; const figures = takeFigures(panel?.querySelector('.wk-map-field')); closeFight(); onBack?.(figures); });
         const row = el('div', 'snpc-fight-actions');
         row.append(back);
         const box = el('div', 'snpc-fight-over');
@@ -1255,7 +1256,7 @@ export function missionFigures(party, foes) {
     const type = activeCombatType();
     const people = [...party.map(p => ({ id: p.id, record: p.record, side: 'player' })), ...foes.map(r => ({ id: r.id, record: r, side: 'foe' }))];
     const { fighters } = startFight(type, people.map(p => ({ id: p.id, name: p.record.name, side: p.side, basic: p.side === 'player', data: startData(p.record, type) })), { mode: 'fight', seed: 1 });
-    const look = ({ id, record, side }) => ({ name: record.name, words: lookWords(record), side, style: weaponStyle(fighters[id]), portrait: typeof record.imageUrl === 'string' ? record.imageUrl : '', names: figuresOf(fighters[id], [record.className, record.like].filter(Boolean)) });
+    const look = ({ id, record, side }) => ({ id, name: record.name, words: lookWords(record), side, style: weaponStyle(fighters[id]), portrait: typeof record.imageUrl === 'string' ? record.imageUrl : '', names: figuresOf(fighters[id], [record.className, record.like].filter(Boolean)) });
     return { party: people.filter(p => p.side === 'player').map(look), foes: people.filter(p => p.side === 'foe').map(look), show: showPose };
 }
 
@@ -1291,8 +1292,8 @@ export function missionFightOpen(token, show = false) {
 /**
  * Begins a fight of a mission in the Combat window: its people with the health they carry, its enemies at full health.
  * @param {{ token: string, party: { id: string, record: object, health: number, resource: number|null }[], foes: object[], level: number, maps: string[],
- *   onEnd: (result: object) => void, onBack: () => void }} m foes: records from expandGenericPicks; maps: words for the battlefields that suit
- * @returns {Promise<{ ok: boolean, reason?: string }>}
+ *   later?: boolean, onEnd: (result: object) => void, onBack: (figures: object[]) => void }} m later: the window opens only with show(); figures: who stands, for carryOut; foes: records from expandGenericPicks; maps: words for the battlefields that suit
+ * @returns {Promise<{ ok: boolean, reason?: string, show?: () => void }>}
  */
 export async function beginMissionFight(m) {
     if (session && !session.state.over) return { ok: false, reason: 'There is still a fight going on in the Combat window. Finish it first.' };
@@ -1333,8 +1334,8 @@ export async function beginMissionFight(m) {
     const all = allMaps();
     const suits = m.maps.map(w => all.filter(x => `${x.id} ${x.name}`.toLowerCase().includes(w))).find(l => l.length) || all;
     openMap(combatPrefs().playMap === NO_MAP ? null : suits[Math.floor(Math.random() * suits.length)]);
-    openPanel();
-    return { ok: true };
+    if (!m.later) openPanel();
+    return { ok: true, show: () => { if (session?.mission?.token === m.token) openPanel(); } };
 }
 
 /* ------------------------------------------------------------------- watching (fork) */

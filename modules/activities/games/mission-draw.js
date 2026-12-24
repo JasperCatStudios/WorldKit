@@ -1,4 +1,4 @@
-import { enemyPortraitUrl } from '../../../src/combat-access.js';
+import { combatPrefs, enemyPortraitUrl } from '../../../src/combat-access.js';
 import { andList } from '../../../src/combat-talk.js';
 import { dbItemNamed, toInventoryItem } from '../../../src/item-database.js';
 import { databaseItems } from '../../../src/inventory.js';
@@ -6,14 +6,21 @@ import { paintFace } from '../../../src/portrait-face.js';
 import { rollLoot, difficultyOf, fallenStory } from '../../../src/mission-core.js';
 import * as draw from '../../../src/mission-draw-core.js';
 import { storyRow, askFallen } from './mission-story.js';
+import { loadMapArt } from '../../../src/combat-map-art.js';
+import { readWalkPictures, playWalk, calm } from '../../../src/mission-walk.js';
+import { carryIn, carryOut } from '../../../src/mission-carry.js';
 import { sheetGate } from '../../../src/ui-starter-sheet.js';
 import { hasTypeData } from '../../../src/combat-store.js';
 import { partnerList, cardOf, userName, settleActivity, logMission, missionDead, markDead, inventoryActive, activitySettings } from '../activities-runtime.js';
 
 /**
- * Drawn missions (fork): the screens of the quick way to play one. The rules are in src/mission-draw-core.js. It needs no
- * Combat window. A drawn mission takes a few minutes and is not saved: closing the page drops it, with nothing spent.
+ * Drawn missions (fork): the screens of the quick way to play one. The rules are in src/mission-draw-core.js. The fight is in
+ * the Combat window, or with dice. A drawn mission takes a few minutes and is not saved: closing the page drops it, with
+ * nothing spent.
  */
+
+/** The fight of a drawn mission that is going on, so it can be found again. */
+let fighting = '';
 
 const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -30,11 +37,14 @@ const button = (text, onClick, className = 'snpc-act-btn') => {
 const icon = (name) => { const i = el('i', `fa-solid ${name}`); i.setAttribute('aria-hidden', 'true'); return i; };
 const signed = (n) => (n >= 0 ? `+${n}` : String(n));
 
+/** Whether the fight of a drawn mission is still going on. It is shown again. */
+export const drawnFightOpen = async (combat) => Boolean(fighting) && (await combat()).missionFightOpen(fighting, true);
+
 /**
  * @param {object} win the activity window
  * @param {object} ctx as for runMissions; onSetup goes back to choosing
  * @param {object} w the world as missions see it: { type, classes, words, missions }
- * @param {{ recordOf: (id: string) => object, levelOf: (record: object) => number }} kit
+ * @param {{ recordOf: (id: string) => object, levelOf: (record: object) => number, combat: Function, showsWalk: Function, foeRecords: Function, scaleFor: Function, viewOf: Function, giants: Function }} kit
  */
 export function runDrawn(win, ctx, w, kit) {
     const nameOf = (id) => w.classes.find(c => c.id === id)?.name || '';
@@ -54,6 +64,7 @@ export function runDrawn(win, ctx, w, kit) {
     const people = partnerList().map(p => cardOf(p.name)).filter(c => c?.id && !gone.has(c.id) && hasTypeData(c, w.type.dataKey)).map(c => ({ id: c.id, name: c.name, level: kit.levelOf(c) }));
     const deal = () => draw.drawMission({ missions: w.missions, people, player: { name: userName(), level: kit.levelOf(kit.recordOf('player')) }, nameOf }, { id: `${Date.now()}` });
     let { mission, run } = deal();
+    const art = Promise.all([loadMapArt(), readWalkPictures()]).catch(() => {});
     win.setView('hub');
     win.setTitle('Drawn mission', 'fa-dice-d20');
 
@@ -85,16 +96,85 @@ export function runDrawn(win, ctx, w, kit) {
     function briefing() {
         const box = el('div', 'snpc-act-setup wk-draw');
         const rules = draw.DRAW_RULES[run.difficulty];
+        const waiting = draw.battleFoes(run, kit.giants(w, mission));
+        // With Combat switched off there are only the dice.
+        const fights = combatPrefs().enabled;
+        const many = fights ? waiting.length : run.foes.length;
         box.append(el('h3', '', mission.name), el('p', '', mission.blurb));
-        box.append(el('p', 'wk-mission-news', `${difficultyOf(run.difficulty).label}: ${signed(rules.roll)} on your dice. ${run.foes.length} ${run.foes.length === 1 ? 'enemy' : 'enemies'}${rules.boss ? `, one of them ${nameOf(mission.boss.id)}` : ''}.`));
+        box.append(el('p', 'wk-mission-news', `${difficultyOf(run.difficulty).label}: ${many} ${many === 1 ? 'enemy' : 'enemies'}${rules.boss ? `, one of them ${nameOf(mission.boss.id)}` : ''}.`));
         box.append(el('h4', '', 'Your squad'), group('Your squad', run.squad.map(person)));
         const lead = run.squad.find(p => p.commander);
-        box.append(el('p', 'snpc-act-note', `${lead.id === 'player' ? 'You command' : `${lead.name} commands`}${run.squad.length > 1 ? ': +1 for everybody else while the commander stands' : ''}. Tiers go by level: S +4, A +2, B +1, C 0, D -1.`));
+        box.append(el('p', 'snpc-act-note', `${lead.id === 'player' ? 'You command' : `${lead.name} commands`}${run.squad.length > 1 ? '' : ' yourself'}. ${fights ? 'It comes down to one fight. Something may happen on the way.' : `It is settled with dice: ${signed(rules.roll)} on yours. Tiers count: S +4, A +2, B +1, C 0, D -1.`}`));
         const row = el('div', 'snpc-act-row');
-        row.append(button('Set out', () => round([])), button('Draw again', () => { ({ mission, run } = deal()); briefing(); win.main.querySelector('.wk-draw-again')?.focus({ preventScroll: true }); }, 'snpc-act-btn is-quiet wk-draw-again'), button('Back', ctx.onSetup, 'snpc-act-btn is-quiet'));
+        row.append(button('Set out', fights ? setOut : () => round([])), button('Draw again', () => { ({ mission, run } = deal()); briefing(); win.main.querySelector('.wk-draw-again')?.focus({ preventScroll: true }); }, 'snpc-act-btn is-quiet wk-draw-again'), button('Back', ctx.onSetup, 'snpc-act-btn is-quiet'));
         box.append(row);
+        if (fights) {
+            const dice = el('div', 'snpc-act-row wk-draw-dice');
+            dice.append(button('Settle it with dice', () => { if (!busy) round([]); }, 'snpc-act-btn is-quiet'), el('small', '', `No fight: a few quick rounds against ${run.foes.length}, with ${signed(rules.roll)} on your dice. Tiers count: S +4, A +2, B +1, C 0, D -1.`));
+            box.append(dice);
+        }
         win.main.replaceChildren(box);
     }
+
+    /* ---- the fight ---- */
+    let busy = false;
+    const chatId = () => SillyTavern.getContext().chatId;
+    async function setOut() {
+        if (busy) return;
+        busy = true;
+        const chat = chatId();
+        const isHere = () => win.isOpen() && chatId() === chat;
+        try {
+            const giants = kit.giants(w, mission);
+            run.foes = draw.battleFoes(run, giants);
+            const twist = draw.twistOnTheWay(mission, run, { nameOf, giants });
+            run.twist = twist;
+            const { beginMissionFight, missionFigures } = await kit.combat();
+            const party = run.squad.map(p => ({ id: p.id, record: kit.recordOf(p.id), health: 1, resource: kit.viewOf(w, kit.recordOf(p.id)).pools.resource?.max > 0 ? 1 : null }));
+            const foes = kit.foeRecords(w, run.foes.map(f => f.classId), kit.scaleFor(w, mission, run.squad.map(p => p.id), run.difficulty), party.map(p => p.record.name));
+            const token = `drawn:${run.id}`;
+            const shows = kit.showsWalk() && !calm();
+            let made = null;
+            const prepare = () => { made ||= makeFight(); return made; };
+            const fight = async () => {
+                const out = await prepare();
+                if (!out.ok) { toastr.warning(out.reason, 'Worldkit'); return false; }
+                fighting = token;
+                win.close();
+                out.show();
+                return true;
+            };
+            const makeFight = () => beginMissionFight({
+                later: true, token, party, foes, level: difficultyOf(run.difficulty).level, ease: draw.battleTerms(run), edge: run.edge, maps: mission.fightMaps,
+                onEnd: (result) => { if (chatId() === chat) draw.takeBattle(run, result); fighting = ''; },
+                onBack: (figures) => {
+                    const under = () => { win.open(); result(); return null; };
+                    if (shows) carryOut(w.type.id, figures || [], under); else under();
+                },
+            });
+            let scene = null;
+            if (shows) {
+                const frame = el('div', 'wk-mission-frame wk-draw-frame');
+                if (twist) { const note = el('div', 'wk-mission-card-here is-plain'); note.setAttribute('role', 'status'); note.append(el('h4', '', twist.title), el('p', '', twist.text)); frame.append(note); }
+                win.main.replaceChildren(frame);
+                win.main.scrollTop = 0;
+                await Promise.race([art, new Promise(r => setTimeout(r, 1500))]);
+                if (!isHere()) return;
+                scene = await playWalk(frame, {
+                    mission, typeId: w.type.id, back: false, stay: true, meanwhile: prepare, ms: twist ? 3200 : 1900, ...missionFigures(party, foes),
+                    arrive: { kind: rules().boss ? 'boss' : 'fight', word: rules().boss ? w.words.boss : 'Fight!', note: foes.map(r => r.name).join(', ') },
+                });
+            }
+            if (!isHere()) { scene?.remove(); return; }
+            const ok = scene ? await carryIn(scene, w.type.id, fight) : await fight();
+            if (!ok && isHere()) briefing();
+        } catch (err) {
+            console.error('[Worldkit] a drawn mission could not begin', err);
+            toastr.error('The fight could not begin.', 'Worldkit');
+            if (isHere()) briefing();
+        } finally { busy = false; }
+    }
+    const rules = () => draw.DRAW_RULES[run.difficulty];
 
     function round(lines) {
         const box = el('div', 'snpc-act-setup wk-draw');
@@ -151,6 +231,7 @@ export function runDrawn(win, ctx, w, kit) {
             ...fallenStory(dead, ids, andList),
             hurt.length ? `Came back the worst for it: ${andList(hurt)}. They will recover.` : '',
             run.friends?.length ? `${andList(run.friends)} turned up to help.` : '',
+            run.twist && run.twist.kind !== 'friend' ? run.twist.text : '',
             mates.length ? `Ranks: ${out.people.map(p => `${p.name} ${p.grade}`).join(', ')}.` : '',
         ].filter(Boolean);
         let report = '';
@@ -172,12 +253,13 @@ export function runDrawn(win, ctx, w, kit) {
             const c = person(p);
             c.classList.remove('is-down');
             c.lastChild.remove();
-            c.append(el('small', '', `Rank ${p.grade} · ${'★'.repeat(p.stars)}${'☆'.repeat(5 - p.stars)}`), el('small', '', `Beat ${p.beaten} · ${ids.includes(p.id) ? 'Died' : p.injury}`));
+            c.append(el('small', '', `Rank ${p.grade} · ${'★'.repeat(p.stars)}${'☆'.repeat(5 - p.stars)}`), el('small', '', `${run.fought ? (mates.length ? `${p.share}% of the damage` : `Beat ${run.beaten}`) : `Beat ${p.beaten}`} · ${ids.includes(p.id) ? 'Died' : p.injury}`));
             return c;
         });
         box.append(group('Ranks', cards));
         const list = el('ul');
         if (mates.length) list.append(el('li', '', `MVP: ${out.best}`));
+        if (run.twist) list.append(el('li', '', `${run.twist.title}: ${run.twist.text}`));
         if (items.length && !inventoryActive()) list.append(el('li', '', `Found: ${foundText} (not kept: the Inventory${activitySettings().itemsOn ? '' : ' setting of Activities'} is off).`));
         for (const line of shown) list.append(el('li', '', line));
         box.append(list);

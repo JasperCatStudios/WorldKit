@@ -57,7 +57,7 @@ import {
 
 /**
  * The Activities module (fork): a fourth floating button that opens a hub of things to do together with a
- * character: tea, meals, cooking, crafting, study, drills, games, missions and maps to explore. The
+ * character: tea, meals, cooking, crafting, study, drills, games and missions. The
  * button has its own colour (green) so the four are told apart at a glance; the window uses the same black
  * theme as Games and Combat. Loading is isolated by index.js, so a fault here takes nothing else with it.
  */
@@ -93,7 +93,7 @@ try { window.WorldkitActivities = Object.freeze({ register: registry.register, u
  */
 function openActivity(a) {
     const harvest = { cook: showCookSetup, fish: showFishSetup, garden: showGardenScreen };
-    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, meal: showMealChoice, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, flight: showFlight, archery: showArchery, rhythm: showRhythm, chain: showArcade, dodge: showArcade, quest: showArcade, exam: showExam, mission: showMission, explore: showExplore, [CUSTOM_KIND]: showCustom };
+    const byKind = { memory: showStudySetup, mastermind: showPotionSetup, tea: showTeaSetup, meal: showMealChoice, harvest: harvest[a.mode], craft: showCraft, drill: showDrill, flight: showFlight, archery: showArchery, rhythm: showRhythm, chain: showArcade, dodge: showArcade, quest: showArcade, exam: showExam, mission: showMission, [CUSTOM_KIND]: showCustom };
     const open = byKind[a.kind];
     if (!open) return false;
     // Every screen after the menu has a Back button in the header.
@@ -1252,14 +1252,6 @@ function showMission(activity) {
     runMissions(w, { activity, partner: pickedPartner(), seat, onLeave: () => showHub(), onAgain: () => showMission(activity) });
 }
 
-/** Explore is part of the Scene module now: its map opens beside the chat, and this window closes. */
-function showExplore() {
-    win?.close();
-    void Promise.resolve(window.WorldkitExplore?.open?.()).then((opened) => {
-        if (!opened) toast('info', 'Explore is part of the Scene module now. Switch on Scene and its Explore maps under Modules, Scene.');
-    });
-}
-
 /**
  * An activity opened from Explore's map: what is done at a place, or with somebody met there. Leaving it closes this
  * window, back to the map.
@@ -1268,7 +1260,7 @@ function showExplore() {
 function openFromMap(activityId, partner = '') {
     if (!chatOpen() || !activitySettings().enabled) return false;
     const a = [...activePreset().activities, ...registry.list()].find(x => x.id === activityId);
-    if (!a || a.kind === 'explore') return false;
+    if (!a) return false;
     partnerName = partner || ALONE;
     if (partnerName !== ALONE) rememberJoiners(partnerName);
     fromMap = true;

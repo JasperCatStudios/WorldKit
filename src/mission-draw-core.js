@@ -1,10 +1,10 @@
-import { DIFFICULTIES, RATING_STEPS, difficultyOf, pickWeighted } from './mission-core.js';
+import { BOSS_TOUGH, DIFFICULTIES, ELITE_TOUGH, RATING_STEPS, difficultyOf, pickWeighted, scaleOf } from './mission-core.js';
 
 /**
- * Drawn missions (fork): the quick way to play a mission. No map and no fight on the board: the squad, its commander, the
- * mission and how hard it is are drawn, then a few rounds are played with one d20 for everybody, and everybody gets a rank.
+ * Drawn missions (fork): the quick way to play a mission. No climb: the squad, its commander, the mission and how hard it is
+ * are drawn, one thing happens on the way, and it comes down to one fight in the Combat window. Everybody gets a rank.
  *
- * One roll: d20 + tier + difficulty. A natural 20 is a critical hit; 5 or less misses, 6 to 14 hits, 15 and up hits hard.
+ * It can be settled with dice instead: a few rounds with one d20 for everybody. One roll: d20 + tier + difficulty. A natural 20 is a critical hit; 5 or less misses, 6 to 14 hits, 15 and up hits hard.
  * Pure: every roll comes from the rng that is handed in.
  */
 
@@ -201,6 +201,78 @@ export function playRound(mission, run, action, { rng = Math.random, nameOf = ()
     else if (!upFoes(run).length) run.over = 'won';
     else if (run.round >= ROUNDS_MAX) run.over = 'left';
     return lines;
+}
+
+/* ------------------------------------------------------------------ the one fight, on the battlefield */
+
+/** Who waits on the battlefield: fewer than with dice, by the size of the squad. giants: enemies only a weak spot ends. The boss is always there. */
+export function battleFoes(run, giants = false) {
+    const boss = run.foes.filter(f => f.boss);
+    const { foes, guards } = scaleOf(run.squad.length);
+    const most = giants ? Math.max(1, Math.floor(run.squad.length / 2)) : 4;
+    const room = Math.max(boss.length ? 0 : 1, Math.min(boss.length ? guards : foes, most - boss.length));
+    return [...run.foes.filter(f => !f.boss).slice(0, room), ...boss];
+}
+
+/** How the enemies are measured against the squad (easeFor in combat-pace.js): everybody comes fresh to the only fight there is. */
+export function battleTerms(run) {
+    const { woundsStay, ease, want } = scaleOf(run.squad.length);
+    const base = { woundsStay: Boolean(woundsStay), most: ease, want: want[run.difficulty] };
+    return run.foes.some(f => f.boss) ? { ...base, ...BOSS_TOUGH[run.difficulty] } : { ...base, ...ELITE_TOUGH[run.difficulty] };
+}
+
+/** How often something happens on the way. */
+export const WAY_TWIST = 0.7;
+/**
+ * What happens on the way to the fight, or null: { kind, title, text }. It changes who waits there, or `run.edge`: how many steps weaker they are.
+ */
+export function twistOnTheWay(mission, run, { rng = Math.random, nameOf = () => '', giants = false } = {}) {
+    run.edge = 0;
+    if (rng() >= WAY_TWIST) return null;
+    let kind = pick(Object.keys(TWISTS), rng);
+    if (kind === 'friend' && !run.bench.length) kind = 'object';
+    if (kind === 'foe' && (giants || run.foes.length > run.squad.length)) kind = 'ground';
+    let text = '';
+    if (kind === 'friend') {
+        const { name } = run.bench.splice(Math.floor(rng() * run.bench.length), 1)[0];
+        run.friends = [name];
+        run.edge = 2;
+        text = `${name} was here first and has already worn them down.`;
+    } else if (kind === 'foe') text = `Somebody has warned them: ${addFoe(run, mission, nameOf, rng).name} has joined them.`;
+    else if (kind === 'ground') {
+        const good = rng() < 0.5;
+        run.edge = good ? 1 : -1;
+        text = good ? 'You come at them from the side they do not watch.' : 'They have the better ground, and know it.';
+    } else if (kind === 'personal') {
+        run.edge = 1;
+        text = `Something comes back to ${pick(run.squad, rng).name}: a voice, a promise. It steadies everybody.`;
+    } else {
+        run.loot += 1;
+        text = 'Something half buried catches the light. It goes into the bag, to be looked at later.';
+    }
+    run.twists.push(kind);
+    return { kind, title: TWIST_LABELS[kind], text };
+}
+
+/** Takes in how the fight went, as the Combat window tells it, so it can be settled like one with dice. */
+export function takeBattle(run, result) {
+    if (run.over) return false;
+    const share = (n) => clamp(Number(n) || 0, 0, 1);
+    for (const p of run.squad) {
+        const r = result.people?.[p.id];
+        if (!r) continue;
+        p.hearts = share(r.health) > 0 ? Math.max(1, Math.round(share(r.health) * HEARTS)) : 0;
+        p.dealt = Math.max(0, Number(r.dealt) || 0);
+        p.hits = p.dealt * 3;
+    }
+    const all = run.squad.reduce((n, p) => n + (p.dealt || 0), 0);
+    for (const p of run.squad) p.share = all > 0 ? Math.round((p.dealt || 0) / all * 100) : 0;
+    run.fought = true;
+    run.beaten = result.won ? run.foes.length : Math.min(run.foes.length, Math.floor(all));
+    // Quicker than it was measured to take is as good as a few rounds with dice.
+    run.round = clamp(Math.round((Number(result.rounds) || 1) / Math.max(1, Number(result.par) || 1) * 5), 1, ROUNDS_MAX);
+    run.over = result.won ? 'won' : upSquad(run).length ? 'left' : 'fallen';
+    return true;
 }
 
 export const fallBack = (run) => { if (!run.over) run.over = 'left'; };

@@ -169,7 +169,7 @@ export function normalizeActivitySettings(raw) {
 /* ------------------------------------------------------------------ presets */
 
 /** The kinds of activity the module can run. A preset lists which are on, and may relabel them. */
-export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission', 'meal', 'flight', 'archery', 'rhythm', 'chain', 'dodge', 'quest', 'explore']);
+export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission', 'meal', 'flight', 'archery', 'rhythm', 'chain', 'dodge', 'quest']);
 
 /** Tabs of the hub. */
 export const HUB_TABS = Object.freeze([
@@ -189,7 +189,6 @@ export const GENERIC_ACTIVITIES = Object.freeze([
     { id: 'potion', label: 'Brewing', kind: 'mastermind', off: true, tab: 'study', icon: 'fa-flask', blurb: 'Work out the recipe from the clues.', solo: true },
     { id: 'tea', label: 'Tea Time', kind: 'tea', tab: 'leisure', icon: 'fa-mug-hot', blurb: 'Share a cup and see how the conversation goes.' },
     { id: 'meal', label: 'Share a Meal', kind: 'meal', tab: 'leisure', icon: 'fa-bowl-food', blurb: 'Lay the table and eat with somebody. No cooking needed.' },
-    { id: 'explore', label: 'Explore', kind: 'explore', tab: 'leisure', icon: 'fa-map-location-dot', blurb: 'Walk around on your own maps, meet people and find things to do.', solo: true, energy: 0, minutes: 10 },
     { id: 'alchemy', label: 'Alchemy', kind: 'craft', craft: 'alchemy', tab: 'crafting', icon: 'fa-flask', blurb: 'Choose herbs and water, grind, simmer and seal a potion.', solo: true },
     { id: 'smithing', label: 'Smithing', kind: 'craft', craft: 'smithing', tab: 'crafting', icon: 'fa-hammer', blurb: 'Choose metal and a handle, heat the work and strike it on the beat.', solo: true },
     { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Cook a dish by hand in the kitchen, then share the meal with your partner.', solo: true },
@@ -266,7 +265,8 @@ export function exportPreset(preset) {
 function normalizeActivity(raw) {
     const r = obj(raw);
     const id = text(r.id, 40).toLowerCase().replace(/[^a-z0-9_-]/g, '');
-    if (!id) return null;
+    // Explore was an activity once; it belongs to the Scene module, so a tile kept from before is let go.
+    if (!id || r.kind === 'explore') return null;
     let kind = ACTIVITY_KINDS.includes(r.kind) ? r.kind : '';
     // A kind this build does not know is kept, shown as unavailable, and written back untouched.
     const unsupported = !kind;
