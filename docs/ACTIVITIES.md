@@ -179,6 +179,8 @@ You do not have to create a special character for any of these.
 
 The pane in **Modules, Activities** is grouped into **General**, **Table talk and the model**, **How the games play**, **Skills and energy** and **Music and sound**.
 
+- **Action button** is the key or mouse button that acts in the hands-on games: shoot, reel, jump, strike. The mouse or a finger works too, and the controls of an activity show both. While a game has the focus, the arrow keys do not swipe the chat.
+- In a solo run the score to beat is the lowest high score that is still above yours, then the next one. With a partner you compete with them instead.
 - Energy cost only works while the Vitals tracker is on and tracks energy.
 - The sound map address points at a sound map file of your own. An example with one sound is in [examples/sound-map-example.json](examples/sound-map-example.json). A missing file is silent.
 
