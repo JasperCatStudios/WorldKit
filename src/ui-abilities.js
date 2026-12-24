@@ -308,7 +308,7 @@ export function renderAbilityEditor(host, rerender) {
         payout: field('Pays out (0 to 3)', payout, 'Adds what you have stored to the blow, this many times over, and frees you of the weight'),
         bind: field('Binds (0 to 1)', bind, 'Chance that whoever it hurts loses their next turn, and is easier to hit until then. They always get a turn before they can be bound again.'),
         reach: field('Reaches on the map (tiles)', reach, 'Such as 1-3. Empty: as far as the weapon or spell usually goes.'),
-        area: field('Catches', area, 'The others it catches take half the blow, each with a roll of their own. Friends are never caught.'),
+        area: field('Catches', area, 'The others it catches take 40% of the blow, each with a roll of their own. Friends are never caught.'),
         counter: field('Strikes back (0 to 3)', counter, 'After being struck you hit back at once, at this strength'),
     };
     const showKind = () => {

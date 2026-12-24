@@ -16,10 +16,10 @@
  * Pure: no DOM, no SillyTavern imports.
  */
 export const AREA_SHAPES = Object.freeze({
-    burst: Object.freeze({ label: 'Burst', share: 0.5, others: 1, where: 'foes beside the one you aim at' }),
-    blast: Object.freeze({ label: 'Blast', share: 0.5, others: 2, where: 'foes within two tiles of the one you aim at' }),
-    line: Object.freeze({ label: 'Line', share: 0.5, others: 1, where: 'foes in line with the one you aim at' }),
-    around: Object.freeze({ label: 'All around', share: 0.5, others: 2, where: 'every foe within its reach' }),
+    burst: Object.freeze({ label: 'Burst', share: 0.4, others: 1, where: 'foes beside the one you aim at' }),
+    blast: Object.freeze({ label: 'Blast', share: 0.4, others: 2, where: 'foes within two tiles of the one you aim at' }),
+    line: Object.freeze({ label: 'Line', share: 0.4, others: 1, where: 'foes in line with the one you aim at' }),
+    around: Object.freeze({ label: 'All around', share: 0.4, others: 2, where: 'every foe within its reach' }),
 });
 
 export const areaId = (action) => (Object.hasOwn(AREA_SHAPES, action?.effect?.area ?? '') && !action.self ? action.effect.area : '');

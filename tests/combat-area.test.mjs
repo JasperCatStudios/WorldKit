@@ -80,7 +80,7 @@ test('the others take a lesser blow of their own, and the turn is one turn', () 
         main += first.taken; for (const e of splashes(out)) { side += e.taken; n++; }
     }
     const ratio = (side / n) / (main / 150);
-    assert.ok(ratio > 0.35 && ratio < 0.6, String(ratio));
+    assert.ok(ratio > 0.3 && ratio < 0.5, String(ratio));
 });
 
 test('a brace turns some of it aside, and nobody at the edge strikes back', () => {
@@ -166,7 +166,7 @@ test('your own abilities can have one, and nonsense is dropped or named', () => 
     const errors = (a) => validateAbilities({ ...fe, abilities: [a] }, () => ({ ok: true })).errors;
     assert.ok(errors({ ...base, effect: { area: 'moon' } }).some(e => /area/.test(e)));
     assert.deepEqual(errors({ ...base, effect: { area: 'burst' } }), []);
-    assert.match(areaText({ effect: { area: 'blast' } }), /up to 2 more foes, at 50%/);
+    assert.match(areaText({ effect: { area: 'blast' } }), /up to 2 more foes, at 40%/);
     assert.match(areaText({ effect: { area: 'blast' } }, true), /two tiles/);
     assert.equal(areaText({ effect: {} }), '');
 });
