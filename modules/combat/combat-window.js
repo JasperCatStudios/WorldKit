@@ -9,12 +9,12 @@ import { ensureButtonRow } from '../../src/floating-buttons.js';
 import { whenNotPressed, redrawWhenIdle } from '../../src/ui-edit-guard.js';
 import { getPlayerCard } from '../../src/status-logic.js';
 import { hasTypeData, getTypeData } from '../../src/combat-store.js';
-import { setStatus, addXp } from '../../src/combat-edit.js';
+import { addXp } from '../../src/combat-edit.js';
 import { profUsesFromLog, passiveProfsFor, combatProfXp, applyProfXp, unlocksFor, applyUnlocks, progressLine, PROF_XP_DEFAULTS } from '../../src/activity-progress-core.js';
 import { renderLoadoutPicker } from '../../src/ui-gear.js';
 import { levelUpReport, xpForFight } from '../../src/combat-level.js';
 import { levelingSettings } from '../../src/leveling.js';
-import { fractionFromStatus, statusFromFraction, STATUS_DEFAULT } from '../../src/combat-status.js';
+import { healthShare, healthText, keepHealth, restoreHealth, healthFromVitals } from '../../src/shared-health.js';
 import { project } from '../../src/combat-roles.js';
 import { wheelNote } from '../../src/combat-elements.js';
 import { profileText } from '../../src/profile-text.js';
@@ -133,13 +133,17 @@ function dataOf(record, type) {
     return record ? getTypeData(record, type.dataKey) : {};
 }
 
-/** A fight starts at the health their status grade stands for; everything else starts full. */
+/**
+ * A fight starts at the health they carry (shared-health.js: this chat's Vitals health when the Vitals
+ * Tracker is on, the status grade otherwise); everything else starts full. A generic enemy is always
+ * at full health.
+ */
 function startData(record, type, carried = null) {
     const data = dataOf(record, type);
     if (carried) return { ...data, pools: carriedPools(data, type, carried) };
     const full = project({ ...data, pools: {} }, type).pools.health;
     const pools = {};
-    if (full?.max > 0) pools.health = Math.max(1, Math.round(full.max * fractionFromStatus(data.status)));
+    if (full?.max > 0) pools.health = Math.max(1, Math.round(full.max * (record && !isGeneric(record) ? healthShare(record, type) : 1)));
     return { ...data, pools };
 }
 
@@ -157,13 +161,12 @@ function persist(type, fighter, record) {
     if (!record || isGeneric(record) || !hasTypeData(record, type.dataKey)) return;
     const health = fighter.view.pools.health;
     if (!health || !(health.max > 0)) return;
-    // Health becomes a grade: that is the whole of what a fight leaves behind. A fight that took no
-    // health (a spar) leaves the grade as it was: turning the grade into health and back is not
-    // exact, so it used to creep up a rung or down one after every such fight.
-    const fraction = health.cur / health.max;
-    const started = Math.max(1, Math.round(health.max * fractionFromStatus(dataOf(record, type).status)));
-    if (health.cur >= started) return;
-    if (setStatus(record, type, statusFromFraction(fraction)).ok) saveSettings();
+    // The health left is what the fight leaves behind: Vitals health in this chat when the Vitals
+    // Tracker has it, the grade otherwise (shared-health.js). It is measured against the pool the
+    // fight started with, so a fight that took no health (a spar) changes nothing: turning health
+    // into a pool and back is not exact, and it used to creep a rung after every such fight.
+    const started = Math.max(1, Math.round(health.max * healthShare(record, type)));
+    keepHealth(record, type, Math.max(0, health.cur) / health.max, { from: started / health.max, why: 'fight' });
 }
 
 /** One record for the whole fight: everyone on both sides, allies and every foe, and who watched. */
@@ -343,12 +346,12 @@ function primeFightArt() {
     primeArt(names.filter(Boolean)).catch(() => {});
 }
 
-/** Puts these characters back to full health (status S+), for a fresh test. Sheets they do not have stay unmade. */
+/** Puts these characters back to full health (Vitals 100 in this chat, or status S+), for a fresh test. Sheets they do not have stay unmade. */
 function resetStatus(type, records) {
     let reset = 0;
     for (const r of records) {
         if (!r || isGeneric(r) || !hasTypeData(r, type.dataKey)) continue;
-        if (setStatus(r, type, STATUS_DEFAULT).ok) reset++;
+        if (restoreHealth(r, type)) reset++;
     }
     if (reset) saveSettings();
     return reset;
@@ -1097,12 +1100,11 @@ function drawSetup(body) {
     const check = button('Check status', '', () => {
         statusBox.replaceChildren();
         for (const { record } of everyone.filter(p => !isGeneric(p.record))) {
-            const grade = getTypeData(record, type.dataKey).status || STATUS_DEFAULT;
-            statusBox.append(el('div', 'snpc-fight-status-row', `${record.name || 'You'}: ${grade} (about ${Math.round(fractionFromStatus(grade) * 100)}% health)`));
+            statusBox.append(el('div', 'snpc-fight-status-row', `${record.name || 'You'}: ${healthText(record, type)}`));
         }
         if (everyone.some(p => isGeneric(p.record))) statusBox.append(el('div', 'snpc-fight-status-row', 'Generic enemies always start at full health.'));
     });
-    const reset = button('Reset status', 'Puts everybody here back to full health (S+). For when you are testing.', () => { resetStatus(type, everyone.map(p => p.record)); check.click(); });
+    const reset = button('Reset status', healthFromVitals() ? 'Puts everybody here back to full health (Vitals 100 in this chat). For when you are testing.' : 'Puts everybody here back to full health (S+). For when you are testing.', () => { resetStatus(type, everyone.map(p => p.record)); check.click(); });
     const condition = el('div', 'snpc-fight-actions');
     condition.append(check, reset);
     options.append(condition, statusBox);

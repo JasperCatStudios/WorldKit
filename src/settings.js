@@ -277,6 +277,14 @@ export const defaultSettings = {
     internalStatesTidy: true,
     /** Internal States keeps NPC LOCATIONS. Left out while Explore tracks where people are on its maps (npc-locations-core.js). */
     internalStatesLocations: true,
+    /** The other parts of the block, each with its own switch (states-sections-core.js). Off: not written, not sent. */
+    internalStatesAgendas: true,
+    internalStatesGun: true,
+    internalStatesBody: true,
+    internalStatesThoughts: true,
+    internalStatesNotebook: true,
+    internalStatesWorld: true,
+    internalStatesPhysics: true,
     /** The connection Explore reads each reply on for where people are. Empty: the Internal States connection. */
     exploreProfileId: '',
     /**

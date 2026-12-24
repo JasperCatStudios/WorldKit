@@ -14,7 +14,8 @@ import { requestOnConnection, isNoApi } from './connections.js';
 import { THEME_PLAIN, dressDefault } from './tracker-themes.js';
 import { tidyStatesHtml } from './internal-states-format.js';
 import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
-import { LOCATIONS_RULE, LOCATIONS_SECTION, promptWithoutLocations, blockWithoutLocations, statesTrackPlaces, exploreTracksPlaces, placesOf, readingPlaces } from './npc-locations-core.js';
+import { partsOff, nothingKept, promptWithoutParts, blockWithoutParts, groundTruth } from './states-sections-core.js';
+import { LOCATIONS_RULE, LOCATIONS_SECTION, statesTrackPlaces, exploreTracksPlaces, placesOf, readingPlaces } from './npc-locations-core.js';
 
 /**
  * The preset's Internal States, kept outside the story (fork).
@@ -135,11 +136,11 @@ export const statesHaveLocations = () => statesTrackPlaces(getSettings());
 function systemPrompt() {
     const own = String(getSettings().internalStatesPrompt ?? '').trim();
     const text = own && !isBuiltInStatesPrompt(own) ? own : INTERNAL_STATES_SYSTEM;
-    return substituteParams(statesHaveLocations() ? text : promptWithoutLocations(text));
+    return substituteParams(promptWithoutParts(text, partsOff(getSettings())));
 }
 
-/** A block as the writer and the story model are shown it: without its NPC LOCATIONS while those are not tracked here. */
-const shownBlock = (html) => (statesHaveLocations() ? html : blockWithoutLocations(html));
+/** A block as the writer and the story model are shown it: without the parts that are switched off (states-sections-core.js). */
+const shownBlock = (html) => blockWithoutParts(html, partsOff(getSettings()));
 
 /** What is stored for this message's current swipe, or null. */
 function stored(message) {
@@ -180,7 +181,7 @@ export function statesTextOf(message) {
         const end = mes.lastIndexOf(GFX_END);
         if (start !== -1 && end > start) html = mes.slice(start, end + GFX_END.length);
     }
-    let text = htmlToText(html);
+    let text = htmlToText(shownBlock(html));
     // While Explore keeps track of where people are, its reading of this reply stands in for the block's NPC LOCATIONS.
     const places = !statesHaveLocations() && exploreTracksPlaces(getSettings()) ? placesOf(message)?.text : '';
     if (places) text = `${text}${text ? '\n\n' : ''}NPC LOCATIONS (Explore)\n${places}`;
@@ -285,7 +286,7 @@ const editing = new Set();
  * @param {{ force?: boolean, button?: boolean }} [options] Force replaces what is stored. Button allows a manual update.
  */
 export async function generateInternalStates(messageId, { force = false, button = false } = {}) {
-    const canRequest = () => button ? usesSeparateInternalStates() : internalStatesMode() === 'after';
+    const canRequest = () => !nothingKept(getSettings()) && (button ? usesSeparateInternalStates() : internalStatesMode() === 'after');
     if (!canRequest()) return;
     const context = getContext();
     const chat = context.chat;
@@ -404,7 +405,7 @@ export function drawSection(mesEl) {
     const tail = `:${id}:${message.swipe_id ?? 0}`;
     const busy = [...inFlight].some(k => k.endsWith(tail));
     const failure = [...failures].find(([k]) => k.endsWith(tail))?.[1] || '';
-    const manualUpdate = internalStatesMode() === 'manual' && hasReadableText(message);
+    const manualUpdate = internalStatesMode() === 'manual' && !nothingKept(getSettings()) && hasReadableText(message);
     if (!record && !busy && !failure && !manualUpdate) return;
 
     const section = document.createElement('div');
@@ -491,7 +492,7 @@ export function drawSection(mesEl) {
 export function applyInternalStatesPrompt(type = '') {
     const settings = getSettings();
     let text = '';
-    if (settings.enabled && usesSeparateInternalStates() && settings.internalStatesInject !== false) {
+    if (settings.enabled && usesSeparateInternalStates() && settings.internalStatesInject !== false && !nothingKept(settings)) {
         const chat = getContext().chat || [];
         // A swipe or regenerate is writing that last reply again: its state is not "last known".
         const end = (type === 'regenerate' || type === 'swipe') && chat.length && !chat[chat.length - 1]?.is_user ? chat.length - 1 : chat.length;
@@ -499,7 +500,7 @@ export function applyInternalStatesPrompt(type = '') {
         if (last) {
             text = '### INTERNAL STATES (last known, tracked separately)\n'
                 + `${htmlToText(shownBlock(tidyOn() ? tidyStatesHtml(last.html) : last.html))}\n`
-                + `Use this as ground truth for agendas${statesHaveLocations() ? ', locations' : ''} and secrets. `
+                + `Use this as ground truth for ${groundTruth(settings)}. `
                 + 'Do NOT write an internal states block in your reply.';
         }
     }

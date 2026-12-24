@@ -109,7 +109,7 @@ Each world has three missions, Bleach five (Monthly missions, Hollow hunts, Dung
    - **?**: a choice to make, an offer with a catch, a treasure or an ambush.
    - **Treasure:** a keepsake of your choice out of three. Now and then trapped or guarded.
    - **Camp** (tent): see below. There is always one before the boss.
-3. **Health carries over** from fight to fight, with a breath after each one you win. Whoever falls is out until a camp; nothing is written on their sheet. Lose with somebody still standing and you are driven back a step. If everybody falls, the mission is over and its rewards are lost.
+3. **Health carries over** from fight to fight, with a breath after each one you win. Whoever falls is out until a camp. The party starts with the health each of them carries (Vitals health in this chat when the Vitals tracker is on, the status grade otherwise), and when the mission is over what is left is written back there. Lose with somebody still standing and you are driven back a step. If everybody falls, the mission is over and its rewards are lost.
 4. **Turn back** wherever no enemies stand, once you have been somewhere, and keep the rewards you found, for a lower rating. It asks first.
 5. **The rating** counts the boss, how few fell, health left, speed, and what you dared on the way (elites, treasure, **?** places, time with somebody at a camp). It decides how good the choices after the boss are, and the XP.
 

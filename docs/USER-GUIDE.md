@@ -391,6 +391,7 @@ The help text for the feature mentions agendas, thoughts, body scale, Chekhov (a
 
 - The reader's instructions are in the [Prompts tab](#prompts-tab), under **Tracker prompts**.
 - Use **Preview** if you want to see what is sent to the story.
+- **Fights and missions use Vitals health when it is on.** A fight or a mission starts from each person's Vitals health in this chat and writes what is left back, so a wound in the story is there in the fight and the fight's wound is there in the story. The status grade on the character card is left alone while Vitals has health, so a fight in one chat does not hurt anybody in another. Vitals is never needed: with it off, or with health not tracked, fights and missions use the status grade as before.
 
 ---
 

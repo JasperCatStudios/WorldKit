@@ -185,7 +185,7 @@ test('healing is for a friend who is hurt, in reach, and never in a spar', () =>
     const pool = s.fighters.f.view.pools.health;
     pool.cur = Math.round(pool.max * 0.2);
     const before = pool.cur;
-    assert.equal(takeTurn(fe, s, heal.id, 'f').ok, true);
+    assert.equal(takeTurn(fe, s, heal.key, 'f').ok, true);
     assert.ok(s.fighters.f.view.pools.health.cur > before && s.log.at(-1).healed > 0);
     assert.equal(supportsOf(priest('spar').fighters.d, 'spar').filter(a => a.effect.heal > 0).length, 0);
 });

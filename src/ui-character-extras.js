@@ -1,3 +1,4 @@
+import { STATES_PARTS, keptElsewhere, doubled, nothingKept } from './states-sections-core.js';
 import { getSettings, saveSettings } from './settings.js';
 import { eventSource } from '../../../../events.js';
 import { buildSettingToggle, buildSettingNumber, buildSettingTextArea } from './ui-shared.js';
@@ -451,13 +452,39 @@ export function renderInternalStatesSettings(container, rerender) {
         onChange: () => document.querySelectorAll('#chat .mes').forEach(drawSection),
     }));
 
-    container.append(buildSettingToggle({
-        key: 'internalStatesLocations',
-        label: 'Track NPC Locations',
-        help: 'Keeps the NPC LOCATIONS section: where every named NPC is and what they are doing. It is left out while Explore is on '
-            + '(Scene module) and tracks where people are on its maps, so the story model hears one of the two.',
-        onChange: rerender,
+    // One switch for each part of the block: what is off is not written and not sent.
+    const parts = document.createElement('h4');
+    parts.className = 'sillynpc-is-parts';
+    parts.textContent = 'What It Keeps';
+    container.append(parts, Object.assign(document.createElement('small'), {
+        className: 'notes',
+        textContent: 'A part that is off is not written, not shown to the writer and not told to the story model. Fewer parts are quicker and leave more room for the story. Older replies keep what they have.',
     }));
+    const twice = doubled(getSettings());
+    if (twice.length) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'menu_button sillynpc-is-slim';
+        button.textContent = `Switch off what is kept elsewhere (${twice.map(p => p.label).join(', ')})`;
+        button.addEventListener('click', () => {
+            for (const p of twice) getSettings()[p.key] = false;
+            saveSettings();
+            rerender();
+        });
+        container.append(button);
+    }
+    for (const part of STATES_PARTS) {
+        const also = keptElsewhere(getSettings(), part);
+        container.append(buildSettingToggle({
+            key: part.key,
+            label: part.label,
+            help: `${part.help}${also ? ` ${also.label[0].toUpperCase()}${also.label.slice(1)} is on and keeps ${also.what} too.` : ''}`,
+            onChange: rerender,
+        }));
+    }
+    if (nothingKept(getSettings())) {
+        container.append(Object.assign(document.createElement('small'), { className: 'notes', textContent: 'Every part is off, so nothing is written or sent.' }));
+    }
     if (exploreTracksPlaces(getSettings())) {
         container.append(Object.assign(document.createElement('small'), {
             className: 'notes sillynpc-is-explore-note',
