@@ -367,6 +367,7 @@ export const defaultSettings = {
     combatMaps: {},
     combatDrawnMaps: [],
     combatSpriteFolder: 'combat-sprites',
+    combatMounts: false,            // Riders and fliers without a figure of their own: on foot (false), or on a horse, pegasus or wyvern
     /**
      * The generic enemies' portraits, kept beside the classes rather than on them: { 'enemy-<type>-<class>':
      * { id, name, imageUrl, images, droppedImages?, portraitsAt? } }. See portraits-core.js, enemyPortraitKey.

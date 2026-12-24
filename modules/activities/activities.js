@@ -11,6 +11,8 @@ import { term } from '../../src/activity-terms.js';
 import { createActivityWindow } from './activity-window.js';
 import { runStudy } from './games/memory-ui.js';
 import { GENERIC_MEANINGS } from '../../src/activity-memory-core.js';
+import { studyLook, lookWord } from '../../src/activity-study-looks.js';
+import { DEFAULT_TERMS } from '../../src/activity-terms.js';
 import { journalRows } from '../../src/activity-fishing-core.js';
 import { runPotion } from './games/potion-ui.js';
 import { runTea } from './games/tea-ui.js';
@@ -299,10 +301,11 @@ function showStudySetup(activity) {
     w.setView('hub');
     w.setTitle(activity.label, activity.icon || 'fa-book-open');
 
+    const look = studyLook(worldId(), preset.study.runes);
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
     box.append(el('p', 'snpc-act-note',
-        `${activity.label}${partner.alone ? ', playing alone' : ` with ${partner.name}`}. Match the ${term(preset, 'tile')}s in pairs. A ${term(preset, 'cursedTile')} that turns up shuffles the board when you miss, `
+        `${activity.label}${partner.alone ? ', playing alone' : ` with ${partner.name}`}. ${look ? `${look.blurb} ` : ''}Match the ${lookWord(look, 'tile', term(preset, 'tile'), DEFAULT_TERMS.tile)}s in pairs. A ${lookWord(look, 'cursedTile', term(preset, 'cursedTile'), DEFAULT_TERMS.cursedTile)} that turns up shuffles the board when you miss, `
         + `and every miss costs concentration. What you learn counts as ${term(preset, 'knowledge').toLowerCase()} toward a ${term(preset, 'classWord').toLowerCase()} change.`));
 
     const subjects = studySubjects(preset);
@@ -352,7 +355,7 @@ function showStudySetup(activity) {
         w.userName = userName();
         runStudy(w, {
             partner: partner.name, activityId: activity.id, label: activity.label, pairs: s.pairs, difficulty: s.difficulty,
-            runes: preset.study.runes, subject: subject.value || '',
+            runes: preset.study.runes, look, subject: subject.value || '',
             versus, partnerTier: versus ? craftTier(subject.value || '', partner.name) : 0,
             meanings: s.studyPairs === 'meaning' ? { ...GENERIC_MEANINGS, ...(preset.study.meanings || {}) } : null,
             onLeave: () => showHub(),

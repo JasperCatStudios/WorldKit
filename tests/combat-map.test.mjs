@@ -236,10 +236,12 @@ test('figures: a batch goes by its names', () => {
     assert.deepEqual(plan.map(p => [p.who, p.pose]), [['Seraphina', 'idle'], ['Edda', 'attack'], ['Seraphina Bankai', 'hurt'], ['Edda', ''], ['Seraphina.idle', ''], ['Seraphina', '']]);
 });
 
-test('figures: a soldier without a picture rides, flies or wears what their class says', () => {
+test('figures: a soldier without a picture rides, flies or wears what their class says, and rides only when asked', () => {
     const f = (name, cls, kind) => ({ name, loadout: { main: { kind, name: `Iron ${kind}` } }, view: { meta: { class: cls } } });
     const { index } = buildArtIndex(['lance', 'sword', 'horse lance', 'pegasus lance', 'wyvern axe', 'armor lance', 'axe'].map(n => `${n}.idle.webp`), '/x/');
-    const shown = (x) => M.spriteFor(index, M.figureNames(x), 'idle')[0];
+    const shown = (x, mounts = true) => M.spriteFor(index, M.figureNames(x, [], { mounts }), 'idle')[0];
+    assert.equal(shown(f('Imperial Cavalier', '', 'lance'), false), '/x/lance.idle.webp'); assert.equal(shown(f('Lena', 'Wyvern Rider', 'axe'), false), '/x/axe.idle.webp');
+    assert.ok(!M.figureNames(f('Lena', 'Cavalier', 'lance')).some(n => /horse/.test(n)), 'on foot when nothing is said'); assert.equal(shown(f('Guard', 'Fortress Knight', 'lance'), false), '/x/armor%20lance.idle.webp', 'armour is no mount');
     assert.equal(shown(f('Bandit', '', 'lance')), '/x/lance.idle.webp');
     assert.equal(shown(f('Imperial Cavalier', '', 'lance')), '/x/horse%20lance.idle.webp');
     assert.equal(shown(f('Ladislava', 'Falcon Knight', 'lance')), '/x/pegasus%20lance.idle.webp');

@@ -215,12 +215,14 @@ export function soldierBuild(fighter) {
 
 /**
  * Whose pictures to look for, best first: them in the form they are in, them with this kind of weapon, them, their class,
- * a soldier who rides or wears what they do with the same kind of weapon, a soldier on foot with it.
+ * a soldier who rides (with `mounts`) or wears what they do with the same kind of weapon, a soldier on foot with it.
  */
-export function figureNames(fighter, extra = []) {
+export function figureNames(fighter, extra = [], { mounts = false } = {}) {
     const style = weaponStyle(fighter);
     const form = fighter?.form?.label || fighter?.form?.id;
-    const build = soldierBuild(fighter);
+    // On foot unless riders are asked for: a Cavalier is the soldier on foot with the same weapon. How far they move is not changed by it.
+    const wears = soldierBuild(fighter);
+    const build = mounts || wears === 'armor' ? wears : '';
     const kin = WEAPON_STYLES[style];
     return [
         // Then the form alone: whoever becomes an Armored Titan looks like one.

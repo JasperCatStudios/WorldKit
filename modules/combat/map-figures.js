@@ -223,6 +223,12 @@ function draw(host) {
     host.append(el('p', 'notes', 'See-through webp or png, square, facing right. Several squares side by side in one picture play as a movement. '
         + 'Standing alone is enough: a missing pose uses another one.'));
 
+    // Riders on foot, unless wanted: it only changes how a soldier without a figure of their own looks, not how far they move.
+    const ride = el('label', 'checkbox_label'); const tick = el('input'); tick.type = 'checkbox'; tick.checked = getSettings().combatMounts === true;
+    tick.addEventListener('change', () => { getSettings().combatMounts = tick.checked; saveSettings(); });
+    ride.append(tick, el('span', '', 'Show riders and fliers on their mounts'));
+    host.append(ride, el('p', 'notes', 'Off: a Cavalier or a Wyvern Rider with no figure of their own stands on foot with the same weapon. How far they move stays the same. It shows from the next battle.'));
+
     const folder = el('input', 'text_pole');
     folder.value = spriteFolder();
     folder.placeholder = DEFAULT_SPRITE_FOLDER;

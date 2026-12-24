@@ -2288,7 +2288,7 @@ const SYSTEM_EXCLUDED_ROOT = new Set([
     'loreProfileId', 'imageProfileId', 'combatProfileId', 'internalStatesProfileId', 'vitalsProfileId', 'inventoryProfileId', 'knivesProfileId', 'activitiesProfileId', 'cognitionProfileId', 'cognitionRecallProfileId', 'cognitionRereadProfileId',
     'wikiProfileId', 'wikiRead',
     // Custom combat world types are a library, like the systems themselves: shared by all of them.
-    'combatTypes', 'combatAbilities', 'combatEnemies', 'combatMissions', 'enemyPortraits', 'combatMaps', 'combatDrawnMaps', 'combatSpriteFolder',
+    'combatTypes', 'combatAbilities', 'combatEnemies', 'combatMissions', 'enemyPortraits', 'combatMaps', 'combatDrawnMaps', 'combatSpriteFolder', 'combatMounts',
     // The world type you are in the middle of making: switching System must not throw it away.
     'combatTypeDraft',
     // What was downloaded from the Content Kit: files on this computer, the same in every world.

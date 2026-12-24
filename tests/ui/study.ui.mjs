@@ -102,3 +102,16 @@ test('redraw: leaving during the partner\'s turn stops their flips; Play again a
     assert.equal(second.calls.again, 1);
     main().replaceChildren();
 });
+
+for (const device of ['desktop', 'phone']) for (const meanings of [null, {}]) {
+    test(`${device}: Attack on Titan shows drawn field signs${meanings ? ' and their meanings' : ''}, says what a pair means, and no runes`, async () => {
+        t.setDevice(device);
+        const { studyLook } = await t.load('src/activity-study-looks.js');
+        const { h } = open({ partner: '', pairs: 12, look: studyLook('aot', []), meanings });
+        assert.equal(tiles().length, 24); assert.equal(main().querySelectorAll('.snpc-act-tile svg').length, 0, 'face down shows nothing');
+        playerPair(h.game);
+        assert.equal(main().querySelectorAll('.snpc-act-tile svg').length, meanings ? 1 : 2);
+        assert.match(main().querySelector('.snpc-act-status').textContent, /Matched the .+: .+\./);
+        assert.doesNotMatch(main().textContent, /[ᚠ-ᛪ]/); assert.match(main().querySelector('.is-matched').getAttribute('aria-label'), /^field sign \d+, .+, matched$/);
+    });
+}

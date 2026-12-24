@@ -44,8 +44,8 @@ import {
 } from '../../src/combat-fight.js';
 
 import { playTurnArt, primeArt, artBusy, stopArt, whenArtDone } from '../../src/combat-art.js';
-import { createBoard, pickMap, NO_MAP, weaponStyle, figureNames } from '../../src/combat-map-core.js';
-import { loadMapArt, allMaps } from '../../src/combat-map-art.js';
+import { createBoard, pickMap, NO_MAP, weaponStyle } from '../../src/combat-map-core.js';
+import { loadMapArt, allMaps, figuresOf } from '../../src/combat-map-art.js';
 import { createMapView, setupBoard, showPose } from './combat-map.js';
 
 import { unitBadge } from '../../src/ui-unit-badge.js';
@@ -1255,7 +1255,7 @@ export function missionFigures(party, foes) {
     const type = activeCombatType();
     const people = [...party.map(p => ({ id: p.id, record: p.record, side: 'player' })), ...foes.map(r => ({ id: r.id, record: r, side: 'foe' }))];
     const { fighters } = startFight(type, people.map(p => ({ id: p.id, name: p.record.name, side: p.side, basic: p.side === 'player', data: startData(p.record, type) })), { mode: 'fight', seed: 1 });
-    const look = ({ id, record, side }) => ({ name: record.name, words: lookWords(record), side, style: weaponStyle(fighters[id]), portrait: typeof record.imageUrl === 'string' ? record.imageUrl : '', names: figureNames(fighters[id], [record.className, record.like].filter(Boolean)) });
+    const look = ({ id, record, side }) => ({ name: record.name, words: lookWords(record), side, style: weaponStyle(fighters[id]), portrait: typeof record.imageUrl === 'string' ? record.imageUrl : '', names: figuresOf(fighters[id], [record.className, record.like].filter(Boolean)) });
     return { party: people.filter(p => p.side === 'player').map(look), foes: people.filter(p => p.side === 'foe').map(look), show: showPose };
 }
 
@@ -1275,7 +1275,7 @@ export function folkFigures(me, names) {
         if (!type || !record) continue;
         try {
             const { fighters } = startFight(type, [{ id: 'x', name, side: 'player', basic: true, data: startData(record, type) }], { mode: 'fight', seed: 1 });
-            Object.assign(look, { style: weaponStyle(fighters.x), names: figureNames(fighters.x, extra) });
+            Object.assign(look, { style: weaponStyle(fighters.x), names: figuresOf(fighters.x, extra) });
         } catch (err) { console.warn(`[Worldkit] no combat look for ${name}`, err); }
     }
     return out;

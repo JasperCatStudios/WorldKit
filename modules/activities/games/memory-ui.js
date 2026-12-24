@@ -1,3 +1,5 @@
+import { lookWord, lookMeanings } from '../../../src/activity-study-looks.js';
+import { DEFAULT_TERMS } from '../../../src/activity-terms.js';
 import { addStory } from './mission-story.js';
 import { newGame, flip, hideMiss, canFlip, rewardsOf, describeState, knowledgeOf, GRADES } from '../../../src/activity-memory-core.js';
 import { guideBox, pick } from './guide.js';
@@ -27,6 +29,8 @@ const el = (tag, className, text) => {
     return node;
 };
 
+/** The signs in a new order each time, so a small board does not always teach the same four. */
+const shuffledSigns = (look, rng) => Object.keys(look.signs).map(id => [rng(), id]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
 const GRADE_TEXT = { perfect: 'Perfect', good: 'Good', fair: 'Fair', poor: 'Poor' };
 const MISS_MS = 750;
 const PARTNER_FLIP_MS = 650;
@@ -34,6 +38,7 @@ const PARTNER_FLIP_MS = 650;
 /**
  * @param {object} win the activity window handle
  * @param {{ partner: string, label: string, pairs: number, difficulty: string, runes?: string[], subject?: string, subjectLabel?: string,
+ *           look?: object|null (activity-study-looks.js: drawn signs instead of letters),
  *           versus?: boolean, partnerTier?: number, meanings?: Record<string, string>, rng?: () => number,
  *           onLeave: () => void, onAgain: () => void }} ctx
  * @returns {{ game: object }} for the screen's own tests
@@ -42,11 +47,13 @@ export function runStudy(win, ctx) {
     const { partner, label, subject, onLeave, onAgain } = ctx;
     const rng = ctx.rng || Math.random;
     const preset = activePreset();
-    const tile = term(preset, 'tile');
-    const cursed = term(preset, 'cursedTile');
+    const look = ctx.look || null;
+    const tile = lookWord(look, 'tile', term(preset, 'tile'), DEFAULT_TERMS.tile);
+    const cursed = lookWord(look, 'cursedTile', term(preset, 'cursedTile'), DEFAULT_TERMS.cursedTile);
+    const nameOf = (symbol) => look?.signs[symbol]?.name || symbol;
     const know = term(preset, 'knowledge');
     const cls = term(preset, 'classWord').toLowerCase();
-    const game = newGame({ pairs: ctx.pairs, difficulty: ctx.difficulty, runes: ctx.runes, meanings: ctx.meanings, rng });
+    const game = newGame({ pairs: ctx.pairs, difficulty: ctx.difficulty, runes: look ? shuffledSigns(look, rng) : ctx.runes, meanings: look && ctx.meanings ? lookMeanings(look) : ctx.meanings, rng });
     const versus = Boolean(ctx.versus && partner);
     if (versus) startVersus(game, { tier: ctx.partnerTier || 0 });
     const meaning = game.mode === 'meaning';
@@ -70,7 +77,7 @@ export function runStudy(win, ctx) {
             ? `Tap two tiles to turn them over. A match is yours, and you go again. A miss turns them back and it is ${partner}'s turn. ${partner} plays from memory: what either of you turns over, they may remember.`
             : `Tap two tiles to turn them over. If the ${tile}s match, they stay open. If not, they turn back and you lose one point of concentration (the dots above the board).` },
         ...(meaning ? [{ title: 'Meaning pairs', text: `Each pair is a ${tile} and its meaning: one tile shows the ${tile}, the other what it means. Match each ${tile} with its meaning.` }] : []),
-        { title: `Cursed ${tile}s`, text: `On the medium and large boards one or two ${tile}s are cursed. When one turns up it is marked in purple with a skull. If you miss while a ${cursed} is one of the two tiles, every tile that is not matched yet is shuffled, so what you remembered is lost.${versus ? '' : ' Matching the cursed pair lifts the curse and gives a point of concentration back.'}` },
+        { title: `Cursed ${tile}s`, text: `On the medium and large boards one or two ${tile}s are cursed. When one turns up it is marked in purple with a ${look ? 'cross' : 'skull'}. If you miss while a ${cursed} is one of the two tiles, every tile that is not matched yet is shuffled, so what you remembered is lost.${versus ? '' : ' Matching the cursed pair lifts the curse and gives a point of concentration back.'}` },
         { title: 'When it ends', text: versus ? 'The board is cleared. Whoever found more pairs wins.' : 'The board is cleared (you win), or concentration reaches zero (the session ends early, and you keep credit for the pairs you found).' },
         { title: 'What you gain', text: `${know} for a ${cls} change, skill XP in the subject you chose, and a little level XP. ${versus ? 'Winning, and winning by more, earns the best grade.' : 'A cleared board with plenty of concentration left earns the best grade.'} Your partner talks along the way, and you can chat with them in the Chat tab.` },
         { title: 'Keyboard', text: 'Arrow keys move between tiles. Space turns one over (Enter does too). Escape closes the window.' },
@@ -81,7 +88,8 @@ export function runStudy(win, ctx) {
     const gauge = el('div', 'snpc-act-gauge');
     const score = el('div', 'snpc-study-score');
     score.hidden = !versus;
-    const grid = el('div', `snpc-act-grid${meaning ? ' is-meaning' : ''}`);
+    const grid = el('div', `snpc-act-grid${meaning ? ' is-meaning' : ''}${look ? ` is-look is-${look.id}` : ''}`);
+    if (look) grid.style.setProperty('--curse', `"${look.curseMark}"`);
     grid.style.setProperty('--cols', String(cols));
     grid.style.setProperty('--rows', String(rows));
     grid.setAttribute('role', 'group');
@@ -142,10 +150,11 @@ export function runStudy(win, ctx) {
             const open = t.state !== 'down';
             b.className = `snpc-act-tile${t.state === 'up' ? ' is-up' : ''}${t.state === 'matched' ? ' is-matched' : ''}${meaning && t.kind === 'meaning' ? ' is-word' : ''}`
                 + `${open && game.cursed.includes(t.symbol) && game.known.includes(t.symbol) ? ' is-cursed' : ''}`;
-            b.textContent = open ? faceOf(t) : '';
+            const sign = open && t.kind !== 'meaning' ? look?.signs[t.symbol] : null;
+            if (sign) b.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${sign.svg}</svg>`; else b.textContent = open ? faceOf(t) : '';
             b.disabled = t.state === 'matched' || game.over;
             b.setAttribute('aria-disabled', String(partnersTurn()));
-            b.setAttribute('aria-label', open ? `${tile} ${i + 1}, ${faceOf(t)}${t.state === 'matched' ? ', matched' : ''}` : `${tile} ${i + 1}, face down`);
+            b.setAttribute('aria-label', open ? `${tile} ${i + 1}, ${t.kind === 'meaning' ? t.face : nameOf(t.symbol)}${t.state === 'matched' ? ', matched' : ''}` : `${tile} ${i + 1}, face down`);
         });
         grid.classList.toggle('is-waiting', partnersTurn());
         if (versus) {
@@ -213,9 +222,9 @@ export function runStudy(win, ctx) {
         let announce = '';
         let wait = 0;
         for (const e of events) {
-            if (e.type === 'match') { sfx('activity_study_match'); announce = who === 'partner' ? `${partner} matched ${e.symbol}.` : `Matched ${e.symbol}.`; }
+            if (e.type === 'match') { sfx('activity_study_match'); const what = look?.signs[e.symbol] ? `the ${nameOf(e.symbol)}: ${look.signs[e.symbol].word}` : e.symbol; announce = who === 'partner' ? `${partner} matched ${what}.` : `Matched ${what}.`; }
             else if (e.type === 'miss') { announce = who === 'partner' ? `${partner} missed.` : 'No match.'; wait = MISS_MS; }
-            else if (e.type === 'curse-seen') { win.addLine('', `A ${cursed} turned up (${e.symbol}).`, 'system'); announce = `A ${cursed}: ${e.symbol}.`; }
+            else if (e.type === 'curse-seen') { win.addLine('', `A ${cursed} turned up (${nameOf(e.symbol)}).`, 'system'); announce = `A ${cursed}: ${nameOf(e.symbol)}.`; }
             else if (e.type === 'curse-lifted') { win.addLine('', 'The curse was lifted.', 'system'); announce = versus ? 'The curse is lifted.' : 'The curse is lifted. Concentration restored a little.'; }
             else if (e.type === 'shuffle') { sfx('activity_study_curse'); win.addLine('', `The ${cursed} shuffled the board.`, 'system'); announce = 'The tiles shuffled.'; wait = 500; grid.classList.add('is-shuffled'); }
         }

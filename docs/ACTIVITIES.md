@@ -145,6 +145,10 @@ Between two places the party walks past a scene. What waits at the end is shown 
 ![Tea Time](images/activities-tea.png)
 ![The kitchen](images/activities-kitchen.png)
 
+## Study symbols of a world
+
+The Study tiles use the world's own symbols (Customize, Study, **Tile symbols**). Without any, Attack on Titan shows drawn **field signs** from the Corps' manual (flares, gear and ground), and says what each pair means; other worlds use plain runes. The signs need no picture files.
+
 ## Explore
 
 Explore is part of the Scene module now: your character walks around a map of the place the story is in, beside the chat, and sees who is where and what they are doing. Things to do marked on a map open the activity here, and leaving it brings you back to the map. See [Explore in the user guide](USER-GUIDE.md#explore-walking-on-maps-of-the-places). The Explore tile opens it.

@@ -4,7 +4,7 @@ import { debugLog } from './constants.js';
 import { folderExists } from './image-folders-core.js';
 import { existingImageFolders } from './image-folders.js';
 import { buildArtIndex, artSlug } from './combat-art-core.js';
-import { BUILTIN_MAPS, normalizeRows, normalizeDrawnMaps, spriteFolderName } from './combat-map-core.js';
+import { BUILTIN_MAPS, normalizeRows, normalizeDrawnMaps, spriteFolderName, figureNames } from './combat-map-core.js';
 import { artSettings, soundsNow } from './combat-art.js';
 import { battleSound } from './battle-sounds.js';
 import { readKitPacks, kitPackUrl } from './kit-packs.js';
@@ -222,3 +222,6 @@ export function framesOf(url) {
     }
     return shapes.get(url);
 }
+
+/** Whose pictures to look for (figureNames), with riders on foot or on their mounts as the figures' setting says. */
+export const figuresOf = (fighter, extra = []) => figureNames(fighter, extra, { mounts: getSettings().combatMounts === true });

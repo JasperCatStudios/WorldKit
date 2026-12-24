@@ -3,7 +3,7 @@ import {
 } from '../../src/combat-fight.js';
 import {
     COLS, ROWS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
-    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, figureNames, hitNames, swingNames, stepNames, downNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
+    attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, hitNames, swingNames, stepNames, downNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
     shotOf, walkArrow, aimArrow,
 } from '../../src/combat-map-core.js';
 import { unitBadge } from '../../src/ui-unit-badge.js';
@@ -12,7 +12,7 @@ import { standIn } from '../../src/combat-standin.js';
 import { paintFace, whenLost } from '../../src/portrait-face.js';
 import { artSettings, saveArtSettings } from '../../src/combat-art.js';
 import { figureSize } from '../../src/combat-art-core.js';
-import { figureIndex, framesOf, allMaps, mapById, effectFor, playMapSound, stopMapSounds, mapSoundOn } from '../../src/combat-map-art.js';
+import { figureIndex, framesOf, allMaps, mapById, effectFor, playMapSound, stopMapSounds, mapSoundOn, figuresOf } from '../../src/combat-map-art.js';
 
 /**
  * The battle map on screen (fork). The rules are in combat-map-core.js; this shows them and takes taps and drags.
@@ -158,7 +158,7 @@ export function createMapView(ctx) {
     for (const id of state.order) {
         const f = state.fighters[id];
         const p = ctx.person(id);
-        people[id] = { name: f.name, side: f.side, portrait: p.portrait, words: p.words || ' ', style: weaponStyle(f), extra: p.names.slice(1), names: figureNames(f, p.names.slice(1)), form: f.form?.id || '' };
+        people[id] = { name: f.name, side: f.side, portrait: p.portrait, words: p.words || ' ', style: weaponStyle(f), extra: p.names.slice(1), names: figuresOf(f, p.names.slice(1)), form: f.form?.id || '' };
     }
 
     let sel = null;        // { id, reach, at: {x,y}, targetId, key }
@@ -267,7 +267,7 @@ export function createMapView(ctx) {
             const f = state.fighters[id];
             const p = people[id];
             if ((f.form?.id || '') === p.form) continue;
-            Object.assign(p, { form: f.form?.id || '', style: weaponStyle(f), names: figureNames(f, p.extra) });
+            Object.assign(p, { form: f.form?.id || '', style: weaponStyle(f), names: figuresOf(f, p.extra) });
             pieces[id].icon.textContent = ICONS[p.style];
             showPose(pieces[id].body, p, 'idle', { loop: true });
         }
@@ -918,7 +918,7 @@ export function setupBoard({ type, state, map, shown, person, onPick, add, alone
         b.setAttribute('aria-label', `${name}: change weapon and tools`);
         b.setAttribute('aria-pressed', String(shown === id));
         const body = el('span', 'wk-map-body');
-        showPose(body, { name, words: p.words, portrait: p.portrait, style: f ? weaponStyle(f) : 'fists', side: f?.side, names: f ? figureNames(f, p.names.slice(1)) : [name] }, 'idle', { loop: true });
+        showPose(body, { name, words: p.words, portrait: p.portrait, style: f ? weaponStyle(f) : 'fists', side: f?.side, names: f ? figuresOf(f, p.names.slice(1)) : [name] }, 'idle', { loop: true });
         b.append(body);
         if (f) b.append(el('span', 'wk-map-icon', ICONS[weaponStyle(f)]));
         const badge = f && unitBadge(type, f.view);
