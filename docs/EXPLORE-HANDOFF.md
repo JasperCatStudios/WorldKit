@@ -52,4 +52,4 @@ Jessie sent two overview pictures: the Mountain Monastery Academy (Fire Emblem) 
 - In the panel, a **World** button above the room map shows the picture with the pins. Each pin shows **who is there now and what they are doing** (the same `whoIsWhere` + `busyPeople`), and the player's own pin.
 - Tapping a pin **goes there**: the room map if it has one, otherwise the story is told you went there (as a door does) and the panel says the place has no room map yet. So Karakura works with the world map alone.
 - Stored in `worldkit-explore.json` as `worlds: { [world]: { picture, pins: [{ x, y, place }] } }` (x and y in per cent, so any picture size works).
-- The two pictures are in **worldkit-content**, branch `claude/project-thread-k4ja8d` (commit d93d89c), in `world-maps/` (`fire-emblem-mountain-monastery-academy.webp`, `bleach-karakura-town.webp`), kept out of `explore/` so a pack does not read them as places. Not merged into its main.
+- The two pictures are on **worldkit-content main** (commit d93d89c), in `world-maps/` (`fire-emblem-mountain-monastery-academy.webp`, `bleach-karakura-town.webp`), kept out of `explore/` so a pack does not read them as places.
