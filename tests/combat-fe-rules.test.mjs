@@ -65,7 +65,7 @@ test('a Levin Sword is magic, a brave weapon strikes twice, an Iron Sword neithe
     const mage = { stats: { str: 5, mag: 60 } };
     const f = (w) => blow(person('a', 'player', w, 'Hero', mage), person('z', 'foe', 'Iron Sword')).max;
     assert.ok(f('Levin Sword') > f('Silver Sword') * 1.5);
-    const hits = (w) => { const s = fight(person('a', 'player', w), person('z', 'foe', 'Iron Sword', 'Hero', { stats: { hp: 100, def: 90 } })); s.turn = s.order.indexOf('a'); return takeTurn(fe, s, 'weapon', 'z').events.filter(e => e.actor === 'a' && !e.follow).length; };
+    const hits = (w) => { const s = fight(person('a', 'player', w), person('z', 'foe', 'Iron Sword', 'Hero', { stats: { hp: 100, def: 90 } })); s.turn = s.order.indexOf('a'); return takeTurn(fe, s, 'weapon', 'z').events.filter(e => e.actor === 'a' && !e.follow && !e.passive).length; };
     assert.deepEqual([hits('Brave Sword'), hits('Iron Sword'), hits('Thunderbrand')], [2, 1, 2]);
 });
 

@@ -984,6 +984,8 @@
 .wk-map-hptrack { flex: 1; height: 5px; border-radius: 2px; background: #1b1f2a; box-shadow: 0 0 0 1px #0009; overflow: hidden; }
 .wk-map-hpfill { display: block; height: 100%; background: #4db1f5; transition: width 0.35s ease; }
 .is-foe > .wk-map-hp .wk-map-hpfill, .wk-map-plate.is-foe .wk-map-hpfill { background: #ea5c50; }
+/* Poisoned: a violet edge on the bar, whichever side they are on. */
+.wk-map-unit.is-poisoned .wk-map-hptrack { box-shadow: 0 0 0 1.5px #b36bff, 0 0 5px #b36bff; }
 .wk-map-float { position: absolute; left: 0; right: 0; top: 10%; z-index: 30; text-align: center; font-weight: 800; font-size: 7cqw; color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000; animation: wk-map-float 0.9s ease-out both; pointer-events: none; }
 .wk-map-float.is-crit { color: #ffd84d; font-size: 10cqw; }
 .wk-map-float.is-heal { color: #8df5a0; }

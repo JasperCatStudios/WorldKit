@@ -42,7 +42,7 @@ import { attachCharacterFinder, rememberJoiners } from '../../src/character-find
 import { lineTools, editLine } from '../../src/talk-tools.js';
 import {
     startFight, takeTurn, skipTurn, currentActor, living, offeredActions, canPay, autoTurn,
-    activeAbilities, toolActions, fleeChance, attemptFlee, supportsOf, supportBlocked, defensiveLocked,
+    activeAbilities, toolActions, fleeChance, attemptFlee, supportsOf, supportBlocked, defensiveLocked, isPoisoned,
 } from '../../src/combat-fight.js';
 
 import { playTurnArt, primeArt, artBusy, stopArt, whenArtDone } from '../../src/combat-art.js';
@@ -409,6 +409,7 @@ function fighterCard(fighter) {
     else if (fighter.held) info.append(el('small', 'snpc-fight-downtag', `Seized by ${session.state.fighters[fighter.held]?.name || 'the enemy'}`));
     else if (fighter.stun > 0) info.append(el('small', 'snpc-fight-downtag', 'Stunned'));
     else if ((fighter.effects || []).some(e => e.type === 'bind')) info.append(el('small', 'snpc-fight-downtag', 'Bound'));
+    else if (isPoisoned(fighter)) info.append(el('small', 'snpc-fight-downtag', 'Poisoned'));
     else if (weightOf(fighter) > 0) info.append(el('small', 'snpc-fight-downtag', `Carries ${Math.round(weightOf(fighter) * 100)}%`));
     else if (fighter.guarding) info.append(el('small', 'snpc-fight-downtag', `Guarding ${session.state.fighters[fighter.guarding.id]?.name || ''}`.trim()));
     const body = !fighter.down && bodyOf(fighter.abilities);
@@ -423,6 +424,9 @@ function describe(event) {
     const target = session.state.fighters[event.target];
     if (event.passive && event.mended !== undefined) return `${actor.name}'s wounds close${event.mended > 0 ? ` (cuts ${event.cuts}/${event.need})` : ''}${event.healed > 0 ? `, ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health back` : ''}.`;
     if (event.bite) return `${actor.name} bites down on ${target.name}: ${Math.max(1, Math.round((event.taken / Math.max(1, target.view.pools[event.pool]?.max || 1)) * 100))}% to ${event.pool}.${event.down ? ` ${target.name} falls.` : ''}`;
+    const worn = () => `${Math.max(1, Math.round((event.taken / Math.max(1, actor.view.pools.health?.max || 1)) * 100))}%`;
+    if (event.poison) return `Poison takes ${worn()} of ${actor.name}'s health.`;
+    if (event.recoil) return `${event.label} takes its price: ${worn()} of ${actor.name}'s own health.`;
     if (event.passive) return `${actor.name} — ${event.label}: recovers ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health.`;
     const share = (who, n) => `${Math.max(1, Math.round((n / Math.max(1, who.view.pools.health?.max || 1)) * 100))}%`;
     // Running away (fork): the try, and how it went.
@@ -435,7 +439,7 @@ function describe(event) {
     if (event.tool) {
         const left = event.usesLeft > 0 ? ` (${event.usesLeft} left)` : ' (the last one)';
         const lead = `${actor.name} ${event.verb || 'uses'} ${event.label}${left}`;
-        if (event.toolType === 'heal') return `${lead}: ${target.name} recovers ${share(target, event.healed || 0)} health.`;
+        if (event.toolType === 'heal') return `${lead}: ${target.name} recovers ${share(target, event.healed || 0)} health${event.cured ? ', and the poison is gone' : ''}.`;
         if (event.toolType === 'smoke') return `${lead}: cover for ${target.name}.`;
         if (event.toolType === 'blind') return `${lead} at ${target.name}: ${event.landed ? 'blinded' : 'it misses'} (${event.chance}% chance).`;
         if (event.toolType === 'stun') return `${lead} at ${target.name}: ${event.landed ? 'stunned' : 'it misses'} (${event.chance}% chance).`;
@@ -446,7 +450,7 @@ function describe(event) {
         return `${actor.name} stands guard over ${target.name}: blows aimed at ${target.name} go to ${actor.name} instead${event.braced > 0 ? `, and the first is braced (${Math.round(event.braced * 100)}% off)` : ''}.`;
     }
     if (event.support) {
-        if (event.healed > 0) return `${actor.name} — ${event.label}: ${target.name} recovers ${Math.max(1, Math.round((event.healed / target.view.pools.health.max) * 100))}% health.`;
+        if (event.healed > 0) return `${actor.name} — ${event.label}: ${target.name} recovers ${Math.max(1, Math.round((event.healed / target.view.pools.health.max) * 100))}% health${event.cured ? ', and the poison is gone' : ''}.`;
         if (event.again) return `${actor.name} — ${event.label}: ${target.name} can act again.`;
         return `${actor.name} — ${event.label}: ${target.name} has ${andList(event.buffs.map(b => `${b.name} +${b.n}`))} for a turn.`;
     }
@@ -456,6 +460,7 @@ function describe(event) {
         if (event.release) return `${actor.name} releases ${event.label}: ${event.form}!`;
         if (event.form) bits.push(`takes up ${event.form}`);
         if (event.healed > 0) bits.push(`recovers ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health`);
+        if (event.cured) bits.push('is rid of the poison');
         if (event.braced > 0) bits.push(`braces against the next blow (${Math.round(event.braced * 100)}% off)`);
         if (event.evading > 0) bits.push('watches for a chance to dodge the next blow');
         return `${actor.name} — ${event.label}: ${bits.join(', ') || 'no effect'}.`;
@@ -483,6 +488,7 @@ function describe(event) {
     if (event.weak === 'closed') extras.push(`the ${event.weakName} is still covered`);
     if (event.freed) extras.push(`${session.state.fighters[event.freed]?.name || 'a friend'} is free`);
     if (event.seized) extras.push(`${target.name} is seized`);
+    if (event.poisoned) extras.push(`${target.name} is poisoned`);
     if (event.bound) extras.push(`${target.name} is bound and loses the next turn`);
     if (event.drained > 0) extras.push(`${actor.name} drains ${Math.max(1, Math.round((event.drained / actor.view.pools.health.max) * 100))}% health`);
     const note = extras.length ? ` [${extras.join('; ')}]` : '';

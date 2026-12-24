@@ -1,5 +1,5 @@
 import {
-    offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede, fleeChance, supportsOf, supportBlocked, areaTargets,
+    offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede, fleeChance, supportsOf, supportBlocked, areaTargets, isPoisoned,
 } from '../../src/combat-fight.js';
 import { areaOf, areaText } from '../../src/combat-area.js';
 import {
@@ -259,7 +259,8 @@ export function createMapView(ctx) {
             c.toggle('is-gone', Boolean(f.down));
             c.toggle('is-done', !f.down && f.side === board.phase && board.units[id].acted && !state.over);
             c.toggle('is-picked', sel?.id === id);
-            pieces[id].piece.setAttribute('aria-label', `${f.name}, ${percent(health[id], maxOf(id))}%`);
+            c.toggle('is-poisoned', !f.down && isPoisoned(f));
+            pieces[id].piece.setAttribute('aria-label', `${f.name}, ${percent(health[id], maxOf(id))}%${!f.down && isPoisoned(f) ? ', poisoned' : ''}`);
         }
     }
 
@@ -392,7 +393,7 @@ export function createMapView(ctx) {
             const reach = attacksOf(type, state, f).map(a => a.range);
             const far = reach.length ? Math.max(...reach.map(r => r[1])) : 0;
             const near = reach.length ? Math.min(...reach.map(r => r[0])) : 0;
-            info.append(personBox(id, [pools, `${f.weaponName || 'Unarmed'} · range ${near === far ? far : `${near}–${far}`}`, [hasUnitTypes(type) ? UNIT_LABELS[unitType(f.view.tags)] : '', `MOV ${u.steps}`, u.flying && !hasUnitTypes(type) ? 'flies' : '', f.stun > 0 ? 'stunned' : ''].filter(Boolean).join(' · '), ...(rallies(f) ? [`Rallied: ${rallies(f)}`] : [])]));
+            info.append(personBox(id, [pools, `${f.weaponName || 'Unarmed'} · range ${near === far ? far : `${near}–${far}`}`, [hasUnitTypes(type) ? UNIT_LABELS[unitType(f.view.tags)] : '', `MOV ${u.steps}`, u.flying && !hasUnitTypes(type) ? 'flies' : '', f.stun > 0 ? 'stunned' : '', isPoisoned(f) ? 'poisoned' : ''].filter(Boolean).join(' · '), ...(rallies(f) ? [`Rallied: ${rallies(f)}`] : [])]));
             return;
         }
         info.append(el('span', 'notes', state.over ? 'The fight is over.'
@@ -571,6 +572,8 @@ export function createMapView(ctx) {
         const hit = state.fighters[e.target];
         if (hit && e.taken > 0 && e.pool === poolRole(hit)) health[e.target] = Math.max(0, health[e.target] - e.taken);
         if (hit && e.taken > 0) word.push([e.target, `${Math.max(1, Math.round((e.taken / Math.max(1, hit.view.pools[e.pool]?.max || 1)) * 100))}`, e.band === 'crit' ? 'is-crit' : 'is-hurt']);
+        if (e.poisoned) word.push([e.target, 'Poisoned!', 'is-miss is-word']);
+        if (e.cured) word.push([e.target, 'Poison gone', 'is-heal is-word']);
         if (e.bound) word.push([e.target, 'Bound!', 'is-miss is-word']);
         if (e.seized) word.push([e.target, 'Seized!', 'is-miss is-word']);
         if (e.freed) word.push([e.freed, 'Free!', 'is-heal is-word']);
@@ -595,7 +598,7 @@ export function createMapView(ctx) {
         // A ward that caught the blow is seen on the one it protects, if it has a picture of its own.
         const ward = at && (e.passives || []).find(n => effectFor([n], 'effect'));
         if (ward) showEffect(at, [ward], { ms: 1 / speed, mirrored: !mirrored });
-        if (at && (isBlow(e) || e.healed > 0 || e.mended > 0 || e.release || (e.target === e.actor && (e.braced > 0 || e.evading > 0)))) { showEffect(at, names, { ms: 1 / speed, mirrored }); hear(names); }
+        if (at && (isBlow(e) || e.healed > 0 || e.mended > 0 || e.poison || e.recoil || e.release || (e.target === e.actor && (e.braced > 0 || e.evading > 0)))) { showEffect(at, names, { ms: 1 / speed, mirrored }); hear(names); }
         else if (e.support) hear([e.again ? 'dance' : 'rally']);
         else if (e.guard) hear(['defend']);
         else if (e.tool) hear([e.toolType === 'stun' && e.landed ? 'stun' : e.toolType === 'smoke' || e.toolType === 'blind' ? 'smoke' : e.toolType === 'damage' ? 'fire crit' : 'miss']);
@@ -721,6 +724,16 @@ export function createMapView(ctx) {
         for (const e of events) if (!e.down && !gone) showPose(pieces[e.target].body, people[e.target], 'idle', { loop: true });
     }
 
+    /** Poison and healing weapons as a phase opens, on everybody at once. */
+    async function playOpened(events) {
+        if (!events.length || gone) return;
+        for (const e of events) {
+            land(e, (id) => pieces[id]?.piece, false);
+            for (const [id, text, look] of apply(e)) { floatText(pieces[id].piece, text, look); drawHealth(id); }
+        }
+        await nap(700);
+    }
+
     /** Shows a settled turn: the walk, then the blows. The health shown before it is what was there before it. */
     async function show(turn, path) {
         for (const x of Object.values(tiles)) x.classList.remove('is-move', 'is-strike', 'is-goal', 'is-area');
@@ -773,6 +786,8 @@ export function createMapView(ctx) {
         endPhase(state, board);
         ctx.onTurn(null);
         if (state.over || gone) return;
+        await playOpened(board.opened);
+        if (gone) return;
         sync();
         paintTiles();
         drawInfo();

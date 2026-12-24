@@ -25,6 +25,8 @@ import { areaOf, splashAction } from './combat-area.js';
  *   fleeing      attemptFlee: a roll against the pursuers' speed and luck (gear flee numbers);
  *                opts.aiFlee lets the computer's fighters run when a fight is lost
  *   effects      blind, cover (smoke), slow and stun, from tools, lasting a number of own turns
+ *   weapons      poison, a price for the wielder, health back: what a weapon's own words say (combat-weapon-traits.js),
+ *                in a real fight only. Nothing is rolled for them
  *   forms        an ability with `form` changes which abilities its user has (combat-abilities.js)
  *   a map        state.tactical: the map (combat-map-core.js) says whose turn it is, so a turn that ends does not
  *                move the order on; state.reach(fromId, toId, action) says who can be reached with what
@@ -651,6 +653,84 @@ export function endRallies(fighter) {
     fighter.refresh?.();
 }
 
+/* ---- what a weapon does beyond its blow (fork) -------------------------------------- */
+
+/** Poison: this share of their health as each of their next turns comes. It never fells anybody, and does not add up. */
+export const POISON = Object.freeze({ share: 0.08, turns: 3 });
+
+export const isPoisoned = (fighter) => (fighter?.effects || []).some(e => e.type === 'poison');
+
+/** The weapon a blow was struck with: the second blade, the one in hand, or none for a spell or a bite. */
+function struckWith(fighter, action, off = null) {
+    if (off) return off;
+    const weapon = fighter.gearActions?.weapon;
+    return weapon && (action.weapon || action.action === 'weapon' || (weapon.prof && action.prof === weapon.prof)) ? weapon : null;
+}
+
+/** Takes health and leaves at least one point: the price of a weapon, or poison. Returns what was taken. */
+function wearDown(fighter, share) {
+    const pool = fighter.view.pools.health;
+    if (!pool || fighter.down) return 0;
+    const taken = Math.max(0, Math.min(pool.cur - 1, Math.max(1, Math.round(pool.max * share))));
+    pool.cur -= taken;
+    return taken;
+}
+
+/** A blow with a poisoned weapon went in. A giant's body does not notice. */
+function envenom(state, target, weapon, taken) {
+    if (!weapon?.poison || state.mode === 'spar' || !(taken > 0) || target.down || bodyOf(activeAbilities(target))) return false;
+    target.effects = (target.effects || []).filter(e => e.type !== 'poison');
+    addEffect(state, target, { type: 'poison', left: POISON.turns });
+    return true;
+}
+
+/** Healing from a friend, an ability or the belt washes poison out. */
+function cleanse(fighter) {
+    if (!isPoisoned(fighter)) return false;
+    fighter.effects = fighter.effects.filter(e => e.type !== 'poison');
+    return true;
+}
+
+const ownEvent = (fighter, more) => ({ actor: fighter.id, target: fighter.id, passive: true, pool: 'health', band: '', healed: 0, taken: 0, down: false, ...more });
+
+/**
+ * What a weapon asks of its wielder once an attack with it is over, hit or miss: a Devil Axe of anybody, a Relic of
+ * somebody without a crest. `blow` is the attack's action or its event.
+ * @returns {object[]} the events, not yet in the log
+ */
+function weaponPrice(state, actor, blow) {
+    const recoil = state.mode !== 'spar' && !actor.down && struckWith(actor, blow)?.recoil;
+    if (!recoil || (recoil.crestless && (actor.abilities || []).some(ab => ab.category === 'Crests'))) return [];
+    const taken = wearDown(actor, recoil.share);
+    return taken > 0 ? [ownEvent(actor, { recoil: true, label: actor.weaponName || 'The weapon', taken })] : [];
+}
+
+/** On a map the price is paid after the answer to the blow: actOnMap asks for it. */
+export function payForWeapon(state, id, blow) {
+    const events = weaponPrice(state, state.fighters[id], blow);
+    state.log.push(...events);
+    return events;
+}
+
+/**
+ * A fighter's turn comes, whether or not they can use it: poison works, then the weapon in hand gives back health.
+ * @returns {object[]} the events, already in the log
+ */
+export function openTurn(state, fighter) {
+    if (state.mode === 'spar' || !fighter || fighter.down) return [];
+    const events = [];
+    if (isPoisoned(fighter)) {
+        const taken = wearDown(fighter, POISON.share);
+        if (taken > 0) events.push(ownEvent(fighter, { poison: true, label: 'Poison', taken }));
+    }
+    const crest = (name) => (fighter.abilities || []).some(ab => ab.category === 'Crests' && ab.label === `Crest of ${name}`);
+    const best = Math.max(0, ...(fighter.gearActions?.mend || []).map(m => (m.crest && crest(m.crest) ? m.crestShare : m.share)));
+    const healed = healFighter(fighter, best);
+    if (healed > 0) events.push(ownEvent(fighter, { label: fighter.weaponName || 'The weapon', healed }));
+    state.log.push(...events);
+    return events;
+}
+
 /** The share of their health a fighter has left (1 when the world has no health pool). */
 function healthShare(fighter) {
     const h = fighter.view.pools.health;
@@ -841,6 +921,7 @@ function advance(state) {
             }
         }
         const next = state.fighters[state.order[state.turn]];
+        if (moved) openTurn(state, next);
         if (!moved || !isHelpless(next)) return;
         const bound = isBound(next);
         if (next.stun > 0) next.stun--;
@@ -914,12 +995,16 @@ export function counterStrike(type, state, fromId, toId) {
     const r = resolveAttack(type, from.view, to.view, blowOf(from, back), { holds: to.holds, rng: state.rng, diff: playerDiff(state, from) + effectHit(from, to), gear: back.gear });
     const met = meetBody(state, from, to, back, r.band, r.damage);
     const applied = applyDamage(to, met ? met.damage : r.damage, state.mode);
+    const weapon = struckWith(from, back);
+    const poisoned = envenom(state, to, weapon, applied.taken);
+    const drained = weapon?.drain && state.mode !== 'spar' ? healPoints(from, applied.taken * weapon.drain) : 0;
     const event = {
         actor: from.id, target: to.id, action: back.key, label: back.label, counter: true, answered: true,
         ...(back.prof ? { prof: back.prof } : {}),
         weapon: from.weaponName || '', follow: false, band: r.band, total: r.total, natural: r.natural,
         damage: r.damage, advantage: r.element ? [...r.advantage.labels, r.element.label] : r.advantage.labels,
-        pool: applied.pool, taken: applied.taken, down: applied.down, passives: [], blocked: 0, healed: 0, drained: 0,
+        pool: applied.pool, taken: applied.taken, down: applied.down, passives: [], blocked: 0, healed: 0, drained,
+        ...(poisoned ? { poisoned: true } : {}),
         ...(met ? met.note : {}),
     };
     state.log.push(event);
@@ -1146,13 +1231,15 @@ export function takeTurn(type, state, actionKey, targetId) {
         if (evade > 0) actor.evade = Math.min(1, evade);
         if (action.key === 'heal') actor.healUses = (actor.healUses || 0) + 1;
         if (Number(action.effect?.heal) > 0) healed = healFighter(actor, Number(action.effect.heal));
+        // Catching your breath does not draw poison out; an ability that heals does.
+        const cured = healed > 0 && action.key !== 'heal' && cleanse(actor);
         // A form: from now on their abilities are the form's (see formAbilities).
         if (action.form) actor.form = { ...action.form };
         events.push({
             actor: actor.id, target: actor.id, action: action.key, label: action.label, ability: true,
             ...(action.prof ? { prof: action.prof } : {}),
             healed, braced: block > 0 ? block : 0, ...(evade > 0 ? { evading: evade } : {}), pool: 'health', band: '', taken: 0, down: false,
-            ...(action.form ? { form: action.form.label } : {}),
+            ...(action.form ? { form: action.form.label } : {}), ...(cured ? { cured: true } : {}),
         });
         state.log.push(...events);
         endTurn(state, actor);
@@ -1183,7 +1270,8 @@ export function takeTurn(type, state, actionKey, targetId) {
             if (dodged) { damage = 0; notes.push('evaded'); target.opening = { hit: 3, mult: 1.25 }; dodgedBlow = true; }
         }
         let blocked = 0;
-        let drain = Number(action.effect?.drain) || 0;
+        const weapon = struckWith(actor, action, off);
+        let drain = (Number(action.effect?.drain) || 0) + (weapon?.drain || 0);
         let firedDefend = [];
         let kept = 0;
         let paid = 0;
@@ -1228,6 +1316,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             addEffect(state, target, { type: 'bind', left: 1 });
             bound = true;
         }
+        const poisoned = envenom(state, target, weapon, applied.taken);
         let healed = 0;
         let drained = 0;
         if (state.mode !== 'spar' && damage > 0) {
@@ -1257,6 +1346,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             ...(kept > 0 ? { stored: Math.round(weightOf(target) * 100) } : {}),
             ...(paid > 0 ? { paid: true } : {}),
             ...(bound ? { bound: true } : {}),
+            ...(poisoned ? { poisoned: true } : {}),
             ...(seized ? { seized: true } : {}),
             ...(met ? met.note : {}),
             ...(target !== aimed ? { guarded: aimed.id } : {}),
@@ -1341,6 +1431,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             });
         }
     }
+    if (!state.tactical) events.push(...weaponPrice(state, actor, action));
     engage(state, actor, target);
     state.log.push(...events);
     endTurn(state, actor);
@@ -1430,12 +1521,13 @@ function supportAlly(type, state, actor, action, allyId) {
     actor.turns = (actor.turns || 0) + 1;
     spend(actor, action);
     const healed = healFighter(ally, Number(action.effect.heal) || 0);
+    const cured = healed > 0 && cleanse(ally);
     const buff = action.effect.buff || null;
     if (buff) { addEffect(state, ally, { type: 'buff', buff: { ...buff }, label: action.label, left: 1 }); ally.refresh(); }
     if (action.effect.again && !state.tactical) state.encore = ally.id;
     const names = buff ? Object.entries(buff).map(([id, n]) => ({ id, name: (type.stats || []).find(s => s.id === id)?.abbr || id.toUpperCase(), n })) : [];
     const events = [{
-        actor: actor.id, target: ally.id, action: action.key.replace(/^mend:/, 'ability:'), label: action.label, support: true, buffs: names, again: Boolean(action.effect.again), ...(healed > 0 ? { healed } : {}),
+        actor: actor.id, target: ally.id, action: action.key.replace(/^mend:/, 'ability:'), label: action.label, support: true, buffs: names, again: Boolean(action.effect.again), ...(healed > 0 ? { healed } : {}), ...(cured ? { cured: true } : {}),
         pool: 'health', band: '', taken: 0, down: false,
     }];
     state.log.push(...events);
@@ -1566,6 +1658,7 @@ function useTool(type, state, actor, itemId, targetId) {
             addEffect(state, t, { type: 'cover', hit: Number(e.hit ?? -3), flee: Number(e.flee) || 0, left: e.turns || 1 });
         } else if (e.type === 'heal') {
             ev.healed = healFighter(t, Number(e.share) || 0.25);
+            if (ev.healed > 0 && cleanse(t)) ev.cured = true;
         }
         events.push(ev);
     }

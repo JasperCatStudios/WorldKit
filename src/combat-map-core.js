@@ -1,6 +1,6 @@
 import { weightOf } from './combat-abilities.js';
 import {
-    RELEASE, wantsRelease, supportsOf, supportBlocked, mendFor, MEND_AT, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee, isBound, isHelpless, lostTurn, areaWorth,
+    RELEASE, wantsRelease, supportsOf, supportBlocked, mendFor, MEND_AT, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee, isBound, isHelpless, lostTurn, areaWorth, openTurn, payForWeapon,
 } from './combat-fight.js';
 import { areaId, inArea } from './combat-area.js';
 import { artSlug, figureSize } from './combat-art-core.js';
@@ -259,6 +259,8 @@ export function hitNames(event, fighter) {
     if (event.ability && event.braced > 0 && event.target === event.actor) return [event.label, /bakud[oō]/i.test(event.label) ? 'Bakudo' : '', 'ward'].filter(Boolean);
     if (event.braced > 0 && event.target === event.actor) return ['defend'];
     if (event.evading > 0) return ['dodge'];
+    if (event.poison) return ['poison'];
+    if (event.recoil) return ['dark'];
     // A blade let loose, or another form taken up: seen on whoever did it.
     if (event.release) return [`${event.label} ${event.form}`, event.form, TITAN.test(event.form || '') ? 'titan release' : '', TITAN.test(event.form || '') ? 'thunder crit' : '', 'release'].filter(Boolean);
     // Wounds of a body that close, and a blow that glances off one (combat-body.js). A cut takes no health, and is a hit all the same.
@@ -446,7 +448,7 @@ export function createBoard(state, map) {
             units[f.id] = { id: f.id, x: spot[0], y: spot[1], flying, passes: Boolean(f.view?.passes), steps: movOf(f), acted: false };
         }
     }
-    const board = { mapId: map?.id || '', name: map?.name || '', rows, units, phase: 'player', turn: 1 };
+    const board = { mapId: map?.id || '', name: map?.name || '', rows, units, phase: 'player', turn: 1, opened: [] };
     state.tactical = true;
     state.hasActed = (id) => units[id].acted;
     state.reach = (fromId, toId, action) => canReach(state, board, fromId, toId, action);
@@ -456,7 +458,7 @@ export function createBoard(state, map) {
         return Boolean(spot) && inArea(areaId(action), from || units[fromId], units[atId], spot, actionRange(state.fighters[fromId], action));
     };
     state.round = 1;
-    openPhase(state, board);
+    openPhase(state, board, true);
     return board;
 }
 
@@ -584,9 +586,13 @@ export function canAnswer(type, state, board, targetId, from) {
 
 const otherSide = (side) => (side === 'player' ? 'foe' : 'player');
 
-/** A phase opens: everyone on that side may act again, except the stunned and the bound, who lose it. */
-function openPhase(state, board) {
+/**
+ * A phase opens: everyone on that side may act again, except the stunned and the bound, who lose it. What poison and
+ * weapons do as it opens is in board.opened, for a screen to show. The first phase of a fight opens on nobody's wounds.
+ */
+function openPhase(state, board, first = false) {
     state.round = board.turn;
+    if (!first) for (const f of living(state, board.phase)) board.opened.push(...openTurn(state, f));
     for (const f of living(state, board.phase)) {
         const unit = board.units[f.id];
         unit.acted = false;
@@ -609,6 +615,7 @@ export function waiting(state, board) {
 
 /** Hands the field to the other side. A side with nobody able to act (all stunned) is passed over. */
 export function endPhase(state, board) {
+    board.opened = [];
     for (const f of waiting(state, board)) { board.units[f.id].acted = true; passTurn(state, f.id); }
     for (let i = 0; i < 4 && !state.over; i++) {
         if (board.phase === 'foe') board.turn++;
@@ -655,6 +662,8 @@ export function actOnMap(type, state, board, id, { to, action, targetId } = {}) 
         // Whoever was struck answers, once: a riposte or a countering ability is already an answer. A tool is not a blow.
         const struck = action !== FLEE && events.find(e => e.actor === id && e.target !== id && !e.guard && !e.tool && !e.passive && !e.support);
         if (struck && !events.some(e => e.counter && e.target === id)) events.push(...counterStrike(type, state, struck.target, id));
+        // What the weapon asks for the blow comes last, and never fells its wielder.
+        if (struck) events.push(...payForWeapon(state, id, struck));
     } else passTurn(state, id);
     unit.acted = true;
     // Somebody was danced for, or goes further than before.
