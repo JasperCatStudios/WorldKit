@@ -3455,14 +3455,28 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     #rpg-buttons-container > #snpc-activities-btn,
     #rpg-buttons-container > #rph-btn { width: 44px !important; height: 44px !important; font-size: 18px !important; }
     #rpg-game-modal {
-        left: 2vw !important;
-        right: 2vw;
-        top: 48px !important;
-        width: auto !important;
+        /* Over the whole screen, SillyTavern's top bar too: a game needs all the room there is. */
+        left: 0 !important;
+        top: 0 !important;
+        width: 100vw !important;
         max-width: none !important;
-        height: calc(100vh - 58px) !important;
-        height: calc(100dvh - 58px) !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        box-sizing: border-box;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        border-radius: 0;
+        /* Over the buttons other extensions keep at the edge, which lay on the game. A fight opened from here goes over it. */
+        z-index: 10001 !important;
     }
+    #rpg-game-modal .rpg-opp-faces { flex: none; flex-wrap: nowrap; max-width: none; }
+    #rpg-game-modal .rpg-game-opponent > div:not(.rpg-opp-faces) { flex: 1 1 0; min-width: 0; flex-wrap: wrap; gap: 0 8px; }
+    #rpg-game-modal .rpg-opp-face { width: 28px; height: 28px; }
+    /* Another extension's hidden tooltip (Megumin Suite) makes the page a little taller than the screen: a finger then dragged the
+       whole game up under the edge. The page behind stays still while a game or an activity is open. */
+    html:has(> body > #rpg-game-modal.visible), html:has(> body > .snpc-act.is-open) { overflow: hidden; }
+    .snpc-fight.snpc-fight { z-index: 10002; }
+    .wk-cutin.wk-cutin { z-index: 10010; }
+    .snpc-hist-overlay.snpc-hist-overlay { z-index: 10100; }
     /* A floating button from another extension (Megumin Suite) sits at the top right of the screen
        and takes the taps there, which is where these windows keep their close buttons. On a small
        screen the close buttons go to the left. */
@@ -3474,9 +3488,15 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     .snpc-fight-close, .snpc-hist-close, .rph-roster-close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
     /* The table and the mini chat stack instead of sitting side by side. */
     #rpg-game-modal .rpg-game-body { flex-direction: column; padding: 8px; gap: 8px; }
-    #rpg-game-modal .rpg-game-area { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-    #rpg-game-modal .rpg-game-sidebar { flex: 0 0 38%; min-height: 170px; }
-    #rpg-game-modal.rpg-chat-big .rpg-game-sidebar { flex-basis: 64%; }
+    /* The chat is one line under the game. Opened, it lies over the game: the table keeps its size, so nothing is drawn again. */
+    #rpg-game-modal .rpg-game-header { padding: 6px 14px; min-height: 40px; }
+    #rpg-game-modal .rpg-game-body { position: relative; }
+    #rpg-game-modal .rpg-game-sidebar { flex: 0 0 auto; padding: 2px 6px; }
+    #rpg-game-modal:not(.rpg-chat-big) .rpg-game-sidebar > :not(.rpg-game-opponent) { display: none !important; }
+    #rpg-game-modal:not(.rpg-chat-big) .rpg-game-opponent { border-bottom: 0; }
+    #rpg-game-modal .rpg-game-stage { margin-bottom: 0; }
+    #rpg-game-modal.rpg-chat-big .rpg-game-sidebar { position: absolute; left: 8px; right: 8px; bottom: 8px; height: min(72%, 560px); z-index: 20; padding: 8px; box-shadow: 0 -10px 30px #000c; }
+    #rpg-game-modal.rpg-chat-big .rpg-game-body { padding-bottom: calc(var(--talk, 44px) + 16px); }
     #rpg-game-modal .rpg-game-opponent { padding: 6px 10px; gap: 8px; cursor: pointer; }
     #rpg-game-modal .rpg-game-opponent > div { display: flex; align-items: baseline; gap: 8px; }
     #rpg-game-modal .rpg-game-opentalk { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-left: auto; padding: 4px 0 4px 8px; border: 0; background: none; color: #ead4ae; font-family: inherit; font-size: .9rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
@@ -3484,20 +3504,13 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     #rpg-game-modal.rpg-chat-big .rpg-game-opentalk::after { content: '\f078'; }
     #rpg-game-modal .rpg-game-opp-avatar { width: 30px; height: 30px; }
     #rpg-game-modal .rpg-game-input-container { padding: 6px 8px; }
-    /* The boards were drawn at fixed pixel sizes made for a wide window. */
-    /* All eight rows fit above the chat strip; with the chat open the board keeps a size a thumb can use, and the table scrolls. */
-    #rpg-game-modal #rpg-game-canvas[data-game="chess"] { container-type: size; }
-    #rpg-game-modal .rpg-chess-board { --board: clamp(min(100cqw, 248px), 100cqh, min(100cqw, 360px)); flex: none; grid-template-columns: repeat(8, 1fr); grid-template-rows: none; grid-auto-rows: auto; width: var(--board); border-width: 4px; }
-    #rpg-game-modal .rpg-chess-square { width: auto; height: auto; aspect-ratio: 1; }
-    #rpg-game-modal .rpg-chess-piece { font-size: calc(var(--board) * 0.09); }
-    #rpg-game-modal .rpg-ttt-grid { grid-template-columns: repeat(3, minmax(0, 92px)); gap: 8px; }
-    #rpg-game-modal .rpg-ttt-cell { width: 100%; height: auto; aspect-ratio: 1; font-size: 2.6rem; }
     #rpg-game-modal .rpg-bs-grids { flex-direction: column; gap: 8px; align-items: center; }
-    #rpg-game-modal .rpg-bs-grid { grid-template-columns: repeat(6, 26px); gap: 2px; }
-    #rpg-game-modal .rpg-bs-cell { width: 26px; height: 26px; }
     /* The Menu / History / Surrender bar floats over the top of the table: keep the table clear of it
        (poker's result screen slid underneath), and make the cards a little smaller. */
-    #rpg-game-modal .rpg-game-area { padding: 54px 8px 10px; }
+    #rpg-game-modal .rpg-game-area { padding: 50px 6px 6px; }
+    #rpg-game-modal .rpg-game-area:has(> .rpg-menu-container) { padding: 8px; }
+    #rpg-game-modal .rpg-game-area:has(> .rpg-menu-container):has(> .rpg-back-btn) { padding-top: 50px; }
+    #rpg-game-modal .rpg-bt-list { grid-template-columns: 1fr 1fr; }
     #rpg-game-modal .rpg-card { width: 46px; height: 64px; }
     #rpg-game-modal .rpg-card-rank { font-size: .95rem; }
     #rpg-game-modal .rpg-card-suit { font-size: 1.25rem; }
@@ -3509,7 +3522,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     /* Who sits at the table: two columns of names, and the start button stays in view. */
     #rpg-game-modal .rpg-menu-container { width: 100%; }
     #rpg-game-modal .rpg-menu-container .rpg-bt-cand { grid-column: auto; width: auto; margin: 0; padding: 5px 8px; font-size: .9rem; min-width: 0; }
-    #rpg-game-modal #rpg-tb-start, #rpg-game-modal #rpg-bt-start { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 2; }
+    #rpg-game-modal #rpg-tb-start, #rpg-game-modal #rpg-bt-start { grid-column: 1 / -1; }
     /* Three or more hands: two columns, with the dealer across the top and Hit / Stand always in view. */
     #rpg-game-modal .rpg-bj-wrap:has(> .rpg-bj-side:nth-child(3)) { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 6px; align-items: start; width: 100%; }
     #rpg-game-modal .rpg-bj-wrap:has(> .rpg-bj-side:nth-child(3)) > .rpg-bj-side:first-child,
@@ -3519,7 +3532,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     #rpg-game-modal .rpg-bj-wrap:has(> .rpg-bj-side:nth-child(3)) .rpg-card-rank { font-size: .85rem; }
     #rpg-game-modal .rpg-bj-wrap:has(> .rpg-bj-side:nth-child(3)) .rpg-card-suit { font-size: 1.1rem; }
     #rpg-game-modal .rpg-bj-wrap:has(> .rpg-bj-side:nth-child(3)) .rpg-bj-cards { min-height: 56px; }
-    #rpg-game-modal .rpg-bj-controls { position: sticky; bottom: -4px; z-index: 2; padding: 6px 0; justify-content: center; }
+    #rpg-game-modal .rpg-bj-controls { padding: 6px 0; justify-content: center; }
     /* Poker with several players: the others' face-down hands are small and sit two to a row, your own
        hand keeps its full size across the table. */
     #rpg-game-modal .rpg-poker-wrap:has(> .rpg-poker-side:nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 6px; align-items: start; width: 100%; }
@@ -3533,21 +3546,14 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     #rpg-game-modal .rpg-poker-wrap.rpg-showdown .rpg-card { width: 30px; height: 44px; }
     #rpg-game-modal .rpg-poker-wrap.rpg-showdown .rpg-card-rank { font-size: .75rem; }
     #rpg-game-modal .rpg-poker-wrap.rpg-showdown .rpg-card-suit { font-size: 1rem; }
-    #rpg-game-modal .rpg-poker-wrap .rpg-bj-controls { background: linear-gradient(rgba(244,236,218,0), rgba(244,236,218,.95) 35%); }
     #rpg-game-modal .rpg-poker-wrap .rpg-card.back span { font-size: 1rem; }
-    /* "Play again" and "Send result to chat" are pinned to the bottom of a tall desktop window, so on
-       a small one they sat on top of the cards. Here they follow the table instead. */
-    #rpg-game-modal .rpg-summary-btn { position: static !important; transform: none; margin: 8px auto 0; flex: none; }
-    #rpg-game-modal #rpg-replay-btn { order: 1; }
-    #rpg-game-modal #rpg-game-summary-btn { order: 2; }
     /* Whist: the table and the info line take less room, and your hand stays in view along the bottom. */
     #rpg-game-modal .rpg-whist-wrap { gap: 6px; }
-    #rpg-game-modal .rpg-whist-wrap .rpg-card { width: 34px; height: 48px; }
     #rpg-game-modal .rpg-whist-table { min-height: 56px; gap: 10px; }
     #rpg-game-modal .rpg-whist-info { font-size: .8rem; text-align: center; }
-    #rpg-game-modal .rpg-whist-hand { position: sticky; bottom: 0; z-index: 2; flex-wrap: nowrap; gap: 3px; padding: 6px 4px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.45)); }
+    #rpg-game-modal .rpg-whist-hand { gap: 3px; padding: 6px 4px; }
     /* Spin the bottle: the button row was pinned over the bottle and the dare; let it follow them. */
-    #rpg-game-modal .rpg-bt-wrap { padding-top: 40px; gap: 6px; }
+    #rpg-game-modal .rpg-bt-wrap { padding-top: 14px; gap: 6px; }
     #rpg-game-modal .rpg-bt-wrap .rpg-bj-controls { position: static; background: none; padding: 2px 0; }
     #rpg-game-modal .rpg-bt-circle { width: min(230px, 62vw); height: min(230px, 62vw); }
     /* The result buttons are smaller so both fit under a board. */
@@ -4408,3 +4414,33 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 
 /* Cognition settings: the preview's place and person */
 .snpc-cog-actions .snpc-cog-place-pick { flex: 1 1 130px; width: auto; max-width: 240px; min-height: 34px; margin: 0; }
+
+/* ---- No scrolling in games and activities (src/fit-screen.js) ---- */
+.wk-offpage.wk-offpage { display: none !important; }
+.wk-pages { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 6px; color: #eee7da; }
+.wk-pages[hidden] { display: none; }
+.wk-pages-word { min-width: 6.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.wk-pages-turn { min-width: 64px; min-height: 44px; color: #fff4df; background: linear-gradient(#504b43, #34312d); border: 1px solid #a4947d; border-radius: 6px; cursor: pointer; font: inherit; }
+.wk-pages-turn:hover:not(:disabled) { border-color: #d4b98f; }
+.wk-pages-turn:disabled { opacity: 0.35; cursor: default; }
+.wk-pages-turn:focus-visible { outline: 2px solid #ead4ae; outline-offset: 2px; }
+.is-over { overflow: hidden auto !important; }
+@media (max-height: 480px) { .wk-pages { padding-top: 4px; } .wk-pages-turn { min-height: 36px; } }
+/* The game table on a phone held sideways: boards side by side, and the menus without the words that only explain. */
+@media (max-height: 480px) and (max-width: 900px) {
+    #rpg-game-modal .rpg-game-header { min-height: 30px; padding: 2px 14px; }
+    #rpg-game-modal .rpg-game-opponent { padding: 2px 10px; }
+    #rpg-game-modal .rpg-bs-grids { flex-direction: row; }
+    #rpg-game-modal .rpg-game-area:not(.is-play):not(:has(> .rpg-chess-board)) { padding-top: 6px; }
+    #rpg-game-modal .rpg-game-area:has(> .rpg-menu-container):has(> .rpg-back-btn) { padding-top: 6px; }
+    #rpg-game-modal .rpg-menu-container { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    #rpg-game-modal .rpg-menu-container .rpg-menu-title { margin: 4px 90px 2px; font-size: 1rem; }
+    #rpg-game-modal .rpg-menu-container .rpg-menu-title + .rpg-bt-hint { display: none; }
+    #rpg-game-modal .rpg-menu-container .snpc-find { flex-wrap: nowrap; margin: 0; }
+    #rpg-game-modal .rpg-menu-container .rpg-menu-who { flex-direction: row; align-items: center; }
+    #rpg-game-modal .rpg-menu-container .rpg-bt-list { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    #rpg-game-modal .rpg-menu-container .rpg-game-select-btn { padding: 5px 8px; min-height: 36px; }
+    #rpg-game-modal .rpg-bt-wrap { display: grid; grid-template-columns: auto minmax(220px, 1fr); align-content: center; align-items: center; justify-items: center; padding: 0; }
+    #rpg-game-modal .rpg-bt-wrap > .rpg-bt-circle { grid-column: 1; grid-row: 1 / span 6; }
+    #rpg-game-modal .rpg-bt-wrap > :not(.rpg-bt-circle) { grid-column: 2; }
+}

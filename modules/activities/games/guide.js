@@ -20,7 +20,7 @@ export function guideBox({ steps = [], label = 'What to do' } = {}) {
         strip = document.createElement('ol');
         strip.className = 'snpc-act-guide-steps';
         for (const s of steps) {
-            const li = document.createElement('li');
+            const li = document.createElement('li'); li.dataset.n = String(strip.children.length + 1);
             li.textContent = s;
             strip.append(li);
             stepEls.push(li);

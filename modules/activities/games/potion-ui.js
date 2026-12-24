@@ -1,3 +1,4 @@
+import { attachPages } from '../../../src/fit-screen.js';
 import { addStory } from './mission-story.js';
 import {
     newGame, submit, feedbackText, rewardsOf, describeState, CODE_LENGTH, ALLOW_REPEATS,
@@ -63,8 +64,12 @@ export function runPotion(win, ctx) {
     const clear = el('button', 'snpc-act-btn is-quiet', 'Clear');
     clear.type = 'button';
     actions.append(go, clear);
-    wrap.append(tries, historyBox, current, tray, actions, status);
+    const past = el('div', 'snpc-act-brewpast');
+    past.append(historyBox);
+    wrap.append(tries, past, current, tray, actions, status);
     win.main.replaceChildren(wrap);
+    // The tries so far: as many as there is room for, the last ones first in sight.
+    const historyPages = attachPages(historyBox, { key: () => String(game.guesses.length), start: () => historyBox.lastElementChild });
 
     const chip = (id, extraClass = '') => {
         const s = byId[id];
@@ -120,7 +125,7 @@ export function runPotion(win, ctx) {
             row.append(chips, el('div', 'snpc-act-divider'), counters);
             historyBox.append(row);
         }
-        historyBox.scrollTop = historyBox.scrollHeight;
+        historyPages.fit();
 
         current.replaceChildren();
         slots.forEach((id, i) => {

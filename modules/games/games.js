@@ -24,6 +24,7 @@ import {
 } from '../../src/table-games.js';
 import { openRivalryEditor } from '../../src/ui-rivalry.js';
 import { attachCharacterFinder, rememberJoiners } from '../../src/character-find.js';
+import { attachPages, attachZoom } from '../../src/fit-screen.js';
 
 const MODULE_NAME = 'sillynpc_games';
 
@@ -2344,8 +2345,24 @@ function mountOpponentPicker(canvas) {
     attachCharacterFinder(row, { place: (bar) => label.after(bar) });
 }
 
+/** The cards on the table by what they show, with how many of each. */
+function cardsOn(table) {
+    const out = new Map();
+    for (const c of table?.querySelectorAll('.rpg-card') || []) out.set(c.textContent, (out.get(c.textContent) || 0) + 1);
+    return out;
+}
+/** The table is drawn again at every move: only a card that was not there before is dealt, the others lie still. */
+function settleCards(table, before) {
+    for (const c of table?.querySelectorAll('.rpg-card') || []) {
+        const n = before.get(c.textContent) || 0;
+        if (n) { before.set(c.textContent, n - 1); c.classList.add('is-lying'); }
+    }
+}
+
 function renderGameArea() {
     const canvas = $('#rpg-game-canvas');
+    const cardsBefore = cardsOn(canvas[0]);
+    Promise.resolve().then(() => settleCards(canvas[0], cardsBefore));
     canvas.empty();
     refreshOpponentHeader();
     refreshTalkTo();
@@ -2602,7 +2619,7 @@ function renderGameArea() {
 
     canvas.append(`
         <button class="rpg-summary-btn" id="rpg-game-summary-btn">${t('send_result')}</button>
-        <button class="rpg-summary-btn" id="rpg-replay-btn" style="bottom: 56px; background: linear-gradient(180deg,#6b5077,#54395f); display: none;"><i class="fa-solid fa-rotate-left"></i> ${t('play_again')}</button>
+        <button class="rpg-summary-btn" id="rpg-replay-btn" style="left: auto; right: calc(50% + 6px); background: linear-gradient(180deg,#6b5077,#54395f); display: none;"><i class="fa-solid fa-rotate-left"></i> ${t('play_again')}</button>
     `);
     $('#rpg-game-summary-btn').on('click', injectGameSummaryToChat);
     $('#rpg-replay-btn').on('click', () => {
@@ -2642,7 +2659,7 @@ function renderGameModal() {
                     <i class="fa-solid fa-xmark rpg-game-close"></i>
                 </div>
                 <div class="rpg-game-body">
-                    <div class="rpg-game-area" id="rpg-game-canvas"></div>
+                    <div class="rpg-game-stage"><div class="rpg-game-area" id="rpg-game-canvas"></div></div>
                     <div class="rpg-game-sidebar">
                         <div class="rpg-game-opponent">
                             <img src="${avatarUrl}" class="rpg-game-opp-avatar" onerror="this.style.display='none'">
@@ -2666,10 +2683,18 @@ function renderGameModal() {
         // On a small screen the table chat is a strip under the game; tapping the opponent's row
         // grows it, and again shrinks it. (Only the small-screen CSS reads this class.)
         modal.on('click', '.rpg-game-opponent', () => {
+            const side = modal.find('.rpg-game-sidebar')[0];
+            // The bar's own height stays free while the opened chat lies over the table, so the table keeps its size.
+            if (!modal.hasClass('rpg-chat-big')) side.parentElement.style.setProperty('--talk', `${side.offsetHeight}px`);
             modal.toggleClass('rpg-chat-big'); const big = modal.hasClass('rpg-chat-big');
             modal.find('.rpg-game-opentalk').text(t(big ? 'close_chat' : 'open_chat')).attr('aria-expanded', String(big));
         });
         makeModalDraggable(document.getElementById('rpg-game-modal'), document.getElementById('rpg-game-drag'));
+        // Nothing at the table scrolls: the menus turn into pages, and a game is drawn as large as fits.
+        const table = document.getElementById('rpg-game-canvas');
+        const menu = () => table.querySelector(':scope > .rpg-menu-container');
+        attachPages(table, { when: () => Boolean(menu()), key: () => `${table.dataset.game}|${menu()?.querySelector('.rpg-menu-title')?.textContent || ''}` });
+        attachZoom(table, { playing: () => (menu() ? '' : `${gameSession}:${gameState.gameType}`) });
     }
     // Refresh opponent name + avatar every time (so switching characters in a group updates the table)
     modal = $('#rpg-game-modal');

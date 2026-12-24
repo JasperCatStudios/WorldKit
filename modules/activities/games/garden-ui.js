@@ -1,3 +1,4 @@
+import { attachPages } from '../../../src/fit-screen.js';
 import { withAction } from '../../../src/action-button.js';
 import { assistOn, touchDevice } from '../../../src/touch-ease.js';
 import {
@@ -69,6 +70,7 @@ export function runGarden(win, ctx) {
     row.append(care, stopCare, pullAll, done, back);
     wrap.append(guide.el, root, status, row, seeds, list);
     win.main.replaceChildren(wrap);
+    attachPages(seeds, { key: () => `${choosing}:${sel}` });
     whenGone(wrap, () => { finished = true; stop(); });
     const alive = () => !finished && win.isOpen() && wrap.isConnected;
     const caring = () => Boolean(visit?.started && !visit.over);
@@ -154,7 +156,7 @@ export function runGarden(win, ctx) {
         choosing = false; startVisit(visit); hold = null;
         const first = visit.pots.reduce((a, p) => (p.bed < a ? p.bed : a), MAX_PLOTS); if (!potOf(visit, plotIn(sel)?.id)) sel = first;
         say(`${plants(visit.pots.length)} to care for. Dry ones droop.`);
-        render(); root.focus({ preventScroll: true }); root.scrollIntoView?.({ block: 'nearest' });
+        render(); root.focus({ preventScroll: true });
     }
     /** The visit is over: the streaks change and the plants grow while the light goes and comes back. */
     function closeVisit() {
@@ -206,7 +208,9 @@ export function runGarden(win, ctx) {
         seeds.replaceChildren();
         if (choosing && !now && room) {
             const all = availableSeeds(preset);
-            seeds.append(el('p', 'snpc-act-note', all.length ? `What to plant in bed ${sel + 1}?` : 'No seeds in your pack.'));
+            const ask = el('p', 'snpc-act-note', all.length ? `What to plant in bed ${sel + 1}?` : 'No seeds in your pack.');
+            ask.dataset.fitKeep = '1';
+            seeds.append(ask);
             for (const entry of all) seeds.append(button(`${entry.seed.name}${entry.qty === null ? ' (free)' : ` (x${entry.qty})`}`, ' is-quiet', () => plant(entry)));
             seeds.append(button('Close', ' is-quiet', () => { choosing = false; render(); }));
         }

@@ -19,6 +19,7 @@ import { lineTools, editLine } from '../../src/talk-tools.js';
 import { narrateAction } from '../../src/spoken-line.js';
 import { touchDevice } from '../../src/touch-ease.js';
 import { actionWords, withAction } from '../../src/action-button.js';
+import { attachPages } from '../../src/fit-screen.js';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -64,7 +65,8 @@ export function createActivityWindow({ onClose, onBack } = {}) {
     // Says what a tap on the folded bar does; a press on it is a press on the bar.
     const talkButton = el('button', 'snpc-act-opentalk');
     talkButton.type = 'button';
-    const showTalk = (big) => { root.classList.toggle('is-chat-big', big); talkButton.textContent = big ? 'Close chat' : 'Open chat'; talkButton.setAttribute('aria-expanded', String(Boolean(big))); };
+    // The bar's own height is left free while the opened chat lies over the activity, so the activity keeps its size.
+    const showTalk = (big) => { if (big && !root.classList.contains('is-chat-big')) body.style.setProperty('--talk', `${side.offsetHeight}px`); root.classList.toggle('is-chat-big', big); talkButton.textContent = big ? 'Close chat' : 'Open chat'; talkButton.setAttribute('aria-expanded', String(Boolean(big))); };
     partnerRow.append(avatar, who, talkButton);
     partnerRow.title = 'Open or close the chat';
     partnerRow.addEventListener('click', () => showTalk(!root.classList.contains('is-chat-big')));
@@ -108,7 +110,14 @@ export function createActivityWindow({ onClose, onBack } = {}) {
     talkTo.hidden = true;
 
     side.append(partnerRow, tabs, chat, help, talkTo, inputRow);
-    body.append(main, side);
+    // The activity in a column of its own: when it is taller than the window it is turned into pages, with their bar under it.
+    const stage = el('div', 'snpc-act-stage');
+    stage.append(main);
+    body.append(stage, side);
+    const pages = attachPages(main, {
+        key: () => `${title.textContent}|${root.dataset.view}|${main.firstElementChild?.className}|${main.querySelector('.snpc-act-hubtab.is-active')?.dataset.tab || ''}|${main.querySelector('.snpc-act-guide-steps .is-now')?.textContent || ''}`,
+        start: () => main.querySelector('[data-fit-start]'),
+    });
     root.append(head, body);
 
     /** Every line said or logged, in order: { who, text, kind: 'bot' | 'user' | 'system' }. */
@@ -225,11 +234,10 @@ export function createActivityWindow({ onClose, onBack } = {}) {
             // Every new screen starts with the talk folded again (on a phone).
             showTalk(false);
             root.dataset.view = play ? 'play' : 'hub';
-            // A long setup screen was scrolled down to its Start button; what comes next begins at its top.
-            main.scrollTop = 0;
             // The side panel belongs to the play view only; it must come back whenever a game starts.
             isPlay = play;
             applyPanels();
+            pages.fit();
         },
         /** The player's choices for the side panel: { talk, howTo }. Applied at once and kept for the next game. */
         setPanels({ talk = true, howTo = true } = {}) {
@@ -252,7 +260,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
             backBtn.setAttribute('aria-label', backBtn.title);
         },
         /** Removes the window for good (the Back button builds a fresh one), so anything still running in it sees it closed. */
-        destroy() { root.classList.remove('is-open'); root.remove(); },
+        destroy() { pages.stop(); root.classList.remove('is-open'); root.remove(); },
         /**
          * The How to play tab: a list of { title, text } sections (text may have several paragraphs separated by a blank line).
          * Called by each activity when it starts. The tab the player is on does not change.
@@ -310,6 +318,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
             returnFocus = from || document.activeElement;
             if (!root.isConnected) document.body.append(root);
             root.classList.add('is-open');
+            pages.fit();
             (closeBtn).focus({ preventScroll: true });
         },
         isOpen: () => root.classList.contains('is-open'),

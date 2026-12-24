@@ -39,7 +39,7 @@ test('a tap that starts and ends between two frames still counts once', async ()
     assert.ok(h.run.p.x > x + 1, 'the flash step happened'); const y = h.run.p.x; t.advance(1500); assert.ok(h.run.p.x - y < 5, 'and only one');
 });
 test('the folded talk says Open chat, and Close chat when it is open', async () => {
-    t.setDevice('phone'); const row = win.main.parentElement.querySelector('.snpc-act-partner'); const b = row.querySelector('.snpc-act-opentalk'); win.setPartner('Player', '', 'Playing alone'); win.setView('play');
+    t.setDevice('phone'); const row = win.root.querySelector('.snpc-act-partner'); const b = row.querySelector('.snpc-act-opentalk'); win.setPartner('Player', '', 'Playing alone'); win.setView('play');
     assert.equal(b.textContent, 'Open chat'); assert.ok(row.classList.contains('is-alone')); b.click(); assert.equal(b.textContent, 'Close chat'); assert.equal(b.getAttribute('aria-expanded'), 'true'); row.click(); assert.equal(b.textContent, 'Open chat');
     b.click(); win.setView('play'); assert.equal(b.textContent, 'Open chat', 'a new screen starts folded'); win.setPartner('Rukia', '', 'Easy'); assert.ok(!row.classList.contains('is-alone'));
 });

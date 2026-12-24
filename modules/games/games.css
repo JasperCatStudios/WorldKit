@@ -30,11 +30,11 @@
    ============================================================ */
 #rpg-game-modal {
     position: fixed;
-    top: 8vh;
-    left: calc(50vw - 480px);
-    width: 960px;
-    max-width: 96%;
-    height: 640px;
+    top: 44px;
+    left: max(75px, calc(50vw - 740px));
+    width: min(1480px, 100vw - 150px);
+    height: calc(100vh - 56px);
+    height: calc(100dvh - 56px);
     z-index: 3001;
     background: linear-gradient(145deg, #373532, #1b1b1d 45%, #252320);
     color: #eee7da;
@@ -83,21 +83,22 @@
 .rpg-game-body { display: flex; flex-grow: 1; min-height: 0; overflow: hidden; padding: 16px; gap: 16px; }
 
 /* Game field */
+.rpg-game-stage { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .rpg-game-area {
-    flex: 1.3;
+    flex: 1 1 0; min-height: 0;
     background: linear-gradient(145deg, #34312e, #252426);
     border: 1px solid #a4947d;
     border-radius: 12px;
     display: flex; flex-direction: column; align-items: center;
     justify-content: flex-start; justify-content: safe center;
-    padding: 14px; position: relative; overflow: auto;
+    padding: 54px 14px 14px; position: relative; overflow: hidden;
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
 }
 
 .rpg-game-loading { font-family: var(--rpg-type); color: #c8bfb2; display: flex; align-items: center; gap: 10px; font-size: 1rem; }
 
 /* Selection menu */
-.rpg-menu-container { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; width: 92%; max-width: 430px; }
+.rpg-menu-container { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; width: 92%; max-width: 900px; }
 .rpg-menu-container .rpg-menu-title, .rpg-menu-container .rpg-bt-hint, .rpg-menu-container .rpg-bt-cand, .rpg-menu-container #rpg-bt-start { grid-column: 1 / -1; }
 .rpg-menu-title { text-align: center; font-family: var(--rpg-type); color: #eee7da; font-size: 1.15rem; margin-bottom: 8px; }
 .rpg-game-select-btn {
@@ -134,7 +135,7 @@
 }
 .rpg-hist-btn:hover { filter: brightness(1.04); color: #eee7da; }
 .rpg-summary-btn {
-    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    position: absolute; bottom: 10px; left: calc(50% + 6px);
     background: linear-gradient(180deg, #5f7e33, #496226); border: 1px solid rgba(0,0,0,0.25);
     color: #fdf6ea; padding: 9px 18px; border-radius: 8px; cursor: pointer;
     font-weight: 600; font-size: 0.85rem; display: none;
@@ -199,7 +200,7 @@
    ============================================================ */
 .rpg-bj-wrap { display: flex; flex-direction: column; gap: 30px; align-items: center; padding: 6px 0; }
 .rpg-bj-side { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.rpg-bj-label { font-family: var(--rpg-type); font-size: 0.95rem; color: #3a352c; }
+.rpg-bj-label { font-family: var(--rpg-type); font-size: 0.95rem; color: #eee7da; }
 .rpg-bj-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 8px; min-height: 78px; }
 .rpg-card {
     width: 54px; height: 76px; border-radius: 7px; background: #fffdf6;
@@ -208,6 +209,7 @@
     font-family: Georgia, serif; position: relative;
     animation: rpg-deal 0.28s ease;
 }
+.rpg-card.is-lying { animation: none; }
 .rpg-card.red { color: #b5403a; }
 .rpg-card.black { color: #2a2018; }
 .rpg-card-rank { font-size: 1.05rem; font-weight: 700; line-height: 1; }
@@ -217,6 +219,13 @@
     color: rgba(255,255,255,0.7); border-color: #6b2a22;
 }
 .rpg-card.back span { font-size: 1.6rem; }
+/* A game is drawn as large as its table allows (src/fit-screen.js), and the menus are pages. */
+.rpg-game-area.is-play > :not(.rpg-back-btn, .rpg-surrender-btn, .rpg-hist-btn, .rpg-summary-btn) { zoom: var(--wk-zoom, 1); flex: none; }
+.rpg-game-area.is-play:has(> .rpg-summary-btn[style*="block"], > .rpg-summary-btn[style*="flex"]) { padding-bottom: 62px; }
+.rpg-game-area:has(> .rpg-menu-container) { padding: 14px; }
+.rpg-game-area:has(> .rpg-menu-container):has(> .rpg-back-btn) { padding-top: 54px; }
+.rpg-bt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.rpg-menu-container .rpg-bt-list .rpg-bt-cand { grid-column: auto; margin: 0; box-sizing: border-box; min-height: 38px; padding: 4px 10px; overflow-wrap: anywhere; }
 @keyframes rpg-deal { from { opacity: 0; transform: translateY(-12px) rotate(-6deg); } to { opacity: 1; transform: translateY(0) rotate(0); } }
 .rpg-bj-controls { display: flex; gap: 12px; margin-top: 6px; }
 
@@ -250,7 +259,7 @@
    RIGHT PANEL — OPPONENT + MINI-CHAT
    ============================================================ */
 .rpg-game-sidebar {
-    flex: 0.9; display: flex; flex-direction: column; min-width: 0;
+    flex: 0 0 clamp(260px, 26%, 360px); display: flex; flex-direction: column; min-width: 0;
     background: linear-gradient(145deg, #34312e, #252426);
     border: 1px solid #a4947d; border-radius: 12px; overflow: hidden;
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
@@ -361,6 +370,8 @@
 .rpg-bt-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; padding: 36px 0 6px; box-sizing: border-box; }
 .rpg-bt-modes { font-size: 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .rpg-bt-mode { font-size: 12px; padding: 3px 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.05); cursor: pointer; color: inherit; }
+/* On a phone the whole table is drawn smaller; these stay big enough for a finger. */
+@media (max-width: 900px) { .rpg-bt-mode, #rpg-bt-spin { min-height: calc(32px / var(--wk-zoom, 1)); } .rpg-bt-mode { border-radius: 99px; } }
 .rpg-bt-mode.sel { border-color: #c9a227; background: rgba(201,162,39,.18); }
 .rpg-bt-circle { position: relative; width: 280px; height: 280px; border-radius: 50%; border: 2px dashed rgba(255,255,255,.15); }
 .rpg-bt-player { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 18px; text-align: center; }
@@ -381,7 +392,7 @@
 .rpg-bt-hint { opacity: .85; }
 /* The candidates sit in a list of their own (so the search and sort bar can order them), and the bar and the list span the menu's grid. */
 .rpg-menu-container .rpg-bt-list, .rpg-menu-container .snpc-find { grid-column: 1 / -1; }
-.rpg-bt-list { display: block; width: 100%; }
+.rpg-bt-list { width: 100%; }
 /* "Play with" on the main menu: the choice of who the one-on-one games are against, with the search and sort bar above it. */
 .rpg-menu-container .rpg-menu-who { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
 .rpg-menu-who-label { font-weight: 600; color: #eee7da; }

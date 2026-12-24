@@ -537,7 +537,7 @@ const FOLD_STYLE = {
     // Centred by its margins, not a transform: a transform would hold SillyTavern's toasts, which
     // live inside the open dialog, to the bar instead of the screen.
     position: 'fixed', top: '44px', left: '0', right: '0', bottom: 'auto',
-    width: 'fit-content', 'max-width': '95vw', height: 'auto', 'max-height': 'none', 'min-height': '0', margin: '0 auto', 'z-index': '3020',
+    width: 'fit-content', 'max-width': '95vw', height: 'auto', 'max-height': 'none', 'min-height': '0', margin: '0 auto', 'z-index': '10300',
 };
 
 /** Low on the screen when asked. Measured, since `bottom` has nothing to hold on to on a phone (the page is 0 high there). */

@@ -27,12 +27,14 @@
 /* ---- The window ---- */
 .snpc-act {
     position: fixed;
-    top: 8vh;
+    /* As large as the screen allows under SillyTavern's top bar, so a whole activity is in sight at once. */
+    top: 44px;
     left: 50%;
     transform: translateX(-50%);
-    width: 980px;
-    max-width: 96vw;
-    height: min(660px, 84vh);
+    /* Room at the side for the buttons other extensions keep at the edge of the screen, or one lies on the close button. */
+    width: min(1480px, 100vw - 150px);
+    height: calc(100vh - 56px);
+    height: calc(100dvh - 56px);
     z-index: 3001;
     display: none;
     flex-direction: column;
@@ -66,8 +68,9 @@
 .snpc-act-preview, .snpc-act-opentalk { display: none; }
 
 .snpc-act-body { display: flex; gap: 12px; padding: 12px; flex: 1 1 auto; min-height: 0; }
+.snpc-act-stage { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .snpc-act-main {
-    flex: 1 1 auto; min-width: 0; overflow: auto; padding: 12px;
+    flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; padding: 12px; container-type: size;
     border: 1px solid #a4947d; border-radius: 6px; background: linear-gradient(145deg, #34312e, #252426);
     box-shadow: inset 0 1px 0 #ffffff20;
 }
@@ -199,19 +202,19 @@
 /* ---- Phone: a sheet that fits the screen; the talk becomes a strip under the activity ---- */
 @media (max-width: 900px) {
     .snpc-act {
-        /* Same as the Games window: below SillyTavern's top bar (48px) so the close button and menu are not covered. */
-        top: 48px; left: 2vw; right: 2vw; bottom: auto; transform: none; width: auto; max-width: none;
-        height: calc(100vh - 58px); height: calc(100dvh - 58px);
-        border-radius: 8px; padding-bottom: env(safe-area-inset-bottom);
+        /* Same as the Games window: over the whole screen, SillyTavern's top bar too. */
+        top: 0; left: 0; right: auto; bottom: auto; transform: none; width: 100vw; max-width: none;
+        height: 100vh; height: 100dvh; box-sizing: border-box; z-index: 10001; border-radius: 0;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
     /* The close button goes to the left, away from a floating button another extension keeps at the top right. */
     /* Close and Back sit together on the left, away from a floating button another extension keeps at the top right. */
-    .snpc-act-head { flex-direction: row; justify-content: flex-start; gap: 8px; padding: 8px 12px; }
+    .snpc-act-head { flex-direction: row; justify-content: flex-start; gap: 8px; padding: 3px 10px; }
     .snpc-act-close { order: 0; }
     .snpc-act-back { order: 1; margin-right: 0; }
     .snpc-act-title { order: 2; margin-left: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .snpc-act-body { flex-direction: column; padding: 8px; gap: 8px; }
-    .snpc-act-main { flex: 1 1 auto; min-height: 0; padding: 8px; }
+    .snpc-act-body { flex-direction: column; padding: 6px; gap: 6px; position: relative; }
+    .snpc-act-main { padding: 8px; }
     .snpc-act-side { flex: 0 0 34%; min-height: 150px; }
     .snpc-act.is-chat-big .snpc-act-side { flex-basis: 66%; }
     .snpc-act-grid { width: min(100%, calc((100dvh - 440px) * var(--cols, 4) / var(--rows, 4))); min-width: 200px; }
@@ -897,7 +900,7 @@
 .snpc-act-guide-how { display: block; margin-top: 3px; color: #c8bfb2; line-height: 1.35; }
 .snpc-act-guide-steps { display: flex; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; counter-reset: guide; flex-wrap: wrap; }
 .snpc-act-guide-steps li { counter-increment: guide; font-size: 0.82em; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: #b9b1a5; }
-.snpc-act-guide-steps li::before { content: counter(guide) ". "; }
+.snpc-act-guide-steps li::before { content: attr(data-n) ". "; }
 .snpc-act-guide-steps li.is-now { background: #6fd6ae; color: #10221a; font-weight: 700; }
 .snpc-act-guide-steps li.is-done { color: #8fbf9a; text-decoration: line-through; }
 
@@ -1150,3 +1153,155 @@
     .is-arcade .snpc-pad.is-main { flex: 0 0 96px; background: #1f5a42c0; }
 }
 @container (max-height: 260px) { .snpc-chain-sign small { display: none; } }
+
+/* ============================================================
+   EVERYTHING ON THE SCREEN: nothing here scrolls but the chat and How to play.
+   A picture or board that is played takes the room the words leave (this block); lists turn into pages (src/fit-screen.js).
+   ============================================================ */
+.snpc-act-main > :is(.snpc-act-flight, .snpc-act-drill, .snpc-act-host, .snpc-act-study, .snpc-act-brew, .wk-mission) {
+    display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; max-width: none; height: 100%; margin: 0; box-sizing: border-box; min-height: 0;
+}
+.snpc-act-main > :is(.snpc-act-flight, .snpc-act-drill, .snpc-act-host, .snpc-act-study, .snpc-act-brew, .wk-mission) > * { flex: 0 0 auto; }
+.snpc-act-main .snpc-act-guide { max-width: none; }
+.snpc-act-main .snpc-chase { align-self: center; }
+/* What is between the window and the picture. */
+.snpc-act-main :is(.snpc-fly-place, .snpc-fishing-box, .snpc-kitchen-place, .snpc-kitchen-box) { flex: 1 1 0 !important; min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.snpc-act-main .snpc-act-flight :is(.snpc-fly, .snpc-kitchen, .snpc-rhythm) { flex: 1 1 0 !important; width: 100%; max-width: none; height: auto; min-height: 0 !important; max-height: none !important; aspect-ratio: auto; }
+.snpc-act-main .snpc-pads { flex: 0 0 auto; width: 100%; box-sizing: border-box; }
+.snpc-act-main .snpc-act-fishlog:empty, .snpc-act-main .snpc-garden-list:empty { display: none; }
+/* Gardening: the seeds go through pages of their own under the beds. */
+/* While a seed is chosen the row under the beds makes room. */
+.snpc-act-main .snpc-garden-seeds { max-height: 44%; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); overflow: hidden; }
+.snpc-garden-seeds .snpc-act-btn { padding: 4px 8px; font-size: 0.92rem; }
+.snpc-garden-seeds p { grid-column: 1 / -1; }
+.snpc-act-garden:has(.snpc-garden-seeds .snpc-act-btn) > :is(.snpc-act-row, .snpc-act-status) { display: none; }
+/* The drills. */
+.snpc-act-main .snpc-act-drill .snpc-drill-stage { flex: 1 1 0; align-self: center; width: 100%; max-width: 1000px; min-height: 0; max-height: none; height: auto; aspect-ratio: auto; }
+.snpc-act-main .snpc-act-drill .snpc-drill-hud { align-self: center; max-width: 1000px; }
+.snpc-act-main .snpc-act-drill > .snpc-drill-controls { align-self: center; }
+/* Tea and meals: the guest beside the table, and the table as high as there is room. */
+.snpc-act-main .snpc-act-hoststage { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.snpc-act-main .snpc-act-hostbar { position: static; }
+/* Study: the tiles are as large as the room allows, by its width and its height. */
+.snpc-act-main .snpc-act-study { align-items: center; }
+.snpc-act-main .snpc-act-grid {
+    flex: 1 1 0; min-height: 0; min-width: 0; width: 100%; gap: 6px; justify-content: center; align-content: center;
+    --side: min((100cqh - 150px) / var(--rows, 4) - 6px, 100cqw / var(--cols, 4) - 6px);
+    grid-template-columns: repeat(var(--cols, 4), max(30px, var(--side)));
+}
+.snpc-act-main .snpc-act-tile { min-height: 0; font-size: clamp(0.8rem, calc(var(--side, 60px) * 0.4), 2.4rem); }
+@container (max-height: 360px) { .snpc-act-main .snpc-act-grid { --side: min((100cqh - 112px) / var(--rows, 4) - 6px, 100cqw / var(--cols, 4) - 6px); } }
+/* Brewing: the tries so far are in the middle, and page. */
+.snpc-act-brewpast { flex: 1 1 0 !important; min-height: 0; width: 100%; display: flex; flex-direction: column; }
+.snpc-act-brewpast .snpc-act-brewlog { flex: 1 1 0; min-height: 0; max-height: none; overflow: hidden; }
+.snpc-act-brewpast .snpc-act-brewrow { flex: none; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 6px 10px; }
+.snpc-act-brewpast .snpc-act-divider, .snpc-act-brewpast .snpc-act-counter-words small { display: none; }
+/* A mission: the map takes what the party and the words leave. */
+.snpc-act-main .wk-mission-frame { flex: 1 1 0; min-height: 0; }
+.snpc-act-main .wk-mission-port { height: 100%; box-sizing: border-box; overflow: hidden; touch-action: none; }
+.wk-mission-map { box-sizing: border-box; height: max(calc(100% - 74px), calc(var(--floors, 10) * 40px)); margin-bottom: 74px; }
+.wk-mission-look { position: absolute; z-index: 6; top: 8px; right: 8px; display: grid; gap: 6px; }
+.wk-mission-lookto { width: 44px; height: 44px; color: #fff; background: rgba(24, 22, 21, 0.85); border: 1px solid #a4947d; border-radius: 6px; cursor: pointer; font: inherit; }
+.wk-mission-frame:has(> .wk-walk):not(.is-peek) > .wk-mission-look { display: none; }
+.wk-mission-frame > .wk-mission-card-here.wk-mission-card-here { display: flex; flex-direction: column; overflow: hidden; max-height: calc(100% - 24px); box-sizing: border-box; }
+.wk-mission-frame:has(> .wk-walk:not(.is-still)) > .wk-mission-card-here.wk-mission-card-here { display: none; }
+.wk-mission-card-in { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+/* A drawn mission: its scene, and what is asked. */
+.snpc-act-main .wk-draw-frame { height: clamp(150px, 100cqh - 150px, 700px); }
+
+/* The leaderboard beside a setup, where there is room for it. */
+@container (min-width: 780px) {
+    .snpc-act-setup:has(.snpc-board) { position: relative; padding-right: 304px; box-sizing: border-box; min-height: 290px; }
+    .snpc-act-setup .snpc-board { position: absolute; top: 0; right: 0; width: 286px; box-sizing: border-box; margin: 0; }
+}
+/* And beside a result, when it does not fit under it. */
+@container (min-width: 660px) and (min-height: 300px) {
+    .is-tight > .snpc-act-result:has(.snpc-board) { position: relative; max-width: 760px; padding-right: 304px; box-sizing: border-box; min-height: 290px; }
+    .is-tight > .snpc-act-result .snpc-board { position: absolute; top: 0; right: 0; width: 286px; box-sizing: border-box; margin: 0; }
+}
+/* One step tighter, before anything is put on another page. */
+.is-tight .snpc-act-note { margin: 2px 0 6px; line-height: 1.35; }
+.is-tight .snpc-act-guide { padding: 5px 10px; }
+.is-tight .snpc-act-guide-steps { margin-bottom: 3px; }
+.is-tight .snpc-act-recipes, .is-tight .snpc-act-tiles { gap: 6px; margin: 4px 0; }
+.is-tight .snpc-act-recipe { min-height: 48px; padding: 6px 8px; }
+.is-tight .snpc-act-tile-card { min-height: 60px; padding: 8px; gap: 2px; }
+.is-tight .snpc-act-tile-card i { font-size: 1.15rem; }
+.is-tight .snpc-act-field-row { margin: 4px 0; }
+.is-tight .snpc-act-book { margin: 4px 0; padding: 0 10px; }
+.is-tight .snpc-act-row { margin-top: 6px; }
+.is-tight .snpc-act-hubtabs { padding-bottom: 5px; margin-bottom: 6px; }
+.is-tight .snpc-fly-choices { gap: 6px; margin: 5px 0; }
+.is-tight .snpc-fly-choice { min-height: 44px; padding: 5px 9px; }
+.is-tight .snpc-fly-sheet { margin: 4px 0; padding: 3px 10px; }
+.is-tight .snpc-find { margin: 2px 0; }
+.is-tight .snpc-find .snpc-find-search { flex: 1 1 140px; }
+.is-tight .snpc-act-label { margin: 5px 0 3px; }
+/* A wide window has room for two columns before it needs a second page. */
+@container (min-width: 700px) {
+    .is-tight :is(.snpc-act-craft, .snpc-act-setup) { columns: 2; column-gap: 18px; }
+    .is-tight :is(.snpc-act-craft, .snpc-act-setup) > * { break-inside: avoid; }
+    .is-tight :is(.snpc-act-craft, .snpc-act-setup) > :is(.snpc-act-guide, .snpc-act-row:last-of-type) { column-span: all; }
+}
+@container (max-width: 520px) {
+    .is-tight .snpc-act-tiles, .snpc-act-main.is-tight .snpc-act-tiles { grid-template-columns: 1fr 1fr; }
+    .snpc-act-main .snpc-act-hubtab { padding: 6px 10px; min-height: 40px; }
+}
+.snpc-act-main.is-tight .snpc-act-tiles { grid-template-columns: repeat(auto-fill, minmax(min(150px, 47%), 1fr)); }
+/* A low window: the picture first, the longer words are under How to play. */
+@container (max-height: 470px) {
+    .snpc-act-main .snpc-act-guide-how { display: none; }
+    .wk-mission-legend { display: none; }
+}
+@container (max-height: 560px) {
+    .wk-mission-legend { display: none; }
+}
+/* Tea and meals in a low window: what is said and pressed goes beside the table. */
+@container (max-height: 380px) and (min-width: 560px) {
+    .snpc-act-main > .snpc-act-host { flex-direction: row; }
+    .snpc-act-main > .snpc-act-host > .snpc-act-hoststage { grid-template-columns: 24% minmax(0, 1fr); height: 100%; }
+    .snpc-act-main > .snpc-act-host > .snpc-act-hostbar { flex: 0 0 34%; min-height: 0; justify-content: center; gap: 4px; }
+    .snpc-act-host > .snpc-act-hostbar > * { flex: none; }
+    .snpc-act-host > .snpc-act-hostbar .snpc-act-guide { padding: 3px 8px; font-size: 0.82rem; line-height: 1.25; }
+    .snpc-act-host > .snpc-act-hostbar .snpc-act-guide-tag { display: none; }
+    .snpc-act-host > .snpc-act-hostbar .snpc-act-chip { min-height: 32px; height: 32px; font-size: 0.8rem; }
+    .snpc-act-main .snpc-act-hostportrait { padding-left: 0; }
+    .snpc-act-main .snpc-act-hostportrait .snpc-act-hostface { width: 100%; }
+    .snpc-act-main .snpc-act-hostportrait .snpc-act-portrait-name { display: none; }
+}
+@container (max-height: 540px) {
+    .snpc-act-main .snpc-act-hosttable { gap: 0; padding: 4px 5%; }
+    .snpc-act-main .snpc-act-hostgroup { gap: 2px 6px; flex-wrap: nowrap; }
+    .snpc-act-main .snpc-act-hostgroup .snpc-act-tableitem { min-height: 0; }
+    .snpc-act-main .snpc-act-hostgroup .snpc-act-spotart .snpc-act-sprite, .snpc-act-main .snpc-act-decor .snpc-act-sprite { max-height: 11cqh; }
+    .snpc-act-main .snpc-act-hostgroup .snpc-act-itemname { font-size: 0.62rem; line-height: 1.05; padding: 0 4px; }
+    .snpc-act-main .snpc-act-hostportrait { height: auto; }
+}
+/* A mission on a phone held sideways: the map on the left, the party and the rest beside it. */
+@container (max-height: 360px) and (min-width: 560px) {
+    .snpc-act-main > .wk-mission { display: grid; grid-template-columns: minmax(0, 1fr) 210px; grid-template-rows: auto 1fr auto; gap: 6px; }
+    .snpc-act-main > .wk-mission > .wk-mission-frame { grid-column: 1; grid-row: 1 / -1; }
+    .snpc-act-main > .wk-mission > :not(.wk-mission-frame) { grid-column: 2; min-width: 0; }
+    .snpc-act-main > .wk-mission > .wk-mission-party { grid-template-columns: 1fr; align-content: start; overflow: hidden; }
+    .wk-mission-party > .wk-mission-person { padding-top: 1px; padding-bottom: 1px; }
+    .wk-mission-party .wk-mission-person > .wk-mission-face { width: 26px; height: 26px; grid-row: 1 / span 2; }
+    .wk-mission-party .wk-mission-person > small { display: none; }
+    .wk-keep-row { min-height: 0; }
+    .wk-mission-foot > small, .wk-mission-foot .wk-mission-walkbox { font-size: 0.75rem; }
+}
+@container (max-height: 340px) {
+    .is-tight .snpc-act-tile-card { min-height: 0; padding: 5px 8px; }
+    .is-tight .snpc-act-tile-card > i { display: none; }
+}
+@container (max-height: 300px) {
+    .snpc-act-main > :is(.snpc-act-flight, .snpc-act-drill, .snpc-act-host, .snpc-act-study, .wk-mission) { gap: 4px; }
+    .snpc-act-main .snpc-act-guide-steps { display: none; }
+}
+/* On a phone the opened chat lies over the activity, which keeps its size and is not drawn again. */
+@media (max-width: 900px) {
+    .snpc-act.is-chat-big .snpc-act-side { position: absolute; left: 6px; right: 6px; bottom: 6px; height: min(74%, 600px); max-height: none; z-index: 20; box-sizing: border-box; box-shadow: 0 -10px 30px #000c; }
+    .snpc-act.is-chat-big .snpc-act-body { padding-bottom: calc(var(--talk, 48px) + 12px); }
+    /* Whatever a mission puts over its window stays over it. */
+    .wk-into, .wk-arr-shutters { z-index: 10200; }
+    .snpc-act-main .wk-mission-party { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+}

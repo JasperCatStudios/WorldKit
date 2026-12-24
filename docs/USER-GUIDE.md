@@ -930,7 +930,7 @@ It gives a scene something to do, and the characters react to the game.
 
 ### What you will see
 
-A games window with the board or cards, and the table talk from the characters.
+A games window with the board or cards, and the table talk from the characters. The board is drawn as large as fits, so you never scroll; a long list, such as who can sit at the table, turns into pages. On a phone the game fills the screen, and **Open chat** at the bottom lays the talk over it.
 
 ### Settings explained
 
@@ -1619,6 +1619,10 @@ A hub of things to do with a character, or alone, opened with the green floating
 ### Turn it on or off
 
 It is on by default. In **Modules, Activities**, **Activities on** switches the whole module off, and **Show the button** hides only the button.
+
+### On the screen
+
+Every activity fits the window without scrolling; only the chat and **How to play** scroll. A long list turns into pages, with arrows under it. On a phone an activity fills the whole screen, also sideways, and **Open chat** at the bottom lays the talk over it.
 
 ### What you can do
 

@@ -1,3 +1,4 @@
+import { attachPages } from '../../../src/fit-screen.js';
 import { getContext } from '../../../../../../extensions.js';
 import { getSettings, saveSettings } from '../../../src/settings.js';
 import { activeCombatType, combatPrefs, genericClasses, enemyPortraitUrl, personaRecordFor } from '../../../src/combat-access.js';
@@ -66,12 +67,10 @@ const combat = () => import('../../combat/combat-window.js');
 /** Draws a screen again without losing where somebody was: the scroll, and the control the keyboard was on. */
 function keepPlace(main, redraw) {
     const controls = () => [...main.querySelectorAll('button, select, input, textarea')];
-    const top = main.scrollTop;
     const had = document.activeElement;
     const at = main.contains(had) ? controls().indexOf(had) : -1;
     const group = at >= 0 ? had.closest('[role="radiogroup"]')?.getAttribute('aria-label') : '';
     redraw();
-    main.scrollTop = top;
     if (at < 0) return;
     const same = group && [...main.querySelectorAll('[role="radiogroup"]')].find(g => g.getAttribute('aria-label') === group)?.querySelector('[aria-checked="true"]');
     const all = controls();
@@ -651,7 +650,8 @@ function drawMap(win, ctx, w, mission, run, news = '') {
     const frame = el('div', 'wk-mission-frame');
     const port = el('div', 'wk-mission-port');
     const map = el('div', `wk-mission-map is-${mission.look}`);
-    map.style.height = `${(mission.floors + 2.2) * 78}px`;
+    // The whole map fits the frame when its places still have room to be tapped; else it is this high, and Up and Down look along it.
+    map.style.setProperty('--floors', String(mission.floors + 2.2));
     map.append(drawWays(mission, run, ways, ahead));
     // From the start upward, so the keyboard and a screen reader go the way the party goes.
     for (const s of mission.spots) {
@@ -681,6 +681,14 @@ function drawMap(win, ctx, w, mission, run, news = '') {
     port.append(map);
     frame.append(port);
     dragToMove(port);
+    const look = el('div', 'wk-mission-look');
+    for (const [name, label, by] of [['fa-chevron-up', 'Look further up', -1], ['fa-chevron-down', 'Look further down', 1]]) {
+        const b = button('', () => { port.scrollTop += by * port.clientHeight * 0.6; }, 'wk-mission-lookto');
+        b.setAttribute('aria-label', label);
+        b.append(icon(name));
+        look.append(b);
+    }
+    frame.append(look);
     const legend = el('p', 'wk-mission-legend');
     for (const kind of ['fight', ...(mission.spots.some(s => s.kind === 'elite') ? ['elite'] : []), 'mystery', 'treasure', 'rest', 'boss']) { const one = el('span'); one.append(icon(ICONS[kind]), document.createTextNode(` ${kindWord(kind)}`)); legend.append(one); }
 
@@ -856,6 +864,11 @@ function drawMap(win, ctx, w, mission, run, news = '') {
             if (key.startsWith(`${run.id}:`) && !calm()) { frame.append(scene); Promise.race([scene.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, fill: 'both' }).finished, new Promise(r => setTimeout(r, 700))]).finally(() => scene.remove()); } else scene.remove();
         }
     }
+    // More than the frame has room for is turned into pages.
+    const inner = el('div', 'wk-mission-card-in');
+    inner.append(...card.childNodes);
+    card.append(inner);
+    attachPages(inner, { key: () => `${run.id}:${run.at}:${things.join()}` });
     frame.append(card);
     root.append(keepsakeRow(run), frame, legend, party, foot);
     // The map stays where it was looked at; the first time, and after a step, where the party stands is in sight.
@@ -863,6 +876,9 @@ function drawMap(win, ctx, w, mission, run, news = '') {
     // Where the party stands is in sight, a little below the middle: what matters is above it.
     const y = spot.y * map.offsetHeight - Math.max(port.clientHeight * 0.4, Math.min(port.clientHeight * 0.68, port.clientHeight - card.offsetHeight - 60));
     port.scrollTop = view.at === run.at && view.y !== null ? view.y : y;
+    const lookNeeded = () => { look.hidden = port.scrollHeight <= port.clientHeight + 1; };
+    lookNeeded();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(lookNeeded).observe(port);
     view.at = run.at;
     view.y = port.scrollTop;
     port.addEventListener('scroll', () => { view.y = port.scrollTop; }, { passive: true });
@@ -972,11 +988,11 @@ function drawMap(win, ctx, w, mission, run, news = '') {
 
 const lootText = (items) => items.map(i => (i.qty > 1 ? `${i.qty} x ${i.name}` : i.name)).join(', ') || 'nothing';
 
-/** A mouse drags the map; a finger already scrolls it. A drag never counts as a tap on a place. */
+/** The map can be dragged, with a mouse or a finger. A drag never counts as a tap on a place. */
 function dragToMove(port) {
     let from = null;
     let moved = false;
-    port.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) { from = [e.clientX, e.clientY, port.scrollLeft, port.scrollTop]; moved = false; } });
+    port.addEventListener('pointerdown', (e) => { if (e.button === 0) { from = [e.clientX, e.clientY, port.scrollLeft, port.scrollTop]; moved = false; } });
     port.addEventListener('pointermove', (e) => {
         if (!from) return;
         if (!(e.buttons & 1)) { from = null; return; }
