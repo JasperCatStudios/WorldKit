@@ -1,3 +1,4 @@
+import { WASD, actionWords } from '../../../src/action-button.js';
 import { newChain, chainOf, chainRewards, chainTold, topChain } from '../../../src/activity-chain-core.js';
 import { newDodge, dodgeOf, dodgeRewards, dodgeTold, topDodge, LASTS } from '../../../src/activity-dodge-core.js';
 import { newQuest, questOf, questRewards, questTold, topQuest } from '../../../src/activity-quest-core.js';
@@ -15,6 +16,9 @@ import { createChainStage } from './chain-stage.js';
 import { createDodgeStage } from './dodge-stage.js';
 import { createQuestStage } from './quest-stage.js';
 
+/** The keys that act in a run: the player's own button first, unless that letter steers or jumps here. */
+const actKeys = () => { const w = actionWords(`${WASD} KeyJ`); return w === 'Space' ? 'J or Shift' : `${w.replace(/ or Space$/, '')}, J or Shift`; };
+
 /** The three arcade games in the Activities window (fork): Spell Chain, Survival Dodge and Quest Run share one runner, and each says here what is its own. */
 const QUEST_HOW = {
     rescue: { tip: 'hits brigands and barricades', act: 'strikes what is in front of you: brigands and barricades', rule: 'Every house has a time by which it burns. The people you reach walk behind you; when you are hit the last one runs off, and you can fetch them again. What counts is how many reach the gate with you.' },
@@ -25,7 +29,7 @@ const QUEST_HOW = {
 export const ARCADE = {
     chain: {
         skin: chainOf, create: newChain, stage: createChainStage, rewards: chainRewards, told: chainTold, top: (w, d) => topChain(d), part: 'power', taste: 'study', again: 'Another chain', places: ['temple', 'library', 'stone'],
-        how: () => pick('Watch the signs light up, then tap them in the same order.', 'Watch the signs light up, then click them in the same order, or press their numbers.'),
+        how: () => pick('Watch the signs light up, then tap them in the same order.', 'Watch the signs light up, then click them in the same order, or press their numbers. Or choose one with the arrow keys and press Space.'),
         job: (k) => `Repeat the chain of ${k.many}. Every time it comes back one ${k.one} longer.`,
         help: (k) => [{ title: 'The goal', text: `A chain of ${k.many} lights up. When it says Your turn, repeat it in the same order. It then comes back one ${k.one} longer, up to twelve chains.` }, { title: 'Mistakes', text: 'A wrong one, or waiting until the bar is empty, costs a heart, and the same chain is shown again. Three mistakes end it.' }, { title: 'Points', text: 'Longer chains are worth more, and quick answers a little extra.' }],
         extra: 'Your rank in the skill gives you a little longer for each sign.',
@@ -34,7 +38,7 @@ export const ARCADE = {
     },
     dodge: {
         skin: dodgeOf, create: newDodge, stage: createDodgeStage, rewards: dodgeRewards, told: dodgeTold, top: (w, d) => topDodge(d), part: 'speed', taste: 'sparring', again: 'Once more', places: ['forest', 'stone', 'town'],
-        how: () => pick('Drag anywhere to move. Only the red dot can be hit.', 'Move with the mouse, the arrow keys or W A S D. Only the red dot can be hit.'),
+        how: () => pick('Drag anywhere to move. Quick step is a short dash the way you are going. Only the red dot can be hit.', 'Move with the mouse, the arrow keys or W A S D. Click or press Space for a quick step the way you are going. Only the red dot can be hit.'),
         job: (k) => `${k.job} Hold out for ${LASTS} seconds.`,
         help: (k) => [{ title: 'The goal', text: `Hold out for ${LASTS} seconds. Three hits end it.` }, { title: 'Yellow comes first', text: `Everything is shown in yellow before it is there. A dotted line: ${k.dart.label}. A circle: ${k.blast.label}. A band across the field: ${k.sweep.label}.` }, { title: 'Points', text: `Every second counts, and ${k.thing[1]} (the yellow diamonds) are worth 250 each. Hearts you keep are worth 500.` }],
         extra: 'Speed on your combat sheet makes you move a little faster.',
@@ -43,7 +47,7 @@ export const ARCADE = {
     },
     quest: {
         skin: questOf, create: newQuest, stage: createQuestStage, rewards: questRewards, told: questTold, top: topQuest, part: 'speed', taste: 'sparring', again: 'Run again', places: ['town', 'forest', 'stone'],
-        how: (k) => `${pick(`◀ ▶ run. ${k.act}`, `Arrow keys or A and D run, Space jumps. ${k.act} (J or Shift)`)} ${QUEST_HOW[k.kind].tip}.`,
+        how: (k) => `${pick(`◀ ▶ run. ${k.act}`, `Arrow keys or A and D run, Space jumps. ${k.act} (${actKeys()})`)} ${QUEST_HOW[k.kind].tip}.`,
         job: (k) => k.job,
         help: (k) => [{ title: 'The job', text: `${k.job} The end is at ${k.goal}.` }, { title: 'How it goes', text: QUEST_HOW[k.kind].rule }, { title: k.act, text: `${k.act} ${QUEST_HOW[k.kind].act}.` }, { title: 'Hearts', text: `You have three. ${k.kind === 'relay' ? `Falls, ${k.spike} and Titans' hands` : `Falls, ${k.spike} and ${k.foe[1]}`} cost one each. After a fall you start again at the last flag.` }],
         extra: 'Speed on your combat sheet makes you run a little faster, and your rank in the skill gives a little more time.',

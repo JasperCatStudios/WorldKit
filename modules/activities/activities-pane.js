@@ -129,7 +129,7 @@ export function renderActivitiesPane(pane, { head, makeSwitch } = {}) {
     const keyBox = el('div');
     keyBox.style.cssText = 'display: flex; gap: 6px; align-items: center;';
     keyBox.append(keyBtn, keyReset);
-    pane.append(row('Action key', keyBox, 'The key (or mouse button) that presses the big button in crafts and drills; Space always works too. Click the button, then press the key or mouse button you want. The on-screen button still works by click or tap.'));
+    pane.append(row('Action button', keyBox, 'The key or mouse button that acts in every activity: shoot, reel, jump a fence, turn a tile, press the big button. Space always works too, and so do the mouse and your finger. In games steered with W A S D those letters steer, so there a key that is not one of them (F or E, for example) is handier. Click the button, then press what you want.'));
     const messages = el('input', 'text_pole');
     messages.type = 'number'; messages.min = '0'; messages.max = '30'; messages.style.width = '6em';
     messages.value = String(s.contextMessages);

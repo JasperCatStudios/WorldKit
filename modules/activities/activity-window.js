@@ -17,6 +17,8 @@ const el = (tag, className, text) => {
 
 import { lineTools, editLine } from '../../src/talk-tools.js';
 import { narrateAction } from '../../src/spoken-line.js';
+import { touchDevice } from '../../src/touch-ease.js';
+import { actionWords, withAction } from '../../src/action-button.js';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -257,9 +259,11 @@ export function createActivityWindow({ onClose, onBack } = {}) {
          */
         setHelp(sections) {
             help.replaceChildren();
-            for (const s of sections || []) {
+            const all = [...(sections || [])];
+            if (!touchDevice() && !all.some(s => /action (key|button)/i.test(s.title || ''))) all.push({ title: 'Your action button', text: `The action button is ${actionWords()}. The mouse always works too. In a game steered with W A S D those letters steer, and Space acts. You can choose another key or a mouse button in the Activities settings.` });
+            for (const s of all) {
                 if (s.title) help.append(el('h4', 'snpc-act-help-title', s.title));
-                for (const para of String(s.text || '').split(/\n\s*\n/)) if (para.trim()) help.append(el('p', 'snpc-act-help-text', para.trim()));
+                for (const para of withAction(s.text || '').split(/\n\s*\n/)) if (para.trim()) help.append(el('p', 'snpc-act-help-text', para.trim()));
             }
         },
         showHelp() { setTab('help'); },

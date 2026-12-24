@@ -1,3 +1,4 @@
+import { WASD } from '../../../src/action-button.js';
 import { TOP, newBout, chartStandard, chartFromMusic, analyze, atSpeed, rhythmRewards, lastAt, songName } from '../../../src/activity-rhythm-core.js';
 import { trainingPoints, runStatsOf } from '../../../src/activity-stat-core.js';
 import { readWalkPictures, scenePicture, calm } from '../../../src/mission-walk.js';
@@ -36,7 +37,7 @@ async function hear(url, at) {
     return heard;
 }
 
-export const rhythmHow = () => pick('Tap the arrow button, or the side of the ring a strike comes from, just as it lands in its box. Leave the grey ones with a cross alone.', 'Press the arrow key (or W, A, S, D) of each strike just as it lands in its box. Leave the grey ones with a cross alone.');
+export const rhythmHow = () => pick('Tap the arrow button, or the side of the ring a strike comes from, just as it lands in its box. Leave the grey ones with a cross alone.', 'Press the arrow key (or W, A, S, D) of each strike just as it lands in its box, or click that side. Leave the grey ones with a cross alone. With one button: Space meets a strike from any side, but is Good at most.', WASD);
 
 /**
  * @param {object} win the activity window

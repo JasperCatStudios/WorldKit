@@ -1,3 +1,4 @@
+import { WASD, withAction } from '../../../src/action-button.js';
 import { stepFlight, targetOf, goalOf, ahead, LAPS } from '../../../src/activity-flight-core.js';
 import { createFlightPainter } from './flight-draw.js';
 
@@ -25,7 +26,8 @@ export function createFlightStage({ run, rival = '', backdrop = '', calm = false
     const root = el('div', `snpc-fly is-${run.mount.move}`);
     root.tabIndex = 0;
     root.setAttribute('role', 'application');
-    root.setAttribute('aria-label', `${run.mount.label}: steer with the arrow keys, ${run.mount.button} with Space${run.mount.button2 ? `, ${run.mount.button2} with Shift` : ''}.`);
+    root.dataset.action = 'Space'; root.dataset.steer = WASD;
+    root.setAttribute('aria-label', withAction(`${run.mount.label}: steer with the arrow keys, ${run.mount.button} with Space${run.mount.button2 ? `, ${run.mount.button2} with Shift` : ''}.`, WASD));
     const canvas = el('canvas', 'snpc-fly-view');
     canvas.setAttribute('aria-hidden', 'true');
     const time = el('div', 'snpc-fly-time'); const count = el('div', 'snpc-fly-count'); const points = el('div', 'snpc-fly-points');

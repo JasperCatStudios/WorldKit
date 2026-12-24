@@ -3,7 +3,7 @@
  * sweep by a band across the field. Stay out of it for 75 seconds. Three hits end it. Pure: no DOM, no SillyTavern imports.
  */
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-export const LASTS = 75; export const LIVES = 3; export const DOT = 0.16; const AREA = 150; const SPEED = 7.5;
+export const LASTS = 75; export const LIVES = 3; export const DOT = 0.16; /** The quick step: how long it lasts, how much faster it is, and the wait until the next. */ export const STEP = Object.freeze({ last: 0.16, fast: 2.6, wait: 2.2 }); const AREA = 150; const SPEED = 7.5;
 const LEVELS = { easy: { warn: 1.3, gap: 1.35, most: 5, dart: 5.6 }, normal: { warn: 1.05, gap: 1.02, most: 8, dart: 6.8 }, hard: { warn: 0.85, gap: 0.78, most: 11, dart: 8 } };
 /** What a very good run scores: the top of the leaderboard. */
 export const topDodge = (difficulty) => ({ easy: 10000, hard: 11000 }[difficulty] || 10500);
@@ -21,7 +21,7 @@ export const dodgeOf = (world) => DODGES[world] || PLAIN;
 export function newDodge({ world = '', difficulty = 'normal', rng = Math.random, me = null, assist = false, aspect = 1.6 }) {
     const a = clamp(Number(aspect) || 1.6, 0.6, 2.2); const w = Math.sqrt(AREA * a); const h = AREA / w; const lv = LEVELS[difficulty] || LEVELS.normal;
     return { skin: dodgeOf(world), difficulty, rng, w, h, lv: { ...lv, warn: lv.warn * (assist ? 1.25 : 1), gap: lv.gap * (assist ? 1.15 : 1) }, speed: SPEED * (1 + 0.08 * clamp(Number(me?.speed) || 0, 0, 1)),
-        x: w / 2, y: h / 2, vx: 0, vy: 0, clock: 0, wait: 1.4, thingAt: 4, lives: LIVES, safe: 0, threats: [], things: [], got: 0, raw: 0, near: 0, hits: [], over: false, won: false, best: 0, since: 0,
+        x: w / 2, y: h / 2, vx: 0, vy: 0, clock: 0, wait: 1.4, thingAt: 4, dash: 0, rest: 0, lives: LIVES, safe: 0, threats: [], things: [], got: 0, raw: 0, near: 0, hits: [], over: false, won: false, best: 0, since: 0,
         get points() { return Math.round(this.raw); }, get bestCombo() { return Math.round(this.best); } };
 }
 function send(s) {
@@ -44,7 +44,7 @@ export function touches(t, x, y, clock, room = DOT) {
     return Math.hypot(x - t.x, y - t.y) < t.r + room;
 }
 /**
- * Time passes. input: { x, y } from -1 to 1 for keys, or { to: [x, y] } to go there. Returns [{ type: 'warn'|'fire'|'hit'|'thing'|'won'|'over', … }].
+ * Time passes. input: { x, y } from -1 to 1 for keys, or { to: [x, y] } to go there; dash: true for a quick step. Returns [{ type: 'warn'|'fire'|'hit'|'thing'|'won'|'over', … }].
  */
 export function stepDodge(s, input, dt) {
     const out = []; let left = Math.min(0.1, Math.max(0, dt));
@@ -53,8 +53,11 @@ export function stepDodge(s, input, dt) {
 }
 function tick(s, input, dt, out) {
     s.clock += dt; s.safe = Math.max(0, s.safe - dt);
-    let ix = clamp(input.x || 0, -1, 1); let iy = clamp(input.y || 0, -1, 1); let v = s.speed;
-    if (input.to) { const dx = input.to[0] - s.x; const dy = input.to[1] - s.y; const d = Math.hypot(dx, dy); if (d < 0.02) ix = iy = 0; else { ix = dx / d; iy = dy / d; v = Math.min(s.speed, d / dt); } } else { const d = Math.hypot(ix, iy); if (d > 1) { ix /= d; iy /= d; } }
+    s.rest = Math.max(0, s.rest - dt); s.dash = Math.max(0, s.dash - dt);
+    // A quick step needs a way to go: standing still it is kept.
+    if (input.dash && !s.rest && (input.to ? Math.hypot(input.to[0] - s.x, input.to[1] - s.y) > 0.3 : input.x || input.y)) { s.dash = STEP.last; s.rest = STEP.wait; out.push({ type: 'dash', x: s.x, y: s.y }); }
+    const fast = s.speed * (s.dash ? STEP.fast : 1); let ix = clamp(input.x || 0, -1, 1); let iy = clamp(input.y || 0, -1, 1); let v = fast;
+    if (input.to) { const dx = input.to[0] - s.x; const dy = input.to[1] - s.y; const d = Math.hypot(dx, dy); if (d < 0.02) ix = iy = 0; else { ix = dx / d; iy = dy / d; v = Math.min(fast, d / dt); } } else { const d = Math.hypot(ix, iy); if (d > 1) { ix /= d; iy /= d; } }
     s.vx = ix * v; s.vy = iy * v; s.x = clamp(s.x + s.vx * dt, 0.35, s.w - 0.35); s.y = clamp(s.y + s.vy * dt, 0.35, s.h - 0.35);
     s.wait -= dt;
     if (s.wait <= 0) {

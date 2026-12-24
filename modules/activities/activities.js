@@ -29,6 +29,7 @@ import { runArchery, archeryHow } from './games/archery-ui.js';
 import { weaponsOf, topArchery } from '../../src/activity-archery-core.js';
 import { runFlight, flightHow } from './games/flight-ui.js';
 import { maybeBeaten } from './activities-runtime.js';
+import { initActionButton } from '../../src/action-button.js';
 import { boardCard } from './games/board.js';
 import { topScore } from '../../src/activity-drill-moves-core.js';
 import { mountsOf, topFlight } from '../../src/activity-flight-core.js';
@@ -122,6 +123,7 @@ function endCustomRun() {
 
 function ensureWindow() {
     if (win) return win;
+    initActionButton(() => activitySettings().actionKey);
     win = createActivityWindow({ onClose: () => { mapBack = null; stopExplore?.(); endCustomRun(); stopMusic(); }, onBack: () => backToMenu() });
     return win;
 }

@@ -150,19 +150,20 @@ export const multiplier = (b) => multOf(b.streak);
 export const scoreOf = (b) => Math.round(b.raw * (b.music ? STANDARD / b.cues.length : 1));
 export const lastAt = (b) => b.cues[b.cues.length - 1].at;
 
-/** A press. Returns what it was: { type: 'perfect'|'good'|'late'|'early'|'feint'|'air', dir, cue? }. */
+/** A press. dir 'any' is the one-button way: it meets the nearest strike from any side, and is Good at most. Returns what it was: { type: 'perfect'|'good'|'late'|'early'|'feint'|'air', dir, cue? }. */
 export function judge(b, dir, now) {
     let best = null; let off = Infinity;
     for (const q of b.cues) {
         if (q.at > now + 400) break;
-        if (q.judged || q.dir !== dir) continue;
+        if (q.judged || (dir !== 'any' && q.dir !== dir)) continue;
         const d = Math.abs(now - q.at);
         if (d < off) { off = d; best = q; }
     }
+    const any = dir === 'any'; if (any) dir = best?.dir || 'up';
     if (!best || off > 190 * b.wide) { b.streak = 0; return { type: 'air', dir }; }
     best.judged = true;
     if (best.feint) { b.bit++; b.streak = 0; b.raw = Math.max(0, b.raw - 100); return { type: 'feint', dir, cue: best }; }
-    const type = off <= 80 * b.wide ? 'perfect' : off <= 150 * b.wide ? 'good' : now < best.at ? 'early' : 'late';
+    const type = off <= 80 * b.wide && !any ? 'perfect' : off <= 150 * b.wide ? 'good' : now < best.at ? 'early' : 'late';
     b.raw += ({ perfect: 300, good: 150 }[type] || 60) * multOf(b.streak);
     b.streak++; b.best = Math.max(b.best, b.streak);
     if (type === 'perfect') b.perfect++; else b.good++;

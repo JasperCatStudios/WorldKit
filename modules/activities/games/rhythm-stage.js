@@ -1,3 +1,4 @@
+import { WASD } from '../../../src/action-button.js';
 import { sharp, soft } from '../../../src/sharpness.js';
 import { touchDevice } from '../../../src/touch-ease.js';
 import { DIRS, judge, passed, multiplier, lastAt } from '../../../src/activity-rhythm-core.js';
@@ -25,6 +26,7 @@ export function createRhythmStage({ bout: b, style, song = null, backdrop = '', 
     const root = el('div', 'snpc-fly snpc-rhythm');
     root.tabIndex = 0;
     root.setAttribute('role', 'application');
+    root.dataset.action = 'event'; root.dataset.steer = WASD; root.addEventListener('wk-action', () => press('any'));
     root.setAttribute('aria-label', 'Rhythm duel: press the arrow key of each strike as it lands in its box.');
     const canvas = el('canvas', 'snpc-fly-view'); canvas.setAttribute('aria-hidden', 'true');
     const count = el('div', 'snpc-fly-count'); const points = el('div', 'snpc-fly-points');
@@ -60,8 +62,8 @@ export function createRhythmStage({ bout: b, style, song = null, backdrop = '', 
     const pop = (d, text, color, more = 0, spark = '') => { const at = spot(geo(), d, more); fx.push({ ...at, text, color, spark, born: performance.now() }); };
     function press(d) {
         if (done || paused || !isOpen()) return;
+        const e = judge(b, d, now()); d = e.dir;
         flash[d] = performance.now();
-        const e = judge(b, d, now());
         pop(d, { perfect: 'Perfect', good: 'Good', early: 'Early', late: 'Late', feint: `A ${style.feint}! Let ✕ pass`, air: 'Too early' }[e.type], e.type === 'perfect' ? COLOR[d] : e.type === 'air' ? '#bbb' : e.type === 'feint' ? '#ffb0a0' : '#fff', 0, e.cue && e.type !== 'feint' ? COLOR[d] : '');
         onEvent(e);
     }

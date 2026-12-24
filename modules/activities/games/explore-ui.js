@@ -1,3 +1,4 @@
+import { WASD, withAction } from '../../../src/action-button.js';
 import { SIDE, setsFor, walkWay, entryOf, whoIsWhere, welcome, standing, nearestFree, spotActivity, guessSpots, isFree, placeInWords, storyLine } from '../../../src/explore-core.js';
 import { loadSets } from '../../../src/explore-store.js';
 import { loadMapArt } from '../../../src/combat-map-art.js';
@@ -96,7 +97,7 @@ export async function runExplore(win, ctx) {
 
     const stage = el('div', 'wk-exp-stage');
     stage.tabIndex = 0; stage.setAttribute('role', 'application');
-    stage.setAttribute('aria-label', 'The map. The arrow keys walk; Enter does what is near.');
+    stage.setAttribute('aria-label', withAction('The map. The arrow keys walk; Space does what is near.', WASD));
     const ground = el('div', 'wk-exp-ground'); const marks = el('div', 'wk-exp-layer'); const folk = el('div', 'wk-exp-layer');
     const banner = el('div', 'wk-exp-name'); banner.setAttribute('aria-live', 'polite');
     const world = el('div', 'wk-exp-world'); world.append(ground, marks, folk);
@@ -137,7 +138,7 @@ export async function runExplore(win, ctx) {
         speaker = name; talkedIn = String(getContext()?.chatId ?? '');
         win.resetTalk(); win.setView('play');
         seat(win, { name, avatar: cardOf(name)?.imageUrl || '' }, place.name);
-        win.setHelp([{ title: 'Exploring', text: 'Tap the ground to walk, a person to go up to them, a blue mark to go through a door and a gold one for something to do. The arrow keys walk too.' }, { title: 'Who is where', text: 'People are somewhere else in the morning than later in the day of your story. Whoever is in the scene of your chat is where the story is.' }]);
+        win.setHelp([{ title: 'Exploring', text: 'Tap the ground to walk, a person to go up to them, a blue mark to go through a door and a gold one for something to do. The arrow keys or W A S D walk too, and Space does what is near.' }, { title: 'Who is where', text: 'People are somewhere else in the morning than later in the day of your story. Whoever is in the scene of your chat is where the story is.' }]);
         const say = speak(name);
         win.onSay((t) => { say('chat', t); });
         void say('start');
@@ -355,7 +356,7 @@ export async function runExplore(win, ctx) {
         here = standing(place, whoIsWhere(set, welcome(set, people).filter(n => n !== company), seed, scene())[place.id], seed, entryOf(place));
         places.hidden = true;
         banner.textContent = place.name; banner.classList.remove('is-shown'); void banner.offsetWidth; banner.classList.add('is-shown');
-        stage.setAttribute('aria-label', `${place.name}. The arrow keys walk; Enter does what is near.`);
+        stage.setAttribute('aria-label', withAction(`${place.name}. The arrow keys walk; Space does what is near.`, WASD));
         drawPlace(); showPlace(); win.setTitle(place.name, activity.icon);
         ctx.onPlace?.(where());
     }
@@ -376,6 +377,9 @@ export async function runExplore(win, ctx) {
         const s = seatAt(t);
         if (s) sit(s); else walk(t);
     });
+    // The action button does what is near: it presses the first button of the card (Enter only goes to it).
+    stage.dataset.action = 'event'; stage.dataset.steer = WASD;
+    stage.addEventListener('wk-action', () => { if (way.length) return; near(); card.querySelector('button')?.click(); });
     stage.addEventListener('keydown', (e) => {
         if (typing(e.target)) return;
         if (e.code === 'Enter' && e.target === stage) { e.preventDefault(); if (!way.length) { near(); card.querySelector('button')?.focus(); } return; }

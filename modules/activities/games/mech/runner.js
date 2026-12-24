@@ -161,6 +161,7 @@ export function runMechSteps(opts) {
         e.preventDefault();
         if (e.type === 'keydown') { inp.held = true; inp.presses.push(clockNow()); } else inp.held = false;
     };
+    stage.dataset.action = 'own';
     document.addEventListener('keydown', keyHandler);
     document.addEventListener('keyup', keyHandler);
     cleanups.push(() => { document.removeEventListener('keydown', keyHandler); document.removeEventListener('keyup', keyHandler); });

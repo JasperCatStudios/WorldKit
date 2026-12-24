@@ -979,6 +979,8 @@
 .snpc-act-flight { display: grid; gap: 8px; }
 .snpc-fly-place { min-height: 260px; }
 /* Whose score is next to beat, over a running game. */
+/* On a low screen the picture leaves room for the words and the score to beat. */
+@media (min-width: 601px) and (min-height: 481px) { .is-arcade .snpc-fly { max-height: calc(100dvh - 440px); min-height: 190px; } }
 .snpc-chase { margin: 0; grid-column: 1 / -1; justify-self: center; text-align: center; font-size: 13px; line-height: 1.35; opacity: 0.9; font-variant-numeric: tabular-nums; }
 .snpc-chase.is-passed { color: #ffd75a; font-weight: 700; opacity: 1; }
 .snpc-chase[hidden] { display: none; }

@@ -1,3 +1,4 @@
+import { withAction } from '../../../src/action-button.js';
 import { sharp, soft } from '../../../src/sharpness.js';
 import {
     CASTS, LEVELS, WIDE, MAX_LINE, rod, line, classOf, avgKg, tired, newPond, castInto, stepPond, tapPond, replaceShadow, reelIn, newFight, stepFight, castText,
@@ -27,7 +28,8 @@ export function createFishingStage({ waters, rodId, lineId, world = 'any', diffi
     const root = el('div', 'snpc-fly snpc-fishing');
     root.tabIndex = 0;
     root.setAttribute('role', 'application');
-    root.setAttribute('aria-label', 'Fishing: hold Space to cast and to reel, tap it to strike, pull the rod with the left and right arrow keys.');
+    root.dataset.action = 'Space';
+    root.setAttribute('aria-label', withAction('Fishing: hold Space to cast and to reel, tap it to strike, pull the rod with the left and right arrow keys.'));
     const canvas = el('canvas', 'snpc-fly-view'); canvas.setAttribute('aria-hidden', 'true');
     const count = el('div', 'snpc-fly-count'); const points = el('div', 'snpc-fly-points');
     const says = el('div', 'snpc-fishing-says'); says.setAttribute('aria-live', 'polite');

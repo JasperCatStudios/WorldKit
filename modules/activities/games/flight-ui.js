@@ -1,3 +1,4 @@
+import { WASD } from '../../../src/action-button.js';
 import { newFlight, goalOf, raceOutcome, timeOf, flightRewards, describeFlight, topFlight, MOUNTS } from '../../../src/activity-flight-core.js';
 import { trainingPoints, runStatsOf } from '../../../src/activity-stat-core.js';
 import { readWalkPictures, scenePicture, calm } from '../../../src/mission-walk.js';
@@ -22,12 +23,12 @@ const buzz = (ms) => { try { if (touchDevice()) navigator.vibrate?.(ms); } catch
 /** What to do on this mount, in one line for the device in hand. */
 export function flightHow(mount) {
     const steer = pick('Drag anywhere on the picture to steer.', 'Steer with the arrow keys or W A S D, or drag with the mouse.');
-    const b = pick(`Hold ${mount.button}`, `Hold ${mount.button} (Space)`);
+    const b = pick(`Hold ${mount.button}`, `Hold ${mount.button} (Space)`, WASD);
     return `${steer} ${{
         fly: `${b} to go faster while the bar lasts.`,
-        step: `${pick('Tap', 'Press')} ${mount.button}${pick('', ' (Space)')} to vanish forward: three steps, and they come back.`,
+        step: `${pick('Tap', 'Press')} ${mount.button}${pick('', ' (Space)', WASD)} to vanish forward: three steps, and they come back.`,
         odm: `${b} to be pulled up and on, let go to fall and swing. Rings refill the gas.`,
-        ride: `${pick('Tap', 'Press')} ${mount.button}${pick('', ' (Space)')} for the fences, and hold ${mount.button2}${pick('', ' (Shift)')} to go faster.`,
+        ride: `${pick('Tap', 'Press')} ${mount.button}${pick('', ' (Space)', WASD)} for the fences, and hold ${mount.button2}${pick('', ' (Shift)')} to go faster.`,
     }[mount.move]}`;
 }
 

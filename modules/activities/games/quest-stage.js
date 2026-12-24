@@ -1,3 +1,4 @@
+import { WASD } from '../../../src/action-button.js';
 import { soft } from '../../../src/sharpness.js';
 import { step, nextGoal, spotOf, hookFor, titanPhase, titanHand, TITAN, ROWS, PW, PH, HEARTS, RITE, SOLID, LEDGE, SPIKE, BLOCK } from '../../../src/activity-quest-core.js';
 import { createShell, createSparks, hearts, cover, clamp, FONT } from './arcade-shell.js';
@@ -9,7 +10,7 @@ export function createQuestStage({ game: q, calm = false, face = null, art = nul
     const sparks = createSparks(calm); const S = q.skin; let camX = 0; let set = false; let seen = 0; let shake = 0; let ended = 0; let legs = 0;
     const pads = [['left', '◀'], ['right', '▶'], ['act', S.act], ['jump', 'Jump', 'is-main']];
     const shell = createShell({
-        className: 'snpc-quest', label: `${S.title}: ${S.job}`, pads, face, isOpen, update, draw,
+        className: 'snpc-quest', label: `${S.title}: ${S.job}`, pads, face, isOpen, update, draw, action: 'KeyJ', steer: `${WASD} Space`,
         keys: { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyJ: 'act', KeyX: 'act', KeyE: 'act', ShiftLeft: 'act', ShiftRight: 'act' },
     });
     function update(dt) {

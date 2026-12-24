@@ -5,7 +5,7 @@ import { createShell, hearts, el, cover } from './arcade-shell.js';
 export function createChainStage({ game: c, calm = false, face = null, art = null, isOpen, onEvent, onOver }) {
     const keys = {}; for (let i = 0; i < c.signs.length; i++) { keys[`Digit${i + 1}`] = `s${i}`; keys[`Numpad${i + 1}`] = `s${i}`; }
     let flash = -1; let flashAt = 0; let ended = 0;
-    const shell = createShell({ className: 'snpc-chain', label: `${c.skin.title}: repeat the ${c.skin.many}`, keys, face, isOpen, update, draw, onDown: (name) => press(Number(name.slice(1))) });
+    const shell = createShell({ className: 'snpc-chain', label: `${c.skin.title}: repeat the ${c.skin.many}`, keys, action: 'event', face, isOpen, update, draw, onDown: (name) => press(Number(name.slice(1))) });
     const ring = el('div', 'snpc-chain-ring'); const mid = el('div', 'snpc-chain-mid'); const word = el('strong'); const count = el('span'); const bar = el('i'); mid.append(word, count, bar);
     const buttons = c.signs.map((s, i) => {
         const b = el('button', 'snpc-chain-sign'); b.type = 'button'; b.style.setProperty('--sign', s.color); const a = (i / c.signs.length) * Math.PI * 2 - Math.PI / 2;
@@ -16,6 +16,9 @@ export function createChainStage({ game: c, calm = false, face = null, art = nul
         ring.append(b); return b;
     });
     ring.append(mid); shell.root.append(ring);
+    const at = () => buttons.indexOf(document.activeElement);
+    shell.root.addEventListener('wk-action', () => { const i = at(); if (i < 0) buttons[0].focus(); else press(i); });
+    shell.root.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.code]; if (!d) return; e.preventDefault(); const i = at(); buttons[i < 0 ? 0 : (i + d + buttons.length) % buttons.length].focus(); });
     function tell(events) { for (const e of events) { if (e.type === 'show') { flash = e.sign; flashAt = shell.time; } onEvent(e); if (e.type === 'won' || e.type === 'over') ended = shell.time + 0.9; } }
     function press(i) { if (c.over || !isOpen()) return; if (c.phase === 'say') { flash = i; flashAt = shell.time; } tell(pressSign(c, i)); }
     const put = (n, t) => { if (n.textContent !== t) n.textContent = t; };

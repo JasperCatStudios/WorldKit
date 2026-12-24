@@ -95,9 +95,9 @@ const SWIPE = {
     act(s, a) {
         if (a.type !== 'dir') return null;
         const c = s.cur;
-        if (a.dir !== shownDir(c)) return 'miss';
+        if (!a.any && a.dir !== shownDir(c)) return 'miss';
         const off = Math.abs(c.at - c.window * 0.7);
-        return off <= c.tol * 0.4 ? 'perfect' : off <= c.tol ? 'good' : 'miss';
+        return off <= c.tol * 0.4 && !a.any ? 'perfect' : off <= c.tol ? 'good' : 'miss';
     },
     view(s) {
         const c = s.cur;
@@ -288,7 +288,7 @@ function stepBeat(s, events) {
  * The player acts: { type: 'press' } (target), { type: 'cell', cell } (popup), { type: 'dir', dir } (swipe), { type: 'point', index }
  * (sigil), { type: 'lane', lane } (beat), { type: 'shot', x, y, reach? } (track: a point on the range, 0 to 1 across and down;
  * `reach` widens the targets for a finger or a keyboard aim) or { type: 'focus' } (track). Returns the events: a judged round, a 'progress' (a sigil point), or a 'stray' (a wrong
- * tap that breaks the combo but is not a round).
+ * tap that breaks the combo but is not a round). `any: true` with 'dir' or 'lane' is the one-button way: the side is right by itself, and Good is the most.
  */
 export function actMoveRun(s, action) {
     if (s.over || !action) return [];
@@ -312,12 +312,12 @@ export function actMoveRun(s, action) {
 function actBeat(s, a) {
     if (a.type !== 'lane') return [];
     const p = beatParams(s);
-    const near = s.beat.notes.filter(n => !n.judged && n.lane === a.lane && Math.abs(s.t - n.hitAt) <= p.tol * 1.6)
+    const near = s.beat.notes.filter(n => !n.judged && (a.any || n.lane === a.lane) && Math.abs(s.t - n.hitAt) <= p.tol * 1.6)
         .sort((x, y) => Math.abs(s.t - x.hitAt) - Math.abs(s.t - y.hitAt))[0];
     if (!near) { s.combo = 0; return [{ type: 'stray' }]; }
     if (near.ghost) { near.judged = 'miss'; return [judge(s, 'miss', { note: near.id, ghost: true })]; }
     const off = Math.abs(s.t - near.hitAt);
-    const q = off <= p.tol * 0.4 ? 'perfect' : off <= p.tol ? 'good' : 'miss';
+    const q = off <= p.tol * 0.4 && !a.any ? 'perfect' : off <= p.tol ? 'good' : 'miss';
     near.judged = q;
     return [judge(s, q, { note: near.id })];
 }

@@ -1,3 +1,4 @@
+import { withAction } from '../../../src/action-button.js';
 import { sharp, soft } from '../../../src/sharpness.js';
 import { foodLook } from '../../../src/activity-kitchen-core.js';
 
@@ -47,6 +48,7 @@ export function createKitchenStage({
     cv.className = 'snpc-kitchen';
     cv.tabIndex = 0;
     cv.setAttribute('role', 'application');
+    cv.dataset.action = 'Space';
     cv.setAttribute('aria-label', `The kitchen: ${plan.name}`);
     const nextB = document.createElement('button');
     nextB.type = 'button';
@@ -74,7 +76,7 @@ export function createKitchenStage({
                 onSay(t);
             }
         },
-        by = (finger, mouse) => (touch ? finger : mouse);
+        by = (finger, mouse) => (touch ? finger : withAction(mouse));
     const tall = () => H > W,
         U = () => Math.min(W, H);
     function pop(x, y, text, c = '#fff') {

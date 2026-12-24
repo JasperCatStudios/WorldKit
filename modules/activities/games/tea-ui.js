@@ -357,6 +357,7 @@ export function runTea(win, ctx) {
         if (e.type === 'keyup') held = false;
     };
     const removeKeys = () => { document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKey); cancelAnimationFrame(raf); };
+    table.el.dataset.action = 'own';
     document.addEventListener('keydown', onKey);
     document.addEventListener('keyup', onKey);
     whenGone(table.el, removeKeys);

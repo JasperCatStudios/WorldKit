@@ -13,12 +13,13 @@ const typing = (t) => /^(input|textarea|select)$/i.test(t?.tagName || '') || t?.
 
 /**
  * @param {{ className: string, label: string, keys: Object<string, string>, pads?: [string, string, string?][], face?: HTMLElement|null, isOpen: () => boolean, update: (dt: number) => void, draw: (cx: CanvasRenderingContext2D, w: number, h: number, time: number) => void,
- *           onDown?: (name: string) => void, onPoint?: (kind: string, x: number, y: number, e: PointerEvent) => void }} o keys: e.code to the name of what it does; pads: [name, words, class], shown on a phone
+ *           onDown?: (name: string) => void, onPoint?: (kind: string, x: number, y: number, e: PointerEvent) => void }} o keys: e.code to the name of what it does; pads: [name, words, class], shown on a phone;
+ *           action, steer: what the action button is here (action-button.js)
  */
-export function createShell({ className, label, keys, pads = [], face = null, isOpen, update, draw, onDown = () => {}, onPoint = null }) {
+export function createShell({ className, label, keys, pads = [], face = null, isOpen, update, draw, onDown = () => {}, onPoint = null, action = 'Space', steer = '' }) {
     const box = el('div', 'snpc-fishing-box');
     const root = el('div', `snpc-fly ${className}`);
-    root.tabIndex = 0; root.setAttribute('role', 'application'); root.setAttribute('aria-label', label);
+    root.tabIndex = 0; root.dataset.action = action; root.dataset.steer = steer; root.setAttribute('role', 'application'); root.setAttribute('aria-label', label);
     const canvas = el('canvas', 'snpc-fly-view'); canvas.setAttribute('aria-hidden', 'true');
     const left = el('div', 'snpc-fly-count'); const right = el('div', 'snpc-fly-points'); const says = el('div', 'snpc-arcade-says'); says.setAttribute('role', 'status');
     root.append(canvas, left, right, says); if (face) root.append(face);

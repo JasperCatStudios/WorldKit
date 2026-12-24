@@ -73,7 +73,7 @@ export function runStudy(win, ctx) {
         { title: `Cursed ${tile}s`, text: `On the medium and large boards one or two ${tile}s are cursed. When one turns up it is marked in purple with a skull. If you miss while a ${cursed} is one of the two tiles, every tile that is not matched yet is shuffled, so what you remembered is lost.${versus ? '' : ' Matching the cursed pair lifts the curse and gives a point of concentration back.'}` },
         { title: 'When it ends', text: versus ? 'The board is cleared. Whoever found more pairs wins.' : 'The board is cleared (you win), or concentration reaches zero (the session ends early, and you keep credit for the pairs you found).' },
         { title: 'What you gain', text: `${know} for a ${cls} change, skill XP in the subject you chose, and a little level XP. ${versus ? 'Winning, and winning by more, earns the best grade.' : 'A cleared board with plenty of concentration left earns the best grade.'} Your partner talks along the way, and you can chat with them in the Chat tab.` },
-        { title: 'Keyboard', text: 'Arrow keys move between tiles. Enter or Space turns one over. Escape closes the window.' },
+        { title: 'Keyboard', text: 'Arrow keys move between tiles. Space turns one over (Enter does too). Escape closes the window.' },
     ]);
 
     const status = el('div', 'snpc-act-status');
@@ -107,6 +107,8 @@ export function runStudy(win, ctx) {
     };
     win.onSay((text) => { speak('chat', text); });
 
+    grid.dataset.action = 'event';
+    grid.addEventListener('wk-action', () => { const at = tiles.indexOf(document.activeElement); if (at < 0) tiles[0]?.focus(); else onTile(at); });
     const faceOf = (t) => t.face ?? t.symbol;
     const tiles = game.tiles.map((_, i) => {
         const b = el('button', 'snpc-act-tile');
@@ -128,7 +130,7 @@ export function runStudy(win, ctx) {
     /** The "what to do" line: whose turn it is, and what makes a pair. */
     const drawGuide = () => {
         const pair = meaning ? 'a symbol and its meaning' : `two ${tile}s that match`;
-        const how = pick('Tap a tile, then another.', 'Click a tile, then another, or move with the arrow keys and press Enter or Space.');
+        const how = pick('Tap a tile, then another.', 'Click a tile, then another, or move with the arrow keys and press Space.');
         if (game.over) { guide.set('All pairs found.', { how: '' }); return; }
         if (versus && partnersTurn()) { guide.set(`Wait: it is ${partner}'s turn.`, { how: `Watch what ${partner} turns over: it helps you remember where things are.` }); return; }
         guide.set(versus ? `Your turn: find ${pair}.` : `Find ${pair}: turn two tiles over.`, { how: versus ? `${how} A pair scores and you go again; a miss passes the turn to ${partner}.` : `${how} A miss turns them back and costs one dot of concentration.` });

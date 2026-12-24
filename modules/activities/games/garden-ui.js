@@ -1,3 +1,4 @@
+import { withAction } from '../../../src/action-button.js';
 import { assistOn, touchDevice } from '../../../src/touch-ease.js';
 import {
     MAX_PLOTS, STREAK, DAMP, plantSeed, harvestPlot, isReady, isDue, plotText, growthOf, companionsOf, companionText, laterText, newVisit, addPot, startVisit, stepVisit, endVisit, settleVisit,
@@ -54,7 +55,7 @@ export function runGarden(win, ctx) {
     const wrap = el('div', 'snpc-act-flight snpc-act-garden');
     const guide = guideBox({ steps: ['Plant', 'Care', 'Come back later', 'Harvest'] });
     const root = el('div', 'snpc-fly snpc-garden');
-    root.tabIndex = 0; root.setAttribute('role', 'application'); root.setAttribute('aria-label', 'The garden. Arrow keys choose a bed, Space cares for it; hold Space to water.');
+    root.tabIndex = 0; root.setAttribute('role', 'application'); root.dataset.action = 'Space'; root.setAttribute('aria-label', withAction('The garden. Arrow keys choose a bed, Space cares for it; hold Space to water.'));
     const canvas = el('canvas', 'snpc-fly-view'); canvas.setAttribute('aria-hidden', 'true');
     const count = el('div', 'snpc-fly-count'); const clock = el('div', 'snpc-fly-time');
     root.append(canvas, count, clock);

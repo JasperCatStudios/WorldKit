@@ -1,3 +1,4 @@
+import { WASD } from '../../../src/action-button.js';
 import { assistOn, touchDevice } from '../../../src/touch-ease.js';
 import { isSpar } from '../../../src/drill-presets.js';
 import { drillRewards } from '../../../src/activity-drill-core.js';
@@ -57,11 +58,11 @@ function moveGuide(mech, mark, lanes, twist, friend, hit = 'Hit') {
     const laneKeys = lanes === 3 ? 'Left, Down or Right (or A, S or D)' : 'Left or Right (or A or D)';
     const g = {
         target: [`Press when the ${mark} is inside the green ring.`, pick('Tap the big button. The middle of the ring scores most.', `Press the big button, ${key} or Space. The middle of the ring scores most.`)],
-        popup: [`${hit} each ${mark} as it pops up, before it fades.`, pick('Tap it with your finger. Tapping an empty square breaks your combo.', 'Click it, or press its number: 1 2 3 is the top row, 7 8 9 the bottom (or use the number pad).')],
-        swipe: ['Strike the way the arrow points, just as the ring closes on it.', pick('Swipe across the picture that way, or tap the arrow buttons under it.', 'Press that arrow key (or W A S D), or click the arrow buttons.')],
-        sigil: ['Join the numbered points in order: 1, then 2, then 3, before the bar runs out.', pick('Drag your finger through them, or tap them one by one. Leave a crossed-out point alone.', 'Drag the mouse through them, click them one by one, or press their numbers. Leave a crossed-out point alone.')],
-        beat: ['Hit each lane as its mark reaches the line at the bottom.', pick('Tap the lane, or the buttons under it.', `Press ${laneKeys}, or click the buttons under the lanes.`)],
-        track: [`Hit each ${mark}. Leave the ${friend} alone.`, pick('Tap it. The middle scores most, and small ones far away are worth more. Five hits fill Focus, which slows time.', 'Click it, or aim with the arrow keys and press Space. The middle scores most, and small ones far away are worth more. Five hits fill Focus (press F), which slows time.')],
+        popup: [`${hit} each ${mark} as it pops up, before it fades.`, pick('Tap it with your finger. Tapping an empty square breaks your combo.', 'Click it, or press its number: 1 2 3 is the top row, 7 8 9 the bottom (or use the number pad). Or choose a square with the arrow keys and press Space.')],
+        swipe: ['Strike the way the arrow points, just as the ring closes on it.', pick('Swipe across the picture that way, or tap the arrow buttons under it.', 'Press that arrow key (or W A S D), or click the arrow buttons. With one button: Space strikes the right way, but is Good at most.')],
+        sigil: ['Join the numbered points in order: 1, then 2, then 3, before the bar runs out.', pick('Drag your finger through them, or tap them one by one. Leave a crossed-out point alone.', 'Drag the mouse through them, click them one by one, or press their numbers. Or choose one with the arrow keys and press Space. Leave a crossed-out point alone.')],
+        beat: ['Hit each lane as its mark reaches the line at the bottom.', pick('Tap the lane, or the buttons under it.', `Press ${laneKeys}, or click the buttons under the lanes. With one button: Space hits any lane, but is Good at most.`, WASD)],
+        track: [`Hit each ${mark}. Leave the ${friend} alone.`, pick('Tap it. The middle scores most, and small ones far away are worth more. Five hits fill Focus, which slows time.', 'Click it, or aim with the arrow keys or W A S D and press Space. The middle scores most, and small ones far away are worth more. Five hits fill Focus (press F), which slows time.')],
     }[mech] || ['', ''];
     return [g[0], `${g[1]}${twist ? ` ${TWIST_TEXT[twist]}` : ''}`];
 }
@@ -336,6 +337,26 @@ export function runDrill(win, ctx) {
     function point(e) {
         const r = stage.getBoundingClientRect();
         return [Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width))), Math.min(1, Math.max(0, (e.clientY - r.top) / Math.max(1, r.height)))];
+    }
+
+    /* ------------------------------------------------------------------ the action button */
+
+    if (mech !== 'target') {
+        stage.dataset.action = mech === 'track' ? 'Space' : 'event';
+        if (['track', 'swipe', 'beat'].includes(mech)) stage.dataset.steer = WASD;
+        // Squares and points are chosen with the arrow keys; an arrow or a lane is met by its timing alone.
+        const spots = () => (mech === 'popup' ? parts.popup.cells.map(c => c.b) : mech === 'sigil' ? parts.sigil.nodes.filter(n => !n.classList.contains('is-hit')) : []);
+        stage.addEventListener('wk-action', () => {
+            if (mech === 'swipe') act({ type: 'dir', any: true });
+            else if (mech === 'beat') { if (drill.sound) sfx(drill.sound); act({ type: 'lane', any: true }); }
+            else { const at = document.activeElement; if (!spots().includes(at)) spots()[0]?.focus({ preventScroll: true }); else if (mech === 'popup') act({ type: 'cell', cell: Number(at.dataset.cell) }); else at.click(); }
+        });
+        if (mech === 'popup' || mech === 'sigil') stage.addEventListener('keydown', (e) => {
+            const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: mech === 'popup' ? -3 : -1, ArrowDown: mech === 'popup' ? 3 : 1 }[e.code]; const all = spots();
+            if (!step || !all.length) return;
+            e.preventDefault(); const at = all.indexOf(document.activeElement); const to = at < 0 ? 0 : mech === 'popup' ? at + step : (at + step + all.length) % all.length;
+            if (all[to] && !(Math.abs(step) === 1 && mech === 'popup' && Math.floor(to / 3) !== Math.floor(at / 3))) all[to].focus({ preventScroll: true });
+        });
     }
 
     /* ------------------------------------------------------------------ keys (heard on the page while the drill is on screen) */

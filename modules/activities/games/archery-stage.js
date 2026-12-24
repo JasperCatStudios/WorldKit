@@ -1,3 +1,4 @@
+import { withAction } from '../../../src/action-button.js';
 import { stepArchery, aimAt, hold, pullTo, letDown, loose, tap, scoreOf, SHOTS, ROUNDS } from '../../../src/activity-archery-core.js';
 import { createArcheryPainter } from './archery-draw.js';
 
@@ -14,7 +15,8 @@ export function createArcheryStage({ round: s, rival = '', backdrop = '', calm =
     const root = el('div', 'snpc-fly snpc-archery');
     root.tabIndex = 0;
     root.setAttribute('role', 'application');
-    root.setAttribute('aria-label', s.aim === 'taps' ? `${s.weapon.label}: press Space to stop the line, and again to shoot.` : `${s.weapon.label}: aim with the arrow keys, hold Space to draw, let go to shoot.`);
+    root.dataset.action = 'Space';
+    root.setAttribute('aria-label', withAction(s.aim === 'taps' ? `${s.weapon.label}: press Space to stop the line, and again to shoot.` : `${s.weapon.label}: aim with the arrow keys, hold Space to draw, let go to shoot.`));
     const canvas = el('canvas', 'snpc-fly-view'); canvas.setAttribute('aria-hidden', 'true');
     const count = el('div', 'snpc-fly-count'); const wind = el('div', 'snpc-fly-wind'); const points = el('div', 'snpc-fly-points');
     const big = el('div', 'snpc-fly-big'); big.setAttribute('aria-live', 'assertive');

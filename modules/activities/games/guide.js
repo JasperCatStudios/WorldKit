@@ -1,4 +1,5 @@
 import { touchDevice } from '../../../src/touch-ease.js';
+import { withAction } from '../../../src/action-button.js';
 
 /**
  * The "what to do now" box (fork): one highlighted line at the top of an activity that always says the next thing to do, in plain words,
@@ -51,5 +52,8 @@ export function guideBox({ steps = [], label = 'What to do' } = {}) {
     };
 }
 
-/** The wording for the device in hand: a finger on a phone or tablet, a mouse and keys on a computer. */
-export const pick = (phone, desktop) => (touchDevice() ? phone : desktop);
+/**
+ * The wording for the device in hand: a finger on a phone or tablet, a mouse and keys on a computer. Where the desktop wording says Space,
+ * the player's own action button is named with it; `steer` are letters the game steers with (see action-button.js).
+ */
+export const pick = (phone, desktop, steer = '') => (touchDevice() ? phone : withAction(desktop, steer));
