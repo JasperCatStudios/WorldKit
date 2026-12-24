@@ -119,3 +119,15 @@ test("the real Internal States template, without its locations, keeps every othe
     assert.equal((out.match(/<details>/g) || []).length, (out.match(/<\/details>/g) || []).length);
     assert.doesNotMatch(out, /<\/details>\n\n\n/, 'no double blank line left behind');
 });
+
+test('with Internal States off, Explore still reads where people are, tells the story and gives Cognition the reading', async () => {
+    getSettings().internalStatesMode = 'off';
+    globalThis.__ctx.chat.push({ name: 'You', is_user: true, mes: 'And now?' }, { name: 'Mira', is_user: false, mes: 'Mira walks out to the courtyard.', swipe_id: 0 });
+    const before = asked.length;
+    const text = await read(3);
+    assert.equal(asked.length, before + 1, 'read without Internal States');
+    assert.ok(text);
+    assert.match(await states.statesTextWhenReady(3), /^NPC LOCATIONS \(Explore\)\n- Mira/);
+    assert.match(applyPlacesPrompt(''), /WHERE PEOPLE ARE/);
+    getSettings().internalStatesMode = 'after';
+});
