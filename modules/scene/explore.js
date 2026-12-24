@@ -5,6 +5,8 @@ import { ensureButtonRow } from '../../src/floating-buttons.js';
 import { getSettings } from '../../src/settings.js';
 import { sceneSettings } from '../../src/scene-state.js';
 import { debugLog } from '../../src/constants.js';
+import { placeWritingPrompt } from '../../src/prompt-slot.js';
+import { exploreTracksPlaces, lastPlaces, placesNote } from '../../src/npc-locations-core.js';
 
 /**
  * Explore, inside the Scene module (fork): walking on top-down maps of the Scene's places, in a panel beside the chat (a
@@ -101,13 +103,44 @@ export const pendingNote = () => note;
 /** Forgets what the story was to be told. */
 export function clearNote() { note = ''; about = ''; place(''); }
 
+/* ------------------------------------------------------------------ where people are */
+
+const PLACES_PROMPT = 'worldkit-explore-places';
+let tracker = null;
+/** Reads where people are after a reply (explore-track.js, loaded the first time). Only while Explore and its tracking are on. */
+function track(messageId, force = false) {
+    if (!exploreTracksPlaces(getSettings())) return;
+    tracker ||= import('./explore-track.js');
+    tracker.then(m => m.trackPlaces(Number(messageId), { force })).catch(err => console.warn('[Worldkit] Explore tracking failed', err));
+}
+
+/**
+ * Tells the story model the last known places, as Internal States told it its locations (it leaves them out while this runs).
+ * A swipe or a regenerate is writing the last reply again: what was read for it is not "last known".
+ */
+export function applyPlacesPrompt(type = '') {
+    let text = '';
+    if (exploreTracksPlaces(getSettings())) {
+        const chat = getContext()?.chat || [];
+        const end = (type === 'regenerate' || type === 'swipe') && chat.length && !chat[chat.length - 1]?.is_user ? chat.length - 1 : chat.length;
+        text = placesNote(lastPlaces(chat, end));
+    }
+    try { placeWritingPrompt(PLACES_PROMPT, text, { depth: Number(getSettings().internalStatesInjectDepth ?? 1), name: 'Worldkit - Explore, where people are' }); } catch (err) { debugLog('Explore places prompt not placed', err); }
+    return text;
+}
+
 let attached = false;
 export function initExplore() {
     syncExplore();
     if (attached) return;
     attached = true;
     // A background request (a summary, the expression classifier) or your own impersonated line is not told; the story reply is.
-    eventSource.on(event_types.GENERATION_STARTED, (type) => { place(note && type !== 'quiet' && type !== 'impersonate' ? told() : ''); });
+    eventSource.on(event_types.GENERATION_STARTED, (type, _o, dryRun) => {
+        place(note && type !== 'quiet' && type !== 'impersonate' ? told() : '');
+        if (!dryRun) applyPlacesPrompt(type);
+    });
+    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (messageId, type) => track(messageId, type === 'continue' || type === 'appendFinal'));
+    eventSource.on(event_types.MESSAGE_SWIPED, (messageId) => track(messageId));
     eventSource.on(event_types.MESSAGE_RECEIVED, (_id, type) => { if (type !== 'quiet' && note) clearNote(); });
     eventSource.on(event_types.CHAT_CHANGED, () => { clearNote(); if (dock?.isDockOpen()) dock.refreshDock(); });
 }

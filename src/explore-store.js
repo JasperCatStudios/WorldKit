@@ -1,6 +1,6 @@
 import { getRequestHeaders } from '../../../../../script.js';
-import { EXPLORE_FORMAT, normalizeSet, normalizeSets, normalizeMaps, migrateSets, setFromPack, setsFor, withKitMaps } from './explore-core.js';
-import { kitWorldFor, normalizeWorld } from './explore-world.js';
+import { EXPLORE_FORMAT, normalizeSet, normalizeSets, normalizeMaps, migrateSets, setFromPack, setsFor, withKitMaps, mapsFor } from './explore-core.js';
+import { kitWorldFor, normalizeWorld, resolvePins, pinPlaces } from './explore-world.js';
 import { chosenPacks, kitAssetUrl, fetchRemote } from './kit-store.js';
 import { readKitPacks } from './kit-packs.js';
 import { combatPrefs } from './combat-access.js';
@@ -154,6 +154,33 @@ export async function loadAllMaps() {
     // Your world map counts before the kit's.
     const kitMap = own.worlds[matchWorld] ? null : await kitWorld(matchWorld).catch(() => null);
     return { own, worldMap: own.worlds[matchWorld] || kitMap, worldFromKit: Boolean(kitMap), ...withKitMaps(own, locations, setsFor(kit, matchWorld, type), matchWorld) };
+}
+
+/**
+ * What can be walked in this world, from loadAllMaps: the places with a room map (`places`), and with them the pinned places
+ * of the world map that have none (`all`), the Scene's places, the world map and its pins. The map and the tracking of where
+ * people are (explore-track.js) read the same list.
+ */
+export function exploreSet({ store, locations, worldMap }) {
+    const world = sceneSettings().matchWorld;
+    const set = mapsFor(store, locations, world);
+    set.locations = locations; set.worldMap = worldMap;
+    set.pins = resolvePins(worldMap, locations.filter(l => !l.world || !world || l.world === world));
+    // A pinned place without a room map is a place too: people are there, and you can go.
+    set.all = [...set.places, ...pinPlaces(set.pins, set.places)];
+    return set;
+}
+
+/**
+ * The places of exploreSet with every other name they have: the map's own, and those of the Scene place (not the patterns),
+ * so "the archives" of the story finds the Library. For reading where people are.
+ */
+export function placesCalled(set) {
+    return set.all.map((p) => {
+        const loc = set.locations?.find(l => l.id === p.id);
+        const more = (loc?.aliases || []).filter(a => a && !a.isRegex && a.pattern).map(a => String(a.pattern));
+        return { ...p, aliases: [...new Set([...(p.aliases || []), ...more])] };
+    });
 }
 
 let last = Promise.resolve();

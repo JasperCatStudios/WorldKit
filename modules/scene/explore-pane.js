@@ -19,6 +19,11 @@ export function renderExploreSection(pane, { makeSwitch } = {}) {
     const onRow = el('label', 'sillynpc-pane-opt sillynpc-scene-opt');
     onRow.append(makeSwitch ? makeSwitch(s.explore.enabled, (on) => { s.explore.enabled = on; saveSceneSettings(); syncExplore(); say(); }) : el('span'), el('span', '', 'Walk on maps of these places'));
 
+    // Where people are: Internal States' own location tracking, read for these maps. Internal States leaves its locations out meanwhile.
+    const trackRow = el('label', 'sillynpc-pane-opt sillynpc-scene-opt');
+    trackRow.title = 'A short request after each reply, on the Explore connection (Connections tab; else the Internal States one), reads where everybody is and what they are doing. Somebody somewhere no map shows is off these maps. While this is on, Internal States leaves its NPC LOCATIONS out.';
+    trackRow.append(makeSwitch ? makeSwitch(s.explore.track, (on) => { s.explore.track = on; saveSceneSettings(); syncExplore(); }) : el('span'), el('span', '', 'Keep track of where people are (instead of Internal States)'));
+
     const look = el('select', 'text_pole');
     look.append(new Option('On the chat: the place\'s background, and weather over the chat', 'scene'), new Option('On the map: weather on the map, the chat background left as it is', 'map'));
     look.value = s.explore.look;
@@ -38,6 +43,6 @@ export function renderExploreSection(pane, { makeSwitch } = {}) {
     const draw = () => { flush = renderExploreMaps(host); };
     maps.box.addEventListener('toggle', () => { if (maps.box.open) draw(); else { void flush?.then(f => f()); host.replaceChildren(); } });
     if (maps.box.open) draw();
-    fold.body.append(onRow, lookRow, openBtn, maps.box);
+    fold.body.append(onRow, trackRow, lookRow, openBtn, maps.box);
     pane.append(fold.box);
 }
