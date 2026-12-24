@@ -211,6 +211,41 @@ export function groupCatalog(catalog) {
     return sections;
 }
 
+const SERIES = { fe: 'Fire Emblem', bleach: 'Bleach', bc: 'Black Clover', aot: 'Attack on Titan' };
+/**
+ * The Explore maps arranged by series: its world maps, and its sets of room maps with the places in their areas.
+ * @param {object[]} items the catalog's explore entries
+ * @param {object|null} worldMaps world-maps.json, or null when it could not be read
+ * @param {Record<string, object>} sets explore.json by the folder it is in; a set that is missing is listed without its places
+ * @returns {{ type: string, label: string, worlds: object[], rooms: { item: object, areas: { name: string, places: { name: string, picture: string }[] }[] }[] }[]}
+ */
+export function exploreBySeries(items, worldMaps, sets = {}) {
+    const all = new Map();
+    const of = (type, label) => {
+        const key = type || label;
+        if (!all.has(key)) all.set(key, { type, label: SERIES[type] || label, worlds: [], rooms: [] });
+        return all.get(key);
+    };
+    const word = (v) => String(v ?? '').trim().slice(0, 80);
+    for (const item of items) {
+        const path = item.pack?.path || String(item.file).replace(/\/[^/]*\.json$/, '');
+        const set = sets[path]; const areas = new Map();
+        for (const p of Array.isArray(set?.places) ? set.places : []) {
+            const name = word(p?.name); if (!name) continue;
+            const area = word(p.area);
+            if (!areas.has(area)) areas.set(area, []);
+            areas.get(area).push({ name, picture: isPicture(p.picture) && safePath(p.picture) ? `${path}/${p.picture}` : '' });
+        }
+        of(word(set?.type), item.name).rooms.push({ item, areas: [...areas].map(([name, places]) => ({ name, places })) });
+    }
+    for (const m of Array.isArray(worldMaps?.maps) ? worldMaps.maps : []) {
+        const name = word(m?.name); if (!name || !isPicture(m.picture) || !safePath(m.picture)) continue;
+        of(word(m.type), name).worlds.push(m);
+    }
+    const order = Object.keys(SERIES); const rank = (s) => (order.includes(s.type) ? order.indexOf(s.type) : order.length);
+    return [...all.values()].sort((a, b) => rank(a) - rank(b));
+}
+
 /** A size in bytes as people read it: 0 or unknown is empty text, then B, KB, MB or GB with one decimal where it helps. */
 export function formatBytes(bytes) {
     const n = Number(bytes);

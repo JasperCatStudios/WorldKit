@@ -119,10 +119,26 @@ async function kitWorld(world) {
 /** Gets the Content Kit's world map for this world from GitHub: the pins and a copy of the picture. Null when it has none. */
 export async function fetchKitWorld() {
     const map = kitWorldFor(await (await fetchRemote(`${WORLDS}/${WORLDS}.json`)).json(), sceneSettings().matchWorld, rules());
-    if (!map) return null;
-    const blob = await (await fetchRemote(`${WORLDS}/${map.picture}`)).blob();
+    return map ? copyKitWorld(map) : null;
+}
+/** A world map of the kit as a copy of your own: its picture is saved here, its pins ride along. */
+async function copyKitWorld(map, read = fetchRemote) {
+    const blob = await (await read(`${WORLDS}/${map.picture}`)).blob();
     const { picture } = await savePicture(new File([blob], map.picture, { type: blob.type || 'image/webp' }), 'world map', { whole: true });
     return normalizeWorld({ ...map, picture });
+}
+
+/** Whether the open world has a world map of its own already. */
+export const hasOwnWorld = async () => Boolean((await loadMaps()).worlds?.[sceneSettings().matchWorld]);
+/** Makes one of the kit's world maps the one of the open world. `read` fetches a file of the kit. */
+export async function useKitWorld(map, read) {
+    const world = sceneSettings().matchWorld;
+    const made = await copyKitWorld(map, read);
+    const store = await loadMaps();
+    store.worlds ||= {}; store.worlds[world] = made;
+    await saveMaps(store);
+    notifyLocationsChanged();
+    return world;
 }
 
 /**

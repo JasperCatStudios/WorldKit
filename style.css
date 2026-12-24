@@ -3689,6 +3689,13 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-kit-fold > summary { cursor: pointer; padding: 4px 0; }
 .snpc-kit-fold > summary .menu_button { display: inline-block; width: auto; margin-left: 8px; }
 
+/* Explore maps in the Content Kit: the world map small beside its name, the places of a set as tiles. */
+.snpc-kit-wide { width: 132px; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; flex: none; }
+.snpc-kit-places { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.snpc-kit-places li { display: flex; flex-direction: column; gap: 3px; font-size: 0.85em; text-align: center; overflow-wrap: anywhere; }
+.snpc-kit-places img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+@media (max-width: 520px) { .snpc-kit-wide { width: 84px; } }
+
 /* Factions in this chat, under the buttons at the top of the Characters menu. */
 .sillynpc-chat-scope-details { margin: 8px 0; border: 1px solid var(--sillynpc-border); border-radius: 6px; padding: 4px 10px; }
 .sillynpc-chat-scope-details > summary { cursor: pointer; font-weight: bold; padding: 6px 0; }

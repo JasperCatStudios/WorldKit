@@ -38,6 +38,9 @@ const rawUrl = (rel) => {
     return `https://raw.githubusercontent.com/${repo.owner}/${repo.repo}/${branch}/${rel.split('/').map(encodeURIComponent).join('/')}`;
 };
 
+/** Where GitHub has a file of the kit, for a picture on the screen. */
+export const remoteUrl = (rel) => { try { return rawUrl(rel); } catch { return ''; } };
+
 /** Reads one file of the kit straight from GitHub. */
 export async function fetchRemote(rel) {
     const response = await fetch(rawUrl(rel), { cache: 'no-cache' });

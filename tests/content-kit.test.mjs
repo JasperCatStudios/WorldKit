@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mergeKitPacks, packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES, kitPageUrl } from '../src/content-kit.js';
+import { mergeKitPacks, packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES, kitPageUrl, exploreBySeries } from '../src/content-kit.js';
 import { standIn, standInFace, creatureOf } from '../src/combat-standin.js';
 import { WEAPON_STYLES } from '../src/combat-map-core.js';
 
@@ -96,4 +96,15 @@ test('a pack stops downloading as soon as one of its files fails', async () => {
     assert.equal(failed.error.message, 'no');
     assert.ok(begun.length <= 12, `${begun.length} begun`);
     assert.equal(await runJobs([1, 2], async () => {}, 6), null);
+});
+
+test('Explore maps are arranged by series: the world map with its room maps, places by area', () => {
+    const items = [{ type: 'explore', name: 'Fire Emblem: Garreg Mach', file: 'explore/fire-emblem', pack: { path: 'explore/fire-emblem' } }, { type: 'explore', name: 'My town', file: 'explore/my-town/explore.json' }];
+    const worlds = { maps: [{ name: 'Paradis', type: 'aot', picture: 'a.webp', pins: [] }, { name: 'Garreg Mach', type: 'fe', picture: 'g.webp' }, { name: 'Bad', type: 'fe', picture: '../x.webp' }] };
+    const sets = { 'explore/fire-emblem': { type: 'fe', places: [{ name: 'Library', area: 'Monastery', picture: 'library.webp' }, { name: 'Abyss', area: 'Abyss', picture: '../a.webp' }, { name: 'Courtyard', area: 'Monastery', picture: 'c.webp' }, {}] } };
+    const out = exploreBySeries(items, worlds, sets);
+    assert.deepEqual(out.map(s => [s.label, s.worlds.map(w => w.name), s.rooms.length]), [['Fire Emblem', ['Garreg Mach'], 1], ['Attack on Titan', ['Paradis'], 0], ['My town', [], 1]]);
+    assert.deepEqual(out[0].rooms[0].areas.map(a => [a.name, a.places.map(p => p.picture)]), [['Monastery', ['explore/fire-emblem/library.webp', 'explore/fire-emblem/c.webp']], ['Abyss', ['']]]);
+    // Nothing could be read: the sets are still there to download.
+    assert.deepEqual(exploreBySeries(items, null).map(s => s.rooms.length), [1, 1]);
 });

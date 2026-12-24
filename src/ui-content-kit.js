@@ -20,7 +20,8 @@ import {
     DEFAULT_KIT_URL, KIT_AREAS, isKitUrl, kitFolderName, kitFileUrl, normalizeCatalog, groupCatalog, scriptsFromFile, mergeRegexScripts,
     formatBytes, kitPlace, kitPageUrl, packFileUrl,
 } from './content-kit.js';
-import { chosenPacks, readRemote, fetchRemote, downloadPack, removePack } from './kit-store.js';
+import { chosenPacks, readRemote, fetchRemote, remoteUrl, downloadPack, removePack } from './kit-store.js';
+import { exploreRows } from './ui-kit-explore.js';
 
 /** The kit's activity sound map (sounds/activities/map.json) is set for activities, not as the story's main map. */
 const isActivitySoundMap = (item) => /(^|\/)sounds\/activities\/map\.json$/i.test(String(item?.file || ''));
@@ -767,6 +768,15 @@ function renderCatalog(view, rerender) {
         head.append(el('b', '', area.label), el('small', 'notes', ` ${items.length}${bytes ? ` · ${bytes}` : ''}${here ? ` · ${here} on this computer` : ''}`));
         details.append(head);
         if (area.note) details.append(el('p', 'notes', area.note));
+        if (area.id === 'explore') {
+            const whole = state.status === 'ready';
+            const read = async (file) => { if (!whole) return fetchRemote(file); const r = await fetch(kitFileUrl(folder(), file), { cache: 'no-cache' }); if (!r.ok) throw new Error(`Could not read ${file} from the Content Kit (${r.status}).`); return r; };
+            const rows = el('div');
+            // Read when the area is opened, not before.
+            const fill = () => { if (details.open && !rows.childElementCount) rows.append(...exploreRows({ items, key: `${savedUrl()}|${state.status}|${items.map(i => i.pack?.sha || '').join()}`, open: state.open, row: item => itemRow(item, rerender), readText: fetchKitText, readFile: read, urlOf: file => (whole ? kitFileUrl(folder(), file) : remoteUrl(file)), rerender })); };
+            fill(); details.addEventListener('toggle', fill);
+            details.append(rows); view.append(details); continue;
+        }
         for (const section of mine) {
             if (mine.length > 1) details.append(el('h4', 'snpc-kit-type', section.label));
             if (section.type === 'families') details.append(el('p', 'notes', 'These go into the world you have open, for all its chats. Import the characters first: the trees find them by name.'));

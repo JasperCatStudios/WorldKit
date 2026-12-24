@@ -11,6 +11,7 @@
 - **Item databases** for the Inventory.
 - **Looks** for the tracker blocks, including three full looks.
 - **Scene maps**, **sounds** (a common pack and a set for Activities) and **artwork**.
+- **Explore maps**, by series: a world map with pins (**Use here** makes it the one of the world you have open) and room maps to walk around in, with a small picture of each place.
 - **A simple preset, "Assistant".** A Chat Completion preset that stays out of the way, so the instructions each Worldkit module adds are the ones the model follows. Press **Import** on it in the Content Kit, reload SillyTavern, then pick it in the Chat Completion presets.
 - **Tools** you run on your own computer, in a section of their own. The first is the **Expression Animator**, which makes expression pictures breathe, blink and talk. **Download** saves a zip, and **Guide** opens its instructions. They need a computer, not a phone.
 - **ComfyUI workflows** for the Phone's pictures: selfies from a character sheet, and a general text-to-image one. They need ComfyUI and some model files you download yourself.
