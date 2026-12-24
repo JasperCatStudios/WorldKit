@@ -158,6 +158,8 @@ export function repairSceneSettings(raw) {
     if (!s.explore || typeof s.explore !== 'object' || Array.isArray(s.explore)) s.explore = {};
     s.explore.enabled = s.explore.enabled === true;
     s.explore.look = s.explore.look === 'map' ? 'map' : 'scene';
+    // track: a short request after each reply reads where people are (npc-locations-core.js). On unless switched off.
+    s.explore.track = s.explore.track !== false;
     return s;
 }
 

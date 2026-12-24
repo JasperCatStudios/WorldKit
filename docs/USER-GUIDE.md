@@ -347,6 +347,7 @@ The Bond Tracker has been removed. Relationships are now kept by Cognition, belo
 - **Reply Budget**: how much the reader may write back, in tokens. A token is a small piece of text. The default is 3000.
 - **Earlier Messages Read**: how many earlier messages the reader sees, for context.
 - **Tell The Story Model The State**: if on, the states are also sent to the model that writes the reply.
+- **Track NPC Locations**: keeps the NPC LOCATIONS section (where every named character is and what they are doing). It is left out by itself while Explore is on and keeps track of where people are (see [Explore](#explore-walking-on-maps-of-the-places)), so the story model hears one of the two. Switch off Explore, or its **Keep track of where people are**, and Internal States writes its locations again.
 
 The help text for the feature mentions agendas, thoughts, body scale, Chekhov (a plant that must pay off later), a GM notebook (a running record kept by a game master) and world simulation.
 
@@ -1238,6 +1239,8 @@ Explore lets your character walk around a top-down picture of the place the stor
 **Walking.** Tap the ground to walk there, a person to go up to them, a blue mark to go through a door. The arrow keys walk too. The map shows who is where and what they are doing: busy at something to do, together with somebody, or sitting. **Places** lists every place with who is there and what they are doing.
 
 **People.** Talking is done in the chat. Go up to somebody to see what they are up to, then **Invite along** (they walk with you), **Join in** with what they are doing, or invite them to tea, a meal or a spar (these open the activity, and leaving it brings you back to the map).
+
+**Where people are.** With **Keep track of where people are** on (it is, once Explore is on), a short request after each reply reads where everybody is and what they are doing, with the same location rule Internal States uses and the places of your maps (with their other names) to choose from. The map then puts people where the story has them; whoever is in the scene of the chat is where the story is. Somebody somewhere no map shows is **Off this map**: they are in none of its places, and **Places** lists them under **Off these maps** with where they are. Somebody the story has not placed, or **Unknown**, is drawn about the places as before. What was read is kept on each reply, so a swipe has its own. The story model is told the last known places, Cognition reads them with the Internal States block, and Internal States leaves its own NPC LOCATIONS out meanwhile. The request runs on the **Explore: where people are** connection (Connections tab), else the Internal States one. People move when a reading comes in, but not while you are walking or sitting.
 
 **The story follows, both ways.** When a reply's scene header names another place that has a map, the map goes there. When you walk through a door, invite somebody or pick another place, the story hears it with your next reply (shown under the map until then).
 

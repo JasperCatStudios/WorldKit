@@ -1,5 +1,5 @@
-import { SIDE, walkWay, entryOf, whoIsWhere, welcome, standing, nearestFree, spotActivity, guessSpots, isFree, mapsFor, seatPeople, nearestSeat, busyPeople, placeInWords } from '../../src/explore-core.js';
-import { loadAllMaps } from '../../src/explore-store.js';
+import { SIDE, walkWay, entryOf, whoIsWhere, welcome, standing, nearestFree, spotActivity, guessSpots, isFree, seatPeople, nearestSeat, busyPeople, placeInWords } from '../../src/explore-core.js';
+import { loadAllMaps, exploreSet, placesCalled } from '../../src/explore-store.js';
 import { loadMapArt } from '../../src/combat-map-art.js';
 import { folkFigures } from '../combat/combat-window.js';
 import { showPose } from '../combat/combat-map.js';
@@ -14,7 +14,8 @@ import { setWeatherHost } from '../../src/scene-weather.js';
 import { tellStory, pendingNote, clearNote } from './explore.js';
 import { openMapEditor } from './explore-editor.js';
 import { createWorldView } from './explore-worldview.js';
-import { resolvePins, pinPlaces } from '../../src/explore-world.js';
+import { getSettings } from '../../src/settings.js';
+import { exploreTracksPlaces, lastPlaces, readLocations, PLACES_READ_EVENT } from '../../src/npc-locations-core.js';
 
 /**
  * Explore's map beside the chat (fork, Scene module). The place shown is the Scene's place when it has a map, and
@@ -173,6 +174,8 @@ function startMap(host, ui) {
     let gone = false; let timer = 0; let way = []; let then = null; let mine = null; let friend = null; let held = '';
     let set = null; let place = null; let me = { x: 0, y: 0 }; let here = []; let beside = null; let sitting = false;
     let stroll = 0; let aim = null; let storyId = '';
+    /** The places with all their names, for reading where the story says people are (made when first needed). */
+    let called = null;
     /** Where the player is: a place with a room map, or only a pin on the world map. `picked` is the pin the card speaks of. */
     let hereId = ''; let picked = '';
     let company = ''; let faceLeft = false; let figures = {}; let people = [];
@@ -215,11 +218,7 @@ function startMap(host, ui) {
             return;
         }
         if (!alive()) return;
-        set = mapsFor(store, locations, sceneSettings().matchWorld);
-        set.locations = locations; set.worldMap = wm;
-        set.pins = resolvePins(wm, locations.filter(l => !l.world || !sceneSettings().matchWorld || l.world === sceneSettings().matchWorld));
-        // A pinned place without a room map is a place too: people are there, and you can go.
-        set.all = [...set.places, ...pinPlaces(set.pins, set.places)];
+        set = exploreSet({ store, locations, worldMap: wm }); called = null;
         if (!set.all.length) {
             host.replaceChildren(el('p', 'wk-exp-note', 'No place has a map yet. Any square picture of a place seen from above will do: each one becomes a place of the Scene, or the map of one you have.'),
                 button('Add maps', '', () => { void openMapEditor('').then(() => { if (alive()) reload(); }); }, 'fa-plus'));
@@ -247,7 +246,12 @@ function startMap(host, ui) {
     }
     /** Whoever is in the scene of the chat is where the story is, whatever the time of day. */
     const cast = () => { const now = storyId ? sceneNames() : null; return now ? { place: storyId, names: people.filter(n => n !== company && now.has(n.toLowerCase())) } : null; };
-    const whereabouts = () => whoIsWhere({ ...set, places: set.all }, welcome(set, people).filter(n => n !== company), timeOf(), cast());
+    /**
+     * Where the story says people are (explore-track.js): at a place of these maps, off them, or not known (then drawn as before).
+     * Read again from the chat each time, so a swipe or a deleted reply is followed. Nothing while the tracking is off.
+     */
+    const storySays = () => (exploreTracksPlaces(getSettings()) ? readLocations(lastPlaces(getContext()?.chat || []), people, (words) => placeInWords(called ||= placesCalled(set), words)) : {});
+    const whereabouts = () => whoIsWhere({ ...set, places: set.all }, welcome(set, people).filter(n => n !== company), timeOf(), cast(), storySays());
 
     /* ---- figures */
     function figure(name, x, y, cls = '', doingText = '') {
@@ -331,9 +335,12 @@ function startMap(host, ui) {
     function doingOf(p, short = false) {
         if (!p) return '';
         const label = p.doing ? (spots().find(s => s.activity === p.doing)?.text || p.doing) : '';
-        if (short) return label || (p.with ? `with ${p.with}` : p.sitting ? 'sitting' : '');
+        // What the story says they are doing, when the map gives them nothing to do.
+        const told = storySays()[p.name]?.doing || '';
+        if (short) return label || (p.with ? `with ${p.with}` : told || (p.sitting ? 'sitting' : ''));
         if (label) return `${p.name} is busy: ${label}.`;
         if (p.with) return `${p.name} is here with ${p.with}${p.sitting ? ', sitting' : ''}.`;
+        if (told) return `${p.name} is here${p.sitting ? ', sitting' : ''}: ${told.replace(/([^.!?])$/, '$1.')}`;
         return `${p.name} is here${p.sitting ? ', sitting' : ''}.`;
     }
     function turn(left) { faceLeft = left; for (const f of [mine, friend]) f?.classList.toggle('is-left', left); }
@@ -363,9 +370,13 @@ function startMap(host, ui) {
         const done = then; halt();
         const door = !done && place.doors.find(d => d.x === me.x && d.y === me.y);
         if (door) { through(door); return; }
+        if (regroupLater && !sitting) regroup();
         if (done) { done(); return; }
         near();
     }
+    /** People go to where the story has them now; you stay where you are. */
+    let regroupLater = false;
+    function regroup() { regroupLater = false; go(hereId, { x: me.x, y: me.y }, { quiet: true, keep: true }); }
     function near() {
         const close = (o) => o.x !== null && Math.hypot(o.x - me.x, o.y - me.y) <= 1.8;
         const p = here.find(close);
@@ -564,6 +575,14 @@ function startMap(host, ui) {
             });
             return b;
         }));
+        // Somebody the story has somewhere none of these maps shows.
+        const k = storySays();
+        const away = welcome(set, people).filter(n => n !== company && k[n]?.off);
+        if (away.length) {
+            const box = el('div', 'wk-exp-place is-away');
+            box.append(el('strong', '', 'Off these maps'), el('small', '', away.map(n => { const d = k[n].said.replace(/^[^,]*off (this|the) map[^,]*,?\s*/i, ''); return d ? `${n} (${d})` : n; }).join(', ')));
+            list.append(box);
+        }
     }
 
     /** Where the place shows, and its weather: on the map, or on the chat (the Scene's own way). */
@@ -584,6 +603,7 @@ function startMap(host, ui) {
         const entry = entryOf(place, was);
         me = spot && isFree(place, spot.x, spot.y) ? { x: spot.x, y: spot.y } : entry;
         const seed = timeOf();
+        regroupLater = false;
         const standingHere = standing(place, whereabouts()[place.id], seed, entryOf(place));
         here = busyPeople(place, seatPeople(place, standingHere, seed), spots(), seed);
         list.hidden = true;
@@ -639,6 +659,16 @@ function startMap(host, ui) {
     };
     eventSource.on(SCENE_CHANGED_EVENT, onScene);
     offs.push(() => eventSource.removeListener(SCENE_CHANGED_EVENT, onScene));
+    // A reply was read for where people are: they move to where the story has them (you stay where you are).
+    // Not under your feet: while you walk they move when you stop, and while you sit when you get up or go somewhere.
+    const onPlaces = () => {
+        if (!alive() || !set) return;
+        if (view !== 'room' || !place) { drawWorld(); showPlace(); return; }
+        if (way.length || sitting) { regroupLater = true; return; }
+        regroup();
+    };
+    eventSource.on(PLACES_READ_EVENT, onPlaces);
+    offs.push(() => eventSource.removeListener(PLACES_READ_EVENT, onPlaces));
     // A place renamed or added in the Scene's map while this is open.
     offs.push(onLocationsChanged(() => { if (alive()) void reload(); }));
 

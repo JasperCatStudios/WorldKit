@@ -14,6 +14,7 @@ import { requestOnConnection, isNoApi } from './connections.js';
 import { THEME_PLAIN, dressDefault } from './tracker-themes.js';
 import { tidyStatesHtml } from './internal-states-format.js';
 import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
+import { LOCATIONS_RULE, LOCATIONS_SECTION, promptWithoutLocations, blockWithoutLocations, statesTrackPlaces, exploreTracksPlaces, placesOf, readingPlaces } from './npc-locations-core.js';
 
 /**
  * The preset's Internal States, kept outside the story (fork).
@@ -53,7 +54,7 @@ const LEGACY_STATES_SYSTEM = [
     'RULES',
     '- Turn: [ct] is the number given as TURN.',
     '- Agendas: assign each named NPC an agenda on first introduction (1-3 mundane steps). OFF-screen NPCs advance Step by 1 each turn; on completion apply its effect and assign a new agenda. ON-screen NPCs do not advance.',
-    '- Locations: every named NPC has a current location and activity.',
+    LOCATIONS_RULE,
     "- Chekhov's Gun: format [BULLET: desc] (weight: 1-3, age: n/12) [depends: prereq] [secret]. Age unlocked bullets +1 per turn. A bullet may not fire before age 4 unless a time lock is reached. Weight 3 fires at age >= 4, weight 2 at >= 6, weight 1 at >= 8, when characters, location and scene fit. Never fire a disruptive bullet in a LOCKED scene unless it concerns that moment. Prune unlocked bullets at age >= 12. Max 15 active; resolved ones move to Fired. Load a new bullet only for a meaningful promise, secret or setup.",
     '- Body scale (S1-S5): keep the four lines for {{user}} and each on-screen NPC. Frame & Stature, Tactile & Contact Scale, Proportions & Kinetics (bust/chest and hips tiers), Attire Fit & Posture. Format units as cm, kg, ft, in; never use double quotes or pipe symbols inside values.',
     '- Internal thoughts (up to 3 NPCs, prefer on-screen): (In Sync / Mild Rub / Friction / Clash), Body/Mood (somatic load and VAD), a raw first-person Thought of 10-40 words that does not orbit {{user}}, and a Stance Lock. An annoyed or hurt NPC stays so until {{user}} resolves it; never lock already-spoken jokes, teases or plans into Stance Lock.',
@@ -71,10 +72,7 @@ const LEGACY_STATES_SYSTEM = [
     '    - <b>[NPC Name]</b> | Agenda: [task] | (Step [current]/[max]) | Aware: [secrets] | Fibs: [lies_told] | Circle: [allies]',
     '  </details>',
     '',
-    '  <details>',
-    '    <summary>👤 NPC LOCATIONS</summary>',
-    '    - <b>[NPC Name]</b> | Location: [coords/scene, current activity]',
-    '  </details>',
+    ...LOCATIONS_SECTION,
     '',
     "<details><summary>🔫 CHEKHOV'S GUN</summary>- <b>Active:</b> [active bullets or None]<br>- <b>Locked:</b> [locked bullets or None]<br>- <b>Fired:</b> [fired bullets or None]</details>",
     '',
@@ -128,10 +126,20 @@ export function usesSeparateInternalStates() {
     return mode === 'after' || mode === 'manual';
 }
 
+/**
+ * Whether the block keeps NPC LOCATIONS: Trackers > Internal States, Track NPC Locations (on by default), and never while Explore
+ * tracks where people are on its maps (npc-locations-core.js), so the story model is told one of the two.
+ */
+export const statesHaveLocations = () => statesTrackPlaces(getSettings());
+
 function systemPrompt() {
     const own = String(getSettings().internalStatesPrompt ?? '').trim();
-    return substituteParams(own && !isBuiltInStatesPrompt(own) ? own : INTERNAL_STATES_SYSTEM);
+    const text = own && !isBuiltInStatesPrompt(own) ? own : INTERNAL_STATES_SYSTEM;
+    return substituteParams(statesHaveLocations() ? text : promptWithoutLocations(text));
 }
+
+/** A block as the writer and the story model are shown it: without its NPC LOCATIONS while those are not tracked here. */
+const shownBlock = (html) => (statesHaveLocations() ? html : blockWithoutLocations(html));
 
 /** What is stored for this message's current swipe, or null. */
 function stored(message) {
@@ -172,7 +180,10 @@ export function statesTextOf(message) {
         const end = mes.lastIndexOf(GFX_END);
         if (start !== -1 && end > start) html = mes.slice(start, end + GFX_END.length);
     }
-    const text = htmlToText(html);
+    let text = htmlToText(html);
+    // While Explore keeps track of where people are, its reading of this reply stands in for the block's NPC LOCATIONS.
+    const places = !statesHaveLocations() && exploreTracksPlaces(getSettings()) ? placesOf(message)?.text : '';
+    if (places) text = `${text}${text ? '\n\n' : ''}NPC LOCATIONS (Explore)\n${places}`;
     return text.length > STATES_TEXT_MAX ? `${text.slice(0, STATES_TEXT_MAX)}…` : text;
 }
 
@@ -184,7 +195,8 @@ export async function statesTextWhenReady(messageId) {
     const context = getContext();
     const message = context.chat?.[messageId];
     const how = internalStatesMode();
-    if (!message || message.is_user || message.is_system || how === 'off') return '';
+    const explore = exploreTracksPlaces(getSettings());
+    if (!message || message.is_user || message.is_system || (how === 'off' && !explore)) return '';
     if (how === 'after') {
         const key = () => `${getContext().chatId}:${messageId}:${message.swipe_id ?? 0}`;
         const began = Date.now();
@@ -196,7 +208,16 @@ export async function statesTextWhenReady(messageId) {
             await new Promise(resolve => setTimeout(resolve, 500));
         }
     }
-    return statesTextOf(message);
+    if (explore) {
+        // Explore reads after Internal States, one after the other: wait for it too, within the same minute and a half.
+        const key = () => `${getContext().chatId}:${messageId}:${message.swipe_id ?? 0}`;
+        const began = Date.now();
+        while (Date.now() - began < STATES_WAIT_MS && !placesOf(message)) {
+            if (!readingPlaces.has(key()) && Date.now() - began > 2500) break;
+            await new Promise(resolve => setTimeout(resolve, 500));
+        }
+    }
+    return how === 'off' ? (placesOf(message) ? `NPC LOCATIONS (Explore)\n${placesOf(message).text}` : '') : statesTextOf(message);
 }
 
 /** The newest stored state before a given message, for continuity. */
@@ -298,7 +319,7 @@ export async function generateInternalStates(messageId, { force = false, button 
                 `TURN: ${ct}`,
                 '',
                 'PREVIOUS STATE:',
-                previous ? htmlToText(previous.html) : '(none yet - this is the first turn; initialise every section)',
+                previous ? htmlToText(shownBlock(previous.html)) : '(none yet - this is the first turn; initialise every section)',
                 '',
                 recent ? `RECENT MESSAGES:\n${recent}\n` : '',
                 `LATEST MESSAGE (${message.name}):`,
@@ -477,8 +498,8 @@ export function applyInternalStatesPrompt(type = '') {
         const last = previousState(chat, end);
         if (last) {
             text = '### INTERNAL STATES (last known, tracked separately)\n'
-                + `${htmlToText(tidyOn() ? tidyStatesHtml(last.html) : last.html)}\n`
-                + 'Use this as ground truth for agendas, locations and secrets. '
+                + `${htmlToText(shownBlock(tidyOn() ? tidyStatesHtml(last.html) : last.html))}\n`
+                + `Use this as ground truth for agendas${statesHaveLocations() ? ', locations' : ''} and secrets. `
                 + 'Do NOT write an internal states block in your reply.';
         }
     }

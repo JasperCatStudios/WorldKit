@@ -275,6 +275,10 @@ export const defaultSettings = {
     internalStatesInjectDepth: 1,
     /** Put each agenda field, Chekhov bullet and thought field on its own line when the block is drawn and sent to the story. */
     internalStatesTidy: true,
+    /** Internal States keeps NPC LOCATIONS. Left out while Explore tracks where people are on its maps (npc-locations-core.js). */
+    internalStatesLocations: true,
+    /** The connection Explore reads each reply on for where people are. Empty: the Internal States connection. */
+    exploreProfileId: '',
     /**
      * Faces for speakers who have no card, or a card with no portrait.
      *

@@ -452,6 +452,7 @@ body.wk-exp-sheeted #rpg-buttons-container { visibility: hidden; }
 .wk-exp-wland.is-far .wk-exp-pin:not(.is-picked, .is-you, :hover) .wk-exp-pinname { display: none; }
 .wk-exp-pin:hover { z-index: 5; }
 .wk-exp-place.is-empty .wk-exp-thumb { opacity: 0.4; }
+.wk-exp-place.is-away { cursor: default; border-style: dashed; justify-content: center; }
 .wk-exped-world { margin: 8px 0; padding: 6px 10px; border: 1px solid #4a4640; border-radius: 8px; } .wk-exped-world > summary { cursor: pointer; font-weight: 700; min-height: 32px; line-height: 32px; }
 .wk-exped-wfield { position: relative; width: 100%; max-width: 900px; margin: 6px 0; border: 1px solid #a4947d; border-radius: 8px; overflow: hidden; cursor: crosshair; touch-action: manipulation; } .wk-exped-wfield.is-bare { aspect-ratio: 1.5; } .wk-exped-wfield img { display: block; width: 100%; height: auto; }
 .wk-exped-wfield:focus-visible { outline: 2px solid #ffd77a; }

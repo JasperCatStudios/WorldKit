@@ -9,6 +9,7 @@ import { buildSettingSelect } from './ui-shared.js';
 import { engineOf, ENGINES, ELEVEN_MODELS } from './tts-engines.js';
 import { internalStatesMode, usesSeparateInternalStates, drawSection } from './internal-states.js';
 import { buildThemePicker } from './ui-tracker-theme.js';
+import { exploreTracksPlaces } from './npc-locations-core.js';
 
 import { PRODUCT_NAME } from './constants.js';
 /**
@@ -449,6 +450,21 @@ export function renderInternalStatesSettings(container, rerender) {
             + 'the block is stored as it was written.',
         onChange: () => document.querySelectorAll('#chat .mes').forEach(drawSection),
     }));
+
+    container.append(buildSettingToggle({
+        key: 'internalStatesLocations',
+        label: 'Track NPC Locations',
+        help: 'Keeps the NPC LOCATIONS section: where every named NPC is and what they are doing. It is left out while Explore is on '
+            + '(Scene module) and tracks where people are on its maps, so the story model hears one of the two.',
+        onChange: rerender,
+    }));
+    if (exploreTracksPlaces(getSettings())) {
+        container.append(Object.assign(document.createElement('small'), {
+            className: 'notes sillynpc-is-explore-note',
+            textContent: 'Explore is on, so it keeps track of where people are and Internal States leaves its locations out. '
+                + 'Switch off Explore, or its "Keep track of where people are", to bring them back.',
+        }));
+    }
 
     container.append(buildSettingNumber({
         key: 'internalStatesMaxTokens',

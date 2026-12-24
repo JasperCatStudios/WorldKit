@@ -51,3 +51,13 @@ The merge is done. Carried into the Scene files: Content Kit packs (`withKitMaps
 - A tap on a pin shows its card first; **Go there** travels, so nobody leaves by accident.
 - The Content Kit brings `world-maps/world-maps.json` (`{ maps: [{ name, type, worlds, picture, pins }] }`). A whole download is read where it is; otherwise the map maker fetches it from GitHub as a copy of your own.
 - Tests: `tests/explore-world.test.mjs` and the world map tests in `tests/ui/explore.ui.mjs`.
+
+## Where people are (built)
+
+- `src/npc-locations-core.js` (pure): the Internal States location rule and NPC LOCATIONS section, shared by both; `promptWithoutLocations` / `blockWithoutLocations`; `exploreTracksPlaces(settings)` (WorldKit, Scene, Explore and `scene.explore.track` on) and `statesTrackPlaces` (`internalStatesLocations !== false` and Explore not tracking); Explore's prompt (`EXPLORE_PLACES_SYSTEM`, `explorePlacesPrompt` with PLACES + Off this map + Unknown, PEOPLE, who the Scene says is in the scene), `locationLines`, `readLocations` (a place none of the maps lists is off the map), `lastPlaces`, `placesNote`.
+- `modules/scene/explore-track.js` (lazy): after each reply (and swipe) one request on `exploreProfileId`, else `internalStatesProfileId`; kept in `message.extra.worldkit_explore_places[swipe] = { text, at }`; emits `worldkit_explore_places_read`.
+- `modules/scene/explore.js`: starts the read, and places `worldkit-explore-places` (the last known places) at the Internal States depth.
+- `src/explore-core.js` `whoIsWhere(set, people, seed, story, known)`: the scene's cast first, then where the story says, off-map people nowhere, the rest drawn as before.
+- Dock: places with Scene aliases (`placesCalled`), story's "doing" on the card, **Off these maps** in Places, people regroup when a reading arrives (after a walk; not while sitting).
+- Internal States: built-in or own prompt loses the Locations rule and section while Explore tracks; the previous state and the story note lose the section too. Cognition's `statesTextOf` adds Explore's reading as `NPC LOCATIONS (Explore)` and waits for it.
+- Tests: `tests/npc-locations.test.mjs`, `tests/ui/explore-track.ui.mjs`.

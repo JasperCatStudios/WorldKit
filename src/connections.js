@@ -18,7 +18,7 @@ export const isNoApi = (err) => Boolean(err?.noApi);
 
 /** @type {{ id: string, label: string, help: string, key?: string, dom?: string }[]} */
 /** The connections that belong to the Trackers group. */
-const TRACKER_CONNECTIONS = ['internal', 'vitals', 'inventory'];
+const TRACKER_CONNECTIONS = ['internal', 'explore', 'vitals', 'inventory'];
 /** The connections that belong to the Modules group: the three windows with a connection of their own. */
 const MODULE_CONNECTIONS = ['combat', 'phone', 'games', 'knives', 'activities'];
 
@@ -27,6 +27,9 @@ export const CONNECTION_USES = [
       help: 'Generating combat stats from lore, and the table talk during a fight.' },
     { id: 'internal', label: 'Internal states', scope: 'root', key: 'internalStatesProfileId',
       help: 'What characters think and feel.' },
+    { id: 'explore', label: 'Explore: where people are', scope: 'root', key: 'exploreProfileId', fallback: 'Same as Internal states',
+      unavailable: 'Connection Manager is not available, so the main API is used.',
+      help: 'Reading each reply for where people are on the Explore maps (Scene module, Explore). Empty uses the Internal states connection.' },
     { id: 'vitals', label: 'Vitals', scope: 'root', key: 'vitalsProfileId',
       help: 'Reading each reply to update health, hunger and mood (Vitals Tracker).' },
     { id: 'inventory', label: 'Inventory', scope: 'root', key: 'inventoryProfileId',
