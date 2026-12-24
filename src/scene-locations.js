@@ -153,6 +153,11 @@ export function repairSceneSettings(raw) {
     s.matchWorld = str(s.matchWorld).trim();
     if (!Array.isArray(s.locations)) s.locations = [];
     repairLocations(s.locations);
+    // Explore: walking on top-down maps of these places, beside the chat. look: where the place and its weather show
+    // while a map is open, on the chat ('scene') or on the map ('map'); never both, so only one weather is ever drawn.
+    if (!s.explore || typeof s.explore !== 'object' || Array.isArray(s.explore)) s.explore = {};
+    s.explore.enabled = s.explore.enabled === true;
+    s.explore.look = s.explore.look === 'map' ? 'map' : 'scene';
     return s;
 }
 

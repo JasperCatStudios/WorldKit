@@ -34,8 +34,6 @@ import { boardCard } from './games/board.js';
 import { topScore } from '../../src/activity-drill-moves-core.js';
 import { mountsOf, topFlight } from '../../src/activity-flight-core.js';
 import { runMissions } from './games/mission-ui.js';
-import { runExplore } from './games/explore-ui.js';
-import { renderExploreEditor } from './explore-editor.js';
 import { examTarget, examPlan, credentialName, examAllowed } from '../../src/activity-exam-core.js';
 import { runKitchen } from './games/kitchen-ui.js';
 import { runMeal } from './games/meal-ui.js';
@@ -76,11 +74,8 @@ const ALONE = '__alone__';
 
 let win = null;
 let partnerName = '';
-/** Where the player was on the Explore map when they went to do something there; leaving that leads back. */
-let mapBack = null;
-/** Where they were last in this chat, for the next time Explore is opened. */
-let lastPlace = null;
-let stopExplore = null;
+/** The activity was opened from Explore's map (beside the chat): leaving it closes the window, and the map is still there. */
+let fromMap = false;
 let currentTab = 'study';
 
 /**
@@ -88,7 +83,7 @@ let currentTab = 'study';
  * src/activity-registry.js and docs/MAKE-AN-ACTIVITY.md. The hub reads this list each time it opens.
  */
 const registry = createRegistry({ onChange: () => { try { window.dispatchEvent(new CustomEvent(ACTIVITIES_CHANGED_EVENT)); } catch { /* no window */ } } });
-try { window.WorldkitActivities = Object.freeze({ register: registry.register, unregister: registry.unregister, list: registry.list }); } catch { /* no window */ }
+try { window.WorldkitActivities = Object.freeze({ register: registry.register, unregister: registry.unregister, list: registry.list, openFromMap: (id, partner) => openFromMap(id, partner) }); } catch { /* no window */ }
 
 /**
  * Opens an activity's setup screen by what it IS, not by its id: its kind, and for the harvest kind its mode (cook, fish or garden).
@@ -100,7 +95,7 @@ function openActivity(a) {
     const open = byKind[a.kind];
     if (!open) return false;
     // Every screen after the menu has a Back button in the header.
-    ensureWindow().setBack(true, mapBack ? 'Map' : 'Menu');
+    ensureWindow().setBack(true, fromMap ? 'Map' : 'Menu');
     open(a);
     // Any activity can name a looping music tag; the setup screens above stop earlier music first, so this starts after them.
     const track = a.music || (a.kind === 'craft' ? activePreset().crafts?.[a.craft]?.music : '');
@@ -124,7 +119,7 @@ function endCustomRun() {
 function ensureWindow() {
     if (win) return win;
     initActionButton(() => activitySettings().actionKey);
-    win = createActivityWindow({ onClose: () => { mapBack = null; stopExplore?.(); endCustomRun(); stopMusic(); }, onBack: () => backToMenu() });
+    win = createActivityWindow({ onClose: () => { fromMap = false; endCustomRun(); stopMusic(); }, onBack: () => backToMenu() });
     return win;
 }
 
@@ -175,11 +170,11 @@ function toast(kind, message) {
 function showHub() {
     endCustomRun();
     stopMusic();
-    if (mapBack && chatOpen()) {
-        const back = mapBack;
-        const map = activePreset().activities.find(a => a.kind === 'explore');
-        mapBack = null;
-        if (map) { showExplore(map, back); return; }
+    if (fromMap) {
+        // Back to the map, which stayed open beside the chat.
+        fromMap = false;
+        win?.close();
+        return;
     }
     const w = ensureWindow();
     const preset = activePreset();
@@ -1254,25 +1249,30 @@ function showMission(activity) {
     runMissions(w, { activity, partner: pickedPartner(), seat, onLeave: () => showHub(), onAgain: () => showMission(activity) });
 }
 
-/** Exploring: walk about on the maps of this world (games/explore-ui.js). What is done in a place leads back to it. */
-function showExplore(activity, from = lastPlace) {
-    stopMusic();
-    const w = ensureWindow();
-    w.setBack(true);
-    w.userName = userName();
-    void runExplore(w, {
-        activity, from, seat,
-        openActivity: (a, partner, back) => { partnerName = partner || ALONE; mapBack = back; if (!openActivity(a)) { mapBack = null; showExplore(activity, back); } },
-        onPlace: (at) => { lastPlace = at; },
-        onStop: (fn) => { stopExplore = fn; },
-        onEdit: () => {
-            w.setView('hub'); w.setTitle('Explore maps', 'fa-pen');
-            const host = el('div', 'snpc-act-setup wk-exped');
-            w.main.replaceChildren(host);
-            void renderExploreEditor(host, { onDone: () => showExplore(activity) });
-        },
-        onLeave: () => showHub(),
+/** Explore is part of the Scene module now: its map opens beside the chat, and this window closes. */
+function showExplore() {
+    win?.close();
+    void Promise.resolve(window.WorldkitExplore?.open?.()).then((opened) => {
+        if (!opened) toast('info', 'Explore is part of the Scene module now. Switch on Scene and its Explore maps under Modules, Scene.');
     });
+}
+
+/**
+ * An activity opened from Explore's map: what is done at a place, or with somebody met there. Leaving it closes this
+ * window, back to the map.
+ * @returns {boolean} whether it opened
+ */
+function openFromMap(activityId, partner = '') {
+    if (!chatOpen() || !activitySettings().enabled) return false;
+    const a = [...activePreset().activities, ...registry.list()].find(x => x.id === activityId);
+    if (!a || a.kind === 'explore') return false;
+    partnerName = partner || ALONE;
+    if (partnerName !== ALONE) rememberJoiners(partnerName);
+    fromMap = true;
+    const w = ensureWindow();
+    if (!w.isOpen()) w.open();
+    if (!openActivity(a)) { fromMap = false; w.close(); return false; }
+    return true;
 }
 
 /** A drop-in activity: seats the partner, checks the energy and hands the registered run function its api. */
@@ -1330,6 +1330,7 @@ function showGardenScreen(activity) {
  * again, because a game still running (a timer, a key listener) sees the old window as closed and stops by itself.
  */
 function backToMenu() {
+    if (fromMap) { fromMap = false; endCustomRun(); stopMusic(); try { win?.destroy(); } catch { /* gone */ } win = null; return; }
     const old = win;
     win = null;
     endCustomRun();
@@ -1383,7 +1384,7 @@ jQuery(() => {
     eventSource.on(event_types.CHAT_CHANGED, () => {
         // A new chat has other people in it: the window closes and the partner pick starts over.
         partnerName = '';
-        lastPlace = null;
+        fromMap = false;
         stopMusic();
         if (win?.isOpen()) win.close();
         renderActivitiesButton();

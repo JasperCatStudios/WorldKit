@@ -36,7 +36,7 @@ export const KIT_TYPES = Object.freeze({
 export const KIT_AREAS = Object.freeze([
     { id: 'worlds', label: 'Worlds and characters', icon: 'fa-earth-europe', types: ['system', 'world', 'characters', 'families', 'lorebook', 'items', 'scenes'] },
     { id: 'battle', label: 'Battle figures, maps and art', icon: 'fa-chess-board', types: ['sprites', 'maps', 'combat-art'] },
-    { id: 'explore', label: 'Explore maps', icon: 'fa-map', types: ['explore'], note: 'Places to walk around in: Activities, Leisure, Explore. You can change them there with Edit maps, and add your own.' },
+    { id: 'explore', label: 'Explore maps', icon: 'fa-map', types: ['explore'], note: 'Places to walk around in: the Scene, Explore maps. You can change them there with Edit map, and add your own.' },
     { id: 'art', label: 'Artwork', icon: 'fa-image', types: ['art', 'backdrops'] },
     { id: 'sounds', label: 'Sounds', icon: 'fa-volume-high', types: ['sounds'] },
     { id: 'looks', label: 'Tracker looks and presets', icon: 'fa-palette', types: ['regex', 'preset'] },

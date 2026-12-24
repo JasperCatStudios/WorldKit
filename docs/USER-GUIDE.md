@@ -1217,6 +1217,44 @@ The **Weather effects** part of the Scene pane draws the scene's weather over th
 **Turn off the ones this device struggles with** (in the Scene pane) applies the last saved test: weathers that were poor at every density are switched off, and weathers that were only smooth at a lower density get a limit. It tells you what it changed in the line below the button. You can switch any of them back on in the list.
 
 
+### Explore: walking on maps of the places
+
+Explore lets your character walk around a top-down picture of the place the story is in, beside the chat. On a phone or a tablet it is a sheet over the bottom of the chat; the arrow on its bar folds it up under the top bar, so the chat box is free to type in.
+
+**Switch it on.** **Modules, Scene, Explore maps, Walk on maps of these places** (the Scene module must be on). The teal **Explore** button (a compass) then opens and closes the map. It needs a chat open.
+
+**Maps belong to places.** Each place in the Scene's location map can have one map: a square picture seen from above. Open **Maps of the places** and press **Add map pictures**: each picture becomes the map of the place with its name (or one of its other names), or of a new place named after the file. So the Blue Lions classroom's map and the Blue Lions classroom's chat background are the same place. Maps made with the old Explore activity move onto Scene places by themselves the first time they are read; the old file is kept.
+
+**Drawing on a map** (open a place under **Maps of the places**):
+
+- **Wall** and **Floor**: drag over what cannot be walked on.
+- **Door**: choose the place it leads to, then tap where it is. A door can lead to a place that has no map yet.
+- **To do**: choose an activity, then tap where it is done. People are often busy there.
+- **Seat**: tap a chair or a bench. Some people sit in the seats, and **Sit down** puts you in the nearest free one. Anybody sitting shows as their portrait.
+- **In front**: drag a box over a part of the picture that is in front of people, such as a desk or an arch. It is drawn again over them.
+- **Start**, **Size of people**, **Under a roof** (no weather falls there when the weather is on the map) and **Often here**.
+- **Never on these maps** keeps enemies and people from elsewhere away.
+
+**Walking.** Tap the ground to walk there, a person to go up to them, a blue mark to go through a door. The arrow keys walk too. The map shows who is where and what they are doing: busy at something to do, together with somebody, or sitting. **Places** lists every place with who is there and what they are doing.
+
+**People.** Talking is done in the chat. Go up to somebody to see what they are up to, then **Invite along** (they walk with you), **Join in** with what they are doing, or invite them to tea, a meal or a spar (these open the activity, and leaving it brings you back to the map).
+
+**The story follows, both ways.** When a reply's scene header names another place that has a map, the map goes there. When you walk through a door, invite somebody or pick another place, the story hears it with your next reply (shown under the map until then).
+
+**Maps from the Content Kit.** Map packs (under **Explore maps** in the Content Kit) can be walked on at once: nothing has to be added. A pack's place becomes the map of your Scene place with the same name, or another name for it; one your Scene does not have stands on its own, without filling your list. Your own maps always win. To change a kit map, open it in **Maps of the places** and press **Change this map**: that makes a copy of your own, and deleting the copy brings the kit's back.
+
+**What it is like.** Each map has a line for what the place is like. When you go there, the story is told it with the next reply, together with who is there. **Do not tell it** on the map's card takes the note back.
+
+**Keys and zoom.** The arrow keys or W A S D walk while the map has the focus, and your action button (Space, or the one chosen in the Activities settings) does what is near. The two magnifying glasses, or two fingers, bring the map closer. People who are not busy take a few steps now and then, unless your device asks for less motion.
+
+**Each world has its own maps.** The Scene's places change with the world profile, and so do the maps. Maps made before Explore moved here are brought over the first time you open Explore in a world they were made for.
+
+**Background and weather.** **While a map is open, the place and its weather show** either **on the chat** (the place's background, and weather over the chat, as without Explore) or **on the map** (the weather falls on the map, and the chat background is left as it is). The weather is only ever drawn in one of the two.
+
+**Visual Novel mode.** Explore steps aside while SillyTavern's Visual Novel mode is on, and says so. The button there switches it off; SillyTavern's User Settings switch it on again.
+
+The maps are kept in `user/files/worldkit-explore.json`, the pictures in `user/images/worldkit-explore`.
+
 ### Expression sprites
 
 The **Expression sprites** part of the Scene pane shows a sprite outside the chat for everyone in the scene, the way SillyTavern's Character Expressions shows the sprite of the card you chat with, except that a group scene gets one sprite per person, side by side. It needs the Scene module on, and it is off by default; while **Show expression sprites for everyone in the scene** is off nothing is drawn, read or asked.
@@ -1572,7 +1610,7 @@ It is on by default. In **Modules, Activities**, **Activities on** switches the 
 - **Fishing and Gardening:** cast near a shadow, strike when the float goes under and keep the line's tension in the green; or keep plants happy three visits in a row, coming back later in between. A caught fish can go into any recipe that asks for a fish.
 - **Rhythm Duel:** a sparring bout to a beat, or to a song of your own from the music folder.
 - **Skill Drills:** a drill for every skill of the world, weapons included. An exam uses the drills of its own skill.
-- **Explore:** walk around on your own maps, meet people and find things to do. See [Explore](ACTIVITIES.md#explore).
+- **Explore:** part of the Scene module now: walk around maps of the places beside the chat. See [Explore](#explore-walking-on-maps-of-the-places).
 - **Signs in a Row:** repeat a chain of signs that grows by one each time.
 - **Survival Dodge:** stay out of everything that comes for 75 seconds.
 - **Quest Run:** a run with a job to do, another one in each world: rescue villagers, bury souls, take a relic out of a dungeon, or carry orders on the gear.

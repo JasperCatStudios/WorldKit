@@ -7,7 +7,6 @@ import { contextBlocks } from '../../src/context-blocks.js';
 import { cognitionForVoice, voiceSkips } from '../../src/cognition-voice.js';
 import { DIALOGUE_RULE, dialogueOnly, speakLine } from '../../src/spoken-line.js';
 import { hasVoiceFor } from '../../src/tts.js';
-import { isStoryLine } from '../../src/explore-core.js';
 import { addRecord, rivalryBlock } from '../../src/rivalry.js';
 import { dbItemNamed, toInventoryItem } from '../../src/item-database.js';
 import { canExamine } from '../../src/activity-terms.js';
@@ -1031,25 +1030,4 @@ export function guestLowMood(name) {
         const gloomy = /\b(sad|gloomy|miserable|depress|upset|angry|furious|anxious|grief|despair|sorrow|bitter|hurt)/i.test(p.mood?.word || '');
         return gloomy && (p.mood?.level || 0) >= 40;
     } catch { return false; }
-}
-
-/* ---- Explore and the story: where the player went goes with the next reply */
-
-const linesOf = (text) => String(text || '').split('\n');
-/** Whether a report of where the player went is waiting for the next reply. Read from what waits, so it is still known after a reload. */
-export const storyMoveWaits = () => linesOf(resultStatus('activities').pending?.text).some(isStoryLine);
-/** Takes that report back. Whatever else is waiting stays. */
-export function unsendMove() {
-    if (!storyMoveWaits()) return;
-    const { pending, armed } = resultStatus('activities');
-    const rest = linesOf(pending.text).filter(l => !isStoryLine(l)).join('\n').trim();
-    clearResult('activities');
-    if (rest && queueResult('activities', rest, { force: true })) armResult('activities', armed);
-}
-/** Tells the story, with the next reply, that the player is somewhere else now. Only the last such move counts. */
-export function sendMove(line) {
-    unsendMove();
-    if (!queueResult('activities', line, { force: true, append: true })) return false;
-    armResult('activities', true);
-    return true;
 }

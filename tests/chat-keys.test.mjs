@@ -10,6 +10,9 @@ test('the arrow keys belong to an open window, and to the chat when none is open
         assert.equal(keyIsOurs(key(k), doc(true)), true); assert.equal(keyIsOurs(key(k), doc(false)), false); assert.equal(keyIsOurs(key(k), doc(true, 0)), false);
         assert.equal(keyIsOurs(key(k, { defaultPrevented: true }), doc(false)), true);
     }
+    // The map beside the chat: only while the focus is inside it.
+    const inMap = { closest: (q) => (q === '#worldkit-explore-dock' ? {} : null) };
+    assert.equal(keyIsOurs(key('ArrowRight', { target: inMap }), doc(false)), true); assert.equal(keyIsOurs(key('ArrowRight', { target: { closest: () => null } }), doc(false)), false);
     assert.equal(keyIsOurs(key('Enter'), doc(true)), false);
     const box = { target: { id: 'send_textarea' } };
     assert.equal(keyIsOurs(key('ArrowUp', box), doc(true)), false); assert.equal(keyIsOurs(key('ArrowRight', box), doc(true)), true);

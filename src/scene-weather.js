@@ -19,6 +19,9 @@ import { weatherEffect } from './weather-fx-core.js';
 
 let fx = null;
 let attached = false;
+/** Explore's map, while the weather is drawn there instead of over the chat: there is only ever one engine. */
+let hostEl = null;
+let hostIndoor = false;
 let offThunder = null;
 const thunderListeners = new Set();
 const statusListeners = new Set();
@@ -52,7 +55,9 @@ function pushScene() {
     if (!fx) return;
     try {
         const s = sceneSettings();
-        fx.setWeather(preview ? { ...preview } : descForScene(getScene(), s.locations));
+        const desc = preview ? { ...preview } : descForScene(getScene(), s.locations);
+        // Under a roof on the map, nothing falls.
+        fx.setWeather(hostEl && hostIndoor && !preview ? { ...desc, kind: 'none' } : desc);
     } catch (err) {
         warn('could not read the scene', err);
     }
@@ -210,7 +215,7 @@ export function syncSceneWeather() {
             return;
         }
         if (!fx) {
-            fx = createWeatherFx();
+            fx = createWeatherFx(hostEl ? { host: hostEl } : {});
             offThunder = fx.onThunder(forwardThunder);
             pushSettings();
             fx.setEnabled(true);
@@ -224,6 +229,30 @@ export function syncSceneWeather() {
         stop();
         notify();
     }
+}
+
+/**
+ * Moves the weather onto an element (Explore's map) or back over the chat (null). The engine is made again in its new
+ * place, so the weather is never drawn in two places at once.
+ * @param {HTMLElement|null} el
+ * @param {{ indoor?: boolean }} [options] indoor: a place under a roof, where nothing falls
+ */
+export function setWeatherHost(el, { indoor = false } = {}) {
+    const next = el && typeof el.appendChild === 'function' ? el : null;
+    if (next === hostEl) {
+        if (hostIndoor !== !!indoor) { hostIndoor = !!indoor; pushScene(); }
+        return;
+    }
+    hostEl = next;
+    hostIndoor = !!indoor;
+    stop();
+    syncSceneWeather();
+    notify();
+}
+
+/** Where the weather is drawn now: 'map' or 'chat'. */
+export function weatherPlace() {
+    return hostEl ? 'map' : 'chat';
 }
 
 /** At load: starts only when both switches are on; otherwise nothing is attached. */

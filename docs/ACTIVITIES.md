@@ -29,7 +29,7 @@ Every activity has a highlighted **What to do** box at the top. It always says t
 - **Study:** a matching-pairs game with three board sizes and three difficulties. Play together, or take turns against your partner, who remembers what was turned over. **Pairs** can be switched from matching symbols to a symbol and its meaning (off by default).
 - **Training drills:** short, repeatable practice for one skill. Each drill has its own move: tap when the mark is in the ring, hit targets that pop up and fade, shoot on a range (Moving Targets, below), swipe the way the blade comes, trace a sigil, or keep a beat. Hits in a row build a combo that speeds the drill up, the last rounds can be a spar against your partner, and your best score is kept. Drills are data, so a world can add its own. Phones get bigger targets and a slower pace.
 - **Skill Drills**: a drill for every skill of the world. Fire Emblem has sword, lance, axe, bow, pads for brawling, black magic, triage for Faith, battle orders, a riding course, flying and a shield wall, and drills for the crafts; Bleach, Black Clover and Attack on Titan have their own. Each keeps its own best score.
-- **Explore:** walk around on maps made from your own pictures. See [Explore](#explore) below.
+- **Explore:** walk around maps of the places, beside the chat (part of the Scene module). See [Explore](#explore) below.
 - **Moving Targets:** targets run along rails, pop up, swing on ropes and fly past. Tap or click them, or steer a crosshair with the arrow keys and press Space. The middle scores most, small ones far away are worth more, gold ones three times as much. Leave the friendly one alone: it costs 50 points. Five hits fill **Focus** (F), which slows time for a few seconds, and the last targets come together. Your partner watches from the corner and reacts. Each world has its own range and targets, all drawn by WorldKit; painted backdrops from the Content Kit replace the drawn scenery when you have them.
 - **Archery Range** (Kidō Range in Bleach): ten shots against your partner, first at a standing target, then in wind, then at targets that move, and one long shot that counts three times. Fire Emblem has a longbow and fire magic, Bleach Kidō (a cero works the same way) and a spirit bow, Black Clover light arrows, Attack on Titan a rifle. Fire burns the target. **Three ways to aim:** *Point and hold* (move the sight, hold to draw, let go), *Pull back* (press on the target and pull the string back) and *Two taps* (stop a moving line, then another: one finger or one key is enough). **Aim help** makes a shot land where you point, so only the wind is left; off, you judge the drop by the marks. Your sheet counts: handling steadies your hand, speed draws faster, the third stat holds a full draw for longer; your partner shoots as well as their own sheet says. It trains the skill (Bow, Reason, Kidō, Cero, Archery, Mana Control, Marksmanship) and slowly a stat. No pictures are needed; the Content Kit's painted backdrops go behind the lane when they are there.
 - **Ring Flight** (Flying and Riding in Fire Emblem, Flash Step Run in Bleach): steer through a small country and collect the rings before time runs out, or race two laps against your partner. Fire Emblem has a pegasus, a wyvern and a horse; Black Clover a broom and a horse; Bleach flash step; Attack on Titan the ODM gear and a horse; any other world a glider and a horse. Drag to steer on a phone; arrow keys or W A S D, Space and Shift on a computer. **Your combat sheet counts:** speed, handling and a third stat make you faster, sharper in the turns and able to hurry for longer, your rank gives a little more reach, and your partner's own sheet decides how fast they race. Each run trains the skill (Flying, Riding, Broom Flight, Hohō, ODM Mobility, Mounted Work), and good runs slowly raise the stat itself, at most one point a day (**Good runs train stats** in the Activities settings turns that off). Your partner's portrait sits on their figure's head; without one they wear a hood. The country is drawn by WorldKit and needs WebGL, which nearly every browser has.
@@ -147,23 +147,7 @@ Between two places the party walks past a scene. What waits at the end is shown 
 
 ## Explore
 
-Your map figure walks around a picture of a place seen from above. Tap the ground to walk there, or use the arrow keys. Tap a person to go up to them: talk, have tea, eat, spar, or ask them to come along. A blue mark is a door. A gold mark is something to do, such as fishing at the pond, and leaving that activity brings you back to the map. **Places** goes straight to any place and shows who is where. People move about twice a day of your story, and somebody who died is not there. A talk is remembered like any other activity.
-
-WorldKit has no maps of its own: you add them, one set for each world. Without map figures, people are their portraits.
-
-### Making a set
-
-1. Open **Explore** and press **Edit maps** (or **Modules, Activities, Explore maps**), then **New set**. It belongs to the world you are in; **For** changes that.
-2. Press **Add pictures** and choose as many as you like. Square pictures work best; of any other the middle is used. Each becomes a place named after its file, and it can be explored right away. A name such as "Fishing pond" or "Library" already offers what is done there.
-3. If you want more, open a place and draw on it:
-   - **Wall** and **Floor**: drag over what cannot be walked on.
-   - **Door**: choose where it leads, then tap where it is. Put one in the other place too, for the way back.
-   - **To do**: choose an activity, then tap where it is done.
-   - **Start**: where you come in. **Size of people**: smaller for a wide view.
-   - **Often here**: somebody who is there about two times out of three.
-4. **Never on these maps** keeps enemies and people from elsewhere away.
-
-**Share** saves a set as a file, without its pictures. The maps are kept in `user/files/worldkit-explore.json` and the pictures in `user/images/worldkit-explore`.
+Explore is part of the Scene module now: your character walks around a map of the place the story is in, beside the chat, and sees who is where and what they are doing. Things to do marked on a map open the activity here, and leaving it brings you back to the map. See [Explore in the user guide](USER-GUIDE.md#explore-walking-on-maps-of-the-places). The Explore tile opens it.
 
 ## The certification exam
 

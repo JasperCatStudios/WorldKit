@@ -1,7 +1,11 @@
 import { getRequestHeaders } from '../../../../../script.js';
-import { EXPLORE_FORMAT, normalizeSet, normalizeSets, setFromPack, withKit } from './explore-core.js';
+import { EXPLORE_FORMAT, normalizeSet, normalizeSets, normalizeMaps, migrateSets, setFromPack, setsFor, withKitMaps } from './explore-core.js';
 import { chosenPacks, kitAssetUrl } from './kit-store.js';
 import { readKitPacks } from './kit-packs.js';
+import { combatPrefs } from './combat-access.js';
+import { getActiveSystem } from './status-logic.js';
+import { sceneSettings, saveSceneSettings, notifyLocationsChanged } from './scene-state.js';
+import { addLocation, foldPlace } from './scene-locations.js';
 
 /**
  * The Explore maps (fork) live in a file of their own, not in SillyTavern's settings: every device of this SillyTavern sees the
@@ -12,8 +16,80 @@ export const EXPLORE_FOLDER = 'worldkit-explore';
 
 const toBase64 = (s) => { let bin = ''; for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b); return btoa(bin); };
 
-/** What the Content Kit brought, as it brought it: { id: its JSON }. A set that is still like this is the kit's and is not saved. */
-let fromKit = {};
+/** The file as saved, or null when there is none yet. A file that cannot be read is an error, so nothing is ever written over it. */
+async function readFile() {
+    const response = await fetch(`/user/files/${FILE}`, { cache: 'no-store' });
+    if (response.status === 404) return {};
+    if (!response.ok) throw new Error(`The Explore maps could not be read (HTTP ${response.status}).`);
+    let raw = null;
+    try { raw = JSON.parse(await response.text()); } catch { throw new Error(`The Explore maps could not be read: ${FILE} is damaged.`); }
+    return raw && typeof raw === 'object' ? raw : {};
+}
+let readNow = null;
+const read = () => (readNow ||= readFile().finally(() => { readNow = null; }));
+
+/** The Scene place a name belongs to: its name or an exact other name, in this world or with no world label. */
+function findPlace(list, name, world) {
+    const key = foldPlace(name);
+    const fits = (l) => (!world || !l.world || l.world === world) && (foldPlace(l.name) === key || l.aliases.some(a => !a.isRegex && foldPlace(a.pattern) === key));
+    return list.find(l => fits(l) && l.world === world)?.id || list.find(fits)?.id || null;
+}
+
+/**
+ * Everything in the file, as last read or written. The Scene's list of places belongs to a world profile (it is swapped with it), so the
+ * maps do too: { version: 3, systems: { [profile]: { maps: { [placeId]: place }, away: { [world label]: names } } }, oldSets }.
+ */
+let file = { systems: {}, oldSets: null };
+/** The profile whose maps were read last: they are saved back to it, also when another one is open by then. */
+const homes = new WeakMap();
+
+function readSystems(raw, here) {
+    const systems = {};
+    const src = raw.systems && typeof raw.systems === 'object' && !Array.isArray(raw.systems) ? raw.systems : {};
+    for (const [name, v] of Object.entries(src).slice(0, 100)) systems[name] = normalizeMaps(v);
+    // Version 2 kept one list for all profiles: it is the one of the profile it is read in.
+    if (raw.maps && !raw.systems) systems[here] = normalizeMaps(raw);
+    return { systems, oldSets: Array.isArray(raw.oldSets) ? raw.oldSets : Array.isArray(raw.sets) && raw.sets.length ? raw.sets : null };
+}
+/** A profile that was renamed or copied brings its places along, not its name: the maps of the profile with the same places. */
+function twinOf(systems, locations) {
+    const ids = new Set(locations.map(l => l.id)); let best = null; let top = 0;
+    for (const v of Object.values(systems)) { const all = Object.keys(v.maps); const hit = all.filter(id => ids.has(id)).length; if (hit > top && hit >= all.length * 0.6) { top = hit; best = v; } }
+    return best ? normalizeMaps(JSON.parse(JSON.stringify(best))) : null;
+}
+
+/**
+ * The maps of the Scene places of the open profile: { maps, away }. Maps of the older shape (sets of places) are moved over the first
+ * time a profile they were made for is open: each place goes to the Scene place of its name, or a new one. The old sets stay in the file.
+ */
+export function loadMaps() {
+    const next = reading.then(readMaps, readMaps);
+    reading = next.catch(() => {});
+    return next;
+}
+/** One read at a time, and never while a save is on its way: a half written file would look damaged, and old sets would be moved over twice. */
+let reading = Promise.resolve();
+async function readMaps() {
+    await last.catch(() => {});
+    const here = getActiveSystem();
+    file = readSystems(await read(), here);
+    const scene = sceneSettings(); const list = scene.locations;
+    const keep = (store) => { homes.set(store, here); return store; };
+    if (file.systems[here]) return keep(file.systems[here]);
+    const twin = twinOf(file.systems, list);
+    if (twin) return keep(twin);
+    const sets = file.oldSets ? normalizeSets({ sets: file.oldSets }).filter(s => !s.worlds.length || s.worlds.includes(here)).map(s => ({ ...s, worlds: [scene.matchWorld].filter(Boolean) })) : [];
+    if (!sets.length) return keep({ maps: {}, away: {} });
+    const moved = migrateSets(sets, {
+        find: (name, world) => findPlace(list, name, world),
+        add: (name, world) => addLocation(list, { name, world }).id,
+    });
+    const store = keep(normalizeMaps(moved));
+    if (moved.added.length) { saveSceneSettings(); notifyLocationsChanged(); }
+    await saveMaps(store);
+    console.info(`[Worldkit] Explore: ${moved.moved} map${moved.moved === 1 ? '' : 's'} moved onto Scene places${moved.added.length ? `, ${moved.added.length} of them new places` : ''}.`);
+    return store;
+}
 
 /** The sets of the Content Kit: the packs chosen one by one, and those of a kit downloaded whole. None is fine. */
 async function kitSets() {
@@ -29,29 +105,23 @@ async function kitSets() {
     return out.filter(s => s?.places.length);
 }
 
-/** Every set there is: yours, then the Content Kit's. */
-export async function loadSets() {
-    const [own, kit] = await Promise.all([ownSets(), kitSets()]);
-    fromKit = Object.fromEntries(kit.map(s => [s.id, JSON.stringify(s)]));
-    return withKit(own, kit);
-}
-/** Whether this set came with the Content Kit (changed or not). */
-export const isKitSet = (set) => Object.hasOwn(fromKit, set.id);
-
-/** The sets as saved. No file yet is no sets; a file that cannot be read is an error, so nothing is ever written over it. */
-async function ownSets() {
-    const response = await fetch(`/user/files/${FILE}`, { cache: 'no-store' });
-    if (response.status === 404) return [];
-    if (!response.ok) throw new Error(`The Explore maps could not be read (HTTP ${response.status}).`);
-    let raw = null;
-    try { raw = JSON.parse(await response.text()); } catch { throw new Error(`The Explore maps could not be read: ${FILE} is damaged.`); }
-    return normalizeSets(raw);
+/**
+ * The maps to walk on: yours, and those of the Content Kit for this world (withKitMaps). `own` is what is saved: only that is changed.
+ * @returns {Promise<{ own: object, store: object, locations: object[], kit: Set<string> }>}
+ */
+export async function loadAllMaps() {
+    const own = await loadMaps();
+    let type = ''; try { type = combatPrefs().activeType || ''; } catch { /* no combat rules */ }
+    const kit = await kitSets().catch(() => []);
+    const { locations, matchWorld } = sceneSettings();
+    return { own, ...withKitMaps(own, locations, setsFor(kit, matchWorld, type), matchWorld) };
 }
 
 let last = Promise.resolve();
-/** Saves are written one after another, so an older one never lands on top of a newer one. */
-export function saveSets(sets) {
-    const body = JSON.stringify({ name: FILE, data: toBase64(JSON.stringify({ format: EXPLORE_FORMAT, version: 1, sets: sets.filter(s => fromKit[s.id] !== JSON.stringify(s)) })) });
+/** Saves are written one after another, so an older one never lands on top of a newer one. Other profiles and the old sets ride along. */
+export function saveMaps(store) {
+    file.systems[homes.get(store) ?? getActiveSystem()] = store;
+    const body = JSON.stringify({ name: FILE, data: toBase64(JSON.stringify({ format: EXPLORE_FORMAT, version: 3, systems: file.systems, ...(file.oldSets ? { oldSets: file.oldSets } : {}) })) });
     const write = async () => {
         const response = await fetch('/api/files/upload', { method: 'POST', headers: getRequestHeaders(), body });
         if (!response.ok) throw new Error(`The Explore maps could not be saved (HTTP ${response.status}).`);

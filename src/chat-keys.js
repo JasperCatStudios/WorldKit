@@ -11,6 +11,8 @@ const shown = (n) => !n.getClientRects || n.getClientRects().length > 0;
 export function keyIsOurs(event, doc = globalThis.document) {
     if (!SIDEWAYS.includes(event?.key) && !UPDOWN.includes(event?.key)) return false;
     if (event.defaultPrevented) return true;
+    // The map stands beside a chat that stays in use: the keys are its own only while something in it has the focus.
+    if (event.target?.closest?.('#worldkit-explore-dock')) return true;
     if (![...doc.querySelectorAll(WINDOWS)].some(shown)) return false;
     // In the message box, up still edits the last message. Left and right would swipe from there too.
     return SIDEWAYS.includes(event.key) || event.target?.id !== 'send_textarea';

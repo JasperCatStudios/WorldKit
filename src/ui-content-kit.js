@@ -601,7 +601,7 @@ function itemRow(item, rerender) {
     const said = item.type === 'art'
         ? 'Used straight from this download: nothing to copy. The pictures show as soon as the download is here. To use '
             + 'your own instead, put files with the same names under data/<your user>/user/images/worldkit-art/.'
-        : item.type === 'explore' ? `${item.description} Used straight from this download: open Activities, Leisure, Explore.`
+        : item.type === 'explore' ? `${item.description} Used straight from this download: switch on Explore maps in the Scene, then use the compass button.`
         : item.type === 'workflow' ? 'A ComfyUI workflow for the Phone. Import saves it in your profile\'s workflows folder (user/workflows).'
         : item.description;
     if (said) text.append(document.createElement('br'), el('small', 'notes', said));
@@ -727,7 +727,7 @@ function packRow(item, rerender) {
         const out = await downloadPack(pack, { onProgress: progress });
         if (item.type === 'sprites' || item.type === 'maps') await (await import('./combat-map-art.js')).loadMapArt();
         if (item.type === 'combat-art') await (await import('./combat-art.js')).loadArtIndex(true);
-        if (item.type === 'explore') return `${out.files} place${out.files === 1 ? '' : 's'} to walk around in: Activities, Leisure, Explore.`;
+        if (item.type === 'explore') return `${out.files} place${out.files === 1 ? '' : 's'} to walk around in: the Scene, Explore maps.`;
         return `${out.files} picture${out.files === 1 ? '' : 's'} downloaded.${out.kept ? ` ${out.kept} of your own with the same name were left alone.` : ''}`;
     });
     if (busy) buttons.append(el('span', 'notes', 'Working... '), el('span', 'notes snpc-kit-progress', state.progress));

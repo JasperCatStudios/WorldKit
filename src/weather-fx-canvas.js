@@ -912,6 +912,9 @@ const DRAWERS = {
 class WorldkitWeatherFx {
     constructor(options = {}) {
         this.layerMode = options.layer === 'front' ? 'front' : 'behind';
+        /** An element to draw inside (Explore's map) instead of over the whole page. */
+        this.host = options.host && typeof options.host.appendChild === 'function' ? options.host : null;
+        this.hostWatch = null;
         this.zIndex = Number.isFinite(Number(options.zIndex)) ? String(Math.round(Number(options.zIndex))) : '';
         this.fadeMs = Number.isFinite(Number(options.fadeMs)) ? Math.max(0, Number(options.fadeMs)) : DEFAULT_FADE_MS;
         this.enabled = false;
@@ -1003,7 +1006,10 @@ class WorldkitWeatherFx {
         });
         c.style.height = '100dvh';
         if (!c.style.height) c.style.height = '100vh';
-        document.body.appendChild(c);
+        if (this.host) {
+            Object.assign(c.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', zIndex: this.zIndex || '50' });
+            this.host.appendChild(c);
+        } else document.body.appendChild(c);
         this.canvas = c;
         this.ctx = c.getContext('2d');
         this.resize(true);
@@ -1015,6 +1021,10 @@ class WorldkitWeatherFx {
         const fn = on ? 'addEventListener' : 'removeEventListener';
         document[fn]('visibilitychange', this.onVisibility);
         window[fn]('resize', this.onResize);
+        if (this.host && typeof ResizeObserver === 'function') {
+            if (on && !this.hostWatch) { this.hostWatch = new ResizeObserver(() => this.onResize()); this.hostWatch.observe(this.host); }
+            if (!on && this.hostWatch) { this.hostWatch.disconnect(); this.hostWatch = null; }
+        }
         this.motionQuery?.[fn]?.('change', this.onMotion);
         if (this.battery) {
             this.battery[fn]('levelchange', this.onBattery);
@@ -1034,8 +1044,9 @@ class WorldkitWeatherFx {
     resize(skipApply = false) {
         if (!this.canvas) return;
         const dpr = Math.min(window.devicePixelRatio || 1, this.lowPower() ? 1 : 2);
-        this.width = window.innerWidth;
-        this.height = window.innerHeight;
+        const box = this.host ? this.host.getBoundingClientRect() : null;
+        this.width = box ? Math.max(1, Math.round(box.width)) : window.innerWidth;
+        this.height = box ? Math.max(1, Math.round(box.height)) : window.innerHeight;
         this.canvas.width = Math.round(this.width * dpr);
         this.canvas.height = Math.round(this.height * dpr);
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

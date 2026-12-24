@@ -105,11 +105,10 @@ test('a folder of pictures is a set: its explore.json is optional, and its name 
     assert.equal(E.safePicture('/scripts/extensions/third-party/Worldkit-Content/explore/a%20b.webp').length > 0, true); assert.equal(E.safePicture('/scripts/extensions/third-party/../x.webp'), '');
 });
 
-test('sets for a kind of world show in it, after the ones made for the world; your own version of a kit set wins', () => {
+test('sets for a kind of world show in it, after the ones made for the world', () => {
     const s = (id, more) => E.normalizeSet({ id, name: id, places: [{ name: 'A' }], ...more });
     const all = [s('any'), s('fe', { type: 'fe' }), s('bl', { type: 'bleach' }), s('mine', { worlds: ['W'], type: 'bleach' })];
     assert.deepEqual(E.setsFor(all, 'W', 'fe').map(x => x.id), ['mine', 'fe', 'any']); assert.deepEqual(E.setsFor(all, 'Z', '').map(x => x.id), ['any']);
-    const own = s('fe', { name: 'Changed' }); assert.deepEqual(E.withKit([own], [all[1], all[2], all[2]]).map(x => x.name), ['Changed', 'bl']);
 });
 
 test('the place the story means is found by name, by another name, and the most exact one wins', () => {
@@ -119,15 +118,97 @@ test('the place the story means is found by name, by another name, and the most 
     assert.equal(at('They met in the crowded mess hall at noon.'), 'Dining Hall'); assert.equal(at('A shallow river'), ''); assert.equal(at(''), ''); assert.equal(at(null), '');
 });
 
-test('whoever is in the scene is where the story is, once, and seats are used', () => {
+test('whoever is in the scene is where the story is, once', () => {
     const set = E.normalizeSet({ name: 'x', places: [{ name: 'Yard', seats: [{ x: 5, y: 5 }, { x: 9, y: 5 }, { x: 14, y: 5 }] }, { name: 'Pond' }] });
     const people = Array.from({ length: 9 }, (_, i) => `P${i}`);
     for (let d = 0; d < 20; d++) {
         const w = E.whoIsWhere(set, people, `d${d}`, { place: 'yard', names: ['P1', 'p7'] });
         assert.ok(w.yard.includes('P1') && w.yard.includes('P7')); assert.equal(new Set(Object.values(w).flat()).size, Object.values(w).flat().length);
-        const st = E.standing(set.places[0], w.yard, `d${d}`, { x: 12, y: 20 }); const sit = st.filter(p => p.sits);
-        assert.equal(new Set(sit.map(p => p.x)).size, sit.length); assert.ok(sit.every(p => [5, 9, 14].includes(p.x)));
     }
-    const line = E.storyLine({ user: 'Mira', place: E.normalizePlace({ name: 'Yard', about: 'A quiet yard' }), company: 'Lena', others: ['Lena', 'Tom'] });
-    assert.equal(line, 'Mira and Lena have gone to: Yard. A quiet yard. Also there: Tom. The scene goes on there.');
+});
+
+/* ---- Explore inside Scene: maps of Scene places, seats, parts in front, what people do ---- */
+import { normalizeMaps, migrateSets, mapsFor, seatPeople, nearestSeat, freeSeats, busyPeople } from '../src/explore-core.js';
+
+test('a place keeps its seats, its parts in front of people and whether it is under a roof', () => {
+    const p = normalizePlace({ name: 'Classroom', seats: [{ x: 3, y: 4 }, { x: 3, y: 4 }, { x: 99, y: 1 }], fronts: [{ x: 22, y: 1, w: 9, h: 2 }, { x: 'a', y: 1 }], indoors: true });
+    assert.deepEqual(p.seats, [{ x: 3, y: 4 }]);
+    assert.deepEqual(p.fronts, [{ x: 22, y: 1, w: 2, h: 2 }]);
+    assert.equal(p.indoors, true);
+    assert.equal(normalizePlace({ name: 'Yard' }).indoors, false);
+});
+
+test('the old sets move onto Scene places: by name, or onto new ones, with their doors', () => {
+    const sets = normalizeSets({ sets: [{ name: 'FE', worlds: ['FE'], away: ['Thales'], places: [{ name: 'Courtyard', doors: [{ x: 1, y: 1, to: 'library' }] }, { name: 'Library', doors: [{ x: 2, y: 2, to: 'courtyard' }] }] }] });
+    const known = { courtyard: 'garreg-courtyard' }; const made = [];
+    const out = migrateSets(sets, { find: (n) => known[n.toLowerCase()] || null, add: (n, w) => { made.push([n, w]); return `new-${n.toLowerCase()}`; } });
+    assert.deepEqual(made, [['Library', 'FE']]);
+    assert.deepEqual(Object.keys(out.maps).sort(), ['garreg-courtyard', 'new-library']);
+    assert.equal(out.maps['garreg-courtyard'].doors[0].to, 'new-library');
+    assert.equal(out.maps['new-library'].doors[0].to, 'garreg-courtyard');
+    assert.deepEqual(out.away, { FE: ['Thales'] });
+    const back = normalizeMaps(out);
+    assert.equal(back.maps['new-library'].id, 'new-library');
+});
+
+test('the maps of a world are its Scene places that have one, named as the Scene names them', () => {
+    const store = normalizeMaps({ maps: { a: { name: 'old name', doors: [{ x: 1, y: 1, to: 'b' }, { x: 2, y: 2, to: 'gone' }] }, b: { name: 'B' }, c: { name: 'C' } }, away: { FE: ['Thales'], '': ['Nobody'] } });
+    const locations = [{ id: 'a', name: 'Courtyard', world: 'FE' }, { id: 'b', name: 'Library', world: '' }, { id: 'c', name: 'Seireitei', world: 'Bleach' }];
+    const set = mapsFor(store, locations, 'FE');
+    assert.deepEqual(set.places.map(p => p.name), ['Courtyard', 'Library']);
+    assert.deepEqual(set.places[0].doors.map(d => d.to), ['b']);
+    assert.deepEqual(set.away, ['Thales', 'Nobody']);
+});
+
+test('about half sit, one to a seat; the nearest free seat is found', () => {
+    const place = normalizePlace({ name: 'Hall', seats: [{ x: 5, y: 5 }, { x: 15, y: 5 }, { x: 10, y: 15 }] });
+    const people = ['A', 'B', 'C', 'D', 'E', 'F'].map((name, i) => ({ name, x: i + 2, y: 20 }));
+    const out = seatPeople(place, people, 'seed');
+    const sat = out.filter(p => p.sitting);
+    assert.ok(sat.length <= 3);
+    assert.equal(new Set(sat.map(p => `${p.x},${p.y}`)).size, sat.length);
+    assert.deepEqual(seatPeople(place, people, 'seed'), out, 'the same draw gives the same answer');
+    assert.deepEqual(nearestSeat(place, { x: 14, y: 6 }), { x: 15, y: 5 });
+    assert.equal(freeSeats(place, [{ x: 5, y: 5 }]).length, 2);
+    assert.equal(nearestSeat(normalizePlace({ name: 'Empty' }), { x: 1, y: 1 }), null);
+});
+
+test('people are busy at the things to do, or together, and nobody lands on another', () => {
+    const place = normalizePlace({ name: 'Armory', spots: [{ x: 20, y: 4, activity: 'smithing' }, { x: 4, y: 4, activity: 'archery' }] });
+    const people = ['A', 'B', 'C', 'D', 'E'].map((name, i) => ({ name, x: 6 + i * 3, y: 15 }));
+    for (const seed of ['one', 'two', 'three', 'four']) {
+        const out = busyPeople(place, people, place.spots, seed);
+        assert.equal(out.length, 5);
+        assert.equal(new Set(out.map(p => `${p.x},${p.y}`)).size, 5, `${seed}: one tile each`);
+        for (const p of out.filter(q => q.with)) assert.equal(out.find(q => q.name === p.with).with, p.name);
+        for (const p of out.filter(q => q.doing)) assert.ok(Math.hypot(p.x - place.spots.find(s => s.activity === p.doing).x, p.y - place.spots.find(s => s.activity === p.doing).y) < 3);
+    }
+    const sitter = busyPeople(place, [{ name: 'S', x: 2, y: 2, sitting: true }], place.spots, 'x');
+    assert.deepEqual(sitter[0], { name: 'S', x: 2, y: 2, sitting: true, doing: '', with: '' });
+});
+
+test('the maps of the Content Kit join the Scene places of their name, and stand on their own where the Scene has none', () => {
+    const pack = E.normalizeSet({ id: 'gm', name: 'GM', type: 'fe', away: ['Thales'], places: [
+        { name: 'Dining Hall', about: 'Long tables.', aliases: ['mess hall'], doors: [{ x: 1, y: 1, to: 'courtyard' }, { x: 3, y: 1, to: 'pond' }] },
+        { name: 'Courtyard', about: 'A fountain.', aliases: ['cloister'] }, { name: 'Pond', doors: [{ x: 2, y: 2, to: 'dining-hall' }] }] });
+    const locations = [{ id: 'mess', name: 'Mess Hall', world: 'W', aliases: [] }, { id: 'yard', name: 'The Courtyard', world: '', aliases: [] }, { id: 'far', name: 'Pond', world: 'Other', aliases: [] }];
+    const own = normalizeMaps({ maps: { yard: { name: 'Courtyard', picture: '/user/images/mine.jpg', doors: [{ x: 5, y: 5, to: 'kit-gm-pond' }] } }, away: { W: ['Nemesis'] } });
+    const before = JSON.stringify([own, locations]);
+    const all = E.withKitMaps(own, locations, [pack, pack], 'W');
+    assert.equal(JSON.stringify([own, locations]), before, 'nothing of yours is changed');
+    assert.deepEqual([...all.kit].sort(), ['kit-gm-pond', 'mess']);
+    assert.deepEqual(all.locations.map(l => l.id), ['mess', 'yard', 'far', 'kit-gm-pond'], 'only the unknown place is new, and once');
+    assert.deepEqual(all.store.maps.mess.doors.map(d => d.to), ['yard', 'kit-gm-pond'], 'doors lead to the Scene places');
+    assert.deepEqual([all.store.maps.yard.picture, all.store.maps.yard.about, all.store.maps.yard.aliases], ['/user/images/mine.jpg', 'A fountain.', ['cloister']], 'your map wins and borrows the words');
+    assert.deepEqual(all.store.away.W, ['Nemesis', 'Thales']);
+    const set = mapsFor(all.store, all.locations, 'W');
+    assert.equal(E.placeInWords(set.places, 'Garreg Mach - Pond').id, 'kit-gm-pond');
+    // Made yours, the place has an id of its own; doors that spoke of the kit's place lead there.
+    const later = E.withKitMaps(normalizeMaps({ maps: { ...own.maps, pond: { name: 'Pond' } } }), [...locations, { id: 'pond', name: 'Pond', world: 'W', aliases: [] }], [pack], 'W');
+    assert.equal(later.store.maps.yard.doors[0].to, 'pond'); assert.equal(later.kit.has('pond'), false);
+    // The seats of the kit fit the same picture only, and never replace your own.
+    const seated = E.normalizeSet({ id: 'gm', name: 'Garreg Mach', places: [{ name: 'Library', picture: '/user/files/worldkit-kit/explore__gm__library.webp', seats: [{ x: 4, y: 4 }] }] });
+    const seatsWith = (picture, seats = []) => E.withKitMaps(normalizeMaps({ maps: { lib: { name: 'Library', picture, seats } } }), [{ id: 'lib', name: 'Library', world: '', aliases: [] }], [seated], '').store.maps.lib.seats.map(q => q.x);
+    assert.deepEqual([seatsWith('/user/images/x/garreg-mach-library.jpg'), seatsWith('/user/images/x/library-mf3k2.jpg'), seatsWith('/user/images/x/garreg-mach-library.jpg', [{ x: 9, y: 9 }]), seatsWith('')], [[4], [], [9], []]);
+    assert.deepEqual(E.withKitMaps(own, locations, [], 'W').store, { maps: own.maps, away: own.away });
 });
