@@ -43,12 +43,11 @@ The merge is done. Carried into the Scene files: Content Kit packs (`withKitMaps
 - Firefox and Safari not tried.
 - A sitting person with no portrait shows their first letter.
 
-## Next idea (not built): a world map view
+## The world map (built)
 
-Jessie sent two overview pictures: the Mountain Monastery Academy (Fire Emblem) and Karakura Town (Bleach, which has no room maps yet). Proposal:
-
-- A **world map** per world: one picture, with **places marked on it** in the map maker (tap to drop a pin, pick the Scene place it is). A pin can point to a place with or without a room map.
-- In the panel, a **World** button above the room map shows the picture with the pins. Each pin shows **who is there now and what they are doing** (the same `whoIsWhere` + `busyPeople`), and the player's own pin.
-- Tapping a pin **goes there**: the room map if it has one, otherwise the story is told you went there (as a door does) and the panel says the place has no room map yet. So Karakura works with the world map alone.
-- Stored in `worldkit-explore.json` as `worlds: { [world]: { picture, pins: [{ x, y, place }] } }` (x and y in per cent, so any picture size works).
-- The two pictures are in **worldkit-content**, branch `claude/project-thread-k4ja8d` (commit d93d89c), in `world-maps/` (`fire-emblem-mountain-monastery-academy.webp`, `bleach-karakura-town.webp`), kept out of `explore/` so a pack does not read them as places. Not merged into its main.
+- `src/explore-world.js`: the rules (pins, finding their places, the kit's map for a world, arrow keys). `modules/scene/explore-worldview.js`: the picture with its pins. `modules/scene/explore-worldeditor.js`: its part of the map maker.
+- Saved per profile and world label: `systems[profile].worlds[world] = { picture, pins: [{ x, y, place, name }] }`, x and y in per cent. A pin finds its place by id, then by name or another name; one nobody knows keeps its name.
+- A pinned place without a room map is a place in `set.all` of the panel: people can be there, the story can move there, and the panel stays on the world map (`hereId` is where the player is, `place` the last room).
+- A tap on a pin shows its card first; **Go there** travels, so nobody leaves by accident.
+- The Content Kit brings `world-maps/world-maps.json` (`{ maps: [{ name, type, worlds, picture, pins }] }`). A whole download is read where it is; otherwise the map maker fetches it from GitHub as a copy of your own.
+- Tests: `tests/explore-world.test.mjs` and the world map tests in `tests/ui/explore.ui.mjs`.

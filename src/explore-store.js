@@ -1,6 +1,7 @@
 import { getRequestHeaders } from '../../../../../script.js';
 import { EXPLORE_FORMAT, normalizeSet, normalizeSets, normalizeMaps, migrateSets, setFromPack, setsFor, withKitMaps } from './explore-core.js';
-import { chosenPacks, kitAssetUrl } from './kit-store.js';
+import { kitWorldFor, normalizeWorld } from './explore-world.js';
+import { chosenPacks, kitAssetUrl, fetchRemote } from './kit-store.js';
 import { readKitPacks } from './kit-packs.js';
 import { combatPrefs } from './combat-access.js';
 import { getActiveSystem } from './status-logic.js';
@@ -79,7 +80,7 @@ async function readMaps() {
     const twin = twinOf(file.systems, list);
     if (twin) return keep(twin);
     const sets = file.oldSets ? normalizeSets({ sets: file.oldSets }).filter(s => !s.worlds.length || s.worlds.includes(here)).map(s => ({ ...s, worlds: [scene.matchWorld].filter(Boolean) })) : [];
-    if (!sets.length) return keep({ maps: {}, away: {} });
+    if (!sets.length) return keep({ maps: {}, away: {}, worlds: {} });
     const moved = migrateSets(sets, {
         find: (name, world) => findPlace(list, name, world),
         add: (name, world) => addLocation(list, { name, world }).id,
@@ -105,6 +106,25 @@ async function kitSets() {
     return out.filter(s => s?.places.length);
 }
 
+const WORLDS = 'world-maps';
+const rules = () => { try { return combatPrefs().activeType || ''; } catch { return ''; } };
+/** The world map a downloaded Content Kit has for this world, or null. */
+async function kitWorld(world) {
+    // Nothing downloaded, nothing to ask for.
+    const packs = await readKitPacks(); if (!packs.explore.length && !packs.maps.length && !packs.backdrops.length) return null;
+    const response = await fetch(kitAssetUrl(`${WORLDS}/${WORLDS}.json`), { cache: 'no-cache' });
+    const map = response.ok ? kitWorldFor(await response.json(), world, rules()) : null;
+    return map ? normalizeWorld({ ...map, picture: kitAssetUrl(`${WORLDS}/${map.picture}`) }) : null;
+}
+/** Gets the Content Kit's world map for this world from GitHub: the pins and a copy of the picture. Null when it has none. */
+export async function fetchKitWorld() {
+    const map = kitWorldFor(await (await fetchRemote(`${WORLDS}/${WORLDS}.json`)).json(), sceneSettings().matchWorld, rules());
+    if (!map) return null;
+    const blob = await (await fetchRemote(`${WORLDS}/${map.picture}`)).blob();
+    const { picture } = await savePicture(new File([blob], map.picture, { type: blob.type || 'image/webp' }), 'world map', { whole: true });
+    return normalizeWorld({ ...map, picture });
+}
+
 /**
  * The maps to walk on: yours, and those of the Content Kit for this world (withKitMaps). `own` is what is saved: only that is changed.
  * @returns {Promise<{ own: object, store: object, locations: object[], kit: Set<string> }>}
@@ -114,7 +134,10 @@ export async function loadAllMaps() {
     let type = ''; try { type = combatPrefs().activeType || ''; } catch { /* no combat rules */ }
     const kit = await kitSets().catch(() => []);
     const { locations, matchWorld } = sceneSettings();
-    return { own, ...withKitMaps(own, locations, setsFor(kit, matchWorld, type), matchWorld) };
+    own.worlds ||= {};
+    // Your world map counts before the kit's.
+    const kitMap = own.worlds[matchWorld] ? null : await kitWorld(matchWorld).catch(() => null);
+    return { own, worldMap: own.worlds[matchWorld] || kitMap, worldFromKit: Boolean(kitMap), ...withKitMaps(own, locations, setsFor(kit, matchWorld, type), matchWorld) };
 }
 
 let last = Promise.resolve();
@@ -131,14 +154,15 @@ export function saveMaps(store) {
 }
 
 /** Uploads a picture and says where it is. Pictures are made at most 1600 pixels wide, so a phone can show them. */
-export async function savePicture(file, name) {
+export async function savePicture(file, name, { whole = false } = {}) {
     const bitmap = await createImageBitmap(file).catch(() => { throw new Error(`${file.name} is not a picture this browser can open.`); });
-    // Always square, the middle of it: the grid is.
-    const side = Math.min(bitmap.width, bitmap.height); const out = Math.min(1600, side);
+    // Always square, the middle of it: the grid is. Only a world map is kept whole.
+    const side = Math.min(bitmap.width, bitmap.height); const out = Math.min(1600, side); const small = Math.min(1, 2200 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = out;
-    canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, out, out);
-    const cut = bitmap.width !== bitmap.height;
+    canvas.width = whole ? Math.round(bitmap.width * small) : out; canvas.height = whole ? Math.round(bitmap.height * small) : out;
+    if (whole) canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    else canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, out, out);
+    const cut = !whole && bitmap.width !== bitmap.height;
     bitmap.close?.();
     const format = 'jpg';
     const stem = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'place'}-${Date.now().toString(36)}`;

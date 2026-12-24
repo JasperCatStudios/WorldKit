@@ -4,6 +4,7 @@
  * from the list of places. Walls, doors, things to do and who is often there make it better. Pure, so it can be tested.
  */
 import { foldPlace } from './scene-locations.js';
+import { normalizeWorld, normalizeWorlds } from './explore-world.js';
 
 export const SIDE = 24;
 export const MAX_HERE = 5;
@@ -81,7 +82,7 @@ export function normalizeSet(raw) {
         for (let n = 2; places.some(q => q.id === p.id); n++) p.id = `${base}-${n}`;
         places.push(p);
     }
-    return { id: slug(r.id || name) || 'maps', name, worlds: names(r.worlds, 40), type: slug(r.type), away: names(r.away, 100), places };
+    return { id: slug(r.id || name) || 'maps', name, worlds: names(r.worlds, 40), type: slug(r.type), away: names(r.away, 100), places, ...(r.world ? { world: normalizeWorld(r.world) } : {}) };
 }
 
 export function normalizeSets(raw) {
@@ -308,7 +309,7 @@ export function normalizeMaps(raw) {
     const away = {};
     const a = raw?.away && typeof raw.away === 'object' && !Array.isArray(raw.away) ? raw.away : {};
     for (const [world, list_] of Object.entries(a).slice(0, 60)) away[text(world, 80)] = names(list_, 100);
-    return { maps, away };
+    return { maps, away, worlds: normalizeWorlds(raw?.worlds) };
 }
 
 /**

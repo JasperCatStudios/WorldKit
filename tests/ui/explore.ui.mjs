@@ -308,3 +308,38 @@ test('the maps are never read half written, and two reads at once move the old s
         const save = saveMaps(b); await Promise.all([save, loadMaps()]);
     } finally { globalThis.fetch = real; s.locations.splice(0); s.locations.push(...kept); }
 });
+
+for (const device of ['desktop', 'phone']) for (const art of [true, false]) test(`${device}, ${art ? 'with' : 'without'} pictures: the world map shows its pins, takes you to a room and to a place without one, and leaves nothing running`, async () => {
+    t.setDevice(device); await close(); const base = await baseline(t);
+    for (const k of Object.keys(saved)) delete saved[k];
+    Object.assign(saved, { maps: maps(art), away: {}, worlds: { [s.matchWorld]: { picture: art ? '/user/images/worldkit-explore/world.jpg' : '', pins: [{ x: 20, y: 30, place: 'courtyard' }, { x: 60, y: 30, name: 'classroom' }, { x: 40, y: 80, name: 'Old Pier' }] } } });
+    globalThis.__ctx.chat = [{ name: 'Mira', is_user: false, mes: header('Courtyard') }]; await eventSource.emit('chat_id_changed'); await open();
+    const btn = (words) => [...dock().querySelectorAll('button')].find(b => b.textContent.includes(words) && !b.hidden);
+    const pin = (id) => dock().querySelector(`.wk-exp-pin[data-id="${id}"]`); const press = async (n) => { t.fire(n, 'click', { detail: 0 }); await settle(); };
+    if (title() !== 'Courtyard') { await press(btn('Places')); await press([...dock().querySelectorAll('.wk-exp-place')].find(b => b.textContent.includes('Courtyard'))); }
+    await press(btn('World'));
+    assert.equal(dock().querySelectorAll('.wk-exp-pin').length, 3); assert.ok(dock().querySelector('.wk-exp-stage').hidden); assert.ok(pin('courtyard').classList.contains('is-you'));
+    await press(pin('classroom')); assert.equal(title(), 'Courtyard', 'a pin tells first, it does not take you'); await press(btn('Go there'));
+    assert.equal(title(), 'Blue Lions classroom'); assert.ok(!dock().querySelector('.wk-exp-stage').hidden, 'a place with a map opens its room'); assert.match(pendingNote(), /to Blue Lions classroom/);
+    await press(btn('World')); await press(pin('pin:old pier')); await press(btn('Go there'));
+    assert.equal(title(), 'Old Pier'); assert.match(pendingNote(), /from Blue Lions classroom to Old Pier/); assert.ok(dock().querySelector('.wk-exp-stage').hidden); assert.ok(!btn('Back to the room'), 'there is no room to go back to');
+    globalThis.__ctx.chat.push({ name: 'Mira', is_user: false, mes: header('Courtyard') });
+    for (let i = 0; i < 6; i++) { dockMod.refreshDock(); await settle(); }
+    assert.equal(dock().querySelectorAll('.wk-exp-wmap').length, 1);
+    await close(); const left = await leftovers(t, base); assert.deepEqual([left.timers, left.intervals, left.frames, left.listeners], [0, 0, 0, 0], JSON.stringify(left));
+});
+
+test('the map maker drops, moves and removes pins of the world map, with and without a picture', async () => {
+    const { renderExploreMaps } = await t.load('modules/scene/explore-editor.js');
+    for (const k of Object.keys(saved)) delete saved[k]; Object.assign(saved, { maps: maps(false), away: {} });
+    const host = t.document.createElement('div'); t.document.body.append(host); const flush = await renderExploreMaps(host, { world: true }); await settle();
+    const b = (words) => [...host.querySelectorAll('.wk-exped-world button')].find(n => n.textContent.includes(words));
+    t.fire(b('Start without a picture'), 'click'); await settle();
+    const field = () => { const n = host.querySelector('.wk-exped-wfield'); n.__rect = { left: 0, top: 0, width: 200, height: 100 }; return n; };
+    const what = host.querySelector('.wk-exped-world select'); what.value = 'library'; t.fire(what, 'change');
+    t.fire(field(), 'click', { clientX: 100, clientY: 50 }); what.value = 'library'; t.fire(what, 'change'); t.fire(field(), 'click', { clientX: 20, clientY: 10 });
+    what.value = '+other'; t.fire(what, 'change'); const name = host.querySelector('.wk-exped-world input'); name.value = 'Old Pier'; t.fire(name, 'input'); t.fire(field(), 'click', { clientX: 200, clientY: 100 });
+    await flush(); await settle(); const map = () => Object.values(Object.values(saved.systems)[0].worlds)[0];
+    assert.deepEqual(map().pins, [{ x: 10, y: 10, place: 'library', name: 'Library' }, { x: 100, y: 100, place: '', name: 'Old Pier' }]);
+    t.fire(host.querySelector('.wk-exped-world li button'), 'click'); await flush(); await settle(); assert.equal(map().pins.length, 1); host.remove();
+});

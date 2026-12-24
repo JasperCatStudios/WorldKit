@@ -1,7 +1,8 @@
 import { SIDE, EXPLORE_FORMAT, normalizePlace, placeName, readShared, guessSpots, migrateSets, normalizeMaps } from '../../src/explore-core.js';
-import { loadAllMaps, saveMaps, savePicture } from '../../src/explore-store.js';
+import { loadAllMaps, saveMaps, savePicture, fetchKitWorld } from '../../src/explore-store.js';
 import { sceneSettings, saveSceneSettings, notifyLocationsChanged, rematchScene } from '../../src/scene-state.js';
 import { addLocation, foldPlace, treeOrder, pathLabel } from '../../src/scene-locations.js';
+import { worldEditor } from './explore-worldeditor.js';
 import { offerDownload } from '../../src/utils.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { Popup, POPUP_TYPE } from '../../../../../popup.js';
@@ -40,10 +41,10 @@ function findPlace(list, name, world) {
 /**
  * Draws the maps of the Scene's places into `host`: which places have one, adding pictures, and the place being edited.
  * @param {HTMLElement} host
- * @param {{ placeId?: string }} [opts] the place to open first
+ * @param {{ placeId?: string, world?: boolean }} [opts] the place to open first; world: the world map is open
  * @returns {Promise<() => Promise<void>>} flush: saves what is waiting
  */
-export async function renderExploreMaps(host, { placeId = '' } = {}) {
+export async function renderExploreMaps(host, { placeId = '', world: worldOpen = false } = {}) {
     host.classList.add('wk-exped');
     host.replaceChildren(el('p', 'notes', 'Opening the maps...'));
     let store; let all;
@@ -105,6 +106,7 @@ export async function renderExploreMaps(host, { placeId = '' } = {}) {
         const got = normalizeMaps(moved);
         Object.assign(store.maps, got.maps);
         for (const [w, names] of Object.entries(got.away)) store.away[w] = [...new Set([...(store.away[w] || []), ...names])];
+        if (read.set.world && !store.worlds[world()]) store.worlds[world()] = read.set.world;
         if (moved.added.length) placesChanged();
         await write();
         toastr.success(`${moved.moved} map${moved.moved === 1 ? '' : 's'} added${moved.added.length ? `, ${moved.added.length} of them new places` : ''}.`, PRODUCT_NAME);
@@ -112,7 +114,7 @@ export async function renderExploreMaps(host, { placeId = '' } = {}) {
     }
     function share() {
         const list = places().filter(l => mapOf(l.id));
-        const set = { name: world() || 'My maps', worlds: [world()].filter(Boolean), away: store.away[world()] || [], places: list.map(l => ({ ...mapOf(l.id), id: l.id, name: l.name })) };
+        const set = { name: world() || 'My maps', worlds: [world()].filter(Boolean), away: store.away[world()] || [], places: list.map(l => ({ ...mapOf(l.id), id: l.id, name: l.name })), ...(store.worlds[world()] ? { world: store.worlds[world()] } : {}) };
         offerDownload({ format: EXPLORE_FORMAT, version: 1, set }, `${(world() || 'maps').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.explore.json`);
     }
 
@@ -122,6 +124,8 @@ export async function renderExploreMaps(host, { placeId = '' } = {}) {
             button('Open a shared file', () => openShared().catch(fail), 'A .json file saved with Share'),
             button('Share', share, 'Saves these maps as a file. The pictures themselves are not in it.'));
         const parts = [top, el('p', 'notes', `Places of ${world() || 'every world'} (Scene, Places and backgrounds, Match places of). A place with a map can be walked on; its chat background is the place's own picture.`)];
+        parts.push(worldEditor({ store, world: world(), places: places(), locations: all.locations, kitWorld: all.worldFromKit ? all.worldMap : null, pick: async () => (await pick('image/*', false))[0] || null, savePicture, fetchKit: fetchKitWorld, save, write, fail, open: worldOpen }));
+        parts.at(-1).addEventListener('toggle', (e) => { worldOpen = e.target.open; });
         const grid = el('div', 'wk-exp-places');
         for (const l of places()) {
             const m = mapOf(l.id) || kitMap(l.id);
@@ -298,9 +302,9 @@ export async function renderExploreMaps(host, { placeId = '' } = {}) {
 }
 
 /** The maps in a window of their own (from the map's Edit button), opened on one place. Resolves when it is closed. */
-export async function openMapEditor(placeId = '') {
+export async function openMapEditor(placeId = '', { world = false } = {}) {
     const host = el('div', 'wk-exped wk-exped-popup');
-    const flush = renderExploreMaps(host, { placeId });
+    const flush = renderExploreMaps(host, { placeId, world });
     await new Popup(host, POPUP_TYPE.TEXT, '', { wide: true, large: true, okButton: 'Done', allowVerticalScrolling: true }).show();
     await (await flush)();
 }
