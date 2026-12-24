@@ -8,8 +8,8 @@ import { normalizeSceneHeaderSettings, sceneHeaderText } from './scene-header-pr
 /**
  * The scene header instruction at run time (fork): when it is switched on (Writing Rules, Scene Header), the instruction
  * that asks the story model to start every reply with the scene header is sent with the story prompt, so the Scene module
- * gets the date, time, place and weather from the main API call. Off by default; a preset that already asks for the header
- * does not need it. The words and settings are in scene-header-prompt.js.
+ * gets the date, time, place and weather from the main API call. On for new installs, off for older ones until
+ * switched on; a preset that already asks for the header does not need it. The words and settings are in scene-header-prompt.js.
  */
 
 const KEY = 'sillynpc_scene_header';

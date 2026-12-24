@@ -1492,7 +1492,7 @@ When it works, each speaker's line is styled and drawn with their portrait.
 #### Other sections on this page
 
 - **Hidden Identities**: lets a character be known by another name, or not at all, to chosen people. See [Hidden identities](#hidden-identities-secret-alter-egos-and-disguises).
-- **Scene Header**: the prompt that asks the model to open each reply with a place, weather and time line, which the [Scene](#scene) module reads.
+- **Scene Header**: the prompt that asks the model to open each reply with a place, weather and time line, which the [Scene](#scene) module and Explore read. It is on for new installs; an install from before this change keeps its own setting. Switch it off if your preset already asks for such a line.
 - **Delivery Tags**: lets the model mark how a line is spoken (for example whispered), so the line can be styled and, with ElevenLabs or Chatterbox voices, performed. Each tag has its own style.
 - **Sound Effects**: off by default. When on, the model is told the names of the sounds in your sound map and can write `[sfx:name]` in a reply. Each one shows as a small tappable chip under the text; you can also let a new reply play its sounds by itself. Set the map address (empty uses the Content Kit sound pack), the volume, and a **Play a sound** test button. The list of names costs tokens on every reply, and the token estimate is shown.
 - **Speak buttons**: a button on each message reads it aloud. A line already saved shows a filled, green button so you know replaying it costs nothing.

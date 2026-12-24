@@ -1,8 +1,9 @@
 /**
  * The scene header instruction (fork): the text that asks the story model to begin every reply with the scene header,
  * and where it is placed. The Scene module reads the date, time, place and weather from that header, so they come with the
- * main API call itself and nothing has to be typed in. A preset that already asks for the header does not need this:
- * it is off until you switch it on. Pure, so node can test it; the runtime is scene-header-inject.js.
+ * main API call itself and nothing has to be typed in. On for a new install (newInstallSceneHeader); an install that was
+ * there before keeps what it had, and with nothing saved that is off. A preset that already asks for the header does not
+ * need this. Pure, so node can test it; the runtime is scene-header-inject.js.
  */
 
 /** The instruction, as written in the owner's preset. {{user}} is filled in by SillyTavern's own macro handling. */
@@ -26,6 +27,9 @@ export const SCENE_HEADER_DEFAULTS = Object.freeze({
     inList: false,
     text: '',
 });
+
+/** What a brand new install starts with. Not a default setting: those are also filled in for installs that already exist. */
+export const newInstallSceneHeader = () => ({ ...SCENE_HEADER_DEFAULTS, enabled: true });
 
 const clamp = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d; };
 const pick = (v, table, d) => (Object.prototype.hasOwnProperty.call(table, v) ? v : d);

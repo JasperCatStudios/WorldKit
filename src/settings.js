@@ -24,6 +24,7 @@ import { normalizeGenericLibrary } from './combat-generic.js';
 import { normalizePortraits, normalizeEnemyPortraits } from './portraits-core.js';
 import { loadEnemyPortraits, scheduleEnemyPortraitSave } from './enemy-portrait-store.js';
 import { normalizeFacePool } from './face-pool-core.js';
+import { newInstallSceneHeader } from './scene-header-prompt.js';
 import { loadFacePool, scheduleFacePoolSave } from './face-pool-store.js';
 
 /** statusTracker keys that nothing reads any more. See the migration that removes them from saved settings. */
@@ -658,6 +659,8 @@ export const defaultSettings = {
 export function initSettings() {
     if (!extension_settings.sillynpc) {
         extension_settings.sillynpc = structuredClone(defaultSettings);
+        // Only here, not in defaultSettings: normalizeSettings copies those into older installs too.
+        extension_settings.sillynpc.sceneHeader = newInstallSceneHeader();
     }
     normalizeSettings(extension_settings.sillynpc);
 }

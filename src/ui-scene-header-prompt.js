@@ -44,8 +44,8 @@ export function buildSceneHeaderSettings(rerender) {
     wrap.append(el('h4', 'sillynpc-subsection-title', 'Scene Header'));
     wrap.append(el('p', 'notes',
         'The Scene module (Modules, Scene) gets the date, time, place and weather from the header the story model writes at the top '
-        + 'of every reply, so they come with the main API call and nothing is typed in. If your preset already asks for that header, '
-        + 'leave this off. If it does not, switch this on and Worldkit adds the instruction for you.'));
+        + 'of every reply, so they come with the main API call and nothing is typed in. With this on, Worldkit '
+        + 'adds the instruction for you. If your preset already asks for that header, switch this off.'));
 
     const cfg = sceneHeaderSettings();
     const set = (patch, redraw = false) => {
