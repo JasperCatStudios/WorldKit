@@ -1,6 +1,7 @@
-import { SIDE, EXPLORE_FORMAT, normalizeSet, normalizeSets, placeName, readShared, guessSpots } from '../../src/explore-core.js';
-import { loadSets, saveSets, savePicture } from '../../src/explore-store.js';
+import { SIDE, EXPLORE_FORMAT, normalizeSet, normalizeSets, placeName, readShared, guessSpots, setsFor } from '../../src/explore-core.js';
+import { loadSets, saveSets, savePicture, isKitSet } from '../../src/explore-store.js';
 import { getActiveSystem } from '../../src/status-logic.js';
+import { combatPrefs, activeCombatType } from '../../src/combat-access.js';
 import { getSettings } from '../../src/settings.js';
 import { offerDownload } from '../../src/utils.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
@@ -20,13 +21,16 @@ const pick = (accept, multiple) => new Promise((done) => {
     input.addEventListener('change', () => done([...input.files])); input.addEventListener('cancel', () => done([]));
     input.click();
 });
-const TOOLS = [['wall', 'Wall', 'Drag over what cannot be walked on.'], ['floor', 'Floor', 'Drag to clear walls.'], ['door', 'Door', 'Tap where the way out is. Choose above where it leads.'], ['spot', 'To do', 'Tap where the activity chosen above is done.'], ['start', 'Start', 'Tap where the player comes in.'], ['rub', 'Remove mark', 'Tap a door or a thing to do to take it away.']];
+const TOOLS = [['wall', 'Wall', 'Drag over what cannot be walked on.'], ['floor', 'Floor', 'Drag to clear walls.'], ['door', 'Door', 'Tap where the way out is. Choose above where it leads.'], ['spot', 'To do', 'Tap where the activity chosen above is done.'], ['seat', 'Seat', 'Tap a chair or a bench. It may be on a wall tile.'], ['start', 'Start', 'Tap where the player comes in.'], ['rub', 'Remove mark', 'Tap a door, a seat or a thing to do to take it away.']];
+
+/** The kind of world being played: the id of its combat rules. */
+const kind = () => { try { return combatPrefs().activeType || ''; } catch { return ''; } };
 
 export async function renderExploreEditor(host, { onDone = null } = {}) {
     host.replaceChildren(el('p', 'notes', 'Opening the maps...'));
     let sets;
     try { sets = await loadSets(); } catch (err) { host.replaceChildren(el('p', 'notes', err.message)); return; }
-    let setId = (sets.find(s => s.worlds.includes(getActiveSystem())) || sets[0])?.id || ''; let placeId = ''; let tool = 'wall'; let target = ''; let doing = ''; let timer = 0;
+    let setId = (setsFor(sets, getActiveSystem(), kind())[0] || sets[0])?.id || ''; let placeId = ''; let tool = 'wall'; let target = ''; let doing = ''; let timer = 0;
     const theSet = () => sets.find(s => s.id === setId) || null;
     const thePlace = () => theSet()?.places.find(p => p.id === placeId) || null;
     const write = () => { clearTimeout(timer); timer = 0; return saveSets(sets).catch(fail); };
@@ -80,16 +84,18 @@ export async function renderExploreEditor(host, { onDone = null } = {}) {
             name.addEventListener('change', () => { set.name = name.value.trim() || set.name; name.value = set.name; save(); });
             const world = el('select', 'text_pole'); world.append(new Option('Every world', ''));
             for (const w of [...new Set([...Object.keys(getSettings().statusTracker?.presets || {}), getActiveSystem(), ...set.worlds].filter(Boolean))]) world.append(new Option(w, w));
-            world.multiple = false; world.value = set.worlds[0] || '';
-            world.addEventListener('change', () => { set.worlds = world.value ? [world.value] : []; save(); });
+            const mine = kind(); if (mine) world.append(new Option(`Every world with the rules of ${activeCombatType()?.name || mine}`, `kind:${mine}`));
+            if (set.type && set.type !== mine) world.append(new Option(`Every world of one kind (${set.type})`, `kind:${set.type}`));
+            world.multiple = false; world.value = set.worlds[0] || (set.type ? `kind:${set.type}` : '');
+            world.addEventListener('change', () => { const k = world.value.startsWith('kind:') ? world.value.slice(5) : ''; set.type = k; set.worlds = world.value && !k ? [world.value] : []; save(); });
             const acts = el('div', 'wk-exped-row');
             acts.append(button('Add pictures', () => addPlaces().catch(fail), 'One or many'), button('Share', () => offerDownload({ format: EXPLORE_FORMAT, version: 1, set }, `${set.id}.explore.json`), 'Saves this set as a file. The pictures themselves are not in it.'),
-                button('Delete this set', async () => { if (!await Popup.show.confirm('Delete these maps?', 'The places and everything marked in them go. The picture files stay.')) return; sets = sets.filter(s => s !== set); setId = sets[0]?.id || ''; placeId = ''; save(); draw(); }));
+                button(isKitSet(set) ? 'Undo my changes' : 'Delete this set', async () => { if (!await Popup.show.confirm(isKitSet(set) ? 'Undo your changes to these maps?' : 'Delete these maps?', isKitSet(set) ? 'They go back to how the Content Kit has them. To take them off this computer, use Remove in the Content Kit.' : 'The places and everything marked in them go. The picture files stay.')) return; const kit = isKitSet(set); sets = sets.filter(s => s !== set); setId = sets[0]?.id || ''; placeId = ''; await write(); if (kit) sets = await loadSets().catch((err) => { fail(err); return sets; }); if (kit) setId = set.id; if (host.isConnected) draw(); }));
             const grid = el('div', 'wk-exp-places');
             for (const p of set.places) {
                 const b = el('button', `wk-exp-place${p.id === placeId ? ' is-here' : ''}`); b.type = 'button';
                 const pic = el('span', 'wk-exp-thumb'); if (p.picture) pic.style.backgroundImage = `url("${p.picture}")`;
-                b.append(pic, el('strong', '', p.name), el('small', '', p.rows.some(r => r.includes('#')) ? 'Marked' : 'Nothing marked'));
+                b.append(pic, el('strong', '', p.name), el('small', '', (p.rows.some(r => r.includes('#')) || p.doors.length) ? 'Marked' : 'Nothing marked'));
                 b.addEventListener('click', () => { placeId = p.id === placeId ? '' : p.id; draw(); host.querySelector('.wk-exped-place')?.scrollIntoView?.({ block: 'start' }); });
                 grid.append(b);
             }
@@ -117,6 +123,10 @@ export async function renderExploreEditor(host, { onDone = null } = {}) {
         name.addEventListener('change', () => { place.name = name.value.trim() || place.name; name.value = place.name; save(); });
         const size = el('input'); size.type = 'range'; size.min = '0.4'; size.max = '2'; size.step = '0.1'; size.value = String(place.size);
         size.addEventListener('input', () => { place.size = Number(size.value); save(); });
+        const about = el('textarea', 'text_pole'); about.rows = 2; about.maxLength = 300; about.value = place.about; about.placeholder = 'A quiet stone yard with a fountain and four benches';
+        about.addEventListener('change', () => { place.about = about.value.replace(/\s+/g, ' ').trim(); save(); });
+        const also = el('input', 'text_pole'); also.type = 'text'; also.value = place.aliases.join(', '); also.placeholder = 'mess hall, cafeteria';
+        also.addEventListener('change', () => { place.aliases = [...new Set(also.value.split(',').map(s => s.trim().slice(0, 80)).filter(Boolean))].slice(0, 12); save(); });
         const others = set.places.filter(p => p !== place);
         if (!others.some(p => p.id === target)) target = others[0]?.id || '';
         const leads = el('select', 'text_pole'); for (const p of others) leads.append(new Option(p.name, p.id)); leads.value = target;
@@ -145,7 +155,7 @@ export async function renderExploreEditor(host, { onDone = null } = {}) {
             place.rows.forEach((r, y) => [...r].forEach((g, x) => { if (g === '#') c.fillRect(x * 32, y * 32, 32, 32); }));
             c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
             const dot = (o, color, t) => { if (o.x === null) return; c.fillStyle = color; c.beginPath(); c.arc(o.x * 32 + 16, o.y * 32 + 16, 17, 0, 7); c.fill(); c.fillStyle = '#fff'; c.fillText(t, o.x * 32 + 16, o.y * 32 + 17); };
-            place.doors.forEach((d, i) => dot(d, '#2f6fd0', String(i + 1))); place.spots.forEach((s, i) => dot(s, '#a8740f', String(i + 1))); dot(place.start, '#2c8a4a', 'S');
+            place.doors.forEach((d, i) => dot(d, '#2f6fd0', String(i + 1))); place.spots.forEach((s, i) => dot(s, '#a8740f', String(i + 1))); place.seats.forEach(s => dot(s, '#7a4aa8', '·')); dot(place.start, '#2c8a4a', 'S');
             if (cursor) { c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeRect(cursor.x * 32 + 2, cursor.y * 32 + 2, 28, 28); }
         };
         const set1 = (x, y, g) => { place.rows[y] = place.rows[y].slice(0, x) + g + place.rows[y].slice(x + 1); };
@@ -154,8 +164,9 @@ export async function renderExploreEditor(host, { onDone = null } = {}) {
             else {
                 if (tool === 'door' && target) { place.doors = [...place.doors.filter(d => d.x !== t.x || d.y !== t.y), { ...t, to: target }]; set1(t.x, t.y, '.'); }
                 if (tool === 'spot' && doing) { place.spots = [...place.spots.filter(s => !(s.x === null && s.activity === doing) && (s.x !== t.x || s.y !== t.y)), { ...t, activity: doing, label: '' }]; set1(t.x, t.y, '.'); }
+                if (tool === 'seat' && !place.seats.some(s => s.x === t.x && s.y === t.y)) place.seats = [...place.seats, { ...t }].slice(-60);
                 if (tool === 'start') { place.start = { ...t }; set1(t.x, t.y, '.'); }
-                if (tool === 'rub') { const far = (o) => o.x === null || Math.hypot(o.x - t.x, o.y - t.y) > 1.2; place.doors = place.doors.filter(far); place.spots = place.spots.filter(s => s.x === null || far(s)); }
+                if (tool === 'rub') { const far = (o) => o.x === null || Math.hypot(o.x - t.x, o.y - t.y) > 1.2; place.doors = place.doors.filter(far); place.seats = place.seats.filter(far); place.spots = place.spots.filter(s => s.x === null || far(s)); }
                 marksList();
             }
             paint(); save();
@@ -190,7 +201,7 @@ export async function renderExploreEditor(host, { onDone = null } = {}) {
                 set.places = set.places.filter(p => p !== place); for (const p of set.places) p.doors = p.doors.filter(d => d.to !== place.id);
                 placeId = ''; save(); draw();
             }));
-        box.append(line('Place', name), line('Size of people', size), tools, leadsLine, whatLine, hint, field, marks, el('strong', '', 'Often here'), peopleList(place, 'people', 'Somebody who is often here'), rest);
+        box.append(line('Place', name), line('What it is like', about), line('Also called', also), line('Size of people', size), tools, leadsLine, whatLine, hint, field, marks, el('strong', '', 'Often here'), peopleList(place, 'people', 'Somebody who is often here'), rest);
         showTool(); paint(); marksList();
         return box;
     }

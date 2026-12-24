@@ -382,12 +382,12 @@ export function sparOutcome(s) {
 }
 
 /** The run in plain words, for the partner's talk. */
-export function describeMoveRun(s, mark = 'target') {
+export function describeMoveRun(s, mark = 'target', fight = true) {
     const good = s.results.filter(q => q !== 'miss').length;
     const bits = [`${good} of ${s.results.length} ${mark} rounds hit`, `${s.points} points`];
     if (s.bestCombo >= 3) bits.push(`a best combo of ${s.bestCombo}`);
     const spar = sparOutcome(s);
-    if (spar) bits.push(spar.winner === 'player' ? 'winning the spar so far' : spar.winner === 'partner' ? 'losing the spar so far' : 'level in the spar');
+    if (spar) bits.push(!fight ? `working side by side with the partner, ${spar.winner === 'player' ? 'a little ahead of them' : spar.winner === 'partner' ? 'a little behind them' : 'keeping pace'}` : spar.winner === 'player' ? 'winning the spar so far' : spar.winner === 'partner' ? 'losing the spar so far' : 'level in the spar');
     return bits.join(', ');
 }
 

@@ -68,3 +68,7 @@ test('a faultless round is the top of the board, and the words are plain', () =>
     assert.ok(s.points <= topArchery() && s.points > topArchery() * 0.8, `${s.points} of ${topArchery()}`);
     assert.match(describeArchery(s, 'Felix'), /training rifle on the range: \d+ to \d+/);
 });
+
+test('the words for a round alone name nobody else', () => {
+    const { s } = play({ weapon: 'longbow' }); assert.doesNotMatch(describeArchery(s), /rival|won|beat|draw/); assert.match(describeArchery(s, 'Ashe'), /Ashe/);
+});

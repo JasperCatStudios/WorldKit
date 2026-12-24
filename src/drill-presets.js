@@ -8,6 +8,10 @@ const drill = (id, label, mechanic, moves, prof, profs, blurb, terms, more = {})
 const t = (mark, action, place, hit = '', icon = '') => ({ mark, action, place, ...(hit ? { hit } : {}), ...(icon ? { icon } : {}) });
 const set = (...list) => Object.freeze(Object.fromEntries(list.map(d => [d.id, d])));
 
+/** The drills whose last rounds are a spar. In every other one (healing, riding, the kitchen, a shooting range) the partner works beside the player. */
+const SPARS = new Set(['sword', 'lance', 'axe', 'brawling', 'heavyarmor', 'zanjutsu', 'hakuda', 'guard', 'reinforce', 'handtohand', 'close']);
+export const isSpar = (drill) => SPARS.has(drill?.id);
+
 export const WORLD_DRILLS = Object.freeze({
     fe: set(
         drill('sword', 'Sword Drill', 'swipe', ['beat', 'target'], 'sword', [], 'Cut the way the arrow points, just as the ring closes.', t('practice post', 'Cut', 'the training grounds'), { sound: 'sword_slash', speed: 1.05 }),

@@ -978,6 +978,10 @@
 .snpc-board-name { overflow-wrap: anywhere; }
 .snpc-act-flight { display: grid; gap: 8px; }
 .snpc-fly-place { min-height: 260px; }
+/* Whose score is next to beat, over a running game. */
+.snpc-chase { margin: 0; grid-column: 1 / -1; justify-self: center; text-align: center; font-size: 13px; line-height: 1.35; opacity: 0.9; font-variant-numeric: tabular-nums; }
+.snpc-chase.is-passed { color: #ffd75a; font-weight: 700; opacity: 1; }
+.snpc-chase[hidden] { display: none; }
 .snpc-fly-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
 .snpc-fly-choice { display: grid; gap: 2px; align-content: start; min-height: 58px; padding: 8px 12px; border: 1px solid #a4947d; border-radius: 10px; background: #ffffff0a; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .snpc-fly-choice small { opacity: 0.75; }
@@ -988,6 +992,8 @@
 @media (max-width: 600px) {
     /* The buttons are in the lower corner of the picture, so all of it must be on the screen. */
     .snpc-fly { aspect-ratio: 4 / 5; min-height: 200px; max-height: min(66dvh, calc(100dvh - 320px)); }
+    /* Archery has the line with the score to beat and its own buttons under the picture. */
+    .snpc-archery { max-height: min(66dvh, calc(100dvh - 395px)); }
     .snpc-garden { aspect-ratio: 4 / 5.4; max-height: 54dvh; }
     .snpc-fishing { max-height: min(54dvh, calc(100dvh - 385px)); }
     .snpc-kitchen { aspect-ratio: 4 / 5; max-height: min(54dvh, calc(100dvh - 352px)); }
@@ -1074,6 +1080,8 @@
     .snpc-act:has(.snpc-act-flight, .snpc-act-drill):not(.is-chat-big) .snpc-act-side { display: none; }
     .snpc-act-flight:has(.snpc-fly) .snpc-act-guide, .snpc-act-drill .snpc-act-guide { display: none; }
     .snpc-fly-place { min-height: 0; }
+    .snpc-act-flight, .snpc-act-drill { position: relative; }
+    .snpc-chase { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); z-index: 3; pointer-events: none; white-space: nowrap; font-size: 12px; padding: 1px 8px; border-radius: 8px; background: #000a; color: #fff; }
     .snpc-fly-place > .snpc-fly { min-height: 0; aspect-ratio: auto; height: calc(100dvh - 174px); max-height: none; }
     .snpc-act-drill .snpc-drill-stage { max-height: calc(100dvh - 225px); min-height: 0; }
     .snpc-act-drill.is-beat .snpc-drill-stage { aspect-ratio: auto; height: calc(100dvh - 275px); }
@@ -1102,6 +1110,7 @@
 .wk-exp-stage { position: relative; width: min(100%, max(240px, 100cqh - 178px)); aspect-ratio: 1; flex: none; overflow: hidden; border: 1px solid #a4947d; border-radius: 8px; background: #22251f; container-type: size; cursor: pointer; touch-action: manipulation; user-select: none; }
 .wk-exp-stage:focus-visible { outline: 2px solid #ffd77a; outline-offset: 2px; }
 .wk-exp-ground, .wk-exp-layer { position: absolute; inset: 0; }
+.wk-exp-world { position: absolute; inset: 0; transform-origin: 0 0; transition: transform 0.135s linear; }
 .wk-exp-ground { background: center / 100% 100% no-repeat; }
 .wk-exp-ground.is-bare { background: repeating-conic-gradient(#3b4a35 0 25%, #35432f 0 50%) 0 0 / 16.666% 16.666%; }
 .wk-exp-layer { pointer-events: none; }
@@ -1129,6 +1138,16 @@
 .wk-exp-mark:is(:hover, :focus-visible) { filter: brightness(1.25); z-index: 60 !important; }
 .wk-exp-mark span { position: absolute; top: 100%; padding: 0 5px; border-radius: 6px; background: rgba(0, 0, 0, 0.62); font-size: max(10px, 1.7cqw); white-space: nowrap; }
 @container (max-width: 400px) { .wk-exp-mark:not(:hover, :focus-visible) span { display: none; } }
+.wk-exp-who:not(.is-me, .is-friend).is-walking { transition: left 0.26s linear, top 0.26s linear; }
+/* Sitting: the legs are behind the table or the edge of the bench. */
+.wk-exp-who.is-sitting .wk-exp-body { clip-path: inset(0 0 31% 0); translate: 0 7%; }
+.wk-exp-who.is-sitting .wk-exp-body:not(.has-sprite, .is-standin) { clip-path: none; translate: none; }
+.wk-exp-who.is-sitting .wk-exp-shadow { display: none; }
+.wk-exp-zoom { position: absolute; right: 6px; bottom: 6px; z-index: 70; display: flex; flex-direction: column; gap: 5px; }
+.wk-exp-lens { width: 36px; height: 36px; padding: 0; border: 1px solid #a4947d; border-radius: 8px; background: rgba(20, 22, 18, 0.72); color: #fff; font-size: 14px; cursor: pointer; }
+.wk-exp-lens:disabled { opacity: 0.35; cursor: default; }
+.wk-exp-thumb { display: grid; place-items: start end; padding: 4px; box-sizing: border-box; }
+.wk-exp-thumb i { padding: 4px; border-radius: 6px; background: #2c8a4a; color: #fff; }
 .wk-exp-name { position: absolute; left: 0; right: 0; top: 12%; z-index: 80; text-align: center; font-size: max(18px, 5cqw); font-weight: 700; color: #fff; text-shadow: 0 2px 8px #000, 0 0 2px #000; opacity: 0; pointer-events: none; }
 .wk-exp-name.is-shown { animation: wk-exp-name 2.2s ease-out; }
 @keyframes wk-exp-name { 0%, 100% { opacity: 0; } 18%, 70% { opacity: 1; } }
@@ -1163,4 +1182,4 @@
 .wk-exped-marks { margin: 0; padding: 0; list-style: none; }
 .wk-exped-marks li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .wk-exped-marks .menu_button { width: auto; margin: 2px 0; }
-@media (prefers-reduced-motion: reduce) { .wk-exp-who { transition: none !important; } .wk-exp-who.is-walking .wk-exp-body, .wk-exp-name.is-shown { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .wk-exp-who, .wk-exp-world { transition: none !important; } .wk-exp-who.is-walking .wk-exp-body, .wk-exp-name.is-shown { animation: none; } }

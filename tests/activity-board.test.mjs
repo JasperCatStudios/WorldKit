@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeBoard, abilityOf, normalizeHighScores, highScoreKey, passedText, pickChallenger } from '../src/activity-board-core.js';
+import { toBeat } from '../src/activity-board-core.js';
 import { normalizeBests, topScore } from '../src/activity-drill-moves-core.js';
 import { normalizeActivitySettings } from '../src/activity-config-core.js';
 import { normalizeActivityStore } from '../src/activity-store-core.js';
@@ -62,4 +63,12 @@ test('somebody near the player can beat the score, and it stays on the board', (
     assert.equal(pickChallenger({ all: [{ name: 'A', points: 1 }], top: 5000 }), null);
     const kept = normalizeActivityStore({ rivalDay: 'd', boards: { x: { label: 'L', profs: ['bow'], top: 5000, beaten: { A: { points: 9 } } }, bad: 3 } });
     assert.deepEqual(kept.boards, { x: { label: 'L', profs: ['bow'], top: 5000, beaten: { a: { points: 9, day: '' } } } });
+});
+
+test('alone, the next score to beat is the lowest above your best, then the one after it; a partner comes first', () => {
+    const all = [{ name: 'Shamir', points: 900 }, { name: 'Ashe', points: 700 }, { name: 'Me', points: 500, me: true }, { name: 'Lena', points: 400 }];
+    const at = (now, partner) => toBeat({ all, now, partner });
+    assert.deepEqual(at(0), { name: 'Ashe', points: 700, best: 500 }); assert.equal(at(700).name, 'Shamir'); assert.equal(at(650).name, 'Ashe'); assert.equal(at(901).name, '');
+    assert.equal(at(100, 'lena').name, 'Lena'); assert.equal(at(401, 'Lena').name, 'Ashe'); assert.equal(at(0, 'Nobody').name, 'Ashe');
+    assert.equal(toBeat({ all: all.slice(3) }).name, 'Lena'); assert.deepEqual(toBeat(), { name: '', points: 0, best: 0 });
 });

@@ -7,7 +7,7 @@ import { settleActivity, sfx, activitySettings, saveDrillBest, scoreNews, stopMu
 import { talker, resultCard } from './harvest-ui.js';
 import { guideBox, pick } from './guide.js';
 import { whenGone } from './gone.js';
-import { boardCard } from './board.js';
+import { boardCard, chaseLine } from './board.js';
 import { createCheer } from './cheer.js';
 import { createRhythmStage } from './rhythm-stage.js';
 
@@ -62,11 +62,11 @@ export async function runRhythm(win, ctx) {
         { title: 'Your stats', text: 'Speed on your combat sheet and your rank in the skill make the moment to press a little longer.' },
         { title: 'What it trains', text: `${ctx.subjectLabel ? `Every bout trains ${ctx.subjectLabel}. ` : ''}${s.statTraining ? 'A good bout also trains speed; with enough training it rises by one, at most once a day.' : 'Training of stats is off in the Activities settings.'}` },
     ]);
-    const rival = partner || 'the training master';
+    const job = partner ? `Parry ${partner}.` : 'Parry every strike.';
     const speak = talker(win, partner, label, () => (bout ? `${style.label.toLowerCase()} on the beat${ctx.song ? ` to ${songName(ctx.song.file)}` : ''}: the player has parried ${bout.perfect + bout.good} ${style.strike}s and missed ${bout.miss}, best streak ${bout.best}` : 'about to spar'));
     win.onSay((text) => { speak('chat', text); });
     const wrap = el('div', 'snpc-act-flight'); const guide = guideBox(); const place = el('div', 'snpc-fly-place');
-    guide.set(ctx.song ? 'Listening for the beat…' : `Parry ${rival}.`, { how: rhythmHow() });
+    guide.set(ctx.song ? 'Listening for the beat…' : job, { how: rhythmHow() });
     wrap.append(guide.el, place);
     win.main.replaceChildren(wrap);
     const cheer = partner ? createCheer(partner) : null;
@@ -91,6 +91,9 @@ export async function runRhythm(win, ctx) {
     chart ||= chartStandard({ difficulty: ctx.difficulty, rng });
     bout = newBout({ chart, difficulty: ctx.difficulty, assist: assistOn(s), me: ctx.me });
 
+    const board = { board: ctx.bestKey, label: `${label} (${style.label.toLowerCase()})`, profs: style.profs, taste: 'sparring', top: TOP, partner };
+    place.before(chaseLine(board, () => bout.points));
+
     let bad = 0;
     function onEvent(e) {
         const hit = e.type === 'perfect' || e.type === 'good' || e.type === 'early' || e.type === 'late';
@@ -111,7 +114,6 @@ export async function runRhythm(win, ctx) {
         speak('end', '', rewards.grade);
         const record = saveDrillBest(ctx.bestKey, bout);
         const stat = runStatsOf(activeCombatType()).speed; const worth = trainingPoints(rewards.grade, ctx.difficulty);
-        const board = { board: ctx.bestKey, label: `${label} (${style.label.toLowerCase()})`, profs: style.profs, taste: 'sparring', top: TOP, partner };
         const real = bout.perfect + bout.good + bout.miss;
         const lines = settleActivity({
             activityId: ctx.activityId, label, partner, subject: ctx.subject || '', lines: win.talk(), extra: scoreNews(board, record, bout.points),
@@ -128,7 +130,7 @@ export async function runRhythm(win, ctx) {
     }
     const back = await Promise.race([readWalkPictures().then(() => scenePicture(PLACES[ctx.world] || ['town'])), new Promise(done => { setTimeout(() => done(''), 1200); })]).catch(() => '');
     if (!here()) return null;
-    guide.set(note || `Parry ${rival}.`, { how: 'Press each strike as it lands. Leave the grey ones with a cross.' });
+    guide.set(note || job, { how: 'Press each strike as it lands. Leave the grey ones with a cross.' });
     if (!music) sfx('activity_drill_whistle');
     stage = createRhythmStage({ bout, style, song: music, backdrop: back || '', calm: calm(), rival: partner || '', face: cheer?.el || null, isOpen: () => win.isOpen(), onEvent, onOver: finish });
     place.append(stage.el);

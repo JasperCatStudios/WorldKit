@@ -1,4 +1,5 @@
 import test from 'node:test';
+import * as E from '../src/explore-core.js';
 import assert from 'node:assert/strict';
 import { SIDE, MAX_HERE, normalizePlace, normalizeSet, normalizeSets, setsFor, readShared, placeName, guessSpots, safePicture, walkWay, entryOf, nearestFree, isFree, whoIsWhere, welcome, standing, spotActivity } from '../src/explore-core.js';
 import { GENERIC_PRESET, GENERIC_ACTIVITIES, normalizePreset } from '../src/activity-config-core.js';
@@ -89,4 +90,44 @@ test('what is done in a place is found in every world', () => {
         assert.equal(spotActivity({ activity: 'explore' }, acts, kind), null);
     }
     assert.equal(spotActivity({ activity: 'smithing' }, normalizePreset(BLEACH_PRESET).activities, kind), null, 'another craft is not smithing');
+});
+
+test('a folder of pictures is a set: its explore.json is optional, and its name says which world', () => {
+    const url = (rel) => `/user/images/worldkit-kit/${rel.replace(/\//g, '--')}`;
+    const bare = E.setFromPack('explore/black-clover', ['Black Bulls Base.webp', 'Fishing Pond.webp'], null, url);
+    assert.deepEqual([bare.type, bare.id, bare.places.map(p => p.name)], ['bc', 'black-clover', ['Black Bulls Base', 'Fishing Pond']]);
+    assert.equal(bare.places[1].spots[0].activity, 'fish');
+    const raw = { id: 'gm', name: 'GM', type: 'fe', worlds: ['Mine'], places: [{ name: 'Hall', picture: 'hall.webp', about: 'Big.', seats: [{ x: 2, y: 3 }, { x: 99, y: 1 }] }, { name: 'Gone', picture: '../evil.webp' }] };
+    const set = E.setFromPack('explore/fe', ['hall.webp', 'yard.webp'], raw, url);
+    assert.deepEqual([set.places.map(p => p.name), set.worlds, set.places[1].picture], [['Hall', 'Gone', 'Yard'], [], '']);
+    assert.deepEqual(set.places[0].seats, [{ x: 2, y: 3 }]);
+    assert.deepEqual(E.normalizeSet(JSON.parse(JSON.stringify(set))), set, 'reading it again changes nothing');
+    assert.equal(E.safePicture('/scripts/extensions/third-party/Worldkit-Content/explore/a%20b.webp').length > 0, true); assert.equal(E.safePicture('/scripts/extensions/third-party/../x.webp'), '');
+});
+
+test('sets for a kind of world show in it, after the ones made for the world; your own version of a kit set wins', () => {
+    const s = (id, more) => E.normalizeSet({ id, name: id, places: [{ name: 'A' }], ...more });
+    const all = [s('any'), s('fe', { type: 'fe' }), s('bl', { type: 'bleach' }), s('mine', { worlds: ['W'], type: 'bleach' })];
+    assert.deepEqual(E.setsFor(all, 'W', 'fe').map(x => x.id), ['mine', 'fe', 'any']); assert.deepEqual(E.setsFor(all, 'Z', '').map(x => x.id), ['any']);
+    const own = s('fe', { name: 'Changed' }); assert.deepEqual(E.withKit([own], [all[1], all[2], all[2]]).map(x => x.name), ['Changed', 'bl']);
+});
+
+test('the place the story means is found by name, by another name, and the most exact one wins', () => {
+    const places = E.normalizeSet({ name: 'x', places: [{ name: 'Library' }, { name: 'Dining Hall', aliases: ['mess hall'] }, { name: 'Hall' }, { name: "Knights' Hall" }] }).places;
+    const at = (w) => E.placeInWords(places, w)?.name || '';
+    assert.equal(at('Garreg Mach Monastery - Dining Hall'), 'Dining Hall'); assert.equal(at('The Library, upper floor'), 'Library'); assert.equal(at('Library - Knights Hall'), "Knights' Hall");
+    assert.equal(at('They met in the crowded mess hall at noon.'), 'Dining Hall'); assert.equal(at('A shallow river'), ''); assert.equal(at(''), ''); assert.equal(at(null), '');
+});
+
+test('whoever is in the scene is where the story is, once, and seats are used', () => {
+    const set = E.normalizeSet({ name: 'x', places: [{ name: 'Yard', seats: [{ x: 5, y: 5 }, { x: 9, y: 5 }, { x: 14, y: 5 }] }, { name: 'Pond' }] });
+    const people = Array.from({ length: 9 }, (_, i) => `P${i}`);
+    for (let d = 0; d < 20; d++) {
+        const w = E.whoIsWhere(set, people, `d${d}`, { place: 'yard', names: ['P1', 'p7'] });
+        assert.ok(w.yard.includes('P1') && w.yard.includes('P7')); assert.equal(new Set(Object.values(w).flat()).size, Object.values(w).flat().length);
+        const st = E.standing(set.places[0], w.yard, `d${d}`, { x: 12, y: 20 }); const sit = st.filter(p => p.sits);
+        assert.equal(new Set(sit.map(p => p.x)).size, sit.length); assert.ok(sit.every(p => [5, 9, 14].includes(p.x)));
+    }
+    const line = E.storyLine({ user: 'Mira', place: E.normalizePlace({ name: 'Yard', about: 'A quiet yard' }), company: 'Lena', others: ['Lena', 'Tom'] });
+    assert.equal(line, 'Mira and Lena have gone to: Yard. A quiet yard. Also there: Tom. The scene goes on there.');
 });

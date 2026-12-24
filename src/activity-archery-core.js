@@ -211,9 +211,9 @@ export function archeryRewards(s) {
 }
 /** What a faultless round scores: the top of its leaderboard. */
 export const topArchery = () => FULL * 10 + STREAK * Array.from({ length: SHOTS - 1 }, (_, i) => Math.min(5, i + 1)).reduce((a, b) => a + b, 0);
-/** The round in plain words, for the partner's talk and the record. */
-export function describeArchery(s, rival = 'the rival') {
+/** The round in plain words, for the partner's talk and the record. `rival` is who shoots against the player, '' for nobody. */
+export function describeArchery(s, rival = '') {
     const o = archeryOutcome(s);
-    if (!s.over) return `${s.weapon.label.toLowerCase()} on the range, shot ${Math.min(SHOTS, s.n + 1)} of ${SHOTS}: the player has ${o.mine}, ${rival} has ${o.theirs}`;
-    return `${s.weapon.label.toLowerCase()} on the range: ${o.mine} to ${o.theirs}, ${o.winner === 'player' ? `the player beat ${rival}` : o.winner === 'draw' ? `a draw with ${rival}` : `${rival} won`}; ${s.hits.filter((h, i) => h >= 10 && (i < SHOTS - 1 || h === 30)).length} bullseyes`;
+    if (!s.over) return `${s.weapon.label.toLowerCase()} on the range, shot ${Math.min(SHOTS, s.n + 1)} of ${SHOTS}: the player has ${o.mine}${rival ? `, ${rival} has ${o.theirs}` : ''}`;
+    return `${s.weapon.label.toLowerCase()} on the range: ${!rival ? `${o.mine} of ${FULL}` : `${o.mine} to ${o.theirs}, ${o.winner === 'player' ? `the player beat ${rival}` : o.winner === 'draw' ? `a draw with ${rival}` : `${rival} won`}`}; ${s.hits.filter((h, i) => h >= 10 && (i < SHOTS - 1 || h === 30)).length} bullseyes`;
 }

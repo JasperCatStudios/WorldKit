@@ -7,7 +7,7 @@ import { settleActivity, sfx, activitySettings, saveDrillBest, scoreNews } from 
 import { talker, resultCard } from './harvest-ui.js';
 import { guideBox, pick } from './guide.js';
 import { whenGone } from './gone.js';
-import { boardCard } from './board.js';
+import { boardCard, chaseLine } from './board.js';
 import { createCheer } from './cheer.js';
 import { createArcheryStage } from './archery-stage.js';
 import { LANES } from './archery-draw.js';
@@ -36,14 +36,14 @@ export function runArchery(win, ctx) {
     const { partner, label, onLeave, onAgain } = ctx;
     const s = activitySettings();
     const weapon = WEAPONS[ctx.weapon];
-    const rival = partner || 'Rival';
+    const rival = partner;
     const round = newArchery({ weapon: ctx.weapon, aim: ctx.aim, help: ctx.help, difficulty: ctx.difficulty, assist: assistOn(s), me: ctx.me, them: ctx.them || ctx.me, rng: ctx.rng || Math.random });
     let finished = false; let stage = null;
     win.resetTalk();
     win.setView('play');
     win.setTitle(label, ctx.icon || 'fa-bullseye');
     win.setHelp([
-        { title: 'The goal', text: `Ten shots, nearest the middle counts most: 10 for a bullseye, 1 at the rim. The last one, at 40 m, counts three times. ${rival} shoots after each of yours.` },
+        { title: 'The goal', text: `Ten shots, nearest the middle counts most: 10 for a bullseye, 1 at the rim. The last one, at 40 m, counts three times. ${partner ? `${partner} shoots after each of yours.` : 'The line over the range says whose score is next to beat.'}` },
         { title: 'How to aim', text: archeryHow(round.aim, round.help) },
         { title: 'Wind', text: 'The flag and the arrow at the top show the wind. It pushes a slow shot more than a fast one. On the hard setting there is no yellow dot.' },
         { title: 'Your stats', text: 'Your combat sheet counts: handling keeps your hand steadier, speed draws faster, and the third stat lets you hold a full draw for longer. Your rank in the skill is a little forgiving at the rings. Your partner shoots as well as their own sheet says.' },
@@ -52,8 +52,10 @@ export function runArchery(win, ctx) {
     const speak = talker(win, partner, label, () => describeArchery(round, rival));
     win.onSay((text) => { speak('chat', text); });
     const wrap = el('div', 'snpc-act-flight'); const guide = guideBox(); const place = el('div', 'snpc-fly-place');
-    guide.set(`Ten shots against ${rival}.`, { how: archeryHow(round.aim, round.help) });
-    wrap.append(guide.el, place);
+    guide.set(partner ? `Ten shots against ${partner}.` : 'Ten shots. Nearest the middle counts most.', { how: archeryHow(round.aim, round.help) });
+    const board = { board: ctx.bestKey, label: `${label} (${weapon.label.toLowerCase()})`, profs: weapon.profs, top: topArchery(), partner };
+    // Alone, the scores of others are what there is to beat; a partner is beaten shot by shot.
+    wrap.append(guide.el, ...(partner ? [] : [chaseLine(board, () => round.points)]), place);
     win.main.replaceChildren(wrap);
     const cheer = partner ? createCheer(partner) : null;
     const stop = () => { stage?.stop(); cheer?.stop(); };
@@ -66,7 +68,7 @@ export function runArchery(win, ctx) {
             sfx('activity_bow_hit'); if (e.ring >= 9) sfx('activity_mech_perfect'); buzz(28);
             if (e.ring === 10) cheer?.react('delighted', ['Dead centre!', 'Show-off.', 'Beautiful.']); else if (e.ring >= 7) cheer?.react('pleased', ['Clean shot.', 'Good. Again.']); else cheer?.react('neutral', ['It counts.', 'Nearer the middle.']);
         } else if (e.type === 'miss') { sfx('activity_bow_miss'); cheer?.react('uneasy', ['The wind took it.', 'Breathe out, then let go.']); }
-        else if (e.type === 'round' && round.round === 3) speak('moment', '', '', `the last, long shot is next: the player has ${archeryOutcome(round).mine}, ${rival} has ${archeryOutcome(round).theirs}`);
+        else if (e.type === 'round' && round.round === 3) speak('moment', '', '', `the last, long shot is next: the player has ${archeryOutcome(round).mine}${partner ? `, ${partner} has ${archeryOutcome(round).theirs}` : ''}`);
     }
     function finish() {
         if (finished || !win.isOpen() || !wrap.isConnected) return;
@@ -78,15 +80,14 @@ export function runArchery(win, ctx) {
         const type = activeCombatType();
         const stat = (type?.stats || []).find(x => x.id === weapon.stat) || runStatsOf(type).handling;
         const points = trainingPoints(rewards.grade, round.difficulty);
-        const told = out.winner === 'player' ? `You beat ${rival}` : out.winner === 'draw' ? `A draw with ${rival}` : `${rival} won`;
-        const board = { board: ctx.bestKey, label: `${label} (${weapon.label.toLowerCase()})`, profs: weapon.profs, top: topArchery(), partner };
+        const told = !partner ? { perfect: 'A master\'s round', good: 'Well shot', fair: 'A fair round', poor: 'The wind won' }[rewards.grade] : out.winner === 'player' ? `You beat ${rival}` : out.winner === 'draw' ? `A draw with ${rival}` : `${rival} won`;
         const lines = settleActivity({
             activityId: ctx.activityId, label, partner, subject: ctx.subject || '', lines: win.talk(), extra: scoreNews(board, record, round.points),
             winners: partner ? (out.winner === 'player' ? [win.userName] : out.winner === 'rival' ? [partner] : []) : [],
-            summary: `${label}, ${weapon.label.toLowerCase()}${partner ? ` with ${partner}` : ' alone'}: ${out.mine} to ${out.theirs}${partner ? `, ${out.winner === 'player' ? `${win.userName} won` : out.winner === 'draw' ? 'a draw' : `${partner} won`}` : ''}, ${round.points} points.`,
+            summary: `${label}, ${weapon.label.toLowerCase()}${partner ? ` with ${partner}` : ' alone'}: ${partner ? `${out.mine} to ${out.theirs}, ${out.winner === 'player' ? `${win.userName} won` : out.winner === 'draw' ? 'a draw' : `${partner} won`}` : `${out.mine} of ${FULL}`}, ${round.points} points.`,
             rewards: { ...rewards, trainStat: stat && points ? { stat: stat.id, points, partner: true } : null },
         });
-        const top = [`You ${out.mine} of ${FULL}, ${rival} ${out.theirs}.`, `${round.points} points, ${round.hits.filter(h => h > 0).length} of ${SHOTS} on the target, best chain ${round.bestChain}.`];
+        const top = [partner ? `You ${out.mine} of ${FULL}, ${partner} ${out.theirs}.` : `${out.mine} of ${FULL} on the rings.`, `${round.points} points, ${round.hits.filter(h => h > 0).length} of ${SHOTS} on the target, best chain ${round.bestChain}.`];
         if (record.isBest) top.push(record.previous ? `A new best! Your old best was ${record.previous.points}.` : 'Your first score here, and your best so far.');
         else if (record.previous) top.push(`Your best here is ${record.previous.points}.`);
         resultCard({ title: told, grade: rewards.grade, extra: record.isBest ? 'new best' : '', lines: [...top, ...lines], again: 'Shoot again', onAgain, onLeave, win });

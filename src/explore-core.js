@@ -3,6 +3,8 @@
  * the picture is optional: with nothing marked, the whole place can be walked on, people stand about in it, and it is reached
  * from the list of places. Walls, doors, things to do and who is often there make it better. Pure, so it can be tested.
  */
+import { foldPlace } from './scene-locations.js';
+
 export const SIDE = 24;
 export const MAX_HERE = 5;
 export const EXPLORE_FORMAT = 'worldkit-explore';
@@ -13,8 +15,8 @@ const whole = (v) => (Number.isInteger(Number(v)) && String(v ?? '').trim() !== 
 const list = (v, max) => (Array.isArray(v) ? v : []).slice(0, max);
 const names = (v, max) => [...new Set(list(v, max).map(n => text(n, 80)).filter(Boolean))];
 
-/** Only a picture of this SillyTavern or a plain web address: a shared set cannot bring anything else in. */
-export const safePicture = (v) => { const s = String(v ?? '').trim().slice(0, 500); return /^(\/?user\/images\/|https?:\/\/)[^\s"'()<>\\]+$/i.test(s) && !s.includes('..') ? s : ''; };
+/** A picture of this SillyTavern (your own, or of a Content Kit) or a plain web address: a shared set cannot bring anything else in. */
+export const safePicture = (v) => { const s = String(v ?? '').trim().slice(0, 500); return /^(\/?user\/images\/|\/scripts\/extensions\/third-party\/|https?:\/\/)[^\s"'()<>\\]+$/i.test(s) && !s.includes('..') ? s : ''; };
 
 /** "blueLions_dorm2" is "Blue Lions dorm 2". */
 export function placeName(file) {
@@ -48,6 +50,10 @@ export function normalizePlace(raw) {
         doors: list(r.doors, 24).map(d => ({ ...at(d), to: slug(d?.to) })).filter(d => d.x !== null && d.to),
         spots: list(r.spots, 24).map(s => ({ ...at(s), activity: slug(s?.activity), label: text(s?.label, 40) })).filter(s => s.activity),
         people: names(r.people, 40),
+        // What it is like, for the talks and the story; other names the story may use for it; where one can sit.
+        about: text(r.about, 300),
+        aliases: names(r.aliases, 12),
+        seats: list(r.seats, 60).map(at).filter(s => s.x !== null),
     };
 }
 
@@ -61,7 +67,7 @@ export function normalizeSet(raw) {
         for (let n = 2; places.some(q => q.id === p.id); n++) p.id = `${base}-${n}`;
         places.push(p);
     }
-    return { id: slug(r.id || name) || 'maps', name, worlds: names(r.worlds, 40), away: names(r.away, 100), places };
+    return { id: slug(r.id || name) || 'maps', name, worlds: names(r.worlds, 40), type: slug(r.type), away: names(r.away, 100), places };
 }
 
 export function normalizeSets(raw) {
@@ -74,11 +80,66 @@ export function normalizeSets(raw) {
     return out;
 }
 
-/** The sets of this world: the ones made for it first, then those for every world. */
-export const setsFor = (sets, world) => {
-    const own = sets.filter(s => s.places.length && s.worlds.includes(String(world ?? '')));
-    return [...own, ...sets.filter(s => s.places.length && !s.worlds.length)];
+/** The sets of this world: the ones made for it, then those for every world of its kind (its combat rules), then those for all. */
+export const setsFor = (sets, world, type = '') => {
+    const full = sets.filter(s => s.places.length);
+    const named = full.filter(s => s.worlds.includes(String(world ?? '')));
+    const kind = slug(type);
+    return [...named, ...full.filter(s => !s.worlds.length && s.type && s.type === kind), ...full.filter(s => !s.worlds.length && !s.type)];
 };
+
+/* ------------------------------------------------------------------ packs of the Content Kit */
+
+const FOLDER_TYPES = [[/^(fire-?emblem|fe)/, 'fe'], [/^bleach/, 'bleach'], [/^(black-?clover|bc)/, 'bc'], [/^(attack-?on-?titan|aot)/, 'aot']];
+
+/**
+ * A folder of pictures as a set. Its explore.json (`raw`) is optional: every picture it does not speak of is a place named after its
+ * file, and the folder's name says which kind of world it is for.
+ * @param {string} path 'explore/fire-emblem'
+ * @param {string[]} files the pictures in it
+ * @param {(rel: string) => string} url where a file of the kit is read from
+ */
+export function setFromPack(path, files, raw, url) {
+    const folder = String(path).split('/').pop();
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const fileOf = (p) => files.find(f => f === p?.picture) || '';
+    const said = list(r.places, 200);
+    const used = new Set(said.map(fileOf));
+    const extra = files.filter(f => !used.has(f)).map(f => ({ name: placeName(f), picture: f, spots: guessSpots(placeName(f)) }));
+    const type = r.type ?? FOLDER_TYPES.find(([re]) => re.test(folder.toLowerCase()))?.[1] ?? '';
+    return normalizeSet({ ...r, id: r.id || folder, name: r.name || placeName(folder), type, worlds: [], places: [...said, ...extra].map(p => ({ ...p, picture: fileOf(p) ? url(`${path}/${fileOf(p)}`) : '' })) });
+}
+
+/** Your own sets, then those of the kit you have not made your own: one you changed is kept as yours, under the same id. */
+export const withKit = (own, kit) => [...own, ...kit.filter((k, i) => !own.some(s => s.id === k.id) && kit.findIndex(q => q.id === k.id) === i)];
+
+/* ------------------------------------------------------------------ the story */
+
+/**
+ * The place the story's own words mean ("Garreg Mach - Dining Hall"), or null. A part that is just its name counts before a name
+ * somewhere in the words, the last part before the first (it is the most exact), and a longer name before a shorter.
+ */
+export function placeInWords(places, words) {
+    const parts = String(words ?? '').split(/\s[-–—]\s|[,;:>/|()\n]/).map(foldPlace).filter(Boolean);
+    const all = ` ${foldPlace(words)} `;
+    let best = null; let top = 0;
+    for (const p of places) for (const n of [p.name, ...p.aliases].map(foldPlace)) {
+        if (n.length < 3) continue;
+        const part = parts.lastIndexOf(n);
+        const score = part >= 0 ? 10000 + part * 100 + n.length : all.includes(` ${n} `) ? n.length : 0;
+        if (score > top) { top = score; best = p; }
+    }
+    return best;
+}
+
+/** The report that takes the story to where the player is. */
+export function storyLine({ user, place, company = '', others = [] }) {
+    const also = others.filter(n => n !== company);
+    return `${user}${company ? ` and ${company}` : ''} ${company ? 'have' : 'has'} gone to: ${place.name}.${place.about ? ` ${place.about.replace(/([^.!?])$/, '$1.')}` : ''}${also.length ? ` Also there: ${also.join(', ')}.` : ' Nobody else is there.'} The scene goes on there.`;
+}
+
+/** Whether a line is such a report. */
+export const isStoryLine = (line) => /^.+ (has|have) gone to: .+ The scene goes on there\.$/.test(line);
 
 /** A set read from a shared file: { ok, set } or { ok: false, reason }. */
 export function readShared(json) {
@@ -154,13 +215,17 @@ export const welcome = (set, people) => { const away = new Set(set.away.map(n =>
 /**
  * Who is in every place at one time: everybody is in one place only. Somebody who is often somewhere is there two times out of
  * three; otherwise, like everybody else, they are anywhere. A full place sends the next one on.
+ * @param {{ place: string, names: string[] }|null} story where the story is and who is in its scene: they are there, whatever the time
  * @returns {Record<string, string[]>} by place id
  */
-export function whoIsWhere(set, people, seed) {
+export function whoIsWhere(set, people, seed, story = null) {
     const out = Object.fromEntries(set.places.map(p => [p.id, []]));
     if (!set.places.length) return out;
     const order = [...new Set(people)].map(n => [hash(`${seed}|who|${n}`), n]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1));
+    const cast = new Set(story && out[story.place] ? story.names.map(n => n.toLowerCase()) : []);
+    for (const [, name] of order) if (cast.has(name.toLowerCase()) && out[story.place].length < MAX_HERE + 3) out[story.place].push(name);
     for (const [h, name] of order) {
+        if (cast.has(name.toLowerCase())) continue;
         const key = name.toLowerCase();
         const usual = set.places.filter(p => p.people.some(n => n.toLowerCase() === key));
         const pool = usual.length && h % 3 ? usual : set.places;
@@ -180,7 +245,11 @@ export function standing(place, people, seed, entry) {
         // Off the edge, where half of them would be cut away.
         .filter(t => t.x > 0 && t.x < SIDE - 1 && t.y > 1 && t.y < SIDE - 1 && Math.hypot(t.x - entry.x, t.y - entry.y) > 2.5 && !place.doors.some(d => Math.hypot(d.x - t.x, d.y - t.y) < 2));
     const out = [];
+    const free = place.seats.filter(s => Math.hypot(s.x - entry.x, s.y - entry.y) > 1);
     for (const name of people) {
+        // About half of them sit, where there are seats.
+        const h = hash(`${seed}|${place.id}|sit|${name}`);
+        if (free.length && h % 2) { out.push({ name, ...free.splice((h >>> 1) % free.length, 1)[0], sits: true }); continue; }
         const ranked = tiles.map(t => [hash(`${seed}|${place.id}|${name}|${t.x},${t.y}`), t]).sort((a, b) => a[0] - b[0]).map(r => r[1]);
         const spot = [3.5, 2, 1].map(gap => ranked.find(t => out.every(o => Math.hypot(o.x - t.x, o.y - t.y) >= gap))).find(Boolean);
         if (spot) out.push({ name, ...spot });

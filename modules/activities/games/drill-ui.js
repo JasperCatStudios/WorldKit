@@ -1,4 +1,5 @@
 import { assistOn, touchDevice } from '../../../src/touch-ease.js';
+import { isSpar } from '../../../src/drill-presets.js';
 import { drillRewards } from '../../../src/activity-drill-core.js';
 import {
     newMoveRun, stepMoveRun, actMoveRun, moveView, swipeDir, keyDir, combineDirs, laneOfKey, cellOfKey, sparOutcome, describeMoveRun, topScore, TWIST_TEXT,
@@ -10,7 +11,7 @@ import { settleActivity, sfx, activitySettings, drillBest, saveDrillBest, scoreN
 import { bigButton, talker, resultCard } from './harvest-ui.js';
 import { guideBox, pick } from './guide.js';
 import { createRangePainter, rangeOf, RANGES } from './range-draw.js';
-import { boardCard } from './board.js';
+import { boardCard, chaseLine } from './board.js';
 import { createCheer } from './cheer.js';
 
 /**
@@ -93,6 +94,7 @@ export function runDrill(win, ctx) {
     const spar = !exam && partner ? { tier: ctx.partnerTier || 0 } : null;
     const run = newMoveRun(drill, { difficulty: ctx.difficulty, assist, twist: ctx.twist || '', mechanic: ctx.mechanic || '', spar, rng: ctx.rng || Math.random });
     const mech = run.mechanic;
+    const fight = isSpar(drill);
     const range = mech === 'track' ? RANGES[rangeOf(worldId())] : null;
     const own = drill.terms?.mark || 'target';
     const mark = range && own === 'target' ? range.mark : own;
@@ -112,13 +114,13 @@ export function runDrill(win, ctx) {
         { title: 'The goal', text: `${run.rounds} rounds. ${ctx.subjectLabel ? `Each good round trains ${ctx.subjectLabel}.` : 'Hit as many as you can.'}` },
         { title: 'How it works', text: moveHelp(mech, mark, drill.terms?.action || 'Tap', lanesNow, range?.friend) },
         { title: 'Combo and points', text: 'Every hit in a row adds to your combo, and a longer combo makes each hit worth more points. The drill also speeds up a little with each hit. A miss ends the combo. Your best score is kept.' },
-        ...(spar ? [{ title: 'The spar', text: `The last three rounds are a spar against ${partner}: they come quicker, and ${partner} scores too. Beat their points to win the spar.` }] : []),
+        ...(spar ? [!fight ? { title: 'Side by side', text: `For the last three rounds ${partner} works beside you, and they come quicker. See which of you gets more done.` } : { title: 'The spar', text: `The last three rounds are a spar against ${partner}: they come quicker, and ${partner} scores too. Beat their points to win the spar.` }] : []),
         ...(ctx.twist ? [{ title: 'The twist', text: TWIST_TEXT[ctx.twist] }] : []),
         { title: 'The result', text: 'Your hits decide the grade. A better grade trains the skill more. A drill can be done again and again.' },
         { title: 'Settings', text: assist ? 'Timing is easier on a touch screen, or with "Easier timing" on.' : '"Easier timing" in the Activities settings makes every move more forgiving.' },
     ]);
 
-    const speak = talker(win, partner, label, () => describeMoveRun(run, mark));
+    const speak = talker(win, partner, label, () => describeMoveRun(run, mark, fight));
     win.onSay((text) => { speak('chat', text); });
 
     /* ------------------------------------------------------------------ the frame of the screen */
@@ -145,7 +147,10 @@ export function runDrill(win, ctx) {
     const bestLine = el('small', 'snpc-act-note is-small snpc-drill-best', best ? `Your best here: ${best.points} points (combo ${best.combo}).` : '');
     bestLine.hidden = !best;
     const guide = guideBox();
-    wrap.append(hud, guide.el, sparBanner, stage, status, controls, bestLine);
+    const board = { board: ctx.bestKey || ctx.activityId || drill.id, label, profs: [ctx.subject || drill.prof].filter(Boolean), top: topScore(run.rounds, mech), partner };
+    const lastBit = fight ? 'the spar against the player begins' : `the last rounds begin, and now you work beside the player`;
+    const lastTold = fight ? `${partner} squares up for the spar!` : `${partner} joins in beside you!`;
+    wrap.append(hud, guide.el, ...(exam ? [] : [chaseLine(board, () => run.points, () => !sparBanner.hidden)]), sparBanner, stage, status, controls, bestLine);
     win.main.replaceChildren(wrap);
 
     let popTimer = 0;
@@ -403,7 +408,7 @@ export function runDrill(win, ctx) {
         comboBox.classList.toggle('is-hot', run.combo >= 5);
         pointsText.textContent = `${run.points} pts`;
         sparBanner.hidden = !v.spar;
-        if (v.spar && run.spar) sparBanner.textContent = `Spar with ${partner}: you ${run.spar.mine}, ${partner} ${run.spar.theirs}`;
+        if (v.spar && run.spar) sparBanner.textContent = `${fight ? 'Spar' : 'Side by side'} with ${partner}: you ${run.spar.mine}, ${partner} ${run.spar.theirs}`;
 
         if (mech === 'target') {
             const t = parts.target;
@@ -488,9 +493,9 @@ export function runDrill(win, ctx) {
             if (e.type === 'stray') { if (!parts.track) pop('Off!', 'miss'); else status.textContent = 'Off the mark.'; buzz(25); continue; }
             if (e.type === 'friend') { sfx('activity_drill_miss'); buzz(45); status.textContent = `That was a ${range.friend}!${e.cost ? ` -${e.cost}` : ''}`; cheer?.react('displeased', ['Hey! Not that one!']); continue; }
             if (e.type === 'focus') { sfx('activity_mech_good'); status.textContent = 'Focus: everything slows down.'; cheer?.react('neutral', ['Everything slows down. Use it.']); continue; }
-            if (e.type === 'rush') { status.textContent = e.spar || run.spar ? `${partner} squares up for the spar!` : 'Here they all come!'; cheer?.react('uneasy', ['Here they all come!']); if (run.spar) speak('moment', '', '', 'the spar against the player begins'); continue; }
+            if (e.type === 'rush') { status.textContent = e.spar || run.spar ? lastTold : 'Here they all come!'; cheer?.react('uneasy', ['Here they all come!']); if (run.spar) speak('moment', '', '', lastBit); continue; }
             if (e.type === 'progress') { sfx('activity_mech_good'); continue; }
-            if (e.type === 'appear') { if (status.textContent === 'Get ready...') status.textContent = 'Go!'; if (e.spar && e.index === run.spar?.from && run.mechanic !== 'beat' && !parts.track) { status.textContent = `${partner} squares up for the spar!`; speak('moment', '', '', 'the spar against the player begins'); } continue; }
+            if (e.type === 'appear') { if (status.textContent === 'Get ready...') status.textContent = 'Go!'; if (e.spar && e.index === run.spar?.from && run.mechanic !== 'beat' && !parts.track) { status.textContent = lastTold; speak('moment', '', '', lastBit); } continue; }
             if (e.type !== 'round') continue;
             sfx(e.quality === 'miss' ? 'activity_drill_miss' : 'activity_drill_hit');
             buzz(e.quality === 'miss' ? 45 : 12);
@@ -538,13 +543,12 @@ export function runDrill(win, ctx) {
         const hits = run.results.filter(q => q !== 'miss').length;
         const sparOut = sparOutcome(run);
         const record = saveDrillBest(ctx.bestKey || ctx.activityId || drill.id, run);
-        const sparText = !sparOut ? '' : sparOut.winner === 'player' ? `You won the spar against ${partner}, ${sparOut.mine} to ${sparOut.theirs}.`
+        const sparText = !sparOut ? '' : !fight ? (sparOut.winner === 'draw' ? `You and ${partner} kept pace, ${sparOut.mine} points each.` : `Side by side, ${sparOut.winner === 'player' ? `you got more done than ${partner}` : `${partner} got more done than you`}, ${Math.max(sparOut.mine, sparOut.theirs)} points to ${Math.min(sparOut.mine, sparOut.theirs)}.`) : sparOut.winner === 'player' ? `You won the spar against ${partner}, ${sparOut.mine} to ${sparOut.theirs}.`
             : sparOut.winner === 'partner' ? `${partner} won the spar, ${sparOut.theirs} to ${sparOut.mine}.` : `The spar with ${partner} was a draw, ${sparOut.mine} each.`;
-        const board = { board: ctx.bestKey || ctx.activityId || drill.id, label, profs: [ctx.subject || drill.prof].filter(Boolean), top: topScore(run.rounds, mech), partner };
         const lines = settleActivity({
             extra: scoreNews(board, record, run.points),
             activityId: ctx.activityId || drill.id, label, partner, subject: ctx.subject || '', lines: win.talk(),
-            winners: sparOut ? (sparOut.winner === 'player' ? [win.userName] : sparOut.winner === 'partner' ? [partner] : []) : [],
+            winners: sparOut && fight ? (sparOut.winner === 'player' ? [win.userName] : sparOut.winner === 'partner' ? [partner] : []) : [],
             summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${hits} of ${run.rounds} hit, ${run.points} points${sparText ? `; ${sparText.replace(/\.$/, '')}` : ''}.`,
             rewards: { grade: rewards.grade, levelXp: rewards.levelXp, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp },
         });

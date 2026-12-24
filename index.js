@@ -51,6 +51,7 @@ import { initVitalsSection } from './src/vitals-section.js';
 import { initInventory } from './src/inventory.js';
 import { initIdentity } from './src/identity.js';
 import { initSceneHeaderPrompt } from './src/scene-header-inject.js';
+import { initChatKeys } from './src/chat-keys.js';
 import { initSound } from './src/sound-runtime.js';
 import { initTagFilter } from './src/tag-filter.js';
 import { initInventorySection } from './src/inventory-section.js';
@@ -231,6 +232,7 @@ async function askAboutUnknownSpeaker(speakerName) {
 jQuery(async () => {
     try {
         initSettings();
+        initChatKeys();
         // The characters live in their own file: read it before anything looks at them.
         await loadCharacters();
         // Before the first request, so a saved choice is in force for it.

@@ -122,7 +122,7 @@ test('redraw: switching the side tabs and turning the phone mid-drill keeps one 
 
 test('spar: with a partner the last three rounds are a spar, and the result says who won', async () => {
     t.setDevice('desktop');
-    const { h } = start('popup', { partner: 'Mira', partnerTier: 1, rounds: 6 });
+    const { h } = start('popup', { partner: 'Mira', partnerTier: 1, drill: normalizeDrill({ id: 'sword', mechanic: 'popup', rounds: 6, terms: { mark: 'target', action: 'Tap' } }) });
     for (let i = 0; i < 30 && !h.run.over; i++) {
         if (h.run.results.length === 3 && h.run.phase === 'live') assert.equal(main().querySelector('.snpc-drill-spar').hidden, false, 'the spar banner shows');
         playRound(h.run);
@@ -130,6 +130,19 @@ test('spar: with a partner the last three rounds are a spar, and the result says
     t.advance(1500);
     const card = main().querySelector('.snpc-act-result');
     assert.match(card.textContent, /spar/);
+    main().replaceChildren();
+    t.advance(50);
+});
+
+test('a drill that is no fight is never called a spar, also with a partner', async () => {
+    t.setDevice('desktop');
+    const { h } = start('popup', { partner: 'Mira', partnerTier: 1, rounds: 6 });
+    let said = '';
+    for (let i = 0; i < 30 && !h.run.over; i++) { if (h.run.results.length === 3) said += main().querySelector('.snpc-drill-spar').textContent; playRound(h.run); }
+    t.advance(1500);
+    said += main().querySelector('.snpc-act-result').textContent;
+    assert.match(said, /side by side/i);
+    assert.doesNotMatch(said, /\bspar\b/i);
     main().replaceChildren();
     t.advance(50);
 });

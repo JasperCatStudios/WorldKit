@@ -64,7 +64,7 @@ async function loadRemote() {
     try {
         const { catalog, packs } = await readRemote();
         const { items } = normalizeCatalog(catalog);
-        const loose = items.filter(i => !['art', 'sounds', 'sprites', 'maps', 'combat-art', 'backdrops'].includes(i.type));
+        const loose = items.filter(i => !['art', 'sounds', 'sprites', 'maps', 'combat-art', 'backdrops', 'explore'].includes(i.type));
         const packed = packs.map((pack) => {
             const said = items.find(i => i.type === pack.type && i.file.startsWith(`${pack.path}/`) && i.type !== 'art');
             const what = pack.type === 'sounds' ? 'sound file' : 'picture';
@@ -601,11 +601,12 @@ function itemRow(item, rerender) {
     const said = item.type === 'art'
         ? 'Used straight from this download: nothing to copy. The pictures show as soon as the download is here. To use '
             + 'your own instead, put files with the same names under data/<your user>/user/images/worldkit-art/.'
+        : item.type === 'explore' ? `${item.description} Used straight from this download: open Activities, Leisure, Explore.`
         : item.type === 'workflow' ? 'A ComfyUI workflow for the Phone. Import saves it in your profile\'s workflows folder (user/workflows).'
         : item.description;
     if (said) text.append(document.createElement('br'), el('small', 'notes', said));
     row.append(text);
-    if (item.type === 'art') return row;   // nothing to import: WorldKit reads it from the download
+    if (item.type === 'art' || item.type === 'explore') return row;   // nothing to import: WorldKit reads it from the download
     if (item.link) {   // too big for the repository: it is kept elsewhere, and the browser opens the page
         row.append(button('Open the page', 'fa-arrow-up-right-from-square', () => { window.open(item.link, '_blank', 'noopener'); }, { title: item.link }));
         return row;
@@ -726,6 +727,7 @@ function packRow(item, rerender) {
         const out = await downloadPack(pack, { onProgress: progress });
         if (item.type === 'sprites' || item.type === 'maps') await (await import('./combat-map-art.js')).loadMapArt();
         if (item.type === 'combat-art') await (await import('./combat-art.js')).loadArtIndex(true);
+        if (item.type === 'explore') return `${out.files} place${out.files === 1 ? '' : 's'} to walk around in: Activities, Leisure, Explore.`;
         return `${out.files} picture${out.files === 1 ? '' : 's'} downloaded.${out.kept ? ` ${out.kept} of your own with the same name were left alone.` : ''}`;
     });
     if (busy) buttons.append(el('span', 'notes', 'Working... '), el('span', 'notes snpc-kit-progress', state.progress));

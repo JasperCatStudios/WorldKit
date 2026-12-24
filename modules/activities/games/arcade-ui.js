@@ -9,7 +9,7 @@ import { settleActivity, sfx, activitySettings, saveDrillBest, scoreNews, stopMu
 import { talker, resultCard } from './harvest-ui.js';
 import { guideBox, pick } from './guide.js';
 import { whenGone } from './gone.js';
-import { boardCard } from './board.js';
+import { boardCard, chaseLine } from './board.js';
 import { createCheer } from './cheer.js';
 import { createChainStage } from './chain-stage.js';
 import { createDodgeStage } from './dodge-stage.js';
@@ -75,6 +75,7 @@ export async function runArcade(win, ctx) {
     const cheer = partner ? createCheer(partner) : null; if (cheer) head.append(cheer.el); const stop = () => { stage?.stop(); cheer?.stop(); };
     whenGone(wrap, () => { finished = true; stop(); });
     const here = () => !finished && wrap.isConnected && win.isOpen();
+    const board = { board: ctx.bestKey, label: `${label} (${ctx.difficulty})`, profs: skin.profs, taste: A.taste, top: A.top(ctx.world, ctx.difficulty), partner };
     let bad = 0; let last = 0;
     function onEvent(e) {
         const sound = A.sounds[e.type]; const now = Date.now(); if (sound && !(e.type === 'jump' && now - last < 250)) { sfx(sound); if (e.type === 'jump') last = now; }
@@ -86,7 +87,6 @@ export async function runArcade(win, ctx) {
         const rewards = A.rewards(game); speak('end', '', rewards.grade);
         game.points ??= game.score; if (ctx.kind === 'quest') game.bestCombo = game.saved;
         const record = saveDrillBest(ctx.bestKey, game); const stat = runStatsOf(activeCombatType())[A.part]; const worth = trainingPoints(rewards.grade, ctx.difficulty);
-        const board = { board: ctx.bestKey, label: `${label} (${ctx.difficulty})`, profs: skin.profs, taste: A.taste, top: A.top(ctx.world, ctx.difficulty), partner };
         const lines = settleActivity({
             activityId: ctx.activityId, label, partner, subject: ctx.subject || '', lines: win.talk(), extra: scoreNews(board, record, game.points),
             summary: `${label}${label === skin.title ? '' : `, ${skin.title}`}${partner ? ` with ${partner}` : ' alone'}: ${A.told(game)} ${game.points} points.`,
@@ -106,6 +106,7 @@ export async function runArcade(win, ctx) {
     stage = A.stage({ game, calm: calm(), art, isOpen: () => win.isOpen(), onEvent, onOver: finish });
     // The job was told before the start; on a small screen only the controls stay.
     if (tall) guide.set(A.how(skin));
+    place.before(chaseLine(board, () => game.points ?? game.score));
     place.append(stage.el); stage.focus(); sfx('activity_drill_whistle'); speak('start');
     return { run: game, stage, stop: () => { finished = true; stop(); } };
 }

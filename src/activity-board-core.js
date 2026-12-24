@@ -41,6 +41,20 @@ export function makeBoard({ board, people = [], player = null, top, show = 5, ke
     };
 }
 
+/**
+ * Whose score to beat now: the lowest one still above the player's best and above what this run has made so far; the next one once
+ * that is passed. A partner on the board comes first, for as long as they are ahead of this run.
+ * @returns {{ name: string, points: number, best: number }} name '' when nobody is above the player; best: the player's own (0 without one)
+ */
+export function toBeat({ all = [], now = 0, partner = '' } = {}) {
+    const best = all.find(r => r.me)?.points || 0;
+    const others = all.filter(r => !r.me);
+    const mate = partner && others.find(r => r.name.trim().toLowerCase() === partner.trim().toLowerCase());
+    if (mate && mate.points >= now) return { name: mate.name, points: mate.points, best };
+    const next = others.filter(r => r.points > Math.max(best, now)).sort((a, b) => a.points - b.points)[0];
+    return { name: next?.name || '', points: next?.points || 0, best };
+}
+
 const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '');
 
 /**

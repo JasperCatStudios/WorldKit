@@ -21,7 +21,7 @@ export const clock = (sec) => { const t = Math.max(0, sec); return `${Math.floor
  * @returns {{ el: HTMLElement, stop: () => void, ok: boolean, where?: (p: object) => object }} ok is false when this browser cannot draw it;
  *   where tells the place on the picture of a place in the world (for tests)
  */
-export function createFlightStage({ run, rival = 'Rival', backdrop = '', calm = false, small = false, invert = false, corner = null, face = '', mate = '', isOpen = () => true, onEvent = () => {}, onOver = () => {} }) {
+export function createFlightStage({ run, rival = '', backdrop = '', calm = false, small = false, invert = false, corner = null, face = '', mate = '', isOpen = () => true, onEvent = () => {}, onOver = () => {} }) {
     const root = el('div', `snpc-fly is-${run.mount.move}`);
     root.tabIndex = 0;
     root.setAttribute('role', 'application');
@@ -105,7 +105,7 @@ export function createFlightStage({ run, rival = 'Rival', backdrop = '', calm = 
         const race = run.game === 'race';
         put(time, race ? clock(run.t) : clock(run.timeLeft));
         time.classList.toggle('is-low', !race && run.timeLeft < 10 && run.t > 0);
-        put(count, race ? `${ahead(run) ? '1st' : '2nd'} · lap ${run.lap}/${LAPS} · gate ${Math.min(run.next + 1, run.course.rings.length)}/${run.course.rings.length}` : `Rings ${run.got} of ${goalOf(run)}`);
+        put(count, race ? `${!run.rival ? '' : ahead(run) ? '1st · ' : '2nd · '}lap ${run.lap}/${LAPS} · gate ${Math.min(run.next + 1, run.course.rings.length)}/${run.course.rings.length}` : `Rings ${run.got} of ${goalOf(run)}`);
         put(points, `${run.points} pts${run.chain > 1 ? ` · chain ${run.chain}` : ''}`);
         const step = run.mount.move === 'step';
         (second || first).style.setProperty('--full', `${(step ? run.power / 3 : run.power) * 100}%`);
@@ -126,7 +126,7 @@ export function createFlightStage({ run, rival = 'Rival', backdrop = '', calm = 
         else if (e.type === 'ring' || e.type === 'gate') say(`+${e.gained}${e.gold ? ' and 5 seconds' : ''}`, e.gold || e.chain >= 5);
         else if (e.type === 'missed') shout(`Missed ${e.count > 1 ? `${e.count} gates` : 'a gate'}: +${e.count * 2} s`, 'is-bad');
         else if (e.type === 'lap') shout('Last lap!');
-        else if (e.type === 'over') shout(run.game === 'race' ? (run.finishedAt ? 'Finish!' : 'They are home!') : run.got === goalOf(run) ? 'Every ring!' : 'Time!');
+        else if (e.type === 'over') shout(run.game === 'race' ? (run.finishedAt ? 'Finish!' : run.rival ? 'They are home!' : 'Time!') : run.got === goalOf(run) ? 'Every ring!' : 'Time!');
         onEvent(e);
     }
 

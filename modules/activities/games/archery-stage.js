@@ -10,7 +10,7 @@ const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Arrow
 const typing = (t) => /^(input|textarea|select)$/i.test(t?.tagName || '') || t?.isContentEditable === true;
 
 /** @param {{ round: object, rival?: string, backdrop?: string, calm?: boolean, corner?: HTMLElement|null, isOpen?: () => boolean, onEvent?: (e: object) => void, onOver?: () => void }} o */
-export function createArcheryStage({ round: s, rival = 'Rival', backdrop = '', calm = false, corner = null, isOpen = () => true, onEvent = () => {}, onOver = () => {} }) {
+export function createArcheryStage({ round: s, rival = '', backdrop = '', calm = false, corner = null, isOpen = () => true, onEvent = () => {}, onOver = () => {} }) {
     const root = el('div', 'snpc-fly snpc-archery');
     root.tabIndex = 0;
     root.setAttribute('role', 'application');
@@ -29,7 +29,7 @@ export function createArcheryStage({ round: s, rival = 'Rival', backdrop = '', c
     function words() {
         const o = scoreOf(s); const w = Math.abs(s.wind);
         put(count, `Shot ${Math.min(SHOTS, s.n + 1)} of ${SHOTS}`);
-        put(points, `You ${o.mine} · ${rival} ${o.theirs}`);
+        put(points, rival ? `You ${o.mine} · ${rival} ${o.theirs}` : `${s.points} points`);
         put(wind, w < 0.4 ? 'No wind' : `${s.wind < 0 ? '◀ ' : ''}Wind ${w < 2 ? 'light' : w < 4 ? 'fresh' : 'strong'}${s.wind > 0 ? ' ▶' : ''}`);
     }
 
@@ -89,8 +89,8 @@ export function createArcheryStage({ round: s, rival = 'Rival', backdrop = '', c
     document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKeyUp); window.addEventListener('blur', letGo);
 
     function tell(e) {
-        if (e.type === 'hit') { say(`${e.ring === 10 ? 'Bullseye! ' : ''}+${e.got}`, e.ring >= 9 ? 'is-gold' : ''); say(`${rival}: ${e.rival}`, 'is-rival'); }
-        else if (e.type === 'miss') { say('Missed', 'is-bad'); say(`${rival}: ${e.rival}`, 'is-rival'); }
+        if (e.type === 'hit') { say(`${e.ring === 10 ? 'Bullseye! ' : ''}+${e.got}`, e.ring >= 9 ? 'is-gold' : ''); if (rival) say(`${rival}: ${e.rival}`, 'is-rival'); }
+        else if (e.type === 'miss') { say('Missed', 'is-bad'); if (rival) say(`${rival}: ${e.rival}`, 'is-rival'); }
         else if (e.type === 'ground') painter.puff(e.x, e.z);
         else if (e.type === 'round') shout(e.title);
         onEvent(e);

@@ -811,7 +811,7 @@ function showFlight(activity) {
     box.append(el('p', 'snpc-act-note', activity.blurb));
     const choose = (...a) => choiceRow(...a, () => paint());
     const rides = choose('What to ride', mounts.map(m => [m.id, m.label, m.blurb]), () => s.flightRide, (v) => { s.flightRide = v; });
-    const games = choose('The game', [['rings', 'Collect rings', 'As many as you can before time runs out.'], ['race', 'Race', partner.alone ? 'Two laps against a rival as good as you.' : `Two laps against ${partner.name}.`]], () => s.flightGame, (v) => { s.flightGame = v; });
+    const games = choose('The game', [['rings', 'Collect rings', 'As many as you can before time runs out.'], ['race', 'Race', partner.alone ? 'Two laps against the clock.' : `Two laps against ${partner.name}.`]], () => s.flightGame, (v) => { s.flightGame = v; });
     if (mounts.length > 1) box.append(rides.group);
     box.append(games.group);
     const sheet = el('div', 'snpc-fly-sheet');

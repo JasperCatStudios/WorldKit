@@ -1,4 +1,36 @@
 import { boardFor } from '../activities-runtime.js';
+import { toBeat } from '../../../src/activity-board-core.js';
+import { whenGone } from './gone.js';
+
+/**
+ * A line over a running game: whose score is next to beat, and the one after it once that is passed.
+ * @param {{ board: string, profs: string[], top: number, partner?: string, taste?: string }} o as for boardCard
+ * @param {() => number} now the points of this run
+ * @param {() => boolean} [away] true while something else says who is being played against
+ * @returns {HTMLElement}
+ */
+export function chaseLine(o, now, away = () => false) {
+    const box = document.createElement('p');
+    box.className = 'snpc-chase'; box.setAttribute('aria-live', 'polite');
+    const all = boardFor(o)?.all || [];
+    let last = null; let praise = 0;
+    const show = () => {
+        const points = Math.round(now() || 0);
+        const next = toBeat({ all, now: points, partner: o.partner });
+        if (last?.name && last.name !== next.name && points > last.points) { praise = 8; box.dataset.passed = last.name; }
+        last = next;
+        const passed = praise > 0 ? `You passed ${box.dataset.passed}! ` : '';
+        if (praise) praise--;
+        const text = passed + (next.name ? `To beat: ${next.name}, ${next.points.toLocaleString('en')} points` : points > next.best && points > 0 ? 'A new record!' : next.best ? `To beat: your own record, ${next.best.toLocaleString('en')} points` : '');
+        if (box.textContent !== text) box.textContent = text;
+        box.classList.toggle('is-passed', Boolean(passed));
+        box.hidden = !text || away();
+    };
+    show();
+    const timer = setInterval(show, 250);
+    whenGone(box, () => clearInterval(timer));
+    return box;
+}
 
 /**
  * The leaderboard under a training game (fork): the best of this world, and where the player stands.

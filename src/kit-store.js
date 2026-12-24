@@ -1,6 +1,7 @@
 import { getRequestHeaders } from '../../../../../script.js';
 import { getSettings, saveSettings } from './settings.js';
 import { DEFAULT_KIT_URL, kitFolderName, kitFileUrl, githubRepoOf, packsFromTree, flatName, packFileUrl, packOf, isPicture, trimSoundMap, runJobs } from './content-kit.js';
+import { setFromPack } from './explore-core.js';
 import { spriteFolderName } from './combat-map-core.js';
 import { ART_FOLDER } from './combat-art-core.js';
 
@@ -119,6 +120,13 @@ export async function downloadPack(pack, { groups = null, onProgress = () => {} 
             if (own && there.has(name.toLowerCase()) && !mine.has(name.toLowerCase())) { kept++; continue; }
             jobs.push({ rel: f.path, size: f.size, save: (blob) => savePicture(own || FOLDER, own ? name : flatName(f.path), blob) });
         }
+    }
+    if (pack.type === 'explore') {
+        // The places, with the pictures where they are kept here. A folder without an explore.json is a place for each picture.
+        const response = await fetch(rawUrl(`${pack.path}/explore.json`), { cache: 'no-cache' });
+        if (!response.ok && response.status !== 404) throw new Error(`GitHub did not send the places (${response.status}).`);
+        const set = setFromPack(pack.path, pack.files.map(f => f.path.slice(pack.path.length + 1)), response.ok ? await response.json() : null, (rel) => packFileUrl(rel, FOLDER));
+        jobs.push({ rel: '', size: 0, save: () => saveFile(flatName(`${pack.path}/explore.json`), new Blob([JSON.stringify(set)])) });
     }
     const saved = [];
     let done = 0;

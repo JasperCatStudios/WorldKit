@@ -30,7 +30,7 @@ async function open(from = null) {
     await runExplore(win, { activity, from, seat: (w, p, sub) => { w.setPartner(p.name, '', sub); w.setSolo(false); }, openActivity: (a, p, back) => calls.opened.push([a.id, p, back]), onPlace: (at) => { calls.at = at; }, onEdit: () => calls.edit++, onLeave: () => calls.leave++ });
     await settle();
     const stage = main().querySelector('.wk-exp-stage');
-    if (stage) stage.__rect = { left: 0, top: 0, width: 240, height: 240 };
+    if (stage) { stage.__rect = { left: 0, top: 0, width: 240, height: 240 }; main().querySelector(".wk-exp-world").__rect = stage.__rect; }
     const click = (x, y) => t.fire(stage, 'click', { clientX: x * 10 + 5, clientY: y * 10 + 5 });
     return { calls, stage, click };
 }

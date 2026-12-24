@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MOUNTS, GAMES, COUNTDOWN, mountsOf, makeCourse, newFlight, stepFlight, autopilot, goalOf, flightRewards, raceOutcome, describeFlight, targetOf, EDGE } from '../src/activity-flight-core.js';
+import { timeOf } from '../src/activity-flight-core.js';
 import { seeded } from '../src/activity-harvest-core.js';
 
 function fly(o, pilot = autopilot) {
@@ -122,4 +123,11 @@ test('a skilled rival is harder, and the words say who won', () => {
     const { s } = fly({ mount: 'broom', game: 'race' });
     assert.match(describeFlight(s, 'Asta'), /the player beat Asta/);
     assert.match(describeFlight(fly({ mount: 'broom' }).s), /rings, \d+ points/);
+});
+
+test('a race alone is against the clock: nobody else on the course, and it still ends and pays', () => {
+    const { s } = fly({ mount: 'broom', game: 'race', alone: true });
+    assert.equal(s.rival, null); assert.equal(s.over, true); assert.ok(timeOf(s) > 0 && s.par > 0); assert.equal(raceOutcome(s), null);
+    assert.match(flightRewards(s).grade, /good|perfect/); assert.match(describeFlight(s), /against the clock over: home in \d+ seconds/); assert.doesNotMatch(describeFlight(s), /rival|beat/);
+    const idle = newFlight({ mount: 'broom', game: 'race', alone: true }); for (let i = 0; i < 40000 && !idle.over; i++) stepFlight(idle, 0.05, {}); assert.equal(idle.over, true); assert.equal(flightRewards(idle).grade, 'poor');
 });

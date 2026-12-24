@@ -175,11 +175,12 @@ const STEP = 1 / 60;
 /**
  * A new run.
  * @param {{ mount: string, game?: string, difficulty?: string, assist?: boolean, tier?: number, rng?: () => number }} o
+ *   alone: a race against the clock, with nobody else on the course
  *   tier: the rival's skill, 0 to 4 (race), when there is no `them`
  *   me, them: what the player's and the rival's own sheets bring, each part 0 to 1 (runnerOf in activity-stat-core.js). A sheet
  *   only ever helps: with nothing in it a mount flies as it is.
  */
-export function newFlight({ mount, game = 'rings', difficulty = 'normal', assist = false, tier = 0, me = null, them = null, rng = Math.random }) {
+export function newFlight({ mount, game = 'rings', difficulty = 'normal', assist = false, tier = 0, me = null, them = null, alone = false, rng = Math.random }) {
     const g = GAMES.includes(game) ? game : 'rings';
     const d = DIFFS.includes(difficulty) ? difficulty : 'normal';
     const course = makeCourse({ mount, game: g, difficulty: d, rng });
@@ -189,7 +190,10 @@ export function newFlight({ mount, game = 'rings', difficulty = 'normal', assist
     const from = course.way.at(0);
     const pace = base.speed * (m.move === 'ride' ? 1.1 : 1);
     const limit = Math.round((course.way.length / pace) * by(d, 2.3, 1.8, 1.45) * (assist ? 1.15 : 1));
+    const quick = pace * m.rival * by(d, 0.82, 0.93, 1.02) * (them ? 0.93 + 0.08 * part(them, 'speed') + 0.04 * part(them, 'handling') + 0.06 * part(them, 'skill') : 0.94 + 0.03 * clamp(Number(tier) || 0, 0, 4));
     return {
+        // Alone there is nobody to race: a good time to be home in instead.
+        par: g === 'race' && alone ? (course.way.length * LAPS) / quick : 0,
         course, mount: m, game: g, difficulty: d, assist: Boolean(assist), rng, thrift: 1 + 0.7 * part(me, 'power'), knack: 0.9 * part(me, 'skill'),
         t: -COUNTDOWN, carry: 0, over: false, timeLeft: limit, limit,
         x: from.x, y: m.move === 'ride' ? course.ground(from.x, from.z) : Math.max(from.y, m.move === 'odm' ? 14 : 0), z: from.z, yaw: course.way.dir(0),
@@ -197,7 +201,7 @@ export function newFlight({ mount, game = 'rings', difficulty = 'normal', assist
         power: m.move === 'step' ? 3 : 1, wasDown: false,
         got: 0, chain: 0, bestChain: 0, chainLeft: 0, points: 0,
         next: 0, lap: 1, gatesPassed: 0, penalty: 0, finishedAt: 0,
-        rival: g === 'race' ? { t: 0, lap: 1, pace: pace * m.rival * by(d, 0.82, 0.93, 1.02) * (them ? 0.93 + 0.08 * part(them, 'speed') + 0.04 * part(them, 'handling') + 0.06 * part(them, 'skill') : 0.94 + 0.03 * clamp(Number(tier) || 0, 0, 4)), finishedAt: 0, x: from.x, y: from.y, z: from.z, yaw: 0, bank: 0 } : null,
+        rival: g === 'race' && !alone ? { t: 0, lap: 1, pace: quick, finishedAt: 0, x: from.x, y: from.y, z: from.z, yaw: 0, bank: 0 } : null,
     };
 }
 
@@ -358,7 +362,7 @@ function tick(s, input, events) {
         score(s, events, rings[i], 'gate');
         break;
     }
-    moveRival(s);
+    if (s.rival) moveRival(s);
     if (s.next >= rings.length) {
         if (s.lap < LAPS) { s.lap += 1; s.next = 0; for (const r of rings) { r.got = false; r.missed = false; } events.push({ type: 'lap', lap: s.lap }); }
         else {
@@ -369,7 +373,7 @@ function tick(s, input, events) {
         }
     }
     // A race is over when you are home, or ten seconds after the rival is, or when it has gone on far too long.
-    if (s.finishedAt || (s.rival.finishedAt && s.t > s.rival.finishedAt + 10) || s.t > s.limit * 3) { s.over = true; events.push({ type: 'over' }); }
+    if (s.finishedAt || (s.rival?.finishedAt && s.t > s.rival.finishedAt + 10) || s.t > s.limit * 3) { s.over = true; events.push({ type: 'over' }); }
 }
 
 function score(s, events, ring, type = 'ring') {
@@ -456,10 +460,12 @@ export const topFlight = (mountId, game, difficulty) => (game === 'race' ? 7400 
 
 const GRADE_WORTH = { perfect: 1.5, good: 1.2, fair: 1, poor: 0.6 };
 
+/** The time over the line with what was left out, 0 for not home. */
+export const timeOf = (s) => (s.finishedAt ? s.finishedAt + s.penalty : 0);
 /** The race's result: { mine, theirs (seconds, 0 for not home), winner: 'player' | 'rival' | 'draw' }, or null. */
 export function raceOutcome(s) {
     if (!s.rival) return null;
-    const mine = s.finishedAt ? s.finishedAt + s.penalty : 0;
+    const mine = timeOf(s);
     // A rival still on the way is given the time the rest would take.
     const left = LAPS - (s.rival.lap - 1 + s.rival.t);
     const theirs = s.rival.finishedAt || s.t + (left * s.course.way.length) / s.rival.pace;
@@ -470,7 +476,8 @@ export function raceOutcome(s) {
 export function flightRewards(s) {
     let grade;
     if (s.game === 'race') {
-        const out = raceOutcome(s);
+        const mine = timeOf(s);
+        const out = raceOutcome(s) || { mine, theirs: s.par, winner: mine && mine < s.par ? 'player' : 'rival' };
         grade = out.winner === 'player' ? (s.penalty <= 2 ? 'perfect' : 'good') : out.mine && out.mine - out.theirs < 6 ? 'good' : out.mine ? 'fair' : 'poor';
     } else {
         const share = s.got / goalOf(s);
@@ -485,6 +492,7 @@ export function flightRewards(s) {
 export function describeFlight(s, rival = 'the rival') {
     const on = `${s.mount.label.toLowerCase()} ${s.game === 'race' ? 'race' : 'ring run'}`;
     if (s.game === 'rings') return `${on}: ${s.got} of ${goalOf(s)} rings, ${s.points} points${s.over ? s.got === goalOf(s) ? `, all of them with ${Math.round(s.timeLeft)} seconds to spare` : ', out of time' : `, ${Math.ceil(s.timeLeft)} seconds left`}`;
+    if (!s.rival) return s.over ? `${on} against the clock over: ${s.finishedAt ? `home in ${Math.round(timeOf(s))} seconds` : 'not home in time'}${s.penalty ? `; ${s.penalty / 2} gates left out` : ''}` : `${on} against the clock, lap ${s.lap} of ${LAPS}, ${Math.max(0, Math.round(s.t))} seconds in`;
     if (!s.over) return `${on}, lap ${s.lap} of ${LAPS}: the player is ${ahead(s) ? 'ahead of' : 'behind'} ${rival}`;
     const out = raceOutcome(s);
     return `${on} over: ${out.winner === 'player' ? `the player beat ${rival}` : out.winner === 'draw' ? `a draw with ${rival}` : `${rival} won`}${s.penalty ? `; ${s.penalty / 2} gates left out` : ''}`;

@@ -1,4 +1,4 @@
-import { newFlight, goalOf, raceOutcome, flightRewards, describeFlight, topFlight, MOUNTS } from '../../../src/activity-flight-core.js';
+import { newFlight, goalOf, raceOutcome, timeOf, flightRewards, describeFlight, topFlight, MOUNTS } from '../../../src/activity-flight-core.js';
 import { trainingPoints, runStatsOf } from '../../../src/activity-stat-core.js';
 import { readWalkPictures, scenePicture, calm } from '../../../src/mission-walk.js';
 import { activeCombatType } from '../../../src/combat-access.js';
@@ -7,7 +7,7 @@ import { settleActivity, sfx, activitySettings, saveDrillBest, scoreNews, cardOf
 import { talker, resultCard } from './harvest-ui.js';
 import { guideBox, pick } from './guide.js';
 import { whenGone } from './gone.js';
-import { boardCard } from './board.js';
+import { boardCard, chaseLine } from './board.js';
 import { createCheer } from './cheer.js';
 import { createFlightStage, clock } from './flight-stage.js';
 import { HORIZONS } from './flight-draw.js';
@@ -41,8 +41,8 @@ export function runFlight(win, ctx) {
     const s = activitySettings();
     const race = ctx.game === 'race';
     const mount = MOUNTS[ctx.mount];
-    const rival = partner || 'Rival';
-    const run = newFlight({ mount: ctx.mount, game: ctx.game, difficulty: ctx.difficulty, assist: assistOn(s), me: ctx.me, them: ctx.them || ctx.me, rng: ctx.rng || Math.random });
+    const rival = partner;
+    const run = newFlight({ mount: ctx.mount, game: ctx.game, difficulty: ctx.difficulty, assist: assistOn(s), me: ctx.me, them: ctx.them || ctx.me, alone: !partner, rng: ctx.rng || Math.random });
     let finished = false;
     let stage = null;
     let cheer = null;
@@ -51,7 +51,7 @@ export function runFlight(win, ctx) {
     win.setView('play');
     win.setTitle(label, ctx.icon || 'fa-wind');
     win.setHelp([
-        { title: 'The goal', text: race ? `Two laps through the gates, in order, before ${rival}. A gate you leave out costs 2 seconds.` : 'Go through as many rings as you can before the time is up, in any order. Gold rings lie off the way: they are worth three times as much and give 5 seconds.' },
+        { title: 'The goal', text: race ? `Two laps through the gates, in order, ${partner ? `before ${partner}` : 'as fast as you can'}. A gate you leave out costs 2 seconds.` : 'Go through as many rings as you can before the time is up, in any order. Gold rings lie off the way: they are worth three times as much and give 5 seconds.' },
         { title: 'How to steer', text: `${flightHow(mount)} An arrow at the edge shows where the next ring is.` },
         { title: 'Chains', text: 'Each ring soon after the last one makes the chain longer and the next ring worth more. A bump ends it.' },
         { title: 'Your stats', text: 'Your combat sheet counts: speed makes you faster, handling lets you turn sharper, and the third stat lets you hurry for longer. Your rank in the skill gives you a little more reach. In a race your partner\'s own sheet decides how fast they are.' },
@@ -62,9 +62,10 @@ export function runFlight(win, ctx) {
 
     const wrap = el('div', 'snpc-act-flight');
     const guide = guideBox();
-    guide.set(race ? `Beat ${rival}: two laps through the gates.` : `Get the ${goalOf(run)} rings before the time is up.`, { how: flightHow(mount) });
+    guide.set(race ? `${partner ? `Beat ${partner}` : 'Against the clock'}: two laps through the gates.` : `Get the ${goalOf(run)} rings before the time is up.`, { how: flightHow(mount) });
     const place = el('div', 'snpc-fly-place');
-    wrap.append(guide.el, place);
+    const board = { board: ctx.bestKey, label: `${label} (${mount.label.toLowerCase()}, ${race ? 'race' : 'rings'})`, profs: mount.profs, top: topFlight(mount.id, ctx.game, ctx.difficulty), partner };
+    wrap.append(guide.el, ...(race && partner ? [] : [chaseLine(board, () => run.points)]), place);
     win.main.replaceChildren(wrap);
 
     cheer = partner && !race ? createCheer(partner) : null;
@@ -81,7 +82,7 @@ export function runFlight(win, ctx) {
         else if (e.type === 'jump') sfx('activity_horse_jump');
         else if (e.type === 'go') sfx(mount.sound);
         else if (e.type === 'bump') { sfx('activity_mech_miss'); buzz(45); cheer?.react('uneasy', ['Careful!', 'Watch out!', 'Ouch.']); } else if (e.type === 'missed') buzz(30);
-        else if (e.type === 'lap') speak('moment', '', '', `the last lap begins; the player is ${describeFlight(run, rival).includes('ahead') ? 'in front' : 'behind'}`);
+        else if (e.type === 'lap') speak('moment', '', '', `the last lap begins${partner ? `; the player is ${describeFlight(run, rival).includes('ahead') ? 'in front' : 'behind'}` : ''}`);
         if (e.type === 'ring' && !race && run.got === Math.ceil(goalOf(run) / 2) && !lastTold) { lastTold = 1; speak('moment', '', '', `the player has half of the rings with ${Math.round(run.timeLeft)} seconds left`); }
     }
 
@@ -95,8 +96,7 @@ export function runFlight(win, ctx) {
         const record = saveDrillBest(ctx.bestKey, run);
         const stat = runStatsOf(activeCombatType())[race ? 'speed' : 'handling'];
         const points = trainingPoints(rewards.grade, run.difficulty);
-        const told = out ? (out.winner === 'player' ? `You beat ${rival}` : out.winner === 'draw' ? `A draw with ${rival}` : `${rival} won`) : `${run.got} of ${goalOf(run)} rings`;
-        const board = { board: ctx.bestKey, label: `${label} (${mount.label.toLowerCase()}, ${race ? 'race' : 'rings'})`, profs: mount.profs, top: topFlight(mount.id, ctx.game, ctx.difficulty), partner };
+        const told = out ? (out.winner === 'player' ? `You beat ${rival}` : out.winner === 'draw' ? `A draw with ${rival}` : `${rival} won`) : race ? (run.finishedAt ? `Home in ${clock(timeOf(run))}` : 'Not home in time') : `${run.got} of ${goalOf(run)} rings`;
         const lines = settleActivity({
             extra: scoreNews(board, record, run.points),
             activityId: ctx.activityId, label, partner, subject: ctx.subject || '', lines: win.talk(),
