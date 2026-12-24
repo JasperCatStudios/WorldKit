@@ -132,7 +132,7 @@ export const BC_ABILITIES = Object.freeze([
       effect: { heal: 0.1 }, desc: 'Closes small wounds with a touch. Not in a spar.' },
     { id: 'recovery_magic', label: 'Recovery Magic', category: 'Healing Magic', kind: 'defensive', cost: { pool: 'resource', amount: 15 },
       effect: { heal: 0.18 }, desc: 'Mends a good part of your health. Not in a spar.' },
-    { id: 'restoration', label: 'Restoration Magic', category: 'Healing Magic', kind: 'defensive', cost: { pool: 'resource', amount: 22 },
+    { id: 'restoration', label: 'Restoration Magic', category: 'Healing Magic', kind: 'defensive', range: [1, 2], cost: { pool: 'resource', amount: 22 },
       effect: { heal: 0.28 }, desc: 'Grave wounds knit under a warm light. Not in a spar.' },
     { id: 'mana_regeneration', label: 'Mana Regeneration', category: 'Healing Magic', kind: 'passive', trigger: 'turnStart', chance: 'a.endurance/39 + 1',
       effect: { heal: 0.1 }, desc: 'Mana keeps the body mending itself between blows. Not in a spar.' },

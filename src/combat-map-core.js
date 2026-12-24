@@ -1,6 +1,6 @@
 import { weightOf } from './combat-abilities.js';
 import {
-    RELEASE, wantsRelease, supportsOf, supportBlocked, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee, isBound, isHelpless, lostTurn,
+    RELEASE, wantsRelease, supportsOf, supportBlocked, mendFor, MEND_AT, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee, isBound, isHelpless, lostTurn,
 } from './combat-fight.js';
 import { artSlug, figureSize } from './combat-art-core.js';
 import { bodyOf } from './combat-body.js';
@@ -717,11 +717,20 @@ export function planTurn(type, state, board, id) {
 /** The best somebody could do for a friend from here: a dance for one who has more to gain by it, or a rally with no foe in reach. */
 function planSupport(type, state, board, id, reach, mine) {
     const me = state.fighters[id];
-    const acts = supportsOf(me);
+    const acts = supportsOf(me, state.mode);
     if (!acts.length) return null;
     const stops = [...reach.values()].filter(n => n.stop).sort((a, b) => a.cost - b.cost);
     const unit = board.units[id];
     const here = { x: unit.x, y: unit.y };
+    // Somebody badly hurt comes first, unless one blow would end a foe.
+    if (state.mode !== 'spar' && mine < 1) {
+        const share = (f) => { const h = f.view.pools.health; return h?.max > 0 ? h.cur / h.max : 1; };
+        for (const friend of living(state, me.side).filter(f => f.id !== id && share(f) < MEND_AT).sort((a, b) => share(a) - share(b))) {
+            const mend = mendFor(me, friend);
+            const spot = mend && stops.find(n => within(distance(n, board.units[friend.id]), actionRange(me, mend)));
+            if (spot) return { to: { x: spot.x, y: spot.y }, action: mend.key, targetId: friend.id };
+        }
+    }
     let best = null;
     for (const friend of living(state, me.side)) {
         if (friend.id === id) continue;
@@ -781,7 +790,7 @@ function bestStrike(type, state, board, id, reach) {
  */
 export function autoStep(type, state, board) {
     // Whoever rallies goes first, whoever dances last: there is somebody to do it for.
-    const able = waiting(state, board).map(f => ({ f, acts: supportsOf(f) }));
+    const able = waiting(state, board).map(f => ({ f, acts: supportsOf(f, state.mode).filter(a => a.effect.buff || a.effect.again) }));
     const rank = ({ acts }) => (acts.some(a => a.effect.again) ? 2 : acts.length ? 0 : 1);
     const actor = able.sort((a, b) => rank(a) - rank(b))[0]?.f;
     if (!actor) return null;

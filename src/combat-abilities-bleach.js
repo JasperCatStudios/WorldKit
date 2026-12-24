@@ -120,7 +120,7 @@ export const BLEACH_ABILITIES = Object.freeze([
       effect: { heal: 0.1 }, desc: 'A short working that closes small wounds. Not in a spar.' },
     { id: 'kaido', label: 'Healing Kidō', category: 'Healing Kidō', kind: 'defensive', cost: { pool: 'resource', amount: 14 },
       effect: { heal: 0.17 }, desc: 'Mends a good part of your health. Not in a spar.' },
-    { id: 'kaido_soten', label: 'Sōten Kisshun', category: 'Healing Kidō', kind: 'defensive', cost: { pool: 'resource', amount: 21 },
+    { id: 'kaido_soten', label: 'Sōten Kisshun', category: 'Healing Kidō', kind: 'defensive', range: [1, 2], cost: { pool: 'resource', amount: 21 },
       effect: { heal: 0.28 }, desc: 'A shield of calm, warm light that undoes grave injury. Not in a spar.' },
 
     // Hollow and Arrancar: cero, hide, resurrección. Cero scales on the Cero proficiency.
@@ -228,5 +228,7 @@ export const BLEACH_SHARED = Object.freeze([
     { prof: 'bakudo', among: 2, list: [['bakudo_hainawa', 'D'], ['bakudo_shitotsu', 'C'], ['bakudo_sajo', 'B'], ['bakudo_gochu', 'A'], ['bakudo_kuyo', 'S']] },
     { prof: 'zanjutsu', among: 3, list: [['slash_quick', 'E'], ['slash_rising', 'D'], ['slash_thrust', 'C']] },
     { prof: 'zanjutsu', among: 3, list: [['slash_cross', 'B'], ['slash_sweep', 'B'], ['slash_iai', 'A']] },
+    { prof: 'healing_kido', among: 1, list: [['kaido_minor', 'B'], ['kaido', 'A'], ['kaido_soten', 'S']] },
+    { prof: 'healing_restoration', among: 1, list: [['kaido_minor', 'B'], ['kaido', 'A'], ['kaido_soten', 'S']] },
     { prof: 'durability', among: 1, list: [['tough_a', 'A'], ['tough_s', 'S'], ['tough_ss', 'SS']] },
 ]);

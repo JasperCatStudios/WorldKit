@@ -442,6 +442,7 @@ function describe(event) {
         return `${actor.name} stands guard over ${target.name}: blows aimed at ${target.name} go to ${actor.name} instead${event.braced > 0 ? `, and the first is braced (${Math.round(event.braced * 100)}% off)` : ''}.`;
     }
     if (event.support) {
+        if (event.healed > 0) return `${actor.name} — ${event.label}: ${target.name} recovers ${Math.max(1, Math.round((event.healed / target.view.pools.health.max) * 100))}% health.`;
         if (event.again) return `${actor.name} — ${event.label}: ${target.name} can act again.`;
         return `${actor.name} — ${event.label}: ${target.name} has ${andList(event.buffs.map(b => `${b.name} +${b.n}`))} for a turn.`;
     }
@@ -779,7 +780,7 @@ function drawBattle(body) {
         row.append(button);
     }
     // Rallies and dances: one button for each friend they can be done for.
-    for (const support of supportsOf(actor)) {
+    for (const support of supportsOf(actor, state.mode)) {
         for (const friend of living(state, 'player').filter(f => f.id !== actor.id && !f.fled)) {
             const why = supportBlocked(state, actor, support, friend);
             const button = el('button', 'menu_button is-ability is-support', `${support.label}: ${friend.name}`);
@@ -1322,6 +1323,8 @@ export async function beginMissionFight(m) {
     // What the party found on the way counts on top, so it is not taken into the measure (edgeHere in mission-core.js).
     for (const p of people) if (p.side === 'foe') p.data = easedFoe(type, p.data, Number(m.edge) || 0);
     const state = startFight(type, people, { mode: 'fight', diff, seed, poolScale: pace.scale, woundsStay });
+    // The vanguard of a drawn mission goes in with their shield up: the first blow against them is halved.
+    for (const p of m.party) if (p.front && state.fighters[p.id]) state.fighters[p.id].shield = Math.max(state.fighters[p.id].shield, 0.5);
     if (session) closeFight();
     ready = null;
     session = {

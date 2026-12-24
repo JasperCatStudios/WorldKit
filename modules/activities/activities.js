@@ -1384,5 +1384,5 @@ jQuery(() => {
         if (win?.isOpen()) win.close();
         renderActivitiesButton();
     });
-    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => { renderActivitiesButton(); maybeBeaten(); });
+    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => { renderActivitiesButton(); maybeBeaten(); if (activitySettings().missionOrders) import('./games/mission-ui.js').then(m => m.maybeOrders()).catch(() => {}); });
 });

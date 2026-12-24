@@ -75,7 +75,8 @@ export function syncExplore() {
 let note = '';
 let noteChat = '';
 let about = '';
-const told = () => (note ? `[Explore: ${note}${about ? ` ${about}` : ''}]` : '');
+// The chat has not seen the player go: without the last part the story carries on where it was, or has them set out again.
+const told = () => (note ? `[Explore: ${note}${about ? ` ${about}` : ''} This was played on a map outside the chat, after the last message, and it is done: write it as having happened, and do not have anybody walk there again.]` : '');
 
 function place(text) {
     try { setExtensionPrompt(NOTE_KEY, text, extension_prompt_types.IN_CHAT, 0, false, extension_prompt_roles.SYSTEM); } catch (err) { debugLog('Explore note not placed', err); }

@@ -39,10 +39,17 @@ export function activityTalkEntry({ id, at = Date.now(), label, activity = '', o
     };
 }
 
-/** 30 -> "30 minutes", 60 -> "an hour", 90 -> "an hour and a half", 120 -> "2 hours". */
+/** 30 -> "30 minutes", 60 -> "an hour", 90 -> "an hour and a half", 120 -> "2 hours", 1440 -> "a day", 2880 -> "2 days". */
 export function timeWords(minutes) {
     const m = Math.max(0, Math.round(Number(minutes) || 0));
     if (m < 60) return `${m} minute${m === 1 ? '' : 's'}`;
+    // From a day on, only days and whole hours are worth saying.
+    if (m >= 1440) {
+        const days = Math.floor(m / 1440);
+        const over = Math.round((m % 1440) / 60);
+        const said = days === 7 ? 'a week' : days === 1 ? 'a day' : `${days} days`;
+        return !over ? said : over === 12 && days === 1 ? 'a day and a half' : `${said} and ${over === 1 ? 'an hour' : `${over} hours`}`;
+    }
     const h = Math.floor(m / 60);
     const rest = m % 60;
     const hours = h === 1 ? 'an hour' : `${h} hours`;
@@ -55,9 +62,10 @@ export const GRADE_WORDS = Object.freeze({ perfect: 'went perfectly', good: 'wen
 
 /**
  * The story report for a finished activity, one short paragraph with no numbers and no game words, so the story
- * model can mention it naturally. `extra` lines (a rank reached, something learned) are added as they are.
+ * model can mention it naturally. `extra` lines (a rank reached, something learned) are added as they are. `told`: they tell it all
+ * themselves, as a mission does, so the general sentence is left out.
  */
-export function activityReport({ label, user, partners, grade = 'fair', extra = [], minutes = 0, lost = [] }) {
+export function activityReport({ label, user, partners, grade = 'fair', extra = [], minutes = 0, lost = [], told = false }) {
     const others = uniq(partners).filter(n => n !== user);
     const list = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others[others.length - 1]}` : others[0];
     const head = `[Activity report: ${label}]`;
@@ -67,5 +75,5 @@ export function activityReport({ label, user, partners, grade = 'fair', extra = 
         ? `${others.length > 1 ? `${user}, ${list}` : `${user} and ${list}`} spent time on ${label.toLowerCase()} together, and ${went}.`
         : `${user} spent time on ${label.toLowerCase()} alone, and ${went}.`;
     const time = Number(minutes) > 0 ? `About ${timeWords(minutes)} of story time passed.` : '';
-    return [head, body, time, ...(extra || []).map(s => String(s).trim())].filter(Boolean).join('\n');
+    return [head, told ? '' : body, time, ...(extra || []).map(s => String(s).trim())].filter(Boolean).join('\n');
 }

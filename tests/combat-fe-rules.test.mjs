@@ -174,3 +174,31 @@ test('the rules are valid, and a home-made rally survives being saved', () => {
     const kept = normalizeAbility({ label: 'War Cry', kind: 'support', effect: { buff: { str: 5, mov: 1 }, again: false, block: 1 }, classes: ['Bard'] });
     assert.deepEqual([kept.kind, kept.effect, kept.classes], ['support', { buff: { str: 5, mov: 1 } }, ['Bard']]);
 });
+
+test('healing is for a friend who is hurt, in reach, and never in a spar', () => {
+    const priest = (mode = 'fight') => startFight(fe, [person('d', 'player', 'Iron Sword', 'Priest', { abilities: ['heal', 'physic'], profs: { faith: { rank: 'A' } } }), person('f', 'player', 'Iron Axe'), person('z', 'foe', 'Iron Lance')], { seed: 3, mode });
+    const s = priest();
+    const heal = supportsOf(s.fighters.d, 'fight').find(a => a.effect.heal > 0);
+    assert.ok(heal, 'Faith brings healing for others');
+    s.turn = s.order.indexOf('d');
+    assert.match(supportBlocked(s, s.fighters.d, heal, s.fighters.f), /not hurt/);
+    const pool = s.fighters.f.view.pools.health;
+    pool.cur = Math.round(pool.max * 0.2);
+    const before = pool.cur;
+    assert.equal(takeTurn(fe, s, heal.id, 'f').ok, true);
+    assert.ok(s.fighters.f.view.pools.health.cur > before && s.log.at(-1).healed > 0);
+    assert.equal(supportsOf(priest('spar').fighters.d, 'spar').filter(a => a.effect.heal > 0).length, 0);
+});
+
+test('the computer mends a badly hurt friend', () => {
+    let mended = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+        const s = startFight(fe, [person('d', 'foe', 'Training Sword', 'Priest', { profs: { faith: { rank: 'A' } } }), person('f', 'foe', 'Silver Axe'), person('a', 'player', 'Iron Lance', 'Paladin')], { seed, mode: 'fight' });
+        const pool = s.fighters.f.view.pools.health;
+        pool.cur = Math.round(pool.max * 0.3);
+        if (seed % 2) M.playOut(fe, s, M.createBoard(s, M.BUILTIN_MAPS[seed % 5])); else { let n = 0; while (!s.over && n++ < 800) autoTurn(fe, s); }
+        assert.ok(s.over, `seed ${seed}`);
+        mended += s.log.filter(e => e.support && e.healed > 0).length;
+    }
+    assert.ok(mended > 3, `${mended} times`);
+});

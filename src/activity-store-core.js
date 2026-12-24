@@ -46,6 +46,13 @@ export function normalizeMissionRun(raw) {
     return r.v === 2 && r.missionId && r.at && Array.isArray(r.party) && r.party.length ? r : null;
 }
 
+/** A drawn mission that was given in the story and waits to be played: { typeId, missionId, giver, run, at }, or null. */
+export function normalizeMissionOffer(raw) {
+    const r = obj(raw);
+    const run = obj(r.run);
+    return r.typeId && r.missionId && run.id && run.missionId === r.missionId && Array.isArray(run.squad) && run.squad.length && Array.isArray(run.foes) && !run.over ? { typeId: text(r.typeId, 80), missionId: text(r.missionId, 80), giver: text(r.giver, 80), run, at: Number(r.at) || 0 } : null;
+}
+
 /** How many kinds of thing the trophy shelf holds. */
 export const TROPHIES_MAX = 80;
 
@@ -92,7 +99,7 @@ export function normalizeMissionLog(raw) {
     }));
 }
 
-/** The chat's activity record, repaired: { version, streaks, garden, exams, bests, journal, discoveries, open, mission, missionBest, missionLog, trophies, missionDead }. */
+/** The chat's activity record, repaired: { version, streaks, garden, exams, bests, journal, discoveries, open, mission, missionOffer, missionBest, missionLog, trophies, missionDead }. */
 export function normalizeActivityStore(raw) {
     const r = obj(raw);
     // How many days in a row each activity has been done (see activity-streak-core.js).
@@ -102,8 +109,8 @@ export function normalizeActivityStore(raw) {
         bests: normalizeBests(r.bests), journal: normalizeJournal(r.journal), discoveries: normalizeDiscoveries(r.discoveries),
         open: null,
         // The leaderboards the player is on, who beat them there, and the day that was last decided (activity-board-core.js).
-        boards: normalizeBoards(r.boards), rivalDay: text(r.rivalDay, 80),
-        mission: normalizeMissionRun(r.mission), trophies: normalizeTrophies(r.trophies), missionDead: normalizeMissionDead(r.missionDead), missionBest: normalizeMissionBest(r.missionBest), missionLog: normalizeMissionLog(r.missionLog),
+        boards: normalizeBoards(r.boards), rivalDay: text(r.rivalDay, 80), ordersDay: text(r.ordersDay, 80),
+        mission: normalizeMissionRun(r.mission), missionOffer: normalizeMissionOffer(r.missionOffer), trophies: normalizeTrophies(r.trophies), missionDead: normalizeMissionDead(r.missionDead), missionBest: normalizeMissionBest(r.missionBest), missionLog: normalizeMissionLog(r.missionLog),
     };
 }
 

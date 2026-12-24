@@ -81,6 +81,17 @@ export function queueResult(id, text, { force = false, append = false } = {}) {
     return true;
 }
 
+/** Changes part of the waiting report (to '' takes it out). True when it was in there. */
+export function replaceResult(id, from, to = '') {
+    const b = box(id);
+    const text = pendingHere(b)?.text;
+    if (!from || !text?.includes(from)) return false;
+    b.pending = normalizePending({ ...b.pending, text: text.replace(from, () => to).replace(/\n{2,}/g, '\n') });
+    if (!b.pending) b.armed = false;
+    saveSettings();
+    return true;
+}
+
 /** Asks for the waiting report to go with the next reply (or takes the request back). */
 export function armResult(id, on) {
     const b = box(id);

@@ -1,7 +1,8 @@
+import { withTime } from '../../src/result-injection.js';
 import { getContext } from '../../../../../extensions.js';
 import { getSettings, saveSettings } from '../../src/settings.js';
 import { term } from '../../src/activity-terms.js';
-import { queueResult, armResult, resultStatus, clearResult } from '../../src/result-runtime.js';
+import { queueResult, replaceResult, armResult, resultStatus, clearResult } from '../../src/result-runtime.js';
 import { requestOnConnection } from '../../src/connections.js';
 import { contextBlocks } from '../../src/context-blocks.js';
 import { cognitionForVoice, voiceSkips } from '../../src/cognition-voice.js';
@@ -43,7 +44,7 @@ import {
 import { groupInstruction, parseGroupReply } from '../../src/group-talk.js';
 import { profileText } from '../../src/profile-text.js';
 import { buildGroupRequest, buildTalkRequest, cannedLine, talkDecision, cooldownOk, hasBuiltIn } from '../../src/activity-talk-core.js';
-import { activityRecord, activityTalkEntry, activityReport } from '../../src/activity-record.js';
+import { activityRecord, activityTalkEntry, activityReport, timeWords } from '../../src/activity-record.js';
 import { recordActivity } from '../../src/cognition.js';
 import { chatDeaths, deathsOn, noteDeaths, noteReturn } from '../../src/cognition-deaths.js';
 import {
@@ -104,7 +105,7 @@ export function activityStore() {
     return meta[STORE_KEY];
 }
 
-const saveStore = () => getContext()?.saveMetadataDebounced?.();
+export const saveStore = () => getContext()?.saveMetadataDebounced?.();
 
 /**
  * Who can be the partner: every Worldkit character except who you are playing, cards with the persona box ticked and the ones switched off for combat,
@@ -477,7 +478,7 @@ function activityById(id) {
     try { return globalThis.window?.WorldkitActivities?.list?.().find(a => a.id === id) || null; } catch { return null; }
 }
 
-export function settleActivity({ activityId, label, partner, subject = '', summary, rewards, lines, extra: extraReport = [], winners = [], partners = [], lost = [], onReport = null }) {
+export function settleActivity({ activityId, label, partner, subject = '', summary, rewards, lines, extra: extraReport = [], winners = [], partners = [], lost = [], onReport = null, took = null }) {
     const s = activitySettings();
     const user = userName();
     const shown = [];
@@ -642,9 +643,9 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
         }
 
         const act = activityById(activityId);
-        const minutes = Number.isFinite(Number(act?.minutes)) ? act.minutes : s.activityMinutes;
+        const minutes = took !== null ? took : Number.isFinite(Number(act?.minutes)) ? act.minutes : s.activityMinutes;
         // Added to a report that has not gone yet: two activities before one story reply both reach it.
-        const report = safe(activityReport({ label, user, partners: company, grade, extra, minutes, lost }));
+        const report = safe(activityReport({ label, user, partners: company, grade, extra, minutes, lost, told: took !== null }));
         queueResult('activities', report, { append: true });
         if (onReport) onReport(report); else lastReport = report;
         saveSettings();
@@ -786,6 +787,26 @@ export function saveMissionRun(run) {
     if (!store) return;
     store.mission = run;
     saveStore();
+}
+
+/** Another length of story time for a mission that was just settled: in its report, wherever that is kept. Returns the new report. */
+export function retimeMission(report, minutes) {
+    const next = withTime(report, minutes > 0 ? timeWords(minutes) : '');
+    replaceResult('activities', report, next);
+    const store = activityStore();
+    const entry = store?.missionLog?.findLast(m => m.report === report);
+    if (entry) { entry.report = next; saveStore(); }
+    return next;
+}
+
+/** A drawn mission given in the story, waiting to be played. */
+export const missionOffer = () => activityStore()?.missionOffer || null;
+export function saveMissionOffer(offer) {
+    const store = activityStore();
+    if (!store) return false;
+    store.missionOffer = offer;
+    saveStore();
+    return true;
 }
 
 /** The best rating of each mission in this chat, by its key; and noting one more. */

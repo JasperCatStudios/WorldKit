@@ -132,7 +132,7 @@ export const FE_ABILITIES = Object.freeze([
     // Staves and Healing: fight-only heals. About 27 Energy per whole bar, so bigger heals cost a little more per bar.
     { id: 'heal', label: 'Heal', category: 'Staves and Healing', kind: 'defensive', cost: { pool: 'guard', amount: 4 },
       effect: { heal: 0.15 }, desc: 'A quick prayer that closes the lightest wounds. Not in a spar.' },
-    { id: 'physic', label: 'Physic', category: 'Staves and Healing', kind: 'defensive', cost: { pool: 'guard', amount: 7 },
+    { id: 'physic', label: 'Physic', category: 'Staves and Healing', kind: 'defensive', range: [1, 3], cost: { pool: 'guard', amount: 7 },
       effect: { heal: 0.25 }, desc: 'A staff of mending with a long, steady glow. Not in a spar.' },
     { id: 'recover', label: 'Recover', category: 'Staves and Healing', kind: 'defensive', cost: { pool: 'guard', amount: 8 },
       effect: { heal: 0.3 }, desc: 'Recover a third of your health. Not in a spar.' },
@@ -189,4 +189,9 @@ export const FE_ABILITIES = Object.freeze([
 
     // The relics' own arts: each comes with its weapon (the Heroic Relics abilities became weapons).
     ...FE_RELIC_ARTS,
+]);
+
+/** What Faith teaches everybody who trains it, without picking it: one healing art, a better one with a better rank. */
+export const FE_SHARED = Object.freeze([
+    { prof: 'faith', among: 1, list: [['heal', 'C'], ['physic', 'C+'], ['recover', 'A'], ['fortify', 'S']] },
 ]);

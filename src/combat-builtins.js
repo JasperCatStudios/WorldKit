@@ -1,13 +1,13 @@
 import { MOV_STAT } from './combat-mov.js';
 import { ROLE_SCHEMA_VERSION } from './combat-roles.js';
-import { FE_ABILITIES } from './combat-abilities-fe.js';
+import { FE_ABILITIES, FE_SHARED } from './combat-abilities-fe.js';
 import { BLEACH_ABILITIES, BLEACH_SHARED } from './combat-abilities-bleach.js';
 import { FE_GEAR } from './combat-gear-fe.js';
 import { FE_CLASSES } from './combat-classes-fe.js';
 import { BLEACH_GEAR } from './combat-gear-bleach.js';
 import { BC_ABILITIES } from './combat-abilities-bc.js';
 import { BC_GEAR } from './combat-gear-bc.js';
-import { AOT_ABILITIES } from './combat-abilities-aot.js';
+import { AOT_ABILITIES, AOT_SHARED } from './combat-abilities-aot.js';
 import { AOT_GEAR } from './combat-gear-aot.js';
 import { BC_ELEMENTS, BC_AFFINITY_OPTIONS, BC_GRADES } from './combat-elements-bc.js';
 
@@ -127,6 +127,7 @@ const FE = {
         { key: 'fire', label: 'Fire', prof: 'reason', power: 5, cost: { pool: 'guard', amount: 0 } },
     ],
     abilities: FE_ABILITIES,
+    shared: FE_SHARED,
     gear: FE_GEAR,
     resolution: {
         mode: 'threshold',
@@ -483,6 +484,7 @@ const AOT = {
     art: { factions: { titans: { label: 'Titans', bg: '#211916', panel: '#382921', accent: '#c97451', accent2: '#edb489', text: '#fff1e7' } } },
     movement: { base: 2, ranks: { profs: ['odm'], steps: { Trained: 3, Advanced: 4 }, air: 'Trained', pass: 'Advanced' } },
     abilities: AOT_ABILITIES,
+    shared: AOT_SHARED,
     gear: AOT_GEAR,
 };
 

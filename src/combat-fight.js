@@ -1322,13 +1322,17 @@ function guardAlly(state, actor, allyId) {
 }
 
 /** What a fighter can do for a friend, whether or not one is near. */
-export const supportsOf = (fighter) => supportActions(activeAbilities(fighter));
+export const supportsOf = (fighter, mode = 'fight') => supportActions(activeAbilities(fighter)).filter(a => mode !== 'spar' || !(a.effect.heal > 0));
 
 /** Why this cannot be done for that friend, or '' when it can. */
 export function supportBlocked(state, actor, action, ally) {
     if (!ally || ally.id === actor.id || ally.side !== actor.side || ally.down || ally.fled) return 'Pick a friend who is still standing.';
     if (!canPay(actor.view, action)) return 'Not enough left to pay for that.';
-    if (!inReach(state, actor, ally, action)) return 'Stand next to them first.';
+    if (!inReach(state, actor, ally, action)) return action.range?.[1] > 1 ? 'They are too far away.' : 'Stand next to them first.';
+    if (action.effect.heal > 0) {
+        if (state.mode === 'spar') return 'There is no healing in a spar.';
+        if (healthShare(ally) >= 1 && !action.effect.buff && !action.effect.again) return `${ally.name} is not hurt.`;
+    }
     if (action.effect.again) {
         if (refreshes(ally.abilities)) return `${ally.name} is a dancer too: nobody can dance for them.`;
         if (ally.stun > 0) return `${ally.name} is stunned.`;
@@ -1339,7 +1343,17 @@ export function supportBlocked(state, actor, action, ally) {
     return '';
 }
 
-/** A turn spent on a friend: a rally raises their stats until their next turn is over, a dance has them act again. */
+/** Below this share of their health somebody on a computer-run healer's side is mended first. */
+export const MEND_AT = 0.5;
+
+/** The healing that is worth it for a friend: the smallest that fills them up, else the strongest. Null when none can be paid for. */
+export function mendFor(actor, ally) {
+    const lost = 1 - healthShare(ally);
+    const can = supportsOf(actor).filter(a => a.effect.heal > 0 && canPay(actor.view, a)).sort((a, b) => a.effect.heal - b.effect.heal);
+    return can.find(a => a.effect.heal >= lost) || can[can.length - 1] || null;
+}
+
+/** A turn spent on a friend: healing closes their wounds, a rally raises their stats until their next turn is over, a dance has them act again. */
 function supportAlly(type, state, actor, action, allyId) {
     const ally = state.fighters[allyId];
     const reason = supportBlocked(state, actor, action, ally);
@@ -1347,12 +1361,13 @@ function supportAlly(type, state, actor, action, allyId) {
     actor.evade = 0;
     actor.turns = (actor.turns || 0) + 1;
     spend(actor, action);
+    const healed = healFighter(ally, Number(action.effect.heal) || 0);
     const buff = action.effect.buff || null;
     if (buff) { addEffect(state, ally, { type: 'buff', buff: { ...buff }, label: action.label, left: 1 }); ally.refresh(); }
     if (action.effect.again && !state.tactical) state.encore = ally.id;
     const names = buff ? Object.entries(buff).map(([id, n]) => ({ id, name: (type.stats || []).find(s => s.id === id)?.abbr || id.toUpperCase(), n })) : [];
     const events = [{
-        actor: actor.id, target: ally.id, action: action.key, label: action.label, support: true, buffs: names, again: Boolean(action.effect.again),
+        actor: actor.id, target: ally.id, action: action.key.replace(/^mend:/, 'ability:'), label: action.label, support: true, buffs: names, again: Boolean(action.effect.again), ...(healed > 0 ? { healed } : {}),
         pool: 'health', band: '', taken: 0, down: false,
     }];
     state.log.push(...events);
@@ -1361,7 +1376,7 @@ function supportAlly(type, state, actor, action, allyId) {
 }
 
 /**
- * Whether a computer-run fighter would rather help a friend, in a fight without a map: a dance for somebody who hits harder
+ * Whether a computer-run fighter would rather help a friend, in a fight without a map: healing for one who is badly hurt, a dance for somebody who hits harder
  * than they do, now and then a rally for one who has none. Nothing is rolled for those who can do neither.
  */
 function chooseSupport(type, state, actor) {
@@ -1370,6 +1385,13 @@ function chooseSupport(type, state, actor) {
     const foes = livingOf(state, otherSide(actor.side));
     const friends = livingOf(state, actor.side).filter(f => f.id !== actor.id && !f.fled);
     if (!foes.length || !friends.length) return null;
+    if (state.mode !== 'spar') {
+        const worst = friends.filter(f => healthShare(f) < MEND_AT).sort((a, b) => healthShare(a) - healthShare(b))[0];
+        const mend = worst && mendFor(actor, worst);
+        // Not when one more blow would end a foe: that spares more than it costs.
+        const ends = mend && foes.some(foe => bestExpected(type, actor, foe, playerDiff(state, actor), state.mode) >= (foe.view.pools.health?.cur ?? Infinity));
+        if (mend && !ends && !supportBlocked(state, actor, mend, worst)) return { action: mend, targetId: worst.id };
+    }
     const worth = (f) => Math.max(...foes.map(foe => bestExpected(type, f, foe, playerDiff(state, f), state.mode)));
     const mine = worth(actor);
     const best = friends.map(f => ({ f, v: worth(f) })).sort((a, b) => b.v - a.v)[0];

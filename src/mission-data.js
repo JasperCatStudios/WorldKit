@@ -77,6 +77,7 @@ export function readMission(raw, classes = []) {
     return {
         id, name: name || id, level, blurb: text(r.blurb, 240), enemies, boss: { id: boss, ...(guards === null ? {} : { guards: Math.round(guards) }) },
         fightMaps: list(r.fightMaps).map(m => text(m, 40).toLowerCase()).filter(Boolean).slice(0, 10),
+        ...(num(r.hours, 0.5, 720, null) === null ? {} : { hours: num(r.hours, 0.5, 720, null) }),
         look: MISSION_LOOKS.includes(r.look) ? r.look : 'cave', rooms: readRooms(r.rooms, r.spots),
         loot: readLoot(r.loot), rare: readLoot(r.rare), events: readEvents(r.events), goal: text(r.goal, 40),
         rating: Object.fromEntries(Object.keys(RATING_PARTS).filter(k => num(obj(r.rating)[k], 0, 1000, null) !== null).map(k => [k, num(r.rating[k], 0, 1000, 0)])),

@@ -25,10 +25,12 @@ import * as core from '../../../src/mission-core.js';
 import { keepsakeOf } from '../../../src/mission-keepsakes.js';
 import { partyScale, fitFoe, onlyOpenedBy } from '../../../src/mission-balance.js';
 import { sheetGate, playerRecord, armPeople } from '../../../src/ui-starter-sheet.js';
-import { runDrawn, drawnFightOpen } from './mission-draw.js';
-import { storyRow, pastMissions, trophyShelf, askFallen, theDead } from './mission-story.js';
+import { healerOf } from '../../../src/combat-healers.js';
+import { missionMinutes } from '../../../src/mission-orders.js';
+import { runDrawn, drawnFightOpen, giveOne } from './mission-draw.js';
+import { missionStory, dropOrders, pastMissions, trophyShelf, askFallen, theDead } from './mission-story.js';
 import {
-    partnerList, cardOf, userName, askPartner, askGroup, settleActivity, inventoryActive, missionRun, saveMissionRun, missionBest, noteMission, logMission, shelveTrophies, missionDead, markDead, activityStore, activitySettings, saveActivitySettings,
+    missionOffer, saveMissionOffer, currentDay, saveStore, partnerList, cardOf, userName, askPartner, askGroup, settleActivity, inventoryActive, missionRun, saveMissionRun, missionBest, noteMission, logMission, shelveTrophies, missionDead, markDead, activityStore, activitySettings, saveActivitySettings,
 } from '../activities-runtime.js';
 
 /**
@@ -102,6 +104,8 @@ const viewOf = (w, record) => project({ ...(getTypeData(record, w.type.dataKey) 
 const scaleFor = (w, mission, ids, difficulty) => partyScale(w.type, ids.map(id => getTypeData(recordOf(id), w.type.dataKey)),
     mission.enemies.map(e => w.classes.find(c => c.id === e.id)).filter(Boolean).map(genericSheet), difficulty);
 /** Whether the enemies here are ended only by a weak spot, like Titans. */
+/** How well somebody heals others: 0, 1, or 2 for a strong healer. */
+const healsOf = (w, record) => { const data = getTypeData(record, w.type.dataKey); return data ? healerOf(w.type, data, record.name).level : 0; };
 const giants = (w, mission) => hasBody(w.type, [...mission.enemies, mission.boss].map(e => w.classes.find(c => c.id === e.id)).filter(Boolean).map(c => ({ data: genericSheet(c) })));
 const runScale = (w, mission, run) => scaleFor(w, mission, run.party.map(p => p.id), run.difficulty);
 const foeRecords = (w, ids, scale, taken = []) => {
@@ -144,7 +148,8 @@ export function runMissions(win, ctx) {
     if (!w.missions.length) return stop('This world has no enemies yet. Make some under Modules, Combat, Generic Enemies.');
     if (!combatPrefs().enabled) {
         stop('Combat is switched off. Turn it on under Modules, Combat to explore dungeons: they are fought there. A drawn mission can be settled with dice.');
-        win.main.firstChild.lastChild.before(button('Draw a mission', () => startDrawn(win, ctx, w)));
+        const card = offerCard(win, ctx, w);
+        win.main.firstChild.lastChild.before(...(card ? [card] : []), button('Draw a mission', () => startDrawn(win, ctx, w)));
         return;
     }
 
@@ -167,9 +172,51 @@ export function runMissions(win, ctx) {
 }
 
 /** The quick way: everything is drawn, and played with dice (mission-draw.js). */
-const startDrawn = async (win, ctx, w) => (await drawnFightOpen(combat)) ? win.close() : runDrawn(win, { ...ctx, onSetup: () => runMissions(win, ctx) }, w, {
+const kitFor = (w) => ({
     recordOf, combat, showsWalk, foeRecords, scaleFor, viewOf, giants, levelOf: (record) => { try { return Number(viewOf(w, record).metaRole('level')) || 0; } catch { return 0; } },
 });
+const startDrawn = async (win, ctx, w, offer = null) => (await drawnFightOpen(combat)) ? win.close() : runDrawn(win, { ...ctx, onSetup: () => runMissions(win, ctx) }, w, kitFor(w), offer);
+
+/** The mission that was given in the story and still waits, when everybody and everything it needs is still there. */
+function offerHere(w) {
+    const o = missionOffer();
+    const mission = o?.typeId === w.type.id && w.missions.find(m => m.id === o.missionId);
+    const gone = new Set(missionDead().map(p => p.id));
+    if (!mission || !o.run.squad.every(p => !gone.has(p.id) && recordOf(p.id)) || !o.run.foes.every(f => w.classes.some(c => c.id === f.classId))) return null;
+    return { mission, run: o.run, giver: o.giver };
+}
+
+/** The card of a mission that was given in the story. */
+function offerCard(win, ctx, w) {
+    const offer = offerHere(w);
+    if (!offer) return null;
+    const card = el('div', 'wk-mission-offer');
+    const row = el('div', 'snpc-act-row');
+    row.append(button('Set out', () => startDrawn(win, ctx, w, offer)), button('Turn it down', () => {
+        if (!window.confirm(`Turn down "${offer.mission.name}"? The story is not told.`)) return;
+        saveMissionOffer(null);
+        dropOrders();
+        runMissions(win, ctx);
+    }, 'snpc-act-btn is-quiet'));
+    card.append(el('strong', '', `${offer.giver ? `From ${offer.giver}` : 'Given in the story'}: ${offer.mission.name}`), el('span', '', offer.mission.blurb), el('small', '', `With ${andList(offer.run.squad.map(p => (p.id === 'player' ? 'you' : p.name)))}`), row);
+    return card;
+}
+
+const ORDERS_CHANCE = 0.15;
+/** With the setting on: now and then, at most once a story day, somebody with the authority hands out a mission by themselves. */
+export function maybeOrders(rng = Math.random) {
+    try {
+        const s = activitySettings();
+        const store = activityStore();
+        if (!s.enabled || !s.missionOrders || !store || store.missionOffer || store.ordersDay === currentDay() || missionRun()) return null;
+        store.ordersDay = currentDay();
+        saveStore();
+        const w = rng() < ORDERS_CHANCE ? world() : null;
+        const given = w && giveOne(w, kitFor(w));
+        if (given) toastr.info(`Your next reply brings a mission: ${given.name}${given.giver ? `, from ${given.giver}` : ''}. It waits under Missions.`, 'Worldkit');
+        return given;
+    } catch (err) { console.warn('[Worldkit] could not hand out a mission', err); return null; }
+}
 
 /* ------------------------------------------------------------------ choosing */
 
@@ -197,6 +244,8 @@ function drawSetup(win, ctx, w, note = '') {
     const make = button('', () => { making.open = !making.open; again(); }, `wk-mission-card wk-draw-entry wk-make-entry${making.open ? ' is-open' : ''}`);
     make.setAttribute('aria-expanded', String(making.open));
     make.append(icon('fa-wand-magic-sparkles'), el('strong', '', making.busy ? 'Your dungeon is being made...' : 'Make a dungeon with AI'), el('small', '', `A new dungeon with its own monsters, written by ${connectionName()}.`));
+    const given = offerCard(win, ctx, w);
+    if (given) box.append(given);
     const entries = el('div', 'wk-mission-entries');
     entries.append(quick, make);
     box.append(entries);
@@ -247,7 +296,7 @@ function drawSetup(win, ctx, w, note = '') {
         const status = getTypeData(record, w.type.dataKey)?.status;
         const level = Number(viewOf(w, record).metaRole('level')) || 0;
         const c = el('div', 'wk-mission-person');
-        c.append(face(record), el('b', '', record.name), el('small', '', [level ? `Level ${level}` : '', `${percent(fractionFromStatus(status))}% health`].filter(Boolean).join(' · ')));
+        c.append(face(record), el('b', '', record.name), el('small', '', [level ? `Level ${level}` : '', healsOf(w, record) ? 'Healer' : '', `${percent(fractionFromStatus(status))}% health`].filter(Boolean).join(' · ')));
         if (drop) { const x = button('×', drop, 'wk-mission-drop'); x.setAttribute('aria-label', `${record.name} stays behind`); c.append(x); }
         return c;
     };
@@ -296,7 +345,7 @@ function drawSetup(win, ctx, w, note = '') {
     const go = button('Set out', () => {
         const members = ['player', ...picked.party].map((id) => {
             const record = recordOf(id);
-            return { id, name: record.name, health: fractionFromStatus(getTypeData(record, w.type.dataKey)?.status), resource: viewOf(w, record).pools.resource?.max > 0 ? 1 : null };
+            return { id, name: record.name, heals: healsOf(w, record), health: fractionFromStatus(getTypeData(record, w.type.dataKey)?.status), resource: viewOf(w, record).pools.resource?.max > 0 ? 1 : null };
         });
         armPeople(w.type, members.map(p => recordOf(p.id)));
         rememberJoiners(members.slice(1).map(p => p.name));
@@ -482,7 +531,7 @@ const HELP = [
     { title: 'The places', text: 'Crossed blades are a fight. A skull with crossed bones is an elite: tougher, but it always leaves a keepsake. A box is treasure. A tent is a camp. A ? can be anything: a choice to make, an offer with a catch, treasure or an ambush.' },
     { title: 'Keepsakes', text: 'They help by themselves for as long as the mission lasts, and stay behind when it ends. They are never in the inventory. Tap one above the map to read what it does.' },
     { title: 'Rewards', text: 'What you bring home. Fights, ? places and the boss leave them, and after the boss you choose one more: the better your rating, the better the choices. They go to your inventory, or to the trophy shelf when it is off.' },
-    { title: 'Camps', text: 'Good for one thing: a rest, time with somebody, or a look ahead. A rest gives the most health. On top of that, every camp can revive one of the fallen. Somebody you spent time with gets back up at once, one time, when they fall.' },
+    { title: 'Camps', text: 'Good for one thing: a rest, time with somebody, or a look ahead. A rest gives the most health. On top of that, every camp can revive one of the fallen, and with a healer still standing, everybody. A strong healer gets them up with more health. Somebody you spent time with gets back up at once, one time, when they fall.' },
     { title: 'Fights', text: 'Enemies close the way on until they are beaten. The fight is played in the Combat window, and health carries over to the next one. Win, and everybody standing catches their breath. Whoever falls is out until a camp. Lose with somebody still standing, and you are driven back a step.' },
     { title: 'Talking', text: 'Choose above the text box who hears you: one person, the party, or everyone here, which takes in the enemies in front of you. Whoever has something to say answers.' },
     { title: 'Getting out', text: 'You can turn back wherever no enemies stand, and keep the rewards you found. If everybody falls, they are lost.' },
@@ -711,8 +760,9 @@ function drawMap(win, ctx, w, mission, run, news = '') {
         acts.append(button('Leave it there', () => { if (core.takeBargain(mission, run, false)) step('It stays where it lies.'); }, 'snpc-act-btn is-quiet'));
     }
     if (things.includes('revive')) {
-        card.append(el('p', '', 'There is time to see to one of the fallen, whatever else you do here.'));
-        for (const p of run.party.filter(x => x.health <= 0)) acts.append(button(`Revive ${p.name}`, () => { if (core.revive(mission, run, p.id)) step(`${p.name} is back on their feet.`); }));
+        const by = core.healerUp(run);
+        card.append(el('p', '', by ? `${by.id === 'player' ? 'You can' : `${by.name} can`} see to all of the fallen, whatever else you do here.` : 'There is time to see to one of the fallen, whatever else you do here.'));
+        for (const p of run.party.filter(x => x.health <= 0)) acts.append(button(`Revive ${p.name}`, () => { if (core.revive(mission, run, p.id)) step(`${by ? `${by.id === 'player' ? 'You heal' : `${by.name} heals`} ${p.name}, who` : p.name} is back on their feet.`); }));
     }
     if (things.includes('rest')) campCard();
     // Before the first step there is nothing to bring home: no button there, where a second tap on Set out could land. Give up asks first.
@@ -995,9 +1045,10 @@ function drawResult(win, ctx, w, mission, run) {
         sat.length ? `On the way, ${userName()} sat by the fire with ${andList(sat)} for a while.` : '',
         out.best && mates.length ? `${out.best} was the MVP.` : '',
     ].filter(Boolean);
+    const about = [mission, { difficulty: run.difficulty, over: run.over }];
     let report = '';
     const shown = settleActivity({
-        onReport: (text) => { report = text; },
+        onReport: (text) => { report = text; }, took: missionMinutes(about[0], { ...about[1], choice: activitySettings().missionTime }),
         activityId: ctx.activity.id, label: w.words.one, partner: mates[0] || '', partners: mates.slice(1), lost: dead.map(p => p.name), lines: win.talk(),
         summary: `${mission.name} (${core.difficultyOf(run.difficulty).label}): ${w.words.ratings[out.grade]}.`,
         extra: story, rewards: { grade: { S: 'perfect', A: 'good', B: 'good', C: 'fair', D: 'poor' }[out.grade], levelXp: out.xp, partnerLevelXp: out.xp, items: inventoryActive() ? items : [] },
@@ -1026,7 +1077,7 @@ function drawResult(win, ctx, w, mission, run) {
     for (const line of shown) list.append(el('li', '', line));
     box.append(list);
     const row = el('div', 'snpc-act-row');
-    if (report) box.append(storyRow(report));
+    if (report) box.append(missionStory(report, about));
     row.append(button('Another mission', ctx.onAgain), button('Back to the hub', ctx.onLeave, 'snpc-act-btn is-quiet'));
     box.append(row);
     win.main.replaceChildren(box);

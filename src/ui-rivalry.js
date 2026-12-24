@@ -258,7 +258,7 @@ export function sendToStory(record) {
         const talk = [...listTalk('activities'), ...listTalk(current.kind === 'combat' ? 'combat' : 'games')];
         const id = historyResultId(current, listTalk('activities').map(e => e.id));
         const entry = current.event ? talk.find(e => e.id === current.event) : null;
-        const text = historyReportText(TEMPLATES.rivalry(current, you()), entry?.result);
+        const text = historyReportText(TEMPLATES.rivalry(current, you()), entry?.result, { combat: 'Combat', games: 'Game', activities: 'Activity' }[id]);
         if (!text || !queueResult(id, text, { force: true })) {
             toastr.warning('Could not keep this result for the story.', PRODUCT_NAME);
             return;

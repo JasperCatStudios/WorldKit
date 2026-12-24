@@ -17,6 +17,8 @@ export const PARTY_MAX = 4;
 export const REST_HEAL = 0.35;
 export const TRAP_HURT = 0.12;
 export const UP_AGAIN = 0.5;
+/** The same, with a strong healer standing by. */
+export const UP_HEALED = 0.75;
 /** Time spent together at a camp mends a little too. */
 export const BOND_HEAL = 0.15;
 /** How many floors scouting ahead looks into. */
@@ -110,7 +112,7 @@ export function rollLoot(mission, rng, rare = false) {
 export function startRun(mission, party, { rng = Math.random, id = '', map = null, giants = false } = {}) {
     const people = party.slice(0, PARTY_MAX).map(p => ({
         id: String(p.id), name: String(p.name), health: Math.max(0.05, share(p.health ?? 1)),
-        resource: p.resource === null || p.resource === undefined ? null : share(p.resource), dealt: 0, bond: 0,
+        resource: p.resource === null || p.resource === undefined ? null : share(p.resource), dealt: 0, bond: 0, heals: clamp(Number(p.heals) || 0, 0, 2),
     }));
     const size = people.length;
     const hard = difficultyOf(mission.difficulty);
@@ -199,7 +201,7 @@ export function thingsHere(mission, run) {
     if (kind === 'treasure' && !done.loot) out.push('loot');
     if (kind === 'event' && !done.event) out.push('event');
     if (kind === 'bargain' && !done.bargain && run.deck.risky.length) out.push('bargain');
-    if (kind === 'rest' && !done.revive && standing(run).length < run.party.length) out.push('revive');
+    if (kind === 'rest' && (!done.revive || healerUp(run)) && standing(run).length < run.party.length) out.push('revive');
     if (kind === 'rest' && !done.rest) out.push('rest');
     return [...out, 'leave'];
 }
@@ -421,12 +423,19 @@ export const restHeal = (run) => Math.max(0.1, scaleOf(run.party.length).rest + 
 
 const mend = (run, by) => { for (const p of standing(run)) p.health = share(p.health + by); };
 
-/** Every camp can get one of the fallen back on their feet, on top of what else it is used for. */
+/** The best healer who is still standing (combat-healers.js), or null. */
+export const healerUp = (run) => standing(run).filter(p => p.heals > 0).sort((a, b) => b.heals - a.heals)[0] || null;
+
+/** How much health somebody gets up with at a camp: more in the hands of a strong healer. */
+export const upWith = (run) => (healerUp(run)?.heals > 1 ? UP_HEALED : UP_AGAIN);
+
+/** Every camp can get one of the fallen back on their feet, on top of what else it is used for. With a healer standing, all of them. */
 export function revive(mission, run, who) {
     const p = run.party.find(x => x.id === who && x.health <= 0);
     if (!p || !thingsHere(mission, run).includes('revive')) return false;
+    const health = upWith(run);
     did(run, run.at).revive = p.id;
-    p.health = UP_AGAIN;
+    p.health = health;
     return true;
 }
 

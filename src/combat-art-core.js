@@ -309,6 +309,8 @@ export function cuesForTurn(turn, fighters = {}) {
             if (kind) out.push({ kind, actor: e.actor, keys, label: e.label || '', side: sideOf(e.actor), ...(evading || bracing ? {} : { keysOnly: true }) });
             continue;
         }
+        // Healing a friend shows its own picture or none: it is no blow.
+        if (e.support && e.healed > 0) { out.push({ kind: 'attack', actor: e.actor, keys: actionKeys(e), label: e.label || '', side: sideOf(e.actor), keysOnly: true }); continue; }
         // A strike: the one who struck, then the one struck.
         const attacker = fighters?.[e.actor];
         const target = fighters?.[e.target];

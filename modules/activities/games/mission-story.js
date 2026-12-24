@@ -1,7 +1,9 @@
-import { queueResult, armResult, resultStatus } from '../../../src/result-runtime.js';
+import { queueResult, armResult, resultStatus, replaceResult } from '../../../src/result-runtime.js';
 import { difficultyOf } from '../../../src/mission-core.js';
 import { paintFace } from '../../../src/portrait-face.js';
-import { missionLog, trophies, missionDead, bringBack, userName, takeReport } from '../activities-runtime.js';
+import { TIME_CHOICES, missionMinutes } from '../../../src/mission-orders.js';
+import { timeWords } from '../../../src/activity-record.js';
+import { missionLog, trophies, missionDead, bringBack, userName, takeReport, activitySettings, saveActivitySettings, retimeMission } from '../activities-runtime.js';
 
 /** What stays of a mission (fork): the line about the story under a result, and the list of past missions. */
 
@@ -16,7 +18,7 @@ const el = (tag, className, text) => {
 const waits = (report) => { const s = resultStatus('activities'); return Boolean(report && s.pending?.text?.includes(report) && (s.armed || s.mode === 'always')); };
 
 /** Puts a report with the next reply, whatever the setting is. */
-function send(report) {
+export function send(report) {
     const { pending } = resultStatus('activities');
     if (!pending?.text?.includes(report) && !queueResult('activities', report, { force: true, append: true })) return false;
     armResult('activities', true);
@@ -41,6 +43,37 @@ export function storyRow(report, short = false) {
         box.append(b);
     };
     draw();
+    return box;
+}
+
+/** The orders for a mission that wait for the next reply are taken back, or have been overtaken by the mission itself. */
+export function dropOrders() {
+    const line = /^\[Mission orders\].*$/m.exec(resultStatus('activities').pending?.text || '')?.[0];
+    return line ? replaceResult('activities', line) : false;
+}
+
+/**
+ * Under the result of a mission: how much story time it took, which can be changed, and the line about the story. What is chosen
+ * is kept for the next missions; "As long as it should" goes by the mission itself.
+ */
+export function missionStory(report, about) {
+    const box = el('div', 'wk-mission-told');
+    let now = report;
+    const usual = missionMinutes(...about);
+    const label = el('label', 'wk-mission-time', 'Story time it took');
+    const select = el('select', 'snpc-act-select');
+    select.append(new Option(`As long as it should (${timeWords(usual)})`, 'auto'), ...TIME_CHOICES.map(n => new Option(n ? timeWords(n) : 'Say nothing about it', String(n))));
+    select.value = String(activitySettings().missionTime);
+    label.append(select);
+    const row = el('div');
+    row.append(storyRow(now));
+    select.addEventListener('change', () => {
+        activitySettings().missionTime = select.value === 'auto' ? 'auto' : Number(select.value);
+        saveActivitySettings();
+        now = retimeMission(now, select.value === 'auto' ? usual : Number(select.value));
+        row.replaceChildren(storyRow(now));
+    });
+    box.append(label, row);
     return box;
 }
 

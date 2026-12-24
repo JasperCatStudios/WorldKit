@@ -41,7 +41,7 @@ export const MISSION_PACKS = Object.freeze({
     bc: {
         words: { title: 'Dungeon raids', one: 'Dungeon raid', rest: 'Mana spring', ratings: { S: '5 stars', A: '4 stars', B: '3 stars', C: '2 stars', D: '1 star' } },
         shared: {
-            goal: 'Good deeds for the squad', events: [...EVENTS,
+            hours: 24, goal: 'Good deeds for the squad', events: [...EVENTS,
                 { text: 'A seal of old magic hums on the wall. The mana around it is thick.', options: [
                     way('Break the seal', 'force', { text: 'It bursts, and a hidden niche opens.', loot: true }, { text: 'It bursts in your face.', hurt: 0.14 }),
                     way('Read the runes', 'wits', { text: 'The words come together. The wall folds away.', loot: true }, { text: 'The runes fade before the last line.' }),
@@ -58,7 +58,7 @@ export const MISSION_PACKS = Object.freeze({
     bleach: {
         words: { title: 'Hollow hunts', one: 'Hollow hunt', rest: 'Quiet corner', event: 'A presence' },
         shared: {
-            goal: 'Souls protected', loot: [item('Soul Candy', 'Item', 'One tablet, one soul out of its body.', 3), item('Spirit Particles', 'Material', 'Gathered reishi in a small jar.', 4, 1, 3), item('Hollow Mask Shard', 'Material', 'White, and lighter than bone.', 3, 1, 2), item('Bandages', 'Medicine', 'From the Fourth Division.', 2, 1, 2)],
+            hours: 6, goal: 'Souls protected', loot: [item('Soul Candy', 'Item', 'One tablet, one soul out of its body.', 3), item('Spirit Particles', 'Material', 'Gathered reishi in a small jar.', 4, 1, 3), item('Hollow Mask Shard', 'Material', 'White, and lighter than bone.', 3, 1, 2), item('Bandages', 'Medicine', 'From the Fourth Division.', 2, 1, 2)],
             rare: [item('Whole Hollow Mask', 'Treasure', 'It did not break. Twelfth Division would like a word.', 2), item('Dense Reishi Crystal', 'Material', 'Heavy with spirit energy.', 2), item('Reward Writ', 'Document', 'Good for a bounty in the Seireitei.', 1)],
             events: [
                 { text: 'A lost soul stands at the crossing, its chain already short.', options: [
@@ -120,7 +120,7 @@ export const MISSION_PACKS = Object.freeze({
     aot: {
         words: { title: 'Expeditions', one: 'Expedition', rest: 'Supply stop', event: 'Decision', treasure: 'Abandoned supplies', boss: 'Target' },
         shared: {
-            goal: 'Lives brought home', loot: [item('Gas Canister', 'Supplies', 'Full, and the valve still works.', 4), item('Spare Blades', 'Supplies', 'A pair, still sharp.', 4, 1, 2), item('Field Rations', 'Food', 'Hard, dry and very welcome.', 3, 1, 3), item('Bandages', 'Medicine', 'Clean ones.', 2, 1, 2)],
+            hours: 48, goal: 'Lives brought home', loot: [item('Gas Canister', 'Supplies', 'Full, and the valve still works.', 4), item('Spare Blades', 'Supplies', 'A pair, still sharp.', 4, 1, 2), item('Field Rations', 'Food', 'Hard, dry and very welcome.', 3, 1, 3), item('Bandages', 'Medicine', 'Clean ones.', 2, 1, 2)],
             rare: [item('Thunder Spear Parts', 'Material', 'Headquarters has been asking for these.', 1), item('Field Notes on Titans', 'Document', 'Somebody wrote until the end.', 3), item('Officer\'s Medal', 'Treasure', 'It should go home to a family.', 2)],
             events: [
                 { text: 'A flare goes up on the right flank. Red smoke.', options: [
@@ -150,7 +150,7 @@ export const MISSION_PACKS = Object.freeze({
     fe: {
         words: { title: 'Missions', one: 'Monthly mission', rest: 'Camp', ratings: { S: 'Splendid', A: 'Excellent', B: 'Well done', C: 'Passable', D: 'We shall speak later' } },
         shared: {
-            goal: 'People helped', events: EVENTS,
+            hours: 24, goal: 'People helped', events: EVENTS,
             loot: [item('Smithing Stone', 'Material', 'For mending and forging.', 4, 1, 2), item('Vulnerary', 'Medicine', 'Closes a wound in the field.', 3), item('Iron Ore', 'Material', 'Rough, but sound.', 2, 1, 3), item('Provisions', 'Food', 'Bread, cheese and something dried.', 2, 1, 2)],
             rare: [item('Black-Sand Steel', 'Material', 'A smith would trade a good deal for this.', 2), item('Steel Sword', 'Weapon', 'Well kept.', 1), item('Bullion', 'Treasure', 'Heavy, and worth its weight.', 2)],
         },

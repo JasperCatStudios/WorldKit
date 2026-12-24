@@ -98,6 +98,7 @@ export function renderActivitiesPane(pane, { head, makeSwitch } = {}) {
         toggle('Skill XP and levels', 'xpOn', 'Finished activities add skill XP and a little level XP.'),
         toggle('Good runs train stats', 'statTraining', 'Flights, the Archery Range, the Rhythm Duel, the chain, dodging and quest games, fishing and cooking: a good run trains the stat it uses (races, duels, dodging and quests the speed, a range the handling or the magic, the chain the magic or power, the others the handling). With enough training the stat rises by one, at most once a day for each person.'),
         toggle('Beaten scores go in the story', 'scoreStory', 'When you set a new best in a drill or a run, its result also says whose score you beat and where you stand on the leaderboard.'),
+        toggle('Missions are handed out in the story', 'missionOrders', 'Now and then, at most once per story day, somebody with the authority to do it gives you a drawn mission in your next reply: a captain, a commander, the archbishop. It then waits under Missions until you set out. Any drawn mission can also be sent to the story by hand.'),
         toggle('Others can beat your score', 'rivalScores', 'Now and then, at most once per story day, somebody near you on a leaderboard beats your score, and your next story reply hears about it. They keep that score until you win your place back.'),
         toggle('XP for skills used in fights', 'combatProfXp', 'Each fight adds XP to the skills the fighters used, so ranks grow from fighting too.'),
     );

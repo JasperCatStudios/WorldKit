@@ -1,3 +1,4 @@
+import { readTimeChoice } from './mission-orders.js';
 import { readSteps, DISHES } from './activity-kitchen-core.js';
 import { normalizeHighScores } from './activity-board-core.js';
 import { cleanFolder } from './activity-rhythm-core.js';
@@ -81,6 +82,8 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     rivalScores: true,            // now and then somebody beats the player's score
     statTraining: true,           // good runs slowly raise the stats they use
     missionWalk: true,            // missions: the party is seen walking from place to place
+    missionOrders: false,         // missions: now and then somebody in the story hands one out by themselves
+    missionTime: 'auto',          // missions: story minutes one takes, or 'auto' for as long as it should (mission-orders.js)
     pairs: 8,                     // Study board size: 4, 8 or 12
     studyPairs: 'same',           // Study pairs: 'same' (two of a rune) or 'meaning' (a rune and its meaning, optional)
     studyVersus: false,           // Study against the partner (turns) instead of together
@@ -142,7 +145,7 @@ export function normalizeActivitySettings(raw) {
         controls: ['auto', 'pointer', 'button'].includes(r.controls) ? r.controls : 'auto',
         mechControls: Object.fromEntries(Object.entries(obj(r.mechControls)).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && (v === 'pointer' || v === 'button')).slice(0, 30)),
         myRecipes: normalizeMyRecipes(r.myRecipes, normalizeRecipe),
-        assist: bool('assist'), missionWalk: bool('missionWalk'),
+        assist: bool('assist'), missionWalk: bool('missionWalk'), missionOrders: bool('missionOrders'), missionTime: readTimeChoice(r.missionTime),
         flightRide: text(r.flightRide, 20), flightGame: r.flightGame === 'race' ? 'race' : 'rings', flightInvert: bool('flightInvert'), archeryWeapon: text(r.archeryWeapon, 20), archeryAim: ['pull', 'taps'].includes(r.archeryAim) ? r.archeryAim : 'point', archeryHelp: bool('archeryHelp'), statTraining: bool('statTraining'), scoreStory: bool('scoreStory'), rivalScores: bool('rivalScores'),
         fishRod: text(r.fishRod, 20) || d.fishRod, fishLine: text(r.fishLine, 20) || d.fishLine, fishPoints: int(r.fishPoints, 0, 1e9, 0),
         rhythmStyle: text(r.rhythmStyle, 20), rhythmSong: String(r.rhythmSong ?? '').slice(0, 260), rhythmSpeed: ['half', 'double'].includes(r.rhythmSpeed) ? r.rhythmSpeed : 'normal',

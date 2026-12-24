@@ -1,7 +1,7 @@
 import { BOSS_TOUGH, DIFFICULTIES, ELITE_TOUGH, RATING_STEPS, difficultyOf, pickWeighted, scaleOf } from './mission-core.js';
 
 /**
- * Drawn missions (fork): the quick way to play a mission. No climb: the squad, its commander, the mission and how hard it is
+ * Drawn missions (fork): the quick way to play a mission. No climb: the squad, its commander, vanguard and healer, the mission and how hard it is
  * are drawn, one thing happens on the way, and it comes down to one fight in the Combat window. Everybody gets a rank.
  *
  * It can be settled with dice instead: a few rounds with one d20 for everybody. One roll: d20 + tier + difficulty. A natural 20 is a critical hit; 5 or less misses, 6 to 14 hits, 15 and up hits hard.
@@ -29,6 +29,28 @@ export const ACTIONS = Object.freeze([
     { id: 'help', label: 'Help', icon: 'fa-hand-holding-medical', about: 'Tend to whoever is worst off.' },
 ]);
 
+/** What somebody is there for. Only whoever can really heal is the healer, so a squad may have none. */
+export const ROLES = Object.freeze({
+    commander: { label: 'Commander', icon: 'fa-flag', dice: 'Everybody else rolls 1 higher while they stand.', fight: '' },
+    vanguard: { label: 'Vanguard', icon: 'fa-shield-halved', dice: 'Enemies go for them first, and find them harder to hurt.', fight: 'Goes in with their guard up: the first blow against them is halved.' },
+    healer: { label: 'Healer', icon: 'fa-staff-snake', dice: 'Their help never fails, and once they get somebody who fell back up.', fight: 'Can mend the others in the middle of the fight.' },
+});
+
+/** Hands out the roles: the first one drawn commands (alone, you do), the best healer heals, and whoever takes a blow best goes in front. */
+export function giveRoles(squad) {
+    const mates = squad.slice(1);
+    // The only healer of a larger squad is needed elsewhere.
+    const healers = squad.filter(p => p.heals > 0);
+    const lead = (squad.length > 2 && healers.length === 1 && mates.find(p => p !== healers[0])) || mates[0] || squad[0];
+    for (const p of squad) p.role = '';
+    lead.role = 'commander';
+    const healer = healers.filter(p => !p.role).sort((a, b) => b.heals - a.heals)[0];
+    if (healer) healer.role = 'healer';
+    const front = squad.filter(p => !p.role).sort((a, b) => b.sturdy - a.sturdy)[0];
+    if (front) front.role = 'vanguard';
+    for (const p of squad) p.commander = p.role === 'commander';
+}
+
 const d = (n, rng) => 1 + Math.floor(rng() * n);
 const pick = (list, rng) => list[Math.floor(rng() * list.length)];
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -49,7 +71,7 @@ export function readRoll(nat, modifier = 0) {
 
 /**
  * Draws a mission.
- * @param {{ missions: object[], people: { id, name, level }[], player: { name, level }, nameOf: (classId: string) => string }} from
+ * @param {{ missions: object[], people: { id, name, level, heals, sturdy }[], player: { name, level, heals, sturdy }, nameOf: (classId: string) => string }} from
  */
 export function drawMission({ missions, people, player, nameOf }, { rng = Math.random, id = '' } = {}) {
     const mission = pick(missions, rng);
@@ -61,13 +83,12 @@ export function drawMission({ missions, people, player, nameOf }, { rng = Math.r
     // The tiers go by the squad itself: whoever is above the others leads the way, whatever level the mission was written for.
     const levels = [player, ...mates].map(p => Number(p.level) || 0).filter(n => n > 0).sort((a, b) => a - b);
     const usual = levels.length ? levels[levels.length >> 1] : mission.level;
-    const seat = (p, playerSeat) => ({ id: playerSeat ? 'player' : String(p.id), name: String(p.name), tier: tierFor(p.level, usual, rng), hearts: HEARTS, hits: 0, beaten: 0, helped: 0, crits: 0, commander: false });
+    const seat = (p, playerSeat) => ({ id: playerSeat ? 'player' : String(p.id), name: String(p.name), tier: tierFor(p.level, usual, rng), hearts: HEARTS, hits: 0, beaten: 0, helped: 0, crits: 0, commander: false, role: '', heals: Number(p.heals) || 0, sturdy: Number(p.sturdy) || 0 });
     const squad = [seat(player, true), ...mates.map(p => seat(p, false))];
     // One S on a side: the strongest keeps it.
     squad.filter(p => p.tier === 'S').slice(1).forEach((p) => { p.tier = 'A'; });
-    // The first one drawn commands. Alone, you do.
-    (squad[1] || squad[0]).commander = true;
-    const run = { id: String(id), missionId: mission.id, difficulty, round: 0, squad, foes: [], bench: left.map(p => ({ name: String(p.name) })), made: 0, beaten: 0, over: '', twists: [], loot: 0, shift: 0, inspired: '' };
+    giveRoles(squad);
+    const run = { id: String(id), missionId: mission.id, difficulty, round: 0, squad, foes: [], bench: left.map(p => ({ name: String(p.name) })), made: 0, beaten: 0, over: '', twists: [], loot: 0, shift: 0, inspired: '', raised: '' };
     // A small squad meets fewer of them.
     const count = Math.max(1, Math.round(rules.foes * squad.length / SQUAD) - (squad.length === 1 && rules.boss ? 1 : 0));
     for (let i = 0; i < count; i++) addFoe(run, mission, nameOf, rng);
@@ -150,8 +171,11 @@ export function playRound(mission, run, action, { rng = Math.random, nameOf = ()
     for (const p of order) {
         const foes = upFoes(run);
         const worst = upSquad(run).filter(x => x.hearts < HEARTS).sort((a, b) => a.hearts - b.hearts)[0];
-        let act = p.id === 'player' ? action : worst?.hearts === 1 && rng() < 0.4 ? 'help' : rng() < 0.12 ? 'guard' : 'strike';
-        if (act === 'help' && !worst) act = 'guard';
+        const heals = p.role === 'healer';
+        // Once a mission, a healer gets somebody who fell back up.
+        const fell = heals && !run.raised ? run.squad.find(x => x.hearts <= 0) : null;
+        let act = p.id === 'player' ? action : fell || (heals && worst) ? (rng() < 0.6 ? 'help' : 'strike') : worst?.hearts === 1 && rng() < 0.4 ? 'help' : rng() < 0.12 ? 'guard' : 'strike';
+        if (act === 'help' && !worst && !fell) act = 'guard';
         if (!foes.length && act !== 'help') continue;
         const sure = run.inspired === p.id;
         if (sure) run.inspired = '';
@@ -160,6 +184,15 @@ export function playRound(mission, run, action, { rng = Math.random, nameOf = ()
         const roll = readRoll(nat, bonusOf(p.tier) + rules.roll + run.shift + (led && !p.commander ? 1 : 0) - (act === 'allout' ? 3 : 0));
         if (roll.kind === 'critical') p.crits++;
         if (act === 'help') {
+            if (fell) {
+                fell.hearts = 1;
+                run.raised = fell.id;
+                p.helped += 2;
+                lines.push({ kind: 'squad', text: `${p.name} kneels beside ${fell.name} and does not give up. ${fell.name} gets back up.`, roll });
+                continue;
+            }
+            // Whoever knows how to heal does not fail at it.
+            if (heals && !roll.hits) Object.assign(roll, { kind: 'hit', hits: 1 });
             if (!roll.hits) { lines.push({ kind: 'squad', text: `${p.name} reaches for ${worst === p ? 'a bandage' : worst.name}, but there is no time.`, roll }); continue; }
             const who = roll.kind === 'critical' ? upSquad(run) : [worst];
             for (const x of who) x.hearts = Math.min(HEARTS, x.hearts + (roll.kind === 'hit' ? 1 : 2));
@@ -188,9 +221,10 @@ export function playRound(mission, run, action, { rng = Math.random, nameOf = ()
     for (const f of upFoes(run)) {
         const up = upSquad(run);
         if (!up.length) break;
-        const target = (open && rng() < 0.5 && up.find(p => p.id === open)) || pick(up, rng);
+        const front = up.find(p => p.role === 'vanguard');
+        const target = (open && rng() < 0.5 && up.find(p => p.id === open)) || (front && rng() < 0.4 && front) || pick(up, rng);
         const nat = d(20, rng);
-        const total = nat + rules.foe - (run.squad.length === 1 ? 3 : 0) + (f.boss ? 2 : 0) - run.shift - guard - bonusOf(target.tier) + (target.id === open ? 3 : 0);
+        const total = nat + rules.foe - (run.squad.length === 1 ? 3 : 0) + (f.boss ? 2 : 0) - run.shift - guard - bonusOf(target.tier) + (target.id === open ? 3 : 0) - (target === front ? 2 : 0);
         const hurt = nat === 20 ? 2 : total >= 13 ? 1 : 0;
         target.hearts = Math.max(0, target.hearts - hurt);
         if (hurt) lines.push({ kind: 'foe', text: `${f.name} ${hurt > 1 ? 'tears into' : 'gets through to'} ${target.name}.${target.hearts ? '' : ` ${target.name} is out of the fight.`}`, roll: { nat, total } });

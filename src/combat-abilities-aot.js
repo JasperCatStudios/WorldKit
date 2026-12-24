@@ -30,6 +30,8 @@ export const AOT_ABILITIES = Object.freeze([
     { id: 'ackerman_pass', label: 'One-Woman Army', kind: 'active', prof: 'blades', power: 5, cost: { pool: 'resource', amount: 6 }, needs: { kind: ['odm_blade'] }, effect: { weak: true, cut: 2 }, desc: 'Mikasa does the work of a whole squad: two cuts and the nape in one pass.' },
     { id: 'veteran_pass', label: 'Cut and Kill', kind: 'active', prof: 'blades', power: 4, cost: { pool: 'resource', amount: 6 }, needs: { kind: ['odm_blade'] }, effect: { weak: true, cut: 1 }, desc: "A veteran's pass: one cut on the way in, then the nape." },
     { id: 'eren_drive', label: 'I Will Not Stop', kind: 'active', prof: 'blades', power: 5, cost: { pool: 'guard', amount: 4 }, needs: { kind: ['odm_blade'] }, effect: { cut: 2 }, desc: 'Eren goes in again before anybody can call him back: two cuts on a Titan.' },
+    { id: 'field_medicine', label: 'Field Medicine', category: 'Field Medicine', kind: 'support', cost: { pool: 'guard', amount: 5 }, effect: { heal: 0.2 }, desc: 'Binds the wounds of a friend beside you: a fifth of their health. Anybody Advanced in Support knows it. Not in a spar.' },
+    { id: 'field_surgery', label: 'Field Surgery', category: 'Field Medicine', kind: 'support', cost: { pool: 'guard', amount: 7 }, effect: { heal: 0.3 }, desc: 'A doctor at work under fire: close to a third of the health of a friend beside you. Anybody Elite in Support knows it. Not in a spar.' },
     { id: 'squad_call', label: 'On My Mark!', kind: 'support', cost: { pool: 'guard', amount: 3 }, effect: { buff: { dex: 4 } }, desc: "Times the squad's passes: a friend strikes surer for a turn." },
     { id: 'gun_dance', label: 'Smoke and Barrels', kind: 'active', prof: 'guns', power: 5, cost: { pool: 'resource', amount: 5 }, needs: { kind: ['odm_pistols'] }, range: [1, 2], effect: {}, desc: 'Kenny swings through his own gunsmoke and fires from where nobody looks.' },
     { id: 'titan_small', label: 'Small Titan Body', kind: 'passive', trigger: 'defend', category: 'Titan', effect: {}, body: { cutBy: ['blades'], weak: 'nape', cuts: 1, heal: 1, regen: 0.1, slow: true, share: { hit: 0.7, strong: 1, crit: 1 } }, desc: 'Only its nape kills it. One cut opens it, and that closes on its next turn. For two soldiers.' },
@@ -76,3 +78,6 @@ export const AOT_ABILITIES = Object.freeze([
     { kind: 'active', prof: 'close', category: 'Titan', id: 'founding_crushing_grip', label: 'Crushing Grip', power: 0, effect: { grab: 0.6, bite: 0.6 }, desc: "Seizes whoever it hurts. A friend's cut frees them.", needs: { weapon: ['Founding Titan'] } },
     { kind: 'active', prof: 'close', category: 'Titan', id: 'founding_overwhelming_blow', label: 'Overwhelming Blow', power: 7, effect: {}, desc: "The Founding Titan's own way of fighting.", needs: { weapon: ['Founding Titan'] } },
 ]);
+
+/** Field medics: what comes with training in Support. */
+export const AOT_SHARED = Object.freeze([{ prof: 'support', among: 1, list: [['field_medicine', 'Advanced'], ['field_surgery', 'Elite']] }]);

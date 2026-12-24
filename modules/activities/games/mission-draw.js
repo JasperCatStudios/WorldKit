@@ -5,13 +5,15 @@ import { databaseItems } from '../../../src/inventory.js';
 import { paintFace } from '../../../src/portrait-face.js';
 import { rollLoot, difficultyOf, fallenStory } from '../../../src/mission-core.js';
 import * as draw from '../../../src/mission-draw-core.js';
-import { storyRow, askFallen } from './mission-story.js';
+import { missionStory, askFallen, send, dropOrders } from './mission-story.js';
+import { healerOf } from '../../../src/combat-healers.js';
+import { giversFor, missionMinutes, ordersText } from '../../../src/mission-orders.js';
 import { loadMapArt } from '../../../src/combat-map-art.js';
 import { readWalkPictures, playWalk, calm } from '../../../src/mission-walk.js';
 import { carryIn, carryOut } from '../../../src/mission-carry.js';
 import { sheetGate } from '../../../src/ui-starter-sheet.js';
-import { hasTypeData } from '../../../src/combat-store.js';
-import { partnerList, cardOf, userName, settleActivity, logMission, missionDead, markDead, inventoryActive, activitySettings } from '../activities-runtime.js';
+import { hasTypeData, getTypeData } from '../../../src/combat-store.js';
+import { partnerList, cardOf, userName, settleActivity, logMission, missionDead, markDead, inventoryActive, activitySettings, missionOffer, saveMissionOffer } from '../activities-runtime.js';
 
 /**
  * Drawn missions (fork): the screens of the quick way to play one. The rules are in src/mission-draw-core.js. The fight is in
@@ -37,6 +39,45 @@ const button = (text, onClick, className = 'snpc-act-btn') => {
 const icon = (name) => { const i = el('i', `fa-solid ${name}`); i.setAttribute('aria-hidden', 'true'); return i; };
 const signed = (n) => (n >= 0 ? `+${n}` : String(n));
 
+/** What a drawn mission needs to know of somebody. */
+const seatOf = (w, kit, record, id = record?.id) => {
+    const data = getTypeData(record, w.type.dataKey);
+    return { id, name: id === 'player' ? userName() : record.name, level: kit.levelOf(record), heals: data ? healerOf(w.type, data, record.name).level : 0, sturdy: Number(kit.viewOf(w, record).pools.health?.max) || 0 };
+};
+
+/** Draws a mission and a squad out of whoever is there. */
+function dealOne(w, kit) {
+    const gone = new Set(missionDead().map(p => p.id));
+    const people = partnerList().map(p => cardOf(p.name)).filter(c => c?.id && !gone.has(c.id) && hasTypeData(c, w.type.dataKey)).map(c => seatOf(w, kit, c));
+    return draw.drawMission({ missions: w.missions, people, player: seatOf(w, kit, kit.recordOf('player'), 'player'), nameOf: (id) => w.classes.find(c => c.id === id)?.name || '' }, { id: `${Date.now()}` });
+}
+
+/** Whoever may hand out a mission here, best first. The dead give no orders. */
+export function giversHere(w, kit) {
+    const gone = new Set(missionDead().map(p => p.id));
+    const people = partnerList().map(p => cardOf(p.name)).filter(c => c?.id && !gone.has(c.id)).map(c => ({ id: c.id, name: c.name, aliases: (c.aliases || []).map(a => (typeof a === 'string' ? a : a?.pattern)).filter(Boolean) }));
+    return giversFor(w.type.id, people, String(kit.recordOf('player')?.category || ''));
+}
+
+/** Asks the story to hand out this mission in the next reply, and keeps it under Missions. False when no chat is open. */
+function giveOrders(w, { mission, run }, giver) {
+    const foes = [...new Set(run.foes.map(f => w.classes.find(c => c.id === f.classId)?.name).filter(Boolean))].join(', ');
+    const minutes = missionMinutes(mission, { difficulty: run.difficulty, drawn: true, choice: activitySettings().missionTime });
+    const text = ordersText({ user: userName(), giver, what: w.words.one, name: mission.name, blurb: mission.blurb, foes, hard: { easy: 'an easy one', hard: 'a dangerous one' }[run.difficulty] || '', squad: run.squad, minutes }).replace(/\|/g, '/').replace(/\{\{/g, '{ {').replace(/\}\}/g, '} }');
+    // Not the old orders and the new ones at once.
+    dropOrders();
+    return saveMissionOffer({ typeId: w.type.id, missionId: mission.id, giver: giver?.name || '', run, at: Date.now() }) && send(text);
+}
+
+/** A mission by itself, for the setting that lets the story hand them out: { name, giver } or null. */
+export function giveOne(w, kit) {
+    if (!hasTypeData(kit.recordOf('player'), w.type.dataKey) || !w.missions.length) return null;
+    const dealt = dealOne(w, kit);
+    // Nobody hands out a mission to himself or to his own squad's leader: whoever comes along does not give it.
+    const giver = giversHere(w, kit).find(g => !dealt.run.squad.some(p => p.id === g.id)) || null;
+    return giveOrders(w, dealt, giver) ? { name: dealt.mission.name, giver: giver?.name || '' } : null;
+}
+
 /** Whether the fight of a drawn mission is still going on. It is shown again. */
 export const drawnFightOpen = async (combat) => Boolean(fighting) && (await combat()).missionFightOpen(fighting, true);
 
@@ -45,11 +86,12 @@ export const drawnFightOpen = async (combat) => Boolean(fighting) && (await comb
  * @param {object} ctx as for runMissions; onSetup goes back to choosing
  * @param {object} w the world as missions see it: { type, classes, words, missions }
  * @param {{ recordOf: (id: string) => object, levelOf: (record: object) => number, combat: Function, showsWalk: Function, foeRecords: Function, scaleFor: Function, viewOf: Function, giants: Function }} kit
+ * @param {{ mission, run, giver: string } | null} [offer] a mission given in the story, to be played as it was given
  */
-export function runDrawn(win, ctx, w, kit) {
+export function runDrawn(win, ctx, w, kit, offer = null) {
     const nameOf = (id) => w.classes.find(c => c.id === id)?.name || '';
     // You need a sheet to be drawn, and only people who have one are drawn with you.
-    const gate = sheetGate(w.type, [kit.recordOf('player')], { level: w.missions[0]?.level, onDone: () => runDrawn(win, ctx, w, kit) });
+    const gate = sheetGate(w.type, [kit.recordOf('player')], { level: w.missions[0]?.level, onDone: () => runDrawn(win, ctx, w, kit, offer) });
     if (gate) {
         win.setView('hub');
         win.setTitle('Drawn mission', 'fa-dice-d20');
@@ -60,10 +102,8 @@ export function runDrawn(win, ctx, w, kit) {
         win.main.replaceChildren(box);
         return;
     }
-    const gone = new Set(missionDead().map(p => p.id));
-    const people = partnerList().map(p => cardOf(p.name)).filter(c => c?.id && !gone.has(c.id) && hasTypeData(c, w.type.dataKey)).map(c => ({ id: c.id, name: c.name, level: kit.levelOf(c) }));
-    const deal = () => draw.drawMission({ missions: w.missions, people, player: { name: userName(), level: kit.levelOf(kit.recordOf('player')) }, nameOf }, { id: `${Date.now()}` });
-    let { mission, run } = deal();
+    const deal = () => { offer = null; return dealOne(w, kit); };
+    let { mission, run } = offer || deal();
     const art = Promise.all([loadMapArt(), readWalkPictures()]).catch(() => {});
     win.setView('hub');
     win.setTitle('Drawn mission', 'fa-dice-d20');
@@ -80,7 +120,7 @@ export function runDrawn(win, ctx, w, kit) {
         const f = el('span', 'wk-mission-face');
         const url = kit.recordOf(p.id)?.imageUrl;
         paintFace(f, { portrait: typeof url === 'string' ? url : '', words: ' ' });
-        c.append(f, el('b', '', p.name), el('small', '', `Tier ${p.tier}${p.commander ? ' · Commander' : ''}`), hearts(p.hearts, draw.HEARTS));
+        c.append(f, el('b', '', p.name), el('small', '', `Tier ${p.tier}${p.role ? ` · ${draw.ROLES[p.role].label}` : ''}`), hearts(p.hearts, draw.HEARTS));
         return c;
     };
     const enemy = (f) => {
@@ -103,8 +143,14 @@ export function runDrawn(win, ctx, w, kit) {
         box.append(el('h3', '', mission.name), el('p', '', mission.blurb));
         box.append(el('p', 'wk-mission-news', `${difficultyOf(run.difficulty).label}: ${many} ${many === 1 ? 'enemy' : 'enemies'}${rules.boss ? `, one of them ${nameOf(mission.boss.id)}` : ''}.`));
         box.append(el('h4', '', 'Your squad'), group('Your squad', run.squad.map(person)));
+        if (offer) box.append(el('p', 'snpc-act-note', offer.giver ? `Given by ${offer.giver}.` : 'Given in the story.'));
         const lead = run.squad.find(p => p.commander);
         box.append(el('p', 'snpc-act-note', `${lead.id === 'player' ? 'You command' : `${lead.name} commands`}${run.squad.length > 1 ? '' : ' yourself'}. ${fights ? 'It comes down to one fight. Something may happen on the way.' : `It is settled with dice: ${signed(rules.roll)} on yours. Tiers count: S +4, A +2, B +1, C 0, D -1.`}`));
+        if (run.squad.length > 1) {
+            const list = el('ul', 'wk-draw-roles');
+            for (const p of run.squad) if (p.role && (!fights || draw.ROLES[p.role].fight)) { const li = el('li'); li.append(icon(draw.ROLES[p.role].icon), el('b', '', `${draw.ROLES[p.role].label}: ${p.id === 'player' ? 'you' : p.name}.`), document.createTextNode(` ${fights ? draw.ROLES[p.role].fight : draw.ROLES[p.role].dice}`)); list.append(li); }
+            if (list.childElementCount) box.append(list);
+        }
         const row = el('div', 'snpc-act-row');
         row.append(button('Set out', fights ? setOut : () => round([])), button('Draw again', () => { ({ mission, run } = deal()); briefing(); win.main.querySelector('.wk-draw-again')?.focus({ preventScroll: true }); }, 'snpc-act-btn is-quiet wk-draw-again'), button('Back', ctx.onSetup, 'snpc-act-btn is-quiet'));
         box.append(row);
@@ -113,7 +159,34 @@ export function runDrawn(win, ctx, w, kit) {
             dice.append(button('Settle it with dice', () => { if (!busy) round([]); }, 'snpc-act-btn is-quiet'), el('small', '', `No fight: a few quick rounds against ${run.foes.length}, with ${signed(rules.roll)} on your dice. Tiers count: S +4, A +2, B +1, C 0, D -1.`));
             box.append(dice);
         }
+        if (!offer) box.append(ordersForm());
         win.main.replaceChildren(box);
+    }
+
+    /** Optional: the mission is handed out in the story first, by whoever has the authority, and played when the player is ready. */
+    function ordersForm() {
+        const all = giversHere(w, kit);
+        const form = el('details', 'wk-draw-orders');
+        const title = el('summary', '', 'Have it given in the story first');
+        const select = el('select', 'snpc-act-select');
+        select.setAttribute('aria-label', 'Who gives the mission');
+        const known = new Set(all.map(g => g.id));
+        select.append(new Option('Whoever has the authority', ''), ...all.map(g => new Option(`${g.name}, ${g.title}`, g.id)));
+        const others = el('optgroup');
+        others.label = 'Somebody else';
+        others.append(...partnerList().filter(p => !known.has(p.id)).map(p => new Option(p.name, p.id)));
+        if (others.childElementCount) select.append(others);
+        // Not somebody who is sent along, if there is anybody else.
+        select.value = (all.find(g => !run.squad.some(p => p.id === g.id)) || all[0])?.id || '';
+        const row = el('div', 'snpc-act-row');
+        row.append(select, button('Send to story', () => {
+            const giver = all.find(g => g.id === select.value) || (select.value ? { name: partnerList().find(p => p.id === select.value)?.name, title: '' } : null);
+            if (!giveOrders(w, { mission, run }, giver)) { toastr.warning('Open a chat first: the orders are given there.', 'Worldkit'); return; }
+            toastr.success(`Your next reply brings the orders for ${mission.name}. It waits under Missions until you set out.`, 'Worldkit');
+            win.close();
+        }));
+        form.append(title, el('p', 'snpc-act-note', 'In your next reply they hand you this mission, as part of the story. It waits under Missions until you set out.'), row);
+        return form;
     }
 
     /* ---- the fight ---- */
@@ -130,7 +203,7 @@ export function runDrawn(win, ctx, w, kit) {
             const twist = draw.twistOnTheWay(mission, run, { nameOf, giants });
             run.twist = twist;
             const { beginMissionFight, missionFigures } = await kit.combat();
-            const party = run.squad.map(p => ({ id: p.id, record: kit.recordOf(p.id), health: 1, resource: kit.viewOf(w, kit.recordOf(p.id)).pools.resource?.max > 0 ? 1 : null }));
+            const party = run.squad.map(p => ({ id: p.id, record: kit.recordOf(p.id), health: 1, front: p.role === 'vanguard', resource: kit.viewOf(w, kit.recordOf(p.id)).pools.resource?.max > 0 ? 1 : null }));
             const foes = kit.foeRecords(w, run.foes.map(f => f.classId), kit.scaleFor(w, mission, run.squad.map(p => p.id), run.difficulty), party.map(p => p.record.name));
             const token = `drawn:${run.id}`;
             const shows = kit.showsWalk() && !calm();
@@ -223,20 +296,23 @@ export function runDrawn(win, ctx, w, kit) {
         const found = Array.from({ length: out.finds }, () => rollLoot(mission, Math.random)).flat();
         const items = found.map((i) => { const known = dbItemNamed(db, i.name); return known ? toInventoryItem(known, i.qty) : i; });
         const mates = run.squad.slice(1).map(p => p.name);
-        const lead = run.squad.find(p => p.commander);
+        const roleWords = () => andList(run.squad.filter(p => p.role).map(p => `${p.name} ${{ commander: 'in command', vanguard: 'in front', healer: 'as the healer' }[p.role]}`));
         const how = { won: 'They did what they came for.', left: 'They pulled back before it was done.', fallen: dead.length ? 'The whole squad fell.' : 'The whole squad fell and had to be brought home.' }[run.over];
         const hurt = out.people.filter(p => p.hearts <= 1 && !ids.includes(p.id)).map(p => `${p.name} (${p.injury.toLowerCase()})`);
         const story = [
-            `${andList(run.squad.map(p => p.name))} were drawn for a mission together${mates.length ? `, with ${lead.name} in command` : ''}: ${mission.name}. ${mission.blurb} ${how}`,
+            `${andList(run.squad.map(p => p.name))} were drawn for a mission together${mates.length ? `, ${roleWords()}` : ''}: ${mission.name}.${offer?.giver ? ` ${offer.giver} had given them the orders.` : ''} ${mission.blurb} ${how}`,
             ...fallenStory(dead, ids, andList),
             hurt.length ? `Came back the worst for it: ${andList(hurt)}. They will recover.` : '',
             run.friends?.length ? `${andList(run.friends)} turned up to help.` : '',
             run.twist && run.twist.kind !== 'friend' ? run.twist.text : '',
             mates.length ? `Ranks: ${out.people.map(p => `${p.name} ${p.grade}`).join(', ')}.` : '',
         ].filter(Boolean);
+        const about = [mission, { difficulty: run.difficulty, drawn: true, over: run.over }];
+        // It has been played: it does not wait any longer, and is not handed out after the fact.
+        if (offer) { saveMissionOffer(null); dropOrders(); }
         let report = '';
         const shown = settleActivity({
-            onReport: (text) => { report = text; },
+            onReport: (text) => { report = text; }, took: missionMinutes(about[0], { ...about[1], choice: activitySettings().missionTime }),
             activityId: ctx.activity.id, label: w.words.one, partner: mates[0] || '', partners: mates.slice(1), lost: dead.map(p => p.name), lines: [],
             summary: `${mission.name} (drawn, ${difficultyOf(run.difficulty).label}): ${w.words.ratings[out.grade]}.`,
             extra: story, rewards: { grade: { S: 'perfect', A: 'good', B: 'good', C: 'fair', D: 'poor' }[out.grade], levelXp: out.xp, partnerLevelXp: out.xp, items: inventoryActive() ? items : [] },
@@ -264,7 +340,7 @@ export function runDrawn(win, ctx, w, kit) {
         for (const line of shown) list.append(el('li', '', line));
         box.append(list);
         const row = el('div', 'snpc-act-row');
-        if (report) box.append(storyRow(report));
+        if (report) box.append(missionStory(report, about));
         row.append(button('Another mission', ctx.onAgain), button('Back to the hub', ctx.onLeave, 'snpc-act-btn is-quiet'));
         box.append(row);
         win.main.replaceChildren(box);

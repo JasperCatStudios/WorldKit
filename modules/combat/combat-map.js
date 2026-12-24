@@ -482,9 +482,11 @@ export function createMapView(ctx) {
             b.disabled = Boolean(lock);
             acts.append(b);
         }
-        for (const a of supportsOf(f)) {
+        for (const a of supportsOf(f, state.mode)) {
+            const [near, reach] = actionRange(f, a);
             for (const friend of living(state, 'player')) {
-                if (friend.id === f.id || distance(sel.at, board.units[friend.id]) !== 1) continue;
+                const away = distance(sel.at, board.units[friend.id]);
+                if (friend.id === f.id || away < near || away > reach) continue;
                 const now = board.units[f.id];
                 const was = { x: now.x, y: now.y };
                 Object.assign(now, { x: sel.at.x, y: sel.at.y });
@@ -549,7 +551,7 @@ export function createMapView(ctx) {
     function apply(e) {
         const word = [];
         if (e.release) return [[e.actor, `${e.form}!`, 'is-crit is-word']];
-        if (e.support) return [[e.target, e.again ? 'Again!' : e.buffs.length > 2 ? 'All up!' : e.buffs.map(b => `${b.name} +${b.n}`).join(' '), 'is-heal is-word']];
+        if (e.support && !(e.healed > 0)) return [[e.target, e.again ? 'Again!' : e.buffs.length > 2 ? 'All up!' : e.buffs.map(b => `${b.name} +${b.n}`).join(' '), 'is-heal is-word']];
         if (e.flee) return e.cutDown ? word : [[e.actor, e.escaped ? 'Got away' : 'Caught', 'is-miss']];
         const hit = state.fighters[e.target];
         if (hit && e.taken > 0 && e.pool === poolRole(hit)) health[e.target] = Math.max(0, health[e.target] - e.taken);
@@ -559,7 +561,7 @@ export function createMapView(ctx) {
         if (e.freed) word.push([e.freed, 'Free!', 'is-heal is-word']);
         if (e.cut > 0) word.push([e.target, e.opened ? `${e.weakName[0].toUpperCase()}${e.weakName.slice(1)} open!` : `Cut ${e.cuts}/${e.need}`, e.opened ? 'is-crit is-word' : 'is-hurt is-word']);
         if (e.taken > 0 || e.cut > 0) { /* said above */ } else if (e.body && e.band !== 'miss' && e.band !== 'stalemate') word.push([e.target, e.weak ? 'Covered' : 'Glances off', 'is-miss']);
-        else if (hit && e.target !== e.actor && !e.guard && !e.tool) word.push([e.target, e.blocked > 0 ? 'Blocked' : e.evaded ? 'Dodged' : 'Miss', 'is-miss']);
+        else if (hit && e.target !== e.actor && !e.guard && !e.tool && !e.support) word.push([e.target, e.blocked > 0 ? 'Blocked' : e.evaded ? 'Dodged' : 'Miss', 'is-miss']);
         const gain = (id, n) => {
             if (!(n > 0) || poolRole(state.fighters[id]) !== 'health') return;
             health[id] = Math.min(maxOf(id), health[id] + n);

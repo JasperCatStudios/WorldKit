@@ -140,10 +140,21 @@ export function abilityActions(abilities, mode) {
     return out;
 }
 
+/**
+ * Whether an ability can close somebody else's wounds: healing done for a friend (kind support), or a healing art that also
+ * works on its caster (kind defensive, in a category of healing). A crest or a body that mends itself is not one.
+ */
+export const mendsOthers = (a) => heals(a) && (a.kind === 'support' || (a.kind === 'defensive' && !a.form && /heal|medic|recover/i.test(a.category || '')));
+
 /** What can be done for a friend, shaped like actions. They take the turn, and go to somebody on the same side. */
 export function supportActions(abilities) {
-    return (abilities || []).filter(a => a.kind === 'support').map(a => ({
+    return (abilities || []).filter(a => a.kind === 'support' || mendsOthers(a)).map(a => (a.kind === 'support' ? {
         key: `ability:${a.id}`, label: a.label, ability: true, support: true, cost: a.cost, effect: a.effect || {}, desc: a.desc,
+        ...(Array.isArray(a.range) ? { range: a.range } : {}),
+    } : {
+        // The same art, on somebody else: `mend:` keeps it apart from casting it on oneself.
+        key: `mend:${a.id}`, label: a.label, ability: true, support: true, cost: a.cost, effect: { heal: a.effect.heal },
+        desc: `Gives back up to ${Math.round(a.effect.heal * 100)}% of a friend's health.`, ...(Array.isArray(a.range) ? { range: a.range } : {}),
     }));
 }
 
@@ -263,7 +274,7 @@ export function validateAbilities(type, validateExpr) {
         if (a.kind === 'support') {
             const stats = new Set((type.stats || []).map(s => s.id));
             const ids = Object.keys(e.buff || {});
-            if (!e.again && !ids.length) errors.push(`${name} does nothing for a friend: give it a buff, or let them act again.`);
+            if (!e.again && !ids.length && !heals(a)) errors.push(`${name} does nothing for a friend: give it a buff or healing, or let them act again.`);
             for (const id of ids) if (!stats.has(id)) errors.push(`${name} raises "${id}", which the type has no stat for.`);
         }
         for (const [k, most] of [['store', 1], ['payout', 3], ['bind', 1]]) if (num(e[k]) < 0 || num(e[k]) > most) errors.push(`${name} ${k} must be between 0 and ${most}.`);
