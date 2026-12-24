@@ -429,7 +429,8 @@ function startMap(host, ui) {
         const p = set.all.find(q => q.id === id);
         if (!p) return '';
         const who = whereabouts()[id] || [];
-        return [p.about ? `${p.name}: ${p.about.replace(/([^.!?])$/, '$1.')}` : '', who.length ? `Also there: ${who.join(', ')}.` : ''].filter(Boolean).join(' ');
+        // Said outright: told only of the walk, a model often stays where the last reply was, and its scene header then pulls the map back.
+        return [p.about ? `${p.name}: ${p.about.replace(/([^.!?])$/, '$1.')}` : '', who.length ? `Also there: ${who.join(', ')}.` : '', `The scene has moved: the next reply takes place at ${p.name}, not at the place before it, and a scene header names ${p.name}.`].filter(Boolean).join(' ');
     }
     function sitDown() {
         const taken = here.filter(p => p.sitting);
