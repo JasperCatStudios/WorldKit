@@ -1,5 +1,6 @@
 import { abilityChance } from './combat-math.js';
 import { madeAgainst } from './combat-weapon-traits.js';
+import { AREA_SHAPES } from './combat-area.js';
 
 /**
  * Abilities (fork): the things a character can do beyond the plain actions of a world type.
@@ -23,6 +24,9 @@ import { madeAgainst } from './combat-weapon-traits.js';
  *                   owner down (fewer steps, easier to hit) until a blow lets it go again
  *   effect.payout   on an active: the blow carries what was kept, this many times over, and the weight is gone
  *   effect.bind     on an active: the chance that whoever it hurts is bound: they lose their next turn, and get one of their own before they can be bound again
+ *
+ *   effect.area     on an active: whoever stands near the one it is aimed at is caught as well: 'burst', 'blast', 'line' or
+ *                   'around' (combat-area.js)
  *
  *   body            on a passive: ordinary blows only cut it, and a weak spot has to be opened (combat-body.js). effect.weak,
  *                   effect.cut, effect.pierce and effect.grab on an active go with it
@@ -278,6 +282,8 @@ export function validateAbilities(type, validateExpr) {
             for (const id of ids) if (!stats.has(id)) errors.push(`${name} raises "${id}", which the type has no stat for.`);
         }
         for (const [k, most] of [['store', 1], ['payout', 3], ['bind', 1]]) if (num(e[k]) < 0 || num(e[k]) > most) errors.push(`${name} ${k} must be between 0 and ${most}.`);
+        if (e.area !== undefined && !Object.hasOwn(AREA_SHAPES, String(e.area))) errors.push(`${name} area must be one of ${Object.keys(AREA_SHAPES).join(', ')}.`);
+        if (e.area && a.kind !== 'active') errors.push(`${name} catches others with a blow, so it must be active.`);
         if (num(e.store) > 0 && !(num(e.block) > 0)) errors.push(`${name} stores what it blocks, so it must block something.`);
         if ((num(e.payout) > 0 || num(e.bind) > 0) && a.kind !== 'active') errors.push(`${name} pays out or holds with a blow, so it must be active.`);
         if (a.body !== undefined) {

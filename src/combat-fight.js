@@ -6,6 +6,7 @@ import { resolveLoadout, releaseSteps, drawWeapon, weaponName, gearRules, gatedA
 import { bodyOf, strikeBody, worthOf, weakHit, weakShare, cutsOf, isOpen } from './combat-body.js';
 import { resolveStyle } from './combat-style.js';
 import { unarmedAttack, buildGearActions } from './combat-weapons.js';
+import { areaOf, splashAction } from './combat-area.js';
 
 /**
  * One fight (fork): who goes when, what they may do, and where the damage lands.
@@ -412,6 +413,35 @@ function inReach(state, from, to, action) {
     return typeof state?.reach !== 'function' || Boolean(state.reach(from.id, to.id, action));
 }
 
+/**
+ * Everybody else an attack aimed at this foe would catch (combat-area.js). On a map its tiles say who, from where the
+ * attacker stands or, asked ahead of a move, from another tile. Without one it is the next few still standing.
+ * A giant is only caught by what can cut it.
+ */
+export function areaTargets(state, actor, target, action, from = null) {
+    const area = areaOf(action);
+    if (!area || !target) return [];
+    const others = livingOf(state, target.side).filter(f => f.id !== target.id && f.id !== actor.id && (Number(action.effect.cut) > 0 || !bodyFor(actor, f)));
+    if (typeof state.inArea === 'function') return others.filter(f => state.inArea(actor.id, target.id, f.id, action, from));
+    const at = state.order.indexOf(target.id);
+    const turn = (f) => (state.order.indexOf(f.id) - at + state.order.length) % state.order.length;
+    return others.sort((a, b) => turn(a) - turn(b)).slice(0, area.others);
+}
+
+/** What the others caught in it add to an attack: { worth, felled }, worth as shares of what each has (`of` says how much that is). */
+export function areaWorth(type, state, actor, target, action, diff, of, from = null) {
+    const area = areaOf(action);
+    const out = { worth: 0, felled: 0 };
+    if (!area) return out;
+    const blow = splashAction(action);
+    for (const f of areaTargets(state, actor, target, action, from)) {
+        const share = expectedDamage(type, actor, f, blow, diff) * area.share / Math.max(1, of(f));
+        out.worth += Math.min(1, share);
+        if (share >= 1) out.felled++;
+    }
+    return out;
+}
+
 /** The best expected damage an attacker could do to a defender right now. */
 function bestExpected(type, attacker, defender, diff, mode, abilities = activeAbilities(attacker)) {
     const acts = offeredActions(type, attacker.view, attacker.weapon, abilities, mode, attacker.loadout)
@@ -454,7 +484,7 @@ export function chooseAction(type, view, weapon, extra = {}) {
 
     const valueOf = (act) => {
         const worth = costFactor(view, act);
-        if (!act.self) return (expectedDamage(type, me, foe, act, diff) / theirMax + bindWorth(type, me, foe, act, diff, incoming / mineMax) + grabWorth(type, me, foe, act, diff, rng)) * worth;
+        if (!act.self) return (expectedDamage(type, me, foe, act, diff) / theirMax + bindWorth(type, me, foe, act, diff, incoming / mineMax) + grabWorth(type, me, foe, act, diff, rng) + (extra.others?.(act) || 0)) * worth;
         let v = 0;
         const block = Number(act.effect?.block) || 0;
         const heal = Number(act.effect?.heal) || 0;
@@ -719,6 +749,7 @@ export function autoTurn(type, state) {
     const target = pickTarget(type, state, actor);
     const action = target ? chooseAction(type, actor.view, actor.weapon, {
         me: actor, foe: target, mode: state.mode, diff: playerDiff(state, actor), rng: state.rng,
+        others: act => areaWorth(type, state, actor, target, act, playerDiff(state, actor), f => f.view.pools[state.mode === 'spar' && f.view.pools.guard ? 'guard' : 'health']?.max).worth,
     }) : null;
     if (!target || !action) {
         actor.down = true;
@@ -1273,6 +1304,43 @@ export function takeTurn(type, state, actionKey, targetId) {
     const pass = Boolean(bodyFor(actor, target));
     if (!pass && action.weapon && actor.gearActions?.off && !target.down && !actor.down) strike(false, 'off');
     if (!pass && !target.down && !actor.down && grantsFollowUp(type, actor.view, target.view, state.rng)) strike(true);
+    if (areaOf(action) && !actor.down) {
+        // Everybody else it catches: a blow of its own for each, the lesser for being at the edge of it.
+        const share = areaOf(action).share;
+        const blow = splashAction(action);
+        const edge = teamEdge(type, state, actor);
+        for (const other of areaTargets(state, actor, aimed, action)) {
+            // Somebody who stepped in front of the blow has had theirs.
+            if (events.some(e => e.actor === actor.id && e.target === other.id)) continue;
+            const body = bodyFor(actor, other);
+            const r = resolveAttack(type, actor.view, other.view, blowOf(actor, blow), { holds: other.holds, rng: state.rng, diff: playerDiff(state, actor) + edge.hit + effectHit(actor, other) + (opening ? opening.hit : 0), gear: action.gear });
+            let damage = r.damage > 0 ? Math.max(1, Math.round(r.damage * blowMult(blow.effect, actor.view) * edge.mult * (opening ? opening.mult : 1) * share)) : 0;
+            const notes = [];
+            let blocked = 0;
+            if (damage > 0) {
+                // A brace and a ward help here too. The dodge is kept for a blow meant for them.
+                if (other.shield > 0) { blocked = other.shield; other.shield = 0; other.shieldStore = 0; notes.push('braced'); }
+                for (const ab of passivesFor(activeAbilities(other), 'defend', state.mode, other.view)) {
+                    const ward = Number(ab.effect?.block) || 0;
+                    if (!(ward > 0) || !fires(ab, other.view, actor.view, state.rng)) continue;
+                    blocked = Math.max(blocked, Math.min(1, ward));
+                    notes.push(ab.label);
+                }
+                damage = Math.round(damage * (1 - blocked));
+            }
+            const met = body ? meetBody(state, actor, other, blow, r.band, damage) : null;
+            if (met) damage = met.damage;
+            const applied = applyDamage(other, damage, state.mode);
+            if (other.down && other.holding) letGo(state, other);
+            events.push({
+                actor: actor.id, target: other.id, action: action.key, label: action.label, splash: true,
+                ...(action.prof ? { prof: action.prof } : {}), ...(action.element ? { element: action.element } : {}),
+                weapon: '', follow: false, band: r.band, total: r.total, natural: r.natural, damage, margin: r.margin, advantage: [],
+                pool: applied.pool, taken: applied.taken, down: applied.down,
+                passives: notes, blocked: Math.round(blocked * 100), healed: 0, drained: 0, ...(met ? met.note : {}),
+            });
+        }
+    }
     engage(state, actor, target);
     state.log.push(...events);
     endTurn(state, actor);

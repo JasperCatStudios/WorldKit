@@ -1,6 +1,7 @@
 import { takeFigures } from '../../src/mission-carry.js';
 import { bodyOf, isOpen } from '../../src/combat-body.js';
 import { weightOf } from '../../src/combat-abilities.js';
+import { areaText } from '../../src/combat-area.js';
 import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
 import { getContext } from '../../../../../extensions.js';
 import { eventSource, event_types } from '../../../../../../script.js';
@@ -462,6 +463,7 @@ function describe(event) {
     const band = BANDS[event.band] || event.band;
     const how = event.weapon ? `${event.label}, ${event.weapon}` : event.label;
     const lead = event.parting ? `${actor.name} catches ${target.name} running (${event.label})` : event.riposte ? `${actor.name} ripostes the blow they turned aside` : event.counter ? `${actor.name} strikes back (${event.label})` : event.twice ? `${actor.name} strikes twice (${event.label})` : event.offhand ? `${actor.name} strikes again with the second blade (${event.label})` : event.follow ? `${actor.name} follows up` : `${actor.name} — ${how}`;
+    if (event.splash && !(event.taken > 0) && !(event.cut > 0) && !event.blocked) return `${target.name} is caught in it too: ${event.body ? 'it glances off' : 'no harm done'}.`;
     const edge = event.advantage?.length ? ` (${event.advantage.join(', ')})` : '';
     const pool = target.view.pools[event.pool];
     const amount = pool && asPercent(event.pool) ? `${Math.max(1, Math.round((event.taken / pool.max) * 100))}%` : event.taken;
@@ -486,7 +488,7 @@ function describe(event) {
     const note = extras.length ? ` [${extras.join('; ')}]` : '';
     const blow = event.taken > 0 ? `${band}, ${amount} to ${event.pool}${edge}${note}.` : (event.blocked > 0 ? `${band}, blocked${edge}${note}.` : `${band}${edge}${note}.`);
     const end = event.down ? (session.state.mode === 'spar' ? ` ${target.name} yields.` : ` ${target.name} falls.`) : '';
-    return `${lead}: ${blow}${end}`;
+    return `${event.splash ? `${target.name} is caught in it too` : lead}: ${blow}${end}`;
 }
 
 function outcomeWord(state) {
@@ -750,7 +752,7 @@ function drawBattle(body) {
         const button = el('button', `menu_button${action.ability ? ' is-ability' : ''}`, action.label);
         button.type = 'button';
         button.disabled = !affordable;
-        const tip = [action.desc, action.cost?.amount ? `Costs ${action.cost.amount} ${type.pools.find(p => p.role === action.cost.pool)?.label || action.cost.pool}.` : ''].filter(Boolean).join(' ');
+        const tip = [action.desc, areaText(action), action.cost?.amount ? `Costs ${action.cost.amount} ${type.pools.find(p => p.role === action.cost.pool)?.label || action.cost.pool}.` : ''].filter(Boolean).join(' ');
         if (tip) button.title = tip;
         if (action.locked) button.title = action.locked;
         else if (fullHealth) button.title = 'You are not hurt.';

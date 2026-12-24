@@ -1,4 +1,5 @@
 import { normalizeBody } from './combat-body.js';
+import { AREA_SHAPES } from './combat-area.js';
 import { ABILITY_KINDS, ABILITY_TRIGGERS } from './combat-abilities.js';
 
 /**
@@ -63,6 +64,7 @@ export function normalizeAbility(raw) {
     if (num(e.payout) > 0 && kind === 'active') effect.payout = Math.min(3, num(e.payout));
     if (num(e.bind) > 0 && kind === 'active') effect.bind = Math.min(1, num(e.bind));
     if (kind === 'active') {
+        if (Object.hasOwn(AREA_SHAPES, String(e.area ?? ''))) effect.area = String(e.area);
         if (e.weak) effect.weak = true;
         if (num(e.cut) > 0) effect.cut = Math.min(6, Math.round(num(e.cut)));
         if (e.pierce) effect.pierce = true;

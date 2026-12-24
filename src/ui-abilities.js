@@ -1,5 +1,6 @@
 import { validateExpr } from './combat-formula.js';
 import { validateAbilities, MAX_ABILITIES } from './combat-abilities.js';
+import { AREA_SHAPES, areaText } from './combat-area.js';
 import { gearRules, needsText } from './combat-gear.js';
 import { groupByCategory, normalizeAbility, freeId } from './combat-ability-overlay.js';
 import {
@@ -59,6 +60,7 @@ function tip(type, a) {
     if (a.effect?.block) lines.push(`Blocks ${Math.round(a.effect.block * 100)}%`);
     if (a.effect?.heal) lines.push(`Heals ${Math.round(a.effect.heal * 100)}% (not in a spar)`);
     if (a.effect?.bind) lines.push(`Binds ${Math.round(a.effect.bind * 100)}%: whoever it hurts loses their next turn`);
+    if (areaText(a)) lines.push(areaText(a, true));
     if (a.power) lines.push(`Power ${a.power}`);
     if (a.needs) lines.push(needsText(gearRules(type), a.needs));
     return lines.filter(Boolean).join('\n');
@@ -269,6 +271,9 @@ export function renderAbilityEditor(host, rerender) {
     const store = share(a.effect?.store);
     const payout = share(a.effect?.payout, 3);
     const bind = share(a.effect?.bind);
+    const area = el('select', 'text_pole');
+    area.append(new Option('Only the one aimed at', ''), ...Object.entries(AREA_SHAPES).map(([id, s]) => new Option(`${s.label}: ${s.where}`, id)));
+    area.value = AREA_SHAPES[a.effect?.area] ? a.effect.area : '';
     const reach = el('input', 'text_pole'); reach.value = Array.isArray(a.range) ? a.range.join('-') : ''; reach.placeholder = 'e.g. 1-3';
 
     const buff = el('input', 'text_pole'); buff.value = buffText(a.effect?.buff, type); buff.placeholder = 'e.g. STR +12, MOV +1';
@@ -303,6 +308,7 @@ export function renderAbilityEditor(host, rerender) {
         payout: field('Pays out (0 to 3)', payout, 'Adds what you have stored to the blow, this many times over, and frees you of the weight'),
         bind: field('Binds (0 to 1)', bind, 'Chance that whoever it hurts loses their next turn, and is easier to hit until then. They always get a turn before they can be bound again.'),
         reach: field('Reaches on the map (tiles)', reach, 'Such as 1-3. Empty: as far as the weapon or spell usually goes.'),
+        area: field('Catches', area, 'The others it catches take half the blow, each with a roll of their own. Friends are never caught.'),
         counter: field('Strikes back (0 to 3)', counter, 'After being struck you hit back at once, at this strength'),
     };
     const showKind = () => {
@@ -323,7 +329,7 @@ export function renderAbilityEditor(host, rerender) {
         groups.counter.style.display = passive && t === 'defend' ? '' : 'none';
         groups.block.style.display = (k === 'defensive' || (passive && t === 'defend')) ? '' : 'none';
         groups.store.style.display = groups.block.style.display;
-        groups.payout.style.display = groups.bind.style.display = groups.reach.style.display = k === 'active' ? '' : 'none';
+        groups.payout.style.display = groups.bind.style.display = groups.area.style.display = groups.reach.style.display = k === 'active' ? '' : 'none';
         groups.heal.style.display = (k === 'defensive' || (passive && t !== 'attack')) ? '' : 'none';
         if (passive) groups.dmg.style.display = t === 'attack' ? '' : 'none';
     };
@@ -338,7 +344,7 @@ export function renderAbilityEditor(host, rerender) {
     g1.append(field('Name', label), field('Category', category), field('Kind', kind));
     form.append(g1, field('Description', desc));
     const g2 = el('div', 'snpc-aed-grid');
-    g2.append(groups.trigger, groups.chance, groups.below, groups.prof, groups.power, groups.pool, groups.amount, groups.dmg, groups.missing, groups.drain, groups.payout, groups.bind, groups.reach, groups.block, groups.store, groups.heal, groups.counter, groups.buff, groups.again);
+    g2.append(groups.trigger, groups.chance, groups.below, groups.prof, groups.power, groups.pool, groups.amount, groups.dmg, groups.missing, groups.drain, groups.payout, groups.bind, groups.area, groups.reach, groups.block, groups.store, groups.heal, groups.counter, groups.buff, groups.again);
     form.append(g2);
     const needsBox = el('details', 'snpc-gear-more');
     needsBox.open = Boolean(a.needs);
@@ -361,7 +367,7 @@ export function renderAbilityEditor(host, rerender) {
         id: a.id, label: label.value, category: category.value, kind: kind.value, desc: desc.value,
         trigger: trigger.value, chance: chance.value, whenBelow: Number(below.value) / 100, prof: prof.value, power: power.value,
         cost: pool.value ? { pool: pool.value, amount: amount.value } : null,
-        effect: { dmgMult: dmg.value, block: block.value, heal: heal.value, missingBonus: missing.value, drain: drain.value, counter: counter.value, store: store.value, payout: payout.value, bind: bind.value, buff: readBuff(buff.value, type), again: again.checked },
+        effect: { dmgMult: dmg.value, block: block.value, heal: heal.value, missingBonus: missing.value, drain: drain.value, counter: counter.value, store: store.value, payout: payout.value, bind: bind.value, area: area.value, buff: readBuff(buff.value, type), again: again.checked },
         classes: a.classes, element: a.element, range: (reach.value.match(/\d+/g) || []).map(Number).slice(0, 2).flatMap((n, i, all) => (all.length === 1 ? [1, n] : [n])),
         needs: readNeeds(),
     });

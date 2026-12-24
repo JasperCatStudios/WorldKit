@@ -948,7 +948,8 @@
 .wk-map-tile::after { content: ""; position: absolute; inset: 1px; border-radius: 3px; transition: background 0.12s; }
 .wk-map-tile.is-danger::after { background: rgba(190, 0, 90, 0.26); box-shadow: inset 0 0 0 1px rgba(220, 30, 60, 0.8); }
 .wk-map-tile.is-strike::after { background: rgba(240, 40, 60, 0.6); }
-.wk-map-tile.is-move::after { background: rgba(40, 120, 250, 0.6); }
+.wk-map-tile.is-area::after { background: rgba(255, 150, 20, 0.62); box-shadow: inset 0 0 0 2px #ffd27a; }
+.wk-map-tile.is-move:not(.is-area)::after { background: rgba(40, 120, 250, 0.6); }
 .wk-map-tile.is-goal::after { box-shadow: inset 0 0 0 2px #fff; }
 .wk-map-tile.is-cursor::after { outline: 2px dashed #fff3c4; }
 .wk-map-path { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
@@ -976,6 +977,7 @@
 .wk-map-unit.is-gone { opacity: 0; }
 .wk-map-field.is-arriving .wk-map-unit { opacity: 0; }
 .wk-map-unit.is-target::after { content: "\2694"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 9cqw; color: #fff; text-shadow: 0 0 6px #c00, 0 0 2px #000; }
+.wk-map-unit.is-caught::after { content: "\2739"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 8cqw; color: #ffd27a; text-shadow: 0 0 6px #a40, 0 0 2px #000; }
 .wk-map-icon { position: absolute; left: 0; top: 0; font-size: 3.4cqw; line-height: 1; padding: 1px 2px; border-radius: 4px; background: rgba(20, 24, 34, 0.78); }
 .wk-map-hp { position: absolute; left: 3%; right: 3%; bottom: 1%; display: flex; align-items: center; gap: 3px; font-size: 3.3cqw; font-weight: 700; line-height: 1; color: #bfe0ff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 2px #000; }
 .wk-map-unit.is-foe .wk-map-hp { color: #ffc4bd; }

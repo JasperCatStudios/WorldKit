@@ -318,7 +318,8 @@ export function cuesForTurn(turn, fighters = {}) {
         const firedAttack = passives.filter(p => passiveSlugs(attacker, 'attack').has(p));
         const firedDefend = passives.filter(p => passiveSlugs(target, 'defend').has(p));
         const crit = e.band === 'crit';
-        out.push({
+        // Somebody else the same attack caught: it has been shown already, so only what it did to them is.
+        if (!e.splash) out.push({
             kind: crit ? 'crit' : 'attack', actor: e.actor,
             keys: uniq([...firedAttack, ...(e.riposte ? ['riposte'] : []), ...(e.counter && !e.riposte ? [artSlug(e.label), 'counter'] : []), ...actionKeys(e)]),
             label: crit ? 'Critical!' : (e.label || ''), side: sideOf(e.actor),

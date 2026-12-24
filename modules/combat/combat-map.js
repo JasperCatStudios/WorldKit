@@ -1,10 +1,11 @@
 import {
-    offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede, fleeChance, supportsOf, supportBlocked,
+    offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede, fleeChance, supportsOf, supportBlocked, areaTargets,
 } from '../../src/combat-fight.js';
+import { areaOf, areaText } from '../../src/combat-area.js';
 import {
     COLS, ROWS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
     attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, hitNames, swingNames, stepNames, downNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
-    shotOf, walkArrow, aimArrow,
+    shotOf, walkArrow, aimArrow, areaTiles,
 } from '../../src/combat-map-core.js';
 import { unitBadge } from '../../src/ui-unit-badge.js';
 import { UNIT_LABELS, unitType, hasUnitTypes } from '../../src/combat-mov.js';
@@ -279,17 +280,29 @@ export function createMapView(ctx) {
         const reach = sel?.reach || (looked ? reachable(state, board, looked) : null);
         const chosen = sel ? actionByKey(sel.key) : null;
         const strikes = who ? threatTiles(type, state, board, who, reach, chosen && !chosen.self ? chosen : null) : new Set();
+        const caught = sel?.targetId ? areaTiles(state, board, sel.id, sel.targetId, sel.at, strikeFor(sel.targetId)) : new Set();
         const risky = danger && !state.over ? dangerArea(type, state, board, 'foe') : new Set();
         for (const [k, t] of Object.entries(tiles)) {
             const c = t.classList;
             c.toggle('is-move', Boolean(reach?.get(k)?.stop));
             c.toggle('is-strike', strikes.has(k) && !reach?.get(k)?.stop);
             c.toggle('is-danger', risky.has(k));
+            c.toggle('is-area', caught.has(k));
             c.toggle('is-goal', Boolean(sel) && keyOf(sel.at.x, sel.at.y) === k);
         }
-        for (const id of state.order) pieces[id].piece.classList.toggle('is-target', sel?.targetId === id);
+        const also = new Set(alsoHit().map(f => f.id));
+        for (const id of state.order) {
+            pieces[id].piece.classList.toggle('is-target', sel?.targetId === id);
+            pieces[id].piece.classList.toggle('is-caught', also.has(id));
+        }
         const path = sel ? pathTo(sel.reach, sel.at.x, sel.at.y) : [];
         drawArrows(path, sel?.targetId ? board.units[sel.targetId] : null);
+    }
+
+    /** Who else the attack being aimed would catch. */
+    function alsoHit() {
+        const act = sel?.targetId && strikeFor(sel.targetId);
+        return act ? areaTargets(state, state.fighters[sel.id], state.fighters[sel.targetId], act, sel.at) : [];
     }
 
     /** The two arrows of a turn being planned. Nothing for a path of one tile, and nothing when nobody is aimed at. */
@@ -354,6 +367,8 @@ export function createMapView(ctx) {
                 el('div', 'wk-map-versus', '⚔'),
                 personBox(foe.id, [back?.weaponLabel || back?.label || 'No answer', mine.left, theirs.deal]),
             );
+            const also = alsoHit();
+            if (also.length) info.append(el('div', 'wk-map-hint wk-map-also', `Also catches ${also.map(f => f.name).join(', ')}, at ${Math.round(areaOf(act).share * 100)}% strength.`));
             return;
         }
         const picked = sel ? actionByKey(sel.key) : null;
@@ -397,7 +412,7 @@ export function createMapView(ctx) {
             const pool = type.pools.find(p => p.role === a.cost?.pool)?.label || a.cost?.pool;
             const whole = a.key === 'heal' && f.view.pools.health && f.view.pools.health.cur >= f.view.pools.health.max;
             const why = a.locked || (whole ? `${f.name} is not hurt.` : '') || (canPay(f.view, a) ? '' : `Needs ${a.cost.amount} ${pool}.`);
-            return { ...a, name: a.label, why, tip: [a.desc, a.cost?.amount ? `Costs ${a.cost.amount} ${pool}.` : ''].filter(Boolean).join(' ') };
+            return { ...a, name: a.label, why, tip: [a.desc, areaText(a, true), a.cost?.amount ? `Costs ${a.cost.amount} ${pool}.` : ''].filter(Boolean).join(' ') };
         });
         for (const t of toolActions(state, f)) {
             list.push({ key: t.key, tool: true, self: !t.needsTarget, name: `${t.name} ×${t.uses}`, why: t.usable ? '' : t.reason, tip: `${t.verb} ${t.name}. Takes the turn.` });
@@ -693,16 +708,33 @@ export function createMapView(ctx) {
         }
     }
 
+    /** Everybody else an attack caught, all at once: it is one blow. */
+    async function playCaught(events) {
+        for (const e of events) {
+            const b = pieces[e.target];
+            land(e, (id) => pieces[id]?.piece, board.units[e.actor].x > board.units[e.target].x);
+            for (const [id, text, look] of apply(e)) { floatText(pieces[id].piece, text, look); drawHealth(id); }
+            if (e.taken > 0) showPose(b.body, people[e.target], 'hurt', { ms: 420 / speed });
+            if (e.down) b.piece.classList.add('is-gone');
+        }
+        await nap(620);
+        for (const e of events) if (!e.down && !gone) showPose(pieces[e.target].body, people[e.target], 'idle', { loop: true });
+    }
+
     /** Shows a settled turn: the walk, then the blows. The health shown before it is what was there before it. */
     async function show(turn, path) {
-        for (const x of Object.values(tiles)) x.classList.remove('is-move', 'is-strike', 'is-goal');
-        for (const x of Object.values(pieces)) x.piece.classList.remove('is-target', 'is-picked');
+        for (const x of Object.values(tiles)) x.classList.remove('is-move', 'is-strike', 'is-goal', 'is-area');
+        for (const x of Object.values(pieces)) x.piece.classList.remove('is-target', 'is-picked', 'is-caught');
         line.setAttribute('points', '');
         if (path?.length > 1) await walk(turn.actor.id, path);
         const events = turn.events.filter(e => !e.skip);
         if (!events.length) return;
-        if (ctx.scenes.get() && events.some(isBlow)) await playScene(turn, events);
-        else await playSmall(events);
+        // The close-up is of the two who fight; the others it caught are shown on the map, where they stand.
+        const caught = events.filter(e => e.splash);
+        const blows = events.filter(e => !e.splash);
+        if (ctx.scenes.get() && blows.some(isBlow)) await playScene(turn, blows);
+        else await playSmall(blows);
+        if (caught.length && !gone) await playCaught(caught);
     }
 
     async function announce(text, side) {

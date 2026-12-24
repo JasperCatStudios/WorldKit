@@ -1,7 +1,8 @@
 import { weightOf } from './combat-abilities.js';
 import {
-    RELEASE, wantsRelease, supportsOf, supportBlocked, mendFor, MEND_AT, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee, isBound, isHelpless, lostTurn,
+    RELEASE, wantsRelease, supportsOf, supportBlocked, mendFor, MEND_AT, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee, isBound, isHelpless, lostTurn, areaWorth,
 } from './combat-fight.js';
+import { areaId, inArea } from './combat-area.js';
 import { artSlug, figureSize } from './combat-art-core.js';
 import { bodyOf } from './combat-body.js';
 import { clampMov, classFlies, classMov } from './combat-mov.js';
@@ -449,6 +450,11 @@ export function createBoard(state, map) {
     state.tactical = true;
     state.hasActed = (id) => units[id].acted;
     state.reach = (fromId, toId, action) => canReach(state, board, fromId, toId, action);
+    // Who else an attack catches (combat-area.js), from where they stand or from the tile they mean to strike from.
+    state.inArea = (fromId, atId, id, action, from) => {
+        const spot = units[id];
+        return Boolean(spot) && inArea(areaId(action), from || units[fromId], units[atId], spot, actionRange(state.fighters[fromId], action));
+    };
     state.round = 1;
     openPhase(state, board);
     return board;
@@ -515,6 +521,19 @@ export function threatTiles(type, state, board, id, reach = reachable(state, boa
     for (const n of reach.values()) {
         if (!n.stop) continue;
         for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (ranges.some(r => within(distance(n, { x, y }), r))) out.add(keyOf(x, y));
+    }
+    return out;
+}
+
+/** The tiles an attack at this foe would catch besides theirs, made from a tile, as a Set of "x,y". Empty for an attack with no area. */
+export function areaTiles(state, board, id, targetId, from, action) {
+    const out = new Set();
+    const at = board.units[targetId];
+    if (!at || !areaId(action)) return out;
+    const range = actionRange(state.fighters[id], action);
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+        if ((x === at.x && y === at.y) || (x === from.x && y === from.y) || board.rows[y][x] === '#') continue;
+        if (inArea(areaId(action), from, at, { x, y }, range)) out.add(keyOf(x, y));
     }
     return out;
 }
@@ -705,6 +724,7 @@ export function planTurn(type, state, board, id) {
         const act = chooseAction(type, me.view, me.weapon, {
             me, foe: best.foe, mode: state.mode, diff: edgeOf(state, me), rng: state.rng,
             allow: a => a.self || within(best.d, actionRange(me, a)),
+            others: a => areaWorth(type, state, me, best.foe, a, edgeOf(state, me), f => poolOf(state, f)?.max, best.to).worth,
         });
         if (act) return { to: best.to, action: act.key, targetId: act.self ? id : best.foe.id };
     }
@@ -756,6 +776,8 @@ function rallyWorth(friend, action) {
     return (b[magic ? 'mag' : 'str'] || 0) * 3 + (b.spd || 0) + (b.dex || 0) * 0.5 + (b.def || 0) * 0.5 + (b.res || 0) * 0.5 + (b.lck || 0) * 0.1 + (b.mov || 0);
 }
 
+const NOBODY = Object.freeze({ worth: 0, felled: 0 });
+
 /** The blow worth most from any tile in reach: { value, to, foe, d }, or null with nobody in reach. */
 function bestStrike(type, state, board, id, reach) {
     const me = state.fighters[id];
@@ -775,7 +797,8 @@ function bestStrike(type, state, board, id, reach) {
                 const d = distance(n, at);
                 if (!within(d, range)) continue;
                 const answer = back.reduce((m, b) => (within(d, b.range) ? Math.max(m, b.hurt) : m), 0);
-                const value = Math.min(1, share) + (share >= 1 ? 0.6 : 0) - 0.35 * Math.min(1, answer) * (share >= 1 ? 0.4 : 1) - 0.01 * n.cost;
+                const more = areaId(action) ? areaWorth(type, state, me, foe, action, edgeOf(state, me), f => poolOf(state, f)?.cur, n) : NOBODY;
+                const value = Math.min(1, share) + (share >= 1 ? 0.6 : 0) + more.worth + more.felled * 0.6 - 0.35 * Math.min(1, answer) * (share >= 1 ? 0.4 : 1) - 0.01 * n.cost;
                 if (!best || value > best.value + 1e-9) best = { value, to: { x: n.x, y: n.y }, foe, d };
             }
         }
