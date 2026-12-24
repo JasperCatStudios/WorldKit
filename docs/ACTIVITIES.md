@@ -96,7 +96,7 @@ The file format, and a second kind made of hand-cut layers whose hair swings by 
 
 ## Missions
 
-Each world has three missions, Bleach five (Monthly missions, Hollow hunts, Dungeon raids, Expeditions, or plain Missions), on their own Missions tab. **Draw a mission** is the quick way: a random squad with a commander, a random mission and difficulty, perhaps something that happens on the way (a friend, reinforcements, better or worse ground), one fight on the battle map, and a rank for everybody. **Settle it with dice** plays up to ten quick rounds of d20 rolls with twist cards instead. It works with Combat off. For the others Combat must be on: fights are played in the Combat window, by its rules. The world must have rules.
+Each world has three missions, Bleach five (Monthly missions, Hollow hunts, Dungeon raids, Expeditions, or plain Missions), on their own Missions tab. **Draw a mission** is the quick way: a random squad with its roles, a random mission and difficulty, perhaps something that happens on the way (a friend, reinforcements, better or worse ground), one fight on the battle map, and a rank for everybody. **Settle it with dice** plays up to ten quick rounds of d20 rolls with twist cards instead. It works with Combat off. For the others Combat must be on: fights are played in the Combat window, by its rules. The world must have rules.
 
 **Combat sheets first.** Nobody sets out without a combat sheet. Whoever has none is listed, with a button that makes it: **Automatic** gives balanced stats, or pick a preset (Strong, Swift, Guardian, Magic), what they fight with, and their level. The numbers are about equal to those of your other characters of that level.
 
@@ -113,7 +113,15 @@ Each world has three missions, Bleach five (Monthly missions, Hollow hunts, Dung
 4. **Turn back** wherever no enemies stand, once you have been somewhere, and keep the rewards you found, for a lower rating. It asks first.
 5. **The rating** counts the boss, how few fell, health left, speed, and what you dared on the way (elites, treasure, **?** places, time with somebody at a camp). It decides how good the choices after the boss are, and the XP.
 
-**Camps** are good for one thing: **Rest** (the most health, and all your mana or gas), **Sit with somebody** (a talk by the fire; they get back up at once, one time, when they fall, and the story hears you sat together) or **Look ahead** (what the **?** places of the next three floors hold). On top of that, every camp can **revive** one of the fallen.
+**Roles in a drawn squad.** One is the **Commander**. In a squad of two or more somebody is the **Vanguard**: on the battle map the first blow against them is halved, and with dice the enemies go for them first and find them harder to hurt. Whoever can really heal is the **Healer**: they mend the others in the middle of the fight, and with dice their help never fails and once they get somebody who fell back up. If nobody in the squad can heal, there is no healer.
+
+**Healers** are read from what somebody knows: Faith and staves, Healing Kido, Recovery Magic, field medicine. In a fight they can heal a friend who is hurt and in reach (never in a spar), and the computer does it too. At a camp, a healer who is still standing can revive **everybody** who fell, not just one; a strong healer (Mercedes, Orihime, Mimosa) gets them up with more health.
+
+**Orders in the story (optional).** Under a drawn mission, **Have it given in the story first** sends it to the chat: in your next reply somebody with the authority hands it to you (your squad's captain or the Wizard King, the archbishop, the head captain, the commander), or whoever you pick. It then waits at the top of the Missions menu until you set out or turn it down. With **Missions are handed out in the story** (Activities settings, off by default) it also happens by itself now and then, at most once per story day.
+
+**Story time.** A mission takes hours or days: an expedition of the Survey Corps longer than a Hollow hunt, a hard one longer than an easy one, a drawn one a third of a dungeon. The result shows how long, and you can change it there; your choice is kept for the next missions. The report tells the story how much time passed, so the date and the hour move on.
+
+**Camps** are good for one thing: **Rest** (the most health, and all your mana or gas), **Sit with somebody** (a talk by the fire; they get back up at once, one time, when they fall, and the story hears you sat together) or **Look ahead** (what the **?** places of the next three floors hold). On top of that, every camp can **revive** one of the fallen, or all of them with a healer standing.
 
 **Keepsakes** help for the rest of the mission and work by themselves: health after each fight, better luck, weaker enemies, a second chance. There are 25, the same in every world. The red ones come with a catch. They are shown above the map (tap one to read it), are never in the inventory, and stay behind when the mission ends.
 

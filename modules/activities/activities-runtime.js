@@ -591,7 +591,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
                 try {
                     giveItemFor(user, it, { award: true });
                     shown.push(`You received ${it.qty > 1 ? `${it.qty} x ` : ''}${it.name}${it.note ? ` (${it.note})` : ''}.`);
-                    extra.push(`${user} came away with ${it.qty > 1 ? `${it.qty} ` : ''}${it.name}${it.note ? `, ${it.note}` : ''}.`);
+                    extra.push(`${user} came away with ${it.qty > 1 ? `${it.qty} ` : ''}${it.name}${it.note ? ` (${it.note.replace(/[.\s]+$/, '')})` : ''}.`);
                 } catch (err) { console.warn('[Worldkit] could not give the item', err); }
             }
         }

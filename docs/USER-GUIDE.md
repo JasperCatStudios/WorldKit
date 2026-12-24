@@ -347,7 +347,8 @@ The Bond Tracker has been removed. Relationships are now kept by Cognition, belo
 - **Reply Budget**: how much the reader may write back, in tokens. A token is a small piece of text. The default is 3000.
 - **Earlier Messages Read**: how many earlier messages the reader sees, for context.
 - **Tell The Story Model The State**: if on, the states are also sent to the model that writes the reply.
-- **Track NPC Locations**: keeps the NPC LOCATIONS section (where every named character is and what they are doing). It is left out by itself while Explore is on and keeps track of where people are (see [Explore](#explore-walking-on-maps-of-the-places)), so the story model hears one of the two. Switch off Explore, or its **Keep track of where people are**, and Internal States writes its locations again.
+- **What It Keeps**: a switch for each part of the block: NPC Agendas, NPC Locations, Chekhov's Gun, Body Scale, Internal Thoughts, GM's Notebook, World Sim, and Physics, Engine And World. A part that is off is not written, not shown to the writer and not told to the story model. All are on to begin with. When Cognition or the Scene Header is on and keeps the same thing, the page says so, and one button switches those parts off. The switches work with your own instructions too, as long as the section titles are the same.
+- **NPC Locations**: keeps the NPC LOCATIONS section (where every named character is and what they are doing). It is left out by itself while Explore is on and keeps track of where people are (see [Explore](#explore-walking-on-maps-of-the-places)), so the story model hears one of the two. Switch off Explore, or its **Keep track of where people are**, and Internal States writes its locations again.
 
 The help text for the feature mentions agendas, thoughts, body scale, Chekhov (a plant that must pay off later), a GM notebook (a running record kept by a game master) and world simulation.
 
@@ -939,7 +940,7 @@ A games window with the board or cards, and the table talk from the characters.
 
 #### Result injection (games and combat)
 
-The result of a game or fight can be sent to the story. The panel offers these modes, in this order: **off**, **always**, **random** and **manual**. Off clears any result waiting to be sent. There is a **Preview** button that shows what would be sent now.
+The result of a game or fight can be sent to the story. The panel offers these modes, in this order: **off**, **always**, **random** and **manual**. Off clears any result waiting to be sent. There is a **Preview** button that shows what would be sent now. What is sent says that you chose to play it, that the engine settled how it went, that it is finished, and that the reply has to tell it now. That part is always there; the wording box is only about how to tell it.
 
 **Did anyone die?** After a fight, everyone with a name who went down is listed under the result. They recover, unless you press **Died**. A death then goes in the fight's report and in Cognition's **Who died** list. A spar never asks, and removing the fight from the history takes its deaths back.
 

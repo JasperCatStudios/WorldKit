@@ -67,7 +67,7 @@ export function ordersText({ user, giver = null, what = 'mission', name, blurb =
     const roles = squad.filter(p => p.role).map(p => `${p.name} ${{ commander: 'is in command', vanguard: 'goes in front', healer: 'comes as the healer' }[p.role]}`);
     const mates = squad.filter(p => p.id !== 'player').map(p => p.name);
     return [
-        `[Mission orders] In this reply ${user} is given a ${what.toLowerCase()} by ${who ? `${who}${giver.title ? ` (${giver.title})` : ''}, who has the authority to give it` : 'whoever in this world and place has the authority to give one'}: in person, by messenger or by letter, whatever fits where everybody is now.`,
+        `[Mission orders] In this reply ${user} is given ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what.toLowerCase()} by ${who ? `${who}${giver.title ? ` (${giver.title})` : ''}, who has the authority to give it` : 'whoever in this world and place has the authority to give one'}: in person, by messenger or by letter, whatever fits where everybody is now.`,
         `The ${what.toLowerCase()} is "${name}". ${blurb}`, foes ? `Expected there: ${foes}.` : '', hard ? `It is said to be ${hard}.` : '',
         mates.length ? `Sent with ${user}: ${mates.join(', ')}.${roles.length ? ` ${roles.join('; ')}.` : ''}` : `${user} is to go alone.`,
         minutes > 0 ? `They are expected back in about ${timeWords(minutes)}.` : '',

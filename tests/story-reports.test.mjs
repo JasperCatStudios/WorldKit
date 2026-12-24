@@ -52,6 +52,7 @@ test('orders for a mission ask for the orders only, also beside a played report'
     assert.equal(resultBlockText({ id: 'activities', report: line }), line);
     const both = resultBlockText({ id: 'activities', report: `[Activity report: Fishing]\nIt went well.\n${line}`, user: 'Alex' });
     assert.ok(both.includes('chose to play') && both.endsWith(line) && both.split('[Mission orders]').length === 2);
+    assert.ok(ordersText({ user: 'Alex', what: 'Expedition', name: 'X' }).includes('given an expedition by'));
     assert.ok(ordersText({ user: 'Alex', what: 'Mission', name: 'X' }).includes('whoever in this world'));
 });
 
