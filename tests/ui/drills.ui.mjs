@@ -26,7 +26,7 @@ function start(mechanic, extra = {}) {
 const { untilLive, playRound } = makePlayer(t, win, moveView);
 
 for (const device of ['desktop', 'phone']) {
-    for (const mech of ['target', 'popup', 'swipe', 'sigil', 'beat', 'track']) {
+    for (const mech of ['popup', 'swipe', 'sigil', 'beat', 'track']) {
         test(`${device}: ${mech} plays to the end with the ${device === 'phone' ? 'touch' : 'keyboard'} controls, and scores perfect`, async () => {
             t.setDevice(device);
             const { h, calls } = start(mech);
@@ -47,7 +47,7 @@ for (const device of ['desktop', 'phone']) {
 test('redraw: a drill left mid-round stops its clock and lets go of its keys', async () => {
     t.setDevice('desktop');
     const before = await baseline(t);
-    for (const mech of ['popup', 'swipe', 'sigil', 'beat', 'target', 'track']) {
+    for (const mech of ['popup', 'swipe', 'sigil', 'beat', 'track']) {
         start(mech);
         t.advance(900);
         // Another screen takes its place (Back to the hub, a new activity): the old drill must stop by itself.
@@ -122,7 +122,7 @@ test('redraw: switching the side tabs and turning the phone mid-drill keeps one 
 
 test('spar: with a partner the last three rounds are a spar, and the result says who won', async () => {
     t.setDevice('desktop');
-    const { h } = start('popup', { partner: 'Mira', partnerTier: 1, drill: normalizeDrill({ id: 'sword', mechanic: 'popup', rounds: 6, terms: { mark: 'target', action: 'Tap' } }) });
+    const { h } = start('popup', { partner: 'Mira', partnerTier: 1, drill: normalizeDrill({ id: 'close', mechanic: 'popup', rounds: 6, terms: { mark: 'target', action: 'Tap' } }) });
     for (let i = 0; i < 30 && !h.run.over; i++) {
         if (h.run.results.length === 3 && h.run.phase === 'live') assert.equal(main().querySelector('.snpc-drill-spar').hidden, false, 'the spar banner shows');
         playRound(h.run);

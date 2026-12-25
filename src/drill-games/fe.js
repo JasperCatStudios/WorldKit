@@ -1,6 +1,8 @@
 import { H, clamp, lerp, base, tell, speak, gain, slip } from './kit.js';
+import { makeSword, makeBoxing, axe, relic } from './weapons.js';
+import { makeMatch } from './match.js';
+import { kata, dance } from './lance.js';
 /** Fire Emblem: magic and armour training. The rules only; every drill can be played with the pointer or with one button. */
-const near = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, u = l ? clamp(((px - ax) * dx + (py - ay) * dy) / l, 0, 1) : 0; return Math.hypot(px - ax - dx * u, py - ay - dy * u); };
 
 /* ---- Heavy armour: brace, march, bash ------------------------------------------------------ */
 export const armor = {
@@ -71,3 +73,9 @@ export const reason = {
     },
     progress: (s) => clamp((s.good + s.slips) / s.total, 0, 1),
 };
+
+/* ---- The games made of shared rules, in the words of Fódlan ------------------------------------ */
+export const sword = makeSword('sword', { shield: 'Shields only give way to blue, or after a parry.', hard: 'Shields and stone only give way to the blue part.', many: 'in one stroke. Astra!' });
+export const brawling = makeBoxing('brawling');
+export const faith = makeMatch('faith', ['Injury', 'Poison', 'Pain', 'Burn', 'Curse', 'Fatigue'], { all: 'Fortify! Every one of them, gone.', row: 'Physic! A whole row and column.', next: 'Off to the infirmary with this one. Clear the ailments in the list first.', four: 'Four in a row makes a Physic, five a Fortify.' });
+export { axe, relic, kata, dance };

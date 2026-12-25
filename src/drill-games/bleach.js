@@ -1,5 +1,8 @@
-import { H, clamp, lerp, base, tell, speak, gain, slip } from './kit.js';
-/** The Bleach drills. Five are shared games (taken.js); Kidō, Cero and Fullbring are new. */
+import { H, clamp, base, tell, speak, gain, slip } from './kit.js';
+import { makeSword, makeBoxing, field, waves, march, shove } from './weapons.js';
+import { makeSense, makeGuard } from './bc.js';
+import { makeMatch } from './match.js';
+/** The Bleach drills. Five are games every world shares; Kidō, Cero and Fullbring are new. */
 const gapOf = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Hollows that come from the right in packs. kinds: h Hollow, q quick, g Gillian, p a lost soul (spare it). */
 function pack(s, kinds, tight) { const mid = 170 + s.rng() * 250; [...kinds].forEach((k, n) => s.foes.push({ k, x: s.W + 40 + n % 2 * 46 + s.rng() * 30, y: clamp(tight ? mid + (n - (kinds.length - 1) / 2) * 44 : 130 + (n + 0.2 + s.rng() * 0.6) / kinds.length * 350, 120, 490), v: { h: 70, q: 112, g: 36, p: 66 }[k] * s.lv.pace * (s.W / 960) ** 0.6, hp: k === 'g' ? 3 : 1, look: Math.floor(s.rng() * 4), heat: 0, bound: -9 })); }
@@ -50,19 +53,19 @@ const cero = {
 export const THINGS = ['sign', 'bin', 'bench', 'bike', 'cone'];
 const LIFE = { sign: 7, bin: 6, bench: 8, bike: 7, cone: 5 };
 const fullbring = {
-    make(o) { const s = TAKEN.field('fullbring', o, ['bb', 'bbb', 'bbs', 'bbbb', 'bsbs', 'bbbbb', 'sbsbb', 'bbsbbs', 'bsbsbsb', 'sbbsbbsb'], 0); Object.assign(s, { total: s.sizes.join('').length, things: [], held: null, grip: 0, swingTime: 1.1, turn: 0 }); for (let n = 0; n < 4; n++) fullbring.drop(s, n); return s; },
+    make(o) { const s = field('fullbring', o, ['bb', 'bbb', 'bbs', 'bbbb', 'bsbs', 'bbbbb', 'sbsbb', 'bbsbbs', 'bsbsbsb', 'sbbsbbsb'], 0); Object.assign(s, { total: s.sizes.join('').length, things: [], held: null, grip: 0, swingTime: 1.1, turn: 0 }); for (let n = 0; n < 4; n++) fullbring.drop(s, n); return s; },
     drop(s, n) { const a = n * Math.PI / 2 + 0.6 + s.rng() * 0.5, k = THINGS[Math.floor(s.rng() * THINGS.length)]; s.things[n] = { n, k, x: clamp(s.W / 2 + Math.cos(a) * Math.min(250, s.W * 0.36), 46, s.W - 46), y: clamp(320 + Math.sin(a) * 150, 130, 490), vx: 0, vy: 0, life: LIFE[k], at: s.t, r: 0, hits: new Map() }; },
     top: (s) => (s.keys ? 3.4 : 5) * Math.sqrt(s.lv.room),
     grab(s, p) { const T = s.things.filter(q => !q.broken).sort((a, b) => gapOf(a, p) - gapOf(b, p))[0]; if (!T) return; s.held = T; s.grip = 1; s.fresh = s.t; T.hits.clear(); T.a = Math.atan2(T.y - s.y, T.x - s.x); T.d = gapOf(T, s); T.w = 2.4; tell(s, 'knot'); if (!s.saidGrab) { s.saidGrab = true; speak(s, 'It answers you. Swing it, and let go to throw!'); } },
     let(s, how) { const T = s.held; if (!T) return; s.held = null; T.free = s.t; if (how === 'tired') { T.vx *= 0.1; T.vy *= 0.1; s.combo = 0; tell(s, 'miss'); speak(s, 'Its soul is tired. Let go, and wake another.'); return; }
         if (s.keys) { const f = s.foes.filter(q => !q.gone).sort((a, b) => gapOf(a, s) - gapOf(b, s))[0], v = 760; const a = f ? Math.atan2(f.y - T.y, f.x - T.x) : T.a; T.vx = Math.cos(a) * v; T.vy = Math.sin(a) * v; } else { const v = Math.hypot(T.vx, T.vy), k = v > 60 ? clamp(v * 1.15, 380, 980) / v : 0; T.vx *= k; T.vy *= k; } T.hits.clear(); tell(s, 'jump'); },
     step(s, dt, i) {
-        TAKEN.waves(s, dt, { 0: 'Hold to wake the soul in a thing. Swing it into the Hollows!', 1: 'Let go, and it flies.', 2: 'A hard mask takes two good hits.' }); TAKEN.march(s, dt, 62, 46, false, 'Do not let them near. Keep something moving around you!');
+        waves(s, dt, { 0: 'Hold to wake the soul in a thing. Swing it into the Hollows!', 1: 'Let go, and it flies.', 2: 'A hard mask takes two good hits.' }); march(s, dt, 62, 46, false, 'Do not let them near. Keep something moving around you!');
         if (i.hold || i.press) s.keys = true; else if (i.hit || i.moved) s.keys = false; if (i.press) fullbring.grab(s, s); else if (i.hit) fullbring.grab(s, i); const on = i.hold || i.down; if (s.held && !on) fullbring.let(s);
         if (s.held) { const T = s.held, ox = T.x, oy = T.y; s.grip -= dt / fullbring.top(s); if (s.keys) { T.w = Math.min(5.6, T.w + dt * 5) ; T.a += T.w * Math.sqrt(s.lv.pace) * dt; T.d += (Math.min(118, s.W * 0.2) - T.d) * Math.min(1, dt * 5); T.x = clamp(s.x + Math.cos(T.a) * T.d, 26, s.W - 26); T.y = clamp(s.y - 10 + Math.sin(T.a) * T.d * 0.9, 96, H - 20); T.vx = (T.x - ox) / dt; T.vy = (T.y - oy) / dt; } else { T.vx += ((i.x - T.x) * 95 - T.vx * 9) * dt; T.vy += ((i.y - T.y) * 95 - T.vy * 9) * dt; } if (s.grip <= 0) fullbring.let(s, 'tired'); }
         for (const T of s.things) {
             if (T.broken) { if (s.t - T.broken > 1.1) fullbring.drop(s, T.n); continue; } const mine = s.held === T; if (!mine || !s.keys) { T.x += T.vx * dt; T.y += T.vy * dt; if (!mine) { const k = Math.exp(-1.7 * dt); T.vx *= k; T.vy *= k; if (Math.hypot(T.vx, T.vy) < 40) T.vx = T.vy = 0; } for (const [q, v, lo, hi] of [['x', 'vx', 26, s.W - 26], ['y', 'vy', 96, H - 20]]) if (T[q] < lo || T[q] > hi) { T[q] = clamp(T[q], lo, hi); T[v] *= -0.6; } } const v = Math.hypot(T.vx, T.vy); T.r += v * dt * 0.012;
-            if (v > 230) for (const f of s.foes) { if (f.gone || s.t < f.at + 0.2 || gapOf(T, { x: f.x, y: f.y - 22 }) > 48 * Math.sqrt(s.lv.room) || s.t - (T.hits.get(f) ?? -9) < 0.45) continue; T.hits.set(f, s.t); f.hp -= f.kind === 's' ? 1 : 2; f.hitAt = s.t; const at = { x: f.x, y: f.y - 30 }; if (f.hp <= 0) { f.gone = s.t; f.dir = Math.atan2(T.vy, T.vx); s.felled++; const flew = !mine, n = [...T.hits.keys()].filter(q => q.gone).length; tell(s, n > 1 || flew ? 'perfect' : 'strike', { ...at, n: gain(s, 12 + n * 5 + (flew ? 6 : 0)) }); } else { TAKEN.shove(f, s, 300); tell(s, 'clash', at); } if (--T.life <= 0) { T.broken = s.t; tell(s, 'smash', { x: T.x, y: T.y }); if (mine) s.held = null; break; } }
+            if (v > 230) for (const f of s.foes) { if (f.gone || s.t < f.at + 0.2 || gapOf(T, { x: f.x, y: f.y - 22 }) > 48 * Math.sqrt(s.lv.room) || s.t - (T.hits.get(f) ?? -9) < 0.45) continue; T.hits.set(f, s.t); f.hp -= f.kind === 's' ? 1 : 2; f.hitAt = s.t; const at = { x: f.x, y: f.y - 30 }; if (f.hp <= 0) { f.gone = s.t; f.dir = Math.atan2(T.vy, T.vx); s.felled++; const flew = !mine, n = [...T.hits.keys()].filter(q => q.gone).length; tell(s, n > 1 || flew ? 'perfect' : 'strike', { ...at, n: gain(s, 12 + n * 5 + (flew ? 6 : 0)) }); } else { shove(f, s, 300); tell(s, 'clash', at); } if (--T.life <= 0) { T.broken = s.t; tell(s, 'smash', { x: T.x, y: T.y }); if (mine) s.held = null; break; } }
         }
     },
     progress: (s) => clamp(s.felled / s.total, 0, 1),
@@ -70,6 +73,10 @@ const fullbring = {
 
 /** The names of the guard: everybody hardens their body in the way of their own people. */
 export const GUARDS = { reiatsu: ['Reiatsu Guard', '#6fd8ff'], hierro: ['Hierro', '#f3e3b0'], blut: ['Blut Vene', '#58f0ff'] };
-const shared = (id) => ({ ...TAKEN[id], make: (o) => Object.assign(TAKEN[id].make(o), { id, ...(id === 'guard' ? { kin: GUARDS[o.kin] ? o.kin : 'reiatsu' } : {}) }) });
-export const DRILLS = { sword: shared('sword'), hakuda: shared('hakuda'), kido, guard: shared('guard'), healing: shared('healing'), sensing: shared('sensing'), cero, fullbring };
-export const SPOTS = TAKEN.SPOTS;
+export const zanjutsu = makeSword('zanjutsu', { shield: 'A hard bone mask only breaks on blue, or after a parry.', hard: 'That mask only breaks on the blue part.', many: 'in one stroke! Is that what a captain moves like?' });
+export const hakuda = makeBoxing('hakuda');
+export const healing = makeMatch('healing', ['Wound', 'Poison', 'Broken bone', 'Burn', 'Hollow taint', 'Exhaustion'], { all: 'Full Kaidō! Every one of them, gone.', row: 'A Kaidō wave! A whole row and column.', next: 'Carry this one to the Fourth Division. Clear the list first.', four: 'Four in a row makes a Kaidō wave, five a Full Kaidō.' });
+export const sensing = makeSense('sensing', { friend: 'That was a friend! Red is a foe, blue is a friend.' });
+const body = makeGuard('guard', { counter: 'All that spirit energy at once: hit back!' });
+export const guard = { ...body, make: (o) => Object.assign(body.make(o), { kin: GUARDS[o.kin] ? o.kin : 'reiatsu' }) };
+export { kido, cero, fullbring };

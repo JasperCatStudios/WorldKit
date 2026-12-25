@@ -1,6 +1,6 @@
 import { H, clamp, lerp } from '../../../../src/drill-games/kit.js';
-export const CLOAKS = { Byleth: ['#2f3440', '#2f7d6a'], Bandit: ['#3d5344', '#2a3230'], 'Dire Wolf': ['#a58bb8', '#e0b04a'], GateKeeper: ['#8c8f97', '#c9ced6'] };
-export const HUE = ['#ff5546', '#4fd46a', '#3fa2ff'], CALL = ['Bad', 'Good', 'Best!'];
+import { dance, kata, reach, zoneAt } from '../../../../src/drill-games/lance.js';
+const HUE = ['#ff5546', '#4fd46a', '#3fa2ff'], CALL = ['Bad', 'Good', 'Best!'];
 export function PICTURES(kit) {
     const { g, TAU, INK, calm, circle, shape, glow, word, line, who, act, posed, tint, spark } = kit, gold = '#ffd75a', wood = '#9b6a3b'; const at = (x, y, a, f) => { g.save(); g.translate(x, y); g.rotate(a); f(); g.restore(); };
     const ground = (a, b, c) => { const s = kit.s; g.fillStyle = a; g.fillRect(0, 0, s.W, H); for (let i = 0; i < 44; i++) { g.fillStyle = i % 2 ? b : c; g.beginPath(); g.ellipse((i * 211) % s.W, 74 + (i * 137) % (H - 74), 30 + i % 5 * 9, 10 + i % 3 * 3, 0, 0, TAU); g.fill(); } for (let x = 0; x < s.W + 40; x += 62) { line([[x, 74], [x, 40]], '#5e4a30', 9); line([[x, 56], [x + 62, 56]], '#6e5838', 6); } };

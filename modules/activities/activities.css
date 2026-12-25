@@ -1305,3 +1305,26 @@
     .wk-into, .wk-arr-shutters { z-index: 10200; }
     .snpc-act-main .wk-mission-party { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 }
+
+/* The drill games: the picture as large as there is room for, the last word of the teacher under it, and the one big button. */
+.snpc-act-main .snpc-dgame .snpc-fly-place { align-items: center; gap: 6px; }
+.snpc-dgame-view { position: relative; flex: 1 1 0; min-height: 0; width: 100%; max-height: calc(100cqw * 1.04); border: 1px solid #a4947d; border-radius: 12px; overflow: hidden; background: #100c16; box-sizing: border-box; }
+.snpc-dgame-view > canvas { position: absolute; inset: 0; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+.snpc-dgame-view.is-waiting::after { content: 'Paused'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: #100c16a8; font: 700 28px Georgia, serif; pointer-events: none; }
+.snpc-dgame-card { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; padding: 12px; background: #100c16b8; }
+.snpc-dgame-card > div { max-width: 520px; max-height: 100%; box-sizing: border-box; padding: 14px 18px; border: 1px solid #a4947d; border-radius: 12px; background: #1b1a19f2; color: #eee7da; text-align: center; }
+.snpc-dgame-card strong { font: 700 22px Georgia, serif; }
+.snpc-dgame-card p { margin: 8px 0 12px; line-height: 1.4; }
+.snpc-dgame-says { flex: 0 0 auto; min-height: 1.4em; margin: 0; text-align: center; line-height: 1.4; }
+.snpc-dgame-foot { flex: 0 0 auto; width: 100%; min-height: 52px; display: grid; }
+.snpc-dgame-foot .snpc-act-bigtap { width: 100%; max-width: 560px; min-height: 52px; margin: 0 auto; padding: 6px 12px; box-sizing: border-box; font-size: 1.05rem; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* Two lines always have their place, so the button never moves under a thumb. */
+@container (max-width: 520px) { .snpc-dgame-says { min-height: 2.8em; } .snpc-dgame-card { padding: 6px; } .snpc-dgame-card > div { padding: 8px 12px; } .snpc-dgame-card p { font-size: 0.88rem; line-height: 1.32; margin: 5px 0 8px; } .snpc-dgame-card strong { font-size: 18px; } }
+/* A phone on its side: the picture is what is played on, the button makes room for it. */
+@container (max-height: 360px) {
+    .snpc-act-main .snpc-dgame > .snpc-act-guide, .snpc-dgame-foot { display: none; }
+    /* Whom to beat is told on the start card; in play the teacher's words need that place. */
+    .snpc-act-main:has(.snpc-dgame):not(:has(.snpc-dgame-card)) .snpc-chase { display: none; }
+    .snpc-dgame-says { position: absolute; z-index: 1; bottom: 18px; left: 8px; right: 8px; min-height: 0; pointer-events: none; font-size: 0.85rem; text-shadow: 0 1px 3px #000, 0 0 6px #000; color: #fff; }
+    .snpc-dgame-card > div { max-width: 640px; padding: 8px 14px; } .snpc-dgame-card p { font-size: 0.85rem; margin: 4px 0 6px; line-height: 1.3; }
+}

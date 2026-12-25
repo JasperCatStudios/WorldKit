@@ -9,7 +9,7 @@ import { FOCUS_FULL, sizeRange } from '../../../src/activity-range-core.js';
 import { readWalkPictures, scenePicture, calm } from '../../../src/mission-walk.js';
 import { actionKeyLabel, normalizeActionKey } from '../../../src/activity-config-core.js';
 import { settleActivity, sfx, activitySettings, drillBest, saveDrillBest, scoreNews, worldId } from '../activities-runtime.js';
-import { bigButton, talker, resultCard } from './harvest-ui.js';
+import { talker, resultCard } from './harvest-ui.js';
 import { guideBox, pick } from './guide.js';
 import { createRangePainter, rangeOf, RANGES } from './range-draw.js';
 import { boardCard, chaseLine } from './board.js';
@@ -19,8 +19,7 @@ import { createCheer } from './cheer.js';
  * The skill drill screen (fork). The rules are in src/activity-drill-moves-core.js; the drill itself is data (a preset's `drills`),
  * so this screen has no world words: what the mark is called comes from the drill's own terms.
  *
- * Each drill plays one of six moves, drawn on one stage:
- *   target  a lane and the big button (or the action key, or Space): press when the mark is in the ring.
+ * Each drill plays one of five moves, drawn on one stage:
  *   popup   a 3 by 3 field of cells: tap the mark (on a keyboard: the number keys, 1 2 3 on the top row).
  *   swipe   swipe on the stage the way the arrow points (on a keyboard: the arrow keys or WASD; two at once for a diagonal).
  *   sigil   draw through the numbered points in order (or tap them, or press their numbers).
@@ -45,7 +44,7 @@ const el = (tag, className, text) => {
 
 const QUALITY_TEXT = { perfect: 'Perfect!', good: 'Hit', miss: 'Missed' };
 const ARROW = { up: '↑', down: '↓', left: '←', right: '→', 'up-right': '↗', 'down-right': '↘', 'down-left': '↙', 'up-left': '↖' };
-const MOVE_ICON = { target: 'fa-bullseye', popup: 'fa-crosshairs', swipe: 'fa-khanda', sigil: 'fa-wand-sparkles', beat: 'fa-shoe-prints', track: 'fa-crosshairs' };
+const MOVE_ICON = { popup: 'fa-crosshairs', swipe: 'fa-khanda', sigil: 'fa-wand-sparkles', beat: 'fa-shoe-prints', track: 'fa-crosshairs' };
 /** How fast the keyboard's crosshair moves, in ranges a second. */
 const AIM_SPEED = 0.8;
 const REVEAL_MS = 650;
@@ -57,7 +56,6 @@ function moveGuide(mech, mark, lanes, twist, friend, hit = 'Hit') {
     const key = actionKeyLabel(activitySettings().actionKey);
     const laneKeys = lanes === 3 ? 'Left, Down or Right (or A, S or D)' : 'Left or Right (or A or D)';
     const g = {
-        target: [`Press when the ${mark} is inside the green ring.`, pick('Tap the big button. The middle of the ring scores most.', `Press the big button, ${key} or Space. The middle of the ring scores most.`)],
         popup: [`${hit} each ${mark} as it pops up, before it fades.`, pick('Tap it with your finger. Tapping an empty square breaks your combo.', 'Click it, or press its number: 1 2 3 is the top row, 7 8 9 the bottom (or use the number pad). Or choose a square with the arrow keys and press Space.')],
         swipe: ['Strike the way the arrow points, just as the ring closes on it.', pick('Swipe across the picture that way, or tap the arrow buttons under it.', 'Press that arrow key (or W A S D), or click the arrow buttons. With one button: Space strikes the right way, but is Good at most.')],
         sigil: ['Join the numbered points in order: 1, then 2, then 3, before the bar runs out.', pick('Drag your finger through them, or tap them one by one. Leave a crossed-out point alone.', 'Drag the mouse through them, click them one by one, or press their numbers. Or choose one with the arrow keys and press Space. Leave a crossed-out point alone.')],
@@ -71,7 +69,6 @@ function moveGuide(mech, mark, lanes, twist, friend, hit = 'Hit') {
 function moveHelp(mech, mark, action, lanes, friend) {
     const key = actionKeyLabel(activitySettings().actionKey);
     return {
-        target: `A ${mark} crosses the lane. Press the big button (or ${key} or Space) when it is inside the green ring. Dead centre is worth the most.`,
         popup: `A ${mark} pops up on the field and fades. Tap it before it is gone: a quick tap is perfect. On a keyboard the number keys are the field (1 2 3 is the top row, or the number pad as it is laid out). Tapping an empty cell breaks your combo.`,
         swipe: `An arrow shows on the ${mark} and a ring closes in. Swipe on the stage the way the arrow points (or press that arrow key, or W A S D) just as the ring closes. The wrong way is a miss. On hard, arrows can point on the diagonal: swipe that way, or press two arrow keys together.`,
         sigil: `Numbered points appear. Draw through them in order, 1 first, before the bar runs out (or tap them one by one, or press their numbers). One wrong point is forgiven; two fail the round.`,
@@ -172,19 +169,7 @@ export function runDrill(win, ctx) {
     };
 
     const parts = {};
-    if (mech === 'target') {
-        const lane = el('div', 'snpc-act-meter');
-        lane.setAttribute('role', 'img');
-        lane.setAttribute('aria-label', `A ${mark} crosses the lane. Press when it is inside the green ring.`);
-        const ring = el('div', 'snpc-act-meter-zone');
-        const dot = el('div', 'snpc-act-meter-marker');
-        lane.append(ring, dot);
-        stage.append(lane);
-        const press = bigButton(win, drill.terms?.action || 'Tap', () => { if (drill.sound) sfx(drill.sound); act({ type: 'press' }); });
-        controls.append(press.button);
-        cleanups.push(() => press.destroy());
-        parts.target = { ring, dot, press };
-    } else if (mech === 'popup') {
+    if (mech === 'popup') {
         const field = el('div', 'snpc-drill-field');
         field.setAttribute('role', 'group');
         field.setAttribute('aria-label', 'The field: tap the target');
@@ -341,7 +326,7 @@ export function runDrill(win, ctx) {
 
     /* ------------------------------------------------------------------ the action button */
 
-    if (mech !== 'target') {
+    {
         stage.dataset.action = mech === 'track' ? 'Space' : 'event';
         if (['track', 'swipe', 'beat'].includes(mech)) stage.dataset.steer = WASD;
         // Squares and points are chosen with the arrow keys; an arrow or a lane is met by its timing alone.
@@ -403,7 +388,7 @@ export function runDrill(win, ctx) {
     };
     const onKeyUp = (e) => { if (!wrap.isConnected || finished) { removeKeys(); return; } const dir = keyDir(e.code); if (dir) aimHeld.delete(dir); };
     const removeKeys = () => { document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp); clearTimeout(dirTimer); };
-    if (mech !== 'target') { document.addEventListener('keydown', onKey); cleanups.push(removeKeys); }
+    document.addEventListener('keydown', onKey); cleanups.push(removeKeys);
     if (mech === 'track') document.addEventListener('keyup', onKeyUp);
     /** Moves the keyboard's crosshair by the arrow keys held. */
     function steer(dt) {
@@ -431,14 +416,7 @@ export function runDrill(win, ctx) {
         sparBanner.hidden = !v.spar;
         if (v.spar && run.spar) sparBanner.textContent = `${fight ? 'Spar' : 'Side by side'} with ${partner}: you ${run.spar.mine}, ${partner} ${run.spar.theirs}`;
 
-        if (mech === 'target') {
-            const t = parts.target;
-            if (v.live) {
-                t.ring.style.left = `${(v.center - v.width / 2) * 100}%`;
-                t.ring.style.width = `${v.width * 100}%`;
-                t.dot.style.left = `${v.mark * 100}%`;
-            }
-        } else if (mech === 'popup') {
+        if (mech === 'popup') {
             const shown = new Map((v.cells || []).map(c => [c.cell, c]));
             parts.popup.cells.forEach(({ b, ringEl }, i) => {
                 const c = shown.get(i);
@@ -591,8 +569,7 @@ export function runDrill(win, ctx) {
     status.textContent = 'Get ready...';
     last = performance.now();
     raf = requestAnimationFrame(frame);
-    if (mech === 'target') setTimeout(() => { if (alive()) parts.target.press.button.focus({ preventScroll: true }); }, 0);
-    else if (mech === 'popup') setTimeout(() => { if (alive()) parts.popup.cells[4].b.focus({ preventScroll: true }); }, 0);
+    if (mech === 'popup') setTimeout(() => { if (alive()) parts.popup.cells[4].b.focus({ preventScroll: true }); }, 0);
     return { run, stop: () => { finished = true; stop(); } };
 }
 

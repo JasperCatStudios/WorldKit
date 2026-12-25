@@ -27,7 +27,7 @@ for (const device of ['desktop', 'phone']) {
     test(`${device}: every drill move says what to do and how, and keeps saying it after a hit or a miss`, async () => {
         t.setDevice(device);
         const before = await baseline(t);
-        for (const mech of ['target', 'popup', 'swipe', 'sigil', 'beat', 'track']) {
+        for (const mech of ['popup', 'swipe', 'sigil', 'beat', 'track']) {
             runDrill(win, { partner: '', label: mech, drill: normalizeDrill({ id: `g-${mech}`, mechanic: mech, rounds: 4 }), difficulty: 'normal', rng: seeded(2), onLeave() {}, onAgain() {} });
             assert.ok(line().length > 10, `${mech} has a line`);
             if (device === 'phone') assert.match(how(), /tap|finger|swipe/i, `${mech} speaks of touch`);

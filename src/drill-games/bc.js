@@ -20,6 +20,7 @@ const control = {
 };
 
 /* ---- Mana Sensing: blindfolded in the mist -------------------------------------------- */
+/** words: { friend }, said when a friend was struck. */
 export const makeSense = (id, words) => {
 const sense = {
     make(o) {
@@ -37,7 +38,7 @@ const sense = {
         let at = null; if (i.hit) at = { x: i.x, y: i.y, r: 62 * s.lv.room }; else if (i.press) { const q = sense.live(s).map(q => [Math.hypot(q.x - s.x, q.y - s.y), q]).filter(q => q[0] < s.reach + 14).sort((a, b) => a[0] - b[0])[0]; at = q ? { x: q[1].x, y: q[1].y, r: 40 } : { x: s.x + 70, y: s.y, r: 0 }; }
         if (at && !s.wait) {
             s.wait = 0.32; s.swing = { ...at, at: s.t }; const q = sense.live(s).map(q => [Math.hypot(q.x - at.x, q.y - at.y), q]).filter(q => q[0] < at.r).sort((a, b) => a[0] - b[0])[0]?.[1];
-            if (!q) { s.combo = 0; tell(s, 'miss', at); } else { q.gone = s.t; q.struck = true; q.seen = s.t; if (q.friend) { tell(s, 'oops', { x: q.x, y: q.y }); slip(s, 'That was a friend! Red is a foe, blue is a friend.'); } else tell(s, 'strike', { x: q.x, y: q.y, n: gain(s, 20) }); }
+            if (!q) { s.combo = 0; tell(s, 'miss', at); } else { q.gone = s.t; q.struck = true; q.seen = s.t; if (q.friend) { tell(s, 'oops', { x: q.x, y: q.y }); slip(s, words.friend); } else tell(s, 'strike', { x: q.x, y: q.y, n: gain(s, 20) }); }
         }
         if (s.all.every(q => q.gone)) s.over ||= 'done';
     },
@@ -47,6 +48,7 @@ const sense = {
 };
 /* ---- Mana Skin: mana to the place where the blow lands --------------------------------- */
 export const SPOTS = [262, 346, 424];
+/** words: { counter }, said with the blow that comes of nine good guards. */
 export const makeGuard = (id, words) => {
 const skin = {
     make(o) {
@@ -58,7 +60,7 @@ const skin = {
         else if (i.down) { const n = [0, 1, 2].reduce((a, b) => (Math.abs(SPOTS[b] - i.y) < Math.abs(SPOTS[a] - i.y) ? b : a)); if (n !== s.at) to(n); }
         if (s.blast && s.t - s.blast.at > 0.9) s.blast = null;
         for (const b of s.blows) if (!b.done && s.t >= b.lands) {
-            b.done = true; const y = SPOTS[b.spot]; if (b.spot === s.at) { const late = b.lands - s.since < 0.5 * s.lv.room; b.how = late ? 'perfect' : 'guard'; tell(s, b.how, { x: s.x + 40, y, n: gain(s, late ? 25 : 12) }); s.meter += late ? 2 : 1; if (s.meter >= 9) { s.meter = 0; s.blast = { at: s.t }; s.score += 60; tell(s, 'counter', { x: s.foe, y: 300, n: 60 }); speak(s, 'All that mana in one fist: a counter punch!'); } } else { b.how = 'hurt'; s.meter = Math.max(0, s.meter - 3); tell(s, 'hurt', { x: s.x, y }); slip(s, ['Head!', 'Body!', 'Legs!'][b.spot]); }
+            b.done = true; const y = SPOTS[b.spot]; if (b.spot === s.at) { const late = b.lands - s.since < 0.5 * s.lv.room; b.how = late ? 'perfect' : 'guard'; tell(s, b.how, { x: s.x + 40, y, n: gain(s, late ? 25 : 12) }); s.meter += late ? 2 : 1; if (s.meter >= 9) { s.meter = 0; s.blast = { at: s.t }; s.score += 60; tell(s, 'counter', { x: s.foe, y: 300, n: 60 }); speak(s, words.counter); } } else { b.how = 'hurt'; s.meter = Math.max(0, s.meter - 3); tell(s, 'hurt', { x: s.x, y }); slip(s, ['Head!', 'Body!', 'Legs!'][b.spot]); }
         }
         if (s.blows.every(b => b.done) && !s.blast) s.over ||= 'done';
     },
@@ -98,10 +100,11 @@ const shaping = {
 
 /* ---- Squad Tactics: the right squad mate in the right lane -------------------------------- */
 export const LANES = [200, 312, 424];
-export const MATES = [{ name: 'Magna', magic: 'Fire', beats: 'vine' }, { name: 'Noelle', magic: 'Water', beats: 'drake' }, { name: 'Luck', magic: 'Lightning', beats: 'crystal' }];
+/** Three squad mates by their magic. Who they are comes with the options: mates, three names. */
+export const MATES = [{ magic: 'Fire', beats: 'vine' }, { magic: 'Water', beats: 'drake' }, { magic: 'Lightning', beats: 'crystal' }];
 const squad = {
     make(o) {
-        const s = base('squad', o); const r = s.rng; Object.assign(s, { lanes: [0, 1, 2], x: s.W * 0.2, picked: -1, foes: [], shown: [0, 1, 2], together: null, turned: -9 }); let t = 1, turn = 0; const run = s.W - s.x; s.v = run / 3.7 * s.lv.pace;
+        const s = base('squad', o); const r = s.rng; Object.assign(s, { lanes: [0, 1, 2], x: s.W * 0.2, picked: -1, foes: [], shown: [0, 1, 2], together: null, turned: -9, mates: MATES.map((m, n) => o.mates?.[n] || `Your ${m.magic.toLowerCase()} mage`) }); let t = 1, turn = 0; const run = s.W - s.x; s.v = run / 3.7 * s.lv.pace;
         for (let n = 0; n < 11; n++) { turn = (turn + 1 + Math.floor(r() * 2)) % 3; const full = n > 2 && r() < 0.55; const skip = full ? -1 : Math.floor(r() * 3), only = n < 2 ? Math.floor(r() * 3) : -1; for (let l = 0; l < 3; l++) if (only >= 0 ? l === only : l !== skip) s.foes.push({ wave: n, at: t, lane: l, weak: (l + turn) % 3, x: s.W + 60 }); t += lerp(3.3, 2.35, n / 10) / s.lv.pace; } s.total = s.foes.length; return s;
     },
     step(s, dt, i) {
@@ -109,7 +112,7 @@ const squad = {
         if (i.press) { s.lanes = [s.lanes[2], s.lanes[0], s.lanes[1]]; s.picked = -1; s.turned = s.t; tell(s, 'move'); }
         if (i.hit) { const l = laneAt(i.y); if (s.picked >= 0 && s.picked !== l) { swap(s.picked, l); s.picked = -1; s.drag = -1; } else { s.fresh = s.picked !== l; s.picked = l; s.drag = l; } } if (i.up && s.drag >= 0) { const l = laneAt(i.y); if (l !== s.drag) { swap(s.drag, l); s.picked = -1; } else if (!s.fresh) s.picked = -1; s.drag = -1; }
         for (let l = 0; l < 3; l++) { const m = s.lanes.indexOf(l); s.shown[l] += (m - s.shown[l]) * Math.min(1, dt * 16); }
-        for (const f of s.foes) { if (f.done || f.at > s.t) continue; if (f.x > s.x + 92) { f.x -= s.v * dt; continue; } f.done = s.t; const m = s.lanes[f.lane]; const y = LANES[f.lane]; if (m === f.weak) { f.how = 'beaten'; tell(s, 'strike', { x: f.x, y, who: m, n: gain(s, 20) }); const w = s.foes.filter(q => q.wave === f.wave); if (w.length === 3 && w.every(q => q.how === 'beaten')) { s.score += 50; s.together = { at: s.t }; speak(s, 'All three at once. That is a squad!'); tell(s, 'counter', { x: s.W * 0.6, y: 300, n: 50 }); } } else { f.how = 'through'; tell(s, 'hurt', { x: s.x, y, who: m }); slip(s, `${MATES[m].name}'s ${MATES[m].magic.toLowerCase()} does nothing to it. ${MATES[f.weak].magic} would.`); } }
+        for (const f of s.foes) { if (f.done || f.at > s.t) continue; if (f.x > s.x + 92) { f.x -= s.v * dt; continue; } f.done = s.t; const m = s.lanes[f.lane]; const y = LANES[f.lane]; if (m === f.weak) { f.how = 'beaten'; tell(s, 'strike', { x: f.x, y, who: m, n: gain(s, 20) }); const w = s.foes.filter(q => q.wave === f.wave); if (w.length === 3 && w.every(q => q.how === 'beaten')) { s.score += 50; s.together = { at: s.t }; speak(s, 'All three at once. That is a squad!'); tell(s, 'counter', { x: s.W * 0.6, y: 300, n: 50 }); } } else { f.how = 'through'; tell(s, 'hurt', { x: s.x, y, who: m }); slip(s, `${s.mates[m]}'s ${MATES[m].magic.toLowerCase()} does nothing to it. ${MATES[f.weak].magic} would.`); } }
         if (s.foes.every(f => f.done && s.t - f.done > 0.8)) s.over ||= 'done';
     },
     progress: (s) => s.foes.filter(f => f.done).length / s.foes.length,
@@ -132,4 +135,6 @@ const riding = {
     },
     progress: (s) => s.d / s.length,
 };
-export const DRILLS = { control, sense, skin, shaping, squad, riding };
+export const sense = makeSense('sense', { friend: 'That was a friend! Red is a foe, blue is a friend.' });
+export const skin = makeGuard('skin', { counter: 'All that mana in one fist: a counter punch!' });
+export { control, shaping, squad, riding };

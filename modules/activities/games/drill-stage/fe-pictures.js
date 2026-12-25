@@ -1,20 +1,18 @@
 import { H, clamp, lerp } from '../../../../src/drill-games/kit.js';
-export const CLOAKS = { Byleth: ['#2f3440', '#2f7d6a'], Jeralt: ['#7a5a34', '#b88a4a'], Catherine: ['#b9b2a6', '#e2c25a'], Felix: ['#27506a', '#26335e'], Dimitri: ['#2a4b8d', '#e6cf74'], Edelgard: ['#8f1f2c', '#e9e4ea'], Manuela: ['#8d2f4a', '#6b4630'], Balthus: ['#6b6470', '#30323f'], Bandit: ['#3d5344', '#2a3230'], 'Bandit Archer': ['#3d5344', '#1f4a44'], 'Bandit Chief': ['#5e2b2b', '#2a2222'], Warlock: ['#24386b', '#171b2a'], 'Dire Wolf': ['#a58bb8', '#e0b04a'], Golem: ['#77756c', '#a5a294'], GateKeeper: ['#8c8f97', '#c9ced6'], 'Demonic Beast': ['#5f83ac', '#d8e2ea'] };
+import { PICTURES as LANCE } from './lance-pictures.js';
+import { FIGHTS } from './fights.js';
+import { MORE, EXTRA } from './magic.js';
+import { frameOf } from './boxing.js';
+export const CLOAKS = { Bandit: ['#3d5344', '#2a3230'], 'Bandit Archer': ['#3d5344', '#1f4a44'], 'Bandit Chief': ['#5e2b2b', '#2a2222'], Warlock: ['#24386b', '#171b2a'], 'Dire Wolf': ['#a58bb8', '#e0b04a'], Golem: ['#77756c', '#a5a294'], GateKeeper: ['#8c8f97', '#c9ced6'], 'Demonic Beast': ['#5f83ac', '#d8e2ea'] };
 /** The pictures of the Fire Emblem drills. */
 export function PICTURES(kit) {
-    const { g, TAU, INK, H, calm, circle, shape, glow, word, line, who, back, spark, act, posed, tint } = kit; const wood = '#8a5c34', gold = '#ffd75a';
+    const { g, TAU, INK, calm, circle, shape, glow, word, line, who, back, spark, act, posed, tint } = kit; const wood = '#8a5c34', gold = '#ffd75a';
     const at = (x, y, a, f, k = 1) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); f(); g.restore(); };
     const floor = (y, top = '#6b5a45', edge = '#3a2f26') => { g.fillStyle = top; g.fillRect(0, y, kit.s.W, H - y); g.fillStyle = edge; g.fillRect(0, y, kit.s.W, 5); for (let i = 0; i < 14; i++) { g.fillStyle = '#0000001c'; g.fillRect((i * 173) % kit.s.W, y + 16 + (i * 37) % Math.max(20, H - y - 20), 70, 3); } };
     const hay = (r) => { shape([[-r * 0.62, -r], [r * 0.62, -r], [r * 0.72, r], [-r * 0.72, r]], '#d9b45a'); for (let i = -2; i <= 2; i++) line([[i * r * 0.26, -r * 0.92], [i * r * 0.3, r * 0.92]], '#a87f32', 2); for (const y of [-0.45, 0.45]) line([[-r * 0.68, r * y], [r * 0.68, r * y]], '#8c3a2e', 5); };
-    const log = (r) => { shape([[-r * 1.15, -r * 0.55], [r * 0.95, -r * 0.55], [r * 0.95, r * 0.55], [-r * 1.15, r * 0.55]], wood); for (const y of [-0.2, 0.15]) line([[-r, r * y], [r * 0.7, r * y + 2]], '#5e3c20', 2); g.beginPath(); g.ellipse(r * 0.95, 0, r * 0.26, r * 0.55, 0, 0, TAU); g.fillStyle = '#d8ab72'; g.fill(); g.strokeStyle = INK; g.lineWidth = 3; g.stroke(); g.beginPath(); g.ellipse(r * 0.95, 0, r * 0.12, r * 0.28, 0, 0, TAU); g.strokeStyle = wood; g.lineWidth = 2; g.stroke(); };
-    const melon = (r) => { circle(0, 0, r * 0.95, '#3f8f45', INK); for (const a of [-0.6, 0, 0.6]) { g.beginPath(); g.ellipse(0, 0, Math.abs(Math.sin(a)) * r + 3, r * 0.9, 0, a < 0 ? Math.PI / 2 : -Math.PI / 2, a < 0 ? Math.PI * 1.5 : Math.PI / 2); g.strokeStyle = '#255c2b'; g.lineWidth = 4; g.stroke(); } };
-    const bottle = (r) => { glow(0, 0, r * 1.8, '#7fd0ff', 0.7); shape([[-r * 0.26, -r], [r * 0.26, -r], [r * 0.26, -r * 0.45], [r * 0.7, 0], [r * 0.7, r * 0.85], [-r * 0.7, r * 0.85], [-r * 0.7, 0], [-r * 0.26, -r * 0.45]], '#3f9be0'); shape([[-r * 0.3, -r * 1.2], [r * 0.3, -r * 1.2], [r * 0.26, -r * 0.9], [-r * 0.26, -r * 0.9]], '#a87647'); line([[0, r * 0.12], [0, r * 0.62]], '#fff', 6); line([[-r * 0.25, r * 0.37], [r * 0.25, r * 0.37]], '#fff', 6); };
-    const THING = { straw: () => hay(31), log: () => log(31), melon: () => melon(31), vulnerary: () => bottle(27) };
     const shield = (r, hurt) => { shape([[0, -r], [r * 0.82, -r * 0.62], [r * 0.72, r * 0.35], [0, r], [-r * 0.72, r * 0.35], [-r * 0.82, -r * 0.62]], hurt ? '#8b8f98' : '#aeb7c4', INK, 4); shape([[0, -r * 0.62], [r * 0.48, -r * 0.36], [r * 0.42, r * 0.2], [0, r * 0.6], [-r * 0.42, r * 0.2], [-r * 0.48, -r * 0.36]], hurt ? '#5d6470' : '#3b5f94', gold, 3); if (hurt) line([[-r * 0.3, -r * 0.6], [r * 0.05, -r * 0.1], [-r * 0.1, r * 0.2], [r * 0.25, r * 0.6]], '#14161c', 4); };
-    const handaxe = (k = 1) => { g.scale(k, k); line([[0, 26], [0, -22]], INK, 11); line([[0, 26], [0, -22]], wood, 7); shape([[2, -26], [26, -36], [32, -14], [26, 8], [2, -4]], '#cfd6de'); line([[27, -33], [32, -14], [27, 5]], '#fff', 3); };
-    const spear = (x, y, a, len, c = '#d8dee6') => at(x, y, a, () => { line([[-46, 0], [len, 0]], INK, 11); line([[-46, 0], [len, 0]], '#9b6a3b', 7); shape([[len - 4, -11], [len + 40, 0], [len - 4, 11]], c); });
     const teacherBy = (x, y, size, flip = true) => who(kit.s.teacher, x, y, size, { flip, pose: posed(kit.s.teacher) });
-    const LP = LANCE.PICTURES(kit);
+    const LP = LANCE(kit), frame = frameOf(kit);
     const draw = {
         armor() {
             const s = kit.s, y = 448, T = s.threat, down = s.t < (s.down || 0); back('forest', s.d * 0.5, 0.28); floor(y + 14, '#7a6a4c', '#4d4230'); for (let i = 0; i < 9; i++) { const x = ((i * 190 - s.d) % (9 * 190) + 9 * 190) % (9 * 190) - 60; line([[x, y + 18], [x, y - 30], [x + 40, y - 34], [x + 40, y + 16]], '#5e4a30', 8); line([[x - 24, y - 16], [x + 70, y - 20]], '#5e4a30', 7); }
@@ -26,10 +24,10 @@ export function PICTURES(kit) {
             const bash = s.bash && s.t - s.bash < 0.25 ? 1 - (s.t - s.bash) / 0.25 : 0, bob = s.up || down || calm ? 0 : Math.abs(Math.sin(s.d / 22)) * 5; at(s.x + bash * 26, y + 18 - bob, down ? -0.4 : 0, () => { who('hero', 0, 0, 195, { pose: down ? 'hurt' : 'ready' }); if (kit.has('hero')) { shape([[-26, -58], [22, -58], [30, -20], [-30, -20]], '#8b95a5', INK, 3); circle(-26, -56, 14, '#a9b4c4', INK, 3); circle(24, -56, 14, '#a9b4c4', INK, 3); } if (T?.kind === 'arrows' && s.up) at(4, -128, -1.45, () => shield(56)); else at(s.up ? 50 + bash * 20 : 34, -50, 0, () => shield(s.up ? 58 : 36)); });
             if (s.up) glow(s.x + 40, y - 40, 90, '#bfe0ff', 0.3);
         },
-        lance: () => LP.draw.kata(), lanceExam: () => LP.draw.dance(), ...FIGHTS(kit, { at, floor, wood, gold, hay, shield }), ...MORE(kit, { at, floor, wood, gold, hay, shield, teacherBy }),
+        ...LP.draw, ...FIGHTS(kit, { at, floor, wood, gold, hay, shield, frame }), ...MORE(kit, { at, floor, wood, gold, hay, shield, teacherBy }),
     };
     return { draw, event(e) {
-        const s = kit.s; if (/^lance/.test(s.id)) return LP.event(e); if (/strike|perfect|miss/.test(e.type) && /sword|axe/.test(s.id)) act('hero', 320); if (e.type === 'jump' && s.id === 'sword') act(s.teacher, 420); if (e.type === 'smash') kit.shake(s.smash.full ? 0.34 : 0.14);
+        const s = kit.s; if (/kata|dance/.test(s.id)) return LP.event(e); if (/strike|perfect|miss/.test(e.type) && /sword|axe/.test(s.id)) act('hero', 320); if (e.type === 'jump' && s.id === 'sword') act(s.teacher, 420); if (e.type === 'smash') kit.shake(s.smash.full ? 0.34 : 0.14);
         if (e.type === 'clash') spark(e.x, e.y, '#ffe9a0', 16, 260); if (e.type === 'counter') kit.shake(0.28); if (e.type === 'guard') spark(e.x, e.y, '#cfe6ff', 16, 240); EXTRA(kit, e);
     } };
 }

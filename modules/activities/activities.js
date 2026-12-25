@@ -26,6 +26,9 @@ import { RODS, LINES, unlocked, rodName, lineName, watersOf, TOP as topFishing }
 import { runGarden } from './games/garden-ui.js';
 import { runCraft } from './games/craft-ui.js';
 import { runDrill } from './games/drill-ui.js';
+import { runDrillGame } from './games/drill-game-ui.js';
+import { mayPlayGame, topOfGame, gameText } from '../../src/drill-games/index.js';
+import { playerRecord } from '../../src/ui-starter-sheet.js';
 import { runExam } from './games/exam-ui.js';
 import { runArchery, archeryHow } from './games/archery-ui.js';
 import { weaponsOf, topArchery } from '../../src/activity-archery-core.js';
@@ -48,11 +51,12 @@ import { unknownKindHelp } from '../../src/activity-customize-core.js';
 import { renderActivitiesPane, ACTIVITIES_CHANGED_EVENT } from './activities-pane.js';
 import { attachCharacterFinder, rememberJoiners } from '../../src/character-find.js';
 import { teaMenu, teaChoices, snackChoices } from '../../src/activity-tea-core.js';
+import { isSpar } from '../../src/drill-presets.js';
 import { drillSkills, drillsForSkill } from '../../src/activity-drill-core.js';
 import { tiredText } from '../../src/activity-energy-core.js';
 import {
     activitySettings, saveActivitySettings, activePreset, partnerList, cardOf, studySubjects, subjectsOf, userName,
-    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal, missionRun, runnerFor, bestSkillOf, worldId,
+    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, ownSubjects, playerSheet, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal, missionRun, runnerFor, bestSkillOf, worldId,
 } from './activities-runtime.js';
 
 /**
@@ -1003,7 +1007,7 @@ function showArcade(activity) {
 }
 
 /** Archery Range: pick the weapon, how to aim and how hard, see what the sheets bring, then shoot. */
-function showArchery(activity) {
+function showArchery(activity, drill = null) {
     stopMusic();
     const w = ensureWindow();
     const s = activitySettings();
@@ -1012,7 +1016,7 @@ function showArchery(activity) {
     if (!es.ok) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
     w.setView('hub');
     w.setTitle(activity.label, activity.icon || 'fa-bullseye');
-    const weapons = weaponsOf(worldId());
+    const all = weaponsOf(worldId()); const weapons = drill && all.some(x => x.id === drill.range) ? all.filter(x => x.id === drill.range) : all;
     // The first time: the one the player is best at.
     if (!weapons.some(x => x.id === s.archeryWeapon)) s.archeryWeapon = [...weapons].sort((a, b) => rankAt(b) - rankAt(a))[0].id;
     const now = () => weapons.find(x => x.id === s.archeryWeapon) || weapons[0];
@@ -1062,12 +1066,12 @@ function showArchery(activity) {
         runArchery(w, {
             partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, icon: activity.icon, weapon: now().id, aim: s.archeryAim, help: s.archeryHelp, difficulty: s.difficulty,
             subject: skill?.id || '', subjectLabel: skill?.label || '', me: runnerFor(skill?.id || ''), them: partner.alone ? null : runnerFor(theirs?.id || '', partner.name),
-            bestKey: bestKey(), onLeave: () => showHub(), onAgain: () => showArchery(activity),
+            bestKey: bestKey(), onLeave: () => showHub(), onAgain: () => showArchery(activity, drill),
         });
     });
     const back = el('button', 'snpc-act-btn is-quiet', 'Back');
     back.type = 'button';
-    back.addEventListener('click', showHub);
+    back.addEventListener('click', () => { if (drill) showDrill(activity); else showHub(); });
     row.append(go, back);
     box.append(row, standings);
     w.main.replaceChildren(box);
@@ -1083,15 +1087,20 @@ function showDrill(activity, chosen = '') {
     const partner = pickedPartner();
     const es = energyStatus(activity);
     if (!es.ok) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
-    const subjects = allSubjects();
+    const subjects = ownSubjects();
+    const sheet = playerSheet();
     // The tile with all the drills of the world: one for each skill, and the player picks.
     const many = activity.drill === 'skills';
     const ids = Object.keys(preset.drills || {});
-    const known = ids.filter(id => drillSkills(preset.drills[id]).some(p => subjects.some(q => q.id === p)));
+    // What the player's people cannot do is not offered: no cero for a Soul Reaper, no Relic without a Crest.
+    const open = (d) => !d.game || mayPlayGame(d.game, sheet, playerRecord()).ok;
+    const known = ids.filter(id => open(preset.drills[id]) && (preset.drills[id].everyone || drillSkills(preset.drills[id]).some(p => subjects.some(q => q.id === p))));
     const choices = many ? (known.length ? known : ids) : [];
     const drillId = many ? [chosen, s.skillDrill].find(id => choices.includes(id)) || choices[0] : activity.drill;
     const drill = preset.drills?.[drillId];
     if (!drill) { toast('warning', `${activity.label} has no drill data.`); showHub(); return; }
+    // The bow is trained where bows are shot.
+    if (drill.range && !many) { showArchery(activity, drill); return; }
     w.setView('hub');
     w.setTitle(activity.label, activity.icon || 'fa-bullseye');
 
@@ -1102,7 +1111,7 @@ function showDrill(activity, chosen = '') {
         row.paint();
         box.append(row.group);
     }
-    box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}, and the last three are a spar against them`}.`.trim()));
+    box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.game ? (partner.alone ? 'You train alone; pick a partner to have a teacher.' : `Your teacher: ${partner.name}.`) : drill.range ? '' : `${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}, and in the last three you ${isSpar(drill) ? 'spar against them' : 'work side by side'}`}.`}`.trim()));
     const bestKey = many ? `skill-${drillId}` : activity.id;
     const best = drillBest(bestKey);
     if (best) box.append(el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (combo ${best.combo}).`));
@@ -1125,15 +1134,17 @@ function showDrill(activity, chosen = '') {
     box.append(field('Difficulty', difficulty));
 
     const row = el('div', 'snpc-act-row');
-    const go = el('button', 'snpc-act-btn', 'Start the drill');
+    const go = el('button', 'snpc-act-btn', drill.range ? 'To the range' : 'Start the drill');
     go.type = 'button';
     go.addEventListener('click', () => {
         s.difficulty = difficulty.value;
         saveActivitySettings();
+        if (drill.range) { showArchery(activity, drill); return; }
         seat(w, partner, drill.terms.place ? `At ${drill.terms.place}` : activity.label);
         w.userName = userName();
         const again = () => showDrill(activity, drillId);
-        runDrill(w, {
+        (drill.game ? runDrillGame : runDrill)(w, {
+            data: sheet,
             partner: partner.alone ? '' : partner.name, activityId: activity.id, bestKey, label: many ? drill.label : activity.label, drill, difficulty: s.difficulty,
             subject: subject.value, subjectLabel: subject.selectedOptions[0]?.textContent || '', onLeave: () => showHub(), onAgain: again,
             // The partner's skill in what the drill trains sets how well they do in the spar at the end.
@@ -1146,7 +1157,7 @@ function showDrill(activity, chosen = '') {
     row.append(go, back);
     box.append(row);
     {
-        const board = boardCard({ board: bestKey, profs: [drill.prof || subject.value].filter(Boolean), top: topScore(drill.rounds, drill.mechanic), partner: partner.alone ? '' : partner.name });
+        const board = boardCard({ board: bestKey, profs: [drill.prof || subject.value].filter(Boolean), top: drill.game ? topOfGame(drill.game) : topScore(drill.rounds, drill.mechanic), partner: partner.alone ? '' : partner.name });
         if (board) box.append(board);
     }
     w.main.replaceChildren(box);
@@ -1216,7 +1227,7 @@ function showExam(activity) {
         const { o, plan, name } = planFor();
         const top = plan.length ? Math.max(...plan.map(t => t.need)) : 0;
         info.textContent = o.allowed.ok
-            ? `${o.label}: ${o.target.fromRung || 'no rank'} to ${o.target.targetRung}. Earns a ${name}. ${plan.length} test${plan.length === 1 ? '' : 's'}, each a different move, with a twist from the ${examiner.toLowerCase()} after the first, and up to ${Math.round(top * 100)}% of the points to pass each. A perfect test earns a second chance.`
+            ? `${o.label}: ${o.target.fromRung || 'no rank'} to ${o.target.targetRung}. Earns a ${name}. ${plan.length} test${plan.length === 1 ? '' : 's'}, ${plan.some(t => t.mechanic) ? `each a different move, with a twist from the ${examiner.toLowerCase()} after the first,` : `${[...new Set(plan.map(t => (t.game ? gameText(t.game).name : 'shooting at the range')))].join(' and ')}, each harder than the last,`} and up to ${Math.round(top * 100)}% of the points to pass each. A perfect test earns a second chance.`
             : `${o.label}: ${o.allowed.reason}`;
         go.disabled = !o.allowed.ok;
     };
@@ -1235,6 +1246,7 @@ function showExam(activity) {
         runExam(w, {
             examiner: partner.alone ? '' : partner.name, label: activity.label, activityId: activity.id, subject: o.id, subjectLabel: o.label,
             fromRung: o.target.fromRung, toRung: o.target.targetRung, credentialName: name, plan, drills,
+            data: playerSheet(), me: runnerFor(o.id), aim: s.archeryAim,
             words: { exam, examiner, credential }, onLeave: () => showHub(), onAgain: () => showExam(activity),
         });
     });
