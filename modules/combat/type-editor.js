@@ -1,4 +1,5 @@
 import { getSettings, saveSettings } from '../../src/settings.js';
+import { Popup } from '../../../../../popup.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { STAT_ROLES, POOL_ROLES } from '../../src/combat-roles.js';
 import { listTypes, getType, parseTypeFile, typeToFile } from '../../src/combat-types.js';
@@ -8,6 +9,7 @@ import {
     blankDraft, draftFromType, buildType, POOL_KEYS, ROLE_KEYS,
 } from '../../src/combat-type-draft.js';
 import { buildDataSections, COVERED_KEYS } from './type-editor-sections.js';
+import { keepTypeDraft, dropTypeDraft } from '../../src/combat-access.js';
 
 /**
  * The world type editor (fork): a guided form for making your own combat world, or copying a
@@ -71,7 +73,7 @@ const statNames = (draft) => draft.stats.map(s => s.id || s.label).filter(Boolea
  * @param {HTMLElement} host
  * @param {{ start: object, editing: boolean, onDone: () => void }} opts start is a draft
  */
-export function renderTypeEditor(host, { start, editing, onDone }) {
+export function renderTypeEditor(host, { start, editing, onDone, onLeave }) {
     const draft = start;
     // The forms edit draft.extra in place. Anything else a file carried that no form covers is kept as it is and saved
     // back with the type, so editing never drops data.
@@ -82,7 +84,7 @@ export function renderTypeEditor(host, { start, editing, onDone }) {
     host.replaceChildren();
 
     const status = el('div', 'sillynpc-te-status');
-    const saveButton = el('button', 'menu_button', editing ? 'Save changes' : 'Save world type');
+    const saveButton = el('button', 'menu_button', editing ? 'Save changes' : 'Save world rules');
     saveButton.type = 'button';
 
     const take = () => {
@@ -95,6 +97,9 @@ export function renderTypeEditor(host, { start, editing, onDone }) {
         return out;
     };
 
+    // Everything typed is kept at once (and survives a reload), so the draft is never only on the screen.
+    const keep = () => keepTypeDraft({ ...draft, extra: { ...draft.extra, ...leftover } }, editing);
+
     const refresh = () => {
         const out = take();
         status.replaceChildren();
@@ -102,18 +107,40 @@ export function renderTypeEditor(host, { start, editing, onDone }) {
         for (const message of out.errors) status.append(el('small', 'sillynpc-combat-problem', message));
         for (const message of out.warnings) status.append(el('small', 'notes', message));
         saveButton.disabled = out.errors.length > 0;
+        topSave.disabled = saveButton.disabled;
+        topNote.textContent = out.errors.length ? `To save: ${out.errors[0]}` : 'Ready to save.';
     };
-    const touch = () => refresh();
+    const touch = () => { keep(); refresh(); };
+    host.addEventListener('input', keep);
+    host.addEventListener('change', keep);
 
-    host.append(el('h4', 'sillynpc-combat-heading', editing ? `Editing ${draft.name}` : 'New world type'));
+    // The Save button at the top as well as the bottom, with the one thing still stopping it, so a long form never
+    // leaves you looking for where to save.
+    const topBar = el('div', 'sillynpc-actions sillynpc-te-topbar');
+    const topSave = el('button', 'menu_button snpc-idb-primary', editing ? 'Save changes' : 'Save world rules');
+    topSave.type = 'button';
+    topSave.addEventListener('click', () => saveButton.click());
+    const topNote = el('small', 'notes', '');
+    host.append(el('h3', 'sillynpc-section-title', editing ? `Editing ${draft.name}` : 'New world rules'));
+    topBar.append(topSave);
+    if (onLeave) {
+        const leave = el('button', 'menu_button', 'Leave for now');
+        leave.type = 'button';
+        leave.title = 'Back to the list. What you typed is kept, and you can carry on from there.';
+        leave.addEventListener('click', onLeave);
+        topBar.append(leave);
+    }
+    topBar.append(topNote);
+    host.append(topBar);
     host.append(el('p', 'notes',
-        'A world type is a rulebook for fights: which stats a character has, how an attack is rolled and how much damage it does. '
+        'World rules say what a character is made of here and how a fight goes: which stats a sheet has, how an attack is rolled and how much damage it does. '
         + 'Fields marked with an example are safe to change one at a time; the box at the bottom checks your work live. '
-        + 'Nothing is saved until you press Save, and built-in worlds are never changed.'));
+        + 'What you type is kept as you go, even if you leave this screen or close the window, and you come back to it here. '
+        + 'It joins your world rules when you press Save. Built-in rules are never changed.'));
 
     /* -------------------------------------------------------------- basics */
     const basics = section('1. The world', 'Its name and a line to remind you what it is.');
-    basics.append(field('Name', 'Shown in the world type list and on every combat screen.',
+    basics.append(field('Name', 'Shown in World rules and on every combat screen.',
         input(draft.name, 'e.g. Lantern Coast Skirmishes', (v) => { draft.name = v; touch(); })));
     basics.append(field('Description', 'Optional. One or two sentences about what kind of fights this world is for.',
         input(draft.description, 'e.g. Quick sword and spell duels, d20 rolls, stats from 0 to 100', (v) => { draft.description = v; touch(); })));
@@ -382,12 +409,19 @@ export function renderTypeEditor(host, { start, editing, onDone }) {
         const settings = getSettings();
         settings.combatTypes = settings.combatTypes && typeof settings.combatTypes === 'object' ? settings.combatTypes : {};
         settings.combatTypes[out.type.id] = out.type;
+        settings.combatTypeDraft = null;
         saveSettings();
+        toastr.success(`Saved "${out.type.name}". It is in World rules now.`, PRODUCT_NAME);
         onDone();
     });
-    const cancel = el('button', 'menu_button', 'Cancel');
+    const cancel = el('button', 'menu_button', 'Discard');
     cancel.type = 'button';
-    cancel.addEventListener('click', onDone);
+    cancel.title = 'Throw this draft away. Your saved world rules are not touched.';
+    cancel.addEventListener('click', () => {
+        if (!window.confirm(editing ? `Throw away your unsaved changes to ${draft.name || 'these rules'}?` : 'Throw away these new world rules? They have not been saved.')) return;
+        dropTypeDraft();
+        onDone();
+    });
     footer.append(saveButton, cancel);
     host.append(footer);
     refresh();
@@ -419,8 +453,18 @@ export async function importTypeText(text, onDone) {
     if (!found.types.length) return [];
     const settings = getSettings();
     settings.combatTypes = settings.combatTypes && typeof settings.combatTypes === 'object' ? settings.combatTypes : {};
-    const replaced = found.types.filter(t => t.id in settings.combatTypes).map(t => t.name);
-    for (const t of found.types) settings.combatTypes[t.id] = t;
+    const replaced = found.types.filter(t => t.id in settings.combatTypes);
+    // A world of yours with the same id is your edited rules: ask before the file's copy replaces it.
+    if (replaced.length) {
+        const names = replaced.map(t => settings.combatTypes[t.id]?.name || t.name).join(', ');
+        const ok = await Popup.show.confirm('Replace your world?', `${names} is already in your library. The file's copy replaces your edits to it. Characters keep their data under it.`);
+        if (!ok) return [];
+    }
+    for (const t of found.types) {
+        // Keep the old data key, so characters' fights, XP and gear under it are still found.
+        const old = settings.combatTypes[t.id];
+        settings.combatTypes[t.id] = old?.dataKey && old.dataKey !== t.dataKey ? { ...t, dataKey: old.dataKey } : t;
+    }
     saveSettings();
     for (const message of found.warnings) toastr.info(message, PRODUCT_NAME);
     onDone?.();
@@ -453,7 +497,7 @@ export function exportTemplateFile(fromId) {
     let type;
     if (fromId) {
         const source = getType(getSettings().combatTypes, fromId);
-        if (!source) { toastr.error('That world type was not found.', PRODUCT_NAME); return; }
+        if (!source) { toastr.error('Those world rules were not found.', PRODUCT_NAME); return; }
         type = typeToFile(source);
     } else {
         const draft = blankDraft();
@@ -468,7 +512,7 @@ export function exportTemplateFile(fromId) {
     type.name = fromId ? `${type.name} (template)` : 'My world (template)';
     type.builtin = false;
     offerDownload(type, `worldkit-world-${id}.json`);
-    toastr.success(`Saved the ${fromId ? type.name : 'blank'} template. Edit the file, then use Import a world type file.`, PRODUCT_NAME);
+    toastr.success(`Saved the ${fromId ? type.name : 'blank'} template. Edit the file, then use Import a file under World rules.`, PRODUCT_NAME);
 }
 
 /** Saves a custom type as a file anybody can import. */

@@ -2,7 +2,7 @@
 
 Thank you for helping. A good report lets the problem be found and fixed quickly. Report bugs on the [issues page](https://github.com/JasperCatStudios/WorldKit/issues).
 
-Worldkit is in beta in two places: **Activities** and **mobile**. Reports about both are welcome, but expect rough edges there.
+**Mobile** is in beta. Reports about it are welcome, but expect rough edges there.
 
 ## Before you report
 

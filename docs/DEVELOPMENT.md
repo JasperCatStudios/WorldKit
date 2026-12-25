@@ -16,3 +16,13 @@ To add another borrowed extension as a module, put it in `modules/<name>/`, keep
 Verbose logging is off by default. Turn it on in **Advanced, Log Requests To The Console**.
 
 To report a problem, see [REPORTING-BUGS.md](REPORTING-BUGS.md).
+
+## Tests
+
+The pure rules (files ending in `-core.js` and other files with no SillyTavern imports) run in node. Tests live in `tests/` and use node's own test runner, so there is nothing to install:
+
+```
+node --test tests/*.test.mjs
+```
+
+`tests/fixtures/` holds a ten-character test world and a short chat in SillyTavern's message format, used by the WorldKit Cognition tests.

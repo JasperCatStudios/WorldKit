@@ -13,7 +13,7 @@ Worldkit is a SillyTavern extension that makes a story feel like a living world.
 
 Most parts are off until you switch them on, so you can start small.
 
-> **Beta.** **Activities** is not finished (some tiles say "Coming soon"), and **mobile** works but is in beta, with a proper optimization pass planned. See [Activities](docs/ACTIVITIES.md) and [how to report a bug](docs/REPORTING-BUGS.md).
+> **Beta.** **Mobile** works but is in beta. See [how to report a bug](docs/REPORTING-BUGS.md).
 
 ![The Worldkit menu](docs/images/modules-tab.png)
 
@@ -41,13 +41,13 @@ Click any picture to see it full size.
 | :---: | :---: |
 | [![Combat, 4 against 4](docs/images/combat.png)](docs/images/combat.png) | [![Combat result](docs/images/combat-result.png)](docs/images/combat-result.png) |
 
-| Activities hub (beta) | Tea Time (beta) |
+| Activities hub | Tea Time |
 | :---: | :---: |
-| [![Activities hub (beta)](docs/images/activities-hub.png)](docs/images/activities-hub.png) | [![Tea Time (beta)](docs/images/activities-tea.png)](docs/images/activities-tea.png) |
+| [![Activities hub](docs/images/activities-hub.png)](docs/images/activities-hub.png) | [![Tea Time](docs/images/activities-tea.png)](docs/images/activities-tea.png) |
 
-| Kitchen (beta) | Scene and weather |
+| Kitchen | Scene and weather |
 | :---: | :---: |
-| [![Kitchen (beta)](docs/images/activities-kitchen.png)](docs/images/activities-kitchen.png) | [![Scene and weather](docs/images/scene-settings.png)](docs/images/scene-settings.png) |
+| [![Kitchen](docs/images/activities-kitchen.png)](docs/images/activities-kitchen.png) | [![Scene and weather](docs/images/scene-settings.png)](docs/images/scene-settings.png) |
 
 | Remembering battle history | Content Kit |
 | :---: | :---: |
@@ -59,10 +59,11 @@ Click any picture to see it full size.
 
 - **Character stylist:** portraits, colours or gradients, and dividers for every speaker, with steady fallback faces for people without a card.
 - **Characters and worlds:** a roster sorted into worlds and factions, profile pages, import and export.
-- **Trackers:** Internal States, Bonds, Vitals and Inventory, shown under each reply, with several ready-made looks. Plus **Threads** for open promises and secrets.
+- **Trackers:** Internal States, Vitals and Inventory, shown under each reply, with several ready-made looks.
+- **Cognition:** what each person remembers, knows, keeps secret and still has open (promises, debts, plans), and how each one sees the others, kept per chat.
 - **Character disguises (hidden identities):** link two characters as one secret person, such as an alter ego or a double life. Each keeps their own portrait, lore and sheet. While either is in the scene, the model is told never to reveal the link, together with a prompt you wrote for that identity, and you can list who already knows the truth. Set it up on a character's **Identity** tab. See the [guide](docs/USER-GUIDE.md#hidden-identities-secret-alter-egos-and-disguises).
 - **Writing rules and delivery tags:** dialogue format, a ban list, and tags for how a line is said (whispered, shouted).
-- **Voices and sound effects:** lines read aloud with AllTalk or ElevenLabs (with emotion tags), and tappable sound chips.
+- **Voices and sound effects:** lines read aloud with AllTalk, Chatterbox or ElevenLabs (the last two with emotion tags), and tappable sound chips.
 - **Vectors:** optional search through older parts of the story.
 - **Content Kit:** download and import worlds, packs, looks, sounds and more from the [content pack](docs/CONTENT-PACK.md).
 
@@ -72,9 +73,9 @@ Click any picture to see it full size.
 | :--- | :--- |
 | **Phone** | Characters text you, send selfies and voice notes, and start conversations. Ships with ComfyUI workflows in the content pack. |
 | **Games** | Chess, 21, poker, whist, battleship and more, played against your characters. |
-| **Combat** | Duels by the rules of a world type. Presets for Fire Emblem, Bleach and Black Clover, or build your own. |
-| **Scene** | A map of places with backgrounds, and weather over the chat. |
-| **Activities** (beta) | Tea, cooking, fishing, gardening, crafting and study. See [Activities](docs/ACTIVITIES.md). |
+| **Combat** | Battles on a map, or turn by turn, by the rules of your world. Fire Emblem, Bleach, Black Clover and Attack on Titan are built in, or write your own. No art needed. |
+| **Scene** | A map of places with backgrounds, weather over the chat, and Explore: walk your character around top-down maps of the places beside the chat. |
+| **Activities** | Missions with a party, a drill for every skill, flying, archery, a rhythm duel and arcade games, and cooking, fishing, gardening, crafting, tea and study. See [Activities](docs/ACTIVITIES.md). |
 
 ## Install
 
@@ -89,7 +90,7 @@ Or clone it by hand into `SillyTavern/public/scripts/extensions/third-party`.
 | | |
 | :--- | :--- |
 | [User guide](docs/USER-GUIDE.md) | Every tab and feature, step by step |
-| [Activities](docs/ACTIVITIES.md) | What works in the beta, and its settings |
+| [Activities](docs/ACTIVITIES.md) | What there is to do, and its settings |
 | [Content pack](docs/CONTENT-PACK.md) | The optional Worldkit-Content repository |
 | [Make an activity](docs/MAKE-AN-ACTIVITY.md) · [Art and sounds](docs/ASSETS-README.md) | Customize Activities |
 | [World builder agent](docs/WORLD-BUILDER-AGENT.md) | Have an AI agent build a world from wiki pages |

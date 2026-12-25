@@ -4,6 +4,7 @@ import {
     databaseItems, databasePresets, giveDbItemFor, givePresetFor,
 } from './inventory.js';
 import { findDbItem } from './item-database.js';
+import { redrawWhenIdle, whenNotPressed } from './ui-edit-guard.js';
 
 /**
  * The Inventory card on a profile (fork): what this person carries and how much money they have,
@@ -116,10 +117,14 @@ export function buildInventoryCard(char) {
     const host = el('div', 'snpc-inv-body');
     card.append(host);
     let editing = '';   // the item being edited, by name
-    let mine = false;   // true while this card is writing, so its own change redraws at once
-    const write = (fn) => { mine = true; try { fn(); } finally { mine = false; } };
+    // This card's own change is drawn as soon as it is made (SillyTavern hands the change event
+    // to this card's listener only later, by which time a typed name was still in its box and the
+    // redraw waited, so the item seemed not to be added). Not under a press: a change saved when a
+    // box is left by pressing a button here would swap that button away mid-click.
+    let draw = () => {};
+    const write = (fn) => { try { fn(); } finally { whenNotPressed(() => { if (card.isConnected) draw(); }); } };
 
-    const draw = () => {
+    draw = () => {
         host.replaceChildren();
         const settings = inventorySettings();
         const name = char?.name || '';
@@ -141,7 +146,11 @@ export function buildInventoryCard(char) {
             input.type = 'number';
             input.min = '0';
             input.value = String(person?.gold ?? 0);
-            input.addEventListener('change', () => { write(() => setGoldFor(name, input.value)); });
+            input.addEventListener('change', () => {
+                // An emptied box is not zero: put the money back rather than wiping it.
+                if (String(input.value).trim() === '') { input.value = String(getInventory(name)?.gold ?? 0); return; }
+                write(() => setGoldFor(name, input.value));
+            });
             row.append(input);
             host.append(row);
         }
@@ -180,19 +189,12 @@ export function buildInventoryCard(char) {
     };
 
     draw();
-    // Redraw when the inventory changes from anywhere (a reply, a command, this card), until the card leaves the page.
-    // Not while a box is being typed in: the redraw waits until the cursor leaves the card.
-    let pending = false;
+    // Redraw when the inventory changes from anywhere (a reply, a command), until the card leaves
+    // the page. Not while a box is being typed in: the redraw waits until the cursor leaves it.
     const onChange = () => {
         if (!card.isConnected) { eventSource.removeListener?.(INVENTORY_CHANGED_EVENT, onChange); return; }
-        const active = document.activeElement;
-        if (!mine && active && card.contains(active) && active.tagName === 'INPUT' && active.value !== '') { pending = true; return; }
-        draw();
+        redrawWhenIdle(card, draw);
     };
-    card.addEventListener('focusout', () => {
-        if (!pending) return;
-        setTimeout(() => { if (pending && !card.contains(document.activeElement)) { pending = false; draw(); } }, 0);
-    });
     eventSource.on(INVENTORY_CHANGED_EVENT, onChange);
     return card;
 }

@@ -1,3 +1,5 @@
+import { attachPages } from '../../../src/fit-screen.js';
+import { addStory } from './mission-story.js';
 import {
     newGame, submit, feedbackText, rewardsOf, describeState, CODE_LENGTH, ALLOW_REPEATS,
 } from '../../../src/activity-mastermind-core.js';
@@ -62,8 +64,12 @@ export function runPotion(win, ctx) {
     const clear = el('button', 'snpc-act-btn is-quiet', 'Clear');
     clear.type = 'button';
     actions.append(go, clear);
-    wrap.append(tries, historyBox, current, tray, actions, status);
+    const past = el('div', 'snpc-act-brewpast');
+    past.append(historyBox);
+    wrap.append(tries, past, current, tray, actions, status);
     win.main.replaceChildren(wrap);
+    // The tries so far: as many as there is room for, the last ones first in sight.
+    const historyPages = attachPages(historyBox, { key: () => String(game.guesses.length), start: () => historyBox.lastElementChild });
 
     const chip = (id, extraClass = '') => {
         const s = byId[id];
@@ -79,11 +85,13 @@ export function runPotion(win, ctx) {
 
     const speak = async (beat, playerText = '') => {
         if (!partner || !talkAllowed(beat)) return;      // played alone, or nothing would be said
+        const round = win.talkNo?.();
         win.addLine(partner, '...', 'typing');
         const out = await askPartner({
             partner, label, beat, stateText: describeState(game), playerText, talkSoFar: win.talk(),
             outcome: beat === 'end' ? rewardsOf(game, { recipe: ctx.recipe, failed: ctx.failed }).grade.replace('failed', 'poor') : '',
         });
+        if (win.talkNo?.() !== round) return;   // a new round has begun: this belonged to the last one
         win.removeTyping();
         if (win.isOpen() && out.text) win.addLine(partner, out.text, 'bot');
     };
@@ -119,7 +127,7 @@ export function runPotion(win, ctx) {
             row.append(chips, el('div', 'snpc-act-divider'), counters);
             historyBox.append(row);
         }
-        historyBox.scrollTop = historyBox.scrollHeight;
+        historyPages.fit();
 
         current.replaceChildren();
         slots.forEach((id, i) => {
@@ -176,7 +184,7 @@ export function runPotion(win, ctx) {
             const summary = `${label}${partner ? ` with ${partner}` : ' alone'}: ${describeState(game)}.`;
             const lines = settleActivity({
                 activityId: ctx.activityId || 'potion', label, partner, subject, summary, lines: win.talk(),
-                rewards: { grade: rewards.grade, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp, levelXp: rewards.levelXp, bonds: rewards.bond ? [rewards.bond] : [], item: rewards.item },
+                rewards: { grade: rewards.grade, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp, levelXp: rewards.levelXp, item: rewards.item },
             });
             showResult(rewards, lines);
         }, 900);
@@ -202,6 +210,7 @@ export function runPotion(win, ctx) {
         leave.addEventListener('click', onLeave);
         row.append(again, leave);
         box.append(row);
+        addStory(box);
         win.main.replaceChildren(box);
         again.focus();
     }

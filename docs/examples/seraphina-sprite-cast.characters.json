@@ -1,0 +1,71 @@
+{
+  "format": "worldkit-characters",
+  "version": 1,
+  "exported": "2026-12-19",
+  "note": "A test cast for the Scene module's expression sprites: four people who all use SillyTavern's own Seraphina sprites (28 expressions). Import it under Characters, Import characters, and add them to a chat's cast.",
+  "characters": [
+    {
+      "name": "Seraphina",
+      "color": "#C77DBA",
+      "category": "Sprite test",
+      "imageFit": "",
+      "aliases": [],
+      "imagePrompt": "",
+      "imageNegative": "",
+      "spriteFolder": "Seraphina",
+      "statusOverrides": {},
+      "lore": null
+    },
+    {
+      "name": "Elowen",
+      "color": "#6FA86B",
+      "category": "Sprite test",
+      "imageFit": "",
+      "aliases": [
+        {
+          "pattern": "Elowen the Herbalist",
+          "isRegex": false
+        }
+      ],
+      "imagePrompt": "",
+      "imageNegative": "",
+      "spriteFolder": "Seraphina",
+      "statusOverrides": {},
+      "lore": null
+    },
+    {
+      "name": "Thalia",
+      "color": "#5B8DD6",
+      "category": "Sprite test",
+      "imageFit": "",
+      "aliases": [
+        {
+          "pattern": "Sir Thalia",
+          "isRegex": false
+        }
+      ],
+      "imagePrompt": "",
+      "imageNegative": "",
+      "spriteFolder": "Seraphina",
+      "statusOverrides": {},
+      "lore": null
+    },
+    {
+      "name": "Mira",
+      "color": "#D99A3E",
+      "category": "Sprite test",
+      "imageFit": "",
+      "aliases": [
+        {
+          "pattern": "Mira the Bard",
+          "isRegex": false
+        }
+      ],
+      "imagePrompt": "",
+      "imageNegative": "",
+      "spriteFolder": "Seraphina",
+      "statusOverrides": {},
+      "lore": null
+    }
+  ]
+}

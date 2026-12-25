@@ -1,10 +1,15 @@
+import { redrawWhenIdle } from './ui-edit-guard.js';
 import { renderCombatSection } from './ui-combat-section.js';
 import { renderCharacterExtras } from './ui-character-extras.js';
 import { pickLorebookInto } from './ui-lorebook-section.js';
 import { buildInventoryCard, inventoryAvailable, NO_CHAT_HINT } from './ui-inventory-card.js';
 import { buildIdentityCard } from './ui-identity.js';
+import { buildTiesCard } from './ui-cognition-ties.js';
+import { buildFamilyCard, buildCirclesCard } from './ui-cognition-kin.js';
 import { buildKnivesCard } from './ui-knives.js';
 import { buildLikesCard } from './ui-profile-likes.js';
+import { buildGalleryCard } from './ui-gallery.js';
+import { buildBirthdayCard } from './ui-birthday.js';
 
 /**
  * The profile page's tab row (fork): Combat, Equipment, Voice and Visual Prompt, and above it
@@ -15,7 +20,10 @@ import { buildLikesCard } from './ui-profile-likes.js';
  *   Combat         the sheet: details, level, condition, abilities, stats and ranks
  *   Equipment      weapons and tools
  *   Voice          the character's voice and phone skin
+ *   Gallery        pictures that are not portraits (ui-gallery.js)
  *   Visual Prompt  the positive and negative picture prompts
+ *   Family         the family tree around them, shared across their world (ui-cognition-kin.js)
+ *   Circles        the groups they belong to, which can sit inside bigger ones
  */
 
 export const PROFILE_TABS = Object.freeze([
@@ -24,7 +32,12 @@ export const PROFILE_TABS = Object.freeze([
     ['knives', 'Knives', 'sillynpc-icon-dagger', 'Story twists this character can bring into the story.'],
     ['inventory', 'Inventory', 'fa-bag-shopping', 'What they carry, and their money.'],
     ['likes', 'Likes', 'fa-mug-hot', 'What they like and dislike: teas, foods, activities, gifts and topics.'],
+    ['birthday', 'Birthday', 'fa-cake-candles', 'Their birthday, and who knows it. The calendar of the Scene module shows it.'],
     ['identity', 'Identity', 'fa-mask', 'A secret identity: link this card to another one they secretly are.'],
+    ['ties', 'Ties', 'fa-people-arrows', 'Who they already are to others when the story starts: a son, a sister, an old friend.'],
+    ['family', 'Family', 'fa-sitemap', 'Their family tree: parents, partners, siblings and children, shared across their world.'],
+    ['circles', 'Circles', 'fa-circle-nodes', 'The groups they belong to, which can sit inside bigger groups.'],
+    ['gallery', 'Gallery', 'fa-images', 'Pictures of this character that are not portraits, with who is in each and where.'],
     ['visual', 'Visual Prompt', 'fa-image', 'Picture prompts for this character.'],
 ]);
 
@@ -113,14 +126,20 @@ export function buildProfileTabs(char, options = {}) {
         const host = el('div', 'sillynpc-cv-tabpane');
         host.dataset.pane = current;
         body.append(host);
-        const redraw = () => { draw(); options.onChange?.(); };
+        // A stat is saved when its box is left, often for the next box: that one must keep the focus and what is typed.
+        const redraw = () => redrawWhenIdle(body, () => { draw(); options.onChange?.(); });
         try {
             if (current === 'combat') renderCombatSection(char, host, { parts: 'sheet', noPersona: true, onChange: redraw });
             else if (current === 'equipment') renderCombatSection(char, host, { parts: 'gear', onChange: redraw });
             else if (current === 'inventory') host.append(buildInventoryCard(char));
             else if (current === 'knives') host.append(buildKnivesCard(char));
             else if (current === 'likes') host.append(buildLikesCard(char));
+            else if (current === 'birthday') host.append(buildBirthdayCard(char));
             else if (current === 'identity') host.append(buildIdentityCard(char));
+            else if (current === 'ties') host.append(buildTiesCard(char));
+            else if (current === 'family') host.append(buildFamilyCard(char));
+            else if (current === 'circles') host.append(buildCirclesCard(char));
+            else if (current === 'gallery') host.append(buildGalleryCard(char));
             else renderCharacterExtras(char, host, { part: 'visual' });
         } catch (err) {
             console.error('[Worldkit] profile tab failed', current, err);

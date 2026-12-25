@@ -1,3 +1,4 @@
+import { buildVersionsPanel } from './ui-versions.js';
 import { renderExtensionTemplateAsync } from '../../../../extensions.js';
 import { POPUP_TYPE, Popup } from '../../../../popup.js';
 import { extensionName, LOG_PREFIX, PRODUCT_NAME } from './constants.js';
@@ -28,27 +29,34 @@ import { renderCombatSection } from './ui-combat-section.js';
 import { renderProfileView } from './ui-profile.js';
 import { renderCharacterExtras, renderInternalStatesSettings } from './ui-character-extras.js';
 import { buildDialogueGradientPanel } from './ui-gradient.js';
-import { renderThreadsView } from './ui-threads.js';
-import { renderAppearanceView, renderWritingRulesView, renderAdvancedView } from './ui-settings-tabs.js';
+import { renderAppearanceView, renderAdvancedView } from './ui-settings-tabs.js';
+import { renderWritingRulesView } from './ui-writing-rules.js';
 import { renderPromptsView } from './ui-prompts.js';
 import { renderConnectionsView } from './connections.js';
-import { renderBondsView } from './ui-bonds.js';
 import { renderVitalsView } from './ui-vitals.js';
 import { renderInventoryView } from './ui-inventory.js';
+import { renamePersonFor as renameInventoryPerson } from './inventory.js';
+import { renamePersonFor as renameVitalsPerson } from './vitals.js';
+import { renderCognitionView } from './ui-cognition.js';
 import { renderContentKitView } from './ui-content-kit.js';
 import { renderVectorsView } from './ui-vectors.js';
 import { applyFactionTheme, buildFactionBanner, factionPalette, safeWorld } from './ui-faction.js';
 import { activeCombatType } from './combat-access.js';
 import { renderModulesView } from './ui-modules.js';
 import { buildSystemManager } from './ui-system-manager.js';
+import { buildWikiReader } from './ui-wiki-read.js';
 import { loadStateFromMetadata, hasOpenChat } from './status-logic.js';
 import { renderCollectionUI, attachCollectionListeners, resolveCollectionTarget, persistCollectionEdit, updateExtensionTheme, repositionCloseButton, hideEmptySections } from './ui-shared.js';
 import { buildBulkBar, buildBulkCheckbox, spliceIndexes } from './ui-bulk-select.js';
 import { buildChoiceSelect, isChoiceField } from './ui-shared.js';
 import { exportCharacterFile, importCharacterFile } from './ui-transfer.js';
-import { buildGridFilterRow } from './ui-grid-filter.js';
+import { buildGridFilterRow, matchesGridFilter } from './ui-grid-filter.js';
 import { buildSettingsSearch, buildSettingsIndex, ownText, LABEL_SELECTOR } from './ui-settings-search.js';
 import { makeActivatable } from './utils.js';
+import { registerNavigator } from './ui-nav.js';
+import { redrawWhenIdle } from './ui-edit-guard.js';
+import { registerMenuFold, foldMenu, unfoldMenu, menuClosed } from './menu-fold.js';
+import { renderItemDatabase } from './ui-item-database.js';
 
 /** @type {Popup|null} */
 let managePopup = null;
@@ -56,7 +64,32 @@ let manageRoot = null;
 let editingCharId = null;
 let activeTab = 'characters';
 
+/** True from the press that opens the menu until it closes: a second press must not open a second one. */
+let manageOpening = false;
+
 export async function openManagePopup({ tab = 'characters', charId = null } = {}) {
+    // Already open (or on its way): go where this press asked, in the menu that is there. Two menus
+    // on top of each other left the lower one dead once the top one closed.
+    if (manageOpening) {
+        if (manageRoot) {
+            unfoldMenu();
+            activeTab = tab;
+            editingCharId = charId;
+            charView = 'profile';
+            resetLorebookState();
+            renderManageView();
+        }
+        return;
+    }
+    manageOpening = true;
+    try {
+        await showManagePopup(tab, charId);
+    } finally {
+        manageOpening = false;
+    }
+}
+
+async function showManagePopup(tab, charId) {
     const html = await renderExtensionTemplateAsync(extensionName, 'manage');
     const container = document.createElement('div');
     container.innerHTML = html;
@@ -73,12 +106,19 @@ export async function openManagePopup({ tab = 'characters', charId = null } = {}
             applyPopupSize();
             updateManageTheme(manageRoot, popup);
             const visualContent = container.querySelector('.sillynpc-manage');
-            if (visualContent) repositionCloseButton(popup, visualContent);
+            if (visualContent) {
+                repositionCloseButton(popup, visualContent);
+                addFoldButton(visualContent);
+            }
         },
         onClose: () => {
+            folded = null;
+            // Ends what only the menu can stop, such as placing sprites by hand (otherwise they keep catching taps).
+            menuClosed();
             managePopup = null;
             manageRoot = null;
             editingCharId = null;
+            editorDrawnFor = null;
             // Only when something that affects the chat actually changed. This used to run
             // every time, so opening the menu, reading something and closing it again
             // redrew a hundred messages for nothing - which is the stalled scrolling you
@@ -168,8 +208,14 @@ function setupSettingsSearch() {
         if (narrow?.matches) { if (slot.parentElement !== layout) layout.prepend(slot); }
         else if (slot.parentElement !== tabs) tabs.prepend(slot);
     };
+    // One listener per opening of the menu, taken off once this menu's box has gone: an old one
+    // would move its own (closed) menu's box into the menu now open.
+    const placeHere = () => {
+        if (!manageRoot?.contains(slot)) { narrow?.removeEventListener?.('change', placeHere); return; }
+        place();
+    };
     place();
-    narrow?.addEventListener?.('change', place);
+    narrow?.addEventListener?.('change', placeHere);
     slot.replaceChildren();
     slot.append(buildSettingsSearch({
         index: () => buildSettingsIndex(settingsTabs(), moduleRoots),
@@ -182,13 +228,13 @@ function setupSettingsSearch() {
                 try { toastr.info('Show Every Setting was turned on so this one is visible. You can turn it off under Advanced.', 'Worldkit'); } catch { /* no toast */ }
             }
             switchTab(entry.tab);
-            // Into the right module or section first (Phone, Combat, Bonds...), then to the line itself.
+            // Into the right module or section first (Phone, Combat, Vitals...), then to the line itself.
             if (entry.sub) {
-                const nav = [...(manageRoot?.querySelectorAll('.sillynpc-subtab, .sillynpc-charview-tab') || [])].find(b => ownText(b) === entry.sub);
+                const nav = [...(manageRoot?.querySelectorAll('.sillynpc-subtab, .sillynpc-charview-tab') || [])].find(b => b.offsetParent !== null && ownText(b) === entry.sub);
                 nav?.click();
             }
             if (entry.key) revealSetting(entry.key);
-            else if (!entry.nav && !entry.page) setTimeout(() => revealByName(entry.label), 150);
+            else if (!entry.nav && !entry.page) setTimeout(() => revealByName(entry.label, entry.sub), 150);
         },
     }));
 }
@@ -208,11 +254,23 @@ function openFoldsAround(node) {
     for (let d = node?.parentElement?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
 }
 
+/** Whether the only thing hiding an element is a closed fold around it, not a page or tab that is not showing. */
+function foldedAway(node) {
+    let outer = null;
+    for (let d = node.closest('details'); d; d = d.parentElement?.closest('details')) outer = d;
+    return Boolean(outer && outer.offsetParent !== null);
+}
+
 /** Scrolls to a line by what it says, for the settings that carry no key. */
-function revealByName(text) {
+function revealByName(text, sub = '') {
     const want = String(text || '').trim().toLowerCase();
-    const hit = [...(manageRoot?.querySelectorAll(LABEL_SELECTOR) || [])].find(el => el.offsetParent !== null && ownText(el).toLowerCase() === want);
+    const hits = [...(manageRoot?.querySelectorAll(LABEL_SELECTOR) || [])].filter(el => ownText(el).toLowerCase() === want
+        && (el.offsetParent !== null || foldedAway(el)));
+    // Several cards of a page can have a "Role": the one in the card the answer named.
+    const hit = hits.find(el => sub && el.closest('[data-search-sub]')?.dataset.searchSub === sub) || hits[0];
     if (!hit) return;
+    openFoldsAround(hit);
+    if (hit.parentElement?.tagName === 'SUMMARY') hit.closest('details').open = true;
     const mark = hit.closest('.sillynpc-setting, .sillynpc-setting-row') || hit;
     mark.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     mark.classList.add('sillynpc-setting-found');
@@ -318,19 +376,21 @@ function settingsTabs() {
           render: v => renderAppearanceView(v, reprocessAllMessages, updateManageTheme) },
         { id: 'writing', label: 'Writing Rules', container: 'sillynpc-writing-view',
           render: v => renderWritingRulesView(v, reprocessAllMessages) },
-        { id: 'threads', label: 'Threads', container: 'sillynpc-threads-view',
-          render: v => renderThreadsView(v) },
+        { id: 'cognition', label: 'Cognition', container: 'sillynpc-cognition-view',
+          render: v => renderCognitionView(v) },
         { id: 'status', label: 'Trackers', container: 'sillynpc-status-view',
           render: v => renderTrackerView(v),
           // The search reads these too: they are views of this page.
           extras: [
               { sub: 'Internal States', hint: 'What the characters think and feel.', render: v => renderInternalStatesSettings(v, () => {}) },
-              { sub: 'Bonds', hint: 'How the people in the story feel about you.', render: v => renderBondsView(v) },
               { sub: 'Vitals', hint: 'Health, hunger, energy and mood.', render: v => renderVitalsView(v) },
               { sub: 'Inventory', hint: 'Items and money.', render: v => renderInventoryView(v) },
           ] },
         { id: 'systems', label: 'World Management', container: 'sillynpc-systems-view',
-          render: v => renderSystemsView(v) },
+          render: v => renderSystemsView(v),
+          extras: [
+              { sub: 'Item Database', hint: 'Items and presets for this world.', render: v => renderItemDatabase(v, () => {}) },
+          ] },
         { id: 'connections', label: 'Connections', container: 'sillynpc-connections-view',
           render: v => renderConnectionsView(v) },
         { id: 'vectors', label: 'Vectors', container: 'sillynpc-vectors-view',
@@ -352,7 +412,7 @@ function settingsTabs() {
 let trackerView = 'internal';
 
 /**
- * The Trackers tab: Internal States, Bonds, Vitals and Inventory as four views of one page (same pattern as
+ * The Trackers tab: Internal States, Vitals and Inventory as views of one page (same pattern as
  * Systems). The original SillyNPC default tracker has no view here any more.
  *
  * @param {HTMLElement} view
@@ -364,7 +424,6 @@ function renderTrackerView(view) {
     tabs.className = 'sillynpc-charview-tabs';
     for (const [id, label, hint] of [
         ['internal', 'Internal States', 'What the characters think and feel, written under each reply.'],
-        ['bonds', 'Bonds', 'How the people in the story feel about you.'],
         ['vitals', 'Vitals', 'Health, hunger, energy and mood. On or off.'],
         ['inventory', 'Inventory', 'Items and money. Only you by default.'],
     ]) {
@@ -386,8 +445,7 @@ function renderTrackerView(view) {
     const body = document.createElement('div');
     view.append(body);
     try {
-        if (trackerView === 'bonds') renderBondsView(body);
-        else if (trackerView === 'vitals') renderVitalsView(body);
+        if (trackerView === 'vitals') renderVitalsView(body);
         else if (trackerView === 'inventory') renderInventoryView(body);
         else renderInternalStatesSettings(body, () => renderTrackerView(view));
     } catch (e) {
@@ -405,11 +463,170 @@ function renderTrackerView(view) {
  */
 function renderSystemsView(view) {
     view.replaceChildren();
-    try {
-        view.append(buildSystemManager(() => renderManageView()));
-    } catch (e) {
-        console.error(LOG_PREFIX, 'World Management failed', e);
+    const rerender = () => renderSystemsView(view);
+
+    const tabs = document.createElement('div');
+    tabs.className = 'sillynpc-charview-tabs';
+    for (const [id, label, hint] of WORLD_VIEWS) {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = 'sillynpc-charview-tab' + (worldView === id ? ' active' : '');
+        tab.dataset.view = id;
+        tab.textContent = label;
+        tab.title = hint;
+        tab.addEventListener('click', () => {
+            if (worldView === id) return;
+            worldView = id;
+            rerender();
+        });
+        tabs.append(tab);
     }
+    view.append(tabs);
+
+    const body = document.createElement('div');
+    view.append(body);
+    try {
+        if (worldView === 'rules') {
+            // The rules editor belongs to the Combat module's files, so it is loaded when this view is first opened.
+            import('../modules/combat/rules-library.js')
+                .then(m => { if (body.isConnected || !view.isConnected) m.renderRulesLibrary(body, rerender); })
+                .catch(e => {
+                    console.error(LOG_PREFIX, 'World rules failed', e);
+                    body.append(Object.assign(document.createElement('p'), { className: 'notes', textContent: `World rules could not load: ${e?.message || e}` }));
+                });
+        } else if (worldView === 'items') {
+            renderItemDatabase(body, rerender);
+        } else if (worldView === 'wiki') {
+            const reader = buildWikiReader();
+            if (reader instanceof HTMLDetailsElement) reader.open = true;
+            body.append(reader);
+        } else {
+            body.append(buildSystemManager(() => renderManageView()));
+        }
+    } catch (e) {
+        console.error(LOG_PREFIX, `World Management ${worldView} failed`, e);
+    }
+}
+
+/** World Management's views: the worlds, the rules they use, the items they know, and filling one from a wiki. */
+const WORLD_VIEWS = [
+    ['worlds', 'Worlds', 'Your saved worlds, the one in use, and the characters in each.'],
+    ['rules', 'World rules', 'Stats, races, factions, ranks, techniques and weapons: what a world\'s characters are made of.'],
+    ['items', 'Item Database', 'Every item and bundle this world knows, whether inventory tracking is on or off.'],
+    ['wiki', 'Read from a wiki', 'Fill a world from a fan wiki: rules, equipment, then characters.'],
+];
+let worldView = 'worlds';
+
+registerNavigator((tab, sub) => {
+    if (tab === 'systems' && WORLD_VIEWS.some(([id]) => id === sub)) worldView = sub;
+    // Taken somewhere in the menu: it has to be open to be seen.
+    unfoldMenu();
+    switchTab(tab);
+});
+
+/* ─── Folding the menu to a bar ─────────────────────────────────────────── */
+
+/**
+ * The menu folded to a bar (menu-fold.js): the bar, and where everything inside was scrolled.
+ *
+ * Folding changes only how the dialog is shown. SillyTavern shows it as a modal dialog, which
+ * covers the page and makes it unusable (no sprite can be dragged under it); folded, the same
+ * dialog is shown as an ordinary one, small, at the top, and the page works. Nothing in the menu
+ * is drawn again, so every tab, form and box is the same node when it opens.
+ * @type {{ bar: HTMLElement, scrolls: [Element, number, number][], low: boolean } | null}
+ */
+let folded = null;
+
+const FOLD_STYLE = {
+    // Centred by its margins, not a transform: a transform would hold SillyTavern's toasts, which
+    // live inside the open dialog, to the bar instead of the screen.
+    position: 'fixed', top: '44px', left: '0', right: '0', bottom: 'auto',
+    width: 'fit-content', 'max-width': '95vw', height: 'auto', 'max-height': 'none', 'min-height': '0', margin: '0 auto', 'z-index': '10300',
+};
+
+/** Low on the screen when asked. Measured, since `bottom` has nothing to hold on to on a phone (the page is 0 high there). */
+function seatFoldBar() {
+    const dlg = managePopup?.dlg;
+    if (!dlg || !folded) return;
+    const top = folded.low ? Math.max(44, window.innerHeight - dlg.offsetHeight - 12) : 44;
+    dlg.style.setProperty('top', `${top}px`, 'important');
+}
+window.addEventListener('resize', seatFoldBar);
+
+function drawFoldBar(bar, { text, actions, content }) {
+    bar.replaceChildren();
+    const words = document.createElement('span');
+    words.className = 'sillynpc-fold-text';
+    words.textContent = text || 'The WorldKit menu is folded so you can see the page.';
+    bar.append(words);
+    if (content) bar.append(content);
+    const make = (label, icon, run, primary = false) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `menu_button${primary ? ' sillynpc-fold-open' : ''}`;
+        b.innerHTML = icon ? `<i class="fa-solid ${icon}"></i> ` : '';
+        b.append(document.createTextNode(label));
+        b.addEventListener('click', run);
+        return b;
+    };
+    for (const a of actions || []) bar.append(make(a.label, a.icon, () => { try { a.run(); } catch (err) { console.error(LOG_PREFIX, 'menu bar action failed', err); } }));
+    bar.append(make('Open the menu', 'fa-up-right-and-down-left-from-center', () => unfoldMenu(), true));
+}
+
+function foldManage(barSpec) {
+    const dlg = managePopup?.dlg;
+    if (!dlg || !manageRoot || !dlg.isConnected) return false;
+    if (folded) { drawFoldBar(folded.bar, barSpec); folded.low = !!barSpec.low; seatFoldBar(); return true; }
+    // Where every part of the menu was scrolled: hidden parts can come back scrolled to the top.
+    const scrolls = [];
+    for (const node of manageRoot.querySelectorAll('*')) {
+        if (node.scrollTop || node.scrollLeft) scrolls.push([node, node.scrollTop, node.scrollLeft]);
+    }
+    let bar = manageRoot.querySelector(':scope > .sillynpc-fold-bar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'sillynpc-fold-bar';
+        // What the bar holds can make it taller (a note under the size slider): it stays on the screen.
+        if (typeof ResizeObserver === 'function') new ResizeObserver(seatFoldBar).observe(bar);
+        manageRoot.prepend(bar);
+    }
+    drawFoldBar(bar, barSpec);
+    folded = { bar, scrolls, low: !!barSpec.low };
+    dlg.classList.add('sillynpc-menu-folded');
+    for (const [k, v] of Object.entries(FOLD_STYLE)) dlg.style.setProperty(k, v, 'important');
+    // From modal to an ordinary dialog: closing it this way does not close the popup (SillyTavern
+    // completes a popup only through its own buttons and Escape), it only lets the page be used.
+    try { if (dlg.open) dlg.close(); dlg.show(); } catch (err) { console.warn(LOG_PREFIX, 'could not fold the menu', err); }
+    seatFoldBar();
+    return true;
+}
+
+function unfoldManage() {
+    const dlg = managePopup?.dlg;
+    const was = folded;
+    folded = null;
+    if (!dlg || !dlg.isConnected) return;
+    dlg.classList.remove('sillynpc-menu-folded');
+    for (const k of Object.keys(FOLD_STYLE)) dlg.style.removeProperty(k);
+    applyPopupSize();
+    try { if (dlg.open) dlg.close(); dlg.showModal(); } catch (err) { console.warn(LOG_PREFIX, 'could not open the menu again', err); }
+    const put = () => { for (const [node, top, left] of was?.scrolls || []) if (node.isConnected) { node.scrollTop = top; node.scrollLeft = left; } };
+    put();
+    requestAnimationFrame(put);
+}
+
+registerMenuFold({ fold: foldManage, unfold: unfoldManage });
+
+/** The menu's own fold button, beside its close button. */
+function addFoldButton(visualContent) {
+    if (visualContent.querySelector(':scope > .sillynpc-fold-btn')) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'menu_button sillynpc-fold-btn';
+    b.title = 'Fold the menu to a bar, to see the page behind it';
+    b.innerHTML = '<i class="fa-solid fa-down-left-and-up-right-to-center"></i>';
+    b.addEventListener('click', () => foldMenu({ text: 'The WorldKit menu is folded so you can see the page.' }));
+    visualContent.append(b);
 }
 
 
@@ -612,6 +829,8 @@ function renderCardGrid() {
     const characters = getSettings().characters;
     root.appendChild(buildSyncAllRow(characters));
     root.appendChild(buildChatScopePanel());
+    const versions = buildVersionsPanel(renderCardGrid);
+    if (versions) root.appendChild(versions);
 
     const filter = buildGridFilterRow(root);
     root.appendChild(filter.row);
@@ -687,7 +906,9 @@ function ensureGridBulk() {
     if (gridBulk) return gridBulk;
     gridBulk = buildBulkBar({
         noun: 'character',
-        allIds: () => (getSettings().characters || []).map(c => c.id),
+        // Only the characters the search shows: "Select all" under a search, then Delete, used
+        // to delete everybody, the hidden ones too.
+        allIds: () => (getSettings().characters || []).filter(matchesGridFilter).map(c => c.id),
         onDelete: (ids) => {
             for (const id of ids) deleteCharacter(id);
         },
@@ -1072,6 +1293,8 @@ function buildRosterRail(current) {
             item.addEventListener('click', () => {
                 if (c.id === current.id) return;
                 editingCharId = c.id;
+                // A half-done lorebook link belongs to the character it was started on.
+                resetLorebookState();
                 renderEditor();
             });
             list.append(item);
@@ -1106,13 +1329,38 @@ function mountDetail(editView, char, ...nodes) {
     rail.scrollTop = railScroll;
 }
 
+/** Which folds of the character page are open, kept across its redraws. */
+const editorFolds = { advancedColors: null };
+/** The page (character and view) drawn last, so a redraw of the same page keeps its scroll. */
+let editorDrawnFor = null;
+
+/**
+ * Puts the page's scroll back after a redraw of the same character. Its parts (lorebook, combat,
+ * profile) fill in after the page is attached, some of them later still, so the scroll is set now,
+ * once the browser has laid it out, and once more when the slow parts have had time to arrive.
+ */
+function keepEditorScroll(editView, top) {
+    const panel = editView.closest('.sillynpc-tab-panel');
+    if (!panel || !top) return;
+    const put = () => { if (panel.isConnected && panel.scrollTop < top) panel.scrollTop = top; };
+    put();
+    requestAnimationFrame(put);
+    setTimeout(put, 250);
+}
+
 function renderEditor() {
     const char = findCharacter(editingCharId);
     if (!char) { editingCharId = null; renderManageView(); return; }
 
     const editView = manageRoot.querySelector('#sillynpc-editor-view');
     if (!editView) return;
-    
+
+    // The same page (character and view) drawn again keeps its scroll; another one starts at the top.
+    const page = `${char.id}|${charView}`;
+    const samePage = editorDrawnFor === page && editView.isConnected;
+    const scrollWas = samePage ? (editView.closest('.sillynpc-tab-panel')?.scrollTop ?? 0) : 0;
+    if (!String(editorDrawnFor || '').startsWith(`${char.id}|`)) editorFolds.advancedColors = null;
+    editorDrawnFor = page;
     editView.replaceChildren();
 
     const header = document.createElement('div');
@@ -1122,7 +1370,7 @@ function renderEditor() {
     backBtn.type = 'button';
     backBtn.className = 'menu_button sillynpc-back-btn';
     backBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i> Back';
-    backBtn.addEventListener('click', () => { editingCharId = null; renderManageView(); });
+    backBtn.addEventListener('click', () => { editingCharId = null; resetLorebookState(); renderManageView(); });
     
     const title = document.createElement('h3');
     title.className = 'sillynpc-editor-title';
@@ -1197,6 +1445,10 @@ function renderEditor() {
     // highlight the same colour as the text on it is unreadable.
     const advanced = document.createElement('details');
     advanced.className = 'sillynpc-color-advanced';
+    // Stays as the person left it while they work on this character: the page redraws itself
+    // after many edits, and a fold that shuts each time is one to dig back into each time.
+    advanced.open = editorFolds.advancedColors === char.id;
+    advanced.addEventListener('toggle', () => { editorFolds.advancedColors = advanced.open ? char.id : null; });
     const advSummary = document.createElement('summary');
     advSummary.textContent = 'Advanced colors';
     advanced.appendChild(advSummary);
@@ -1272,9 +1524,14 @@ function renderEditor() {
        rewriting a lorebook file per character typed is not something to do to somebody's
        data. The old name survives as a keyword either way - mergeKeywords adds - which is
        right, because the chat above still says it. */
+    let nameBefore = char.name;
     nameInput.addEventListener('change', () => {
         renameLorebookEntry(char).catch(err =>
             console.error(LOG_PREFIX, 'Could not rename the lorebook entry', err));
+        // Items and vitals are kept by name: the open chat's records follow the new one.
+        try { renameInventoryPerson(nameBefore, char.name); } catch (err) { console.warn(LOG_PREFIX, 'Could not rename the inventory', err); }
+        try { renameVitalsPerson(nameBefore, char.name); } catch (err) { console.warn(LOG_PREFIX, 'Could not rename the vitals', err); }
+        nameBefore = char.name;
     });
     nameField.appendChild(nameInput);
     
@@ -1325,7 +1582,10 @@ function renderEditor() {
     renderCategorySelect(char, catContainer);
     renderCharacterExtras(char, extrasContainer);
     renderLorebookSection(char, loreContainer, { onChange: renderEditor });
-    renderCombatSection(char, combatContainer, { onChange: renderEditor });
+    // A stat or rank is saved when its box is left, often by Tab or a press on the next box: the
+    // page waits to be drawn again until nobody is typing in it, so that next box keeps the focus.
+    renderCombatSection(char, combatContainer, { onChange: () => redrawWhenIdle(editView, renderEditor) });
+    keepEditorScroll(editView, scrollWas);
 }
 
 function renderCategorySelect(char, container) {

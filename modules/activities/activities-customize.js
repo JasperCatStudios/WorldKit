@@ -127,7 +127,7 @@ export function renderCustomize(host, { changed }) {
                 : `Press "Make an editable copy of ${active.name}". The copy is chosen for you automatically and the cards for names, wording, study and the rest appear below it.`,
             'the Fire Emblem preset has six activities, its own wording and its own lists. Copy it and change them for your world.');
         const copy = el('button', 'menu_button', raw ? 'Make another copy' : `Make an editable copy of ${active.name}`);
-        copy.style.cssText = 'white-space: normal; max-width: 100%;';
+        copy.style.cssText = 'white-space: normal; width: auto; min-width: 0; max-width: 100%; height: auto; box-sizing: border-box; margin-left: 0; margin-right: 0;';
         copy.type = 'button';
         copy.addEventListener('click', () => {
             const source = raw || (BUILT_IN_PRESETS[active.id] ? JSON.parse(JSON.stringify(BUILT_IN_PRESETS[active.id])) : JSON.parse(JSON.stringify(GENERIC_PRESET)));
@@ -282,8 +282,8 @@ export function renderCustomize(host, { changed }) {
         const base = normalizePreset(raw).harvest;
         const lists = card('Cooking, fishing and gardening lists', 'The dishes you can cook, the fish you can catch and the seeds you can plant.',
             'One entry per line, parts separated by the | sign. Leave a box empty to use the built-in list. Item names matter: a dish or fish with the same name as an item in your database becomes that item.',
-            'a fish line is "Carp | 12 | 1 | 3" (name, how often it bites, difficulty 1 to 3, size 1 to 9); a seed line is "Carrot Seeds | Carrot | 2 | 3 | food" (seed, what it grows, days, yield, food or plant); a dish line is "Roast Fish | Crisp. | carp, trout | 30" (dish, description, one group of words per ingredient, hunger it restores when eaten while the Vitals Tracker is on).');
-        lists.body.append(el('strong', '', 'Dishes: name | description | ingredient words (separate ingredients with ;) | hunger restored 0-100'));
+            'a fish line is "Carp | 12 | 1 | 3" (name, how often it bites, difficulty 1 to 3, size 1 to 9); a seed line is "Carrot Seeds | Carrot | 2 | 3 | food" (seed, what it grows, days, yield, food or plant); a dish line is "Roast Fish | Crisp. | fish | 30 | scale fish > season salty > grill fish" (dish, description, one group of words per ingredient, hunger it restores when eaten while the Vitals Tracker is on, and what is done in the kitchen; without steps the kitchen chooses some that fit).');
+        lists.body.append(el('strong', '', 'Dishes: name | description | ingredient words (separate ingredients with ;) | hunger restored 0-100 | steps (optional: peel potato > chop potato, carrot > stir > season herby)'));
         lists.body.append(textArea(recipesToLines(harvest.recipes || base.recipes), '', 8, (v) => { const r = recipesFromLines(v); if (r.length) harvest.recipes = r; else delete harvest.recipes; changed(); }));
         lists.body.append(el('strong', '', 'Fish: name | how often | difficulty 1-3 | size 1-9'));
         lists.body.append(textArea(fishToLines(harvest.fish || base.fish), '', 8, (v) => { const r = fishFromLines(v); if (r.length) harvest.fish = r; else delete harvest.fish; changed(); }));

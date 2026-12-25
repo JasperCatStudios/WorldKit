@@ -63,10 +63,11 @@ export function ownText(el) {
     return String(copy.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
-/** The sub-tab a pane's content belongs to ("Phone", "Combat", "Bonds"), from where it sits. */
+/** The sub-tab a pane's content belongs to ("Phone", "Combat", "Vitals"), from where it sits. */
 function subOf(root, el) {
     const pane = el.closest?.('.sillynpc-subpane');
-    if (!pane) return '';
+    // A page of folding cards (Writing Rules) names the card instead.
+    if (!pane) return el.closest?.('[data-search-sub]')?.dataset.searchSub || '';
     const panes = [...root.querySelectorAll('.sillynpc-subpane')];
     const tabs = [...root.querySelectorAll('.sillynpc-subtab')];
     const at = panes.indexOf(pane);
@@ -154,7 +155,7 @@ export function buildSettingsIndex(tabs, extraRoots = () => []) {
         }
         collectNames(view, { tab: tab.id, tabLabel: tab.label }, found, seen);
 
-        // Other views of the same page (the Tracker page also holds Bonds and Vitals).
+        // Other views of the same page (the Tracker page also holds Vitals and Inventory).
         for (const extra of tab.extras || []) {
             const sub = document.createElement('div');
             try { extra.render(sub); } catch { continue; }
@@ -292,7 +293,23 @@ export function buildSettingsSearch({ index, onPick }) {
 
     input.addEventListener('input', run);
     input.addEventListener('search', run);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input.value = ''; close(); } });
+    input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        // Only the box: SillyTavern's own Escape would close the whole menu. An empty box lets
+        // Escape through, so a second press still closes the menu as everywhere else.
+        if (!input.value && results.style.display === 'none') return;
+        e.preventDefault();
+        e.stopPropagation();
+        input.value = '';
+        close();
+    });
+    // A click anywhere else puts the list away, instead of leaving it over the tabs where a
+    // press aimed at a tab lands on a result.
+    const outside = (e) => {
+        if (!wrap.isConnected) { document.removeEventListener('pointerdown', outside, true); return; }
+        if (!wrap.contains(e.target)) close();
+    };
+    document.addEventListener('pointerdown', outside, true);
 
     wrap.append(input, results);
     return wrap;

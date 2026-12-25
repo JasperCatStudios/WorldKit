@@ -5,7 +5,8 @@ import {
     DELIVERY_FONTS, DELIVERY_EFFECTS, DELIVERY_CASES, DELIVERY_DECORATIONS, DEFAULT_DELIVERY_STYLES, styleFor, cleanStyle,
 } from './delivery-style.js';
 import { applyDelivery, applyDeliveryStyle } from './delivery.js';
-import { engineReadsAudioTags, ENGINES, engineOf } from './tts-engines.js';
+import { engineReadsAudioTags, engineTakesTone, engineActsOnTags, ENGINES, engineOf } from './tts-engines.js';
+import { CHATTERBOX_TONES } from './tts-text.js';
 import { previewVoice } from './tts.js';
 import { buildVoicePicker } from './ui-character-extras.js';
 import { missingTags, withAllTags } from './eleven-tags.js';
@@ -102,16 +103,19 @@ function buildTagCard(name, table, settings, rerender) {
         head.append(previewLine);
     }
 
-    // Hear it: reads the test line in the chosen voice in this delivery. Only a voice engine that understands audio
-    // tags (ElevenLabs v3 and v4) turns the tag into a performance; any other would read the plain words.
+    // Hear it: reads the test line in the chosen voice in this delivery. Only a voice engine that acts on delivery
+    // tags (ElevenLabs v3 and v4, and Chatterbox for the ones it supports) turns the tag into a performance; any other would read the plain words.
     const hear = el('button', 'menu_button sillynpc-dstyle-hear');
     hear.type = 'button';
     hear.append(el('i', 'fa-solid fa-volume-high'), document.createTextNode(' Hear it'));
-    const canHear = engineReadsAudioTags();
+    const unsupported = engineTakesTone() && (inline || !CHATTERBOX_TONES.includes(name));
+    const canHear = engineReadsAudioTags() || (engineTakesTone() && !unsupported);
+    if (unsupported) head.append(el('small', 'notes', 'Not used: Chatterbox cannot act on this tag.'));
     hear.disabled = !canHear;
     hear.title = canHear
         ? 'Reads the test line in this delivery, in the test voice chosen above'
-        : `The voice engine (${ENGINES[engineOf()] || 'this one'}) does not read delivery tags, so this would only speak the plain words. Choose ElevenLabs with Eleven v3, v4 or v4 Turbo under Voices.`;
+        : unsupported ? 'Chatterbox cannot act on this tag, so it is not offered to the story model while Chatterbox is the voice engine.'
+        : `The voice engine (${ENGINES[engineOf()] || 'this one'}) does not read delivery tags, so this would only speak the plain words. Choose Chatterbox, or ElevenLabs with Eleven v3, v4 or v4 Turbo, under Voices.`;
     hear.addEventListener('click', () => {
         const voice = String(settings.deliveryTestVoice || '').trim();
         if (!voice) { toastr.info('Pick a test voice at the top of Tonal Typography first.', 'Worldkit'); return; }
@@ -227,7 +231,8 @@ export function renderDeliveryStyles(container, rerender) {
 
     const menu = el('details', 'sillynpc-dstyle-menu');
     menu.open = view.open;
-    menu.append(el('summary', 'sillynpc-subsection-title', `Tonal Typography (${count} tags)`));
+    // The section's header (Tonal Typography) is drawn by the Appearance tab; this is its collapsible list.
+    menu.append(el('summary', 'sillynpc-subsection-title', `Tag styles (${count} tags)`));
     const wrap = el('div', 'sillynpc-dstyle');
     menu.append(wrap);
     let built = false;
@@ -263,8 +268,8 @@ export function renderDeliveryStyles(container, rerender) {
             set: (voice) => { settings.deliveryTestVoice = voice; saveSettings(); },
             sample: testLine(settings),
         }));
-        if (!engineReadsAudioTags()) {
-            test.append(el('small', 'notes', 'Hear it only works with ElevenLabs and Eleven v3, v4 or v4 Turbo (Voices tab): the other voice engines do not read delivery tags.'));
+        if (!engineActsOnTags()) {
+            test.append(el('small', 'notes', 'Hear it only works with Chatterbox, or ElevenLabs and Eleven v3, v4 or v4 Turbo (Voices tab): AllTalk does not read delivery tags.'));
         }
         wrap.append(test);
 

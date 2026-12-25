@@ -6,7 +6,7 @@ import { planFromLegacy } from './combat-plan.js';
 import { setStyle } from './combat-edit.js';
 import { STYLE_KEYS, STYLE_LABELS, defaultStyle, normalizeStyle } from './combat-style.js';
 import { setStat, setMeta, setRank, setStatus, setAbilities, setXp, setLevel, removeUnknown, visibleProfs } from './combat-edit.js';
-import { combatPrefs, allTypes, activeCombatType, isPersonaChar, setPersonaChar } from './combat-access.js';
+import { combatPrefs, allTypes, activeCombatType, isMarkedPersona, setPersonaChar } from './combat-access.js';
 import { runMigration } from './combat-run.js';
 import { generateCombatSheet } from './combat-generate.js';
 import { abilityPicker } from './ui-abilities.js';
@@ -17,6 +17,7 @@ import { levelingSettings } from './leveling.js';
 import { buildArtIcon } from './ui-faction.js';
 
 import { PRODUCT_NAME } from './constants.js';
+import { isMov } from './combat-mov.js';
 /**
  * The Combat block on a character's page and on the player's sheet (fork).
  *
@@ -54,10 +55,10 @@ const field = (label, input, hint) => {
 /** The "Persona" checkbox: whether this character is somebody the player can play. */
 export function buildPersonaToggle(record) {
     const wrap = el('label', 'sillynpc-combat-persona');
-    wrap.title = 'A persona is somebody you can play. When your active persona has this name, you fight with the stats on this character. Characters in the OC category are personas automatically.';
+    wrap.title = 'A persona is somebody you can play. When your active persona has this name, you fight with the stats on this character. Somebody with this ticked is not offered as a partner in Activities.';
     const box = el('input');
     box.type = 'checkbox';
-    box.checked = isPersonaChar(record);
+    box.checked = isMarkedPersona(record);
     box.addEventListener('change', () => setPersonaChar(record, box.checked));
     wrap.append(el('span', '', 'Persona'), box);
     const hint = el('small', 'notes sillynpc-persona-hint', 'Tick this on the card that is you. If a card has the same name as your persona and this is not ticked, you appear twice in combat, the games, the phone and the scene.');
@@ -112,7 +113,7 @@ export function renderCombatSection(record, container, options = {}) {
 
     const valid = allTypes().filter(t => t.errors.length === 0).map(t => t.type);
     if (!valid.length) {
-        container.append(el('small', 'notes', 'No usable combat world types.'));
+        container.append(el('small', 'notes', 'No usable world rules.'));
         return;
     }
 
@@ -123,7 +124,7 @@ export function renderCombatSection(record, container, options = {}) {
 
     if (!shown.length) {
         container.append(el('small', 'notes',
-            'Pick a combat world type under Modules, Combat, or add one here to give this character combat stats.'));
+            'Pick world rules for this world in World Management, or add a set here to give this character combat stats.'));
         container.append(typePicker(valid, key, () => renderCombatSection(record, container, options)));
         return;
     }
@@ -147,7 +148,7 @@ export function renderCombatSection(record, container, options = {}) {
 
 function typePicker(types, key, rerender) {
     const select = el('select', 'text_pole sillynpc-combat-add');
-    select.append(new Option('+ add a world type', ''));
+    select.append(new Option('+ add world rules', ''));
     for (const t of types) select.append(new Option(t.name, t.id));
     select.addEventListener('change', () => {
         if (!select.value) return;
@@ -172,9 +173,12 @@ function renderType(record, type, rerender, options) {
         return body;
     }
     const poolLine = el('small', 'notes sillynpc-combat-pools');
+    let movInput = null;
     const showPools = () => {
         const c = project(getTypeData(record, type.dataKey), type);
         poolLine.textContent = Object.values(c.pools).map(p => `${p.label} ${p.max}`).join('  |  ');
+        // Left blank, MOV follows the class.
+        if (movInput) movInput.placeholder = String(project({ ...getTypeData(record, type.dataKey), stats: {} }, type).mov);
     };
     const commit = (result, input) => {
         if (!result.ok) {
@@ -338,7 +342,13 @@ function renderType(record, type, rerender, options) {
         input.addEventListener('change', () => commit(setStat(record, type, s.id, input.value), input));
 
         const cell = field(s.abbr || s.label, input, s.label);
-        const used = drives.get(s.id);
+        if (isMov(s)) {
+            movInput = input;
+            input.min = String(scale.min);
+            input.max = String(scale.max);
+            input.title = `Steps in one turn on the battle map, ${scale.min} to ${scale.max}. Blank: what the class gives.`;
+        }
+        const used = isMov(s) ? ['Steps on the map'] : drives.get(s.id);
         if (used?.length) cell.append(el('small', 'notes sillynpc-combat-drives', used.join(', ')));
         grid.append(cell);
     }

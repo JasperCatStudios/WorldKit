@@ -17,8 +17,15 @@ import {
     IMAGE_PROMPT_BY_BACKEND
 } from './constants.js';
 import { resolveImageFolder } from './utils.js';
-import { normalizeCombatPrefs, normalizeTypeLibrary } from './combat-types.js';
+import { normalizeCombatPrefs, normalizeTypeLibrary, keepOwnParts } from './combat-types.js';
 import { normalizeCombatBlock } from './combat-store.js';
+import { normalizeGallery } from './gallery-core.js';
+import { normalizeGenericLibrary } from './combat-generic.js';
+import { normalizePortraits, normalizeEnemyPortraits } from './portraits-core.js';
+import { loadEnemyPortraits, scheduleEnemyPortraitSave } from './enemy-portrait-store.js';
+import { normalizeFacePool } from './face-pool-core.js';
+import { newInstallSceneHeader } from './scene-header-prompt.js';
+import { loadFacePool, scheduleFacePoolSave } from './face-pool-store.js';
 
 /** statusTracker keys that nothing reads any more. See the migration that removes them from saved settings. */
 const OBSOLETE_TRACKER_KEYS = [
@@ -70,6 +77,10 @@ export const defaultSettings = {
     customRegexPrefix: 'Custom - ',
     /** Where the Content Kit is fetched from (git). Empty means the official Worldkit-Content repository. */
     contentKitUrl: 'https://github.com/JasperCatStudios/Worldkit-Content.git',
+    /** The parts of it that were chosen and are on this computer (src/kit-store.js): { path: { sha, bytes, groups? } }. */
+    kitPacks: {},
+    /** The single files imported from it without downloading it whole, so the screen can offer to take them out again. */
+    kitImported: [],
     /** Each prompt's remembered template choice and the own-text kept aside: { [promptId]: { mode, custom } }. */
     promptPicks: {},
     /**
@@ -100,9 +111,12 @@ export const defaultSettings = {
     deliveryTestVoice: '',
     deliveryTestLine: '',
     /** Take the tags out of what is sent back to the model (older messages), starting this many messages back. */
+    contextSaverOptions: {},
     deliverySaverOn: true,
     deliverySaverDepth: 2,
-    /** How the lists of characters (who joins you in combat, games and activities) are ordered: scene, name, bond, recent or faction. */
+    /** Hide bracket tags that are not on the delivery or sound lists and name no character (tag-filter-core.js), on screen and in every reply sent to the model. Off until switched on. */
+    strayTagFilter: false,
+    /** How the lists of characters (who joins you in combat, games and activities) are ordered: scene, name, recent or faction. */
     findSort: 'scene',
     /** Who was picked lately, newest first, for the "Picked lately first" order. */
     recentJoiners: [],
@@ -129,7 +143,6 @@ export const defaultSettings = {
      * Travels with the system rather than staying global: what counts as slop is a
      * property of the fiction, and a horror world and a comedy one do not agree about it.
      */
-    /** The connection profile Threads reads replies on. Empty is the main API. */
     /** Combat and Games send their result to the story through the prompt (see src/result-injection.js): { combat: {...}, games: {...}, levelup: {...} }. */
     resultInjection: {},
     /** Leveling rules (see combat-level.js): { xpBase, xpStep, xpPerEnemy, maxLevel, difficultyXp }. An empty object is the starting rules. */
@@ -142,22 +155,17 @@ export const defaultSettings = {
     sound: {},
     /** Knives (see knives-core.js): the connection profile "Suggest knives" asks on (empty is the main API), and its own prompt (empty is the built-in). The trigger options are resultInjection.knives. */
     knivesProfileId: '',
+    /** Read from a wiki (see wiki-read.js): the connection that reads the pages. Empty is the main API. lastWiki and lastCategory are remembered between visits. */
+    wikiProfileId: '',
+    wikiRead: { lastWiki: '', lastCategory: 'Characters' },
     /** Activities (see activity-terms.js, activity-record.js): the connection profile for the talk. Empty is the main API. */
     activitiesProfileId: '',
     knivesPrompt: '',
-    threadsProfileId: '',
-    /** Threads: things said and done that are not finished with (promises, threats, debts, secrets, deadlines, plans). Off by default. */
-    threadsEnabled: false,
-    /** How many open threads ride along with each reply (the highest scoring first). */
-    threadsInjectedMax: 8,
-    /** How many open threads are kept at all; past this the lowest scoring is deleted. Pinned ones do not count. */
-    threadsOpenMax: 20,
-    /** How many settled threads stay as a record. Oldest deleted past this. */
-    threadsClosedKeep: 10,
-    /** Messages until a thread is worth half its kind's weight. */
-    threadsHalfLife: 60,
-    /** Tokens the Threads reader may reply with. Thinking models spend part of it on reasoning. */
-    threadsMaxTokens: 4000,
+    /** Cognition (see cognition-extract-core.js): the connection that reads each reply and checks relationships. Empty is the main API. */
+    cognitionProfileId: '',
+    /** The Cognition recall agent's own connection profile. Empty: the agent does not run. */
+    cognitionRecallProfileId: '',
+    cognitionRereadProfileId: '',
     banListEnabled: false,
     banList: [],
     /** How far back the scan reads when it goes looking for them. */
@@ -193,14 +201,18 @@ export const defaultSettings = {
     combat: { enabled: false, activeType: '', reviewGrowth: true, trackerMap: { health: '', condition: '' }, migrations: [] },
     /** Custom combat world types, by id. Global: the type library is shared by every System. */
     combatTypes: {},
+    /** The world type being made or edited and not saved yet, kept as you type so nothing is lost. Global, like the library. */
+    combatTypeDraft: null,
     contextPersonaMaxChars: 3000,
     /** Extension prompt slots to send: any whose name starts with one of these. */
-    contextMemoryKeys: '3_vectfox, summaryception',
+    contextMemoryKeys: '3_vectfox, summaryception, worldkit_cognition',
     contextMemoryMaxChars: 6000,
     /** AllTalk, spoken to directly. */
     alltalkUrl: 'http://localhost:7851',
     alltalkLanguage: 'en',
-    /** Which engine speaks: 'alltalk' or 'elevenlabs' (through SillyTavern). */
+    /** The Chatterbox server, spoken to directly. */
+    chatterboxUrl: 'http://localhost:8004',
+    /** Which engine speaks: 'alltalk', 'chatterbox' or 'elevenlabs' (through SillyTavern). */
     ttsEngine: 'alltalk',
     elevenModel: 'eleven_v4',
     elevenStability: 0.5,
@@ -250,7 +262,7 @@ export const defaultSettings = {
     mimoMigrated: 0,
     /**
      * Internal States (fork): 'after' writes the preset's hidden state block with a second
-     * request and shows it under the reply, 'inline' leaves it to the preset, 'off' is off.
+     * request, 'manual' makes that request on demand, 'inline' leaves it to the preset, and 'off' disables the tracker.
      */
     internalStatesMode: 'after',
     internalStatesProfileId: '',
@@ -261,6 +273,20 @@ export const defaultSettings = {
     /** Tell the story model the last known state, and not to write one. */
     internalStatesInject: true,
     internalStatesInjectDepth: 1,
+    /** Put each agenda field, Chekhov bullet and thought field on its own line when the block is drawn and sent to the story. */
+    internalStatesTidy: true,
+    /** Internal States keeps NPC LOCATIONS. Left out while Explore tracks where people are on its maps (npc-locations-core.js). */
+    internalStatesLocations: true,
+    /** The other parts of the block, each with its own switch (states-sections-core.js). Off: not written, not sent. */
+    internalStatesAgendas: true,
+    internalStatesGun: true,
+    internalStatesBody: true,
+    internalStatesThoughts: true,
+    internalStatesNotebook: true,
+    internalStatesWorld: true,
+    internalStatesPhysics: true,
+    /** The connection Explore reads each reply on for where people are. Empty: the Internal States connection. */
+    exploreProfileId: '',
     /**
      * Faces for speakers who have no card, or a card with no portrait.
      *
@@ -268,7 +294,7 @@ export const defaultSettings = {
      * stranger in the story wore the same face. Each entry is { src, tags }, and the tags
      * are matched against the speaker's name so a guard draws from the guards.
      *
-     * @type {Array<{ src: string, tags: string[] }>}
+     * @type {Array<{ src: string, tags: string[], gender: string, at?: number }>}
      */
     defaultImages: [],
     /**
@@ -346,14 +372,22 @@ export const defaultSettings = {
     combatAbilities: {},
     /** Your changes to a world's weapon tiers, kinds and tools, and its Armoury, per world type. See combat-gear-overlay.js. */
     combatGear: {},
+    /** Generic enemies with no character card, per world type: classes with their own stats. See combat-generic.js. */
+    combatEnemies: {},
+    /** Missions made here, per world type. See mission-data.js and mission-make.js. */
+    combatMissions: {},
+    // The ground painted on your battle maps, by map: eight rows of six letters (combat-map-core.js).
+    combatMaps: {},
+    combatDrawnMaps: [],
+    combatSpriteFolder: 'combat-sprites',
+    combatMounts: false,            // Riders and fliers without a figure of their own: on foot (false), or on a horse, pegasus or wyvern
+    /**
+     * The generic enemies' portraits, kept beside the classes rather than on them: { 'enemy-<type>-<class>':
+     * { id, name, imageUrl, images, droppedImages?, portraitsAt? } }. See portraits-core.js, enemyPortraitKey.
+     */
+    enemyPortraits: {},
     /** How the shared history of fights and games goes into the story prompt. See rivalry-inject-core.js. */
     historyInject: {},
-    /**
-     * The Bond Tracker: growth rules, levels and gates, milestone presets, how it reaches the
-     * story prompt. Repaired on read by normalizeBondSettings in bonds-core.js, so an empty
-     * object is every default. The bonds themselves are per chat, in the chat's metadata.
-     */
-    bonds: {},
     /**
      * The Vitals Tracker: health, hunger and mood per person, per chat. Repaired on read by
      * normalizeVitalsSettings in vitals-core.js, so an empty object is every default - which is off.
@@ -368,7 +402,7 @@ export const defaultSettings = {
     itemDatabase: {},
     /** Which connection reads replies for the inventory. Empty means your main API. */
     inventoryProfileId: '',
-    /** The look of each tracker block: { states, bonds, vitals, inventory }, each plain, parchment, persona or tactical. */
+    /** The look of each tracker block: { states, vitals, inventory }, each plain, parchment, persona or tactical. */
     trackerThemes: {},
     /**
      * Faction colours and artwork (faction-theme.js): palettes you add, the default faction, whether pictures are
@@ -389,8 +423,12 @@ export const defaultSettings = {
      * repairSceneSettings in scene-locations.js, so an empty object is every default - which is off.
      */
     scene: {},
-    /** Which connection proposes bond changes after a reply. Empty means your main API. */
-    bondProfileId: '',
+    /**
+     * WorldKit Cognition family trees and circles: one record per world (a character's category),
+     * { people, parents, partners, circles }. Repaired on read by normalizeWorld in
+     * cognition-kin-core.js. A chat's own story changes are kept in its Cognition store.
+     */
+    worldKin: {},
     /**
      * Which connection's API key draws portraits on the Gemini backend. Empty means
      * whichever Google key SillyTavern currently has active.
@@ -483,6 +521,8 @@ export const defaultSettings = {
     imgGenContextMessages: 10,
     /** Folder name under user/images/ for generated portraits. */
     imageSaveRoute: 'world-kit',
+    /** Blur NSFW pictures in the character galleries until one is tapped. */
+    galleryBlurNsfw: true,
     /** Picture content key to the file already written for it, so one picture is saved once. */
     imageHashes: {},
     /**
@@ -631,6 +671,8 @@ export const defaultSettings = {
 export function initSettings() {
     if (!extension_settings.sillynpc) {
         extension_settings.sillynpc = structuredClone(defaultSettings);
+        // Only here, not in defaultSettings: normalizeSettings copies those into older installs too.
+        extension_settings.sillynpc.sceneHeader = newInstallSceneHeader();
     }
     normalizeSettings(extension_settings.sillynpc);
 }
@@ -834,7 +876,15 @@ export function normalizeSettings(settings) {
     }
 
     settings.combat = normalizeCombatPrefs(settings.combat);
+    // Before the library drops a world that ships with Worldkit now: what only yours had is kept, and written down at once.
+    const adopted = keepOwnParts(settings);
     settings.combatTypes = normalizeTypeLibrary(settings.combatTypes);
+    if (adopted) saveSettings();
+    settings.combatEnemies = normalizeGenericLibrary(settings.combatEnemies);
+    settings.enemyPortraits = normalizeEnemyPortraits(settings.enemyPortraits);
+    // The Memory module was removed (Dec 2026); WorldKit Cognition replaces it. Its settings and connection go.
+    delete settings.memory;
+    delete settings.memoryProfileId;
 
     debugLog('Processing characters');
     if (!Array.isArray(settings.characters)) settings.characters = [];
@@ -842,11 +892,10 @@ export function normalizeSettings(settings) {
         if (!Array.isArray(char.aliases)) char.aliases = [];
         // Repaired where it exists; never added to a character that has no combat data.
         if (char.combat !== undefined) char.combat = normalizeCombatBlock(char.combat);
-        // Portraits predate the list. One rule covers both seeding it for a character
-        // that never had one and adopting a portrait set outside it - and, because it
-        // checks first, running twice does not duplicate.
-        if (!Array.isArray(char.images)) char.images = [];
-        if (char.imageUrl && !char.images.includes(char.imageUrl)) char.images.push(char.imageUrl);
+        // Portraits predate the list. One rule covers seeding it for a character that never had one, adopting a
+        // portrait set outside it, and writing every path the one way, so one file is never listed twice under two
+        // spellings. Running it twice changes nothing (portraits-core.js).
+        normalizePortraits(char);
         if (!('lorebook' in char)) char.lorebook = null;
         if (typeof char.color !== 'string') char.color = '';
         // Optional extras on top of the main colour. Empty means "use the main colour".
@@ -873,6 +922,13 @@ export function normalizeSettings(settings) {
         char.tags = (Array.isArray(char.tags) ? char.tags : []).map(t => String(t).trim()).filter(Boolean).slice(0, 12);
         // Knives: saved story twists, [{ id, text, used, theme? }] (see knives-core.js).
         if (!Array.isArray(char.knives)) char.knives = [];
+        // Known ties for WorldKit Cognition: [{ to, name, label, note }] (see cognition-relations-core.js).
+        if (!Array.isArray(char.ties)) char.ties = [];
+        // Gallery: pictures that are not portraits (see gallery-core.js). Only kept when there is something in it.
+        if ('gallery' in char) {
+            char.gallery = normalizeGallery(char.gallery);
+            if (!char.gallery.length) delete char.gallery;
+        }
     }
 
     // The register, seeded from whoever is already carrying a category name. An existing
@@ -929,20 +985,28 @@ export function normalizeSettings(settings) {
         }
         delete settings.defaultImage;
     }
-    settings.defaultImages = settings.defaultImages
-        .filter(entry => entry && typeof entry.src === 'string' && entry.src)
-        .map(entry => ({
-            src: entry.src,
-            tags: (Array.isArray(entry.tags) ? entry.tags : [])
-                .map(tag => String(tag).trim()).filter(Boolean),
-            // Was dropped here, so a gender chosen in the face pool vanished at the next load.
-            gender: entry.gender === 'female' || entry.gender === 'male' ? entry.gender : '',
-        }));
-
+    // Each picture once, written one way, and gender and tags kept (gender used to be dropped here, so a gender chosen
+    // in the face pool vanished at the next load). A face taken out of the pool is remembered in removedFaces, so a
+    // second open tab cannot bring it back (face-pool-core.js).
+    {
+        const faces = normalizeFacePool(settings.defaultImages, settings.removedFaces);
+        settings.defaultImages.splice(0, settings.defaultImages.length, ...faces.pool);
+        if (faces.removed.length) settings.removedFaces = faces.removed; else delete settings.removedFaces;
+    }
 
     if (typeof settings.speakerIgnoreList !== 'string') settings.speakerIgnoreList = '';
 
-    if (!['scene', 'name', 'bond', 'recent', 'faction'].includes(settings.findSort)) settings.findSort = 'scene';
+    // The "closest bond first" order went with the Bond Tracker; "most shared with you" reads Cognition.
+    if (!['scene', 'name', 'recent', 'shared', 'faction'].includes(settings.findSort)) settings.findSort = 'scene';
+
+    // Cognition's block goes to the modules that send other extensions' memory, once, for an
+    // install that already had its own list. Taking it out again later is kept.
+    if (!settings.cognitionMemoryKeyAdded) {
+        const keys = String(settings.contextMemoryKeys ?? '').split(',').map(k => k.trim()).filter(Boolean);
+        if (!keys.some(k => 'worldkit_cognition'.startsWith(k))) keys.push('worldkit_cognition');
+        settings.contextMemoryKeys = keys.join(', ');
+        settings.cognitionMemoryKeyAdded = true;
+    }
     settings.recentJoiners = (Array.isArray(settings.recentJoiners) ? settings.recentJoiners : [])
         .filter(n => typeof n === 'string' && n.trim()).map(n => n.trim().slice(0, 80)).slice(0, 12);
 
@@ -979,6 +1043,13 @@ export function normalizeSettings(settings) {
     if (!settings.statusTracker) {
         settings.statusTracker = structuredClone(defaultSettings.statusTracker);
     } else {
+        // Phase 1 Migration: characterStats -> npcStats. Before the defaults below, which
+        // would otherwise fill an empty npcStats first and leave the old list stranded.
+        if (settings.statusTracker.characterStats && !settings.statusTracker.npcStats) {
+            settings.statusTracker.npcStats = settings.statusTracker.characterStats;
+            delete settings.statusTracker.characterStats;
+        }
+
         // Ensure all default status tracker settings exist
         for (const [key, value] of Object.entries(defaultSettings.statusTracker)) {
             if (settings.statusTracker[key] === undefined) {
@@ -1005,12 +1076,6 @@ export function normalizeSettings(settings) {
             }
         }
         
-        // Phase 1 Migration: characterStats -> npcStats
-        if (settings.statusTracker.characterStats && !settings.statusTracker.npcStats) {
-            settings.statusTracker.npcStats = settings.statusTracker.characterStats;
-            delete settings.statusTracker.characterStats;
-        }
-
         if (Array.isArray(settings.statusTracker.npcStats)) {
             for (const stat of settings.statusTracker.npcStats) {
                 if (stat && stat.visible === undefined) stat.visible = true;
@@ -1123,13 +1188,15 @@ export function normalizeSettings(settings) {
         }
     }
 
-    // The Threads settings used to live inside statusTracker. They are their own settings now; the old values are
-    // copied over once and the old keys left where they are.
-    if (settings.statusTracker && !settings.threadsMoved) {
-        for (const key of ['threadsEnabled', 'threadsInjectedMax', 'threadsOpenMax', 'threadsClosedKeep', 'threadsHalfLife']) {
-            if (settings.statusTracker[key] !== undefined) settings[key] = settings.statusTracker[key];
-        }
-        settings.threadsMoved = true;
+    // Threads is part of Cognition now (open loops). How many open and settled threads were kept carries over once,
+    // and the Threads connection becomes Cognition's when Cognition had none. The old keys are left where they are.
+    if (!settings.threadsToCognition) {
+        const old = (key) => settings[key] ?? settings.statusTracker?.[key];
+        settings.cognition = settings.cognition && typeof settings.cognition === 'object' ? settings.cognition : {};
+        if (old('threadsOpenMax') !== undefined && settings.cognition.loopsOpenMax === undefined) settings.cognition.loopsOpenMax = old('threadsOpenMax');
+        if (old('threadsClosedKeep') !== undefined && settings.cognition.loopsClosedKeep === undefined) settings.cognition.loopsClosedKeep = old('threadsClosedKeep');
+        if (settings.threadsProfileId && !settings.cognitionProfileId) settings.cognitionProfileId = settings.threadsProfileId;
+        settings.threadsToCognition = true;
     }
 
     // The ban scan used the tracker's extraction connection; it has its own now. A connection somebody chose for the
@@ -1154,6 +1221,11 @@ export function normalizeSettings(settings) {
         delete settings.statusTracker.hudMeterStyle;
     }
 
+    // The Bond Tracker was removed (Dec 2026): its settings, its connection and its tracker look go with it.
+    delete settings.bonds;
+    delete settings.bondProfileId;
+    if (settings.trackerThemes && typeof settings.trackerThemes === 'object') delete settings.trackerThemes.bonds;
+
     // The weather now comes only from the scene header: the model/Internal States weather sources were removed.
     delete settings.weatherProfileId;
     delete settings.weatherPrompt;
@@ -1163,6 +1235,10 @@ export function normalizeSettings(settings) {
 
     if (!settings.personaData) {
         settings.personaData = {};
+    }
+    // The player's card keeps its portraits the same way a character's does; only a record that has some is touched.
+    for (const record of Object.values(settings.personaData)) {
+        if (record && typeof record === 'object' && (record.imageUrl || Array.isArray(record.images))) normalizePortraits(record);
     }
     if (!settings.master_items) {
         settings.master_items = {};
@@ -1225,6 +1301,10 @@ export function saveSettings() {
     saveSettingsDebounced();
     // The characters are kept in their own file, not in settings.json (see character-store.js).
     scheduleCharacterSave();
+    // The faces for strangers are also copied to their own file, so a second open tab cannot lose one (face-pool-store.js).
+    scheduleFacePoolSave();
+    // So are the generic enemies' portraits (enemy-portrait-store.js).
+    scheduleEnemyPortraitSave();
 }
 
 /**
@@ -1234,6 +1314,9 @@ export function saveSettings() {
 export async function loadCharacters() {
     const settings = getSettings();
     const kept = await loadCharacterStore(settings);
+    // Merges in faces another tab saved that this settings.json lost.
+    await loadFacePool(settings);
+    await loadEnemyPortraits(settings);
     normalizeSettings(settings);
     return kept;
 }

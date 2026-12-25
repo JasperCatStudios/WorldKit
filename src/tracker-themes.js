@@ -7,8 +7,8 @@
  * look to anyone who prefers to import regexes.
  *
  * The visual style comes from the owner's two HTML mock-ups; the structure of each block is
- * ours (a bond line is Affection / Trust / Respect / Desire / Level, not the mock-up's single
- * bond bar), so only colours, fonts, borders and bars were taken.
+ * ours (a vitals line is Health / Hunger / Mood / Energy, an inventory line is one item), so only
+ * colours, fonts, borders and bars were taken.
  *
  * A block is a <details> whose <summary> names it. One regex restyles the opening tag and
  * summary (so the details itself becomes the card), and the line regexes turn each line into a
@@ -16,6 +16,7 @@
  */
 
 import { DEFAULT_REGEXES } from './default-regexes.js';
+import { STATES_TIDY_RULES } from './internal-states-format.js';
 
 export const THEME_PLAIN = 'plain';
 export const THEME_PARCHMENT = 'parchment';
@@ -30,7 +31,7 @@ export const TRACKER_THEMES = Object.freeze({
     [THEME_CUSTOM]: 'Custom (my own regexes)',
 });
 /** The trackers that have a look. `states` is the Internal States template, the rest are regex-dressed. */
-export const THEMED_TRACKERS = Object.freeze(['states', 'bonds', 'vitals', 'inventory']);
+export const THEMED_TRACKERS = Object.freeze(['states', 'vitals', 'inventory', 'cognition']);
 
 export const THEME_FONTS_URL = 'https://fonts.googleapis.com/css2?family=Anton&family=Crimson+Pro:ital,wght@0,500;0,700;1,500&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap';
 
@@ -115,28 +116,6 @@ const topLine = (left, right) => `<div style="display:flex;justify-content:space
 const NAME = '(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\u2192\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?';
 const sp = '\\s{0,8}';
 
-const BOND_FIND = (sign) => `/-?[ \\t]{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\u2192\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\u2192\\s{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\|\\s{0,8}AFFECTION:\\s{0,8}(${sign})(\\d{1,6})\\s{0,8}\\|\\s{0,8}TRUST:\\s{0,8}(-?)(\\d{1,6})\\s{0,8}\\|\\s{0,8}RESPECT:\\s{0,8}(-?)(\\d{1,6})(?:\\s{0,8}\\|\\s{0,8}DESIRE:\\s{0,8}(\\d{1,6}))?\\s{0,8}\\|\\s{0,8}LEVEL:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}(?=\\n|$|<)/gi`;
-
-function bondRow(theme, negative) {
-    const P = theme === THEME_PARCHMENT;
-    const T = theme === THEME_TACTICAL;
-    const aff = negative ? (P ? PA.red : T ? TG.rose : PE.rose) : (P ? PA.green : T ? TG.green : '#22c55e');
-    const trust = P ? PA.edge : T ? TG.sky : PE.sky;
-    const resp = P ? PA.gold : T ? TG.amber : PE.yellow;
-    const desire = P ? PA.plum : T ? '#c084fc' : PE.violet;
-    const arrow = `<span style="color:${P ? PA.red : T ? TG.green : PE.red};">&#8596;</span>`;
-    const head = topLine(
-        `<span style="${P ? `font-weight:700;color:${PA.ink};` : T ? `font-weight:700;font-size:.86em;color:${TG.text};` : `font-family:${PE.head};letter-spacing:.6px;color:${PE.white};`}">$1 ${arrow} $2</span>`,
-        pill(theme, '$10', P ? undefined : T ? '#6ee7b7' : PE.yellow),
-    );
-    const bars = bar(theme, { label: 'AFFECTION', value: '$3$4', color: aff, width: '$4' })
-        + bar(theme, { label: 'TRUST', value: '$5$6', color: trust, width: '$6' })
-        + bar(theme, { label: 'RESPECT', value: '$7$8', color: resp, width: '$8' })
-        // DESIRE is optional: with no number the wrapper is 1 - 1 = 0 tall, so the line shows nothing.
-        + `<div style="overflow:hidden;max-height:calc((1$9 - 1) * 100px);">${bar(theme, { label: 'DESIRE', value: '$9', color: desire, width: '0$9', thin: true })}</div>`;
-    return rowBox(theme, P ? PA.green : T ? TG.green : PE.yellow, head + bars);
-}
-
 const VITALS_FIND = '/-?[ \\t]{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\|\\s{0,8}HEALTH:\\s{0,8}(\\d{1,3}|--)\\s{0,8}\\|\\s{0,8}HUNGER:\\s{0,8}(\\d{1,3}|--)\\s{0,8}\\|\\s{0,8}MOOD:\\s{0,8}([^|\\n<]{1,40}?)\\s{0,8}\\|\\s{0,8}MOODLEVEL:\\s{0,8}(\\d{1,3})\\s{0,8}\\|\\s{0,8}ENERGY:\\s{0,8}(\\d{1,3}|--)(?:\\s{0,8}\\|\\s{0,8}NOTE:\\s{0,8}([^\\n<]{0,160}?))?\\s{0,8}(?=\\n|$|<)/gi';
 
 function vitalsRow(theme) {
@@ -177,14 +156,80 @@ function invItem(theme) {
     return `<div style="background:${PE.ink};border:1px solid ${PE.edge};border-top:none;border-left:5px solid ${PE.edge};padding:3px 8px;display:flex;justify-content:space-between;align-items:center;gap:6px;font-family:${PE.sans};font-size:.78em;color:${PE.white};"><span><strong>$1</strong> <span style="color:${PE.yellow};font-weight:800;font-size:.9em;">x$2</span> <span style="background:${PE.red};color:${PE.white};font-size:.74em;font-weight:800;padding:0 5px;margin-left:3px;text-transform:uppercase;">$3</span></span><span style="color:${PE.mute};font-style:italic;font-size:.85em;text-align:right;">$4</span></div>`;
 }
 
+// Cognition: a line per group (what closed, what opened, what was remembered...), then a line per row underneath it.
+// The row's REF goes into an empty slot the extension fills with that row's undo button.
+const COG_OTHER = 'memory|event|knowledge|views|moment|story';
+export const COG_GROUP_FIND = (kinds) => `/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(${kinds})\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi`;
+export const COG_ROW_FIND = '/-?[ \\t]{0,8}COGROW:\\s{0,8}([^|\\n<]{1,120}?)\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi';
+export const COG_NOTE_FIND = '/-?[ \\t]{0,8}COGNOTE:\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi';
+/** A standing or a reputation: who, its colour (MOOD), its band, its place on the bar and what happened. */
+export const COG_STAND_FIND = (mood) => `/-?[ \\t]{0,8}COGSTAND:\\s{0,8}([^|\\n<]{1,200}?)\\s{0,8}\\|\\s{0,8}MOOD:\\s{0,8}(${mood})\\s{0,8}\\|\\s{0,8}BAND:\\s{0,8}([^|\\n<]{1,30}?)\\s{0,8}\\|\\s{0,8}AT:\\s{0,8}(\\d{1,3})\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi`;
+const COG_STANDS = 'standing|reputation|now';
+export const cogUndoSlot = (ref) => `<span class="snpc-cog-undo" data-cog-ref="${ref}"></span>`;
+
+const cogColors = {
+    [THEME_PARCHMENT]: { closed: PA.green, loop: PA.gold, other: PA.plum, stands: PA.red, good: PA.green, even: PA.soft, poor: PA.red },
+    [THEME_TACTICAL]: { closed: TG.green, loop: TG.amber, other: TG.sky, stands: '#c084fc', good: TG.green, even: TG.mute, poor: TG.rose },
+    [THEME_PERSONA]: { closed: '#4ade80', loop: PE.yellow, other: PE.sky, stands: PE.violet, good: '#4ade80', even: PE.mute, poor: PE.rose },
+};
+
+function cogGroup(theme, color) {
+    if (theme === THEME_TACTICAL) {
+        return `<div style="display:flex;align-items:center;gap:6px;margin:8px 0 4px;font-family:${TG.mono};font-size:.72em;letter-spacing:.08em;text-transform:uppercase;color:${color};"><span>$1</span><span style="background:rgba(${hexRgb(color)},.14);border:1px solid rgba(${hexRgb(color)},.35);border-radius:999px;padding:0 7px;">$3</span></div>`;
+    }
+    if (theme === THEME_PARCHMENT) {
+        return `<div style="display:flex;align-items:baseline;gap:6px;margin:8px 0 4px;font-family:${PA.serif};font-weight:700;font-size:.95em;color:${color};border-bottom:1px dashed ${PA.edge};padding-bottom:2px;"><span>$1</span><span style="font-family:${PA.mono};font-size:.72em;color:${PA.soft};">($3)</span></div>`;
+    }
+    return `<div style="margin:8px 0 4px;">${skew('$1 <span style="opacity:.7;">$3</span>', `font-family:${PE.head};letter-spacing:.8px;font-size:.9em;background:${color};color:${PE.ink};padding:1px 10px;`)}</div>`;
+}
+
+/** The bar of a standing, poor on the left and good on the right, with a mark where it is. */
+function cogBar(theme, c) {
+    const line = theme === THEME_PARCHMENT ? PA.edge : theme === THEME_TACTICAL ? TG.edge : PE.white;
+    const round = theme === THEME_PERSONA ? '0' : '999px';
+    const base = theme === THEME_PARCHMENT ? PA.track : theme === THEME_TACTICAL ? TG.edge : PE.track;
+    return `<span style="display:block;position:relative;height:5px;margin:7px 6px 6px;border-radius:${round};background:linear-gradient(90deg,${c.poor},${base} 50%,${c.good});"><span style="position:absolute;top:-3px;left:$4%;width:11px;height:11px;margin-left:-6px;box-sizing:border-box;border-radius:${round};background:COLOR;border:2px solid ${line};"></span></span>`;
+}
+
+/** kind: 'who' (COGROW), 'note' (COGNOTE), or a mood (COGSTAND). */
+function cogRow(theme, kind) {
+    const withWho = kind !== 'note';
+    const mood = withWho && kind !== 'who' ? cogColors[theme][kind] : '';
+    const pill = mood ? `<span style="display:inline-block;color:${mood};border:1px solid ${mood};border-radius:${theme === THEME_PERSONA ? '0' : '999px'};padding:0 7px;margin-left:3px;font-size:.85em;font-weight:700;">$3</span>${cogBar(theme, cogColors[theme]).replace('COLOR', mood)}` : '';
+    const text = mood ? '$5' : withWho ? '$2' : '$1';
+    const ref = mood ? '$6' : withWho ? '$3' : '$2';
+    const T = theme === THEME_TACTICAL;
+    const P = theme === THEME_PARCHMENT;
+    const whoStyle = T ? `color:${TG.sky};font-weight:700;` : P ? `color:${PA.red};font-weight:700;` : `color:${PE.yellow};font-weight:800;`;
+    const inner = `<span style="flex:1;min-width:0;overflow-wrap:anywhere;">${withWho ? `<span style="${whoStyle}">$1</span> ` : ''}${pill}${text}</span>${cogUndoSlot(ref)}`;
+    if (T) return `<div style="display:flex;align-items:flex-start;gap:6px;background:rgba(30,41,59,.65);border:1px solid rgba(148,163,184,.18);border-radius:6px;padding:4px 8px;margin-bottom:4px;font-family:${TG.sans};font-size:.82em;line-height:1.4;color:${TG.text};">${inner}</div>`;
+    if (P) return `<div style="display:flex;align-items:flex-start;gap:6px;background:${PA.row};border:1px solid ${PA.edge};border-left:3px solid ${PA.edge};border-radius:4px;padding:4px 8px;margin-bottom:4px;font-family:${PA.serif};font-size:.92em;line-height:1.4;color:${PA.ink};">${inner}</div>`;
+    return `<div style="display:flex;align-items:flex-start;gap:6px;background:${PE.row};border:1px solid ${PE.edge};border-left:4px solid ${PE.white};padding:4px 8px;margin-bottom:4px;font-family:${PE.sans};font-size:.8em;line-height:1.45;color:${PE.white};">${inner}</div>`;
+}
+
+function cognitionThemeRegexes(theme, label) {
+    const colors = cogColors[theme];
+    const c = card(theme, theme === THEME_PERSONA ? { bg: PE.violet, fg: PE.white, edge: PE.yellow } : theme === THEME_TACTICAL ? '#c084fc' : PA.plum);
+    return [
+        { name: `Worldkit - Cognition ${label} Frame`, find: headerRegex('COGNITION'), replace: `${c.open}${c.summary('$1')}` },
+        { name: `Worldkit - Cognition ${label} Deaths`, find: COG_GROUP_FIND('death'), replace: cogGroup(theme, colors.poor) },
+        { name: `Worldkit - Cognition ${label} Closed`, find: COG_GROUP_FIND('closed'), replace: cogGroup(theme, colors.closed) },
+        { name: `Worldkit - Cognition ${label} Opened`, find: COG_GROUP_FIND('loop'), replace: cogGroup(theme, colors.loop) },
+        { name: `Worldkit - Cognition ${label} Groups`, find: COG_GROUP_FIND(COG_OTHER), replace: cogGroup(theme, colors.other) },
+        { name: `Worldkit - Cognition ${label} Standings`, find: COG_GROUP_FIND(COG_STANDS), replace: cogGroup(theme, colors.stands) },
+        { name: `Worldkit - Cognition ${label} Row`, find: COG_ROW_FIND, replace: cogRow(theme, 'who') },
+        { name: `Worldkit - Cognition ${label} Note`, find: COG_NOTE_FIND, replace: cogRow(theme, 'note') },
+        ...['good', 'even', 'poor'].map(m => ({ name: `Worldkit - Cognition ${label} Standing ${m[0].toUpperCase()}${m.slice(1)}`, find: COG_STAND_FIND(m), replace: cogRow(theme, m) })),
+    ];
+}
+
 /* --------------------------------------------------------------------- the registry */
 
 const accents = {
-    bonds: { [THEME_PARCHMENT]: PA.green, [THEME_TACTICAL]: TG.green, [THEME_PERSONA]: { bg: PE.yellow, fg: PE.ink, edge: PE.red } },
     vitals: { [THEME_PARCHMENT]: PA.red, [THEME_TACTICAL]: TG.rose, [THEME_PERSONA]: { bg: PE.red, fg: PE.white, edge: PE.yellow } },
     inventory: { [THEME_PARCHMENT]: PA.gold, [THEME_TACTICAL]: TG.sky, [THEME_PERSONA]: { bg: PE.white, fg: PE.ink, edge: PE.red } },
 };
-const WORD = { bonds: 'BOND TRACKER', vitals: 'VITALS', inventory: 'INVENTORY' };
+const WORD = { vitals: 'VITALS', inventory: 'INVENTORY' };
 
 /**
  * The regexes of one tracker in one theme, in the order they must run:
@@ -194,17 +239,11 @@ export function themeRegexes(tracker, theme) {
     if (theme !== THEME_PARCHMENT && theme !== THEME_PERSONA && theme !== THEME_TACTICAL) return [];
     if (tracker === 'states') return statesThemeRegexes(theme);
     const label = { [THEME_PARCHMENT]: 'Parchment', [THEME_PERSONA]: 'Persona', [THEME_TACTICAL]: 'Tactical' }[theme];
+    if (tracker === 'cognition') return cognitionThemeRegexes(theme, label);
     const c = card(theme, accents[tracker]?.[theme]);
-    const nice = { bonds: 'Bonds', vitals: 'Vitals', inventory: 'Inventory' }[tracker];
+    const nice = { vitals: 'Vitals', inventory: 'Inventory' }[tracker];
     if (!nice) return [];
     const frame = { name: `Worldkit - ${nice} ${label} Frame`, find: headerRegex(WORD[tracker]), replace: `${c.open}${c.summary('$1')}` };
-    if (tracker === 'bonds') {
-        return [
-            frame,
-            { name: `Worldkit - ${nice} ${label} (Positive)`, find: BOND_FIND('\\+?'), replace: bondRow(theme, false) },
-            { name: `Worldkit - ${nice} ${label} (Negative)`, find: BOND_FIND('-'), replace: bondRow(theme, true) },
-        ];
-    }
     if (tracker === 'vitals') return [frame, { name: `Worldkit - ${nice} ${label}`, find: VITALS_FIND, replace: vitalsRow(theme) }];
     return [
         frame,
@@ -237,7 +276,7 @@ export function applyThemeRegexes(html, tracker, theme) {
  * exactly that, and a person who has imported nothing still sees a styled block.
  *
  * @param {string} html
- * @param {'states'|'bonds'|'vitals'|'inventory'} tracker
+ * @param {'states'|'vitals'|'inventory'|'cognition'} tracker
  */
 export function applyDefaultRegexes(html, tracker) {
     let out = String(html ?? '');
@@ -281,6 +320,17 @@ export function applyCustomScripts(html, scripts, run) {
  */
 export function dressDefault(html, tracker, stRegexes) {
     return applyDefaultRegexes(stRegexes(html), tracker);
+}
+
+/**
+ * A Custom look made before the Cognition tracker had standings, reputations and deaths knows nothing of their lines, and would show them
+ * raw. When a person's own scripts dress the rest of the Cognition block, the default look's draw what they left of these.
+ */
+export function dressNewLines(html, before, tracker) {
+    if (tracker !== 'cognition' || html === before || !/COGSTAND:|KIND:\s{0,8}(?:standing|reputation|now|death)\b/i.test(html)) return html;
+    let out = html;
+    for (const r of DEFAULT_REGEXES.cognition) if (/ (?:Standing|Deaths)/.test(r.name)) out = out.replace(toRegExp(r.find), r.replace);
+    return out;
 }
 
 /* ---------------------------------------------------------------- Internal States */
@@ -331,5 +381,7 @@ function statesThemeRegexes(theme) {
     // Parchment is one colour, so one script covers every section; the others colour each group.
     if (!look.accents) out.push({ name: `Worldkit - Internal States ${label} Sections`, find: statesSectionFind(Object.values(STATE_SECTION_GROUPS).join('|')), replace: look.section() });
     else for (const [key, words] of Object.entries(STATE_SECTION_GROUPS)) out.push({ name: `Worldkit - Internal States ${label} Sections ${key.toUpperCase()}`, find: statesSectionFind(words), replace: look.section(look.accents[key]) });
+    // Last, so a look's sections are drawn first: every agenda field, Chekhov bullet and thought field on its own line.
+    for (const r of STATES_TIDY_RULES) out.push({ name: r.name.replace('Internal States', `Internal States ${label}`), find: r.find, replace: r.replace });
     return out;
 }

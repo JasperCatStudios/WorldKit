@@ -15,10 +15,9 @@ Worldkit makes a chat feel like a living world. Characters get their own portrai
 5. [Trackers](#trackers)
    - [What a tracker is](#what-a-tracker-is)
    - [Internal States](#internal-states)
-   - [Bonds](#bonds)
    - [Vitals](#vitals)
    - [Inventory](#inventory)
-   - [Open Threads](#open-threads)
+   - [Cognition](#cognition)
    - [Looks](#looks)
 6. [Slash commands](#slash-commands)
    - [Chocolate chip cookie tutorial](#chocolate-chip-cookie-tutorial)
@@ -34,7 +33,7 @@ Worldkit makes a chat feel like a living world. Characters get their own portrai
 14. [Writing Rules](#writing-rules)
 15. [Appearance](#appearance)
 16. [Content Kit](#content-kit)
-17. [Activities (beta)](#activities-beta)
+17. [Activities](#activities)
 18. [Advanced](#advanced)
 19. [Troubleshooting](#troubleshooting)
 20. [Credits and licences](#credits-and-licences)
@@ -66,12 +65,12 @@ A few words used throughout:
 Most of Worldkit is off until you switch it on. In the code, the main switch for the whole extension is on by default. Individual features are off by default, including:
 
 - the **Inventory** tracker (its master switch is off by default);
-- **Open Threads** (off by default);
 - the **Phone**, **Games** and **Combat** modules;
-- **Vectors** (its master switch, see the [Vectors](#vectors) section, off by default);
-- **Bonds Fade With Time Apart** (off by default).
+- **Vectors** (its master switch, see the [Vectors](#vectors) section, off by default).
 
-The main dialogue formatting setting, **Ask The Model To Format Dialogue**, is on by default. This is what makes Worldkit recognise who is speaking. Turning it on or off is covered in the [Writing Rules](#writing-rules) section.
+**Cognition is on by default.** It sends one more request after each reply, on your main API until you pick another connection under **Connections → Cognition**. If your API costs money or counts requests, pick a small or local model there, or switch **Use Cognition** off at the top of the [Cognition](#cognition) tab. The **Activities** hub (the green button) is on by default too.
+
+The main dialogue formatting setting, **Dialogue Format** on the Writing Rules page, is on by default. This is what makes Worldkit recognise who is speaking. Turning it on or off is covered in the [Writing Rules](#writing-rules) section.
 
 ### Where the Worldkit menu is
 
@@ -91,8 +90,8 @@ The menu has these tabs, in this order:
 | **Modules** | Turns the Phone, Games, Combat, Activities and Scene modules on or off, and holds the Voices settings and the shared context settings. |
 | **Appearance** | How speech looks: dividers, spacing, avatar shapes and sizes, and the faces used for strangers. |
 | **Writing Rules** | How Worldkit reads speaker names and the dialogue format, and the ban list. |
-| **Threads** | Open Threads: promises, debts, secrets and similar things that are still unresolved. |
-| **Trackers** | Internal States, Bonds, Vitals and Inventory. |
+| **Cognition** | What each person remembers, knows, keeps secret and still has open (promises, debts, plans), and how each one sees the others. It took the place of the old Threads tab. |
+| **Trackers** | Internal States, Vitals and Inventory. |
 | **World Management** | Your worlds, saved states, and import and export. |
 | **Connections** | Which AI connection each helper uses. |
 | **Vectors** | Optional memory search over the story. |
@@ -102,13 +101,13 @@ The menu has these tabs, in this order:
 
 ### What the Look, Connections and Prompts tabs are for
 
-- **Look**: how the trackers are drawn. It is a choice near the top of the Internal States, Bonds, Vitals and Inventory pages, and one choice applies to all four. See [Looks](#looks).
+- **Look**: how the trackers are drawn. It is a choice near the top of the Internal States, Vitals and Inventory pages and in Cognition's **Reading the story** box, and one choice applies to all of them, Cognition's tracker included. See [Looks](#looks).
 - **Connections**: which AI connection each helper uses. Leave an entry on **Main API (same as chat)** and the helper uses the connection you are already chatting with. See [Connections tab](#connections-tab).
 - **Prompts**: the text Worldkit sends to a model. You can read it, change it, or go back to the built-in text. See [Prompts tab](#prompts-tab).
 
 ### A first setup in five steps
 
-1. Open the Worldkit menu and go to **Writing Rules**. Check that **Ask The Model To Format Dialogue** is on.
+1. Open the Worldkit menu and go to **Writing Rules**. Check that the **Dialogue Format** switch is on.
 2. Go to **Characters**. Open a character who speaks in the chat and give them a card (see [Characters and dialogue](#characters-and-dialogue)).
 3. Send a message and check that the speaker's name now has a portrait and coloured speech.
 4. Only then switch on a tracker. Start with one, such as **Internal States**.
@@ -129,8 +128,8 @@ It makes a group scene easy to follow at a glance, because each speaker has a di
 ### Turn it on
 
 1. Open the Worldkit menu and go to **Writing Rules**.
-2. Make sure **Ask The Model To Format Dialogue** is on.
-3. Speaker detection is set under **Speaker Detection** on the same page (see [Writing Rules](#writing-rules)).
+2. Make sure the **Dialogue Format** switch is on.
+3. Speaker detection is set on the same page, under **How Speakers Are Read** (see [Writing Rules](#writing-rules)).
 
 ### How to use it
 
@@ -140,7 +139,7 @@ It makes a group scene easy to follow at a glance, because each speaker has a di
    - If you click **your own portrait**, your player sheet opens.
    - If the speaker has a **card**, the character editor opens.
    - If the speaker has **no card**, you are asked whether to **create a character card**. Alternatively, you can link the name to a character that already exists (this is called an **alias**).
-4. In the character editor, you can upload a portrait image, choose an accent colour, and save.
+4. In the character editor, you can upload a portrait image, choose an accent colour, and save. A character can keep several portraits: the arrows on the picture step through them. **Find lost**, under the picture, shows portrait files that no character uses (for example from a character you deleted and made again) and puts back the ones you tick.
 5. Go to **Characters** to see every character, sort them into categories, and edit their details.
 
 ### What you will see
@@ -180,6 +179,17 @@ A faction is a group, such as a guild or a house. Characters in a faction take t
 - Use the **Factions in this chat** panel on the **Characters** tab to turn factions on or off for the current chat.
 - Hidden factions are not applied to the chat.
 
+#### Characters with the same name
+
+Two cards may share a name, for example a Kisuke in "Timeline 0" and another in "Timeline 58". The **faction** tells them apart, and each keeps their own portraits, colors, voice, health, inventory, memories, phone texts and streaks.
+
+- WorldKit goes by the faction written with the name ("Kisuke (Timeline 0)"), then by who is in the scene, then by the factions switched on in this chat.
+- When none of that settles it, a small box asks **This belongs to..?** with the portraits. Pick one and it is remembered for this chat. You can carry on writing while it waits.
+- When two of them are in one scene, the story model is asked to write the faction with the name. With one of them around, the prompt stays as it was.
+- **Characters with the same name**, at the top of the Characters tab, shows them all and lets you change who the plain name means in this chat. Two cards with the same name **and** the same faction are probably one character added twice; they can be compared side by side there before you delete either.
+- Information saved under the plain name moves to the right character on its own, and a copy of how it was is kept first. When it could belong to several of them, it stays where it is until you say whose it is.
+- New pictures go in a folder for that character. Pictures you already have stay where they are.
+
 #### Roster categories
 
 Categories sort characters into groups such as worlds, factions or scenes. You can limit a chat to only the categories it needs.
@@ -217,7 +227,7 @@ A stranger keeps the same face for as long as they keep appearing.
 
 ### Tips and gotchas
 
-- If a chat is not being decorated, check that **Ask The Model To Format Dialogue** is still on. A persona or preset that asks the model for a different layout is the usual cause.
+- If a chat is not being decorated, check that the **Dialogue Format** switch on **Writing Rules** is still on. A persona or preset that asks the model for a different layout is the usual cause.
 - Speakers are only recognised when the reply uses the speaker format. A reply in a different layout is not decorated.
 - Importing a character can replace existing data if you choose a full backup. Read the confirmation carefully (see [Advanced](#advanced)).
 
@@ -243,6 +253,7 @@ Worldkit's worlds are always available. Open the Worldkit menu and go to **World
 
 1. Go to **World Management**.
 2. In the list of worlds, click the radio button beside the world you want. The world marked **(in use)** is the current one.
+3. A chat keeps the world it was started in. With a chat open, you are asked whether it moves to the new world, as after a time skip. If not, opening that chat again brings its own world back.
 
 **Creating a world**
 
@@ -312,12 +323,14 @@ Each tracker:
 - keeps its notes **per chat**, so each chat has its own notes;
 - has its own reader instructions, in the [Prompts tab](#prompts-tab).
 
-There are five trackers: **Internal States**, **Bonds**, **Vitals**, **Inventory** and **Open Threads**. The **Look** choice changes how four of them are drawn.
+There are three trackers: **Internal States**, **Vitals** and **Inventory**. The **Look** choice changes how they are drawn. **Cognition** has its own tab and is covered below. It took over Open Threads, which has been removed.
+
+The Bond Tracker has been removed. Relationships are now kept by Cognition, below. Old bond records in your chats are deleted when you open them, and the old bond looks are removed from your regex scripts.
 
 ### Turn on any tracker
 
-1. Open the Worldkit menu and go to **Trackers** (or **Threads** for Open Threads).
-2. Switch on the tracker's first switch, such as **Track Inventory** or **Track Bonds**.
+1. Open the Worldkit menu and go to **Trackers**.
+2. Switch on the tracker's first switch, such as **Track Inventory** or **Track Vitals**.
 3. If you want the tracker to read replies on its own, check **When ... Update** and choose a timing (see below).
 
 ---
@@ -345,56 +358,16 @@ There are five trackers: **Internal States**, **Bonds**, **Vitals**, **Inventory
 - **Reply Budget**: how much the reader may write back, in tokens. A token is a small piece of text. The default is 3000.
 - **Earlier Messages Read**: how many earlier messages the reader sees, for context.
 - **Tell The Story Model The State**: if on, the states are also sent to the model that writes the reply.
+- **What It Keeps**: a switch for each part of the block: NPC Agendas, NPC Locations, Chekhov's Gun, Body Scale, Internal Thoughts, GM's Notebook, World Sim, and Physics, Engine And World. A part that is off is not written, not shown to the writer and not told to the story model. All are on to begin with. When Cognition or the Scene Header is on and keeps the same thing, the page says so, and one button switches those parts off. The switches work with your own instructions too, as long as the section titles are the same.
+- **NPC Locations**: keeps the NPC LOCATIONS section (where every named character is and what they are doing). It is left out by itself while Explore is on and keeps track of where people are (see [Explore](#explore-walking-on-maps-of-the-places)), so the story model hears one of the two. Switch off Explore, or its **Keep track of where people are**, and Internal States writes its locations again.
 
-The help text for the feature mentions agendas, thoughts, body scale, Chekhov (a plant that must pay off later), a GM notebook (a running record kept by a game master) and world simulation. Bonds are handled on their own page.
+The help text for the feature mentions agendas, thoughts, body scale, Chekhov (a plant that must pay off later), a GM notebook (a running record kept by a game master) and world simulation.
 
 **Tips and gotchas.**
 
 - Internal States are written after the reply (the default timing).
+- Each tracker shows once per reply, in its labelled section. If the reply's own text also has that tracker's block (an older chat, or the story model wrote one), the copy in the text is hidden. The saved message is not changed, and with **Internal States** written in the reply it shows as before.
 - If you turn off the tracker, nothing is read or changed, but the states already recorded are kept.
-
----
-
-### Bonds
-
-**What it is.** A record of how close each person is to you, with levels, rules about what each level allows, and milestones (moments that mark a change). The model can only propose changes; you can accept, edit or refuse them.
-
-**Why you might want it.** It keeps relationships moving in a believable way and keeps romance from jumping ahead of the story.
-
-**Turn it on.** Open **Trackers**, then the **Bond Tracker** page, and switch on **Track Bonds**. This is the master switch. If it is off, there are no requests, no changes, and nothing in the story prompt.
-
-**How to use it.**
-
-1. Open the **Bond Tracker** page under **Trackers**.
-2. Under **Characters In This Chat**, search or add a person by name (**Add someone by name**). A person is not tracked until you switch tracking on for them.
-3. Tick the people you want, then press **Track**. Press **Untrack** to stop, or **Untrack everyone** to stop for all.
-4. Press the update button beside a person to read the newest reply for them now.
-5. Expand a person's row to see their **history and milestones**. Use the **Record it now** options to record a milestone yourself.
-6. Use the **Turn romance on** or **Keep platonic** buttons to set how the relationship may develop. Romance is off until you turn it on.
-7. Set the bond's lock with its lock control. **Open** lets romance be switched on for either side. Other locks limit it.
-
-**What you will see.** A list of characters with their level, meters (affection and trust are named in the help text), gates, and milestones. Each person's row has buttons to update, forget, or show history.
-
-**Settings explained.**
-
-- **Track Bonds**: the master switch.
-- **When Bonds Update**: **After The Reply** runs a separate request on the Bonds connection after each new reply.
-- **Reply Budget**: about how much the reader may write back. The reply is a small structured answer, and 800 is enough.
-- **Earlier Messages Read**: messages before the new reply the reader is shown.
-- **Bonds Fade With Time Apart** (in **Growth Rules**): people who are not seen for a while slowly drift back toward the floor. Off by default.
-- **What Raises A Bond** and **What Lowers A Bond**: one item per line, each told to the model that proposes changes. The biggest drops are for what you list last.
-- **Levels**: friendship levels and romance levels. Each level has a name and a description of how the character acts at that level. You can add levels, delete them, or reset them to the built-in levels.
-- **Gates**: rules about what each level allows. Each gate has a kind, a level, and a scope (who must feel it). The scope "They may start it" lets the character start it alone. "Both must feel it" needs your side to be at the same level too.
-- **Milestones**: named moments to record, such as "first kiss". You can add your own or restore the defaults. A milestone can be recorded automatically or by hand.
-- **Send Bonds To The Story** (in **In The Story Prompt**): adds each chosen character's level, gates and milestones to the prompt the main model sees. An instruction line can be written here too. **{{user}}** is replaced with your name.
-- **Preview**: shows what would be sent, ignoring the trigger and the dice.
-
-**Tips and gotchas.**
-
-- Milestones and bond changes are proposals from the reader, so check them.
-- A bond can be reset by hand by clicking the meter and typing a value (between the lowest and highest limits).
-- If you turn off a bond gate's level, the gates that used it move to the top level. The help text on the delete button says so.
-- The bond history is kept per chat.
 
 ---
 
@@ -430,6 +403,7 @@ The help text for the feature mentions agendas, thoughts, body scale, Chekhov (a
 
 - The reader's instructions are in the [Prompts tab](#prompts-tab), under **Tracker prompts**.
 - Use **Preview** if you want to see what is sent to the story.
+- **Fights and missions use Vitals health when it is on.** A fight or a mission starts from each person's Vitals health in this chat and writes what is left back, so a wound in the story is there in the fight and the fight's wound is there in the story. The status grade on the character card is left alone while Vitals has health, so a fight in one chat does not hurt anybody in another. Vitals is never needed: with it off, or with health not tracked, fights and missions use the status grade as before.
 
 ---
 
@@ -478,17 +452,18 @@ A person with nothing carries the message **Carrying nothing.**
 
 **What comes with Worldkit.** Ten example items (Healing Potion, Antidote, Torch, Rope, Lockpick, Waterskin, Bread Loaf, Iron Key, Silver Ring, Old Map) and three example presets (**Traveller's Pack**, **Healer's Satchel**, **Thief's Tools**). They are small on purpose, and they cannot be deleted.
 
-**Where it is.** **Trackers**, then **Inventory**, then scroll to **Item Database** at the bottom of the page.
+**Where it is.** **World Management**, then **Item Database**. It belongs to the world, so it is there whether inventory tracking is on or off. **Trackers, Inventory** has an **Open the Item Database** button that goes straight to it.
 
 **How to use it.**
 
-1. Under **Presets**, click **Give to me** beside a preset. Its items and money go into your pack in the open chat. (The button is greyed out when no chat is open.)
-2. Under **Items**, type in the **Search the items** box to narrow the list. Items are grouped by category; click a group to open it. Click **Give to me** beside an item to add one.
-3. To add your own item, fill in **Add your own item** (name, category, price, uses, description) and click **Add to the database**. Your items show under **Yours** and have a **Delete** button.
-4. To make a preset, click **+ Make a preset**. Type a name, an optional line about it, an optional amount of money, and one item per line with a number after it, for example `Healing Potion x3`. Names that exist in the database get their kind and note filled in; other names are added as plain items. Click **Add preset**. Your presets have **Edit** and **Delete** buttons.
-5. On a character's profile, open the **Inventory** tab. Below the item boxes, type a name in **From the item database** and press Enter (or click the book button) to give that item. The **Give a preset...** dropdown hands over a whole preset. This works for any character, not only you.
+1. **Items** is a list beside an editor. Type in **Search the items**, or pick a category, to narrow the list. Click an item to see and change it on the right.
+2. Change any field and click **Save item**. A built-in item you change keeps your version in its place, tagged **edited**; **Undo my edit** brings the original back. Your own items have **Delete**.
+3. Click **+ New item** to add one: name, category, price, what it sells for, uses, grade, stats, who it belongs to and a description, plus **Locked** (only an activity hands it out) and **Illegal**. Click **Add to the database**.
+4. **Give to me** on an item, or on a preset card, puts it into your pack in the open chat. (It is greyed out when no chat is open.)
+5. Under **Presets**, click **+ New preset**. Type a name, an optional line about it, an optional amount of money, and one item per line with a number after it, for example `Healing Potion x3`. Names that exist in the database get their kind and note filled in; other names are added as plain items. Click **Add preset**. Every preset has **Edit**; yours have **Delete**, and an edited built-in has **Undo my edit**.
+6. On a character's profile, open the **Inventory** tab. Below the item boxes, type a name in **From the item database** and press Enter (or click the book button) to give that item. The **Give a preset...** dropdown hands over a whole preset. This works for any character, not only you.
 
-**Big item lists come from the Content Kit.** The large item list in the content pack (hundreds of items and several presets) is not built in. Open the **Content Kit** tab, download the kit, then under **Item databases** click **Import**. The items are added to **Yours** and can be searched, given and deleted like your own. Importing again replaces them in place; it never makes copies.
+**Big item lists come from the Content Kit.** The large item list in the content pack (hundreds of items and several presets) is not built in. Open the **Content Kit** tab, open **Item databases** and click **Import**. The items are added to **Yours** and can be searched, given and deleted like your own. Importing again replaces them in place; it never makes copies.
 
 **What goes in the pack.** The item's category becomes its **Kind**, and its description (with any stats) becomes its **note**, cut to fit 120 characters.
 - **Prompt Position** and **Prompt Role** (advanced): where and how the inventory is placed in the story prompt.
@@ -502,47 +477,123 @@ A person with nothing carries the message **Carrying nothing.**
 
 ---
 
-### Open Threads
+### Cognition
 
-**What it is.** A list of promises, threats, debts, secrets, deadlines and plans that are still open. Each one is caught as it is made, kept with the words it came from, and sent with each message until it is settled.
+**What it is.** What each person in the chat remembers, knows and keeps secret, and how each one sees the others. It replaces the old Bond Tracker and Memory. It has its own **Cognition** tab in the Worldkit menu, where Threads used to be, and it is kept per chat. It also took over Open Threads: promises, debts and plans are its **Open loops**.
 
-**Why you might want it.** A summary can drop a small line that matters much later. Open Threads keeps it.
-
-**Turn it on.** Open the **Threads** tab and switch on **Track What Is Not Finished With**. It is off by default.
+**Work in progress.** Cognition reads the story, keeps who knows what, who keeps which secret and who believes something untrue, and sends it to the story model before each reply. It is new, so how it reads and what it sends may still change.
 
 **How to use it.**
 
-1. Go to **Threads** and switch on **Track What Is Not Finished With**.
-2. Set the connection for threads in **Connections**, under **Threads**. Leave it empty to use your main API.
-3. Send messages as usual. New threads appear in the list as the story goes.
-4. To catch up on an older chat, click **Read the story so far**. Worldkit goes back through the chat and looks for anything still open. A message shows how many were found.
-5. To add one yourself, click **Add by hand**, choose a **What kind**, and type **What is outstanding**.
-6. On each thread row, use **Pin** to keep it at the front, **Settle** to close it, or **Drop** to remove it. A settled thread can be reopened.
+1. Open a chat, then open the **Cognition** tab.
+2. Pick a person under **Whose mind**: type part of a name or an alias and pick from the list. This chat's cast is offered first.
+3. Use the five tabs. Each one is a list on the left and the record you click, shown whole, on the right (on a phone the list comes first). Above the list, **Search** hides everything that doesn't hold every word you type, the first box sorts (newest, oldest, most important and so on), and the boxes beside it filter, each with a count. What you picked, searched, sorted and filtered stays while the page is open, so a new reply being read doesn't lose your place.
+   - **Memories**: what this person remembers, each on its own card: a kind, a title, bars for how much it matters and how strongly it was felt, the feelings as chips, a summary, the words said, and Because, Then, Still, Where and When when they are known. **Full account** opens what happened in more detail; the exact words come after it, under **Words said**. **What led to it**, **What came of it**, **Still affects them**, **Place** and **Story date** show when they are known. **Also remembered by** names everyone else who keeps a memory of the same event. **Kind** filters the list.
+   - **Knowledge**: what this person knows happened, each on a card with how much they know (all, part, a suspicion, a rumour), how they came to know it, a bar for how sure they are, and **Others**: a chip for everyone else the event touches, saying how they stand (keeps it secret, was there, knows, knows part, suspects, did not know). For something someone said, set **Kind** to **Something someone said** and pick **Said by**; **What they believe, if different** keeps a wrong belief.
+   - **Relationships**: each pair side by side, one view per direction (Ichigo → Seraphina, Seraphina → Ichigo). **Edit** sets a side's status, feelings and summary; **Put back** returns it to the state before. The **Family**, **Platonic**, **Romance** and **Guidance** switches apply to both sides, unless **Not mutual** is ticked: then the two sides feel differently on purpose, such as Ichigo longing for Seraphina while she sees him as a friend. Each side gets its own **Platonic**, **Romance** and **Guidance** (Ichigo's side with Romance on, Seraphina's side Platonic), **Family** still covers both, the reader is told to keep the sides apart instead of making them match, and the story is told that it is not mutual.
+   - **Secrets**: what this person keeps hidden, as cards with chips for who keeps it, who else knows and how, and who did not know it happened (crossed out).
+   - **Unfinished business**: what this person knows of that is not settled yet, as cards with Made by, Toward, About and Due, and chips for who knows of it. See **Unfinished business** below.
+4. **Export this chat** saves everything as a file. **Import** adds a file to another chat; **Replace** swaps the chat's Cognition for the file's. The button beside **Whose mind** saves one person, and each memory has its own export button.
 
-**What you will see.** A summary line such as "N open, N settled", and a list of threads. Each row shows the kind, the text, and the line it came from.
+**Picking people.** Every place that asks for people (**Who took part**, **Whose secret**, **Who else knows of it**) is a search box, so a world with hundreds of characters stays easy: type part of a name or an alias and press **Enter** or click a name. The people picked show as chips; the cross on a chip takes that person off. **Said by**, **Told by** and each line under **Words said** are picked the same way, so a name is always a real character. For someone with no card, type their name and pick the line **someone with no card**. That keeps them as an unlisted name.
 
-**The six kinds.**
+**Memory kinds.** Each memory has one kind: **Experience** (something that happened to them), **Bond** (a moment that brought them closer to someone), **Conflict** (a fight or a falling out), **Revelation** (when they learned something that changed things), **Loss**, **Achievement**, **Routine** (something they do again and again), **Belief** (something they hold true about the world or themselves), **Goal** and **Fear**. **Scene** and **Understanding** are the two kept shapes, for a whole scene and for a summed-up view of someone. The reader picks the kind as it reads.
 
-- **Promise**: somebody undertook to do something.
-- **Threat**: somebody said what would happen if.
-- **Debt**: somebody owes or is owed.
-- **Secret**: something was told in confidence, or discovered.
-- **Deadline**: something must happen by a time or an event.
-- **Plan**: somebody set out to do something later.
+- **Sort old memories.** Memories from before the kinds have a dashed badge with a guess. When there are any, the Cognition screen shows **Sort old memories**: the Cognition connection picks the kind of each, 20 at a time. Only the kind changes, and **Undo the last change** under **Tidying up** puts back each batch.
 
-**Settings explained.**
+**Unfinished business** (once called Open loops). Promises, threats, debts, deadlines, plans and open questions that are not settled yet. The reader catches one only when the reply has the words it was made in, and keeps those words.
 
-- **Track What Is Not Finished With**: master switch.
-- **Reader Reply Budget**: how much the reader may write back. If scans say the reply was empty, raise it.
-- **How Many Ride Along** (advanced): how many threads are sent with every message. The default is 8. The most valuable go first.
-- **How Many Are Kept** (advanced): open threads kept before the least valuable is deleted. The default is 20. Pinned threads are never deleted.
-- **Settled Ones Kept** (advanced): settled threads kept. The default is 10.
-- **Goes Cold After** (advanced): how many messages a thread can be left alone before it is worth half as much. The default is 60. The count restarts whenever its subject is in a scene again.
+- **Who knows of it.** Whoever made it, whoever it is toward, and whoever saw or heard it. Each loop goes once, near the top of the block, naming who in the scene knows of it; one that everyone knows of names nobody. **Loops Per Person** sets how many go, and the **Open Loops** switch under **Sending Cognition to the story** turns them off. **Open Loops Kept** and **Settled Loops Kept** (advanced) set how many a chat keeps; pinned loops and ones you wrote are never trimmed.
+- **How one ends.** When a reply shows it **kept**, **broken**, **dropped** or **ran out**, the reader settles it, with an undo under the reply. By hand, **Settle** on the row does the same, and a settled loop can be opened again. **Pin** always sends it while it is open. A loop the newest messages talk about is shown to the reader first, however old it is, so it can be settled.
+- **When its time runs out.** A loop with a time ("by Friday", "in three days") notes the story day it was made on and how many days it has. Once the story is past that, it is settled as **ran out**, with an undo. The story day is the scene's own date: the scene clock, or a date written in the message ("September 20, 2012"). A date far from the story's, like a birthday someone mentions, is not taken for today. A chat that never gives a scene date counts by the day each message was sent. Once a chat has a scene date, it keeps counting by it and never mixes in send dates. A loop with no time, or in a chat with no dates at all, ends only when the story shows it, or by hand. Pinned loops never run out.
+- **Maybe stale.** A loop nobody has talked about for 50 messages (**Maybe Stale After**, advanced) is marked **Maybe stale** in the Unfinished business tab. **Close it** settles it as dropped, and **Keep it** counts again from now. It stays open until you choose. A loop that runs out on a story day, and a pinned one, is never marked.
+- **Old threads.** The first time you open a chat that had Open Threads, its threads are moved in as unfinished business that everyone knows of. The old Threads settings for how many are kept carry over.
 
-**Tips and gotchas.**
+**Re-reading an older chat.** **Read the last N messages not read yet**, then **Catch up**, reads the latest messages that were never read, oldest first. **Whole chat** reads every message of the chat that was never read. Each message keeps its own undo, as if it had been read after its reply.
 
-- Off by default because it adds a few lines to every message.
-- The list shows exactly what is being sent, so there is no guessing.
+- **Its own connection.** It runs on **Connections → Cognition re-read**, or on the Cognition profile when that is empty. It never runs on your main API, since a whole chat can be many requests. Any model works.
+- **Batches.** Several messages go in one request, as many as the profile's context size holds (from its preset), up to **Re-read Messages per Request**. When the preset gives no size, set **Re-read Context Size** under Reading the story. A message the model leaves out is read again on its own.
+- **Online APIs.** When the profile looks like an online API, WorldKit tells you how many requests it will take (and that the he-and-she fix and the relationship checks can add up to as many again) and asks first, since they can cost money and count toward rate limits. It waits a few seconds between requests.
+- **Stopping.** **Stop** ends it after the request it is on. It also stops when you open another chat, and after three failed requests in a row. When it stops on its own, the line under the buttons says after which message and why, and stays there while the menu redraws. Press the button again to go on from there.
+- **Relationships too.** Every **Check Relationships Every** messages it reads, it runs the relationship check on the same connection, as after each reply.
+- **Read again.** **Read again** reads the latest N messages anew, read before or not, and each new reading replaces what that message's old one kept. Use it when earlier readings missed people or memories. It asks first.
+- **The screen while it reads.** Only what changed is redrawn: a row that did not change stays as it is, with its folds, and a form you have open stays open.
+- **Long chats.** A chat keeps the undo of its last 400 reads. An older message whose undo was let go still counts as read, so a re-read never reads it twice.
+- **One limit.** In a chat that was read partway, the older messages read now count as recent for a while, because they are kept after the newer ones.
+
+**Known ties.** A character's profile has a **Ties** tab for who they already are to others when the story starts: "Byleth is Jeralt's son". The first time the two share a chat, the pair starts as father and son, never as strangers. A family word (son, sister, aunt) also turns on the family lock. Press **Set known ties** in Cognition, or **Set ties in this chat now** on the Ties tab, to start those pairs in the open chat. A pair that already exists is left alone. A tie to your persona is saved by name, so it follows you to a new install.
+
+**Family trees and circles.** Optional, for worlds with written canon. A character's profile has a **Family** tab and a **Circles** tab. Everyone is in one family tree, whatever their group (a character's category), so Sitri added as Byleth's mother shows on Sitri's tab too, and a family can span groups. Trees kept per group before are joined into the one tree the first time it opens; people are matched by card and circles by name. Add a parent, a partner or a child, by card or by a typed name for someone with no card. Press someone in the tree to change the link (birth, adoptive, step or guardian; married, engaged, separated or widowed), mark it secret with who knows and a cover story, or remove it. A circle is a group such as a house, an order or a crew, and it can sit inside a bigger one: a member of the Knights of Seiros counts as in the Church of Seiros too.
+- **The Family tree tab.** On the Cognition screen, **Family tree** shows the whole tree. **Group** narrows it to one group's people and their parents, partners and children (on the **Circles** tab, to the circles that have someone from it); **Everyone** shows it all. Edits always go to the one tree. The tree draws parents above their children, partners side by side, a solid line for birth and marriage, a dashed one for step, adoptive and former partners, and a dotted one for a secret link. Use **−** and **+** (or Ctrl and the mouse wheel) to zoom, press and drag anywhere off a card to move around the tree, and **Fit all** to see everyone. Press a person to see their close family, add a parent, partner, child or sibling from the cast (or by a typed name for someone with no card), mark that they died, or take them out of the tree. With nobody picked, **Add to the tree** finds anyone in the cast. When the chat has story changes, **This chat's story** shows the tree as this story has it.
+- **More family.** Add to someone's family can now add a brother or sister, a stepbrother or stepsister, an aunt or uncle (on the side of the parent you pick) and a cousin (a child of the aunt or uncle you pick), as well as parents, partners and children. Tick **Unknown** for someone nobody knows yet, of any kind (an unknown father, sibling, aunt or cousin), and set how many to add several at once, such as ten unknown siblings: they hold that place in the tree, never reach the story, and can be named later with **This is them** in their panel. When a sibling, aunt, uncle or cousin needs someone in between who is not in the tree, an unknown person is added there for you.
+- **Family names.** Each family with no link to another is drawn on its own, with room around it and its name above it. The name starts as the last name most of its people share; press it to pick your own, such as House Blaiddyd.
+- **Secrets between two people.** The lock beside anyone in a person's family keeps secret whatever those two are to each other, however it is worked out, such as Dimitri and Edelgard being stepsiblings. List who knows; leave out the two themselves if they do not know. Everyone else gets the cover story if you write one, or nothing. On the tree, such a secret shows as a dotted purple arc between the two; point at it to see who knows.
+- **The tree and the circles as files of their own.** **Export tree** and **Import tree** on the Family tree tab save and add just the family tree; **Export circles** and **Import circles** on the Circles tab do the same for the circles, their conflicts, where they stand and what they think of people. An import adds what is missing and changes nothing already there, and a whole families file works on either tab, which takes only its own part.
+- **Fill from lore.** On the Family tree tab, a character with a linked lorebook entry has **Fill from lore** in their panel. **Read the lore** sends that entry to the Cognition connection, which lists the family links (parents, children, partners, siblings, and who has died) and the circles it states. Each comes as a line to tick, and anything already in the tree is left out. **Add ticked** adds only the lines you ticked; a relative with no card joins as a name. A sibling needs one of the character's parents in the tree first.
+- **The Circles tab.** Each circle shows its members' portraits around its name. A circle with circles inside it, or more than 8 people, is a ring with a thick border, and its smaller circles sit inside. Press a circle to see and change its name, kind, what it is about, other names, which circle it sits inside and its members with their roles. Double-click a ring (or press **Open**) to go inside it; the trail at the top goes back. Zoom works as on the family tree: **−**, **+**, Ctrl and the mouse wheel, and **Fit all**, which the tab also does the first time it opens; drag the board's bottom corner to make it taller. The legend above the board says what a dotted border (a secret circle), a dashed portrait (no card), a faded portrait (a former member), a number (a rank) and crossed swords (a conflict) mean. **Find a person** lights up the circles someone is in. **New circle** and **Circle inside** add one; **Remove circle** says first who leaves it and where the circles inside it go.
+- **Ranks in a circle.** Ranks are optional, so a group of friends can go without. Tick **Ranked** in a circle's panel and each member gets a rank, 1 the highest (two people can share one, and a member can have none). The members are then listed, and their portraits drawn, highest rank first with the number on each portrait, and the story is told each member's rank. Untick it and the ranks are kept but not used.
+- **Conflicts between circles.** A circle's panel on the Circles tab has **Conflicts**: pick the other circle, or everyone outside it, and the kind (rivals, a feud, at war, distrust or allied), then say what it is about, how heated it is, and whether it is secret (only the members know). A circle in conflict shows crossed swords, and **Show conflicts** draws a line between circles at odds. The story gets a conflict only when members of both sides are in the scene, or one side is there and the other is named; a conflict with outsiders goes in when a member is with someone outside the circle. A story can start, change or end one (a war, a truce) as a story change of that chat, with **Save to world** as for any other.
+- **How circles stand with each other.** Under **Standing** in a circle's panel, each circle it has a history with shows how the two get on: Close, Warm, Neutral, Cold or Hostile, a bar, and whether it got better or worse lately. It changes when the story shows members of one circle act for it toward another (listed under the reply, with undo), and by hand with **Raise** and **Lower**, by how much and why. **With another circle…** starts one for a circle that has none yet. **History** lists every change with its own undo, and holds **Starts at**: where the two stand when any story begins, from -100 to 100. Changes stay in their chat; a swipe, a regenerate or a deleted message takes back what that reply did, and nothing you did by hand. **Save to world** makes where they stand now the start for every story. The story gets it in words, never the number, and only when both sides are in the scene or one is there and the other is named; a secret circle's standing reaches only its members. **Show standing** draws a dotted line between circles that get on well or badly. If the standing and a conflict say opposite things, the panel offers to change the conflict, and changes nothing by itself. **Fights Change Standing**, **Truces Change Standing** and **Wars Change Standing**, under **Sending Cognition to the story**, are off until you switch them on.
+- **Reputation: what a circle thinks of one person.** Under **Reputation** in a circle's panel, everyone it has an opinion of, you first: Honored, Liked, Neutral, Disliked or Hated. It works as Standing does: the reader notes when the story shows someone win or lose the circle's respect, **Raise** and **Lower** change it by hand, **History** undoes one change or sets where every story starts, and **Save to world** keeps it for every story. Type a name and press **Add** for someone new; people with no card can have a reputation too. The circle's members have it in mind when that person is there or was just named, and the person knows it when someone of the circle is; a secret circle's stays with its members. **Reputation**, under **Sending Cognition to the story**, switches it off.
+- **Reputation and standing in the Cognition tracker.** The tracker under a reply shows each change that reply made, with a bar, the word for where it is now, the reason and an undo. Under the newest reply, **Where things stand** also lists up to six of the strongest reputations and standings, yours first (**Show Where Things Stand** switches the list off). They are drawn by regexes like the rest of the tracker, in every look. The **Cognition Context Saver** keeps all of it out of old messages in the prompt.
+- **Who died in this story.** When a reply shows a named person die, Cognition notes who, how, and the scene's date, time and place when the reply has a scene header. The tracker shows it under **Died in this story**, with an undo, and the **Who died** tab lists everyone. While everybody is alive there is no tab, no list and nothing sent; **Someone died** on the Cognition screen adds a death by hand. The story, the phone, activities and fights are told who is dead, so nobody brings them back by mistake. If someone turns out to be alive, the next reading notes it, or press **Alive again**. A death also shows in the family tree, in this chat only, and that person is not asked along on missions. A swipe or a deleted message takes back what that reply noted. **Who Died**, under **Sending Cognition to the story**, switches it off.
+- **What the recall agent can find.** Every public circle has one note that says what it is, where it sits, what it is about, who is in it and its open conflicts, shown under **What the recall agent can find** on the Circles tab. The search and the recall agent can find it by meaning, and then the circle comes in for its members in the scene, with who else is in it. A secret circle has no such note.
+- **What the story gets.** Plain sentences, such as "Sitri is Byleth's parent", only when they matter: the two are in the scene, one of them is named (by name, or by a word like "mother"), or, with Cognition vectors on, the talk is close to it. **Family and Circles Per Person** sets how many lines one person gets. Family links also start relationships, like ties, and a secret becomes something its keepers know, with the cover story believed by everyone else.
+- **Each story keeps its own changes.** A wedding, a birth, a death or someone joining or leaving a circle found while reading a reply is a story change of that chat only, shown under the reply with its own undo. Two chats from the same canon can go different ways. A profile's Family tab has a **This chat's story** view. **Save to world** makes one change canon for every story.
+- **Files.** **Export this chat** on the Cognition screen also carries the tree, circles and conflicts (a character's file, the parts that touch them), and **Import** adds what is missing to the tree without changing what is there. Open **Families and circles** on the Cognition screen (the trees and circles themselves are on the **Family tree** and **Circles** tabs): **Export story changes** and **Import story changes** carry one chat's changes into another chat, with how its circles stand, and **Export families** and **Import families** save or add the whole tree and circles. A character file carries the family links and circles that touch its characters.
+- **A chat's own copy.** What happens in a story already stays in its chat, but an edit you make by hand changes the world's default, for every chat. With a chat open, tick **This chat has its own copy of the family tree and circles** on the Family tree or Circles tab, and your edits there stay in that chat too. While it is on, later changes to the default do not reach that chat. Untick it to go back to the default; that deletes the copy, so export it first if you want to keep it. **Save to world** still puts one story change into the default. A tree from the Content Kit always goes into the default.
+- **Switching it off.** **Family Trees** and **Circles** are under **Sending Cognition to the story**. A character with no tree or circles is never affected.
+
+**Names, not pronouns.** Records always use names. When a field you write holds he, she or they, the first **Save** says so, and a second **Save** keeps it as written. Quotes are left as said.
+
+**Sending it to the story.** Open **Sending Cognition to the story** at the top of the Cognition screen and check that **Use Cognition** is on. It is on by default in a new install; if you used WorldKit before, your own setting is kept. Reading the story takes one more request for each reply, on the connection you pick under **Connections → Cognition**, or your main API when none is picked. Before each reply, each person in the scene gets a section of their own: how they see the others who are there, and the memories of theirs that fit. A person never sees someone else's section, and a shared line is known only to the people it names.
+
+- **Whole memories only.** A memory that fits is sent whole: title, summary, the holder's account, the words said, and what it still changes. One that does not fit the room is left out, never cut.
+- **How memories are picked.** Each memory is ranked by how much it matters, whether its trigger words are in the last messages, how recent it is, and how strongly it is felt. Each person first gets a little room of their own (**Room Kept For Each Person**), so nobody is crowded out; the rest goes to the best matches of anyone.
+- **With Vectors.** Switch on **Cognition** in the Vectors menu as well, and the meaning of the last messages counts too. A memory then goes only when it is close in meaning, pinned, or matters a great deal (80 or more); a trigger word alone never sends one while vectors are on, though it still lifts one that goes. With vectors off, trigger words count as before. A memory is searched by what it is about, never by its quotes: words someone said cannot pull a memory in, but a memory that is picked brings its quotes with it. The defaults suit a small embedding model such as qwen3-embedding 0.6B.
+- **Secrets and what each person knows.** Each secret, fact and piece of unfinished business goes once, near the top, and names who in the scene knows it and how: "Secret: … Kept by Ichigo. Knows: Rukia (told by Renji). Saw part: Byakuya (the arrival of the group)." Anyone it does not name does not know it. Someone else's secret is listed only while one of its keepers is in the scene. **Secrets and Knowledge Per Person** sets how many facts each person picks; a fact picked by several people still goes once, so a full scene costs far fewer tokens. A view only one person holds (a lie they told, something they believe that is not true) stays in their own section, and the same view held by several people goes once with their names.
+- **Memories several people share.** When two people in the scene remember the same event, it goes once under **Remembered together**, with each person's own side (their words, what it still changes, what they felt) under it. A date shared by a run of one person's memories is written once.
+- **Cause and result.** The reader now notes what led to each memory and what came of it, and the block adds them as "Because:" and "Then:" lines, about 15 tokens a memory. **Cause And Result** under **Sending Cognition to the story** turns them off. Memories read before this have none; **Read again** fills them in. You can also write them on a memory by hand.
+- **Your persona's card.** A card marked as a persona (the persona box on its profile, or the OC category when the box was never set) with your persona's name is you: Cognition reads that name as you and names you once. Memories already kept under the card go in a section of their own, marked as the player's, for context only.
+- **Room for memories.** Memories always keep at least 40% of **Room For The Block**. When the scene is full, what is known and still open is cut first (least wanted first), then the "Lately" moments, then secrets, then how people see each other. How someone sees your persona always goes in. **Room For The Block** starts at 4000 tokens, about what VectFox sends, and a block still at the old 1200 grows to 4000 once. **Most Memories** (10 to start) caps the memories in the whole block, as VectFox caps its events; one that several people share counts once. Each person first gets their best one, by relevance, until half of that is used; then the recall agent's finds go in; then the rest by relevance.
+- **Preview what is sent** shows the block exactly as the next reply would get it.
+
+**Phone, activities and combat.** The phone, the activities and the fights write their own requests, so each gets a small Cognition block of its own, about whoever is speaking there: what they remember, how they see you and the others present, their family and circles, and what they know. A contact who was not in the last scene still remembers you, and no longer sees what the people in that scene keep to themselves.
+
+- **Secrets.** One person speaking gets their own secrets, with a line saying never to tell them to someone who does not know. When several people answer in one request (a group chat on the phone, a word to everyone in a fight), secrets are left out, because one model voicing several people cannot keep them apart.
+- **Room.** Each place has its own size, for one person and for a group. On the phone the block gives way first when a request runs out of room, to half its size, before any of the story or the texts go.
+- **Search By Meaning** finds the memories closest to what is being said, with the Cognition vectors on. It starts off in combat, where people speak several times a turn.
+- **Preview** shows what one person, or several at once, would get in a place now, with its tokens. The phone's own **View the prompt** shows it inside the whole request.
+- **Switched off**, a place gets a copy of the story's block instead, as before.
+
+**Reading the story.** Open **Reading the story** on the Cognition screen. With **Use Cognition** on, WorldKit reads each reply on its own connection (**Connections → Cognition**), so nothing waits on the story model. A small, fast model is enough, local or online; pick whichever you like.
+
+- **Read Each Reply.** After each reply it notes what happened, who took part and who saw or heard which part, each character's own memories of it with the words said, and moments between two people. Your persona keeps no memories.
+- **The relationship check.** Every few replies (**Check Relationships Every**), and when you press **Check relationships now**, it judges how each person sees the others they were with. Every pair gets an answer, even "no change", so a model that says nothing is noticed. A pair with a known tie starts from it and never becomes strangers, and a family or platonic pair never turns romantic. Your own side is never changed.
+- **Who knows what.** Everyone who took part in something knows it, and someone who saw only part of it knows that part. When the reply shows a secret being kept, the event is marked as that person's secret. When someone is told, overhears or works out something, even something from earlier in the chat, it is noted as what that person learned, and from whom. Your persona keeps no such notes.
+- **Who knew.** When the reader gets it wrong (someone asleep listed as knowing), press **Who knew** on a fact in the Knowledge tab or a secret in the Secrets tab (pick the person who keeps it, such as Ichigo). Each person the event touches has a row: **Took part, and knows**, **Was there but did not know** (asleep, hidden from), **Saw or heard part of it** with what they caught, **Was told or found out later** with who told them, or **Does not know**. **Add someone…** brings in anyone else. Someone set as not knowing stays in the event but drops out of the secret's line, and **Save** first asks whether to delete their memories of it too. **Check again** has the reader look at that message once more with what it knows now and replace what it read before; for a message too old for that, change the rows by hand. Your persona's card counts as you, so it shows once.
+- **Lies and wrong beliefs.** When someone says something the reply shows is false, or that may be false, it is kept as a claim: who said it and who heard it. The one who lied is reminded of the lie and of who here still believes it. Someone who believes it has it as true in their own section, never marked as wrong, so the story model does not let it slip. Someone who doubts it is noted as not believing it. When someone finds out the truth, the old belief is marked out of date and kept; undo brings it back. A wrong idea that nobody said aloud is kept the same way.
+- **Names, never pronouns.** Everything kept names each person. The reader also says each person's pronouns, so a he or she that can only mean one person named there is replaced with the name. With **Fix He And She** on, the notes that are still unclear go back to the same model in one short request, to be written with names; only a rewrite with no he, she or they left is used. Anything still unclear is not kept.
+- **Asleep or unaware.** Someone something is done to or near while asleep, unconscious or not noticing is never counted as knowing it, and keeps no memory of it, until a later message shows them finding out.
+- **Speaker tags and OOC notes.** The reader goes by WorldKit's speaker tags to tell who speaks: a short tag such as ⟦Toshiro⟧ is read as the one card it fits (Toshiro Hitsugaya). A paragraph that opens with **OOC:**, **(OOC**, **[OOC** or **((**, and any ((aside)) in a line, is not part of the story and is not read. A note whose he or she WorldKit still cannot place is kept as written, since who it is about is in its own fields; **Drop Unclear Pronouns** in the settings drops such notes instead.
+- **Internal States go with the reply.** With **Send Internal States** on (the default), the reader also gets that reply's Internal States block (thoughts, moods, agendas, whereabouts), as context only: it helps tell who feels what and who is where, but nothing is kept from it alone, and a private thought counts as known only to its thinker. For a new reply, WorldKit waits up to a minute and a half for a block still being written. An Internal States block written inside the reply is never read as story.
+- **How each character feels now.** With **Check Emotions** on (the default), each character who speaks in a reply gets an emotion label from SillyTavern's own Expressions classifier, using whatever Expressions is set to (Local, Extras, LLM or WebLLM). The reply is split by its speaker tags, so Seraphina and Ichigo each get their own. The newest label per person is kept with the chat. Before the next reply, the recall agent is told how the people in the scene feel ("Seraphina: embarrassment") and may search for an earlier time someone felt that way, and a memory whose feelings match how its holder feels now ranks a little higher. Neutral counts for nothing. With Expressions set to LLM, at most 3 speakers are labelled per reply, since each label is one more request on your main API. With Expressions off or set to None, nothing is checked. A swiped or regenerated reply's labels are dropped.
+- **Under each message.** A **Cognition** tracker, laid out like Internal States, Vitals and Inventory, shows what was kept from that message, grouped: **Settled this turn** first (unfinished business that message settled or that ran out), then **Unfinished business** (new from that message), **Remembered**, **Happened**, **Learned**, **Views**, **Lately** and **Story changes**. Its title line counts each group. The newest message's tracker is open; press the title of any to fold or open it. It is drawn in the same **Look** as the other trackers (see [Looks](#looks)): Cozy Parchment, Persona HUD, Tactical Glass or the default, and the **Look** choice is in **Reading the story** too. Each line has its own undo (something settled becomes unfinished again), and the bar has buttons to read the message again and to check relationships now. A loop made in the few messages before is offered to the reader first, and a request meant for right now ("call her for me") closes as soon as the next reply shows it being done. The brain button in each message's menu reads any message, yours too.
+- **Swipes, regenerates and deletes** take back what that reply added. Swiping back brings it back without asking the model again.
+
+**Tidying up.** Open **Tidying up** on the Cognition screen and press **Find what to tidy**. Nothing changes until you apply a suggestion, and **Undo the last change** puts back the last one.
+
+- **Merge**: memories of one person that tell the same thing become one, keeping every line said, trigger and feeling. Different people's memories, and memories of two different events, are never merged.
+- **Mark out of date**: an older rumor, suspicion or belief about something the person now knows better stops going to the story, but stays on record. A rumor is never turned into fact.
+- **Sum up**: when one person has many memories of another, **Write a draft** has the Cognition connection write one lasting understanding from that person's side, with up to three lines really said. Look it over, then **Apply this** or **Discard**. The memories it sums up stay; they go to the story only when they matter more than the summary.
+
+**From Activities.** While **Use Cognition** is on, an activity done with someone leaves that person a memory of it, with up to two lines said during it, and a shared moment with your persona. This happens once per person for each day in the story. Tea Time also tells the guest how the guest sees your persona.
+
+**In the character list.** Sort by **Most shared with you first** to put the people who share the most moments with your persona at the top.
+
+**Shared with other modules.** **WorldKit Cognition** is added to the memory that the Phone, Games and other modules send, next to VectFox and Summaryception.
+
+**On the profile.** The **Relationships** card shows how this character and your persona see each other in the open chat, and the character's other relationships.
 
 ---
 
@@ -559,13 +610,13 @@ A person with nothing carries the message **Carrying nothing.**
 - **Persona HUD**: a heads-up display look.
 - **Tactical Glass Telemetry**: a glassy, instrument-panel look.
 
-**Turn it on.** Open any of **Internal States**, **Bonds**, **Vitals** or **Inventory**. Find the **Look** picker at the top of the page.
+**Turn it on.** Open any of **Internal States**, **Vitals** or **Inventory** and find the **Look** picker at the top of the page, or open **Cognition**, **Reading the story**, and find **Look** under **Show Under Each Reply**.
 
 **How to use it.**
 
 1. Open **Trackers**.
-2. Choose a look from the **Look** dropdown on any one of the four pages.
-3. The change applies to all four trackers at once, and the blocks already under your replies are redrawn.
+2. Choose a look from the **Look** dropdown on any one of these pages.
+3. The change applies to every tracker at once (Internal States, Vitals, Inventory and the Cognition tracker), and the blocks already under your replies are redrawn.
 
 **What you will see.** The tracker blocks change colour, border and font. Non-default looks load a few fonts from the web (Anton, Crimson Pro, Inter and JetBrains Mono). If your computer is offline, the fonts may not load.
 
@@ -594,6 +645,8 @@ A person with nothing carries the message **Carrying nothing.**
 6. Click **Preview what is sent for this card** on a profile, or **Preview what would be sent now** in Writing Rules, to read exactly what the model will get.
 
 **Revealed to.** On the same tab, **Revealed to** lists the characters who already know the truth. Pick names with **Add someone who knows...**; click the **x** on a name to take it off. They are named to the story model as knowing the secret and keeping it from everyone else, speaking of it only privately. It is one secret, so a name on either card of the pair counts. With nobody listed, the secret is kept from every character.
+
+**With Cognition.** While **Use Cognition** is on, each linked pair is also kept in Cognition as a secret the two share, and everyone under **Revealed to** is noted as knowing it. Change the link or the list and Cognition follows before the next reply.
 
 **What is sent.** The general instruction (editable, with **Restore default**), then the card's own prompt. In both, `<<name>>` is the card in the scene and `<<other>>` the one they secretly are. A card is only sent while it is in the scene, and only when its link points to a card that exists. If both are in the scene, both blocks are sent.
 
@@ -814,12 +867,33 @@ These settings choose how phone texts reach the story. The modes are:
 
 When this is on, contacts from the phone can appear in the next scene.
 
+#### Voices
+
+Under **Modules**, **Voices**, switch voices on and choose a **Voice Engine**:
+
+| Engine | Address | Delivery tags |
+|---|---|---|
+| AllTalk | usually `http://localhost:7851` | None: only the words are read |
+| Chatterbox | usually `http://localhost:8004` | The ones listed below |
+| ElevenLabs | through SillyTavern | All, with Eleven v3, v4 and v4 Turbo |
+
+- On a phone or another computer, use the LAN address of the computer the engine runs on, not `localhost`.
+- Voices belong to an engine. Choose the engine first, then pick each character's voice on their page.
+- Every line a character says has a **Read aloud** button right after the words. It reads only that line. Press it again to stop. A line that has been read before plays at once. The Combat, Games and Activities windows have the same button in their talk.
+
+**Chatterbox and delivery tags.** A tag makes the voice more or less intense. Whether you also hear a real whisper, or a laugh or a sigh before the words, depends on the Chatterbox server you run. These tags are sent to it:
+
+- Much stronger: shout, angry, snarl, sobbing, cry, seething, pleading, scared, defiant
+- Stronger: excited, laugh, command, bite, sneer, trembling, ominous, nervous, playful, teasing
+- Calmer: whisper, murmur, hushed, breathy, intimate, sigh, tired, resigned, steady, dreamy, wistful
+- Flat: deadpan
+
+While Chatterbox is the engine, the story model is told to use only these. **Tonal Typography** marks the others as not used. This needs a Chatterbox server that takes a `tone`; another server reads the plain words.
+
 #### Voice notes
 
-Voice notes need the **AllTalk** text-to-speech service.
+Voice notes are read by the voice engine chosen under **Modules**, **Voices** (see [Voices](#voices)).
 
-- Enter the AllTalk address, usually `http://localhost:7851` on the same computer.
-- If you use a phone or another computer, use the LAN address of the computer that runs AllTalk.
 - **Speak new ones right away**: reads new voice notes aloud as they arrive.
 
 #### Photos from characters
@@ -867,7 +941,7 @@ It gives a scene something to do, and the characters react to the game.
 
 ### What you will see
 
-A games window with the board or cards, and the table talk from the characters.
+A games window with the board or cards, and the table talk from the characters. The board is drawn as large as fits, so you never scroll; a long list, such as who can sit at the table, turns into pages. On a phone the game fills the screen, and **Open chat** at the bottom lays the talk over it.
 
 ### Settings explained
 
@@ -877,7 +951,9 @@ A games window with the board or cards, and the table talk from the characters.
 
 #### Result injection (games and combat)
 
-The result of a game or fight can be sent to the story. The panel offers these modes, in this order: **off**, **always**, **random** and **manual**. Off clears any result waiting to be sent. There is a **Preview** button that shows what would be sent now.
+The result of a game or fight can be sent to the story. The panel offers these modes, in this order: **off**, **always**, **random** and **manual**. Off clears any result waiting to be sent. There is a **Preview** button that shows what would be sent now. What is sent says that you chose to play it, that the engine settled how it went, that it is finished, and that the reply has to tell it now. That part is always there; the wording box is only about how to tell it.
+
+**Did anyone die?** After a fight, everyone with a name who went down is listed under the result. They recover, unless you press **Died**. A death then goes in the fight's report and in Cognition's **Who died** list. A spar never asks, and removing the fight from the history takes its deaths back.
 
 ### Tips and gotchas
 
@@ -894,7 +970,7 @@ The result of a game or fight can be sent to the story. The panel offers these m
 
 ### What it is
 
-A system for fights and sparring, run by the rules of a **world type**. Worldkit ships with rules inspired by Fire Emblem, Bleach and Black Clover, and you can write your own.
+A system for fights and sparring, run by a world's **world rules** (once called world types). Worldkit ships with rules inspired by Fire Emblem, Bleach, Black Clover and Attack on Titan, and you can write your own.
 
 ### Why you might want it
 
@@ -912,12 +988,12 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 
 1. Open the combat window.
 2. At the top, choose **Fight** (you take the turns) or **Watch** (you pick two teams and spectate).
-3. In the **Against** box, choose who you are fighting. To fight several people, press **+ Add another opponent**, which adds a row to the same box (up to three more).
-4. Optionally press **+ Add an ally** in the **With you** box (up to three). Allies take their own turns: press **Continue** when it is theirs.
-5. Choose the **Stakes**: **Spar** (you lose by running out of guard, then yield) or **Fight** (health). Choose a **Difficulty** level.
-6. Press **Next: equipment** to look over each side's weapons and tool belt. Nothing has started yet, and **Back** returns to setup.
-7. Press **Begin**.
-8. On your turn, pick an action. When it is someone else's turn, click **Continue**.
+3. The battlefield shows everybody on the tile they will start from: your side at the bottom, theirs at the top. The arrows and the list above it change the battlefield. With **Any battlefield** one is rolled for you, and **Another** rolls again.
+4. Tap a **+** to add somebody to that side: up to four characters each, and enemies with no character card on theirs. Tap a figure to change who it is, their weapon and their tools, or to take them out.
+5. Open **Options** for the **Stakes** (**Spar**: you lose by running out of guard, then yield; **Fight**: health), the **Difficulty**, the extra rules, everybody's condition, and spectators.
+6. You can talk to anybody there before the fight, beside the battlefield (under it on a phone).
+7. Press **Start battle**. If somebody has no combat sheet yet, it stays off until you make one just above it: **Automatic** gives balanced stats, about equal to your other characters of that level, or pick a preset (Strong, Swift, Guardian, Magic), what they fight with, and their level.
+8. On a map, tap or drag your people, then choose what they do. Without a map, pick an action on your turn, and click **Continue** when it is someone else's.
 9. When the fight ends, click **New fight** to start another.
 
 **Your actions on a turn**
@@ -929,11 +1005,29 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 - **Guard (name)**: shown once for each ally who is still standing. You stand in front of them. Until your next turn, every blow aimed at that ally is rolled against **you** instead: the attacker's attack against your defense, your defending abilities, and your brace, exactly as if they had chosen you. The first blow is braced as well, and the ally is untouched. A fighter card shows **Guarding (name)** while it holds. Guard counts as a brace or dodge, so you cannot use it twice in a row or more than twice in five turns.
 - **Tools** from your belt, and **Run** (real fights only).
 
-**Your own world type**
+**World rules, and making your own**
 
-1. Open the type editor from the combat settings.
-2. Add stats, sections, and lists of abilities and gear.
-3. Save the type. It is available to choose when you start a fight.
+World rules live in **World Management**, under **World rules**: one list of every set, built-in and yours. Each world uses one set, and several worlds can share it. The Combat tab's **Overview** shows which rules this world uses, with a button to change them.
+
+1. In **World Management, World rules**, click **Use in this world** on a set to pick it for the world you are in.
+2. To make your own, click **+ New world rules** and choose where they start: a blank starter, a copy of rules you have, **Read from a wiki**, or a file someone shared. Give them a name and click **Start editing**.
+3. Fill in the parts: the world, stats, damage kinds, roles, pools, ranks and skills, techniques, weapons and tools, and factions with their colours. **Save world rules** sits at the top and the bottom of the editor, and the line beside the top one says what still stops it from saving.
+4. What you type is kept as you go. Leaving the editor, switching tabs, closing the window or reloading never loses it: World rules shows **Not saved yet** with **Continue** and **Discard** until you save or throw it away.
+5. **Undo my changes** on a set takes back your techniques, weapon rules and Armoury items for it, made on the Combat tab.
+
+**The Combat tab**
+
+**Overview** (rules in use, fight defaults for stakes and difficulty, old numbers to copy over, how the rules fill each role), **Roster**, **Techniques**, **Equipment** (weapon rules and the Armoury), **Enemies**, **Combat art** and **Story results**. Every tab follows the rules this world uses.
+
+**Enemies that come with a world**
+
+Fire Emblem, Bleach, Black Clover and Attack on Titan each bring a list of bandits, soldiers and monsters, so there is somebody to fight before you make anything. Each has a note saying who it is a match for. Change, copy or delete them under **Modules, Combat, Enemies**; from your first change on, the list is yours.
+
+The Fire Emblem list has two halves. The first is for school days, on the scale the game starts its students on (Strength about 10). The second, from Veteran Soldier on, is for the war years, on the scale of characters who have grown as far as they can (Strength about 60). If your sheets sit somewhere else, make your own or change these.
+
+**Portraits for generic enemies**
+
+Under **Modules, Combat, Enemies**, open a class: its portrait is at the top, with the same buttons a character's has (**Browse...**, the wand to generate, the arrows, the bin, **Find lost**). Every enemy of that class fights with it. A class's portraits are kept by its world and its id, not its name, so renaming the class keeps them, and deleting a class and making it again under the same name brings them back. Saving the class's numbers never changes its portrait. They are protected like character portraits: two open copies of SillyTavern do not lose each other's, and **Delete all character portraits** leaves them alone.
 
 **Sending the result to the story**
 
@@ -948,7 +1042,7 @@ A combat window with the people in the fight, their stats, and the turn order. W
 
 - **Enable Combat**: the switch in **Modules**.
 - **Connection**: the connection used for generating combat stats from lore, and for the table talk during a fight. Choose it on **Connections**, under **Combat**.
-- **World type**: the rules a fight follows. The built-in ones are Fire Emblem, Bleach and Black Clover.
+- **World rules**: the rules a fight follows, picked in **World Management, World rules**. The built-in ones are Fire Emblem, Bleach, Black Clover and Attack on Titan. If you had made or imported Attack on Titan rules under the same id, the built-in ones take their place; abilities you added or changed and named gear of your own are kept as your changes to it.
 
 #### Leveling
 
@@ -962,6 +1056,144 @@ Fights give experience points (XP), and enough XP raises a character's level. Th
 - **Back to the starting numbers**: resets all of these.
 - **Stats, sections and gear lists** in the type editor: what each world type measures, and what each character can carry (exact stat names are set by you).
 - **Result injection**: see [Games](#games).
+
+#### The battle map
+
+A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Battlefield** at the top of the setup screen (Fight or Watch). Until you do, every fight is on a different map. **No map** keeps the turn list. The choice is remembered. In a real fight anybody you steer can also **Run**, with the chance shown on the button; who gets away is out of the fight.
+
+- The map is 6 tiles wide and 8 tall. Your side starts at the bottom and moves first, everyone once and in any order; then theirs. **You steer everyone on your side**, or let them fight by themselves with **Auto**.
+- **Tap** one of your people: blue tiles are where they can go, red ones what they can strike. Tap a tile to stand there, then choose an action or **Wait**. Tap a foe to walk into reach and see the forecast; tap them again to strike. Or press an attack or spell first: it aims at the nearest foe it can reach. A **blue arrow** shows the way they will walk, and a **red arrow** goes from where they will stand to the foe: straight beside them, in a bow from further off. The red button then says what is done and to whom (**Attack: Thief**) and does it; the other buttons change to another attack. When nobody is close enough, the line above the buttons says so. You can also **drag** someone onto a tile or a foe. With the keyboard: arrows, Enter, Escape.
+- **Moving** goes by **MOV**, a stat on the sheet beside HP and the others: the number of steps in one turn, from 1 to 5. Left blank, it comes from the class: 2 for most people and for flyers, 1 in heavy armour, 3 for the quick (assassins, dancers, grapplers and the like, and classes trained to ride). Type a number to change it; levels never do. A forest costs 2 steps, though anybody may always take one step into it. Mountains and water are only for flyers, who pay 1 step for everything. Nobody passes walls or foes. Riding makes no other difference.
+- **Reach** goes by weapon: blades and fists 1, bows exactly 2, magic, guns, whips, gadgets and thrown weapons 1 or 2. Whoever is struck and still stands strikes back, if their own weapon reaches.
+- **Danger area** shows every tile the other side could strike next. **Close-ups** shows each blow as a close-up scene when it lands; off is quicker. **Fast** speeds the animations up. Each says whether it is on. Guarding a friend works only side by side. There is no running from a map: **Fall back** gives up the field.
+
+To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New map** starts an empty one: pick **Forest**, **Mountain**, **Water**, **Wall** or **Open ground**, then tap or drag over the tiles, and choose its **Look**. **Add a picture...** takes any picture seen from above, cuts it to the shape of the board, and lets you mark the ground the same way. **Copy left to right** and **Copy bottom to top** make the halves match. The page warns you when part of a map is cut off or a side has nowhere to start. **Fight here** picks the map for the next fight; **Share...** saves a drawn map as a file somebody else can open with **Open a shared map...**. The maps that came with WorldKit are changed by making a copy.
+
+**Fire Emblem rules between weapons and classes** (that world only, with or without a map):
+
+- **The weapon triangle**: swords beat axes, axes beat lances, lances beat swords. The strong side hits more often (+2) and a fifth harder, the weak side less often (-2) and a fifth softer. The weapon in hand counts, not what else somebody has trained.
+- **Weapons made against somebody** strike half again as hard: an Armorslayer, Hammer or Mace against heavy armour, where they also ignore half the defence; a Horseslayer against riders; a Rapier against both; bows against fliers. Against anybody else they are ordinary weapons. A weapon you write yourself does the same when its description says so: `Deals bonus damage to armored units` (or cavalry, flying, dragon, monster).
+- `Works as magic damage` (Levin Sword, Bolt Axe) uses Magic against Resistance. `Strikes twice` (Brave weapons, gauntlets) adds a second, lighter blow.
+- **Weapons with a price or a gift** (real fights only, never in a spar). The numbers count for less than the weapon's text says, because a fight here lasts longer than in the games; the hint on the Attack button gives the real ones.
+  - **Devil weapons** take about 3% of their wielder's health after each attack. A **Relic** does the same to somebody without a crest; any crest protects them. This never fells anybody.
+  - **Venin weapons** poison whoever they wound: 8% of their health at the start of each of their next three turns. It does not add up and cannot fell. Healing from a friend, an ability or the belt ends it; catching your breath does not. On the map a poisoned figure's bar has a violet edge.
+  - **Blessed weapons and the saints' weapons** give back about 2% health as each turn comes, 4% with the crest the weapon belongs to. The Sword of Seiros also gives back 15% of the damage it does.
+  - A weapon you write yourself does the same, in every world: `Deals 10 damage to the user after combat`, `Inflicts poison`, `Restores 10% of the user's health at the start of their turn`, `Restores half the damage dealt`.
+- **The class type** is the small hexagon by everybody's name and figure: a boot for infantry, a shield for heavy armour, a horse for cavalry, wings for fliers. It comes from the class. A Great Knight counts as both cavalry and armour.
+- **Rally and Dance** are abilities for a friend standing next to you, and take your turn. A **Rally** raises stats until your side's next turn (without a map, until the friend has had their next turn). A **Dance** or **Song** lets a friend who has already acted act again; Dancers and Songstresses always have it, and nobody can dance for a dancer. To make one of your own, choose the kind **For a friend** in the ability editor.
+- **Area attacks** catch more than the foe you aim at. That foe takes the whole blow. Each of the others takes about 40% of it, with a roll of their own, and does not strike back. Friends are never caught. On the map the tiles it covers turn **orange**, everybody else it would catch is marked, and the forecast names them. In the turn list the button's hint says how many more it catches. There are four shapes:
+  - **Burst**: the four tiles around your target (Meteor, Blizzard, Thunder God's Roar, a thunder spear). Without a map: one more foe.
+  - **Blast**: everything within two tiles of your target (Ragnarok, Goryūtenmetsu, Licht Regen). Without a map: up to two more.
+  - **Line**: everybody in line with your target, as far as the attack reaches (Thoron, Getsuga Tenshō, the big ceros, Leo Rugiens). Without a map: one more.
+  - **All around**: every foe within its reach of you (Windsweep, Wide Sweep, Mana Zone, Steam Burst). Without a map: up to two more.
+
+  In Black Clover the big spell of each of the ten elements has one. A Titan is only caught by what can cut it: a thunder spear gives each Titan beside the target one cut. To give an ability of your own an area, or take one away, use **Catches** in **Techniques**.
+- **Stores**, **Pays out** and **Binds** can be given to any ability in **Techniques**. A ward that *stores* keeps a share of what it blocks: you carry it, and the more you carry the fewer steps you have and the easier you are to hit. A blow that *pays out* adds all of it and frees you. A blow that *binds* may cost whoever it hurts their next turn: they cannot move, strike back or give chase, and are easier to hit until it has passed. They always get a turn of their own before they can be bound again. **Reaches** says how many tiles off an ability can be used.
+- **Bleach**: a fight starts with the blade sealed. **Release** lets it go one step further (Shikai, Bankai, Resurrección, Fullbring, Complete Fullbring), once a turn, and does not use the turn. Flash steps decide how far somebody moves. Anybody trained in Kidō, Bakudō or Zanjutsu knows a few spells and sword forms by their rank, on top of the abilities you pick.
+- **Fire Emblem**: somebody with the ability **Beast Form** or **Demonic Beast** can turn once a fight (**Become: ...**). It is free, lasts until the fight is over, changes their stats and puts claws in their hands. A home-made ability can do the same. A picture named after them and the form (`Edgar Beast.idle.webp`) is used when there is one.
+
+How far a weapon reaches is as in Fire Emblem:
+
+| Weapon | Tiles |
+|---|---|
+| Swords, lances, axes, daggers, fists | 1 |
+| Bows | 2, not next to you. Longbow and Magic Bow 2 to 3, Mini Bow and crossbows 1 to 2 |
+| Tomes and staves | 1 to 2. Thoron and Death 1 to 3, Meteor and Bolting 3 to 5 |
+| Thrown: Javelin, Short Spear, Spear, Hand Axe, Short Axe, Tomahawk, throwing knives, shuriken | 1 to 2 |
+| Magic blades: Levin Sword, Bolt Axe, Flame Lance, Arrow of Indra, Light Brand, Runesword, Wind Sword, Sword of the Creator, Ragnell and others | 1 to 2 |
+| Your own | 1 to 2 when its description says `can be thrown`, `range 1-2` or `hits from a distance` |
+
+Somebody who carries weapons but has none in hand takes out the one they are best with when a fight starts (in a spar, a training one), and somebody who carries none is lent a plain one of that kind. Their sheet is not changed. Whoever you unequipped yourself fights with empty hands.
+
+Chains, whips and swords that come apart reach one or two tiles. WorldKit goes by the weapon's name (`chain`, `whip sword`, Zabimaru), or by its description when that says the blade extends or comes apart in segments. A sealed zanpakuto is a plain sword until it is released.
+
+Pictures are optional. Without them the maps are drawn and people are their portraits. To add figures, open **Modules**, **Combat**, **Map figures**: pick who, then tap **Standing**, **Ready**, **Attack** or **Hurt** and choose the picture. **Add several...** takes a whole batch named `Seraphina.idle.webp`, `Seraphina.attack.webp` and so on. **When** gives someone another figure for a kind of weapon or a form. **Folder** says where they are kept; it is `combat-sprites` until you change it. Changing it moves nothing, it only looks in the other folder.
+
+**Make a figure...** needs one picture: somebody's body parts, laid out on a see-through sheet. Pick who the figures are for, press the button, then **Use a body picture**. WorldKit moves it with its own movements and draws the weapon. Under **Moves like** choose how they fight: sword, lance, axe, bow, dagger, tome, staff or fists. You see all four poses moving before you save. Everything happens in your browser and nothing is sent anywhere.
+
+**The layout.** **Save the empty layout** gives you a sheet (512 by 288) with a box for every part: three heads along the top, chest and waist beside them, then arms and legs, then hands. The red dot is where the part turns. Draw everybody facing right, on foot, limbs hanging down. Anything outside the boxes, such as a cape, is not used. A larger sheet is fine as long as these boxes stay where they are.
+
+**Something sits wrong.** Open **Something looks wrong? Adjust the parts**, choose the part and drag a box around the right piece, or leave the part out.
+
+**A weapon of your own.** **Use a weapon picture** takes one picture of any size, standing upright with the handle at the bottom. A plain background is taken off, and the weapon is scaled and put in the hand. It must be the kind the movements are for: a sword picture for Sword. For a tome, one book is enough, or a closed one on the left and an open one on the right.
+
+**Game files you got yourself.** Instead of WorldKit's movements you can use an `.ssbp` animation (SpriteStudio 5, file version 3) with the pictures of the body parts beside it. Unzip the download, press **Choose a game folder** and pick somebody from the list. Weapon pictures are often a separate download; choose that folder too. **Body** puts another figure's body, or your loose picture, on the chosen movements. WorldKit comes with no such files. People who ride are drawn sitting, so their legs look wrong on the movements for people on foot.
+
+You can also put the files in your data under `user/images/` yourself:
+
+| File | What it is |
+| --- | --- |
+| `combat-sprites/Seraphina.idle.webp` | Seraphina's figure. Also `ready`, `attack` and `hurt`. Square, see-through, **facing right**. Several squares side by side in one picture play as a movement. |
+| `combat-sprites/Seraphina.attack.x2.webp` | The same, drawn twice as large (`x1.5`, `x2.5`, up to `x4`) in a picture with that much more room around her: for a chain that reaches far, or somebody who towers over the rest |
+| `combat-sprites/Seraphina Bankai.idle.webp` | Seraphina while in the form called Bankai |
+| `combat-sprites/Seraphina bow.idle.webp` | Seraphina while she fights with a bow; any of the ways of fighting below works |
+| `combat-sprites/Paladin.idle.webp` | Anyone of that class with no figure of their own |
+| `combat-sprites/sword.idle.webp` | Anyone else who fights that way: `sword`, `lance`, `axe`, `bow`, `dagger`, `fists`, `tome`, `staff`, `greatsword`, `gun`, `whip`, `gadget`, `beast`, `breath` |
+| `combat-sprites/horse lance.idle.webp` | The same for soldiers who ride, fly or wear heavy armour: `horse`, `pegasus`, `wyvern` or `armor` and a way of fighting. Read from their class, else from their name ("Imperial Cavalier") |
+| `combat-sprites/bow.shot.webp` | What flies to the target, pointing right: `bow`, `gun`, an ability by its name or an element. Without it a bow or gun has a drawn streak |
+| `combat-sprites/Cero.beam.webp` | What reaches from one fighter to the other at once, pointing right, by an ability's name. It is stretched to the distance |
+| `combat-sprites/fire.effect.webp` | What a blow looks like as it lands: an ability by its name, an element (`fire`, `thunder`, `ice`, `water`, `wind`, `earth`, `plant`, `light`, `dark`, `poison`, `blood`, `space`, `illusion`, `anti`), a way of fighting, or `slash`, `pierce`, `blow`, `magic`. `slash crit` for a critical hit, `block`, `heal`, `ward`, `defend`, `release` |
+| `worldkit-battle-maps/Old Bridge.map.webp` | A battlefield, 6 by 8 tiles (540 by 720 fits exactly). Mark its woods, water and walls under **Battle maps**. A set of maps can bring its ground along in `user/files/worldkit-battle-maps.json`: `{ "old_bridge": ["..f...", ...] }`, eight rows of six, `f` forest, `m` mountain, `w` water, `#` wall. |
+| `worldkit-battle-maps/Old Bridge.scene.webp` | What stands behind the fighters in a scene there; `any.scene.webp` for every map |
+
+With the **Content Kit** the map has effects and sounds for every element, for weapons, healing, guarding and more. WorldKit uses the kit's battle maps, figures, effects, combat art and sounds by itself, whatever it holds. Either download the whole kit, or choose the packs **Battle Effects**, **Common** and **Effects**. A picture of your own with the same name goes first. **Sound: on/off** above the map is for the map's own sounds only; combat art has its own switch. They do not need the story's Sound Effects to be on.
+
+To use one set of battle maps in every profile, download the whole kit and put them in `local/maps/` in its folder (`public/scripts/extensions/third-party/Worldkit-Content/`), named as above, with their ground in `local/maps/ground.json`. Then run `node tools/build-local.mjs` there. That folder is never part of the kit's repository, and updating the kit leaves it alone. **Removing the kit deletes it**, so keep a copy.
+
+You can also give the map sounds of your own with a sound pack in `data/<your user>/user/files/worldkit-battle-sounds/`: a `map.json` like any other sound map, with names such as `battle_slash`, `battle_fire`, `battle_swing`, `battle_bow_swing`, `battle_miss`, `battle_block`, `battle_heal`, `battle_crit`, `battle_down`, `battle_step`, `battle_phase_player`, `battle_phase_foe` and `battle_victory`. An ability's own name works too (`battle_thoron`). These go before the Content Kit's.
+
+The way a weapon moves is read from its kind and name (boots fight like fists, a chain like a whip) and only decides the figure, the icon and the reach. What it does stays with your weapon rules and abilities.
+
+#### Bodies with a weak spot
+
+Some foes cannot be worn down: a Titan, a golem, a machine. World rules can give an ability a **body**, and whoever has that ability fights like this:
+
+- **Ordinary blows only cut it.** The number over it says how far you are ("Cut 1/2"). Some weapons cannot cut it at all and glance off. Armoured bodies need a strong blow or one that pierces.
+- **Enough cuts open the weak spot** ("Nape open!"). A move aimed at the weak spot then takes most or all of its health. Aimed at a closed one, only a perfect hit gets through, at half its worth.
+- **Its wounds close** on each of its own turns, so go in together: one opens it, the next one strikes.
+- **It can seize somebody.** They lose their turn, and on its next turn it bites down. Any friend who cuts it first sets them free.
+- **Somebody can turn into one** in the middle of a fight, with a full bar of health for that form. In a spar nobody does.
+
+Such a fight is not stretched or shortened to a set length: it uses the numbers on the sheets, and the setup screen judges it by how often your side would win. In world rules the keys are `body` on a passive ability, `weak`, `cut`, `pierce`, `grab` and `bite` in the effect of an active one, and `health` in `turns`.
+
+The Content Kit's **Battle Effects** pack has pictures for all of this. Your own go in `combat-sprites/` as `Body Cut.effect.webp`, `Weak Open.effect.webp`, `Weak Struck.effect.webp`, `Seized.effect.webp`, `Titan Bite.effect.webp`, `Titan Release.effect.webp`, `Titan.effect.webp` and `Steam.effect.webp`. Guns sound like what they are called: pistol, revolver, rifle, musket, sniper, shotgun, machine gun or silenced.
+
+#### Combat art
+
+A picture can play over the fight, with a sound, when someone attacks, lands a critical hit, is hurt, defends, evades or protects a friend, or uses an ability that has its own picture. **A moment with no picture shows nothing and plays nothing**, so a fight without art is just as it was. Tap a picture to skip it.
+
+Everything is under **Modules**, **Combat**, **Combat Art**:
+
+- **Show Combat Art In Fights**, **Play A Sound With Each Picture**, **Also In Fights You Watch** and **Speed**.
+- **This World's Own Look** (optional): for a world where people look different, like a war after a time skip. Type a name, such as `War`, while you are in that world. **Look** then appears beside **Pictures for**, with two sets: the ones only this world uses, and the ones every world shares. A faded tile is the shared picture, which plays until you add one for the look. Files are named `Seraphina (War).attack.webp`. A sound picked for a picture holds in both.
+- **Pictures for**: pick a person (a character, your persona, a generic enemy class, or Anyone). Their six moments show as tiles, then their own abilities and gear. Tap an empty tile to add its picture; on a phone this opens your photos. Tap a full tile to replace its picture or add another one beside it (you are asked which first, with the old and new side by side). **Play** shows the picture with its sound (the WorldKit menu folds to a small bar at the top while it plays, so you see it over the chat, and opens again by itself when it is done), the list under it picks its sound, and the play button next to the list plays just the sound. The bin on a picture (or **Delete** under it) deletes it after one question; with several pictures in one tile you tick which ones go.
+- **Add several...**: pick many pictures at once, named after the moments or abilities (`attack.png`, `crit.png`, `hurt.png`, `Bolganone.png`, or `Seraphina.attack.png` for someone else). You see what each file will become before anything is saved, and are asked whether to replace or keep both where a picture is already there. Names that match nothing are skipped and listed.
+- **Another ability, action or weapon...**: a picture for any of the world's abilities, actions or named weapons, or a name you type.
+- **Specials** (under each person's tiles): **Create a special...** names your own art, like Bankai, picks its picture and ticks when it plays: any of the six moments, the person's own abilities and gear, or any ability, action or weapon of the world. With nothing ticked it plays when an ability with its own name is used. In a fight a special comes before the plain picture for those moments, in gold, with its name across the screen. Tap it to change when it plays or its picture; **Remove** asks first, and deletes its picture only if you leave that ticked. A special made for Anyone plays for everyone.
+- **Sounds of abilities and attacks**: every ability, action and weapon of the world with the sound it plays, a list to change it, and a play button to hear it.
+- **Sound of each moment**: the sound a moment plays when nothing better fits, each with a play button.
+
+Every picture is saved under the name a fight looks for, so nothing has to be renamed by hand. Pictures added before this was fixed were saved as `Seraphina_attack.png` (SillyTavern's own save turns dots into underscores); those are read too, so they need no renaming.
+
+The pictures live in your SillyTavern data at `data/<your user>/user/images/worldkit-combat-art/`, so they are part of your data backup. You can also copy files there yourself, named `WHO.WHAT.webp` (png, gif, jpg and avif work too; animated webp and gif play):
+
+| File | When it plays |
+| --- | --- |
+| `Seraphina.attack.webp` | Seraphina attacks |
+| `Seraphina.crit.webp` | Seraphina lands a critical hit (without one, her attack picture is used) |
+| `Seraphina.hurt.webp` | Seraphina is hit |
+| `Seraphina.defend.webp` | Seraphina braces, or a blow is blocked by her shield ability |
+| `Seraphina.evade.webp` | Seraphina dodges, or a blow misses her because she dodged |
+| `Seraphina.protect.webp` | Seraphina guards a friend, or steps in front of a blow meant for them |
+| `Seraphina.Bolganone.webp` | Seraphina uses Bolganone (instead of her attack picture); works for any ability, action or weapon name |
+| `any.Bolganone.webp` | anyone uses Bolganone and has no picture of their own for it |
+| `any.hurt.webp` | anyone is hurt and has no hurt picture of their own |
+| `Seraphina.attack.2.webp` | a second attack picture: one of them is picked each time |
+| `Brigand.attack.webp` | a generic enemy, by its class name |
+
+Case, spaces, dashes and accents in the name do not matter (`Kidō Bolt`, `kido bolt` and `kido_bolt` are the same). A passive that fires on a blow (for example Astra) uses its own picture if there is one.
+
+The sounds come from the sound maps: the one picked under **Writing Rules**, **Sound Effects**, then the Content Kit's sound effects library and common sounds. Without a pick, an ability whose name says what it is gets a sound that fits (fire, thunder, wind, dark, heal, bow, lance, axe, sword, punch, kidō, cero), and otherwise the moment's sound: attack `sword_swing`, critical hit `critical_hit`, hurt `punch_hit`, defend `sword_on_shield`, evade `cloth_fast_movement`, protect `shield_block`.
 
 ### Tips and gotchas
 
@@ -982,14 +1214,40 @@ Turn it on in **Modules > Scene**. It is off by default, and while it is off it 
 - **Location map** is one list of places for every world. A place has a name, an optional world label (only for sorting and for **Match places of**), a parent (a room inside a building), other names (aliases), and a picture. Tick **Regex** on an alias to write a regular expression instead.
 - **How a place is matched**: a name or alias must equal the whole place text or one part of it. "Harbour Inn - Common Room" has the parts "Harbour Inn" and "Common Room", so a place called Common Room inside Harbour Inn wins over Harbour Inn itself. A parent's name never matches its children. When two places match equally well, nothing is picked and the status says so; give one of them an extra alias.
 - **Test a place** shows which place a text would match, and why.
-- **Switch the chat background** (a second switch, also off by default) puts the matched place's picture on the chat, or its parent's if it has none. Pictures come from SillyTavern's backgrounds folder. A background you locked yourself in a chat is left alone.
+- **Places and backgrounds** (its own switch, also off by default) puts the matched place's picture on the chat, or its parent's if it has none. Pictures come from SillyTavern's backgrounds folder. A background you locked yourself in a chat is left alone.
 - **Import** and **Export** save the map as a file. Importing adds new places and keeps the ones you already have.
 
 Other parts of Worldkit can read the scene too.
 
+The switch at the top turns the whole module on or off; while it is off the page shows only that switch and one line. Under it the page has four groups, **Time** (Calendar), **Places** (Places and backgrounds, Explore maps), **Looks** (Weather effects, Expression sprites) and **Help** (Where this gets its information). Each part has its own switch first in its header: switching it on opens it, switching it off folds its settings away, and a tap on its title opens or closes it at any time. On a phone one part is open at a time. What you opened stays open until SillyTavern is reloaded.
+
+### Calendar
+
+The **Calendar** part gives each chat a story clock, ties it to your real time, and knows birthdays, holidays and events. It is off by default, and while it is off nothing about your prompts changes. It works beside **Scene Header**: the header in a reply still says what time it is, and the calendar follows it.
+
+**How story time passes.** Two choices, each off until you set it.
+
+- **While I play**: story time stands still between messages, or runs along with your real time at the speed you pick.
+- **While I am away**: say what **one real week** is in the story, such as 1 day, 2 weeks or 4 weeks. The ready presets are **Slow**, **Short**, **Medium** and **Long**; set your own, give it a name and press **Save as preset** to keep it. A break starts after 30 minutes and can jump at most 92 story days; both numbers can be changed.
+
+**Coming back after a break.** The time passes by itself. A small bar above the chat box says how much, and one tap changes it: a night, **Until next morning**, another length, or **Stay in the scene** to take it back. Under **More** you can say what you did in that time and whether you were together or apart. The bar goes away with your next message. If you would rather choose before any time passes, tick **Ask me each time before any time passes**. A jump is kept with its message, so a swipe is told the same, and a branch keeps its own time.
+
+**Tell the story model** adds one short line with each reply, and more after a break: how long it was, and what came and went meanwhile. The wording for a short, a day-long, a week-long and a longer break is under **The words it gets**; **Restore the original** brings a text back.
+
+**The calendar window.** Open it with **Open the calendar**, from the wand menu beside the chat box, or with the calendar button on the Explore map. It shows the story's month. Tap a day to see it or to **Add** something of your own: a holiday, a festival, a one-off or something that happens every week, for this chat only or for every chat. **Hold time** makes the clock stand still, and **Set the date** puts it where you want it. When a reply's header jumps more than a year ahead, the window asks before it goes there.
+
+**Birthdays and events.** A birthday is set on the character's own **Birthday** tab, with who knows about it: everybody, only some, or nobody. **Pick a ready list** offers birthdays and holidays for Fire Emblem: Three Houses, Bleach, Black Clover and Attack on Titan. Nothing is added until you tick it, and dates that sources disagree on carry a question mark and start unticked. Your own events can be saved to a file and read from one. **Month names of this world** shows a world's own month names beside the normal ones.
+
+**Use it in other modules.** Four switches, all off at first.
+
+- **Phone**: texts know the real gap since the last one, birthdays and festivals.
+- **Activities**: what you do takes story time, a birthday counts more, and a festival stands in front.
+- **Cognition**: promises run out by the calendar, and the calendar shows them.
+- **Explore and weather**: maps and the weather's time of day go by the calendar's clock.
+
 ### Weather effects and the performance test
 
-The **Weather effects** part of the Scene pane draws the scene's weather over the chat. It needs the Scene module on, and it is off by default; while the **Show weather effects** switch is off nothing is drawn or running.
+The **Weather effects** part of the Scene pane draws the scene's weather over the chat. It needs the Scene module on, and it is off by default; while the switch in its header is off nothing is drawn or running.
 
 - **Density** sets how many particles are drawn. New phone and tablet installs start lower than computers.
 - **Low power** draws fewer particles and skips the extras. **Automatic low power** turns it on by itself when the device asks for reduced motion or the battery is low.
@@ -1006,7 +1264,102 @@ The **Weather effects** part of the Scene pane draws the scene's weather over th
 - If a past test ended because the page froze or was closed by the system, the next test says which weather and density it was on and runs in safe mode at a lower density.
 - The results list each step as good, fair or poor, and the highest density that stayed smooth for each weather. **Copy results** copies them as text. **Disable the ones that struggled** applies them at once. The last result is kept on this device.
 
-**Turn off the ones my phone struggles with** (in the Scene pane) applies the last saved test: weathers that were poor at every density are switched off, and weathers that were only smooth at a lower density get a limit. It tells you what it changed in the line below the button. You can switch any of them back on in the list.
+**Turn off the ones this device struggles with** (in the Scene pane) applies the last saved test: weathers that were poor at every density are switched off, and weathers that were only smooth at a lower density get a limit. It tells you what it changed in the line below the button. You can switch any of them back on in the list.
+
+
+### Explore: walking on maps of the places
+
+Explore lets your character walk around a top-down picture of the place the story is in, beside the chat. On a phone or a tablet it is a sheet over the bottom of the chat; the arrow on its bar folds it up under the top bar, so the chat box is free to type in.
+
+**Switch it on.** **Modules, Scene**, the switch in the header of **Explore maps** (the Scene module must be on). The teal **Explore** button (a compass) then opens and closes the map. It needs a chat open.
+
+**Maps belong to places.** Each place in the Scene's location map can have one map: a square picture seen from above. Open **Maps of the places** and press **Add map pictures**: each picture becomes the map of the place with its name (or one of its other names), or of a new place named after the file. So the Blue Lions classroom's map and the Blue Lions classroom's chat background are the same place. Maps made with the old Explore activity move onto Scene places by themselves the first time they are read; the old file is kept.
+
+**Drawing on a map** (open a place under **Maps of the places**):
+
+- **Wall** and **Floor**: drag over what cannot be walked on.
+- **Door**: choose the place it leads to, then tap where it is. A door can lead to a place that has no map yet.
+- **To do**: choose an activity, then tap where it is done. People are often busy there.
+- **Seat**: tap a chair or a bench. Some people sit in the seats, and **Sit down** puts you in the nearest free one. Anybody sitting shows as their portrait.
+- **In front**: drag a box over a part of the picture that is in front of people, such as a desk or an arch. It is drawn again over them.
+- **Start**, **Size of people**, **Under a roof** (no weather falls there when the weather is on the map) and **Often here**.
+- **Never on these maps** keeps enemies and people from elsewhere away.
+
+**Walking.** Tap the ground to walk there, a person to go up to them, a blue mark to go through a door. The arrow keys walk too. The map shows who is where and what they are doing: busy at something to do, together with somebody, or sitting. **Places** lists every place with who is there and what they are doing.
+
+**People.** Talking is done in the chat. Go up to somebody to see what they are up to, then **Invite along** (they walk with you), **Join in** with what they are doing, or invite them to tea, a meal or a spar (these open the activity, and leaving it brings you back to the map).
+
+**Where people are.** With **Keep track of where people are** on (it is, once Explore is on), a short request after each reply reads where everybody is and what they are doing, with the same location rule Internal States uses and the places of your maps (with their other names) to choose from. The map then puts people where the story has them; whoever is in the scene of the chat is where the story is. Somebody somewhere no map shows is **Off this map**: they are in none of its places, and **Places** lists them under **Off these maps** with where they are. Somebody the story has not placed, or **Unknown**, is drawn about the places as before. What was read is kept on each reply, so a swipe has its own. The story model is told the last known places, Cognition reads them with the Internal States block, and Internal States leaves its own NPC LOCATIONS out meanwhile. The request runs on the **Explore: where people are** connection (Connections tab), else the Internal States one. People move when a reading comes in, but not while you are walking or sitting.
+
+**The story follows, both ways.** When a reply's scene header names another place that has a map, the map goes there. When you walk through a door, invite somebody or pick another place, the story hears it with your next reply (shown under the map until then).
+
+**Maps from the Content Kit.** Map packs (under **Explore maps** in the Content Kit) can be walked on at once: nothing has to be added. A pack's place becomes the map of your Scene place with the same name, or another name for it; one your Scene does not have stands on its own, without filling your list. Your own maps always win. To change a kit map, open it in **Maps of the places** and press **Change this map**: that makes a copy of your own, and deleting the copy brings the kit's back.
+
+**The world map.** **World** shows one picture of the whole world with a pin for each place: a face where somebody is, a gold ring where you are. Tap a pin to see who is there and what they are doing, then **Go there**. A place with a map of its own opens its room. A place without one works too: the story is told you went there, and you can meet people and invite them from the card. The arrow keys choose a pin, your action button goes there, and the magnifying glasses, a finger or the mouse move the picture. To make one, press **Edit map** and open **World map**: add a picture, or start without one, choose a place and tap where it is. **Another place...** pins a place by its name only. If you downloaded the whole Content Kit, a world map it has for your world is there at once; otherwise **Get one from the Content Kit** fetches it.
+
+**What it is like.** Each map has a line for what the place is like. When you go there, the story is told it with the next reply, together with who is there. **Do not tell it** on the map's card takes the note back.
+
+**Keys and zoom.** The arrow keys or W A S D walk while the map has the focus, and your action button (Space, or the one chosen in the Activities settings) does what is near. The two magnifying glasses, or two fingers, bring the map closer. People who are not busy take a few steps now and then, unless your device asks for less motion.
+
+**Each world has its own maps.** The Scene's places change with the world profile, and so do the maps. Maps made before Explore moved here are brought over the first time you open Explore in a world they were made for.
+
+**Background and weather.** **While a map is open, the place and its weather show** either **on the chat** (the place's background, and weather over the chat, as without Explore) or **on the map** (the weather falls on the map, and the chat background is left as it is). The weather is only ever drawn in one of the two.
+
+**Visual Novel mode.** Explore steps aside while SillyTavern's Visual Novel mode is on, and says so. The button there switches it off; SillyTavern's User Settings switch it on again.
+
+The maps are kept in `user/files/worldkit-explore.json`, the pictures in `user/images/worldkit-explore`.
+
+### Expression sprites
+
+The **Expression sprites** part of the Scene pane shows a sprite outside the chat for everyone in the scene, the way SillyTavern's Character Expressions shows the sprite of the card you chat with, except that a group scene gets one sprite per person, side by side. It needs the Scene module on, and it is off by default; while the switch in its header is off nothing is drawn, read or asked.
+
+**Who shows.** The people in the scene, as Worldkit tracks them for everything else: a speaker tag (`⟦Seraphina⟧`, or `[[Seraphina]]`) in a reply puts that person in, an alias in the tag counts as the card, and and someone who has not spoken for three messages steps out. Only people with a Worldkit card get a sprite; the status line under the switch says, for each person in the scene, which folder their sprite comes from, which expression is shown and why, or why nobody is drawn.
+
+**Who's showing.** In a crowded scene you choose who stands beside the chat. **Who's showing in this scene** in the pane, and **Who's showing** in the wand menu beside the chat box (quicker on a phone), list everyone in the scene with a tick each: untick someone to take their sprite off, and the others move up to fill the room under **Most shown at once**. **Show everyone** puts them all back and **Switch everyone off** clears the row so you can tick just the few you want. A switch is kept with the chat, since who crowds one scene says nothing about another story; someone new who joins the scene shows until you untick them.
+
+**Where the pictures come from.** Each card uses a SillyTavern sprite folder, the same folders Character Expressions uploads to (`characters/<folder>/` in your SillyTavern data). Set it under **Each person**, **Sprite folder**; left empty, the folder named after the character is used. Any number of characters can use one folder. A character file you export or import carries the folder's name, not the pictures. After changing sprites in Character Expressions press **Read the sprite folders again**.
+
+**Adding pictures from WorldKit (handy on a phone).** With a big cast, type in the search box above **Each person** to find someone by name, other name or category; the list keeps the search while you work in it. Under **Each person**, press **Sprites: add or change pictures**. It shows the 28 expressions as tiles, each with its picture or an empty slot. Tap a tile to pick a picture from your device for that expression. **Upload several** takes many pictures at once and puts each where its file name says (`joy.png` to joy, `anger-2.png` to anger, `smug.png` to a custom smug); a picture whose name is no expression is left out and listed. Pictures go into the person's sprite folder through SillyTavern's own upload, so Character Expressions sees them too, and a folder that does not exist yet is made.
+
+- Nothing is replaced without asking. When an expression already has a picture you choose **Replace** (the old picture is deleted) or **Add as another** (both are kept, and the old one stays the one shown). Upload several lists every picture it would replace and offers **Only add the new ones**.
+- Nothing is deleted except by the bin on a tile, which names the file and asks first. A deleted picture cannot be brought back from WorldKit.
+- When others use the same folder (the Seraphina test cast all do), the panel says so: a change shows for all of them. **Give <name> a folder of their own** points that person at a new folder named after them, and leaves the shared pictures as they are.
+
+**Moving portraits.** Someone with a moving portrait (added on their **Gallery** tab, the same one Tea Time and Share a Meal use) stands beside the chat with that instead of a sprite folder. They breathe and blink, their mouth moves for a new line, and each of the 28 expressions shows as the nearest face the portrait has: neutral, happy, angry, sad, surprised or blushing. Six people move at once at most, and anyone past that shows the still face. With reduced motion on they hold still. **Moving portraits for those who have one**, under **Brightness, moves and marks**, switches it off. The portrait beside the dialogue is not changed by any of this.
+
+**Which expression.** Each person's own newest lines decide it:
+- **Each person's own lines, by SillyTavern's classifier, and their delivery tags** asks the classifier Character Expressions is set to use (Local, Extras, LLM or WebLLM) about each person in the scene who speaks in a reply. With Cognition's **Check Emotions** on, its label for each speaker is used instead, so nothing is asked twice. With an LLM classifier at most three speakers are asked per reply, since each is one more request. A delivery tag in the same lines (`[excited]`, `[cry]`, `[anger]`) wins over the classifier, since the story model chose it for that line.
+- **Delivery tags only** reads the tags and asks nothing.
+- **Always the fallback** shows the fallback expression (neutral unless you pick another).
+
+A label the folder has no sprite for falls back to the nearest one of the 28 (happy becomes joy), then to the fallback, then to neutral.
+
+**Big animated pictures on a phone.** Any picture SillyTavern takes works, and making it smaller is never required. Animated expressions of several MB each can be slow on mobile data or an older phone, so lighter copies help there. `tools/shrink-sprites.py` in the WorldKit folder makes them for a whole folder at once (it needs Python and Pillow, `pip install pillow`): `python shrink-sprites.py "Seraphina" "Seraphina small"`. The copies are 720 pixels tall with every second frame, and your originals are only read. `--height`, `--keep-every` and `--quality` change that. Then add the copies with **Sprites: add or change pictures**. Without Python, any program or site that resizes animated WebP does the same: about 720 pixels tall, 12 to 15 frames a second, quality 75, saved as WebP with its see-through background.
+
+**Custom expressions.** Character Expressions keeps a list of custom expressions beside the 28, and WorldKit uses the same list. Add one under **Custom expressions** (a to z, numbers, - and _, and not starting with one of the 28, which are SillyTavern's own rules), or in Character Expressions; both see it, though SillyTavern's own settings show a new one after their next redraw. A custom expression gets a tile in every person's Sprites, an upload named after it (`smug.png`) goes to it, a tag such as `[smug]` picks it, and it can be the fallback. An LLM classifier is offered the custom expressions the way Character Expressions offers them; the Local classifier only knows the 28. Removing one asks first and only takes it off the list: its pictures stay in every folder. Where a folder has no picture for a custom expression, the nearest of the 28 is shown (smug shows pride).
+
+**Placing them.** **Side** puts the row left of the chat, right of the chat, or across the whole width behind the chat; a side with no room (a phone) uses the whole width. **Line up**, **Height**, **Spacing** (below zero they overlap; a row too wide for its side is squeezed to fit), **Move the row sideways** and **Raise the row** place the row as a whole. **Order** is the order they joined, by name, or your own order, set with the arrows under **Each person**. **Most shown at once** (5 by default, and 5 is recommended on a phone) keeps whoever spoke most recently. Whoever spoke last is drawn on top, and **Brighten whoever spoke last** dims the others.
+
+Each person also has their own **Size**, **Move sideways**, **Move up** and **Mirror**. **Place them by hand** lets you drag a sprite on the page (with a finger on a phone; the sprites come in front of the chat while you place them) and resize it with **Size** on the bar the menu folds to, so you see the change as you make it: tap a sprite (or pick a name, or **Everyone**), then use the slider or its - and + buttons. The mouse wheel over a sprite works too; each person keeps the place you give them until you press **Reset** (theirs) or **Reset everyone's place**. The WorldKit menu folds to a small bar at the top while you place them, so the page can be seen and the sprites dragged; press **Done placing** on the bar (or in the menu) when finished, or **Open the menu** to go back to the settings without stopping. Closing the menu, or pressing Escape, also ends placing, so the sprites never keep catching taps. Any time, the fold button beside the menu's close button folds it the same way. **Hide SillyTavern's own expression sprite while these show** (on by default) stops the card you chat with being drawn twice when Character Expressions is on too.
+
+**Visual Novel mode.** SillyTavern's Visual Novel mode (User Settings) moves the chat into a strip along the bottom of the screen, on a phone too. The sprites follow it by themselves: the row spans the whole width, in the middle, and by default stands on top of the chat strip so everyone is seen whole (**In Visual Novel mode, Stand**). **Behind the chat strip** makes them tall and lets the chat cover their legs, the way SillyTavern's own Visual Novel sprites look; on a phone that hides most of them, so keep **On top of the chat strip** there. **Height in Visual Novel mode** sizes them. When there are more people than fit across, they are made smaller rather than piled on top of each other. Switching Visual Novel mode on or off, or turning a phone, lays them out again.
+
+To try it: turn on Visual Novel mode in SillyTavern's User Settings, open a chat with the test cast, and have a reply tag two or three of them. On a phone, open the same chat in the phone's browser with Visual Novel mode on; the row stands above the chat strip, and **Who's showing** in the wand menu picks who is on.
+
+**Moves and marks.** Each has its own switch under **Brightness, moves and marks**. They are light: nothing loops, and a move plays once when an expression changes. With reduced motion on (on the device, or in SillyTavern's settings) only fades are kept.
+- **A small move when the expression changes**: a hop for joy and excitement, a shake for anger, a slow sink for sadness and grief, a lean for admiration and love, a jolt for surprise and fear.
+- **A mark beside the head**: a heart for love, sparkles for joy, a sweat drop for nerves, an anger mark, a question mark, an exclamation mark or a tear. It fades after a few seconds unless **Keep the marks showing** is on; **Mark size**, **Mark height** and **Mark sideways** place it. The marks are built in and work for every character. To use your own, press **Marks: use my own pictures** and tap a mark: your pictures go into one sprite folder (**Marks folder**, "WorldKit overlays" unless you change it), named after the mark (`heart.png`, `tear.png`). A picture named after a feeling (`smug.png`) is used for that feeling alone. The bin takes your picture away and the built-in mark shows again.
+
+**Trying it with Seraphina.** SillyTavern installs its sample character Seraphina with 28 expression sprites. `docs/examples/seraphina-sprite-cast.characters.json` is a test cast of four people who all use them: Seraphina, Elowen (alias "Elowen the Herbalist"), Thalia ("Sir Thalia") and Mira ("Mira the Bard"). Import it under **Characters, Import characters**, add them to a chat's cast, turn on the Scene module and **Expression sprites**, then have the story model write a reply such as this one (or edit the last reply into it):
+
+```
+⟦Seraphina⟧ [caring]"You're hurt. Sit, let me look at that."[/caring]
+⟦Elowen the Herbalist⟧ [excited]"A visitor! I brought willow bark!"[/excited]
+⟦Sir Thalia⟧ (Another stranger in the glade.)
+⟦Mira the Bard⟧ [laugh]"Don't mind Thalia."[/laugh]
+```
+
+All four stand beside the chat, each with their own expression from the same 28 pictures.
 
 
 ## Prompts tab
@@ -1038,7 +1391,7 @@ The note under each box says: "Default is the built-in prompt. Type in the box a
 ### Phone prompts and Tracker prompts
 
 - **Phone prompts** is a collapsible group, closed by default. It holds the phone's prompts, such as the **Phone System Prompt** and the prompts for selfies, drawings, objects and picture style.
-- **Tracker prompts** is also a collapsible group. It holds the reader instructions for Bonds, Vitals and Inventory, and others.
+- **Tracker prompts** is also a collapsible group. It holds the reader instructions for Vitals and Inventory, and others.
 - Some prompts are also shown in the page where they are used. The note says "Also in ..." and shows where. Editing in either place is the same edit.
 
 ### The main prompts
@@ -1046,7 +1399,7 @@ The note under each box says: "Default is the built-in prompt. Type in the box a
 - **Dialogue Format**: the instruction that asks the model for the speaker format. Also on **Writing Rules**.
 - **System Rules & Logic**: shown only in inline mode.
 - **Internal States: Instructions And Template**: shown only when Internal States is set to be written after the reply.
-- **Bonds: Reader Instructions**, **Vitals: Reader Instructions**, **Inventory: Reader Instructions**: the readers' instructions.
+- **Vitals: Reader Instructions**, **Inventory: Reader Instructions**: the readers' instructions.
 - **Phone System Prompt**: tells the model how to write phone texts. It has the placeholders `<<user>>` and `<<contact>>`. A preset called **Short replies** is available.
 - **Phone: Selfie Prompt**: the instruction for selfies. Its placeholders are `{NAME}`, `{LOOK}`, `{OUTFIT}`, `{EXPRESSION}`, `{BACKGROUND}`, `{POSE}`, `{TIME}`, `{REQUEST}`, `{SCENE}` and `{STYLE}`.
 - **Phone: Picture Style**, **Phone: Drawing**, **Phone: Object** and the phone's time-of-day prompts: other photo and scene instructions.
@@ -1080,22 +1433,22 @@ A **connection** is the AI service a part of Worldkit uses. A **connection profi
 ### How the page is laid out
 
 - The page title is **Connections**. An introduction explains that anything left on **Main API** uses your chat connection.
-- The trackers' connections sit together in a collapsible group called **Trackers**. It is open by default. Inside it are **Internal states**, **Bonds**, **Vitals** and **Inventory**.
-- Below the group are **Combat**, **Threads**, **Ban scan**, **Phone** and **Games**.
+- The trackers' connections sit together in a collapsible group called **Trackers**. It is open by default. Inside it are **Internal states**, **Vitals** and **Inventory**.
+- Below the group are **Combat**, **Cognition**, **Ban scan**, **Phone** and **Games**.
 
 The **Phone** and **Games** entries use the connection each module already has. Changing them here changes the same setting.
 
 ### How to use it
 
 1. Open the Worldkit menu and go to **Connections**.
-2. Find the helper you want (for example, **Bonds**).
+2. Find the helper you want (for example, **Vitals**).
 3. Open its dropdown and choose a connection profile, or leave it on **Main API (same as chat)**.
 
 ### Tips and gotchas
 
 - A helper on a different connection may cost a different amount. Check your AI service's prices.
 - If a connection is not available, Worldkit falls back to your main API.
-- Threads and the ban scan say **Empty means your main API**.
+- The ban scan says **Empty means your main API**.
 
 ---
 
@@ -1161,16 +1514,26 @@ To make the speaker format reliable, and to stop repeated or unwanted phrases.
 
 ### Turn it on
 
-Open the Worldkit menu and go to **Writing Rules**. Most of these switches are on or off directly.
+Open the Worldkit menu and go to **Writing Rules**. Each feature is a card under a heading: its switch comes first, then its name and what it does. Tap the name to open its settings.
+
+| Heading | Cards |
+| --- | --- |
+| **Speakers** | Dialogue Format, How Speakers Are Read |
+| **Scene** | Scene Header, Character Image Prompts |
+| **Tags and sounds** | Delivery Tags, Hide Tags That Are Not On Your Lists, Sound Effects |
+| **Secrets and twists** | Hidden Identities, Knives |
+| **Repetition** | Ban List |
+
+Inside a card, **What the model is told** holds the prompt and **Where it goes in the prompt** its place. Hidden Identities and Knives have a list instead of a switch, and the card shows what it is set to. You can set up a card that is off; a line in it says so. On a phone one card is open at a time.
 
 ### How to use it
 
-1. Switch on **Ask The Model To Format Dialogue** (on by default). It asks the model for the speaker line that Worldkit reads.
-2. Choose **Speaker Detection**. The choices are **Speaker Tag only**, **Tag and legacy styles** and **Legacy styles only (upstream)**. The default is the speaker tag only.
-3. Set **Speaker Tag Brackets** (open and close), up to 8 characters each.
+1. Switch on **Dialogue Format** (on by default). It asks the model for the speaker line that Worldkit reads.
+2. Open **How Speakers Are Read** and choose **Speaker Detection**. The choices are **Speaker Tag only**, **Tag and legacy styles** and **Legacy styles only (upstream)**. The default is the speaker tag only.
+3. Set **Speaker Tag Brackets** (open and close), up to 8 characters each. They are greyed out with **Legacy styles only**, which does not read them.
 4. Add words that are not speakers under **Not Speakers**, so that they are not read as names.
 5. Switch on **Lenient Name Matching** to match names regardless of capital letters.
-6. To ban phrases, use **Stop The Model Repeating Itself** (see below).
+6. To ban phrases, switch on **Ban List** (see below).
 
 ### What you will see
 
@@ -1178,23 +1541,26 @@ When it works, each speaker's line is styled and drawn with their portrait.
 
 ### Settings explained
 
-- **Ask The Model To Format Dialogue**: asks the model for the speaker format.
+- **Dialogue Format** (Ask The Model To Format Dialogue): asks the model for the speaker format.
 - **Manage In SillyTavern's Prompt List**: lets the dialogue prompt be managed from SillyTavern's own prompt list instead. Off by default.
 - **Format Reminder Depth** (advanced): how far back the format reminder is placed in the story.
-- **Stop The Model Repeating Itself**: turns on the ban list. The ban list stops phrases the model keeps repeating. Off by default.
+- **Ban List** (Stop The Model Repeating Itself): turns on the ban list. The ban list stops phrases the model keeps repeating. Off by default.
 - **Scan Depth** (advanced): how far back the ban scan reads.
 - **Speaker Detection**: described above.
 - **Speaker Tag Brackets**: the characters that wrap the speaker name.
 - **Not Speakers**: words never read as names.
 - **Lenient Name Matching**: matches names without caring about capital letters.
 
-#### Other sections on this page
+#### The other cards on this page
 
 - **Hidden Identities**: lets a character be known by another name, or not at all, to chosen people. See [Hidden identities](#hidden-identities-secret-alter-egos-and-disguises).
-- **Scene Header**: the prompt that asks the model to open each reply with a place, weather and time line, which the [Scene](#scene) module reads.
-- **Delivery Tags**: lets the model mark how a line is spoken (for example whispered), so the line can be styled and, with ElevenLabs voices, performed. Each tag has its own style.
+- **Scene Header**: the prompt that asks the model to open each reply with a place, weather and time line, which the [Scene](#scene) module and Explore read. It is on for new installs; an install from before this change keeps its own setting. Switch it off if your preset already asks for such a line.
+- **Delivery Tags**: lets the model mark how a line is spoken (for example whispered), so the line can be styled and, with ElevenLabs or Chatterbox voices, performed. Each tag has its own style.
 - **Sound Effects**: off by default. When on, the model is told the names of the sounds in your sound map and can write `[sfx:name]` in a reply. Each one shows as a small tappable chip under the text; you can also let a new reply play its sounds by itself. Set the map address (empty uses the Content Kit sound pack), the volume, and a **Play a sound** test button. The list of names costs tokens on every reply, and the token estimate is shown.
-- **Speak buttons**: a button on each message reads it aloud. A line already saved shows a filled, green button so you know replaying it costs nothing.
+- **Hide Tags That Are Not On Your Lists**: hides tags the model makes up, like `[giggles nervously]`, in the chat and in what is sent back to the model. Your saved messages are not changed.
+- **Character Image Prompts**: lists the saved image prompt of everyone in the last few messages, so the model reuses those tags when it writes an image prompt.
+- **Knives**: when a saved twist is offered to the story. See [Knives](#knives).
+- **Speak buttons** (set under **Modules**, **Voices**, not here): a button on each message reads it aloud. A line already saved shows a filled, green button so you know replaying it costs nothing.
 
 #### The ban list
 
@@ -1262,54 +1628,76 @@ The chat reflects each choice straight away.
 
 ### What it is
 
-A tab that fetches the separate **Worldkit-Content** repository (sample worlds, character packs, a lorebook, item lists, scene maps, a sound pack, regex looks and phone workflows) and lets you import each piece with one press.
+A tab that lists what the separate **Worldkit-Content** repository has (sample worlds, character packs, a lorebook, item lists, scene maps, artwork, sounds, regex looks and picture workflows) and downloads only the pieces you choose. **Import** on a ComfyUI workflow saves it straight into your profile's own folder, `data/<your user>/user/workflows/`; pick it afterwards from the drop-down in the Phone's ComfyUI settings.
 
 ### Why you might want it
 
-The extension works fully without it, so these extras are only downloaded if you ask.
+WorldKit works fully without it. Fights, the battle map, the terrain and the figures are drawn by WorldKit itself; pictures and sounds only dress them up.
 
 ### How to use it
 
-1. Open the Worldkit menu and go to **Content Kit**. The address is already filled in.
-2. Press **Download**. SillyTavern fetches the repository with git, the same way **Extensions, Install extension** does. **Update** later pulls the newest version.
-3. Open a section and press **Import** on the piece you want. Pressing it again on something already imported refreshes it in place and never makes a copy.
-4. To take something back out, press **Remove** on it. It lists exactly what will be removed and asks first. This works for world types, character packs, lorebooks, item lists, scene maps, the sound map and regex scripts.
-5. **Delete download** removes the downloaded folder from your computer. Anything you imported stays until you use **Remove** on it.
+1. Open the Worldkit menu and go to **Content Kit**. It asks GitHub for the list. Nothing is downloaded yet.
+2. The page has a heading for each area: **Worlds and characters**, **Maps and pictures**, **Sounds and looks**, and **Workflows and tools**. Under a heading is a folding card for each kind of thing, such as **Worlds** or **Family trees and circles**, with a line saying what it is. A kind with nothing in it is not shown.
+   - The end of a card's header says how many there are (**10**), or how many you have (**2 of 10 added**, **1 of 3 downloaded**), so you can see it without opening the card.
+   - Tap the card to open it. A line with an **i** is advice. Each box under it is one thing, with its own buttons; a green edge and a tick mark the ones you have. A card stays open after an import and when you come back. On a phone one card is open at a time.
+3. Press **Import** on a world, a character pack, a look and so on. (A look is a set of regex scripts: **Import all** adds the set, and **One script at a time** lists them.) That one file is fetched and goes into Worldkit. Pressing it again refreshes it and never makes a copy.
+   - A **world with people and rules together** is added to your saved worlds, beside the one you are in, which is not changed. Open it in World Management. To start it afresh, press **Remove** and import it again; that deletes what you played there.
+   - **Family trees and circles** are for when you have the characters already. They go into the world you have open, for all its chats. Import the characters first: the trees find them by name. Nothing already in your tree is changed, and **Remove** takes out only what the file added.
+4. Press **Download** on artwork or sounds. Only that pack is fetched. A big sound library asks which categories you want and fetches only those; **Change** lets you pick again.
+5. **Tools** are programs for your own computer, under **Workflows and tools**, such as the **Expression Animator**, which makes expression pictures breathe, blink and talk. **Download** saves a zip where your browser keeps downloads, and **Guide** opens its instructions. Nothing is added to SillyTavern.
+6. **Remove** takes it off again. For a pack, that deletes exactly the files it brought.
+7. **Update** appears on a pack when a newer version is out.
+
+**Downloading everything.** Open **Address and full download** at the top and press **Download everything**. SillyTavern fetches the whole repository with git, the same way **Extensions, Install extension** does. If you already have the whole kit it keeps working as before. To keep only parts of it, press **Delete download** there, then pick what you want.
 
 ### Tips and gotchas
 
-- **Remove** finds things by name or id, so something of yours that shares a name with an imported character, item or place goes too. Read the list in the confirmation.
+- **Remove** on an imported piece finds things by name or id, so something of yours that shares a name with an imported character, item or place goes too. Read the list in the confirmation.
 - Removing a character pack leaves its portrait files on disk. **Advanced, Delete all character portraits** clears those.
-- After pressing **Update** here, SillyTavern's own Extensions list no longer shows Worldkit-Content as needing an update.
+- Battle figures and maps you added yourself are never written over by a pack.
+- Choosing pieces works with an address on github.com. GitHub answers a limited number of questions an hour; if it stops, wait a while. What you have keeps working.
+- Chosen packs belong to one SillyTavern user. **Share with all users** is for the whole download.
 
 ---
 
-## Activities (beta)
-
-> **Beta.** Activities is still being built. Some tiles say "Coming soon", and things may change.
+## Activities
 
 ### What it is
 
-A hub of things to do with a character, or alone, opened with the green floating button. Tabs: Leisure, Study, Crafting and Training (Training is not built yet).
+A hub of things to do with a character, or alone, opened with the green floating button. Tabs: Leisure, Study, Crafting, Training and Missions.
 
 ### Turn it on or off
 
 It is on by default. In **Modules, Activities**, **Activities on** switches the whole module off, and **Show the button** hides only the button.
 
+### On the screen
+
+Every activity fits the window without scrolling; only the chat and **How to play** scroll. A long list turns into pages, with arrows under it. On a phone an activity fills the whole screen, also sideways, and **Open chat** at the bottom lays the talk over it.
+
 ### What you can do
 
-- **Tea Time:** pick a tea, steep it, pour it in the right moment, offer a plate and talk. The guest reacts to the tea, the food and the talk.
-- **Cooking:** a hands-on kitchen (chop, stir, sear, season, pour, plate). **Classic cooking** switches to three timing taps. **Share a Meal** serves the dish to a character afterwards.
-- **Fishing and Gardening:** wait for a bite and reel it in, or tend beds over several days.
+- **Tea Time:** pick a tea, steep it, pour it in the right moment, offer a plate or something from your pack (one is used up when you finish), and talk. The guest reacts to the tea, the food and the talk.
+- **Cooking:** a busy kitchen with different steps for every dish, such as scaling, kneading, frying, grilling and seasoning. The **Recipe creator** builds a recipe from your items, has one written by your model, or takes one pasted from a chat. **Share a Meal** serves the dish to a character afterwards.
+- **Share a Meal:** choose a dish and eat with somebody, no cooking needed. Food from your pack can go on the table too, and one you cooked well counts for more.
+- **A portrait for the table:** on a character's profile, **Gallery**, **Tea Time and Share a Meal portrait** takes an upload or one of their pictures. The best size is 800 x 1200, upright. See [the portrait guide](ACTIVITIES.md#portraits-for-tea-time-and-share-a-meal).
+- **Fishing and Gardening:** cast near a shadow, strike when the float goes under and keep the line's tension in the green; or keep plants happy three visits in a row, coming back later in between. A caught fish can go into any recipe that asks for a fish.
+- **Rhythm Duel:** a sparring bout to a beat, or to a song of your own from the music folder.
+- **Skill Drills:** a drill for every skill of the world, weapons included. An exam uses the drills of its own skill.
+- **Signs in a Row:** repeat a chain of signs that grows by one each time.
+- **Survival Dodge:** stay out of everything that comes for 75 seconds.
+- **Quest Run:** a run with a job to do, another one in each world: rescue villagers, bury souls, take a relic out of a dungeon, or carry orders on the gear.
 - **Crafting:** alchemy and smithing.
 - **Study:** a matching-pairs game that builds what a character knows.
+- **Missions:** a dungeon for you and up to three others, on Easy, Normal or Hard. Climb a map that is new every time, choose your way past fights, elites, **?** places, treasure and camps, and beat the boss. Fights are in the Combat window. **Make a dungeon with AI** makes more. See [Missions](ACTIVITIES.md#missions).
+- **Who can come:** anybody in the world. Only a card whose **Persona** box is ticked, or one with your persona's name, is left out, because that is you.
+- **Done with someone:** the partner remembers it in Cognition, once a day in the story. See [From Activities](#cognition) under Cognition.
 - **Your own activities:** see `docs/MAKE-AN-ACTIVITY.md`. **Customize** renames activities and terms for a world; see `docs/ASSETS-README.md` for art and sounds.
 
 ### Settings
 
-The Activities pane groups its settings: **General** (on, button, How to play), **Table talk and the model** (talk, built-in lines, cooldowns, messages sent), **How the games play** (classic cooking, easier timing, study board, difficulty, controls, action keys), **Skills and energy** (XP, bond nudges, energy cost, story minutes) and **Music and sound** (music, volume, sound map address).
+The Activities pane groups its settings: **General** (on, button, How to play), **Table talk and the model** (talk, built-in lines, cooldowns, messages sent), **How the games play** (easier timing, study board, difficulty, controls, action keys), **Skills and energy** (XP, energy cost, story minutes) and **Music and sound** (music, volume, music folder, sound map address).
 
-- Energy cost only works while the Vitals tracker is on and tracks energy. Bond nudges only matter while Bonds is on.
+- Energy cost only works while the Vitals tracker is on and tracks energy.
 - The sound map address points at a sound map file of your own. An example is in `docs/examples/sound-map-example.json`. A missing file is silent.
 
 ---
@@ -1332,8 +1720,11 @@ Open the Worldkit menu and go to **Advanced**.
 4. To save a full backup, click **Backup Export everything**.
 5. To restore a backup, click **Import a backup** and choose the file. Read the warning first.
 6. To clear every character's pictures, click **Delete all character portraits** under **Portraits**. It says how many files will go and asks first. Cards and their text stay, and so do the faces for strangers.
+7. To tidy portraits, click **Check portraits** under **Portraits**. It puts back portrait files a character lost from its list, moves any portrait still kept inside the settings onto disk, and takes exact copies off each character's list. It deletes no files.
 
-Portraits are saved in `user/images/world-kit`. Pictures saved by older versions sit in `user/images/sillynpc` or `user/images/worldkit`; they keep working and are included when you delete all portraits.
+Portraits are saved in `user/images/world-kit`, named after the character's id (`<id>_portrait_<time>.png`), so renaming a character, or two characters sharing a name, never mixes up whose portrait is whose. Pictures saved by older versions are named after the character's name, or sit in `user/images/sillynpc` or `user/images/worldkit`; they stay where they are, keep working and are included when you delete all portraits. WorldKit makes `user/images/world-kit` only when it saves the first portrait, and never makes the old folders: if a fresh install of an earlier version left empty `sillynpc` or `worldkit` folders there, you can delete them by hand.
+
+With SillyTavern open in two places at once (two tabs, or a phone and a computer), a portrait added in one is no longer lost when the other saves: before saving, Worldkit merges in the portraits the other one saved. The same goes for the faces for strangers: a copy of the pool is kept in `user/files/worldkit-faces.json`, so a face added in one place is not lost and a face taken out does not come back. Adding a picture that is already in the pool does not add it twice.
 
 Your Worldkit characters are kept in their own file, `user/files/worldkit-characters.json` in your profile's folder, rather than inside SillyTavern's `settings.json`. A profile from an older version is moved over automatically the first time it loads. **Export everything** still includes the characters.
 
@@ -1361,13 +1752,13 @@ When **Show Every Setting** is on, extra fields appear on the other pages, marke
 Each item says what you may see, and what to try. Items marked (code reading) were found from the code and have not been tested in a running copy.
 
 - **The chat is not decorated (no portraits, no coloured speech).**
-  Check **Writing Rules**, and make sure **Ask The Model To Format Dialogue** is on. Check that your persona or preset does not ask for a different layout.
+  Check **Writing Rules**, and make sure the **Dialogue Format** switch is on. Check that your persona or preset does not ask for a different layout.
 
 - **A tracker does nothing.**
   Check that its master switch is on (for example **Track Inventory**). A tracker that is switched off does nothing. Check the connection on **Connections**.
 
 - **A tracker's notes are missing or empty.**
-  Check that a chat is open. Trackers keep notes per chat. Check the **Reply Budget**; if the reader's reply was cut short, raise it. Use **Read the latest reply now** (Inventory) or the update button (Bonds) to try again.
+  Check that a chat is open. Trackers keep notes per chat. Check the **Reply Budget**; if the reader's reply was cut short, raise it. Use **Read the latest reply now** (Inventory) to try again.
 
 - **Items or money are not where I expect.**
   The inventory is kept per chat. Switch to the chat where you added them.
@@ -1394,15 +1785,15 @@ Each item says what you may see, and what to try. Items marked (code reading) we
   Check the mode under **Send phone texts to the main chat**. In Manual mode, use the button or `/phone-send-texts`.
 
 - **Voice notes do not play.**
-  Check that AllTalk is running and that the address is correct. Use the computer's LAN address if you are on another device.
+  Under **Modules**, **Voices**, press **Test**. Check that AllTalk or Chatterbox is running and that the address is correct. Use the computer's LAN address if you are on another device.
 
 - **World Management shows "World Management failed" or the star button does nothing.**
   (code reading) The page appears to use two functions for the default world without importing them. This would affect the world list whenever a world exists. Try the other World Management buttons. This has not been tested in a running copy.
 
-- **Threads show "Nothing outstanding yet".**
-  Threads fill up as the story goes. Use **Read the story so far** for an older chat.
+- **Cognition shows nothing for an older chat.**
+  Cognition fills up as the story goes. Use **Catch up** on the Cognition screen to read earlier messages.
 
-- **Threads or trackers are slow.**
+- **Cognition or trackers are slow.**
   Each one adds a request on every message. Turn off trackers you do not need, or set a cheaper connection.
 
 - **A setting is missing.**

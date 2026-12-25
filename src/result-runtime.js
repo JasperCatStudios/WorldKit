@@ -1,3 +1,4 @@
+import { forStory } from './who.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import {
@@ -38,7 +39,16 @@ function box(id) {
     Object.assign(b.cfg, normalizeResultInjection(b.cfg));
     b.pending = normalizePending(b.pending);
     b.armed = b.armed === true;
+    if (typeof b.chat !== 'string') b.chat = '';
     return b;
+}
+
+const openChat = () => { try { return String(getContext()?.chatId ?? ''); } catch { return ''; } };
+
+/** The waiting report, if it was made in the chat that is open now (one from before this was kept has no chat and goes anywhere). */
+function pendingHere(b) {
+    if (!b.pending) return null;
+    return !b.chat || b.chat === openChat() ? b.pending : null;
 }
 
 /** The settings of one module's result injection (edited in place by the Modules tab). */
@@ -48,8 +58,8 @@ export function resultSettings(id) { return box(id).cfg; }
 export function resultStatus(id) {
     const b = box(id);
     // For knives, "waiting" means somebody in the scene has an unused knife.
-    const pending = id === 'knives' ? normalizePending({ text: drawKnife()?.report }) : b.pending;
-    return { pending, armed: b.armed, mode: b.cfg.mode };
+    const pending = id === 'knives' ? normalizePending({ text: drawKnife()?.report }) : pendingHere(b);
+    return { pending, armed: b.armed && Boolean(pending || id === 'knives'), mode: b.cfg.mode };
 }
 
 /**
@@ -61,10 +71,24 @@ export function queueResult(id, text, { force = false, append = false } = {}) {
     const b = box(id);
     if (b.cfg.mode === 'off' && !force) return false;
     // append: a report that has not gone yet keeps its text and gains this (two fights before one reply)
-    const joined = append && b.pending?.text ? `${b.pending.text}\n${text}` : text;
+    const here = pendingHere(b);
+    const joined = append && here?.text ? `${here.text}\n${text}` : text;
     const pending = normalizePending({ text: joined, at: Date.now() });
     if (!pending) return false;
     b.pending = pending;
+    // A fight in one chat is not the story of another: the report waits for the chat it was made in.
+    b.chat = openChat();
+    saveSettings();
+    return true;
+}
+
+/** Changes part of the waiting report (to '' takes it out). True when it was in there. */
+export function replaceResult(id, from, to = '') {
+    const b = box(id);
+    const text = pendingHere(b)?.text;
+    if (!from || !text?.includes(from)) return false;
+    b.pending = normalizePending({ ...b.pending, text: text.replace(from, () => to).replace(/\n{2,}/g, '\n') });
+    if (!b.pending) b.armed = false;
     saveSettings();
     return true;
 }
@@ -89,6 +113,9 @@ function turnKey(type) {
         const ctx = getContext();
         const chat = Array.isArray(ctx.chat) ? ctx.chat.slice() : [];
         if ((type === 'regenerate' || type === 'swipe') && chat.length && !chat[chat.length - 1]?.is_user) chat.pop();
+        // Your own new message is left out too: whether it is in the chat yet when this runs differs
+        // between a send and a swipe, and the turn must key the same for both.
+        while (chat.length && chat[chat.length - 1]?.is_user) chat.pop();
         const last = chat[chat.length - 1];
         return [ctx.chatId ?? '', chat.length, last?.send_date ?? '', String(last?.mes ?? '').length].join('|');
     } catch { return ''; }
@@ -98,29 +125,32 @@ function turnKey(type) {
 function place(id, text) {
     const cfg = box(id).cfg;
     if (cfg.inList && promptListAvailable()) {
-        placeWritingPrompt(KEYS[id], text, { inList: true, depth: cfg.depth, order: cfg.order, name: NAMES[id] });
+        placeWritingPrompt(KEYS[id], forStory(text), { inList: true, depth: cfg.depth, order: cfg.order, name: NAMES[id] });
         return;
     }
     placeWritingPrompt(KEYS[id], '', { inList: false });
     const role = extension_prompt_roles[String(cfg.role).toUpperCase()] ?? extension_prompt_roles.SYSTEM;
-    setExtensionPrompt(KEYS[id], text, extension_prompt_types.IN_CHAT, cfg.depth, false, role);
+    setExtensionPrompt(KEYS[id], forStory(text), extension_prompt_types.IN_CHAT, cfg.depth, false, role);
 }
 
 function blockFor(id, report) {
     const b = box(id);
-    return resultBlockText({ id, report: report ?? b.pending?.text, user: name1 || 'the player', instruction: b.cfg.instruction });
+    return resultBlockText({ id, report: report ?? pendingHere(b)?.text, user: name1 || 'the player', instruction: b.cfg.instruction });
 }
 
 /** What would go now, without spending the waiting report (or a knife). */
 export function previewResult(id) {
     const b = box(id);
-    const pending = id === 'knives' ? normalizePending({ text: drawKnife()?.report }) : b.pending;
+    const pending = id === 'knives' ? normalizePending({ text: drawKnife()?.report }) : pendingHere(b);
     const res = chooseResult({ cfg: { ...b.cfg, chance: 100 }, pending, armed: b.cfg.mode !== 'off', since: Infinity });
     return { fire: res.fire, reason: res.reason, text: res.fire ? blockFor(id, pending?.text) : '' };
 }
 
 function onGeneration(id, type, _options, dryRun) {
-    if (dryRun || type === 'quiet' || type === 'impersonate') return;
+    if (dryRun) return;
+    // A placed block stays until replaced: a background request or an impersonation gets none,
+    // and the next story reply (a swipe too, from the turn cache) puts it back.
+    if (type === 'quiet' || type === 'impersonate') { try { place(id, ''); } catch { /* not ready */ } return; }
     try {
         const b = box(id);
         // Off still delivers a result somebody asked for with the button.
@@ -137,7 +167,7 @@ function onGeneration(id, type, _options, dryRun) {
             return;
         }
         const drawn = id === 'knives' ? drawKnife() : null;
-        const pending = id === 'knives' ? normalizePending({ text: drawn?.report }) : b.pending;
+        const pending = id === 'knives' ? normalizePending({ text: drawn?.report }) : pendingHere(b);
         const res = chooseResult({ cfg: b.cfg, pending, armed: b.armed, since: since[id] });
         if (!res.fire) {
             since[id] += 1;

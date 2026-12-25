@@ -121,12 +121,12 @@ async function offerCandidates({ phrases, notPeople, read }) {
 }
 
 /** Renders the panel into a container, and redraws itself as things change. */
-export function renderBanList(container) {
+export function renderBanList(container, { onPageChange } = {}) {
     if (!container) return;
     container.replaceChildren();
     container.className = 'sillynpc-ban-panel';
 
-    const redraw = () => renderBanList(container);
+    const redraw = () => renderBanList(container, { onPageChange });
 
     // How it is being enforced, said before the list rather than after: whether these are
     // banned or merely requested changes what the list means.
@@ -173,13 +173,16 @@ export function renderBanList(container) {
                 toastr.success(
                     `Banned ${banned} phrase(s), and added ${ignored} to Not Speakers.`,
                     PRODUCT_NAME);
+                // The Not Speakers box is on the page around this panel, not in it: left as it
+                // was, it shows the old list, and the next key typed in it saves that old list
+                // over the names just added.
+                if (ignored > 0 && onPageChange && container.isConnected) { onPageChange(); return; }
             }
         } catch (err) {
             console.error(LOG_PREFIX, 'Ban scan failed', err);
             toastr.error(String(err?.message || err), PRODUCT_NAME);
-        } finally {
-            redraw();
         }
+        redraw();
     });
 
     const add = document.createElement('button');

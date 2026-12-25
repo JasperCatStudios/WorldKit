@@ -183,3 +183,76 @@ export function resolvePreset(preset, dbItems) {
 }
 
 export { slug as itemSlug };
+
+/**
+ * Saves one item into the database: replaces the item with the same id (yours, or your edit of a built-in, which then
+ * takes the built-in's place), or adds it. Returns the new database; never edits the one given.
+ */
+export function saveDbItem(database, raw) {
+    const have = normalizeItemDatabase(database);
+    const item = normalizeDbItem(raw);
+    if (!item) return have;
+    const at = have.items.findIndex(i => i.id === item.id);
+    const items = have.items.slice();
+    if (at >= 0) items[at] = item; else items.push(item);
+    return { ...have, items };
+}
+
+/** Takes your item (or your edit of a built-in, which brings the built-in back) out of the database. */
+export function removeDbItem(database, id) {
+    const have = normalizeItemDatabase(database);
+    return { ...have, items: have.items.filter(i => i.id !== id) };
+}
+
+/** The same for presets. */
+export function savePreset(database, raw) {
+    const have = normalizeItemDatabase(database);
+    const preset = normalizePreset(raw);
+    if (!preset) return have;
+    const at = have.presets.findIndex(p => p.id === preset.id);
+    const presets = have.presets.slice();
+    if (at >= 0) presets[at] = preset; else presets.push(preset);
+    return { ...have, presets };
+}
+
+export function removePreset(database, id) {
+    const have = normalizeItemDatabase(database);
+    return { ...have, presets: have.presets.filter(p => p.id !== id) };
+}
+
+/** Whether an item or preset of yours stands in for a built-in one (so deleting it brings the built-in back). */
+export const editsBuiltIn = (id) => EXAMPLE_ITEMS.some(i => i.id === id) || BUILTIN_PRESETS.some(p => p.id === id);
+
+/** An id for a new item of yours that is not taken. */
+export function freeItemId(items, name) {
+    const taken = new Set((items || []).map(i => i.id));
+    const base = `my_${slug(name) || 'item'}`;
+    let id = base;
+    for (let k = 2; taken.has(id); k++) id = `${base}_${k}`;
+    return id;
+}
+
+/** An id for a new preset that no preset (yours or built in) has, so adding one never replaces another. */
+export function freePresetId(presets, name) {
+    const taken = new Set((presets || []).map(p => p.id));
+    const base = `preset_${slug(name) || 'new'}`;
+    let id = base;
+    for (let k = 2; taken.has(id); k++) id = `${base}_${k}`;
+    return id;
+}
+
+/** Items matching a search (name, category, description, stats) and a category ('' for all), sorted by category then name. */
+export function filterDbItems(items, { search = '', category = '' } = {}) {
+    const want = String(search).trim().toLowerCase();
+    return (items || [])
+        .filter(i => !category || i.category === category)
+        .filter(i => !want || [i.name, i.category, i.desc, i.stats, i.owner].some(v => String(v ?? '').toLowerCase().includes(want)))
+        .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+}
+
+/** The categories in use, with how many items each has, sorted by name. */
+export function itemCategories(items) {
+    const counts = new Map();
+    for (const i of items || []) counts.set(i.category, (counts.get(i.category) || 0) + 1);
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, count]) => ({ name, count }));
+}

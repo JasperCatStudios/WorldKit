@@ -5,7 +5,6 @@
  *
  * The total is the drink's taste score (liked +2, disliked -1), the food's (liked +2, disliked -2, anything else +1, none 0), how well
  * the drink was made (the steeping: 0 to 2), one point for talking while hosting and one for setting the table nicely (a meal). It is graded perfect, good, fair or poor.
- * A good or perfect result nudges the bond a little (the caller applies the once-a-day rule); a poor one costs nothing.
  *
  * Pure: no DOM, no SillyTavern imports. Chance is injected.
  */
@@ -66,7 +65,8 @@ export const brewPoints = (perf) => (perf >= 0.85 ? 2 : perf >= 0.55 ? 1 : 0);
  * @param {{ drink: string, food?: { name: string, kind?: string } | null, perf: number, said?: number, brewWord?: string, prefs?: object }} a
  */
 export function hostSession({ guest = '', drink = '', food = null, perf = 0, said = 0, brewWord = '', extra = 0, prefs } = {}) {
-    const bring = food && food.name ? { kind: food.kind === 'gift' ? 'gift' : 'food', name: food.name } : null;
+    // A thing brought from the pack has no kind and is checked as a gift and as food; only a named kind is kept.
+    const bring = food && food.name ? { kind: food.kind === 'gift' || food.kind === 'food' ? food.kind : null, name: food.name } : null;
     const teaScore = scoreTea(drink, prefs);
     const foodScore = scoreBring(bring, prefs);
     const brew = brewPoints(perf);
@@ -96,13 +96,12 @@ export function cannedReaction(reaction, rng = Math.random) {
 }
 
 /**
- * What a result is worth: the grade, small level XP, and a bond nudge for good or perfect (as Tea Time always did).
- * @returns {{ grade: string, levelXp: number, bonds: { meter: string, amount: number }[], milestone: string|null }}
+ * What a result is worth: the grade and small level XP.
+ * @returns {{ grade: string, levelXp: number }}
  */
-export function hostRewards(session, { affection = 0, highAffection = 60 } = {}) {
+export function hostRewards(session) {
     const grade = hostGradeOf(session.total);
-    const bonds = grade === 'perfect' ? [{ meter: 'affection', amount: 2 }, { meter: 'trust', amount: 1 }] : grade === 'good' ? [{ meter: 'affection', amount: 1 }] : [];
-    return { grade, levelXp: Math.round(10 * (GRADE_XP[grade] ?? 0.3)), bonds, milestone: grade === 'perfect' && Number(affection) >= highAffection ? 'tea_perfect' : null };
+    return { grade, levelXp: Math.round(10 * (GRADE_XP[grade] ?? 0.3)) };
 }
 
 /** Plain words about the session for the partner's talk. */

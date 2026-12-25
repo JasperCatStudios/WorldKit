@@ -9,6 +9,8 @@
  * keep a pack for anyone in the scene as well.
  */
 
+import { parseJsonReply } from './cognition-extract-core.js';
+
 export const INVENTORY_TIMINGS = Object.freeze({ request: 'After The Reply', manual: 'Only When I Press Update' });
 export const INVENTORY_POSITIONS = Object.freeze({ chat: 'In the chat', prompt: 'In the prompt', before: 'Before the prompt' });
 export const INVENTORY_ROLES = Object.freeze({ system: 'System', user: 'User', assistant: 'Assistant' });
@@ -74,6 +76,8 @@ export function newPerson(name, { player = false } = {}) {
 
 export function normalizePerson(raw) {
     const p = newPerson(text(raw?.name) || 'Unknown', { player: raw?.player });
+    // The card's id, beside the name: the name stays for people without a card, and for a card made again.
+    if (raw?.id) p.id = String(raw.id);
     p.tracked = raw?.tracked === undefined ? true : Boolean(raw.tracked);
     p.gold = int(raw?.gold, 0, 0, 999999999);
     p.items = (Array.isArray(raw?.items) ? raw.items : []).map(normalizeItem).filter(Boolean);
@@ -216,7 +220,9 @@ export function applyTurn(store, update, settings, ctx = {}) {
         }
         for (const it of Array.isArray(row.remove) ? row.remove : []) {
             const itemName = clean(it?.name);
-            const qty = String(it?.qty).toLowerCase() === 'all' ? null : (it?.qty ?? 1);
+            // Only "all" takes the whole stack; a count the reader garbled ("two", "1x") takes one.
+            const asked = it?.qty ?? 1;
+            const qty = String(asked).toLowerCase() === 'all' ? null : (Number.isFinite(Number(asked)) ? asked : 1);
             if (itemName && takeItem(person, itemName, qty, { now, why: why || 'story' })) {
                 changes.push({ name: person.name, stat: 'item', text: `-${itemName}`, why });
                 touched = true;
@@ -233,13 +239,43 @@ export function applyTurn(store, update, settings, ctx = {}) {
     }
     if (ctx.key !== undefined) {
         store.turns = store.turns.filter(t => t.key !== String(ctx.key));
-        store.turns.push({ key: String(ctx.key), swipeId: ctx.swipeId ?? 0, messageId: ctx.messageId, before, changes, at: now });
+        // What each person looked like once this turn ran, so taking it back later can tell whether
+        // anything (a hand edit, a command) changed them since.
+        const after = {};
+        for (const name of Object.keys(before)) { const p = findPerson(store, name); if (p) after[name] = snapshot(p); }
+        store.turns.push({ key: String(ctx.key), swipeId: ctx.swipeId ?? 0, messageId: ctx.messageId, before, after, changes, at: now });
         if (store.turns.length > 60) store.turns.splice(0, store.turns.length - 60);
     }
     return { applied: changes.length > 0, record: { changes } };
 }
 
 /** Takes back everything one reply did. Returns whether anything was undone. */
+/** Whether a person holds exactly what a snapshot says. */
+function sameHolding(person, snap) {
+    if (person.gold !== snap.gold || person.items.length !== (snap.items || []).length) return false;
+    return (snap.items || []).every(i => { const h = findItem(person, i.name); return h && h.qty === i.qty; });
+}
+
+/** Takes back one turn's change (from before to after) from what the person holds now. */
+function undoChange(person, before, after) {
+    person.gold = clamp(person.gold + (Number(before.gold) || 0) - (Number(after.gold) || 0), 0, 999999999);
+    const names = new Set([...(before.items || []), ...(after.items || [])].map(i => String(i.name).trim().toLowerCase()));
+    for (const key of names) {
+        const b = (before.items || []).find(i => same(i.name, key));
+        const a = (after.items || []).find(i => same(i.name, key));
+        const delta = (b?.qty || 0) - (a?.qty || 0);
+        if (!delta) continue;
+        const have = findItem(person, key);
+        if (delta > 0) {
+            if (have) have.qty += delta;
+            else person.items.push({ ...b, qty: delta });
+        } else if (have) {
+            have.qty += delta;
+            if (have.qty <= 0) person.items.splice(person.items.indexOf(have), 1);
+        }
+    }
+}
+
 export function revertTurn(store, key) {
     const turn = store.turns.find(t => t.key === String(key));
     if (!turn) return false;
@@ -247,6 +283,16 @@ export function revertTurn(store, key) {
     for (const [name, snap] of Object.entries(turn.before || {})) {
         const person = findPerson(store, name);
         if (!person) continue;
+        // What a deleted reply did is no longer true, so its lines leave the history as well.
+        person.history = person.history.filter(h => h.at !== turn.at);
+        const was = turn.after?.[name];
+        if (was && !sameHolding(person, was)) {
+            // Changed since (a hand edit, a command): only this turn's own change is taken back, so
+            // what was done afterwards stays.
+            undoChange(person, snap, was);
+            any = true;
+            continue;
+        }
         person.gold = snap.gold;
         person.items = (snap.items || []).map(i => ({ ...i }));
         any = true;
@@ -258,17 +304,10 @@ export function revertTurn(store, key) {
 /* --------------------------------------------------------------------- the reader */
 
 export function parseUpdate(raw) {
-    const src = String(raw ?? '');
-    const start = src.indexOf('{');
-    const end = src.lastIndexOf('}');
-    if (start < 0 || end <= start) return { people: [] };
-    try {
-        const data = JSON.parse(src.slice(start, end + 1));
-        const people = (Array.isArray(data.people) ? data.people : []).filter(p => p && typeof p === 'object' && p.name);
-        return { people: people.map(p => ({ ...p, name: String(p.name).trim() })) };
-    } catch {
-        return { people: [] };
-    }
+    // Mends a wrong bracket and keeps the people before the cut when the answer ran out of room.
+    const data = parseJsonReply(raw);
+    const people = (Array.isArray(data?.people) ? data.people : []).filter(p => p && typeof p === 'object' && p.name);
+    return { people: people.map(p => ({ ...p, name: String(p.name).trim() })) };
 }
 
 export const INVENTORY_SYSTEM = [
@@ -366,9 +405,13 @@ export function parseInventoryText(text) {
     const out = [];
     let current = null;
     for (const line of String(text || '').split('\n')) {
-        const head = /^\s*-?\s*(.+?)\s*\|\s*MONEY:\s*(\d+|--)\s*(?:\|.*)?$/i.exec(line);
+        // Any line shaped like a header starts a person, even when the money is mistyped (1,000,
+        // -5, 2.5): a money it cannot read is left as it was. Skipping such a line used to hand
+        // that person's items to the person above and then remove them as erased.
+        const head = /^\s*-?\s*(.+?)\s*\|\s*MONEY:\s*([^|]*?)\s*(?:\|.*)?$/i.exec(line);
         if (head) {
-            current = { name: clean(head[1], 80), gold: head[2] === '--' ? null : Number(head[2]), items: [] };
+            const money = head[2].replace(/[\s,_]/g, '');
+            current = { name: clean(head[1], 80), gold: /^\d+$/.test(money) ? Number(money) : null, items: [] };
             out.push(current);
             continue;
         }

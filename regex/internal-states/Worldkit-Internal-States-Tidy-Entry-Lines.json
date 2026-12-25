@@ -1,0 +1,17 @@
+{
+  "id": "5517bd65-c132-406a-ab14-2d9be88ee8fe",
+  "scriptName": "Worldkit - Internal States Tidy Entry Lines",
+  "findRegex": "/(?<=\\S)(?<!<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>)([ \\t]*\\n?[ \\t]*)(?=-[ \\t]*(?:<b>|\\[[RTD]\\]))/g",
+  "replaceString": "<br>$1",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

@@ -195,17 +195,12 @@ export function gradeOf(state) {
 }
 
 /**
- * What the session is worth. Only good and perfect nudge a bond (a poor result costs nothing). Level XP is small.
- * @returns {{ grade: string, levelXp: number, bonds: { meter: string, amount: number }[], milestone: string|null }}
+ * What the session is worth: the grade and a little level XP.
+ * @returns {{ grade: string, levelXp: number }}
  */
-export function rewardsOf(state, { affection = 0, highAffection = 60 } = {}) {
+export function rewardsOf(state) {
     const grade = gradeOf(state);
-    const bonds = grade === 'perfect' ? [{ meter: 'affection', amount: 2 }, { meter: 'trust', amount: 1 }]
-        : grade === 'good' ? [{ meter: 'affection', amount: 1 }] : [];
-    return {
-        grade, levelXp: Math.round(10 * GRADE_XP[grade]), bonds,
-        milestone: grade === 'perfect' && Number(affection) >= highAffection ? 'tea_perfect' : null,
-    };
+    return { grade, levelXp: Math.round(10 * GRADE_XP[grade]) };
 }
 
 /* ------------------------------------------------------------------ one round */

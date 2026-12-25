@@ -1,4 +1,5 @@
 import { gearRules, weaponName } from './combat-gear.js';
+import { weaponTraits } from './combat-weapon-traits.js';
 
 /**
  * Attacking with what you hold (fork): turns a fighter's loadout into the actions they can take.
@@ -23,6 +24,21 @@ import { gearRules, weaponName } from './combat-gear.js';
 const isPlain = (a) => a && !a.self && !(Number(a.cost?.amount) > 0) && !a.effect;
 const weaponRoleProfs = (type) => new Set((type.proficiencies || []).filter(p => (p.roles || []).includes('weapon')).map(p => p.id));
 
+const pct = (n) => `${Math.round(n * 100)}%`;
+
+/** What a weapon's strikes carry with them besides damage. */
+const strikeTraits = (t) => ({ ...(t.poison ? { poison: true } : {}), ...(t.drain > 0 ? { drain: t.drain } : {}) });
+
+/** What a weapon does beyond its numbers, in words for the button that swings it. */
+function traitWords(t) {
+    return [
+        t.poison ? 'Its wounds are poisoned.' : '',
+        t.drain > 0 ? `Gives back ${pct(t.drain)} of the damage as health.` : '',
+        t.recoil ? `Costs ${t.recoil.crestless ? 'somebody without a crest' : 'its wielder'} ${pct(t.recoil.share)} of their health after each attack.` : '',
+        t.mend ? `Heals its wielder by ${pct(t.mend.share)}${t.mend.crest ? ` (${pct(t.mend.crestShare)} with the Crest of ${t.mend.crest})` : ''} as their turn comes.` : '',
+    ].filter(Boolean).map(x => ` ${x}`).join('');
+}
+
 const cache = new WeakMap();
 
 /**
@@ -34,6 +50,7 @@ const cache = new WeakMap();
  *   focus: object[],       the focus's spells, as copies with the focus's numbers
  *   replaces: Set<string>, keys of the world's basic attacks the weapon action stands in for
  *   byKey: Map<string, object> every action built here, by key
+ *   mend: object[]         what the weapons in hand give back as a turn comes (combat-weapon-traits.js)
  * }}
  */
 /**
@@ -60,11 +77,11 @@ export function unarmedAttack(type) {
 }
 
 export function buildGearActions(type, loadout) {
-    if (!loadout) return { weapon: null, off: null, focus: [], replaces: new Set(), byKey: new Map() };
+    if (!loadout) return { weapon: null, off: null, focus: [], replaces: new Set(), byKey: new Map(), mend: [] };
     if (cache.has(loadout)) return cache.get(loadout);
     const rules = gearRules(type);
     const main = loadout.main;
-    const out = { weapon: null, off: null, focus: [], replaces: new Set(), byKey: new Map() };
+    const out = { weapon: null, off: null, focus: [], replaces: new Set(), byKey: new Map(), mend: [] };
 
     if (main && !main.default) {
         const actions = type.actions || [];
@@ -75,26 +92,41 @@ export function buildGearActions(type, loadout) {
         for (const a of basics) out.replaces.add(a.key);
         if (base) out.replaces.add(base.key);
         const basePower = Number(base?.power) || 0;
+        const traits = weaponTraits(main);
+        const magic = traits.magic && (type.channels || []).some(c => c.id === 'magic') ? 'magic' : '';
         out.weapon = {
             key: 'weapon',
             // One button, "Attack": it strikes with whatever is in hand, by that weapon's kind and tier.
             label: 'Attack',
             weaponLabel: weaponName(loadout) || main.name,
             prof: main.prof || base?.prof || '',
-            channel: main.channel || base?.channel || undefined,
+            channel: magic || main.channel || base?.channel || undefined,
             power: basePower + main.power,
-            desc: `${weaponName(loadout) || main.name}: ${main.tierLabel ? `${main.tierLabel} ` : ''}${main.kindLabel}. Power ${basePower + main.power}, hit ${main.hit >= 0 ? '+' : ''}${main.hit}, crit ${main.crit}%, damage x${main.mult}.`,
+            desc: `${weaponName(loadout) || main.name}: ${main.tierLabel ? `${main.tierLabel} ` : ''}${main.kindLabel}. Power ${basePower + main.power}, hit ${main.hit >= 0 ? '+' : ''}${main.hit}, crit ${main.crit}%, damage x${main.mult}.${traitWords(traits)}`,
             weapon: true,
+            ...(traits.vs.length ? { vs: traits.vs } : {}),
+            ...strikeTraits(traits),
+            ...(traits.recoil ? { recoil: traits.recoil } : {}),
             gear: { hit: main.hit, crit: main.crit, mult: main.mult, slot: 'main' },
             tier: main.tier,
         };
         out.byKey.set('weapon', out.weapon);
+        out.mend = [main, loadout.off].map(w => w && weaponTraits(w).mend).filter(Boolean);
         if (loadout.off) {
             const o = loadout.off;
+            const its = weaponTraits(o);
             out.off = {
                 name: o.name,
                 power: basePower + o.power,
                 gear: { hit: o.hit + rules.dual.offHit, crit: o.crit, mult: o.mult * rules.dual.offMult, slot: 'off' },
+                vs: its.vs,
+                ...strikeTraits(its),
+            };
+        } else if (traits.twice) {
+            // One weapon that strikes twice: the second blow is worth what a second blade's would be.
+            out.off = {
+                name: main.name, again: true, power: basePower + main.power, vs: traits.vs, ...strikeTraits(traits),
+                gear: { hit: main.hit + rules.dual.offHit, crit: main.crit, mult: main.mult * rules.dual.offMult, slot: 'off' },
             };
         }
     }

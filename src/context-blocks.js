@@ -2,6 +2,7 @@ import { name1, substituteParams } from '../../../../../script.js';
 import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { debugLog } from './constants.js';
+import { cutAtLine } from './text-cut-core.js';
 
 /**
  * What every module sends along with its own request (fork): who the player is, and what the
@@ -43,8 +44,12 @@ export function personaBlock(moduleId) {
     }
 }
 
-/** What other extensions have put into the story prompt, or '' when it is off or empty. */
-export function extensionMemoryBlock(moduleId) {
+/**
+ * What other extensions have put into the story prompt, or '' when it is off or empty.
+ * `skip`: slots to leave out, by the start of their name. A module with a Cognition block of its own (cognition-voice.js) leaves out
+ * the story's, which was written for whoever was in the last scene.
+ */
+export function extensionMemoryBlock(moduleId, { skip = [] } = {}) {
     if (!moduleSends(moduleId, 'memory')) return '';
     try {
         const settings = getSettings();
@@ -53,13 +58,13 @@ export function extensionMemoryBlock(moduleId) {
         const slots = getContext().extensionPrompts || {};
         const parts = [];
         for (const key of Object.keys(slots).sort()) {
-            if (!prefixes.some(p => key.startsWith(p))) continue;
+            if (!prefixes.some(p => key.startsWith(p)) || skip.some(p => key.startsWith(p))) continue;
             const value = String(slots[key]?.value ?? '').trim();
             if (value) parts.push(value);
         }
         if (!parts.length) return '';
         const max = Math.max(500, Number(settings.contextMemoryMaxChars) || 6000);
-        return `[MEMORY OF THE STORY SO FAR (from the main roleplay):\n${parts.join('\n\n').slice(0, max)}\n]`;
+        return `[MEMORY OF THE STORY SO FAR (from the main roleplay):\n${cutAtLine(parts.join('\n\n'), max)}\n]`;
     } catch (err) {
         debugLog('Could not read the extension memory', err);
         return '';
@@ -67,6 +72,6 @@ export function extensionMemoryBlock(moduleId) {
 }
 
 /** Both blocks for a module, as a list with the empty ones left out. */
-export function contextBlocks(moduleId) {
-    return [personaBlock(moduleId), extensionMemoryBlock(moduleId)].filter(Boolean);
+export function contextBlocks(moduleId, opts = {}) {
+    return [personaBlock(moduleId), extensionMemoryBlock(moduleId, opts)].filter(Boolean);
 }

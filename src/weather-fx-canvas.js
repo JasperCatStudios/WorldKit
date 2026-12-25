@@ -70,6 +70,86 @@ const rand = (min, max) => min + Math.random() * (max - min);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
+/*
+ * Stamps. A gradient, a blur or a curved shape made new for every particle on every frame is slow in Firefox (it leaves
+ * the graphics card for it: rain ran at 10 frames per second on a fast desktop). So each shape is drawn once on a small
+ * canvas of its own, at full strength, and stamped with drawImage, its strength set by globalAlpha.
+ */
+const STAMPS = new Map();
+const MAX_STAMPS = 160;
+
+function stamp(key, w, h, paint) {
+    let c = STAMPS.get(key);
+    if (c) return c;
+    if (STAMPS.size >= MAX_STAMPS) STAMPS.clear();
+    c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    paint(c.getContext('2d'), w, h);
+    STAMPS.set(key, c);
+    return c;
+}
+
+/** A soft round glow; stops are [offset, [r, g, b], strength]. */
+const glowStamp = (key, stops) => stamp(`glow ${key}`, 128, 128, (c) => {
+    const g = c.createRadialGradient(64, 64, 0, 64, 64, 63);
+    for (const [at, col, a] of stops) g.addColorStop(at, rgba(col, a));
+    c.fillStyle = g;
+    c.fillRect(0, 0, 128, 128);
+});
+
+/** A round dot with a smooth edge. */
+const dotStamp = (col) => stamp(`dot ${col}`, 32, 32, (c) => {
+    c.fillStyle = rgba(col, 1);
+    c.beginPath();
+    c.arc(16, 16, 14, 0, TAU);
+    c.fill();
+});
+
+/** A top-to-bottom wash; stops as in glowStamp. */
+const washStamp = (key, stops) => stamp(`wash ${key}`, 2, 256, (c) => {
+    const g = c.createLinearGradient(0, 0, 0, 256);
+    for (const [at, col, a] of stops) g.addColorStop(at, rgba(col, a));
+    c.fillStyle = g;
+    c.fillRect(0, 0, 2, 256);
+});
+
+/** A streak from its tail (top) to its head: 'head' fades in toward the head, 'mid' is brightest half way, 'solid' is even. */
+const streakStamp = (col, shape) => stamp(`streak ${shape} ${col}`, 8, 64, (c) => {
+    const g = c.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0, rgba(col, shape === 'solid' ? 1 : 0));
+    if (shape === 'mid') g.addColorStop(0.5, rgba(col, 1));
+    g.addColorStop(1, rgba(col, shape === 'mid' ? 0 : 1));
+    c.fillStyle = g;
+    // Clear columns at the sides keep a slanted streak's edges smooth.
+    c.fillRect(2, 0, 4, 64);
+});
+
+function putGlow(ctx, env, img, x, y, rx, ry, strength) {
+    ctx.globalAlpha = env.alpha * Math.min(1, Math.max(0, strength));
+    ctx.drawImage(img, x - rx, y - ry, rx * 2, ry * 2);
+}
+
+function putDot(ctx, env, col, x, y, r, strength) {
+    const k = r * 16 / 14;
+    putGlow(ctx, env, dotStamp(col), x, y, k, k, strength);
+}
+
+function putStreak(ctx, env, img, x0, y0, x1, y1, width, strength) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const px = (dx / len) * env.dpr;
+    const py = (dy / len) * env.dpr;
+    ctx.globalAlpha = env.alpha * Math.min(1, Math.max(0, strength));
+    ctx.setTransform(py, -px, px, py, x0 * env.dpr, y0 * env.dpr);
+    ctx.drawImage(img, -width, 0, width * 2, len);
+    ctx.setTransform(env.dpr, 0, 0, env.dpr, 0, 0);
+}
+
+const WHITE = [255, 255, 255];
+const RAIN = [174, 194, 224];
+
 /** Sideways push in px/s for this screen, including the current gust. */
 function pushOf(cfg, env, h) {
     return (cfg.windPush || 0) * env.gust * (h / 900);
@@ -99,46 +179,36 @@ const DRAWERS = {
         step() {},
         draw(ctx, p, w, h, cfg) {
             if (!cfg.top) return;
-            const g = ctx.createLinearGradient(0, 0, 0, h);
-            g.addColorStop(0, rgba(cfg.top, cfg.top[3]));
-            g.addColorStop(1, rgba(cfg.bottom, cfg.bottom[3]));
-            ctx.fillStyle = g;
-            ctx.fillRect(0, 0, w, h);
+            const { top, bottom } = cfg;
+            ctx.drawImage(washStamp(`sky ${top} ${bottom}`, [[0, top, top[3]], [1, bottom, bottom[3]]]), 0, 0, w, h);
         },
     },
 
     aurora: {
         spawn() { return { t: rand(0, 100) }; },
         step(p, dt) { p.t += dt; },
-        draw(ctx, p, w, h, cfg) {
+        draw(ctx, p, w, h, cfg, env) {
             const colours = [[80, 255, 170], [60, 220, 200], [170, 110, 255]];
             const strength = cfg.strength ?? 1;
-            ctx.save();
             ctx.globalCompositeOperation = 'lighter';
+            // Upright strips, side by side on whole pixels so no seam shows.
+            const strips = 160;
+            const edge = (i) => Math.round((i / strips) * w * env.dpr) / env.dpr;
             for (let b = 0; b < 3; b++) {
                 const base = h * (0.16 + b * 0.07);
                 const height = h * (0.18 + b * 0.04);
-                const pts = [];
-                for (let i = 0; i <= 24; i++) {
-                    const x = (i / 24) * w;
+                const a = (0.16 + 0.06 * Math.sin(p.t * 0.6 + b)) * strength;
+                const img = washStamp(`aurora ${b}`, [[0, colours[b], 0], [0.75, colours[b], 0.6], [0.96, colours[b], 1], [1, colours[b], 0]]);
+                ctx.globalAlpha = env.alpha * a;
+                for (let n = 0; n < strips; n++) {
+                    const i = (n / strips) * 24;
                     const y = base + Math.sin(i * 0.45 + p.t * (0.25 + b * 0.08) + b * 2) * h * 0.035
                         + Math.sin(i * 0.17 - p.t * 0.12) * h * 0.02;
-                    pts.push([x, y]);
+                    const x = edge(n);
+                    ctx.drawImage(img, x, y - height, edge(n + 1) - x, height);
                 }
-                const g = ctx.createLinearGradient(0, base - height, 0, base + h * 0.04);
-                const a = (0.16 + 0.06 * Math.sin(p.t * 0.6 + b)) * strength;
-                g.addColorStop(0, rgba(colours[b], 0));
-                g.addColorStop(0.75, rgba(colours[b], a * 0.6));
-                g.addColorStop(1, rgba(colours[b], a));
-                ctx.fillStyle = g;
-                ctx.beginPath();
-                ctx.moveTo(pts[0][0], pts[0][1] - height);
-                for (const [x, y] of pts) ctx.lineTo(x, y - height);
-                for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][1]);
-                ctx.closePath();
-                ctx.fill();
             }
-            ctx.restore();
+            ctx.globalCompositeOperation = 'source-over';
         },
     },
 
@@ -156,17 +226,10 @@ const DRAWERS = {
             };
         },
         step(p, dt) { p.t += dt; },
-        draw(ctx, p, w, h, cfg) {
+        draw(ctx, p, w, h, cfg, env) {
             const tw = (0.3 + 0.7 * (0.5 + 0.5 * Math.sin((p.t / p.period) * TAU + p.phase))) * (cfg.maxOpacity || 1);
-            const r = p.size * (1 + 0.3 * tw) * (p.bright ? 1.8 : 1);
-            const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 2);
-            g.addColorStop(0, `rgba(255,255,255,${tw})`);
-            g.addColorStop(0.4, `rgba(200,220,255,${tw * 0.8})`);
-            g.addColorStop(0.7, 'rgba(200,220,255,0)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, r * 2, 0, TAU);
-            ctx.fill();
+            const r = p.size * (1 + 0.3 * tw) * (p.bright ? 1.8 : 1) * 2;
+            putGlow(ctx, env, glowStamp('star', [[0, WHITE, 1], [0.4, [200, 220, 255], 0.8], [0.7, [200, 220, 255], 0]]), p.x, p.y, r, r, tw);
         },
     },
 
@@ -183,28 +246,15 @@ const DRAWERS = {
             p.x += (pos.x * w - p.x) * k;
             p.y += (pos.y * h - p.y) * k;
         },
-        draw(ctx, p, w, h, cfg) {
+        draw(ctx, p, w, h, cfg, env) {
             const hue = { day: [255, 240, 200], dawn: [255, 180, 120], dusk: [255, 130, 80] }[cfg.hue] || [255, 240, 200];
             const m = Math.min(w, h);
             const pulse = 1 + 0.04 * Math.sin(p.t * 0.8);
             const veil = cfg.veiled ? 0.45 : 1;
-            const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, m * 0.22 * pulse);
-            glow.addColorStop(0, rgba(hue, 0.35 * veil));
-            glow.addColorStop(0.35, rgba(hue, 0.12 * veil));
-            glow.addColorStop(1, rgba(hue, 0));
-            ctx.fillStyle = glow;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, m * 0.22 * pulse, 0, TAU);
-            ctx.fill();
+            const R = m * 0.22 * pulse;
+            putGlow(ctx, env, glowStamp(`sun ${hue}`, [[0, hue, 1], [0.35, hue, 0.12 / 0.35], [1, hue, 0]]), p.x, p.y, R, R, 0.35 * veil);
             const r = m * 0.035;
-            const disc = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-            disc.addColorStop(0, `rgba(255,255,245,${0.95 * veil})`);
-            disc.addColorStop(0.7, rgba(hue, 0.85 * veil));
-            disc.addColorStop(1, rgba(hue, 0));
-            ctx.fillStyle = disc;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, r, 0, TAU);
-            ctx.fill();
+            putGlow(ctx, env, glowStamp(`disc ${hue}`, [[0, [255, 255, 245], 1], [0.7, hue, 0.85 / 0.95], [1, hue, 0]]), p.x, p.y, r, r, 0.95 * veil);
         },
     },
 
@@ -221,40 +271,37 @@ const DRAWERS = {
             p.x += (pos.x * w - p.x) * k;
             p.y += (pos.y * h - p.y) * k;
         },
-        draw(ctx, p, w, h, cfg) {
-            const m = Math.min(w, h);
-            const r = m * 0.03;
+        draw(ctx, p, w, h, cfg, env) {
+            const r = Math.min(w, h) * 0.03;
             const glowR = r * (5 + 0.3 * Math.sin(p.t * 0.6));
-            const glow = ctx.createRadialGradient(p.x, p.y, r * 0.8, p.x, p.y, glowR);
-            glow.addColorStop(0, 'rgba(220,230,255,0.22)');
-            glow.addColorStop(1, 'rgba(220,230,255,0)');
-            ctx.fillStyle = glow;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, glowR, 0, TAU);
-            ctx.fill();
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, r, 0, TAU);
-            ctx.clip();
-            ctx.fillStyle = 'rgba(238,238,225,0.95)';
-            ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
-            ctx.fillStyle = 'rgba(190,190,180,0.45)';
-            for (const [dx, dy, cr] of [[-0.3, -0.2, 0.22], [0.25, 0.15, 0.16], [-0.05, 0.4, 0.12], [0.35, -0.35, 0.1]]) {
-                ctx.beginPath();
-                ctx.arc(p.x + dx * r, p.y + dy * r, cr * r, 0, TAU);
-                ctx.fill();
-            }
+            putGlow(ctx, env, glowStamp('moon', [[0, [220, 230, 255], 1], [0.16, [220, 230, 255], 1], [1, [220, 230, 255], 0]]), p.x, p.y, glowR, glowR, 0.22);
             // Phase: 0 new, 0.5 full, 1 new. A dark disc slides across to hide the unlit part.
-            const k = (cfg.phase ?? 0.5) * 2;
-            const lit = k <= 1 ? k : 2 - k;
-            if (lit < 0.98) {
-                const off = 2 * r * lit * (k <= 1 ? -1 : 1);
-                ctx.fillStyle = 'rgba(12,16,36,0.92)';
-                ctx.beginPath();
-                ctx.arc(p.x + off, p.y, r * 1.02, 0, TAU);
-                ctx.fill();
-            }
-            ctx.restore();
+            const phase = Math.round((cfg.phase ?? 0.5) * 100) / 100;
+            const disc = stamp(`moon ${phase}`, 256, 256, (c) => {
+                const R = 124;
+                c.translate(128, 128);
+                c.beginPath();
+                c.arc(0, 0, R, 0, TAU);
+                c.clip();
+                c.fillStyle = 'rgba(238,238,225,0.95)';
+                c.fillRect(-R, -R, R * 2, R * 2);
+                c.fillStyle = 'rgba(190,190,180,0.45)';
+                for (const [dx, dy, cr] of [[-0.3, -0.2, 0.22], [0.25, 0.15, 0.16], [-0.05, 0.4, 0.12], [0.35, -0.35, 0.1]]) {
+                    c.beginPath();
+                    c.arc(dx * R, dy * R, cr * R, 0, TAU);
+                    c.fill();
+                }
+                const k = phase * 2;
+                const lit = k <= 1 ? k : 2 - k;
+                if (lit < 0.98) {
+                    c.fillStyle = 'rgba(12,16,36,0.92)';
+                    c.beginPath();
+                    c.arc(2 * R * lit * (k <= 1 ? -1 : 1), 0, R * 1.02, 0, TAU);
+                    c.fill();
+                }
+            });
+            const q = r * 128 / 124;
+            putGlow(ctx, env, disc, p.x, p.y, q, q, 1);
         },
     },
 
@@ -280,21 +327,10 @@ const DRAWERS = {
                 Object.assign(p, { active: false, wait: rand(every * 0.6, every * 1.4) });
             }
         },
-        draw(ctx, p) {
+        draw(ctx, p, w, h, cfg, env) {
             if (!p.active) return;
-            const a = Math.sin((p.life / p.dur) * Math.PI);
             const len = 0.12;
-            const tx = p.x - p.vx * len;
-            const ty = p.y - p.vy * len;
-            const g = ctx.createLinearGradient(tx, ty, p.x, p.y);
-            g.addColorStop(0, 'rgba(255,255,255,0)');
-            g.addColorStop(1, `rgba(255,255,255,${0.9 * a})`);
-            ctx.strokeStyle = g;
-            ctx.lineWidth = 1.6;
-            ctx.beginPath();
-            ctx.moveTo(tx, ty);
-            ctx.lineTo(p.x, p.y);
-            ctx.stroke();
+            putStreak(ctx, env, streakStamp(WHITE, 'head'), p.x - p.vx * len, p.y - p.vy * len, p.x, p.y, 1.6, 0.9 * Math.sin((p.life / p.dur) * Math.PI));
         },
     },
 
@@ -321,22 +357,12 @@ const DRAWERS = {
             p.x += (dir * p.speed + push * 0.08) * p.depth * dt;
             wrapX(p, w, p.size * 2);
         },
-        draw(ctx, p, w, h, cfg) {
+        draw(ctx, p, w, h, cfg, env) {
             const shade = Math.min(1, cfg.shade ?? 0.4);
             const c = [Math.round(245 - 185 * shade), Math.round(245 - 181 * shade), Math.round(250 - 175 * shade)];
             const a = Math.min(0.7, 0.32 * (cfg.thick ?? 1)) * p.depth;
-            for (const [dx, dy, r] of p.puffs) {
-                const x = p.x + dx;
-                const y = p.y + dy;
-                const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-                g.addColorStop(0, rgba(c, a));
-                g.addColorStop(0.6, rgba(c, a * 0.55));
-                g.addColorStop(1, rgba(c, 0));
-                ctx.fillStyle = g;
-                ctx.beginPath();
-                ctx.arc(x, y, r, 0, TAU);
-                ctx.fill();
-            }
+            const img = glowStamp(`cloud ${c}`, [[0, c, 1], [0.6, c, 0.55], [1, c, 0]]);
+            for (const [dx, dy, r] of p.puffs) putGlow(ctx, env, img, p.x + dx, p.y + dy, r, r, a);
         },
     },
 
@@ -346,19 +372,12 @@ const DRAWERS = {
             return { ox: rand(w * 0.1, w * 0.9), oy: rand(h * 0.1, h * 0.9), r: rand(40, 100), phase: rand(0, TAU), period: rand(20, 30), t: 0 };
         },
         step(p, dt) { p.t += dt; },
-        draw(ctx, p) {
+        draw(ctx, p, w, h, cfg, env) {
             const a = (p.t / p.period) * TAU + p.phase;
             const x = p.ox + Math.cos(a) * 22;
             const y = p.oy + Math.sin(a * 0.7) * 18;
             const o = 0.4 + 0.3 * (0.5 + 0.5 * Math.sin(a));
-            const g = ctx.createRadialGradient(x, y, 0, x, y, p.r);
-            g.addColorStop(0, `rgba(255,250,230,${0.12 * o})`);
-            g.addColorStop(0.4, `rgba(255,245,200,${0.06 * o})`);
-            g.addColorStop(0.7, 'rgba(255,245,200,0)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(x, y, p.r, 0, TAU);
-            ctx.fill();
+            putGlow(ctx, env, glowStamp('orb', [[0, [255, 250, 230], 1], [0.4, [255, 245, 200], 0.5], [0.7, [255, 245, 200], 0]]), x, y, p.r, p.r, 0.12 * o);
         },
     },
 
@@ -367,13 +386,11 @@ const DRAWERS = {
     heatHaze: {
         spawn() { return { t: 0 }; },
         step(p, dt) { p.t += dt; },
-        draw(ctx, p, w, h, cfg) {
+        draw(ctx, p, w, h, cfg, env) {
             const s = cfg.strength ?? 1;
-            const g = ctx.createLinearGradient(0, h * 0.55, 0, h);
-            g.addColorStop(0, 'rgba(255,220,170,0)');
-            g.addColorStop(1, `rgba(255,220,170,${0.08 * s})`);
-            ctx.fillStyle = g;
-            ctx.fillRect(0, h * 0.55, w, h * 0.45);
+            ctx.globalAlpha = env.alpha * Math.min(1, 0.08 * s);
+            ctx.drawImage(washStamp('heat', [[0, [255, 220, 170], 0], [1, [255, 220, 170], 1]]), 0, h * 0.55, w, h * 0.45);
+            ctx.globalAlpha = env.alpha;
             ctx.lineWidth = Math.max(2, h * 0.012);
             for (let b = 0; b < 9; b++) {
                 const y0 = h * (0.6 + b * 0.045);
@@ -413,25 +430,11 @@ const DRAWERS = {
             const c = { sand: [205, 170, 115], dust: [175, 165, 145] }[cfg.hue] || [205, 210, 220];
             const thick = cfg.thick ?? 1;
             if (index === 0) {
-                const wash = ctx.createLinearGradient(0, h * 0.35, 0, h);
-                wash.addColorStop(0, rgba(c, 0));
-                wash.addColorStop(1, rgba(c, Math.min(0.45, 0.22 * thick)));
-                ctx.fillStyle = wash;
-                ctx.fillRect(0, h * 0.35, w, h * 0.65);
+                ctx.globalAlpha = env.alpha * Math.min(0.45, 0.22 * thick);
+                ctx.drawImage(washStamp(`fog ${c}`, [[0, c, 0], [1, c, 1]]), 0, h * 0.35, w, h * 0.65);
             }
             const a = Math.min(0.5, p.base * thick * (0.8 + 0.2 * Math.sin(p.t * 0.2 + p.phase)));
-            ctx.save();
-            ctx.translate(p.x, p.y);
-            ctx.scale(1, p.ry / p.rx);
-            const g = ctx.createRadialGradient(0, 0, 0, 0, 0, p.rx);
-            g.addColorStop(0, rgba(c, a));
-            g.addColorStop(0.6, rgba(c, a * 0.5));
-            g.addColorStop(1, rgba(c, 0));
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(0, 0, p.rx, 0, TAU);
-            ctx.fill();
-            ctx.restore();
+            putGlow(ctx, env, glowStamp(`fog ${c}`, [[0, c, 1], [0.6, c, 0.5], [1, c, 0]]), p.x, p.y, p.rx, p.ry, a);
         },
     },
 
@@ -447,21 +450,11 @@ const DRAWERS = {
             if (p.shift > w * 0.6) p.shift -= w * 1.2;
             else if (p.shift < -w * 0.6) p.shift += w * 1.2;
         },
-        draw(ctx, p, w, h, cfg) {
+        draw(ctx, p, w, h, cfg, env) {
             const cycle = Math.sin((p.t / p.period) * TAU + p.phase);
             const cx = w / 2 + cycle * w * 0.1 + p.shift;
             const o = Math.min(0.5, p.base * (0.6 + 0.4 * cycle) * (cfg.thick ?? 1));
-            ctx.save();
-            ctx.translate(cx, p.cy);
-            ctx.scale(1, p.ry / p.rx);
-            const g = ctx.createRadialGradient(0, 0, 0, 0, 0, p.rx);
-            g.addColorStop(0, `rgba(200,200,220,${o})`);
-            g.addColorStop(0.7, 'rgba(200,200,220,0)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(0, 0, p.rx, 0, TAU);
-            ctx.fill();
-            ctx.restore();
+            putGlow(ctx, env, glowStamp('mist', [[0, [200, 200, 220], 1], [0.7, [200, 200, 220], 0]]), cx, p.cy, p.rx, p.ry, o);
         },
     },
 
@@ -492,19 +485,9 @@ const DRAWERS = {
             wrapX(p, w, 80);
             if (p.y > h + 20) Object.assign(p, this.spawn(w, h, false, 0, cfg));
         },
-        draw(ctx, p) {
+        draw(ctx, p, w, h, cfg, env) {
             const v = Math.hypot(p.vx, p.speed) || 1;
-            const tx = p.x - (p.vx / v) * p.len;
-            const ty = p.y - (p.speed / v) * p.len;
-            const g = ctx.createLinearGradient(tx, ty, p.x, p.y);
-            g.addColorStop(0, 'rgba(174,194,224,0)');
-            g.addColorStop(1, `rgba(174,194,224,${p.opacity})`);
-            ctx.strokeStyle = g;
-            ctx.lineWidth = p.width;
-            ctx.beginPath();
-            ctx.moveTo(tx, ty);
-            ctx.lineTo(p.x, p.y);
-            ctx.stroke();
+            putStreak(ctx, env, streakStamp(RAIN, 'head'), p.x - (p.vx / v) * p.len, p.y - (p.speed / v) * p.len, p.x, p.y, p.width, p.opacity);
         },
     },
 
@@ -521,21 +504,10 @@ const DRAWERS = {
             wrapX(p, w, 60);
             if (p.y > h + 20) Object.assign(p, this.spawn(w, h, false));
         },
-        draw(ctx, p) {
-            if (p.pellet) {
-                ctx.fillStyle = `rgba(235,242,255,${p.opacity})`;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.r, 0, TAU);
-                ctx.fill();
-                return;
-            }
+        draw(ctx, p, w, h, cfg, env) {
+            if (p.pellet) { putDot(ctx, env, [235, 242, 255], p.x, p.y, p.r, p.opacity); return; }
             const v = Math.hypot(p.vx, p.speed) || 1;
-            ctx.strokeStyle = `rgba(215,228,245,${p.opacity})`;
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(p.x - (p.vx / v) * p.len, p.y - (p.speed / v) * p.len);
-            ctx.lineTo(p.x, p.y);
-            ctx.stroke();
+            putStreak(ctx, env, streakStamp([215, 228, 245], 'solid'), p.x - (p.vx / v) * p.len, p.y - (p.speed / v) * p.len, p.x, p.y, 1.4, p.opacity);
         },
     },
 
@@ -564,11 +536,8 @@ const DRAWERS = {
             wrapX(p, w, 40);
             if (p.y > h + 10 || p.opacity <= 0) Object.assign(p, this.spawn(w, h, false));
         },
-        draw(ctx, p) {
-            ctx.fillStyle = `rgba(240,246,255,${Math.max(0, p.opacity)})`;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r, 0, TAU);
-            ctx.fill();
+        draw(ctx, p, w, h, cfg, env) {
+            putDot(ctx, env, [240, 246, 255], p.x, p.y, p.r, p.opacity);
         },
     },
 
@@ -598,25 +567,21 @@ const DRAWERS = {
             if (p.y > h + 20) Object.assign(p, this.spawn(w, h, false, 0, cfg));
         },
         draw(ctx, p, w, h, cfg, env) {
-            if (p.dense) {
-                ctx.fillStyle = `rgba(255,255,255,${p.opacity})`;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.size, 0, TAU);
-                ctx.fill();
-                return;
-            }
-            ctx.save();
+            if (p.dense) { putDot(ctx, env, WHITE, p.x, p.y, p.size, p.opacity); return; }
+            const flake = stamp('snowflake', 96, 96, (c) => {
+                c.fillStyle = 'white';
+                c.shadowColor = 'rgba(255,255,255,0.8)';
+                c.shadowBlur = 8;
+                c.font = '56px Arial, sans-serif';
+                c.textAlign = 'center';
+                c.textBaseline = 'middle';
+                c.fillText('❄', 48, 48);
+            });
+            const k = p.size * 48 / 56;
             ctx.translate(p.x, p.y);
             ctx.rotate(p.angle);
-            ctx.globalAlpha = env.alpha * p.opacity;
-            ctx.fillStyle = 'white';
-            ctx.shadowColor = 'rgba(255,255,255,0.8)';
-            ctx.shadowBlur = 5;
-            ctx.font = `${p.size}px Arial, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('❄', 0, 0);
-            ctx.restore();
+            putGlow(ctx, env, flake, 0, 0, k, k, p.opacity);
+            ctx.setTransform(env.dpr, 0, 0, env.dpr, 0, 0);
         },
     },
 
@@ -634,13 +599,13 @@ const DRAWERS = {
             wrapX(p, w, 30);
             if (p.y > h + 10) Object.assign(p, this.spawn(w, h, false));
         },
-        draw(ctx, p) {
-            ctx.save();
+        draw(ctx, p, w, h, cfg, env) {
+            ctx.globalAlpha = env.alpha * p.opacity;
             ctx.translate(p.x, p.y);
             ctx.rotate(p.angle);
-            ctx.fillStyle = p.light ? `rgba(175,170,165,${p.opacity})` : `rgba(95,90,88,${p.opacity})`;
+            ctx.fillStyle = p.light ? 'rgb(175,170,165)' : 'rgb(95,90,88)';
             ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
-            ctx.restore();
+            ctx.setTransform(env.dpr, 0, 0, env.dpr, 0, 0);
         },
     },
 
@@ -660,14 +625,9 @@ const DRAWERS = {
             wrapX(p, w, 20);
             if (p.y < -5 || p.y > h + 5) p.y = rand(0, h);
         },
-        draw(ctx, p) {
+        draw(ctx, p, w, h, cfg, env) {
             const dir = p.vx < 0 ? -1 : 1;
-            ctx.strokeStyle = rgba(p.c, p.opacity);
-            ctx.lineWidth = 1.3;
-            ctx.beginPath();
-            ctx.moveTo(p.x - dir * p.len * 2, p.y);
-            ctx.lineTo(p.x, p.y);
-            ctx.stroke();
+            putStreak(ctx, env, streakStamp(p.c, 'solid'), p.x - dir * p.len * 2, p.y, p.x, p.y, 1.3, p.opacity);
         },
     },
 
@@ -689,22 +649,26 @@ const DRAWERS = {
             wrapX(p, w, 40);
             if (p.y > h + 30) Object.assign(p, this.spawn(w, h, false, 0, cfg));
         },
-        draw(ctx, p) {
-            ctx.save();
+        draw(ctx, p, w, h, cfg, env) {
+            const leaf = stamp(`leaf ${p.c}`, 64, 64, (c) => {
+                c.translate(32, 32);
+                c.fillStyle = rgba(p.c, 0.85);
+                c.beginPath();
+                c.ellipse(0, 0, 30, 13.5, 0, 0, TAU);
+                c.fill();
+                c.strokeStyle = 'rgba(80,40,20,0.5)';
+                c.lineWidth = 2.3;
+                c.beginPath();
+                c.moveTo(-30, 0);
+                c.lineTo(30, 0);
+                c.stroke();
+            });
+            const k = p.size * 32 / 30;
             ctx.translate(p.x, p.y);
             ctx.rotate(p.angle);
             ctx.scale(Math.cos(p.t * p.flip) || 0.05, 1);
-            ctx.fillStyle = rgba(p.c, 0.85);
-            ctx.beginPath();
-            ctx.ellipse(0, 0, p.size, p.size * 0.45, 0, 0, TAU);
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(80,40,20,0.5)';
-            ctx.lineWidth = 0.8;
-            ctx.beginPath();
-            ctx.moveTo(-p.size, 0);
-            ctx.lineTo(p.size, 0);
-            ctx.stroke();
-            ctx.restore();
+            putGlow(ctx, env, leaf, 0, 0, k, k, 1);
+            ctx.setTransform(env.dpr, 0, 0, env.dpr, 0, 0);
         },
     },
 
@@ -725,18 +689,22 @@ const DRAWERS = {
             wrapX(p, w, 30);
             if (p.y > h + 20) Object.assign(p, this.spawn(w, h, false));
         },
-        draw(ctx, p) {
-            ctx.save();
+        draw(ctx, p, w, h, cfg, env) {
+            const petal = stamp(`petal ${p.c}`, 64, 64, (c) => {
+                c.translate(32, 32);
+                c.fillStyle = rgba(p.c, 0.9);
+                c.beginPath();
+                c.moveTo(0, -30);
+                c.quadraticCurveTo(27, 0, 0, 30);
+                c.quadraticCurveTo(-27, 0, 0, -30);
+                c.fill();
+            });
+            const k = p.size * 32 / 30;
             ctx.translate(p.x, p.y);
             ctx.rotate(p.angle);
             ctx.scale(1, Math.abs(Math.cos(p.t * p.flip)) * 0.8 + 0.2);
-            ctx.fillStyle = rgba(p.c, 0.9);
-            ctx.beginPath();
-            ctx.moveTo(0, -p.size);
-            ctx.quadraticCurveTo(p.size * 0.9, 0, 0, p.size);
-            ctx.quadraticCurveTo(-p.size * 0.9, 0, 0, -p.size);
-            ctx.fill();
-            ctx.restore();
+            putGlow(ctx, env, petal, 0, 0, k, k, 1);
+            ctx.setTransform(env.dpr, 0, 0, env.dpr, 0, 0);
         },
     },
 
@@ -759,18 +727,8 @@ const DRAWERS = {
             p.x += p.side * p.speed * env.gust * dt;
             if (p.x > w + 120 || p.x < -120) Object.assign(p, this.spawn(w, h, false, 0, cfg));
         },
-        draw(ctx, p) {
-            const x2 = p.x + p.side * p.len;
-            const g = ctx.createLinearGradient(p.x, p.y, x2, p.y);
-            g.addColorStop(0, 'rgba(200,200,220,0)');
-            g.addColorStop(0.5, `rgba(200,200,220,${p.opacity})`);
-            g.addColorStop(1, 'rgba(200,200,220,0)');
-            ctx.strokeStyle = g;
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(x2, p.y - p.len * 0.36);
-            ctx.stroke();
+        draw(ctx, p, w, h, cfg, env) {
+            putStreak(ctx, env, streakStamp([200, 200, 220], 'mid'), p.x, p.y, p.x + p.side * p.len, p.y - p.len * 0.36, 1.5, p.opacity);
         },
     },
 
@@ -788,18 +746,11 @@ const DRAWERS = {
             wrapX(p, w, 20);
             if (p.y < p.top) Object.assign(p, this.spawn(w, h, false));
         },
-        draw(ctx, p, w, h) {
+        draw(ctx, p, w, h, cfg, env) {
             const fade = Math.min(1, (p.y - p.top) / (h * 0.15));
             const a = Math.max(0, fade * (0.6 + 0.4 * Math.sin(p.t * p.flick)));
             if (a <= 0) return;
-            const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 3);
-            g.addColorStop(0, `rgba(255,235,160,${a})`);
-            g.addColorStop(0.35, `rgba(255,150,50,${a * 0.7})`);
-            g.addColorStop(1, 'rgba(255,90,20,0)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r * 3, 0, TAU);
-            ctx.fill();
+            putGlow(ctx, env, glowStamp('ember', [[0, [255, 235, 160], 1], [0.35, [255, 150, 50], 0.7], [1, [255, 90, 20], 0]]), p.x, p.y, p.r * 3, p.r * 3, a);
         },
     },
 
@@ -812,21 +763,13 @@ const DRAWERS = {
             p.t += dt;
             if (p.t >= p.period) Object.assign(p, this.spawn(w, h), { t: 0 });
         },
-        draw(ctx, p) {
+        draw(ctx, p, w, h, cfg, env) {
             const prog = ((p.t / p.period) + p.phase) % 1;
-            const x = p.ox + prog * 60;
-            const y = p.oy - prog * 100;
             const o = Math.min(1, Math.sin(prog * Math.PI) * 1.4) * 0.8;
             if (o <= 0) return;
             const r = p.size * (1 + 0.2 * Math.sin(prog * Math.PI));
-            const g = ctx.createRadialGradient(x - r * 0.2, y - r * 0.2, 0, x, y, r);
-            g.addColorStop(0, `rgba(255,250,220,${o * 0.9})`);
-            g.addColorStop(0.5, `rgba(255,235,180,${o * 0.6})`);
-            g.addColorStop(1, 'rgba(255,220,150,0)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, TAU);
-            ctx.fill();
+            putGlow(ctx, env, glowStamp('mote', [[0, [255, 250, 220], 1], [0.5, [255, 235, 180], 0.6 / 0.9], [1, [255, 220, 150], 0]]),
+                p.ox + prog * 60, p.oy - prog * 100, r, r, o * 0.9);
         },
     },
 
@@ -839,21 +782,13 @@ const DRAWERS = {
             p.t += dt;
             if (p.t >= p.period) Object.assign(p, this.spawn(w, h), { t: 0 });
         },
-        draw(ctx, p) {
+        draw(ctx, p, w, h, cfg, env) {
             const prog = ((p.t / p.period) + p.phase) % 1;
             const x = p.ox + Math.sin(prog * TAU * 2.5) * 12;
             const y = p.oy - prog * 80;
             const o = Math.sin(prog * Math.PI) * (0.55 + 0.45 * Math.sin(prog * TAU * 3));
             if (o <= 0) return;
-            const g = ctx.createRadialGradient(x, y, 0, x, y, 8);
-            g.addColorStop(0, `rgba(200,255,150,${o})`);
-            g.addColorStop(0.3, `rgba(180,255,120,${o * 0.8})`);
-            g.addColorStop(0.6, `rgba(150,230,100,${o * 0.4})`);
-            g.addColorStop(1, 'rgba(150,230,100,0)');
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(x, y, 8, 0, TAU);
-            ctx.fill();
+            putGlow(ctx, env, glowStamp('firefly', [[0, [200, 255, 150], 1], [0.3, [180, 255, 120], 0.8], [0.6, [150, 230, 100], 0.4], [1, [150, 230, 100], 0]]), x, y, 8, 8, o);
         },
     },
 
@@ -879,15 +814,17 @@ const DRAWERS = {
             ctx.fillRect(0, 0, w, h);
             if (!indoor && f.bolt) {
                 ctx.save();
-                ctx.strokeStyle = `rgba(245,248,255,${Math.min(1, b * 1.2)})`;
-                ctx.shadowColor = 'rgba(180,200,255,0.9)';
-                ctx.shadowBlur = 14;
                 ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+                // The glow is wide faint lines under the bright one: a real blur is far too slow in some browsers.
                 const line = (pts, width) => {
-                    ctx.lineWidth = width;
                     ctx.beginPath();
                     pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-                    ctx.stroke();
+                    for (const [k, c, a] of [[9, [180, 200, 255], 0.07], [5, [180, 200, 255], 0.13], [2.6, [200, 215, 255], 0.25], [1, [245, 248, 255], 1]]) {
+                        ctx.lineWidth = width * k;
+                        ctx.strokeStyle = rgba(c, a * Math.min(1, b * 1.2));
+                        ctx.stroke();
+                    }
                 };
                 line(f.bolt.main, 2.6);
                 for (const br of f.bolt.branches) line(br, 1.2);
@@ -900,7 +837,7 @@ const DRAWERS = {
     lensFlare: {
         spawn() { return { t: rand(0, 10) }; },
         step(p, dt) { p.t += dt; },
-        draw(ctx, p, w, h, cfg) {
+        draw(ctx, p, w, h, cfg, env) {
             const pos = cfg.pos || { x: 0.5, y: 0.1 };
             const sx = pos.x * w;
             const sy = pos.y * h;
@@ -914,14 +851,7 @@ const DRAWERS = {
                 const x = sx + dx * k * 2;
                 const y = sy + dy * k * 2;
                 const rr = m * r;
-                const g = ctx.createRadialGradient(x, y, rr * 0.2, x, y, rr);
-                g.addColorStop(0, rgba(c, a * pulse));
-                g.addColorStop(0.8, rgba(c, a * pulse * 0.6));
-                g.addColorStop(1, rgba(c, 0));
-                ctx.fillStyle = g;
-                ctx.beginPath();
-                ctx.arc(x, y, rr, 0, TAU);
-                ctx.fill();
+                putGlow(ctx, env, glowStamp(`flare ${c}`, [[0, c, 1], [0.2, c, 1], [0.84, c, 0.6], [1, c, 0]]), x, y, rr, rr, a * pulse);
             }
         },
     },
@@ -969,14 +899,8 @@ const DRAWERS = {
                 ctx.lineTo(p.x, p.y);
                 ctx.stroke();
             }
-            ctx.fillStyle = p.icy ? 'rgba(235,242,255,0.4)' : 'rgba(190,205,225,0.28)';
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r, 0, TAU);
-            ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,255,0.45)';
-            ctx.beginPath();
-            ctx.arc(p.x - p.r * 0.35, p.y - p.r * 0.35, p.r * 0.35, 0, TAU);
-            ctx.fill();
+            putDot(ctx, env, p.icy ? [235, 242, 255] : [190, 205, 225], p.x, p.y, p.r, p.icy ? 0.4 : 0.28);
+            putDot(ctx, env, WHITE, p.x - p.r * 0.35, p.y - p.r * 0.35, p.r * 0.35, 0.45);
         },
     },
 };
@@ -988,6 +912,9 @@ const DRAWERS = {
 class WorldkitWeatherFx {
     constructor(options = {}) {
         this.layerMode = options.layer === 'front' ? 'front' : 'behind';
+        /** An element to draw inside (Explore's map) instead of over the whole page. */
+        this.host = options.host && typeof options.host.appendChild === 'function' ? options.host : null;
+        this.hostWatch = null;
         this.zIndex = Number.isFinite(Number(options.zIndex)) ? String(Math.round(Number(options.zIndex))) : '';
         this.fadeMs = Number.isFinite(Number(options.fadeMs)) ? Math.max(0, Number(options.fadeMs)) : DEFAULT_FADE_MS;
         this.enabled = false;
@@ -1012,7 +939,7 @@ class WorldkitWeatherFx {
         this.raf = null;
         this.lastTs = 0;
         this.lastDraw = 0;
-        this.env = { t: 0, gust: 1, now: 0, alpha: 1, flash: null };
+        this.env = { t: 0, gust: 1, now: 0, alpha: 1, flash: null, dpr: 1 };
         this.thunderTimer = null;
         this.thunderListeners = new Set();
         this.resizeTimer = null;
@@ -1079,7 +1006,10 @@ class WorldkitWeatherFx {
         });
         c.style.height = '100dvh';
         if (!c.style.height) c.style.height = '100vh';
-        document.body.appendChild(c);
+        if (this.host) {
+            Object.assign(c.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', zIndex: this.zIndex || '50' });
+            this.host.appendChild(c);
+        } else document.body.appendChild(c);
         this.canvas = c;
         this.ctx = c.getContext('2d');
         this.resize(true);
@@ -1091,6 +1021,10 @@ class WorldkitWeatherFx {
         const fn = on ? 'addEventListener' : 'removeEventListener';
         document[fn]('visibilitychange', this.onVisibility);
         window[fn]('resize', this.onResize);
+        if (this.host && typeof ResizeObserver === 'function') {
+            if (on && !this.hostWatch) { this.hostWatch = new ResizeObserver(() => this.onResize()); this.hostWatch.observe(this.host); }
+            if (!on && this.hostWatch) { this.hostWatch.disconnect(); this.hostWatch = null; }
+        }
         this.motionQuery?.[fn]?.('change', this.onMotion);
         if (this.battery) {
             this.battery[fn]('levelchange', this.onBattery);
@@ -1110,11 +1044,13 @@ class WorldkitWeatherFx {
     resize(skipApply = false) {
         if (!this.canvas) return;
         const dpr = Math.min(window.devicePixelRatio || 1, this.lowPower() ? 1 : 2);
-        this.width = window.innerWidth;
-        this.height = window.innerHeight;
+        const box = this.host ? this.host.getBoundingClientRect() : null;
+        this.width = box ? Math.max(1, Math.round(box.width)) : window.innerWidth;
+        this.height = box ? Math.max(1, Math.round(box.height)) : window.innerHeight;
         this.canvas.width = Math.round(this.width * dpr);
         this.canvas.height = Math.round(this.height * dpr);
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.env.dpr = dpr;
         // Sizes and positions come from the screen, so refill every pool for the new size.
         for (const layer of this.layers.values()) layer.pool = this.fill(layer, layer.targetCount, true);
         if (!skipApply) this.apply(400);
@@ -1276,6 +1212,7 @@ class WorldkitWeatherFx {
             ctx.globalAlpha = layer.alpha;
             const pool = layer.pool;
             for (let i = 0; i < pool.length; i++) {
+                ctx.globalAlpha = layer.alpha;
                 if (dt > 0) drawer.step(pool[i], dt, w, h, layer.cfg, env);
                 drawer.draw(ctx, pool[i], w, h, layer.cfg, env, i);
             }

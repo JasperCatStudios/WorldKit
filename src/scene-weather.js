@@ -1,5 +1,6 @@
 import { eventSource, event_types } from '../../../../events.js';
 import { LOG_PREFIX } from './constants.js';
+import { getSettings } from './settings.js';
 import { createWeatherFx } from './weather-fx-canvas.js';
 import { sceneSettings, getScene, SCENE_CHANGED_EVENT } from './scene-state.js';
 import { disabledEffects, sceneToWeatherDesc, describeShowing, isEffectEnabled, shownKind } from './weather-settings.js';
@@ -18,6 +19,9 @@ import { weatherEffect } from './weather-fx-core.js';
 
 let fx = null;
 let attached = false;
+/** Explore's map, while the weather is drawn there instead of over the chat: there is only ever one engine. */
+let hostEl = null;
+let hostIndoor = false;
 let offThunder = null;
 const thunderListeners = new Set();
 const statusListeners = new Set();
@@ -51,7 +55,9 @@ function pushScene() {
     if (!fx) return;
     try {
         const s = sceneSettings();
-        fx.setWeather(preview ? { ...preview } : descForScene(getScene(), s.locations));
+        const desc = preview ? { ...preview } : descForScene(getScene(), s.locations);
+        // Under a roof on the map, nothing falls.
+        fx.setWeather(hostEl && hostIndoor && !preview ? { ...desc, kind: 'none' } : desc);
     } catch (err) {
         warn('could not read the scene', err);
     }
@@ -66,7 +72,7 @@ function pushScene() {
 export function previewWeather(desc) {
     if (!weatherActive()) {
         const s = sceneSettings();
-        return { ok: false, reason: !s.enabled ? 'The Scene module is off, so nothing can be drawn.' : 'The "Show weather effects" switch is off, so nothing can be drawn.' };
+        return { ok: false, reason: !s.enabled ? 'The Scene module is off, so nothing can be drawn.' : 'The Weather effects switch is off, so nothing can be drawn.' };
     }
     if (!fx) syncSceneWeather();
     if (!fx) return { ok: false, reason: 'The weather engine could not start.' };
@@ -113,7 +119,7 @@ export function weatherDiagnostics() {
             lines.push(`Read as: ${scene.weatherKind || 'none'}${scene.weatherIntensity ? `, ${scene.weatherIntensity}` : ''}${scene.windSpeed ? `, wind ${scene.windSpeed}` : ''}.`);
         }
         const kind = scene?.weatherKind || 'none';
-        if (!w.enabled) { lines.push('Drawn: nothing, because "Show weather effects" is off.'); return lines; }
+        if (!w.enabled) { lines.push('Drawn: nothing, because Weather effects is off.'); return lines; }
         if (kind !== 'none' && !isEffectEnabled(w, kind)) {
             const shown = shownKind(w, kind);
             lines.push(`${weatherEffect(kind)?.label || kind} is switched off in the list below, so ${shown === 'none' ? 'nothing is drawn' : `${weatherEffect(shown)?.label || shown} is drawn instead`}.`);
@@ -190,7 +196,8 @@ function stop() {
 export function weatherActive() {
     try {
         const s = sceneSettings();
-        return !!(s.enabled && s.weather.enabled);
+        // The master switch off means nothing is drawn over the page.
+        return !!(getSettings().enabled !== false && s.enabled && s.weather.enabled);
     } catch {
         return false;
     }
@@ -208,7 +215,7 @@ export function syncSceneWeather() {
             return;
         }
         if (!fx) {
-            fx = createWeatherFx();
+            fx = createWeatherFx(hostEl ? { host: hostEl } : {});
             offThunder = fx.onThunder(forwardThunder);
             pushSettings();
             fx.setEnabled(true);
@@ -222,6 +229,30 @@ export function syncSceneWeather() {
         stop();
         notify();
     }
+}
+
+/**
+ * Moves the weather onto an element (Explore's map) or back over the chat (null). The engine is made again in its new
+ * place, so the weather is never drawn in two places at once.
+ * @param {HTMLElement|null} el
+ * @param {{ indoor?: boolean }} [options] indoor: a place under a roof, where nothing falls
+ */
+export function setWeatherHost(el, { indoor = false } = {}) {
+    const next = el && typeof el.appendChild === 'function' ? el : null;
+    if (next === hostEl) {
+        if (hostIndoor !== !!indoor) { hostIndoor = !!indoor; pushScene(); }
+        return;
+    }
+    hostEl = next;
+    hostIndoor = !!indoor;
+    stop();
+    syncSceneWeather();
+    notify();
+}
+
+/** Where the weather is drawn now: 'map' or 'chat'. */
+export function weatherPlace() {
+    return hostEl ? 'map' : 'chat';
 }
 
 /** At load: starts only when both switches are on; otherwise nothing is attached. */

@@ -1,8 +1,8 @@
 import { getSettings, saveSettings } from './settings.js';
 import { factionOf, factionOrder, activeCharacterNames } from '../modules/shim.js';
 import { sceneSet } from './scene-cast.js';
-import { chatStore } from './bonds.js';
 import { FIND_SORTS, cleanSort, findEntries, pushRecent, fold, nameFromLabel } from './character-find-core.js';
+import { sharedWithPlayer } from './cognition.js';
 
 /**
  * Finding the character you want to join you (fork): a search box and a sort menu for every list of characters in combat, games and
@@ -22,16 +22,17 @@ export const FINDER_MIN = 4;
 const KEEP_QUERY_MS = 60000;
 const state = { query: '', at: 0 };
 
-/** What the sorts need to know right now: who is in the scene, how close each bond is, who was picked lately, the faction order. */
+/** What the sorts need to know right now: who is in the scene, who was picked lately, what was shared, the faction order. */
 export function findContext() {
     const scene = new Set();
     try { for (const n of activeCharacterNames()) scene.add(fold(n)); } catch { /* no chat */ }
     try { for (const n of sceneSet()) scene.add(fold(n)); } catch { /* no scene tracker */ }
-    const bond = new Map();
-    try { for (const p of chatStore()?.people || []) if (p?.tracked !== false) bond.set(fold(p.name), Number(p.value) || 0); } catch { /* no bonds */ }
     let order = [];
     try { order = factionOrder(); } catch { /* no factions */ }
-    return { scene, bond, recent: getSettings().recentJoiners || [], factionOrder: order };
+    // Moments shared with the player in this chat's Cognition, for "Most shared with you first".
+    const shared = new Map();
+    try { for (const [n, c] of sharedWithPlayer()) shared.set(fold(n), c); } catch { /* no chat */ }
+    return { scene, recent: getSettings().recentJoiners || [], shared, factionOrder: order };
 }
 
 /** Notes who was picked, so "Picked lately first" has something to go on. Never throws. */

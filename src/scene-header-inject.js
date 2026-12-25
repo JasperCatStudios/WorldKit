@@ -8,8 +8,8 @@ import { normalizeSceneHeaderSettings, sceneHeaderText } from './scene-header-pr
 /**
  * The scene header instruction at run time (fork): when it is switched on (Writing Rules, Scene Header), the instruction
  * that asks the story model to start every reply with the scene header is sent with the story prompt, so the Scene module
- * gets the date, time, place and weather from the main API call. Off by default; a preset that already asks for the header
- * does not need it. The words and settings are in scene-header-prompt.js.
+ * gets the date, time, place and weather from the main API call. On for new installs, off for older ones until
+ * switched on; a preset that already asks for the header does not need it. The words and settings are in scene-header-prompt.js.
  */
 
 const KEY = 'sillynpc_scene_header';
@@ -39,10 +39,10 @@ export function saveSceneHeaderSettings() {
 }
 
 /** Puts the instruction in front of the model, or takes it away. Safe to call as often as wanted. */
-export function applySceneHeaderPrompt() {
+export function applySceneHeaderPrompt({ blank = false } = {}) {
     try {
         const s = sceneHeaderSettings();
-        const text = getSettings().enabled === false ? '' : sceneHeaderText(s);
+        const text = blank || getSettings().enabled === false ? '' : sceneHeaderText(s);
         if (s.inList) {
             placeWritingPrompt(KEY, text, { inList: true, depth: s.depth, order: s.order, name: NAME });
             return;
@@ -57,7 +57,9 @@ export function applySceneHeaderPrompt() {
 export function initSceneHeaderPrompt() {
     applySceneHeaderPrompt();
     eventSource.on(event_types.GENERATION_STARTED, (type) => {
-        if (type === 'quiet' || type === 'impersonate') return;
-        applySceneHeaderPrompt();
+        // A placed prompt stays until it is replaced, so a background request (a summary, the
+        // expression classifier) or your own impersonated line would be told to write a header.
+        // It is taken out for those, and put back by the next story reply.
+        applySceneHeaderPrompt({ blank: type === 'quiet' || type === 'impersonate' });
     });
 }

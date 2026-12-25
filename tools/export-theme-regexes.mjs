@@ -52,7 +52,7 @@ const write = (file, data) => {
 
 let count = 0;
 for (const theme of [THEME_PARCHMENT, THEME_PERSONA, THEME_TACTICAL]) {
-    for (const tracker of ['states', 'bonds', 'vitals', 'inventory']) {
+    for (const tracker of ['states', 'vitals', 'inventory', 'cognition']) {
         for (const r of themeRegexes(tracker, theme)) {
             write(path.join(out, 'themes', theme, `${slug(r.name)}.json`), script(r.name, r.find, r.replace));
             count++;

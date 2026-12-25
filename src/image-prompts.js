@@ -1,9 +1,11 @@
+import { forStory, keyOf } from './who.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { getActiveCharacters } from './characters.js';
 import { charactersMentionedIn } from './mentions.js';
 import { placeWritingPrompt } from './prompt-slot.js';
+import { slashPromptText, slashQuotedText } from './slash-text.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 
 /**
@@ -47,7 +49,7 @@ export function charactersInScene(depth = 4) {
 export function buildImagePromptBlock() {
     const settings = getSettings();
     const lines = charactersInScene()
-        .map(char => `- ${char.name}: ${String(char.imagePrompt).trim().replace(/\s+/g, ' ')}`);
+        .map(char => `- ${forStory(keyOf(char))}: ${String(char.imagePrompt).trim().replace(/\s+/g, ' ')}`);
     if (!lines.length) return '';
 
     const template = String(settings.imagePromptInjectTemplate || '').trim()
@@ -91,11 +93,10 @@ export async function generateFromCard(char) {
         return false;
     }
     const negative = String(char.imageNegative ?? '').trim();
-    const quote = (text) => text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const args = negative ? ` negative="${quote(negative)}"` : '';
+    const args = negative ? ` negative="${slashQuotedText(negative)}"` : '';
     try {
         await getContext().executeSlashCommandsWithOptions(
-            `/sd${args} ${prompt}`,
+            `/sd${args} ${slashPromptText(prompt)}`,
             { displayCommand: false, showOutput: true },
         );
         return true;

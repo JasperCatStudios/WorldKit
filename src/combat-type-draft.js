@@ -288,3 +288,30 @@ export function parseExtra(jsonText) {
         return { ok: false, reason: `The advanced box is not valid JSON: ${err.message}` };
     }
 }
+
+/**
+ * The world type you were in the middle of making, kept in the settings as you type (settings.combatTypeDraft) so that
+ * leaving the editor, switching tabs, closing the window or reloading never throws it away. Only Save or Discard ends it.
+ *
+ * Returns { draft, editing, editingId, at } with a usable draft, or null when there is nothing worth keeping.
+ */
+export function normalizePendingDraft(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const d = raw.draft;
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+    if (!Array.isArray(d.stats) || !Array.isArray(d.channels)) return null;
+    const draft = clone(d);
+    if (!draft.extra || typeof draft.extra !== 'object' || Array.isArray(draft.extra)) draft.extra = {};
+    const editing = Boolean(raw.editing) && Boolean(text(draft.id).trim());
+    return {
+        draft,
+        editing,
+        editingId: editing ? text(draft.id).trim() : '',
+        at: Number.isFinite(Number(raw.at)) ? Number(raw.at) : 0,
+    };
+}
+
+/** What gets kept: a copy of the draft, so later typing in the form never edits the stored one by accident. */
+export function pendingDraftRecord(draft, editing, at = Date.now()) {
+    return { draft: clone(draft), editing: Boolean(editing), at };
+}

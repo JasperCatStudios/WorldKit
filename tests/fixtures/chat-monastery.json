@@ -1,0 +1,8 @@
+[
+  { "name": "Narrator", "is_user": false, "is_system": false, "send_date": "2026-12-01T20:00:00.000Z", "mes": "Garreg Mach rises over the valley. Jeralt rides at the head of the mercenaries, Byleth beside him.", "swipe_id": 0 },
+  { "name": "Byleth", "is_user": true, "is_system": false, "send_date": "2026-12-01T20:01:00.000Z", "mes": "\"Father, why do you look so grim?\"", "swipe_id": 0 },
+  { "name": "Narrator", "is_user": false, "is_system": false, "send_date": "2026-12-01T20:02:00.000Z", "mes": "Jeralt pulls Byleth aside before the gate. \"Listen. Whatever happens in there, don't mention your mother to Lady Rhea. Not a word.\" Rhea watches from the steps as Jeralt introduces Byleth as his son, too far off to hear the warning.", "swipe_id": 1, "swipes": ["Jeralt only grunts.", "Jeralt pulls Byleth aside before the gate. \"Listen. Whatever happens in there, don't mention your mother to Lady Rhea. Not a word.\" Rhea watches from the steps as Jeralt introduces Byleth as his son, too far off to hear the warning."] },
+  { "name": "Byleth", "is_user": true, "is_system": false, "send_date": "2026-12-01T20:03:00.000Z", "mes": "I nod and follow him inside.", "swipe_id": 0 },
+  { "name": "Narrator", "is_user": false, "is_system": false, "send_date": "2026-12-01T20:04:00.000Z", "mes": "In the audience chamber Seteth frowns. Flayn waves shyly from behind her brother. Rhea smiles at Byleth. \"Welcome home, child.\"", "swipe_id": 0 },
+  { "name": "Narrator", "is_user": false, "is_system": false, "send_date": "2026-12-01T20:10:00.000Z", "mes": "That night, Hubert slips a vial into the king's cup at the feast while Edelgard looks away. Only Claude, leaning on a pillar, notices the motion of Hubert's hand.", "swipe_id": 0 }
+]

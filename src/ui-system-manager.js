@@ -1,7 +1,7 @@
 import { getSettings } from './settings.js';
 import { offerDownload } from './utils.js';
 import { updateAllExtensionThemes } from './ui-shared.js';
-import { deleteSystemPreset, importSystemPreset, getActiveSystem, getDefaultWorld, setDefaultWorld, setActiveSystem, createSystem, saveCheckpoint, restoreCheckpoint, deleteCheckpoint, getCheckpoints } from './status-logic.js';
+import { deleteSystemPreset, importSystemPreset, getActiveSystem, getDefaultWorld, setDefaultWorld, setActiveSystem, createSystem, saveCheckpoint, restoreCheckpoint, deleteCheckpoint, getCheckpoints, getChatSystem, rememberChatSystem } from './status-logic.js';
 import { Popup } from '../../../../popup.js';
 import { triggerReprocess } from './chat.js';
 import { escapeHtml } from './utils.js';
@@ -19,6 +19,20 @@ function exportSystem(name) {
     if (!profile) return;
     
     offerDownload(profile, `${name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_system.json`);
+}
+
+/**
+ * A chat keeps the world it was started in, and opening it brings that world back. So picking another one with a chat open
+ * asks whether the chat moves along, as after a time skip; without an answer the chat stays where it was.
+ */
+async function askForChat(name) {
+    const had = getChatSystem();
+    if (!had || had === name) return;
+    const yes = await Popup.show.confirm('Use this world for the open chat?',
+        `This chat belongs to <b>${escapeHtml(had)}</b>. Move it to <b>${escapeHtml(name)}</b>? If you do not, it goes back to ${escapeHtml(had)} the next time you open it.`,
+        { okButton: 'Move the chat', cancelButton: 'Leave it' });
+    // The question may have been left open while another chat or world was picked.
+    if (yes && getActiveSystem() === name && getChatSystem() === had && rememberChatSystem()) toastr.success(`This chat now belongs to "${name}".`, PRODUCT_NAME);
 }
 
 /**
@@ -225,6 +239,7 @@ export function buildSystemManager(onRefresh) {
                 updateAllExtensionThemes();
                 onRefresh();
                 triggerReprocess();
+                void askForChat(name);
             });
             activeCell.append(radio);
 
@@ -312,7 +327,8 @@ export function buildSystemManager(onRefresh) {
             if (file) {
                 try {
                     const text = await file.text();
-                    importSystemPreset(text);
+                    const added = importSystemPreset(text);
+                    toastr.success(`Added the world "${escapeHtml(added.metadata.name)}". Pick it in the list to open it.`, PRODUCT_NAME);
                     onRefresh();
                 } catch (err) {
                     toastr.error(`Failed to import world: ${err.message}`, PRODUCT_NAME);

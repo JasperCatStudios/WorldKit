@@ -2,7 +2,7 @@ import { injectSettings, saveInjectSettings, currentInjection } from './history-
 import { listRecords } from './rivalry.js';
 import { tally, tallyText } from './rivalry-core.js';
 import { INJECT_POSITIONS, INJECT_ROLES, INJECT_TRIGGERS, INJECT_ORDERS } from './rivalry-inject-core.js';
-import { openRivalryEditor } from './ui-rivalry.js';
+import { openRivalryEditor, sendToStory, recordTitle, recordWhen } from './ui-rivalry.js';
 import { mountVectorPanel } from './ui-vectors.js';
 import { moduleInUse } from './vectors.js';
 
@@ -55,6 +55,7 @@ export function renderHistoryView(host, rerender) {
     open.addEventListener('click', () => openRivalryEditor(''));
     top.append(open);
     host.append(top);
+    host.append(recentResults(all));
 
     host.append(el('h4', 'sillynpc-combat-heading', 'In the story prompt'));
     host.append(el('p', 'notes', 'Adds the shared history to the prompt the main model sees, so the people in your story can remember it and bring it up on their own. It is placed the way a lorebook entry is.'));
@@ -107,6 +108,37 @@ export function renderHistoryView(host, rerender) {
     host.append(vectors);
     mountVectorPanel(vectors, 'rivalry');
     mountFightTalk(host);
+}
+
+/** How many of the newest records the tab lists, each with its own Send to story button. */
+const RECENT_SHOWN = 6;
+
+/**
+ * The newest fights, games and activities of this chat, each with Send to story (fork): the next
+ * story reply carries that result, whenever you choose, even with automatic sending off.
+ * The full list, with editing, is behind Open history.
+ */
+function recentResults(all) {
+    const box = el('div', 'snpc-hi-recent');
+    box.append(el('h4', 'sillynpc-combat-heading', 'Send a result to the story'));
+    const newest = [...all].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0)).slice(0, RECENT_SHOWN);
+    if (!newest.length) {
+        box.append(el('p', 'notes', 'Nothing to send yet: no fights, games or activities in this chat.'));
+        return box;
+    }
+    box.append(el('p', 'notes', `The ${newest.length === 1 ? 'newest result' : `${newest.length} newest results`} in this chat. Send to story puts one in the next story reply, even when automatic sending is off. Open history for the rest.`));
+    for (const r of newest) {
+        const row = el('div', 'snpc-hi-recent-row');
+        const text = el('div', 'snpc-hi-recent-text');
+        text.append(el('span', '', recordTitle(r)), el('small', 'notes', ` ${recordWhen(r)}`));
+        const send = el('button', 'menu_button snpc-hi-send', 'Send to story');
+        send.type = 'button';
+        send.title = 'The next story reply carries this result.';
+        send.addEventListener('click', () => sendToStory(r));
+        row.append(text, send);
+        box.append(row);
+    }
+    return box;
 }
 
 /** What was said during fights in this chat: its own Vectors panel, with its own prompt block. */

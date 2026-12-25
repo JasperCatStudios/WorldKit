@@ -21,6 +21,13 @@ export const BASE_CONCENTRATION = Object.freeze({ easy: 8, normal: 6, hard: 4 })
 
 /** Used when a preset supplies no runes: twelve plain glyphs, no art needed. */
 export const GENERIC_RUNES = Object.freeze(['ᚠ', 'ᚢ', 'ᚦ', 'ᚨ', 'ᚱ', 'ᚲ', 'ᚷ', 'ᚹ', 'ᚺ', 'ᚾ', 'ᛁ', 'ᛃ']);
+/** What the generic runes mean (the old runic alphabet's names), for meaning pairs. */
+export const GENERIC_MEANINGS = Object.freeze({
+    'ᚠ': 'wealth', 'ᚢ': 'strength', 'ᚦ': 'thorn', 'ᚨ': 'a god', 'ᚱ': 'journey', 'ᚲ': 'torch',
+    'ᚷ': 'gift', 'ᚹ': 'joy', 'ᚺ': 'hail', 'ᚾ': 'need', 'ᛁ': 'ice', 'ᛃ': 'harvest',
+});
+/** How the pairs are made: 'same' (two of the same rune, the default) or 'meaning' (a rune and what it means). */
+export const PAIR_MODES = Object.freeze(['same', 'meaning']);
 
 export const GRADES = Object.freeze(['perfect', 'good', 'fair', 'poor']);
 /** XP multiplier per grade. */
@@ -63,15 +70,21 @@ function pickRunes(runes, pairs) {
  * @param {{ pairs?: number, difficulty?: string, runes?: string[], rng?: () => number }} [opts]
  * Tiles: { symbol, state: 'down' | 'up' | 'matched' }. `cursed` lists the cursed symbols; `known` the ones seen so far.
  */
-export function newGame({ pairs = 8, difficulty = 'normal', runes, rng = Math.random } = {}) {
+export function newGame({ pairs = 8, difficulty = 'normal', runes, meanings = null, rng = Math.random } = {}) {
     const n = clampPairs(pairs);
     const diff = clampDifficulty(difficulty);
-    const symbols = pickRunes(runes, n);
-    const tiles = shuffled([...symbols, ...symbols], rng).map(symbol => ({ symbol, state: 'down' }));
+    // Meaning pairs need a meaning for every rune on the board: the runes that have one are used first; too few, and it is the usual game.
+    const known = meanings && typeof meanings === 'object' ? meanings : null;
+    const withMeaning = known ? pickRunes(runes, 12).concat(Object.keys(GENERIC_MEANINGS)).filter((r, i, a) => a.indexOf(r) === i && String(known[r] ?? '').trim()) : [];
+    const mode = known && withMeaning.length >= n ? 'meaning' : 'same';
+    const symbols = mode === 'meaning' ? pickRunes(withMeaning, n) : pickRunes(runes, n);
+    const tiles = mode === 'meaning'
+        ? shuffled(symbols.flatMap(symbol => [{ symbol, face: symbol, kind: 'glyph', state: 'down' }, { symbol, face: String(known[symbol]).trim().slice(0, 24), kind: 'meaning', state: 'down' }]), rng)
+        : shuffled([...symbols, ...symbols], rng).map(symbol => ({ symbol, state: 'down' }));
     const cursed = shuffled(symbols, rng).slice(0, cursedCount(n));
     const start = startConcentration(n, diff);
     return {
-        pairs: n, difficulty: diff, tiles, cursed, known: [],
+        pairs: n, difficulty: diff, mode, tiles, cursed, known: [],
         concentration: start, startConcentration: start,
         pending: [],            // two face-up tiles that did not match, waiting to be hidden
         found: 0, moves: 0, shuffles: 0, over: false, cleared: false,
@@ -96,8 +109,9 @@ export function hideMiss(state) {
 /** Shuffles every tile that is not matched among the positions they occupy. Matched tiles stay put. */
 export function shuffleUnmatched(state, rng = Math.random) {
     const slots = state.tiles.map((t, i) => (t.state === 'matched' ? -1 : i)).filter(i => i >= 0);
-    const symbols = shuffled(slots.map(i => state.tiles[i].symbol), rng);
-    slots.forEach((slot, k) => { state.tiles[slot] = { symbol: symbols[k], state: 'down' }; });
+    // Whole tiles are shuffled, so a meaning tile keeps its meaning.
+    const moved = shuffled(slots.map(i => ({ ...state.tiles[i], state: 'down' })), rng);
+    slots.forEach((slot, k) => { state.tiles[slot] = moved[k]; });
     state.pending = [];
     state.shuffles += 1;
 }
@@ -180,16 +194,14 @@ export function gradeOf(state) {
 /**
  * What the game is worth. profXp is for the studying player; partnerProfXp is half of it, for a partner
  * who studies together; levelXp is small on purpose (combat stays the main route to levels).
- * @returns {{ grade: string, knowledge: number, profXp: number, partnerProfXp: number, levelXp: number, bond: { meter: string, amount: number } | null }}
+ * @returns {{ grade: string, knowledge: number, profXp: number, partnerProfXp: number, levelXp: number }}
  */
 export function rewardsOf(state) {
     const grade = gradeOf(state);
     const mult = GRADE_XP[grade];
     const profXp = Math.round(state.pairs * 2 * mult);
     const levelXp = Math.round((5 + state.pairs) * mult);
-    // Only a good or perfect session earns a bond nudge, and only a small one.
-    const bond = grade === 'perfect' ? { meter: 'trust', amount: 1.5 } : grade === 'good' ? { meter: 'trust', amount: 1 } : null;
-    return { grade, knowledge: knowledgeOf(state), profXp, partnerProfXp: Math.floor(profXp / 2), levelXp, bond };
+    return { grade, knowledge: knowledgeOf(state), profXp, partnerProfXp: Math.floor(profXp / 2), levelXp };
 }
 
 /**

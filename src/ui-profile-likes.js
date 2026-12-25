@@ -1,4 +1,5 @@
 import { saveSettings } from './settings.js';
+import { redrawWhenIdle } from './ui-edit-guard.js';
 import { requestOnConnection } from './connections.js';
 import { profileText } from './profile-text.js';
 import {
@@ -136,7 +137,7 @@ export function buildLikesCard(char, { suggestions } = {}) {
         }
     };
 
-    // The favourite meal: a dish the character loves most. A cooked dish with this name earns a bigger bond bonus.
+    // The favourite meal: a dish the character loves most. A cooked dish with this name is noticed in the story.
     const favWrap = el('div');
     favWrap.append(el('strong', '', 'Favourite meal'));
     const fav = el('input', 'text_pole');
@@ -224,7 +225,8 @@ export function buildLikesCard(char, { suggestions } = {}) {
                 }
             }
             say(pending.length ? `${pending.length} suggestion${pending.length === 1 ? '' : 's'}: tick the ones to keep.` : 'Nothing new to suggest.');
-            draw();
+            // The answer can come while someone types in an "Add to" box: the rows wait for them.
+            redrawWhenIdle(rowsHost, draw);
         } catch (err) {
             console.warn('[Worldkit] suggest likes failed', err);
             say('Could not get suggestions.');
@@ -247,40 +249,8 @@ export function buildLikesCard(char, { suggestions } = {}) {
     });
     suggest.append(go, clear, status);
 
-    // The Tea Time portrait: a picture of this character for the Tea Time screen. Without one, their ordinary portrait is used.
-    const portraitWrap = el('div');
-    portraitWrap.style.cssText = 'margin-top: 12px;';
-    portraitWrap.append(el('strong', '', 'Tea Time portrait'));
-    const portraitRow = el('div');
-    portraitRow.style.cssText = 'display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;';
-    const portraitInput = el('input', 'text_pole');
-    portraitInput.type = 'text';
-    portraitInput.maxLength = 300;
-    portraitInput.placeholder = 'An image address, e.g. /user/images/sillynpc/tea-portrait.png';
-    portraitInput.style.cssText = 'flex:1; min-width:14em;';
-    portraitInput.value = char.teaPortrait || '';
-    portraitInput.setAttribute('aria-label', 'Tea Time portrait address');
-    const thumb = el('img');
-    thumb.alt = '';
-    thumb.style.cssText = 'width:44px; height:44px; object-fit:cover; border-radius:6px; border:1px solid #a4947d;';
-    const showThumb = () => {
-        const v = portraitInput.value.trim();
-        thumb.style.display = v ? '' : 'none';
-        if (v) thumb.src = v;
-    };
-    thumb.addEventListener('error', () => { thumb.style.display = 'none'; });
-    // Saved as typed; nothing is redrawn from here.
-    portraitInput.addEventListener('input', () => {
-        const v = portraitInput.value.trim().slice(0, 300);
-        if (v) char.teaPortrait = v; else delete char.teaPortrait;
-        saveSettings();
-        showThumb();
-    });
-    portraitRow.append(portraitInput, thumb);
-    portraitWrap.append(portraitRow, el('small', 'notes', 'Shown beside the table on the Tea Time screen instead of the usual portrait. Leave it empty to use the usual one.'));
-    showThumb();
-
-    card.append(rowsHost, favWrap, fbWrap, noteWrap, portraitWrap, suggest);
+    // The Tea Time and Share a Meal portrait is chosen on the Gallery tab (ui-host-portrait.js).
+    card.append(rowsHost, favWrap, fbWrap, noteWrap, suggest);
     draw();
     return card;
 }

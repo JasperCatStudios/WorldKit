@@ -9,6 +9,31 @@
  * Pure data; no imports.
  */
 
+
+/**
+ * Hands-on steps for the crafts (fork): every recipe carries a script of steps for the craft's `mech` stage (the shared step runner,
+ * modules/activities/games/mech/runner.js), so a craft is played with the hands, not only with timing taps. Harder recipes have more
+ * to do and less room for error. A recipe with its own `steps` keeps them.
+ */
+export function withSteps(make, set, recipes) {
+    return recipes.map(r => (Array.isArray(r.steps) && r.steps.length ? r : { ...r, steps: make(r.level || 1, r), set }));
+}
+
+/** Alchemy: stir the cauldron, fill the vial to the line, keep the simmer steady, and seal it. */
+export const ALCHEMY_STEPS = (level) => [
+    { id: 'stir', mech: 'stir', weight: 2, params: { revs: 5 + level }, art: { vessel: 'saucepan', tool: 'spoon' }, words: { title: 'Stir the cauldron', hint: 'Stir in circles inside the pot. Not too slow, not too fast.', done: 'Smooth and even.', action: 'Stir' } },
+    { id: 'fill', mech: 'pour', weight: 1, params: { target: 0.6, tol: Math.max(0.04, 0.08 - 0.01 * level) }, words: { title: 'Fill the vial', hint: 'Tip the flask to pour up to the line, then stop.', hintButton: 'Hold the button to pour; let go at the line.', done: 'Filled to the line.', action: 'Pour (hold)' } },
+    { id: 'simmer', mech: 'tune', weight: 2, params: { durationMs: 7000 + 1000 * level, drift: 0.18 + 0.04 * level, band: Math.max(0.07, 0.11 - 0.01 * level), surges: level - 1 }, art: { surface: 'board' }, words: { title: 'Keep it simmering', hint: 'Press and drag: keep the ring on the glowing bubble as it drifts.', hintButton: 'Hold the button to make the ring chase the bubble.', done: 'A steady simmer.', action: 'Hold to chase' } },
+    { id: 'seal', mech: 'stamp', weight: 1, params: { rings: 1, markR: 0.09 }, art: { surface: 'board' }, words: { title: 'Seal the vial', hint: 'Tap the cork just as the ring closes on it.', done: 'Sealed tight.', action: 'Seal' } },
+];
+
+/** Smithing (after the heat and strike stage): hammer the glowing spots, grind the edge, and quench it. */
+export const SMITHING_STEPS = (level) => [
+    { id: 'hammer', mech: 'stamp', weight: 3, params: { rings: 2 + level, markR: Math.max(0.065, 0.085 - 0.006 * level) }, art: { surface: 'board' }, words: { title: 'Hammer the glowing spots', hint: 'Tap each glowing spot just as the ring closes on it.', done: 'Well shaped.', action: 'Strike' } },
+    { id: 'edge', mech: 'trace', weight: 2, params: { paths: [[[0.18, 0.6], [0.5, 0.5], [0.82, 0.4]]], width: Math.max(0.045, 0.07 - 0.007 * level), ink: false }, art: { surface: 'board' }, words: { title: 'Grind the edge', hint: 'Draw along the edge from its dot, staying on the line.', hintButton: 'Hold the button to run the edge along the stone.', done: 'A keen edge.', action: 'Grind (hold)' } },
+    { id: 'quench', mech: 'pour', weight: 1, params: { target: 0.55, tol: 0.07 }, words: { title: 'Fill the quench tub', hint: 'Pour the water up to the line, then stop, so the work cools evenly.', hintButton: 'Hold the button to pour; let go at the line.', done: 'Quenched.', action: 'Pour (hold)' } },
+];
+
 export const GENERIC_ALCHEMY = Object.freeze({
     id: 'alchemy',
     label: 'Alchemy',
@@ -32,13 +57,14 @@ export const GENERIC_ALCHEMY = Object.freeze({
         { id: 'honey', name: 'Honey', match: ['honey'], category: 'Liquid', props: { potency: 2, purity: 8, volatility: 0 }, tags: ['liquid', 'sweet'], tier: 2, shape: '♥', letter: 'H', color: '#f1c232' },
     ],
     effects: [
-        { prop: 'volatility', stage: 'tend', param: 'drift', per: 0.1, from: 3, label: 'A volatile mix: the heat will wander.' },
-        { prop: 'purity', stage: 'finish', param: 'zone', per: 0.05, from: 5, label: 'A pure mix: the finishing tap is easier.' },
-        { prop: 'potency', stage: 'tend', param: 'progress', per: 0.04, from: 8, label: 'A strong mix: it takes longer to tend.' },
+        { prop: 'volatility', stage: 'mech', param: 'drift', per: 0.1, from: 3, label: 'A volatile mix: the simmer will wander.' },
+        { prop: 'purity', stage: 'mech', param: 'ease', per: 0.03, from: 5, label: 'A pure mix: every step is a little easier.' },
+        { prop: 'potency', stage: 'mech', param: 'ease', per: -0.02, from: 8, label: 'A strong mix: it is harder to keep steady.' },
     ],
-    stages: [{ stage: 'prep', weight: 1 }, { stage: 'tend', weight: 3 }, { stage: 'finish', weight: 1 }],
+    // Prepare the materials (a timing tap each; a partner takes one), then the hands-on steps of the recipe.
+    stages: [{ stage: 'prep', weight: 1 }, { stage: 'mech', weight: 4 }],
     terms: { tended: 'the simmer', craftVerb: 'Brew', workplace: 'the workshop', prep: 'Grind', finish: 'Seal' },
-    recipes: [
+    recipes: withSteps(ALCHEMY_STEPS, 'alchemy', [
         {
             id: 'healing-draught', name: 'Healing Draught', level: 1, desc: 'Closes small wounds. Any herb and some water.',
             slots: [{ id: 'base', label: 'a herb', tags: ['herb'] }, { id: 'liquid', label: 'a liquid', tags: ['water'] }, { id: 'extra', label: 'anything extra', optional: true }],
@@ -63,7 +89,20 @@ export const GENERIC_ALCHEMY = Object.freeze({
             targets: { potency: { min: 9, ideal: [11, 16], max: 20 }, volatility: { ideal: [3, 7], max: 9 } },
             outputs: { perfect: { name: 'Stamina Tonic', note: 'excellent quality', qty: 2 }, good: { name: 'Stamina Tonic', note: 'good quality' }, fair: { name: 'Stamina Tonic', note: 'rough' }, failed: { name: 'Murky Brew', note: 'a failed brew' } },
         },
-    ],
+        // Hidden recipes: not on the list until found by experimenting (see src/craft/discovery-core.js).
+        {
+            id: 'fire-breath-tonic', name: 'Fire Breath Tonic', level: 2, hidden: true, desc: 'A sweet, burning tonic that warms you through.',
+            slots: [{ id: 'spice', label: 'something fiery', tags: ['spice'] }, { id: 'sweet', label: 'something sweet', tags: ['sweet'] }],
+            targets: { volatility: { min: 3, ideal: [4, 7], max: 9 } },
+            outputs: { perfect: { name: 'Fire Breath Tonic', note: 'excellent quality', qty: 2 }, good: { name: 'Fire Breath Tonic', note: 'good quality' }, fair: { name: 'Fire Breath Tonic', note: 'a little flat' }, failed: { name: 'Murky Brew', note: 'a failed brew' } },
+        },
+        {
+            id: 'moonlight-elixir', name: 'Moonlight Elixir', level: 3, hidden: true, desc: 'A pale, glowing draught. Two silver herbs and clear water.',
+            slots: [{ id: 'blossom', label: 'a night flower', materials: ['moon-blossom'] }, { id: 'moss', label: 'a silver herb', materials: ['silver-moss'] }, { id: 'water', label: 'clear water', tags: ['water'] }],
+            targets: { purity: { min: 6, ideal: [7, 10], max: 10 } },
+            outputs: { perfect: { name: 'Moonlight Elixir', note: 'glowing softly', qty: 2 }, good: { name: 'Moonlight Elixir', note: 'good quality' }, fair: { name: 'Moonlight Elixir', note: 'dim' }, failed: { name: 'Murky Brew', note: 'a failed brew' } },
+        },
+    ]),
 });
 
 export const GENERIC_SMITHING = Object.freeze({
@@ -89,11 +128,12 @@ export const GENERIC_SMITHING = Object.freeze({
     effects: [
         { prop: 'brittleness', stage: 'work', param: 'drift', per: 0.1, from: 3, label: 'A brittle metal: the heat will wander.' },
         { prop: 'mass', stage: 'work', param: 'progress', per: 0.05, from: 7, label: 'A heavy piece: more strikes to shape it.' },
-        { prop: 'hardness', stage: 'finish', param: 'zone', per: -0.03, from: 5, label: 'A hard metal: the quench is trickier.' },
+        { prop: 'hardness', stage: 'mech', param: 'ease', per: -0.03, from: 5, label: 'A hard metal: the hammering is trickier.' },
     ],
-    stages: [{ stage: 'prep', weight: 1 }, { stage: 'work', weight: 4 }, { stage: 'finish', weight: 1 }],
+    // Prepare the metal, heat and strike it on the beat, then the hands-on steps: hammer the glowing spots, grind the edge, quench it.
+    stages: [{ stage: 'prep', weight: 1 }, { stage: 'work', weight: 2 }, { stage: 'mech', weight: 3 }],
     terms: { worked: 'the metal', craftVerb: 'Forge', workplace: 'the forge', prep: 'Shape', finish: 'Quench' },
-    recipes: [
+    recipes: withSteps(SMITHING_STEPS, 'forge', [
         {
             id: 'starter-dagger', name: 'Starter Dagger', level: 1, desc: 'A plain short blade. Any metal and any handle will do.',
             slots: [{ id: 'metal', label: 'a metal', tags: ['metal'] }, { id: 'grip', label: 'a handle', tags: ['handle'] }],
@@ -118,7 +158,20 @@ export const GENERIC_SMITHING = Object.freeze({
             targets: { mass: { min: 10, ideal: [12, 16], max: 20 }, hardness: { min: 5, ideal: [6, 9], max: 10 }, brittleness: { ideal: [0, 5], max: 7 } },
             outputs: { perfect: { name: 'Fine Sword', note: 'finely made', qty: 1 }, good: { name: 'Fine Sword', note: 'well made' }, fair: { name: 'Fine Sword', note: 'rough' }, failed: { name: 'Scrap Metal', note: 'ruined in the forge' } },
         },
-    ],
+        // Hidden recipes: not on the list until found by experimenting.
+        {
+            id: 'copper-bell', name: 'Copper Bell', level: 1, hidden: true, desc: 'A small bell on a leather strap. It rings true.',
+            slots: [{ id: 'metal', label: 'a soft metal', materials: ['copper-ingot'] }, { id: 'strap', label: 'a strap', materials: ['leather-grip'] }],
+            targets: { brittleness: { ideal: [0, 2], max: 3 } },
+            outputs: { perfect: { name: 'Copper Bell', note: 'rings clear', qty: 1 }, good: { name: 'Copper Bell', note: 'well made' }, fair: { name: 'Copper Bell', note: 'a dull ring' }, failed: { name: 'Scrap Metal', note: 'ruined in the forge' } },
+        },
+        {
+            id: 'silver-charm', name: 'Silver Charm', level: 3, hidden: true, desc: 'A fine charm of silver bound with copper.',
+            slots: [{ id: 'silver', label: 'a fine metal', materials: ['silver-ingot'] }, { id: 'copper', label: 'a soft metal', materials: ['copper-ingot'] }],
+            targets: { brittleness: { ideal: [0, 2], max: 4 } },
+            outputs: { perfect: { name: 'Silver Charm', note: 'finely made', qty: 1 }, good: { name: 'Silver Charm', note: 'well made' }, fair: { name: 'Silver Charm', note: 'a little rough' }, failed: { name: 'Scrap Metal', note: 'ruined in the forge' } },
+        },
+    ]),
 });
 
 /** Every built-in craft by id. */

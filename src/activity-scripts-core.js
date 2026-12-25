@@ -53,5 +53,17 @@ export function addScript(list, entry) {
     return normalizeScripts(current.concat([clean]));
 }
 
+/**
+ * What to say about a file after it ran. A script tag reports "loaded" for a file with a mistake in it too (its error event is only for
+ * a file that could not be fetched), so the browser's own error and whether anything was registered decide.
+ * @param {{ error?: string, registered?: number }} [ran]
+ */
+export function scriptOutcome({ error = '', registered = 0 } = {}) {
+    const why = text(error, 200).replace(/^Uncaught\s+/, '');
+    if (why) return { ok: false, message: registered ? `added its activity, but then stopped on a mistake: ${why}` : `has a mistake in it and did not run: ${why}` };
+    if (!registered) return { ok: false, message: 'ran, but added no activity. It must call window.WorldkitActivities.register({...}); the browser console (F12) says why if it was refused.' };
+    return { ok: true, message: 'Loaded.' };
+}
+
 /** Removes one script by address. Returns a new list. */
 export const removeScript = (list, url) => normalizeScripts(list).filter(s => s.url !== url);

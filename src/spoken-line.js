@@ -1,7 +1,8 @@
 import { getSettings } from './settings.js';
-import { speakNamed } from './tts.js';
-import { toneTable } from './alltalk.js';
-import { engineReadsAudioTags } from './tts-engines.js';
+import { speakNamed, ttsStatus } from './tts.js';
+import { offeredToneTable, stopSpeech } from './alltalk.js';
+import { engineActsOnTags } from './tts-engines.js';
+import { PRODUCT_NAME } from './constants.js';
 import { allowedTones, splitLeadingTone, toneRule, rememberTone, takeTone, toneFromCaption, phoneToneRule } from './tone-line.js';
 
 /**
@@ -11,25 +12,25 @@ import { allowedTones, splitLeadingTone, toneRule, rememberTone, takeTone, toneF
  * whatever it returns is stripped back to speech, and the line is read aloud in that
  * character's voice when auto-speak is on.
  *
- * Delivery tags: with ElevenLabs audio tags on (and voices on), the model may also start a line with ONE
+ * Delivery tags: with ElevenLabs audio tags or Chatterbox (and voices on), the model may also start a line with ONE
  * delivery tag from the owner's own tone list, such as "[softly] That was close." The tag never stays in
  * the text (so it is not shown or logged); it is remembered and used as the way the line is spoken. With any
  * other engine, or tags off, nothing changes: the rule is not mentioned and a bracket is removed as before.
  * The rules are in tone-line.js.
  */
 
-/** Whether delivery tags apply right now: voices on, tags on, and an ElevenLabs model that reads them. */
+/** Whether delivery tags apply right now: voices on, tags on, and an engine that acts on them (an ElevenLabs model that reads them, or Chatterbox). */
 function tonesOn() {
     try {
         const s = getSettings();
-        return Boolean(s.ttsEnabled && s.ttsToneTags !== false && engineReadsAudioTags(s));
+        return Boolean(s.ttsEnabled && s.ttsToneTags !== false && engineActsOnTags(s));
     } catch {
         return false;
     }
 }
 
-/** The delivery tags the owner has set up, as plain names. */
-export const allowedToneNames = () => allowedTones(toneTable());
+/** The delivery tags the owner has set up that the voice engine can act on, as plain names. */
+export const allowedToneNames = () => allowedTones(offeredToneTable());
 
 /** For the Phone: the sentence that tells the model it may pick a tone from the list for a voice message, or '' when tags do not apply. */
 export function phoneToneRuleText() {
@@ -51,7 +52,7 @@ const BASE_RULE = 'Reply with ONLY the words you say out loud: one or two short 
  */
 export const DIALOGUE_RULE = Object.freeze({
     toString() {
-        const extra = tonesOn() ? toneRule(allowedTones(toneTable())) : '';
+        const extra = tonesOn() ? toneRule(allowedToneNames()) : '';
         return extra ? `${BASE_RULE} ${extra}` : BASE_RULE;
     },
 });
@@ -65,7 +66,7 @@ export function dialogueOnly(text, name) {
     if (tonesOn()) {
         // The tag may follow the speaker's name ("Ada: [softly] ...") or open the line.
         const bare = source.replace(new RegExp(`^\\s*${escapeName(name)}\\s*:\\s*`, 'i'), '');
-        const split = splitLeadingTone(bare, allowedTones(toneTable()));
+        const split = splitLeadingTone(bare, allowedToneNames());
         if (split.tone) { source = split.text; tone = split.tone; }
     }
     let t = source
@@ -91,7 +92,41 @@ export function speakLine(name, text, { save = true, tone } = {}) {
     try {
         // Taken even when nothing is spoken, so an unspoken line does not leave its tone behind.
         const remembered = takeTone(name, text);
+        keepSaid(name, text, tone ?? remembered);
         if (!getSettings().ttsEnabled || getSettings().ttsSpeakModules === false || !text) return;
         Promise.resolve(speakNamed(name, text, { save, tone: tone ?? remembered })).catch(() => {});
     } catch { /* speech is optional */ }
+}
+
+/* The delivery each line was said in, for as long as the page is open, so its Read aloud button says it the same way again. */
+const said = new Map();
+const saidKey = (name, text) => `${name}\u0001${String(text).trim()}`;
+function keepSaid(name, text, tone) {
+    if (!tone || !text) return;
+    said.set(saidKey(name, text), tone);
+    if (said.size > 200) said.delete(said.keys().next().value);
+}
+
+/**
+ * What the Read aloud button of one line in the Combat, Games and Activities windows does, or undefined while voices are off (then
+ * there is no button). Pressed again while the line is being made or read, it stops. The audio is kept, so the next press is instant.
+ */
+export function narrateAction(name, text) {
+    if (!getSettings().ttsEnabled || !name || !text) return undefined;
+    return async (button) => {
+        const busy = button.classList.contains('is-reading');
+        stopSpeech();
+        if (busy) return;
+        const mark = (on) => button.classList.toggle('is-reading', on);
+        mark(true);
+        try {
+            const status = await ttsStatus();
+            if (!status.ready) { toastr.info(status.reason, PRODUCT_NAME); mark(false); return; }
+            const queued = await speakNamed(name, text, { tone: said.get(saidKey(name, text)) || '', onState: (state) => mark(state !== 'done') });
+            if (!queued) mark(false);
+        } catch (err) {
+            console.warn('[Worldkit] reading the line failed', err);
+            mark(false);
+        }
+    };
 }

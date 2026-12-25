@@ -8,13 +8,22 @@ import { LOG_PREFIX, debugLog, PORTRAIT_SHAPES, DEFAULT_PORTRAIT_SHAPE } from '.
 // The chat draws this picture beside every line the character speaks, so changing it
 // leaves the chat stale. reprocess.js holds the handle so any module can ask.
 import { triggerReprocess } from './reprocess.js';
+import { keyOf } from './who.js';
 import { applyMacros, fillTemplate, modernisePlaceholders } from './macros.js';
 import { getSettings, saveSettings, defaultSettings, resolveImagePrompt } from './settings.js';
 import { recordUsage } from './usage.js';
 import { contentKey, findStoredCopy } from './image-dedupe.js';
 import { syncEntryIdentity, mergeKeywords } from './lorebook.js';
 import { escapeRegExp, describeConnection, resolveImageFolder, imageFolders } from './utils.js';
+import { foldersToRead } from './image-folders-core.js';
+import { characterFolders, existingImageFolders, folderFor } from './image-folders.js';
 import { loadStateFromMetadata } from './status-logic.js';
+import { galleryPaths } from './gallery-core.js';
+import { slashPromptText, slashQuotedText } from './slash-text.js';
+import {
+    PORTRAIT_TAG, portraitFileName, ownedHashKey, canonicalPortraitPath, addPortrait, dropPortrait, portraitUsedElsewhere, referencedPortraitPaths,
+    characterImagePrefix as namePrefix,
+} from './portraits-core.js';
 
 /**
  * Creates a new entry in a lorebook.
@@ -96,7 +105,7 @@ export function liveFactsFor(char) {
         };
     }
 
-    const wanted = String(char?.name ?? '').toLowerCase();
+    const wanted = keyOf(char).toLowerCase();
     const actor = (state?.characters || []).find(c => String(c.name).toLowerCase() === wanted) || null;
     return {
         stats: actor?.stats || char?.statusOverrides || {},
@@ -514,29 +523,35 @@ export async function saveLoreContent(char, world, uid, tags, content) {
  * Falls back to the original data URI if the upload fails, so image generation
  * never breaks just because the file could not be written.
  *
+ * Named after the card's id (user/images/world-kit/<id>_portrait_<time>.png), never its name: see portraits-core.js.
+ * The same picture given to the same card twice is one file; given to two cards it is one file each, so taking it
+ * off one card can never take it off the other.
+ *
  * @param {string} dataUri
- * @param {string} charName
+ * @param {object|string} owner The card, or a plain label for pictures that belong to no card ('default' for the
+ *   face pool).
  * @returns {Promise<string>}
  */
-export async function persistGeneratedImage(dataUri, charName) {
+export async function persistGeneratedImage(dataUri, owner) {
     const match = /^data:image\/([a-z0-9+.-]+);base64,(.+)$/i.exec(dataUri);
     if (!match) return dataUri;
 
     const [, rawFormat, base64] = match;
-    const format = rawFormat.toLowerCase() === 'jpeg' ? 'jpg' : rawFormat.toLowerCase();
+    const format = rawFormat.toLowerCase() === 'jpeg' ? 'jpg' : rawFormat.toLowerCase().replace(/\+.*$/, '');
 
-    const folder = resolveImageFolder(getSettings().imageSaveRoute);
-    const fileName = `${characterImagePrefix(charName)}${Date.now()}`;
+    const folder = folderFor(owner);
+    const fileName = portraitFileName(owner, Date.now());
 
-    // The same picture twice is one file: reuse the copy already on disk.
+    // The same picture twice for the same owner is one file: reuse the copy already on disk.
     const settings = getSettings();
-    const key = contentKey(base64);
+    const key = ownedHashKey(owner, contentKey(base64));
     const known = settings.imageHashes && typeof settings.imageHashes === 'object' ? settings.imageHashes : {};
     const existing = await findStoredCopy(known, key, async (path) => (await fetch(path, { method: 'HEAD' })).ok);
-    if (existing) return existing;
+    if (existing) return canonicalPortraitPath(existing);
 
     try {
-        const saved = await saveBase64AsFile(base64, folder, fileName, format);
+        const saved = canonicalPortraitPath(await saveBase64AsFile(base64, folder, fileName, format));
+        if (!saved) throw new Error('SillyTavern did not say where it saved the picture');
         if (!settings.imageHashes || typeof settings.imageHashes !== 'object') settings.imageHashes = {};
         settings.imageHashes[key] = saved;
         return saved;
@@ -559,7 +574,7 @@ export async function persistGeneratedImage(dataUri, charName) {
  * @returns {string}
  */
 export function characterImagePrefix(name) {
-    return `${(name || 'character').replace(/[^\w.-]+/g, '_')}_`;
+    return namePrefix(name);
 }
 
 /**
@@ -577,13 +592,18 @@ export function characterImagePrefix(name) {
  * @returns {Promise<{ scanned: number, added: number, characters: number }>}
  */
 /**
- * The files in the portrait folder and in the old one it replaced, each with the folder it is in.
- * A folder that cannot be read is skipped; it throws only when none could be.
+ * The files in the portrait folder and in the old ones it replaced, each with the folder it is in.
+ * Only folders that are there are listed: SillyTavern's list request makes a folder it is asked about, and asking about
+ * the old names made empty sillynpc and worldkit folders on every new install (see image-folders-core.js). No folder
+ * yet is no files, not an error. A folder that cannot be read is skipped; it throws only when none could be.
  *
  * @returns {Promise<{ folder: string, file: string }[]>}
  */
-async function listPortraitFiles() {
-    const folders = imageFolders(getSettings().imageSaveRoute);
+export async function listPortraitFiles() {
+    const existing = await existingImageFolders();
+    const own = new Set(Array.isArray(existing) ? foldersToRead(characterFolders(), existing) : []);
+    const folders = [...new Set([...foldersToRead(imageFolders(getSettings().imageSaveRoute), existing), ...own])];
+    if (!folders.length) return [];
     const out = [];
     let readable = 0;
     for (const folder of folders) {
@@ -596,7 +616,8 @@ async function listPortraitFiles() {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const files = await response.json();
             readable++;
-            if (Array.isArray(files)) for (const file of files) if (typeof file === 'string') out.push({ folder, file });
+            // A character's folder holds their gallery too, which is no portrait and never counted as a loose one.
+            if (Array.isArray(files)) for (const file of files) if (typeof file === 'string' && (!own.has(folder) || file.includes(`_${PORTRAIT_TAG}_`))) out.push({ folder, file });
         } catch (err) {
             debugLog('Could not list the save folder', folder, err);
         }
@@ -647,15 +668,13 @@ export async function scanFolderForCharacterImages() {
  * @param {string} dataUri
  * @returns {Promise<string>} The stored path, or the original data URI if writing failed.
  */
-export async function adoptImageForCharacter(char, dataUri) {
-    const stored = await persistGeneratedImage(dataUri, char.name);
-    if (!Array.isArray(char.images)) char.images = [];
-    if (!char.images.includes(stored)) char.images.push(stored);
-    char.imageUrl = stored;
+export async function adoptImageForCharacter(char, dataUri, { use = true } = {}) {
+    const stored = await persistGeneratedImage(dataUri, char);
+    addPortrait(char, stored, { use });
     saveSettings();
     // The picture on every line this character speaks has just changed.
     triggerReprocess();
-    return stored;
+    return canonicalPortraitPath(stored);
 }
 
 /**
@@ -673,43 +692,44 @@ export async function adoptImageForCharacter(char, dataUri) {
  * @returns {Promise<{ removed: boolean, deletedFile: boolean }>}
  */
 export async function removeCharacterImage(char, path, { deleteFile = false } = {}) {
-    if (!path || !Array.isArray(char.images)) return { removed: false, deletedFile: false };
+    if (!path || !char) return { removed: false, deletedFile: false };
 
-    const at = char.images.indexOf(path);
-    if (at >= 0) char.images.splice(at, 1);
+    // Remembered as removed, so another open tab saving its older list cannot bring it back.
+    const { removed } = dropPortrait(char, path);
 
-    // Step to whatever is left rather than leaving the character pointing at a gap.
-    if (char.imageUrl === path) {
-        char.imageUrl = char.images[Math.min(at, char.images.length - 1)] || '';
-    }
-
-    // The player's card holds images the same way a character's does, so it has to be
-    // counted here too - otherwise erasing a portrait from a character could take the
-    // file the player is using with it.
-    const holders = [...(getSettings().characters || []), ...Object.values(getSettings().personaData || {})];
-    const stillUsed = holders.some(
-        other => other !== char && (other?.imageUrl === path || (other?.images || []).includes(path)),
-    );
+    // Anything else still pointing at the file keeps it: another card or the player, a fallback face, the face pool
+    // or a gallery. An orphaned file costs nothing; a file deleted out from under somebody cannot be brought back.
+    const stillUsed = portraitUsedElsewhere(path, char, getSettings());
 
     let deletedFile = false;
-    if (deleteFile && !stillUsed && !path.startsWith('data:')) {
-        try {
-            const response = await fetch('/api/images/delete', {
-                method: 'POST',
-                headers: getRequestHeaders(),
-                // The endpoint joins this to the user root, which is where the leading
-                // slash the stored paths carry would take it somewhere else entirely.
-                body: JSON.stringify({ path: path.replace(/^\//, '') }),
-            });
-            deletedFile = response.ok;
-        } catch (err) {
-            debugLog('Could not delete the image file', path, err);
-        }
-    }
+    if (deleteFile && !stillUsed) deletedFile = await deleteImageFile(path);
 
     saveSettings();
     triggerReprocess();
-    return { removed: at >= 0, deletedFile };
+    return { removed, deletedFile };
+}
+
+/**
+ * Deletes one file in user/images. Data URIs and web addresses are not files and are left alone.
+ *
+ * @param {string} path
+ * @returns {Promise<boolean>} whether it was deleted
+ */
+export async function deleteImageFile(path) {
+    const p = canonicalPortraitPath(path);
+    if (!p.startsWith('/user/images/')) return false;
+    try {
+        const response = await fetch('/api/images/delete', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            // The endpoint joins this to the user root, so the stored leading slash is left off.
+            body: JSON.stringify({ path: p.replace(/^\//, '') }),
+        });
+        return response.ok;
+    } catch (err) {
+        debugLog('Could not delete the image file', p, err);
+        return false;
+    }
 }
 
 /**
@@ -730,21 +750,9 @@ export async function removeCharacterImage(char, path, { deleteFile = false } = 
  * @returns {Set<string>} Paths, exactly as they are stored.
  */
 export function referencedImagePaths(settings = getSettings()) {
-    const keep = new Set();
-    const add = (value) => {
-        const path = String(value ?? '').trim();
-        if (path) keep.add(path);
-    };
-
-    for (const holder of [...(settings.characters || []),
-                          ...Object.values(settings.personaData || {})]) {
-        add(holder?.imageUrl);
-        add(holder?.defaultPortrait);
-        for (const image of holder?.images || []) add(image);
-    }
-    for (const entry of settings.defaultImages || []) add(entry?.src);
-
-    return keep;
+    // One list for every holder (cards, the player, generic enemy classes, the face pool and galleries), each path
+    // written the one stored way, so a second spelling of a file in use is never taken for a loose file.
+    return referencedPortraitPaths(settings);
 }
 
 /**
@@ -778,17 +786,23 @@ export async function findOrphanedImages() {
 export async function findAllPortraits() {
     const settings = getSettings();
     const holders = [...(settings.characters || []), ...Object.values(settings.personaData || {})];
-    const pool = new Set((settings.defaultImages || []).map(e => String(e?.src ?? '').trim()).filter(Boolean));
+    const pool = new Set((settings.defaultImages || []).map(e => canonicalPortraitPath(e?.src)).filter(Boolean));
+    // Gallery pictures are never portraits, so "delete them all" leaves them alone.
+    for (const path of galleryPaths(holders)) pool.add(canonicalPortraitPath(path));
+    // Nor are the generic enemies' portraits: they are not characters, and the files are still in use.
+    for (const h of Object.values(settings.enemyPortraits || {})) {
+        for (const p of [h?.imageUrl, ...(h?.images || [])]) if (p) pool.add(canonicalPortraitPath(p));
+    }
     const paths = new Set();
     for (const h of holders) {
         for (const p of [h?.imageUrl, h?.defaultPortrait, ...(h?.images || [])]) {
-            const path = String(p ?? '').trim();
+            const path = canonicalPortraitPath(p);
             if (path.startsWith('/user/images/') && !pool.has(path)) paths.add(path);
         }
     }
     try {
         for (const f of await listPortraitFiles()) {
-            const path = `/user/images/${f.folder}/${f.file}`;
+            const path = canonicalPortraitPath(`/user/images/${f.folder}/${f.file}`);
             if (!pool.has(path)) paths.add(path);
         }
     } catch (err) {
@@ -808,9 +822,13 @@ export async function deleteAllPortraits(files) {
     const settings = getSettings();
     for (const h of [...(settings.characters || []), ...Object.values(settings.personaData || {})]) {
         if (!h || typeof h !== 'object') continue;
+        // Remembered as removed, so another open tab saving its older list cannot list deleted files again.
+        for (const p of [...(h.images || []), h.imageUrl]) if (p) dropPortrait(h, p);
         h.imageUrl = '';
         h.defaultPortrait = '';
         h.images = [];
+        // A portrait that was also the Tea Time one goes with its file; a picture uploaded for that screen stays.
+        if (h.teaPortrait && files.includes(canonicalPortraitPath(h.teaPortrait))) delete h.teaPortrait;
     }
     settings.imageHashes = {};
     saveSettings();
@@ -1108,7 +1126,7 @@ export async function generateCharacterImageLogic(char, { referenceImages = [] }
         }
 
         let geminiUrl = await generateViaGeminiImage(fullPrompt, resolved);
-        geminiUrl = await persistGeneratedImage(geminiUrl, char.name);
+        geminiUrl = await persistGeneratedImage(geminiUrl, char);
         recordUsage('image', { prompt: fullPrompt });
         // Deliberately not assigned: the result is offered as use, keep or discard, so
         // deciding here would make "discard" mean undoing something already done.
@@ -1122,8 +1140,9 @@ export async function generateCharacterImageLogic(char, { referenceImages = [] }
     // Some SD extensions handle multi-line prompts via safe replacement.
     // For the slash command, we must ensure it stays on one line to avoid being split by the parser.
     // We also escape double quotes within the prompt to prevent breaking the slash command.
-    const safePrompt = fullPrompt.trim().replace(/\r?\n/g, ' ').replace(/"/g, '\\"');
-    const safeNegative = negativePrompt.trim().replace(/\r?\n/g, ' ').replace(/"/g, '\\"');
+    // A "|" would end the /sd command and start another (slash-text.js).
+    const safePrompt = slashPromptText(fullPrompt);
+    const safeNegative = slashQuotedText(negativePrompt);
     
     // Some SD extensions fail if 'prompt=' is explicitly used.
     // We use positional prompt (at the end) for maximum compatibility.
@@ -1192,10 +1211,10 @@ export async function generateCharacterImageLogic(char, { referenceImages = [] }
     }
 
     if (typeof imageUrl === 'string' && imageUrl.startsWith('data:')) {
-        imageUrl = await persistGeneratedImage(imageUrl, char.name);
+        imageUrl = await persistGeneratedImage(imageUrl, char);
     }
 
     // Not assigned here either - both backends hand the result back for the caller to
-    // use, keep or discard.
-    return imageUrl;
+    // use, keep or discard. Written the stored way, so the same file is never listed twice.
+    return canonicalPortraitPath(imageUrl);
 }

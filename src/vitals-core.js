@@ -2,7 +2,7 @@
  * The Vitals Tracker's rules (fork): health, hunger and mood for the people in a story.
  *
  * Pure: no DOM, no SillyTavern imports, so it is tested in node. vitals.js is the SillyTavern
- * side, and it is built the way bonds.js is: the numbers are kept per chat, a separate request
+ * side: the numbers are kept per chat, a separate request
  * reads each reply and only PROPOSES values, and the limits below decide how much of a
  * proposal happens.
  *
@@ -16,6 +16,8 @@
  * These four are the whole of a person's body-and-mind state; the default status tracker's HP and
  * Energy are no longer used by the Status card.
  */
+
+import { parseJsonReply } from './cognition-extract-core.js';
 
 export const VITAL_KEYS = Object.freeze(['health', 'hunger', 'energy', 'mood']);
 export const VITAL_LABELS = Object.freeze({ health: 'Health', hunger: 'Hunger', energy: 'Energy', mood: 'Mood' });
@@ -137,6 +139,8 @@ export function newPerson(name, { player = false } = {}) {
 
 export function normalizePerson(raw) {
     const p = newPerson(text(raw?.name) || 'Unknown', { player: raw?.player });
+    // The card's id, beside the name: the name stays for people without a card, and for a card made again.
+    if (raw?.id) p.id = String(raw.id);
     p.tracked = raw?.tracked === undefined ? true : Boolean(raw.tracked);
     p.health = percent(raw?.health) ?? VITAL_DEFAULTS.health;
     p.hunger = percent(raw?.hunger) ?? VITAL_DEFAULTS.hunger;
@@ -284,6 +288,8 @@ export function revertTurn(store, key) {
         person.hunger = snap.hunger;
         if (snap.energy !== undefined) person.energy = snap.energy;
         person.mood = normalizeMood(snap.mood);
+        // What a deleted reply did is no longer true, so its lines leave the history as well.
+        person.history = person.history.filter(h => h.at !== turn.at);
         any = true;
     }
     store.turns = store.turns.filter(t => t !== turn);
@@ -294,17 +300,10 @@ export function revertTurn(store, key) {
 
 /** Pulls the people array out of whatever the reader model answered. */
 export function parseUpdate(raw) {
-    const src = String(raw ?? '');
-    const start = src.indexOf('{');
-    const end = src.lastIndexOf('}');
-    if (start < 0 || end <= start) return { people: [] };
-    try {
-        const data = JSON.parse(src.slice(start, end + 1));
-        const people = (Array.isArray(data.people) ? data.people : []).filter(p => p && typeof p === 'object' && p.name);
-        return { people: people.map(p => ({ ...p, name: String(p.name).trim() })) };
-    } catch {
-        return { people: [] };
-    }
+    // Mends a wrong bracket and keeps the people before the cut when the answer ran out of room.
+    const data = parseJsonReply(raw);
+    const people = (Array.isArray(data?.people) ? data.people : []).filter(p => p && typeof p === 'object' && p.name);
+    return { people: people.map(p => ({ ...p, name: String(p.name).trim() })) };
 }
 
 export const VITALS_SYSTEM = [

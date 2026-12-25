@@ -1,11 +1,14 @@
+import { MOV_STAT } from './combat-mov.js';
 import { ROLE_SCHEMA_VERSION } from './combat-roles.js';
-import { FE_ABILITIES } from './combat-abilities-fe.js';
-import { BLEACH_ABILITIES } from './combat-abilities-bleach.js';
+import { FE_ABILITIES, FE_SHARED } from './combat-abilities-fe.js';
+import { BLEACH_ABILITIES, BLEACH_SHARED } from './combat-abilities-bleach.js';
 import { FE_GEAR } from './combat-gear-fe.js';
 import { FE_CLASSES } from './combat-classes-fe.js';
 import { BLEACH_GEAR } from './combat-gear-bleach.js';
 import { BC_ABILITIES } from './combat-abilities-bc.js';
 import { BC_GEAR } from './combat-gear-bc.js';
+import { AOT_ABILITIES, AOT_SHARED } from './combat-abilities-aot.js';
+import { AOT_GEAR } from './combat-gear-aot.js';
 import { BC_ELEMENTS, BC_AFFINITY_OPTIONS, BC_GRADES } from './combat-elements-bc.js';
 
 /**
@@ -50,6 +53,7 @@ const FE = {
         { id: 'def', label: 'Defence', abbr: 'DEF', scale: { min: 0, max: 100 }, default: 20 },
         { id: 'res', label: 'Resistance', abbr: 'RES', scale: { min: 0, max: 100 }, default: 20 },
         { id: 'cha', label: 'Charm', abbr: 'CHA', scale: { min: 0, max: 100 }, default: 20 },
+        MOV_STAT,
     ],
     meta: [
         { id: 'class', label: 'Class', type: 'choice', options: FE_CLASSES, aliases: ['Class'] },
@@ -98,12 +102,21 @@ const FE = {
         { id: 'cooking', label: 'Cooking', ladder: 'rank', roles: ['crafting'] },
     ],
     skillCards: null,
-    /* The weapon triangle: red beats green beats blue beats red. */
+    /* The weapon triangle: swords (red) beat axes (green) beat lances (blue) beat swords. */
     advantage: [
         { if: "has(a,'red') && has(d,'green')", hit: 2, dmgMult: 1.2, label: 'Weapon triangle' },
         { if: "has(a,'green') && has(d,'blue')", hit: 2, dmgMult: 1.2, label: 'Weapon triangle' },
         { if: "has(a,'blue') && has(d,'red')", hit: 2, dmgMult: 1.2, label: 'Weapon triangle' },
-        { if: "has(a,'bow') && has(d,'flying')", hit: 0, dmgMult: 1.2, label: 'Bow against flyers' },
+        { if: "has(a,'green') && has(d,'red')", hit: -2, dmgMult: 0.8, label: 'Weapon triangle, weak side' },
+        { if: "has(a,'blue') && has(d,'green')", hit: -2, dmgMult: 0.8, label: 'Weapon triangle, weak side' },
+        { if: "has(a,'red') && has(d,'blue')", hit: -2, dmgMult: 0.8, label: 'Weapon triangle, weak side' },
+        /* Made against somebody: half again the force, as in Heroes, once. An Armorslayer also goes through half the armour. */
+        { if: "has(a,'vs_armored') && has(d,'armored')", hit: 0, dmgMult: 1.5, pierce: 0.5, group: 'effective', label: 'Effective against armour' },
+        { if: "has(a,'vs_mounted') && has(d,'mounted')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against cavalry' },
+        { if: "(has(a,'bow') || has(a,'vs_flying')) && has(d,'flying')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against fliers' },
+        { if: "has(a,'vs_dragon') && has(d,'dragon')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against dragons' },
+        { if: "has(a,'vs_monster') && has(d,'monster')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against monsters' },
+        { if: "has(a,'vs_all')", hit: 0, dmgMult: 1.5, group: 'effective', label: 'Effective against everybody' },
         { if: "has(a,'tome') && has(d,'armored')", hit: 0, dmgMult: 1.2, label: 'Magic against armour' },
     ],
     actions: [
@@ -114,6 +127,7 @@ const FE = {
         { key: 'fire', label: 'Fire', prof: 'reason', power: 5, cost: { pool: 'guard', amount: 0 } },
     ],
     abilities: FE_ABILITIES,
+    shared: FE_SHARED,
     gear: FE_GEAR,
     resolution: {
         mode: 'threshold',
@@ -197,6 +211,10 @@ const BLEACH = {
         { id: 'intellect', label: 'Intellect', abbr: 'INT', scale: { min: 0, max: 100 }, default: 40 },
         { id: 'endurance', label: 'Endurance', abbr: 'END', scale: { min: 0, max: 100 }, default: 40 },
         { id: 'reiatsu', label: 'Reiatsu', abbr: 'REI', scale: { min: 0, max: 100 }, default: 40 },
+        // Nobody needs a number for it: it follows Intellect, until a sheet says otherwise. Somebody cursed can go below nothing.
+        { id: 'luck', label: 'Luck', abbr: 'LUK', scale: { min: -100, max: 100 }, default: 40, defaultFrom: 'intellect' },
+        // Steps on the map, earned by flash steps instead of a class. Same stat underneath, so a sheet can still set it.
+        { ...MOV_STAT, label: 'Flash Step', abbr: 'STEP', aliases: [...MOV_STAT.aliases, 'MOV', 'Movement', 'Step'] },
     ],
     meta: [
         { id: 'level', label: 'Level', type: 'number', min: 1, max: 99, default: 1, aliases: ['Level'] },
@@ -211,6 +229,8 @@ const BLEACH = {
         table: [[10, -3], [25, -2], [40, -1], [60, 0], [75, 1], [85, 2], [95, 3], [1000000, 4]],
     },
     channels: [{ id: 'physical', label: 'Physical' }, { id: 'spiritual', label: 'Spiritual' }],
+    // Shunpo, Sonído, Hirenkyaku: the better the step, the further it goes, over anything and at last past anybody.
+    movement: { base: 2, ranks: { profs: ['hoho', 'sonido', 'hirenkyaku', 'mod_speed'], steps: { B: 3, S: 4 }, air: 'B', pass: 'S', ground: ['mod_speed'] } },
     roles: {
         attack: { physical: 'stat.offense', spiritual: 'stat.kido*0.7 + stat.reiatsu*0.3' },
         defense: { physical: 'stat.defense', spiritual: 'stat.defense*0.4 + stat.reiatsu*0.6' },
@@ -219,6 +239,7 @@ const BLEACH = {
         evasion: 'stat.mobility*0.8 + stat.intellect*0.2',
         accuracy: 'stat.intellect*0.5 + stat.mobility*0.5',
         awareness: 'stat.intellect',
+        luck: 'stat.luck',
         presence: 'stat.reiatsu',
         endurance: 'stat.endurance',
         level: 'meta.level',
@@ -268,8 +289,10 @@ const BLEACH = {
         { key: 'kido_bolt', label: 'Kidō Bolt', prof: 'kido', power: 2, cost: { pool: 'resource', amount: 10 } },
         { key: 'cero', label: 'Cero', prof: 'cero', power: 6, cost: { pool: 'resource', amount: 18 } },
         { key: 'bala', label: 'Bala', prof: 'bala', cost: { pool: 'resource', amount: 5 } },
+        { key: 'spirit_shot', label: 'Spirit Shot', prof: 'spiritual_projection', power: 2, cost: { pool: 'resource', amount: 10 } },
     ],
     abilities: BLEACH_ABILITIES,
+    shared: BLEACH_SHARED,
     gear: BLEACH_GEAR,
     resolution: {
         mode: 'opposed',
@@ -298,7 +321,7 @@ const BLEACH = {
 
 /* ------------------------------------------------------------------ Black Clover */
 
-/** [id, label, roles, channel, rollRole, aliases]: the six skills, each graded E to S. */
+/** [id, label, roles, channel, rollRole, aliases]: the skills, each graded E to S. */
 const BC_PROFS = [
     ['mana_sensory', 'Mana Sensory', ['support'], 'magic', 'awareness', ['Mana Sensing', 'Mana Sense', 'Sensory']],
     ['mana_control', 'Mana Control', ['magic'], 'magic', 'attack', ['Magic Control', 'Spellcasting']],
@@ -306,6 +329,9 @@ const BC_PROFS = [
     ['creation', 'Creation Magic', ['magic'], 'magic', 'attack', ['Creation']],
     ['hand_to_hand', 'Hand-to-Hand Combat', ['weapon'], 'physical', 'attack', ['Hand-to-Hand', 'Melee', 'Swordsmanship', 'Martial Arts']],
     ['teamwork', 'Teamwork/Strategy', ['support'], 'magic', 'presence', ['Teamwork', 'Strategy', 'Teamwork / Strategy']],
+    // Getting about: trained by Ring Flight, and never used to strike.
+    ['broom', 'Broom Flight', ['support'], 'magic', 'awareness', ['Broom', 'Flying', 'Flight', 'Broom Riding']],
+    ['riding', 'Riding', ['support'], 'physical', 'awareness', ['Horse Riding', 'Horsemanship']],
 ];
 
 const BC = {
@@ -327,6 +353,7 @@ const BC = {
         { id: 'cha', label: 'Charisma', abbr: 'CHA', scale: { min: 0, max: 100 }, default: 30, aliases: ['Charm'] },
         { id: 'def', label: 'Defense', abbr: 'DEF', scale: { min: 0, max: 100 }, default: 30, aliases: ['Defence'] },
         { id: 'res', label: 'Resistance', abbr: 'RES', scale: { min: 0, max: 100 }, default: 30, aliases: ['Magic Resistance'] },
+        MOV_STAT,
     ],
     meta: [
         { id: 'grade', label: 'Grade', type: 'choice', options: [...BC_GRADES], default: 'C', aliases: ['Grade', 'Rank'] },
@@ -342,6 +369,8 @@ const BC = {
         table: [[10, -3], [25, -2], [40, -1], [60, 0], [75, 1], [85, 2], [95, 3], [1000000, 4]],
     },
     channels: [{ id: 'physical', label: 'Physical' }, { id: 'magic', label: 'Magic' }],
+    // Quick mages go further, and wind, lightning and spatial magic carry their caster. Wind and spatial mages cross anything.
+    movement: { base: 2, max: 4, stat: { id: 'spd', steps: [[70, 3]] }, kinds: { meta: 'affinity', add: { wind: 1, lightning: 1, spatial: 1 }, fly: ['wind', 'spatial'] } },
     roles: {
         attack: { physical: 'stat.str', magic: 'stat.mag' },
         defense: { physical: 'stat.def', magic: 'stat.res' },
@@ -375,7 +404,7 @@ const BC = {
     actions: [
         { key: 'strike', label: 'Strike', prof: 'hand_to_hand' },
         { key: 'body_blow', label: 'Reinforced Blow', prof: 'reinforcement' },
-        { key: 'spell', label: 'Spell', prof: 'mana_control' },
+        // No nameless Spell: every spell somebody has is a button of its own (their abilities).
         { key: 'construct', label: 'Created Weapon', prof: 'creation' },
     ],
     abilities: BC_ABILITIES,
@@ -403,5 +432,61 @@ const BC = {
     stakes: { injuries: false, death: false },
 };
 
-export const BUILTIN_TYPES = deepFreeze({ fe: FE, bleach: BLEACH, bc: BC });
+/* ------------------------------------------------------------------ Attack on Titan */
+
+const AOT = {
+    format: 'worldkit-combat-type',
+    version: 2,
+    roleSchema: ROLE_SCHEMA_VERSION,
+    builtin: true,
+    stats: [
+        { id: 'hp', label: 'Health', abbr: 'HP', scale: { min: 1, max: 120 }, default: 30 },
+        { id: 'str', label: 'Strength', abbr: 'STR', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'dex', label: 'Dexterity', abbr: 'DEX', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'con', label: 'Constitution', abbr: 'CON', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'int', label: 'Intelligence', abbr: 'INT', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'wis', label: 'Wisdom', abbr: 'WIS', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'cha', label: 'Charisma', abbr: 'CHA', scale: { min: 1, max: 30 }, default: 10 },
+        { id: 'mov', label: 'Movement', abbr: 'MOV', scale: { min: 1, max: 5 }, default: 2, aliases: ['Mov', 'Move'] },
+    ],
+    proficiencies: [
+        { id: 'odm', label: 'ODM Mobility', ladder: 'skill', roles: ['support'], rollRole: 'accuracy', channel: 'physical', aliases: ['ODM Mobility'] },
+        { id: 'blades', label: 'Titan Combat', ladder: 'skill', roles: ['weapon'], rollRole: 'accuracy', channel: 'physical', aliases: ['Titan Combat'] },
+        { id: 'guns', label: 'Marksmanship', ladder: 'skill', roles: ['weapon'], rollRole: 'accuracy', channel: 'physical', aliases: ['Marksmanship', 'Firearms', 'Archery'] },
+        { id: 'mounted', label: 'Mounted Work', ladder: 'skill', roles: ['support'], rollRole: 'awareness', channel: 'physical', aliases: ['Mounted Work'] },
+        { id: 'close', label: 'Close Combat', ladder: 'skill', roles: ['weapon'], rollRole: 'attack', channel: 'physical', aliases: ['Close Combat'] },
+        { id: 'tactics', label: 'Field Tactics', ladder: 'skill', roles: ['support'], rollRole: 'awareness', channel: 'physical', aliases: ['Field Tactics'] },
+        { id: 'support', label: 'Field Support', ladder: 'skill', roles: ['support'], rollRole: 'awareness', channel: 'physical', aliases: ['Field Support'] },
+    ],
+    id: 'aot',
+    dataKey: 'aot',
+    name: 'Attack on Titan',
+    description: 'People fight people with an opposed d20. A Titan only dies by its nape: cuts from friends open it, its wounds close again every turn, and it seizes people. Titans come as generic enemies; those with a mind are boss fights.',
+    meta: [
+        { id: 'level', label: 'Level', type: 'number', min: 1, max: 30, default: 1 },
+        { id: 'titan_size', label: 'Titan Size', type: 'choice', options: ['Unclassified', 'Small', 'Medium', 'Large'], default: 'Unclassified' },
+        { id: 'titan_height', label: 'Titan Height (m)', type: 'number', min: 0, max: 60, default: 0 },
+    ],
+    channels: [{ id: 'physical', label: 'Physical' }],
+    roles: { attack: { physical: 'stat.str' }, defense: { physical: 'stat.con' }, accuracy: 'stat.dex', initiative: 'stat.dex', speed: 'stat.dex', evasion: 'stat.dex', luck: '10', endurance: 'stat.con', awareness: 'stat.wis', presence: 'stat.cha', level: 'meta.level' },
+    pools: [
+        { role: 'health', label: 'Health', abbr: 'HP', max: 'stat.hp', color: '#a14d47' },
+        { role: 'guard', label: 'Stamina', abbr: 'STA', max: '8 + stat.con', color: '#8aab74' },
+        { role: 'resource', label: 'ODM Gas', abbr: 'GAS', max: '20', color: '#79a6b5' },
+    ],
+    modifier: { type: 'table', table: [[2, -5], [4, -4], [6, -3], [8, -2], [10, -1], [12, 0], [14, 1], [16, 2], [18, 3], [20, 4], [22, 5], [24, 6], [26, 7], [28, 8], [30, 9], [32, 10]] },
+    ladders: { skill: { rungs: ['Untrained', 'Basic', 'Trained', 'Proficient', 'Advanced', 'Elite'], zeroAt: 'Untrained', bonusPerRung: 1 } },
+    actions: [{ key: 'close_strike', label: 'Close Strike', prof: 'close', power: 0 }],
+    resolution: { mode: 'opposed', roll: 'd20 + a.mod.roll + a.prof.bonus + diff + adv.hit', damage: 'max(1, band.base + act.power + a.mod.attack - d.mod.defense)', natural: { "20": 'crit' }, bands: [{ upTo: 0, result: 'stalemate' }, { upTo: 5, result: 'hit' }, { upTo: 10, result: 'strong' }, { upTo: 999, result: 'crit' }], bandBase: { hit: 5, strong: 8, crit: 12 }, initiative: 'a.initiative + d10', followUpChance: '0' },
+    stakes: { injuries: false, death: false },
+    skillCards: { skills: ['odm', 'blades', 'mounted', 'close', 'tactics', 'support'] },
+    advantage: [],
+    art: { factions: { titans: { label: 'Titans', bg: '#211916', panel: '#382921', accent: '#c97451', accent2: '#edb489', text: '#fff1e7' } } },
+    movement: { base: 2, ranks: { profs: ['odm'], steps: { Trained: 3, Advanced: 4 }, air: 'Trained', pass: 'Advanced' } },
+    abilities: AOT_ABILITIES,
+    shared: AOT_SHARED,
+    gear: AOT_GEAR,
+};
+
+export const BUILTIN_TYPES = deepFreeze({ fe: FE, bleach: BLEACH, bc: BC, aot: AOT });
 export const BUILTIN_IDS = Object.freeze(Object.keys(BUILTIN_TYPES));

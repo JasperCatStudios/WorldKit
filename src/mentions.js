@@ -1,6 +1,7 @@
 import { getSettings } from './settings.js';
 import { getActiveCharacters } from './characters.js';
 import { escapeRegExp } from './utils.js';
+import { finder, whoIs } from './who.js';
 
 /**
  * Who a piece of text names.
@@ -56,9 +57,10 @@ export function mentionsName(text, name, caseInsensitive = true) {
  *
  * @param {string} text
  * @param {Array<object>} [characters] Defaults to the ones active in this chat.
+ * @param {{ messageId?: number|null }} [opts] The message the text is, for a name that several cards share.
  * @returns {object[]} The matched character records, each at most once.
  */
-export function charactersMentionedIn(text, characters = null) {
+export function charactersMentionedIn(text, characters = null, { messageId = null } = {}) {
     const body = String(text || '');
     if (!body.trim()) return [];
 
@@ -66,8 +68,17 @@ export function charactersMentionedIn(text, characters = null) {
     const caseInsensitive = getSettings().caseInsensitive;
     const found = new Map();
 
+    const f = finder();
     const candidates = [];
     for (const char of cast) {
+        // Several cards share this name: written with a faction it is that one, on its own it is whoever it means here.
+        if (f.isVersioned(char)) {
+            const { cards, rest } = f.namedIn(body);
+            const names = [char.name, ...(char.aliases || []).filter(a => !a.isRegex && a.pattern).map(a => a.pattern)].filter(Boolean);
+            if (cards.some(c => c.id === char.id)
+                || names.some(n => mentionsName(rest, n, caseInsensitive) && whoIs(n, { using: f, messageId }).card?.id === char.id)) found.set(char, true);
+            continue;
+        }
         const names = [
             char.name,
             ...(char.aliases || []).filter(a => !a.isRegex && a.pattern).map(a => a.pattern),

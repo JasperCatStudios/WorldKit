@@ -4,6 +4,7 @@ import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles } fr
 import { getSettings, saveSettings } from './settings.js';
 import { placeWritingPrompt } from './prompt-slot.js';
 import { sceneNames } from './scene-cast.js';
+import { forStory, keyedCards } from './who.js';
 import { debugLog } from './constants.js';
 import { normalizeIdentitySettings, buildIdentityBlock, chooseIdentity } from './identity-core.js';
 
@@ -47,7 +48,8 @@ export function saveIdentitySettings() {
 
 /** What would be sent for the scene as it stands, ignoring the mode (for the preview). */
 export function currentIdentityText() {
-    return buildIdentityBlock(getSettings().characters || [], sceneNames(), identitySettings());
+    // Cards that share a name go by their name and faction, as the scene has them.
+    return forStory(buildIdentityBlock(keyedCards(), sceneNames(), identitySettings()));
 }
 
 function place(text) {
@@ -65,6 +67,9 @@ function turnKey(type) {
         const ctx = getContext();
         const chat = Array.isArray(ctx.chat) ? ctx.chat.slice() : [];
         if ((type === 'regenerate' || type === 'swipe') && chat.length && !chat[chat.length - 1]?.is_user) chat.pop();
+        // Your own new message is left out too: whether it is in the chat yet when this runs differs
+        // between a send and a swipe, and the turn must key the same for both.
+        while (chat.length && chat[chat.length - 1]?.is_user) chat.pop();
         const last = chat[chat.length - 1];
         return [ctx.chatId ?? '', chat.length, last?.send_date ?? '', String(last?.mes ?? '').length].join('|');
     } catch { return ''; }

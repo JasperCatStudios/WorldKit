@@ -1,6 +1,7 @@
 import { eventSource } from '../../../../events.js';
 import { Popup } from '../../../../popup.js';
 import { saveSettings } from './settings.js';
+import { redrawWhenIdle } from './ui-edit-guard.js';
 import { buildSettingToggle, buildSettingNumber, buildSettingSlider, buildSettingSelect } from './ui-shared.js';
 import {
     VECTOR_MODULES, VECTOR_DEFAULTS, INJECT_ROLES, VECTORIZE_CHOICES, vectorizeTargets, vectorizeDecision,
@@ -40,23 +41,28 @@ const STATE_LABELS = {
 
 const HOW_DELETE = {
     rivalry: 'Deletes the record from the rivalry history too.',
-    bonds: 'Deletes this milestone from the character\'s bond history too.',
     phone: 'Forgets these texts here only; the phone keeps them.',
     games: 'Deletes this game\'s table talk from the chat\'s log too.',
     combat: 'Deletes this fight\'s table talk from the chat\'s log too.',
+    cognition: 'Deletes this memory from Cognition too.',
 };
 
 const MODULE_HELP = {
     rivalry: 'Sends the records that matter to the scene, instead of only the newest, in the shared-history block.',
-    bonds: 'Fills each character\'s milestone slots in the Bond Tracker block with the moments that matter to the scene (a betrayal, a first kiss), instead of only the newest. The bond numbers are not affected.',
     phone: 'Brings older texts with the people in the scene back into the main story when they matter. The phone\'s own replies are not affected. Needs the Phone module itself to be on.',
     games: 'Keeps what was said at the games table, per chat, and brings back the games that match the scene.',
     combat: 'Keeps what was said during fights, per chat, and brings back the fights that match the scene.',
+    cognition: 'Searches each person\'s Cognition memories by what they are about (never by the words quoted in them) and sends the whole memory, quotes and all, when it matches the scene. Off: memories are still sent, picked by trigger words, importance and how recent they are.',
 };
 
+/** Which "Advanced" boxes are open, by where they are: a change redraws the tab, and the box stays open. */
+const openAdvanced = new Set();
+
 /** One collapsed "Advanced" box, closed by default: the numbers most people never need. */
-function advancedBox(...children) {
+function advancedBox(key, ...children) {
     const box = el('details', 'snpc-vec-advanced');
+    box.open = openAdvanced.has(key);
+    box.addEventListener('toggle', () => { if (box.open) openAdvanced.add(key); else openAdvanced.delete(key); });
     box.append(el('summary', 'snpc-vec-advanced-summary', 'Advanced'));
     const inner = el('div', 'snpc-vec-advanced-body');
     inner.append(...children.filter(Boolean));
@@ -209,17 +215,6 @@ function loadStylesheet() {
     document.head.append(link);
 }
 
-/**
- * Whether the user is typing inside host. A redraw then would take the field from under the
- * cursor; a checkbox, select or button that was just used is no reason to wait.
- */
-function typingIn(host) {
-    const a = document.activeElement;
-    if (!host || !a || !host.contains(a)) return false;
-    if (a.tagName === 'TEXTAREA') return true;
-    return a.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(String(a.type).toLowerCase());
-}
-
 /** Flips the master switch on, from wherever the user found out it was off. */
 function turnMasterOn() {
     vectorSettings().enabled = true;
@@ -247,8 +242,10 @@ function listen() {
     eventSource.on(VECTORS_CHANGED_EVENT, () => {
         for (const p of [...mounted]) {
             if (!p.host.isConnected) { mounted.delete(p); continue; }
-            if (p.busy || typingIn(p.host)) continue;
-            p.render();
+            if (p.busy) continue;
+            // Waits while someone types in it, then draws: skipping the redraw left the counts
+            // stale until some later change.
+            redrawWhenIdle(p.host, () => { if (!p.busy) p.render(); });
         }
     });
     // The Phone module's own switch changes what the phone panel's badge says.
@@ -384,7 +381,7 @@ function renderPanel(p) {
         if (dropped) body.append(dropped);
         body.append(amountControl(p.render));
         if (moduleId === 'phone') body.append(phoneMemorySize(p.render));
-        body.append(advancedBox(recallNumber(moduleId, p.render), ownAmountNumber(moduleId, p.render),
+        body.append(advancedBox(`panel:${moduleId}`, recallNumber(moduleId, p.render), ownAmountNumber(moduleId, p.render),
             el('p', 'notes', moduleId === 'rivalry' ? 'Where the block goes in the story is set with the shared history (Combat > History).' : 'Where it goes in the story is set in the Vectors tab, under Advanced.')));
     }
     if (moduleId === 'phone') {
@@ -585,10 +582,10 @@ let tabView = null;
 /** The module tabs of the Vectors menu, in the menu's order, and the shared settings last. */
 const MODULE_TABS = Object.freeze([
     { id: 'rivalry', label: 'Rivalry' },
-    { id: 'bonds', label: 'Bonds' },
     { id: 'combat', label: 'Combat' },
     { id: 'games', label: 'Games' },
     { id: 'phone', label: 'Phone' },
+    { id: 'cognition', label: 'Cognition' },
 ]);
 const GENERAL_TAB = { id: 'general', label: 'Ollama & Search' };
 let vecTab = 'rivalry';
@@ -827,7 +824,7 @@ function buildTabs(rerender) {
 }
 
 /** A module's tab: its switch on top, why it is off, its settings, then its entries. */
-function renderModuleTab(body, moduleId, rerender) {
+function renderModuleTab(body, moduleId, rerender, live = true) {
     const meta = VECTOR_MODULES[moduleId];
     const head = el('div', 'snpc-vec-modhead');
     head.append(moduleToggle(moduleId, rerender, `Use Vectors for ${meta.label}`));
@@ -848,18 +845,19 @@ function renderModuleTab(body, moduleId, rerender) {
 
     // Everything else, closed by default.
     const adv = [];
-    if (moduleId === 'bonds') {
-        adv.push(buildSettingNumber({ store: STORE, key: 'topK', label: 'Matches Per Search', suffix: 'milestones', help: 'Shared with every kind (also in Ollama & Search). How many related milestones one search brings back, 1 to 30, across everyone in the scene; each person still shows only as many as the Bond Tracker\'s history count (Bonds > In The Story Prompt).' }));
-    } else if (moduleId === 'rivalry') {
+    if (moduleId === 'rivalry') {
         adv.push(buildSettingNumber({ store: STORE, key: 'topK', label: 'Matches Per Search', suffix: 'records', help: 'Shared with every kind (also in Ollama & Search). How many related records one search brings back, 1 to 30; each person still gets only their own slots.' }));
         adv.push(ownAmountNumber(moduleId, rerender));
     } else {
         adv.push(recallNumber(moduleId, rerender), ownAmountNumber(moduleId, rerender), ...placementSettings());
     }
     adv.push(buildSettingToggle({ store: STORE, key: 'autoVectorize', label: 'Remember Automatically', help: 'Shared with every kind. Remembers new and changed history a moment after it is written. Off: only when you press Remember.' }));
-    body.append(advancedBox(...adv));
+    body.append(advancedBox(`tab:${moduleId}`, ...adv));
 
     // The entry list, kept across redraws (and listening for changes like every other panel).
+    // Not in a drawing made off screen for the settings search: that would take the list off
+    // the real tab.
+    if (!live) return;
     let p = tabPanels.get(moduleId);
     if (!p) {
         p = mountVectorPanel(el('div', 'snpc-vec-tabpanel'), moduleId, { embedded: true });
@@ -895,7 +893,7 @@ function renderGeneralTab(body, rerender) {
     tbar.append(testBtn);
     body.append(tbar, testBox);
 
-    body.append(advancedBox(
+    body.append(advancedBox('general',
         textSetting('url', 'Ollama URL', `Inherited: ${src.inheritedUrl}`,
             'Empty uses the URL SillyTavern\'s Vector Storage uses for Ollama (or the Text Completion one). The call goes through your SillyTavern server.', rerender),
         textSetting('model', 'Ollama Model', `Inherited: ${src.inheritedModel}`,
@@ -925,7 +923,7 @@ export function renderVectorsView(view) {
     if (!tabListening) {
         tabListening = true;
         eventSource.on(VECTORS_CHANGED_EVENT, () => {
-            if (tabView?.isConnected && !typingIn(tabView)) renderVectorsView(tabView);
+            if (tabView?.isConnected) redrawWhenIdle(tabView, () => renderVectorsView(tabView));
         });
     }
     const rerender = () => renderVectorsView(view);
@@ -936,7 +934,7 @@ export function renderVectorsView(view) {
     view.append(el('p', 'notes sillynpc-tab-intro',
         'Remembers the histories of what happened (the rivalry record, phone texts, and what was said at games and in fights) with your own Ollama, '
         + 'through SillyTavern\'s own vector storage, and brings back to the story the ones that matter to the scene, whole, instead of only the newest. '
-        + 'Each history then reaches the story one way only. Bonds are the current state, not a history, and are not part of this. '
+        + 'Each history then reaches the story one way only. '
         + 'Off, or when Ollama does not answer in time, everything works exactly as before.'));
 
     view.append(buildMasterBox(rerender));
@@ -949,7 +947,7 @@ export function renderVectorsView(view) {
     view.append(body);
     try {
         if (vecTab === 'general') renderGeneralTab(body, rerender);
-        else renderModuleTab(body, vecTab, rerender);
+        else renderModuleTab(body, vecTab, rerender, view.isConnected);
     } catch (err) {
         console.error('[Worldkit] Vectors tab failed', err);
         body.append(el('p', 'snpc-vec-error', `This tab failed to draw: ${String(err?.message || err)}`));

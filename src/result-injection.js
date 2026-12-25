@@ -19,12 +19,28 @@ export const RESULT_MODES = Object.freeze(['off', 'always', 'random', 'manual'])
 export const RESULT_ROLES = Object.freeze(['system', 'user', 'assistant']);
 
 export const DEFAULT_RESULT_INSTRUCTIONS = Object.freeze({
-    combat: 'A fight has just ended between characters in this story. Let it matter if it fits: <<user>> and the others may remember it, react to it, tend to injuries, or deal with what it changed. Do not replay it blow by blow unless asked.',
+    combat: 'Tell how the fight went: how it began, the moments that turned it, and how it ended. Pick the telling blows; do not list them all. Then what comes after it: wounds, breath, words, and what it changed between those who were there.',
     levelup: 'The characters named above have grown from what they have been through. Show it only through the story itself, if it fits: a new steadiness, skill, confidence or ease in how they move and fight, and they or the others may notice it or reflect on how far they have come. Never mention levels, ranks, points, experience numbers or game mechanics, and never say they "levelled up". <<user>> may notice it too.',
     knives: DEFAULT_KNIVES_INSTRUCTION,
-    activities: 'The characters named above have just spent time together on an activity in this story. Let it colour the scene if it fits: they may mention it, share what they made or learned, or simply seem closer or more tired. Do not replay it move by move, and never mention scores, grades, points or game mechanics. If the report says how long it took, let that much story time pass.',
-    games: 'A game has just been played at the table in this story. Let it colour the scene if it fits: <<user>> and the others may bring it up, tease about who won, or move on. Do not replay it move by move unless asked.',
+    activities: 'Tell how they spent that time: how it began, a moment or two that stood out, and how it ended, with what they made, learned or went through. If the report says how long it took, that much story time has passed: move the hour, the light and the date on to match.',
+    games: 'Tell how the game went: how they sat down to it, a moment or two that stood out, and who won. Use what was said at the table. Then how they take it.',
 });
+
+/**
+ * What goes around the report of something the player played themselves: a fight, a game, an activity, a mission. Without it
+ * the story model reads its own last message, sees that nothing had begun, and has it happen again or only talks about it.
+ * So it is told who decides what: the engine settles it, the story tells it. Always sent; the instruction is only about how to tell it.
+ */
+export const PLAYED_BEFORE = `[Played out by <<user>>]
+Fights, games, activities and missions in this story are played by <<user>> in a separate game engine, outside this chat. The engine decides what happens. Your part is to turn its result into the story.
+<<user>> chose to play the one below, and it is finished. It happened after the last message, so nothing in the chat shows it yet. That is expected: the report is what happened, even where the chat had not come to it, or was heading somewhere else.`;
+export const PLAYED_AFTER = `Write it into this reply as something that happens now, in scene, starting from where the last message left everybody. Do not ask whether to begin, do not set it up for later, and do not have it happen a second time. Keep to the report: who took part, who won, who was hurt, how it ended. You may add how it looked, sounded and felt, but nothing that changes the outcome. If <<user>>'s newest message already speaks of it as over, tell it briefly and go on from there. If the story has already told this very thing earlier, it is a memory now: let it come up again instead.
+Never mention the engine, the report, rounds, percentages, scores or any other game words.`;
+/** For news that nobody has to act out: something found, a rumor, a fight of long ago. */
+export const TOLD_AFTER = 'This is true in the story now. Let it come up where it fits, in the story\'s own words, without game words.';
+const PLAYED = /^\[(Combat|Game|Activity) report\b/m;
+/** Orders for the reply itself bring their own directions. */
+const ORDERS = /^\[Mission orders\].*$/gm;
 
 export const RESULT_DEFAULTS = Object.freeze({
     mode: 'off',            // 'off' | 'always' | 'random' | 'manual'
@@ -55,6 +71,13 @@ export function normalizeResultInjection(raw) {
         notify: Boolean(r.notify),
         instruction: typeof r.instruction === 'string' ? r.instruction.slice(0, 800) : d.instruction,
     };
+}
+
+/** A report with another length of story time in it: the line about it is changed, put in or (at 0) taken out. */
+export function withTime(report, said) {
+    const lines = String(report ?? '').split('\n').filter(l => !/^About .+ of story time passed\.$/.test(l));
+    if (said) lines.splice(1, 0, `About ${said} of story time passed.`);
+    return lines.join('\n');
 }
 
 /** What waits for delivery: the report, or null. */
@@ -89,11 +112,39 @@ export function chooseResult({ cfg, pending, armed = false, since = Infinity, rn
     return { fire: true, reason: 'random' };
 }
 
-/** The block that goes to the story model: the instruction (with <<user>>) and the report. */
+/** The block that goes to the story model: what the report is, the report, and how to tell it (with <<user>>). */
 export function resultBlockText({ id, report, user = 'the player', instruction = '' }) {
     const body = String(report ?? '').trim();
     if (!body) return '';
     const how = String(instruction || '').trim() || DEFAULT_RESULT_INSTRUCTIONS[id] || '';
-    const filled = how.replace(/<<user>>/gi, user);
-    return `${body}\n${filled}`.trim();
+    const orders = body.match(ORDERS) || [];
+    const rest = body.replace(ORDERS, '').trim();
+    const parts = !['combat', 'games', 'activities'].includes(id) ? [body, how]
+        : [...(!rest ? [] : PLAYED.test(rest) ? [PLAYED_BEFORE, rest, `[How to tell it]\n${how}\n${PLAYED_AFTER}`] : [rest, TOLD_AFTER]), ...orders];
+    return parts.join(id === 'levelup' || id === 'knives' ? '\n' : '\n\n').replace(/<<user>>/gi, () => user).trim();
+}
+
+/**
+ * Which result a history record goes out as when you send it from the history window (fork): a fight
+ * as Combat, a game as Games, and a game an activity wrote (its event is the id of an activities talk
+ * entry) as Activities, so each uses its own instruction and placement.
+ * @param {{ event?: string, kind?: string }} record
+ * @param {string[]} activityIds ids of this chat's activities talk entries
+ */
+export function historyResultId(record, activityIds = []) {
+    if (record?.kind === 'combat') return 'combat';
+    return record?.event && activityIds.includes(record.event) ? 'activities' : 'games';
+}
+
+/**
+ * The report a history record sends to the story: the record as one sentence, then what its talk
+ * entry kept as the result, when that says more. Pipes and macros are defused, as every report is.
+ */
+export function historyReportText(sentence, result = '', kind = 'Game') {
+    const said = String(sentence ?? '').trim();
+    // Headed as every report is, so the story is told it was played (PLAYED_BEFORE).
+    const head = said ? `[${kind} report]\n${said}` : '';
+    const tail = String(result ?? '').trim();
+    const text = tail && !head.includes(tail) ? `${head} ${tail}` : head;
+    return text.replace(/\|/g, '/').replace(/\{\{/g, '{ {').replace(/\}\}/g, '} }');
 }

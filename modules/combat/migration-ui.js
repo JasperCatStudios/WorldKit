@@ -98,7 +98,7 @@ export async function openLoreImport(type, rerender) {
     wrap.append(el('h3', '', `Import from a lorebook`));
     wrap.append(el('p', 'notes',
         'Pick the lorebook entry that lists people as "Name\'s Attributes{ ... }" and "Name\'s Proficiencies{ ... }". '
-        + 'Numbers are rescaled to this world type, so they are estimates to adjust by hand afterwards.'));
+        + 'Numbers are rescaled to these world rules, so they are estimates to adjust by hand afterwards.'));
 
     const worldSelect = el('select', 'text_pole');
     worldSelect.append(new Option('- lorebook -', ''));
@@ -110,7 +110,7 @@ export async function openLoreImport(type, rerender) {
     scale.type = 'checkbox';
     scale.checked = true;
     const scaleLabel = el('label', 'checkbox_label');
-    scaleLabel.append(scale, el('span', '', ' Rescale numbers to this world type'));
+    scaleLabel.append(scale, el('span', '', ' Rescale numbers to these world rules'));
     const result = el('div', 'sillynpc-combat-import-result');
     wrap.append(worldSelect, entrySelect, scaleLabel, result);
 
@@ -213,7 +213,7 @@ export function renderMigrationList(host, type, rerender) {
 
     const list = prefs.migrations.filter(m => m.typeId === type.id);
     if (!list.length) {
-        host.append(el('small', 'notes', 'Nothing has been moved for this world type in this System yet.'));
+        host.append(el('small', 'notes', 'Nothing has been moved for these world rules in this world yet.'));
         return;
     }
     for (const m of list) {

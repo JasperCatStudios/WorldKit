@@ -3,18 +3,22 @@ import { getSettings } from './settings.js';
 import { textFromRaw } from './raw-text.js';
 import { buildConnectionProfilePicker } from './ui-connection-profiles.js';
 
+/** What a request says when SillyTavern is not connected: its own error there is about unreadable JSON. */
+export const NO_API = 'No API is connected. Connect one under API Connections (the plug at the top), or pick a connection profile in WorldKit.';
+export const isNoApi = (err) => Boolean(err?.noApi);
+
 /**
  * Which connection profile each part of Worldkit runs on (fork).
  *
  * One list for the whole extension, drawn as the Connections tab. Most rows are ordinary
- * settings that already existed (combat, internal states, bonds, vitals) and are simply gathered here;
+ * settings that already existed (combat, internal states, vitals, inventory) and are simply gathered here;
  * Phone and Games keep their own settings objects, so those rows drive the picker each of them
  * already has rather than writing behind their backs.
  */
 
 /** @type {{ id: string, label: string, help: string, key?: string, dom?: string }[]} */
 /** The connections that belong to the Trackers group. */
-const TRACKER_CONNECTIONS = ['internal', 'bonds', 'vitals', 'inventory'];
+const TRACKER_CONNECTIONS = ['internal', 'explore', 'vitals', 'inventory'];
 /** The connections that belong to the Modules group: the three windows with a connection of their own. */
 const MODULE_CONNECTIONS = ['combat', 'phone', 'games', 'knives', 'activities'];
 
@@ -23,20 +27,28 @@ export const CONNECTION_USES = [
       help: 'Generating combat stats from lore, and the table talk during a fight.' },
     { id: 'internal', label: 'Internal states', scope: 'root', key: 'internalStatesProfileId',
       help: 'What characters think and feel.' },
-    { id: 'bonds', label: 'Bonds', scope: 'root', key: 'bondProfileId',
-      help: 'Reading each reply to propose bond changes and milestones (Bond Tracker, after-the-reply timing).' },
+    { id: 'explore', label: 'Explore: where people are', scope: 'root', key: 'exploreProfileId', fallback: 'Same as Internal states',
+      unavailable: 'Connection Manager is not available, so the main API is used.',
+      help: 'Reading each reply for where people are on the Explore maps (Scene module, Explore). Empty uses the Internal states connection.' },
     { id: 'vitals', label: 'Vitals', scope: 'root', key: 'vitalsProfileId',
       help: 'Reading each reply to update health, hunger and mood (Vitals Tracker).' },
     { id: 'inventory', label: 'Inventory', scope: 'root', key: 'inventoryProfileId',
       help: 'Reading each reply to update items and money (Inventory Tracker).' },
-    { id: 'threads', label: 'Threads', scope: 'root', key: 'threadsProfileId',
-      help: 'Reading each reply for promises, debts, secrets and plans left open, and the catch-up scan. Empty means your main API.' },
+    { id: 'cognition', label: 'Cognition', scope: 'root', key: 'cognitionProfileId',
+      help: 'Reading each reply for what each character will remember, what is left open, and the relationship check. A small, fast model is enough. Empty means your main API.' },
+    { id: 'cognitionReread', label: 'Cognition re-read', scope: 'root', key: 'cognitionRereadProfileId', fallback: 'Same as Cognition',
+      unavailable: 'Connection Manager is not available, so chats cannot be re-read.',
+      help: 'Re-reading the messages of a chat that already exists (Catch up and Whole chat on the Cognition screen), several messages a request, as many as this profile\'s context size holds. It runs only on a profile, never on your main API.' },
+    { id: 'cognitionRecall', label: 'Cognition recall', scope: 'root', key: 'cognitionRecallProfileId', fallback: 'None (the recall agent is off)',
+      help: 'The recall agent: before each story reply it writes a few searches of the Cognition memories and adds what they find. It runs only on a profile chosen here, never on your main API, so it does not slow the story model. A small fast model is enough.' },
     { id: 'banscan', label: 'Ban scan', scope: 'root', key: 'banScanProfileId',
       help: 'Reading the chat for phrases to ban (Writing Rules, Ban List). Empty means your main API.' },
     { id: 'knives', label: 'Knives', scope: 'root', key: 'knivesProfileId',
       help: 'Suggesting story twists for a character (Knives tab on their profile). Empty means your main API.' },
     { id: 'activities', label: 'Activities', scope: 'root', key: 'activitiesProfileId',
       help: 'The talk during tea time, study, training and the class exam. Empty means your main API.' },
+    { id: 'wiki', label: 'Wiki reader', scope: 'root', key: 'wikiProfileId',
+      help: 'Reading fan wiki pages into world rules and characters (World Management, Read from a wiki). Empty means your main API.' },
     { id: 'phone', label: 'Phone', dom: '#rph-drawer .rph-profile-row select',
       help: 'The messages your characters text you.' },
     { id: 'games', label: 'Games', dom: '#rpg-game-profile',
@@ -128,9 +140,9 @@ export function renderConnectionsView(view) {
         groupFor(use).append(buildConnectionProfilePicker(null, {
             key: use.key,
             labelText: use.label,
-            fallbackLabel: 'Main API (same as chat)',
+            fallbackLabel: use.fallback || 'Main API (same as chat)',
             noteText: use.help,
-            unavailableText: `${use.help} Connection Manager is not available, so the main API is used.`,
+            unavailableText: use.unavailable ? `${use.help} ${use.unavailable}` : use.fallback ? `${use.help} Connection Manager is not available, so the recall agent is off.` : `${use.help} Connection Manager is not available, so the main API is used.`,
         }));
     }
 }
@@ -140,6 +152,40 @@ export function renderConnectionsView(view) {
  * @param {string} settingKey Root setting holding the profile id, e.g. 'combatProfileId'.
  * @returns {Promise<string>}
  */
+/**
+ * One request on one profile, with no fallback: an error means it did not run. For work that must
+ * not move to the main API without asking, such as re-reading a whole chat.
+ */
+export async function requestOnProfile(profileId, system, user, maxTokens = 1200, signal = null) {
+    const context = getContext();
+    if (!profileId) throw new Error('No connection profile is chosen.');
+    if (!context?.ConnectionManagerRequestService) throw new Error('Connection Manager is not available.');
+    const result = await context.ConnectionManagerRequestService.sendRequest(
+        profileId,
+        [{ role: 'system', content: system }, { role: 'user', content: user }],
+        maxTokens,
+        { extractData: true, includePreset: false, signal },
+    );
+    return (typeof result === 'string' ? result : (result?.content ?? '')) || '';
+}
+
+/**
+ * What WorldKit can tell of a profile: its name, its API and address, and its preset (where the
+ * context size is). Null when there is no such profile or no Connection Manager.
+ */
+export function profileDetails(profileId) {
+    const context = getContext();
+    let profile = null;
+    try { profile = context?.ConnectionManagerRequestService?.getProfile?.(profileId) || null; } catch { profile = null; }
+    if (!profile) return null;
+    let preset = null;
+    try {
+        const manager = context.getPresetManager?.(profile.mode === 'tc' ? 'textgenerationwebui' : 'openai');
+        preset = profile.preset ? manager?.getCompletionPresetByName?.(profile.preset) || null : null;
+    } catch { preset = null; }
+    return { id: profile.id, name: String(profile.name || profile.id), api: String(profile.api || ''), 'api-url': String(profile['api-url'] || ''), preset };
+}
+
 export async function requestOnConnection(settingKey, system, user, maxTokens = 1200) {
     const context = getContext();
     const profileId = getSettings()[settingKey];
@@ -156,6 +202,12 @@ export async function requestOnConnection(settingKey, system, user, maxTokens = 
             console.warn('[Worldkit] Connection unavailable, using the main API:', err);
         }
     }
-    const raw = await context.generateRawData({ prompt: user, systemPrompt: system, responseLength: maxTokens });
+    let raw;
+    try {
+        raw = await context.generateRawData({ prompt: user, systemPrompt: system, responseLength: maxTokens });
+    } catch (err) {
+        if (context.onlineStatus === 'no_connection') throw Object.assign(new Error(NO_API), { noApi: true, cause: err });
+        throw err;
+    }
     return textFromRaw(context, raw) || '';
 }
