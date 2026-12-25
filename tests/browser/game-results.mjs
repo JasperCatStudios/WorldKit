@@ -56,6 +56,14 @@ await T('whist-table', async () => {
   await start('whist', { engine: true, names: ['Mira', 'Tobin', 'Sela'], partner: 'Tobin' }); await G("gameState.tableMsg = 'Tobin takes the trick.'; renderGameArea()"); const msg = page.locator('.rpg-whist-msg');
   ok('whist table: after a trick it still says that it is your turn', /takes the trick.*your turn/i.test(await msg.innerText()), await msg.innerText()); const r = await page.locator('.rpg-whist-wrap').evaluate(e => e.scrollWidth <= e.clientWidth + 1); ok('whist table: it fits', r);
 });
+await T('poker-fold', async () => {
+  const hand = () => page.evaluate(() => { const sides = [...document.querySelectorAll('.rpg-poker-side')]; return { backs: sides[0].querySelectorAll('.rpg-card.back').length, cards: sides[0].querySelectorAll('.rpg-card').length, label: sides[0].querySelector('.rpg-poker-label').textContent, mine: sides[1].querySelector('.rpg-poker-label').textContent, mineBacks: sides[1].querySelectorAll('.rpg-card.back').length }; });
+  for (const [who, how] of [['you', "pokerRespond('fold')"], ['they', "gameState.disposition = { mode: 'throw', skill: 1 }; pokerAiVsBet(5)"]]) {
+    await start('poker'); await G(`gameState.poker.phase = 'p_respond'; gameState.poker.callAmount = 5; ${how}`); await wait(300); const h = await hand(); await shot(page, `games${W}-fold-${who}`);
+    ok(`poker, ${who} fold: their cards stay face down and unnamed`, h.cards === 5 && h.backs === 5 && (h.label.match(/·/g) || []).length === 1, h); ok(`poker, ${who} fold: you still see your own hand`, h.mineBacks === 0 && (h.mine.match(/·/g) || []).length === 2, h);
+  }
+  await start('poker'); await G("pokerShowdown()"); await wait(300); const h = await hand(); ok('poker, a showdown: their cards are turned over and named', h.backs === 0 && (h.label.match(/·/g) || []).length === 2, h);
+});
 await T('send-button', async () => {
   for (const [w, h] of phone ? [[W, 740], [740, W]] : [[1280, 850], [1920, 1000], [1024, 768], [900, 700]]) {
     await page.setViewportSize({ width: w, height: h }); await wait(400); const send = page.locator('#rpg-game-send-btn'); let opened = false; if (!await send.isVisible()) { await page.getByText('Open chat').first().click(); opened = true; await wait(400); }

@@ -100,7 +100,7 @@ export function runKitchen(win, ctx) {
         else if (record.previous) top.push(`Your best here is ${record.previous.points}.`);
         resultCard({
             title: failed ? 'A bit of a mess' : `${recipe.name} is ready`, grade, extra: record.isBest && points ? 'new best' : '', lines: [...top, ...lines], again: 'Cook again', onAgain, onLeave, win,
-            share: ctx.onShare && partner && !failed ? { label: `Share it with ${partner}`, onClick: () => ctx.onShare({ recipe, grade }) } : null, note: shareNote(partner, failed),
+            share: ctx.onShare && partner && !failed ? { label: `Share it with ${partner}`, onClick: () => ctx.onShare({ recipe, grade }) } : null, note: shareNote(partner, failed) || (ctx.onShare && pack ? `Sharing uses up 1 ${recipe.name}.` : ''),
         });
         const card = boardCard(board);
         if (card) win.main.querySelector('.snpc-act-result')?.append(card);
