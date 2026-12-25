@@ -94,7 +94,7 @@ const I18N = {
         result_lose: 'Defeat! {name} won this time.',
         result_draw: 'Draw! Good game.',
         surrendered: 'You surrendered and ended the game.',
-        thinking: '{name} is thinking...',
+        thinking: '{name} is thinking...', thinking_many: '{name} are thinking...',
         menu_title: 'What shall we play with {name}?',
         g_chess: 'Chess', g_bj: '21 (Blackjack)', g_poker: 'Poker (5-card)', g_whist: 'Whist',
         g_bs: 'Battleship (6×6)', g_ttt: 'Tic-Tac-Toe', g_rps: 'Rock-Paper-Scissors', g_pig: 'Dice "Pig"',
@@ -190,7 +190,7 @@ const I18N = {
         result_lose: 'Поражение! На этот раз победил {name}.',
         result_draw: 'Ничья! Хорошая игра.',
         surrendered: 'Ты сдался и завершил игру.',
-        thinking: '{name} думает...',
+        thinking: '{name} думает...', thinking_many: '{name} думают...',
         menu_title: 'Во что сыграем с {name}?',
         g_chess: 'Шахматы', g_bj: '21 (блэкджек)', g_poker: 'Покер (5 карт)', g_whist: 'Вист',
         g_bs: 'Морской бой (6×6)', g_ttt: 'Крестики-нолики', g_rps: 'Камень-ножницы-бумага', g_pig: 'Кости «Свинья»',
@@ -1903,7 +1903,7 @@ async function tableComment(event, speakers, force = false, { directed = [] } = 
         story,
         rules: `Speak in ${langName()}. ${DIALOGUE_RULE}`,
     });
-    addGameChatMessage('typing', t('thinking', { name: joinNames(speakers) }));
+    addGameChatMessage('typing', t(speakers.length > 1 ? 'thinking_many' : 'thinking', { name: joinNames(speakers) }));
     try {
         const out = await callApi([{ role: 'system', content: system }], { maxTokens: Math.min(400, 90 * speakers.length) });
         if (sess !== gameSession) return;
