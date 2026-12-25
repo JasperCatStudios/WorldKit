@@ -9,6 +9,8 @@
  * keep a pack for anyone in the scene as well.
  */
 
+import { parseJsonReply } from './cognition-extract-core.js';
+
 export const INVENTORY_TIMINGS = Object.freeze({ request: 'After The Reply', manual: 'Only When I Press Update' });
 export const INVENTORY_POSITIONS = Object.freeze({ chat: 'In the chat', prompt: 'In the prompt', before: 'Before the prompt' });
 export const INVENTORY_ROLES = Object.freeze({ system: 'System', user: 'User', assistant: 'Assistant' });
@@ -279,6 +281,8 @@ export function revertTurn(store, key) {
     for (const [name, snap] of Object.entries(turn.before || {})) {
         const person = findPerson(store, name);
         if (!person) continue;
+        // What a deleted reply did is no longer true, so its lines leave the history as well.
+        person.history = person.history.filter(h => h.at !== turn.at);
         const was = turn.after?.[name];
         if (was && !sameHolding(person, was)) {
             // Changed since (a hand edit, a command): only this turn's own change is taken back, so
@@ -298,17 +302,10 @@ export function revertTurn(store, key) {
 /* --------------------------------------------------------------------- the reader */
 
 export function parseUpdate(raw) {
-    const src = String(raw ?? '');
-    const start = src.indexOf('{');
-    const end = src.lastIndexOf('}');
-    if (start < 0 || end <= start) return { people: [] };
-    try {
-        const data = JSON.parse(src.slice(start, end + 1));
-        const people = (Array.isArray(data.people) ? data.people : []).filter(p => p && typeof p === 'object' && p.name);
-        return { people: people.map(p => ({ ...p, name: String(p.name).trim() })) };
-    } catch {
-        return { people: [] };
-    }
+    // Mends a wrong bracket and keeps the people before the cut when the answer ran out of room.
+    const data = parseJsonReply(raw);
+    const people = (Array.isArray(data?.people) ? data.people : []).filter(p => p && typeof p === 'object' && p.name);
+    return { people: people.map(p => ({ ...p, name: String(p.name).trim() })) };
 }
 
 export const INVENTORY_SYSTEM = [

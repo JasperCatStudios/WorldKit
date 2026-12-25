@@ -17,6 +17,8 @@
  * Energy are no longer used by the Status card.
  */
 
+import { parseJsonReply } from './cognition-extract-core.js';
+
 export const VITAL_KEYS = Object.freeze(['health', 'hunger', 'energy', 'mood']);
 export const VITAL_LABELS = Object.freeze({ health: 'Health', hunger: 'Hunger', energy: 'Energy', mood: 'Mood' });
 export const VITALS_TIMINGS = Object.freeze({ request: 'After The Reply', manual: 'Only When I Press Update' });
@@ -284,6 +286,8 @@ export function revertTurn(store, key) {
         person.hunger = snap.hunger;
         if (snap.energy !== undefined) person.energy = snap.energy;
         person.mood = normalizeMood(snap.mood);
+        // What a deleted reply did is no longer true, so its lines leave the history as well.
+        person.history = person.history.filter(h => h.at !== turn.at);
         any = true;
     }
     store.turns = store.turns.filter(t => t !== turn);
@@ -294,17 +298,10 @@ export function revertTurn(store, key) {
 
 /** Pulls the people array out of whatever the reader model answered. */
 export function parseUpdate(raw) {
-    const src = String(raw ?? '');
-    const start = src.indexOf('{');
-    const end = src.lastIndexOf('}');
-    if (start < 0 || end <= start) return { people: [] };
-    try {
-        const data = JSON.parse(src.slice(start, end + 1));
-        const people = (Array.isArray(data.people) ? data.people : []).filter(p => p && typeof p === 'object' && p.name);
-        return { people: people.map(p => ({ ...p, name: String(p.name).trim() })) };
-    } catch {
-        return { people: [] };
-    }
+    // Mends a wrong bracket and keeps the people before the cut when the answer ran out of room.
+    const data = parseJsonReply(raw);
+    const people = (Array.isArray(data?.people) ? data.people : []).filter(p => p && typeof p === 'object' && p.name);
+    return { people: people.map(p => ({ ...p, name: String(p.name).trim() })) };
 }
 
 export const VITALS_SYSTEM = [

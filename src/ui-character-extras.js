@@ -497,7 +497,7 @@ export function renderInternalStatesSettings(container, rerender) {
         key: 'internalStatesMaxTokens',
         label: 'Reply Budget',
         suffix: 'tokens',
-        help: 'Each update rewrites the whole block. Allow 3000 tokens or more.',
+        help: 'Each update rewrites the whole block. Allow 3000 tokens or more. A block that has grown longer than this gets the room it needs, up to 16000.',
     }));
     container.append(buildSettingNumber({
         key: 'internalStatesContextMessages',
