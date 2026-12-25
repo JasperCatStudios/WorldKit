@@ -1,5 +1,5 @@
 /**
- * The folding parts of the Scene pane and the Writing Rules page (fork). Which ones are open is kept for the session, so a menu that is drawn
+ * The folding parts of the Scene pane, the Writing Rules page and the Content Kit page (fork). Which ones are open is kept for the session, so a menu that is drawn
  * again, closed or folded away comes back the way it was left. Everything starts closed.
  */
 
@@ -71,7 +71,7 @@ export function sceneFold(key, title, { inner = false, line = '', main = null } 
 }
 
 /** The nearest box around an element that scrolls. */
-function scrollerOf(node) {
+export function scrollerOf(node) {
     for (let e = node.parentElement; e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
     return null;
 }

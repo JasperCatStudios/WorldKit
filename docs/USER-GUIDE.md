@@ -463,7 +463,7 @@ A person with nothing carries the message **Carrying nothing.**
 5. Under **Presets**, click **+ New preset**. Type a name, an optional line about it, an optional amount of money, and one item per line with a number after it, for example `Healing Potion x3`. Names that exist in the database get their kind and note filled in; other names are added as plain items. Click **Add preset**. Every preset has **Edit**; yours have **Delete**, and an edited built-in has **Undo my edit**.
 6. On a character's profile, open the **Inventory** tab. Below the item boxes, type a name in **From the item database** and press Enter (or click the book button) to give that item. The **Give a preset...** dropdown hands over a whole preset. This works for any character, not only you.
 
-**Big item lists come from the Content Kit.** The large item list in the content pack (hundreds of items and several presets) is not built in. Open the **Content Kit** tab, download the kit, then under **Item databases** click **Import**. The items are added to **Yours** and can be searched, given and deleted like your own. Importing again replaces them in place; it never makes copies.
+**Big item lists come from the Content Kit.** The large item list in the content pack (hundreds of items and several presets) is not built in. Open the **Content Kit** tab, open **Item databases** and click **Import**. The items are added to **Yours** and can be searched, given and deleted like your own. Importing again replaces them in place; it never makes copies.
 
 **What goes in the pack.** The item's category becomes its **Kind**, and its description (with any stats) becomes its **note**, cut to fit 120 characters.
 - **Prompt Position** and **Prompt Role** (advanced): where and how the inventory is placed in the story prompt.
@@ -1637,16 +1637,18 @@ WorldKit works fully without it. Fights, the battle map, the terrain and the fig
 ### How to use it
 
 1. Open the Worldkit menu and go to **Content Kit**. It asks GitHub for the list. Nothing is downloaded yet.
-2. Open an area: Worlds and characters, Battle figures and maps, Artwork, Sounds, Tracker looks and presets, Making your own pictures, or Tools. An area with nothing in it is not shown. Each entry shows its size.
-3. Press **Import** on a world, a character pack, a look and so on. That one file is fetched and goes into Worldkit. Pressing it again refreshes it and never makes a copy.
+2. The page has a heading for each area: **Worlds and characters**, **Maps and pictures**, **Sounds and looks**, and **Workflows and tools**. Under a heading is a folding card for each kind of thing, such as **Worlds** or **Family trees and circles**, with a line saying what it is. A kind with nothing in it is not shown.
+   - The end of a card's header says how many there are (**10**), or how many you have (**2 of 10 added**, **1 of 3 downloaded**), so you can see it without opening the card.
+   - Tap the card to open it. A line with an **i** is advice. Each box under it is one thing, with its own buttons; a green edge and a tick mark the ones you have. A card stays open after an import and when you come back. On a phone one card is open at a time.
+3. Press **Import** on a world, a character pack, a look and so on. (A look is a set of regex scripts: **Import all** adds the set, and **One script at a time** lists them.) That one file is fetched and goes into Worldkit. Pressing it again refreshes it and never makes a copy.
    - A **world with people and rules together** is added to your saved worlds, beside the one you are in, which is not changed. Open it in World Management. To start it afresh, press **Remove** and import it again; that deletes what you played there.
    - **Family trees and circles** are for when you have the characters already. They go into the world you have open, for all its chats. Import the characters first: the trees find them by name. Nothing already in your tree is changed, and **Remove** takes out only what the file added.
 4. Press **Download** on artwork or sounds. Only that pack is fetched. A big sound library asks which categories you want and fetches only those; **Change** lets you pick again.
-5. **Tools** are programs for your own computer, such as the **Expression Animator**, which makes expression pictures breathe, blink and talk. **Download** saves a zip where your browser keeps downloads, and **Guide** opens its instructions. Nothing is added to SillyTavern.
+5. **Tools** are programs for your own computer, under **Workflows and tools**, such as the **Expression Animator**, which makes expression pictures breathe, blink and talk. **Download** saves a zip where your browser keeps downloads, and **Guide** opens its instructions. Nothing is added to SillyTavern.
 6. **Remove** takes it off again. For a pack, that deletes exactly the files it brought.
 7. **Update** appears on a pack when a newer version is out.
 
-**Downloading everything.** Open **Address, and downloading everything at once** at the bottom and press **Download everything**. SillyTavern fetches the whole repository with git, the same way **Extensions, Install extension** does. If you already have the whole kit it keeps working as before. To keep only parts of it, press **Delete download** there, then pick what you want.
+**Downloading everything.** Open **Address and full download** at the top and press **Download everything**. SillyTavern fetches the whole repository with git, the same way **Extensions, Install extension** does. If you already have the whole kit it keeps working as before. To keep only parts of it, press **Delete download** there, then pick what you want.
 
 ### Tips and gotchas
 

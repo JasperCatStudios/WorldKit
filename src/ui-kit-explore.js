@@ -1,4 +1,5 @@
 import { exploreBySeries } from './content-kit.js';
+import { sceneFold } from './ui-scene-fold.js';
 import { PRODUCT_NAME, LOG_PREFIX } from './constants.js';
 import { Popup } from '../../../../popup.js';
 
@@ -20,13 +21,13 @@ async function readAll(items, readText) {
     return { worlds, sets: Object.fromEntries(paths.map((p, i) => [p, sets[i]]).filter(([, s]) => s)) };
 }
 
-/** A fold that stays as it was across redraws, and fills itself the first time it is open. */
-function fold(id, open, title, small, fill) {
-    const d = el('details', 'snpc-kit-fold'); const head = el('summary'); head.append(el('b', '', title), el('small', 'notes', ` ${small}`)); d.append(head);
-    let full = false; const make = () => { if (!full && d.open) { full = true; d.append(...fill()); } };
-    d.open = open.has(id); make();
-    d.addEventListener('toggle', () => { if (d.open) open.add(id); else open.delete(id); make(); });
-    return d;
+/** A fold inside the card that stays as it was across redraws, and fills itself the first time it is open. */
+export function lazyFold(key, title, small, fill) {
+    const { box, body, say } = sceneFold(key, title, { inner: true });
+    say(small);
+    let full = false; const make = () => { if (!full && box.open) { full = true; body.append(...fill()); } };
+    make(); box.addEventListener('toggle', make);
+    return box;
 }
 function picture(url, className) {
     const img = el('img', className); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
@@ -34,11 +35,11 @@ function picture(url, className) {
 }
 
 /**
- * @param {{ items: object[], key: string, open: Set<string>, row: (item: object) => HTMLElement, readText: (file: string) => Promise<string>,
+ * @param {{ items: object[], key: string, row: (item: object) => HTMLElement, readText: (file: string) => Promise<string>,
  *           readFile: (file: string) => Promise<Response>, urlOf: (file: string) => string, rerender: () => void }} o
  * @returns {HTMLElement[]}
  */
-export function exploreRows({ items, key, open, row, readText, readFile, urlOf, rerender }) {
+export function exploreRows({ items, key, row, readText, readFile, urlOf, rerender }) {
     if (known.key !== key) known = { key, data: null, busy: null };
     const mine = known;
     if (!mine.data) {
@@ -46,8 +47,8 @@ export function exploreRows({ items, key, open, row, readText, readFile, urlOf, 
         return [el('p', 'notes', 'Looking what there is...')];
     }
     const worldRow = (map) => {
-        const r = el('div', 'snpc-kit-row'); const text = el('div', 'snpc-kit-text'); const pins = Array.isArray(map.pins) ? map.pins.length : 0;
-        text.append(el('b', '', `${map.name} world map`), el('small', 'notes snpc-kit-about', `One picture of the whole world${pins ? ` with ${some(pins, 'place')} pinned` : ''}.`));
+        const r = el('div', 'snpc-kit-row'); r.dataset.kitAt = `map:${map.picture}`; const text = el('div', 'snpc-kit-text'); const pins = Array.isArray(map.pins) ? map.pins.length : 0;
+        text.append(el('h5', 'snpc-kit-name', `${map.name} world map`), el('small', 'notes snpc-kit-about', `One picture of the whole world${pins ? ` with ${some(pins, 'place')} pinned` : ''}.`));
         const buttons = el('div', 'snpc-kit-buttons'); const b = el('button', 'menu_button menu_button_icon'); b.type = 'button'; b.disabled = Boolean(using);
         b.append(el('i', 'fa-solid fa-earth-europe'), document.createTextNode(using === map.picture ? ' Working...' : ' Use here')); b.title = 'Makes it the world map of the world you have open'; b.setAttribute('aria-label', `Use the ${map.name} world map in the world you have open`);
         b.addEventListener('click', async () => {
@@ -66,10 +67,10 @@ export function exploreRows({ items, key, open, row, readText, readFile, urlOf, 
     return exploreBySeries(items, mine.data.worlds, mine.data.sets).map((s) => {
         const places = s.rooms.reduce((n, r) => n + r.areas.reduce((m, a) => m + a.places.length, 0), 0);
         const small = [s.worlds.length ? some(s.worlds.length, 'world map') : '', places ? some(places, 'room map') : s.rooms.length ? 'room maps' : 'no room maps yet'].filter(Boolean).join(', ');
-        const id = `explore:${s.type || s.label}`;
-        return fold(id, open, s.label, small, () => [
+        const id = `kit/explore/${s.type || s.label}`;
+        return lazyFold(id, s.label, small, () => [
             ...s.worlds.map(worldRow),
-            ...s.rooms.flatMap(({ item, areas }) => [row(item), ...areas.map(a => fold(`${id}:${item.file}:${a.name}`, open, a.name || 'Places', String(a.places.length), () => [placeGrid(a.places)]))]),
+            ...s.rooms.flatMap(({ item, areas }) => [row(item), ...areas.map(a => lazyFold(`${id}/${item.file}/${a.name}`, a.name || 'Places', String(a.places.length), () => [placeGrid(a.places)]))]),
         ]);
     });
 }

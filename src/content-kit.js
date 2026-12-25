@@ -8,41 +8,91 @@
 
 export const DEFAULT_KIT_URL = 'https://github.com/JasperCatStudios/Worldkit-Content.git';
 
-/** What a catalog entry may be. `art` is listed for information; it is read straight from the download, not imported. */
+/**
+ * What a catalog entry may be, and what the screen calls it. Each kind is a card of its own on the Content Kit page.
+ * `art` is listed for information; it is read straight from the download, not imported.
+ */
 export const KIT_TYPES = Object.freeze({
-    system: 'Worlds (people and rules together)',
-    world: 'Combat rules',
+    system: 'Worlds',
     characters: 'Character packs',
     families: 'Family trees and circles',
     lorebook: 'Lorebooks',
     items: 'Item databases',
-    scenes: 'Scene maps (places and backgrounds)',
-    regex: 'Regex scripts',
-    sounds: 'Sound packs (sound effects)',
-    preset: 'Presets (Chat Completion)',
-    workflow: 'Workflows (Phone pictures)',
-    art: 'Artwork',
-    sprites: 'Battle figures',
-    maps: 'Battle maps',
-    'combat-art': 'Combat art',
+    scenes: 'Scene maps',
+    world: 'Combat rules',
     explore: 'Explore maps',
-    backdrops: 'Painted backdrops (missions and games)',
-    lora: 'LoRAs (picture styles)',
+    maps: 'Battle maps',
+    sprites: 'Battle figures and effects',
+    'combat-art': 'Combat art',
+    art: 'Artwork',
+    backdrops: 'Painted backdrops',
+    sounds: 'Sound packs',
+    regex: 'Regex scripts',
+    preset: 'Chat Completion presets',
+    workflow: 'Phone picture workflows',
+    lora: 'LoRAs',
     animation: 'Animation data',
     tool: 'Tools',
 });
 
-/** How the screen arranges them. */
+/** What a kind is, in the one line under its name: readable while the card is closed. */
+export const KIT_LINES = Object.freeze({
+    system: 'A new world with its people and rules together.',
+    characters: 'People with combat sheets, for the world you have open.',
+    families: 'Who is related, and who belongs together. For characters you already have.',
+    lorebook: 'World Info books for SillyTavern.',
+    items: 'Items and presets for the Inventory.',
+    scenes: 'Places with their other names and backgrounds.',
+    world: 'Stats, types and rules to fight by, without people.',
+    explore: 'World maps, and places to walk around in.',
+    maps: 'Ground to fight on.',
+    sprites: 'Pictures for the battle map.',
+    'combat-art': 'Pictures that show during a fight.',
+    art: 'Pictures for games, activities and factions.',
+    backdrops: 'Backgrounds for missions and games.',
+    sounds: 'Sounds for replies, fights and activities.',
+    regex: 'How the trackers look in the chat.',
+    preset: 'Prompt presets for SillyTavern.',
+    workflow: 'ComfyUI workflows for pictures on the Phone.',
+    lora: 'Picture styles for your own image generator.',
+    animation: 'Movement for your own animations.',
+    tool: 'Programs you run on your own computer, outside SillyTavern.',
+});
+
+/** How the screen arranges them: a heading, and under it a card for each kind, in this order. */
 export const KIT_AREAS = Object.freeze([
-    { id: 'worlds', label: 'Worlds and characters', icon: 'fa-earth-europe', types: ['system', 'world', 'characters', 'families', 'lorebook', 'items', 'scenes'] },
-    { id: 'battle', label: 'Battle figures, maps and art', icon: 'fa-chess-board', types: ['sprites', 'maps', 'combat-art'] },
-    { id: 'explore', label: 'Explore maps', icon: 'fa-map', types: ['explore'], note: 'Places to walk around in: the Scene, Explore maps. You can change them there with Edit map, and add your own.' },
-    { id: 'art', label: 'Artwork', icon: 'fa-image', types: ['art', 'backdrops'] },
-    { id: 'sounds', label: 'Sounds', icon: 'fa-volume-high', types: ['sounds'] },
-    { id: 'looks', label: 'Tracker looks and presets', icon: 'fa-palette', types: ['regex', 'preset'] },
-    { id: 'making', label: 'Making your own pictures', icon: 'fa-wand-magic-sparkles', types: ['workflow', 'lora', 'animation'] },
-    { id: 'tools', label: 'Tools', icon: 'fa-screwdriver-wrench', types: ['tool'], note: 'Programs you run on your own computer, outside SillyTavern. Download saves a zip where your browser keeps downloads: unzip it, then follow its guide.' },
+    { id: 'worlds', label: 'Worlds and characters', icon: 'fa-earth-europe', types: ['system', 'characters', 'families', 'lorebook', 'items', 'scenes', 'world'] },
+    { id: 'pictures', label: 'Maps and pictures', icon: 'fa-map', types: ['explore', 'maps', 'sprites', 'combat-art', 'art', 'backdrops'] },
+    { id: 'looks', label: 'Sounds and looks', icon: 'fa-palette', types: ['sounds', 'regex', 'preset'] },
+    { id: 'making', label: 'Workflows and tools', icon: 'fa-screwdriver-wrench', types: ['workflow', 'lora', 'animation', 'tool'] },
 ]);
+
+/** Kinds that are used straight from the files: there is nothing to import, only to download. */
+export const KIT_FILES = Object.freeze(['explore', 'maps', 'sprites', 'combat-art', 'art', 'backdrops']);
+
+/**
+ * How many things a card holds and how many you have. The scripts of one look belong together, so a look counts as one thing,
+ * and you have it when all of it is in.
+ * @param {{ groups: { name: string, items: object[] }[] }} section
+ * @param {(item: object) => boolean} has
+ * @returns {{ all: number, have: number }}
+ */
+export function countSection(section, has) {
+    let all = 0; let have = 0;
+    for (const group of section.groups) {
+        if (section.type === 'regex' && group.name) { all++; if (group.items.every(has)) have++; continue; }
+        all += group.items.length;
+        have += group.items.filter(has).length;
+    }
+    return { all, have };
+}
+
+/** The words at the end of a card's header: "10", "3 · 25 MB", "2 of 10 added" or "1 of 3 downloaded". */
+export function countWords({ all, have }, { done = 'added', bytes = 0 } = {}) {
+    if (have) return `${have} of ${all} ${done}`;
+    const size = formatBytes(bytes);
+    return `${all}${size ? ` · ${size}` : ''}`;
+}
 
 /* ---- packs: the parts of the kit that are many files ------------------------------------- */
 

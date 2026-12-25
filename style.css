@@ -3683,21 +3683,35 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 /* Phone prompts, collapsed together. */
 .sillynpc-prompt-group { margin: 12px 0; border: 1px solid var(--sillynpc-border); border-radius: 6px; padding: 4px 10px; }
 .sillynpc-prompt-group > summary { cursor: pointer; font-weight: bold; padding: 8px 0; }
-/* Content Kit: areas, and a row for each thing in them */
-.snpc-kit-area > summary i { width: 1.6em; text-align: center; }
-.snpc-kit-area > summary .notes, .snpc-kit-fold > summary .notes { font-weight: normal; }
-.snpc-kit-type { margin: 12px 0 2px; opacity: 0.8; }
-.snpc-kit-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--sillynpc-border); }
-.snpc-kit-row.is-here { box-shadow: inset 3px 0 0 #58b368; padding-left: 10px; }
-.snpc-kit-text { flex: 1; min-width: 0; text-align: left; }
-.snpc-kit-list :is(summary, .snpc-kit-type, .notes, .sillynpc-setting-row) { text-align: left; }
-.snpc-kit-about { display: block; }
-.snpc-kit-buttons { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+/* Content Kit: headings, a folding card for each kind (the cards of src/ui-scene-fold.js), and in a card a box for each thing */
+.snpc-kit-area i { width: 1.5em; margin-right: 4px; text-align: center; opacity: .8; }
+.snpc-kit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--sillynpc-border); border-radius: 8px; background: rgba(128, 128, 128, .08); }
+.snpc-kit-row.is-here { border-left: 4px solid #58b368; padding-left: 9px; }
+.snpc-kit-text { flex: 1 1 220px; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.snpc-kit-wide + .snpc-kit-text { flex-basis: 140px; }
+.snpc-kit-text > .snpc-kit-name { margin: 0; font-size: 1em; font-weight: 700; line-height: 1.35; text-align: left; }
+.snpc-kit-size { font-size: .82em; font-weight: 400; opacity: .75; white-space: nowrap; }
+/* What you have: green edge and a tick on the thing, and the same green on its card's count */
+.snpc-kit-row .snpc-kit-have { display: inline-block; padding: 1px 8px; border: 1px solid #58b368; border-radius: 10px; font-size: .78em; font-weight: 600; white-space: nowrap; }
+.sillynpc-scene-fold-word.snpc-kit-have { opacity: 1; font-weight: 600; padding-left: 8px; border-left: 3px solid #58b368; }
+.snpc-content-kit .sillynpc-scene-fold > summary > .sillynpc-scene-fold-word { flex: none; max-width: 45%; }
+.snpc-content-kit .snpc-kit-text .snpc-kit-about { display: block; margin-top: 3px; text-align: left; }
+.snpc-kit-buttons { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.snpc-kit-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.snpc-kit-things { display: grid; gap: 10px; }
+.snpc-kit-things > * { margin: 0; min-width: 0; }
+.snpc-content-kit .sillynpc-fold-page :is(.snpc-kit-buttons, .snpc-kit-actions) .menu_button { gap: 6px; margin: 0; min-height: 34px; align-items: center; }
+.snpc-kit-row > .sillynpc-scene-fold { flex: 1 0 100%; box-sizing: border-box; min-width: 0; margin: 2px 0 0; }
+/* Advice, not a thing: no box, an edge and an i */
+.snpc-content-kit .sillynpc-fold-page p.notes.snpc-kit-note { display: flex; align-items: baseline; gap: 8px; margin-bottom: 0; text-align: left; }
+.snpc-kit-note i { flex: none; opacity: .8; }
+.snpc-kit-note span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+    .snpc-kit-buttons { justify-content: flex-start; margin-left: 0; }
+    .snpc-content-kit .sillynpc-fold-page :is(.snpc-kit-buttons, .snpc-kit-actions) .menu_button { min-height: 40px; }
+}
 .snpc-kin-copy { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--sillynpc-border); border-radius: 6px; text-align: left; }
 .snpc-kin-copy.is-on { border-color: #58b368; }
-.snpc-kit-fold { margin: 4px 0; padding-left: 8px; border-left: 2px solid var(--sillynpc-border); }
-.snpc-kit-fold > summary { cursor: pointer; padding: 4px 0; }
-.snpc-kit-fold > summary .menu_button { display: inline-block; width: auto; margin-left: 8px; }
 
 /* Explore maps in the Content Kit: the world map small beside its name, the places of a set as tiles. */
 .snpc-kit-wide { width: 132px; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; flex: none; }

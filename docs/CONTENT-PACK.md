@@ -13,12 +13,12 @@
 - **Scene maps**, **sounds** (a common pack and a set for Activities) and **artwork**.
 - **Explore maps**, by series: a world map with pins (**Use here** makes it the one of the world you have open) and room maps to walk around in, with a small picture of each place.
 - **A simple preset, "Assistant".** A Chat Completion preset that stays out of the way, so the instructions each Worldkit module adds are the ones the model follows. Press **Import** on it in the Content Kit, reload SillyTavern, then pick it in the Chat Completion presets.
-- **Tools** you run on your own computer, in a section of their own. The first is the **Expression Animator**, which makes expression pictures breathe, blink and talk. **Download** saves a zip, and **Guide** opens its instructions. They need a computer, not a phone.
+- **Tools** you run on your own computer, in a card of their own. The first is the **Expression Animator**, which makes expression pictures breathe, blink and talk. **Download** saves a zip, and **Guide** opens its instructions. They need a computer, not a phone.
 - **ComfyUI workflows** for the Phone's pictures: selfies from a character sheet, and a general text-to-image one. They need ComfyUI and some model files you download yourself.
 
 ## How to get it
 
-1. *The easy way:* open the Worldkit menu, go to **Content Kit**, open an area and press **Import** or **Download** next to what you want. Only that is fetched. **Address, and downloading everything at once** has the button for the whole repository.
+1. *The easy way:* open the Worldkit menu, go to **Content Kit**, open a card and press **Import** or **Download** next to what you want. Only that is fetched. **Address and full download**, at the top, has the button for the whole repository.
 2. *By hand:* on the Worldkit-Content page, press **Code**, then **Download ZIP**, and unzip it outside SillyTavern's extensions folder.
 
 Nothing is imported until you press a button, and nothing is deleted unless you press **Remove**.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mergeKitPacks, packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES, kitPageUrl, exploreBySeries } from '../src/content-kit.js';
+import { mergeKitPacks, packsFromTree, packOf, flatName, packFileUrl, trimSoundMap, normalizeCatalog, KIT_AREAS, KIT_TYPES, kitPageUrl, exploreBySeries, KIT_LINES, countSection, countWords, groupCatalog } from '../src/content-kit.js';
 import { standIn, standInFace, creatureOf } from '../src/combat-standin.js';
 import { WEAPON_STYLES } from '../src/combat-map-core.js';
 
@@ -47,15 +47,30 @@ test('a sound library: only the ticked categories are fetched', () => {
 
 test('every kind of content has a place on the screen; a big file may be a link', () => {
     assert.deepEqual(KIT_AREAS.flatMap(a => a.types).sort(), Object.keys(KIT_TYPES).sort());
+    assert.deepEqual(Object.keys(KIT_LINES).sort(), Object.keys(KIT_TYPES).sort(), 'and a line that says what it is');
     const [a, b] = normalizeCatalog({ items: [{ type: 'lora', name: 'L', file: 'loras/l.md', link: 'https://example.com/l' }, { type: 'lora', name: 'M', file: 'loras/m.md', link: 'javascript:alert(1)' }] }).items;
     assert.deepEqual([a.link, b.link], ['https://example.com/l', undefined]);
 });
 
-test('a tool has a section of its own, a guide and nothing to import', () => {
+test('a card says how many things it has and how many you have; the scripts of a look are one thing', () => {
+    const { items } = normalizeCatalog({ items: [...['a', 'b', 'c'].map(n => ({ type: 'regex', name: n, file: `regex/${n}.json`, group: n === 'c' ? 'Other look' : 'Look' })), { type: 'regex', name: 'lone', file: 'regex/lone.json' }, { type: 'families', name: 'F', file: 'families/f.json', group: 'Set' }] });
+    const [families, regex] = groupCatalog({ items });
+    const have = (...names) => countSection(regex, i => names.includes(i.name));
+    assert.deepEqual(have(), { all: 3, have: 0 });
+    assert.deepEqual(have('a'), { all: 3, have: 0 }, 'half a look is not a look');
+    assert.deepEqual(have('a', 'b', 'lone'), { all: 3, have: 2 });
+    assert.deepEqual(countSection(families, () => true), { all: 1, have: 1 });
+    assert.equal(countWords({ all: 10, have: 0 }), '10');
+    assert.equal(countWords({ all: 10, have: 2 }), '2 of 10 added');
+    assert.equal(countWords({ all: 3, have: 0 }, { bytes: 25 * 1024 * 1024 }), '3 · 25 MB');
+    assert.equal(countWords({ all: 3, have: 1 }, { bytes: 5, done: 'downloaded' }), '1 of 3 downloaded');
+});
+
+test('a tool has a card of its own, a guide and nothing to import', () => {
     const [good, bad] = normalizeCatalog({ items: [{ type: 'tool', name: 'T', file: 'tools/t.zip', guide: 'tools/t/README.md' }, { type: 'tool', name: 'U', file: 'tools/u.zip', guide: '../x' }] }).items;
     assert.equal(good.guide, 'tools/t/README.md');
     assert.equal(bad.guide, undefined);
-    assert.deepEqual(KIT_AREAS.find(a => a.id === 'tools').types, ['tool']);
+    assert.equal(KIT_AREAS.filter(a => a.types.includes('tool')).length, 1);
     assert.equal(kitPageUrl('https://github.com/me/kit.git', good.guide), 'https://github.com/me/kit/blob/HEAD/tools/t/README.md');
     assert.equal(kitPageUrl('https://example.com/me/kit.git', good.guide), '');
 });

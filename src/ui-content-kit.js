@@ -18,11 +18,12 @@ import { parseSoundMap, soundCategories } from './sound-core.js';
 import { chooseSoundCategories } from './ui-sound-library.js';
 import { soundSettings, saveSoundSettings, loadSoundMap, forgetSoundMap, effectiveMapUrl } from './sound-runtime.js';
 import {
-    DEFAULT_KIT_URL, KIT_AREAS, isKitUrl, kitFolderName, kitFileUrl, normalizeCatalog, groupCatalog, scriptsFromFile, mergeRegexScripts,
+    DEFAULT_KIT_URL, KIT_AREAS, isKitUrl, kitFolderName, kitFileUrl, normalizeCatalog, groupCatalog, KIT_LINES, KIT_FILES, countSection, countWords, scriptsFromFile, mergeRegexScripts,
     formatBytes, fitWords, kitPlace, kitPageUrl, packFileUrl,
 } from './content-kit.js';
 import { chosenPacks, readRemote, fetchRemote, remoteUrl, downloadPack, removePack } from './kit-store.js';
-import { exploreRows } from './ui-kit-explore.js';
+import { exploreRows, lazyFold } from './ui-kit-explore.js';
+import { sceneFold, scrollerOf } from './ui-scene-fold.js';
 
 /** The kit's activity sound map (sounds/activities/map.json) is set for activities, not as the story's main map. */
 const isActivitySoundMap = (item) => /(^|\/)sounds\/activities\/map\.json$/i.test(String(item?.file || ''));
@@ -55,7 +56,7 @@ const el = (tag, className, text) => {
 };
 
 /** 'unknown' until checked, then 'missing' (not installed), 'ready' (catalog read) or 'broken' (installed, no catalog). */
-const state = { status: 'unknown', place: '', sharedToo: false, forAll: null, catalog: null, busy: '', message: '', open: new Set(['worlds']), remote: null, progress: '', found: new Map(), foundIn: '', scanned: false, scanning: false };
+const state = { status: 'unknown', place: '', sharedToo: false, forAll: null, catalog: null, busy: '', message: '', remote: null, progress: '', found: new Map(), foundIn: '', scanned: false, scanning: false };
 
 /** Asks GitHub what there is. Only the list is read; nothing is downloaded. */
 async function loadRemote() {
@@ -66,7 +67,7 @@ async function loadRemote() {
     try {
         const { catalog, packs } = await readRemote();
         const { items } = normalizeCatalog(catalog);
-        const loose = items.filter(i => !['art', 'sounds', 'sprites', 'maps', 'combat-art', 'backdrops', 'explore'].includes(i.type));
+        const loose = items.filter(i => i.type !== 'sounds' && !KIT_FILES.includes(i.type));
         const packed = packs.map((pack) => {
             const said = items.find(i => i.type === pack.type && i.file.startsWith(`${pack.path}/`) && i.type !== 'art');
             const what = pack.type === 'sounds' ? 'sound file' : 'picture';
@@ -590,6 +591,9 @@ function dropStExtensionRow() {
 
 /* ---- the screen ----------------------------------------------------------------------- */
 
+/** Where the last button was pressed: a redraw keeps that thing where it is on the screen, and gives it the focus back. */
+let pressed = null;
+
 function button(label, icon, onClick, { title = '', disabled = false } = {}) {
     const b = el('button', 'menu_button');
     b.type = 'button';
@@ -601,6 +605,7 @@ function button(label, icon, onClick, { title = '', disabled = false } = {}) {
     // in a second time, renamed).
     b.addEventListener('click', async (e) => {
         if (b.disabled) return;
+        pressed = { at: b.closest('[data-kit-at]')?.dataset.kitAt || '', focus: b.contains(document.activeElement) };
         b.disabled = true;
         try { await onClick(e); } finally { if (b.isConnected) b.disabled = disabled; }
     });
@@ -616,7 +621,7 @@ let kinModule = null;
  * not before: it is small, but there are many. The line holds its place meanwhile, so nothing below it moves.
  */
 function fitLine(item) {
-    const line = el('small', 'notes snpc-kit-fit', 'Looking for its characters...');
+    const line = el('small', 'notes snpc-kit-about snpc-kit-fit', 'Looking for its characters...');
     const key = `${savedUrl()}|${state.status}|${item.file}`;
     const tell = () => {
         const fit = kinModule.familiesFit(familyFiles.get(key));
@@ -638,52 +643,66 @@ function fitLine(item) {
     return line;
 }
 
+/**
+ * One thing that can be had: a box of its own with its name, whether you have it, what it is, and its own buttons.
+ * @param {{ at: string, name: string, small?: string, have?: string, lines?: (string|HTMLElement)[], buttons?: HTMLElement[] }} what
+ */
+function kitRow({ at, name, small = '', have = '', lines = [], buttons = [] }) {
+    const row = el('div', `snpc-kit-row${have ? ' is-here' : ''}`);
+    row.dataset.kitAt = at;
+    const text = el('div', 'snpc-kit-text');
+    const title = el('h5', 'snpc-kit-name', name);
+    if (small) title.append(' ', el('small', 'snpc-kit-size', small));
+    if (have) {
+        const chip = el('small', 'snpc-kit-have');
+        chip.append(el('i', 'fa-solid fa-check'), ` ${have}`);
+        title.append(' ', chip);
+    }
+    text.append(title);
+    for (const line of lines) if (line) text.append(typeof line === 'string' ? el('small', 'notes snpc-kit-about', line) : line);
+    row.append(text);
+    if (buttons.length) {
+        const box = el('div', 'snpc-kit-buttons');
+        box.append(...buttons);
+        for (const b of box.querySelectorAll('button')) b.setAttribute('aria-label', `${b.textContent.trim()}: ${name}`);
+        row.append(box);
+    }
+    return row;
+}
+
+/** What the chip of something imported says: where it is now. */
+const HAVE_WORDS = { system: 'In your worlds', workflow: 'In your workflows', lorebook: 'In your lorebooks' };
+const haveWords = (item) => HAVE_WORDS[item.type] || (WORLD_OWN.has(item.type) ? 'In this world' : 'Added');
+
+/** Whether you have a thing: imported, on this computer as a pack, or used straight from the whole download. */
+const hasItem = (item) => (item.pack ? Boolean(chosenPacks()[item.pack.path]) : KIT_FILES.includes(item.type) ? state.status === 'ready' : state.found.has(item.file) || isRegexInstalled(item));
+
 function itemRow(item, rerender) {
     if (item.pack) return packRow(item, rerender);
-    const row = el('div', 'sillynpc-setting-row');
-    row.style.cssText = 'align-items:flex-start; gap:8px; margin:4px 0;';
-    const text = el('div');
-    text.style.flex = '1';
-    text.append(el('b', '', item.name));
-    if (item.size) text.append(el('small', 'notes', ` (${formatBytes(item.size)})`));
-    // Art is used straight from the download, so the kit's older advice to copy it by hand is not shown.
-    const said = item.type === 'art'
-        ? 'Used straight from this download: nothing to copy. The pictures show as soon as the download is here. To use '
-            + 'your own instead, put files with the same names under data/<your user>/user/images/worldkit-art/.'
-        : item.type === 'explore' ? `${item.description} Used straight from this download: switch on Explore maps in the Scene, then use the compass button.`
-        : item.type === 'workflow' ? 'A ComfyUI workflow for the Phone. Import saves it in your profile\'s workflows folder (user/workflows).'
-        // Whether its characters are here is said by the row itself, so the catalog's standing advice is not repeated.
-        : item.type === 'families' ? item.description.replace(/\s*Import the characters first\./i, '').trim()
-        : item.description;
-    if (said) text.append(document.createElement('br'), el('small', 'notes', said));
-    if (item.type === 'families') text.append(document.createElement('br'), fitLine(item));
-    row.append(text);
-    if (item.type === 'art' || item.type === 'explore') return row;   // nothing to import: WorldKit reads it from the download
+    const what = { at: item.file, name: item.name, small: formatBytes(item.size) };
+    // Used straight from the download: nothing to import. How is said once, at the top of the card.
+    if (KIT_FILES.includes(item.type)) return kitRow({ ...what, have: 'On this computer', lines: [item.description.replace(/\s*Used straight from the download\./i, '').trim()] });
     if (item.link) {   // too big for the repository: it is kept elsewhere, and the browser opens the page
-        row.append(button('Open the page', 'fa-arrow-up-right-from-square', () => { window.open(item.link, '_blank', 'noopener'); }, { title: item.link }));
-        return row;
+        return kitRow({ ...what, lines: [item.description], buttons: [button('Open the page', 'fa-arrow-up-right-from-square', () => { window.open(item.link, '_blank', 'noopener'); }, { title: item.link })] });
     }
-    if (item.type === 'tool') {
-        const buttons = el('div', 'snpc-kit-buttons');
-        const page = item.guide ? kitPageUrl(savedUrl(), item.guide) : '';
-        buttons.append(button('Download', 'fa-download', () => saveToBrowser(item), { title: 'Saves a zip where your browser keeps downloads' }));
-        if (page) buttons.append(button('Guide', 'fa-book-open', () => { window.open(page, '_blank', 'noopener'); }, { title: 'How to set it up and use it, on GitHub' }));
-        row.append(buttons);
-        return row;
+    if (['tool', 'lora', 'animation'].includes(item.type)) {
+        const page = item.type === 'tool' && item.guide ? kitPageUrl(savedUrl(), item.guide) : '';
+        const buttons = [button('Download', 'fa-download', () => saveToBrowser(item), { title: `Saves ${item.type === 'tool' ? 'a zip' : 'the file'} where your browser keeps downloads` })];
+        if (page) buttons.push(button('Guide', 'fa-book-open', () => { window.open(page, '_blank', 'noopener'); }, { title: 'How to set it up and use it, on GitHub' }));
+        return kitRow({ ...what, lines: [item.description], buttons });
     }
-    if (item.type === 'lora' || item.type === 'animation') {
-        row.append(button('Download', 'fa-download', () => saveToBrowser(item), { title: 'Saves the file where your browser keeps downloads' }));
-        return row;
-    }
-    const mark = state.found.get(item.file) || (isRegexInstalled(item) ? {} : null);
-    const installed = Boolean(mark);
-    if (installed) text.append(document.createElement('br'), el('small', 'notes', item.type === 'families' ? 'In the world you have open. Pressing Update adds back what is missing.' : item.type === 'workflow' ? 'In your workflows folder. Pick it in the Phone\'s ComfyUI settings.' : item.type === 'system' ? 'In your worlds. Open it in World Management.' : 'Installed. Pressing Update refreshes it in place; it is never added twice.'));
+    const installed = hasItem(item);
+    const lines = [
+        // The card says what a workflow is, and the row itself whether a family's characters are here, so neither is repeated.
+        item.type === 'workflow' ? '' : item.type === 'families' ? item.description.replace(/\s*Import the characters first\./i, '').trim() : item.description,
+        item.type === 'families' ? fitLine(item) : '',
+        !installed ? '' : item.type === 'families' ? 'Update adds back what is missing.' : item.type === 'system' ? 'Open it in World Management.' : 'Update refreshes it in place; it is never added twice.',
+    ];
     const verb = installed ? 'Update' : 'Import';
     const online = state.status !== 'ready';
-    const buttons = el('div');
-    buttons.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap;';
+    const buttons = [];
     // A world that is played in is never refreshed over: it is there, or it is removed and imported again.
-    if (!(installed && item.type === 'system')) buttons.append(button(verb, installed ? 'fa-rotate' : 'fa-file-import', async () => {
+    if (!(installed && item.type === 'system')) buttons.push(button(verb, installed ? 'fa-rotate' : 'fa-file-import', async () => {
         state.busy = item.file;
         try {
             const sentence = await importItem(item);
@@ -700,7 +719,7 @@ function itemRow(item, rerender) {
         }
     }, { disabled: state.busy === item.file }));
     if (installed) {
-        buttons.append(button('Remove', 'fa-trash', async () => {
+        buttons.push(button('Remove', 'fa-trash', async () => {
             state.busy = item.file;
             try {
                 const sentence = await removeItem(item);
@@ -717,8 +736,7 @@ function itemRow(item, rerender) {
             }
         }, { title: 'Take what this import added back out of Worldkit', disabled: state.busy === item.file }));
     }
-    row.append(buttons);
-    return row;
+    return kitRow({ ...what, have: installed ? haveWords(item) : '', lines, buttons });
 }
 
 function rememberImport(file, on) {
@@ -748,12 +766,7 @@ function packRow(item, rerender) {
     const have = chosenPacks()[pack.path];
     const newer = have && have.sha !== pack.sha;
     const busy = state.busy === pack.path;
-    const row = el('div', `snpc-kit-row${have ? ' is-here' : ''}`);
-    const text = el('div', 'snpc-kit-text');
-    text.append(el('b', '', item.name), el('small', 'notes', ` ${formatBytes(item.size)}`));
-    if (item.description) text.append(el('small', 'notes snpc-kit-about', item.description));
-    if (have) text.append(el('small', 'notes snpc-kit-about', `On this computer${have.bytes ? `, ${formatBytes(have.bytes)}` : ''}${have.groups ? `: ${have.groups.join(', ')}` : ''}.${newer ? ' A newer version is out.' : ''}`));
-    const buttons = el('div', 'snpc-kit-buttons');
+    const buttons = [];
     const act = (work, done) => async () => {
         if (state.busy) return;
         state.busy = pack.path;
@@ -783,12 +796,12 @@ function packRow(item, rerender) {
         if (item.type === 'explore') return `${out.files} place${out.files === 1 ? '' : 's'} to walk around in: the Scene, Explore maps.`;
         return `${out.files} picture${out.files === 1 ? '' : 's'} downloaded.${out.kept ? ` ${out.kept} of your own with the same name were left alone.` : ''}`;
     });
-    if (busy) buttons.append(el('span', 'notes', 'Working... '), el('span', 'notes snpc-kit-progress', state.progress));
+    if (busy) buttons.push(el('span', 'notes', 'Working...'), el('span', 'notes snpc-kit-progress', state.progress));
     else {
         const label = !have ? 'Download' : newer ? 'Update' : item.type === 'sounds' && have.groups ? 'Change' : '';
-        if (label) buttons.append(button(label, have ? 'fa-rotate' : 'fa-cloud-arrow-down', get, { disabled: Boolean(state.busy) }));
+        if (label) buttons.push(button(label, have ? 'fa-rotate' : 'fa-cloud-arrow-down', get, { disabled: Boolean(state.busy) }));
         if (have) {
-            buttons.append(button('Remove', 'fa-trash', act(async () => {
+            buttons.push(button('Remove', 'fa-trash', act(async () => {
                 if (!await Popup.show.confirm(`Remove ${item.name}?`, `This deletes ${formatBytes(have.bytes) || 'it'} from this computer. You can download it again later.`)) return '';
                 if (item.type === 'sounds') await (await footprint(item))?.remove();
                 await removePack(pack.path);
@@ -798,75 +811,126 @@ function packRow(item, rerender) {
             }), { disabled: Boolean(state.busy) }));
         }
     }
-    row.append(text, buttons);
-    return row;
+    return kitRow({
+        at: pack.path,
+        name: item.name,
+        small: formatBytes(item.size),
+        have: have ? 'On this computer' : '',
+        lines: [
+            item.description,
+            have?.groups ? `${have.groups.join(', ')}${have.bytes ? ` (${formatBytes(have.bytes)})` : ''}.` : '',
+            newer ? 'A newer version is out.' : '',
+        ],
+        buttons,
+    });
 }
 
-function renderCatalog(view, rerender) {
+/** What has to be known before pressing anything in a card, said once at its top. Empty when its rows say it all. */
+function sectionNote(type) {
+    const whole = state.status === 'ready';
+    const world = openWorld() ? `"${openWorld()}", the world you have open` : 'the world you have open';
+    switch (type) {
+        case 'system': return 'Import adds it to your saved worlds. The world you have open is not changed.';
+        case 'families': return `These go into ${world}, for all its chats.`;
+        case 'characters': case 'items': case 'scenes': return `These go into ${world}.`;
+        case 'explore': return 'Switch on Explore maps in the Scene, then use the compass button. You can change the maps there with Edit map, and add your own.';
+        case 'art': return whole ? 'Used straight from the download: nothing to copy. To use your own instead, put files with the same names under data/<your user>/user/images/worldkit-art/.' : '';
+        case 'workflow': return 'Import saves it in your profile\'s workflows folder (user/workflows). Then pick it in the Phone\'s ComfyUI settings.';
+        case 'tool': return 'Download saves a zip where your browser keeps downloads: unzip it, then follow its guide.';
+        default: return '';
+    }
+}
+
+/** A line of advice: marked and set apart, so that it is never taken for something to import. */
+function noteLine(text) {
+    const line = el('p', 'notes sillynpc-fold-off snpc-kit-note');
+    line.append(el('i', 'fa-solid fa-circle-info'), el('span', '', text));
+    return line;
+}
+
+/** A heading, and the cards under it. */
+function kitGroup(page, label, icon) {
+    const group = el('section', 'sillynpc-scene-group');
+    const head = el('h4', 'sillynpc-combat-heading snpc-kit-area');
+    head.append(el('i', `fa-solid ${icon}`), ` ${label}`);
+    group.append(head);
+    page.append(group);
+    return group;
+}
+
+/** A heading for each area, and under it a folding card for each kind of thing, with how many there are and how many you have. */
+function renderCatalog(page, rerender) {
     const sections = groupCatalog(listing());
-    if (!sections.length) { view.append(el('p', 'notes', 'The catalog is empty.')); return; }
+    if (!sections.length) { page.append(noteLine('The catalog is empty.')); return; }
     for (const area of KIT_AREAS) {
-        const mine = sections.filter(s => area.types.includes(s.type));
+        const mine = area.types.map(type => sections.find(s => s.type === type)).filter(Boolean);
         if (!mine.length) continue;
-        const details = el('details', 'sillynpc-prompt-group snpc-kit-area');
-        // Kept across redraws: an import redraws the screen, and a section you had opened must not fold shut under you.
-        details.open = state.open.has(area.id);
-        details.addEventListener('toggle', () => { if (details.open) state.open.add(area.id); else state.open.delete(area.id); });
-        const items = mine.flatMap(s => s.groups.flatMap(g => g.items));
-        const here = items.filter(i => i.pack && chosenPacks()[i.pack.path]).length;
-        const head = el('summary', '');
-        head.innerHTML = `<i class="fa-solid ${area.icon}"></i> `;
-        const bytes = formatBytes(mine.reduce((n, s) => n + s.bytes, 0));
-        head.append(el('b', '', area.label), el('small', 'notes', ` ${items.length}${bytes ? ` · ${bytes}` : ''}${here ? ` · ${here} on this computer` : ''}`));
-        details.append(head);
-        if (area.note) details.append(el('p', 'notes', area.note));
-        if (area.id === 'explore') {
-            const whole = state.status === 'ready';
-            const read = async (file) => { if (!whole) return fetchRemote(file); const r = await fetch(kitFileUrl(folder(), file), { cache: 'no-cache' }); if (!r.ok) throw new Error(`Could not read ${file} from the Content Kit (${r.status}).`); return r; };
-            const rows = el('div');
-            // Read when the area is opened, not before.
-            const fill = () => { if (details.open && !rows.childElementCount) rows.append(...exploreRows({ items, key: `${savedUrl()}|${state.status}|${items.map(i => i.pack?.sha || '').join()}`, open: state.open, row: item => itemRow(item, rerender), readText: fetchKitText, readFile: read, urlOf: file => (whole ? kitFileUrl(folder(), file) : remoteUrl(file)), rerender })); };
-            fill(); details.addEventListener('toggle', fill);
-            details.append(rows); view.append(details); continue;
-        }
-        for (const section of mine) {
-            if (mine.length > 1) details.append(el('h4', 'snpc-kit-type', section.label));
-            if (section.type === 'families') details.append(el('p', 'notes', `These go into ${openWorld() ? `"${openWorld()}", ` : ''}the world you have open, for all its chats.`));
-            for (const group of section.groups) details.append(...groupRows(section, group, rerender));
-        }
-        view.append(details);
+        const group = kitGroup(page, area.label, area.icon);
+        for (const section of mine) group.append(sectionCard(section, rerender));
     }
 }
 
-/** One group's rows. A look is many scripts that belong together: one row with one button, and the scripts folded under it. */
-function groupRows(section, group, rerender) {
-    const rows = group.items.map(item => itemRow(item, rerender));
-    if (!group.name) return rows;
-    const fold = el('details', 'snpc-kit-fold');
-    fold.open = state.open.has(group.name);
-    fold.addEventListener('toggle', () => { if (fold.open) state.open.add(group.name); else state.open.delete(group.name); });
-    const head = el('summary', '');
-    head.append(el('b', '', group.name), el('small', 'notes', ` ${group.items.length}${group.bytes ? ` · ${formatBytes(group.bytes)}` : ''} `));
-    if (section.type === 'regex') {
-        const allIn = group.items.every(isRegexInstalled);
-        const all = button(allIn ? 'Update all' : 'Import all', allIn ? 'fa-rotate' : 'fa-file-import', async (e) => {
-            e.preventDefault();
-            let added = 0; let replaced = 0;
-            try {
-                for (const item of group.items) { const r = await importRegex(item); added += r.added; replaced += r.replaced; }
-                if (state.status !== 'ready') for (const item of group.items) rememberImport(item.file, true);
-                state.scanned = false;
-                toastr.success(`${added} added, ${replaced} updated. They work now; reload SillyTavern to see them in the Regex list.`, `${PRODUCT_NAME}: ${group.name}`);
-            } catch (err) {
-                toastr.error(String(err.message || err), `${PRODUCT_NAME}: ${group.name}`);
-            } finally {
-                rerender();
-            }
-        }, { title: 'Import every script in this group' });
-        head.append(all);
+function sectionCard(section, rerender) {
+    const { type, label } = section;
+    const { box, body, say } = sceneFold(`kit/${type}`, label, { line: KIT_LINES[type] });
+    // The search names the card a thing is in, and opens it.
+    box.dataset.searchSub = label;
+    box.dataset.kitAt = `card:${type}`;
+    const items = section.groups.flatMap(g => g.items);
+    const count = countSection(section, hasItem);
+    const files = items.some(i => i.pack) || KIT_FILES.includes(type);
+    say(countWords(count, { done: files ? 'downloaded' : 'added', bytes: files ? section.bytes : 0 }));
+    box.querySelector('.sillynpc-scene-fold-word').classList.toggle('snpc-kit-have', count.have > 0);
+    const note = sectionNote(type);
+    if (note) body.append(noteLine(note));
+    if (type === 'explore') {
+        const whole = state.status === 'ready';
+        const read = async (file) => { if (!whole) return fetchRemote(file); const r = await fetch(kitFileUrl(folder(), file), { cache: 'no-cache' }); if (!r.ok) throw new Error(`Could not read ${file} from the Content Kit (${r.status}).`); return r; };
+        const rows = el('div', 'snpc-kit-things');
+        // Read when the card is opened, not before.
+        const fill = () => { if (box.open && !rows.childElementCount) rows.append(...exploreRows({ items, key: `${savedUrl()}|${state.status}|${items.map(i => i.pack?.sha || '').join()}`, row: item => itemRow(item, rerender), readText: fetchKitText, readFile: read, urlOf: file => (whole ? kitFileUrl(folder(), file) : remoteUrl(file)), rerender })); };
+        fill();
+        box.addEventListener('toggle', fill);
+        body.append(rows);
+        return box;
     }
-    fold.append(head, ...rows);
-    return [fold];
+    for (const group of section.groups) body.append(...groupRows(section, group, rerender));
+    return box;
+}
+
+/** One group's rows. A look is many scripts that belong together: one thing with one button, and the scripts folded away in it. */
+function groupRows(section, group, rerender) {
+    const rows = () => group.items.map(item => itemRow(item, rerender));
+    if (!group.name) return rows();
+    const key = `kit/${section.type}/${group.name}`;
+    if (section.type !== 'regex') return [lazyFold(key, group.name, `${group.items.length}${group.bytes ? ` · ${formatBytes(group.bytes)}` : ''}`, rows)];
+    const n = group.items.length;
+    const scripts = `${n} script${n === 1 ? '' : 's'}`;
+    const have = group.items.filter(isRegexInstalled).length;
+    const allIn = have === n;
+    const all = button(allIn ? 'Update all' : 'Import all', allIn ? 'fa-rotate' : 'fa-file-import', async () => {
+        let added = 0; let replaced = 0;
+        try {
+            for (const item of group.items) { const r = await importRegex(item); added += r.added; replaced += r.replaced; }
+            if (state.status !== 'ready') for (const item of group.items) rememberImport(item.file, true);
+            state.scanned = false;
+            toastr.success(`${added} added, ${replaced} updated. They work now; reload SillyTavern to see them in the Regex list.`, `${PRODUCT_NAME}: ${group.name}`);
+        } catch (err) {
+            toastr.error(String(err.message || err), `${PRODUCT_NAME}: ${group.name}`);
+        } finally {
+            rerender();
+        }
+    }, { title: 'Import every script in this look' });
+    const row = kitRow({
+        at: `look:${group.name}`,
+        name: group.name,
+        small: `${scripts}${group.bytes ? ` · ${formatBytes(group.bytes)}` : ''}`,
+        have: allIn ? 'Added' : '',
+        lines: [have && !allIn ? `${have} of its ${n} scripts are added.` : ''],
+        buttons: [all],
+    });
+    row.append(lazyFold(key, 'One script at a time', String(n), rows));
+    return [row];
 }
 
 /**
@@ -884,28 +948,68 @@ export function renderContentKitView(view) {
 /** The page that is on the screen. */
 let shown = null;
 
+/** What a redraw has to put back: where the page was, by a thing that is on the screen, and which control had the focus. */
+function keepPlace(view) {
+    const things = () => [...view.querySelectorAll('[data-kit-at]')];
+    const controls = (thing) => [...thing.querySelectorAll('button, summary, input')];
+    const roll = scrollerOf(view);
+    const top = roll?.scrollTop ?? 0;
+    const active = document.activeElement;
+    // Only while the focus is in the page, or was lost because the pressed button was shut during its work.
+    const lost = Boolean(pressed?.focus) && (!active || active === document.body);
+    const at = view.contains(active) ? active.closest('[data-kit-at]')?.dataset.kitAt : lost ? pressed.at : '';
+    const mine = at ? things().find(t => t.dataset.kitAt === at) : null;
+    const index = mine && view.contains(active) ? controls(mine).indexOf(active) : 0;
+    let mark = null;
+    if (roll) {
+        const frame = roll.getBoundingClientRect();
+        const showing = (t) => { const r = t.getBoundingClientRect(); return r.height > 0 && r.bottom > frame.top && r.top < frame.bottom; };
+        // The thing that was pressed, else the first one that starts on the screen, else the one that fills it.
+        const seen = things().filter(showing);
+        const held = seen.find(t => t.dataset.kitAt === pressed?.at) || seen.find(t => t.getBoundingClientRect().top >= frame.top) || seen.at(-1);
+        if (held) mark = { at: held.dataset.kitAt, top: held.getBoundingClientRect().top };
+    }
+    return () => {
+        if (roll) {
+            roll.scrollTop = top;
+            const now = mark && things().find(t => t.dataset.kitAt === mark.at);
+            if (now && now.getClientRects().length) roll.scrollTop += now.getBoundingClientRect().top - mark.top;
+        }
+        if (!at || state.busy) return;
+        pressed = null;
+        const thing = things().find(t => t.dataset.kitAt === at);
+        const list = thing ? controls(thing) : [];
+        (list[index] || list[0])?.focus({ preventScroll: true });
+    };
+}
+
 function drawContentKit(view) {
     if (view.isConnected) shown = view;
-    // The page stays where it was: an import redraws it, and it must not jump back to the top.
-    const scroll = view.closest('.sillynpc-tab-panel')?.scrollTop ?? 0;
+    // The page stays where it was: an import redraws it, and it must not jump, nor lose the place of somebody on a keyboard.
+    const putBack = keepPlace(view);
     view.replaceChildren();
     view.classList.add('snpc-content-kit');
     const rerender = () => drawContentKit(view);
 
     view.append(el('h3', 'sillynpc-section-title', 'Content Kit'));
     view.append(el('p', 'notes sillynpc-tab-intro',
-        'Optional extras. Worldkit works without any of them. Pick what you want: only that is downloaded, and Remove takes it off again.'));
+        'Optional extras. Worldkit works without any of them. Tap a name to see what is in it. Only what you pick is downloaded, and Remove takes it off again.'));
 
+    const page = el('div', 'sillynpc-fold-page');
+    view.append(page);
+
+    // Where the kit is read from, apart from what is in it. The address and the whole download are for few people: they stay folded.
     const chosen = Object.values(chosenPacks()).reduce((n, p) => n + (Number(p.bytes) || 0), 0);
-    if (state.status !== 'ready' && chosen) view.append(el('p', 'notes', `On this computer: ${formatBytes(chosen)}.`));
-
-    // What there is comes first; the address and the whole download are for few people, so they fold away under it.
-    const list = el('div', 'snpc-kit-list');
-    const whole = el('details', 'sillynpc-prompt-group snpc-kit-whole');
-    whole.open = state.open.has('whole');
-    whole.addEventListener('toggle', () => { if (whole.open) state.open.add('whole'); else state.open.delete('whole'); });
-    whole.append(el('summary', '', 'Address, and downloading everything at once'));
-    view.append(list, whole);
+    const { box: wholeBox, body: whole, say } = sceneFold('kit/whole', 'Address and full download', {
+        line: state.status === 'unknown' ? 'Checking...'
+            : state.status === 'ready' ? `The whole kit is on this computer${isShared() ? ', shared by every user' : ''}. Update it or delete it here.`
+                : state.status === 'broken' ? 'The download has no list of what is in it. Update it here.'
+                    : 'Read online. Most people never need to open this.',
+    });
+    wholeBox.dataset.searchSub = 'Address and full download';
+    wholeBox.dataset.kitAt = 'card:whole';
+    if (state.status !== 'ready' && chosen) say(`${formatBytes(chosen)} downloaded`);
+    kitGroup(page, 'Where it comes from', 'fa-cloud').append(wholeBox);
 
     // The address, saved as it is typed.
     const wrap = el('div', 'sillynpc-setting');
@@ -929,8 +1033,7 @@ function drawContentKit(view) {
     whole.append(wrap);
 
     const statusLine = el('p', 'notes');
-    const actions = el('div');
-    actions.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap; margin:8px 0;';
+    const actions = el('div', 'snpc-kit-actions');
     const run = (label, fn) => async () => {
         state.busy = label;
         state.message = '';
@@ -952,7 +1055,7 @@ function drawContentKit(view) {
     if (state.status === 'unknown') statusLine.textContent = 'Checking...';
     else if (state.status === 'ready') statusLine.textContent = `${state.place === 'global' ? 'Downloaded for all users.' : state.place === 'local' ? 'Downloaded for this user only.' : 'Downloaded.'} `;
     else if (state.status === 'broken') statusLine.textContent = 'It is downloaded but has no catalog.json, so there is nothing to list. Press Update to get the newest version.';
-    else statusLine.textContent = `Everything at once${state.remote?.bytes ? ` is about ${formatBytes(state.remote.bytes)}` : ''}, fetched with git the way SillyTavern installs an extension. Most people do not need this.`;
+    else statusLine.textContent = `Everything at once${state.remote?.bytes ? ` is about ${formatBytes(state.remote.bytes)}` : ''}, fetched with git the way SillyTavern installs an extension.`;
     if (working) statusLine.textContent = state.busy === 'download' ? 'Downloading...' : 'Updating...';
     if (state.message) statusLine.textContent += ` ${state.message}`;
     whole.append(statusLine);
@@ -995,16 +1098,18 @@ function drawContentKit(view) {
     }
 
     if (state.status === 'ready' && state.catalog) {
-        list.append(el('p', 'notes', `The whole kit is on this computer${isShared() ? ', shared by every user' : ''}, so there is nothing more to download. To keep only parts of it, open "Address, and downloading everything at once", press Delete download, then pick what you want.`));
-        renderCatalog(list, rerender);
+        whole.append(noteLine('There is nothing more to download. To keep only parts of the kit, press Delete download, then pick what you want.'));
+        renderCatalog(page, rerender);
     } else if (state.status === 'missing' || state.status === 'broken') {
         const remote = state.remote?.url === savedUrl() ? state.remote : null;
         if (!remote && view.isConnected) loadRemote().finally(() => { if (view.isConnected) redrawWhenIdle(view, rerender); });
-        if (remote?.status === 'ready') renderCatalog(list, rerender);
+        if (remote?.status === 'ready') renderCatalog(page, rerender);
         else if (remote?.status === 'failed') {
-            list.append(el('p', 'notes', `${remote.problem} What you already have keeps working.`), button('Try again', 'fa-rotate', async () => { await loadRemote(); rerender(); }));
-        } else list.append(el('p', 'notes', 'Looking what there is...'));
-    } else list.append(el('p', 'notes', 'Checking...'));
+            const again = el('div', 'snpc-kit-actions');
+            again.append(button('Try again', 'fa-rotate', async () => { await loadRemote(); rerender(); }));
+            page.append(noteLine(`${remote.problem} What you already have keeps working.`), again);
+        } else page.append(noteLine('Looking what there is...'));
+    } else page.append(noteLine('Checking...'));
     // Which items are already in your settings is read in the background, then the list is drawn again with Remove buttons.
     if (listing() && view.isConnected && !state.scanned && !state.scanning) scanInstalled().then((changed) => {
         // The page on the screen now: the menu may have been closed and opened again while this ran.
@@ -1012,8 +1117,7 @@ function drawContentKit(view) {
         if (now?.isConnected && (changed || !state.scanned)) redrawWhenIdle(now, () => drawContentKit(now));
     });
 
-    const panel = view.closest('.sillynpc-tab-panel');
-    if (panel) panel.scrollTop = scroll;
+    putBack();
 
     // The first time the screen opens it looks for the kit by itself.
     if (state.status === 'unknown' && !state.busy && view.isConnected) {
