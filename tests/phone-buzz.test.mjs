@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buzzSettings, BUZZ_DEFAULTS, normalizeBuzz, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor, addPosts, likesOf, EVENT_LINES, MIN_GAP_MIN, MAX_POSTS } from '../src/phone-buzz-core.js';
+import { quickAction, applyQuick, REACTIONS, REACTION_EMOJI, reactionCounts, topReactions, toggleMine, moodOf, reactionWeights, buzzSettings, BUZZ_DEFAULTS, normalizeBuzz, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor, addPosts, likesOf, EVENT_LINES, MIN_GAP_MIN, MAX_POSTS } from '../src/phone-buzz-core.js';
 
 test('buzzSettings repairs values and reads the older "both" as random', () => {
     assert.deepEqual(buzzSettings(null), { ...BUZZ_DEFAULTS });
     const c = buzzSettings({ on: false, when: 'both', every: 999, many: 0, pics: 'yes', know: false, replies: false });
-    assert.deepEqual(c, { on: false, when: 'random', every: 72, many: 1, pics: true, know: false, replies: false });
+    assert.deepEqual(c, { on: false, when: 'random', every: 72, many: 1, pics: true, know: false, replies: false, likes: true });
     assert.equal(buzzSettings({ when: 'weird' }).when, 'events');
 });
 
@@ -96,10 +96,102 @@ test('addPosts puts new posts on top, counts them as unseen and keeps the newest
     assert.equal(s.unseen, 1);
 });
 
-test('likesOf is steady for a post and counts your like', () => {
-    const p = { id: 'abc', liked: false };
-    const n = likesOf(p);
-    assert.ok(n >= 2 && n <= 38);
-    assert.equal(likesOf({ ...p, liked: true }), n + 1);
-    assert.equal(likesOf(p), n);
+test('reactions: six plain emoji, counts with yours, the top three, and your own one to change or take back', () => {
+    assert.deepEqual([...REACTIONS], ['like', 'love', 'haha', 'wow', 'sad', 'angry']);
+    assert.equal(REACTION_EMOJI.haha, '😂');
+    const p = { reactions: { Mira: 'love', Kael: 'haha', Sera: 'love', Bram: 'wow', Ilse: 'like' }, mine: 'haha' };
+    const { counts, total } = reactionCounts(p);
+    assert.equal(total, 6); assert.equal(counts.love, 2); assert.equal(counts.haha, 2);
+    assert.deepEqual(topReactions(p).slice(0, 2).sort(), ['haha', 'love']);
+    assert.equal(topReactions(p).length, 3);
+    toggleMine(p, 'sad'); assert.equal(p.mine, 'sad');
+    toggleMine(p, 'sad'); assert.equal(p.mine, '');
+    assert.equal(likesOf(p), 5);
+});
+
+test('older posts: hearts and thumbs up become reactions', () => {
+    const s = normalizeBuzz({ posts: [{ id: 'a', by: 'Mira', text: 'x', likedBy: ['Kael'], thumbsBy: ['Sera', 'Kael'], liked: true }, { id: 'b', by: 'Mira', text: 'y', reactions: { Bram: 'angry', Ilse: 'nope' }, mine: 'wow' }] });
+    assert.deepEqual(s.posts[0].reactions, { Sera: 'like', Kael: 'like' });
+    assert.equal(s.posts[0].mine, 'love');
+    assert.deepEqual(s.posts[1].reactions, { Bram: 'angry' });
+    assert.equal(s.posts[1].mine, 'wow');
+});
+
+test('moodOf reads a post\'s feeling cheaply', () => {
+    assert.equal(moodOf('We lost Captain Rhys today. Funeral is at dawn.'), 'sad');
+    assert.equal(moodOf('How dare they, that was so unfair'), 'angry');
+    assert.equal(moodOf('lol Kael tripped over his own cape'), 'haha');
+    assert.equal(moodOf("I can't believe we finally won"), 'wow');
+    assert.equal(moodOf('Tea in the courtyard today.'), '');
+});
+
+test('reactionWeights follow how people feel about you and the mood', () => {
+    const friend = reactionWeights({ mine: true, friend: true });
+    assert.ok(friend.love > friend.haha && friend.angry === 0);
+    const foe = reactionWeights({ mine: true, foe: true });
+    assert.equal(foe.love, 0); assert.equal(foe.like, 0); assert.ok(foe.haha > 0 && foe.angry > 0);
+    const sad = reactionWeights({ mood: 'sad' });
+    assert.ok(sad.sad > sad.like); assert.equal(sad.haha, 0, 'nobody laughs at a sad post unless they dislike you');
+    assert.ok(reactionWeights({ mood: 'haha' }).haha > reactionWeights({}).haha);
+});
+
+test('replyPrompt asks people to react to the picture on a post, and says when they can see it', () => {
+    const base = { by: 'Jo', text: 'Look where I am', pic: '/user/images/world-kit-gallery/p_1.png', picText: 'A picture of a place. The lake at dawn.', replies: [] };
+    const told = replyPrompt({ post: base, from: ['Mira'], cards: '', player: 'Jo' });
+    assert.match(told, /\[picture: A picture of a place\. The lake at dawn\.\]/);
+    assert.match(told, /react to it where that fits/);
+    assert.match(replyPrompt({ post: base, from: ['Mira'], cards: '', player: 'Jo', seen: true }), /attached to this request and you can see it/);
+    assert.doesNotMatch(replyPrompt({ post: { ...base, pic: '', picText: '' }, from: ['Mira'], cards: '', player: 'Jo' }), /picture/);
+});
+
+test('a post may be a picture with no words, but not neither', () => {
+    const s = normalizeBuzz({ posts: [{ id: 'a', by: 'Jo', text: '', pic: '/user/images/world-kit-gallery/p_1.png' }, { id: 'b', by: 'Jo', text: '', pic: '' }] });
+    assert.deepEqual(s.posts.map(p => p.id), ['a']);
+});
+
+const HOUR = 3600000;
+const seq = (...vals) => { let i = 0; return () => vals[Math.min(i++, vals.length - 1)]; };
+const quickBase = (over = {}) => ({
+    posts: [{ id: 'p1', by: 'Jo', text: 'Look', pic: '', ts: 0, chat: 'c1', replies: [], reactions: {}, mine: '' }],
+    people: [{ name: 'Mira', online: true, saved: true, friend: true }, { name: 'Sera', online: false }],
+    player: 'Jo', factionOf: () => '', chat: 'c1', nowMs: 2 * HOUR, ...over,
+});
+
+test('quickAction: somebody online reacts to a post now and then, with no AI and no words', () => {
+    assert.equal(quickAction({ ...quickBase(), rand: seq(0.9) }), null, 'most minutes nothing happens');
+    const a = quickAction({ ...quickBase(), rand: seq(0.1, 0.5, 0.5) });
+    assert.equal(a.by, 'Mira'); assert.equal(a.postId, 'p1');
+    assert.ok(['like', 'love', 'haha', 'wow'].includes(a.type), a.type);
+    const s = { posts: quickBase().posts.map(p => ({ ...p })) };
+    applyQuick(s, a); applyQuick(s, { ...a, type: 'angry' });
+    assert.deepEqual(s.posts[0].reactions, { Mira: a.type }, 'one reaction each');
+    assert.equal(s.posts[0].replies.length, 0, 'no words are ever added');
+    assert.equal(quickAction({ ...quickBase(), posts: s.posts, rand: seq(0.1, 0.5, 0.5) }), null, 'nobody left to react');
+});
+
+test('quickAction: friends lean to love and like on your posts, people who dislike you to haha and angry', () => {
+    const tally = (who) => {
+        const out = {};
+        for (let i = 0; i < 300; i++) {
+            const a = quickAction({ ...quickBase({ people: [who] }), rand: seq(0.1, 0.5, (i + 0.5) / 300) });
+            out[a.type] = (out[a.type] || 0) + 1;
+        }
+        return out;
+    };
+    const f = tally({ name: 'Mira', online: true, friend: true });
+    assert.ok((f.love || 0) + (f.like || 0) > 200, JSON.stringify(f)); assert.equal(f.angry || 0, 0);
+    const e = tally({ name: 'Kael', online: true, foe: true });
+    assert.ok((e.haha || 0) + (e.angry || 0) > 200, JSON.stringify(e)); assert.equal((e.love || 0) + (e.like || 0), 0);
+    const sad = (() => { const out = {}; for (let i = 0; i < 300; i++) { const a = quickAction({ ...quickBase({ posts: [{ ...quickBase().posts[0], by: 'Bram', text: 'We lost him today.' }], people: [{ name: 'Mira', online: true }] }), rand: seq(0.1, 0.5, (i + 0.5) / 300) }); out[a.type] = (out[a.type] || 0) + 1; } return out; })();
+    assert.ok((sad.sad || 0) > 150, JSON.stringify(sad)); assert.equal(sad.haha || 0, 0);
+});
+
+test('quickAction leaves out muted people, the writer, other chats, posts too new or too old, and the switch', () => {
+    const r = () => seq(0.1, 0.5, 0.2);
+    assert.equal(quickAction({ ...quickBase(), people: [{ name: 'Mira', online: true, muted: true }], rand: r() }), null);
+    assert.equal(quickAction({ ...quickBase(), posts: [{ ...quickBase().posts[0], by: 'Mira' }], people: [{ name: 'Mira', online: true }], rand: r() }), null);
+    assert.equal(quickAction({ ...quickBase(), chat: 'c2', rand: r() }), null);
+    assert.equal(quickAction({ ...quickBase(), nowMs: 30000, rand: r() }), null, 'under a minute old');
+    assert.equal(quickAction({ ...quickBase(), nowMs: 49 * HOUR, rand: r() }), null, 'older than two days');
+    assert.equal(quickAction({ ...quickBase(), cfg: { likes: false }, rand: r() }), null);
 });

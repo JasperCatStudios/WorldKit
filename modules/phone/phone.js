@@ -43,6 +43,9 @@ import { createBuzz } from './buzz.js';
 import { BUZZ_ICON, CONTACTS_ICON, MESSAGES_ICON } from './phone-icons.js';
 import { sendablePictures, describeForAI } from '../../src/gallery-core.js';
 import { isNsfwOn } from '../../src/gallery-phone.js';
+import { addGalleryPicture } from '../../src/gallery.js';
+import { getPlayerCard } from '../../src/status-logic.js';
+import { pickAndProcessImages } from '../../src/utils.js';
 import { nameSet, onlineShare, firstSaved, onlineSeed, isOnline, seenHoursAgo, unknownNumber, statusLine, mayTextFirst, sortContacts, CONTACT_SORTS, ONLINE_DEFAULT } from '../../src/phone-contacts-core.js';
 import { mountInvites } from '../../src/ui-phone-invites.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
@@ -5234,7 +5237,7 @@ const buzz = createBuzz({
         return sendablePictures(galleryFor(char), char.id, isNsfwOn, { notWithinDays: 0 }).map(e => ({ file: e.file, text: describeForAI(e, galleryNameOf) }));
     },
     imgTag: (file) => imgTag(file), hydrate: (el) => hydrateImages(el, false),
-    callAI: (system, user) => callAIComplete(system, user),
+    callAI: (system, user, images) => callAIComplete(system, user, images),
     phoneBusy: () => busy,
     player: () => name1 || '', chatId: () => String(getContext().chatId || ''),
     chatLen: () => (getContext().chat || []).filter(m => !m.is_system).length,
@@ -5246,6 +5249,23 @@ const buzz = createBuzz({
     close: () => $('#rph-roster').removeClass('visible'),
     esc: escapeHtml,
     toast: (kind, text) => (toastr[kind] || toastr.info)(text, PRODUCT_NAME),
+    // the player's own pictures: their persona's WorldKit gallery (the Gallery tab on their profile)
+    myPictures: () => {
+        try { return galleryFor(getPlayerCard()).filter(e => e && e.file).slice().reverse().map(e => ({ id: e.id, file: e.file, text: describeForAI(e, galleryNameOf) })); } catch (e) { return []; }
+    },
+    uploadPicture: async () => {
+        const picked = await pickAndProcessImages({ fullSize: true, multiple: false });
+        if (!picked.length) return null;
+        const entry = await addGalleryPicture(getPlayerCard(), picked[0]);
+        return { file: entry.file, text: describeForAI(entry, galleryNameOf) };
+    },
+    // with vision on (and a connection profile), the people replying see the picture itself
+    friends: (names) => { try { return new Set(circleMatesNow(names).keys()); } catch (e) { return new Set(); } },
+    foes: (names) => { try { return new Set(dislikersNow(names).keys()); } catch (e) { return new Set(); } },
+    seePicture: async (file) => {
+        if (!settings.vision || !settings.profileId || !isShownImagePath(file)) return '';
+        try { const r = await fetch(file); if (!r.ok) return ''; const d = await blobToDataUrl(await r.blob()); return /^data:image\//i.test(d) ? d : ''; } catch (e) { return ''; }
+    },
 });
 
 function renderHome(body) {
