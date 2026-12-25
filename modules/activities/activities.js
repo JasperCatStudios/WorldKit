@@ -28,7 +28,6 @@ import { runCraft } from './games/craft-ui.js';
 import { runDrill } from './games/drill-ui.js';
 import { runDrillGame } from './games/drill-game-ui.js';
 import { mayPlayGame, topOfGame, gameText } from '../../src/drill-games/index.js';
-import { playerRecord } from '../../src/ui-starter-sheet.js';
 import { runExam } from './games/exam-ui.js';
 import { runArchery, archeryHow } from './games/archery-ui.js';
 import { weaponsOf, topArchery } from '../../src/activity-archery-core.js';
@@ -56,7 +55,7 @@ import { drillSkills, drillsForSkill } from '../../src/activity-drill-core.js';
 import { tiredText } from '../../src/activity-energy-core.js';
 import {
     activitySettings, saveActivitySettings, activePreset, partnerList, cardOf, studySubjects, subjectsOf, userName,
-    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, ownSubjects, playerSheet, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal, missionRun, runnerFor, bestSkillOf, worldId,
+    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, ownSubjects, playerSheet, playerCard, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal, missionRun, runnerFor, bestSkillOf, worldId,
 } from './activities-runtime.js';
 
 /**
@@ -1089,11 +1088,12 @@ function showDrill(activity, chosen = '') {
     if (!es.ok) { toast('warning', `${tiredText(es.energy, es.cost)}. Rest first.`); showHub(); return; }
     const subjects = ownSubjects();
     const sheet = playerSheet();
+    const card = playerCard();
     // The tile with all the drills of the world: one for each skill, and the player picks.
     const many = activity.drill === 'skills';
     const ids = Object.keys(preset.drills || {});
     // What the player's people cannot do is not offered: no cero for a Soul Reaper, no Relic without a Crest.
-    const open = (d) => !d.game || mayPlayGame(d.game, sheet, playerRecord()).ok;
+    const open = (d) => !d.game || mayPlayGame(d.game, sheet, card).ok;
     const known = ids.filter(id => open(preset.drills[id]) && (preset.drills[id].everyone || drillSkills(preset.drills[id]).some(p => subjects.some(q => q.id === p))));
     const choices = many ? (known.length ? known : ids) : [];
     const drillId = many ? [chosen, s.skillDrill].find(id => choices.includes(id)) || choices[0] : activity.drill;
@@ -1144,7 +1144,7 @@ function showDrill(activity, chosen = '') {
         w.userName = userName();
         const again = () => showDrill(activity, drillId);
         (drill.game ? runDrillGame : runDrill)(w, {
-            data: sheet,
+            data: sheet, card,
             partner: partner.alone ? '' : partner.name, activityId: activity.id, bestKey, label: many ? drill.label : activity.label, drill, difficulty: s.difficulty,
             subject: subject.value, subjectLabel: subject.selectedOptions[0]?.textContent || '', onLeave: () => showHub(), onAgain: again,
             // The partner's skill in what the drill trains sets how well they do in the spar at the end.
@@ -1246,7 +1246,7 @@ function showExam(activity) {
         runExam(w, {
             examiner: partner.alone ? '' : partner.name, label: activity.label, activityId: activity.id, subject: o.id, subjectLabel: o.label,
             fromRung: o.target.fromRung, toRung: o.target.targetRung, credentialName: name, plan, drills,
-            data: playerSheet(), me: runnerFor(o.id), aim: s.archeryAim,
+            data: playerSheet(), card: playerCard(), me: runnerFor(o.id), aim: s.archeryAim,
             words: { exam, examiner, credential }, onLeave: () => showHub(), onAgain: () => showExam(activity),
         });
     });

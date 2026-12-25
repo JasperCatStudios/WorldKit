@@ -32,8 +32,18 @@ export function gameText(id, teacher = '') {
 /* ---- who can play what --------------------------------------------------------------------------- */
 
 const has = (rx, ...texts) => rx.test(texts.map(x => (typeof x === 'string' ? x : JSON.stringify(x ?? ''))).join(' '));
-/** The Crest somebody bears, as an id of crests.js, or ''. data: their sheet for the world. */
-export function crestOf(data) {
+/** Whom the Officers Academy knows as bearers, for cards that do not carry their Crest as an ability yet. By first name. */
+const BEARERS = { byleth: 'flame', sothis: 'flame', edelgard: 'seiros', rhea: 'seiros', jeralt: 'seiros', dimitri: 'blaiddyd', claude: 'riegan', felix: 'fraldarius', rodrigue: 'fraldarius', sylvain: 'gautier', annette: 'dominic', ingrid: 'daphnel', judith: 'daphnel', bernadetta: 'indech', mercedes: 'lamine', jeritza: 'lamine', ferdinand: 'cichol', seteth: 'cichol', linhardt: 'cethleann', flayn: 'cethleann', lorenz: 'gloucester', hilda: 'goneril', lysithea: 'charon', catherine: 'charon', marianne: 'beast', hanneman: 'indech', yuri: 'aubin', balthus: 'chevalier', constance: 'noa', hapi: 'timotheos' };
+/** The Crest somebody bears, as an id of crests.js: from their sheet, their card, what is written about them (card.about), else as a known bearer. '' for none. */
+export function crestOf(data, card = null) {
+    return crestIn(data) || crestIn([card?.tags, card?.aliases]) || crestTold(card?.about) || BEARERS[String(card?.name || '').trim().toLowerCase().split(/\s+/)[0]] || '';
+}
+/** A Crest told as theirs in a text ("Crest: Major Crest of Seiros", "bears the Crest of Noa"), not one that is only spoken of. */
+function crestTold(text) {
+    for (const [said] of String(text || '').matchAll(/(?:\bcrest(?: required)?\W{1,4}|\b(?:major|minor) |\b(?:possess(?:es)?|bears?|bearer of|carries) )[^.\n|]{0,30}\bcrest of (?:the )?[a-z]+/gi)) { const id = crestIn(said); if (id) return id; }
+    return '';
+}
+function crestIn(data) {
     const found = /\bcrest[ _](?:of[ _](?:the[ _])?)?(?:major_|minor_)?([a-z]+)/gi;
     for (const [, name] of JSON.stringify(data ?? '').matchAll(found)) {
         const id = Object.keys(CRESTS).find(k => k === name.toLowerCase() || (name.toLowerCase().startsWith(k) && k.length > 3));
@@ -45,7 +55,7 @@ export function crestOf(data) {
 export const guardOf = (data) => { const people = data?.meta?.faction || ''; return /arrancar|espada|hollow/i.test(people) ? 'hierro' : /quincy|sternritter/i.test(people) ? 'blut' : 'reiatsu'; };
 
 const NEEDS = {
-    relic: { ok: (data) => Boolean(crestOf(data)), why: 'Only for those who bear a Crest.' },
+    relic: { ok: (data, card) => Boolean(crestOf(data, card)), why: 'Only for those who bear a Crest.' },
     cero: { ok: (data, card) => has(/arrancar|espada|hollow|vi[sz](or|ar)e?d/i, data?.meta?.faction, card?.category, card?.tags) || Object.hasOwn(data?.profs || {}, 'cero'), why: 'Only for Arrancar, Hollows and Visored.' },
     fullbring: { ok: (data, card) => has(/fullbring/i, data?.meta?.faction, card?.category, card?.tags) || Object.hasOwn(data?.profs || {}, 'fullbring_control'), why: 'Only for Fullbringers.' },
     training: { ok: (data, card) => has(/devil|anti.?magic/i, data, card?.tags, card?.category, card?.aliases) || /^(asta|nacht|liebe)\b/i.test(card?.name || ''), why: 'Only for those who are bound to a devil.' },
@@ -57,7 +67,7 @@ export function mayPlayGame(id, data, card) {
 }
 
 /** What a game needs to know of its player: the Crest that is traced, the way the body is hardened. */
-export const gameOptions = (id, data) => (id === 'relic' ? { crest: crestOf(data) || 'flame' } : id === 'guard' ? { kin: guardOf(data) } : {});
+export const gameOptions = (id, data, card) => (id === 'relic' ? { crest: crestOf(data, card) || 'flame' } : id === 'guard' ? { kin: guardOf(data) } : {});
 
 /* ---- what it is worth ------------------------------------------------------------------------------ */
 

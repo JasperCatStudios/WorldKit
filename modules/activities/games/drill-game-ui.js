@@ -86,7 +86,7 @@ export function runDrillGame(win, ctx) {
     const buzz = (e) => { try { if (touchDevice() && /^(hurt|perfect|strike|counter|made)$/.test(e.type)) navigator.vibrate?.(e.type === 'hurt' ? 40 : 14); } catch { /* fine */ } };
     function build() {
         const at = view.getBoundingClientRect(); const wide = at.width && at.height ? at.width / at.height : 16 / 9;
-        const s = DRILLS[id].make({ W: clamp(Math.round(540 * wide), 520, 1000), level: LEVEL_OF[ctx.difficulty] || 'normal', seed: Math.floor(rng() * 2 ** 31) + 1, ...gameOptions(id, ctx.data), ...(id === 'squad' ? { mates: [1, 2, 3].map(n => cast.art.name[`mate${n}`]) } : {}) });
+        const s = DRILLS[id].make({ W: clamp(Math.round(540 * wide), 520, 1000), level: LEVEL_OF[ctx.difficulty] || 'normal', seed: Math.floor(rng() * 2 ** 31) + 1, ...gameOptions(id, ctx.data, ctx.card), ...(id === 'squad' ? { mates: [1, 2, 3].map(n => cast.art.name[`mate${n}`]) } : {}) });
         s.teacher = 'teacher'; run.state = s;
         stage = openDrillStage({
             host: view, art: cast.art, drill: s, calm: calm(), onOver: finish,

@@ -208,6 +208,13 @@ export function playerSheet() {
     const record = playerRecord();
     return type && record && hasTypeData(record, type.dataKey) ? getTypeData(record, type.dataKey) : null;
 }
+/** The player's card for the drills, with what is written about them: their linked lorebook entry and their persona's description. */
+export function playerCard() {
+    const record = playerRecord();
+    let persona = '';
+    try { persona = String(getContext()?.substituteParams?.('{{persona}}') || '').replace('{{persona}}', ''); } catch { /* told by the card alone */ }
+    return { ...(record || { name: userName() }), about: [record ? profileText(record) : '', persona].filter(Boolean).join('\n') };
+}
 /** The skills the player has: the ones of their people, and whatever else they hold. All of the world's without a sheet. */
 export function ownSubjects() {
     const sheet = playerSheet();

@@ -120,7 +120,7 @@ export function runExam(win, ctx) {
     function begin(i) {
         const test = plan[i];
         sfx('activity_exam_begin');
-        const common = { label: ctx.label, drill: drills[test.drill], difficulty: test.difficulty, keepTalk: true, rng: ctx.rng, data: ctx.data, onLeave: ctx.onLeave, onAgain: ctx.onAgain, onFinish: (run) => verdictOf(i, run) };
+        const common = { label: ctx.label, drill: drills[test.drill], difficulty: test.difficulty, keepTalk: true, rng: ctx.rng, data: ctx.data, card: ctx.card, onLeave: ctx.onLeave, onAgain: ctx.onAgain, onFinish: (run) => verdictOf(i, run) };
         if (test.game) { drillNow = runDrillGame(win, { ...common, partner: '', teacher: ctx.examiner, game: test.game }); return; }
         if (test.range) { drillNow = runArchery(win, { ...common, partner: '', weapon: test.range, aim: ctx.aim || 'point', help: test.difficulty !== 'hard', me: ctx.me, bestKey: '' }); return; }
         drillNow = runDrill(win, {
