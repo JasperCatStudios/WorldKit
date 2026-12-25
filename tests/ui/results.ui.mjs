@@ -43,7 +43,7 @@ test('garden: a visit that left a plant unhappy does not say that everyone is ha
     t.button(main(), 'Done').click();
     t.advance(4000);
     assert.doesNotMatch(main().textContent, /Everyone is happy/);
-    assert.match(guide(), /Come back later/);
+    assert.match(guide(), /Come back tomorrow/);
     main().replaceChildren();
     t.advance(50);
 });

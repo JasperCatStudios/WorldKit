@@ -91,11 +91,12 @@ export const isDockOpen = () => Boolean(root?.isConnected);
 
 export function toggleDock() { if (isDockOpen()) closeDock(); else openDock(); }
 
-/** A place somebody asked to meet at, from a pin in their text (src/phone-invites-core.js): shown once the map is drawn. */
-let meet = null;
+/** A place somebody asked to meet at, from a pin in their text (src/phone-invites-core.js): shown once the map is drawn.
+ *  Not called `meet`: startMap has a function of that name, which this would hide. */
+let meetAt = null;
 /** Opens the map on the card of a place to meet at: who asked, and the way there. */
 export function openDockAt(placeId, who = '') {
-    meet = { id: String(placeId || ''), who: String(who || '') };
+    meetAt = { id: String(placeId || ''), who: String(who || '') };
     if (isDockOpen()) refreshDock(); else openDock();
 }
 
@@ -246,7 +247,7 @@ function startMap(host, ui) {
         if (!set.worldMap) view = 'room';
         if (isMapped(startId)) go(startId, startId === last?.place ? last : null, { quiet: true, keep: true }); else arrive(startId);
         if (scenePlace && !storyId) noMap(scenePlace);
-        if (meet) { const m = meet; meet = null; if (known(m.id)) showMeet(m); }
+        if (meetAt) { const m = meetAt; meetAt = null; if (known(m.id)) showMeet(m); }
         if (view === 'world') worldMap.focus(); else stage.focus({ preventScroll: true });
     }
     /** The card of a place somebody asked to meet at by text. Going there tells the story, as any walk does. */
