@@ -150,7 +150,9 @@ export function buildBatchPrompt({ table, earlier = '', items, date = '', known 
         date ? `### WHEN\nDate now: ${date} (the messages may be earlier)` : '',
         earlier ? `### EARLIER (context only)\n${earlier}` : '',
         ...items.map(it => `### MESSAGE [${it.n}]${it.speaker ? ` (${it.speaker})` : ''}\n${it.text}`),
-        `### TASK\nReturn the JSON with ${items.length} readings, n 1 to ${items.length}.`,
+        items.length > 1
+            ? `### TASK\nReturn ONE JSON object: {"messages":[${items.map(it => `{"n":${it.n},...}`).join(',')}]}, with ${items.length} readings, one for each message, n 1 to ${items.length}. Do not merge the messages into one reading.`
+            : `### TASK\nReturn the JSON with ${items.length} readings, n 1 to ${items.length}.`,
     ].filter(Boolean).join('\n\n');
     return { system: batchSystem({ kin: Boolean(kin), standing: standingAsked(kin), reputation: reputationAsked(kin), loops: Boolean(loops), deaths: Boolean(deaths), dead: Boolean(deaths?.dead?.length) }), user };
 }
