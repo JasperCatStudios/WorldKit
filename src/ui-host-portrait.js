@@ -1,3 +1,4 @@
+import { folderFor } from './image-folders.js';
 import { getRequestHeaders } from '../../../../../script.js';
 import { MOVING_MAX_BYTES, readMovingPack } from './moving-portrait-core.js';
 import { createMovingPortrait, loadMovingPack } from './moving-portrait.js';
@@ -38,7 +39,7 @@ async function saveHostPortrait(char, dataUri) {
     const match = /^data:image\/([a-z0-9+.-]+);base64,(.+)$/i.exec(dataUri);
     if (!match) throw new Error('That file is not a picture.');
     const format = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase().replace(/\+.*$/, '');
-    const path = canonicalPortraitPath(await saveBase64AsFile(match[2], HOST_PORTRAIT_FOLDER, `${ownerKey(char)}_tea_${Date.now()}`, format));
+    const path = canonicalPortraitPath(await saveBase64AsFile(match[2], folderFor(char, HOST_PORTRAIT_FOLDER), `${ownerKey(char)}_tea_${Date.now()}`, format));
     if (!path) throw new Error('SillyTavern did not say where it saved the picture.');
     return path;
 }

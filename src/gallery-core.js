@@ -58,7 +58,8 @@ export function galleryFileName(owner, now = Date.now()) {
 }
 
 export function isGalleryPath(path) {
-    return str(path).startsWith(GALLERY_PATH_PREFIX);
+    // In the shared folder of before, or in the character's own (image-folders-core.js).
+    return str(path).startsWith(GALLERY_PATH_PREFIX) || /^\/user\/images\/[A-Za-z0-9_-]+-[a-z0-9]{4,}\/[^/]+$/.test(str(path));
 }
 
 export function canBeNsfw(category) {

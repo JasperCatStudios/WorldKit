@@ -60,3 +60,30 @@ export function folderExists(name, existing) {
     if (!Array.isArray(existing)) return true;
     return foldersToRead([name], existing).length > 0;
 }
+
+/* ---- a folder for each character ----------------------------------------------------- */
+
+const plainPart = (v, max) => String(v ?? '').normalize('NFD').replace(/[^A-Za-z0-9_-]+/g, '').slice(0, max);
+
+/**
+ * The folder a character's own pictures go into, right under user/images/ (SillyTavern keeps one folder level):
+ * name, faction and the end of the card's id, "Kisuke-Timeline0-7f3a". Only plain letters, so the web path is the same
+ * on every machine. `taken` are folders that are somebody else's already.
+ */
+export function characterFolderName(char, taken = []) {
+    const id = plainPart(char?.id, 80).replace(/[_-]/g, '').toLowerCase() || '0';
+    const used = new Set([...taken].map(f => String(f).toLowerCase()));
+    const front = [plainPart(char?.name, 30) || 'character', plainPart(char?.category, 24)].filter(Boolean).join('-');
+    for (let n = 4; n < id.length; n += 4) {
+        const name = `${front}-${id.slice(-n)}`;
+        if (!used.has(name.toLowerCase())) return name;
+    }
+    return `${front}-${id}`;
+}
+
+/** The folder names kept in the settings, repaired: one plain segment each, no repeats. */
+export function cleanFolderList(raw) {
+    const out = [];
+    for (const f of Array.isArray(raw) ? raw : []) if (/^[A-Za-z0-9_-]{1,120}$/.test(f) && !out.includes(f)) out.push(f);
+    return out;
+}

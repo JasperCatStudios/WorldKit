@@ -298,8 +298,12 @@ export async function importCharacters(payload, { onCollision } = {}) {
         const wanted = String(record?.name || '').trim();
         if (!wanted) { result.skipped.push('(unnamed)'); continue; }
 
-        const existing = (getSettings().characters || [])
-            .find(c => String(c.name || '').toLowerCase() === wanted.toLowerCase());
+        // The faction tells people with one name apart: the same faction is the same person. One card of the name in another
+        // faction is still asked about; of several, one that fits none of them is another version and comes in beside them.
+        const named = (getSettings().characters || []).filter(c => String(c.name || '').toLowerCase() === wanted.toLowerCase());
+        const faction = (v) => String(v || '').trim().toLowerCase();
+        const twin = named.find(c => faction(c.category) === faction(record.category));
+        const existing = twin || (named.length === 1 ? named[0] : null);
 
         let choice = 'rename';
         if (existing) choice = onCollision ? await onCollision(wanted) : 'rename';
@@ -310,7 +314,7 @@ export async function importCharacters(payload, { onCollision } = {}) {
         // Named before the card exists, not after. createCharacter adds one under this
         // name straight away, so asking afterwards what names are free finds the card it
         // is about to name and renames around it - every import arrived as "(2)".
-        const name = overwriting ? wanted : freeName(wanted);
+        const name = overwriting || (named.length && !twin) ? wanted : freeName(wanted);
 
         // Overwriting keeps the card that is already there - its id and its position -
         // and replaces what is on it. A fresh card would take the name while cast

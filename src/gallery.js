@@ -3,6 +3,7 @@ import { saveBase64AsFile } from '../../../../utils.js';
 import { extension_settings } from '../../../../extensions.js';
 import { getSettings, saveSettings } from './settings.js';
 import { debugLog } from './constants.js';
+import { folderFor } from './image-folders.js';
 import { GALLERY_FOLDER, GALLERY_MAX, galleryFileName, makeGalleryEntry, normalizeGallery, galleryPaths } from './gallery-core.js';
 
 /**
@@ -36,7 +37,7 @@ export async function addGalleryPicture(char, dataUri, options = {}) {
     // Checked before the file is written: a full gallery used to drop the new picture silently
     // and leave its file on disk with nothing pointing at it.
     if (galleryOf(char).length >= GALLERY_MAX) throw new Error(`${char?.name || 'This'} gallery is full (${GALLERY_MAX} pictures). Delete some first.`);
-    let path = await saveBase64AsFile(base64, GALLERY_FOLDER, galleryFileName(char), format);
+    let path = await saveBase64AsFile(base64, folderFor(char, GALLERY_FOLDER), galleryFileName(char), format);
     path = String(path || '');
     if (!path) throw new Error('SillyTavern did not save the picture.');
     if (!path.startsWith('/')) path = `/${path}`;

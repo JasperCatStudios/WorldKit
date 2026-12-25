@@ -16,12 +16,12 @@ import { contentKey, findStoredCopy } from './image-dedupe.js';
 import { syncEntryIdentity, mergeKeywords } from './lorebook.js';
 import { escapeRegExp, describeConnection, resolveImageFolder, imageFolders } from './utils.js';
 import { foldersToRead } from './image-folders-core.js';
-import { existingImageFolders } from './image-folders.js';
+import { characterFolders, existingImageFolders, folderFor } from './image-folders.js';
 import { loadStateFromMetadata } from './status-logic.js';
 import { galleryPaths } from './gallery-core.js';
 import { slashPromptText, slashQuotedText } from './slash-text.js';
 import {
-    portraitFileName, ownedHashKey, canonicalPortraitPath, addPortrait, dropPortrait, portraitUsedElsewhere, referencedPortraitPaths,
+    PORTRAIT_TAG, portraitFileName, ownedHashKey, canonicalPortraitPath, addPortrait, dropPortrait, portraitUsedElsewhere, referencedPortraitPaths,
     characterImagePrefix as namePrefix,
 } from './portraits-core.js';
 
@@ -539,7 +539,7 @@ export async function persistGeneratedImage(dataUri, owner) {
     const [, rawFormat, base64] = match;
     const format = rawFormat.toLowerCase() === 'jpeg' ? 'jpg' : rawFormat.toLowerCase().replace(/\+.*$/, '');
 
-    const folder = resolveImageFolder(getSettings().imageSaveRoute);
+    const folder = folderFor(owner);
     const fileName = portraitFileName(owner, Date.now());
 
     // The same picture twice for the same owner is one file: reuse the copy already on disk.
@@ -600,7 +600,9 @@ export function characterImagePrefix(name) {
  * @returns {Promise<{ folder: string, file: string }[]>}
  */
 export async function listPortraitFiles() {
-    const folders = foldersToRead(imageFolders(getSettings().imageSaveRoute), await existingImageFolders());
+    const existing = await existingImageFolders();
+    const own = new Set(Array.isArray(existing) ? foldersToRead(characterFolders(), existing) : []);
+    const folders = [...new Set([...foldersToRead(imageFolders(getSettings().imageSaveRoute), existing), ...own])];
     if (!folders.length) return [];
     const out = [];
     let readable = 0;
@@ -614,7 +616,8 @@ export async function listPortraitFiles() {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const files = await response.json();
             readable++;
-            if (Array.isArray(files)) for (const file of files) if (typeof file === 'string') out.push({ folder, file });
+            // A character's folder holds their gallery too, which is no portrait and never counted as a loose one.
+            if (Array.isArray(files)) for (const file of files) if (typeof file === 'string' && (!own.has(folder) || file.includes(`_${PORTRAIT_TAG}_`))) out.push({ folder, file });
         } catch (err) {
             debugLog('Could not list the save folder', folder, err);
         }

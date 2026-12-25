@@ -1,5 +1,7 @@
 import { getRequestHeaders } from '../../../../../script.js';
 import { debugLog } from './constants.js';
+import { getSettings } from './settings.js';
+import { characterFolderName, cleanFolderList, resolveImageFolder } from './image-folders-core.js';
 
 /**
  * The folder names under user/images/, read with SillyTavern's /api/images/folders, which lists and never makes a
@@ -18,4 +20,32 @@ export async function existingImageFolders() {
         debugLog('Could not read the image folders', err);
         return null;
     }
+}
+
+/**
+ * Where a new picture of this owner is saved. A character has a folder of their own, named when their first picture is
+ * saved and kept on the card from then on, so a new name or faction never parts them from it. Everybody else (the
+ * player, the faces for strangers, enemy classes) keeps `usual`. Pictures already saved stay where they are.
+ *
+ * @param {object|string} owner
+ * @param {string} [usual] the folder for owners without one of their own
+ */
+export function folderFor(owner, usual = resolveImageFolder(getSettings().imageSaveRoute)) {
+    const settings = getSettings();
+    const cards = settings.characters || [];
+    const card = owner && typeof owner === 'object' && owner.id ? cards.find(c => c === owner || c.id === owner.id) : null;
+    if (!card) return usual;
+    const others = cards.filter(c => c !== card).map(c => c.imageFolder).filter(Boolean);
+    settings.characterFolders = cleanFolderList(settings.characterFolders);
+    // A copied card carries the first one's folder: it gets its own.
+    if (!cleanFolderList([card.imageFolder]).length || others.includes(card.imageFolder)) {
+        card.imageFolder = characterFolderName(card, [...others, ...settings.characterFolders]);
+    }
+    if (!settings.characterFolders.includes(card.imageFolder)) settings.characterFolders.push(card.imageFolder);
+    return card.imageFolder;
+}
+
+/** Every character folder there has been, of deleted characters too, so their loose files can still be found. */
+export function characterFolders() {
+    return cleanFolderList([...(getSettings().characterFolders || []), ...(getSettings().characters || []).map(c => c?.imageFolder)]);
 }

@@ -1,3 +1,4 @@
+import { buildVersionsPanel } from './ui-versions.js';
 import { renderExtensionTemplateAsync } from '../../../../extensions.js';
 import { POPUP_TYPE, Popup } from '../../../../popup.js';
 import { extensionName, LOG_PREFIX, PRODUCT_NAME } from './constants.js';
@@ -825,6 +826,8 @@ function renderCardGrid() {
     const characters = getSettings().characters;
     root.appendChild(buildSyncAllRow(characters));
     root.appendChild(buildChatScopePanel());
+    const versions = buildVersionsPanel(renderCardGrid);
+    if (versions) root.appendChild(versions);
 
     const filter = buildGridFilterRow(root);
     root.appendChild(filter.row);

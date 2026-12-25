@@ -1,3 +1,4 @@
+import { finder } from './who.js';
 import { getRequestHeaders, saveSettingsDebounced } from '../../../../../script.js';
 import { extension_settings } from '../../../../extensions.js';
 import { importWorldInfo, deleteWorldInfo, world_names } from '../../../../world-info.js';
@@ -463,7 +464,12 @@ async function footprint(item) {
     }
     if (item.type === 'characters') {
         const wanted = new Set(parseTransferFile(text).characters.map(c => String(c?.name || '').trim().toLowerCase()).filter(Boolean));
-        const mine = (getSettings().characters || []).filter(c => wanted.has(String(c.name || '').trim().toLowerCase()));
+        const file = parseTransferFile(text).characters;
+        const f = finder();
+        // Of several cards with one name, only the one in the kit's faction is the kit's: another version is the player's own.
+        const mine = (getSettings().characters || []).filter(c => wanted.has(String(c.name || '').trim().toLowerCase())
+            && (!f.isVersioned(c) || file.some(r => String(r?.name || '').trim().toLowerCase() === String(c.name).trim().toLowerCase()
+                && String(r?.category || '').trim().toLowerCase() === String(c.category || '').trim().toLowerCase())));
         if (!mine.length) return null;
         return {
             names: mine.map(c => c.name),

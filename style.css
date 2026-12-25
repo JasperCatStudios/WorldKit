@@ -4471,3 +4471,17 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .worldkit-who-pick img { width: 72px; height: 72px; border-radius: 8px; object-fit: cover; object-position: top; }
 .worldkit-who-faction { opacity: .75; }
 .worldkit-who-later.menu_button { width: auto; margin: 10px 0 0 auto; }
+
+/* Same-named characters in the Characters menu (src/ui-versions.js). */
+.worldkit-version-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.worldkit-version { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 8px; }
+.worldkit-version-face { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; object-position: top; }
+.worldkit-versions .menu_button { width: auto; }
+.worldkit-twins-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.worldkit-twin { display: flex; flex: 1 1 240px; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 10px; text-align: left; }
+.worldkit-twin .worldkit-version-face { width: 120px; height: 120px; }
+.worldkit-twin-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; width: 100%; margin: 0; }
+.worldkit-twin-facts dt { opacity: .7; }
+.worldkit-twin-facts dd { margin: 0; overflow-wrap: anywhere; }
+.worldkit-twin-about { width: 100%; max-height: 220px; overflow-y: auto; white-space: pre-wrap; font-size: .9em; }
+.worldkit-twin .menu_button { width: auto; }
