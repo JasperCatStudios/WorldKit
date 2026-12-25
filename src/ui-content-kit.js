@@ -976,7 +976,8 @@ function keepPlace(view) {
             if (now && now.getClientRects().length) roll.scrollTop += now.getBoundingClientRect().top - mark.top;
         }
         if (!at || state.busy) return;
-        pressed = null;
+        // The place stays held: what is installed is looked up after the press, and the page is drawn once more for it.
+        if (pressed) pressed.focus = false;
         const thing = things().find(t => t.dataset.kitAt === at);
         const list = thing ? controls(thing) : [];
         (list[index] || list[0])?.focus({ preventScroll: true });

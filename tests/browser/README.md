@@ -22,6 +22,7 @@ W=1280 node scene-redraw.mjs        # the Scene page and the calendar window: re
 W=390 node writing-rules.mjs         # the Writing Rules page: order, switches, typing, search, fit (also W=1280, W=360, and API=textgenerationwebui)
 W=390 node mission-chest.mjs         # a chest in a mission: what it says, that it fits, and that the choice follows
 W=390 node kit-worlds.mjs            # the Content Kit after switching worlds: Import, Update and Remove are the open world's (also W=1280)
+WK_KIT=<clone of Worldkit-Content> W=390 node kit-page.mjs   # every card of the Content Kit: import, update, remove, fit, jumps (also W=1280)
 W=360 node game-results.mjs          # table games: what a finished game says, and that nothing of the last one stays behind (also W=1280)
 node calendar-pane.mjs              # the calendar's settings (PHONE=1 as well)
 node calendar-window.mjs            # breaks, the bar, the window (PHONE=1 as well)
