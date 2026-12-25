@@ -231,37 +231,56 @@ export function versionsPrompt(finder, aroundIds) {
 /* ---- records kept under a name --------------------------------------------------------- */
 
 /**
- * The record that belongs to someone, in a list kept by name ({ name, id? }).
- *
- * By id first. Then by name, for records from before ids were kept, and for a card that was deleted and made again:
- * a record whose id is another living card's is never taken. `was` are other names the record may be under (the plain
- * name, when this version is the one it means).
+ * Brings a list that is kept by name ({ name, id? }) up to date with the cards, in place: every record of someone with
+ * a card gets the card's id, and goes by the name the card has now. So a renamed card, a renamed faction or a second
+ * card of the same name never parts anybody from their record. Records of people without a card stay as they are, and
+ * so does one whose name fits several cards while this chat does not tell which.
  *
  * @param {{ name: string, id?: string }[]} list
- * @param {{ id?: string, key: string, was?: string[] }} who
- * @param {(id: string) => boolean} [alive] whether a card with this id exists
+ * @param {ReturnType<typeof makeFinder>} finder
+ * @param {{ about?: object, backUp?: (record: object) => void, moved?: (from: string, to: string, record: object) => void }} [opts]
+ *   about: what is known of the chat, without its scene. backUp: called before a record takes another name; when it
+ *   throws, that record stays exactly as it was.
+ * @returns {number} how many records took another name
  */
-export function recordOf(list, who, alive = () => false) {
-    const id = String(who?.id || '');
-    if (id) {
-        const mine = list.find(r => String(r.id || '') === id);
-        if (mine) return mine;
+export function followCards(list, finder, { about = {}, backUp = null, moved = null } = {}) {
+    let n = 0;
+    const held = new Map();
+    for (const r of list) if (r.id && finder.byId(r.id) && !held.has(String(r.id))) held.set(String(r.id), r);
+    for (const r of list) {
+        // The player's own record is kept by who is played, not by a card.
+        if (r.player) continue;
+        let card = r.id ? finder.byId(r.id) : null;
+        if (!card) {
+            const hit = finder.find(r.name, about);
+            card = ['alias', 'id'].includes(hit.how) ? null : hit.card;
+        }
+        // Somebody has one record: a second one is left where it is.
+        if (!card || (held.has(String(card.id)) && held.get(String(card.id)) !== r)) continue;
+        const key = finder.keyOf(card);
+        if (fold(key) !== fold(r.name)) {
+            if (list.some(x => x !== r && fold(x.name) === fold(key))) continue;
+            // With an id it is certainly theirs, only the name changed. By name alone, a copy is kept of how it was.
+            if (!r.id) { try { backUp?.(r); } catch { continue; } }
+            const from = r.name;
+            r.name = key;
+            n += 1;
+            moved?.(from, key, r);
+        }
+        r.id = String(card.id);
+        held.set(String(card.id), r);
     }
-    const free = (r) => !r.id || String(r.id) === id || !alive(String(r.id));
-    for (const name of [who?.key, ...(who?.was || [])]) {
-        const n = fold(name);
-        const hit = n && list.find(r => fold(r.name) === n && free(r));
-        if (hit) return hit;
-    }
-    return null;
+    return n;
 }
 
-/**
- * Puts the card's id and present key on a record. Returns what kind of change it was: '' none, 'id' only the id was
- * added, 'moved' the record now goes by another name (the caller keeps a copy of it first).
- */
-export function claimKind(record, who) {
-    if (!record || !who?.id) return '';
-    if (fold(record.name) !== fold(who.key)) return 'moved';
-    return String(record.id || '') === String(who.id) ? '' : 'id';
+/** The turn records of a tracker (before, after, changes), with somebody's old name in them written as the new one. */
+export function renameInTurns(turns, from, to) {
+    for (const t of turns || []) {
+        for (const part of ['before', 'after']) {
+            const had = t[part] && Object.keys(t[part]).find(k => fold(k) === fold(from));
+            if (had === undefined || had === null || !t[part]) continue;
+            t[part] = Object.fromEntries(Object.entries(t[part]).map(([k, v]) => [k === had ? to : k, v]));
+        }
+        for (const c of t.changes || []) if (fold(c.name) === fold(from)) c.name = to;
+    }
 }

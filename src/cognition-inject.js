@@ -5,6 +5,7 @@ import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles } fr
 import { getSettings } from './settings.js';
 import { debugLog } from './constants.js';
 import { sceneNames } from './scene-cast.js';
+import { forStory } from './who.js';
 import { charactersMentionedIn } from './mentions.js';
 import { cognitionSettings, cognitionStore, cognitionRoster, castCharacters, playerName } from './cognition.js';
 import { buildCognitionBlock, pickScene, recentWindow } from './cognition-recall-core.js';
@@ -144,7 +145,7 @@ export async function applyCognitionPrompt(type = 'normal') {
         lastSent = block.text ? { ...block, at: Date.now() } : null;
         if (!block.text) { clear(); return; }
         const inject = settings.inject;
-        setExtensionPrompt(INJECT_KEY, block.text, POSITIONS[inject.position], inject.depth, false, ROLES[inject.role]);
+        setExtensionPrompt(INJECT_KEY, forStory(block.text), POSITIONS[inject.position], inject.depth, false, ROLES[inject.role]);
     } catch (err) {
         lastSent = null;
         clear();

@@ -206,7 +206,7 @@ export function latestParts(chat, { marker = {}, resolve = (n) => n, lookback = 
         // Text before the first tag belongs to nobody in the cast (the narrator card, or you).
         const parts = splitBySpeaker(String(m.mes ?? ''), marker, '');
         parts.forEach((part, n) => {
-            const name = String(resolve(part.name) || '').trim();
+            const name = String(resolve(part.name, i) || '').trim();
             const key = name.toLowerCase();
             if (!name || out.has(key)) return;
             // `at` orders speakers within one message too: whoever speaks later in it spoke more recently.

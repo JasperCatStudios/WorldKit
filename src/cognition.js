@@ -4,6 +4,7 @@ import { getContext } from '../../../../st-context.js';
 import { name1 } from '../../../../../script.js';
 import { getSettings, saveSettings } from './settings.js';
 import { getActiveCharacters } from './characters.js';
+import { aboutFor, finder } from './who.js';
 import { getCurrentPersonaKey } from './status-logic.js';
 import { offerDownload } from './utils.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
@@ -62,8 +63,11 @@ export function currentPlayerId() {
  * Everyone Cognition can name: every WorldKit character (records stay when someone leaves the
  * cast), and the player.
  */
-export function cognitionRoster() {
-    return makeRoster(getSettings().characters || [], { id: currentPlayerId(), name: playerName() });
+export function cognitionRoster(messageId = null) {
+    // With a message, a name shared by several cards is whoever it is there; without one, whoever this chat says.
+    const f = finder();
+    return makeRoster(getSettings().characters || [], { id: currentPlayerId(), name: playerName() },
+        f.groups.length ? { finder: f, about: aboutFor(f, messageId) } : {});
 }
 
 /** The characters of this chat's cast, for pickers. */

@@ -8,6 +8,7 @@ import { LOG_PREFIX, debugLog, PORTRAIT_SHAPES, DEFAULT_PORTRAIT_SHAPE } from '.
 // The chat draws this picture beside every line the character speaks, so changing it
 // leaves the chat stale. reprocess.js holds the handle so any module can ask.
 import { triggerReprocess } from './reprocess.js';
+import { keyOf } from './who.js';
 import { applyMacros, fillTemplate, modernisePlaceholders } from './macros.js';
 import { getSettings, saveSettings, defaultSettings, resolveImagePrompt } from './settings.js';
 import { recordUsage } from './usage.js';
@@ -104,7 +105,7 @@ export function liveFactsFor(char) {
         };
     }
 
-    const wanted = String(char?.name ?? '').toLowerCase();
+    const wanted = keyOf(char).toLowerCase();
     const actor = (state?.characters || []).find(c => String(c.name).toLowerCase() === wanted) || null;
     return {
         stats: actor?.stats || char?.statusOverrides || {},

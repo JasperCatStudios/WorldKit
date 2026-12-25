@@ -9,7 +9,7 @@ import { openLightbox } from './ui-portrait.js';
 import { galleryOf, addGalleryPicture, saveGalleryEntry, removeGalleryPicture } from './gallery.js';
 import { buildHostPortraitCard } from './ui-host-portrait.js';
 import { isNsfwOn, describeReady, describePicture } from './gallery-phone.js';
-import { characterByName } from './gallery-core.js';
+import { cardNamed } from './who.js';
 import {
     GALLERY_CATEGORIES, GALLERY_CATEGORY_LABELS, DESCRIPTION_MAX, PEOPLE_MAX, PLAYER_PREFIX,
     canBeNsfw, withCategory, withNsfw, withPerson, withoutPerson, withBox, boxFromPoints,
@@ -536,7 +536,7 @@ function buildEditor(char, start, { say, onClose }) {
  */
 export function mountGalleryForName(host, name) {
     if (!host) return null;
-    const char = characterByName(name, getSettings().characters);
+    const char = cardNamed(name);
     host.replaceChildren();
     if (!char) return null;
     host.append(buildGalleryCard(char));

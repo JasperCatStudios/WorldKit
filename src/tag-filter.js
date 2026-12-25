@@ -1,3 +1,4 @@
+import { finder } from './who.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
@@ -39,6 +40,9 @@ function characterNames() {
             } else names.push(p);
         }
     }
+    // Same-named characters are written with their faction.
+    const f = finder();
+    for (const g of f.groups) for (const c of g) names.push(...f.formsOf(c));
     const ctx = getContext() || {};
     if (ctx.name1) names.push(ctx.name1);
     if (ctx.name2) names.push(ctx.name2);

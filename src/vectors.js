@@ -21,6 +21,7 @@ import { listTalk, removeTalk, TALK_CHANGED_EVENT } from './talk-store.js';
 import { talkEmbedText, talkImportance, buildTalkInjectionReport, TALK_KINDS } from './talk-log.js';
 import { charactersMentionedIn, mentionsName } from './mentions.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
+import { cardNamed, forStory } from './who.js';
 import { cognitionStore, cognitionRoster, removeByHand, COGNITION_CHANGED_EVENT } from './cognition.js';
 import { memoryEmbedText, similarityById } from './cognition-recall-core.js';
 import { kinVectorEntries } from './cognition-kin.js';
@@ -612,12 +613,11 @@ function sceneRelevance(chat, scanDepth) {
     let here = new Set();
     try { here = sceneSet(); } catch { /* no chat open */ }
     const text = (chat || []).filter(m => m && !m.is_system).slice(-scanDepth).map(m => String(m?.mes || '')).join('\n');
-    const known = getSettings().characters || [];
     return (name) => {
         const n = String(name || '').trim();
         if (!n) return false;
         if (here.has(n.toLowerCase())) return true;
-        const rec = known.find(c => String(c.name).toLowerCase() === n.toLowerCase());
+        const rec = cardNamed(n);
         // A known character's aliases count too, the way the rest of Worldkit finds names.
         if (rec) return charactersMentionedIn(text, [rec]).length > 0;
         return mentionsName(text, n, true);
@@ -760,7 +760,7 @@ function applyTalkInjection() {
             user: extension_prompt_roles.USER,
             assistant: extension_prompt_roles.ASSISTANT,
         };
-        setExtensionPrompt(TALK_INJECT_KEY, text, extension_prompt_types.IN_CHAT, s.injectDepth, false, roles[s.injectRole]);
+        setExtensionPrompt(TALK_INJECT_KEY, forStory(text), extension_prompt_types.IN_CHAT, s.injectDepth, false, roles[s.injectRole]);
     } catch (err) {
         // Never half a block: on any failure nothing of it is sent, and no event counts as sent.
         try { setExtensionPrompt(TALK_INJECT_KEY, '', extension_prompt_types.IN_CHAT, 0, false); } catch { /* ignore */ }

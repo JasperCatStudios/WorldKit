@@ -2,7 +2,7 @@ import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { substituteParams } from '../../../../../script.js';
 import { getSettings } from './settings.js';
-import { getMarkerPair } from './speaker-marker.js';
+import { buildMarkerRegex, getMarkerPair } from './speaker-marker.js';
 import { requestOnConnection, requestOnProfile, profileDetails } from './connections.js';
 import {
     REREAD_DEFAULTS, estimateTokens, isRemoteProfile, contextSizeOf, runsOf, planBatches, replyBudget, batchSystem, buildBatchPrompt, splitBatchAnswer,
@@ -10,6 +10,7 @@ import {
 import { hasReadableText } from './message-content.js';
 import { sceneNames } from './scene-cast.js';
 import { charactersMentionedIn } from './mentions.js';
+import { askWho, keyedCards, tellApart, unsettledIn, WHO_CHOSEN_EVENT } from './who.js';
 import { sceneClock } from '../modules/shim.js';
 import { profileText } from './profile-text.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
@@ -61,6 +62,8 @@ const PEOPLE_PER_READ = 16;
 
 const busy = new Set();
 const failures = new Map();
+/** Readings that wait for the player to say which of two same-named characters is in the message, by read key. */
+const unread = new Map();
 
 const active = () => Boolean(getSettings().enabled && cognitionSettings().enabled);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -106,23 +109,23 @@ const storyDate = () => { try { return String(sceneClock()?.dateText || ''); } c
 function earlierText(chat, messageId, count) {
     return chat.slice(Math.max(0, messageId - count), messageId)
         .filter(m => m && !m.is_system && hasReadableText(m))
-        .map(m => `${m.name}: ${storyText(m.mes)}`).join('\n\n');
+        .map(m => `${m.name}: ${storyText(m.mes, chat.indexOf(m))}`).join('\n\n');
 }
 
 /** A message as the reader reads it: out-of-character notes out, short speaker tags made full names. */
-function storyText(mes) {
+function storyText(mes, messageId = null) {
     let marker = {};
     try { marker = getMarkerPair(); } catch { /* defaults */ }
-    return storyTextOf(String(mes ?? ''), getSettings().characters || [], marker);
+    return storyTextOf(tellApart(mes, messageId, buildMarkerRegex()), getSettings().characters || [], marker);
 }
 
 /** Who a pass may name: the player, the scene, whoever the messages name, and the speaker. */
-function peopleFor(roster, texts, speaker = '') {
+function peopleFor(roster, texts, speaker = '', messageId = null) {
     const ids = [currentPlayerId()];
     const add = (id) => { if (id && roster.has(id) && !ids.includes(id)) ids.push(id); };
     try { for (const n of sceneNames()) add(roster.idOf(n)); } catch { /* no scene tracker */ }
     add(roster.idOf(speaker));
-    for (const t of texts) for (const c of charactersMentionedIn(t, castCharacters())) add(c.id);
+    for (const t of texts) for (const c of charactersMentionedIn(t, castCharacters(), { messageId })) add(c.id);
     return ids.slice(0, PEOPLE_PER_READ);
 }
 
@@ -229,8 +232,17 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
     try {
         if (!pulled) await waitUntilIdle();
         if ((message.swipe_id ?? 0) !== swipeId || !hasReadableText(message)) return null;
-        const text = storyText(raw);
-        const roster = cognitionRoster();
+        // Somebody here could be either of two cards: nothing is kept under the wrong one, and the read goes on by itself once
+        // the player has said who it is.
+        const unsettled = unsettledIn(raw, messageId, buildMarkerRegex());
+        if (unsettled.length) {
+            for (const u of unsettled) askWho(u.name, u.among, { again: pulled });
+            unread.set(key, { chatId, messageId, options: { force, pulled, quiet, request } });
+            failures.set(key, `Waiting for you to say which ${unsettled[0].name} this is`);
+            return null;
+        }
+        const text = storyText(raw, messageId);
+        const roster = cognitionRoster(messageId);
         const earlier = earlierText(chat, messageId, cs.contextMessages);
         // A re-read is of an older message: the scene clock's date now is not that message's date.
         const date = request ? '' : storyDate();
@@ -245,7 +257,7 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
             known = new Map(Object.entries(saved.known || {}));
             loopRefs = new Map(Object.entries(saved.loops || {}));
         } else {
-            const ids = peopleFor(roster, [text, earlier], message.name);
+            const ids = peopleFor(roster, [text, earlier], message.name, messageId);
             if (ids.length < 2) {
                 if (pulled && !quiet) toastr.info('Nobody WorldKit knows is in this message.', PRODUCT_NAME);
                 return null;
@@ -420,10 +432,10 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
     redraw(messageId);
     const chatId = context.chatId;
     try {
-        const roster = cognitionRoster();
+        const roster = cognitionRoster(messageId);
         const chars = getSettings().characters || [];
         const scan = chat.slice(Math.max(0, messageId - cs.contextMessages), messageId + 1).filter(m => m && !m.is_system);
-        const present = peopleFor(roster, scan.map(m => storyText(m.mes)), message.name);
+        const present = peopleFor(roster, scan.map(m => storyText(m.mes, chat.indexOf(m))), message.name, messageId);
         changeCognition(s => applyKnownTies(s, chars, roster, { only: new Set(present), extra: kinTiesForChat() }));
         const saved = force ? null : remembered(message)?.check;
         const pairs = (saved?.pairs || checkPairs(cognitionStore(), {
@@ -436,7 +448,7 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         const ties = resolveTies(chars, roster);
         let answer = saved?.answer || null;
         if (!answer) {
-            const recent = clip(scan.map(m => `${m.name}: ${storyText(m.mes)}`).join('\n\n'), 6000);
+            const recent = clip(scan.map(m => `${m.name}: ${storyText(m.mes, chat.indexOf(m))}`).join('\n\n'), 6000);
             const { system, user } = buildCheckPrompt(cognitionStore(), {
                 pairs, roster, ties, recent,
                 about: aboutPeople([...new Set(pairs.flatMap(p => [p.from, p.to]))]),
@@ -586,6 +598,11 @@ async function readBatch(batchIds, { chat, chatId, plan, request, cs, again = fa
             && !busy.has(`${chatId}:${readKey(id, m.swipe_id ?? 0)}`);
     });
     if (!ids.length) return { read: batchIds.length, added: 0, failed: '' };
+    const open_ = ids.map(id => unsettledIn(chat[id].mes, id, buildMarkerRegex())).find(l => l.length);
+    if (open_) {
+        askWho(open_[0].name, open_[0].among, { again: true });
+        return { read: 0, added: 0, failed: `Say which ${open_[0].name} this chat means first, then read again` };
+    }
     const one = async (id) => {
         const m = chat[id];
         const key = readKey(id, m.swipe_id ?? 0);
@@ -597,8 +614,8 @@ async function readBatch(batchIds, { chat, chatId, plan, request, cs, again = fa
         return { read: batchIds.length, added: r.added, failed: r.failed };
     }
 
-    const roster = cognitionRoster();
-    const snapshot = ids.map(id => ({ id, message: chat[id], swipeId: chat[id].swipe_id ?? 0, raw: String(chat[id].mes), text: storyText(chat[id].mes) }));
+    const roster = cognitionRoster(ids.at(-1));
+    const snapshot = ids.map(id => ({ id, message: chat[id], swipeId: chat[id].swipe_id ?? 0, raw: String(chat[id].mes), text: storyText(chat[id].mes, id) }));
     const earlier = earlierText(chat, ids[0], cs.contextMessages);
     const people = peopleFor(roster, [earlier, ...snapshot.map(x => x.text)], '');
     for (const x of snapshot) {
@@ -1001,7 +1018,7 @@ export function syncIdentityKnowledge() {
         if (!cognitionSettings().enabled) return null;
         const store = cognitionStore();
         if (!store) return null;
-        const result = syncIdentities(store, getSettings().characters || [], cognitionRoster());
+        const result = syncIdentities(store, keyedCards(), cognitionRoster());
         if (result.added || result.removed) saveCognitionStore();
         return result;
     } catch (err) { debugLog('Cognition identity sync failed', err); return null; }
@@ -1011,6 +1028,11 @@ export function syncIdentityKnowledge() {
 
 export function initCognitionExtract() {
     eventSource.on(RIVALRY_REMOVED_EVENT, (fight) => { forgetFightStanding(fight); forgetFightDeaths(fight); });
+    eventSource.on(WHO_CHOSEN_EVENT, async () => {
+        const waited = [...unread.values()].filter(w => w.chatId === getContext()?.chatId).sort((a, b) => a.messageId - b.messageId);
+        unread.clear();
+        for (const w of waited) await runLightPass(w.messageId, w.options).catch(err => console.warn(LOG_PREFIX, 'Cognition: a waiting read failed', err));
+    });
     eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
         if (dryRun) return;
         syncIdentityKnowledge();
@@ -1081,5 +1103,5 @@ export function initCognitionExtract() {
         try { document.querySelectorAll('#chat .mes').forEach(drawSection); } catch (err) { debugLog('Cognition sections failed', err); }
     });
 
-    eventSource.on(event_types.CHAT_CHANGED, () => { busy.clear(); failures.clear(); syncIdentityKnowledge(); syncKinKnowledge(); });
+    eventSource.on(event_types.CHAT_CHANGED, () => { busy.clear(); failures.clear(); unread.clear(); syncIdentityKnowledge(); syncKinKnowledge(); });
 }

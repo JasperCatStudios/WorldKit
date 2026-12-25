@@ -137,6 +137,8 @@ export function newPerson(name, { player = false } = {}) {
 
 export function normalizePerson(raw) {
     const p = newPerson(text(raw?.name) || 'Unknown', { player: raw?.player });
+    // The card's id, beside the name: the name stays for people without a card, and for a card made again.
+    if (raw?.id) p.id = String(raw.id);
     p.tracked = raw?.tracked === undefined ? true : Boolean(raw.tracked);
     p.health = percent(raw?.health) ?? VITAL_DEFAULTS.health;
     p.hunger = percent(raw?.hunger) ?? VITAL_DEFAULTS.hunger;

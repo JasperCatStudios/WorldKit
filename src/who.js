@@ -2,7 +2,7 @@ import { eventSource } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { getActiveCharacters } from './characters.js';
-import { makeFinder, plainWhereAlone, versionsPrompt, recordOf, claimKind, fold } from './who-core.js';
+import { makeFinder, plainWhereAlone, versionsPrompt, followCards, renameInTurns, fold } from './who-core.js';
 
 /**
  * The one finder of WorldKit (fork): which card a name means in the open chat. The rules are in who-core.js; this file
@@ -23,6 +23,7 @@ export const WHO_ASK_EVENT = 'worldkit-who-ask';
 export const WHO_CHOSEN_EVENT = 'worldkit-who-chosen';
 
 const cards = () => getSettings().characters || [];
+/** The player's name in this chat. */
 const myName = () => String(getContext()?.name1 || '');
 
 export function finder(list = cards()) {
@@ -79,6 +80,11 @@ function about(f, { messageId = null } = {}) {
     };
 }
 
+/** Whether the player said this name is them, or nobody of the cast, in this chat (the tracker keeps it with the chat). */
+function decided(name) {
+    return Boolean(getContext()?.chatMetadata?.sillynpc_status_state?.castDecisions?.[fold(name)]);
+}
+
 /** Names already asked about, so the box comes once: `chat|name`. */
 const asked = new Set();
 
@@ -86,7 +92,7 @@ const asked = new Set();
 export function askWho(name, among, { again = false } = {}) {
     const context = getContext();
     const key = `${context?.chatId}|${fold(name)}`;
-    if (!context?.chatId || !fold(name) || fold(name) === fold(myName()) || (asked.has(key) && !again)) return;
+    if (!context?.chatId || !fold(name) || fold(name) === fold(myName()) || decided(name) || (asked.has(key) && !again)) return;
     asked.add(key);
     eventSource.emit(WHO_ASK_EVENT, { name: String(name).trim(), cards: among });
 }
@@ -151,6 +157,12 @@ export function keyOf(card) {
     return same > 1 ? finder().keyOf(card) : String(card.name).trim();
 }
 
+/** Every card, those that share a name as copies that carry their key as the name: for pure code that goes by names. */
+export function keyedCards() {
+    const f = finder();
+    return f.groups.length ? cards().map(c => (f.isVersioned(c) ? { ...c, name: f.keyOf(c) } : c)) : cards();
+}
+
 /** The name somebody is kept under: their card's key, or the name itself for someone with no card. */
 export function resolveCanonicalName(name) {
     const { card } = whoIs(name);
@@ -197,44 +209,97 @@ function backUp(store, record) {
     meta[BACKUP_KEY] = [...list, { store, at: Date.now(), record: structuredClone(record) }].slice(-60);
 }
 
-/**
- * Finds somebody's record in a list kept by name, and puts their card's id on it. A record from before ids is found by
- * its name and moved to the card on its first use, with a copy kept first; if that fails it stays exactly as it was.
- * @param {string} store what the list is, for the copy
- * @param {{ name: string, id?: string }[]} list
- * @param {string} name
- * @param {(record: object, from: string, to: string) => void} [moved] told when a record took another name
- */
-export function recordFor(store, list, name, moved = null) {
-    const { card, among } = whoIs(name);
-    const living = new Set(cards().map(c => String(c?.id)));
-    // A name nothing settles is nobody's yet: it gets the entry under that very name, never one that is a card's.
-    if (!card) return list.find(r => fold(r.name) === fold(name) && (among.length < 2 || !r.id || !living.has(String(r.id)))) || null;
-    const key = keyOf(card);
-    const plain = String(card.name).trim();
-    // An entry under the plain name is this version's only when the plain name means this version in this chat.
-    const was = [];
-    if (fold(plain) !== fold(key)) {
-        const f = finder();
-        const { sceneIds: _now, ...chat } = about(f);
-        if (f.find(plain, chat).card === card) was.push(plain);
-    }
-    const record = recordOf(list, { id: card.id, key, was }, id => living.has(id));
-    const kind = claimKind(record, { id: card.id, key });
-    if (!kind) return record;
-    try {
-        if (kind === 'moved') {
-            backUp(store, record);
-            const from = record.name;
-            record.name = key;
-            moved?.(record, from, key);
-        }
-        record.id = String(card.id);
-    } catch (err) {
-        console.warn('[Worldkit] a record stays under its old name', err);
-    }
-    return record;
+/** What the chat alone tells, for records that are kept: who is in the scene just now says nothing about them. */
+function aboutChat(f) {
+    const { sceneIds: _now, ...rest } = about(f);
+    return rest;
 }
 
-/** The id to put on a new record for a name, or '' for someone with no card. */
+/** The same for others that keep records by name: with a message, what that message tells; without, only the chat. */
+export const aboutFor = (f, messageId = null) => (messageId === null ? aboutChat(f) : about(f, { messageId }));
+
+/** Brings a tracker's store ({ people, turns }) up to date with the cards: see followCards. `what` names it in the copies kept. */
+export function followStore(what, store) {
+    try {
+        const f = finder();
+        return followCards(store.people, f, {
+            about: aboutChat(f),
+            backUp: r => backUp(what, r),
+            moved: (from, to) => renameInTurns(store.turns, from, to),
+        });
+    } catch (err) {
+        console.warn('[Worldkit] records stay under the names they had', err);
+        return 0;
+    }
+}
+
+/** Somebody's record in a store that followStore() was run on, or null. */
+export function recordFor(store, name) {
+    const list = store?.people || [];
+    // The player's record is theirs whatever cards are called.
+    if (fold(name) === fold(myName())) return list.find(r => fold(r.name) === fold(name)) || null;
+    const { card, how, among } = whoIs(name);
+    if (card && how !== 'alias' && how !== 'id') {
+        return list.find(r => String(r.id || '') === String(card.id)) || list.find(r => !r.id && fold(r.name) === fold(keyOf(card))) || null;
+    }
+    // A name nothing settles is nobody's yet: it never gets a record that is a card's.
+    const f = among.length > 1 ? finder() : null;
+    return list.find(r => fold(r.name) === fold(name) && !(f && r.id && f.byId(r.id))) || null;
+}
+
+/** The name and id a new record for somebody is kept under. Someone without a card is only a name. */
+export function recordName(name) {
+    if (fold(name) === fold(myName())) return { name: String(name).trim(), id: '' };
+    const { card, how } = whoIs(name);
+    return card && how !== 'alias' && how !== 'id' ? { name: keyOf(card), id: String(card.id) } : { name: String(name ?? '').trim(), id: '' };
+}
+
+/** The id of the card a name belongs to, or ''. */
 export const idFor = (name) => String(whoIs(name).card?.id || '');
+
+/* ---- reading a reply --------------------------------------------------------------------- */
+
+/**
+ * What a reader proposed for the people of one message, each row under the name that person is kept under.
+ * `waiting` holds the names nothing settles: their rows are left out until the player has said whose they are.
+ * @param {{ name: string }[]} rows
+ * @param {number} messageId
+ */
+export function settleRows(rows, messageId) {
+    const f = finder();
+    if (!f.groups.length) return { rows: rows || [], waiting: [] };
+    const out = [];
+    const waiting = [];
+    for (const row of rows || []) {
+        if (fold(row?.name) === fold(myName()) || decided(row?.name)) { out.push(row); continue; }
+        const { card, how, among } = whoIs(row?.name, { messageId, using: f });
+        if (!card && among.length > 1) { waiting.push(row.name); askWho(row.name, among); continue; }
+        out.push(card && how !== 'alias' && how !== 'id' ? { ...row, name: f.keyOf(card) } : row);
+    }
+    return { rows: out, waiting };
+}
+
+/** A message's text with each speaker tag that several cards fit written with the faction, for the readers. */
+export function tellApart(text, messageId, pattern) {
+    const f = finder();
+    if (!f.groups.length) return String(text ?? '');
+    return String(text ?? '').replace(pattern, (whole, ...m) => {
+        const said = [m[0], m[1]].find(x => typeof x === 'string' && x.trim());
+        const { card, among } = said ? whoIs(said, { messageId, using: f }) : {};
+        return card && among.length > 1 ? whole.replace(said.trim(), () => f.keyOf(card)) : whole;
+    });
+}
+
+/** The names in a message's speaker tags that nothing settles, each once. */
+export function unsettledIn(text, messageId, pattern) {
+    const f = finder();
+    if (!f.groups.length) return [];
+    const out = new Map();
+    for (const m of String(text ?? '').matchAll(pattern)) {
+        const said = String(m[1] ?? m[2] ?? '').trim();
+        if (!said || out.has(fold(said)) || fold(said) === fold(myName()) || decided(said)) continue;
+        const { card, among } = whoIs(said, { messageId, using: f });
+        if (!card && among.length > 1) out.set(fold(said), { name: said, among });
+    }
+    return [...out.values()];
+}

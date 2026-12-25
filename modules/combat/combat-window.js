@@ -1,3 +1,4 @@
+import { cardNamed, keyOf } from '../../src/who.js';
 import { takeFigures } from '../../src/mission-carry.js';
 import { bodyOf, isOpen } from '../../src/combat-body.js';
 import { weightOf } from '../../src/combat-abilities.js';
@@ -125,7 +126,7 @@ function roster() {
     let suggested = '';
     try {
         const last = lastTaggedSpeaker(getContext()?.chat);
-        if (last?.name && foes.some(f => f.name === last.name)) suggested = last.name;
+        if (last?.name && foes.some(f => keyOf(f) === last.name)) suggested = last.name;
     } catch { /* chat not ready */ }
     return { player, foes, suggested };
 }
@@ -871,7 +872,7 @@ function nextMap() {
 function firstFoe(foes, suggested, classes) {
     const kept = playPick.first;
     if (kept !== undefined && (kept === '' ? classes.length : foes.some(f => f.id === kept))) return kept;
-    return (foes.find(f => f.name === suggested) || foes[0])?.id || '';
+    return (foes.find(f => keyOf(f) === suggested) || foes[0])?.id || '';
 }
 
 /**
@@ -986,7 +987,7 @@ function drawSetup(body) {
     const cast = watch ? watchCast(player, foes) : foes;
     const spectators = () => chosenSpectators(cast, everyone.map(p => p.record));
     const people = [...sides.player.people.map(p => ({ ...p, side: 'player' })), ...sides.foe.people.map(p => ({ ...p, side: 'foe' }))]
-        .map(p => ({ id: p.id, name: p.record.name || 'You', side: p.side, basic: !isGeneric(p.record), data: startData(p.record, type) }));
+        .map(p => ({ id: p.id, name: keyOf(p.record) || 'You', side: p.side, basic: !isGeneric(p.record), data: startData(p.record, type) }));
     const foeRecords = sides.foe.people.map(p => p.record);
     const allyRecords = sides.player.people.slice(1).map(p => p.record);
     // Kept as one object from drawing to drawing: what was said before the fight, and a reply on its way, hang on it.
@@ -1051,7 +1052,7 @@ function drawSetup(body) {
         const side = mine ? sides.player : sides.foe;
         who.classList.add(mine ? 'is-player' : 'is-foe');
         const title = el('div', 'snpc-fight-who-head');
-        title.append(el('b', '', p.record.name || 'You'), el('small', 'notes', side.title));
+        title.append(el('b', '', keyOf(p.record) || 'You'), el('small', 'notes', side.title));
         if (p.drop) title.append(button('Take out', `Takes ${p.record.name} out of the fight`, () => { p.drop(); setupShown = ''; draw(); }));
         who.append(title);
         if (p.swap) {
@@ -1108,7 +1109,7 @@ function drawSetup(body) {
     const check = button('Check status', '', () => {
         statusBox.replaceChildren();
         for (const { record } of everyone.filter(p => !isGeneric(p.record))) {
-            statusBox.append(el('div', 'snpc-fight-status-row', `${record.name || 'You'}: ${healthText(record, type)}`));
+            statusBox.append(el('div', 'snpc-fight-status-row', `${keyOf(record) || 'You'}: ${healthText(record, type)}`));
         }
         if (everyone.some(p => isGeneric(p.record))) statusBox.append(el('div', 'snpc-fight-status-row', 'Generic enemies always start at full health.'));
     });
@@ -1119,7 +1120,7 @@ function drawSetup(body) {
     const rival = !watch && ready.foe && !isGeneric(ready.foe) ? ready.foe : null;
     if (rival) {
         const row = el('div', 'snpc-fight-history');
-        row.append(el('small', 'snpc-fight-pace', `Against ${rival.name}: ${tallyText(tallyAgainst(rival.name))}.`), button('History', '', () => openRivalryEditor(rival.name)));
+        row.append(el('small', 'snpc-fight-pace', `Against ${keyOf(rival)}: ${tallyText(tallyAgainst(keyOf(rival)))}.`), button('History', '', () => openRivalryEditor(keyOf(rival))));
         options.append(row);
     }
     const fighting = new Set(everyone.map(p => p.record.id));
@@ -1165,7 +1166,7 @@ function charSelect(cast, type, value, used = new Set()) {
     const select = el('select', 'text_pole');
     select.dataset.chars = '1';   // the search and sort bar orders and filters this list
     for (const r of cast) {
-        const option = new Option(r.name + (hasTypeData(r, type.dataKey) ? '' : ' (no sheet yet)'), r.id);
+        const option = new Option(keyOf(r) + (hasTypeData(r, type.dataKey) ? '' : ' (no sheet yet)'), r.id);
         option.disabled = used.has(r.id) && r.id !== value;
         select.append(option);
     }
@@ -1180,9 +1181,9 @@ function charSelect(cast, type, value, used = new Set()) {
 function peopleFor(type, player, foe, allies = [], more = []) {
     return [
         { id: 'player', name: player.name || 'You', side: 'player', basic: true, data: startData(player, type) },
-        ...allies.map(r => ({ id: r.id, name: r.name, side: 'player', basic: !isGeneric(r), data: startData(r, type) })),
-        { id: foe.id, name: foe.name, side: 'foe', basic: !isGeneric(foe), data: startData(foe, type) },
-        ...more.map(r => ({ id: r.id, name: r.name, side: 'foe', basic: !isGeneric(r), data: startData(r, type) })),
+        ...allies.map(r => ({ id: r.id, name: keyOf(r), side: 'player', basic: !isGeneric(r), data: startData(r, type) })),
+        { id: foe.id, name: keyOf(foe), side: 'foe', basic: !isGeneric(foe), data: startData(foe, type) },
+        ...more.map(r => ({ id: r.id, name: keyOf(r), side: 'foe', basic: !isGeneric(r), data: startData(r, type) })),
     ];
 }
 
@@ -1201,9 +1202,9 @@ function beginFight() {
     const allies = ready.allies || [];
     const more = ready.more || [];
     armPeople(type, [player, foe, ...allies, ...more]);
-    const watchers = (ready.spectators || []).map(r => r.name);
+    const watchers = (ready.spectators || []).map(r => keyOf(r));
     const people = peopleFor(type, player, foe, allies, more);
-    rememberJoiners([foe, ...allies, ...more].filter(r => r && !isGeneric(r)).map(r => r.name));   // for the "Picked lately first" order
+    rememberJoiners([foe, ...allies, ...more].filter(r => r && !isGeneric(r)).map(r => keyOf(r)));   // for the "Picked lately first" order
     // The two opt-in rules (fork), off unless ticked on the setup screen.
     const rules = { crowding: Boolean(ready.crowding), aiFlee: Boolean(ready.aiFlee) };
     const pace = calibrate(type, people, { mode, diff: diffMod, ...rules });
@@ -1220,7 +1221,7 @@ function beginFight() {
         spectators: watchers,
         diffLevel,
         chat: openingChat,
-        talkTo: foe.name,
+        talkTo: keyOf(foe),
         talking: false,
         saved: false,
         reported: false,
@@ -1266,8 +1267,8 @@ function endMissionFight() {
 export function missionFigures(party, foes) {
     const type = activeCombatType();
     const people = [...party.map(p => ({ id: p.id, record: p.record, side: 'player' })), ...foes.map(r => ({ id: r.id, record: r, side: 'foe' }))];
-    const { fighters } = startFight(type, people.map(p => ({ id: p.id, name: p.record.name, side: p.side, basic: p.side === 'player', data: startData(p.record, type) })), { mode: 'fight', seed: 1 });
-    const look = ({ id, record, side }) => ({ id, name: record.name, words: lookWords(record), side, style: weaponStyle(fighters[id]), portrait: typeof record.imageUrl === 'string' ? record.imageUrl : '', names: figuresOf(fighters[id], [record.className, record.like].filter(Boolean)) });
+    const { fighters } = startFight(type, people.map(p => ({ id: p.id, name: keyOf(p.record), side: p.side, basic: p.side === 'player', data: startData(p.record, type) })), { mode: 'fight', seed: 1 });
+    const look = ({ id, record, side }) => ({ id, name: keyOf(record), words: lookWords(record), side, style: weaponStyle(fighters[id]), portrait: typeof record.imageUrl === 'string' ? record.imageUrl : '', names: figuresOf(fighters[id], [record.className, record.like].filter(Boolean)) });
     return { party: people.filter(p => p.side === 'player').map(look), foes: people.filter(p => p.side === 'foe').map(look), show: showPose };
 }
 
@@ -1277,9 +1278,8 @@ export function missionFigures(party, foes) {
  */
 export function folkFigures(me, names) {
     const type = activeCombatType();
-    const cards = (getSettings().characters || []);
     const out = {};
-    const wanted = [[me, playerRecord()], ...names.map(n => [n, cards.find(c => String(c?.name || '').trim().toLowerCase() === String(n).trim().toLowerCase())])];
+    const wanted = [[me, playerRecord()], ...names.map(n => [n, cardNamed(n)])];
     for (const [name, record] of wanted) {
         const extra = [record?.className, record?.like].filter(Boolean);
         const look = { name, words: record ? lookWords(record) : name, side: 'player', style: 'fists', portrait: typeof record?.imageUrl === 'string' ? record.imageUrl : '', names: [name, ...extra] };
@@ -1318,8 +1318,8 @@ export async function beginMissionFight(m) {
     if (getContext()?.chatId !== chat) return { ok: false, reason: 'The chat was changed.' };
     if (session && !session.state.over) return { ok: false, reason: 'There is still a fight going on in the Combat window. Finish it first.' };
     const people = [
-        ...m.party.map(p => ({ id: p.id, name: p.record.name || 'You', side: 'player', basic: true, data: startData(p.record, type, p) })),
-        ...m.foes.map(r => ({ id: r.id, name: r.name, side: 'foe', basic: false, data: startData(r, type) })),
+        ...m.party.map(p => ({ id: p.id, name: keyOf(p.record) || 'You', side: 'player', basic: true, data: startData(p.record, type, p) })),
+        ...m.foes.map(r => ({ id: r.id, name: keyOf(r), side: 'foe', basic: false, data: startData(r, type) })),
     ];
     const rows = difficultyRows(type);
     const row = rows.find(r => Number(r.level) === m.level) || rows.find(r => !Number(r.mod)) || rows[0];
@@ -1339,7 +1339,7 @@ export async function beginMissionFight(m) {
     ready = null;
     session = {
         type, state, pace, records: new Map([...m.party, ...m.foes.map(r => ({ id: r.id, record: r }))].map(p => [p.id, p.record])),
-        targetId: m.foes[0]?.id, spectators: [], diffLevel: Number(row?.level) || 0, chat: [], talkTo: m.party.find(p => p.id !== 'player')?.record.name || m.foes[0]?.name,
+        targetId: m.foes[0]?.id, spectators: [], diffLevel: Number(row?.level) || 0, chat: [], talkTo: m.party.find(p => p.id !== 'player')?.record && keyOf(m.party.find(p => p.id !== 'player').record) || m.foes[0]?.name,
         talking: false, saved: false, reported: false, posting: false, failed: false, mission: { token: m.token, onEnd: m.onEnd, onBack: m.onBack },
     };
     primeFightArt();
@@ -1404,13 +1404,13 @@ function beginWatch() {
     if (withoutSheet(ready.type, [...ready.a, ...ready.b]).length) { draw(); return; }
     const { type, mode, a, b } = ready;
     armPeople(type, [...a, ...b]);
-    const watchers = (ready.spectators || []).map(r => r.name);
+    const watchers = (ready.spectators || []).map(r => keyOf(r));
     const openingChat = ready.chat || [];
     const records = new Map();
     const people = [];
-    a.forEach((r, i) => { records.set(`a${i + 1}`, r); people.push({ id: `a${i + 1}`, name: r.name, side: 'player', basic: !isGeneric(r), data: startData(r, type) }); });
-    b.forEach((r, i) => { records.set(`b${i + 1}`, r); people.push({ id: `b${i + 1}`, name: r.name, side: 'foe', basic: !isGeneric(r), data: startData(r, type) }); });
-    rememberJoiners([...a, ...b].map(r => r?.name));
+    a.forEach((r, i) => { records.set(`a${i + 1}`, r); people.push({ id: `a${i + 1}`, name: keyOf(r), side: 'player', basic: !isGeneric(r), data: startData(r, type) }); });
+    b.forEach((r, i) => { records.set(`b${i + 1}`, r); people.push({ id: `b${i + 1}`, name: keyOf(r), side: 'foe', basic: !isGeneric(r), data: startData(r, type) }); });
+    rememberJoiners([...a, ...b].map(r => keyOf(r)));
     const state = startFight(type, people, { mode, diff: 0, seed: setupSeed, poolScale: 1, crowding: Boolean(ready.crowding), aiFlee: Boolean(ready.aiFlee) });
     ready = null;
     setupSeed = Date.now();
@@ -1646,7 +1646,7 @@ function fightCognition(names) {
 
 function watcherSystem(name, know = '') {
     const { state, type } = session;
-    const record = (getSettings().characters || []).find(c => c?.name === name);
+    const record = cardNamed(name);
     const profile = record ? String(profileText(record) || '').slice(0, 2500) : '';
     const sides = sidesOfFight(state);
     const fighting = `${andList(sides.mine.map(f => f.name))} against ${andList(sides.foes.map(f => f.name))}`;
@@ -1706,7 +1706,7 @@ function chatCast() {
         // Foes, and allies at your side (fork).
         for (const f of Object.values(session.state.fighters)) if (f.id !== 'player') add(f.name);
     }
-    for (const c of getSettings().characters || []) add(c?.name);
+    for (const c of getSettings().characters || []) add(keyOf(c));
     const me = session?.state.fighters.player?.name;
     return names.filter(n => n !== me);
 }
@@ -1719,7 +1719,7 @@ function standing(f) {
 function chatSystem(name, know = '') {
     if (session.spectators?.includes(name)) return watcherSystem(name, know);
     const { state, type } = session;
-    const record = (getSettings().characters || []).find(c => c?.name === name);
+    const record = cardNamed(name);
     const profile = record ? String(profileText(record) || '').slice(0, 2500) : '';
     const me = state.fighters.player?.name || 'the player';
     const recent = state.log.slice(-6).map(describe).join('\n');
@@ -1832,7 +1832,7 @@ const isGroupTalk = (to) => to === '*' || to === '@player' || to === '@foe';
 function groupChatSystem(names, me, know = '') {
     const { state, type } = session;
     const profiles = names.map((n) => {
-        const record = (getSettings().characters || []).find(c => c?.name === n);
+        const record = cardNamed(n);
         const profile = record ? String(profileText(record) || '').slice(0, 900) : '';
         return profile ? `[ABOUT ${n}:\n${profile}\n]` : '';
     });
@@ -1928,10 +1928,10 @@ async function answerReadyTalk(name) {
     draw();
     try {
         const records = current.watch ? [...current.a, ...current.b, ...(current.spectators || [])] : [current.foe, ...(current.allies || []), ...(current.more || []), ...(current.spectators || [])];
-        const record = records.find(r => r.name === name);
+        const record = records.find(r => r && keyOf(r) === name);
         const profile = record ? String(profileText(record) || (isGeneric(record) ? `A ${record.className}. ${record.note || ''}` : '') || '').slice(0, 2500) : '';
         const history = current.chat.slice(-8).map(m => `${m.who}: ${m.text}`).join('\n');
-        const know = await cognitionForVoice('combat', { voices: [name], present: records.filter(Boolean).map(r => r.name), said: history });
+        const know = await cognitionForVoice('combat', { voices: [name], present: records.filter(Boolean).map(r => keyOf(r)), said: history });
         const prompt = [...contextBlocks('combat', { skip: voiceSkips('combat') }), `You are ${name}, preparing for a ${current.mode === 'spar' ? 'spar' : 'fight'} in ${current.type.name}. The fight has not started. Respond in character without deciding the outcome. ${DIALOGUE_RULE}`, profile ? `[ABOUT ${name}:\n${profile}\n]` : '', know].filter(Boolean).join('\n\n');
         const reply = await requestOnConnection('combatProfileId', prompt, `${history}\n${name}:`, 300);
         const line = dialogueOnly(String(reply || ''), name);
@@ -1971,7 +1971,7 @@ function drawReadyChat(pane) {
     const current = ready;
     current.chat ||= [];
     const records = current.watch ? [...current.a, ...current.b, ...(current.spectators || [])] : [current.foe, ...(current.allies || []), ...(current.more || []), ...(current.spectators || [])];
-    const names = [...new Set(records.filter(Boolean).map(r => r.name).filter(Boolean))];
+    const names = [...new Set(records.filter(Boolean).map(r => keyOf(r)).filter(Boolean))];
     pane.append(el('div', 'snpc-fight-chat-title', 'Before the fight'));
     const to = el('select', 'text_pole snpc-fight-chat-to');
     for (const name of names) to.append(new Option(`Talk to ${name}`, name));

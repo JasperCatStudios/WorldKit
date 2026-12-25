@@ -1115,6 +1115,8 @@ export function reconcileWithChat(store, chat) {
  *
  * @param {{ id: string, name: string, aliases?: {pattern: string, isRegex?: boolean}[] }[]} characters
  * @param {{ id: string, name: string }|null} player
+ * @param {{ finder?: object, about?: object }} [who] The finder (who-core.js) and what it is told about the chat. With it,
+ *   cards that share a name go by their name and faction, and a name alone means whichever of them the chat says.
  */
 /**
  * Whether a card is marked as a persona: its profile's persona box, or, never marked either way,
@@ -1122,7 +1124,7 @@ export function reconcileWithChat(store, chat) {
  */
 export const isPersonaCard = (c) => Boolean(c) && !c.isPlayer && (typeof c.isPersona === 'boolean' ? c.isPersona : String(c.category || '').trim().toLowerCase() === 'oc');
 
-export function makeRoster(characters, player = null) {
+export function makeRoster(characters, player = null, { finder = null, about = {} } = {}) {
     const people = [];
     const lowerName = (s) => String(s || '').trim().toLowerCase();
     const playerName = player?.id ? lowerName(str(player.name, TEXT.name)) : '';
@@ -1134,7 +1136,7 @@ export function makeRoster(characters, player = null) {
         if (playerName && isPersonaCard(c) && lowerName(c.name) === playerName) { merged.set(String(c.id), player.id); continue; }
         people.push({
             id: String(c.id),
-            name: str(c.name, TEXT.name),
+            name: str(finder ? finder.keyOf(c) : c.name, TEXT.name),
             aliases: (c.aliases || []).filter(a => a?.pattern).map(a => ({ pattern: String(a.pattern), isRegex: Boolean(a.isRegex) })),
             player: false,
         });
@@ -1157,6 +1159,15 @@ export function makeRoster(characters, player = null) {
         idOf(name) {
             const n = lower(name);
             if (!n) return '';
+            if (finder) {
+                const { among, how } = finder.candidates(name);
+                if (among.length > 1 || how === 'faction') {
+                    const card = finder.find(name, about).card;
+                    if (card) return merged.get(String(card.id)) || String(card.id);
+                    // The player's own name with no card marked as theirs, else nobody can be told.
+                    return playerName && n === playerName ? player.id : '';
+                }
+            }
             for (const p of people) if (lower(p.name) === n) return p.id;
             for (const p of people) {
                 for (const a of p.aliases) {

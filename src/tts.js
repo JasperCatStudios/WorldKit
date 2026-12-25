@@ -1,6 +1,7 @@
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
+import { cardNamed } from './who.js';
 import { beatsOfMessage, MESSAGE_RENDERED_EVENT } from './beats.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import { genderOfFace, genderOfName } from './default-portraits.js';
@@ -107,7 +108,7 @@ export function spokenSegments(beat) {
 
 /** The voice file for somebody, by their record; '' when none is set. */
 function recordVoice(name) {
-    const char = (getSettings().characters || []).find(c => c.name === name);
+    const char = cardNamed(name);
     return String(char?.ttsVoice || '').trim();
 }
 

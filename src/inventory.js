@@ -8,6 +8,8 @@ import {
 import { getSettings, saveSettings } from './settings.js';
 import { requestOnConnection } from './connections.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
+import { cardNamed, finder, followStore, forStory, recordFor, recordName, settleRows, tellApart, WHO_CHOSEN_EVENT } from './who.js';
+import { buildMarkerRegex } from './speaker-marker.js';
 import { charactersMentionedIn } from './mentions.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import { registerInventoryCommands } from './inventory-commands.js';
@@ -54,7 +56,9 @@ export function inventoryStore() {
     const meta = context?.chatMetadata;
     if (!meta || !context.chatId) return null;
     const store = normalizeStore(meta[META_KEY]);
+    const followed = followStore('inventory', store);
     meta[META_KEY] = store;
+    if (followed) context.saveMetadataDebounced?.();
     return store;
 }
 
@@ -64,7 +68,8 @@ function saveStore() {
 }
 
 function knownNames() {
-    const names = (getSettings().characters || []).map(c => c?.name).filter(Boolean);
+    const f = finder();
+    const names = f.all.map(c => f.keyOf(c)).filter(Boolean);
     try {
         for (const n of sceneNames()) names.push(n);
     } catch { /* tracker not available */ }
@@ -90,7 +95,7 @@ export function renamePersonFor(oldName, newName) {
 /** One person's inventory in this chat, or null. */
 export function getInventory(name) {
     const store = inventoryStore();
-    return store ? findPerson(store, name) : null;
+    return store ? recordFor(store, name) : null;
 }
 
 /** Runs a change against one person (created empty if new) and saves. */
@@ -98,7 +103,12 @@ export function editInventory(name, change) {
     const store = inventoryStore();
     if (!store || !String(name || '').trim()) return null;
     const isPlayer = String(name).trim().toLowerCase() === playerName().toLowerCase();
-    const person = ensurePerson(store, String(name).trim(), { player: isPlayer });
+    let person = recordFor(store, name);
+    if (!person) {
+        const kept = recordName(name);
+        person = ensurePerson(store, kept.name, { player: isPlayer });
+        if (kept.id) person.id = kept.id;
+    }
     change(person, store);
     saveStore();
     return person;
@@ -135,7 +145,7 @@ export function editInventoryText(text) {
 /** Removes one person's whole inventory record from this chat. */
 export function removePersonFor(name) {
     const store = inventoryStore();
-    if (!store || !removePerson(store, name)) return false;
+    if (!store || !removePerson(store, recordFor(store, name)?.name || name)) return false;
     saveStore();
     return true;
 }
@@ -234,6 +244,8 @@ function rememberUpdate(message, update) {
 function commit(update, ctx) {
     const store = inventoryStore();
     if (!store) return null;
+    const { rows, waiting } = settleRows(update?.people, ctx?.messageId ?? null);
+    update = { ...update, people: rows };
     const result = keepingLocked(store, () => applyTurn(store, update, inventorySettings(), {
         known: knownNames(), player: playerName(), now: Date.now(), ...ctx,
     }));
@@ -243,8 +255,26 @@ function commit(update, ctx) {
         const date = getContext()?.chat?.[ctx.messageId]?.send_date;
         if (turn && date) turn.sendDate = String(date);
     }
+    // A row whose name fits several characters waits for the answer to "This belongs to..?".
+    if (waiting.length && ctx?.messageId !== undefined) unanswered = { chatId: getContext()?.chatId, messageId: ctx.messageId, swipeId: ctx.swipeId };
     saveStore();
     return result;
+}
+
+/** The last read with somebody in it nobody could place: read again from what it proposed once the player has said who. */
+let unanswered = null;
+
+function onAnswered() {
+    const was = unanswered;
+    const context = getContext();
+    const message = context?.chat?.[was?.messageId];
+    unanswered = null;
+    if (!was || !message || context.chatId !== was.chatId || (message.swipe_id ?? 0) !== was.swipeId) return;
+    const store = inventoryStore();
+    const update = storedUpdate(message);
+    // Only while nothing was read after it: taking an older reply back would take the newer ones with it.
+    if (!store || !update || store.turns.at(-1)?.key !== String(was.messageId)) return;
+    commit(update, { key: String(was.messageId), swipeId: was.swipeId, messageId: was.messageId });
 }
 
 /* ---- the separate request ------------------------------------------------------------- */
@@ -300,9 +330,9 @@ export async function runInventoryUpdate(messageId, { force = false, button = fa
         if (!update) {
             const people = (inventoryStore()?.people || []).filter(p => p.tracked);
             const recent = context.chat.slice(Math.max(0, messageId - settings.contextMessages), messageId)
-                .map(m => `${m.name}: ${String(m.mes)}`).join('\n\n');
+                .map((m, i) => `${m.name}: ${tellApart(m.mes, Math.max(0, messageId - settings.contextMessages) + i, buildMarkerRegex())}`).join('\n\n');
             const { system, user } = buildMonitorPrompt(settings, people, {
-                playerName: playerName(), recent, latest: String(message.mes), speaker: message.name,
+                playerName: playerName(), recent, latest: tellApart(message.mes, messageId, buildMarkerRegex()), speaker: message.name,
             });
             const raw = await requestOnConnection('inventoryProfileId', system, user, settings.maxTokens);
             if (!sameChat()) return null;
@@ -334,10 +364,9 @@ const ROLES = {
 
 function appliesFor(opts) {
     const chat = getContext()?.chat || [];
-    const known = getSettings().characters || [];
     const recentText = chat.slice(-opts.scanDepth).map(m => String(m?.mes || '')).join('\n');
     const mentioned = (name) => {
-        const rec = known.find(c => String(c.name).toLowerCase() === String(name).toLowerCase());
+        const rec = cardNamed(name);
         if (rec) return charactersMentionedIn(recentText, [rec]).length > 0;
         return recentText.toLowerCase().includes(String(name).toLowerCase());
     };
@@ -364,7 +393,7 @@ export function currentInventoryInjection({ everyone = false } = {}) {
 export function applyInventoryPrompts() {
     const settings = inventorySettings();
     const on = Boolean(getSettings().enabled) && settings.enabled;
-    const text = on ? currentInventoryInjection() : '';
+    const text = on ? forStory(currentInventoryInjection()) : '';
     if (text) setExtensionPrompt(INJECT_KEY, text, POSITIONS[settings.inject.position], settings.inject.depth, false, ROLES[settings.inject.role]);
     else setExtensionPrompt(INJECT_KEY, '', extension_prompt_types.IN_PROMPT, 0, false);
 }
@@ -372,6 +401,7 @@ export function applyInventoryPrompts() {
 /* ---- wiring --------------------------------------------------------------------------- */
 
 export function initInventory() {
+    eventSource.on(WHO_CHOSEN_EVENT, onAnswered);
     registerInventoryCommands();
     eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
         if (dryRun) return;

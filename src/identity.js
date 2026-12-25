@@ -4,6 +4,7 @@ import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles } fr
 import { getSettings, saveSettings } from './settings.js';
 import { placeWritingPrompt } from './prompt-slot.js';
 import { sceneNames } from './scene-cast.js';
+import { forStory, keyedCards } from './who.js';
 import { debugLog } from './constants.js';
 import { normalizeIdentitySettings, buildIdentityBlock, chooseIdentity } from './identity-core.js';
 
@@ -47,7 +48,8 @@ export function saveIdentitySettings() {
 
 /** What would be sent for the scene as it stands, ignoring the mode (for the preview). */
 export function currentIdentityText() {
-    return buildIdentityBlock(getSettings().characters || [], sceneNames(), identitySettings());
+    // Cards that share a name go by their name and faction, as the scene has them.
+    return forStory(buildIdentityBlock(keyedCards(), sceneNames(), identitySettings()));
 }
 
 function place(text) {

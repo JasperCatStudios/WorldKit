@@ -2,7 +2,8 @@ import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { extension_settings } from '../../../../extensions.js';
 import { getSettings } from './settings.js';
-import { getMarkerPair } from './speaker-marker.js';
+import { tellApart } from './who.js';
+import { buildMarkerRegex, getMarkerPair } from './speaker-marker.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
 import { cognitionSettings, cognitionStore, cognitionRoster, saveCognitionStore } from './cognition.js';
 import { storyTextOf } from './cognition-extract-core.js';
@@ -76,8 +77,8 @@ export async function checkEmotions(messageId) {
         if (!mod?.getExpressionLabel) return 0;
         let marker = {};
         try { marker = getMarkerPair(); } catch { /* defaults */ }
-        const text = storyTextOf(String(message.mes ?? ''), getSettings().characters || [], marker);
-        const roster = cognitionRoster();
+        const text = storyTextOf(tellApart(message.mes, messageId, buildMarkerRegex()), getSettings().characters || [], marker);
+        const roster = cognitionRoster(messageId);
         const isLlm = Number(api) === 2 || Number(api) === 3;
         const parts = partsToLabel(splitBySpeaker(text, marker, message.name || ''), isLlm ? LLM_PARTS_MAX : EMOTION_PARTS_MAX)
             .map(p => ({ ...p, id: roster.idOf(p.name) }))

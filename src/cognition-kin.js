@@ -1,6 +1,7 @@
 import { eventSource } from '../../../../events.js';
 import { deadNow, backNow, whoKey } from './cognition-deaths-core.js';
 import { getContext } from '../../../../st-context.js';
+import { finder } from './who.js';
 import { getSettings, saveSettings } from './settings.js';
 import { offerDownload } from './utils.js';
 import { debugLog } from './constants.js';
@@ -60,7 +61,10 @@ export function worldList() {
 
 /** Every character, since everyone is in the one tree. */
 export function cardsOf(_world) {
-    return (getSettings().characters || []).filter(c => c?.id && c.name);
+    const all = (getSettings().characters || []).filter(c => c?.id && c.name);
+    const f = finder();
+    // Cards that share a name go by their name and faction here too, so a relative is never the wrong one of them.
+    return f.groups.length ? all.map(c => (f.isVersioned(c) ? { ...c, name: f.keyOf(c) } : c)) : all;
 }
 
 /*

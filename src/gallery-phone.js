@@ -1,9 +1,10 @@
+import { cardNamed } from './who.js';
 import { extension_settings } from '../../../../extensions.js';
 import { getContext } from '../../../../st-context.js';
 import { debugLog } from './constants.js';
 import { getSettings } from './settings.js';
 import { addGalleryPicture, galleryOf, saveGalleryEntry, removeGalleryPicture } from './gallery.js';
-import { normalizeNsfwSwitches, describeRequest, cleanDescription, characterByName, drawnPictureOptions,
+import { normalizeNsfwSwitches, describeRequest, cleanDescription, drawnPictureOptions,
     normalizeGallerySending, pickSendable, withSent } from './gallery-core.js';
 import { fitSize, VISION_SIDE, VISION_QUALITY } from './phone-vision.js';
 
@@ -29,7 +30,7 @@ export function isNsfwOn(id) {
 
 /** Whether the phone contact `name` is one WorldKit character with its NSFW switch on. */
 export function nsfwOnForName(name) {
-    const char = characterByName(name, getSettings().characters);
+    const char = cardNamed(name);
     return Boolean(char) && isNsfwOn(char.id);
 }
 
@@ -118,7 +119,7 @@ async function asDataUrl(data) {
  */
 export async function keepDrawnPicture({ name, data, prompt = '', mode = 'character', api = '', workflow = '', nsfw = false, at = 0 }) {
     try {
-        const char = characterByName(name, getSettings().characters);
+        const char = cardNamed(name);
         if (!char) { debugLog(`Gallery: no single WorldKit character is named "${name}", so the drawn picture stays in the phone only.`); return null; }
         const url = await asDataUrl(data);
         const options = drawnPictureOptions(char.id, { mode, api, prompt, workflow, nsfw });
@@ -140,7 +141,7 @@ export async function keepDrawnPicture({ name, data, prompt = '', mode = 'charac
 export function pickGalleryPicture(name, { category = '', now = Date.now() } = {}) {
     const sending = normalizeGallerySending(phoneSettings().galleryPictures);
     if (!sending.enabled) return null;
-    const char = characterByName(name, getSettings().characters);
+    const char = cardNamed(name);
     if (!char) return null;
     const entry = pickSendable(galleryOf(char), char.id, isNsfwOn, { now, category, notWithinDays: sending.notWithinDays });
     return entry ? { char, entry } : null;
@@ -166,7 +167,7 @@ export function markGallerySent(char, entry, now = Date.now()) {
 
 /** The WorldKit character a phone contact name stands for, or null when none or more than one has that name. */
 export function galleryCharacterFor(name) {
-    return characterByName(name, getSettings().characters) || null;
+    return cardNamed(name) || null;
 }
 
 /** Takes a just-kept picture back out (and its file) when it did not check out. */

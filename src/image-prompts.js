@@ -1,3 +1,4 @@
+import { forStory, keyOf } from './who.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
@@ -48,7 +49,7 @@ export function charactersInScene(depth = 4) {
 export function buildImagePromptBlock() {
     const settings = getSettings();
     const lines = charactersInScene()
-        .map(char => `- ${char.name}: ${String(char.imagePrompt).trim().replace(/\s+/g, ' ')}`);
+        .map(char => `- ${forStory(keyOf(char))}: ${String(char.imagePrompt).trim().replace(/\s+/g, ' ')}`);
     if (!lines.length) return '';
 
     const template = String(settings.imagePromptInjectTemplate || '').trim()

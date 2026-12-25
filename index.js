@@ -36,7 +36,7 @@ import { placeWritingPrompt } from './src/prompt-slot.js';
 import { applyBanList } from './src/banlist.js';
 import { applyHistoryInjection } from './src/history-inject.js';
 import { initWho } from './src/who-run.js';
-import { whoIs, askWho } from './src/who.js';
+import { whoIs, askWho, keyOf } from './src/who.js';
 import { initTts } from './src/tts.js';
 import { primeLore } from './src/profile-text.js';
 import { initInternalStates } from './src/internal-states.js';
@@ -216,7 +216,7 @@ async function askAboutUnknownSpeaker(speakerName) {
     for (const char of existing) {
         const option = document.createElement('option');
         option.value = char.id;
-        option.textContent = char.name;
+        option.textContent = keyOf(char);
         group.append(option);
     }
     select.append(group);

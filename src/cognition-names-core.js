@@ -137,5 +137,17 @@ export function namesIn(text, names) {
         const re = new RegExp(`(?<![\\p{L}\\p{N}_])${name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u');
         if (re.test(body) && !out.includes(name)) out.push(name);
     }
+    // Several cards of one name go by "Kisuke (Timeline 0)": the text may still say just "Kisuke", which names somebody.
+    const bases = new Map();
+    for (const n of names || []) {
+        const base = /^(.+) \([^()]+\)$/.exec(String(n || '').trim())?.[1];
+        if (base) bases.set(base, [...(bases.get(base) || []), String(n).trim().toLowerCase()]);
+    }
+    for (const [base, full] of bases) {
+        if (full.length < 2 || out.includes(base)) continue;
+        const rest = full.reduce((t, f) => t.split(f).join(' '), body);
+        const re = new RegExp(`(?<![\\p{L}\\p{N}_])${base.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u');
+        if (re.test(rest)) out.push(base);
+    }
     return out;
 }

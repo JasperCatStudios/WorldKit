@@ -6,7 +6,7 @@ import { getSettings } from './settings.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
 import { sceneSettings, saveSceneSettings } from './scene-state.js';
 import { sceneNames } from './scene-cast.js';
-import { findCardForName } from './status-logic.js';
+import { keyOf, whoIs } from './who.js';
 import { getMarkerPair } from './speaker-marker.js';
 import { COGNITION_CHANGED_EVENT, cognitionStore } from './cognition.js';
 import { emotionsActive, expressionsModule, classifierApi, waitUntilIdle } from './cognition-emotion.js';
@@ -290,8 +290,8 @@ function classifiedFor(id) {
     return f?.label ? { label: f.label, messageId: f.messageId } : null;
 }
 
-const resolveCard = (name) => {
-    const card = findCardForName(name);
+const resolveCard = (name, messageId = null) => {
+    const card = name ? whoIs(name, { messageId }).card : null;
     return card?.id && card.name ? card : null;
 };
 
@@ -328,8 +328,8 @@ async function classifyReply(messageId) {
         const here = new Set(sceneNames().map(n => String(n).toLowerCase()));
         const isLlm = Number(api) === 2 || Number(api) === 3;
         const parts = splitBySpeaker(String(message.mes ?? ''), marker, '')
-            .map(p => ({ ...p, card: resolveCard(p.name) }))
-            .filter(p => p.card && here.has(p.card.name.toLowerCase()) && String(p.text).trim().length >= 4)
+            .map(p => ({ ...p, card: resolveCard(p.name, messageId) }))
+            .filter(p => p.card && here.has(keyOf(p.card).toLowerCase()) && String(p.text).trim().length >= 4)
             .slice(0, isLlm ? LLM_LABELS_MAX : LABELS_MAX);
         const labels = [];
         for (const p of parts) {
@@ -397,7 +397,7 @@ function sceneCards() {
         const card = resolveCard(name);
         if (!card || seen.has(card.id)) continue;
         seen.add(card.id);
-        out.push({ id: card.id, name: card.name, card });
+        out.push({ id: card.id, name: keyOf(card), card });
     }
     return out;
 }
@@ -475,7 +475,7 @@ async function draw() {
     let marker = {};
     try { marker = getMarkerPair(); } catch { /* defaults */ }
     const people = sceneCards();
-    const parts = latestParts(context.chat, { marker, resolve: n => resolveCard(n)?.name || '' });
+    const parts = latestParts(context.chat, { marker, resolve: (n, at) => { const c = resolveCard(n, at); return c ? keyOf(c) : ''; } });
     const lastSpoke = new Map();
     for (const p of people) {
         const part = parts.get(p.name.toLowerCase());
