@@ -33,12 +33,15 @@
 .wkc-grid { grid-column: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; align-content: start; }
 .wkc-dow { padding: 2px 0; text-align: center; font-size: 13px; opacity: .75; }
 .wkc-day { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; height: 82px; padding: 4px; overflow: hidden; border: 1px solid transparent; border-radius: 8px; background: var(--wkc-panel); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.wkc-day.is-out { opacity: .42; }
+/* Days of the next or last month: no panel and a quieter number, but their events stay readable. */
+.wkc-day.is-out { background: transparent; border-color: var(--wkc-line); }
+.wkc-day.is-out .wkc-num { opacity: .55; }
 .wkc-day:hover { border-color: var(--wkc-line); }
 .wkc-day.is-chosen { border-color: var(--wkc-accent); box-shadow: inset 0 0 0 1px var(--wkc-accent); }
 .wkc-num { align-self: flex-start; min-width: 24px; height: 24px; border-radius: 12px; text-align: center; line-height: 24px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .wkc-day.is-today .wkc-num { background: var(--wkc-accent); color: var(--wkc-bg); font-weight: 700; }
-.wkc.is-plain .wkc-day.is-today .wkc-num { color: #111; }
+/* The theme's quote colour can be dark or light, so in the plain look today is a tint with a ring and the theme's own text colour. */
+.wkc.is-plain .wkc-day.is-today .wkc-num { background: color-mix(in srgb, var(--wkc-accent) 35%, transparent); box-shadow: inset 0 0 0 2px var(--wkc-accent); color: inherit; }
 .wkc-faces { position: absolute; top: 4px; right: 4px; display: flex; align-items: center; }
 .wkc-face { position: relative; display: grid; place-items: center; flex: none; width: 26px; height: 26px; overflow: hidden; border: 2px solid var(--wkc-accent2); border-radius: 50%; background: #55504a; color: #fff; font-size: 12px; }
 .wkc-face + .wkc-face { margin-left: -9px; }
@@ -115,9 +118,11 @@
     .wkc-face:not(.is-big) { width: 22px; height: 22px; font-size: 11px; }
     .wkc-day .wkc-faces .wkc-face + .wkc-face, .wkc-day .wkc-faces .wkc-more { display: none; }
     .wkc-bars { flex-direction: row; gap: 3px; margin: auto 0 3px; }
-    .wkc-bar { width: 7px; height: 7px; padding: 0; border-radius: 50%; text-indent: -999px; background: var(--wkc-accent2); }
-    .wkc-bar.is-holiday { background: var(--wkc-accent); }
-    .wkc-bar.is-own, .wkc-bar.is-promise { background: var(--wkc-text); }
+    /* Too small for words: each kind gets its own shape as well as its colour (dot, square, ring). */
+    .wkc-bar { width: 9px; height: 9px; padding: 0; border-radius: 50%; text-indent: -999px; background: var(--wkc-accent2); box-shadow: none; }
+    .wkc-bar.is-holiday { border-radius: 2px; background: var(--wkc-accent); }
+    .wkc-bar.is-own { background: var(--wkc-text); }
+    .wkc-bar.is-promise { background: transparent; box-shadow: inset 0 0 0 2px var(--wkc-text); }
     .wkc-bars .wkc-more { display: none; }
 }
 @media (max-width: 700px) {

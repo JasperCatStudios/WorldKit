@@ -316,7 +316,7 @@
 }
 .snpc-fight-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .snpc-fight-name { font-family: var(--rpg-type, monospace); font-size: 1.05rem; }
-.snpc-fight-weapon { font-size: 0.78rem; font-style: italic; color: #c8bfb2; }
+.snpc-fight-weapon { font-size: 0.85rem; font-style: italic; color: #c8bfb2; }
 .snpc-fight-downtag { font-weight: 700; color: #e8d6b9; }
 .snpc-fight-pool { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; }
 .snpc-fight-pool-label { width: 2.4em; font-weight: 600; }
@@ -459,7 +459,7 @@
 .snpc-hist-del:hover { background: #6b2a27 !important; }
 .snpc-hist-sides { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 12em); align-items: end; gap: 6px 8px; }
 .snpc-hist-side, .snpc-hist-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; }
-.snpc-hist-label { font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; color: #b3a995; }
+.snpc-hist-label { font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase; color: #b3a995; }
 .snpc-hist-sideline { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .snpc-hist-sideline input { flex: 1 1 auto; }
 .snpc-hist-you { flex: 0 0 auto; padding: 3px 8px; border-radius: 999px; background: #4a4237; border: 1px solid #a4947d; color: #f3e7cf; font-size: 0.85rem; white-space: nowrap; }
