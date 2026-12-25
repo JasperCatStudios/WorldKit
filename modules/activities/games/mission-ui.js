@@ -28,7 +28,7 @@ import { partyScale, fitFoe, onlyOpenedBy } from '../../../src/mission-balance.j
 import { sheetGate, playerRecord, armPeople } from '../../../src/ui-starter-sheet.js';
 import { healerOf } from '../../../src/combat-healers.js';
 import { missionMinutes } from '../../../src/mission-orders.js';
-import { runDrawn, drawnFightOpen, giveOne } from './mission-draw.js';
+import { runDrawn, drawnFightOpen, giveOne, dealRequest } from './mission-draw.js';
 import { missionStory, dropOrders, pastMissions, trophyShelf, askFallen, theDead } from './mission-story.js';
 import {
     missionOffer, saveMissionOffer, currentDay, saveStore, partnerList, cardOf, userName, askPartner, askGroup, settleActivity, inventoryActive, missionRun, saveMissionRun, missionBest, noteMission, logMission, shelveTrophies, missionDead, markDead, activityStore, activitySettings, saveActivitySettings,
@@ -215,6 +215,29 @@ export function maybeOrders(rng = Math.random) {
         if (given) toastr.info(`Your next reply brings a mission: ${given.name}${given.giver ? `, from ${given.giver}` : ''}. It waits under Missions.`, 'Worldkit');
         return given;
     } catch (err) { console.warn('[Worldkit] could not hand out a mission', err); return null; }
+}
+
+/**
+ * A mission for somebody to ask the player along on by text, not kept yet: { typeId, missionId, giver, run, at, name, blurb, what },
+ * or null when none can be given now (no world, no sheet, no mission, or one under way already).
+ */
+export function missionRequest(giver) {
+    try {
+        if (!activityStore() || missionRun()) return null;
+        const w = world();
+        return w ? dealRequest(w, kitFor(w), giver) : null;
+    } catch (err) { console.warn('[Worldkit] could not draw a mission to ask for', err); return null; }
+}
+
+/**
+ * Keeps a mission asked for by text as the one waiting under Missions, in place of any other that waits. The story is not
+ * told: the texts are where it was given. False when no chat is open or the world has no such mission any more.
+ */
+export function takeMissionRequest(offer) {
+    const w = world();
+    if (!w || !offer || offer.typeId !== w.type.id || !w.missions.some(m => m.id === offer.missionId)) return false;
+    dropOrders();
+    return saveMissionOffer({ typeId: offer.typeId, missionId: offer.missionId, giver: offer.giver || '', run: offer.run, at: Date.now() });
 }
 
 /* ------------------------------------------------------------------ choosing */

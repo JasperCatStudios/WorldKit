@@ -91,6 +91,14 @@ export const isDockOpen = () => Boolean(root?.isConnected);
 
 export function toggleDock() { if (isDockOpen()) closeDock(); else openDock(); }
 
+/** A place somebody asked to meet at, from a pin in their text (src/phone-invites-core.js): shown once the map is drawn. */
+let meet = null;
+/** Opens the map on the card of a place to meet at: who asked, and the way there. */
+export function openDockAt(placeId, who = '') {
+    meet = { id: String(placeId || ''), who: String(who || '') };
+    if (isDockOpen()) refreshDock(); else openDock();
+}
+
 export function openDock() {
     if (isDockOpen()) { refreshDock(); return; }
     root = el('aside', 'wk-exp-dock');
@@ -238,7 +246,14 @@ function startMap(host, ui) {
         if (!set.worldMap) view = 'room';
         if (isMapped(startId)) go(startId, startId === last?.place ? last : null, { quiet: true, keep: true }); else arrive(startId);
         if (scenePlace && !storyId) noMap(scenePlace);
+        if (meet) { const m = meet; meet = null; if (known(m.id)) showMeet(m); }
         if (view === 'world') worldMap.focus(); else stage.focus({ preventScroll: true });
+    }
+    /** The card of a place somebody asked to meet at by text. Going there tells the story, as any walk does. */
+    function showMeet(m) {
+        const who = m.who || 'Somebody';
+        if (m.id === hereId) { say(nameOf(m.id), `${who} wants to meet you here, and you are here.`, [button('OK', 'is-quiet', showPlace)]); return; }
+        say(nameOf(m.id), `${who} wants to meet you here.`, [button(company ? `Go there with ${company}` : 'Go there', '', () => travel(m.id), 'fa-person-walking'), button('Not now', 'is-quiet', showPlace)]);
     }
 
     /** The mapped place a scene is in: the Scene's own, else the one its words mean (a kit's place the Scene does not know). '' when there is none. */

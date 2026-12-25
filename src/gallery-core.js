@@ -62,6 +62,16 @@ export function isGalleryPath(path) {
     return str(path).startsWith(GALLERY_PATH_PREFIX) || /^\/user\/images\/[A-Za-z0-9_-]+-[a-z0-9]{4,}\/[^/]+$/.test(str(path));
 }
 
+/**
+ * Whether a gallery file can be shown as it is in an <img> of the phone: in the shared gallery folder, a character's own folder,
+ * or any other folder under user/images (a gallery may hold pictures kept elsewhere: an older folder, a short card id), with no
+ * quote, angle bracket, space or "..". The phone used to check isGalleryPath alone, so such a picture showed blank there.
+ */
+export function isShownImagePath(path) {
+    const p = String(path ?? '');
+    return /^\/user\/images\/[^"'<>\s\\]+$/.test(p) && !p.includes('..');
+}
+
 export function canBeNsfw(category) {
     return NSFW_CATEGORIES.includes(category);
 }

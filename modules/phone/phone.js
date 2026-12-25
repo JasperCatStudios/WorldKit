@@ -25,7 +25,7 @@ import { mountVectorPanel } from '../../src/ui-vectors.js';
 import { pickVisionImages, buildVisionContent, fitSize, visionKeysOf, shouldRetryWithoutImages, visionReport, newestPlayerPhoto, MAX_VISION_IMAGES, VISION_SIDE, VISION_QUALITY } from '../../src/phone-vision.js';
 import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge, chooseBridge, bridgeText, markShown, agoText } from '../../src/phone-bridge.js';
 import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArrival, arrivalText } from '../../src/phone-bridge.js';
-import { normalizeNsfwSwitches, normalizeGallerySending, isGalleryPath, galleryPhotoText, galleryPhotoPrompt } from '../../src/gallery-core.js';
+import { normalizeNsfwSwitches, normalizeGallerySending, isShownImagePath, galleryPhotoText, galleryPhotoPrompt } from '../../src/gallery-core.js';
 import { mountNsfwSwitches, mountGallerySending } from '../../src/ui-phone-nsfw.js';
 import { keepDrawnPicture, discardKeptPicture, pickGalleryPicture, rollGalleryPicture, markGallerySent, nsfwOnForName, galleryCharacterFor, galleryFor } from '../../src/gallery-phone.js';
 import { movablePictures, movePictures, moveOfferText, elsewhereText } from '../../src/phone-picture-move-core.js';
@@ -36,6 +36,9 @@ import { detectImageRequest, needsContextResolution, llmResolveMessages, parseLl
 import { followNames, forStory } from '../../src/who.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
+import { normalizeInvites, normalizeInviteState, countInvite, inviteDue, recentPeople, pickSender, pickInvite, pickPin, inviteReason, answerText, normalizeInvite, inviteStatus, STORY_LOOKBACK } from '../../src/phone-invites-core.js';
+import { inviteKit, recentActivities, circleMatesNow, exploreReady, meetingPlaces, openMeeting } from '../../src/phone-invites.js';
+import { mountInvites } from '../../src/ui-phone-invites.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 const MODULE_NAME = 'sillynpc_phone';
@@ -147,6 +150,8 @@ const defaults = {
     galleryPictures: { enabled: false, chance: 20, notWithinDays: 3 },   // fork: unprompted texts may carry a WorldKit gallery picture
     randomPictures: { enabled: false, chance: 10, perDay: 3, pool: [] },  // fork: unprompted texts may come with a picture drawn just now
     imageCheck: { mode: '', ok: false, at: 0 },                          // fork: the last check of the picture connection
+    invites: {},            // fork: invites to activities and mission requests by text (src/phone-invites-core.js)
+    inviteState: {},        // fork: when the last invite came, and how many today
     current: ''             // the conversation currently open
 };
 
@@ -206,6 +211,8 @@ function loadSettings() {
     settings.galleryPictures = normalizeGallerySending(settings.galleryPictures);
     settings.randomPictures = normalizeRandomPictures(settings.randomPictures);
     settings.imageCheck = normalizeImageCheck(settings.imageCheck);
+    settings.invites = normalizeInvites(settings.invites);
+    settings.inviteState = normalizeInviteState(settings.inviteState);
     // The old "also bring them to the player" tick on the texts setting became its own setting: whoever had it on
     // keeps arrivals in the same mode as their texts.
     if (settings.bridge && settings.bridge.arrive === true && (!settings.arrival || !settings.arrival.mode)) {
@@ -3013,6 +3020,14 @@ function registerPhoneTextsCommand() {
             unnamedArgumentList: arg('cancel (take the request back) or status (say where it stands); leave empty to have your phone contacts arrive in the next scene'),
             helpString: 'Manual only. Forces the people you have been texting to arrive in the next scene, once (Phone contacts enter the next scene). Works only when that setting is Manual (button). /phone-bring-contacts cancel takes it back; /phone-bring-contacts status says where it stands. This is separate from /phone-send-texts, which sends the texts themselves.',
         }));
+        SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+            name: 'phone-invite',
+            aliases: ['phone-plans'],
+            callback: phoneInviteCommand,
+            returns: 'nothing',
+            unnamedArgumentList: arg('a contact\'s name (they write), or activity or mission (that kind only); leave empty for somebody picked as the setting picks them'),
+            helpString: 'Has somebody text you an invite to an activity or a mission request now (Invites and mission requests in the phone settings). Works in every mode but Off, and needs the Activities module on.',
+        }));
     } catch (e) { console.warn('[Phone] could not register the phone slash commands', e); }
 }
 /**
@@ -3819,14 +3834,19 @@ async function regenerateAfter(ts) {
     renderBubbles();
 }
 
-async function fireInitiative(contactId, reason) {
-    if (busy) return;
+/**
+ * A text the contact writes by themselves. `invite` (fork, phone-invites-core.js): the text asks the player to something, and
+ * the invite rides on its last message, with no picture beside it. Returns whether anything was written.
+ */
+async function fireInitiative(contactId, reason, { invite = null } = {}) {
+    if (busy) return false;
     const names = contactMembers(contactId);
-    if (!names.length) return;
+    if (!names.length) return false;
     // fork: now and then the text carries a picture from the character's WorldKit gallery
-    const pic = !isGroup(contactId) && rollGalleryPicture() ? pickGalleryPicture(names[0]) : null;
+    const pic = !invite && !isGroup(contactId) && rollGalleryPicture() ? pickGalleryPicture(names[0]) : null;
     // fork: or, now and then, a picture drawn just now (phone-random-pictures-core.js)
-    const rnd = !pic && !isGroup(contactId) ? planRandomPicture(contactId, names[0]) : null;
+    const rnd = !invite && !pic && !isGroup(contactId) ? planRandomPicture(contactId, names[0]) : null;
+    let sent = false;
     const rq = beginRequest(contactId); renderBubbles();
     try {
         const withPic = pic ? `\n[${galleryPhotoPrompt(pic.entry, galleryNameOf)}]` : rnd ? `\n[${RANDOM_PICTURE_PROMPT}]` : '';
@@ -3837,6 +3857,8 @@ async function fireInitiative(contactId, reason) {
                 else if (rnd && i === 0) pushRandomPhoto(contactId, rnd, m.text, m.name);
                 else pushMsg(contactId, 'char', m.text, m.name);
             });
+            if (invite) { const th = threadOf(contactId); const last = th[th.length - 1]; if (last?.who === 'char') last.invite = invite; }
+            sent = true;
             const st = stateOf(contactId);
             st.lastInitiative = Date.now();
             st.todayCount = (st.todayCount || 0) + 1;
@@ -3850,9 +3872,10 @@ async function fireInitiative(contactId, reason) {
         // an unprompted text failing is not worth a pop-up; only log real errors
         if (isCurrent(rq) && !(e && (e.name === 'AbortError' || e.name === 'TimeoutError'))) console.error('[Phone] initiative error', e);
     }
-    if (!isCurrent(rq)) return;
+    if (!isCurrent(rq)) return sent;
     finishRequest(rq);
     renderBubbles();
+    return sent;
 }
 
 /* ============================================================
@@ -3865,17 +3888,14 @@ let lastUserActivity = Date.now();
 function markActivity() { lastUserActivity = Date.now(); }
 
 function initiativeTick() {
-    if (!settings.enabled || !settings.initiative || !apiKey() || busy) return;
+    if (!settings.enabled || !settings.initiative || !apiKey() || busy || inviting) return;
     const away = awayFromScene();
     const names = contactList().filter(n => !chatInfo(n) && away(n));
     if (!names.length) return;
 
     const now = new Date();
     const clock = sceneClock(undefined, 'phone');
-    const hour = clock ? clock.hour : now.getHours();
-    const qf = settings.quietFrom, qt = settings.quietTo;
-    const quiet = qf === qt ? false : (qf < qt ? (hour >= qf && hour < qt) : (hour >= qf || hour < qt));
-    if (quiet) return;
+    if (quietNow(clock)) return;
 
     const dayKey = clock ? clock.dateText : now.toDateString();
 
@@ -3942,6 +3962,148 @@ function initiativeTick() {
 }
 
 /* ============================================================
+   INVITES BY TEXT (fork)
+   Somebody the player was with lately, or in a circle with them,
+   texts to do an activity together or asks them along on a mission:
+   Accept / Not now under the text, a map pin of where to meet with
+   Explore on. Rules: src/phone-invites-core.js. Nothing of it runs
+   with the phone or Activities off.
+   ============================================================ */
+function quietNow(clock) {
+    const hour = clock ? clock.hour : new Date().getHours();
+    const qf = settings.quietFrom, qt = settings.quietTo;
+    return qf === qt ? false : (qf < qt ? (hour >= qf && hour < qt) : (hour >= qf || hour < qt));
+}
+
+/** Who may write an invite now: { name, recent, circle } for each, nobody in the scene with the player. */
+function inviteCandidates() {
+    const away = awayFromScene();
+    const dead = new Set((inviteKit()?.dead?.() || []).map(n => String(n).toLowerCase()));
+    const names = [...new Set(characters.map(c => c?.name).filter(Boolean))].filter(n => away(n) && !dead.has(n.toLowerCase()));
+    if (!names.length) return [];
+    const texts = names.map(n => { const th = settings.threads[n]; const last = Array.isArray(th) && th.length ? th[th.length - 1] : null; return last ? { name: n, ts: last.ts } : null; }).filter(Boolean);
+    let story = [];
+    try {
+        const lines = (getContext().chat || []).slice(-STORY_LOOKBACK).filter(m => m && !m.is_system).map(m => `${m.name || ''}: ${m.mes || ''}`);
+        story = names.filter(n => lines.some(l => messageInvolves(n, l)));
+    } catch { /* no chat */ }
+    const recent = recentPeople({ texts, activities: recentActivities(), story, now: Date.now(), days: settings.invites.recentDays });
+    const circles = settings.invites.circles ? circleMatesNow(names) : new Map();
+    return names.filter(n => recent.has(n) || circles.has(n)).map(n => ({ name: n, recent: recent.get(n) || '', circle: circles.get(n) || '' }));
+}
+
+let inviting = false;
+/**
+ * Has somebody text an invite now. `name`: who writes (a contact asked by hand), else one is picked. `want`: 'activity' or
+ * 'mission' to ask for one kind. Returns { ok, name } or { ok: false, why } in plain words.
+ */
+async function sendInvite({ name = '', want = '' } = {}) {
+    if (!settings.enabled) return { ok: false, why: 'The phone is off.' };
+    if (settings.invites.mode === 'off') return { ok: false, why: 'Invites are off in the phone settings.' };
+    const kit = inviteKit();
+    if (!kit) return { ok: false, why: 'Invites need the Activities module on and a chat open.' };
+    if (busy || inviting) return { ok: false, why: 'The phone is busy writing another text.' };
+    inviting = true;
+    try {
+        const sender = name ? { name } : pickSender(inviteCandidates(), { last: settings.inviteState.from });
+        if (!sender) return { ok: false, why: 'Nobody can write: nobody you texted, did an activity with or saw in the story lately is away from you now, and nobody is in a circle with you.' };
+        // The mission is drawn first, so the text can name it.
+        const offer = want !== 'activity' && settings.invites.missions ? kit.missionRequest(sender.name) : null;
+        const choice = pickInvite({ activities: kit.list(), missionOk: Boolean(offer), cfg: settings.invites, want });
+        if (!choice) return { ok: false, why: want === 'mission' ? 'No mission can be given now: it needs a world with missions, your sheet, and no mission under way.' : 'There is nothing to invite you to: the activities are switched off here.' };
+        const activity = choice.kind === 'activity' ? choice.activity : null;
+        const place = settings.invites.pins && await exploreReady() ? pickPin(await meetingPlaces(), activity) : null;
+        const invite = normalizeInvite({
+            kind: choice.kind, id: activity ? activity.id : kit.missionTile(), label: activity ? activity.label : offer.name,
+            icon: activity ? activity.icon : 'fa-dungeon', place, offer: activity ? null : offer, state: 'open',
+        });
+        if (busy) return { ok: false, why: 'The phone is busy writing another text.' };
+        const ok = await fireInitiative(sender.name, inviteReason({ user: name1, invite: choice, place, mission: offer }), { invite });
+        if (!ok) return { ok: false, why: `${sender.name}'s text could not be written. The phone's connection may be down.` };
+        settings.active[sender.name] = true;   // whoever texts is on the phone
+        const clock = sceneClock(undefined, 'phone');
+        settings.inviteState = countInvite(settings.inviteState, { now: Date.now(), sc: clock ? clock.ms : null, day: clock ? clock.dateText : new Date().toDateString(), from: sender.name });
+        saveSettings();
+        renderButton();
+        renderBubbles(true);
+        return { ok: true, name: sender.name };
+    } finally { inviting = false; }
+}
+
+/** Once a real minute: an invite by itself, when the settings say one is due. */
+function inviteTick() {
+    if (!settings.enabled || busy || inviting || !apiKey()) return;
+    if (!['every', 'random'].includes(settings.invites.mode) || !inviteKit()) return;
+    const clock = sceneClock(undefined, 'phone');
+    if (quietNow(clock)) return;
+    const day = clock ? clock.dateText : new Date().toDateString();
+    if (!inviteDue(settings.invites, settings.inviteState, { now: Date.now(), day, storyMs: clock ? clock.ms : null })) return;
+    sendInvite().then(r => { if (!r.ok) console.debug('[Phone] no invite this time:', r.why); }).catch(e => console.warn('[Phone] invite failed', e));
+}
+
+/** The card under a text that invites: what to, a pin of where, and the answer buttons (or how it was answered). */
+function inviteHtml(m) {
+    const inv = normalizeInvite(m.invite);
+    if (!inv) return '';
+    const ts = escapeHtml(m.ts);
+    const icon = inv.icon || (inv.kind === 'mission' ? 'fa-dungeon' : 'fa-calendar-check');
+    const what = inv.kind === 'mission' ? 'Mission request' : 'Invite';
+    const pin = inv.place ? `<button type="button" class="rph-pin" data-ts="${ts}" title="Show it on the map"><i class="fa-solid fa-location-dot"></i><span>${escapeHtml(inv.place.name)}</span></button>` : '';
+    const end = inv.state === 'open'
+        ? `<div class="rph-inv-acts"><button type="button" class="rph-inv-yes" data-ts="${ts}">Accept</button><button type="button" class="rph-inv-no" data-ts="${ts}">Not now</button></div>`
+        : `<div class="rph-inv-done">${escapeHtml(inviteStatus(inv))}</div>`;
+    return `<div class="rph-invite"><div class="rph-inv-head"><i class="fa-solid ${icon}"></i><span><small>${what}</small><b>${escapeHtml(inv.label)}</b></span></div>${pin}${end}</div>`;
+}
+
+/** The player answers an invite with its button: the activity opens with them, or the mission waits under Missions. */
+function answerInvite(cur, ts, yes) {
+    const hit = msgAt(cur, ts);
+    const inv = hit && normalizeInvite(hit.m.invite);
+    if (!inv || inv.state !== 'open') return;
+    const sender = hit.m.name || baseName(cur);
+    if (yes) {
+        const kit = inviteKit();
+        if (!kit) { toastr.info('Switch the Activities module on and open a chat to accept.', PRODUCT_NAME); return; }
+        if (inv.kind === 'mission') {
+            if (kit.waiting() && !window.confirm('Another mission is waiting under Missions. Take this one in its place?')) return;
+            if (!kit.takeMission(inv.offer)) { toastr.warning('This mission cannot be given any more: the world or its missions have changed.', PRODUCT_NAME); return; }
+            const tile = kit.missionTile();
+            if (tile) kit.open(tile, sender);
+        } else if (!kit.open(inv.id, sender)) { toastr.warning(`${inv.label} is not there any more.`, PRODUCT_NAME); return; }
+    }
+    hit.m.invite = { ...hit.m.invite, state: yes ? 'yes' : 'no' };
+    pushMsg(cur, 'user', answerText(inv, yes), name1 || 'You');
+    stateOf(cur).ignored = 0;
+    saveSettings();
+    renderBubbles(true);
+}
+
+/** A pin in a text: the map opens on that place, with the way there. */
+async function showInvitePin(cur, ts) {
+    const hit = msgAt(cur, ts);
+    const inv = hit && normalizeInvite(hit.m.invite);
+    if (!inv?.place) return;
+    if (!(await openMeeting(inv.place.id, hit.m.name || baseName(cur)))) toastr.info(`${inv.place.name}: switch Explore on in the Scene module to see it on the map.`, PRODUCT_NAME);
+}
+
+/** "Ask for plans" in the wand menu: the open contact writes one, or somebody is picked when a group is open. */
+async function askForPlans() {
+    const cur = currentContact();
+    const one = cur && !isGroup(cur) && !chatInfo(cur) ? baseName(cur) : '';
+    const r = await sendInvite({ name: one });
+    if (!r.ok) toastr.info(r.why, PRODUCT_NAME);
+}
+
+function phoneInviteCommand(_args, value) {
+    const v = String(value ?? '').trim();
+    const want = /^missions?$/i.test(v) ? 'mission' : /^activit(y|ies)$/i.test(v) ? 'activity' : '';
+    const who = want ? '' : v;
+    if (who && !characters.some(c => c?.name === who)) { toastr.info(`Nobody called "${who}" is on the phone.`, PRODUCT_NAME); return ''; }
+    sendInvite({ name: who, want }).then(r => { if (!r.ok) toastr.info(r.why, PRODUCT_NAME); });
+    return '';
+}
+
+/* ============================================================
    UI — a floating arc of bubbles on the right, wheel-scrolled,
    older ones fading out
    ============================================================ */
@@ -3991,6 +4153,7 @@ function ensureLayer() {
                         <div class="rph-wi" id="rph-voice"><i class="fa-solid fa-microphone"></i><span>Voice message</span></div>
                         <div class="rph-wi" id="rph-photo"><i class="fa-solid fa-camera"></i><span>Ask for a photo</span></div>
                         <div class="rph-wi" id="rph-gallery"><i class="fa-solid fa-images"></i><span>Pictures</span></div>
+                        <div class="rph-wi" id="rph-plans"><i class="fa-solid fa-calendar-check"></i><span>Ask for plans</span></div>
                     </div>
                     <input type="file" id="rph-file" multiple style="display:none">
                     <input type="text" id="rph-input" placeholder="" maxlength="800">
@@ -4038,6 +4201,7 @@ function ensureLayer() {
         $('#rph-voice').on('click', () => askForVoiceMessage());
         $('#rph-photo').on('click', () => askForPhoto());
         $('#rph-gallery').on('click', () => openGallery());
+        $('#rph-plans').on('click', () => { void askForPlans(); });
         refreshPhotoBtn();
         $('#rph-input').on('keydown', (e) => {
             e.stopPropagation();
@@ -4375,6 +4539,8 @@ function renderBubbles(force) {
             inner = `<div class="rph-text">${escapeHtml(stripNamePrefix(kind.text, mine ? null : shownName))}</div>`;
         }
 
+        // fork: a text that invites carries its card (phone-invites-core.js)
+        if (!mine && m.invite) inner += inviteHtml(m);
         // a status line: a system event, or a remark in brackets with nothing after it
         const status = kind.type === 'system' || (kind.type === 'note' && !kind.text);
         // (2.0.1) every message can be edited or deleted — the same small icons as ↻
@@ -4471,7 +4637,7 @@ function imgTag(ref, allowLink) {
         return `<img class="rph-img" data-key="${escapeHtml(ref)}"${u ? ` src="${escapeHtml(u)}"` : ''} alt="" draggable="false" decoding="async">`;
     }
     // fork: a WorldKit gallery picture is a file in SillyTavern's own images folder
-    const src = isGalleryPath(ref) && !/["'<>\s]/.test(String(ref)) ? escapeHtml(ref)
+    const src = isShownImagePath(ref) ? escapeHtml(ref)
         : allowLink && /^https:\/\/[^\s"'<>]+$/i.test(String(ref || '')) ? escapeHtml(ref) : safeImg(ref);
     return `<img class="rph-img" src="${src}" draggable="false" decoding="async">`;
 }
@@ -4595,6 +4761,10 @@ function onStackClick(e) {
     const dl = tgt.closest('.rph-del-btn');
     if (dl && cur) { e.stopPropagation(); askDelete(cur, dl, Number(dl.dataset.ts)); return; }
     if (tgt.closest('.rph-edit')) return;      // typing in the editor is not a click on the bubble
+    const iv = tgt.closest('.rph-inv-yes, .rph-inv-no');
+    if (iv && cur) { e.stopPropagation(); answerInvite(cur, Number(iv.dataset.ts), iv.classList.contains('rph-inv-yes')); return; }
+    const pin = tgt.closest('.rph-pin');
+    if (pin && cur) { e.stopPropagation(); void showInvitePin(cur, Number(pin.dataset.ts)); return; }
     const stop = tgt.closest('.rph-photo-stop');
     if (stop) { e.stopPropagation(); cancelPhotos(); return; }
     const redo = tgt.closest('.rph-photo-redo');
@@ -5195,6 +5365,7 @@ function settingsHtml() {
             <label class="checkbox_label"><input type="checkbox" id="rph-vision"><span>${t('set_vision')}</span></label>
             </div>
 
+            <div class="rph-box" id="rph-invites"></div>
             <div class="rph-box" id="rph-gallery-send"></div>
             <div class="rph-box" id="rph-gallery-move" style="display:none"></div>
             <div class="rph-box" id="rph-random-pics"></div>
@@ -5504,6 +5675,7 @@ function setupUI() {
     $('#rph-vision').prop('checked', settings.vision !== false).on('change', function () { settings.vision = this.checked; saveSettings(); });
     // Fork: the NSFW switch for each character, read by the WorldKit galleries (src/ui-phone-nsfw.js).
     try { mountNsfwSwitches(document.getElementById('rph-nsfw'), settings, saveSettings); } catch (e) { console.warn('[Phone] NSFW switches failed', e); }
+    try { mountInvites(document.getElementById('rph-invites'), settings, saveSettings, { sendNow: () => sendInvite() }); } catch (e) { console.warn('[Phone] invite settings failed', e); }
     try { mountGallerySending(document.getElementById('rph-gallery-send'), settings, saveSettings); } catch (e) { console.warn('[Phone] gallery sending settings failed', e); }
     try { mountRandomPictures(document.getElementById('rph-random-pics'), settings, saveSettings, { mode: detectImageMode, drawing: () => !!imgCfg().enabled, ready: imgReady, listWorkflows: wfList }); } catch (e) { console.warn('[Phone] random picture settings failed', e); }
 
@@ -5878,5 +6050,7 @@ jQuery(() => {
     // the initiative engine keeps ticking regardless of which chat is open — or none at all
     setInterval(initiativeTick, 60000);
     setTimeout(initiativeTick, 15000);
+    // fork: invites by text, half a minute apart from the texts, so the two never ask at the same moment
+    setTimeout(() => { inviteTick(); setInterval(inviteTick, 60000); }, 45000);
     setInterval(renderBubbles, 60000);   // refresh the "5 min ago" labels
 });

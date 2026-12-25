@@ -792,6 +792,7 @@ These two commands only work in **Manual** mode. See the [Phone](#phone) section
 
 - **`/phone-send-texts`**: sends your recent phone texts along with your next reply. Type `/phone-send-texts cancel` to cancel a pending send, or `/phone-send-texts status` to see what is pending.
 - **`/phone-bring-contacts`**: has your phone contacts arrive in the next scene. It takes the same `cancel` and `status` arguments.
+- **`/phone-invite`**: has somebody text you an invite or a mission request now. It works in every invites mode but **Off**. Add a name to choose who writes (`/phone-invite Mira`), or `activity` or `mission` to ask for one kind.
 
 ### Tips and gotchas
 
@@ -853,6 +854,26 @@ These are in **Modules**, under **Phone**.
   - **Quiet hours**: times when they do not text.
 - **Notify** and **Sound**: how you are told a message has arrived.
 - **Let characters see the photos I send**: if on, characters can see photos you send.
+
+#### Invites and mission requests
+
+People text you to do an activity together, or ask you along on a mission. Under the text are **Accept** and **Not now**.
+
+- **Accept** on an invite opens that activity with them. **Accept** on a mission request keeps the mission under **Missions**, marked as from them, and opens it. The story is not told about the request: the texts are where it was given.
+- **Not now** answers them with a short text from you, and nothing opens.
+- With Explore on, a text can carry a pin of the place to meet. Tap it to open the map on that place, with **Go there**.
+
+Who can write: somebody you texted, did an activity with or saw in the last 40 messages of the story within the last days you set, and, with Cognition's **Circles** on, somebody in a circle with you. A circle counts while it does not see you as Disliked or Hated, and the person does not see you as an enemy. Your persona needs a card in the family tree for circles to count. Nobody in the scene with you texts, and nobody who died.
+
+It needs the **Activities** module on and a chat open. Mission requests also need a world with missions and your sheet.
+
+- **How they come**:
+  - **At random**: about one every so many minutes on average (180 to start with).
+  - **Every so often**: one each time so many minutes have passed (240 to start with). These are minutes of the story when it keeps a clock, else real ones.
+  - **Only when I ask**: none come by themselves. Use **Ask for plans** in the phone's magic wand menu (the open contact writes), **Send one now** in the settings, or `/phone-invite`.
+  - **Off**: none come and none can be asked for.
+- **At most a day**: 3 to start with. Quiet hours count too, except for one you ask for.
+- **Invites to activities**, **Mission requests**, **A map pin of where to meet** and **People in a circle with you** can each be switched off.
 
 #### Sending phone texts to the main chat
 
