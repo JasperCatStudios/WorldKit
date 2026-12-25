@@ -739,7 +739,7 @@ function drawMap(win, ctx, w, mission, run, news = '') {
                     const scene = sceneFor(mission, w.type.id);
                     const over = still?.key === hereKey();
                     if (over) for (const old of still.root.querySelectorAll('.wk-arr')) old.remove();
-                    await playChest(frame, { typeId: w.type.id, items: out.loot.map(i => (i.qty > 1 ? `${i.qty} x ${i.name}` : i.name)), trap: !out.trap ? '' : out.spotted ? 'seen' : 'sprung', word: 'Empty', over, scene: over ? '' : scene.back || scene.mid || '' });
+                    await playChest(frame, { typeId: w.type.id, items: out.loot.map(i => (i.qty > 1 ? `${i.qty} x ${i.name}` : i.name)), trap: !out.trap ? '' : out.spotted ? 'seen' : 'sprung', word: core.chestWord(run), over, scene: over ? '' : scene.back || scene.mid || '' });
                 } catch (err) { console.warn('[Worldkit] the chest could not be shown', err); } finally { walking = false; }
             }
             if (alive()) redraw(news);
@@ -864,11 +864,11 @@ function drawMap(win, ctx, w, mission, run, news = '') {
             if (key.startsWith(`${run.id}:`) && !calm()) { frame.append(scene); Promise.race([scene.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, fill: 'both' }).finished, new Promise(r => setTimeout(r, 700))]).finally(() => scene.remove()); } else scene.remove();
         }
     }
-    // More than the frame has room for is turned into pages.
+    // More than the frame has room for is turned into pages. The keepsakes to choose from begin on the first one.
     const inner = el('div', 'wk-mission-card-in');
     inner.append(...card.childNodes);
     card.append(inner);
-    attachPages(inner, { key: () => `${run.id}:${run.at}:${things.join()}` });
+    attachPages(inner, { key: () => `${run.id}:${run.at}:${things.join()}`, loose: '.wk-keep-cards' });
     frame.append(card);
     root.append(keepsakeRow(run), frame, legend, party, foot);
     // The map stays where it was looked at; the first time, and after a step, where the party stands is in sight.

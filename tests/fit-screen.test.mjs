@@ -17,6 +17,13 @@ test('a group that fits a page is not cut in two', () => {
     const group = { kids: [{ h: 40 }, { h: 40 }] };
     assert.deepEqual(packPages([{ h: 50 }, group], how(100)).map(p => p.length), [1, 1]);
 });
+test('a list of choices begins on the page it is asked on, and goes on on the next', () => {
+    const cards = { kids: [{ h: 40 }, { h: 40 }, { h: 40 }] };
+    const pages = packPages([{ h: 50 }, cards, { h: 10 }], { ...how(130), loose: n => n === cards });
+    assert.deepEqual(pages.map(p => p.map(n => n.h)), [[50, 40, 40], [40, 10]]);
+    const one = [{ h: 50 }, cards];
+    assert.equal(packPages(one, { ...how(170), loose: n => n === cards }).length, 1);
+});
 test('a heading goes with what it is the heading of', () => {
     const title = { h: 10, title: true };
     const pages = packPages([{ h: 85 }, title, { h: 60 }], how(100));

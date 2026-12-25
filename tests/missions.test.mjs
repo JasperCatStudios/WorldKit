@@ -595,3 +595,17 @@ test('Share a Meal is an activity in every world, with food from the pack first'
     assert.deepEqual(got.map(c => [c.recipe.name, c.grade, c.own]), [['Stew', 'perfect', true], ['Old roast', 'good', true], ['Stew', 'fair', false], ['Pie', 'fair', false]]);
     assert.equal(new Set(got.map(c => c.id)).size, got.length);
 });
+
+test('a chest is only called empty when nothing is in it: keepsakes to choose from are not nothing', () => {
+    const m = mission(); const run = start();
+    go(m, run, 'b'); win(m, run); if (run.offer) core.takeOffer(run);
+    go(m, run, 'c');
+    const out = core.openChest(m, run, { rng: seeded(3) });
+    assert.deepEqual(out.loot, []);
+    assert.ok(run.offer.length > 1);
+    assert.equal(core.chestWord(run), 'Choose one');
+    run.offer = run.offer.slice(0, 1);
+    assert.equal(core.chestWord(run), 'A keepsake');
+    run.offer = null;
+    assert.equal(core.chestWord(run), 'Empty');
+});
