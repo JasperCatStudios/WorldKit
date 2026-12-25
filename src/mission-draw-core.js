@@ -197,7 +197,7 @@ export function playRound(mission, run, action, { rng = Math.random, nameOf = ()
             const who = roll.kind === 'critical' ? upSquad(run) : [worst];
             for (const x of who) x.hearts = Math.min(HEARTS, x.hearts + (roll.kind === 'hit' ? 1 : 2));
             p.helped++;
-            lines.push({ kind: 'squad', text: roll.kind === 'critical' ? `${p.name} gets everybody back on their feet.` : worst === p ? `${p.name} binds the wound and stands up straighter.` : `${p.name} pulls ${worst.name} back and binds the wound.`, roll });
+            lines.push({ kind: 'squad', text: roll.kind === 'critical' ? `${p.name} sees to everybody's wounds.` : worst === p ? `${p.name} binds the wound and stands up straighter.` : `${p.name} pulls ${worst.name} back and binds the wound.`, roll });
             continue;
         }
         if (act === 'guard') {

@@ -123,6 +123,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
     /** Every line said or logged, in order: { who, text, kind: 'bot' | 'user' | 'system' }. */
     const lines = [];
     let sayHandler = null;
+    let talkNo = 0;
     let returnFocus = null;
     let lastTo = '';
 
@@ -281,8 +282,10 @@ export function createActivityWindow({ onClose, onBack } = {}) {
             setTab(on ? 'help' : 'chat');
             applyPanels();
         },
+        /** Which conversation this is. An answer that was asked for in an earlier one is not said in this one. */
+        talkNo: () => talkNo,
         /** Starts a new conversation (the talk of a new session). */
-        resetTalk() { api.setTalkTo([]); lines.length = 0; chat.replaceChildren(); preview.textContent = ''; },
+        resetTalk() { talkNo += 1; api.setTalkTo([]); lines.length = 0; chat.replaceChildren(); preview.textContent = ''; },
         /** kind: 'bot' (the partner), 'user', 'system' (shows in the Log tab only), 'typing' (removed by removeTyping). */
         addLine(name, text, kind = 'bot') {
             const line = kind !== 'typing' ? { who: name, text, kind } : null;

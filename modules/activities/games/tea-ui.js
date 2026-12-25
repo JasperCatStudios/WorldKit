@@ -9,7 +9,7 @@ import {
 } from '../../../src/activity-host-core.js';
 import { normalizeActionKey, actionKeyLabel } from '../../../src/activity-config-core.js';
 import { term } from '../../../src/activity-terms.js';
-import { activitySettings, cardOf, settleActivity, rememberTaste, sfx, startMusic, stopMusic } from '../activities-runtime.js';
+import { activitySettings, cardOf, settleActivity, useOneUp, rememberTaste, sfx, startMusic, stopMusic } from '../activities-runtime.js';
 import { talker } from './harvest-ui.js';
 import { createHostTable } from './host-table.js';
 import { whenGone } from './gone.js';
@@ -34,7 +34,7 @@ const GRADE_TEXT = { perfect: 'Perfect', good: 'Good', fair: 'Fair', poor: 'Poor
 /**
  * @param {object} win the activity window handle
  * @param {{ partner: string, label: string, preset: object, activityId?: string,
- *   teas: { name: string, mark: string|null }[], snacks: { name: string, mark: string|null }[], bringItems: { name: string, qty: number }[],
+ *   teas: { name: string, mark: string|null }[], snacks: { name: string, mark: string|null }[], bringItems: { name: string, qty: number, spent?: boolean }[],
  *   deal?: () => { teas: object[], snacks: object[] }, onLeave: () => void, onAgain: () => void }} ctx
  */
 export function runTea(win, ctx) {
@@ -63,7 +63,7 @@ export function runTea(win, ctx) {
     const key = actionKeyLabel(settings.actionKey);
     win.setHelp([
         { title: 'The goal', text: `Be a good host. Make ${partner} a ${teaWord} they will like, put out something nice to eat, offer it, and talk with them while you sip. How well it suits them and how well you made it decide the grade.` },
-        { title: 'The table', text: `Click a tea tin to choose the ${teaWord}. Click the tea set to start steeping, then click it again (or press ${key} or Space) when the strength bar is in the green. Click a plate to put it out, or bring something from your pack. Then press "Offer it".` },
+        { title: 'The table', text: `Click a tea tin to choose the ${teaWord}. Click the tea set to start steeping, then click it again (or press ${key} or Space) when the strength bar is in the green. Click a plate to put it out, or bring something from your pack (one of it is used up when you finish). Then press "Offer it".` },
         { title: 'Their tastes', text: 'You are not told what they like. A heart on a tin or a plate means you already know. Watch their face and what they say: what they reveal is kept for next time.' },
         { title: 'Making the tea', text: 'Too early and the tea is weak, too late and it is bitter. Stopping inside the green gives the best brew.' },
         { title: 'Pouring', text: `Then pour it: hold the button (or ${key} or Space), or drag down over the cup to tip the pot further. Stop at the line. Past the brim, it spills.` },
@@ -87,6 +87,7 @@ export function runTea(win, ctx) {
     let finishBtn = null;
     let spreadBtn = null;
     let bringSelect = null;
+    let bringNote = null;      // says that it will be used up, for as long as it is on the table
 
     /* ------------------------------------------------------------------ the table */
 
@@ -122,6 +123,11 @@ export function runTea(win, ctx) {
         if (offerBtn) offerBtn.hidden = stage === 'offered' || stage === 'done';
         if (spreadBtn) spreadBtn.hidden = stage !== 'tin' || !ctx.deal;
         if (bringSelect) { bringSelect.hidden = stage === 'offered' || stage === 'done'; bringSelect.disabled = stage === 'steeping'; }
+        if (bringNote) {
+            const it = ctx.bringItems.find(i => i.name === bringSelect.value);
+            bringNote.hidden = !it?.spent || stage === 'done';
+            bringNote.textContent = it?.spent ? `1 ${it.name} will be used up when you press Finish.` : '';
+        }
     }
 
     function chooseTea(name) {
@@ -407,12 +413,15 @@ export function runTea(win, ctx) {
             summary: `${label} with ${partner}: ${describeHost(session, { drinkWord: teaWord })}, ${GRADE_TEXT[grade].toLowerCase()}.`, lines: win.talk(),
             rewards: { grade, levelXp: rewards.levelXp, restore: { hunger: gradedRestore(mealRestore({ drink: chosenTea, food: session.food?.name || '', recipes: preset.harvest?.recipes, defaults: preset.tea?.restore }), grade) } },
         });
+        const used = chosenFood ? '' : useOneUp(session.food ? bringSelect?.value : '');
+        if (used) lines.push(used);
         const box = el('div', 'snpc-act-result');
         box.append(el('h3', '', `${GRADE_TEXT[grade]} cup`));
         box.append(el('p', 'snpc-act-grade', `${GRADE_TEXT[grade]}: ${chosenTea}${session.food ? ` with ${session.food.name}` : ''}, ${brewWord}${session.talk ? ', and good company' : ''}`));
         const list = el('ul');
-        const learnedAll = [...new Map([...learned, ...session.known].map(k => [`${k.cat}:${String(k.value).toLowerCase()}`, k])).values()];
-        if (learnedAll.length) list.append(el('li', '', `You learned: ${knownLine(learnedAll)}.`));
+        if (learned.length) list.append(el('li', '', `You learned: ${knownLine(learned)}.`));
+        const before = (session.known || []).filter(k => !learned.some(l => l.cat === k.cat && String(l.value).toLowerCase() === String(k.value).toLowerCase()));
+        if (before.length) list.append(el('li', '', `As you knew: ${knownLine(before)}.`));
         for (const l of lines) list.append(el('li', '', l));
         box.append(list);
         const row = el('div', 'snpc-act-row');
@@ -443,12 +452,15 @@ export function runTea(win, ctx) {
         bringSelect.setAttribute('aria-label', 'Bring something from your pack');
         bringSelect.append(new Option('Nothing from my pack', ''));
         for (const it of ctx.bringItems) bringSelect.append(new Option(it.qty > 1 ? `${it.name} (x${it.qty})` : it.name, it.name));
-        bringSelect.addEventListener('change', () => { if (bringSelect.value) { chosenFood = ''; paintChoices(); } });
+        bringSelect.addEventListener('change', () => { if (bringSelect.value) chosenFood = ''; paintChoices(); });
+        bringNote = el('p', 'snpc-act-note is-small');
+        bringNote.hidden = true;
+        bringNote.setAttribute('aria-live', 'polite');
     }
     offerBtn = table.button('Offer it', offer, { primary: true });
     finishBtn = table.button('Finish', finish, { primary: true });
     spreadBtn = table.button('Lay out a different spread', () => { if (ctx.deal) { spread = ctx.deal(); chosenTea = ''; chosenFood = ''; buildSpread(); table.setHint(`Choose a ${teaWord} tin.`); } }, { quiet: true });
-    if (bringSelect) table.buttons.append(bringSelect);
+    if (bringSelect) { table.buttons.append(bringSelect); table.slot.append(bringNote); }
     buildSpread();
     paintChoices();
     table.setHint(`${partner ? `Welcome ${partner}. ` : ''}Choose a ${teaWord} tin to begin.`, 'Click a tin on the table to pick that tea.');

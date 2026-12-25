@@ -105,11 +105,13 @@ export function runStudy(win, ctx) {
     /** The partner speaks: a typing line, then the reply (or a canned line). Never blocks the game. */
     const speak = async (beat, playerText = '', event = '') => {
         if (!partner || !talkAllowed(beat)) return;      // played alone, or nothing would be said
+        const round = win.talkNo?.();
         win.addLine(partner, '...', 'typing');
         const out = await askPartner({
             partner, label, beat, stateText: stateText(), playerText, talkSoFar: win.talk(), event,
             outcome: beat === 'end' ? (versus ? versusOutcome(game).grade : rewardsOf(game).grade) : '',
         });
+        if (win.talkNo?.() !== round) return;   // a new round has begun: this belonged to the last one
         win.removeTyping();
         if (win.isOpen() && out.text) win.addLine(partner, out.text, 'bot');
     };
@@ -139,7 +141,7 @@ export function runStudy(win, ctx) {
     const drawGuide = () => {
         const pair = meaning ? 'a symbol and its meaning' : `two ${tile}s that match`;
         const how = pick('Tap a tile, then another.', 'Click a tile, then another, or move with the arrow keys and press Space.');
-        if (game.over) { guide.set('All pairs found.', { how: '' }); return; }
+        if (game.over) { guide.set(game.cleared || versus ? 'All pairs found.' : 'Your concentration is gone.', { how: '' }); return; }
         if (versus && partnersTurn()) { guide.set(`Wait: it is ${partner}'s turn.`, { how: `Watch what ${partner} turns over: it helps you remember where things are.` }); return; }
         guide.set(versus ? `Your turn: find ${pair}.` : `Find ${pair}: turn two tiles over.`, { how: versus ? `${how} A pair scores and you go again; a miss passes the turn to ${partner}.` : `${how} A miss turns them back and costs one dot of concentration.` });
     };

@@ -609,3 +609,17 @@ test('a chest is only called empty when nothing is in it: keepsakes to choose fr
     run.offer = null;
     assert.equal(core.chestWord(run), 'Empty');
 });
+
+test('a mission that was given up is not a defeat', async () => {
+    const run = start();
+    assert.equal(core.gaveUp(run), false, 'still under way');
+    run.over = 'fallen';
+    assert.equal(core.gaveUp(run), true, 'somebody still stood');
+    for (const p of run.party) p.health = 0;
+    assert.equal(core.gaveUp(run), false, 'everybody is down: a defeat');
+    run.over = 'won';
+    assert.equal(core.gaveUp(run), false);
+    const store = await import('../src/activity-store-core.js');
+    const kept = store.normalizeMissionLog([{ at: 5, name: 'Night Patrol', difficulty: 'hard', over: 'quit', grade: 'D', score: 10, with: [], report: '' }]);
+    assert.equal(kept[0].over, 'quit');
+});

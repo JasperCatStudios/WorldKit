@@ -21,6 +21,8 @@ PHONE=1 node cases.mjs              # the same at phone size
 W=1280 node scene-redraw.mjs        # the Scene page and the calendar window: redraws, order, fit (also W=390, W=360)
 W=390 node writing-rules.mjs         # the Writing Rules page: order, switches, typing, search, fit (also W=1280, W=360, and API=textgenerationwebui)
 W=390 node mission-chest.mjs         # a chest in a mission: what it says, that it fits, and that the choice follows
+W=390 node kit-worlds.mjs            # the Content Kit after switching worlds: Import, Update and Remove are the open world's (also W=1280)
+W=360 node game-results.mjs          # table games: what a finished game says, and that nothing of the last one stays behind (also W=1280)
 node calendar-pane.mjs              # the calendar's settings (PHONE=1 as well)
 node calendar-window.mjs            # breaks, the bar, the window (PHONE=1 as well)
 node mock-model.mjs &               # a stand-in model on port 8198, for the two below

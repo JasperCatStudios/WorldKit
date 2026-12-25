@@ -483,6 +483,9 @@ export function giveUp(run) {
     return true;
 }
 
+/** Whether it ended because they gave up, with somebody still on their feet, and not because everybody fell. */
+export const gaveUp = (run) => run.over === 'fallen' && standing(run).length > 0;
+
 /** Events that went well, of all that were met: the bonus goal. */
 export function goalCount(mission, run) {
     const all = run.seen.filter(id => run.holds[id].event !== undefined);

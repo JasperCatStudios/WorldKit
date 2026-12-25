@@ -6,7 +6,7 @@ import { knownLine } from '../../../src/activity-tea-core.js';
 import { hostSession, offerReaction, cannedReaction, hostRewards, describeHost, hostGradeOf } from '../../../src/activity-host-core.js';
 import { PLACES, newSetting, placeItem, takeBack, placeAt, settingScore, newMeal, stepMeal, refill, talked, moodBonus, moodWord } from '../../../src/activity-meal-table-core.js';
 import { assistOn, touchDevice } from '../../../src/touch-ease.js';
-import { cardOf, settleActivity, rememberTaste, sfx, startMusic, stopMusic, activitySettings } from '../activities-runtime.js';
+import { cardOf, settleActivity, useOneUp, rememberTaste, sfx, startMusic, stopMusic, activitySettings } from '../activities-runtime.js';
 import { talker } from './harvest-ui.js';
 import { createHostTable, REACTION_ICON } from './host-table.js';
 import { whenGone } from './gone.js';
@@ -43,7 +43,7 @@ const buzz = (ms) => { try { if (touchDevice()) navigator.vibrate?.(ms); } catch
 
 /**
  * @param {object} win the activity window handle
- * @param {{ partner: string, label: string, preset: object, activityId?: string, recipe: object, grade: string, onLeave: () => void, onAgain: () => void }} ctx
+ * @param {{ partner: string, label: string, preset: object, activityId?: string, recipe: object, grade: string, uses?: string, onLeave: () => void, onAgain: () => void }} ctx
  * @returns {{ setting: object, meal: () => object | null }} for the screen's own tests
  */
 export function runMeal(win, ctx) {
@@ -65,6 +65,7 @@ export function runMeal(win, ctx) {
     win.setHelp([
         { title: 'The goal', text: `Share the ${recipe.name}${ctx.bought ? '' : ' you made'} with ${partner}. Lay the table, serve it, and keep them happy while you eat.` },
         { title: 'Laying the table', text: 'Drag each thing from the tray to its spot on the mat: the dish in the middle, a drink at the top right, the cutlery on the right, the napkin on the left and the candle at the top. Or tap a thing and then its spot. A thing on the wrong spot goes back to the tray. The dish must be out to serve; the more you lay, the better it looks.' },
+        ...(ctx.uses ? [{ title: 'Your dish', text: `The ${recipe.name} comes from your pack: one is used up when the meal is over. Leave before that and you keep it.` }] : []),
         { title: 'During the meal', text: `${partner}'s glass empties as they drink. Top it up when it runs low (a full glass spills). Talk with them in the chat: it warms the mood. Left with an empty glass, the mood cools.` },
         { title: 'Their tastes', text: 'You are not told what they like. Watch their face and what they say: what they reveal is kept for next time.' },
         { title: 'The result', text: 'How well the dish turned out, how it suits them, the table, the talk and the mood at the end decide the grade. Eating also restores hunger when vitals are on.' },
@@ -302,15 +303,18 @@ export function runMeal(win, ctx) {
         const lines = settleActivity({
             activityId: ctx.activityId || 'meal', label, partner,
             summary: `${label} with ${partner}: ${recipe.name}, ${GRADE_TEXT[gradeNow].toLowerCase()}; ${partner} ended the meal ${moodWord(meal?.mood ?? 50)}.`, lines: win.talk(),
-            rewards: { grade: gradeNow, levelXp, consume: ctx.consume || [], restore: { hunger: gradedRestore(mealRestore({ drink: session.drink, food: recipe.name, recipes: preset.harvest?.recipes, defaults: preset.tea?.restore }), gradeNow) } },
+            rewards: { grade: gradeNow, levelXp, restore: { hunger: gradedRestore(mealRestore({ drink: session.drink, food: recipe.name, recipes: preset.harvest?.recipes, defaults: preset.tea?.restore }), gradeNow) } },
         });
+        const used = useOneUp(ctx.uses);   // the dish from the pack, once, now that it was eaten
+        if (used) lines.push(used);
         const box = el('div', 'snpc-act-result');
         box.append(el('h3', '', `${GRADE_TEXT[gradeNow]} meal`));
         box.append(el('p', 'snpc-act-grade', `${GRADE_TEXT[gradeNow]}: ${recipe.name}${session.drink ? ` with ${session.drink.toLowerCase()}` : ''}${session.setting ? ', nicely laid' : ''}${session.talk ? ', and good company' : ''}`));
         const list = el('ul');
         list.append(el('li', '', `${partner} ended the meal ${moodWord(meal?.mood ?? 50)}${meal?.refills.good ? `, and you kept their glass topped up ${meal.refills.good} time${meal.refills.good === 1 ? '' : 's'}` : ''}.`));
-        const learnedAll = [...new Map([...learned, ...session.known].map(k => [`${k.cat}:${String(k.value).toLowerCase()}`, k])).values()];
-        if (learnedAll.length) list.append(el('li', '', `You learned: ${knownLine(learnedAll)}.`));
+        if (learned.length) list.append(el('li', '', `You learned: ${knownLine(learned)}.`));
+        const before = (session.known || []).filter(k => !learned.some(l => l.cat === k.cat && String(l.value).toLowerCase() === String(k.value).toLowerCase()));
+        if (before.length) list.append(el('li', '', `As you knew: ${knownLine(before)}.`));
         for (const l of lines) list.append(el('li', '', l));
         box.append(list);
         const row = el('div', 'snpc-act-row');

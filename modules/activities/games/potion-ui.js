@@ -85,11 +85,13 @@ export function runPotion(win, ctx) {
 
     const speak = async (beat, playerText = '') => {
         if (!partner || !talkAllowed(beat)) return;      // played alone, or nothing would be said
+        const round = win.talkNo?.();
         win.addLine(partner, '...', 'typing');
         const out = await askPartner({
             partner, label, beat, stateText: describeState(game), playerText, talkSoFar: win.talk(),
             outcome: beat === 'end' ? rewardsOf(game, { recipe: ctx.recipe, failed: ctx.failed }).grade.replace('failed', 'poor') : '',
         });
+        if (win.talkNo?.() !== round) return;   // a new round has begun: this belonged to the last one
         win.removeTyping();
         if (win.isOpen() && out.text) win.addLine(partner, out.text, 'bot');
     };

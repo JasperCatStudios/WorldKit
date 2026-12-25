@@ -94,7 +94,7 @@ export const MISSION_LOG_MAX = 40;
 export function normalizeMissionLog(raw) {
     return (Array.isArray(raw) ? raw : []).map(obj).filter(m => text(m.name, 120) && /^[SABCD]$/.test(m.grade)).slice(-MISSION_LOG_MAX).map(m => ({
         at: Math.max(0, Number(m.at) || 0), date: text(m.date, 80), name: text(m.name, 120), difficulty: text(m.difficulty, 12), drawn: m.drawn === true,
-        over: ['won', 'left', 'fallen'].includes(m.over) ? m.over : 'left', grade: m.grade, score: Math.max(0, Math.min(100, Math.round(Number(m.score)) || 0)),
+        over: ['won', 'left', 'fallen', 'quit'].includes(m.over) ? m.over : 'left', grade: m.grade, score: Math.max(0, Math.min(100, Math.round(Number(m.score)) || 0)),
         with: (Array.isArray(m.with) ? m.with : []).map(n => text(n, 80)).filter(Boolean).slice(0, 3), ranks: text(m.ranks, 300), died: text(m.died, 200), loot: text(m.loot, 300), report: String(m.report ?? '').trim().slice(0, 1500),
     }));
 }

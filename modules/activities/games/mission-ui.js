@@ -628,11 +628,12 @@ function drawMap(win, ctx, w, mission, run, news = '') {
         if (!names.length) { win.addLine('', 'Nobody is left standing to answer.', 'system'); return; }
         const place = core.spotOf(mission, run.at);
         const stateText = `${mission.name}: ${mission.blurb} ${place.name ? `They are at: ${place.name}. ` : ''}The party: ${run.party.map(p => `${p.name} ${p.health > 0 ? `${percent(p.health)}% health` : 'has fallen'}`).join(', ')}. ${near.length ? `In front of them: ${near.map(r => r.name).join(', ')}. ` : ''}${(run.log || []).slice(-5).join(' ')}`;
+        const round = win.talkNo?.();
         win.addLine(names.length > 1 ? 'They' : names[0], '...', 'typing');
         const said = names.length > 1
             ? await askGroup({ names, enemies: near.filter(r => names.includes(r.name)).map(r => ({ name: r.name, note: r.note || '' })), others: run.party.map(p => p.name), label: w.words.one, stateText, playerText: text, talkSoFar: win.talk() })
             : [{ who: names[0], text: (await askPartner({ partner: names[0], label: w.words.one, beat: 'chat', playerText: text, talkSoFar: win.talk(), stateText }))?.text }];
-        if (!win.isOpen() || !alive()) return;
+        if (!win.isOpen() || !alive() || win.talkNo?.() !== round) return;
         win.removeTyping();
         for (const l of said) if (l.text) win.addLine(l.who, l.text, 'bot');
     });
@@ -813,12 +814,13 @@ function drawMap(win, ctx, w, mission, run, news = '') {
         if (!alive() || !core.camp(mission, run, 'bond', p.id).ok) return;
         step(`You sit with ${p.name} by the fire.`);
         win.addLine(userName(), talk.say, 'user');
+        const round = win.talkNo?.();
         win.addLine(p.name, '...', 'typing');
         const said = await askPartner({
             partner: p.name, label: w.words.one, beat: 'chat', playerText: talk.say, talkSoFar: before,
             stateText: `${mission.name}: ${mission.blurb} The party has made camp and it is quiet. ${userName()} sits down beside ${p.name} by the fire, just the two of them. ${(run.log || []).slice(-6).join(' ')}`,
         }).catch(() => null);
-        if (!win.isOpen() || !alive()) return;
+        if (!win.isOpen() || !alive() || win.talkNo?.() !== round) return;
         win.removeTyping();
         if (said?.text) win.addLine(p.name, said.text, 'bot'); else win.addLine('', talk.quiet.replace('{name}', p.name), 'system');
     }
@@ -1065,10 +1067,11 @@ function drawResult(win, ctx, w, mission, run) {
     const sat = [...new Set(run.bonds)];
     const fallen = core.fallenOf(run);
     const dead = fallen.filter(p => (run.dead || []).includes(p.id));
-    const how = { won: `reached the end of it and beat ${foesText(w, [mission.boss.id])}`, left: 'turned back before the end', fallen: dead.length ? 'did not make it through' : 'did not make it through and had to be brought home' }[run.over];
+    const quit = core.gaveUp(run);
+    const how = quit ? 'gave it up before the end' : { won: `reached the end of it and beat ${foesText(w, [mission.boss.id])}`, left: 'turned back before the end', fallen: dead.length ? 'did not make it through' : 'did not make it through and had to be brought home' }[run.over];
     const story = [
         `${andList(run.party.map(p => p.name))} went on a mission together: ${mission.name}. ${mission.blurb} They ${how}.`,
-        ...(run.over === 'fallen' && !dead.length ? [] : core.fallenStory(fallen, dead.map(p => p.id), andList)),
+        ...(run.over === 'fallen' && !dead.length && !quit ? [] : core.fallenStory(fallen, dead.map(p => p.id), andList)),
         sat.length ? `On the way, ${userName()} sat by the fire with ${andList(sat)} for a while.` : '',
         out.best && mates.length ? `${out.best} was the MVP.` : '',
     ].filter(Boolean);
@@ -1080,7 +1083,7 @@ function drawResult(win, ctx, w, mission, run) {
         summary: `${mission.name} (${core.difficultyOf(run.difficulty).label}): ${w.words.ratings[out.grade]}.`,
         extra: story, rewards: { grade: { S: 'perfect', A: 'good', B: 'good', C: 'fair', D: 'poor' }[out.grade], levelXp: out.xp, partnerLevelXp: out.xp, items: inventoryActive() ? items : [] },
     });
-    logMission({ name: mission.name, difficulty: run.difficulty, over: run.over, grade: out.grade, score: out.score, with: mates, died: dead.map(p => p.name).join(', '), loot: items.length ? lootText(items) : '', report });
+    logMission({ name: mission.name, difficulty: run.difficulty, over: quit ? 'quit' : run.over, grade: out.grade, score: out.score, with: mates, died: dead.map(p => p.name).join(', '), loot: items.length ? lootText(items) : '', report });
     markDead(dead.map(p => (p.id === 'player' ? { ...p, name: userName() } : p)), mission.name);
     keepPartyHealth(w, run.party, new Set(dead.map(p => p.id)));
     saveSettings();
@@ -1088,7 +1091,7 @@ function drawResult(win, ctx, w, mission, run) {
     view.run = '';
 
     const box = el('div', 'snpc-act-result wk-mission-result');
-    box.append(el('h3', '', { won: 'Mission complete', left: 'Turned back', fallen: 'The party has fallen' }[run.over]));
+    box.append(el('h3', '', quit ? 'Mission given up' : { won: 'Mission complete', left: 'Turned back', fallen: 'The party has fallen' }[run.over]));
     const grade = el('p', 'wk-mission-grade');
     grade.append(el('b', '', w.words.ratings[out.grade]), el('small', '', ` ${out.score} of 100`));
     box.append(grade);
@@ -1099,7 +1102,7 @@ function drawResult(win, ctx, w, mission, run) {
     const list = el('ul');
     if (dead.length) list.append(el('li', '', `Died: ${andList(dead.map(p => p.name))}`));
     if (out.best && mates.length) list.append(el('li', '', `MVP: ${out.best}`));
-    if (run.over === 'fallen') list.append(el('li', '', 'The rewards you found were lost on the way.'));
+    if (run.over === 'fallen' && run.loot.length) list.append(el('li', '', 'The rewards you found were lost on the way.'));
     if (run.keeps.length) list.append(el('li', '', `Keepsakes that helped: ${keepText(run.keeps.map(x => x.id))}.`));
     if (shelved) list.append(el('li', '', `On your trophy shelf: ${lootText(items)}.`));
     for (const line of shown) list.append(el('li', '', line));
