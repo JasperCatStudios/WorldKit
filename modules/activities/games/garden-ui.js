@@ -216,10 +216,11 @@ export function runGarden(win, ctx) {
         }
         if (now) guide.set('Make every plant happy before the time is up.', { step: 1, how: pick('Hold on a plant to water it, and stop in the green. Pull weeds up. Tap beetles and brown leaves. Leave the bee alone.', 'Hold the mouse on a plant to water it, and stop in the green. Drag weeds up. Click beetles and brown leaves. Leave the bee alone. Or: arrow keys and Space.') });
         else if (choosing && room) guide.set('Pick a seed for this bed.', { step: 0, how: 'Free seeds are always there; others come from your pack.' });
+        else if (growing) guide.set('The day goes by.', { step: 2, how: 'They are growing.' });
         else if (ready.length) guide.set(`The ${ready[0].produce} is ready. Pull it up!`, { step: 3, how: pick('Swipe it upward, or tap it twice. Or press Harvest.', 'Drag it upward, or press Harvest.') });
         else if (due) guide.set(`${plants(due)[0].toUpperCase()}${plants(due).slice(1)} want${due === 1 ? 's' : ''} care.`, { step: 1, how: `The clock starts when you press Care. ${STREAK} good visits in a row and it can be harvested.` });
         else if (!garden.plots.length) guide.set('Choose an empty bed and plant a seed.', { step: 0, how: pick('Tap a bed.', 'Click a bed, or choose one with the arrow keys and press Space.') });
-        else guide.set('Everyone is happy. Come back later.', { step: 2, how: `They want care again ${laterText(garden.plots.find(p => p.last) || {}, nowMs())}.${room ? ' There is still room to plant.' : ''}` });
+        else guide.set('Everyone is cared for. Come back later.', { step: 2, how: `They want care again ${laterText(garden.plots.find(p => p.last) || {}, nowMs())}.${room ? ' There is still room to plant.' : ''}` });
     }
 
     /* ---- the clock */

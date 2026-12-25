@@ -503,7 +503,7 @@ function outcomeWord(state) {
     if (session?.spectator) {
         const won = state.order.map(id => state.fighters[id]).filter(f => f.side !== state.over.loser).map(f => f.name);
         if (state.over.fled) return `${andList(ran)} fled. ${andList(won)} held the field.`;
-        return `${andList(won)} ${state.mode === 'spar' ? 'win the spar' : 'won the fight'}.${ran.length ? ` ${andList(ran)} fled.` : ''}`;
+        return `${andList(won)} ${state.mode === 'spar' ? `win${won.length > 1 ? '' : 's'} the spar` : 'won the fight'}.${ran.length ? ` ${andList(ran)} fled.` : ''}`;
     }
     const youLost = state.over.loser === 'player';
     if (state.over.fled) return youLost ? 'You got away.' : 'They ran. The field is yours.';
@@ -694,7 +694,7 @@ function drawBattle(body) {
         end.append(el('p', 'snpc-fight-end', outcomeWord(state)));
         for (const line of xpLines()) end.append(el('small', 'snpc-fight-xp', line));
         end.append(el('small', 'notes', session.posting ? 'Keeping the combat result...'
-            : session.reported ? (session.kept ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
+            : session.reported ? (session.kept ? (resultStatus('combat').pending ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result went to the story.') : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
             : 'The combat result has not been kept.'));
         const fallen = fallenBox();
         if (fallen) end.append(fallen);
@@ -1492,7 +1492,7 @@ function drawWatch(body) {
         end.append(el('p', 'snpc-fight-end', outcomeWord(state)));
         for (const line of xpLines()) end.append(el('small', 'snpc-fight-xp', line));
         end.append(el('small', 'notes', session.posting ? 'Keeping the combat result...'
-            : session.reported ? (session.kept ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
+            : session.reported ? (session.kept ? (resultStatus('combat').pending ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result went to the story.') : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
             : 'The combat result has not been kept.'));
         const fallen = fallenBox();
         if (fallen) end.append(fallen);

@@ -411,8 +411,9 @@ export function runTea(win, ctx) {
         box.append(el('h3', '', `${GRADE_TEXT[grade]} cup`));
         box.append(el('p', 'snpc-act-grade', `${GRADE_TEXT[grade]}: ${chosenTea}${session.food ? ` with ${session.food.name}` : ''}, ${brewWord}${session.talk ? ', and good company' : ''}`));
         const list = el('ul');
-        const learnedAll = [...new Map([...learned, ...session.known].map(k => [`${k.cat}:${String(k.value).toLowerCase()}`, k])).values()];
-        if (learnedAll.length) list.append(el('li', '', `You learned: ${knownLine(learnedAll)}.`));
+        if (learned.length) list.append(el('li', '', `You learned: ${knownLine(learned)}.`));
+        const before = (session.known || []).filter(k => !learned.some(l => l.cat === k.cat && String(l.value).toLowerCase() === String(k.value).toLowerCase()));
+        if (before.length) list.append(el('li', '', `As you knew: ${knownLine(before)}.`));
         for (const l of lines) list.append(el('li', '', l));
         box.append(list);
         const row = el('div', 'snpc-act-row');

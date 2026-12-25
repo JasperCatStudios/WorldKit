@@ -128,8 +128,10 @@ export function bigButton(win, label, onPress, onRelease) {
 export function talker(win, partner, label, stateText) {
     return async (beat, playerText = '', outcome = '', event = '') => {
         if (!partner || !talkAllowed(beat)) return;
+        const round = win.talkNo?.();
         win.addLine(partner, '...', 'typing');
         const out = await askPartner({ partner, label, beat, stateText: stateText(), playerText, talkSoFar: win.talk(), outcome, event });
+        if (win.talkNo?.() !== round) return;   // a new round has begun: this belonged to the last one
         win.removeTyping();
         if (win.isOpen() && out.text) win.addLine(partner, out.text, 'bot');
     };

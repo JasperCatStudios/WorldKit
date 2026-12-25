@@ -309,8 +309,9 @@ export function runMeal(win, ctx) {
         box.append(el('p', 'snpc-act-grade', `${GRADE_TEXT[gradeNow]}: ${recipe.name}${session.drink ? ` with ${session.drink.toLowerCase()}` : ''}${session.setting ? ', nicely laid' : ''}${session.talk ? ', and good company' : ''}`));
         const list = el('ul');
         list.append(el('li', '', `${partner} ended the meal ${moodWord(meal?.mood ?? 50)}${meal?.refills.good ? `, and you kept their glass topped up ${meal.refills.good} time${meal.refills.good === 1 ? '' : 's'}` : ''}.`));
-        const learnedAll = [...new Map([...learned, ...session.known].map(k => [`${k.cat}:${String(k.value).toLowerCase()}`, k])).values()];
-        if (learnedAll.length) list.append(el('li', '', `You learned: ${knownLine(learnedAll)}.`));
+        if (learned.length) list.append(el('li', '', `You learned: ${knownLine(learned)}.`));
+        const before = (session.known || []).filter(k => !learned.some(l => l.cat === k.cat && String(l.value).toLowerCase() === String(k.value).toLowerCase()));
+        if (before.length) list.append(el('li', '', `As you knew: ${knownLine(before)}.`));
         for (const l of lines) list.append(el('li', '', l));
         box.append(list);
         const row = el('div', 'snpc-act-row');

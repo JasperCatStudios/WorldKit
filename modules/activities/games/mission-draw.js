@@ -348,6 +348,7 @@ export function runDrawn(win, ctx, w, kit, offer = null) {
         if (mates.length) list.append(el('li', '', `MVP: ${out.best}`));
         if (run.twist) list.append(el('li', '', `${run.twist.title}: ${run.twist.text}`));
         if (items.length && !inventoryActive()) list.append(el('li', '', `Found: ${foundText} (not kept: the Inventory${activitySettings().itemsOn ? '' : ' setting of Activities'} is off).`));
+        if (run.over === 'fallen' && run.loot) list.append(el('li', '', 'What you picked up was lost on the way.'));
         for (const line of shown) list.append(el('li', '', line));
         box.append(list);
         const row = el('div', 'snpc-act-row');

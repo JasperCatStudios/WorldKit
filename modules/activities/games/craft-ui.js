@@ -378,7 +378,7 @@ export function runCraft(win, ctx) {
                     const taste = (ctx.partnerFeedback || {})[choice] || '';
                     const fx = choice ? reactionEffect(result, choice, taste) : { amount: 0, verdict: '' };
                     const verb = { praise: 'praised', critique: 'critiqued', empathize: 'comforted', silence: 'left it to' }[choice] || 'said nothing to';
-                    const feel = fx.verdict === 'disliked' ? ` ${partner} did not like that.` : fx.verdict === 'liked' ? ` ${partner} appreciated that.` : fx.amount > 0 ? ' It meant something.' : ' It did not really land.';
+                    const feel = fx.verdict === 'disliked' ? ` ${partner} did not like that.` : fx.verdict === 'liked' ? ` ${partner} appreciated that.` : fx.amount > 0 ? ' It meant something.' : choice === 'silence' ? '' : ' It did not really land.';
                     status.textContent = `${said} You ${verb} ${partner}.${feel}`;
                     speak('moment', '', '', `${partner} prepared ${helper.name} and ${result === 'perfect' ? 'did it perfectly' : result === 'normal' ? 'did an ordinary job' : 'made a mess of it'}; the player ${verb} them${fx.verdict === 'disliked' ? ', which they disliked' : fx.verdict === 'liked' ? ', which they appreciated' : ''}`);
                     box.querySelectorAll('button').forEach(b => { b.disabled = true; });
@@ -607,7 +607,7 @@ export function runCraft(win, ctx) {
             meter.stop();
             press.destroy();
             results.push({ stage: 'finish', weight: stage.weight, performance: qualityScore(q) });
-            sfx('activity_potion_success');
+            sfx(q === 'miss' ? 'activity_potion_fail' : 'activity_potion_success');
             status.textContent = q === 'perfect' ? 'Perfect!' : q === 'good' ? 'Good.' : 'Missed.';
             setTimeout(next, 500);
         });

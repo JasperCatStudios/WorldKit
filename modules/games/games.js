@@ -423,17 +423,25 @@ Rules:
 2. Very short (1-2 sentences).
 3. ${DIALOGUE_RULE}`;
 
+    const sess = gameSession;
     addGameChatMessage('typing', t('thinking', {name: charName}));
     try {
         const comment = await callApi([{ role: 'system', content: systemPrompt }], { maxTokens: 100 });
+        if (sess !== gameSession) return null;   // that game is over and gone: its word is not for this one
         removeTypingIndicator();
         const line = dialogueOnly(comment, charName);
         if (line) { addGameChatMessage('bot', line, charName); speakLine(charName, line); }
         return line || null;
     } catch (e) {
-        removeTypingIndicator();
+        if (sess === gameSession) removeTypingIndicator();
         console.error("Commentary error:", e);
     }
+}
+
+/** A new game: what was said and logged in the last one goes, on the screen too. */
+function clearGameLog() {
+    gameState.chatLog = [];
+    $('#rpg-game-chat-log').empty();
 }
 
 // === GAME START (with hidden difficulty) ===
@@ -445,7 +453,7 @@ async function startGame(type) {
     gameState.settingUp = true;        // nothing is dealt yet: see renderGameArea
     gameState.gameType = type;
     gameState.winner = null;
-    gameState.chatLog = [];
+    clearGameLog();
     gameState.disposition = { mode: 'fair', skill: 3, reason: '' };
     gameState.table = null;
     gameState.winners = null;
@@ -1256,6 +1264,7 @@ function botWhistLead() {
 
 function resolveWhistTrick() {
     const w = gameState.whist;
+    w.turn = 'wait';   // the trick lies there for a moment: no card can be played onto it
     renderGameArea();
     const winner = whistTrickWinner(w.table.user, w.table.bot, w.ledSuit, w.trump);
     if (winner === 'user') w.playerTricks++; else w.botTricks++;
@@ -1317,7 +1326,7 @@ function renderBottlePicker(cands) {
     canvas.attr('data-game', gameState.active ? gameState.gameType : 'menu');
     canvas.empty();
     canvas.append(`<button class="rpg-back-btn" id="rpg-bt-back"><i class="fa-solid fa-arrow-left"></i> ${t('menu')}</button>`);
-    $('#rpg-bt-back').on('click', () => { keepTalk({ final: true }); gameSession++; gameState.active = false; gameState.chatLog = []; renderGameArea(); });
+    $('#rpg-bt-back').on('click', () => { keepTalk({ final: true }); gameSession++; gameState.active = false; clearGameLog(); renderGameArea(); });
     const wrap = $('<div class="rpg-menu-container"></div>');
     wrap.append(`<div class="rpg-menu-title">${t('bt_pick_title')}</div><div class="rpg-bt-hint">${t('bt_pick_hint')}</div>`);
     { const warn = buildPersonaWarning(); if (warn) wrap.append(warn); }
@@ -1590,7 +1599,10 @@ function keepTalk({ result = '', leaving = false, final = false } = {}) {
         if (final) talk = null;
     }
 }
+/** Twenty-one: you lost to the dealer while somebody else tied, so nobody is down as the winner of the table. */
+const lostToDealer = () => gameState.gameType === 'bj' && gameState.winner === 'bot' && Boolean(gameState.winners && !gameState.winners.length && gameState.bjT);
 function talkResult() {
+    if (lostToDealer()) return `${gameState.bjT.dealer.name} won`;
     if (gameState.winners) return gameState.winners.length ? `${joinNames(gameState.winners)} won` : 'draw';
     if (gameState.winner === 'user') return `${userName()} won`;
     if (gameState.winner === 'bot') return `${gameState.opponentName} won`;
@@ -1651,7 +1663,8 @@ function resolveGame() {
     recordGameResult();
     keepTalk({ result: talkResult() });
     let resultText = "";
-    if (gameState.winners && gameState.winner !== 'user') resultText = gameState.winners.length ? `${joinNames(gameState.winners)} won.` : t('result_draw');
+    if (lostToDealer()) resultText = t('result_lose', { name: gameState.bjT.dealer.name });
+    else if (gameState.winners && gameState.winner !== 'user') resultText = gameState.winners.length ? `${joinNames(gameState.winners)} won.` : t('result_draw');
     else if (gameState.winner === 'user') resultText = t('result_win');
     else if (gameState.winner === 'bot') resultText = t('result_lose', {name: gameState.opponentName});
     else resultText = t('result_draw');
@@ -1699,7 +1712,7 @@ function renderTablePicker(type) {
     canvas.attr('data-game', gameState.active ? gameState.gameType : 'menu');
     canvas.empty();
     canvas.append(`<button class="rpg-back-btn" id="rpg-tb-back"><i class="fa-solid fa-arrow-left"></i> ${t('menu')}</button>`);
-    $('#rpg-tb-back').on('click', () => { keepTalk({ final: true }); gameSession++; gameState.active = false; gameState.chatLog = []; renderGameArea(); });
+    $('#rpg-tb-back').on('click', () => { keepTalk({ final: true }); gameSession++; gameState.active = false; clearGameLog(); renderGameArea(); });
     const limit = tableLimit(type);
     const cands = tableCandidates();
     const wrap = $('<div class="rpg-menu-container"></div>');
@@ -1893,8 +1906,8 @@ async function tableComment(event, speakers, force = false, { directed = [] } = 
     addGameChatMessage('typing', t('thinking', { name: joinNames(speakers) }));
     try {
         const out = await callApi([{ role: 'system', content: system }], { maxTokens: Math.min(400, 90 * speakers.length) });
-        removeTypingIndicator();
         if (sess !== gameSession) return;
+        removeTypingIndicator();
         const said = parseGroupReply(out, speakers, { also: [userName(), ...tableOpponents().filter(n => !speakers.includes(n))] });
         // whoever was spoken to answers first, whatever order the model wrote them in
         said.sort((a, b) => {
@@ -1907,7 +1920,7 @@ async function tableComment(event, speakers, force = false, { directed = [] } = 
             if (line) { addGameChatMessage('bot', line, who); speakLine(who, line); }
         }
     } catch (e) {
-        removeTypingIndicator();
+        if (sess === gameSession) removeTypingIndicator();
         console.error('[Games] table commentary error:', e);
     }
 }
@@ -2295,7 +2308,8 @@ function renderWhistTable(canvas) {
     row.append(tbl);
     row.append(`<div class="rpg-whist-bothand" title="${escapeHtml(s.names[3])}" style="flex-direction:column">${miniBacks(s.hands[3].length)}</div>`);
     wrap.append(row);
-    const msg = gameState.tableMsg || (s.turn === 0 && !s.pending ? t('your_turn') : `${s.names[s.turn]}'s turn.`);
+    const mine = s.turn === 0 && !s.pending && !s.over;
+    const msg = [gameState.tableMsg, mine ? t('your_turn') : gameState.tableMsg ? '' : `${s.names[s.turn]}'s turn.`].filter(Boolean).join(' ');
     wrap.append(`<div class="rpg-whist-msg">${escapeHtml(msg)}</div>`);
     const phand = $('<div class="rpg-whist-hand"></div>');
     const legal = wLegal(s.hands[0], s.led);
@@ -2342,7 +2356,7 @@ function mountOpponentPicker(canvas) {
     sel.addEventListener('change', () => {
         gameState.opponentName = sel.value;
         gameState.dispositions = {};
-        gameState.chatLog = [];
+        clearGameLog();
         rememberJoiners(sel.value);
         renderGameArea();
     });
@@ -2401,7 +2415,7 @@ function renderGameArea() {
 
     canvas.append(`
         <button class="rpg-back-btn" id="rpg-back-btn"><i class="fa-solid fa-arrow-left"></i> ${t('menu')}</button>
-        <button class="rpg-surrender-btn" id="rpg-surrender-btn"><i class="fa-solid fa-flag"></i> ${t('surrender')}</button>
+        <button class="rpg-surrender-btn" id="rpg-surrender-btn"${gameState.winner ? ' style="display:none"' : ''}><i class="fa-solid fa-flag"></i> ${t('surrender')}</button>
         <button class="rpg-hist-btn" id="rpg-hist-btn" title="Past games and fights in this chat"><i class="fa-solid fa-scroll"></i> History</button>
     `);
     $('#rpg-hist-btn').on('click', () => openRivalryEditor(gameState.opponentName));
@@ -2409,15 +2423,15 @@ function renderGameArea() {
         keepTalk({ leaving: true, final: true });
         gameSession++;                 // kill pending bot-turn timers
         gameState.active = false;
-        gameState.chatLog = [];
+        clearGameLog();
         renderGameArea();
     });
     $('#rpg-surrender-btn').on('click', () => {
         keepTalk({ result: `${userName()} surrendered`, final: true });
         gameSession++;                 // kill pending bot-turn timers
-        addGameChatMessage('system', t('surrendered'));
         gameState.active = false;
-        gameState.chatLog = [];
+        clearGameLog();
+        addGameChatMessage('system', t('surrendered'));
         renderGameArea();
     });
 
@@ -2635,11 +2649,11 @@ function renderGameArea() {
         gameState.winners = null;
         $('#rpg-game-summary-btn').hide();
         $('#rpg-replay-btn').hide();
-        if (engineTable()) { gameSession++; initTableGame(); return; }
         // A new game: the last one's talk is kept as its own, and this one is recorded on its own.
         keepTalk({ final: true });
         gameSession++;
-        gameState.chatLog = [];
+        clearGameLog();
+        if (engineTable()) { initTableGame(); return; }
         if (gameState.gameType === 'ttt') initTicTacToe();
         else if (gameState.gameType === 'bs') initBattleship();
         else if (gameState.gameType === 'chess') initChessGame();
@@ -2914,7 +2928,8 @@ function gameReportText() {
         : (engineTable() ? joinNames(gameState.table.names) : gameState.opponentName);
     const gameName = t('gn_' + gameState.gameType);
     let result = 'It ended in a draw.';
-    if (gameState.winners && gameState.winners.length) result = `${joinNames(gameState.winners)} won.`;
+    if (lostToDealer()) result = `${gameState.bjT.dealer.name}, the dealer, won against ${me}.`;
+    else if (gameState.winners && gameState.winners.length) result = `${joinNames(gameState.winners)} won.`;
     else if (gameState.winner === 'user') result = `${me} won.`;
     else if (gameState.winner === 'bot') result = `${charName} won.`;
     else if (gameState.gameType === 'bottle') result = 'Nobody wins this one.';
@@ -2948,7 +2963,7 @@ async function injectGameSummaryToChat() {
     keepTalk({ leaving: true, final: true });
     gameSession++;
     gameState.active = false;
-    gameState.chatLog = [];
+    clearGameLog();
 }
 
 /* ============================================================
@@ -3073,7 +3088,7 @@ function initUI() {
         if (!gameState.active) {
             // no session running: greet whoever spoke last, fresh table talk
             gameState.opponentName = getCurrentOpponent().name;
-            gameState.chatLog = [];
+            clearGameLog();
         }
         // an ongoing game just shows itself again — close the window, play the scene
         // out in chat, come back, and the bottle is exactly where you left it

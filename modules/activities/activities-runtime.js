@@ -583,12 +583,13 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
         }
         const trains = Boolean(subject) && (rewards.profXp || 0) > 0;
         const profXp = trains ? boostXp(rewards.profXp, streakRun) : (rewards.profXp || 0);
-        if (trains && streakBonus(streakRun) > 0) shown.push(`Streak bonus: +${streakBonus(streakRun)}% skill XP.`);
 
         const type = activeCombatType();
         const mine = playerRecord();
         if (s.xpOn && type && (rewards.profXp || rewards.levelXp)) {
             const ups = [];
+            const rose = [];   // who went up a rank or a level: on the result as well as in the story
+            let gained = 0;
             const credit = (record, name, profXp, levelXp) => {
                 if (!record || !hasTypeData(record, type.dataKey)) return;
                 const rankUps = [];
@@ -598,10 +599,11 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
                 }
                 const learned = rankUps.length ? applyUnlocks(record, type, unlocksFor(getTypeData(record, type.dataKey), type)).added : [];
                 const line = progressLine({ name, type, rankUps, learned });
-                if (line) extra.push(line);
+                if (line) { extra.push(line); rose.push(name === user ? progressLine({ name: 'You', type, rankUps, learned }) : line); }
                 if (levelXp > 0) {
                     const out = addXp(record, type, levelXp, Date.now(), levelingSettings());
-                    if (out.levelsGained) ups.push({ name, from: out.level - out.levelsGained, level: out.level });
+                    if (record === mine) gained = out.gained || 0;
+                    if (out.levelsGained) { ups.push({ name, from: out.level - out.levelsGained, level: out.level }); rose.push(`${name === user ? 'You' : name} reached level ${out.level}!`); }
                 }
             };
             credit(mine, user, profXp, rewards.levelXp || 0);
@@ -611,8 +613,12 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
                 if (report) queueResult('levelup', report, { append: true });
             }
             if (!mine || !hasTypeData(mine, type.dataKey)) shown.push('You have no combat sheet, so no XP was kept.');
-            else if (subject && profXp) shown.push(`+${profXp} XP in ${(type.proficiencies || []).find(p => p.id === subject)?.label || 'your subject'}`);
-            else if (rewards.levelXp) shown.push(`+${rewards.levelXp} XP`);
+            else {
+                if (trains && streakBonus(streakRun) > 0) shown.push(`Streak bonus: +${streakBonus(streakRun)}% skill XP.`);
+                if (subject && profXp) shown.push(`+${profXp} XP in ${(type.proficiencies || []).find(p => p.id === subject)?.label || 'your subject'}${gained ? `, +${gained} level XP` : ''}`);
+                else if (gained) shown.push(`+${gained} XP`);
+            }
+            shown.push(...rose);
         }
         // A good run trains the stat it used: a point at a time, at most once a day for each person.
         if (rewards.trainStat && s.statTraining && s.xpOn && type) {

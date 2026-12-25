@@ -143,7 +143,7 @@ export function theDead(onBack) {
     return box;
 }
 
-const OVER = { won: 'Complete', left: 'Turned back', fallen: 'Fell' };
+const OVER = { won: 'Complete', left: 'Turned back', fallen: 'Fell', quit: 'Given up' };
 /** Which are unfolded, for as long as the page is open: the menu is drawn again on every choice. */
 const open = new Set();
 const unfolds = (node, key) => { node.open = open.has(key); node.addEventListener('toggle', () => { if (node.open) open.add(key); else if (node.isConnected) open.delete(key); }); return node; };
