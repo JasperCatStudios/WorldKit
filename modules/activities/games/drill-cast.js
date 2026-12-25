@@ -6,6 +6,9 @@ import { normalizeGradient } from '../../../src/gradient-style.js';
 import { playerRecord } from '../../../src/ui-starter-sheet.js';
 import { cardOf, partnerList, worldId } from '../activities-runtime.js';
 import { bustOf } from './drill-stage/cutout.js';
+import { pictureUrls } from '../../../src/ui-faction.js';
+import { crestPicture } from '../../../src/faction-theme.js';
+import { linesOf } from '../../../src/drill-games/crest-lines.js';
 
 /**
  * Who is in a drill game (fork): the player, whoever trains them, and the others of the world as patients and squad mates. Somebody with
@@ -34,6 +37,20 @@ function others(count, teacher, me, rng) {
         const card = cardOf(p.name);
         return { name: p.name, at: (groups.includes(card?.category) ? 2 : 0) + (posesOf([p.name]) ? 2 : 0) + (p.avatar ? 1 : 0) + rng() };
     }).sort((a, b) => b.at - a.at).slice(0, count).map(p => p.name);
+}
+
+/** The lines of a Crest from its picture in the user's own art folder, to trace the real sign; null without one, and the game draws its own. */
+export async function crestLines(crest) {
+    for (const url of pictureUrls(crestPicture(worldId(), crest))) {
+        try {
+            const img = new Image(); img.src = url; await img.decode();
+            const k = Math.min(1, 128 / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+            const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+            const px = g.getImageData(0, 0, w, h).data, lines = linesOf(Uint8Array.from({ length: w * h }, (_, i) => px[i * 4 + 3]), w, h);
+            if (lines.length) return lines;
+        } catch { /* no such picture: the next place, or the drawn sign */ }
+    }
+    return null;
 }
 
 /**

@@ -9,7 +9,7 @@ import { bigButton, talker, resultCard } from './harvest-ui.js';
 import { guideBox, pick } from './guide.js';
 import { whenGone } from './gone.js';
 import { boardCard, chaseLine } from './board.js';
-import { castGame } from './drill-cast.js';
+import { castGame, crestLines } from './drill-cast.js';
 import { openDrillStage } from './drill-stage/index.js';
 import { drillSounds, wakeSound } from './drill-stage/sounds.js';
 
@@ -86,7 +86,7 @@ export function runDrillGame(win, ctx) {
     const buzz = (e) => { try { if (touchDevice() && /^(hurt|perfect|strike|counter|made)$/.test(e.type)) navigator.vibrate?.(e.type === 'hurt' ? 40 : 14); } catch { /* fine */ } };
     function build() {
         const at = view.getBoundingClientRect(); const wide = at.width && at.height ? at.width / at.height : 16 / 9;
-        const s = DRILLS[id].make({ W: clamp(Math.round(540 * wide), 520, 1000), level: LEVEL_OF[ctx.difficulty] || 'normal', seed: Math.floor(rng() * 2 ** 31) + 1, ...gameOptions(id, ctx.data, ctx.card), ...(id === 'squad' ? { mates: [1, 2, 3].map(n => cast.art.name[`mate${n}`]) } : {}) });
+        const s = DRILLS[id].make({ W: clamp(Math.round(540 * wide), 520, 1000), level: LEVEL_OF[ctx.difficulty] || 'normal', seed: Math.floor(rng() * 2 ** 31) + 1, ...gameOptions(id, ctx.data, ctx.card), lines: cast.lines, ...(id === 'squad' ? { mates: [1, 2, 3].map(n => cast.art.name[`mate${n}`]) } : {}) });
         s.teacher = 'teacher'; run.state = s;
         stage = openDrillStage({
             host: view, art: cast.art, drill: s, calm: calm(), onOver: finish,
@@ -132,7 +132,9 @@ export function runDrillGame(win, ctx) {
         if (standing) win.main.querySelector('.snpc-act-result')?.append(standing);
     }
 
-    castGame({ id, me: win.userName || 'You', teacher, rng }).catch((err) => { console.warn('[Worldkit] the drill goes on without pictures', err); return { art: { name: teacher ? { teacher } : {} }, mates: [] }; }).then((found) => {
+    castGame({ id, me: win.userName || 'You', teacher, rng }).catch((err) => { console.warn('[Worldkit] the drill goes on without pictures', err); return { art: { name: teacher ? { teacher } : {} }, mates: [] }; }).then(async (found) => {
+        // The real sign of the player's Crest, when their art folder has its picture.
+        if (id === 'relic') found.lines = await crestLines(gameOptions(id, ctx.data, ctx.card).crest).catch(() => null);
         if (done || !wrap.isConnected) return;
         cast = found; build();
         go.disabled = false; go.focus({ preventScroll: true });

@@ -69,3 +69,15 @@ test('a portrait is cut out only from a plain ground', () => {
     for (let i = 0; i < w * h; i++) px.set([(i * 53) % 256, (i * 97) % 256, (i * 31) % 256, 255], i * 4);
     assert.deepEqual(groundOf(px, w, h), { plain: false, ground: null });
 });
+
+test('the lines of a Crest are read from its picture', async () => {
+    const { linesOf } = await import('../src/drill-games/crest-lines.js'); const N = 64, px = new Uint8Array(N * N);
+    // A ring with a staff through its middle, three pixels thick, as the pictures are.
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.abs(Math.hypot(x - 32, y - 32) - 18) < 1.6 || (Math.abs(x - 32) < 1.6 && y > 3 && y < 61)) px[y * N + x] = 255;
+    const lines = linesOf(px, N, N); assert.ok(lines.length >= 2 && lines.length <= 5, `${lines.length} lines`);
+    const all = lines.flat(); assert.ok(all.every(p => Math.abs(p[0]) <= 1.01 && Math.abs(p[1]) <= 1.01)); assert.ok(lines.some(l => l.every(p => Math.abs(p[0]) < 0.08) && Math.abs(l[0][1] - l.at(-1)[1]) > 1.8), 'the staff is one line');
+    assert.ok(all.every(([x, y]) => Math.abs(x) < 0.09 || Math.abs(Math.hypot(x, y) - 18 / 28.5) < 0.07), 'nothing beside the sign');
+    assert.deepEqual(linesOf(new Uint8Array(N * N), N, N), []); assert.ok(linesOf(new Uint8Array(N * N).fill(255), N, N).length <= 26);
+    const s = DRILLS.relic.make({ W: 760, seed: 1, level: 'normal', crest: 'seiros', lines }); assert.equal(s.crest, 'seiros'); assert.ok(s.rounds.flat().every(n => n < s.main));
+    const { play } = await import('./drill-bots/robots.mjs'); for (let i = 0; i < 60 * 240 && !s.over; i++) advance(DRILLS, s, 1 / 60, play(s, 'point', 1)); assert.equal(s.over, 'done'); assert.ok(stars(s) >= 2, `${stars(s)} stars`);
+});

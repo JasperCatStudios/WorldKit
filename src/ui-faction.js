@@ -65,7 +65,7 @@ const el = (tag, className, text) => {
 };
 
 /** The addresses to try for a picture under the artwork folder: the user's folder, then the installed Content Kit. */
-const pictureUrls = (relative) => {
+export const pictureUrls = (relative) => {
     const own = artworkUrls(relative, factionSettings());
     return own.length ? [...own, kitAssetUrl(`art/${String(relative).replace(/^\/+/, '')}`)] : [];
 };
