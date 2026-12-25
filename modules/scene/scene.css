@@ -168,7 +168,7 @@
 .sillynpc-scene-fold > summary:focus-visible { outline: 2px solid var(--SmartThemeQuoteColor, #7aa7d9); outline-offset: -2px; border-radius: 8px; }
 .sillynpc-scene-fold > summary:has(.sillynpc-scene-fold-switch)::before { order: 9; margin-left: 2px; }
 .sillynpc-scene-fold-switch { flex: none; }
-.sillynpc-scene-fold-words { flex: 1; min-width: 0; }
+.sillynpc-scene-fold-words { flex: 1; min-width: 0; text-align: left; }
 .sillynpc-scene-fold-words > * { display: block; }
 .sillynpc-scene-fold-line { font-size: .82em; font-weight: 400; opacity: .8; }
 .sillynpc-scene-group { margin-top: 14px; }

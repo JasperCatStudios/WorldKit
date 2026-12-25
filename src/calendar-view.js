@@ -197,7 +197,7 @@ export function drawBar(host, m, on) {
     if (c.pass > away.from) row.append(choice('pass', `${cap(spanText(c.pass - away.from))}`));
     if (c.morning !== c.pass) row.append(choice('morning', 'Until next morning'));
     row.append(choice('none', 'Stay in the scene'));
-    row.append(btn(open ? 'Less' : 'More', () => { host.dataset.open = open ? '' : '1'; drawBar(host, m, on); }, { className: 'is-quiet' }));
+    row.append(btn(open ? 'Less' : 'More', () => { host.dataset.open = open ? '' : '1'; drawBar(host, m, on); on.size?.(); }, { className: 'is-quiet' }));
     const shut = btn('', () => on.close(), { icon: 'fa-xmark', title: 'Close this bar', className: 'is-icon' });
     host.replaceChildren(say, shut);
     if (m.how === 'stayed') return;

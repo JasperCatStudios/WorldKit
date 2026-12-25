@@ -1,6 +1,6 @@
 /* The calendar (fork, Scene module). The colours come from the world's palette when a window sets them, else from
    SillyTavern's theme. The try-out page uses this file too. */
-.wkc { --wkc-bg: #171A19; --wkc-panel: #29312D; --wkc-accent: #8EAA94; --wkc-accent2: #E3B341; --wkc-text: #EAECE5; --wkc-line: color-mix(in srgb, var(--wkc-text) 20%, transparent); color: var(--wkc-text); font-size: 15px; line-height: 1.4; }
+.wkc { --wkc-bg: #171A19; --wkc-panel: #29312D; --wkc-accent: #8EAA94; --wkc-accent2: #E3B341; --wkc-text: #EAECE5; --wkc-line: color-mix(in srgb, var(--wkc-text) 20%, transparent); color: var(--wkc-text); text-align: left; font-size: 15px; line-height: 1.4; }
 .wkc, .wkc * { box-sizing: border-box; }
 .wkc.is-plain { --wkc-bg: transparent; --wkc-panel: color-mix(in srgb, currentColor 8%, transparent); --wkc-accent: var(--SmartThemeQuoteColor, #7aa7d9); --wkc-accent2: var(--SmartThemeQuoteColor, #7aa7d9); --wkc-text: var(--SmartThemeBodyColor, inherit); }
 .wkc [hidden] { display: none !important; }
@@ -12,8 +12,8 @@
 .wkc.is-plain .wkc-btn.is-on { background: color-mix(in srgb, var(--wkc-accent) 30%, transparent); color: inherit; }
 .wkc-btn.is-quiet { background: transparent; }
 .wkc-btn.is-icon { width: 40px; padding: 0; flex: none; background: transparent; }
-.wkc .wkc-input { min-height: 38px; margin: 0; padding: 6px 10px; border: 1px solid var(--wkc-line); border-radius: 8px; background: color-mix(in srgb, var(--wkc-bg) 70%, #000 30%); color: inherit; font: inherit; width: auto; max-width: 100%; }
-.wkc.is-plain .wkc-input { background: var(--black30a, rgba(0, 0, 0, .3)); }
+.wkc .wkc-input { min-height: 38px; margin: 0; padding: 6px 10px; border: 1px solid var(--wkc-line); border-radius: 8px; background-color: color-mix(in srgb, var(--wkc-bg) 70%, #000 30%); color: inherit; font: inherit; width: auto; max-width: 100%; }
+.wkc.is-plain .wkc-input { background-color: var(--black30a, rgba(0, 0, 0, .3)); }
 .wkc textarea.wkc-input { width: 100%; resize: vertical; }
 .wkc .wkc-input.is-bad { border-color: #e06a5f; }
 .wkc-label { font-size: 13px; opacity: .8; }
@@ -70,7 +70,7 @@
 .wkc-far { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 
 /* the bar after a break */
-.wkc-away { width: 100%; margin: 0 0 6px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--wkc-line); border-radius: 10px; background: var(--wkc-bg); }
+.wkc-away { white-space: normal; text-align: left; width: 100%; margin: 0 0 6px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--wkc-line); border-radius: 10px; background: var(--wkc-bg); }
 .wkc-bar-say b, .wkc-bar-say small { display: block; }
 .wkc-bar-say small { font-size: 13px; opacity: .85; }
 .wkc-bar-row, .wkc-bar-more { grid-column: 1 / -1; }

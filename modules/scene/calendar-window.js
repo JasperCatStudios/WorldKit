@@ -2,7 +2,7 @@ import { redrawWhenIdle } from '../../src/ui-edit-guard.js';
 import { applyFactionTheme } from '../../src/ui-faction.js';
 import { sceneSettings } from '../../src/scene-state.js';
 import { pathLabel, worldLabels } from '../../src/scene-locations.js';
-import { getAllCategories } from '../../src/characters.js';
+import { getAllCategories, getActiveCharacters } from '../../src/characters.js';
 import { calendarPromises } from '../../src/calendar-promises.js';
 import { DAY, between, dayStart, fullText, partsOf, shortDate, storyMs, seasonOf } from '../../src/calendar-core.js';
 import { el, btn, drawMonth, drawBar, drawEventForm, drawSetDate } from '../../src/calendar-view.js';
@@ -19,6 +19,15 @@ import {
 const WAND_ID = 'worldkit_calendar_wand';
 const BAR_ID = 'worldkit-calendar-bar';
 
+/** The colours of the faction most people of this chat belong to, as on their pages; the neutral ones when there is none. */
+function paint(node) {
+    try {
+        const count = new Map();
+        for (const c of getActiveCharacters()) if (c.category) count.set(c.category, (count.get(c.category) || 0) + 1);
+        applyFactionTheme(node, [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || '');
+    } catch { /* the plain colours */ }
+}
+
 /* ---- the window ------------------------------------------------------------------------------------------------- */
 
 let win = null;
@@ -29,8 +38,7 @@ export function openCalendar() {
     const dialog = el('dialog', 'wkc wkc-dialog');
     dialog.setAttribute('aria-label', 'Calendar');
     const back = document.activeElement;
-    // The world's colours: the palette of the faction most people of this chat's world share is not guessed; the default one is used.
-    try { applyFactionTheme(dialog, ''); } catch { /* the plain colours */ }
+    paint(dialog);
     const head = el('div', 'wkc-dialog-head');
     const close = () => dialog.close();
     head.append(el('strong', '', 'Calendar'), btn('', close, { icon: 'fa-xmark', title: 'Close the calendar', className: 'is-icon' }));
@@ -151,22 +159,37 @@ const focusOn = (i) => win?.page.querySelectorAll('.wkc-month-head .is-icon')[i]
 
 /* ---- the bar above the chat box --------------------------------------------------------------------------------- */
 
+/** WorldKit's floating buttons stand over the bar on a small screen: they step up while it is there. */
+function clearButtons(bar) {
+    const holder = document.getElementById('rpg-buttons-container');
+    if (!holder) return;
+    holder.style.translate = '';
+    if (!bar) return;
+    const a = holder.getBoundingClientRect(); const b = bar.getBoundingClientRect();
+    if (a.width && a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom && a.top - (a.bottom - b.top) - 8 > 0) holder.style.translate = `0 ${Math.round(b.top - a.bottom - 8)}px`;
+}
+
+const keyOfBar = (b) => JSON.stringify([b.away.from, b.away.real, b.away.choice, b.t, b.how, b.sent]);
+
 function drawChatBar() {
     const b = calendarOn() ? breakShown() : null;
     let bar = document.getElementById(BAR_ID);
-    if (!b) { bar?.remove(); return; }
-    const key = JSON.stringify([b.away.from, b.away.real, b.away.choice, b.t, b.how, b.sent]);
-    if (bar && bar.dataset.key === key) return;
+    if (!b) { bar?.remove(); clearButtons(null); return; }
+    if (bar && bar.dataset.key === keyOfBar(b)) return;
     const send = document.getElementById('send_form');
     if (!send?.parentElement) return;
     if (!bar) {
         bar = el('div', 'wkc wkc-away'); bar.id = BAR_ID; bar.setAttribute('role', 'status');
-        try { applyFactionTheme(bar, ''); } catch { /* the plain colours */ }
+        paint(bar);
         send.before(bar);
     }
+    // It may run later (somebody is typing in the bar), so it reads the break as it is then.
     const draw = () => {
-        bar.dataset.key = key;
-        drawBar(bar, { cfg: calendarSettings(), away: b.away, t: b.t, how: b.how, sent: b.sent }, { choose: (k) => chooseCalendarBreak(k), tell: (x) => tellCalendarBreak(x), close: shutBreak });
+        const x = calendarOn() ? breakShown() : null;
+        if (!x) { bar.remove(); clearButtons(null); return; }
+        bar.dataset.key = keyOfBar(x);
+        drawBar(bar, { cfg: calendarSettings(), away: x.away, t: x.t, how: x.how, sent: x.sent }, { choose: (k) => chooseCalendarBreak(k), tell: (y) => tellCalendarBreak(y), close: shutBreak, size: () => clearButtons(bar) });
+        clearButtons(bar);
     };
     redrawWhenIdle(bar, draw);
 }
