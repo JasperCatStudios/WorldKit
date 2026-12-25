@@ -383,6 +383,9 @@ export function openChest(mission, run, { rng = Math.random, chance = 0.5 } = {}
     return { ok: true, trap, spotted, loot: takeLoot(run) };
 }
 
+/** What an opened chest says when no item flies out: the keepsakes in it are chosen on the next screen, so it is not empty then. */
+export const chestWord = (run) => (!run.offer?.length ? 'Empty' : run.offer.length > 1 ? 'Choose one' : 'A keepsake');
+
 /** The chance at an unknown place, with the luck the party found. */
 export const eventChance = (run, chance) => clamp(chance + boon(run, 'luck'), 0.05, 0.95);
 

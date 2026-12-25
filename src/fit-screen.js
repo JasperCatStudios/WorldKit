@@ -30,12 +30,12 @@ const elementsIn = (records) => records.some(r => r.type !== 'childList' || [...
 
 /**
  * Puts things on pages in order: what fits beside the last one stays with it, what fits a page of its own is kept whole, and only what is
- * larger than a page is taken apart. Pure but for `fits`, so it can be tried without a browser.
+ * larger than a page is taken apart (or what is `loose`: a list of choices, which fills the page it begins on). Pure but for `fits`, so it can be tried without a browser.
  * @param {any[]} list the parts, in order
- * @param {{ fits: (page: any[]) => boolean, parts: (one: any) => any[], isTitle?: (one: any) => boolean }} how
+ * @param {{ fits: (page: any[]) => boolean, parts: (one: any) => any[], isTitle?: (one: any) => boolean, loose?: (one: any) => boolean }} how
  * @returns {any[][]} pages of parts that are shown whole
  */
-export function packPages(list, { fits, parts, isTitle = () => false }) {
+export function packPages(list, { fits, parts, isTitle = () => false, loose = () => false }) {
     const pages = [[]];
     const last = () => pages[pages.length - 1];
     const turn = () => {
@@ -63,7 +63,7 @@ export function packPages(list, { fits, parts, isTitle = () => false }) {
     const add = (one) => {
         if (fits([...last(), one])) { last().push(one); return; }
         const inside = parts(one);
-        if (fits([one]) || inside.length < 2) {
+        if (inside.length < 2 || (!loose(one) && fits([one]))) {
             if (last().length && !last().every(isTitle)) turn();
             if (fits([...last(), one]) || inside.length < 2) { last().push(one); return; }
         }
@@ -77,11 +77,11 @@ export function packPages(list, { fits, parts, isTitle = () => false }) {
  * Turns what is in `host` into pages whenever it is taller than host. The bar with the page buttons goes after host, so host must be
  * a flexible child of a column.
  * @param {HTMLElement} host
- * @param {{ key?: () => string, start?: () => Element | null, when?: () => boolean }} [opts] key: what screen this is (a new one starts at its first page);
- *   start: the part a new screen opens at; when: whether what is there now is paged at all.
+ * @param {{ key?: () => string, start?: () => Element | null, when?: () => boolean, loose?: string }} [opts] key: what screen this is (a new one starts at its first page);
+ *   start: the part a new screen opens at; when: whether what is there now is paged at all; loose: a selector of lists that may begin on one page and go on on the next.
  * @returns {{ fit: () => void, stop: () => void }}
  */
-export function attachPages(host, { key = () => '', start = () => null, when = () => true } = {}) {
+export function attachPages(host, { key = () => '', start = () => null, when = () => true, loose = '' } = {}) {
     const bar = make('div', 'wk-pages');
     bar.setAttribute('role', 'group');
     bar.setAttribute('aria-label', 'Pages');
@@ -168,7 +168,7 @@ export function attachPages(host, { key = () => '', start = () => null, when = (
             hidden = new Set([...host.querySelectorAll('*')].filter(n => !shown(n)));
             keeps = new Map();
             const list = tops0.filter(n => !kept(n));
-            pages = packPages(list, { parts, isTitle: n => n.matches(TITLE), fits: (some) => { only(some, tops0); return !over(); } });
+            pages = packPages(list, { parts, isTitle: n => n.matches(TITLE), loose: n => Boolean(loose) && n.matches(loose), fits: (some) => { only(some, tops0); return !over(); } });
             if (pages.length < 2) { clear(); bar.hidden = true; host.classList.toggle('is-over', over()); pages = []; page = 0; }
             else {
                 const at = (el) => (el ? pages.findIndex(p => p.some(n => n === el || n.contains(el) || el.contains(n))) : -1);
