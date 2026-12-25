@@ -84,6 +84,6 @@ export function characterFolderName(char, taken = []) {
 /** The folder names kept in the settings, repaired: one plain segment each, no repeats. */
 export function cleanFolderList(raw) {
     const out = [];
-    for (const f of Array.isArray(raw) ? raw : []) if (/^[A-Za-z0-9_-]{1,120}$/.test(f) && !out.includes(f)) out.push(f);
+    for (const f of Array.isArray(raw) ? raw : []) if (typeof f === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(f) && !out.includes(f)) out.push(f);
     return out;
 }
