@@ -6,16 +6,28 @@
 const near = (n) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
 /**
+ * The last text before the ones the player wrote just now, which are what is being answered.
+ * @param {{ who: string, sc?: number|null }[]} thread
+ * @param {number} nowMs the story clock
+ * @returns {{ last: object|null, justNow: boolean }}
+ */
+export function lastContact(thread, nowMs) {
+    let i = thread.length - 1;
+    while (i >= 0 && thread[i].who === 'user' && thread[i].sc != null && nowMs >= thread[i].sc && nowMs - thread[i].sc < 30 * 60000) i--;
+    return { last: thread[i] || null, justNow: i < thread.length - 1 };
+}
+
+/**
  * @param {{ player: string, first: boolean, gapMs: number|null, metMs: number|null, span: (ms: number) => string }} s
- *   first: no text was ever sent in this thread; gapMs: story time since the last text, null when it cannot be told;
+ *   first: no text was ever sent in this thread before the ones being answered; justNow: the player has just written; gapMs: story time since the last text, null when it cannot be told;
  *   metMs: story time since they were last in a scene together, null when unknown
  */
-export function gapWords({ player, first, gapMs, metMs, span }) {
+export function gapWords({ player, first, justNow = false, gapMs, metMs, span }) {
     const you = player || 'the player';
     const met = metMs === null ? '' : metMs < 60000 ? ` You and ${you} are in the same scene of the story now or were a moment ago.` : ` You last saw ${you} in the story ${span(metMs)} ago.`;
-    if (first) return `This is the very first text between you and ${you}. Nobody has been waiting for an answer.${met} Do not mention a silence, a wait or a number of days${metMs === null ? '' : ' other than this'}.`;
+    if (first) return `${justNow ? `${you[0].toUpperCase()}${you.slice(1)} has just written to you: these are the very first texts between you.` : `This is the very first text between you and ${you}.`} Nobody has been waiting for an answer.${met} Do not mention a silence, a wait or a number of days${metMs === null ? '' : ' other than this'}.`;
     if (gapMs === null) return `How long ago the last text was is not known.${met} Do not name a number of hours or days${metMs === null ? '' : ' other than this'}.`;
-    return `${gapMs < 120000 ? 'The last text was moments ago.' : `Exactly ${span(gapMs)} have passed in the story since the last text.`}${met} Do not claim any other length of silence.`;
+    return `${gapMs < 120000 ? `${justNow ? `${you[0].toUpperCase()}${you.slice(1)} has just written to you; the text before that` : 'The last text'} was moments ago.` : `${justNow ? `${you[0].toUpperCase()}${you.slice(1)} has just written to you. ` : ''}Exactly ${span(gapMs)} passed in the story ${justNow ? 'between the last text before that and now' : 'since the last text'}.`}${met} Do not claim any other length of silence.`;
 }
 
 const knows = (x, ids) => x.kind !== 'birthday' || x.knows === 'all' || (x.knows === 'some' && ids.some(id => x.who.includes(id))) || ids.includes(x.personId);

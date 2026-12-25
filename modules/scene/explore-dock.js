@@ -8,6 +8,7 @@ import { GENERIC_ACTIVITIES } from '../../src/activity-config-core.js';
 import { getContext } from '../../../../../extensions.js';
 import { eventSource } from '../../../../../events.js';
 import { sceneClock, sceneNames } from '../shim.js';
+import { calendarOn } from '../../src/calendar-state.js';
 import { WASD, actionKey, withAction } from '../../src/action-button.js';
 import { sceneSettings, getScene, holdBackground, SCENE_CHANGED_EVENT, onLocationsChanged } from '../../src/scene-state.js';
 import { setWeatherHost } from '../../src/scene-weather.js';
@@ -146,7 +147,8 @@ export function refreshDock() {
     const title = el('strong', 'wk-exp-title', 'Explore');
     const fold = iconButton('fa-chevron-down', 'Fold the map down', () => setFolded(!folded));
     fold.classList.add('wk-exp-fold');
-    head.append(el('i', 'fa-solid fa-compass wk-exp-logo'), title, fold, iconButton('fa-xmark', 'Close Explore', closeDock));
+    const calendar = calendarOn() ? [iconButton('fa-calendar-days', 'Calendar', () => window.WorldkitCalendar?.open())] : [];
+    head.append(el('i', 'fa-solid fa-compass wk-exp-logo'), title, ...calendar, fold, iconButton('fa-xmark', 'Close Explore', closeDock));
     const body = el('div', 'wk-exp-body-wrap');
     root.replaceChildren(head, body);
     if (vnShown) {

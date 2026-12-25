@@ -25,6 +25,7 @@
 
 .sillynpc-scene-status {
     padding: 6px 8px;
+    text-align: left;
     border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3));
     border-radius: 6px;
     overflow-wrap: anywhere;
@@ -172,7 +173,7 @@
 .sillynpc-scene-fold-words > * { display: block; }
 .sillynpc-scene-fold-line { font-size: .82em; font-weight: 400; opacity: .8; }
 .sillynpc-scene-group { margin-top: 14px; }
-.sillynpc-scene-group > h4 { margin: 0 0 4px; }
+.sillynpc-scene-group > h4 { margin: 0 0 4px; text-align: left; }
 .sillynpc-scene-parts[hidden] { display: none; }
 .sillynpc-scene-fold-word { margin-left: auto; font-weight: 400; opacity: .75; text-align: right; }
 .sillynpc-scene-fold-body { padding: 0 12px 10px; }
@@ -493,3 +494,8 @@ body.wk-exp-sheeted #rpg-buttons-container { visibility: hidden; }
 .wk-exped-marks li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .wk-exped-marks .menu_button { width: auto; margin: 2px 0; }
 @media (prefers-reduced-motion: reduce) { .wk-exp-who, .wk-exp-world { transition: none !important; } .wk-exp-who.is-walking .wk-exp-body, .wk-exp-name.is-shown { animation: none; } }
+
+/* A finger needs more room than a mouse: every button, list and box of the page is tall enough to tap. */
+@media (max-width: 700px) {
+    :is(.sillynpc-scene-parts, .sillynpc-scene-status) :is(.menu_button, select.text_pole, input.text_pole, .sillynpc-scene-summary, summary) { min-height: 38px; box-sizing: border-box; }
+}

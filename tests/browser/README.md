@@ -17,7 +17,16 @@ node random.mjs 1 90                # 90 seconds of random presses in the menu
 WIN=combat node random.mjs 2 90     # or activities, games, phone
 node crawl.mjs characters modules   # page by page; a few minutes for the larger tabs
 PHONE=1 node cases.mjs              # the same at phone size
+
+W=1280 node scene-redraw.mjs        # the Scene page and the calendar window: redraws, order, fit (also W=390, W=360)
+node calendar-pane.mjs              # the calendar's settings (PHONE=1 as well)
+node calendar-window.mjs            # breaks, the bar, the window (PHONE=1 as well)
+node mock-model.mjs &               # a stand-in model on port 8198, for the two below
+node calendar-prompts.mjs           # what the model is sent with the calendar off, on, and off again; run it alone
+node calendar-links.mjs             # phone, activities, Cognition and Explore, each link by itself
 ```
 
 `cases.mjs` prints `FAIL` for a bug. `crawl.mjs` lists what it noticed: a token count that changed or WorldKit's own
-"are you sure" window is not a bug. `random.mjs` names the last presses before anything that went wrong.
+"are you sure" window is not a bug. `random.mjs` names the last presses before anything that went wrong. `crawl.mjs` opens every part of a page at once, which on a computer without a graphics card shows as `SLOW` on the
+Scene page; `scene-redraw.mjs` opens them one at a time, as a person does. The checks share one set of settings, so run
+`calendar-prompts.mjs` by itself.

@@ -1214,16 +1214,40 @@ Turn it on in **Modules > Scene**. It is off by default, and while it is off it 
 - **Location map** is one list of places for every world. A place has a name, an optional world label (only for sorting and for **Match places of**), a parent (a room inside a building), other names (aliases), and a picture. Tick **Regex** on an alias to write a regular expression instead.
 - **How a place is matched**: a name or alias must equal the whole place text or one part of it. "Harbour Inn - Common Room" has the parts "Harbour Inn" and "Common Room", so a place called Common Room inside Harbour Inn wins over Harbour Inn itself. A parent's name never matches its children. When two places match equally well, nothing is picked and the status says so; give one of them an extra alias.
 - **Test a place** shows which place a text would match, and why.
-- **Switch the chat background** (a second switch, also off by default) puts the matched place's picture on the chat, or its parent's if it has none. Pictures come from SillyTavern's backgrounds folder. A background you locked yourself in a chat is left alone.
+- **Places and backgrounds** (its own switch, also off by default) puts the matched place's picture on the chat, or its parent's if it has none. Pictures come from SillyTavern's backgrounds folder. A background you locked yourself in a chat is left alone.
 - **Import** and **Export** save the map as a file. Importing adds new places and keeps the ones you already have.
 
 Other parts of Worldkit can read the scene too.
 
-The Scene pane is folded into three parts, **Places and backgrounds**, **Weather effects** and **Expression sprites**, with smaller folds inside, and **Where this gets its information** at the bottom. Tap a title to open it; what you opened stays open until SillyTavern is reloaded.
+The switch at the top turns the whole module on or off; while it is off the page shows only that switch and one line. Under it the page has four groups, **Time** (Calendar), **Places** (Places and backgrounds, Explore maps), **Looks** (Weather effects, Expression sprites) and **Help** (Where this gets its information). Each part has its own switch first in its header: switching it on opens it, switching it off folds its settings away, and a tap on its title opens or closes it at any time. On a phone one part is open at a time. What you opened stays open until SillyTavern is reloaded.
+
+### Calendar
+
+The **Calendar** part gives each chat a story clock, ties it to your real time, and knows birthdays, holidays and events. It is off by default, and while it is off nothing about your prompts changes. It works beside **Scene Header**: the header in a reply still says what time it is, and the calendar follows it.
+
+**How story time passes.** Two choices, each off until you set it.
+
+- **While I play**: story time stands still between messages, or runs along with your real time at the speed you pick.
+- **While I am away**: say what **one real week** is in the story, such as 1 day, 2 weeks or 4 weeks. The ready presets are **Slow**, **Short**, **Medium** and **Long**; set your own, give it a name and press **Save as preset** to keep it. A break starts after 30 minutes and can jump at most 92 story days; both numbers can be changed.
+
+**Coming back after a break.** The time passes by itself. A small bar above the chat box says how much, and one tap changes it: a night, **Until next morning**, another length, or **Stay in the scene** to take it back. Under **More** you can say what you did in that time and whether you were together or apart. The bar goes away with your next message. If you would rather choose before any time passes, tick **Ask me each time before any time passes**. A jump is kept with its message, so a swipe is told the same, and a branch keeps its own time.
+
+**Tell the story model** adds one short line with each reply, and more after a break: how long it was, and what came and went meanwhile. The wording for a short, a day-long, a week-long and a longer break is under **The words it gets**; **Restore the original** brings a text back.
+
+**The calendar window.** Open it with **Open the calendar**, from the wand menu beside the chat box, or with the calendar button on the Explore map. It shows the story's month. Tap a day to see it or to **Add** something of your own: a holiday, a festival, a one-off or something that happens every week, for this chat only or for every chat. **Hold time** makes the clock stand still, and **Set the date** puts it where you want it. When a reply's header jumps more than a year ahead, the window asks before it goes there.
+
+**Birthdays and events.** A birthday is set on the character's own **Birthday** tab, with who knows about it: everybody, only some, or nobody. **Pick a ready list** offers birthdays and holidays for Fire Emblem: Three Houses, Bleach, Black Clover and Attack on Titan. Nothing is added until you tick it, and dates that sources disagree on carry a question mark and start unticked. Your own events can be saved to a file and read from one. **Month names of this world** shows a world's own month names beside the normal ones.
+
+**Use it in other modules.** Four switches, all off at first.
+
+- **Phone**: texts know the real gap since the last one, birthdays and festivals.
+- **Activities**: what you do takes story time, a birthday counts more, and a festival stands in front.
+- **Cognition**: promises run out by the calendar, and the calendar shows them.
+- **Explore and weather**: maps and the weather's time of day go by the calendar's clock.
 
 ### Weather effects and the performance test
 
-The **Weather effects** part of the Scene pane draws the scene's weather over the chat. It needs the Scene module on, and it is off by default; while the **Show weather effects** switch is off nothing is drawn or running.
+The **Weather effects** part of the Scene pane draws the scene's weather over the chat. It needs the Scene module on, and it is off by default; while the switch in its header is off nothing is drawn or running.
 
 - **Density** sets how many particles are drawn. New phone and tablet installs start lower than computers.
 - **Low power** draws fewer particles and skips the extras. **Automatic low power** turns it on by itself when the device asks for reduced motion or the battery is low.
@@ -1247,7 +1271,7 @@ The **Weather effects** part of the Scene pane draws the scene's weather over th
 
 Explore lets your character walk around a top-down picture of the place the story is in, beside the chat. On a phone or a tablet it is a sheet over the bottom of the chat; the arrow on its bar folds it up under the top bar, so the chat box is free to type in.
 
-**Switch it on.** **Modules, Scene, Explore maps, Walk on maps of these places** (the Scene module must be on). The teal **Explore** button (a compass) then opens and closes the map. It needs a chat open.
+**Switch it on.** **Modules, Scene**, the switch in the header of **Explore maps** (the Scene module must be on). The teal **Explore** button (a compass) then opens and closes the map. It needs a chat open.
 
 **Maps belong to places.** Each place in the Scene's location map can have one map: a square picture seen from above. Open **Maps of the places** and press **Add map pictures**: each picture becomes the map of the place with its name (or one of its other names), or of a new place named after the file. So the Blue Lions classroom's map and the Blue Lions classroom's chat background are the same place. Maps made with the old Explore activity move onto Scene places by themselves the first time they are read; the old file is kept.
 
@@ -1287,7 +1311,7 @@ The maps are kept in `user/files/worldkit-explore.json`, the pictures in `user/i
 
 ### Expression sprites
 
-The **Expression sprites** part of the Scene pane shows a sprite outside the chat for everyone in the scene, the way SillyTavern's Character Expressions shows the sprite of the card you chat with, except that a group scene gets one sprite per person, side by side. It needs the Scene module on, and it is off by default; while **Show expression sprites for everyone in the scene** is off nothing is drawn, read or asked.
+The **Expression sprites** part of the Scene pane shows a sprite outside the chat for everyone in the scene, the way SillyTavern's Character Expressions shows the sprite of the card you chat with, except that a group scene gets one sprite per person, side by side. It needs the Scene module on, and it is off by default; while the switch in its header is off nothing is drawn, read or asked.
 
 **Who shows.** The people in the scene, as Worldkit tracks them for everything else: a speaker tag (`⟦Seraphina⟧`, or `[[Seraphina]]`) in a reply puts that person in, an alias in the tag counts as the card, and and someone who has not spoken for three messages steps out. Only people with a Worldkit card get a sprite; the status line under the switch says, for each person in the scene, which folder their sprite comes from, which expression is shown and why, or why nobody is drawn.
 
@@ -1326,7 +1350,7 @@ To try it: turn on Visual Novel mode in SillyTavern's User Settings, open a chat
 - **A small move when the expression changes**: a hop for joy and excitement, a shake for anger, a slow sink for sadness and grief, a lean for admiration and love, a jolt for surprise and fear.
 - **A mark beside the head**: a heart for love, sparkles for joy, a sweat drop for nerves, an anger mark, a question mark, an exclamation mark or a tear. It fades after a few seconds unless **Keep the marks showing** is on; **Mark size**, **Mark height** and **Mark sideways** place it. The marks are built in and work for every character. To use your own, press **Marks: use my own pictures** and tap a mark: your pictures go into one sprite folder (**Marks folder**, "WorldKit overlays" unless you change it), named after the mark (`heart.png`, `tear.png`). A picture named after a feeling (`smug.png`) is used for that feeling alone. The bin takes your picture away and the built-in mark shows again.
 
-**Trying it with Seraphina.** SillyTavern installs its sample character Seraphina with 28 expression sprites. `docs/examples/seraphina-sprite-cast.characters.json` is a test cast of four people who all use them: Seraphina, Elowen (alias "Elowen the Herbalist"), Thalia ("Sir Thalia") and Mira ("Mira the Bard"). Import it under **Characters, Import characters**, add them to a chat's cast, turn on the Scene module and **Show expression sprites**, then have the story model write a reply such as this one (or edit the last reply into it):
+**Trying it with Seraphina.** SillyTavern installs its sample character Seraphina with 28 expression sprites. `docs/examples/seraphina-sprite-cast.characters.json` is a test cast of four people who all use them: Seraphina, Elowen (alias "Elowen the Herbalist"), Thalia ("Sir Thalia") and Mira ("Mira the Bard"). Import it under **Characters, Import characters**, add them to a chat's cast, turn on the Scene module and **Expression sprites**, then have the story model write a reply such as this one (or edit the last reply into it):
 
 ```
 ⟦Seraphina⟧ [caring]"You're hurt. Sit, let me look at that."[/caring]

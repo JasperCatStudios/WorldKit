@@ -115,7 +115,7 @@ export function renderWeatherSection(pane, { makeSwitch }) {
         drawStatus();
     });
     previewNote.textContent = isPreviewing() ? 'A preview is running. Press Stop previewing to go back to the scene.' : '';
-    if (!w.enabled && !previewNote.textContent) previewNote.textContent = 'The "Show weather effects" switch is off: switch it on to see a preview.';
+    if (!w.enabled && !previewNote.textContent) previewNote.textContent = 'Weather effects is off: switch it on in its header to see a preview.';
     at.append(previewActions, previewNote);
 
     const wordsRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');

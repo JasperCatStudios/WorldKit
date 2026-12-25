@@ -38,8 +38,10 @@ export function renderExploreSection(pane, { makeSwitch } = {}) {
     const host = el('div');
     maps.body.append(host);
     let flush = null;
-    const draw = () => { flush = renderExploreMaps(host); };
-    maps.box.addEventListener('toggle', () => { if (maps.box.open) draw(); else { void flush?.then(f => f()); host.replaceChildren(); } });
+    // Drawn once each time it is opened: a part that starts open gets a toggle event of its own as well, and a second drawing
+    // would shut whatever was opened in the first.
+    const draw = () => { flush ||= renderExploreMaps(host); };
+    maps.box.addEventListener('toggle', () => { if (maps.box.open) draw(); else { void flush?.then(f => f()); flush = null; host.replaceChildren(); } });
     if (maps.box.open) draw();
     fold.body.append(trackRow, lookRow, openBtn, maps.box);
     pane.append(fold.box);

@@ -208,6 +208,12 @@ function syncEntry() {
     menu.append(item);
 }
 
+/** Calls fn when the calendar is switched on or off (Explore shows a button for it). */
+export function onCalendarSwitch(fn) {
+    let was = calendarOn();
+    onCalendar(() => { const on = calendarOn(); if (on !== was) { was = on; fn(); } });
+}
+
 export function initCalendarWindow() {
     const sync = () => { syncEntry(); drawChatBar(); if (!calendarOn()) closeCalendar(); };
     onCalendar(sync);

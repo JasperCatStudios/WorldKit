@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as C from '../src/calendar-core.js';
 import { parseSceneHeader, readSceneHeader } from '../src/scene-header.js';
 import { CALENDAR_LISTS, listEvents, cardsForBirthday } from '../src/calendar-lists.js';
-import { gapWords, dayWords, occasionFor } from '../src/phone-calendar-core.js';
+import { gapWords, dayWords, occasionFor, lastContact } from '../src/phone-calendar-core.js';
 
 const { MINUTE, HOUR, DAY, WEEK, STAMP_KEY, storyMs } = C;
 const REAL = Date.UTC(2026, 5, 1, 12);
@@ -220,6 +220,15 @@ test('phone: a first text says so, a gap is exact, an unknown one names no numbe
     assert.match(w({ first: true }), /very first text/); assert.doesNotMatch(w({ first: true }), /\d/);
     assert.doesNotMatch(w({}), /\d/); assert.match(w({ gapMs: 3 * HOUR }), /Exactly 3 hours/);
     assert.match(w({ first: true, metMs: 2 * DAY }), /last saw Jess in the story 2 days ago/);
+});
+
+test('phone: the text you just wrote is not the gap, the one before it is', () => {
+    const at = (who, ago) => ({ who, sc: T0 - ago });
+    assert.deepEqual(lastContact([at('user', 0)], T0), { last: null, justNow: true });
+    const old = at('char', 3 * DAY);
+    assert.deepEqual(lastContact([old, at('user', MINUTE), at('user', 0)], T0), { last: old, justNow: true });
+    const waiting = at('user', 3 * DAY); assert.deepEqual(lastContact([waiting], T0), { last: waiting, justNow: false });
+    assert.match(gapWords({ player: 'Jess', first: false, justNow: true, gapMs: 3 * DAY, metMs: null, span: C.spanText }), /just written to you\. Exactly 3 days passed/);
 });
 
 test('phone: whose day it is, and what is worth writing first for', () => {

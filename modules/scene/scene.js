@@ -8,7 +8,7 @@ import { renderExploreSection } from './explore-pane.js';
 import { renderCalendarSection } from '../../src/ui-calendar.js';
 import { syncCalendar } from '../../src/calendar-state.js';
 import { initCalendarPrompt } from '../../src/calendar-inject.js';
-import { initCalendarWindow, openCalendar } from './calendar-window.js';
+import { initCalendarWindow, openCalendar, onCalendarSwitch } from './calendar-window.js';
 
 /**
  * The Scene module (fork): where and when the story is, a map of places, and a background for each. The rules live in
@@ -33,4 +33,4 @@ try { initSceneSprites(); } catch (err) { console.warn('[Worldkit] Scene sprites
 try { initExplore(); } catch (err) { console.warn('[Worldkit] Explore failed to start', err); }
 try { window.WorldkitExplore = Object.freeze({ open: openExplore }); } catch { /* no window */ }
 // The calendar: only when the Scene module and its Calendar switch are both on. Off, it listens to nothing.
-try { initCalendarPrompt(); initCalendarWindow(); syncCalendar(); window.WorldkitCalendar = Object.freeze({ open: openCalendar }); } catch (err) { console.warn('[Worldkit] The calendar failed to start', err); }
+try { initCalendarPrompt(); initCalendarWindow(); onCalendarSwitch(syncExplore); syncCalendar(); window.WorldkitCalendar = Object.freeze({ open: openCalendar }); } catch (err) { console.warn('[Worldkit] The calendar failed to start', err); }

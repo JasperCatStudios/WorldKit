@@ -1,6 +1,6 @@
 import { initiativeReason } from '../../src/phone-gap-core.js';
 import { calendarClock, calendarDays, calendarSeen } from '../../src/calendar-link.js';
-import { gapWords, dayWords, occasionFor } from '../../src/phone-calendar-core.js';
+import { gapWords, dayWords, occasionFor, lastContact } from '../../src/phone-calendar-core.js';
 import { spanText } from '../../src/calendar-core.js';
 import { getRequestHeaders, eventSource, event_types, saveSettingsDebounced, name1, substituteParams, setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../../script.js';
 import { placeWritingPrompt, promptListAvailable } from '../../src/prompt-slot.js';
@@ -937,7 +937,7 @@ function openContact(id) {
 const idsOf = (names) => names.map(n => recordOf(n)?.id).filter(Boolean);
 const lastMet = (names) => calendarSeen('phone', (m) => names.some(n => m.name === n || messageInvolves(n, m.mes)));
 
-function timeContext(lastTs, lastSc, names = []) {
+function timeContext(lastTs, lastSc, names = [], th = []) {
     // Fork: the time is the story's, read from the header of the latest message. The real
     // clock is only the fallback for a chat that has no header at all.
     const clock = sceneClock(undefined, 'phone');
@@ -955,7 +955,10 @@ function timeContext(lastTs, lastSc, names = []) {
     } else gap = 'This is the first message in this thread.';
     if (calendarClock('phone')) {
         // The calendar knows the real gap: it is said outright, or that there is none, so nobody makes one up.
-        gap = [gapWords({ player: name1, first: !lastTs, gapMs: lastSc != null ? Math.max(0, clock.ms - lastSc) : null, metMs: lastMet(names), span: spanText }), dayWords(calendarDays('phone'), idsOf(names), name1)].filter(Boolean).join(' ');
+        // The text just written is not the gap: what came before it is.
+        const before = lastContact(th, clock.ms);
+        const at = storyTimeOf(before.last, clock);
+        gap = [gapWords({ player: name1, first: !before.last, justNow: before.justNow, gapMs: at != null ? Math.max(0, clock.ms - at) : null, metMs: lastMet(names), span: spanText }), dayWords(calendarDays('phone'), idsOf(names), name1)].filter(Boolean).join(' ');
     }
     const where = clock.place ? ` ${clock.place} is where ${name1 || 'the player'} is.` : '';
     const weather = clock.weather ? ` Weather there: ${clock.weather}.` : '';
@@ -3294,7 +3297,7 @@ async function buildRequest(names, reasonLine, isInitiative, contactId) {
     const sys = buildSystem(names, reasonLine);
     const lastSc = th.length ? storyTimeOf(th[th.length - 1], sceneClock(undefined, 'phone')) : null;
     const cognition = await cognitionFor(names, primary);
-    const head = (know) => [personaBlock(), know, extensionMemoryBlock(), timeContext(lastTs, lastSc, names)];
+    const head = (know) => [personaBlock(), know, extensionMemoryBlock(), timeContext(lastTs, lastSc, names, th)];
     // Photos from the player waiting for an answer, which the model is shown when vision is on: say so,
     // so a custom prompt without the photo rule still reacts to what is in them.
     const seeing = settings.vision && settings.profileId ? pickVisionImages(th, { max: MAX_VISION_IMAGES }).length : 0;
