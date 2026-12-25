@@ -79,6 +79,16 @@ export function giveOne(w, kit) {
     return giveOrders(w, dealt, giver) ? { name: dealt.mission.name, giver: giver?.name || '' } : null;
 }
 
+/**
+ * A mission somebody asks the player along on by text (src/phone-invites-core.js): drawn as for the story's orders, with
+ * `giver` as who asks, and not kept yet. Null when there is no sheet or no mission. Kept with saveMissionOffer once accepted.
+ */
+export function dealRequest(w, kit, giver) {
+    if (!hasTypeData(kit.recordOf('player'), w.type.dataKey) || !w.missions.length) return null;
+    const { mission, run } = dealOne(w, kit);
+    return { typeId: w.type.id, missionId: mission.id, giver: String(giver || ''), run, at: Date.now(), name: mission.name, blurb: mission.blurb || '', what: w.words.one || 'mission' };
+}
+
 /** Whether the fight of a drawn mission is still going on. It is shown again. */
 export const drawnFightOpen = async (combat) => Boolean(fighting) && (await combat()).missionFightOpen(fighting, true);
 

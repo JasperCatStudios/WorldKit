@@ -53,6 +53,12 @@ export async function openExplore() {
     try { (await dockModule()).openDock(); return true; } catch (err) { console.error('[Worldkit] Explore failed to open', err); return false; }
 }
 
+/** Opens the map on a place somebody asked to meet at (a pin in a phone text). False when Explore is off or the map failed. */
+export async function openExploreAt(placeId, who = '') {
+    if (!exploreOn()) return false;
+    try { (await dockModule()).openDockAt(placeId, who); return true; } catch (err) { console.error('[Worldkit] Explore failed to open', err); return false; }
+}
+
 /** Shows the floating button while Explore is on, and closes the map when it is switched off. */
 export function syncExplore() {
     const on = exploreOn();

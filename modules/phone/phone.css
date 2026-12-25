@@ -120,6 +120,21 @@
 .rph-img { max-width: 100%; max-height: 220px; display: block; border-radius: 10px; }
 .rph-filebox { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: rgba(142, 197, 255, 0.12); border: 1px solid rgba(142, 197, 255, 0.25); }
 .rph-filebox i { font-size: 1.05rem; color: #8ec5ff; }
+/* fork: an invite or a mission request under a text (src/phone-invites-core.js) */
+.rph-invite { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(142, 197, 255, 0.12); border: 1px solid rgba(142, 197, 255, 0.3); }
+.rph-inv-head { display: flex; align-items: center; gap: 8px; }
+.rph-inv-head i { font-size: 1.05rem; color: #8ec5ff; }
+.rph-inv-head span { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.rph-inv-head small { font-size: 0.72rem; opacity: 0.85; }
+.rph-inv-head b { font-size: 0.88rem; overflow-wrap: anywhere; }
+.rph-pin { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255, 140, 120, 0.5); background: rgba(255, 140, 120, 0.14); color: inherit; font: inherit; font-size: 0.82rem; cursor: pointer; }
+.rph-pin i { color: #ff8c78; }
+.rph-inv-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.rph-inv-acts button { flex: 1 1 auto; min-height: 32px; padding: 5px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); color: inherit; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.rph-inv-acts .rph-inv-yes { background: #2f6f4a; border-color: #4f9a6c; color: #fff; }
+.rph-inv-acts button:focus-visible, .rph-pin:focus-visible { outline: 2px solid #8ec5ff; outline-offset: 2px; }
+.rph-inv-done { font-size: 0.8rem; opacity: 0.9; }
+.rph-phone .rph-invite { border-color: var(--ph-accent-soft); }
 .rph-filename { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
 .rph-filesize { font-size: 0.72rem; opacity: 0.8; margin-left: auto; }
 #rph-send:hover { color: #7bd88f; transform: scale(1.12); }

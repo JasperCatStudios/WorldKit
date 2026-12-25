@@ -38,7 +38,7 @@ import { initActionButton } from '../../src/action-button.js';
 import { boardCard } from './games/board.js';
 import { topScore } from '../../src/activity-drill-moves-core.js';
 import { mountsOf, topFlight } from '../../src/activity-flight-core.js';
-import { runMissions } from './games/mission-ui.js';
+import { runMissions, missionRequest, takeMissionRequest } from './games/mission-ui.js';
 import { examTarget, examPlan, credentialName, examAllowed } from '../../src/activity-exam-core.js';
 import { runKitchen } from './games/kitchen-ui.js';
 import { runMeal } from './games/meal-ui.js';
@@ -56,7 +56,7 @@ import { drillSkills, drillsForSkill } from '../../src/activity-drill-core.js';
 import { tiredText } from '../../src/activity-energy-core.js';
 import {
     activitySettings, saveActivitySettings, activePreset, partnerList, cardOf, studySubjects, subjectsOf, userName,
-    inventoryActive, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, ownSubjects, playerSheet, playerCard, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal, missionRun, runnerFor, bestSkillOf, worldId,
+    inventoryActive, missionOffer, missionDead, craftTier, drillBest, teaNames, snackNames, teaKnown, bringChoices, startMusic, stopMusic, preloadSounds, activityStreakInfo, energyStatus, allSubjects, ownSubjects, playerSheet, playerCard, skillStanding, mayExamine, examAttemptsNow, countExamAttempt, packItems, fishTable, fishJournal, missionRun, runnerFor, bestSkillOf, worldId,
 } from './activities-runtime.js';
 
 /**
@@ -89,7 +89,23 @@ let currentTab = 'study';
  * src/activity-registry.js and docs/MAKE-AN-ACTIVITY.md. The hub reads this list each time it opens.
  */
 const registry = createRegistry({ onChange: () => { try { window.dispatchEvent(new CustomEvent(ACTIVITIES_CHANGED_EVENT)); } catch { /* no window */ } } });
-try { window.WorldkitActivities = Object.freeze({ register: registry.register, unregister: registry.unregister, list: registry.list, openFromMap: (id, partner) => openFromMap(id, partner) }); } catch { /* no window */ }
+/**
+ * What the phone's invites by text need (src/phone-invites-core.js): whether Activities is on, the tiles there are, opening
+ * one with somebody, and the missions somebody can ask the player along on. The phone only reaches Activities through this,
+ * so with Activities off or not loaded nothing of it runs.
+ */
+const invites = Object.freeze({
+    on: () => Boolean(activitySettings().enabled) && chatOpen(),
+    list: () => [...activePreset().activities, ...registry.list()].map(a => ({ id: a.id, label: a.label, kind: a.kind, icon: a.icon || '', off: a.off === true, soon: a.soon === true })),
+    open: (id, partner) => openFromMap(id, partner),
+    missionTile: () => activePreset().activities.find(a => a.kind === 'mission' && !a.off && !a.soon)?.id || '',
+    missionRequest: (giver) => (invites.on() && invites.missionTile() ? missionRequest(giver) : null),
+    takeMission: (offer) => takeMissionRequest(offer),
+    waiting: () => missionOffer(),
+    /** Who died in this chat: the dead send no texts. */
+    dead: () => missionDead().map(p => p.name),
+});
+try { window.WorldkitActivities = Object.freeze({ register: registry.register, unregister: registry.unregister, list: registry.list, openFromMap: (id, partner) => openFromMap(id, partner), invites }); } catch { /* no window */ }
 
 /**
  * Opens an activity's setup screen by what it IS, not by its id: its kind, and for the harvest kind its mode (cook, fish or garden).
