@@ -37,7 +37,8 @@ import { followNames, forStory } from '../../src/who.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
 import { normalizeInvites, normalizeInviteState, countInvite, inviteDue, recentPeople, pickSender, pickInvite, pickPin, inviteReason, answerText, normalizeInvite, inviteStatus, STORY_LOOKBACK } from '../../src/phone-invites-core.js';
-import { inviteKit, recentActivities, circleMatesNow, exploreReady, meetingPlaces, openMeeting } from '../../src/phone-invites.js';
+import { inviteKit, recentActivities, circleMatesNow, dislikersNow, deadNames, exploreReady, meetingPlaces, openMeeting } from '../../src/phone-invites.js';
+import { rivalSettings, pickRival, rivalReason, dislikeNote } from '../../src/phone-rivals-core.js';
 import { mountInvites } from '../../src/ui-phone-invites.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
@@ -152,6 +153,10 @@ const defaults = {
     imageCheck: { mode: '', ok: false, at: 0 },                          // fork: the last check of the picture connection
     invites: {},            // fork: invites to activities and mission requests by text (src/phone-invites-core.js)
     inviteState: {},        // fork: when the last invite came, and how many today
+    rivalTexts: true,       // fork: people who dislike you text too, but invite you to nothing (src/phone-rivals-core.js)
+    rivalMinutes: 240,      // about one such text every so many real minutes, on average
+    rivalPerDay: 2,         // at most so many a day
+    rivalState: {},         // when the last one came, and how many today
     current: ''             // the conversation currently open
 };
 
@@ -213,6 +218,8 @@ function loadSettings() {
     settings.imageCheck = normalizeImageCheck(settings.imageCheck);
     settings.invites = normalizeInvites(settings.invites);
     settings.inviteState = normalizeInviteState(settings.inviteState);
+    Object.assign(settings, rivalSettings(settings));
+    settings.rivalState = normalizeInviteState(settings.rivalState);
     // The old "also bring them to the player" tick on the texts setting became its own setting: whoever had it on
     // keeps arrivals in the same mode as their texts.
     if (settings.bridge && settings.bridge.arrive === true && (!settings.arrival || !settings.arrival.mode)) {
@@ -3956,7 +3963,9 @@ function initiativeTick() {
             known: !clock || storyTimeOf(last, clock) != null,
         });
 
-        fireInitiative(name, reason);
+        // fork: somebody who dislikes the player says so in how they write (phone-rivals-core.js)
+        const foe = isGroup(name) || chatInfo(name) ? null : dislikersNow([baseName(name)]).get(baseName(name));
+        fireInitiative(name, reason + dislikeNote(foe, name1));
         break;   // one initiative per tick — never a pile-up
     }
 }
@@ -3978,8 +3987,11 @@ function quietNow(clock) {
 /** Who may write an invite now: { name, recent, circle } for each, nobody in the scene with the player. */
 function inviteCandidates() {
     const away = awayFromScene();
-    const dead = new Set((inviteKit()?.dead?.() || []).map(n => String(n).toLowerCase()));
-    const names = [...new Set(characters.map(c => c?.name).filter(Boolean))].filter(n => away(n) && !dead.has(n.toLowerCase()));
+    const dead = new Set([...(inviteKit()?.dead?.() || []).map(n => String(n).toLowerCase()), ...deadNames()]);
+    const all = [...new Set(characters.map(c => c?.name).filter(Boolean))].filter(n => away(n) && !dead.has(n.toLowerCase()));
+    // People who dislike the player text them other things (rivalTick), never an invite.
+    const foes = dislikersNow(all);
+    const names = all.filter(n => !foes.has(n));
     if (!names.length) return [];
     const texts = names.map(n => { const th = settings.threads[n]; const last = Array.isArray(th) && th.length ? th[th.length - 1] : null; return last ? { name: n, ts: last.ts } : null; }).filter(Boolean);
     let story = [];
@@ -4039,6 +4051,42 @@ function inviteTick() {
     const day = clock ? clock.dateText : new Date().toDateString();
     if (!inviteDue(settings.invites, settings.inviteState, { now: Date.now(), day, storyMs: clock ? clock.ms : null })) return;
     sendInvite().then(r => { if (!r.ok) console.debug('[Phone] no invite this time:', r.why); }).catch(e => console.warn('[Phone] invite failed', e));
+}
+
+/**
+ * Once a real minute: now and then somebody who dislikes the player texts them anyway, with something to say and no invite
+ * (src/phone-rivals-core.js). It rides on the unprompted texts: their switch, quiet hours and the most a day for each person.
+ * Cognition says who dislikes the player; with it off, nobody is known to.
+ */
+let rivalling = false;
+function rivalTick() {
+    if (!settings.enabled || !settings.initiative || !settings.rivalTexts || busy || inviting || rivalling || !apiKey()) return;
+    const clock = sceneClock(undefined, 'phone');
+    if (quietNow(clock)) return;
+    const day = clock ? clock.dateText : new Date().toDateString();
+    if (!inviteDue({ mode: 'random', randomMinutes: settings.rivalMinutes, perDay: settings.rivalPerDay }, settings.rivalState, { now: Date.now(), day })) return;
+    const away = awayFromScene();
+    const dead = new Set([...(inviteKit()?.dead?.() || []).map(n => String(n).toLowerCase()), ...deadNames()]);
+    const names = [...new Set(characters.map(c => c?.name).filter(Boolean))].filter(n => away(n) && !dead.has(n.toLowerCase()));
+    const foes = dislikersNow(names);
+    // Each person keeps to the unprompted texts' own pause and most a day.
+    const free = [...foes.keys()].filter(n => {
+        const st = stateOf(n);
+        if (st.dayStamp !== day) { st.dayStamp = day; st.todayCount = 0; }
+        const since = st.lastInitiative ? (Date.now() - st.lastInitiative) / 60000 : Infinity;
+        return st.todayCount < settings.maxPerDay && since >= settings.minGapMinutes;
+    });
+    const name = pickRival(free, { last: settings.rivalState.from });
+    if (!name) return;
+    rivalling = true;
+    fireInitiative(name, rivalReason({ user: name1, ...foes.get(name) })).then((ok) => {
+        if (!ok) return;
+        settings.active[name] = true;   // whoever texts is on the phone
+        settings.rivalState = countInvite(settings.rivalState, { now: Date.now(), day, from: name });
+        saveSettings();
+        renderButton();
+        renderBubbles(true);
+    }).catch(e => console.warn('[Phone] a text from somebody who dislikes you failed', e)).finally(() => { rivalling = false; });
 }
 
 /** The card under a text that invites: what to, a pin of where, and the answer buttons (or how it was answered). */
@@ -5360,6 +5408,12 @@ function settingsHtml() {
                 <div><label for="rph-qf">${t('set_quiet')}</label><input type="number" min="0" max="23" id="rph-qf" class="text_pole"></div>
                 <div><label for="rph-qt">${t('set_quiet_to')}</label><input type="number" min="0" max="23" id="rph-qt" class="text_pole"></div>
             </div>
+            <label class="checkbox_label"><input type="checkbox" id="rph-rivals"><span>People who dislike you text too</span></label>
+            <small class="notes">With Cognition on: people in a circle that sees you as Disliked or Hated, or who see you as an enemy, text you now and then with something to say. They never invite you to anything.</small>
+            <div class="rph-row" id="rph-rivals-row">
+                <div><label for="rph-rival-min">About one every, minutes</label><input type="number" min="10" max="10080" id="rph-rival-min" class="text_pole"></div>
+                <div><label for="rph-rival-day">At most a day</label><input type="number" min="1" max="20" id="rph-rival-day" class="text_pole"></div>
+            </div>
             <label class="checkbox_label"><input type="checkbox" id="rph-notify"><span>${t('set_notify')}</span></label>
             <label class="checkbox_label"><input type="checkbox" id="rph-sound"><span>${t('set_sound')}</span></label>
             <label class="checkbox_label"><input type="checkbox" id="rph-vision"><span>${t('set_vision')}</span></label>
@@ -5645,6 +5699,11 @@ function setupUI() {
     num('#rph-max', 'maxPerDay', 1, 50, 8);
     num('#rph-qf', 'quietFrom', 0, 23, 1);
     num('#rph-qt', 'quietTo', 0, 23, 7);
+    const showRivals = () => $('#rph-rivals-row').toggle(!!settings.rivalTexts);
+    $('#rph-rivals').prop('checked', !!settings.rivalTexts).on('change', function () { settings.rivalTexts = this.checked; saveSettings(); showRivals(); });
+    showRivals();
+    num('#rph-rival-min', 'rivalMinutes', 10, 10080, 240);
+    num('#rph-rival-day', 'rivalPerDay', 1, 20, 2);
     $('#rph-notify').prop('checked', settings.notify).on('change', function () { settings.notify = this.checked; saveSettings(); });
     $('#rph-sound').prop('checked', settings.sound).on('change', function () { settings.sound = this.checked; saveSettings(); });
     num('#rph-arc', 'arcDepth', 0, 120, 26);
@@ -6052,5 +6111,7 @@ jQuery(() => {
     setTimeout(initiativeTick, 15000);
     // fork: invites by text, half a minute apart from the texts, so the two never ask at the same moment
     setTimeout(() => { inviteTick(); setInterval(inviteTick, 60000); }, 45000);
+    // fork: texts from people who dislike you, a quarter minute off the others
+    setTimeout(() => { rivalTick(); setInterval(rivalTick, 60000); }, 30000);
     setInterval(renderBubbles, 60000);   // refresh the "5 min ago" labels
 });
