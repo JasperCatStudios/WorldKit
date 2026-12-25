@@ -72,16 +72,69 @@ export function withoutThinking(raw) {
         .replace(/```(?:json)?/gi, '');
 }
 
+const noTrailingCommas = (json) => json.replace(/,\s*([}\]])/g, '$1');
+
+/**
+ * Mends the brackets of a nearly right JSON object: a list closed too early ("}],{"), a bracket left out or of the
+ * wrong kind, and a reply that stops in the middle (what is not complete is left out). `cut`: it stopped in the middle.
+ */
+export function mendJson(raw) {
+    const s = withoutThinking(raw);
+    const start = s.indexOf('{');
+    if (start === -1) return { json: '', cut: false };
+    const open = [];
+    const closers = () => [...open].reverse().map(c => (c === '{' ? '}' : ']')).join('');
+    let out = '';
+    let whole = '';     // up to the last complete entry, closed off
+    let inStr = false;
+    let esc = false;
+    for (let i = start; i < s.length; i++) {
+        const c = s[i];
+        if (inStr) {
+            out += c;
+            if (esc) esc = false;
+            else if (c === '\\') esc = true;
+            else if (c === '"') inStr = false;
+            continue;
+        }
+        if (c === '"') inStr = true;
+        if (c === '{' || c === '[') open.push(c);
+        if (c !== '}' && c !== ']') { out += c; continue; }
+        const mine = c === '}' ? '{' : '[';
+        // A list inside an object, closed and followed by another entry: it was not finished yet.
+        if (c === ']' && open[open.length - 1] === '[' && open[open.length - 2] === '{' && /^\s*,\s*\{/.test(s.slice(i + 1, i + 40))) continue;
+        if (!open.includes(mine)) continue;
+        while (open[open.length - 1] !== mine) out += open.pop() === '{' ? '}' : ']';
+        open.pop();
+        out += c;
+        if (!open.length) return { json: out, cut: false };
+        whole = out + closers();
+    }
+    return { json: whole, cut: true };
+}
+
+/**
+ * How many tokens a light pass may answer with. Each person after the sixth brings memories and moments of their own, and
+ * circles, promises and deaths come last: with too little room they are what goes missing. It is a ceiling, not a cost.
+ */
+export function lightReplyBudget(maxTokens, people) {
+    return Number(maxTokens) + 150 * Math.max(0, Number(people || 0) - 6);
+}
+
+/** Whether a reply stopped before its JSON was finished: the reply budget was too small for it. */
+export function replyWasCut(raw) {
+    return !firstJsonObject(withoutThinking(raw)) && mendJson(raw).cut;
+}
+
 /**
  * The JSON object a model replied with, or null. Tolerant of thinking blocks, code fences, prose
- * around it and a trailing comma.
+ * around it, a trailing comma, wrong brackets and a reply that was cut off.
  */
 export function parseJsonReply(raw) {
     const json = firstJsonObject(withoutThinking(raw));
-    if (!json) return null;
-    for (const text of [json, json.replace(/,\s*([}\]])/g, '$1')]) {
+    for (const make of [() => json, () => noTrailingCommas(json), () => noTrailingCommas(mendJson(raw).json)]) {
         try {
-            const data = JSON.parse(text);
+            const data = JSON.parse(make());
             if (isObj(data)) return data;
         } catch { /* try the next form */ }
     }
@@ -326,14 +379,18 @@ export const reputationAsked = (kin) => (kin?.circles?.length || 0) >= 1 && kin.
 /** The light pass's system prompt, with the family, standing, reputation and loop rules (and their lists in its shape) when each is on. */
 export function lightSystem({ kin = false, standing = false, reputation = false, loops = false, deaths = false, dead = false } = {}) {
     let out = LIGHT_SYSTEM;
+    const lists = [];
     // A death has a list of its own, with how it came, so the family list does not ask for it as well.
     const family = deaths ? KIN_RULES.replace(' "death" (who died),', '') : KIN_RULES;
     for (const [on, rules, shape] of [[kin, family, KIN_SHAPE], [kin && standing, STANDING_RULES, STANDING_SHAPE],
         [kin && reputation, REPUTATION_RULES, REPUTATION_SHAPE], [loops, LOOP_RULES, LOOP_SHAPE],
         [deaths, DEATH_RULES, DEATH_SHAPE], [deaths && dead, RETURN_RULES, RETURN_SHAPE]]) {
         if (!on) continue;
-        out = out.replace('\n- Nothing worth keeping', `\n${rules}\n- Nothing worth keeping`).replace(/\}\]\}$/, `}],\n${shape}}`);
+        out = out.replace('\n- Nothing worth keeping', `\n${rules}\n- Nothing worth keeping`);
+        lists.push(`${shape},`);
     }
+    // The short lists stand before the long memories: an answer that runs out of room loses a memory, not a war or a death.
+    if (lists.length) out = out.replace('\n "memories":', `\n${lists.join('\n')}\n "memories":`).replace('\n- Nothing worth keeping', '\n- Write the lists in the order of the shape: the short ones before "memories".\n- Nothing worth keeping');
     return out;
 }
 

@@ -244,18 +244,19 @@ const TYPE_OP = Object.freeze({
  * @param {object} store
  * @param {object[]} list The answer's "family" list.
  * @param {{ table: object, roster: object, read: object, source: object, worldOf: (id: string) => string,
- *           storyOf: (world: string) => object, circlesOf?: (world: string) => object[], now?: number }} ctx
+ *           storyOf: (world: string) => object, circlesOf?: (world: string) => object[], standing?: object[], now?: number }} ctx
  *   worldOf: the world of a roster ID ('' for the player). storyOf: that world as this chat has it now.
+ *   standing: the answer's "standing" list, which names the other circle when "family" only says "outsiders".
  * @returns {{ added: object[], dropped: object[] }}
  */
-export function applyKinPass(store, list, { table, roster, read, source, worldOf, storyOf, now = Date.now() }) {
+export function applyKinPass(store, list, { table, roster, read, source, worldOf, storyOf, standing = [], now = Date.now() }) {
     const added = [];
     const dropped = [];
     for (const f of (Array.isArray(list) ? list : []).filter(isObj).slice(0, 6)) {
         const [op, kind] = TYPE_OP[fold(f.type)] || [];
         if (!op) continue;
         if (op === 'conflict' || op === 'truce') {
-            const change = conflictChange(f, op, kind, { table, worldOf, storyOf, source, now });
+            const change = conflictChange(f, op, kind, { table, worldOf, storyOf, source, standing, now });
             if (!change.ok) { dropped.push({ what: `family ${f.type} ${str(f.circle, 80)}`, why: change.why }); continue; }
             const probe = normalizeWorld(structuredClone(storyOf(change.change.world) || {}));
             if (!applyKinChange(probe, change.change, [])) continue;
@@ -295,10 +296,17 @@ export function applyKinPass(store, list, { table, roster, read, source, worldOf
  * A conflict or truce the pass found, as a story change, or why it was dropped. The circles must
  * be circles of one world: the world of who, when given, or the world of the cast that has them.
  */
-function conflictChange(f, op, kind, { table, worldOf, storyOf, source, now }) {
+function conflictChange(f, op, kind, { table, worldOf, storyOf, source, standing = [], now }) {
     const name = str(f.circle, 80);
-    const against = str(f.against ?? f.with, 80);
-    const outsiders = !against || /^(outsiders?|everyone( else)?|others|everyone outside)$/i.test(against);
+    let against = str(f.against ?? f.with, 80);
+    const everyone = (t) => !t || /^(outsiders?|everyone( else)?|others|everyone outside)$/i.test(t);
+    // "outsiders" for a pact with one circle, while the same answer's "standing" says which one it was: that one is meant.
+    if (everyone(against)) {
+        const pairs = (Array.isArray(standing) ? standing : []).filter(isObj).map(p => [str(p.circle, 80), str(p.with, 80)]);
+        const others = [...new Set(pairs.filter(p => p.some(n => fold(n) === fold(name))).map(p => p.find(n => fold(n) !== fold(name)) || '').filter(Boolean))];
+        if (others.length === 1) against = others[0];
+    }
+    const outsiders = everyone(against);
     const worlds = new Set();
     const who = table.real(f.who);
     if (who) worlds.add(worldOf(who));
