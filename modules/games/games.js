@@ -2546,7 +2546,8 @@ function renderGameArea() {
     }
     else if (gameState.gameType === 'poker') {
         const p = gameState.poker;
-        const reveal = p.revealed || p.phase === 'showdown' || p.phase === 'result';
+        const over = p.phase === 'result';
+        const reveal = Boolean(p.revealed);   // only a showdown: after a fold nobody shows what they held
         const wrap = $('<div class="rpg-poker-wrap"></div>');
         wrap.append(`
             <div class="rpg-poker-side">
@@ -2556,7 +2557,7 @@ function renderGameArea() {
             <div class="rpg-poker-pot">Pot: 🪙 ${p.pot}</div>
         `);
         if (p.handResult) wrap.append(`<div class="rpg-poker-result">${escapeHtml(p.handResult)}</div>`);
-        const phand = $(`<div class="rpg-poker-side"><div class="rpg-poker-label">${t('you')} · 🪙 ${p.playerChips}${reveal ? ` · ${handName(p.playerHand)}` : ''}</div></div>`);
+        const phand = $(`<div class="rpg-poker-side"><div class="rpg-poker-label">${t('you')} · 🪙 ${p.playerChips}${over ? ` · ${handName(p.playerHand)}` : ''}</div></div>`);
         const pcards = $('<div class="rpg-bj-cards"></div>');
         p.playerHand.forEach((c, i) => {
             const el = $(cardHtml(c, false));

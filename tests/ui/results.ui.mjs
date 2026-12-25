@@ -92,3 +92,87 @@ test('a taste you already knew is not learned again', async () => {
     assert.equal(R.rememberTaste('Mira', known).length, 1);
     assert.equal(R.rememberTaste('Mira', known).length, 0);
 });
+
+/* What goes on the table from the pack is used up: one of it, once, at the end, and only while the inventory is on. */
+const Inv = await t.load('src/inventory.js');
+const { runTea } = await t.load('modules/activities/games/tea-ui.js');
+const { runMeal } = await t.load('modules/activities/games/meal-ui.js');
+const { PLACES } = await t.load('src/activity-meal-table-core.js');
+const pack = (qty = 2) => {
+    getSettings().enabled = true; Inv.inventorySettings().enabled = true; R.activitySettings().itemsOn = true;
+    for (const i of R.packItems()) Inv.takeItemFor('You', i.name, i.qty);
+    Inv.giveItemFor('You', { name: 'Pocket Watch', qty }); Inv.giveItemFor('You', { name: 'Hearty Stew', qty });
+};
+const count = (name) => R.packItems().find(i => i.name === name)?.qty || 0;
+const push = (text) => { const b = t.button(main(), text); assert.ok(b, `${text} in ${t.buttons(main()).join('|')}`); b.click(); return b; };
+function teaTo(stage, item) {
+    main().replaceChildren();
+    runTea(win, { partner: 'Mira', label: 'Tea Time', preset: R.activePreset(), teas: [{ name: 'Sencha', mark: null }], snacks: [{ name: 'Mochi', mark: null }], bringItems: R.bringChoices(), deal: null, onLeave() {}, onAgain() {} });
+    const sel = main().querySelector('select');
+    if (item) { sel.value = item; t.fire(sel, 'change'); }
+    main().querySelector('[data-spot="Sencha"]').click();
+    main().querySelector('[data-spot="teaset"]').click();
+    t.advance(1500);
+    push('Pour now'); push('That is enough');
+    if (stage === 'made') return null;
+    push('Offer it');
+    return stage === 'offered' ? null : push('Finish');
+}
+
+test('tea: what you brought is used up once at the end, and the screen says so before', () => {
+    pack(2);
+    teaTo('offered', 'Pocket Watch');
+    assert.match(main().textContent, /1 Pocket Watch will be used up when you press Finish/);
+    assert.equal(count('Pocket Watch'), 2, 'not before the end');
+    const finish = push('Finish');
+    finish.click();
+    assert.equal(count('Pocket Watch'), 1);
+    assert.match(main().querySelector('.snpc-act-result').textContent, /Used up: Pocket Watch \(1 left\)/);
+    teaTo('done', 'Pocket Watch');
+    assert.equal(count('Pocket Watch'), 0, 'the next tea takes the last one');
+});
+
+test('tea: nothing goes when you leave early, change your mind for a plate, or have the inventory off', () => {
+    pack(1);
+    teaTo('made', 'Pocket Watch'); main().replaceChildren(); t.advance(3000);
+    teaTo('offered', 'Pocket Watch'); win.close(); t.advance(3000); win.open(); win.setView('play');
+    assert.equal(count('Pocket Watch'), 1, 'left before the end');
+    teaTo('made', 'Pocket Watch'); main().querySelector('[data-spot="Mochi"]').click();
+    assert.ok(![...main().querySelectorAll('.snpc-act-note')].some(n => !n.hidden && /used up/.test(n.textContent)));
+    push('Offer it'); push('Finish');
+    assert.equal(count('Pocket Watch'), 1, 'the plate was offered in its place');
+    Inv.inventorySettings().enabled = false;
+    teaTo('offered', 'Pocket Watch');
+    assert.doesNotMatch(main().querySelector('.snpc-act-hostslot').textContent, /used up/);
+    push('Finish');
+    assert.ok(main().querySelector('.snpc-act-result'));
+    assert.doesNotMatch(main().textContent, /Used up/);
+    assert.equal(count('Pocket Watch'), 1, 'the inventory is off');
+    Inv.inventorySettings().enabled = true;
+});
+
+test('a dish you share is used up once, when the meal is over; a ready made one costs nothing', () => {
+    const eat = (uses, early = false) => {
+        main().replaceChildren();
+        runMeal(win, { partner: 'Mira', label: 'Share a meal', preset: R.activePreset(), recipe: { id: 'stew', name: 'Hearty Stew', needs: [], desc: '' }, grade: 'good', uses, onLeave() {}, onAgain() {} });
+        assert.ok(PLACES.length);
+        main().querySelector('.snpc-meal-item[data-item="dish"]').click(); main().querySelector('.snpc-meal-spot[data-place="plate"]').click();
+        push('Serve it'); t.advance(500);
+        if (early) { main().replaceChildren(); t.advance(200000); return ''; }
+        const done = push('Finish'); done.click(); t.advance(200000);
+        return main().querySelector('.snpc-act-result').textContent;
+    };
+    pack(2);
+    eat('Hearty Stew', true);
+    assert.equal(count('Hearty Stew'), 2, 'left before the end');
+    assert.match(eat('Hearty Stew'), /Used up: Hearty Stew \(1 left\)/);
+    assert.equal(count('Hearty Stew'), 1);
+    assert.doesNotMatch(eat(''), /Used up/);
+    assert.equal(count('Hearty Stew'), 1);
+    eat('Hearty Stew');
+    assert.doesNotMatch(eat('Hearty Stew'), /Used up/, 'none left: nothing is said to be taken');
+    pack(2); Inv.inventorySettings().enabled = false;
+    assert.doesNotMatch(eat('Hearty Stew'), /Used up/);
+    assert.equal(count('Hearty Stew'), 2);
+    Inv.inventorySettings().enabled = true;
+});

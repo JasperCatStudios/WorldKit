@@ -159,7 +159,7 @@ export function removePersonFor(name) {
 
 export const setGoldFor = (name, value) => editInventory(name, (p) => { setGold(p, value); });
 /** Whether an item by this name is one only an exam awards (and only its activity may spend). */
-const isLockedName = (itemName) => isLockedItem(dbItemNamed(allDbItems(itemDatabase()), itemName));
+export const isLockedName = (itemName) => isLockedItem(dbItemNamed(allDbItems(itemDatabase()), itemName));
 
 /** award: an activity giving what it awards (an exam's seal), which only it may. */
 export function giveItemFor(name, item, { award = false } = {}) {

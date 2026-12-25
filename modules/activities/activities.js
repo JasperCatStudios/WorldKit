@@ -512,7 +512,7 @@ function showMealChoice(activity) {
         const c = choices.find(x => x.id === chosen);
         if (!c) return;
         showMealSetup(activity, partner, c.recipe, c.grade, {
-            activityId: activity.id, label: activity.label, bought: !c.own, again: 'Eat together again', consume: c.own ? [{ name: c.recipe.name, qty: 1 }] : [], onAgain: () => showMealChoice(activity),
+            activityId: activity.id, label: activity.label, bought: !c.own, again: 'Eat together again', uses: c.own ? c.recipe.name : '', onAgain: () => showMealChoice(activity),
         });
     });
     const back = el('button', 'snpc-act-btn is-quiet', 'Back');
@@ -555,7 +555,7 @@ function showCookSetup(activity) {
         `${activity.label}${partner.alone ? ', cooking alone' : ` with ${partner.name}`}. Choose a dish and press Start cooking. Some need ingredients from your pack, which are used up; the simple ones need nothing. Then cook it by hand, one step at a time: every dish has its own.`));
     box.append(el('p', 'snpc-act-note is-small snpc-act-sharehint', partner.alone
         ? 'Share a Meal: cook with someone (pick a partner at the top of the hub) and you can serve them the dish when it is done.'
-        : `Share a Meal: when the dish is done, press "Share it with ${partner.name}" to lay the table and eat together.`));
+        : `Share a Meal: when the dish is done, press "Share it with ${partner.name}" to lay the table and eat together.${inventoryActive() ? ' That uses up one of what you cooked.' : ''}`));
 
     const tracked = inventoryActive();
     // The preset's dishes plus the ones the player made in the recipe creator.
@@ -647,7 +647,7 @@ function showCookSetup(activity) {
         runKitchen(w, {
             partner: partner.alone ? '' : partner.name, activityId: activity.id, label: activity.label, icon: activity.icon, recipe, difficulty: s.difficulty, tier: craftTier('cooking'), world: worldId(), bestKey: `cook-${s.difficulty}`,
             pack: tracked ? packItems() : null, prefs: partner.alone ? undefined : cardOf(partner.name)?.prefs, onLeave: () => showHub(), onAgain: () => showCookSetup(activity),
-            onShare: partner.alone ? null : ({ recipe: made, grade }) => showMealSetup(activity, partner, made, grade),
+            onShare: partner.alone ? null : ({ recipe: made, grade }) => showMealSetup(activity, partner, made, grade, { uses: tracked ? made.name : '' }),
         });
     });
     const back = el('button', 'snpc-act-btn is-quiet', 'Back');

@@ -13,7 +13,7 @@ import { hasVoiceFor } from '../../src/tts.js';
 import { addRecord, rivalryBlock } from '../../src/rivalry.js';
 import { dbItemNamed, toInventoryItem } from '../../src/item-database.js';
 import { canExamine } from '../../src/activity-terms.js';
-import { giveItemFor, takeItemFor, getInventory, databaseItems, inventorySettings } from '../../src/inventory.js';
+import { giveItemFor, takeItemFor, getInventory, databaseItems, inventorySettings, isLockedName } from '../../src/inventory.js';
 import { vitalsStore, vitalsSettings, getVitals, setVitalFor } from '../../src/vitals.js';
 import { energyCostOf, canAfford, afterSpend, spentText } from '../../src/activity-energy-core.js';
 import { restoreValue, hungerAfter, hungerText } from '../../src/activity-hunger-core.js';
@@ -854,6 +854,20 @@ export function takeItemNow(name, qty = 1) {
     try { takeItemFor(userName(), name, qty); } catch (err) { console.warn('[Worldkit] could not take the item', err); }
 }
 
+/**
+ * Uses up one of an item at the end of a tea or a meal, and says so for the result. '' when nothing was taken: the inventory is off, the
+ * item is no longer in the pack, or it is one only an exam awards. Never throws.
+ */
+export function useOneUp(name) {
+    if (!name || !inventoryActive() || isLockedName(name)) return '';
+    const held = () => packItems().filter(i => i.name.trim().toLowerCase() === String(name).trim().toLowerCase()).reduce((n, i) => n + i.qty, 0);
+    const before = held();
+    if (before < 1) return '';
+    takeItemNow(name, 1);
+    const left = held();
+    return left < before ? `Used up: ${name}${left ? ` (${left} left)` : ''}.` : '';
+}
+
 /** The mission being played in this chat, or null; and saving it, after every step. */
 export const missionRun = () => activityStore()?.mission || null;
 export function saveMissionRun(run) {
@@ -1132,10 +1146,11 @@ export function availableSeeds(preset) {
     return out;
 }
 
-/** What the player can bring to a guest: the items in their inventory in this chat. */
+/** What the player can bring to a guest: the items in their inventory in this chat. `spent`: whether one is used up by it (useOneUp). */
 export function bringChoices() {
     try {
-        return (getInventory(userName())?.items || []).filter(i => i?.name).map(i => ({ name: i.name, qty: i.qty }));
+        const on = inventoryActive();
+        return (getInventory(userName())?.items || []).filter(i => i?.name).map(i => ({ name: i.name, qty: i.qty, spent: on && !isLockedName(i.name) }));
     } catch { return []; }
 }
 
