@@ -29,6 +29,7 @@ import { normalizeRandomPictures, normalizeImageCheck, randomReady, underDailyCa
 import { mountRandomPictures } from '../../src/ui-phone-random-pictures.js';
 import { mountGalleryForName, galleryNameOf } from '../../src/ui-gallery.js';
 import { detectImageRequest, needsContextResolution, llmResolveMessages, parseLlmResolution, buildImageRequest, promptsForRequest } from '../../src/phone-image-requests.js';
+import { followNames, forStory } from '../../src/who.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
 import { PRODUCT_NAME } from '../../src/constants.js';
@@ -671,6 +672,49 @@ function notify(name, text, contactId) {
         n.onclick = () => { window.focus(); openPhone(); if (contactId) openContact(contactId); };
         setTimeout(n.close.bind(n), 12000);
     } catch (e) { console.debug('[Phone] notification error', e); }
+}
+
+/* WHOSE CARD A CONTACT IS (fork). Everything here is kept under the contact's name. settings.who remembers the card
+   behind each name ({ name, id }), so a renamed card, a renamed faction or a second character of the same name never
+   parts anybody from their texts. A thread from before that fits several characters asks whose it is, and keeps a copy
+   in settings.beforeIds first. */
+const BY_CONTACT = ['threads', 'active', 'state', 'unread', 'diaries', 'cast', 'looks', 'aliases', 'mainLabels', 'gallery', 'bridgeShown'];
+function contactNames() {
+    const names = new Set();
+    for (const k of BY_CONTACT) for (const n of Object.keys(settings[k] || {})) if (!isGroup(n) && !chatInfo(n) && !String(n).startsWith(CHAT_PREFIX)) names.add(n);
+    for (const c of Object.values(settings.chats || {})) if (c?.name) names.add(c.name);
+    for (const g of Object.values(settings.groups || {})) for (const m of g?.members || []) names.add(m);
+    return [...names];
+}
+function moveContact(from, to) {
+    cancelRequestFor(from);
+    for (const k of BY_CONTACT) {
+        if (settings[k]?.[from] === undefined) continue;
+        const empty = Array.isArray(settings[k][to]) && !settings[k][to].length;
+        if (settings[k][to] === undefined || empty) { settings[k][to] = settings[k][from]; delete settings[k][from]; }
+    }
+    for (const id of [to, ...chatsOf(from)]) for (const m of settings.threads[id] || []) if (m.who === 'char' && m.name === from) m.name = to;
+    for (const c of Object.values(settings.chats || {})) if (c?.name === from) c.name = to;
+    for (const g of Object.values(settings.groups || {})) if (g?.members) g.members = g.members.map(m => (m === from ? to : m));
+    if (settings.current === from) settings.current = to;
+    saveSettings();
+    phoneChanged(from);
+    phoneChanged(to);
+    lastSig = '';
+    setTimeout(() => { renderBubbles(true); }, 0);
+}
+function followContacts() {
+    if (!Array.isArray(settings.who)) settings.who = [];
+    const changed = followNames(settings.who, contactNames(), {
+        chat: false,
+        ask: 'Several characters go by "{name}". Whose texts, pictures and settings are the ones on the phone under that name?',
+        copy: (name) => {
+            const was = Object.fromEntries(BY_CONTACT.filter(k => settings[k]?.[name] !== undefined).map(k => [k, settings[k][name]]));
+            settings.beforeIds = [...(settings.beforeIds || []), structuredClone({ name, at: Date.now(), was })].slice(-20);
+        },
+        move: moveContact,
+    });
+    if (changed) saveSettings();
 }
 
 /* ============================================================
@@ -2961,13 +3005,13 @@ function registerPhoneTextsCommand() {
 function bridgeApply(text, key = BRIDGE_KEY, name = BRIDGE_NAME, orderOffset = 0) {
     const b = bridgeBox();
     if (b.inList && promptListAvailable()) {
-        placeWritingPrompt(key, text, { inList: true, depth: b.depth, order: b.order + orderOffset, name });
+        placeWritingPrompt(key, forStory(text), { inList: true, depth: b.depth, order: b.order + orderOffset, name });
         return;
     }
     // not in the list: make sure no list entry is left holding old text, then use the extension slot
     placeWritingPrompt(key, '', { inList: false });
     const role = extension_prompt_roles[String(b.role).toUpperCase()] ?? extension_prompt_roles.SYSTEM;
-    setExtensionPrompt(key, text, extension_prompt_types.IN_CHAT, b.depth, false, role);
+    setExtensionPrompt(key, forStory(text), extension_prompt_types.IN_CHAT, b.depth, false, role);
 }
 
 function onBridgeGeneration(type, _options, dryRun) {
@@ -4562,7 +4606,7 @@ function onStackClick(e) {
 /* ============================================================
    ROSTER + BUTTON
    ============================================================ */
-function openPhone() { settings.enabled = true; settings.phoneMin = false; saveSettings(); renderBubbles(); renderButton(); }
+function openPhone() { followContacts(); settings.enabled = true; settings.phoneMin = false; saveSettings(); renderBubbles(); renderButton(); }
 
 function renderButton() {
     const container = $(ensureButtonRow());
@@ -4758,6 +4802,7 @@ let rosterFilter = '';
 function renderRoster() {
     const body = $('#rph-roster-body');
     if (!body.length) return;
+    followContacts();
     const ctx = getContext();
     const seen = new Set();
     const list = [];
@@ -5784,7 +5829,7 @@ jQuery(() => {
 
     ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, markActivity, { passive: true }));
     eventSource.on(event_types.MESSAGE_SENT, markActivity);
-    eventSource.on(event_types.CHAT_CHANGED, () => { scrollOffset = 0; renderButton(); renderBubbles(); });
+    eventSource.on(event_types.CHAT_CHANGED, () => { followContacts(); scrollOffset = 0; renderButton(); renderBubbles(); });
     // Fork: the phone in the story
     eventSource.on(event_types.GENERATION_STARTED, onBridgeGeneration);
     eventSource.on(event_types.GENERATION_STARTED, onArrivalGeneration);

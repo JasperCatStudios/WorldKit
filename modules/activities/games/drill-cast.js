@@ -35,7 +35,7 @@ function others(count, teacher, me, rng) {
     const groups = [cardOf(teacher)?.category, me?.category].filter(Boolean);
     return partnerList().filter(p => !same(p.name, teacher)).map((p) => {
         const card = cardOf(p.name);
-        return { name: p.name, at: (groups.includes(card?.category) ? 2 : 0) + (posesOf([p.name]) ? 2 : 0) + (p.avatar ? 1 : 0) + rng() };
+        return { name: p.name, at: (groups.includes(card?.category) ? 2 : 0) + (posesOf([p.name, card?.name].filter(Boolean)) ? 2 : 0) + (p.avatar ? 1 : 0) + rng() };
     }).sort((a, b) => b.at - a.at).slice(0, count).map(p => p.name);
 }
 
@@ -73,7 +73,7 @@ export async function castGame({ id, me, teacher, rng = Math.random }) {
         if (colours) art.accent[role] = colours;
     }
     if (id === 'squad') ['Your fire mage', 'Your water mage', 'Your lightning mage'].forEach((n, i) => { art.name[`mate${i + 1}`] ||= n; });
-    art.figure = (n) => posesOf(people[n] ? looks[people[n]]?.names || [people[n]] : [n]);
+    art.figure = (n) => posesOf(people[n] ? looks[people[n]]?.names || [people[n], cardOf(people[n])?.name].filter(Boolean) : [n]);
     art.back = (n) => scenePicture([`${world}-${n}`, n]);
     if (/brawling|hakuda/.test(id) && teacher) art.bust.teacher = await bustOf(art.face.teacher).catch(() => null);
     return { art, mates };

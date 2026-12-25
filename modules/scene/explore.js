@@ -1,6 +1,7 @@
 import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../../script.js';
 import { eventSource, event_types } from '../../../../../events.js';
 import { getContext } from '../../../../../extensions.js';
+import { forStory } from '../../src/who.js';
 import { ensureButtonRow } from '../../src/floating-buttons.js';
 import { getSettings } from '../../src/settings.js';
 import { sceneSettings } from '../../src/scene-state.js';
@@ -81,7 +82,7 @@ let about = '';
 const told = () => (note ? `[Explore: ${note}${about ? ` ${about}` : ''} This was played on a map outside the chat, after the last message, and it is done: write it as having happened, and do not have anybody walk there again.]` : '');
 
 function place(text) {
-    try { setExtensionPrompt(NOTE_KEY, text, extension_prompt_types.IN_CHAT, 0, false, extension_prompt_roles.SYSTEM); } catch (err) { debugLog('Explore note not placed', err); }
+    try { setExtensionPrompt(NOTE_KEY, forStory(text), extension_prompt_types.IN_CHAT, 0, false, extension_prompt_roles.SYSTEM); } catch (err) { debugLog('Explore note not placed', err); }
 }
 
 /**
@@ -126,7 +127,7 @@ export function applyPlacesPrompt(type = '') {
         const end = (type === 'regenerate' || type === 'swipe') && chat.length && !chat[chat.length - 1]?.is_user ? chat.length - 1 : chat.length;
         text = placesNote(lastPlaces(chat, end));
     }
-    try { placeWritingPrompt(PLACES_PROMPT, text, { depth: Number(getSettings().internalStatesInjectDepth ?? 1), name: 'Worldkit - Explore, where people are' }); } catch (err) { debugLog('Explore places prompt not placed', err); }
+    try { placeWritingPrompt(PLACES_PROMPT, forStory(text), { depth: Number(getSettings().internalStatesInjectDepth ?? 1), name: 'Worldkit - Explore, where people are' }); } catch (err) { debugLog('Explore places prompt not placed', err); }
     return text;
 }
 

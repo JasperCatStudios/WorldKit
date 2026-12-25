@@ -1,3 +1,4 @@
+import { forStory } from './who.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import {
@@ -124,12 +125,12 @@ function turnKey(type) {
 function place(id, text) {
     const cfg = box(id).cfg;
     if (cfg.inList && promptListAvailable()) {
-        placeWritingPrompt(KEYS[id], text, { inList: true, depth: cfg.depth, order: cfg.order, name: NAMES[id] });
+        placeWritingPrompt(KEYS[id], forStory(text), { inList: true, depth: cfg.depth, order: cfg.order, name: NAMES[id] });
         return;
     }
     placeWritingPrompt(KEYS[id], '', { inList: false });
     const role = extension_prompt_roles[String(cfg.role).toUpperCase()] ?? extension_prompt_roles.SYSTEM;
-    setExtensionPrompt(KEYS[id], text, extension_prompt_types.IN_CHAT, cfg.depth, false, role);
+    setExtensionPrompt(KEYS[id], forStory(text), extension_prompt_types.IN_CHAT, cfg.depth, false, role);
 }
 
 function blockFor(id, report) {

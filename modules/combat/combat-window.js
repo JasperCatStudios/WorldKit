@@ -309,7 +309,7 @@ function playOneFoe() {
 function showArt(turn, watched = false) {
     if (!session || !turn?.events?.length) return undefined;
     const { state, records } = session;
-    const namesOf = (id) => [state.fighters[id]?.name, records?.get(id)?.className, records?.get(id)?.like].filter(Boolean);
+    const namesOf = (id) => [state.fighters[id]?.name, records?.get(id)?.name, records?.get(id)?.className, records?.get(id)?.like].filter(Boolean);
     return playTurnArt(turn, { fighters: state.fighters, namesOf, watched }).catch(err => console.warn('[Worldkit] combat art failed', err));
 }
 
@@ -323,7 +323,7 @@ function openMap(map = nextMap()) {
     const watched = Boolean(session.spectator);
     session.map = createMapView({
         type, state, board, watched,
-        person: (id) => ({ names: [state.fighters[id].name, mine.records.get(id)?.className, mine.records.get(id)?.like], words: lookWords(mine.records.get(id)), portrait: portraitOf(id) }),
+        person: (id) => ({ names: [state.fighters[id].name, mine.records.get(id)?.name, mine.records.get(id)?.className, mine.records.get(id)?.like], words: lookWords(mine.records.get(id)), portrait: portraitOf(id) }),
         onTurn: () => { if (session === mine) persistAll(); },
         afterTurn: (turn) => {
             if (session !== mine) return;
@@ -344,7 +344,7 @@ function openMap(map = nextMap()) {
 function primeFightArt() {
     if (!session) return;
     const names = [];
-    for (const [id, f] of Object.entries(session.state.fighters)) names.push(f.name, session.records?.get(id)?.className, session.records?.get(id)?.like);
+    for (const [id, f] of Object.entries(session.state.fighters)) names.push(f.name, session.records?.get(id)?.name, session.records?.get(id)?.className, session.records?.get(id)?.like);
     primeArt(names.filter(Boolean)).catch(() => {});
 }
 
@@ -1281,7 +1281,8 @@ export function folkFigures(me, names) {
     const out = {};
     const wanted = [[me, playerRecord()], ...names.map(n => [n, cardNamed(n)])];
     for (const [name, record] of wanted) {
-        const extra = [record?.className, record?.like].filter(Boolean);
+        // The art folder goes by the plain name: two of one name share it unless a picture has the faction in its name.
+        const extra = [record?.name, record?.className, record?.like].filter(n => n && n !== name);
         const look = { name, words: record ? lookWords(record) : name, side: 'player', style: 'fists', portrait: typeof record?.imageUrl === 'string' ? record.imageUrl : '', names: [name, ...extra] };
         out[name] = look;
         if (!type || !record) continue;

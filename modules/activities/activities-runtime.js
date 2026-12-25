@@ -1,3 +1,5 @@
+import { cardNamed, finder, followNames, keyedCards, keyOf, resolveCanonicalName } from '../../src/who.js';
+import { getCurrentPersonaKey } from '../../src/status-logic.js';
 import { withTime } from '../../src/result-injection.js';
 import { getContext } from '../../../../../extensions.js';
 import { getSettings, saveSettings } from '../../src/settings.js';
@@ -66,6 +68,7 @@ import { touchStreak, streakView, streakBonus, boostXp, runText, totalText } fro
  */
 
 const STORE_KEY = 'sillynpc_activities';
+const KNOWN_KEY = 'sillynpc_tea_known';
 
 
 export const userName = () => String(getContext()?.name1 || 'Player');
@@ -96,13 +99,38 @@ export function worldId() {
     try { return activeCombatType()?.id || ''; } catch { return ''; }
 }
 
+/** Streaks, tastes and leaderboards are kept by name: they follow the card when it, its faction or a namesake changes that name. */
+function followPeople(store, meta) {
+    const low = (n) => String(n).trim().toLowerCase();
+    const rename = (o, from, to) => {
+        const had = o && Object.keys(o).find(k => low(k) === low(from));
+        if (!had) return;
+        const spelled = had === low(had) && had !== from ? low(to) : to;
+        if (o[spelled] === undefined) o[spelled] = o[had];
+        delete o[had];
+    };
+    const places = () => [...Object.values(store.streaks).map(s => s.with), ...Object.values(store.boards).map(b => b.beaten), meta[KNOWN_KEY]].filter(Boolean);
+    const names = new Map();
+    for (const o of places()) for (const n of Object.keys(o)) if (!names.has(low(n)) || n !== low(n)) names.set(low(n), n);
+    if (!names.size && !store.who.length) return;
+    const changed = followNames(store.who, [...names.values()], {
+        copy: (name) => {
+            const was = places().map(o => { const k = Object.keys(o).find(x => low(x) === low(name)); return k ? { [k]: o[k] } : null; });
+            meta.worldkit_before_ids = [...(meta.worldkit_before_ids || []), { store: 'activities', at: Date.now(), record: structuredClone({ name, was }) }].slice(-60);
+        },
+        move: (from, to) => { for (const o of places()) rename(o, from, to); },
+    });
+    if (changed) saveStore();
+}
+
 /** This chat's activity record (streaks, garden, exam attempts), or null with no chat open. */
 export function activityStore() {
     const ctx = getContext();
     const meta = ctx?.chatMetadata;
     if (!meta || !ctx.chatId) return null;
-    meta[STORE_KEY] = normalizeActivityStore(meta[STORE_KEY]);
-    return meta[STORE_KEY];
+    const store = meta[STORE_KEY] = normalizeActivityStore(meta[STORE_KEY]);
+    followPeople(store, meta);
+    return store;
 }
 
 export const saveStore = () => getContext()?.saveMetadataDebounced?.();
@@ -115,12 +143,14 @@ export const saveStore = () => getContext()?.saveMetadataDebounced?.();
 export function partnerList() {
     const me = userName().toLowerCase();
     const out = [];
-    for (const c of getSettings().characters || []) {
-        if (!c?.name || isMarkedPersona(c) || isCombatDisabled(c)) continue;
-        if (String(c.name).trim().toLowerCase() === me) continue;
-        out.push({ name: c.name, id: c.id || c.name, avatar: c.imageUrl || '' });
+    const f = finder();
+    // Somebody with the player's name is the player, unless one of the cards is marked as theirs: then the others are other people.
+    for (const c of f.all) {
+        if (isMarkedPersona(c) || isCombatDisabled(c) || c === f.own) continue;
+        if (!f.own && String(c.name).trim().toLowerCase() === me) continue;
+        out.push({ name: f.keyOf(c), id: c.id, avatar: c.imageUrl || '' });
     }
-    const current = String(getContext()?.name2 || '').trim();
+    const current = resolveCanonicalName(String(getContext()?.name2 || '').trim());
     if (current && !out.some(p => p.name.toLowerCase() === current.toLowerCase()) && current.toLowerCase() !== me) {
         out.unshift({ name: current, id: current, avatar: '' });
     }
@@ -128,7 +158,7 @@ export function partnerList() {
 }
 
 /** The card for a name, or null. */
-export const cardOf = (name) => (getSettings().characters || []).find(c => String(c?.name || '').trim().toLowerCase() === String(name || '').trim().toLowerCase()) || null;
+export const cardOf = (name) => cardNamed(name);
 
 /** The proficiencies the active combat type has, narrowed to the ones the preset's Study names. */
 export function studySubjects(preset) {
@@ -689,8 +719,6 @@ export function settleStudy({ partner, label, subject, game, rewards, lines, act
 
 /* ------------------------------------------------------------------ tea: what is known, the tea list, what can be brought */
 
-const KNOWN_KEY = 'sillynpc_tea_known';
-
 /** What this chat has learned about each guest's tastes: { guest: [{ cat, value, side }] }. */
 export function teaKnown() {
     const ctx = getContext();
@@ -846,7 +874,7 @@ export function missionDead() {
     const dead = chatDeaths();
     const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
     const here = kept.filter(p => !p.noted || dead.some(d => same(d.who, p.name)));
-    const more = dead.filter(d => !here.some(p => same(p.name, d.who))).map((d) => { const c = cardOf(d.who); return c?.id ? { id: c.id, name: c.name, from: d.from || d.place || 'the story', at: 0, noted: true } : null; }).filter(Boolean);
+    const more = dead.filter(d => !here.some(p => same(p.name, d.who))).map((d) => { const c = cardOf(d.who); return c?.id ? { id: c.id, name: keyOf(c), from: d.from || d.place || 'the story', at: 0, noted: true } : null; }).filter(Boolean);
     return [...here, ...more];
 }
 export function markDead(everyone, from) {
@@ -885,10 +913,31 @@ export function logMission(entry) {
     saveStore();
 }
 
+/**
+ * Where the player's high scores are kept: under their persona's picture file, as the trackers do, so two personas with the
+ * same name each have their own and a renamed one keeps theirs. Scores kept under the name move over once; what was there
+ * stays as a copy.
+ */
+function playerScores(s) {
+    const old = highScoreKey(worldId(), userName());
+    let file = '';
+    try { file = getCurrentPersonaKey() || ''; } catch { /* no persona yet */ }
+    if (!file) return old;
+    const key = highScoreKey(worldId(), `file:${file}`);
+    const all = s.highScores || {};
+    if (!all[key] && all[old]) {
+        const { [old]: was, ...rest } = all;
+        s.highScores = { ...rest, [highScoreKey(worldId(), `was:${userName()}`)]: was, [key]: structuredClone(was) };
+        saveActivitySettings();
+    }
+    return key;
+}
+
 /** The player's best score for a drill or a run: the one kept across chats, or this chat's own from before those were kept. Null when there is none. */
 export function drillBest(drillId) {
     const id = boardId(drillId);
-    const kept = normalizeBests(activitySettings().highScores?.[highScoreKey(worldId(), userName())])[id] || null;
+    const s = activitySettings();
+    const kept = normalizeBests(s.highScores?.[playerScores(s)])[id] || null;
     const here = normalizeBests(activityStore()?.bests)[id] || null;
     return kept && here ? (here.points > kept.points ? here : kept) : kept || here;
 }
@@ -899,7 +948,7 @@ export function boardFor({ board, profs = [], top, partner = '', taste = '' }) {
         const type = activeCombatType();
         const me = userName();
         const gone = new Set(missionDead().map(d => String(d?.name || '').toLowerCase()));
-        const people = !type ? [] : (getSettings().characters || []).filter(c => c?.name && !isMarkedPersona(c) && String(c.name).trim().toLowerCase() !== me.toLowerCase() && !isCombatDisabled(c) && !gone.has(String(c.name).toLowerCase()) && hasTypeData(c, type.dataKey)).map((c) => {
+        const people = !type ? [] : keyedCards().filter(c => c?.name && !isMarkedPersona(c) && String(c.name).trim().toLowerCase() !== me.toLowerCase() && !isCombatDisabled(c) && !gone.has(String(c.name).toLowerCase()) && hasTypeData(c, type.dataKey)).map((c) => {
             const held = getTypeData(c, type.dataKey)?.profs || {};
             const rank = Math.max(0, ...profs.map((id) => { const p = (type.proficiencies || []).find(x => x.id === id); const ladder = p && ladderOf(type, p.ladder); const r = held[id]?.rank; return !ladder?.rungs?.length || r == null ? 0 : (rungIndex(ladder, r) + 1) / ladder.rungs.length; }));
             return { name: c.name, ability: abilityOf({ rank, taste: taste ? matchPref(c.prefs, 'activity', taste) : null, ...(({ speed, handling }) => ({ speed, handling }))(runnerOf(type, getTypeData(c, type.dataKey))) }) };
@@ -965,7 +1014,7 @@ export function saveDrillBest(drillId, run) {
     const inChat = noteBest(store?.bests, drillId, score, currentDay());
     if (store && inChat.isBest) { store.bests = inChat.bests; saveStore(); }
     // And across chats, for this player in this world (an older chat's better score comes along).
-    const key = highScoreKey(worldId(), userName());
+    const key = playerScores(s);
     const kept = noteBest(s.highScores?.[key], drillId, isBest ? score : previous || score, currentDay());
     if (kept.isBest) { s.highScores = { ...(s.highScores || {}), [key]: kept.bests }; saveActivitySettings(); }
     return { isBest, previous };

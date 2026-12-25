@@ -104,6 +104,8 @@ export function normalizeActivityStore(raw) {
     const r = obj(raw);
     // How many days in a row each activity has been done (see activity-streak-core.js).
     return {
+        // Whose card each name in here is ({ name, id }), so a renamed card or faction keeps its streaks (who.js).
+        who: (Array.isArray(r.who) ? r.who : []).filter(w => w?.name).slice(-200).map(w => ({ name: text(w.name, 80), ...(w.id ? { id: text(w.id, 80) } : {}) })),
         version: STORE_VERSION, streaks: normalizeStreaks(r.streaks), garden: normalizeGarden(r.garden), exams: normalizeExamAttempts(r.exams),
         // The best drill scores (activity-drill-moves-core.js), the fish journal and the recipes found by experimenting.
         bests: normalizeBests(r.bests), journal: normalizeJournal(r.journal), discoveries: normalizeDiscoveries(r.discoveries),

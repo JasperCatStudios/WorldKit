@@ -17,7 +17,7 @@ import { makeFinder, plainWhereAlone, versionsPrompt, followCards, renameInTurns
 
 const KEY = 'worldkit_who';
 const SCENE_KEY = 'sillynpc_scene';
-/** Fired with { name, cards } when a name fits several versions and nothing settles it. */
+/** Fired with { name, cards, text, onPick } when a name fits several versions and nothing settles it. */
 export const WHO_ASK_EVENT = 'worldkit-who-ask';
 /** Fired with { name, id } when the player answered, so what waited can go on. */
 export const WHO_CHOSEN_EVENT = 'worldkit-who-chosen';
@@ -88,13 +88,16 @@ function decided(name) {
 /** Names already asked about, so the box comes once: `chat|name`. */
 const asked = new Set();
 
-/** Asks the player whom a name means, once for each name in a chat. `again`: they asked for the box themselves. */
-export function askWho(name, among, { again = false } = {}) {
+/**
+ * Asks the player whom a name means, once for each name in a chat. `again`: they asked for the box themselves.
+ * With `onPick` the question is about something else than this chat's story (`text` says what), and the answer goes there.
+ */
+export function askWho(name, among, { again = false, text = '', onPick = null } = {}) {
     const context = getContext();
-    const key = `${context?.chatId}|${fold(name)}`;
-    if (!context?.chatId || !fold(name) || fold(name) === fold(myName()) || decided(name) || (asked.has(key) && !again)) return;
+    const key = `${onPick ? text : context?.chatId}|${fold(name)}`;
+    if ((!onPick && !context?.chatId) || !fold(name) || fold(name) === fold(myName()) || decided(name) || (asked.has(key) && !again)) return;
     asked.add(key);
-    eventSource.emit(WHO_ASK_EVENT, { name: String(name).trim(), cards: among });
+    eventSource.emit(WHO_ASK_EVENT, { name: String(name).trim(), cards: among, text, onPick });
 }
 
 /**
@@ -230,6 +233,42 @@ export function followStore(what, store) {
     } catch (err) {
         console.warn('[Worldkit] records stay under the names they had', err);
         return 0;
+    }
+}
+
+/**
+ * The same for data kept under names as keys (threads, streaks): `registry` ([{ name, id }], saved with the data) holds
+ * whose card each name is, and `move(from, to)` moves everything under one name to another.
+ *
+ * @param {{ name: string, id?: string }[]} registry changed in place
+ * @param {string[]} names every name the data has now
+ * @param {{ move: (from: string, to: string) => void, copy?: (name: string) => void, chat?: boolean, ask?: string }} opts
+ *   copy: keeps a copy of what is under a name before it goes to a card for the first time. chat: whether the open chat
+ *   may tell which of several people a name is; data that is not of one chat asks the player instead, in the words `ask`.
+ * @returns {boolean} whether anything changed
+ */
+export function followNames(registry, names, { move, copy = null, chat = true, ask = '' }) {
+    try {
+        const f = finder();
+        const had = JSON.stringify(registry);
+        const now = new Set(names.map(fold).filter(Boolean));
+        const kept = registry.filter(r => r?.name && now.has(fold(r.name)));
+        for (const n of names) if (fold(n) && fold(n) !== fold(myName()) && !kept.some(r => fold(r.name) === fold(n))) kept.push({ name: String(n) });
+        followCards(kept, f, { about: chat ? aboutChat(f) : {}, backUp: r => copy?.(r.name), moved: (from, to) => move(from, to) });
+        registry.splice(0, registry.length, ...kept);
+        if (ask && f.groups.length) {
+            for (const r of kept) {
+                if (r.id && f.byId(r.id)) continue;
+                const { among } = f.candidates(r.name);
+                const free = among.filter(c => !kept.some(x => String(x.id || '') === String(c.id)));
+                if (among.length < 2 || !free.length) continue;
+                askWho(r.name, free, { text: ask, onPick: (id) => { r.id = String(id); followNames(registry, names, { move, copy, chat, ask }); } });
+            }
+        }
+        return JSON.stringify(registry) !== had;
+    } catch (err) {
+        console.warn('[Worldkit] what is kept under names stays where it was', err);
+        return false;
     }
 }
 

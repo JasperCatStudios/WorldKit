@@ -109,4 +109,5 @@ export function normalizeHighScores(raw, clean) {
     const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
     return Object.fromEntries(Object.entries(r).filter(([k]) => k.includes('|') && k.length <= 160).slice(-40).map(([k, v]) => [k, clean(v)]).filter(([, v]) => Object.keys(v).length));
 }
+/** The player's own high scores go under `file:` and their persona's picture file; the plain name is where they were before. */
 export const highScoreKey = (world, name) => `${String(world || 'any').toLowerCase()}|${String(name || '').trim().toLowerCase().slice(0, 100)}`;
