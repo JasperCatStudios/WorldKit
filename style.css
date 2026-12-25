@@ -3612,7 +3612,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 /* The settings search on a phone: its own full-width row above the tabs (ui-manage.js moves it there),
    with a tall box and a 16px font so the keyboard does not zoom the page. */
 @media (max-width: 768px) {
-    .sillynpc-manage-layout > #sillynpc-settings-search { flex: 0 0 auto; width: 100%; box-sizing: border-box; padding: 8px 46px 2px 8px; position: relative; z-index: 200; }
+    .sillynpc-manage-layout > #sillynpc-settings-search { flex: 0 0 auto; width: 100%; box-sizing: border-box; padding: 8px 96px 2px 8px; position: relative; z-index: 200; } /* the room on the right is for the fold and close buttons */
     .sillynpc-manage-layout > #sillynpc-settings-search .sillynpc-settings-search { margin: 0; }
     .sillynpc-manage-layout > #sillynpc-settings-search .sillynpc-settings-search-input { box-sizing: border-box; width: 100%; min-height: 44px; font-size: 16px; padding: 8px 12px; }
     .sillynpc-manage-layout > #sillynpc-settings-search .sillynpc-settings-search-results { position: absolute; top: 100%; left: 8px; right: 8px; max-height: 55vh; z-index: 210; }
@@ -4394,6 +4394,7 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
     margin: 0;
     z-index: var(--sillynpc-z-modal);
 }
+@media (max-width: 768px) { .menu_button.sillynpc-fold-btn { box-sizing: border-box; min-width: 36px !important; height: 36px; margin-top: -6px; padding: 0; } }
 
 /* The Tea Time and Share a Meal portrait, at the top of the Gallery tab (src/ui-host-portrait.js). The two frames have the shapes of the real ones. */
 .wk-hostportrait { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--SmartThemeBorderColor, #444); border-radius: 10px; }
