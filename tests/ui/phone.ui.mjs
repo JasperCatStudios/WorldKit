@@ -160,6 +160,51 @@ test('a mission request and a text from somebody who dislikes you draw in their 
     assert.deepEqual(errors, []);
 });
 
+test('Contacts: everyone listed, search, mute, save and the unknown-number bar, and a profile with Call tied to text to speech', async () => {
+    t.setDevice('desktop');
+    const roster = () => $id('rph-roster-body');
+    const row = (n) => [...roster().querySelectorAll('.rph-row')].find(r => r.querySelector(`.rph-toggle[data-name="${n}"]`));
+    $id('rph-contacts').click(); await settle();
+    assert.match(roster().textContent, /Contacts|Контакты/);
+    assert.match(roster().textContent, /Online now: \d+ of 3/);
+    for (const n of ['Mira', 'Dedue', 'Annette']) assert.ok(row(n), `${n} is listed`);
+    assert.deepEqual(Object.keys(phone().saved).sort(), ['Annette', 'Dedue', 'Mira'], 'who had a conversation is saved the first time');
+    const box = $id('rph-roster-search'); box.value = 'ded'; t.fire(box, 'input'); await settle();
+    assert.ok(row('Dedue')); assert.equal(row('Mira'), undefined, 'search narrows the list');
+    const box2 = $id('rph-roster-search'); box2.value = ''; t.fire(box2, 'input'); await settle();
+    row('Annette').querySelector('.rph-toggle').click(); await settle();
+    assert.equal(phone().muted.Annette, true, 'the switch mutes');
+    assert.match(row('Annette').textContent, /Muted/);
+    row('Annette').querySelector('.rph-toggle').click(); await settle();
+    assert.equal(phone().muted.Annette, undefined, 'and unmutes');
+    row('Dedue').querySelector('.rph-save-btn').click(); await settle();
+    assert.equal(phone().saved.Dedue, undefined, 'the star takes Dedue out of contacts');
+    assert.match(roster().textContent, /New numbers/);
+    assert.match(roster().textContent, /\(555\) \d{3}-\d{4}/);
+    await tabTo('Dedue');
+    const bar = layer().querySelector('.rph-unknown-bar');
+    assert.ok(bar, 'an unsaved number has the bar'); assert.match(bar.textContent, /Not in your contacts/);
+    bar.querySelector('.rph-unk-save').click(); await settle();
+    assert.equal(phone().saved.Dedue, true, 'Save on the bar saves');
+    assert.equal(layer().querySelector('.rph-unknown-bar'), null, 'and the bar goes');
+    phone().tts = false;
+    $id('rph-contacts').click(); await settle(); if (!$id('rph-roster').classList.contains('visible')) { $id('rph-contacts').click(); await settle(); }
+    row('Mira').querySelector('.rph-prof-btn').click(); await settle();
+    const prof = roster().querySelector('.rph-prof');
+    assert.ok(prof, 'the profile opens'); assert.match(prof.textContent, /Mira/);
+    assert.equal(prof.querySelector('.rph-prof-call').disabled, true, 'Call needs text to speech');
+    assert.match(prof.textContent, /Calling needs text to speech/);
+    prof.querySelector('.rph-prof-fav').click(); await settle();
+    assert.equal(phone().fav.Mira, true, 'favourite');
+    phone().tts = true;
+    roster().querySelector('.rph-prof-back').click(); await settle();
+    row('Mira').querySelector('.rph-prof-btn').click(); await settle();
+    assert.equal(roster().querySelector('.rph-prof-call').disabled, false, 'Call works with text to speech on');
+    roster().querySelector('.rph-prof-back').click(); await settle();
+    assert.ok(row('Mira').querySelector('.rph-fav-mark'), 'a favourite is starred in the list');
+    assert.deepEqual(errors, []);
+});
+
 test('the phone switched off and on draws one phone, and nothing it started keeps running once it is off', async () => {
     const before = await baseline(t);
     for (let i = 0; i < 3; i++) { change($id('rph-enabled'), false); await settle(); change($id('rph-enabled'), true); await settle(); }
