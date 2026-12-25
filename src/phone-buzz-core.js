@@ -20,9 +20,10 @@
  */
 
 export const BUZZ_WHEN = Object.freeze(['events', 'random', 'manual']);
-export const BUZZ_DEFAULTS = Object.freeze({ on: true, when: 'events', every: 6, many: 3, pics: true, know: true, replies: true });
+export const BUZZ_DEFAULTS = Object.freeze({ on: true, when: 'events', every: 6, many: 3, pics: true, know: true, replies: true, likes: true, quick: true });
 export const MAX_POSTS = 200;
 export const MAX_REPLIES = 24;
+export const MAX_LIKES = 80;
 /** New lines in the main chat that count as something having happened. */
 export const EVENT_LINES = 6;
 /** Real minutes kept between two batches, however fast the story moves. */
@@ -41,16 +42,19 @@ export function buzzSettings(raw) {
         on: bool(r.on, BUZZ_DEFAULTS.on), when,
         every: int(r.every, 1, 72, BUZZ_DEFAULTS.every), many: int(r.many, 1, 10, BUZZ_DEFAULTS.many),
         pics: bool(r.pics, BUZZ_DEFAULTS.pics), know: bool(r.know, BUZZ_DEFAULTS.know), replies: bool(r.replies, BUZZ_DEFAULTS.replies),
+        likes: bool(r.likes, BUZZ_DEFAULTS.likes), quick: bool(r.quick, BUZZ_DEFAULTS.quick),
     };
 }
 
-const reply = (r) => (isObj(r) && str(r.by, 80) && str(r.text) ? { by: str(r.by, 80), text: str(r.text), ts: Number(r.ts) || 0 } : null);
+const reply = (r) => (isObj(r) && str(r.by, 80) && str(r.text) ? { by: str(r.by, 80), text: str(r.text), ts: Number(r.ts) || 0, ...(r.quick === true ? { quick: true } : {}) } : null);
 const post = (p) => {
-    if (!isObj(p) || !str(p.id, 40) || !str(p.by, 80) || !str(p.text)) return null;
+    // a post is words, a picture, or both
+    if (!isObj(p) || !str(p.id, 40) || !str(p.by, 80) || (!str(p.text) && !(typeof p.pic === 'string' && p.pic))) return null;
     return {
         id: str(p.id, 40), by: str(p.by, 80), text: str(p.text), pic: typeof p.pic === 'string' ? p.pic.slice(0, 400) : '',
         picText: str(p.picText, 300), ts: Number(p.ts) || 0, sc: Number.isFinite(Number(p.sc)) && p.sc !== null && p.sc !== '' ? Number(p.sc) : null,
         chat: str(p.chat, 200), liked: p.liked === true,
+        likedBy: [...new Set((Array.isArray(p.likedBy) ? p.likedBy : []).map(n => str(n, 80)).filter(Boolean))].slice(0, MAX_LIKES),
         replies: (Array.isArray(p.replies) ? p.replies : []).map(reply).filter(Boolean).slice(-MAX_REPLIES),
     };
 };
@@ -106,8 +110,91 @@ export function pickPosters(names, many, rand = Math.random) {
 }
 
 export const hash = (t) => { let h = 2166136261; for (const c of String(t)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
-/** Likes on a post from people in the story: a small, steady number for each post, plus the player's own. */
-export const likesOf = (p) => 2 + (hash(`likes|${p.id}`) % 37) + (p.liked ? 1 : 0);
+/** Likes on a post: the people in the story who liked it, and the player. */
+export const likesOf = (p) => (Array.isArray(p.likedBy) ? p.likedBy.length : 0) + (p.liked ? 1 : 0);
+
+/* ---- likes and quick replies, with no AI request ------------------------------------------------- */
+
+/** The chance, each minute, that somebody likes a post or answers with a few words. */
+export const QUICK_CHANCE = 0.35;
+/** Only posts this new (real hours) get likes and quick replies, and only once they are a minute old. */
+export const QUICK_HOURS = 48;
+export const QUICK_MIN_AGE_MS = 60000;
+/** At most this many quick replies under one post. */
+export const QUICK_REPLIES_MAX = 3;
+/** Of the actions, the share that is a quick reply rather than a like. */
+export const QUICK_REPLY_SHARE = 0.18;
+
+export const QUICK_LINES = Object.freeze({
+    English: Object.freeze({
+        any: ['Ha!', 'Same.', 'Agreed.', 'Love this.', 'Wait, really?', 'Called it.', 'This made my day.', 'Not again.', 'Saw that coming.', 'Tell me everything later.'],
+        pic: ['Great picture!', 'Where was this?', 'Look at that!', 'Send me that one.', 'Wish I had been there.'],
+        you: ['Glad you posted this.', 'Save me a seat next time.', 'You always find the good stuff.'],
+    }),
+    Russian: Object.freeze({
+        any: ['Ха!', 'Согласен.', 'Обожаю.', 'Серьёзно?', 'Я так и знал.', 'Сделал мой день.', 'Опять?', 'Расскажешь потом всё.'],
+        pic: ['Отличное фото!', 'Где это?', 'Вот это да!', 'Скинь мне это фото.', 'Жаль, меня там не было.'],
+        you: ['Хорошо, что ты это выложил.', 'В следующий раз зови меня.'],
+    }),
+});
+
+/**
+ * One like or quick reply, picked by simple rules, or null. Somebody online who can see the post (not its writer, not
+ * muted, and for the player's posts nobody who dislikes the player) likes it or says a few words. People who are
+ * friends with the player (a good circle), saved contacts and people of the writer's faction are likelier to.
+ * @param {{ posts: object[], people: { name: string, online: boolean, muted?: boolean, saved?: boolean, friend?: boolean, foe?: boolean, faction?: string }[],
+ *   player: string, factionOf: (n: string) => string, chat?: string, cfg?: object, nowMs?: number, rand?: () => number, lang?: string }} o
+ * @returns {{ type: 'like'|'reply', postId: string, by: string, text?: string } | null}
+ */
+export function quickAction({ posts, people, player, factionOf, chat = '', cfg, nowMs = Date.now(), rand = Math.random, lang = 'English' }) {
+    const c = buzzSettings(cfg);
+    if (!c.on || (!c.likes && !c.quick)) return null;
+    if (rand() >= QUICK_CHANCE) return null;
+    const fresh = posts.filter(p => (!p.chat || !chat || p.chat === chat) && nowMs - p.ts >= QUICK_MIN_AGE_MS && nowMs - p.ts <= QUICK_HOURS * 3600000);
+    if (!fresh.length) return null;
+    const replying = c.quick && (!c.likes || rand() < QUICK_REPLY_SHARE);
+    const options = [];
+    for (const p of fresh) {
+        const mine = p.by === player;
+        const liked = new Set(p.likedBy || []);
+        const quickCount = p.replies.filter(r => r.quick).length;
+        if (replying && quickCount >= QUICK_REPLIES_MAX) continue;
+        for (const who of people) {
+            if (!who.online || who.muted || who.name === p.by || who.name === player) continue;
+            if (mine && who.foe) continue;
+            if (!replying && liked.has(who.name)) continue;
+            if (replying && p.replies.some(r => r.by === who.name)) continue;
+            let w = 1;
+            if (mine) w *= who.friend ? 4 : who.saved ? 2 : 1;
+            else if (factionOf(who.name) && factionOf(who.name) === factionOf(p.by)) w *= 2;
+            if (who.saved) w *= 1.5;
+            w *= 1 + Math.max(0, 1 - (nowMs - p.ts) / (QUICK_HOURS * 3600000));   // newer posts first
+            options.push({ p, who: who.name, w });
+        }
+    }
+    if (!options.length) return null;
+    let roll = rand() * options.reduce((a, o) => a + o.w, 0);
+    const pick = options.find(o => (roll -= o.w) <= 0) || options[options.length - 1];
+    if (!replying) return { type: 'like', postId: pick.p.id, by: pick.who };
+    const lines = QUICK_LINES[lang] || QUICK_LINES.English;
+    const pool = [...lines.any, ...(pick.p.pic ? lines.pic : []), ...(pick.p.by === player ? lines.you : [])];
+    const used = new Set(pick.p.replies.map(r => r.text));
+    const left = pool.filter(t => !used.has(t));
+    if (!left.length) return null;
+    return { type: 'reply', postId: pick.p.id, by: pick.who, text: left[Math.floor(rand() * left.length)] };
+}
+
+/** Puts a like or quick reply on its post. Returns the post, or null when it is gone. */
+export function applyQuick(store, a, nowMs = Date.now()) {
+    const p = store.posts.find(x => x.id === a?.postId);
+    if (!p) return null;
+    if (a.type === 'like') {
+        p.likedBy = [...new Set([...(p.likedBy || []), a.by])].slice(0, MAX_LIKES);
+    } else if (a.type === 'reply' && a.text) {
+        p.replies = [...p.replies, { by: a.by, text: a.text, ts: nowMs, quick: true }].slice(-MAX_REPLIES);
+    }
+    return p;
+}
 
 export const BUZZ_SYSTEM = 'You write posts for Buzz, a social app on the phones of the characters in a roleplay story. '
     + 'Each person writes in their own voice, as a real person posts: short, casual, sometimes funny, sometimes upset, with opinions, in-jokes and gossip. '
@@ -177,10 +264,14 @@ export function parsePosts(text, posters, { others = [], picCount = () => 0 } = 
  * @param {{ post: { by: string, text: string, picText?: string, replies: { by: string, text: string }[] }, from: string[],
  *   cards: string, player: string, lang?: string }} o
  */
-export function replyPrompt({ post: p, from, cards, player, lang = 'English' }) {
-    const thread = [`@${p.by}: ${p.text}${p.picText ? ` [picture: ${p.picText}]` : ''}`, ...p.replies.map(r => `> @${r.by}: ${r.text}`)].join('\n');
+export function replyPrompt({ post: p, from, cards, player, lang = 'English', seen = false }) {
+    const pic = p.pic || p.picText ? ` [picture${p.picText ? `: ${p.picText}` : ''}]` : '';
+    const thread = [`@${p.by}: ${p.text}${pic}`, ...p.replies.map(r => `> @${r.by}: ${r.text}`)].join('\n');
+    const look = !pic ? ''
+        : seen ? ' The post\'s picture is attached to this request and you can see it: react to what is actually in it where that fits, with a specific detail.'
+            : ' The post has a picture, described in brackets: react to it where that fits.';
     return `${cards}\n\nA post on Buzz and its replies so far:\n${thread}\n\n[Write the next replies now, in ${lang}: 1 or 2 short replies, each on its own line as "> @Name: the reply". `
-        + `They may only come from: ${from.join(', ')}. Answer what ${player} wrote last, in character. Never write as ${player}.]`;
+        + `They may only come from: ${from.join(', ')}. Answer what ${player} wrote last, in character.${look} Never write as ${player}.]`;
 }
 
 /** Reads replies: allowed names only, at most two, none from the player. */

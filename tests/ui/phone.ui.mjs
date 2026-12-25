@@ -261,6 +261,64 @@ test('the home screen opens Buzz; Make posts now, a reply, a profile, Home and M
     assert.deepEqual(errors, []);
 });
 
+test('Buzz: your own post with a picture from your gallery, and the reply is asked to react to it', async () => {
+    const roster = () => $id('rph-roster-body');
+    const drawer = () => $id('rph-roster');
+    const { getPlayerCard } = await t.load('src/status-logic.js');
+    getSettings().statusTracker ||= { playerStats: [], collections: [] };
+    getPlayerCard().gallery = [{ id: 'gi_me1', file: '/user/images/world-kit-gallery/player_1.png', category: 'location', description: 'The lake at dawn' }];
+    const asked = [];
+    const answers = ['> @Mira: That lake is beautiful at dawn!\n> @Dedue: The lake looks calm.\n> @Annette: I want to see that lake!'];
+    globalThis.__ctx.generateRawData = async (o) => { asked.push(o.prompt); return answers.shift() || ''; };
+    delete phone().buzz.hidden.Dedue;
+    phone().buzz.follow.Mira = true;
+    phone().phoneApp = 'buzz';
+    drawer().classList.remove('visible');
+    $id('rph-contacts').click(); await settle();
+    assert.equal(roster().dataset.app, 'buzz');
+    roster().querySelector('.rph-buzz-write').click(); await settle();
+    roster().querySelector('.rph-buzz-picpick').click(); await settle();
+    const pick = roster().querySelector('.rph-buzz-pickone');
+    assert.ok(pick, 'your gallery is offered'); assert.match(pick.getAttribute('aria-label'), /lake at dawn/);
+    pick.click(); await settle();
+    assert.ok(roster().querySelector('.rph-buzz-draftpic img'), 'the picked picture shows in the draft');
+    const box = roster().querySelector('#rph-buzz-draft'); box.value = 'Morning walk'; t.fire(box, 'input');
+    roster().querySelector('.rph-buzz-send').click();
+    for (let i = 0; i < 6 && !asked.length; i++) await settle();
+    await settle();
+    const mine = phone().buzz.posts.find(p => p.by === 'You');
+    assert.ok(mine, 'your post is kept'); assert.equal(mine.text, 'Morning walk');
+    assert.equal(mine.pic, '/user/images/world-kit-gallery/player_1.png');
+    assert.match(mine.picText, /lake at dawn/);
+    assert.ok(asked.some(q => /\[picture: .*lake at dawn/i.test(q) && /react to it/.test(q)), 'the reply request carries the picture');
+    assert.ok(mine.replies.length >= 1 && mine.replies.every(r => r.by !== 'You' && /lake/.test(r.text)), 'people who know you react to the picture');
+    const post = [...roster().querySelectorAll('.rph-buzz-post')].find(a => /Morning walk/.test(a.textContent));
+    assert.ok(post && post.querySelector('.rph-buzz-pic img'), 'the picture is drawn on your post');
+    assert.deepEqual(errors, []);
+});
+
+test('Buzz: liked by names under a post, and liking a picture on a person\'s page', async () => {
+    const roster = () => $id('rph-roster-body');
+    const drawer = () => $id('rph-roster');
+    const mira = phone().buzz.posts.find(p => p.by === 'Mira');
+    mira.pic = '/user/images/world-kit-gallery/mira_1.png';
+    mira.likedBy = ['Dedue', 'Annette'];
+    mira.liked = false;
+    phone().phoneApp = 'buzz';
+    drawer().classList.remove('visible');
+    $id('rph-contacts').click(); await settle();
+    const post = [...roster().querySelectorAll('.rph-buzz-post')].find(a => /courtyard/.test(a.textContent));
+    assert.match(post.querySelector('.rph-buzz-likedby').textContent, /Liked by Dedue, Annette/);
+    post.querySelector('.rph-buzz-person').click(); await settle();
+    const like = roster().querySelector('.rph-buzz-piclike');
+    assert.ok(like, 'a heart on the picture'); assert.match(like.textContent, /2/);
+    like.click(); await settle();
+    assert.equal(phone().buzz.posts.find(p => p.by === 'Mira').liked, true, 'liking the picture likes its post');
+    assert.match(roster().querySelector('.rph-buzz-piclike').textContent, /3/);
+    assert.ok($id('rph-buzz-likes') && $id('rph-buzz-quick'), 'the two no-AI switches are in the settings');
+    assert.deepEqual(errors, []);
+});
+
 test('the phone switched off and on draws one phone, and nothing it started keeps running once it is off', async () => {
     const before = await baseline(t);
     for (let i = 0; i < 3; i++) { change($id('rph-enabled'), false); await settle(); change($id('rph-enabled'), true); await settle(); }

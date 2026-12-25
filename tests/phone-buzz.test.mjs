@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buzzSettings, BUZZ_DEFAULTS, normalizeBuzz, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor, addPosts, likesOf, EVENT_LINES, MIN_GAP_MIN, MAX_POSTS } from '../src/phone-buzz-core.js';
+import { quickAction, applyQuick, QUICK_LINES, QUICK_REPLIES_MAX, buzzSettings, BUZZ_DEFAULTS, normalizeBuzz, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor, addPosts, likesOf, EVENT_LINES, MIN_GAP_MIN, MAX_POSTS } from '../src/phone-buzz-core.js';
 
 test('buzzSettings repairs values and reads the older "both" as random', () => {
     assert.deepEqual(buzzSettings(null), { ...BUZZ_DEFAULTS });
     const c = buzzSettings({ on: false, when: 'both', every: 999, many: 0, pics: 'yes', know: false, replies: false });
-    assert.deepEqual(c, { on: false, when: 'random', every: 72, many: 1, pics: true, know: false, replies: false });
+    assert.deepEqual(c, { on: false, when: 'random', every: 72, many: 1, pics: true, know: false, replies: false, likes: true, quick: true });
     assert.equal(buzzSettings({ when: 'weird' }).when, 'events');
 });
 
@@ -96,10 +96,73 @@ test('addPosts puts new posts on top, counts them as unseen and keeps the newest
     assert.equal(s.unseen, 1);
 });
 
-test('likesOf is steady for a post and counts your like', () => {
-    const p = { id: 'abc', liked: false };
-    const n = likesOf(p);
-    assert.ok(n >= 2 && n <= 38);
-    assert.equal(likesOf({ ...p, liked: true }), n + 1);
-    assert.equal(likesOf(p), n);
+test('likesOf counts the people who liked a post and the player', () => {
+    assert.equal(likesOf({ id: 'a' }), 0);
+    assert.equal(likesOf({ id: 'a', likedBy: ['Mira', 'Kael'], liked: true }), 3);
+});
+
+test('replyPrompt asks people to react to the picture on a post, and says when they can see it', () => {
+    const base = { by: 'Jo', text: 'Look where I am', pic: '/user/images/world-kit-gallery/p_1.png', picText: 'A picture of a place. The lake at dawn.', replies: [] };
+    const told = replyPrompt({ post: base, from: ['Mira'], cards: '', player: 'Jo' });
+    assert.match(told, /\[picture: A picture of a place\. The lake at dawn\.\]/);
+    assert.match(told, /react to it where that fits/);
+    assert.match(replyPrompt({ post: base, from: ['Mira'], cards: '', player: 'Jo', seen: true }), /attached to this request and you can see it/);
+    assert.doesNotMatch(replyPrompt({ post: { ...base, pic: '', picText: '' }, from: ['Mira'], cards: '', player: 'Jo' }), /picture/);
+});
+
+test('a post may be a picture with no words, but not neither', () => {
+    const s = normalizeBuzz({ posts: [{ id: 'a', by: 'Jo', text: '', pic: '/user/images/world-kit-gallery/p_1.png' }, { id: 'b', by: 'Jo', text: '', pic: '' }] });
+    assert.deepEqual(s.posts.map(p => p.id), ['a']);
+});
+
+const HOUR = 3600000;
+const seq = (...vals) => { let i = 0; return () => vals[Math.min(i++, vals.length - 1)]; };
+const quickBase = (over = {}) => ({
+    posts: [{ id: 'p1', by: 'Jo', text: 'Look', pic: '', ts: 0, chat: 'c1', replies: [], likedBy: [] }],
+    people: [{ name: 'Mira', online: true, saved: true }, { name: 'Kael', online: true, foe: true }, { name: 'Sera', online: false }],
+    player: 'Jo', factionOf: () => '', chat: 'c1', nowMs: 2 * HOUR, ...over,
+});
+
+test('quickAction: somebody online likes a post now and then, with no AI', () => {
+    assert.equal(quickAction({ ...quickBase(), rand: seq(0.9) }), null, 'most minutes nothing happens');
+    const a = quickAction({ ...quickBase(), rand: seq(0.1, 0.9, 0.5) });
+    assert.deepEqual(a, { type: 'like', postId: 'p1', by: 'Mira' }, 'Kael dislikes you and Sera is offline');
+    const s = { posts: quickBase().posts.map(p => ({ ...p })) };
+    applyQuick(s, a); applyQuick(s, a);
+    assert.deepEqual(s.posts[0].likedBy, ['Mira'], 'one like each');
+    assert.equal(quickAction({ ...quickBase(), posts: s.posts, rand: seq(0.1, 0.9, 0.5) }), null, 'nobody left to like it');
+});
+
+test('quickAction leaves out muted people, the writer, other chats, posts too new or too old, and switched-off settings', () => {
+    const r = () => seq(0.1, 0.9, 0.5);
+    assert.equal(quickAction({ ...quickBase(), people: [{ name: 'Mira', online: true, muted: true }], rand: r() }), null);
+    assert.equal(quickAction({ ...quickBase(), posts: [{ ...quickBase().posts[0], by: 'Mira' }], people: [{ name: 'Mira', online: true }], rand: r() }), null);
+    assert.equal(quickAction({ ...quickBase(), chat: 'c2', rand: r() }), null);
+    assert.equal(quickAction({ ...quickBase(), nowMs: 30000, rand: r() }), null, 'under a minute old');
+    assert.equal(quickAction({ ...quickBase(), nowMs: 49 * HOUR, rand: r() }), null, 'older than two days');
+    assert.equal(quickAction({ ...quickBase(), cfg: { likes: false, quick: false }, rand: r() }), null);
+});
+
+test('quickAction: a short reply from the list, about the picture when there is one, never twice', () => {
+    const post = { id: 'p1', by: 'Jo', text: 'Lake', pic: '/user/images/world-kit-gallery/p.png', ts: 0, chat: 'c1', replies: [], likedBy: [] };
+    const a = quickAction({ ...quickBase({ posts: [post] }), cfg: { likes: false }, rand: seq(0.1, 0.5, 0.0) });
+    assert.equal(a.type, 'reply'); assert.equal(a.by, 'Mira');
+    const lines = QUICK_LINES.English;
+    assert.ok([...lines.any, ...lines.pic, ...lines.you].includes(a.text));
+    const s = { posts: [post] };
+    applyQuick(s, a, 5);
+    assert.deepEqual(s.posts[0].replies, [{ by: 'Mira', text: a.text, ts: 5, quick: true }]);
+    assert.equal(quickAction({ ...quickBase({ posts: s.posts }), cfg: { likes: false }, rand: seq(0.1, 0.5, 0.0) }), null, 'Mira already replied');
+    const full = { ...post, replies: Array.from({ length: QUICK_REPLIES_MAX }, (_, i) => ({ by: `P${i}`, text: 'x', quick: true })) };
+    assert.equal(quickAction({ ...quickBase({ posts: [full] }), cfg: { likes: false }, rand: seq(0.1, 0.5, 0.0) }), null, 'enough quick replies');
+});
+
+test('quickAction favours friends and saved contacts on your posts', () => {
+    const people = [{ name: 'A', online: true }, { name: 'B', online: true, friend: true, saved: true }];
+    let b = 0;
+    for (let i = 0; i < 200; i++) {
+        const a = quickAction({ ...quickBase({ people }), rand: seq(0.1, 0.9, (i + 0.5) / 200) });
+        if (a.by === 'B') b++;
+    }
+    assert.ok(b > 150, `the friend liked ${b} of 200`);
 });

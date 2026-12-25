@@ -1369,3 +1369,14 @@ span.rph-buzz-ava { cursor: default; }
 .rph-buzz-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; display: block; max-height: none; }
 .rph-buzz-busy { opacity: .8; }
 .rph-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.rph-buzz-picrow .menu_button { flex: 1; margin: 0; }
+.rph-buzz-mine { margin: 4px 0; }
+.rph-buzz-pickone { padding: 0; border: 2px solid transparent; border-radius: 8px; background: transparent; cursor: pointer; overflow: hidden; }
+.rph-buzz-pickone:hover, .rph-buzz-pickone:focus-visible { border-color: currentColor; }
+.rph-buzz-pickone img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.rph-buzz-draftpic { display: flex; flex-direction: column; gap: 6px; }
+.rph-buzz-draftpic img { max-height: 180px; }
+.rph-buzz-likedby { opacity: .65; font-size: .78em; }
+.rph-buzz-tile { position: relative; display: block; }
+.rph-buzz-piclike { position: absolute; right: 4px; bottom: 4px; border: 0; border-radius: 10px; padding: 2px 7px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 11px; cursor: pointer; }
+.rph-buzz-piclike.on { color: #ff8a8f; }
