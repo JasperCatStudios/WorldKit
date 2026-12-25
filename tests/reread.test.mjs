@@ -65,7 +65,8 @@ test('the batch prompt numbers each message and asks for one reading each', () =
     });
     assert.match(user, /### MESSAGE \[1\] \(Jeralt\)\nCome here\./);
     assert.match(user, /### MESSAGE \[2\] \(Byleth, the player\)\nComing\./);
-    assert.match(user, /2 readings, n 1 to 2/);
+    assert.match(user, /2 readings, one for each message, n 1 to 2/);
+    assert.ok(user.includes('{"messages":[{"n":1,...},{"n":2,...}]}'));
     assert.match(system, /"messages":\[/);
     assert.equal((system.match(/Reply with ONE JSON object/g) || []).length, 1);
     assert.equal(batchSystem({ loops: true }).includes('"messages"'), true);
