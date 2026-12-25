@@ -2,7 +2,7 @@
   "name": "worldkit-ui-tests",
   "private": true,
   "type": "module",
-  "description": "Desktop, phone and redraw tests for the Activities screens. They run the real screens in a simulated page (jsdom).",
+  "description": "Desktop, phone and redraw tests for the Activities, Explore, phone, calendar and combat screens. They run the real screens in a simulated page (jsdom), with the jQuery SillyTavern gives every extension.",
   "scripts": { "test": "node --test --test-concurrency=1 ./*.ui.mjs" },
-  "devDependencies": { "jsdom": "^24.1.0" }
+  "devDependencies": { "jsdom": "^24.1.0", "jquery": "^3.8.0" }
 }

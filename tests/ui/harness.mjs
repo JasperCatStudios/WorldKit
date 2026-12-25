@@ -28,7 +28,8 @@ const repo = path.resolve(here, '..', '..');
 /* ------------------------------------------------------------------ the scratch SillyTavern folder */
 
 const SPECIAL = {
-    eventSource: `(() => { const L = {}; return { on(e,f){(L[e]||=[]).push(f)}, once(e,f){(L[e]||=[]).push(f)}, makeLast(e,f){(L[e]||=[]).push(f)}, makeFirst(e,f){(L[e]||=[]).unshift(f)}, removeListener(e,f){L[e]=(L[e]||[]).filter(x=>x!==f)}, async emit(e,...a){ for (const f of [...(L[e]||[])]) await f(...a); }, _L: L }; })()`,
+    // One event bus for every file that exports it (script.js and events.js), as in SillyTavern, where script.js passes on events.js's.
+    eventSource: `(globalThis.__eventSource ||= (() => { const L = {}; return { on(e,f){(L[e]||=[]).push(f)}, once(e,f){(L[e]||=[]).push(f)}, makeLast(e,f){(L[e]||=[]).push(f)}, makeFirst(e,f){(L[e]||=[]).unshift(f)}, removeListener(e,f){L[e]=(L[e]||[]).filter(x=>x!==f)}, async emit(e,...a){ for (const f of [...(L[e]||[])]) await f(...a); }, _L: L }; })())`,
     event_types: 'new Proxy({}, { get: (t, k) => String(k) })',
     getContext: '() => globalThis.__ctx',
     extension_settings: '(globalThis.__extSettings ||= {})',
@@ -39,6 +40,7 @@ const SPECIAL = {
     callGenericPopup: 'async () => null',
     world_names: '[]', characters: '[]', chat: '[]', chat_metadata: '{}', this_chid: 'undefined', power_user: '{}', main_api: "'openai'",
     generateRaw: "async () => ''", generateQuietPrompt: "async () => ''",
+    user_avatar: "'default_user.png'",
 };
 
 const STUB_HEAD = "const stub = new Proxy(function(){}, { get: (t,k) => k === 'then' ? undefined : (k === Symbol.toPrimitive ? () => '' : stub), apply: () => stub, construct: () => stub });\n";

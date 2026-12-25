@@ -115,6 +115,28 @@ for (const art of [true, false]) {
             await close();
         });
 
+        test(`${label}: a meeting pin from a text opens the map on that place, and walking up to people still works after it`, async () => {
+            t.setDevice(device); Object.assign(saved, { maps: maps(art), away: {} });
+            globalThis.__ctx.chatMetadata.worldkit_explore = { place: 'classroom', x: 12, y: 20 };
+            globalThis.__ctx.chat = [{ name: 'Mira', is_user: false, mes: header('Classroom') }];
+            scene.refreshScene({ force: true }); await settle();
+            dockMod.openDockAt('classroom', 'Dedue'); await settle(); t.advance(50); await settle();
+            assert.match(dock().querySelector('.wk-exp-card').textContent, /Dedue wants to meet you here/);
+            t.tap(t.button(dock().querySelector('.wk-exp-card'), 'OK')); await settle();
+            const who = [...dock().querySelectorAll('.wk-exp-who:not(.is-me)')].find(n => !n.classList.contains('is-sitting'));
+            const name = who.getAttribute('aria-label').replace(/^Go to /, '');
+            t.tap(who); t.advance(6000); await settle();
+            assert.ok(dock().querySelector('.wk-exp-card').textContent.includes(name), 'the person you walked up to has a card');
+            await close();
+            // A pin to another mapped place, while the map is already open, offers the way there.
+            await open();
+            dockMod.openDockAt('courtyard', 'Annette'); await settle(); t.advance(50); await settle();
+            const card = dock().querySelector('.wk-exp-card');
+            assert.match(card.textContent, /Annette wants to meet you here/);
+            assert.ok(t.button(card, 'Go there'), 'a way there'); assert.ok(t.button(card, 'Not now'));
+            await close();
+        });
+
         test(`${label}: the weather is drawn in one place only, on the chat or on the map`, async () => {
             t.setDevice(device); Object.assign(saved, { maps: maps(art), away: {} });
             globalThis.__ctx.chatMetadata.worldkit_explore = null;

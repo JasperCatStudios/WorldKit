@@ -1,0 +1,173 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { setup, baseline, leftovers } from './harness.mjs';
+
+/*
+ * The phone, as SillyTavern shows it. The phone draws itself with jQuery, which SillyTavern gives every extension, so the real
+ * jQuery runs here too. Covered: the phone's settings (every switch, box and list, the invites box in each of its modes, the
+ * texts from people who dislike you, gallery pictures and random pictures), and the phone itself on a computer and a phone:
+ * a thread with an invite (Accept and Not now, a map pin) and one with a mission request, drawn once however often it is
+ * redrawn, and answered by its buttons.
+ */
+const require = createRequire(import.meta.url);
+const t = await setup({ device: 'desktop' });
+{ const m = require('jquery'); const jq = typeof m.fn === 'object' ? m : m(t.window); globalThis.$ = globalThis.jQuery = t.window.$ = t.window.jQuery = jq; }
+globalThis.fetch = async () => ({ ok: false, status: 404, text: async () => '', json: async () => ({}) });
+const errors = [];
+const keep = (...a) => { const s = a.map(String).join(' '); if (!/workflow files unavailable/.test(s)) errors.push(s); };
+const warn = console.warn; const fail = console.error; console.warn = keep; console.error = keep;
+t.window.confirm = () => true;
+const toasts = []; globalThis.toastr = t.window.toastr = { info: (m) => toasts.push(m), success: (m) => toasts.push(m), warning: (m) => toasts.push(m), error: (m) => toasts.push(m), clear() {} };
+
+const { getSettings } = await t.load('src/settings.js');
+getSettings().characters = [{ id: 'c1', name: 'Mira', color: '#4a7bd0' }, { id: 'c2', name: 'Dedue', color: '#6b8f4e' }, { id: 'c3', name: 'Annette', color: '#d08a4a' }];
+const now = Date.now();
+globalThis.__extSettings.sillynpc_phone = {
+    enabled: true, current: 'Mira', active: { Mira: true, Dedue: true, Annette: true },
+    threads: {
+        Mira: [
+            { who: 'user', name: 'You', text: 'Hi!', ts: now - 9000 },
+            { who: 'char', name: 'Mira', text: 'Tea in the courtyard this afternoon?', ts: now - 8000, invite: { kind: 'activity', id: 'tea', label: 'Tea Time', icon: 'fa-mug-hot', place: { id: 'courtyard', name: 'Courtyard' }, state: 'open' } },
+        ],
+        Dedue: [{ who: 'char', name: 'Dedue', text: 'There is a job by the river. Will you come?', ts: now - 7000, invite: { kind: 'mission', id: 'missions', label: 'Bandits by the river', icon: 'fa-dungeon', place: null, state: 'open', offer: { name: 'Bandits by the river' } } }],
+        Annette: [{ who: 'char', name: 'Annette', text: 'I saw what you did. Do not think I will forget it.', ts: now - 6000 }],
+    },
+};
+const settingsHost = t.document.createElement('div'); settingsHost.id = 'extensions_settings'; t.document.body.append(settingsHost);
+await t.load('modules/phone/phone.js');
+const settle = async (ms = 300) => { for (let i = 0; i < 6; i++) { t.advance(ms / 6); await new Promise(r => setImmediate(r)); } };
+await settle(3000);
+
+const phone = () => globalThis.__extSettings.sillynpc_phone;
+const $id = (id) => t.document.getElementById(id);
+const layer = () => $id('rph-layer');
+const shown = (el) => el && !el.hidden && el.style.display !== 'none' && !el.closest('[hidden]');
+const change = (el, value) => { if (el.type === 'checkbox') el.checked = value; else el.value = value; t.fire(el, 'input'); t.fire(el, 'change'); };
+/** Opens a contact by its tab, as a person does. */
+const tabTo = async (name) => { const tab = layer().querySelector(`.rph-tab[data-id="${name}"]`); assert.ok(tab, `a tab for ${name}`); tab.click(); await settle(); };
+const refresh = async () => { const { eventSource } = await t.load('../../../events.js'); await eventSource.emit('sillynpc-phone-refresh'); await settle(); };
+
+test('the settings are drawn once, with the invites, dislike, gallery and random pictures boxes', () => {
+    assert.equal(t.document.querySelectorAll('#rph-invites').length, 1);
+    for (const id of ['rph-invites', 'rph-gallery-send', 'rph-random-pics', 'rph-nsfw', 'rph-rivals']) assert.ok($id(id), `#${id} is there`);
+    assert.match($id('rph-invites').textContent, /Invites and mission requests/);
+    assert.match($id('rph-invites').textContent, /Send one now/);
+    assert.deepEqual(errors, []);
+});
+
+test('the invites box: each way they come shows its own fields, numbers are kept in range, ticks are saved', () => {
+    const box = $id('rph-invites');
+    const mode = $id('rph-inv-mode');
+    const want = { random: ['rph-inv-random', 'rph-inv-day'], every: ['rph-inv-every', 'rph-inv-day'], manual: [], off: [] };
+    for (const [m, fields] of Object.entries(want)) {
+        change(mode, m);
+        assert.equal(phone().invites.mode, m, `${m} is saved`);
+        for (const id of ['rph-inv-random', 'rph-inv-every', 'rph-inv-day']) assert.equal(shown($id(id).parentElement), fields.includes(id), `${m}: ${id}`);
+        const send = [...box.querySelectorAll('.menu_button')].find(b => /Send one now/.test(b.textContent));
+        assert.equal(shown(send), m !== 'off', `${m}: Send one now`);
+        assert.ok(box.querySelector('small.notes:not(:empty)'), `${m} says what it does`);
+    }
+    change(mode, 'every');
+    change($id('rph-inv-every'), '3'); assert.ok(phone().invites.everyMinutes >= 10, 'too few minutes are raised'); assert.equal($id('rph-inv-every').value, String(phone().invites.everyMinutes));
+    change($id('rph-inv-day'), '99'); assert.ok(phone().invites.perDay <= 20, 'too many a day are lowered');
+    for (const label of box.querySelectorAll('label.checkbox_label')) {
+        const tick = label.querySelector('input'); const was = tick.checked;
+        change(tick, !was); change(tick, was);
+    }
+    assert.equal(t.document.querySelectorAll('#rph-invites').length, 1, 'still drawn once');
+    assert.deepEqual(errors, []);
+});
+
+test('Send one now answers in words, also when nobody can write', async () => {
+    change($id('rph-inv-mode'), 'manual');
+    const send = [...$id('rph-invites').querySelectorAll('.menu_button')].find(b => /Send one now/.test(b.textContent));
+    send.click(); await settle(); await settle();
+    const said = $id('rph-invites').querySelectorAll('small.notes');
+    assert.ok([...said].some(n => n.textContent && !/Asking/.test(n.textContent) && n.textContent.length > 10), 'a reason or a name is shown');
+    assert.ok(!send.classList.contains('disabled'), 'the button can be pressed again');
+    assert.deepEqual(errors, []);
+});
+
+test('texts from people who dislike you: the switch shows and hides its fields and is saved', () => {
+    const row = $id('rph-rivals-row');
+    change($id('rph-rivals'), false); assert.equal(phone().rivalTexts, false); assert.equal(row.style.display, 'none');
+    change($id('rph-rivals'), true); assert.equal(phone().rivalTexts, true); assert.notEqual(row.style.display, 'none');
+    change($id('rph-rival-min'), '2'); assert.ok(phone().rivalMinutes >= 10);
+    change($id('rph-rival-day'), '50'); assert.ok(phone().rivalPerDay <= 20);
+    assert.deepEqual(errors, []);
+});
+
+test('every other switch, box and list in the phone settings can be changed both ways without an error', () => {
+    const skip = new Set(['rph-enabled', 'rph-wall-file']);
+    const fields = [...settingsHost.querySelectorAll('input, select, textarea')].filter(f => f.id && !skip.has(f.id) && f.type !== 'file' && f.type !== 'password');
+    assert.ok(fields.length > 30, `${fields.length} fields`);
+    for (const f of fields) {
+        if (f.type === 'checkbox') { const was = f.checked; change(f, !was); change(f, was); }
+        else if (f.tagName === 'SELECT') { const was = f.value; for (const o of [...f.options].slice(0, 4)) change(f, o.value); change(f, was); }
+        else if (f.type === 'number' || f.type === 'range') { const was = f.value; change(f, f.min || '1'); change(f, f.max || '99'); change(f, was); }
+    }
+    assert.equal(t.document.querySelectorAll('#rph-invites').length, 1, 'the boxes are not drawn twice');
+    assert.equal(t.document.querySelectorAll('#rph-gallery-send').length, 1);
+    assert.deepEqual(errors, []);
+});
+
+for (const device of ['desktop', 'phone']) {
+    test(`${device}: an invite is drawn once, with Accept, Not now and a map pin, however often the phone redraws`, async () => {
+        t.setDevice(device);
+        await tabTo('Mira');
+        for (let i = 0; i < 4; i++) await refresh();
+        assert.ok(shown(layer()), 'the phone is on screen');
+        const cards = layer().querySelectorAll('.rph-invite');
+        assert.equal(cards.length, 1, 'one invite card');
+        const card = cards[0];
+        assert.match(card.textContent, /Invite/); assert.match(card.textContent, /Tea Time/);
+        assert.ok(card.querySelector('.rph-inv-yes'), 'Accept'); assert.ok(card.querySelector('.rph-inv-no'), 'Not now');
+        const pin = card.querySelector('.rph-pin'); assert.ok(pin, 'a map pin'); assert.match(pin.textContent, /Courtyard/); assert.ok(pin.title);
+        assert.deepEqual(errors, []);
+    });
+}
+
+test('the map pin says how to see the place when Explore is off', async () => {
+    toasts.length = 0;
+    layer().querySelector('.rph-pin').click(); await settle(); await settle();
+    assert.ok(toasts.some(x => /Courtyard/.test(x) && /Explore/.test(x)), toasts.join(' | '));
+    assert.deepEqual(errors, []);
+});
+
+test('Accept with Activities off says so and leaves the invite open; Not now answers it and adds your reply', async () => {
+    toasts.length = 0;
+    layer().querySelector('.rph-inv-yes').click(); await settle();
+    assert.ok(toasts.some(x => /Activities/.test(x)), 'it says Activities is needed');
+    assert.equal(phone().threads.Mira[1].invite.state, 'open');
+    layer().querySelector('.rph-inv-no').click(); await settle(); await refresh();
+    assert.equal(phone().threads.Mira[1].invite.state, 'no');
+    assert.equal(layer().querySelector('.rph-inv-yes'), null, 'no buttons once answered');
+    assert.match(layer().querySelector('.rph-invite').textContent, /You said not now/);
+    assert.ok(phone().threads.Mira.some(m => m.who === 'user' && /Another time/.test(m.text)), 'your reply is in the thread');
+    assert.equal(layer().querySelectorAll('.rph-invite').length, 1, 'still one card');
+    assert.deepEqual(errors, []);
+});
+
+test('a mission request and a text from somebody who dislikes you draw in their own threads', async () => {
+    await tabTo('Dedue');
+    const card = layer().querySelector('.rph-invite');
+    assert.ok(card, 'the mission request has a card'); assert.match(card.textContent, /Mission request/); assert.match(card.textContent, /Bandits by the river/);
+    assert.equal(card.querySelector('.rph-pin'), null, 'no pin without a place');
+    await tabTo('Annette');
+    assert.equal(layer().querySelector('.rph-invite'), null, 'no invite under a plain text');
+    assert.match(layer().textContent, /Do not think I will forget it/);
+    assert.deepEqual(errors, []);
+});
+
+test('the phone switched off and on draws one phone, and nothing it started keeps running once it is off', async () => {
+    const before = await baseline(t);
+    for (let i = 0; i < 3; i++) { change($id('rph-enabled'), false); await settle(); change($id('rph-enabled'), true); await settle(); }
+    assert.equal(t.document.querySelectorAll('#rph-layer').length, 1);
+    const left = await leftovers(t, before);
+    // Fewer than before is fine (a timer that was waiting ran); more would be something left running.
+    assert.ok(left.timers <= 0 && left.intervals <= 0 && left.frames <= 0 && left.listeners <= 0, JSON.stringify(left));
+    assert.deepEqual(errors, []);
+});
+
+test.after(() => { console.warn = warn; console.error = fail; });
