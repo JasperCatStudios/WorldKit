@@ -1325,3 +1325,47 @@ body[data-rph-skin="lace"] #rph-btn { background: radial-gradient(circle at 35% 
 .rph-unknown-bar span { flex: 1; opacity: .8; }
 .rph-unknown-bar button { border: 0; border-radius: 8px; padding: 3px 10px; cursor: pointer; background: rgba(10, 132, 255, .85); color: #fff; font-size: .9em; }
 .rph-unknown-bar .rph-unk-mute { background: rgba(127, 127, 127, .35); color: inherit; }
+
+/* fork: the home screen and Buzz (modules/phone/buzz.js), in the apps drawer; they take the skin's own colours */
+.rph-apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 8px; padding: 14px 4px 18px; }
+.rph-app { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; border: 0; border-radius: 14px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.rph-app:hover, .rph-app:focus-visible { background: rgba(127, 127, 127, .14); }
+.rph-app-ico { position: relative; width: 58px; height: 58px; display: block; }
+.rph-app-ico svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25)); }
+.rph-app-name { font-size: .82em; }
+.rph-app-badge { position: absolute; top: -5px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #e5484d; color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 700; }
+.rph-app-home { margin: 0 4px 0 0; padding: 2px 8px; }
+.rph-buzz-title .menu_button { margin: 0; padding: 2px 8px; }
+.rph-buzz-title > span { flex: 1; }
+.rph-buzz-tabs { display: flex; gap: 6px; margin: 4px 0 8px; }
+.rph-buzz-tabs .menu_button { flex: 1; margin: 0; }
+.rph-buzz-tab.on { font-weight: 700; box-shadow: inset 0 -2px 0 currentColor; }
+.rph-buzz-compose { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.rph-buzz-compose textarea { resize: vertical; min-height: 64px; margin: 0; }
+.rph-buzz-post { display: flex; gap: 8px; padding: 8px 2px; border-bottom: 1px solid rgba(127, 127, 127, .2); }
+.rph-buzz-ava { flex-shrink: 0; padding: 0; border: 0; background: transparent; cursor: pointer; display: inline-flex; border-radius: 50%; }
+span.rph-buzz-ava { cursor: default; }
+.rph-buzz-ava .rph-ava { width: 36px; height: 36px; }
+.rph-buzz-ava.small .rph-ava { width: 26px; height: 26px; font-size: .7em; }
+.rph-buzz-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rph-buzz-head { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.rph-buzz-head small { opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rph-buzz-text { line-height: 1.4; overflow-wrap: anywhere; }
+.rph-buzz-pic img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; display: block; }
+.rph-buzz-acts { display: flex; gap: 4px; margin-left: -6px; }
+.rph-buzz-acts button { border: 0; background: transparent; color: inherit; opacity: .7; padding: 4px 8px; border-radius: 8px; cursor: pointer; font: inherit; font-size: .85em; }
+.rph-buzz-acts button:hover { opacity: 1; background: rgba(127, 127, 127, .14); }
+.rph-buzz-like.on { color: #e5484d; opacity: 1; }
+.rph-buzz-reply { display: flex; gap: 6px; align-items: flex-start; padding: 4px 0; font-size: .9em; line-height: 1.35; }
+.rph-buzz-reply > div { flex: 1; min-width: 0; padding: 6px 9px; border-radius: 10px; background: rgba(127, 127, 127, .14); overflow-wrap: anywhere; }
+.rph-buzz-replybar { display: flex; gap: 6px; margin-top: 8px; }
+.rph-buzz-replybar input { flex: 1; min-width: 0; margin: 0; }
+.rph-buzz-replybar .menu_button { margin: 0; }
+.rph-buzz-who { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 4px 0 8px; }
+.rph-buzz-who small { opacity: .7; }
+.rph-buzz-bigava .rph-ava { width: 64px; height: 64px; font-size: 1.4rem; }
+.rph-buzz-follow.on { font-weight: 700; }
+.rph-buzz-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.rph-buzz-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; display: block; max-height: none; }
+.rph-buzz-busy { opacity: .8; }
+.rph-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

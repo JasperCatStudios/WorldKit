@@ -1,0 +1,378 @@
+import {
+    normalizeBuzz, buzzSettings, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor,
+    newPostId, addPosts, likesOf, BUZZ_SYSTEM, MAX_REPLIES,
+} from '../../src/phone-buzz-core.js';
+
+/**
+ * Buzz, the phone's social app (fork, Dec 25 2026): the feed, a post with its replies, a person's page, writing a post,
+ * the settings box, and making posts when the story moves on. The rules and the prompts are in src/phone-buzz-core.js.
+ *
+ * It draws into the phone's apps drawer (#rph-roster-body), so it takes the phone's skin. Everything it needs from the
+ * phone is handed in (`deps`), so this file never reaches into the phone's own state.
+ *
+ * @param {object} deps
+ * @param {() => object} deps.settings the phone's live settings; Buzz keeps its own part in settings.buzz
+ * @param {() => void} deps.save
+ * @param {() => string[]} deps.people everyone on the phone in this chat (switched-off factions are not)
+ * @param {(n: string) => boolean} deps.online @param {(n: string) => boolean} deps.muted @param {(n: string) => boolean} deps.saved
+ * @param {(n: string) => string} deps.faction @param {(n: string) => string} deps.card
+ * @param {(n: string) => string} deps.avatar the avatar's html
+ * @param {(n: string) => string} deps.story what this person knows of the story lately, as lines; '' when nothing
+ * @param {() => string} deps.storyAll the story's last lines for everybody (when "only what they would know" is off)
+ * @param {(n: string) => Promise<string>} deps.knows Cognition's block for this person, '' when off
+ * @param {(n: string) => { file: string, text: string }[]} deps.pictures pictures in their WorldKit gallery they may post
+ * @param {(file: string) => string} deps.imgTag @param {(el: HTMLElement) => void} deps.hydrate
+ * @param {(system: string, user: string) => Promise<string>} deps.callAI
+ * @param {() => boolean} deps.phoneBusy the phone is writing a reply already
+ * @param {() => string} deps.player @param {() => string} deps.chatId @param {() => number} deps.chatLen
+ * @param {() => number|null} deps.storyMs @param {() => string} deps.lang @param {() => string} deps.persona
+ * @param {(ts: number, sc: number|null, chat: string) => string} deps.ago
+ * @param {(n: string) => void} deps.message opens the person's phone conversation
+ * @param {() => void} deps.home goes back to the home screen @param {() => void} deps.close closes the drawer
+ * @param {(s: string) => string} deps.esc @param {(kind: string, text: string) => void} deps.toast
+ */
+export function createBuzz(deps) {
+    const esc = deps.esc;
+    let view = 'feed';
+    let tab = 'you';
+    let postId = '';
+    let person = '';
+    let composing = false;
+    let busy = '';
+    let host = null;
+
+    const store = () => { const s = deps.settings(); s.buzz = normalizeBuzzLive(s.buzz); return s.buzz; };
+    // normalizing on every read would copy 200 posts each time: only when the shape is off
+    const normalizeBuzzLive = (b) => (b && Array.isArray(b.posts) && b.cfg && b.follow && b.hidden && b.seen && b.lastRandom ? b : normalizeBuzz(b));
+    const cfg = () => buzzSettings(store().cfg);
+    const player = () => deps.player() || 'You';
+    const follows = (n) => { const f = store().follow[n]; return typeof f === 'boolean' ? f : deps.saved(n); };
+    const hidden = (n) => Boolean(store().hidden[n]);
+    const onPhoneSet = () => new Set(deps.people());
+    const redraw = () => { if (host && host.isConnected && host.dataset.app === 'buzz') render(host); };
+
+    /* ---- making posts ----------------------------------------------------------------- */
+
+    async function makePosts({ manual = false, why = 'events' } = {}) {
+        const c = cfg();
+        if (!c.on && !manual) return { ok: false, why: 'off' };
+        if (busy) return { ok: false, why: 'Buzz is already busy.' };
+        if (deps.phoneBusy()) return { ok: false, why: 'The phone is writing a reply. Try again when it is done.' };
+        const chat = deps.chatId();
+        if (!chat) return { ok: false, why: 'Open a chat first.' };
+        const everyone = deps.people().filter(n => !deps.muted(n) && !hidden(n));
+        const online = everyone.filter(deps.online);
+        let pool = online.length ? online : manual ? everyone : [];
+        if (!pool.length) return { ok: false, why: 'Nobody who can post is online right now.' };
+        const storyOf = new Map(pool.map(n => [n, c.know ? deps.story(n) : '']));
+        if (why === 'events' && c.know) {
+            const knowing = pool.filter(n => storyOf.get(n));
+            if (knowing.length) pool = knowing;
+            else if (!manual) return { ok: false, why: 'Nobody online knows what happened.' };
+        }
+        const posters = pickPosters(pool, c.many);
+        const all = c.know ? '' : deps.storyAll();
+        busy = 'posts'; redraw();
+        try {
+            const pics = new Map(posters.map(n => [n, c.pics ? shuffle(deps.pictures(n)).slice(0, 4) : []]));
+            const blocks = [];
+            for (const n of posters) {
+                const knows = c.know ? await deps.knows(n) : '';
+                blocks.push({ name: n, card: deps.card(n), story: [storyOf.get(n) || all, knows].filter(Boolean).join('\n'), pics: pics.get(n).map(p => p.text) });
+            }
+            const s = store();
+            const others = online.filter(n => !posters.includes(n)).slice(0, 8);
+            const user = [deps.persona(), postPrompt({ posters: blocks, recent: s.posts.slice(0, 12), others, player: player(), why, replies: c.replies, lang: deps.lang() })].filter(Boolean).join('\n\n');
+            const out = await deps.callAI(BUZZ_SYSTEM, user);
+            const now = Date.now();
+            const sc = deps.storyMs();
+            const made = parsePosts(out, posters, { others: c.replies ? others : [], picCount: (n) => pics.get(n)?.length || 0 }).map((p, i) => {
+                const pic = p.pic >= 0 ? pics.get(p.by)[p.pic] : null;
+                return { id: newPostId(now + i), by: p.by, text: p.text, pic: pic ? pic.file : '', picText: pic ? pic.text : '', ts: now + i, sc, chat, liked: false, replies: p.replies.map(r => ({ ...r, ts: now + i })) };
+            });
+            noteBatch(why);
+            if (!made.length) return { ok: false, why: 'The model wrote no posts this time.' };
+            addPosts(s, made);
+            deps.save();
+            return { ok: true, count: made.length };
+        } catch (e) {
+            console.warn('[Phone] Buzz could not make posts', e);
+            return { ok: false, why: String(e?.message || e) };
+        } finally { busy = ''; redraw(); }
+    }
+
+    function noteBatch(why) {
+        const s = store();
+        const chat = deps.chatId();
+        s.lastAt = Date.now();
+        s.seen[chat] = deps.chatLen();
+        if (why === 'random' || s.lastRandom[chat] === undefined) s.lastRandom[chat] = deps.storyMs() ?? Date.now();
+        deps.save();
+    }
+
+    /** The minute check: posts after the story moves on, and at random when set so. */
+    async function tick() {
+        const c = cfg();
+        if (!c.on || c.when === 'manual' || busy) return;
+        const chat = deps.chatId();
+        if (!chat) return;
+        const s = store();
+        const chatLen = deps.chatLen();
+        // the first look at a chat only notes where it is, so an old chat does not set off a batch
+        if (s.seen[chat] === undefined) { s.seen[chat] = chatLen; s.lastRandom[chat] = deps.storyMs() ?? Date.now(); deps.save(); return; }
+        if (chatLen < s.seen[chat]) { s.seen[chat] = chatLen; deps.save(); return; }   // messages were deleted
+        if (deps.phoneBusy()) return;
+        const due = buzzDue({ cfg: c, chatLen, seenLen: s.seen[chat], storyMs: deps.storyMs(), lastRandom: s.lastRandom[chat] ?? null, lastAt: s.lastAt, seed: chat });
+        if (!due.due) return;
+        const r = await makePosts({ why: due.why });
+        if (!r.ok) noteBatch(due.why);   // nobody could post: wait for the story to move on again
+    }
+
+    /* ---- replies ------------------------------------------------------------------------ */
+
+    async function answer(p, from) {
+        if (!from.length) return;
+        busy = p.id; redraw();
+        try {
+            const cards = from.map(deps.card).join('\n\n');
+            const out = await deps.callAI(BUZZ_SYSTEM, [deps.persona(), replyPrompt({ post: p, from, cards, player: player(), lang: deps.lang() })].filter(Boolean).join('\n\n'));
+            const now = Date.now();
+            p.replies.push(...parseReplies(out, from).map((r, i) => ({ ...r, ts: now + i })));
+            p.replies = p.replies.slice(-MAX_REPLIES);
+            deps.save();
+        } catch (e) {
+            console.warn('[Phone] Buzz could not get replies', e);
+            deps.toast('warning', `Nobody answered: ${String(e?.message || e)}`);
+        } finally { busy = ''; redraw(); }
+    }
+    /** Who answers the player's own post: one or two people who are online and know the player. */
+    const answerersOfMine = () => {
+        const known = deps.people().filter(n => !deps.muted(n) && !hidden(n) && deps.online(n) && (deps.saved(n) || follows(n)));
+        return pickPosters(known, 2);
+    };
+
+    async function reply(id, text) {
+        const p = store().posts.find(x => x.id === id);
+        const words = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+        if (!p || !words) return;
+        if (busy) { deps.toast('info', 'Buzz is still busy. Try again in a moment.'); return; }
+        if (deps.phoneBusy()) { deps.toast('info', 'The phone is writing a reply. Try again when it is done.'); return; }
+        p.replies.push({ by: player(), text: words, ts: Date.now() });
+        deps.save(); redraw();
+        if (!cfg().replies) return;
+        const from = p.by === player() ? answerersOfMine() : [p.by];
+        await answer(p, from);
+    }
+
+    async function postMine(text) {
+        const words = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+        if (!words) return false;
+        const chat = deps.chatId();
+        const p = { id: newPostId(), by: player(), text: words, pic: '', picText: '', ts: Date.now(), sc: deps.storyMs(), chat, liked: false, replies: [] };
+        const s = store();
+        s.posts = [p, ...s.posts].slice(0, 200);
+        deps.save();
+        composing = false; view = 'feed'; redraw();
+        if (cfg().replies && !busy && !deps.phoneBusy()) await answer(p, answerersOfMine());
+        return true;
+    }
+
+    /* ---- drawing ------------------------------------------------------------------------ */
+
+    const title = (left, mid, right = '') => `<div class="rph-roster-title rph-buzz-title">${left}<span>${mid}</span>${right}</div>`;
+    const homeBtn = '<button type="button" class="menu_button rph-app-home" aria-label="Home"><i class="fa-solid fa-table-cells-large"></i></button>';
+    const backBtn = '<button type="button" class="menu_button rph-buzz-back"><i class="fa-solid fa-chevron-left"></i> Buzz</button>';
+    const pic = (p) => (p.pic ? `<div class="rph-buzz-pic">${deps.imgTag(p.pic)}</div>` : '');
+    const meta = (p) => esc([p.by === player() ? 'You' : deps.faction(p.by), deps.ago(p.ts, p.sc, p.chat)].filter(Boolean).join(' · '));
+    const avatarBtn = (n, cls = '') => (n === player()
+        ? `<span class="rph-buzz-ava${cls}"><span class="rph-ava rph-ava-npc" style="background:#2F6FD6">${esc(n.slice(0, 1).toUpperCase())}</span></span>`
+        : `<button type="button" class="rph-buzz-ava rph-buzz-person${cls}" data-name="${esc(n)}" aria-label="${esc(n)}: their page">${deps.avatar(n)}</button>`);
+    const postHtml = (p) => `<article class="rph-buzz-post">
+        ${avatarBtn(p.by)}
+        <div class="rph-buzz-main">
+            <div class="rph-buzz-head"><b>${esc(p.by === player() ? 'You' : p.by)}</b><small>${meta(p)}</small></div>
+            <div class="rph-buzz-text">${esc(p.text)}</div>
+            ${pic(p)}
+            <div class="rph-buzz-acts">
+                <button type="button" class="rph-buzz-open" data-id="${esc(p.id)}" aria-label="Replies: ${p.replies.length}"><i class="fa-regular fa-comment"></i> ${p.replies.length}</button>
+                <button type="button" class="rph-buzz-like${p.liked ? ' on' : ''}" data-id="${esc(p.id)}" aria-pressed="${p.liked}" aria-label="Like, ${likesOf(p)}"><i class="fa-${p.liked ? 'solid' : 'regular'} fa-heart"></i> ${likesOf(p)}</button>
+            </div>
+        </div>
+    </article>`;
+
+    function feedHtml() {
+        const s = store();
+        const c = cfg();
+        const set = onPhoneSet();
+        const list = feedFor(s.posts, { tab, chat: deps.chatId(), player: player(), onPhone: (n) => set.has(n), follows, hidden, muted: deps.muted });
+        let html = title(homeBtn, '<i class="fa-solid fa-bolt"></i> Buzz', '<button type="button" class="menu_button rph-buzz-write" aria-label="Write a post"><i class="fa-solid fa-pen"></i></button>');
+        html += `<div class="rph-buzz-tabs" role="group" aria-label="What to show">${[['you', 'For you'], ['following', 'Following']].map(([id, label]) => `<button type="button" class="menu_button rph-buzz-tab${tab === id ? ' on' : ''}" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join('')}</div>`;
+        if (composing) {
+            html += `<div class="rph-buzz-compose"><label for="rph-buzz-draft">New post. People who know you may reply.</label>
+                <textarea id="rph-buzz-draft" class="text_pole" rows="3" maxlength="600" placeholder="Say something"></textarea>
+                <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-send">Post</button><button type="button" class="menu_button rph-buzz-cancel">Cancel</button></div></div>`;
+        }
+        if (!c.on) html += '<div class="rph-hint">Buzz is off. Switch it on under Buzz in the phone settings.</div>';
+        if (busy === 'posts') html += '<div class="rph-hint rph-buzz-busy"><i class="fa-solid fa-ellipsis fa-beat-fade"></i> People are writing posts…</div>';
+        if (!list.length) {
+            html += `<div class="rph-hint">${tab === 'following' ? 'Nobody you follow has posted yet. Follow people from their page.' : 'Nobody has posted yet. People post after things happen in the story.'}</div>`;
+            if (tab === 'you' && busy !== 'posts') html += '<div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-make">Make posts now</button></div>';
+        }
+        html += list.map(postHtml).join('');
+        return html;
+    }
+
+    function postViewHtml() {
+        const p = store().posts.find(x => x.id === postId);
+        if (!p) { view = 'feed'; return feedHtml(); }
+        let html = title(backBtn, 'Post');
+        html += postHtml(p);
+        html += '<div class="rph-roster-letter">Replies</div>';
+        html += p.replies.map(r => `<div class="rph-buzz-reply">${r.by === player() ? avatarBtn(r.by, ' small') : avatarBtn(r.by, ' small')}<div><b>${esc(r.by === player() ? 'You' : r.by)}</b> ${esc(r.text)}</div></div>`).join('') || '<div class="rph-hint">No replies yet.</div>';
+        if (busy === p.id) html += '<div class="rph-hint rph-buzz-busy"><i class="fa-solid fa-ellipsis fa-beat-fade"></i> Someone is replying…</div>';
+        html += `<div class="rph-buzz-replybar"><label for="rph-buzz-reply" class="rph-sr">Your reply</label><input id="rph-buzz-reply" class="text_pole" maxlength="600" placeholder="Reply to ${esc(p.by === player() ? 'your post' : p.by)}"><button type="button" class="menu_button rph-buzz-replysend" data-id="${esc(p.id)}">Reply</button></div>`;
+        return html;
+    }
+
+    function personHtml() {
+        const n = person;
+        if (!onPhoneSet().has(n)) { view = 'feed'; return feedHtml(); }
+        const theirs = store().posts.filter(p => p.by === n && (!p.chat || p.chat === deps.chatId()));
+        const f = follows(n); const h = hidden(n);
+        let html = title(backBtn, 'Profile');
+        html += `<div class="rph-buzz-who"><span class="rph-buzz-bigava">${deps.avatar(n)}</span><b>${esc(n)}</b><small>${esc([deps.faction(n), `${theirs.length} posts`].filter(Boolean).join(' · '))}</small>
+            <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-follow${f ? ' on' : ''}" aria-pressed="${f}">${f ? 'Following' : 'Follow'}</button><button type="button" class="menu_button rph-buzz-msg">Message</button><button type="button" class="menu_button rph-buzz-hide" aria-pressed="${h}">${h ? 'Show posts' : 'Hide posts'}</button></div>
+            <small>${h ? 'Their posts are hidden from your feed. They can still text you.' : 'Muting them in Contacts also hides their posts.'}</small></div>`;
+        const pics = theirs.filter(p => p.pic);
+        html += '<div class="rph-roster-letter">Pictures they posted</div>';
+        html += pics.length ? `<div class="rph-buzz-grid">${pics.map(p => `<span class="rph-buzz-pic">${deps.imgTag(p.pic)}</span>`).join('')}</div>` : '<div class="rph-hint">No pictures yet.</div>';
+        html += '<div class="rph-roster-letter">Posts</div>';
+        html += theirs.map(postHtml).join('') || '<div class="rph-hint">No posts yet.</div>';
+        return html;
+    }
+
+    function render(body) {
+        host = body;
+        body.dataset.app = 'buzz';
+        if (view === 'feed') { store().unseen = 0; }
+        body.innerHTML = view === 'post' ? postViewHtml() : view === 'person' ? personHtml() : feedHtml();
+        deps.hydrate(body);
+        if (composing) { const d = body.querySelector('#rph-buzz-draft'); if (d) { d.value = draft; d.focus(); } }
+        if (!body._buzzBound) bind(body);
+    }
+    let draft = '';
+
+    function bind(body) {
+        body._buzzBound = true;
+        body.addEventListener('keydown', (e) => { if (body.dataset.app === 'buzz' && e.target.closest('textarea, input')) e.stopPropagation(); });
+        body.addEventListener('input', (e) => { if (body.dataset.app === 'buzz' && e.target.id === 'rph-buzz-draft') draft = e.target.value; });
+        body.addEventListener('click', (e) => {
+            if (body.dataset.app !== 'buzz') return;
+            const t = e.target.closest('button');
+            if (!t) return;
+            e.stopPropagation();
+            const s = store();
+            const id = t.dataset.id || '';
+            if (t.classList.contains('rph-app-home')) { deps.home(); return; }
+            if (t.classList.contains('rph-buzz-back')) { view = 'feed'; render(body); return; }
+            if (t.classList.contains('rph-buzz-tab')) { tab = t.dataset.tab === 'following' ? 'following' : 'you'; render(body); return; }
+            if (t.classList.contains('rph-buzz-write')) { composing = !composing; render(body); return; }
+            if (t.classList.contains('rph-buzz-cancel')) { composing = false; draft = ''; render(body); return; }
+            if (t.classList.contains('rph-buzz-send')) { const words = draft; draft = ''; void postMine(words); return; }
+            if (t.classList.contains('rph-buzz-make')) {
+                void makePosts({ manual: true, why: 'events' }).then(r => { if (!r.ok) deps.toast('info', r.why); });
+                return;
+            }
+            if (t.classList.contains('rph-buzz-open')) { postId = id; view = 'post'; render(body); return; }
+            if (t.classList.contains('rph-buzz-like')) { const p = s.posts.find(x => x.id === id); if (p) { p.liked = !p.liked; deps.save(); render(body); } return; }
+            if (t.classList.contains('rph-buzz-person')) { person = t.dataset.name || ''; view = 'person'; render(body); return; }
+            if (t.classList.contains('rph-buzz-follow')) { s.follow[person] = !follows(person); deps.save(); render(body); return; }
+            if (t.classList.contains('rph-buzz-hide')) { if (hidden(person)) delete s.hidden[person]; else s.hidden[person] = true; deps.save(); render(body); return; }
+            if (t.classList.contains('rph-buzz-msg')) { deps.message(person); return; }
+            if (t.classList.contains('rph-buzz-replysend')) {
+                const box = body.querySelector('#rph-buzz-reply');
+                const words = box ? box.value : '';
+                if (box) box.value = '';
+                void reply(id, words);
+            }
+        });
+        body.addEventListener('keydown', (e) => {
+            if (body.dataset.app !== 'buzz' || e.key !== 'Enter' || e.isComposing) return;
+            if (e.target.id === 'rph-buzz-reply') { e.preventDefault(); body.querySelector('.rph-buzz-replysend')?.click(); }
+        });
+    }
+
+    /* ---- the settings box --------------------------------------------------------------- */
+
+    function mountSettings(hostEl) {
+        if (!hostEl) return;
+        const s = store();
+        const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+        const set = (patch) => { s.cfg = buzzSettings({ ...cfg(), ...patch }); deps.save(); sync(); };
+        hostEl.replaceChildren();
+        hostEl.append(el('div', 'rph-boxhead', 'Buzz, the social app'));
+        hostEl.append(el('small', 'notes', 'People in Contacts who are online post about what just happened in the story, and reply to each other and to you. What happened reaches them in the prompt, so the posts read as people talking. Muted people and factions switched off for the chat never post.'));
+        const check = (id, text, key) => {
+            const lab = el('label', 'checkbox_label');
+            const box = el('input'); box.type = 'checkbox'; box.id = id; box.checked = cfg()[key];
+            box.addEventListener('change', () => set({ [key]: box.checked }));
+            lab.append(box, el('span', '', text));
+            return { lab, box };
+        };
+        const on = check('rph-buzz-on', 'Buzz on the phone', 'on');
+        hostEl.append(on.lab);
+        const whenLab = el('label', '', 'When people post'); whenLab.htmlFor = 'rph-buzz-when';
+        const when = el('select', 'text_pole'); when.id = 'rph-buzz-when';
+        for (const [v, words] of [['events', 'After main story events'], ['random', 'After events, and at random times'], ['manual', 'Only when I press Make posts now']]) { const o = el('option', '', words); o.value = v; when.append(o); }
+        when.addEventListener('change', () => set({ when: when.value }));
+        const whenNote = el('small', 'notes');
+        hostEl.append(whenLab, when, whenNote);
+        const number = (id, text, min, max, key) => {
+            const wrap = el('div'); const lab = el('label', '', text); lab.htmlFor = id;
+            const input = el('input', 'text_pole'); input.type = 'number'; input.id = id; input.min = String(min); input.max = String(max);
+            input.addEventListener('change', () => { set({ [key]: input.value }); input.value = String(cfg()[key]); });
+            wrap.append(lab, input);
+            return { wrap, input };
+        };
+        const row = el('div', 'rph-row');
+        const every = number('rph-buzz-every', 'At random, about every this many story hours', 1, 72, 'every');
+        const many = number('rph-buzz-many', 'Posts after each event, at most', 1, 10, 'many');
+        row.append(many.wrap, every.wrap);
+        hostEl.append(row);
+        const pics = check('rph-buzz-pics', 'Add pictures from their WorldKit gallery', 'pics');
+        const know = check('rph-buzz-know', 'Only what they would know (the story lines that involve them, and Cognition when it is on)', 'know');
+        const replies = check('rph-buzz-replies', 'They reply to each other and to you', 'replies');
+        hostEl.append(pics.lab, know.lab, replies.lab);
+        const btnRow = el('div', 'rph-btnrow');
+        const make = el('div', 'menu_button', 'Make posts now'); make.id = 'rph-buzz-make-now';
+        const said = el('small', 'notes'); said.setAttribute('role', 'status');
+        make.addEventListener('click', async () => {
+            said.textContent = 'Asking people to post…';
+            const r = await makePosts({ manual: true, why: 'events' });
+            said.textContent = r.ok ? `${r.count} new ${r.count === 1 ? 'post' : 'posts'} on Buzz.` : r.why;
+        });
+        btnRow.append(make);
+        hostEl.append(btnRow, said);
+        function sync() {
+            const c = cfg();
+            on.box.checked = c.on; when.value = c.when; pics.box.checked = c.pics; know.box.checked = c.know; replies.box.checked = c.replies;
+            every.input.value = String(c.every); many.input.value = String(c.many);
+            every.wrap.style.display = c.when === 'random' ? '' : 'none';
+            whenNote.textContent = { events: 'A few people post after something happens in the main story.', random: 'As above, and people who are online also post at random about their day or what happened.', manual: 'Nobody posts until you press Make posts now.' }[c.when];
+        }
+        sync();
+    }
+
+    return {
+        render, tick, makePosts, mountSettings,
+        unseen: () => store().unseen || 0,
+        open: (body) => { view = 'feed'; render(body); },
+        isBusy: () => Boolean(busy),
+    };
+}
+
+function shuffle(list) {
+    const a = Array.isArray(list) ? list.slice() : [];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+}

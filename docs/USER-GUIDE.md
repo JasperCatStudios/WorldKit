@@ -826,7 +826,7 @@ It gives your characters a life outside the scene, so messages arrive between ch
 ### How to use it
 
 1. Click the phone button to open the phone.
-2. Open **Contacts**. It lists every character in this chat. Search by name or faction, and sort by **Online first**, **By faction** or **A to Z**.
+2. The phone's back arrow (or the phone button) opens the **home screen**, with **Messages**, **Contacts** and **Buzz**. It reopens on the app you used last. Open **Contacts**. It lists every character in this chat. Search by name or faction, and sort by **Online first**, **By faction** or **A to Z**.
 3. Click a character to open a conversation and type a message.
 4. When a character texts back, the phone shows an unread badge if the phone is tucked away.
 5. To send a photo, use the photo option in the conversation.
@@ -840,6 +840,13 @@ It gives your characters a life outside the scene, so messages arrive between ch
 - **Who texts first.** Someone texts first only when they are online, not muted, not with you in the scene, and you already know them: you have a conversation, you saved them, you were with them lately, or you share a circle (when Cognition is on). At most three people a day text you for the first time, so 200 characters do not all write at once.
 - **Profile.** The card button on a row opens that person's profile: favourite them (favourites sort first), **Message**, **Call**, **Mute**, add them to one of your groups, see the pictures they sent, or save or remove them. A call is a voice message they answer out loud, so **Call** works only when **Speak them in the contact's voice** is on under **Voice notes**.
 - **Factions switched off for this chat stay off the phone.** If you limit this chat to certain categories in the Characters menu, people in the other factions are not in Contacts, do not text you and are left out of invites. Switch the faction back on in the Characters menu to bring them back.
+
+#### Buzz, the social app
+
+- **What it is.** People in Contacts who are online post on Buzz about what just happened in the main story, sometimes with a picture from their WorldKit gallery, and reply to each other. The feed has **For you** (everyone) and **Following** (people you follow, and your own posts). You follow your saved contacts unless you change it on their page.
+- **Story events stay out of sight.** Buzz never lists the story's events. The people posting are given what they know in the prompt: the main story lines that involve them, and Cognition when it is on. So the posts read as people talking.
+- **Posts, replies and pages.** The pencil writes a post of your own, and one or two people who know you reply. Open a post to read its replies and answer; the person you answer replies. Tap a name to see their pictures and posts, follow them, message them, or hide their posts. Muted people and factions switched off for the chat never show.
+- **Settings** (phone settings, **Buzz, the social app**): **When people post** (after main story events; after events and at random times, about every set number of story hours; or only when you press **Make posts now**), how many posts each event gets, gallery pictures, **Only what they would know**, and whether they reply. Each batch of posts is one AI request.
 
 ### What you will see
 
