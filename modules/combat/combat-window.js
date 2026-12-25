@@ -180,7 +180,7 @@ function recordFight() {
     const record = fightRecord({ state, id: session.talkId, percentOf, spectators: session.spectators });
     if (!record) return;
     try { addRecord(record); } catch (err) { console.warn('[Worldkit] could not record the fight', err); }
-    if (state.mode !== 'spar') standingFromFight({ fight: session.talkId, sideA: record.sideA, sideB: record.sideB, date: sceneClock()?.dateText || '' });
+    if (state.mode !== 'spar') standingFromFight({ fight: session.talkId, sideA: record.sideA, sideB: record.sideB, date: sceneClock(undefined, 'activities')?.dateText || '' });
 }
 
 /** Everyone who fought gets XP for each enemy, win or lose, spar or fight. Only a sheet can keep it. */
@@ -269,7 +269,7 @@ function keepTalk() {
         if (!session.talkId) session.talkId = newTalkId();
         const entry = talkEntry({
             state: session.state, chat: session.chat, id: session.talkId, at: Date.now(),
-            date: sceneClock()?.dateText || '', spectators: session.spectators,
+            date: sceneClock(undefined, 'activities')?.dateText || '', spectators: session.spectators,
         });
         if (entry) recordTalk('combat', entry);
     } catch (err) { console.warn('[Worldkit] could not keep the fight talk', err); }

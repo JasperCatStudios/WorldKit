@@ -9,6 +9,7 @@ import { buildFamilyCard, buildCirclesCard } from './ui-cognition-kin.js';
 import { buildKnivesCard } from './ui-knives.js';
 import { buildLikesCard } from './ui-profile-likes.js';
 import { buildGalleryCard } from './ui-gallery.js';
+import { buildBirthdayCard } from './ui-birthday.js';
 
 /**
  * The profile page's tab row (fork): Combat, Equipment, Voice and Visual Prompt, and above it
@@ -31,6 +32,7 @@ export const PROFILE_TABS = Object.freeze([
     ['knives', 'Knives', 'sillynpc-icon-dagger', 'Story twists this character can bring into the story.'],
     ['inventory', 'Inventory', 'fa-bag-shopping', 'What they carry, and their money.'],
     ['likes', 'Likes', 'fa-mug-hot', 'What they like and dislike: teas, foods, activities, gifts and topics.'],
+    ['birthday', 'Birthday', 'fa-cake-candles', 'Their birthday, and who knows it. The calendar of the Scene module shows it.'],
     ['identity', 'Identity', 'fa-mask', 'A secret identity: link this card to another one they secretly are.'],
     ['ties', 'Ties', 'fa-people-arrows', 'Who they already are to others when the story starts: a son, a sister, an old friend.'],
     ['family', 'Family', 'fa-sitemap', 'Their family tree: parents, partners, siblings and children, shared across their world.'],
@@ -132,6 +134,7 @@ export function buildProfileTabs(char, options = {}) {
             else if (current === 'inventory') host.append(buildInventoryCard(char));
             else if (current === 'knives') host.append(buildKnivesCard(char));
             else if (current === 'likes') host.append(buildLikesCard(char));
+            else if (current === 'birthday') host.append(buildBirthdayCard(char));
             else if (current === 'identity') host.append(buildIdentityCard(char));
             else if (current === 'ties') host.append(buildTiesCard(char));
             else if (current === 'family') host.append(buildFamilyCard(char));

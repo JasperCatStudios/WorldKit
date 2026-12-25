@@ -10,6 +10,7 @@ import { debugLog } from './constants.js';
 import { portableCombat, normalizeCombatBlock } from './combat-store.js';
 import { normalizeKnives } from './knives-core.js';
 import { prefsForExport, prefsFromRecord } from './likes-core.js';
+import { normalizeBirthday } from './calendar-core.js';
 import { normalizeTies } from './cognition-relations-core.js';
 import { kinForCharacterFile, kinFromCharacterFile } from './cognition-kin.js';
 
@@ -35,6 +36,13 @@ import { kinForCharacterFile, kinFromCharacterFile } from './cognition-kin.js';
  * A file written by an older version still carries its portraits, and still gets them
  * back. Nothing in the reader assumes they are absent.
  */
+
+/** The birthday for a file: who knows it goes by name, since ids are not the same on another install. */
+function birthdayForExport(raw) {
+    const b = normalizeBirthday(raw);
+    if (!b) return {};
+    return { birthday: { ...b, who: b.who.map(id => (getSettings().characters || []).find(c => c.id === id)?.name).filter(Boolean) } };
+}
 
 export const TRANSFER_FORMAT = 'worldkit-characters';
 /** Files written before the rename. Still read. */
@@ -105,6 +113,7 @@ export async function serialiseCharacter(char) {
         knives: normalizeKnives(char.knives).map(k => ({ text: k.text, ...(k.theme ? { theme: k.theme } : {}) })),
         // Likes and dislikes, only when there are any (a card without them is sent without the field).
         ...prefsForExport(char.prefs),
+        ...birthdayForExport(char.birthday),
         // The combat sheets under every world type, so a shared cast can fight at once.
         combat: portableCombat(char.combat),
         lore: await readLoreEntry(char),
@@ -222,6 +231,13 @@ function applyRecord(char, record, name) {
     const likes = prefsFromRecord(record);
     if (likes.action === 'set') char.prefs = likes.prefs;
     else if (likes.action === 'clear') delete char.prefs;
+
+    // A birthday, when the file has one. Who knows it comes back from names; a name that is no card here is left out.
+    const birthday = normalizeBirthday(record.birthday);
+    if (birthday) {
+        const cards = getSettings().characters || [];
+        char.birthday = { ...birthday, who: birthday.who.map(n => cards.find(c => c.name === n)?.id).filter(Boolean) };
+    }
 
     // Combat sheets, when the file has them. A file without them leaves the card as it was.
     if (record.combat && typeof record.combat === 'object') char.combat = normalizeCombatBlock(record.combat);

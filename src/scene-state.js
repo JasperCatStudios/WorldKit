@@ -7,6 +7,7 @@ import { sceneFromChat, deviceScene } from './scene-header.js';
 import { repairSceneSettings, backgroundFor } from './scene-locations.js';
 import { repairWeatherSettings, isTouchDevice } from './weather-settings.js';
 import { classifyWeather } from './weather-kind.js';
+import { calendarClock } from './calendar-link.js';
 import { repairSpriteSettings } from './scene-sprites-core.js';
 import {
     SCENE_META_KEY, BG_MARK_KEY, SCENE_CHANGED_EVENT, backgroundCss, standAside, resolveLocation, sceneChanges, sceneKey,
@@ -69,6 +70,13 @@ export function getScene() {
         if (out.source === 'device') {
             const now = deviceScene(new Date());
             for (const key of ['ms', 'hour', 'minute', 'weekday', 'dateText', 'timeText']) out[key] = now[key];
+        }
+        // The calendar's time, only while it is on and linked to Explore and weather. Place and weather stay the header's.
+        const told = calendarClock('explore');
+        if (told) {
+            for (const key of ['ms', 'hour', 'minute', 'weekday', 'dateText', 'timeText']) out[key] = told[key];
+            out.timeSource = 'calendar';
+            if (out.source === 'device') out.source = 'calendar';
         }
         return out;
     } catch {

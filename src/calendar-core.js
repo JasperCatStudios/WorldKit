@@ -560,8 +560,11 @@ export function nearby(events, people, t, { from = null, days = 3, max = 3, near
     const out = { today: [], soon: [], missed: [] };
     let left = max;
     const take = (key, list) => { for (const x of list) if (left > 0) { out[key].push(x); left--; } };
-    take('today', best(today));
+    // A weekly market gives way to what a break went past.
+    const weekly = (x) => x.event?.repeat === 'week';
+    take('today', best(today.filter(x => !weekly(x))));
     take('missed', best(missed));
+    take('today', today.filter(weekly));
     take('soon', soon);
     out.missed.sort((a, b) => a.at - b.at);
     return out;
@@ -615,6 +618,7 @@ export function calendarBlock(cfg, s) {
         const day = dayStart(s.t);
         bits.push(`Soon: ${near.soon.map(x => { const n = Math.round((x.at - day) / DAY); return `${eventWords(x, { names: opts.names })} ${n === 1 ? 'tomorrow' : `in ${n} days`}`; }).join('; ')}.`);
     }
+    if (s.season) bits.push(`Season: ${seasonOf(partsOf(s.t).month)}.`);
     if (s.runsOut?.length) bits.push(`Runs out: ${s.runsOut.slice(0, 2).join('; ')}.`);
     return `[${out.trim()}${bits.length ? `\n${bits.join(' ')}` : ''}]`;
 }

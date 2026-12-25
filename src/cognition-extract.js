@@ -104,7 +104,7 @@ function forget(message) {
 
 const speakerOfMessage = (m) => String(m?.name || '');
 
-const storyDate = () => { try { return String(sceneClock()?.dateText || ''); } catch { return ''; } };
+const storyDate = () => { try { return String(sceneClock(undefined, 'cognition')?.dateText || ''); } catch { return ''; } };
 
 function earlierText(chat, messageId, count) {
     return chat.slice(Math.max(0, messageId - count), messageId)

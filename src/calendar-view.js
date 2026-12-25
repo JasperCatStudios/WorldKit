@@ -154,6 +154,7 @@ function drawDay(side, m, items, on) {
         const more = x.event?.what || x.note;
         if (more) words.append(el('p', '', more));
         row.append(words);
+        if (x.kind === 'promise' && on.promise) row.append(btn('Make it an event', () => on.promise(x), { className: 'is-quiet' }));
         if (x.event || (x.kind === 'birthday' && on.person)) row.append(btn('', () => (x.event ? on.edit(x.event) : on.person(x.person)), { icon: 'fa-pen', title: `Change ${x.name}`, className: 'is-icon' }));
         list.append(row);
     }
@@ -175,7 +176,7 @@ export function drawBar(host, m, on) {
     const small = el('small', '');
     if (m.how === 'stayed') {
         line.textContent = 'The story stayed in the same moment.';
-        small.textContent = `It is still ${dateText(t)}, ${timeText(t)}.`;
+        small.textContent = `It is still ${dateText(t)}, ${timeText(t)}. The time you were away is not added later.`;
     } else if (away.choice === 'ask') {
         line.textContent = `You were away ${spanText(away.real)}. How long was it in the story?`;
         small.textContent = 'If you write without choosing, no time passes.';
@@ -198,7 +199,10 @@ export function drawBar(host, m, on) {
     row.append(choice('none', 'Stay in the scene'));
     row.append(btn(open ? 'Less' : 'More', () => { host.dataset.open = open ? '' : '1'; drawBar(host, m, on); }, { className: 'is-quiet' }));
     const shut = btn('', () => on.close(), { icon: 'fa-xmark', title: 'Close this bar', className: 'is-icon' });
-    host.replaceChildren(say, shut, row);
+    host.replaceChildren(say, shut);
+    if (m.how === 'stayed') return;
+    host.append(row);
+    if (m.sent) small.textContent += ' After a change, swipe the reply to have it written anew.';
     if (open) {
         const more = el('div', 'wkc-bar-more');
         const at = toInputs(t);

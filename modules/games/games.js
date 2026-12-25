@@ -1579,7 +1579,7 @@ function keepTalk({ result = '', leaving = false, final = false } = {}) {
             label: gameLabel(),
             user: userName(),
             players: [userName(), ...tableNames()],
-            date: sceneClock()?.dateText || '',
+            date: sceneClock(undefined, 'activities')?.dateText || '',
             lines,
             result: talk.result,
             teams: tableTeams(),

@@ -632,7 +632,7 @@ function sceneRelevance(chat, scanDepth) {
 /** The clock texts are dated against: the story's when it has one, the real one otherwise. */
 function phoneTime() {
     let clock = null;
-    try { clock = sceneClock(); } catch { /* no chat open */ }
+    try { clock = sceneClock(undefined, 'cognition'); } catch { /* no chat open */ }
     return { clock, nowMs: Date.now() };
 }
 

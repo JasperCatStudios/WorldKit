@@ -1,4 +1,7 @@
 import { initiativeReason } from '../../src/phone-gap-core.js';
+import { calendarClock, calendarDays, calendarSeen } from '../../src/calendar-link.js';
+import { gapWords, dayWords, occasionFor } from '../../src/phone-calendar-core.js';
+import { spanText } from '../../src/calendar-core.js';
 import { getRequestHeaders, eventSource, event_types, saveSettingsDebounced, name1, substituteParams, setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../../script.js';
 import { placeWritingPrompt, promptListAvailable } from '../../src/prompt-slot.js';
 import { ensureButtonRow } from '../../src/floating-buttons.js';
@@ -737,7 +740,7 @@ function pushRaw(id, msg) {
     const prev = th.length ? th[th.length - 1].ts : 0;
     if (!(msg.ts > prev)) msg.ts = prev + 1;
     // Fork: the story's clock when it was sent, so "two hours ago" means two hours in the story.
-    if (msg.sc === undefined) { const c = sceneClock(); msg.sc = c ? c.ms : null; if (c?.chat) msg.scChat = c.chat; }
+    if (msg.sc === undefined) { const c = sceneClock(undefined, 'phone'); msg.sc = c ? c.ms : null; if (c?.chat) msg.scChat = c.chat; }
     th.push(msg);
     if (th.length > 200) forgetMessages(th.splice(0, th.length - 200));   // keep the store bounded
     saveSettings();
@@ -930,10 +933,14 @@ function openContact(id) {
 /* ============================================================
    TIME — they must feel the clock and the calendar
    ============================================================ */
-function timeContext(lastTs, lastSc) {
+/** With the calendar linked: the card ids of a thread, and how long ago (story ms) one of them was last in the story. */
+const idsOf = (names) => names.map(n => recordOf(n)?.id).filter(Boolean);
+const lastMet = (names) => calendarSeen('phone', (m) => names.some(n => m.name === n || messageInvolves(n, m.mes)));
+
+function timeContext(lastTs, lastSc, names = []) {
     // Fork: the time is the story's, read from the header of the latest message. The real
     // clock is only the fallback for a chat that has no header at all.
-    const clock = sceneClock();
+    const clock = sceneClock(undefined, 'phone');
     if (!clock) return realTimeContext(lastTs);
     const h = clock.hour;
     const partOfDay = h < 5 ? 'deep night' : h < 11 ? 'morning' : h < 17 ? 'afternoon' : h < 22 ? 'evening' : 'night';
@@ -946,6 +953,10 @@ function timeContext(lastTs, lastSc) {
         else if (mins < 60 * 24) gap = `${Math.floor(mins / 60)} hours have passed in the story since the last message.`;
         else gap = `${Math.floor(mins / 1440)} days have passed in the story since the last message.`;
     } else gap = 'This is the first message in this thread.';
+    if (calendarClock('phone')) {
+        // The calendar knows the real gap: it is said outright, or that there is none, so nobody makes one up.
+        gap = [gapWords({ player: name1, first: !lastTs, gapMs: lastSc != null ? Math.max(0, clock.ms - lastSc) : null, metMs: lastMet(names), span: spanText }), dayWords(calendarDays('phone'), idsOf(names), name1)].filter(Boolean).join(' ');
+    }
     const where = clock.place ? ` ${clock.place} is where ${name1 || 'the player'} is.` : '';
     const weather = clock.weather ? ` Weather there: ${clock.weather}.` : '';
     return `[STORY TIME: ${clock.dateText}, ${clock.timeText} - ${partOfDay}.${where}${weather} ${gap}]`;
@@ -976,7 +987,7 @@ function storyTimeOf(msg, clock) {
 }
 function agoLabel(ts, sc, scChat) {
     // Fork: in story minutes when the message knows its story time, real ones otherwise.
-    const clock = sc != null ? sceneClock() : null;
+    const clock = sc != null ? sceneClock(undefined, 'phone') : null;
     const at = storyTimeOf({ sc, scChat }, clock);
     const m = at != null ? Math.max(0, Math.floor((clock.ms - at) / 60000)) : Math.floor((Date.now() - ts) / 60000);
     if (m < 2) return t('just_now');
@@ -2929,7 +2940,7 @@ const BRIDGE_NAME = 'Worldkit - Phone Texts';
 /** The time words in the block are the story's clock first, the real one as the fallback (never shown in the phone). */
 function bridgeTime() {
     let clock = null;
-    try { clock = sceneClock(); } catch (e) { clock = null; }
+    try { clock = sceneClock(undefined, 'phone'); } catch (e) { clock = null; }
     return { clock, nowMs: Date.now() };
 }
 
@@ -3281,9 +3292,9 @@ async function buildRequest(names, reasonLine, isInitiative, contactId) {
     const th = threadOf(primary);
     const lastTs = th.length ? th[th.length - 1].ts : 0;
     const sys = buildSystem(names, reasonLine);
-    const lastSc = th.length ? storyTimeOf(th[th.length - 1], sceneClock()) : null;
+    const lastSc = th.length ? storyTimeOf(th[th.length - 1], sceneClock(undefined, 'phone')) : null;
     const cognition = await cognitionFor(names, primary);
-    const head = (know) => [personaBlock(), know, extensionMemoryBlock(), timeContext(lastTs, lastSc)];
+    const head = (know) => [personaBlock(), know, extensionMemoryBlock(), timeContext(lastTs, lastSc, names)];
     // Photos from the player waiting for an answer, which the model is shown when vision is on: say so,
     // so a custom prompt without the photo rule still reacts to what is in them.
     const seeing = settings.vision && settings.profileId ? pickVisionImages(th, { max: MAX_VISION_IMAGES }).length : 0;
@@ -3721,7 +3732,7 @@ async function readPictureRequest(cur, asked, charName) {
         }
     }
     let clock = null;
-    try { clock = sceneClock(); } catch (e) { clock = null; }
+    try { clock = sceneClock(undefined, 'phone'); } catch (e) { clock = null; }
     return buildImageRequest(asked, hist, {
         charName, resolved, outfits: outfitsOf(charName), styles: stylesOf(),
         hour: clock ? clock.hour : new Date().getHours(), weather: clock?.weather || '', place: clock?.place || '',
@@ -3857,7 +3868,7 @@ function initiativeTick() {
     if (!names.length) return;
 
     const now = new Date();
-    const clock = sceneClock();
+    const clock = sceneClock(undefined, 'phone');
     const hour = clock ? clock.hour : now.getHours();
     const qf = settings.quietFrom, qt = settings.quietTo;
     const quiet = qf === qt ? false : (qf < qt ? (hour >= qf && hour < qt) : (hour >= qf || hour < qt));
@@ -3906,10 +3917,17 @@ function initiativeTick() {
 
         pressure += (Math.random() - 0.5) * 0.25;               // a little life, not a metronome
 
+        // A birthday or a festival of the calendar (linked to the phone): a reason of its own, once each.
+        const members = contactMembers(name);
+        const occasion = occasionFor(calendarDays('phone'), idsOf(members), name1);
+        const newDay = occasion && st.occasion !== `${dayKey}|${occasion.key}` ? occasion : null;
+        if (newDay) pressure += 0.6;
+
         if (pressure < 1.35) continue;
 
         // --- a concrete reason, so the message is logical and continues something ---
-        const reason = initiativeReason({
+        if (newDay) st.occasion = `${dayKey}|${newDay.key}`;
+        const reason = newDay?.reason || initiativeReason({
             name: name1 || 'The player', first: !last, userLast: last?.who === 'user', minutes: sinceMsgMin, storyIdle, idleMin,
             // With a story clock, only a text sent in this story can be measured; without one, the real clock counts.
             known: !clock || storyTimeOf(last, clock) != null,
@@ -4162,7 +4180,7 @@ function renderPhoneClock() {
     const el = document.querySelector('#rph-layer .rph-clock');
     if (!el) return;
     // Fork: the story's time, not the computer's.
-    const clock = sceneClock();
+    const clock = sceneClock(undefined, 'phone');
     const d = clock ? new Date(clock.ms) : new Date();
     el.textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }

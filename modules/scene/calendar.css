@@ -61,8 +61,16 @@
 .wkc-words small { font-size: 13px; opacity: .8; }
 .wkc-words p { margin: 4px 0 0; font-size: 14px; }
 
+.wkc.sillynpc-fx { --wkc-bg: var(--fx-bg); --wkc-panel: var(--fx-panel); --wkc-accent: var(--fx-accent); --wkc-accent2: var(--fx-accent2); --wkc-text: var(--fx-text); }
+.wkc-dialog { width: min(1040px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0 14px 14px; overflow-y: auto; border: 1px solid var(--wkc-line); border-radius: 14px; background: var(--wkc-bg); color: var(--wkc-text); }
+.wkc-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.wkc-dialog-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 8px 0; background: var(--wkc-bg); font-size: 18px; }
+.wkc-sheet:empty { display: none; }
+.wkc-sheet { padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--wkc-bg) 70%, #000 30%); }
+.wkc-far { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+
 /* the bar after a break */
-.wkc-away { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--wkc-line); border-radius: 10px; background: var(--wkc-bg); }
+.wkc-away { width: 100%; margin: 0 0 6px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--wkc-line); border-radius: 10px; background: var(--wkc-bg); }
 .wkc-bar-say b, .wkc-bar-say small { display: block; }
 .wkc-bar-say small { font-size: 13px; opacity: .85; }
 .wkc-bar-row, .wkc-bar-more { grid-column: 1 / -1; }
@@ -113,7 +121,12 @@
     .wkc-bars .wkc-more { display: none; }
 }
 @media (max-width: 700px) {
+    .wkc-dialog { width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; padding: 0 10px max(10px, env(safe-area-inset-bottom)); }
     .wkc .wkc-input { font-size: 16px; }
     .wkc-btn { min-height: 42px; }
 }
+.wkc-ready { display: flex; flex-direction: column; gap: 2px; max-height: 340px; overflow-y: auto; padding: 8px; border: 1px solid var(--wkc-line); border-radius: 8px; overscroll-behavior: contain; }
+.wkc-ready-row { display: flex; align-items: flex-start; gap: 8px; padding: 5px 2px; cursor: pointer; }
+.wkc-ready-row input[type="checkbox"] { flex: none; margin: 4px 0 0; }
+.wkc-ready-row small { display: block; font-size: 13px; opacity: .8; font-weight: 400; }
 @media (prefers-reduced-motion: reduce) { .wkc * { transition: none !important; } }

@@ -1,0 +1,192 @@
+import { redrawWhenIdle } from '../../src/ui-edit-guard.js';
+import { applyFactionTheme } from '../../src/ui-faction.js';
+import { sceneSettings } from '../../src/scene-state.js';
+import { pathLabel, worldLabels } from '../../src/scene-locations.js';
+import { getAllCategories } from '../../src/characters.js';
+import { calendarPromises } from '../../src/calendar-promises.js';
+import { DAY, between, dayStart, fullText, partsOf, shortDate, storyMs, seasonOf } from '../../src/calendar-core.js';
+import { el, btn, drawMonth, drawBar, drawEventForm, drawSetDate } from '../../src/calendar-view.js';
+import {
+    onCalendar, calendarOn, calendarSettings, calendarNow, calendarHeld, calendarFar, calendarEvents, calendarPeople, calendarWorld, breakShown, shutBreak,
+    chooseCalendarBreak, tellCalendarBreak, setCalendarDate, holdTime, saveCalendarEvent, removeCalendarEvent, newEventId, calendarChatOpen,
+} from '../../src/calendar-state.js';
+
+/**
+ * The Calendar window and the bar above the chat box (fork, Scene module). The window opens from the wand menu, the Scene
+ * pane and Explore. Both only draw what calendar-state.js says; a redraw waits while somebody types in them.
+ */
+
+const WAND_ID = 'worldkit_calendar_wand';
+const BAR_ID = 'worldkit-calendar-bar';
+
+/* ---- the window ------------------------------------------------------------------------------------------------- */
+
+let win = null;
+
+export function openCalendar() {
+    if (!calendarOn()) return false;
+    if (win) { win.dialog.focus(); return true; }
+    const dialog = el('dialog', 'wkc wkc-dialog');
+    dialog.setAttribute('aria-label', 'Calendar');
+    const back = document.activeElement;
+    // The world's colours: the palette of the faction most people of this chat's world share is not guessed; the default one is used.
+    try { applyFactionTheme(dialog, ''); } catch { /* the plain colours */ }
+    const head = el('div', 'wkc-dialog-head');
+    const close = () => dialog.close();
+    head.append(el('strong', '', 'Calendar'), btn('', close, { icon: 'fa-xmark', title: 'Close the calendar', className: 'is-icon' }));
+    const body = el('div', 'wkc-window');
+    const now = el('div', 'wkc-now'); const sheet = el('div', 'wkc-sheet'); const page = el('div', 'wkc-page');
+    body.append(now, sheet, page);
+    dialog.append(head, body);
+    document.body.append(dialog);
+    win = { dialog, now, sheet, page, view: null, sel: null, form: '', follow: true, off: null };
+    win.off = onCalendar(() => refreshWindow());
+    dialog.addEventListener('close', () => {
+        win?.off?.(); win = null; dialog.remove();
+        if (back?.isConnected) back.focus?.({ preventScroll: true });
+    });
+    // A press beside the window closes it, unless a form is open.
+    dialog.addEventListener('pointerdown', (e) => {
+        if (e.target !== dialog || win?.form) return;
+        const r = dialog.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
+    });
+    refreshWindow();
+    dialog.showModal();
+    return true;
+}
+export function closeCalendar() { win?.dialog.close(); }
+
+function follow() {
+    const t = calendarNow() ?? dayStart(storyMs(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate()));
+    const p = partsOf(t);
+    win.view = { year: p.year, month: p.month }; win.sel = dayStart(t); win.last = t; win.follow = true;
+}
+
+function refreshWindow() {
+    if (!win) return;
+    if (!calendarOn()) { closeCalendar(); return; }
+    const t = calendarNow();
+    if (!win.view || (win.follow && t !== null && t !== win.last)) follow();
+    drawNow();
+    drawPage();
+}
+
+function drawNow() {
+    const w = win; if (!w) return;
+    const t = calendarNow();
+    const box = el('div', 'wkc-now-text');
+    const tools = el('div', 'wkc-acts');
+    if (t === null) {
+        box.append(el('b', '', 'No date yet'), el('small', '', calendarChatOpen() ? 'This story has not said what day it is. Set the day it starts on.' : 'Open a chat to see its story time.'));
+        if (calendarChatOpen()) tools.append(btn('Set the date', () => toggleDate(true), { className: 'is-on' }));
+    } else {
+        const next = between(calendarEvents(), calendarPeople(), t + DAY, t + 21 * DAY).find(x => x.event?.repeat !== 'week');
+        const season = seasonOf(partsOf(t).month);
+        box.append(el('b', '', fullText(t)), el('small', '', [season.charAt(0).toUpperCase() + season.slice(1), next ? `next: ${next.name}, ${shortDate(next.at)}` : ''].filter(Boolean).join(' · ')));
+        const held = calendarHeld();
+        const hold = btn(held ? 'Time is held' : 'Hold time', () => holdTime(!calendarHeld()), { className: held ? 'is-on' : '', title: 'Time stands still in this chat until you let it go' });
+        hold.setAttribute('aria-pressed', String(held));
+        tools.append(btn('Set the date', () => toggleDate(false)), hold);
+        const far = calendarFar();
+        if (far !== null) {
+            const row = el('div', 'wkc-far');
+            row.append(el('span', '', `The last reply says ${fullText(far)}. That is far ahead, so the calendar stayed here.`), btn('Go there', () => setCalendarDate(far)));
+            w.now.replaceChildren(box, tools, row);
+            return;
+        }
+    }
+    w.now.replaceChildren(box, tools);
+}
+
+function toggleDate(start) {
+    if (win.form === 'date') { shutSheet(); return; }
+    const today = new Date();
+    drawSetDate(win.sheet, calendarNow() ?? storyMs(today.getFullYear(), today.getMonth() + 1, today.getDate(), 8), { set: (v) => { shutSheet(); win.follow = true; setCalendarDate(v); } }, { start });
+    win.form = 'date';
+    win.sheet.querySelector('input')?.focus();
+}
+function shutSheet() { if (!win) return; win.sheet.replaceChildren(); win.form = ''; }
+
+const promiseEvent = (x) => ({ name: x.name.slice(0, 120), kind: 'own', repeat: 'once', what: x.note || '', ...pick(partsOf(x.at)) });
+const pick = ({ year, month, day }) => ({ year, month, day });
+
+function openForm(e, isNew) {
+    const p = partsOf(win.sel);
+    const places = sceneSettings().locations.map(l => ({ id: l.id, label: pathLabel(sceneSettings().locations, l) }));
+    const worlds = [...new Set([...worldLabels(sceneSettings().locations), ...calendarSettings().events.map(x => x.world).filter(Boolean)])];
+    const first = drawEventForm(win.sheet, { world: isNew ? calendarWorld() : '', ...e }, {
+        isNew, ...pick(p), places, worlds, factions: getAllCategories(), canChat: calendarChatOpen(), chat: isNew ? calendarChatOpen() : Boolean(e.chat),
+    }, {
+        cancel: shutSheet,
+        save: (d, { chat }) => { shutSheet(); saveCalendarEvent({ ...d, id: d.id || newEventId() }, { chat }); },
+        remove: (d) => { shutSheet(); removeCalendarEvent(d.id); },
+    });
+    win.form = 'event';
+    win.dialog.scrollTop = 0;
+    first.focus();
+}
+
+function drawPage() {
+    const w = win; if (!w) return;
+    const s = sceneSettings();
+    const hadDay = w.page.contains(document.activeElement) ? document.activeElement.dataset.day : '';
+    const scroll = w.page.querySelector('.wkc-list')?.scrollTop || 0;
+    drawMonth(w.page, {
+        t: calendarNow(), ...w.view, sel: w.sel, events: calendarEvents(), people: calendarPeople(), extra: calendarPromises(),
+        monthNames: calendarSettings().months[calendarWorld()] || Object.values(calendarSettings().months)[0],
+        portraitOf: (p) => p.image, placeName: (id) => s.locations.find(l => l.id === id)?.name || '',
+    }, {
+        month: (n) => { const m = w.view.month - 1 + n; w.view = { year: w.view.year + Math.floor(m / 12), month: ((m % 12) + 12) % 12 + 1 }; w.sel = storyMs(w.view.year, w.view.month, 1); w.follow = false; drawPage(); focusOn(n < 0 ? 0 : 1); },
+        today: () => { follow(); drawPage(); },
+        day: (t) => { const p = partsOf(t); w.view = { year: p.year, month: p.month }; w.sel = t; w.follow = false; drawPage(); w.page.querySelector(`[data-day="${t}"]`)?.focus({ preventScroll: true }); },
+        add: (t) => { w.sel = t; openForm({ ...pick(partsOf(t)), weekday: partsOf(t).weekday }, true); },
+        edit: (e) => openForm(e, false),
+        promise: (x) => openForm(promiseEvent(x), true),
+    });
+    const list = w.page.querySelector('.wkc-list'); if (list) list.scrollTop = scroll;
+    if (hadDay) w.page.querySelector(`[data-day="${hadDay}"]`)?.focus({ preventScroll: true });
+}
+const focusOn = (i) => win?.page.querySelectorAll('.wkc-month-head .is-icon')[i]?.focus({ preventScroll: true });
+
+/* ---- the bar above the chat box --------------------------------------------------------------------------------- */
+
+function drawChatBar() {
+    const b = calendarOn() ? breakShown() : null;
+    let bar = document.getElementById(BAR_ID);
+    if (!b) { bar?.remove(); return; }
+    const key = JSON.stringify([b.away.from, b.away.real, b.away.choice, b.t, b.how, b.sent]);
+    if (bar && bar.dataset.key === key) return;
+    const send = document.getElementById('send_form');
+    if (!send?.parentElement) return;
+    if (!bar) {
+        bar = el('div', 'wkc wkc-away'); bar.id = BAR_ID; bar.setAttribute('role', 'status');
+        try { applyFactionTheme(bar, ''); } catch { /* the plain colours */ }
+        send.before(bar);
+    }
+    const draw = () => {
+        bar.dataset.key = key;
+        drawBar(bar, { cfg: calendarSettings(), away: b.away, t: b.t, how: b.how, sent: b.sent }, { choose: (k) => chooseCalendarBreak(k), tell: (x) => tellCalendarBreak(x), close: shutBreak });
+    };
+    redrawWhenIdle(bar, draw);
+}
+
+/* ---- the entry in the wand menu --------------------------------------------------------------------------------- */
+
+function syncEntry() {
+    const on = calendarOn();
+    const old = document.getElementById(WAND_ID);
+    if (!on) { old?.remove(); return; }
+    const menu = document.getElementById('extensionsMenu');
+    if (old || !menu) return;
+    const item = el('div', 'list-group-item flex-container flexGap5'); item.id = WAND_ID; item.title = 'Story time, birthdays and events';
+    item.append(el('div', 'fa-solid fa-calendar-days extensionsMenuExtensionButton'), el('span', '', 'Calendar'));
+    item.addEventListener('click', openCalendar);
+    menu.append(item);
+}
+
+export function initCalendarWindow() {
+    const sync = () => { syncEntry(); drawChatBar(); if (!calendarOn()) closeCalendar(); };
+    onCalendar(sync);
+    sync();
+}

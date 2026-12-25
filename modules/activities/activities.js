@@ -1,3 +1,4 @@
+import { calendarDays } from '../../src/calendar-link.js';
 import { assistOn } from '../../src/touch-ease.js';
 import { getContext } from '../../../../../extensions.js';
 import { eventSource, event_types } from '../../../../../../script.js';
@@ -219,6 +220,16 @@ function showHub() {
     if (energy.active && energy.energy !== null) who.append(el('small', 'snpc-act-energy', `Energy ${Math.round(energy.energy)}`));
     root.append(who);
 
+    // The calendar, when it is linked: what today is, and the things to do it speaks of stand in front.
+    const today = calendarDays('activities')?.today || [];
+    if (today.length) {
+        const note = el('p', 'snpc-act-streak-note');
+        note.append(el('i', 'fa-solid fa-calendar-day'), document.createTextNode(` Today: ${today.map(x => `${x.name}${x.what ? ` (${x.what.replace(/\.$/, '')})` : ''}`).join(' · ')}`));
+        root.append(note);
+    }
+    const dayText = today.map(x => `${x.name} ${x.what}`).join(' ').toLowerCase();
+    const fitsToday = (a) => dayText && String(a.label || '').toLowerCase().split(/[^\p{L}]+/u).some(w => w.length > 3 && new RegExp(`(^|[^\\p{L}])${w}`, 'u').test(dayText));
+
     // Tabs.
     const tabs = el('div', 'snpc-act-hubtabs');
     tabs.setAttribute('role', 'tablist');
@@ -230,7 +241,8 @@ function showHub() {
             b.setAttribute('aria-selected', String(on));
         }
         grid.replaceChildren();
-        const items = tilesForTab(preset.activities, registry.list(), currentTab);
+        let items = tilesForTab(preset.activities, registry.list(), currentTab);
+        if (dayText) items = [...items.filter(fitsToday), ...items.filter(a => !fitsToday(a))];
         if (!items.length) grid.append(el('p', 'snpc-act-note', 'Nothing here yet.'));
         const alone = partnerName === ALONE;
         for (const a of items) {

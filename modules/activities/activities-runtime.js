@@ -30,6 +30,7 @@ import { newTalkId } from '../../src/talk-log.js';
 import { combatPrefs, activeCombatType, isMarkedPersona, isCombatDisabled } from '../../src/combat-access.js';
 import { getTypeData, hasTypeData } from '../../src/combat-store.js';
 import { playerRecord } from '../../src/ui-starter-sheet.js';
+import { calendarAdd, calendarDays } from '../../src/calendar-link.js';
 import { addXp, setRank, setStat, visibleProfs } from '../../src/combat-edit.js';
 import { levelUpReport } from '../../src/combat-level.js';
 import { levelingSettings } from '../../src/leveling.js';
@@ -204,7 +205,7 @@ export function speakAsPlayer(text) {
 
 /** Today's day key: the story's date when the chat has one, else the device's. */
 export function currentDay() {
-    return dayKey(sceneClock()?.dateText || '');
+    return dayKey(sceneClock(undefined, 'activities')?.dateText || '');
 }
 
 /** Whether energy costs apply: the Vitals Tracker is on and tracks energy, and the Activities setting is on. */
@@ -520,6 +521,12 @@ const safe = (text) => String(text).replace(/\|/g, '/').replace(/\{\{/g, '{ {').
  * @param {{ activityId: string, label: string, partner: string, subject?: string, summary: string, rewards: object, lines: {who:string,text:string}[], extra?: string[] }} a
  * @returns {string[]}
  */
+/** A birthday makes the experience half as much again, for both. */
+const birthdayRewards = (r) => {
+    const out = { ...r };
+    for (const k of ['profXp', 'levelXp', 'partnerProfXp', 'partnerLevelXp']) if (out[k] > 0) out[k] = Math.ceil(out[k] * 1.5);
+    return out;
+};
 /** The activity by id: the preset's, else a registered one (its own energy cost and minutes count too). */
 function activityById(id) {
     const own = (activePreset().activities || []).find(a => a.id === id);
@@ -542,14 +549,24 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
     try {
         const id = newTalkId();
         const at = Date.now();
-        const date = sceneClock()?.dateText || '';
+        const date = sceneClock(undefined, 'activities')?.dateText || '';
+        // The calendar, when it is linked: a birthday counts more, and the day is part of the report.
+        const today = calendarDays('activities')?.today || [];
+        const birthdays = living.filter(n => today.some(x => x.kind === 'birthday' && x.personId === cardOf(n)?.id));
+        if (birthdays.length) {
+            rewards = birthdayRewards(rewards);
+            extra.push(`It is ${birthdays.join("'s and ")}'s birthday today, and this meant more than on any other day.`);
+            shown.push(`${birthdays.join(' and ')}: a birthday, so it counts more.`);
+        }
+        const fair = today.find(x => x.kind === 'festival');
+        if (fair) extra.push(`It was the day of ${fair.name}.`);
         // Played alone there is nobody to record a game against and no talk to keep.
         if (!alone) {
             try { addRecord(activityRecord({ id, label, user, partners: company, at, summary, winners })); } catch (err) { console.warn('[Worldkit] could not record the activity', err); }
             recordTalk('activities', activityTalkEntry({ id, at, label, activity: activityId, outcome: grade, user, partners: company, date, lines, result: summary }));
             // Cognition: the partner's memory of it and a moment toward you, once per partner per in-story day.
             for (const name of living) {
-                const kept = recordActivity({ partner: name, label, grade, date, day: dayKey(date), lines });
+                const kept = recordActivity({ partner: name, label: birthdays.includes(name) ? `${label} on their birthday` : label, grade, date, day: dayKey(date), lines });
                 if (kept) shown.push(kept);
             }
         }
@@ -693,6 +710,9 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
 
         const act = activityById(activityId);
         const minutes = took !== null ? took : Number.isFinite(Number(act?.minutes)) ? act.minutes : s.activityMinutes;
+        // The story's clock moves by what the activity says it took, once; the real time it was played is not added on top.
+        countedMinutes = minutes;
+        if (calendarAdd('activities', minutes)) extra.push('The story time already counts this activity.');
         // Added to a report that has not gone yet: two activities before one story reply both reach it.
         const report = safe(activityReport({ label, user, partners: company, grade, extra, minutes, lost, told: took !== null }));
         queueResult('activities', report, { append: true });
@@ -704,6 +724,7 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
     return shown;
 }
 
+let countedMinutes = 0;
 let lastReport = '';
 /** The report of the activity that was just settled, once: for the Send to story button under its result. */
 export function takeReport() { const r = lastReport; lastReport = ''; return r; }
@@ -840,6 +861,7 @@ export function saveMissionRun(run) {
 export function retimeMission(report, minutes) {
     const next = withTime(report, minutes > 0 ? timeWords(minutes) : '');
     replaceResult('activities', report, next);
+    if (minutes >= 0 && minutes !== countedMinutes && calendarAdd('activities', minutes - countedMinutes)) countedMinutes = minutes;
     const store = activityStore();
     const entry = store?.missionLog?.findLast(m => m.report === report);
     if (entry) { entry.report = next; saveStore(); }
@@ -909,7 +931,7 @@ export const missionLog = () => activityStore()?.missionLog || [];
 export function logMission(entry) {
     const store = activityStore();
     if (!store) return;
-    store.missionLog = normalizeMissionLog([...(store.missionLog || []), { at: Date.now(), date: sceneClock()?.dateText || '', ...entry }]);
+    store.missionLog = normalizeMissionLog([...(store.missionLog || []), { at: Date.now(), date: sceneClock(undefined, 'activities')?.dateText || '', ...entry }]);
     saveStore();
 }
 

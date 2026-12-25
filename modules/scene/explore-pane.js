@@ -11,13 +11,11 @@ const el = (tag, className, text) => { const n = document.createElement(tag); if
 
 export function renderExploreSection(pane, { makeSwitch } = {}) {
     const s = sceneSettings();
-    const fold = sceneFold('explore', 'Explore maps');
-    const say = () => fold.say(s.explore.enabled ? 'On' : 'Off');
-    say();
+    const fold = sceneFold('explore', 'Explore maps', {
+        line: 'Walk around a map of the place, beside the chat.',
+        main: { on: s.explore.enabled, makeSwitch, set: (on) => { s.explore.enabled = on; saveSceneSettings(); syncExplore(); } },
+    });
     fold.body.append(el('p', 'notes', 'Walk your character around a top-down map of the place the story is in, beside the chat (a sheet on a phone). Tap the ground to walk, a person to go up to them, a door to go to another place: the story hears where you went with the next reply. The Explore button opens it. It needs a chat open, and steps aside in Visual Novel mode.'));
-
-    const onRow = el('label', 'sillynpc-pane-opt sillynpc-scene-opt');
-    onRow.append(makeSwitch ? makeSwitch(s.explore.enabled, (on) => { s.explore.enabled = on; saveSceneSettings(); syncExplore(); say(); }) : el('span'), el('span', '', 'Walk on maps of these places'));
 
     // Where people are: Internal States' own location tracking, read for these maps. Internal States leaves its locations out meanwhile.
     const trackRow = el('label', 'sillynpc-pane-opt sillynpc-scene-opt');
@@ -43,6 +41,6 @@ export function renderExploreSection(pane, { makeSwitch } = {}) {
     const draw = () => { flush = renderExploreMaps(host); };
     maps.box.addEventListener('toggle', () => { if (maps.box.open) draw(); else { void flush?.then(f => f()); host.replaceChildren(); } });
     if (maps.box.open) draw();
-    fold.body.append(onRow, trackRow, lookRow, openBtn, maps.box);
+    fold.body.append(trackRow, lookRow, openBtn, maps.box);
     pane.append(fold.box);
 }

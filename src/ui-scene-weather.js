@@ -46,13 +46,14 @@ export function renderWeatherSection(pane, { makeSwitch }) {
     const w = sceneSettings().weather;
     const change = () => { saveSceneSettings(); syncSceneWeather(); };
 
-    const section = sceneFold('weather', 'Weather effects');
+    const section = sceneFold('weather', 'Weather effects', {
+        line: 'Rain, snow, clouds, sun and more, drawn over the chat.',
+        main: { on: w.enabled, makeSwitch, set: (on) => { w.enabled = on; change(); drawStatus(); } },
+    });
     pane.append(section.box);
     let at = section.body;
     /** The next part goes in a fold of its own. */
     const part = (key, title) => { const f = sceneFold(`weather/${key}`, title, { inner: true }); section.body.append(f.box); at = f.body; };
-    const sayOn = () => section.say(w.enabled ? 'On' : 'Off');
-    sayOn();
     at.append(el('small', 'notes',
         'Draws the scene\'s weather (rain, snow, clouds, sun and more) over the chat. Off by default. It needs the Scene '
         + 'module on. The weather, date, time and place come from the header the story model writes at the top of each reply. Nothing runs while this is off.'));
@@ -70,8 +71,6 @@ export function renderWeatherSection(pane, { makeSwitch }) {
         status.textContent = [weatherStatusText(), ...weatherDiagnostics()].filter(Boolean).join('\n');
     };
 
-    at.append(opt('Show weather effects', w.enabled, (on) => { w.enabled = on; change(); drawStatus(); sayOn(); },
-        'The master switch. Off removes the effect layer completely.'));
     at.append(status);
 
     /* ---- try it by hand ---- */

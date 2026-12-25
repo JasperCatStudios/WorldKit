@@ -5,7 +5,8 @@ import { parseMarkedLines } from '../src/speaker-marker.js';
 import { primeLore, profileText } from '../src/profile-text.js';
 import { sceneSet } from '../src/scene-cast.js';
 import { cardNamed, finder, keyOf, whoIs } from '../src/who.js';
-import { sceneClockFrom } from '../src/scene-header.js';
+import { sceneClockFrom, parseSceneHeader } from '../src/scene-header.js';
+import { calendarClock } from '../src/calendar-link.js';
 import { getContext } from '../../../../st-context.js';
 import { world_names, loadWorldInfo } from '../../../../world-info.js';
 
@@ -178,9 +179,19 @@ export function lastTaggedSpeaker(chat) {
  *
  * The header reader lives in src/scene-header.js (shared with the Scene module); its answers
  * are pinned to the old ones by tests/scene-header.test.mjs.
+ *
+ * `link` names who asks ('phone', 'activities', 'cognition', 'explore'): with the calendar on and linked to them, its time
+ * is the answer, with the place and weather of the header. Off, or with nobody named, this is the header's answer alone.
  */
-export function sceneClock(chat = getContext()?.chat) {
-    const clock = sceneClockFrom(chat);
+export function sceneClock(chat = getContext()?.chat, link = '') {
+    let clock = sceneClockFrom(chat);
+    const told = link ? calendarClock(link, chat) : null;
+    if (told) {
+        // The newest header knows the place; your own older one would not.
+        let head = null;
+        for (let i = chat.length - 1; i >= 0 && !head; i--) if (chat[i] && !chat[i].is_system) head = parseSceneHeader(chat[i].mes);
+        clock = { place: '', weather: '', ...(head || clock), ...told };
+    }
     // Which chat the clock is read from: story times of two chats cannot be compared.
     return clock ? { ...clock, chat: String(getContext()?.chatId ?? '') } : clock;
 }

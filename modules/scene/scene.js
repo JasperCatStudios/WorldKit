@@ -5,6 +5,10 @@ import { initSceneWeather } from '../../src/scene-weather.js';
 import { initSceneSprites } from '../../src/scene-sprites.js';
 import { initExplore, syncExplore, openExplore } from './explore.js';
 import { renderExploreSection } from './explore-pane.js';
+import { renderCalendarSection } from '../../src/ui-calendar.js';
+import { syncCalendar } from '../../src/calendar-state.js';
+import { initCalendarPrompt } from '../../src/calendar-inject.js';
+import { initCalendarWindow, openCalendar } from './calendar-window.js';
 
 /**
  * The Scene module (fork): where and when the story is, a map of places, and a background for each. The rules live in
@@ -13,11 +17,12 @@ import { renderExploreSection } from './explore-pane.js';
  * part of it: modules/scene/explore*.js.
  */
 registerModulePane('scene', (pane, opts = {}) => {
-    renderScenePane(pane, opts);
+    const at = renderScenePane(pane, opts);
     if (opts.live === false) return;
-    try { renderExploreSection(pane, opts); } catch (err) { console.warn('[Worldkit] Explore settings failed to draw', err); }
+    try { renderCalendarSection(at?.time || pane, opts); } catch (err) { console.warn('[Worldkit] Calendar settings failed to draw', err); }
+    try { renderExploreSection(at?.places || pane, opts); } catch (err) { console.warn('[Worldkit] Explore settings failed to draw', err); }
     // The Scene switch takes Explore's button with it.
-    opts.head?.querySelector('input[type="checkbox"]')?.addEventListener('change', () => setTimeout(syncExplore, 0));
+    opts.head?.querySelector('input[type="checkbox"]')?.addEventListener('change', () => setTimeout(() => { syncExplore(); syncCalendar(); }, 0));
 });
 initScene();
 // Weather effects (src/scene-weather.js): only when the Scene module and its Weather switch are both on.
@@ -27,3 +32,5 @@ try { initSceneSprites(); } catch (err) { console.warn('[Worldkit] Scene sprites
 // Explore: only when the Scene module and its Explore switch are both on.
 try { initExplore(); } catch (err) { console.warn('[Worldkit] Explore failed to start', err); }
 try { window.WorldkitExplore = Object.freeze({ open: openExplore }); } catch { /* no window */ }
+// The calendar: only when the Scene module and its Calendar switch are both on. Off, it listens to nothing.
+try { initCalendarPrompt(); initCalendarWindow(); syncCalendar(); window.WorldkitCalendar = Object.freeze({ open: openCalendar }); } catch (err) { console.warn('[Worldkit] The calendar failed to start', err); }

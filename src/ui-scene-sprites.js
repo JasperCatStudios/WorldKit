@@ -525,13 +525,14 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     const s = spriteSettings();
     const change = () => { saveSceneSettings(); scheduleDraw(0); };
 
-    const section = sceneFold('sprites', 'Expression sprites');
+    const section = sceneFold('sprites', 'Expression sprites', {
+        line: 'A sprite outside the chat for everyone in the scene.',
+        main: { on: s.enabled, makeSwitch, set: (on) => { s.enabled = on; saveSceneSettings(); syncSceneSprites(); drawCast(); } },
+    });
     pane.append(section.box);
     let at = section.body;
     /** The next part goes in a fold of its own. */
     const part = (key, title) => { const f = sceneFold(`sprites/${key}`, title, { inner: true }); section.body.append(f.box); at = f.body; };
-    const sayOn = () => section.say(s.enabled ? 'On' : 'Off');
-    sayOn();
     at.append(el('small', 'notes',
         'Shows an expression sprite outside the chat for everyone WorldKit has in the scene, the way SillyTavern\'s Character '
         + 'Expressions shows the sprite of the card you chat with. Who is in the scene comes from the speaker tags (⟦Name⟧) in '
@@ -546,10 +547,6 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         if (hint) row.title = hint;
         return row;
     };
-
-    at.append(opt('Show expression sprites for everyone in the scene', s.enabled, (on) => {
-        s.enabled = on; saveSceneSettings(); syncSceneSprites(); drawCast(); sayOn();
-    }));
 
     const status = el('div', 'notes sillynpc-sprite-status');
     status.style.cssText = 'margin: 6px 0; white-space: pre-line;';

@@ -59,7 +59,7 @@ const visualNovel = () => document.body.classList.contains('waifuMode');
 
 /** People move about twice a day of the story: by its date and whether it is before or after noon, else by the real clock. */
 function timeOf() {
-    const clock = sceneClock();
+    const clock = sceneClock(undefined, 'explore');
     const hour = Number(/(\d{1,2}):\d\d/.exec(String(clock?.timeText || ''))?.[1]);
     const late = /pm|evening|night|afternoon/i.test(String(clock?.timeText || '')) || hour >= 12;
     return clock?.dateText ? `${currentDay()}|${late}` : `${new Date().toDateString()}|${new Date().getHours() >= 12}`;

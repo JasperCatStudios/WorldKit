@@ -72,7 +72,7 @@ function pushScene() {
 export function previewWeather(desc) {
     if (!weatherActive()) {
         const s = sceneSettings();
-        return { ok: false, reason: !s.enabled ? 'The Scene module is off, so nothing can be drawn.' : 'The "Show weather effects" switch is off, so nothing can be drawn.' };
+        return { ok: false, reason: !s.enabled ? 'The Scene module is off, so nothing can be drawn.' : 'The Weather effects switch is off, so nothing can be drawn.' };
     }
     if (!fx) syncSceneWeather();
     if (!fx) return { ok: false, reason: 'The weather engine could not start.' };
@@ -119,7 +119,7 @@ export function weatherDiagnostics() {
             lines.push(`Read as: ${scene.weatherKind || 'none'}${scene.weatherIntensity ? `, ${scene.weatherIntensity}` : ''}${scene.windSpeed ? `, wind ${scene.windSpeed}` : ''}.`);
         }
         const kind = scene?.weatherKind || 'none';
-        if (!w.enabled) { lines.push('Drawn: nothing, because "Show weather effects" is off.'); return lines; }
+        if (!w.enabled) { lines.push('Drawn: nothing, because Weather effects is off.'); return lines; }
         if (kind !== 'none' && !isEffectEnabled(w, kind)) {
             const shown = shownKind(w, kind);
             lines.push(`${weatherEffect(kind)?.label || kind} is switched off in the list below, so ${shown === 'none' ? 'nothing is drawn' : `${weatherEffect(shown)?.label || shown} is drawn instead`}.`);

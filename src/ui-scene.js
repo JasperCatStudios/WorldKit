@@ -71,11 +71,14 @@ function putSelect(host, select) {
  */
 export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     const s = sceneSettings();
+    // Everything under the one line of the header: only there while the module is on.
+    const parts = el('div', 'sillynpc-scene-parts');
+    parts.hidden = !s.enabled;
     // Filled in below for the live pane; the head switch can be clicked before (or without) it.
     let drawStatus = () => {};
     if (head && typeof makeSwitch === 'function') {
         // The weather follows this switch too: it starts or stops with it.
-        head.append(makeSwitch(s.enabled, (on) => { setSceneEnabled(on); syncSceneWeather(); syncSceneSprites(); drawStatus(); }));
+        head.append(makeSwitch(s.enabled, (on) => { setSceneEnabled(on); syncSceneWeather(); syncSceneSprites(); parts.hidden = !on; drawStatus(); }));
     }
 
     // Where the scene comes from, said first: nothing here is typed in, and nothing is asked in a separate request.
@@ -92,14 +95,13 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     about.body.append(source);
 
     if (!live) {
-        for (const title of ['Where this gets its information', 'Status', 'Places and backgrounds', 'Test a place', 'Location map', 'Weather effects', 'Try a weather', 'Which weathers to draw',
+        for (const title of ['Status', 'Calendar', 'Presets', 'Birthdays and events', 'Places and backgrounds', 'Test a place', 'Location map', 'Explore maps', 'Weather effects', 'Try a weather', 'Which weathers to draw',
             'Performance test', 'Expression sprites', 'Who\'s showing in this scene', 'Where they stand and how big', 'Which expression shows',
-            'Brightness, moves and marks', 'Each person: pictures, size and place']) pane.append(el('h4', 'sillynpc-combat-heading', title));
+            'Brightness, moves and marks', 'Each person: pictures, size and place', 'Where this gets its information']) pane.append(el('h4', 'sillynpc-combat-heading', title));
         return;
     }
 
     /* ---- status ---- */
-    pane.append(el('h4', 'sillynpc-combat-heading', 'Status'));
     const status = el('div', 'sillynpc-scene-status');
     const statusLine = el('div', 'notes');
     const statusBg = el('div', 'notes');
@@ -110,7 +112,7 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     drawStatus = () => {
         statusActions.replaceChildren();
         if (!s.enabled) {
-            statusLine.textContent = 'The Scene module is off. Turn it on with the switch above.';
+            statusLine.textContent = 'The Scene module is off. Switch it on to read where and when the story is.';
             statusBg.textContent = '';
             return;
         }
@@ -147,14 +149,19 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     });
 
     /* ---- places and backgrounds ---- */
-    const places = sceneFold('places', 'Places and backgrounds');
-    pane.append(places.box);
-    const sayPlaces = () => places.say(`${s.locations.length} place${s.locations.length === 1 ? '' : 's'}${s.backgrounds ? ', backgrounds on' : ''}`);
-    const bgRow = el('label', 'sillynpc-pane-opt sillynpc-scene-opt');
-    bgRow.append(
-        makeSwitch ? makeSwitch(s.backgrounds, (on) => { setBackgroundsEnabled(on); drawStatus(); sayPlaces(); }) : el('span'),
-        el('span', '', 'Switch the chat background to the place\'s picture'),
-    );
+    // In this order: time, places, looks, help. The calendar and Explore are drawn into their places by modules/scene/scene.js.
+    const group = (title) => { const g = el('section', 'sillynpc-scene-group'); g.append(el('h4', 'sillynpc-combat-heading', title)); parts.append(g); return g; };
+    pane.append(parts);
+    const timeGroup = group('Time');
+    const placeGroup = group('Places');
+    const looksGroup = group('Looks');
+    const helpGroup = group('Help');
+    const places = sceneFold('places', 'Places and backgrounds', {
+        line: 'Switches the chat background to the picture of the place.',
+        main: { on: s.backgrounds, makeSwitch, set: (on) => { setBackgroundsEnabled(on); drawStatus(); } },
+    });
+    placeGroup.append(places.box);
+    const sayPlaces = () => places.say(`${s.locations.length} place${s.locations.length === 1 ? '' : 's'}`);
     const matchRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
     matchRow.append(el('label', '', 'Match places of'));
     const matchHost = el('span');
@@ -165,7 +172,7 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
         select.addEventListener('change', () => { s.matchWorld = select.value; saveSceneSettings(); rematchScene(); runTest(); });
         putSelect(matchHost, select);
     };
-    places.body.append(bgRow, matchRow);
+    places.body.append(matchRow);
 
     /* ---- test box ---- */
     const testFold = sceneFold('places/test', 'Test a place', { inner: true });
@@ -214,13 +221,13 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
 
     /* ---- weather effects ---- */
     if (typeof makeSwitch === 'function') {
-        try { renderWeatherSection(pane, { makeSwitch }); } catch (err) {
-            pane.append(el('p', 'notes', `The weather section failed to draw: ${err?.message || err}`));
+        try { renderWeatherSection(looksGroup, { makeSwitch }); } catch (err) {
+            looksGroup.append(el('p', 'notes', `The weather section failed to draw: ${err?.message || err}`));
         }
-        try { renderSpriteSection(pane, { makeSwitch }); } catch (err) {
-            pane.append(el('p', 'notes', `The sprites section failed to draw: ${err?.message || err}`));
+        try { renderSpriteSection(looksGroup, { makeSwitch }); } catch (err) {
+            looksGroup.append(el('p', 'notes', `The sprites section failed to draw: ${err?.message || err}`));
         }
-        pane.append(about.box);
+        helpGroup.append(about.box);
     }
 
     const say = (text) => { said.textContent = text; };
@@ -491,4 +498,5 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     runTest();
     drawStatus();
     if (!backgroundFiles) loadPictures();
+    return { time: timeGroup, places: placeGroup };
 }
