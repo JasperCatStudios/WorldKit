@@ -290,7 +290,12 @@ export function followNames(registry, names, { move, copy = null, chat = true, a
                 const { among } = f.candidates(r.name);
                 const free = among.filter(c => !kept.some(x => String(x.id || '') === String(c.id)));
                 if (among.length < 2 || !free.length) continue;
-                askWho(r.name, free, { text: ask, onPick: (id) => { r.id = String(id); followNames(registry, names, { move, copy, chat, ask }); } });
+                askWho(r.name, free, { text: ask, onPick: (id) => {
+                    // The first time it goes to a card, so a copy is kept of how it was; with no copy, nothing moves.
+                    try { copy?.(r.name); } catch (err) { console.warn('[Worldkit] no copy could be made, so it stays where it was', err); return; }
+                    r.id = String(id);
+                    followNames(registry, names, { move, copy, chat, ask });
+                } });
             }
         }
         return JSON.stringify(registry) !== had;

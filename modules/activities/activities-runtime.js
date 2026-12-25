@@ -937,7 +937,8 @@ function playerScores(s) {
 export function drillBest(drillId) {
     const id = boardId(drillId);
     const s = activitySettings();
-    const kept = normalizeBests(s.highScores?.[playerScores(s)])[id] || null;
+    const mine = playerScores(s); // first: it may move the scores
+    const kept = normalizeBests(s.highScores?.[mine])[id] || null;
     const here = normalizeBests(activityStore()?.bests)[id] || null;
     return kept && here ? (here.points > kept.points ? here : kept) : kept || here;
 }

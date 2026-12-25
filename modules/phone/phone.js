@@ -722,7 +722,11 @@ function followContacts() {
    working when a chat is closed or the player is elsewhere)
    ============================================================ */
 function threadOf(name) {
-    if (!Array.isArray(settings.threads[name])) settings.threads[name] = [];
+    if (!Array.isArray(settings.threads[name])) {
+        settings.threads[name] = [];
+        // Whose it is, is noted right away: a second card with this name may come before the next chat is opened.
+        queueMicrotask(followContacts);
+    }
     return settings.threads[name];
 }
 function pushRaw(id, msg) {
@@ -5808,6 +5812,7 @@ function setupImageUI() {
    ============================================================ */
 jQuery(() => {
     loadSettings();
+    followContacts();
     let tries = 0;
     const mount = () => { if ($('#extensions_settings').length) { setupUI(); return; } if (tries++ < 40) setTimeout(mount, 250); };
     mount();
