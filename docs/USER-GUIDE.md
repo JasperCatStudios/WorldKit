@@ -852,6 +852,7 @@ These are in **Modules**, under **Phone**.
   - **Pause min**: the minimum pause between their unprompted texts.
   - **Per day at most**: the most unprompted texts per day.
   - **Quiet hours**: times when they do not text.
+  - **People who dislike you text too**: on to start with. With Cognition on, people in a circle that sees you as Disliked or Hated, or who see you as an enemy, text you now and then with something to say: a jab, a warning, a grudge. They never invite you to anything or ask you along on a mission. **About one every** (240 minutes to start with) and **At most a day** (2) set how often. They keep to the pause and the most a day above, and to quiet hours. With Cognition off, nobody is known to dislike you, so none come.
 - **Notify** and **Sound**: how you are told a message has arrived.
 - **Let characters see the photos I send**: if on, characters can see photos you send.
 
@@ -863,7 +864,7 @@ People text you to do an activity together, or ask you along on a mission. Under
 - **Not now** answers them with a short text from you, and nothing opens.
 - With Explore on, a text can carry a pin of the place to meet. Tap it to open the map on that place, with **Go there**.
 
-Who can write: somebody you texted, did an activity with or saw in the last 40 messages of the story within the last days you set, and, with Cognition's **Circles** on, somebody in a circle with you. A circle counts while it does not see you as Disliked or Hated, and the person does not see you as an enemy. Your persona needs a card in the family tree for circles to count. Nobody in the scene with you texts, and nobody who died.
+Who can write: somebody you texted, did an activity with or saw in the last 40 messages of the story within the last days you set, and, with Cognition's **Circles** on, somebody in a circle with you. A circle counts while it does not see you as Disliked or Hated, and the person does not see you as an enemy. Your persona needs a card in the family tree for circles to count. Nobody in the scene with you texts, nobody who died, and nobody who dislikes you (they text other things: see **People who dislike you text too** above).
 
 It needs the **Activities** module on and a chat open. Mission requests also need a world with missions and your sheet.
 
