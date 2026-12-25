@@ -1,3 +1,4 @@
+import { initiativeReason } from '../../src/phone-gap-core.js';
 import { getRequestHeaders, eventSource, event_types, saveSettingsDebounced, name1, substituteParams, setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../../script.js';
 import { placeWritingPrompt, promptListAvailable } from '../../src/prompt-slot.js';
 import { ensureButtonRow } from '../../src/floating-buttons.js';
@@ -3908,14 +3909,11 @@ function initiativeTick() {
         if (pressure < 1.35) continue;
 
         // --- a concrete reason, so the message is logical and continues something ---
-        let reason;
-        if (last && last.who === 'user') reason = `${name1 || 'The player'} wrote to you last and you never answered; ${Math.round(sinceMsgMin)} minutes have passed.`;
-        else if (sinceMsgMin > 60 * 48) reason = `You have not talked for ${Math.floor(sinceMsgMin / 1440)} days. You noticed the silence.`;
-        else if (storyIdle > 45) reason = `The story you two share has been paused for ${Math.round(storyIdle)} minutes — nothing is moving, and you are getting impatient about it.`;
-        else if (idleMin > 120) reason = `${name1 || 'The player'} has been away for ${Math.round(idleMin / 60)} hours. You are thinking about them.`;
-        else {
-            reason = `It has been quiet for ${Math.round(sinceMsgMin)} minutes and something about the day made you want to write first.`;
-        }
+        const reason = initiativeReason({
+            name: name1 || 'The player', first: !last, userLast: last?.who === 'user', minutes: sinceMsgMin, storyIdle, idleMin,
+            // With a story clock, only a text sent in this story can be measured; without one, the real clock counts.
+            known: !clock || storyTimeOf(last, clock) != null,
+        });
 
         fireInitiative(name, reason);
         break;   // one initiative per tick — never a pile-up
