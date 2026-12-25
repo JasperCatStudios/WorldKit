@@ -113,6 +113,7 @@ export function drawMonth(host, m, on) {
             const bars = el('span', 'wkc-bars');
             for (const x of rest.slice(0, 2)) {
                 const bar = el('span', `wkc-bar is-${x.kind}`, sameDay(x.at, g.t) || g.t === grid[0].t ? x.name : '\u00a0');
+                bar.title = x.name;
                 bars.append(bar);
             }
             if (rest.length > 2) bars.append(el('span', 'wkc-more', `+${rest.length - 2}`));

@@ -68,7 +68,7 @@
     color: #8ec5ff; text-shadow: 0 1px 2px rgba(0,0,0,0.5);
 }
 .rph-msg.mine .rph-name { color: #c5aeff; }
-.rph-time { font-size: 0.62rem; opacity: 0.5; white-space: nowrap; }
+.rph-time { font-size: 0.7rem; opacity: 0.75; white-space: nowrap; }
 .rph-text {
     font-size: 0.84rem; line-height: 1.34;
     color: #eef4ff;
@@ -121,7 +121,7 @@
 .rph-filebox { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: rgba(142, 197, 255, 0.12); border: 1px solid rgba(142, 197, 255, 0.25); }
 .rph-filebox i { font-size: 1.05rem; color: #8ec5ff; }
 .rph-filename { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
-.rph-filesize { font-size: 0.68rem; opacity: 0.6; margin-left: auto; }
+.rph-filesize { font-size: 0.72rem; opacity: 0.8; margin-left: auto; }
 #rph-send:hover { color: #7bd88f; transform: scale(1.12); }
 
 /* ============================================================
@@ -158,7 +158,7 @@ body[data-rph-skin="modern"] #rph-roster { scrollbar-color: #c7c7cc transparent;
 .rph-roster-title { font-weight: 700; font-size: 0.95rem; color: #bcd8ff; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
 .rph-roster-close { background: none; border: none; color: inherit; font-size: 1.15rem; line-height: 1; padding: 6px 10px; cursor: pointer; opacity: .8; border-radius: 8px; }
 .rph-roster-close:hover { opacity: 1; background: rgba(255,255,255,0.08); }
-.rph-hint { font-size: 0.75rem; opacity: 0.65; margin-bottom: 8px; }
+.rph-hint { font-size: 0.8rem; opacity: 0.85; margin-bottom: 8px; }
 .rph-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 10px; }
 .rph-row:hover { background: rgba(255,255,255,0.05); }
 .rph-row-name { flex: 1; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
