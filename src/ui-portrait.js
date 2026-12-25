@@ -5,8 +5,6 @@ import { triggerReprocess } from './reprocess.js';
 import { saveSettings } from './settings.js';
 import { pickAndProcessImage } from './utils.js';
 import { adoptImageForCharacter, removeCharacterImage } from './api.js';
-import { setCurrentPortrait } from './portraits-core.js';
-import { pickLostPortraits } from './portraits.js';
 import { generateCharacterImage } from './ui-api.js';
 import { makeActivatable } from './utils.js';
 
@@ -45,14 +43,13 @@ export function openLightbox(src) {
  * @returns {{ preview: HTMLElement, buttons: HTMLElement }} Appended by the caller, which
  *   knows where they go on its own page.
  */
-export function buildPortraitBlock(char, { onChange, standIn = '' }) {
+export function buildPortraitBlock(char, { onChange }) {
     const preview = document.createElement('div');
     preview.className = 'sillynpc-editor-bigpreview';
     preview.style.position = 'relative';
     if (char.imageUrl) {
         const img = document.createElement('img');
         img.src = char.imageUrl;
-        if (standIn) img.addEventListener('error', () => { img.src = standIn; }, { once: true });
         // The preview is small and cropped; this is the only way to see the whole picture
         // without opening the file on disk.
         img.title = 'Click to view full size';
@@ -63,14 +60,7 @@ export function buildPortraitBlock(char, { onChange, standIn = '' }) {
 
         const empty = document.createElement('div');
         empty.className = 'sillynpc-editor-bigpreview-empty';
-        if (standIn) {
-            // What the screens show until there is a picture.
-            const drawn = document.createElement('img');
-            drawn.src = standIn;
-            drawn.alt = 'Drawn stand-in';
-            drawn.title = 'Shown until you add a picture';
-            empty.append(drawn);
-        } else empty.innerHTML = '<i class="fa-solid fa-user-large"></i><span>no image</span>';
+        empty.innerHTML = '<i class="fa-solid fa-user-large"></i><span>no image</span>';
         preview.appendChild(empty);
     }
     
@@ -84,7 +74,7 @@ export function buildPortraitBlock(char, { onChange, standIn = '' }) {
             // somewhere sensible rather than appearing to do nothing.
             const from = at >= 0 ? at : 0;
             const next = (from + delta + gallery.length) % gallery.length;
-            setCurrentPortrait(char, gallery[next]);
+            char.imageUrl = gallery[next];
             saveSettings();
             triggerReprocess();
             onChange();
@@ -205,33 +195,13 @@ export function buildPortraitBlock(char, { onChange, standIn = '' }) {
     if (!char.imageUrl) clearImgBtn.disabled = true;
     clearImgBtn.innerHTML = '<i class="fa-solid fa-xmark"></i> Clear';
     clearImgBtn.addEventListener('click', () => {
-        // The portrait stays in the list; only which one is shown is cleared.
-        setCurrentPortrait(char, '');
+        char.imageUrl = '';
         saveSettings();
         triggerReprocess();
         onChange();
     });
     
-    // Portraits that fell off a card (an older version, a second open tab, a deleted and re-made character) are still
-    // on disk; this shows them and puts back the ones you pick. It never deletes anything.
-    const lostBtn = document.createElement('button');
-    lostBtn.type = 'button';
-    lostBtn.className = 'menu_button lost-btn';
-    lostBtn.title = 'Show portrait files that no character uses, and put back the ones you pick.';
-    lostBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> Find lost';
-    lostBtn.addEventListener('click', async () => {
-        lostBtn.disabled = true;
-        try {
-            if (await pickLostPortraits(char)) {
-                triggerReprocess();
-                onChange();
-            }
-        } finally {
-            lostBtn.disabled = false;
-        }
-    });
-
-    imgBtns.append(browseBtn, clearImgBtn, lostBtn);
+    imgBtns.append(browseBtn, clearImgBtn);
 
     return { preview, buttons: imgBtns };
 }

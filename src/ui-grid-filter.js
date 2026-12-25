@@ -19,12 +19,6 @@ import { getSettings } from './settings.js';
 let gridFilter = '';
 
 /** Everything about a character worth searching: their name, their other names, their category. */
-/** Whether a character shows under the search typed above the grid (everyone, with nothing typed). */
-export function matchesGridFilter(char) {
-    const needle = gridFilter.trim().toLowerCase();
-    return !needle || Boolean(char && cardHaystack(char).includes(needle));
-}
-
 export function cardHaystack(char) {
     return [
         char.name,

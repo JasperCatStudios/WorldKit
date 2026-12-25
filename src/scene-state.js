@@ -7,8 +7,6 @@ import { sceneFromChat, deviceScene } from './scene-header.js';
 import { repairSceneSettings, backgroundFor } from './scene-locations.js';
 import { repairWeatherSettings, isTouchDevice } from './weather-settings.js';
 import { classifyWeather } from './weather-kind.js';
-import { calendarClock } from './calendar-link.js';
-import { repairSpriteSettings } from './scene-sprites-core.js';
 import {
     SCENE_META_KEY, BG_MARK_KEY, SCENE_CHANGED_EVENT, backgroundCss, standAside, resolveLocation, sceneChanges, sceneKey,
 } from './scene-core.js';
@@ -36,8 +34,6 @@ let lastKey = '';
 let attached = false;
 let chatTimer = 0;
 let bgStatus = '';
-/** Why the background is left alone for now (Explore's map shows the place), or ''. */
-let bgHold = '';
 const statusListeners = new Set();
 
 /** The module's settings, repaired in place (a reference taken earlier is still the live one). */
@@ -46,7 +42,6 @@ export function sceneSettings() {
     if (!settings.scene || typeof settings.scene !== 'object' || Array.isArray(settings.scene)) settings.scene = {};
     const s = repairSceneSettings(settings.scene);
     s.weather = repairWeatherSettings(s.weather, { touch: isTouchDevice() });
-    s.sprites = repairSpriteSettings(s.sprites);
     return s;
 }
 
@@ -70,13 +65,6 @@ export function getScene() {
         if (out.source === 'device') {
             const now = deviceScene(new Date());
             for (const key of ['ms', 'hour', 'minute', 'weekday', 'dateText', 'timeText']) out[key] = now[key];
-        }
-        // The calendar's time, only while it is on and linked to Explore and weather. Place and weather stay the header's.
-        const told = calendarClock('explore');
-        if (told) {
-            for (const key of ['ms', 'hour', 'minute', 'weekday', 'dateText', 'timeText']) out[key] = told[key];
-            out.timeSource = 'calendar';
-            if (out.source === 'device') out.source = 'calendar';
         }
         return out;
     } catch {
@@ -225,9 +213,8 @@ function setBgStatus(text) {
 export function syncBackground() {
     const s = sceneSettings();
     let changed = false;
-    if (getSettings().enabled === false || !s.enabled || !s.backgrounds) setBgStatus('Background switching is off.');
+    if (!s.enabled || !s.backgrounds) setBgStatus('Background switching is off.');
     else if (!chatMeta()) setBgStatus('No chat is open.');
-    else if (bgHold) setBgStatus(bgHold);
     else if (!current?.location) setBgStatus('No place matched, so the background is left as it is.');
     else {
         const entry = s.locations.find(e => e.id === current.location.id);
@@ -243,17 +230,6 @@ export function syncBackground() {
     }
     notifyStatus();
     return changed;
-}
-
-/**
- * Leaves the chat background alone while `reason` is set (Explore's map is showing the place), and puts the place's
- * picture back once it is cleared.
- */
-export function holdBackground(reason = '') {
-    const next = String(reason || '');
-    if (next === bgHold) return;
-    bgHold = next;
-    syncBackground();
 }
 
 /* ---- switching on and off ----------------------------------------------------------------------------------------- */

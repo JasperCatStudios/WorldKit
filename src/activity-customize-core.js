@@ -7,7 +7,6 @@
  * Pure: no DOM, no SillyTavern imports, so node can test it.
  */
 
-import { stepsToText, stepsFromText } from './activity-kitchen-core.js';
 import { DEFAULT_TERMS } from './activity-terms.js';
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -47,14 +46,6 @@ export const KIND_EXAMPLES = Object.freeze({
     harvest: 'timing and growing (Fire Emblem: Cooking, Fishing, Gardening)',
     drill: 'skill drill',
     exam: 'certification exam',
-    meal: 'share a meal with a guest',
-    archery: 'aim and shoot at a range (Fire Emblem: Archery Range; Bleach: Kidō Range)',
-    rhythm: 'parry on the beat, with a song of your own if you like (Fire Emblem: Sparring; Bleach: Sparring Kata)',
-    chain: 'repeat a chain of signs that grows by one each time (Fire Emblem: Tome Recitation; Bleach: Kidō Incantation)',
-    dodge: 'stay out of everything that comes for 75 seconds (Fire Emblem: Mock Battle Gauntlet; Bleach: Cero Barrage)',
-    quest: 'a run with a job, another one in each world (Fire Emblem: Village Rescue; Bleach: Soul Burial; Black Clover: Dungeon Relic; Attack on Titan: Relay Across the District)',
-    flight: 'fly, ride or run through rings, or race (Fire Emblem: Flying and Riding)',
-    mission: 'Missions, a dungeon with a party of up to four, fights, loot and a rating',
 });
 
 /** What to tell a person about an activity whose kind this version does not know. */
@@ -118,10 +109,10 @@ export function seedsFromLines(text) {
 }
 
 /** Recipes as lines: "dish | description | wordsA, wordsB | hunger restored". Each group of words is one ingredient need (any word will do). */
-export const recipesToLines = (recipes) => (recipes || []).map(r => `${r.name} | ${r.desc || ''} | ${(r.needs || []).map(n => (n.any || []).join(', ')).join(' ; ')}${r.restore !== undefined && r.restore !== null ? ` | ${r.restore}` : r.steps ? ' | ' : ''}${r.steps ? ` | ${stepsToText(r.steps)}` : ''}`).join('\n');
+export const recipesToLines = (recipes) => (recipes || []).map(r => `${r.name} | ${r.desc || ''} | ${(r.needs || []).map(n => (n.any || []).join(', ')).join(' ; ')}${r.restore !== undefined && r.restore !== null ? ` | ${r.restore}` : ''}`).join('\n');
 export function recipesFromLines(text) {
     return String(text ?? '').split(/\r?\n/).map(line => {
-        const [name, desc, needs, restore, how] = line.split('|').map(p => p.trim());
+        const [name, desc, needs, restore] = line.split('|').map(p => p.trim());
         const n = clean(name, 50);
         if (!n) return null;
         const rest = Number.isFinite(Number(restore)) && String(restore ?? '').trim() !== '' ? Math.min(100, Math.max(0, Math.round(Number(restore)))) : null;
@@ -129,8 +120,7 @@ export function recipesFromLines(text) {
             const any = group.split(',').map(w => clean(w, 30).toLowerCase()).filter(Boolean).slice(0, 20);
             return any.length ? { label: any[0], any, qty: 1 } : null;
         }).filter(Boolean).slice(0, 4);
-        const steps = stepsFromText(how);
-        return { name: n, desc: clean(desc, 90), needs: list, ...(rest !== null ? { restore: rest } : {}), ...(steps.length > 1 ? { steps } : {}) };
+        return { name: n, desc: clean(desc, 90), needs: list, ...(rest !== null ? { restore: rest } : {}) };
     }).filter(Boolean).slice(0, 40);
 }
 

@@ -2,6 +2,23 @@
 // The default look: display scripts per tracker, in the order they run. Applied by the extension itself (see tracker-themes.js),
 // so nothing has to be imported into SillyTavern's Regex menu.
 export const DEFAULT_REGEXES = Object.freeze({
+    "bonds": [
+        {
+            "name": "Worldkit - Bonds Frame",
+            "find": "/<details>\\s{0,100}<summary>([^<]{0,200}?)(BOND TRACKER)([^<]{0,200}?)<\\/summary>((?:(?!<\\/details>)[\\s\\S])*)<\\/details>/g",
+            "replace": "<details style=\"background:rgba(24,24,37,0.6);border:1px solid #313244;border-left:4px solid #94e2d5;border-radius:4px;margin:3px 0;\"><summary style=\"background:linear-gradient(90deg, rgba(148,226,213,0.25), rgba(148,226,213,0.04));padding:10px 14px;font-weight:bold;color:#94e2d5;cursor:pointer;text-transform:uppercase;letter-spacing:0.5px;list-style:none;\">$1$2$3</summary><div style=\"padding:8px 14px 10px;font-size:0.9em;line-height:1.5;color:#cdd6f4;\">$4</div></details>"
+        },
+        {
+            "name": "Worldkit - Bond Bars (Positive)",
+            "find": "/-?[ \\t]{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\u2192\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\u2192\\s{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\|\\s{0,8}AFFECTION:\\s{0,8}(\\+?)(\\d{1,6})\\s{0,8}\\|\\s{0,8}TRUST:\\s{0,8}(-?)(\\d{1,6})\\s{0,8}\\|\\s{0,8}RESPECT:\\s{0,8}(-?)(\\d{1,6})(?:\\s{0,8}\\|\\s{0,8}DESIRE:\\s{0,8}(\\d{1,6}))?\\s{0,8}\\|\\s{0,8}LEVEL:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}(?=\\n|$|<)/gi",
+            "replace": "<div style=\"background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:6px;padding:15px;margin-bottom:12px;box-shadow:0 4px 10px rgba(0,0,0,0.3);\"><div style=\"text-align:center;font-size:1.1em;font-weight:bold;color:#cdd6f4;margin-bottom:4px;text-transform:uppercase;letter-spacing:1px;\">$1 <span style=\"color:#74c7ec;margin:0 8px;\">⟶</span> $2</div><div style=\"text-align:center;font-size:0.8em;color:#a6adc8;margin-bottom:12px;letter-spacing:0.5px;\">$10</div><div style=\"display:flex;flex-direction:column;gap:0;\"><div style=\"display:flex;align-items:center;gap:12px;\"><span style=\"width:110px;font-weight:bold;font-size:0.85em;text-align:right;color:#a6e3a1;text-shadow:1px 1px 2px #000;\">AFFECTION: $3$4</span><div style=\"flex-grow:1;height:14px;background:rgba(0,0,0,0.6);border-radius:7px;box-shadow:inset 0 1px 4px rgba(0,0,0,0.8);border:1px solid #313244;\"><div style=\"height:100%;border-radius:7px;background:linear-gradient(90deg,#94e2d5,#a6e3a1);box-shadow:0 0 8px rgba(166,227,161,0.5);width:min($4%,100%);\"></div></div></div><div style=\"display:flex;align-items:center;gap:12px;margin-top:12px;\"><span style=\"width:110px;font-weight:bold;font-size:0.85em;text-align:right;color:#89b4fa;text-shadow:1px 1px 2px #000;\">TRUST: $5$6</span><div style=\"flex-grow:1;height:14px;background:rgba(0,0,0,0.6);border-radius:7px;box-shadow:inset 0 1px 4px rgba(0,0,0,0.8);border:1px solid #313244;\"><div style=\"height:100%;border-radius:7px;background:linear-gradient(90deg,#74c7ec,#89b4fa);box-shadow:0 0 8px rgba(137,180,250,0.5);width:min($6%,100%);\"></div></div></div><div style=\"display:flex;align-items:center;gap:12px;margin-top:12px;\"><span style=\"width:110px;font-weight:bold;font-size:0.85em;text-align:right;color:#f9e2af;text-shadow:1px 1px 2px #000;\">RESPECT: $7$8</span><div style=\"flex-grow:1;height:14px;background:rgba(0,0,0,0.6);border-radius:7px;box-shadow:inset 0 1px 4px rgba(0,0,0,0.8);border:1px solid #313244;\"><div style=\"height:100%;border-radius:7px;background:linear-gradient(90deg,#fab387,#f9e2af);box-shadow:0 0 8px rgba(249,226,175,0.5);width:min($8%,100%);\"></div></div></div><div style=\"display:flex;align-items:center;gap:12px;overflow:hidden;max-height:calc((1$9 - 1) * 100px);margin-top:min(12px, calc((1$9 - 1) * 12px));\"><span style=\"width:110px;font-weight:bold;font-size:0.8em;text-align:right;color:#f5c2e7;text-shadow:1px 1px 2px #000;\">DESIRE: $9</span><div style=\"flex-grow:1;height:10px;background:rgba(0,0,0,0.6);border-radius:5px;box-shadow:inset 0 1px 4px rgba(0,0,0,0.8);border:1px solid #313244;\"><div style=\"height:100%;border-radius:5px;background:linear-gradient(90deg,#f5c2e7,#f38ba8);box-shadow:0 0 6px rgba(245,194,231,0.5);width:min(0$9%,100%);\"></div></div></div></div></div>"
+        },
+        {
+            "name": "Worldkit - Bond Bars (Negative)",
+            "find": "/-?[ \\t]{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\u2192\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\u2192\\s{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\|\\s{0,8}AFFECTION:\\s{0,8}(-)(\\d{1,6})\\s{0,8}\\|\\s{0,8}TRUST:\\s{0,8}(-?)(\\d{1,6})\\s{0,8}\\|\\s{0,8}RESPECT:\\s{0,8}(-?)(\\d{1,6})(?:\\s{0,8}\\|\\s{0,8}DESIRE:\\s{0,8}(\\d{1,6}))?\\s{0,8}\\|\\s{0,8}LEVEL:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}(?=\\n|$|<)/gi",
+            "replace": "<div style=\"background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:6px;padding:15px;margin-bottom:12px;box-shadow:0 4px 10px rgba(0,0,0,0.3);\"><div style=\"text-align:center;font-size:1.1em;font-weight:bold;color:#cdd6f4;margin-bottom:4px;text-transform:uppercase;letter-spacing:1px;\">$1 <span style=\"color:#74c7ec;margin:0 8px;\">⟶</span> $2</div><div style=\"text-align:center;font-size:0.8em;color:#a6adc8;margin-bottom:12px;letter-spacing:0.5px;\">$10</div><div style=\"display:flex;flex-direction:column;gap:0;\"><div style=\"display:flex;align-items:center;gap:12px;\"><span style=\"width:110px;font-weight:bold;font-size:0.85em;text-align:right;color:#f38ba8;text-shadow:1px 1px 2px #000;\">AFFECTION: $3$4</span><div style=\"flex-grow:1;height:14px;background:rgba(0,0,0,0.6);border-radius:7px;box-shadow:inset 0 1px 4px rgba(0,0,0,0.8);border:1px solid #313244;\"><div style=\"height:100%;border-radius:7px;background:linear-gradient(90deg,#eba0ac,#f38ba8);box-shadow:0 0 8px rgba(243,139,168,0.5);width:min($4%,100%);\"></div></div></div><div style=\"display:flex;align-items:center;gap:12px;margin-top:12px;\"><span style=\"width:110px;font-weight:bold;font-size:0.85em;text-align:right;color:#89b4fa;text-shadow:1px 1px 2px #000;\">TRUST: $5$6</span><div style=\"flex-grow:1;height:14px;background:rgba(0,0,0,0.6);border-radius:7px;box-shadow:inset 0 1px 4px rgba(0,0,0,0.8);border:1px solid #313244;\"><div style=\"height:100%;border-radius:7px;background:linear-gradient(90deg,#74c7ec,#89b4fa);box-shadow:0 0 8px rgba(137,180,250,0.5);width:min($6%,100%);\"></div></div></div><div style=\"display:flex;align-items:center;gap:12px;margin-top:12px;\"><span style=\"width:110px;font-weight:bold;font-size:0.85em;text-align:right;color:#f9e2af;text-shadow:1px 1px 2px #000;\">RESPECT: $7$8</span><div style=\"flex-grow:1;height:14px;background:rgba(0,0,0,0.6);border-radius:7px;box-shadow:inset 0 1px 4px rgba(0,0,0,0.8);border:1px solid #313244;\"><div style=\"height:100%;border-radius:7px;background:linear-gradient(90deg,#fab387,#f9e2af);box-shadow:0 0 8px rgba(249,226,175,0.5);width:min($8%,100%);\"></div></div></div><div style=\"display:flex;align-items:center;gap:12px;overflow:hidden;max-height:calc((1$9 - 1) * 100px);margin-top:min(12px, calc((1$9 - 1) * 12px));\"><span style=\"width:110px;font-weight:bold;font-size:0.8em;text-align:right;color:#f5c2e7;text-shadow:1px 1px 2px #000;\">DESIRE: $9</span><div style=\"flex-grow:1;height:10px;background:rgba(0,0,0,0.6);border-radius:5px;box-shadow:inset 0 1px 4px rgba(0,0,0,0.8);border:1px solid #313244;\"><div style=\"height:100%;border-radius:5px;background:linear-gradient(90deg,#f5c2e7,#f38ba8);box-shadow:0 0 6px rgba(245,194,231,0.5);width:min(0$9%,100%);\"></div></div></div></div></div>"
+        }
+    ],
     "vitals": [
         {
             "name": "Worldkit - Vitals Frame",
@@ -66,93 +83,6 @@ export const DEFAULT_REGEXES = Object.freeze({
             "name": "Worldkit - Internal States Collapse Spacing",
             "find": "/<\\/details>(?:\\s|<br\\s?\\/?>|<p>|<\\/p>|[\\r\\n]){1,100}<details/g",
             "replace": "</details><details"
-        },
-        {
-            "name": "Worldkit - Internal States Tidy Thoughts",
-            "find": "/(?<!(?:•|<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>)\\s*)(?<=\\S)[ \\t]*(?:—|–|-{1,2}|\\|)?[ \\t]*\\n?[ \\t]*(?=<b>\\s*(?:Body\\s*\\/\\s*Mood|Thought|Stance\\s*Lock)\\s*:?\\s*<\\/b>)/gi",
-            "replace": "<br>&nbsp;&nbsp;• "
-        },
-        {
-            "name": "Worldkit - Internal States Tidy Chekhov Bullets",
-            "find": "/(?<!•\\s*|<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>)(?<=\\S)[ \\t]*(?:[,;]|-(?=[ \\t]*\\[))?[ \\t]*\\n?[ \\t]*(?=\\[(?:BULLET|SEED)\\b)/gi",
-            "replace": "<br>&nbsp;&nbsp;• "
-        },
-        {
-            "name": "Worldkit - Internal States Tidy Agenda Step",
-            "find": "/[ \\t]*\\|[ \\t]*(\\(\\s*Step\\b[^)]*\\))/gi",
-            "replace": " $1"
-        },
-        {
-            "name": "Worldkit - Internal States Tidy Agenda Fields",
-            "find": "/[ \\t]*\\|[ \\t]*(?=(?:Agenda|Aware|Fibs|Circle|Goal|Plan)\\s*:)/gi",
-            "replace": "<br>&nbsp;&nbsp;• "
-        },
-        {
-            "name": "Worldkit - Internal States Tidy Sub Lines",
-            "find": "/(?<=\\S)(?<!<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>|&nbsp;)[ \\t]*\\n[ \\t]*(?=•)/g",
-            "replace": "<br>&nbsp;&nbsp;"
-        },
-        {
-            "name": "Worldkit - Internal States Tidy Entry Lines",
-            "find": "/(?<=\\S)(?<!<br\\s*\\/?>|<\\/summary>|<details\\b[^>]*>|<div\\b[^>]*>|<\\/div>|<\\/?p>|<\\/?li>|<ul>|<\\/ul>)([ \\t]*\\n?[ \\t]*)(?=-[ \\t]*(?:<b>|\\[[RTD]\\]))/g",
-            "replace": "<br>$1"
-        }
-    ],
-    "cognition": [
-        {
-            "name": "Worldkit - Cognition Frame",
-            "find": "/<details>\\s{0,8}<summary>([^<]{0,20}COGNITION[^<]{0,40})<\\/summary>/gi",
-            "replace": "<details open style=\"background:rgba(24,24,37,0.6);border:1px solid #313244;border-left:4px solid #cba6f7;border-radius:4px;margin:3px 0;padding:0 8px 6px;\"><summary style=\"background:linear-gradient(90deg, rgba(203,166,247,0.25), rgba(203,166,247,0.04));margin:0 -8px 4px;padding:10px 14px;font-weight:bold;color:#cba6f7;cursor:pointer;text-transform:uppercase;letter-spacing:0.5px;list-style:none;\">$1</summary>"
-        },
-        {
-            "name": "Worldkit - Cognition Deaths",
-            "find": "/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(death)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
-            "replace": "<div style=\"display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(243,139,168,0.22), rgba(243,139,168,0.02));border-left:3px solid #f38ba8;border-radius:3px;font-weight:bold;font-size:0.85em;color:#f38ba8;text-transform:uppercase;letter-spacing:0.5px;\"><span>$1</span><span style=\"font-size:0.85em;color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;\">$3</span></div>"
-        },
-        {
-            "name": "Worldkit - Cognition Closed",
-            "find": "/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(closed)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
-            "replace": "<div style=\"display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(166,227,161,0.22), rgba(166,227,161,0.02));border-left:3px solid #a6e3a1;border-radius:3px;font-weight:bold;font-size:0.85em;color:#a6e3a1;text-transform:uppercase;letter-spacing:0.5px;\"><span>$1</span><span style=\"font-size:0.85em;color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;\">$3</span></div>"
-        },
-        {
-            "name": "Worldkit - Cognition Opened",
-            "find": "/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(loop)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
-            "replace": "<div style=\"display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(249,226,175,0.22), rgba(249,226,175,0.02));border-left:3px solid #f9e2af;border-radius:3px;font-weight:bold;font-size:0.85em;color:#f9e2af;text-transform:uppercase;letter-spacing:0.5px;\"><span>$1</span><span style=\"font-size:0.85em;color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;\">$3</span></div>"
-        },
-        {
-            "name": "Worldkit - Cognition Groups",
-            "find": "/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(memory|event|knowledge|views|moment|story)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
-            "replace": "<div style=\"display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(137,180,250,0.22), rgba(137,180,250,0.02));border-left:3px solid #89b4fa;border-radius:3px;font-weight:bold;font-size:0.85em;color:#89b4fa;text-transform:uppercase;letter-spacing:0.5px;\"><span>$1</span><span style=\"font-size:0.85em;color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;\">$3</span></div>"
-        },
-        {
-            "name": "Worldkit - Cognition Standings",
-            "find": "/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(standing|reputation|now)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
-            "replace": "<div style=\"display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(148,226,213,0.22), rgba(148,226,213,0.02));border-left:3px solid #94e2d5;border-radius:3px;font-weight:bold;font-size:0.85em;color:#94e2d5;text-transform:uppercase;letter-spacing:0.5px;\"><span>$1</span><span style=\"font-size:0.85em;color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;\">$3</span></div>"
-        },
-        {
-            "name": "Worldkit - Cognition Row",
-            "find": "/-?[ \\t]{0,8}COGROW:\\s{0,8}([^|\\n<]{1,120}?)\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
-            "replace": "<div style=\"display:flex;align-items:flex-start;gap:8px;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:4px;padding:5px 12px;margin-bottom:4px;font-size:0.9em;line-height:1.45;color:#bac2de;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\"><b style=\"color:#cdd6f4;\">$1</b> $2</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$3\"></span></div>"
-        },
-        {
-            "name": "Worldkit - Cognition Note",
-            "find": "/-?[ \\t]{0,8}COGNOTE:\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
-            "replace": "<div style=\"display:flex;align-items:flex-start;gap:8px;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:4px;padding:5px 12px;margin-bottom:4px;font-size:0.9em;line-height:1.45;color:#bac2de;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\">$1</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$2\"></span></div>"
-        },
-        {
-            "name": "Worldkit - Cognition Standing Good",
-            "find": "/-?[ \\t]{0,8}COGSTAND:\\s{0,8}([^|\\n<]{1,200}?)\\s{0,8}\\|\\s{0,8}MOOD:\\s{0,8}(good)\\s{0,8}\\|\\s{0,8}BAND:\\s{0,8}([^|\\n<]{1,30}?)\\s{0,8}\\|\\s{0,8}AT:\\s{0,8}(\\d{1,3})\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
-            "replace": "<div style=\"display:flex;align-items:flex-start;gap:8px;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:4px;padding:5px 12px;margin-bottom:4px;font-size:0.9em;line-height:1.45;color:#bac2de;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\"><b style=\"color:#cdd6f4;\">$1</b> <span style=\"display:inline-block;color:#a6e3a1;border:1px solid #a6e3a1;border-radius:999px;padding:0 8px;margin-left:3px;font-size:0.82em;font-weight:bold;\">$3</span><span style=\"display:block;position:relative;height:5px;margin:7px 6px 6px;border-radius:999px;background:linear-gradient(90deg,#f38ba8,#45475a 50%,#a6e3a1);\"><span style=\"position:absolute;top:-3px;left:$4%;width:11px;height:11px;margin-left:-6px;box-sizing:border-box;border-radius:999px;background:#a6e3a1;border:2px solid #181825;\"></span></span>$5</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$6\"></span></div>"
-        },
-        {
-            "name": "Worldkit - Cognition Standing Even",
-            "find": "/-?[ \\t]{0,8}COGSTAND:\\s{0,8}([^|\\n<]{1,200}?)\\s{0,8}\\|\\s{0,8}MOOD:\\s{0,8}(even)\\s{0,8}\\|\\s{0,8}BAND:\\s{0,8}([^|\\n<]{1,30}?)\\s{0,8}\\|\\s{0,8}AT:\\s{0,8}(\\d{1,3})\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
-            "replace": "<div style=\"display:flex;align-items:flex-start;gap:8px;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:4px;padding:5px 12px;margin-bottom:4px;font-size:0.9em;line-height:1.45;color:#bac2de;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\"><b style=\"color:#cdd6f4;\">$1</b> <span style=\"display:inline-block;color:#a6adc8;border:1px solid #a6adc8;border-radius:999px;padding:0 8px;margin-left:3px;font-size:0.82em;font-weight:bold;\">$3</span><span style=\"display:block;position:relative;height:5px;margin:7px 6px 6px;border-radius:999px;background:linear-gradient(90deg,#f38ba8,#45475a 50%,#a6e3a1);\"><span style=\"position:absolute;top:-3px;left:$4%;width:11px;height:11px;margin-left:-6px;box-sizing:border-box;border-radius:999px;background:#a6adc8;border:2px solid #181825;\"></span></span>$5</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$6\"></span></div>"
-        },
-        {
-            "name": "Worldkit - Cognition Standing Poor",
-            "find": "/-?[ \\t]{0,8}COGSTAND:\\s{0,8}([^|\\n<]{1,200}?)\\s{0,8}\\|\\s{0,8}MOOD:\\s{0,8}(poor)\\s{0,8}\\|\\s{0,8}BAND:\\s{0,8}([^|\\n<]{1,30}?)\\s{0,8}\\|\\s{0,8}AT:\\s{0,8}(\\d{1,3})\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
-            "replace": "<div style=\"display:flex;align-items:flex-start;gap:8px;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:4px;padding:5px 12px;margin-bottom:4px;font-size:0.9em;line-height:1.45;color:#bac2de;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\"><b style=\"color:#cdd6f4;\">$1</b> <span style=\"display:inline-block;color:#f38ba8;border:1px solid #f38ba8;border-radius:999px;padding:0 8px;margin-left:3px;font-size:0.82em;font-weight:bold;\">$3</span><span style=\"display:block;position:relative;height:5px;margin:7px 6px 6px;border-radius:999px;background:linear-gradient(90deg,#f38ba8,#45475a 50%,#a6e3a1);\"><span style=\"position:absolute;top:-3px;left:$4%;width:11px;height:11px;margin-left:-6px;box-sizing:border-box;border-radius:999px;background:#f38ba8;border:2px solid #181825;\"></span></span>$5</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$6\"></span></div>"
         }
     ]
 });

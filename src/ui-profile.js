@@ -1,12 +1,13 @@
 import { getSettings } from './settings.js';
 import { readLoreEntry } from './character-fill.js';
 import { openLightbox } from './ui-portrait.js';
+import { bondSettings, getPerson } from './bonds.js';
 import { buildStatusCard } from './ui-vitals.js';
-import { buildRelationshipCard } from './ui-cognition.js';
 import { buildProfileTabs, buildLoreLinkBar, buildVoiceLine } from './ui-profile-tabs.js';
 import { buildPersonaToggle } from './ui-combat-section.js';
 import { applyFactionTheme, buildFactionBanner, safeWorld } from './ui-faction.js';
 import { activeCombatType } from './combat-access.js';
+import { levelFor, levelName, platonicValue, romanceState, METERS, METER_LABELS } from './bonds-core.js';
 
 /**
  * The character page you land on: what is known about somebody, laid out to be read.
@@ -198,12 +199,53 @@ export async function renderProfileView(char, container) {
     statusHost.className = 'sillynpc-cv-status';
     const drawStatus = () => statusHost.replaceChildren(buildStatusCard(char, { onChange: drawStatus }));
     try { drawStatus(); } catch (err) { console.warn('[Worldkit] could not draw the status card', err); }
-    // How this character and the player see each other in the open chat, from WorldKit Cognition.
+    // Status and Relationship sit side by side as two cards.
     const cards = document.createElement('div');
     cards.className = 'sillynpc-cv-cards';
-    cards.append(statusHost);
-    try { cards.append(buildRelationshipCard(char)); } catch (err) { console.warn('[Worldkit] could not draw the relationship card', err); }
+    const relCard = document.createElement('div');
+    relCard.className = 'sillynpc-cv-card sillynpc-cv-relationship';
+    const relTitle = document.createElement('div');
+    relTitle.className = 'snpc-vit-title';
+    relTitle.textContent = 'Relationship';
+    relCard.append(relTitle);
+    cards.append(statusHost, relCard);
     right.append(cards);
+
+    // Where they stand with the player, from the Bonds tab. Read only here; it is edited there.
+    try {
+        const bonds = bondSettings();
+        const person = bonds.enabled ? getPerson(char.name) : null;
+        if (person) {
+            // The level is read from the character's own edge (the lower of affection and trust);
+            // person.value mirrors it, and stays the fallback for a store not yet migrated.
+            const edge = person.edges?.toPlayer;
+            const value = edge ? platonicValue(edge) : (Number(person.value) || 0);
+            const { level, next } = levelFor(value, bonds.levels);
+            const chips = [chip('Bond', `${levelName(level, person)} (${value})`)];
+            if (edge) for (const k of METERS) chips.push(chip(METER_LABELS[k], String(edge[k])));
+            if (next) chips.push(chip('Next', `${levelName(next, person)} at ${next.min}`));
+            // Romance only while their side is switched on and the bond is Open.
+            const romance = romanceState(person, 'toPlayer', bonds.romanceLevels);
+            if (romance.active) chips.push(chip('Romance', `${romance.level ? romance.level.name : 'none yet'} (desire ${romance.desire})`));
+            if (!person.tracked) chips.push(chip('Tracking', 'off'));
+            const bondRow = chipRow('Bond', chips);
+            if (bondRow) relCard.append(bondRow);
+            const recent = person.history.slice(-4);
+            if (recent.length) {
+                const marks = recent.map(m => chip(m.label || m.type, m.date));
+                const historyRow = chipRow('Milestones', marks);
+                if (historyRow) relCard.append(historyRow);
+            }
+        }
+    } catch (err) {
+        console.warn('[Worldkit] could not read the bond for the profile', err);
+    }
+    if (relCard.children.length === 1) {
+        const none = document.createElement('small');
+        none.className = 'notes';
+        none.textContent = bondSettings().enabled ? 'No bond with you yet.' : 'The Bond Tracker is off.';
+        relCard.append(none);
+    }
 
     // ── The lore entry, read in after the rest is on screen ─────────────────
     //

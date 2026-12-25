@@ -3,7 +3,6 @@ import { requestOnConnection } from './connections.js';
 import { setStat, setMeta, setRank, setWeapon, setAbilities } from './combat-edit.js';
 import { MAX_ABILITIES } from './combat-abilities.js';
 import { ladderOf } from './combat-roles.js';
-import { isMov } from './combat-mov.js';
 
 /**
  * Generate a character's combat sheet from their lorebook entry (fork).
@@ -23,7 +22,6 @@ function describeType(type) {
     const lines = [];
     lines.push('Stats (id: label, usual range):');
     for (const s of type.stats) {
-        if (isMov(s)) continue; // The class gives it.
         const r = s.scale ? `${s.scale.min} to ${s.scale.max}` : 'any number';
         lines.push(`- ${s.id}: ${s.label}, ${r}`);
     }
@@ -81,7 +79,6 @@ export async function generateCombatSheet(record, type) {
 
     let applied = 0;
     for (const [id, v] of Object.entries(data.stats || {})) {
-        if (isMov(type.stats.find(s => s.id === id))) continue;
         if (setStat(record, type, id, v).ok && v !== '' && v !== null) applied++;
     }
     for (const [id, v] of Object.entries(data.meta || {})) {

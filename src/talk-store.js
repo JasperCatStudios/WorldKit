@@ -4,7 +4,7 @@ import { TALK_KEY, normalizeTalkStore, addTalkEntry, removeTalkEntry, isTalkKind
 
 /**
  * Where the games' and fights' table talk is kept (fork): the open chat's metadata, saved like
- * the rivalry record, so it goes wherever the chat goes. See talk-log.js.
+ * the rivalry record and the bonds, so it goes wherever the chat goes. See talk-log.js.
  */
 
 /** Fired with the kind ('games' or 'combat') after any change, so the vectors can follow. */

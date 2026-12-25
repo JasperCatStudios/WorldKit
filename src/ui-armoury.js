@@ -87,7 +87,7 @@ const heading = (text, hint) => {
 export function renderArmoury(host, rerender) {
     const type = activeCombatType();
     if (!type) {
-        host.append(el('p', 'notes', 'Pick world rules for this world in World Management first. Equipment holds their weapon tiers, kinds, tools and the Armoury.'));
+        host.append(el('p', 'notes', 'Pick a combat world type under Settings first. The Armoury holds that world\'s weapon tiers, kinds and tools.'));
         return;
     }
     const rules = gearRules(type);

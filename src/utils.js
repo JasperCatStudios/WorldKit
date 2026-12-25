@@ -1,6 +1,5 @@
 import { LOG_PREFIX, IMAGE_MAX_DIMENSION, IMAGE_PORTRAIT_MAX_DIMENSION, IMAGE_JPEG_QUALITY, debugLog, PRODUCT_NAME } from './constants.js';
 import { isAnimatedImage, ANIMATED_MAX_BYTES } from './animated-image.js';
-import { resolveImageFolder } from './image-folders-core.js';
 import { getContext } from '../../../../st-context.js';
 import { getSecretLabelById, resolveSecretKey, secret_state } from '../../../../secrets.js';
 
@@ -264,8 +263,35 @@ export async function pickAndProcessImages({ fullSize = false, multiple = true }
     });
 }
 
-// The folder names and the rule for which to read live in image-folders-core.js (pure, so node can test them).
-export { resolveImageFolder, DEFAULT_IMAGE_FOLDER, LEGACY_IMAGE_FOLDERS, imageFolders } from './image-folders-core.js';
+/**
+ * The single folder name a configured save route collapses to.
+ *
+ * The upload route sanitises this into one segment under user/images/, so anything
+ * path-like loses all but its last part: "images/sillynpc" is written to
+ * user/images/sillynpc, not user/images/images/sillynpc.
+ *
+ * One rule, shared by everything that touches the setting - the writer, the scanner that
+ * has to look in the same place, the panel that reports the destination, and the
+ * normaliser that cleans what is stored. Here rather than in api.js because settings.js
+ * needs it too and cannot import api.js, which imports settings.js.
+ *
+ * @param {string} configured
+ * @returns {string}
+ */
+export function resolveImageFolder(configured) {
+    return String(configured || '').split(/[\\/]/).map(part => part.trim()).filter(Boolean).pop() || DEFAULT_IMAGE_FOLDER;
+}
+
+/** Where portraits are saved unless told otherwise. */
+export const DEFAULT_IMAGE_FOLDER = 'world-kit';
+/** Where they were saved before the rename. Still read from, never written to. */
+export const LEGACY_IMAGE_FOLDERS = Object.freeze(['sillynpc', 'worldkit']);
+
+/** The folders portraits can be in: the current one, then the old ones. */
+export function imageFolders(configured) {
+    const now = resolveImageFolder(configured);
+    return [now, ...LEGACY_IMAGE_FOLDERS.filter(f => f !== now)];
+}
 
 /**
  * Where a configured save route will actually put a portrait, said out loud.
@@ -704,7 +730,7 @@ export function personaFileFromAvatar(src) {
 /**
  * The index of the latest message, which is what "how long ago" is measured against.
  *
- * Story age is counted in messages rather than in time: a story left for a week and picked up where
+ * Threads age in messages rather than in time: a story left for a week and picked up where
  * it stopped has not moved on, and one played hard for an hour has. Zero for an empty chat,
  * so nothing is scored as old before there is anything to be old relative to.
  *

@@ -1,7 +1,6 @@
 import { buildIndex } from './combat-migrate.js';
 import { ladderOf, rungIndex } from './combat-roles.js';
 import { withConflicts } from './combat-plan.js';
-import { isMov, MOV_MIN, MOV_MAX } from './combat-mov.js';
 
 /**
  * Reading combat tables out of lorebook text (fork).
@@ -111,21 +110,6 @@ function rankText(value) {
 }
 
 /**
- * Where a lore value sits on a ladder: a whole word rung first ("Trained", "Master (self-taught)"),
- * then a letter grade ("Rank SS", "A (Private training)"). Word ladders such as Novice to Master
- * used to fail here, because only one or two letters were read.
- */
-function rungOf(ladder, value) {
-    if (!ladder) return -1;
-    const raw = String(value ?? '').replace(/^\s*Rank\s+/i, '').trim();
-    const word = /^([^(,;]+?)\s*(?:[(,;]|$)/.exec(raw)?.[1] || '';
-    const byWord = word ? rungIndex(ladder, word) : -1;
-    if (byWord >= 0) return byWord;
-    const text = rankText(raw);
-    return text ? rungIndex(ladder, text) : -1;
-}
-
-/**
  * One table row, as writes onto a world type.
  *
  * Attribute names are matched through the type's loreImport.statMap (lore name -> the type's
@@ -142,7 +126,6 @@ export function mapRow(row, type, { rescaleValues = true } = {}) {
     const statMap = {};
     for (const [lore, ids] of Object.entries(imp.statMap || {})) statMap[foldName(lore)] = ids;
     const stats = new Set((type.stats || []).map(s => s.id));
-    const movIds = new Set((type.stats || []).filter(isMov).map(s => s.id));
     const { index, profs } = buildIndex(type);
 
     for (const [key, value] of Object.entries(row.attributes)) {
@@ -153,12 +136,6 @@ export function mapRow(row, type, { rescaleValues = true } = {}) {
         if (!ids) {
             const hit = index.get(foldName(key).replace(/ /g, ''));
             if (hit?.kind === 'stat') ids = [hit.id];
-        }
-        if (ids?.some(id => movIds.has(id))) {
-            // Steps, not a score: never rescaled, and nothing but a small number means anything.
-            if (n >= MOV_MIN && n <= MOV_MAX) writes.push({ target: 'stats.mov', value: Math.round(n), key });
-            else unknown.push({ key, value, reason: `MOV goes from ${MOV_MIN} to ${MOV_MAX}` });
-            continue;
         }
         const placed = (ids || []).filter(id => stats.has(id));
         if (!placed.length) { unknown.push({ key, value, reason: 'no matching stat' }); continue; }
@@ -173,7 +150,8 @@ export function mapRow(row, type, { rescaleValues = true } = {}) {
         const prof = id && type.proficiencies.find(p => p.id === id);
         if (!prof) { unknown.push({ key, value, reason: 'no matching proficiency' }); continue; }
         const ladder = ladderOf(type, prof.ladder);
-        const idx = rungOf(ladder, value);
+        const text = rankText(value);
+        const idx = text ? rungIndex(ladder, text) : -1;
         if (idx < 0) { unknown.push({ key, value, reason: 'rank is not on the ladder' }); continue; }
         writes.push({ target: `profs.${id}`, value: ladder.rungs[idx], key });
     }

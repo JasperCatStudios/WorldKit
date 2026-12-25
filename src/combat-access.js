@@ -1,15 +1,11 @@
-import { starterEnemies } from './combat-enemies.js';
 import { getSettings, saveSettings } from './settings.js';
 import { getType, listTypes, normalizeCombatPrefs, validateType } from './combat-types.js';
-import { normalizePendingDraft, pendingDraftRecord } from './combat-type-draft.js';
 import { normalizeOverlay, mergeAbilities, saveInOverlay, removeFromOverlay, resetInOverlay } from './combat-ability-overlay.js';
 import {
     normalizeGearOverlay, isGearOverlayEmpty, mergeGear, setLadder, resetLadder, saveKind, removeKind, resetKind,
     saveTool, removeTool, resetTool, saveCatalogueItem, removeCatalogueItem,
 } from './combat-gear-overlay.js';
 import { normalizeGear } from './combat-gear.js';
-import { normalizeGenericList, saveGenericClass, addGenericClass, removeGenericClass } from './combat-generic.js';
-import { enemyPortraitKey } from './portraits-core.js';
 
 /**
  * The combat module's view of the shared settings (fork).
@@ -28,26 +24,6 @@ export function combatLibrary() {
     const settings = getSettings();
     if (!settings.combatTypes || typeof settings.combatTypes !== 'object') settings.combatTypes = {};
     return settings.combatTypes;
-}
-
-/**
- * The world type you are making or editing and have not saved yet. Kept in the settings on every change, so leaving the
- * editor, switching tabs, closing the window or reloading SillyTavern never loses it. Only Save or Discard clears it.
- */
-export function pendingTypeDraft() {
-    return normalizePendingDraft(getSettings().combatTypeDraft);
-}
-
-export function keepTypeDraft(draft, editing) {
-    getSettings().combatTypeDraft = pendingDraftRecord(draft, editing);
-    saveSettings();
-}
-
-export function dropTypeDraft() {
-    const settings = getSettings();
-    if (settings.combatTypeDraft == null) return;
-    settings.combatTypeDraft = null;
-    saveSettings();
 }
 
 /** Your abilities and edits, per type id. */
@@ -183,9 +159,6 @@ export function isPersonaChar(char) {
     return String(char.category || '').trim().toLowerCase() === 'oc';
 }
 
-/** Whether the persona box on the card was ticked by hand: somebody only the player plays, so nobody to invite or to rank against. */
-export const isMarkedPersona = (char) => Boolean(char) && !char.isPlayer && char.isPersona === true;
-
 export function setPersonaChar(char, on) {
     char.isPersona = Boolean(on);
     saveSettings();
@@ -202,56 +175,3 @@ export function personaRecordFor(name) {
 /** Roster flags: disabled characters are not offered as opponents; hidden ones are not listed. */
 export const isCombatDisabled = (char) => Boolean(char?.combatDisabled);
 export const isCombatHidden = (char) => Boolean(char?.combatHidden);
-
-/* ------------------------------------------------------------- generic enemies (fork) */
-
-function enemyStore() {
-    const settings = getSettings();
-    if (!settings.combatEnemies || typeof settings.combatEnemies !== 'object' || Array.isArray(settings.combatEnemies)) settings.combatEnemies = {};
-    return settings.combatEnemies;
-}
-
-/** The generic enemy classes of a world type (no character card): the ones it comes with, until the list is changed. */
-export function genericClasses(typeId) {
-    return normalizeGenericList(enemyStore()[typeId] || starterEnemies(typeId));
-}
-
-export function saveGenericClassFor(typeId, cls) {
-    enemyStore()[typeId] = saveGenericClass(genericClasses(typeId), cls);
-    saveSettings();
-}
-
-/** Adds a new class and returns it as saved (with its own id). */
-export function addGenericClassFor(typeId, cls) {
-    enemyStore()[typeId] = addGenericClass(genericClasses(typeId), cls);
-    saveSettings();
-    return enemyStore()[typeId].at(-1);
-}
-
-/**
- * The record a generic enemy class keeps its portraits in, shaped like a character card (id, name, imageUrl,
- * images), so the portrait block, the writer and every protection characters have work on it unchanged. Made on
- * first use; the class's current name is written onto it, so Find lost can suggest files by name.
- */
-export function enemyPortraitHolder(typeId, cls) {
-    const settings = getSettings();
-    if (!settings.enemyPortraits || typeof settings.enemyPortraits !== 'object' || Array.isArray(settings.enemyPortraits)) settings.enemyPortraits = {};
-    const key = enemyPortraitKey(typeId, cls?.id);
-    if (!settings.enemyPortraits[key]) settings.enemyPortraits[key] = { id: key, name: '', imageUrl: '', images: [] };
-    const holder = settings.enemyPortraits[key];
-    holder.id = key;
-    if (cls?.name) holder.name = String(cls.name);
-    return holder;
-}
-
-/** The portrait a generic enemy class fights with, or '' when it has none. */
-export function enemyPortraitUrl(typeId, classId) {
-    return getSettings().enemyPortraits?.[enemyPortraitKey(typeId, classId)]?.imageUrl || '';
-}
-
-/** Taking a class away keeps its portraits: making it again under the same name gets them back. */
-export function removeGenericClassFor(typeId, id) {
-    // An empty list stays: somebody who wants none of them does not get them back.
-    enemyStore()[typeId] = removeGenericClass(genericClasses(typeId), id);
-    saveSettings();
-}

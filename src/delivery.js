@@ -3,12 +3,11 @@ import { extension_settings } from '../../../../extensions.js';
 import { placeWritingPrompt } from './prompt-slot.js';
 import { getSettings } from './settings.js';
 import { mergeRegexScripts } from './content-kit.js';
-import { CONTEXT_SAVERS, findSaver, cleanDepth, setSaverOn, setSaverDepth } from './context-savers.js';
 import { withTrackerSavers } from './saver-scripts.js';
 import { KNOWN_TAG_NAMES } from './eleven-tags.js';
 import { buildDeliveryPrompt, deliveryScripts, deliveryNames, normalizeDeliveryInject, DELIVERY_SCRIPT_IDS } from './delivery-core.js';
 import { deliveryCss, fontsUrl } from './delivery-style.js';
-import { toneTable, toneInline, offeredToneTable } from './alltalk.js';
+import { toneTable, toneInline } from './alltalk.js';
 import { debugLog } from './constants.js';
 
 /**
@@ -27,13 +26,7 @@ export function deliveryEnabled() {
 
 /** The instruction text: the owner's if they have written their own, else built from the tag names. */
 export function deliveryPromptText() {
-    const offered = offeredToneTable();
-    const names = Object.keys(offered);
-    if (!names.length) return '';
-    const own = String(getSettings().deliveryTagsPrompt ?? '').trim();
-    if (!own) return buildDeliveryPrompt(offered, getSettings().deliveryMeanings, { inline: toneInline() });
-    // Their own wording may name tags the voice engine cannot act on.
-    return names.length === Object.keys(toneTable()).length ? own : `${own}\n- Use only these delivery tags, whatever is listed above: ${names.map(n => `[${n}]`).join(', ')}.`;
+    return String(getSettings().deliveryTagsPrompt ?? '').trim() || buildDeliveryPrompt(toneTable(), getSettings().deliveryMeanings, { inline: toneInline() });
 }
 
 const POSITIONS = {
@@ -140,8 +133,9 @@ export function syncDeliveryScripts({ force = false } = {}) {
         const there = list.find(x => x?.id === s.id);
         return there && typeof there.disabled === 'boolean' ? { ...s, disabled: there.disabled } : s;
     });
-    extension_settings.regex = mergeRegexScripts(list, toWrite).merged;
-    syncContextSavers();
+    // The four tracker savers ship with the extension: any that is missing is added, one that is there is left as it is.
+    const withSavers = withTrackerSavers(mergeRegexScripts(list, toWrite).merged);
+    extension_settings.regex = withSavers.list;
     saveSettingsDebounced();
     debugLog('Delivery tag regex scripts brought up to date');
 }
@@ -175,30 +169,4 @@ export function applyDeliveryStyle() {
 export function applyDelivery({ force = false } = {}) {
     applyDeliveryPrompt();
     syncDeliveryScripts({ force });
-}
-
-/** Reapply Worldkit saver preferences after SillyTavern loads a regex preset. */
-export function syncContextSavers() {
-    const { list, added, updated } = withTrackerSavers(extension_settings.regex);
-    const settings = getSettings();
-    let changed = added > 0 || updated > 0;
-    const apply = (script, on, depth) => {
-        if (!script) return;
-        if (script.disabled !== !on) {
-            setSaverOn(script, on);
-            changed = true;
-        }
-        if (depth !== undefined && script.minDepth !== cleanDepth(depth)) {
-            setSaverDepth(script, depth);
-            changed = true;
-        }
-    };
-    for (const saver of CONTEXT_SAVERS) {
-        const preference = settings.contextSaverOptions?.[saver.key];
-        apply(findSaver(list, saver), preference?.on !== false, preference?.depth);
-    }
-    apply(list.find(script => script?.id === DELIVERY_SCRIPT_IDS.saver),
-        settings.deliverySaverOn !== false, settings.deliverySaverDepth ?? 2);
-    if (added || updated) extension_settings.regex = list;
-    if (changed) saveSettingsDebounced();
 }

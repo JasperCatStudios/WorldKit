@@ -1,6 +1,5 @@
 import { Popup, POPUP_TYPE } from '../../../../popup.js';
 import { saveSettings } from './settings.js';
-import { sceneFold, offLine } from './ui-scene-fold.js';
 import { promptListAvailable } from './prompt-slot.js';
 import { RESULT_ROLES, DEFAULT_RESULT_INSTRUCTIONS, normalizeResultInjection } from './result-injection.js';
 import { resultSettings, resultStatus, armResult, clearResult, previewResult } from './result-runtime.js';
@@ -11,11 +10,9 @@ import { resultSettings, resultStatus, armResult, clearResult, previewResult } f
  * prompt, a notice, the wording, and a preview. They apply to the report a finished fight or game leaves.
  *
  * @param {'combat'|'games'|'levelup'|'knives'|'activities'} id
- * @param {{ fold?: string, onMode?: (label: string) => void }} [opts] fold: inside a folding card (Writing Rules, Knives), so no
- *   heading, and the wording and the place in the prompt fold under this key; onMode is told the mode in a word
  * @returns {HTMLElement}
  */
-export function buildResultInjectionPanel(id, { fold = '', onMode } = {}) {
+export function buildResultInjectionPanel(id) {
     const what = { combat: 'fight', games: 'game', levelup: 'level-up', knives: 'twist', activities: 'activity' }[id] || 'result';
     const cfg = resultSettings(id);
     const save = () => saveSettings();
@@ -61,7 +58,7 @@ export function buildResultInjectionPanel(id, { fold = '', onMode } = {}) {
         return label;
     };
 
-    if (!fold) wrap.append(el('h4', 'sillynpc-combat-heading', id === 'levelup' ? 'Send level-ups to the story' : `Send the ${what} result to the story`));
+    wrap.append(el('h4', 'sillynpc-combat-heading', id === 'levelup' ? 'Send level-ups to the story' : id === 'knives' ? 'Knives: twists for the story' : `Send the ${what} result to the story`));
     wrap.append(el('small', 'notes',
         (id === 'levelup'
             ? 'When someone levels up after a fight, a line saying who and to what level goes into the prompt of the next story reply, with the instruction below. '
@@ -80,8 +77,6 @@ export function buildResultInjectionPanel(id, { fold = '', onMode } = {}) {
     ]) mode.append(new Option(label, value));
     mode.value = cfg.mode;
     wrap.append(row('Mode', mode));
-    const offNote = offLine('Off: nothing is sent. The settings below are used once you choose another mode.');
-    if (fold) wrap.append(offNote);
 
     // Random: chance and cooldown.
     const random = el('div');
@@ -159,8 +154,7 @@ export function buildResultInjectionPanel(id, { fold = '', onMode } = {}) {
     role.addEventListener('change', () => { cfg.role = RESULT_ROLES.includes(role.value) ? role.value : 'system'; save(); });
     place.append(row('Role', role));
     place.append(checkRow('Show a small notice when it is sent'  , 'notify'));
-    const placeFold = fold ? sceneFold(`${fold}/place`, 'Where it goes in the prompt', { inner: true }) : null;
-    if (placeFold) placeFold.body.append(place); else wrap.append(place);
+    wrap.append(place);
 
     // The wording.
     const instr = el('textarea', 'text_pole');
@@ -175,18 +169,14 @@ export function buildResultInjectionPanel(id, { fold = '', onMode } = {}) {
     const reset = el('button', 'menu_button', 'Reset the wording');
     reset.type = 'button';
     reset.addEventListener('click', () => { cfg.instruction = ''; instr.value = DEFAULT_RESULT_INSTRUCTIONS[id]; save(); });
-    const told = fold ? sceneFold(`${fold}/told`, 'What the model is told', { inner: true }) : null;
-    if (told) wrap.append(told.box, placeFold.box);
-    (told?.body || wrap).append(el('label', 'sillynpc-setting-label', 'Instruction'), instr, el('small', 'notes', (isKnives ? '<<user>> is replaced by your name. The twist itself is always sent first.' : '<<user>> is replaced by your name. The report itself is always sent first.')), reset);
+    wrap.append(el('label', 'sillynpc-setting-label', 'Instruction'), instr, el('small', 'notes', (isKnives ? '<<user>> is replaced by your name. The twist itself is always sent first.' : '<<user>> is replaced by your name. The report itself is always sent first.')), reset);
 
     const showFor = () => {
         random.style.display = cfg.mode === 'random' ? '' : 'none';
         manual.style.display = cfg.mode === 'manual' ? '' : 'none';
         const off = cfg.mode === 'off';
         preview.style.display = off ? 'none' : '';
-        place.style.display = off && !fold ? 'none' : '';
-        offNote.style.display = off ? '' : 'none';
-        onMode?.({ off: 'Off', always: 'Always', random: 'Random', manual: 'Manual' }[cfg.mode] || '');
+        place.style.display = off ? 'none' : '';
         status.style.display = off ? 'none' : '';
     };
     mode.addEventListener('change', () => {

@@ -5,7 +5,6 @@ import { LOG_PREFIX, extensionName, debugLog, PRODUCT_NAME } from './src/constan
 import { getContext } from '../../../st-context.js';
 import { initSettings, loadCharacters, saveSettings, getSettings } from './src/settings.js';
 import { repairDefaultImages } from './src/default-portraits.js';
-import { repairPortraits } from './src/portraits.js';
 import { 
     openManagePopup
 } from './src/ui-manage.js';
@@ -30,32 +29,23 @@ import { noteActivatedLore } from './src/activated-lore.js';
 import { setDebugLogging } from './src/constants.js';
 import { describeChatConnection } from './src/utils.js';
 import { applyDialogueFormatPrompt } from './src/dialogue-format.js';
-import { applyDeliveryPrompt, syncDeliveryScripts, syncContextSavers, applyDeliveryStyle, ensureDeliveryScriptsOn } from './src/delivery.js';
+import { applyDeliveryPrompt, syncDeliveryScripts, applyDeliveryStyle, ensureDeliveryScriptsOn } from './src/delivery.js';
 import { reloadCurrentChat } from '../../../../script.js';
 import { placeWritingPrompt } from './src/prompt-slot.js';
 import { applyBanList } from './src/banlist.js';
 import { applyHistoryInjection } from './src/history-inject.js';
-import { initWho } from './src/who-run.js';
-import { whoIs, askWho, keyOf } from './src/who.js';
 import { initTts } from './src/tts.js';
 import { primeLore } from './src/profile-text.js';
 import { initInternalStates } from './src/internal-states.js';
-import { initOldBondsCleanup } from './src/old-bonds-cleanup.js';
-import { initCognition } from './src/cognition.js';
-import { initCognitionArchive } from './src/cognition-archive.js';
-import { initCognitionInject } from './src/cognition-inject.js';
-import { initCognitionExtract } from './src/cognition-extract.js';
-import { initCognitionEmotion } from './src/cognition-emotion.js';
-import { initOldMemoryCleanup } from './src/old-memory-cleanup.js';
+import { initBonds } from './src/bonds.js';
 import { initVitals } from './src/vitals.js';
+import { initThreads } from './src/threads-runtime.js';
 import { initResultInjection } from './src/result-runtime.js';
 import { initVitalsSection } from './src/vitals-section.js';
 import { initInventory } from './src/inventory.js';
 import { initIdentity } from './src/identity.js';
 import { initSceneHeaderPrompt } from './src/scene-header-inject.js';
-import { initChatKeys } from './src/chat-keys.js';
 import { initSound } from './src/sound-runtime.js';
-import { initTagFilter } from './src/tag-filter.js';
 import { initInventorySection } from './src/inventory-section.js';
 import { initVectors } from './src/vectors.js';
 import { recordModuleLoad } from './src/module-panes.js';
@@ -151,12 +141,6 @@ function wireAvatarClicks() {
         // Default-image case: this name has no card. Offer both readings of that - a
         // person nobody has carded yet, or another name for somebody already carded.
         const speakerName = avatar.dataset.charName || '';
-        // Several cards have this name and nothing told which: that is the question, not a new card.
-        const { card, among } = whoIs(speakerName);
-        if (!card && among.length > 1) {
-            askWho(speakerName, among, { again: true });
-            return;
-        }
         const choice = await askAboutUnknownSpeaker(speakerName);
         if (!choice) return;
 
@@ -216,7 +200,7 @@ async function askAboutUnknownSpeaker(speakerName) {
     for (const char of existing) {
         const option = document.createElement('option');
         option.value = char.id;
-        option.textContent = keyOf(char);
+        option.textContent = char.name;
         group.append(option);
     }
     select.append(group);
@@ -240,7 +224,6 @@ async function askAboutUnknownSpeaker(speakerName) {
 jQuery(async () => {
     try {
         initSettings();
-        initChatKeys();
         // The characters live in their own file: read it before anything looks at them.
         await loadCharacters();
         // Before the first request, so a saved choice is in force for it.
@@ -255,9 +238,6 @@ jQuery(async () => {
         // as it is, so nothing needs to wait for it to become a file on disk. Failures are
         // logged and tried again next time.
         repairDefaultImages().catch(err => console.warn(LOG_PREFIX, 'Portrait repair failed', err));
-        // Also not awaited: portraits still held as data go to disk, and a character gets back any portrait file named
-        // after its id that its list lost. Nothing is deleted.
-        repairPortraits().catch(err => console.warn(LOG_PREFIX, 'Character portrait repair failed', err));
         initStatusLogic();
         // Narrator Rules was removed: take out whatever an earlier version left in the prompt or the prompt list.
         try { placeWritingPrompt('sillynpc-narrator-rules', '', { inList: false }); } catch (err) { debugLog('Narrator rules cleanup failed', err); }
@@ -265,35 +245,15 @@ jQuery(async () => {
         await addSettingsPanel();
         wireAvatarClicks();
         try {
-            initWho();
-        } catch (whoErr) {
-            console.error(LOG_PREFIX, 'initWho failed', whoErr);
-        }
-        try {
             initTts();
             try { syncDeliveryScripts(); applyDeliveryStyle(); } catch (err) { debugLog('Delivery tag scripts not synced', err); }
             initImagePromptInjection();
             initInternalStates();
-            // The Bond Tracker was removed: this takes what it left out of the regex list and each opened chat.
+            // Its own guard: a bonds fault must not stop the modules registered after it.
             try {
-                initOldBondsCleanup();
-            } catch (cleanupErr) {
-                console.error(LOG_PREFIX, 'Old bonds cleanup failed', cleanupErr);
-            }
-            try {
-                initCognition();
-                initCognitionArchive();
-                initCognitionInject();
-                initCognitionExtract();
-                initCognitionEmotion();
-            } catch (cognitionErr) {
-                console.error(LOG_PREFIX, 'initCognition failed', cognitionErr);
-            }
-            try {
-                // The Memory module was removed: this takes what it left out of each opened chat.
-                initOldMemoryCleanup();
-            } catch (cleanupErr) {
-                console.error(LOG_PREFIX, 'Old memory cleanup failed', cleanupErr);
+                initBonds();
+            } catch (bondsErr) {
+                console.error(LOG_PREFIX, 'initBonds failed', bondsErr);
             }
             try {
                 initVitals();
@@ -323,16 +283,16 @@ jQuery(async () => {
                 console.error(LOG_PREFIX, 'initSound failed', soundErr);
             }
             try {
-                initTagFilter();
-            } catch (tagErr) {
-                console.error(LOG_PREFIX, 'initTagFilter failed', tagErr);
-            }
-            try {
                 initResultInjection();
             } catch (resultErr) {
                 console.error(LOG_PREFIX, 'initResultInjection failed', resultErr);
             }
-            // After the trackers and before the modules: its GENERATION_STARTED search is put first,
+            try {
+                initThreads();
+            } catch (threadsErr) {
+                console.error(LOG_PREFIX, 'initThreads failed', threadsErr);
+            }
+            // After the bonds and before the modules: its GENERATION_STARTED search is put first,
             // so it finishes before any module reads its picks. Off by default; off changes nothing.
             try {
                 initVectors();
@@ -416,14 +376,10 @@ jQuery(async () => {
         });
 
         // A connection profile can carry a Regex preset, which switches off every script not in it, ours included. Put the
-        // savers and delivery scripts back into their Worldkit configuration.
+        // delivery scripts back on and redraw the chat, which was drawn while they were off.
         eventSource.on(event_types.CONNECTION_PROFILE_LOADED, async () => {
-            try {
-                syncContextSavers();
-                if (ensureDeliveryScriptsOn()) await reloadCurrentChat();
-            } catch (err) { debugLog('Worldkit regex scripts not restored after a profile change', err); }
+            try { if (ensureDeliveryScriptsOn()) await reloadCurrentChat(); } catch (err) { debugLog('Delivery scripts not restored after a profile change', err); }
         });
-        eventSource.on(event_types.CHAT_CHANGED, syncContextSavers);
         eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, onMessageRendered);
         eventSource.on(event_types.USER_MESSAGE_RENDERED, onMessageRendered);
         eventSource.on(event_types.MESSAGE_UPDATED, onMessageRendered);
@@ -446,19 +402,12 @@ jQuery(async () => {
         // Entries written before they carried a heading are named here, once, rather than
         // waiting to be regenerated by hand. It writes only where something differs, so a
         // chat switch with nothing to fix touches no files.
-        // Both load and save the same lorebooks, so they run one after the other: run side by
-        // side, whichever saved last threw the other's change away.
-        eventSource.on(event_types.CHAT_CHANGED, async () => {
-            try {
-                await repairEntryIdentities();
-            } catch (err) {
-                console.error(LOG_PREFIX, 'Naming lorebook entries failed', err);
-            }
-            try {
-                await syncLorebookScope();
-            } catch (err) {
-                console.error(LOG_PREFIX, 'syncLorebookScope failed', err);
-            }
+        eventSource.on(event_types.CHAT_CHANGED, () => {
+            repairEntryIdentities().catch(err =>
+                console.error(LOG_PREFIX, 'Naming lorebook entries failed', err));
+        });
+        eventSource.on(event_types.CHAT_CHANGED, () => {
+            syncLorebookScope().catch(err => console.error(LOG_PREFIX, 'syncLorebookScope failed', err));
         });
         eventSource.on(event_types.CHARACTER_EDITED, () => {
             try {
@@ -470,8 +419,6 @@ jQuery(async () => {
 
         eventSource.on('sillynpc-player-portrait-changed', () => {
             try {
-                // The player's picture is not part of the chat's render signature.
-                invalidateChatRender();
                 reprocessAllMessages();
             } catch (err) {
                 console.error(LOG_PREFIX, 'player portrait refresh failed', err);

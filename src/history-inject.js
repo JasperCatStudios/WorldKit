@@ -3,7 +3,6 @@ import { getContext } from '../../../../st-context.js';
 import { getSettings, saveSettings } from './settings.js';
 import { listRecords } from './rivalry.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
-import { cardNamed, forStory } from './who.js';
 import { charactersMentionedIn } from './mentions.js';
 import { normalizeInject, selectOpponents, buildInjection, buildInjectionWithin, recordsSentAsTalk } from './rivalry-inject-core.js';
 import { currentPicks, currentSentTalk, vectorSettings, currentRivalryRoom, setRecallStats } from './vector-service.js';
@@ -58,12 +57,10 @@ function appliesFor(opts) {
     }
     if (opts.trigger === 'mentioned') {
         const chat = getContext()?.chat || [];
-        // What you have just typed counts too: it may not be in the chat yet when this runs.
-        let typed = '';
-        try { typed = String(document.getElementById('send_textarea')?.value || ''); } catch { /* no page */ }
-        const text = [...chat.slice(-opts.scanDepth).map(m => String(m?.mes || '')), typed].join('\n');
+        const text = chat.slice(-opts.scanDepth).map(m => String(m?.mes || '')).join('\n');
+        const known = getSettings().characters || [];
         return (name) => {
-            const rec = cardNamed(name);
+            const rec = known.find(c => String(c.name).toLowerCase() === String(name).toLowerCase());
             if (rec) return charactersMentionedIn(text, [rec]).length > 0;
             return text.toLowerCase().includes(String(name).toLowerCase());
         };
@@ -125,5 +122,5 @@ export function applyHistoryInjection() {
     if (!settings.enabled || !opts.enabled) { clear(); return; }
     const text = currentInjection({ record: true });
     if (!text) { clear(); return; }
-    setExtensionPrompt(KEY, forStory(text), POSITIONS[opts.position], opts.depth, false, ROLES[opts.role]);
+    setExtensionPrompt(KEY, text, POSITIONS[opts.position], opts.depth, false, ROLES[opts.role]);
 }

@@ -10,11 +10,8 @@ import {
     canParent, pathLabel, badRegex, backgroundFor,
 } from './scene-locations.js';
 import { describeScene } from './scene-core.js';
-import { sceneFold } from './ui-scene-fold.js';
 import { renderWeatherSection } from './ui-scene-weather.js';
 import { syncSceneWeather } from './scene-weather.js';
-import { renderSpriteSection } from './ui-scene-sprites.js';
-import { syncSceneSprites } from './scene-sprites.js';
 
 /**
  * The Scene pane on the Modules tab (fork). Draws only: the rules are in scene-locations.js and scene-core.js, the
@@ -58,50 +55,66 @@ function worldSelect(labels, value, { any = 'All worlds', none = '' } = {}) {
     return select;
 }
 
-/** Puts a drop-down in its place, but leaves the one there alone while it would look the same, or while it is in use. */
-function putSelect(host, select) {
-    const old = host.querySelector('select');
-    if (old && old.value === select.value && [...old.options].map(o => o.text).join('\n') === [...select.options].map(o => o.text).join('\n')) return;
-    redrawWhenIdle(host, () => host.replaceChildren(select));
-}
-
 /**
  * @param {HTMLElement} pane
  * @param {{ live?: boolean, head?: HTMLElement, makeSwitch?: Function }} ctx
  */
 export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     const s = sceneSettings();
-    // Everything under the one line of the header: only there while the module is on.
-    const parts = el('div', 'sillynpc-scene-parts');
-    parts.hidden = !s.enabled;
     // Filled in below for the live pane; the head switch can be clicked before (or without) it.
     let drawStatus = () => {};
     if (head && typeof makeSwitch === 'function') {
         // The weather follows this switch too: it starts or stops with it.
-        head.append(makeSwitch(s.enabled, (on) => { setSceneEnabled(on); syncSceneWeather(); syncSceneSprites(); parts.hidden = !on; drawStatus(); }));
+        head.append(makeSwitch(s.enabled, (on) => { setSceneEnabled(on); syncSceneWeather(); drawStatus(); }));
     }
 
     // Where the scene comes from, said first: nothing here is typed in, and nothing is asked in a separate request.
     const source = el('div', 'sillynpc-scene-source notes');
     source.style.cssText = 'margin: 0 0 8px; padding: 8px 10px; border-left: 3px solid var(--SmartThemeQuoteColor, #7aa7d9); border-radius: 4px; background: rgba(128, 128, 128, .1);';
-    source.append(
-        document.createTextNode('The main API call. The story model writes the scene header (date, time, place and weather) at the top of every reply, '
+    source.append(el('b', '', 'Where this gets its information: '),
+        document.createTextNode('the main API call. The story model writes the scene header (date, time, place and weather) at the top of every reply, '
             + 'and this module reads it, so you never enter any of it. If your preset does not already ask for that header, switch on '
-            + 'Writing Rules, Scene Header and Worldkit adds the instruction for you. It looks like '
-            + '[ Time 07:24 AM | Friday, May 01, 1180 | \u{1F4CD} Harbour Inn - Common Room | Drizzle ]. With no header the time is your '
-            + 'device\'s and the place stays the last one known.'));
-    source.classList.add('sillynpc-scene-intro');
-    const about = sceneFold('about', 'Where this gets its information');
-    about.body.append(source);
+            + 'Writing Rules, Scene Header and Worldkit adds the instruction for you.'));
+    pane.append(source);
+
+    pane.append(el('small', 'notes sillynpc-scene-intro',
+        'Reads where and when the story is from the scene header at the top of each reply '
+        + '([ Time 07:24 AM | Friday, May 01, 1180 | \u{1F4CD} Harbour Inn - Common Room | Drizzle ]). With no header the time '
+        + 'is your device\'s and the place stays the last one known. The places below are one map for every world; '
+        + 'a world label only sorts them.'));
 
     if (!live) {
-        for (const title of ['Status', 'Calendar', 'Presets', 'Birthdays and events', 'Places and backgrounds', 'Test a place', 'Location map', 'Explore maps', 'Weather effects', 'Try a weather', 'Which weathers to draw',
-            'Performance test', 'Expression sprites', 'Who\'s showing in this scene', 'Where they stand and how big', 'Which expression shows',
-            'Brightness, moves and marks', 'Each person: pictures, size and place', 'Where this gets its information']) pane.append(el('h4', 'sillynpc-combat-heading', title));
+        for (const title of ['Status', 'Test a place', 'Location map']) pane.append(el('h4', 'sillynpc-combat-heading', title));
         return;
     }
 
+    /* ---- switches ---- */
+    const bgRow = el('label', 'sillynpc-pane-opt sillynpc-scene-opt');
+    bgRow.append(
+        makeSwitch ? makeSwitch(s.backgrounds, (on) => { setBackgroundsEnabled(on); drawStatus(); }) : el('span'),
+        el('span', '', 'Switch the chat background to the place\'s picture'),
+    );
+    const matchRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
+    matchRow.append(el('label', '', 'Match places of'));
+    const matchHost = el('span');
+    matchRow.append(matchHost);
+    const drawMatchWorld = () => {
+        const select = worldSelect(worldLabels(s.locations), s.matchWorld, { any: 'every world' });
+        select.title = 'Only places with this world label, or with none, are matched. Use it when two worlds both have a "Library".';
+        select.addEventListener('change', () => { s.matchWorld = select.value; saveSceneSettings(); rematchScene(); runTest(); });
+        matchHost.replaceChildren(select);
+    };
+    pane.append(bgRow, matchRow);
+
+    /* ---- weather effects ---- */
+    if (typeof makeSwitch === 'function') {
+        try { renderWeatherSection(pane, { makeSwitch }); } catch (err) {
+            pane.append(el('p', 'notes', `The weather section failed to draw: ${err?.message || err}`));
+        }
+    }
+
     /* ---- status ---- */
+    pane.append(el('h4', 'sillynpc-combat-heading', 'Status'));
     const status = el('div', 'sillynpc-scene-status');
     const statusLine = el('div', 'notes');
     const statusBg = el('div', 'notes');
@@ -112,7 +125,7 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     drawStatus = () => {
         statusActions.replaceChildren();
         if (!s.enabled) {
-            statusLine.textContent = 'The Scene module is off. Switch it on to read where and when the story is.';
+            statusLine.textContent = 'The Scene module is off. Turn it on with the switch above.';
             statusBg.textContent = '';
             return;
         }
@@ -148,42 +161,14 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
         drawStatus();
     });
 
-    /* ---- places and backgrounds ---- */
-    // In this order: time, places, looks, help. The calendar and Explore are drawn into their places by modules/scene/scene.js.
-    const group = (title) => { const g = el('section', 'sillynpc-scene-group'); g.append(el('h4', 'sillynpc-combat-heading', title)); parts.append(g); return g; };
-    pane.append(parts);
-    const timeGroup = group('Time');
-    const placeGroup = group('Places');
-    const looksGroup = group('Looks');
-    const helpGroup = group('Help');
-    const places = sceneFold('places', 'Places and backgrounds', {
-        line: 'Switches the chat background to the picture of the place.',
-        main: { on: s.backgrounds, makeSwitch, set: (on) => { setBackgroundsEnabled(on); drawStatus(); } },
-    });
-    placeGroup.append(places.box);
-    const sayPlaces = () => places.say(`${s.locations.length} place${s.locations.length === 1 ? '' : 's'}`);
-    const matchRow = el('div', 'sillynpc-setting-row sillynpc-scene-row');
-    matchRow.append(el('label', '', 'Match places of'));
-    const matchHost = el('span');
-    matchRow.append(matchHost);
-    const drawMatchWorld = () => {
-        const select = worldSelect(worldLabels(s.locations), s.matchWorld, { any: 'every world' });
-        select.title = 'Only places with this world label, or with none, are matched. Use it when two worlds both have a "Library".';
-        select.addEventListener('change', () => { s.matchWorld = select.value; saveSceneSettings(); rematchScene(); runTest(); });
-        putSelect(matchHost, select);
-    };
-    places.body.append(matchRow);
-
     /* ---- test box ---- */
-    const testFold = sceneFold('places/test', 'Test a place', { inner: true });
-    const mapFold = sceneFold('places/map', 'Location map', { inner: true });
-    places.body.append(mapFold.box, testFold.box);
+    pane.append(el('h4', 'sillynpc-combat-heading', 'Test a place'));
     const testInput = el('input', 'text_pole sillynpc-scene-test');
     testInput.type = 'text';
     testInput.placeholder = 'Type a place, e.g. Harbour Inn - Common Room';
     testInput.value = ui.test;
     const testOut = el('div', 'sillynpc-scene-explain');
-    testFold.body.append(testInput, testOut);
+    pane.append(testInput, testOut);
     const runTest = () => {
         ui.test = testInput.value;
         testOut.replaceChildren();
@@ -198,8 +183,9 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     testInput.addEventListener('input', runTest);
 
     /* ---- the map ---- */
-    mapFold.body.append(el('small', 'notes',
-        'One map for every world; a world label only sorts the places. A place matches when its name or an alias equals the place text, or one part of it ("Harbour Inn - Common Room" '
+    pane.append(el('h4', 'sillynpc-combat-heading', 'Location map'));
+    pane.append(el('small', 'notes',
+        'A place matches when its name or an alias equals the place text, or one part of it ("Harbour Inn - Common Room" '
         + 'has the parts "Harbour Inn" and "Common Room"). Tick Regex to write a regular expression instead. A parent\'s '
         + 'name never matches its children, and when two places match equally well nothing is picked. A place without a '
         + 'picture uses its parent\'s.'));
@@ -217,18 +203,7 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     toolbar.append(filterHost, add, imp, exp, refresh, file);
     const said = el('div', 'notes sillynpc-scene-said');
     const list = el('div', 'sillynpc-scene-tree');
-    mapFold.body.append(toolbar, said, list);
-
-    /* ---- weather effects ---- */
-    if (typeof makeSwitch === 'function') {
-        try { renderWeatherSection(looksGroup, { makeSwitch }); } catch (err) {
-            looksGroup.append(el('p', 'notes', `The weather section failed to draw: ${err?.message || err}`));
-        }
-        try { renderSpriteSection(looksGroup, { makeSwitch }); } catch (err) {
-            looksGroup.append(el('p', 'notes', `The sprites section failed to draw: ${err?.message || err}`));
-        }
-        helpGroup.append(about.box);
-    }
+    pane.append(toolbar, said, list);
 
     const say = (text) => { said.textContent = text; };
 
@@ -236,7 +211,7 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
         const select = worldSelect(worldLabels(s.locations), ui.world, { any: 'All worlds', none: 'No world label' });
         select.title = 'Show only places with this world label.';
         select.addEventListener('change', () => { ui.world = select.value; drawList(); });
-        putSelect(filterHost, select);
+        filterHost.replaceChildren(select);
     };
 
     /** After a change that can change what matches: the scene and the test box are read again. */
@@ -248,7 +223,6 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     };
 
     const drawList = () => {
-        sayPlaces();
         drawFilter();
         drawMatchWorld();
         list.replaceChildren();
@@ -498,5 +472,4 @@ export function renderScenePane(pane, { live = true, head, makeSwitch } = {}) {
     runTest();
     drawStatus();
     if (!backgroundFiles) loadPictures();
-    return { time: timeGroup, places: placeGroup };
 }

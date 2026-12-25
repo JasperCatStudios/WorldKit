@@ -14,7 +14,6 @@ import { getContext } from '../../../../st-context.js';
 import { power_user } from '../../../../power-user.js';
 import { setUserAvatar, getUserAvatar } from '../../../../personas.js';
 import { getSettings, saveSettings, defaultSettings, normaliseStatDefs } from './settings.js';
-import { findCardForName, resolveCanonicalName, cardNamed, keyOf, whoIs } from './who.js';
 import { LOG_PREFIX, PRODUCT_NAME, debugLog, isStaticField } from './constants.js';
 import { splitValue, ceilingFromValue } from './utils.js';
 import { getIgnoredSpeakerLabels, normaliseSpeakerLabel } from './speaker-labels.js';
@@ -712,7 +711,7 @@ export function getChatSystem() {
 }
 
 /** Ties the open chat to the system in use. */
-export function rememberChatSystem() {
+function rememberChatSystem() {
     const metadata = getMetadata();
     if (!metadata || !hasOpenChat()) return false;
 
@@ -1335,9 +1334,7 @@ export function applyUpdate(update, options = {}) {
 
     // Findings for characters with nowhere to keep them, reported rather than dropped.
     const offstageSkipped = [];
-    // Through loadStateFromMetadata, which drops a state kept for a chat no longer open; reading
-    // committedState straight could copy the last chat's state into this one.
-    const state = structuredClone(loadStateFromMetadata());
+    const state = structuredClone(committedState || loadStateFromMetadata());
     let statedPlayerCollections = false;
     
     // Decrement tombstones whenever a new update is processed (likely a new AI message)
@@ -1469,9 +1466,7 @@ export function applyUpdate(update, options = {}) {
         let charData = stateCharMap.get(lowerUpdName);
         
         // Find character definition in settings
-        const found = whoIs(canonicalUpdName);
-        // One of several cards of the name is the finder's to tell; not settled, it is nobody's.
-        let matchedChar = found.among.length > 1 || found.how === 'faction' ? found.card : settingsCharMap.get(lowerUpdName) || settingsCharRegexList.find(r => r.regex.test(updChar.name))?.char;
+        let matchedChar = settingsCharMap.get(lowerUpdName) || settingsCharRegexList.find(r => r.regex.test(updChar.name))?.char;
 
         // In 'speakers' mode presence is decided by what appeared in the message, so a
         // character the model invents in its JSON must not silently join the scene.
@@ -1605,12 +1600,47 @@ export function applyUpdate(update, options = {}) {
     return state;
 }
 
-/*
- * findCardForName: the card a name belongs to, its own name first, then its aliases.
- * resolveCanonicalName: the name a character is stored under. Aliases collapse onto the card's name, and one of several
- * cards with the same name goes by its name and faction. Both are the one finder's (who.js).
+/**
+ * The character card a name belongs to: the card's own name first, then its aliases.
+ *
+ * @param {string} name
+ * @returns {object|null}
  */
-export { findCardForName, resolveCanonicalName };
+export function findCardForName(name) {
+    if (!name) return null;
+    const lower = String(name).trim().toLowerCase();
+    const cards = getSettings().characters || [];
+
+    const byName = cards.find(c => (c.name || '').toLowerCase() === lower);
+    if (byName) return byName;
+
+    for (const card of cards) {
+        for (const alias of card.aliases || []) {
+            if (!alias?.pattern) continue;
+            if (alias.isRegex) {
+                try { if (new RegExp(alias.pattern, 'i').test(name)) return card; } catch { /* invalid regex */ }
+            } else if (alias.pattern.trim().toLowerCase() === lower) {
+                return card;
+            }
+        }
+    }
+    return null;
+}
+
+/**
+ * The name a character should be stored under.
+ *
+ * Aliases collapse onto the card's own name, so a character the narrator calls
+ * "Instructor Kovacs" in one line and "Mr. Kovacs" in the next is one row in the cast
+ * rather than two. A name with no card is its own canonical form - unknown characters
+ * are tracked too, and there is nothing to collapse them onto.
+ *
+ * @param {string} name
+ * @returns {string}
+ */
+export function resolveCanonicalName(name) {
+    return findCardForName(name)?.name || String(name ?? '').trim();
+}
 
 /** This name is you. You are the player, and the player is not one of the cast. */
 export const CAST_PERSONA = 'persona';
@@ -1718,7 +1748,7 @@ export function mayJoinScene(name) {
 function updateCardOffstage(card, updChar, state, settings, { dryRun = false, allowReplace = false } = {}) {
     // A detached actor: built the same way the cast builds one, so it starts from what
     // the card already knows rather than from nothing.
-    const actor = buildCharacterState(keyOf(card), state, settings);
+    const actor = buildCharacterState(card.name, state, settings);
 
     const validKeys = new Set((settings.npcStats || []).map(s => s.name.toLowerCase()));
     const sourceStats = updChar.stats || {};
@@ -1756,7 +1786,8 @@ function buildCharacterState(charName, state, trackerSettings) {
     if (trackerSettings.sceneBindingStat) {
         charData.boundTo = state.global[trackerSettings.sceneBindingStat] ?? '';
     }
-    const matchedChar = cardNamed(charName);
+    const matchedChar = (getSettings().characters || [])
+        .find(c => (c.name || '').toLowerCase() === charName.toLowerCase());
 
     (trackerSettings.npcStats || []).forEach(stat => {
         let value = stat.defaultValue || '';
@@ -1889,7 +1920,7 @@ function applyCollectionUpdate(actor, collectionId, update, { allowReplace = fal
 
             // Skip if recently deleted (tombstone)
             const lowerName = String(itemName).toLowerCase();
-            const state = loadStateFromMetadata();
+            const state = committedState || loadStateFromMetadata();
             if (state && state.recently_deleted && state.recently_deleted[actualCollectionId] && state.recently_deleted[actualCollectionId][lowerName]) {
                 debugLog(`Skipping tombstoned item: ${itemName} in ${actualCollectionId}`);
                 return;
@@ -1932,7 +1963,7 @@ function applyCollectionUpdate(actor, collectionId, update, { allowReplace = fal
                 const primaryField = colDef.fields.find(f => f.isPrimary) || { name: 'name' };
                 const itemName = itemData[primaryField.name] || itemData.name;
                 const lowerName = String(itemName).toLowerCase();
-                const state = loadStateFromMetadata();
+                const state = committedState || loadStateFromMetadata();
                 
                 if (state?.recently_deleted?.[actualCollectionId]?.[lowerName]) {
                     debugLog(`Skipping AI-added tombstoned item: ${itemName} in ${actualCollectionId}`);
@@ -1972,7 +2003,7 @@ export function addItem(actor, collectionId, itemData) {
 
     // Clear from recently_deleted if it was there
     const lowerName = String(itemName).toLowerCase();
-    const state = loadStateFromMetadata();
+    const state = committedState || loadStateFromMetadata();
     if (state && state.recently_deleted && state.recently_deleted[collectionId]) {
         if (state.recently_deleted[collectionId][lowerName]) {
             delete state.recently_deleted[collectionId][lowerName];
@@ -2049,7 +2080,7 @@ export function removeItem(actor, collectionId, itemName, isManual = false) {
     actor.collections[collectionId] = actor.collections[collectionId].filter(i => String(i[primaryFieldName]).toLowerCase() !== lowerName);
 
     if (isManual) {
-        const state = loadStateFromMetadata();
+        const state = committedState || loadStateFromMetadata();
         if (state && state.recently_deleted) {
             if (!state.recently_deleted[collectionId]) state.recently_deleted[collectionId] = {};
             state.recently_deleted[collectionId][lowerName] = 3; // TTL 3 messages
@@ -2247,25 +2278,16 @@ export function statsInSystem(stored, listKey) {
  */
 const SYSTEM_EXCLUDED_ROOT = new Set([
     // Carried separately, as the world.
-    'characters', 'charactersPendingAt', 'personaData', 'master_items',
+    'characters', 'personaData', 'master_items',
     // The library itself, and which system is open.
-    'statusTracker', 'activeSystem', 'defaultWorld', 'version', 'enabled',
+    'statusTracker', 'activeSystem', 'version', 'enabled',
     // Which provider makes images and where the files land: accounts and disk.
     'imageBackend', 'geminiImageModel', 'imageSaveRoute',
-    'loreProfileId', 'imageProfileId', 'combatProfileId', 'internalStatesProfileId', 'exploreProfileId', 'vitalsProfileId', 'inventoryProfileId', 'knivesProfileId', 'activitiesProfileId', 'cognitionProfileId', 'cognitionRecallProfileId', 'cognitionRereadProfileId',
-    'wikiProfileId', 'wikiRead',
+    'loreProfileId', 'imageProfileId', 'combatProfileId', 'internalStatesProfileId', 'bondProfileId', 'vitalsProfileId', 'inventoryProfileId', 'knivesProfileId', 'activitiesProfileId',
     // Custom combat world types are a library, like the systems themselves: shared by all of them.
-    'combatTypes', 'combatAbilities', 'combatEnemies', 'combatMissions', 'enemyPortraits', 'combatMaps', 'combatDrawnMaps', 'combatSpriteFolder', 'combatMounts',
-    // The world type you are in the middle of making: switching System must not throw it away.
-    'combatTypeDraft',
-    // What was downloaded from the Content Kit: files on this computer, the same in every world.
-    'kitPacks', 'kitImported', 'contentKitUrl',
+    'combatTypes', 'combatAbilities',
     // Your window, not your world.
     'popupWidth', 'popupHeight',
-    // The Bond Tracker was removed: a system saved before then must not bring its settings back.
-    'bonds', 'bondProfileId',
-    // The Memory module was removed: a system saved before then must not bring its settings back.
-    'memory', 'memoryProfileId',
 ]);
 
 const SYSTEM_EXCLUDED_TRACKER = new Set([
@@ -2430,8 +2452,6 @@ export function setActiveSystem(name) {
     if (!target || settings.activeSystem === name) return false;
 
     captureActiveSystem();
-    // A world saved before it had combat art settings must not wear the look of the one being left.
-    if (settings.combatArt) settings.combatArt.look = '';
     applySystemPreset(target);
     // A saved system with no recorded world has an empty one - the starter systems ship
     // that way. Moving into it must not inherit the last system's cast, which is the
@@ -2467,7 +2487,6 @@ export function createSystem(name) {
     const defaults = structuredClone(defaultSettings);
     assignExcept(st, defaults.statusTracker, SYSTEM_EXCLUDED_TRACKER);
     assignExcept(settings, defaults, SYSTEM_EXCLUDED_ROOT);
-    if (settings.combatArt) settings.combatArt.look = '';
 
     settings.characters.splice(0, settings.characters.length);
     settings.personaData = {};
@@ -2492,9 +2511,7 @@ export function saveSystemPreset(name, description = '', author = 'User') {
         metadata: {
             name,
             description,
-            author,
-            // Where it came from, when it came from the Content Kit, so the kit can find it again.
-            ...(st.presets?.[name]?.metadata?.kit ? { kit: st.presets[name].metadata.kit } : {}),
+            author
         },
         config: {
             ...copyExcept(settings, SYSTEM_EXCLUDED_ROOT),
@@ -2504,9 +2521,6 @@ export function saveSystemPreset(name, description = '', author = 'User') {
     };
 
     if (!st.presets) st.presets = {};
-    // The restore points belong to the system, not to its settings: keep them across a save.
-    const held = st.presets[name]?.checkpoints;
-    if (Array.isArray(held)) profile.checkpoints = held;
     st.presets[name] = profile;
     saveSettings();
 }
@@ -2817,22 +2831,15 @@ export function deleteSystemPreset(name) {
 }
 
 /**
- * Imports a system preset from a JSON string. A world that already has the name is never replaced: the new one is
- * put beside it with a number.
- *
- * @param {string} jsonText
- * @param {{ kit?: string }} [options] kit: the Content Kit file it comes from
+ * Imports a system preset from a JSON string.
  */
-export function importSystemPreset(jsonText, { kit = '' } = {}) {
+export function importSystemPreset(jsonText) {
     const profile = JSON.parse(jsonText);
-    if (!profile?.config || typeof profile.metadata?.name !== 'string' || !profile.metadata.name.trim()) {
+    if (!profile.config || !profile.metadata || !profile.metadata.name) {
         throw new Error('Invalid System Profile format.');
     }
     const settings = getSettings();
     if (!settings.statusTracker.presets) settings.statusTracker.presets = {};
-    profile.metadata.name = unusedSystemName(settings.statusTracker.presets, profile.metadata.name.trim());
-    delete profile.metadata.kit;
-    if (kit) profile.metadata.kit = kit;
     settings.statusTracker.presets[profile.metadata.name] = profile;
     saveSettings();
     return profile;

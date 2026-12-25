@@ -43,35 +43,22 @@ function bandUp(bands, band) {
     return i >= 0 && i < order.length - 1 ? order[i + 1] : band;
 }
 
-/** What a sheet is worth in one channel. It only changes with the sheet (a rally makes a new one), so it is worked out once. */
-const worths = new WeakMap();
-function worthOf(c, ch) {
-    let byChannel = worths.get(c);
-    if (!byChannel) worths.set(c, byChannel = new Map());
-    let w = byChannel.get(ch);
-    if (!w) {
-        const mod = {};
-        for (const id of [...ROLL_ROLES, 'attack', 'defense']) mod[id] = c.mod(id, ch);
-        const side = { attack: c.role('attack', ch), defense: c.role('defense', ch) };
-        for (const id of ROLL_ROLES) side[id] = c.role(id, ch);
-        byChannel.set(ch, w = { mod, side });
-    }
-    return w;
-}
-
 /** One combatant, as the formulas see them for one action. */
-function sideContext(c, prof, channel, holds = prof) {
+function sideContext(c, prof, channel) {
     const ch = channel || prof?.channel || null;
-    const worth = worthOf(c, ch);
-    const mod = { ...worth.mod };
+    const mod = {};
+    for (const id of [...ROLL_ROLES, 'attack', 'defense']) mod[id] = c.mod(id, ch);
     mod.roll = prof ? c.mod(prof.rollRole || 'attack', ch) : 0;
 
-    return {
-        ...worth.side,
+    const side = {
+        attack: c.role('attack', ch),
+        defense: c.role('defense', ch),
         mod,
         prof: { id: prof?.id || '', bonus: prof?.bonus || 0, rank: prof?.rank || null },
-        tagSet: new Set([...c.tags, ...(holds?.tags || [])]),
+        tagSet: new Set([...c.tags, ...(prof?.tags || [])]),
     };
+    for (const id of ROLL_ROLES) side[id] = c.role(id, ch);
+    return side;
 }
 
 function bandFor(bands, value) {
@@ -81,16 +68,11 @@ function bandFor(bands, value) {
 
 /** The combined effect of every advantage rule that applies. */
 function advantage(type, a, d) {
-    const out = { hit: 0, dmgMult: 1, pierce: 0, labels: [] };
-    // Of the rules in one group only the first that fits counts: a weapon made against two things is not doubly so.
-    const used = new Set();
+    const out = { hit: 0, dmgMult: 1, labels: [] };
     for (const rule of type.advantage || []) {
-        if (rule.group && used.has(rule.group)) continue;
         if (run(rule.if, { a, d }, { fns: FNS })) {
             out.hit += Number(rule.hit) || 0;
             out.dmgMult *= Number(rule.dmgMult) || 1;
-            out.pierce = Math.max(out.pierce, Math.min(1, Number(rule.pierce) || 0));
-            if (rule.group) used.add(rule.group);
             if (rule.label) out.labels.push(rule.label);
         }
     }
@@ -112,9 +94,8 @@ function watched(rng) {
  * @param {object} type World type.
  * @param {object} attacker Projected combatant (project()).
  * @param {object} defender Projected combatant.
- * @param {{ prof: string, power?: number, channel?: string, element?: string, vs?: string[] }} act vs: whom it is made against
- * @param {{ rng: () => number, diff?: number, defenderProf?: string, holds?: string }} opts
- *   holds: the proficiency of what the defender has in hand, for rules between weapons
+ * @param {{ prof: string, power?: number, channel?: string, element?: string }} act
+ * @param {{ rng: () => number, diff?: number, defenderProf?: string }} opts
  * @returns {{ band: string, total: number, natural: number, damage: number, advantage: object, margin?: number }}
  */
 export function resolveAttack(type, attacker, defender, act, opts) {
@@ -127,15 +108,12 @@ export function resolveAttack(type, attacker, defender, act, opts) {
         : (defender.prof(act.prof)?.rankIndex >= 0 ? defender.prof(act.prof) : bestProf(defender));
 
     const a = sideContext(attacker, aProf, channel);
-    const d = sideContext(defender, dProf, channel, (opts?.holds && defender.prof(opts.holds)) || dProf);
-    for (const whom of act.vs || []) a.tagSet.add(`vs_${whom}`);
+    const d = sideContext(defender, dProf, channel);
     // What the attacker's weapon adds. Only the attacker has any: it is theirs for this blow.
     const gear = gearContext(opts?.gear);
     a.gear = gear;
     d.gear = gearContext(null);
     const adv = advantage(type, a, d);
-    // Some weapons go through what protects the other: that share of their defence does not count.
-    if (adv.pierce > 0) d.defense *= 1 - adv.pierce;
     // The world's elemental wheel (combat-elements.js), if it has one: read from both fighters, apart from adv.
     const elem = elementalEdge(type, attacker, defender, channel, act.element);
 

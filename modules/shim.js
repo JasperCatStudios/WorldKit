@@ -4,9 +4,7 @@ import { charactersMentionedIn } from '../src/mentions.js';
 import { parseMarkedLines } from '../src/speaker-marker.js';
 import { primeLore, profileText } from '../src/profile-text.js';
 import { sceneSet } from '../src/scene-cast.js';
-import { cardNamed, finder, keyOf, whoIs } from '../src/who.js';
-import { sceneClockFrom, parseSceneHeader } from '../src/scene-header.js';
-import { calendarClock } from '../src/calendar-link.js';
+import { sceneClockFrom } from '../src/scene-header.js';
 import { getContext } from '../../../../st-context.js';
 import { world_names, loadWorldInfo } from '../../../../world-info.js';
 
@@ -37,11 +35,10 @@ function portraitUrl(path) {
 export { primeLore };
 
 /** One Worldkit character, in the shape of a card. */
-function asCard(char, name = keyOf(char)) {
+function asCard(char) {
     return {
         id: char.id,
-        // The phone keeps its threads by name: one of several cards with the same name goes by its name and faction.
-        name: name,
+        name: String(char.name || ''),
         avatar: portraitUrl(char.imageUrl),
         description: profileText(char),
         personality: '',
@@ -58,8 +55,7 @@ function allCards() {
     const active = getActiveCharacters();
     const seen = new Set(active.map(c => c.id));
     const rest = (getSettings().characters || []).filter(c => c && !seen.has(c.id));
-    const f = finder();
-    return [...active, ...rest].filter(c => c.name).map(c => asCard(c, f.keyOf(c)));
+    return [...active, ...rest].filter(c => c.name).map(asCard);
 }
 
 /** An array that is always current. Anything an Array has, it answers from a fresh copy. */
@@ -78,13 +74,12 @@ export const phoneCharacters = new Proxy([], {
 
 /** Whether somebody is one of the characters in the open chat. */
 export function isInChat(name) {
-    const card = cardNamed(name);
-    return Boolean(card) && getActiveCharacters().some(c => c.id === card.id);
+    return getActiveCharacters().some(c => c.name === name);
 }
 
 /** The faction (category) a character belongs to, or an empty string. */
 export function factionOf(name) {
-    const c = cardNamed(name);
+    const c = (getSettings().characters || []).find(x => x && x.name === name);
     return String(c?.category || '');
 }
 
@@ -110,7 +105,7 @@ export function sceneNames() {
 
 /** Whether a line of the main story names this person, by name or alias. */
 export function messageInvolves(name, text) {
-    const char = cardNamed(name);
+    const char = (getSettings().characters || []).find(c => c.name === name);
     return !!char && charactersMentionedIn(String(text || ''), [char]).length > 0;
 }
 
@@ -118,7 +113,7 @@ export function messageInvolves(name, text) {
 
 /** The real record behind a contact, to be edited. */
 export function recordOf(name) {
-    return cardNamed(name);
+    return (getSettings().characters || []).find(c => c.name === name) || null;
 }
 
 export function save() {
@@ -148,7 +143,7 @@ export async function worldEntries(world) {
 
 /** The characters in this chat, never the player. */
 export function activeCharacterNames() {
-    return getActiveCharacters().map(c => keyOf(c)).filter(n => n && !isUserName(n));
+    return getActiveCharacters().map(c => c.name).filter(n => n && !isUserName(n));
 }
 
 /**
@@ -162,8 +157,7 @@ export function lastTaggedSpeaker(chat) {
         if (!message || message.is_user || message.is_system) continue;
         const lines = parseMarkedLines(message.mes);
         for (let k = lines.length - 1; k >= 0; k--) {
-            const { card, how } = whoIs(lines[k].speaker, { messageId: chat === getContext()?.chat ? i : null });
-            const hit = how === 'alias' ? null : cards.find(c => c.id === card?.id);
+            const hit = cards.find(c => c.name.toLowerCase() === lines[k].speaker.toLowerCase());
             if (hit && !isUserName(hit.name)) return hit;
         }
     }
@@ -179,19 +173,7 @@ export function lastTaggedSpeaker(chat) {
  *
  * The header reader lives in src/scene-header.js (shared with the Scene module); its answers
  * are pinned to the old ones by tests/scene-header.test.mjs.
- *
- * `link` names who asks ('phone', 'activities', 'cognition', 'explore'): with the calendar on and linked to them, its time
- * is the answer, with the place and weather of the header. Off, or with nobody named, this is the header's answer alone.
  */
-export function sceneClock(chat = getContext()?.chat, link = '') {
-    let clock = sceneClockFrom(chat);
-    const told = link ? calendarClock(link, chat) : null;
-    if (told) {
-        // The newest header knows the place; your own older one would not.
-        let head = null;
-        for (let i = chat.length - 1; i >= 0 && !head; i--) if (chat[i] && !chat[i].is_system) head = parseSceneHeader(chat[i].mes);
-        clock = { place: '', weather: '', ...(head || clock), ...told };
-    }
-    // Which chat the clock is read from: story times of two chats cannot be compared.
-    return clock ? { ...clock, chat: String(getContext()?.chatId ?? '') } : clock;
+export function sceneClock(chat = getContext()?.chat) {
+    return sceneClockFrom(chat);
 }

@@ -127,7 +127,7 @@ export function gradeOf(state) {
 
 /**
  * What the brew is worth. A failed brew gives the failed item and the lowest XP. profXp is for the player;
- * the partner gets half.
+ * the partner gets half. Only a good or perfect brew nudges a bond.
  * @param {object} state
  * @param {{ recipe?: string, failed?: string }} [names] the potion's and the failed brew's names (a preset can rename them)
  */
@@ -138,7 +138,8 @@ export function rewardsOf(state, { recipe = 'Herbal Tonic', failed = 'Murky Brew
     const item = grade === 'failed'
         ? { name: failed, qty: 1, kind: 'potion', note: 'a failed brew' }
         : { name: recipe, qty: 1, kind: 'potion', note: { perfect: 'excellent quality', good: 'good quality', fair: 'weak', poor: 'barely holds together' }[grade] };
-    return { grade, brewed: grade !== 'failed', profXp, partnerProfXp: Math.floor(profXp / 2), levelXp: Math.round(8 * mult), item };
+    const bond = grade === 'perfect' ? { meter: 'respect', amount: 1.5 } : grade === 'good' ? { meter: 'respect', amount: 1 } : null;
+    return { grade, brewed: grade !== 'failed', profXp, partnerProfXp: Math.floor(profXp / 2), levelXp: Math.round(8 * mult), item, bond };
 }
 
 /** The brew in plain words, for the partner's talk. */

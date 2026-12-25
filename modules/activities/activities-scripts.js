@@ -1,7 +1,6 @@
 import { getRequestHeaders } from '../../../../../../script.js';
 import { toBase64 } from '../../src/character-store-core.js';
-import { storedNameFor, urlForStored, isLocalScriptUrl, addScript, removeScript, normalizeScripts, scriptOutcome } from '../../src/activity-scripts-core.js';
-import { ACTIVITIES_CHANGED_EVENT } from '../../src/activity-registry.js';
+import { storedNameFor, urlForStored, isLocalScriptUrl, addScript, removeScript, normalizeScripts } from '../../src/activity-scripts-core.js';
 import { activitySettings } from './activities-runtime.js';
 
 /**
@@ -30,32 +29,17 @@ async function runScript(entry) {
         const response = await fetch(entry.url, { cache: 'no-store' });
         if (!response.ok) throw new Error(`could not be read (HTTP ${response.status})`);
         const code = await response.text();
-        const ran = { error: '', registered: 0 };
         await new Promise((resolve, reject) => {
             const blob = new Blob([`${code}\n//# sourceURL=${entry.url}`], { type: 'text/javascript' });
             const tag = document.createElement('script');
             const address = URL.createObjectURL(blob);
-            // A mistake in the file arrives as an error on the page, named after this file; registering fires the hub's own event.
-            const onError = (e) => { if (e.filename === address || String(e.filename || '').endsWith(entry.url)) ran.error ||= `${e.message}${e.lineno ? ` (line ${e.lineno})` : ''}`; };
-            const onRegister = () => { ran.registered++; };
-            window.addEventListener('error', onError);
-            window.addEventListener(ACTIVITIES_CHANGED_EVENT, onRegister);
-            const done = () => {
-                window.removeEventListener('error', onError);
-                window.removeEventListener(ACTIVITIES_CHANGED_EVENT, onRegister);
-                URL.revokeObjectURL(address);
-                tag.remove();
-            };
             tag.src = address;
-            // A file may register a moment after it ran, so one that has not yet gets half a second more.
-            tag.onload = () => { if (ran.registered || ran.error) { done(); resolve(); } else setTimeout(() => { done(); resolve(); }, 500); };
-            tag.onerror = () => { done(); reject(new Error('could not be run')); };
+            tag.onload = () => { URL.revokeObjectURL(address); tag.remove(); resolve(); };
+            tag.onerror = () => { URL.revokeObjectURL(address); tag.remove(); reject(new Error('has a mistake in it and did not run')); };
             document.head.append(tag);
         });
         loaded.add(entry.url);
-        const outcome = scriptOutcome(ran);
-        if (!outcome.ok) console.warn(`[Worldkit] activity script ${entry.url} ${outcome.message}`);
-        status.set(entry.url, outcome);
+        status.set(entry.url, { ok: true, message: 'Loaded.' });
     } catch (err) {
         console.warn(`[Worldkit] activity script ${entry.url} failed`, err);
         status.set(entry.url, { ok: false, message: String(err?.message || err) });
@@ -131,7 +115,7 @@ export function renderScriptsSection(host, { changed }) {
         changed();
         await runScript(entry);
         const st = status.get(entry.url);
-        say(st?.ok ? `${entry.name} added. Open the Activities hub to see it.` : `${entry.name} was saved, but it ${st?.message}`);
+        say(st?.ok ? `${entry.name} added. Open the Activities hub to see it.` : `${entry.name} was saved but did not run: ${st?.message}`);
         draw();
     };
 

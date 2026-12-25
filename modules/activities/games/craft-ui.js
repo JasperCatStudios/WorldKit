@@ -1,17 +1,13 @@
-import { addStory } from './mission-story.js';
 import {
     mixture, mixtureFit, slotAccepts, checkStart, difficultyScale, effectScale, effectForecasts, qualityScore, processScore, craftQuality, craftRewards,
     consumeFor, shelf, outputNamesOf, outputFor, autofillStarters, rollHelp, HELP_SCORE, reactionEffect,
 } from '../../../src/craft/craft-core.js';
 import { newTend, stepTend, tendParams, performance as tendPerformance, describeState as describeTend } from '../../../src/craft/tend-core.js';
 import { newWork, stepWork, workParams, performance as workPerformance, describeState as describeWork, beatProgress } from '../../../src/craft/work-core.js';
-import { settleActivity, sfx, activitySettings, craftDiscoveries, saveDiscovery } from '../activities-runtime.js';
-import { knownRecipes, undiscovered, experiment, clueOf, EXPERIMENT_SLOTS } from '../../../src/craft/discovery-core.js';
+import { settleActivity, sfx, activitySettings } from '../activities-runtime.js';
 import { actionKeyLabel } from '../../../src/activity-config-core.js';
 import { createMeter, bigButton, talker } from './harvest-ui.js';
 import { runMechSteps } from './mech/runner.js';
-import { whenGone } from './gone.js';
-import { guideBox, pick } from './guide.js';
 
 /**
  * The crafting screen (fork): choose materials, then play the craft's stages (prep, tend, finish) and settle. The rules are in
@@ -51,92 +47,58 @@ export function runCraft(win, ctx) {
     const { partner, craft, difficulty, assist, tier, pack, onLeave, onAgain } = ctx;
     const label = ctx.label || craft.label;
     const terms = craft.terms || {};
-    // Craft terms are kept with lower-case keys (normalizeCraft), so 'craftVerb' is found as 'craftverb' too.
-    const say = (k, d) => terms[k] || terms[String(k).toLowerCase()] || d;
+    const say = (k, d) => terms[k] || d;
     const shelfRows = shelf(craft, pack, { outputNames: outputNamesOf(craft) });
     let recipe = null;
     let filled = {};
     let finished = false;
     let raf = 0;
     const cleanups = [];
-    const alive = () => win.isOpen() && !finished && (!wrapRef || wrapRef.isConnected);
-    let wrapRef = null;
+    const alive = () => win.isOpen() && !finished;
     const stop = () => { cancelAnimationFrame(raf); while (cleanups.length) { try { cleanups.pop()(); } catch { /* gone */ } } };
 
     win.resetTalk();
     win.setView('play');
     win.setTitle(label, craft.icon || 'fa-hammer');
-    // Only the stages this craft has are explained.
-    const has = new Set((craft.stages || []).map(st => st.stage));
-    const hiddenCount = (craft.recipes || []).filter(r => r.hidden).length;
     win.setHelp([
-        { title: 'The goal', text: `Make something good. Pick a recipe, choose materials that fit it, then ${say('prep', 'prepare')} them and do the work with your hands.` },
+        { title: 'The goal', text: `Make something good. Pick a recipe, choose materials that fit it, then ${say('prep', 'prepare')}, tend the work and finish it.` },
         { title: 'Choosing materials', text: 'Each material has properties. The bars show what your choice adds up to and the green band is what the recipe wants. Better materials reach the band more easily, and a perfect result needs materials that fit well.' },
-        ...(has.has('prep') ? [{ title: 'Preparing', text: 'Tap the button when the marker is in the green zone, once for each material. A good tap makes the material a little stronger, a miss weakens it.' }] : []),
-        ...(has.has('work') ? [{ title: 'Heat and strike', text: 'Hold the button to heat the work until it is ready, then tap on each beat. Each good strike shapes it. When the heat drops below the green band the work is cold: do not strike it (that cracks it), let that beat pass and heat it again. Too many cracks shatter it.' }] : []),
-        ...(has.has('mech') ? [{ title: 'Hands-on steps', text: 'Each recipe has steps you do with your hands: stirring in circles, pouring up to a line, drawing along a line, pressing as a ring closes, dragging parts into place, keeping a ring on a drifting light. Each step says what to do. Play them with the mouse or a finger, or switch a step to the action button under it.' }] : []),
-        ...(has.has('tend') ? [{ title: 'Tending', text: `Hold the button (or your action key) to raise the gauge and let go to lower it. Keep it inside the band for the whole time. Holding too long past the top ruins ${say('tended', 'the work')}.` }] : []),
-        ...(has.has('finish') ? [{ title: 'Finishing', text: 'One last tap in the green zone seals it. The grade comes from your materials, your hands and your skill.' }] : []),
-        ...(hiddenCount ? [{ title: 'Experimenting', text: `${hiddenCount} recipe${hiddenCount === 1 ? ' is' : 's are'} hidden. Press Experiment, put up to ${EXPERIMENT_SLOTS} materials together and press Try it. If they make a hidden recipe, you find it: it goes in your recipe book for good and you can make it at once. An experiment uses nothing up. The recipe book has a clue for each recipe still to find.` }] : []),
+        { title: 'Preparing', text: 'Tap the button when the marker is in the green zone, once for each material. A good tap makes the material a little stronger, a miss weakens it.' },
+        { title: 'Heat and strike', text: 'Some crafts use a forge. Hold the button to heat the work until it is ready, then tap on each beat. Each good strike shapes it. When the heat drops below the green band the work is cold: do not strike it (that cracks it), let that beat pass and heat it again. Too many cracks shatter it.' },
+        { title: 'Tending', text: `Hold the button (or your action key) to raise the gauge and let go to lower it. Keep it inside the band for the whole time. Holding too long past the top ruins ${say('tended', 'the work')}.` },
+        { title: 'Finishing', text: 'One last tap in the green zone seals it. The grade comes from your materials, your hands and your skill.' },
         { title: 'Your action key', text: `The action key is ${actionKeyLabel(activitySettings().actionKey)} (Space works too). It presses the big button on the timing, heating and striking steps. You can change it in the Activities settings.` },
         { title: 'Materials', text: pack ? 'Materials come from your pack and are used up.' : 'The Inventory is off, so every material is free.' },
     ]);
-    let found = craftDiscoveries(craft.id);
-    let mode = 'recipe';          // 'recipe': make a recipe; 'experiment': put materials together to find a hidden one
-    let trial = [];               // the materials of an experiment
-    let notice = '';              // what the last experiment came to, kept across redraws
 
     const speak = talker(win, partner, label, () => (recipe ? `making ${recipe.name}` : 'choosing what to make'));
     win.onSay((text) => { speak('chat', text); });
     const wrap = el('div', 'snpc-act-craft');
     win.main.replaceChildren(wrap);
-    // Every stage's clock and listener goes when this screen leaves the page.
-    wrapRef = wrap;
-    whenGone(wrap, () => stop());
 
     /* ------------------------------------------------------------------ select */
 
     function showSelect() {
         stop();
         wrap.replaceChildren();
-        const place = say('workplace', 'The workshop');
-        const guide = guideBox({ steps: ['Pick a recipe', 'Fill the slots', `${say('craftVerb', 'Start')} it`] });
-        const verb = say('craftVerb', 'Start');
-        const intro = el('p', 'snpc-act-note is-small', `${place[0].toUpperCase()}${place.slice(1)}.`);
-        wrap.append(guide.el, intro);
-        if (notice) { const n = el('p', 'snpc-act-note snpc-craft-notice', notice); n.setAttribute('role', 'status'); wrap.append(n); }
+        const intro = el('p', 'snpc-act-note', `${say('workplace', 'The workshop')}. Choose a recipe, then fill each slot from the shelf.`);
+        wrap.append(intro);
 
-        // Recipes: the ones on the list and the hidden ones found, then Experiment when there is something still to find.
+        // Recipes.
         const recipes = el('div', 'snpc-act-recipes');
         recipes.setAttribute('role', 'radiogroup');
         recipes.setAttribute('aria-label', 'Choose a recipe');
-        for (const r of knownRecipes(craft, found)) {
-            const b = el('button', `snpc-act-recipe${mode === 'recipe' && recipe?.id === r.id ? ' is-chosen' : ''}${r.hidden ? ' is-found' : ''}`);
+        for (const r of craft.recipes.filter(x => !x.hidden)) {
+            const b = el('button', `snpc-act-recipe${recipe?.id === r.id ? ' is-chosen' : ''}`);
             b.type = 'button';
             b.setAttribute('role', 'radio');
-            b.setAttribute('aria-checked', String(mode === 'recipe' && recipe?.id === r.id));
-            b.append(el('strong', '', `${r.hidden ? '✦ ' : ''}${r.name}`), el('small', '', r.desc || ''), el('small', 'snpc-act-recipe-needs', `Level ${r.level}${r.level > tier + 2 ? ' (hard for you)' : ''}${r.hidden ? ', found by experimenting' : ''}`));
-            b.addEventListener('click', () => { mode = 'recipe'; notice = ''; recipe = r; filled = autofillStarters(craft, r, {}); showSelect(); });
-            recipes.append(b);
-        }
-        const hiddenLeft = undiscovered(craft, found);
-        if ((craft.recipes || []).some(r => r.hidden)) {
-            const b = el('button', `snpc-act-recipe snpc-craft-experiment${mode === 'experiment' ? ' is-chosen' : ''}`);
-            b.type = 'button';
-            b.setAttribute('role', 'radio');
-            b.setAttribute('aria-checked', String(mode === 'experiment'));
-            b.append(el('strong', '', '⚗ Experiment'), el('small', '', `Put up to ${EXPERIMENT_SLOTS} materials together and see what they make.`), el('small', 'snpc-act-recipe-needs', hiddenLeft.length ? `${hiddenLeft.length} recipe${hiddenLeft.length === 1 ? '' : 's'} still to find` : 'Every hidden recipe found'));
-            b.addEventListener('click', () => { mode = 'experiment'; notice = ''; recipe = null; trial = []; showSelect(); });
+            b.setAttribute('aria-checked', String(recipe?.id === r.id));
+            b.append(el('strong', '', r.name), el('small', '', r.desc || ''), el('small', 'snpc-act-recipe-needs', `Level ${r.level}${r.level > tier + 2 ? ' (hard for you)' : ''}`));
+            b.addEventListener('click', () => { recipe = r; filled = autofillStarters(craft, r, {}); showSelect(); });
             recipes.append(b);
         }
         wrap.append(recipes);
-        wrap.append(recipeBook());
-        if (mode === 'experiment') {
-            guide.set(`Put up to ${EXPERIMENT_SLOTS} materials in the slots, then press Try it.`, { how: 'Tap a material on the shelf to put it in the next slot, and tap a slot to take it out. Nothing is used up by trying.', step: 1 });
-            showExperiment();
-            return;
-        }
-        if (!recipe) { guide.set('Pick a recipe from the list below.', { how: 'Each one says what it needs. The recipe book has clues to the hidden ones, which Experiment can find.', step: 0 }); return; }
+        if (!recipe) { wrap.append(el('p', 'snpc-act-note is-small', 'Pick a recipe to begin.')); return; }
 
         // Slots.
         const slotBox = el('div', 'snpc-act-slots');
@@ -211,10 +173,6 @@ export function runCraft(win, ctx) {
         const status = el('p', 'snpc-act-note is-small');
         status.setAttribute('role', 'status');
         status.textContent = check.ok ? `Ready. How well it fits: ${Math.round(check.fit * 100)}%.` : check.reasons.join(' ');
-        const missing = recipe.slots.filter(sl => !sl.optional && !filled[sl.id]);
-        if (missing.length) guide.set(`Fill the ${missing[0].label} slot: tap a material on the shelf.`, { how: 'A material goes into the first empty slot it fits (greyed-out ones do not fit). Tap a filled slot to take it out.', step: 1 });
-        else if (!check.ok) guide.set(check.reasons[0] || 'This mix will not work yet.', { how: 'Swap in other materials from the shelf: the bars show what the recipe wants.', step: 1 });
-        else guide.set(`Press ${verb} to begin.`, { how: 'Then play each step in turn: each one shows what to do before it starts.', step: 2 });
         const row = el('div', 'snpc-act-row snpc-act-stickyrow');
         const start = el('button', 'snpc-act-btn', say('craftVerb', 'Start'));
         start.type = 'button';
@@ -227,81 +185,10 @@ export function runCraft(win, ctx) {
         wrap.append(status, row);
     }
 
-    /** The recipe book: every recipe known, and a clue for each one still to find. */
-    function recipeBook() {
-        const book = el('details', 'snpc-act-book snpc-craft-book');
-        book.append(el('summary', '', 'Recipe book'));
-        const ul = el('ul', 'snpc-act-book-list');
-        for (const r of knownRecipes(craft, found)) {
-            const li = el('li', 'is-known');
-            li.append(el('strong', '', `${r.hidden ? '✦ ' : ''}${r.name}`), el('small', '', r.desc || ''), el('small', '', `Level ${r.level}: ${r.slots.filter(sl => !sl.optional).map(sl => sl.label).join(', ')}`));
-            ul.append(li);
-        }
-        for (const r of undiscovered(craft, found)) {
-            const li = el('li', 'is-unknown');
-            li.append(el('strong', '', '??? Not found yet'), el('small', '', `Clue: ${clueOf(r)}.`));
-            ul.append(li);
-        }
-        book.append(ul);
-        return book;
-    }
-
-    /** Experiment: free slots, the whole shelf, and Try it. Nothing is used up by trying. */
-    function showExperiment() {
-        const slotBox = el('div', 'snpc-act-slots snpc-craft-trial');
-        slotBox.style.cssText = 'display:flex; flex-direction:column; gap:6px; margin:8px 0;';
-        for (let i = 0; i < EXPERIMENT_SLOTS; i++) {
-            const row = el('div', 'snpc-act-row');
-            row.append(el('strong', '', `Slot ${i + 1}:`));
-            const m = trial[i];
-            if (m) {
-                const c = chip(m, { selected: true });
-                c.title = 'Tap to take it out';
-                c.addEventListener('click', () => { trial.splice(i, 1); showSelect(); });
-                row.append(c);
-            } else row.append(el('small', '', 'empty'));
-            slotBox.append(row);
-        }
-        wrap.append(slotBox);
-        const shelfBox = el('div', 'snpc-act-shelf');
-        shelfBox.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px; margin:6px 0;';
-        for (const { material, count } of shelfRows) {
-            const left = count === null ? Infinity : count - trial.filter(m => m.id === material.id).length;
-            const c = chip(material, { count: count === null ? null : Math.max(0, left) });
-            c.disabled = left <= 0 || trial.length >= EXPERIMENT_SLOTS;
-            c.addEventListener('click', () => { if (trial.length < EXPERIMENT_SLOTS) { trial.push(material); sfx('activity_cook_chop'); showSelect(); } });
-            shelfBox.append(c);
-        }
-        wrap.append(el('strong', '', 'The shelf'), shelfBox);
-        const row = el('div', 'snpc-act-row snpc-act-stickyrow');
-        const tryIt = el('button', 'snpc-act-btn', 'Try it');
-        tryIt.type = 'button';
-        tryIt.disabled = !trial.length;
-        tryIt.addEventListener('click', () => {
-            const out = experiment(craft, trial, found);
-            if (!out.found) { notice = out.hint; sfx('activity_potion_fail'); speak('moment', '', '', 'an experiment came to nothing'); showSelect(); return; }
-            if (out.isNew) {
-                found = saveDiscovery(craft.id, out.recipe.id);
-                notice = `You found a new recipe: ${out.recipe.name}! It is in your recipe book now. Press ${say('craftVerb', 'Start')} to make it.`;
-                sfx('activity_exam_pass');
-                speak('moment', '', '', `the player just discovered how to make ${out.recipe.name} by experimenting`);
-            } else notice = `That mix makes ${out.recipe.name}, a recipe you know. Press ${say('craftVerb', 'Start')} to make it.`;
-            mode = 'recipe';
-            recipe = out.recipe;
-            filled = out.filled;
-            trial = [];
-            showSelect();
-        });
-        const back = el('button', 'snpc-act-btn is-quiet', 'Back');
-        back.type = 'button';
-        back.addEventListener('click', () => { stop(); onLeave(); });
-        row.append(tryIt, back);
-        wrap.append(row);
-    }
-
     /* ------------------------------------------------------------------ the stages */
 
     let results = [];
+    let helpBonds = [];
     let prep = 'good';
     let ruined = false;
     let picks = [];
@@ -309,6 +196,7 @@ export function runCraft(win, ctx) {
 
     function begin() {
         results = [];
+        helpBonds = [];
         prep = 'good';
         ruined = false;
         picks = recipe.slots.filter(s => filled[s.id]).map(s => ({ material: filled[s.id], qty: s.qty }));
@@ -318,11 +206,8 @@ export function runCraft(win, ctx) {
         runStages(0);
     }
 
-    /** A stage's screen: its name, and the "what to do" box with the stage's instruction and the controls for the device in hand. */
-    const stageBox = (title, sub, how = '') => {
-        const guide = guideBox();
-        guide.set(sub, { how });
-        wrap.replaceChildren(el('h3', '', title), guide.el);
+    const stageBox = (title, sub) => {
+        wrap.replaceChildren(el('h3', '', title), el('p', 'snpc-act-note', sub));
         const status = el('div', 'snpc-act-status');
         status.setAttribute('aria-live', 'polite');
         return status;
@@ -342,7 +227,7 @@ export function runCraft(win, ctx) {
 
     /**
      * One timing tap for each different material. With a partner, the last material is theirs: they get the task, it goes perfectly,
-     * normally or badly (by their skill), and the player answers (praise, critique or empathize), which the story hears about.
+     * normally or badly (by their skill), and the player answers (praise, critique or empathize), which nudges a bond.
      */
     function stagePrep(stage, next) {
         const all = [...new Map(picks.map(p => [p.material.id, p.material])).values()];
@@ -376,9 +261,10 @@ export function runCraft(win, ctx) {
                 box.style.cssText = 'flex-wrap:wrap; gap:8px; margin-top:10px;';
                 const choose = (choice) => {
                     const taste = (ctx.partnerFeedback || {})[choice] || '';
-                    const fx = choice ? reactionEffect(result, choice, taste) : { amount: 0, verdict: '' };
+                    const fx = choice ? reactionEffect(result, choice, taste) : { meter: '', amount: 0, verdict: '' };
+                    if (fx.amount > 0) helpBonds.push({ meter: fx.meter, amount: fx.amount });
                     const verb = { praise: 'praised', critique: 'critiqued', empathize: 'comforted', silence: 'left it to' }[choice] || 'said nothing to';
-                    const feel = fx.verdict === 'disliked' ? ` ${partner} did not like that.` : fx.verdict === 'liked' ? ` ${partner} appreciated that.` : fx.amount > 0 ? ' It meant something.' : choice === 'silence' ? '' : ' It did not really land.';
+                    const feel = fx.verdict === 'disliked' ? ` ${partner} did not like that.` : fx.verdict === 'liked' ? ` ${partner} appreciated that.` : fx.amount > 0 ? ' It meant something.' : ' It did not really land.';
                     status.textContent = `${said} You ${verb} ${partner}.${feel}`;
                     speak('moment', '', '', `${partner} prepared ${helper.name} and ${result === 'perfect' ? 'did it perfectly' : result === 'normal' ? 'did an ordinary job' : 'made a mess of it'}; the player ${verb} them${fx.verdict === 'disliked' ? ', which they disliked' : fx.verdict === 'liked' ? ', which they appreciated' : ''}`);
                     box.querySelectorAll('button').forEach(b => { b.disabled = true; });
@@ -408,7 +294,7 @@ export function runCraft(win, ctx) {
                 return;
             }
             const m = mats[i];
-            const status = stageBox(`${say('prep', 'Prepare')}: ${m.name}`, `Press when the marker is inside the green zone. ${i + 1} of ${mats.length}.${helper ? ` ${partner} will take ${helper.name}.` : ''}`, pick('Tap the big button. The middle of the zone is perfect.', `Click the big button, or press ${actionKeyLabel(activitySettings().actionKey)} or Space. The middle of the zone is perfect.`));
+            const status = stageBox(`${say('prep', 'Prepare')}: ${m.name}`, `Tap when the marker is in the green zone. ${i + 1} of ${mats.length}.${helper ? ` ${partner} will take ${helper.name}.` : ''}`);
             const meter = createMeter({ difficulty, assist, scale });
             meter.setCenter(0.25 + Math.random() * 0.5);
             const press = bigButton(win, say('prep', 'Prepare'), () => {
@@ -436,7 +322,7 @@ export function runCraft(win, ctx) {
             driftEffect: effectScale(craft, mix, 'tend', 'drift'), progressEffect: effectScale(craft, mix, 'tend', 'progress'),
         });
         const state = newTend(params, Math.random);
-        const status = stageBox(say('tended', 'Tend the work'), 'Keep the level inside the green band until the time runs out.', pick('Hold the big button to raise it, let go to lower it.', `Hold the big button, ${actionKeyLabel(activitySettings().actionKey)} or Space to raise it, let go to lower it.`));
+        const status = stageBox(say('tended', 'Tend the work'), 'Hold the button (or your action key) to raise the gauge, let go to lower it. Stay in the green band.');
         const gauge = el('div', 'snpc-act-gauge');
         gauge.style.cssText = 'position:relative; width:46px; height:clamp(90px,calc(28dvh - 90px),200px); margin:8px auto; border:1px solid #a4947d; border-radius:10px; overflow:hidden;';
         const band = el('div');
@@ -527,7 +413,7 @@ export function runCraft(win, ctx) {
         });
         const state = newWork(params);
         const worked = say('worked', 'the work');
-        const status = stageBox(say('tended', 'Heat and strike'), 'Heat the work, then strike on each beat while it glows.', pick('Hold the big button to heat it. When it glows, tap on each beat. If it goes cold, let a beat pass and heat it again.', `Hold the big button, ${actionKeyLabel(activitySettings().actionKey)} or Space to heat it. When it glows, tap on each beat. If it goes cold, let a beat pass and heat it again.`));
+        const status = stageBox(say('tended', 'Heat and strike'), 'Hold the button (or your action key) to heat the work. When it glows and is ready, tap on each beat. If it goes cold, let that beat pass and heat it again.');
         const banner = el('div', 'snpc-act-banner');
         banner.style.cssText = 'text-align:center; font-weight:bold; margin:4px 0;';
         const row = el('div');
@@ -599,7 +485,7 @@ export function runCraft(win, ctx) {
     /** One last precise tap. */
     function stageFinish(stage, next) {
         const scale = difficultyScale(recipe.level, tier) * effectScale(craft, mix, 'finish', 'zone');
-        const status = stageBox(say('finish', 'Finish'), 'One last press inside the green zone seals it.', pick('Tap the big button.', `Click the big button, or press ${actionKeyLabel(activitySettings().actionKey)} or Space.`));
+        const status = stageBox(say('finish', 'Finish'), 'One last tap in the green zone seals it.');
         const meter = createMeter({ difficulty, assist, scale });
         meter.setCenter(0.25 + Math.random() * 0.5);
         const press = bigButton(win, say('finish', 'Finish'), () => {
@@ -607,7 +493,7 @@ export function runCraft(win, ctx) {
             meter.stop();
             press.destroy();
             results.push({ stage: 'finish', weight: stage.weight, performance: qualityScore(q) });
-            sfx(q === 'miss' ? 'activity_potion_fail' : 'activity_potion_success');
+            sfx('activity_potion_success');
             status.textContent = q === 'perfect' ? 'Perfect!' : q === 'good' ? 'Good.' : 'Missed.';
             setTimeout(next, 500);
         });
@@ -633,7 +519,7 @@ export function runCraft(win, ctx) {
         const lines = settleActivity({
             activityId: ctx.activityId || craft.id, label, partner, subject: rewards.subject,
             summary: `${label}${partner ? ` with ${partner}` : ' alone'}: ${recipe.name}, ${GRADE_TEXT[grade].toLowerCase()}${ruined ? ` (${say('tended', 'the work')} was ruined)` : ''}.`,
-            rewards: { grade, levelXp: rewards.levelXp, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp, items: rewards.items, consume: rewards.consume },
+            rewards: { grade, levelXp: rewards.levelXp, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp, bonds: [...rewards.bonds, ...helpBonds], items: rewards.items, consume: rewards.consume },
         });
         const box = el('div', 'snpc-act-result');
         box.append(el('h3', '', out ? `${out.name}` : 'Nothing was made'));
@@ -652,7 +538,6 @@ export function runCraft(win, ctx) {
         leave.addEventListener('click', onLeave);
         row.append(again, leave);
         box.append(row);
-        addStory(box);
         wrap.replaceChildren(box);
         again.focus();
     }

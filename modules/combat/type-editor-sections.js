@@ -148,7 +148,6 @@ export function buildDataSections(draft, touch) {
             { key: 'if', label: 'When', placeholder: "has(a,'red') && has(d,'green')" },
             { key: 'hit', label: 'Bonus to hit', type: 'number' },
             { key: 'dmgMult', label: 'Damage multiplier', type: 'number', step: 0.05 },
-            { key: 'pierce', label: 'Share of defence ignored (0 to 1)', type: 'number', step: 0.05 },
         ],
     }));
     sections.push(rules);

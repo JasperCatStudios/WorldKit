@@ -2,13 +2,13 @@
 // To see it working: Worldkit menu -> Modules -> Activities -> "Your own activities" -> "Try the example".
 // To make your own: copy this file, change the id, label and tab below, change the game inside run(api), then in the same section
 // press "Add an activity file" and choose your copy. No code to run and no folders to copy into.
-// See docs/MAKE-AN-ACTIVITY.md for everything `api` gives you, and docs/examples/activity-template.js for a fuller start.
+// See docs/MAKE-AN-ACTIVITY.md for everything `api` gives you.
 
 (function () {
     const register = () => window.WorldkitActivities?.register({
         id: 'quick-cast',                 // unique; letters, numbers, dashes
         label: 'Quick Cast',
-        tab: 'leisure',                   // 'leisure', 'study', 'crafting' or 'training'
+        tab: 'leisure',                   // 'leisure', 'study' or 'training'
         icon: 'fa-bullseye',              // any Font Awesome name
         blurb: 'Tap when the marker is in the zone.',
         solo: true,                       // can be played alone
@@ -41,8 +41,6 @@
             let t0 = performance.now();
             let raf = 0;
             const frame = (now) => {
-                // Stops by itself once the window is closed or the hub is drawn again.
-                if (!win.isOpen() || !root.isConnected) return;
                 const p = (((now - t0) / 1500) % 2);
                 marker.style.left = `${(p <= 1 ? p : 2 - p) * 97}%`;
                 raf = requestAnimationFrame(frame);
@@ -64,6 +62,7 @@
                 const lines = api.settle({
                     grade, levelXp: 4 + hits * 2,
                     summary: `${api.activity.label}${api.partner ? ` with ${api.partner}` : ' alone'}: ${hits} of 3 hits.`,
+                    bonds: api.partner && hits >= 2 ? [{ meter: 'trust', amount: 0.5 }] : [],
                 });
                 api.result({ title: `${hits} of 3`, grade, lines, again: 'Cast again' });
             });

@@ -14,7 +14,6 @@ import { TAG_MODELS } from './tts-text.js';
 
 export const ENGINES = Object.freeze({
     alltalk: 'AllTalk',
-    chatterbox: 'Chatterbox (on your computer)',
     elevenlabs: 'ElevenLabs (through SillyTavern)',
 });
 
@@ -35,16 +34,6 @@ export function engineOf(settings = getSettings()) {
 export function engineReadsAudioTags(settings = getSettings()) {
     if (engineOf(settings) === 'elevenlabs') return TAG_MODELS.includes(String(settings.elevenModel || 'eleven_v4'));
     return false;
-}
-
-/** Whether the engine takes the delivery tag's name beside the words (Chatterbox) rather than written into them. */
-export function engineTakesTone(settings = getSettings()) {
-    return engineOf(settings) === 'chatterbox';
-}
-
-/** Whether a delivery tag changes how the chosen engine says a line, either way. */
-export function engineActsOnTags(settings = getSettings()) {
-    return engineReadsAudioTags(settings) || engineTakesTone(settings);
 }
 
 /* ------------------------------------------------------------------ ElevenLabs */
@@ -100,6 +89,5 @@ export function engineFingerprint(settings = getSettings()) {
     if (engineOf(settings) === 'elevenlabs') {
         return `eleven|${settings.elevenModel}|${settings.elevenStability}|${settings.elevenSimilarity}|${settings.elevenSpeed}`;
     }
-    if (engineOf(settings) === 'chatterbox') return 'chatterbox';
     return `alltalk|${settings.alltalkLanguage}`;
 }

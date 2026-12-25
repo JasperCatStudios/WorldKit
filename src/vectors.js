@@ -7,7 +7,7 @@ import { LOG_PREFIX, debugLog } from './constants.js';
 import {
     VECTOR_MODULES, MODULE_IDS, moduleActive, vectorBadge, TEMPLATES, chunkThread, buildQueryText,
     ensureManifest, planSync, markInserted, markFailed, setEntryFlags, clearManifest, entryState,
-    manifestStatus, embedText, collectionId, phoneKey, hashString, retrievePicks, droppedNote, overFetch, withTimeout,
+    manifestStatus, embedText, collectionId, phoneKey, hashString, retrievePicks, droppedNote,
     phoneThreadName, phoneRecallTargets, memoryVisibleIn, phoneMemoryText, buildPhoneRecall, shareHistory,
 } from './vector-core.js';
 import {
@@ -16,24 +16,19 @@ import {
     historyTotal, publishRivalryRoom,
 } from './vector-service.js';
 import { listRecords, removeRecord, RIVALRY_CHANGED_EVENT } from './rivalry.js';
+import { chatStore, editPerson, BONDS_CHANGED_EVENT } from './bonds.js';
+import { bondEntryId, removeMilestone } from './bonds-core.js';
 import { sidesText, winnerText, sideNames } from './rivalry-core.js';
 import { listTalk, removeTalk, TALK_CHANGED_EVENT } from './talk-store.js';
 import { talkEmbedText, talkImportance, buildTalkInjectionReport, TALK_KINDS } from './talk-log.js';
 import { charactersMentionedIn, mentionsName } from './mentions.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
-import { cardNamed, forStory } from './who.js';
-import { cognitionStore, cognitionRoster, removeByHand, COGNITION_CHANGED_EVENT } from './cognition.js';
-import { memoryEmbedText, similarityById } from './cognition-recall-core.js';
-import { kinVectorEntries } from './cognition-kin.js';
-import { hybridSimilarity } from './cognition-search-core.js';
-import { whenLabel, nowLine } from './phone-bridge.js';
-import { sceneClock } from '../modules/shim.js';
 
 /**
  * Vectors for Worldkit's histories (fork): SillyTavern wiring.
  *
- * Only histories of what happened are vectorized: the rivalry record, phone threads, and the
- * table talk of games and fights.
+ * Only histories of what happened are vectorized: the rivalry record, the bond milestones, phone
+ * threads, and the table talk of games and fights. Bond numbers are current state and never are.
  *
  * Each module gets an adapter that lists its entries in vector-core's plain shape. A sync embeds
  * what is new or edited and removes what was disabled, deleted or changed. Before a generation a
@@ -87,21 +82,17 @@ function loadManifest(moduleId, scope, { persist = true } = {}) {
     return manifest;
 }
 
-/** Writes a manifest back. Returns false, writing nothing, when it belongs to a chat no longer open. */
 function storeManifest(moduleId, scope, manifest) {
     if (moduleId === 'phone') {
         vectorSettings().phoneManifests[phoneKey(scope)] = manifest;
         saveSettings();
-        return true;
+        return;
     }
-    // A sync runs for many seconds; a chat opened meanwhile must not get this chat's index.
-    if (manifest?.owner && String(getContext().chatId) !== manifest.owner) return false;
     const meta = chatMeta();
-    if (!meta) return false;
+    if (!meta) return;
     meta[META_KEY] = meta[META_KEY] || {};
     meta[META_KEY][moduleId] = manifest;
     getContext().saveMetadataDebounced?.();
-    return true;
 }
 
 function collectionFor(moduleId, scope, manifest) {
@@ -174,6 +165,36 @@ const ADAPTERS = {
             return removeRecord(entry.id);
         },
     },
+    bonds: {
+        // Every dated moment of every person in this chat's bond store; the id names the person, since milestone ids are only unique per person.
+        entries() {
+            const you = player();
+            const out = [];
+            for (const person of chatStore()?.people || []) {
+                for (const m of person.history || []) {
+                    out.push({
+                        id: bondEntryId(person, m),
+                        text: TEMPLATES.bonds({ person: person.name, label: m.label, tone: m.tone, date: m.date, note: m.note }, you),
+                        at: Number(m.at) || 0,
+                        // A hurtful moment is worth more than a pleasant one when both match equally well.
+                        importance: m.tone === 'negative' ? 1 : 0,
+                        eligible: true,
+                        label: `${person.name}: ${m.label}`,
+                        sub: [m.date, m.tone === 'negative' ? 'hurtful' : '', m.note].filter(Boolean).join(' · '),
+                        people: [person.name],
+                        person: person.name,
+                        milestoneId: m.id,
+                    });
+                }
+            }
+            return out;
+        },
+        remove(entry) {
+            if (!entry.person) return false;
+            editPerson(entry.person, (p) => removeMilestone(p, entry.milestoneId));
+            return true;
+        },
+    },
     phone: {
         entries(scope) {
             if (!scope) return [];
@@ -194,8 +215,7 @@ const ADAPTERS = {
                 // The texts themselves, as they are now: a recalled memory is rebuilt from these,
                 // whole, never from the (shortened) text that was stored for the search.
                 messages: c.messages,
-                // When it was sent, story date first (fork): "3 days ago (from February 04, 1182, 07:24 AM, story time)".
-                label: whenLabel(c.messages, phoneTime()) || new Date(c.start).toLocaleString(),
+                label: new Date(c.start).toLocaleString(),
                 sub: `${c.messages.length} text${c.messages.length === 1 ? '' : 's'}${c.complete ? '' : ' · still open'}`,
             }));
         },
@@ -209,40 +229,14 @@ const ADAPTERS = {
         entries: () => talkAdapterEntries('combat', listTalk('combat')),
         remove: (entry) => removeTalk('combat', entry.id),
     },
-    cognition: {
-        entries() {
-            const store = cognitionStore();
-            if (!store) return [];
-            const roster = cognitionRoster();
-            // The older memories kept in the chat's memory file are searched by their index line, which holds
-            // the same summary and triggers, so their vectors stay as they were (cognition-archive-core.js).
-            return store.memories.concat(store.archive?.index || []).map(m => ({
-                id: m.id,
-                // What the memory is about, with names; never its quotes (see memoryEmbedText).
-                text: memoryEmbedText(m, roster),
-                at: Number(m.updated_at) || 0,
-                importance: Number(m.importance) || 0,
-                eligible: true,
-                label: `${roster.nameOf(m.holder) || 'Someone'}: ${m.title || String(m.summary || '').slice(0, 60) || 'A memory'}`,
-                sub: [m.date, m.place].filter(Boolean).join(' · '),
-            })).concat(kinVectorEntries().map(f => ({
-                // A family or circle fact, so a mention of it in meaning can bring it in.
-                id: f.id, text: f.text, at: 0, importance: 50, eligible: true, label: f.label, sub: 'Family and circles',
-            })));
-        },
-        // A family or circle fact lives on its tree or circle, so deleting it here only takes it out of
-        // the collection: the caller leaves a tombstone instead.
-        remove: (entry) => (String(entry.id).startsWith('kinfact:') ? TOMBSTONE : removeByHand('memory', entry.id)),
-    },
 };
 
-/** The module's entries, or null when listing them failed (a sync then changes nothing, rather than forgetting them all). */
 function entriesOf(moduleId, scope) {
     try {
         return ADAPTERS[moduleId].entries(scope) || [];
     } catch (err) {
         debugLog(`Vectors: listing ${moduleId} failed`, err);
-        return null;
+        return [];
     }
 }
 
@@ -253,15 +247,11 @@ function entriesOf(moduleId, scope) {
  * one after another; otherwise a sync finishing late would put back an entry just disabled.
  */
 const queues = new Map();
-/** Bumped by every per-entry change, so a cached search made before it is not used after it. */
-let entryEdits = 0;
 function queued(moduleId, scope, fn) {
     const key = `${moduleId}|${scope || ''}`;
     const prev = queues.get(key) || Promise.resolve();
     const next = prev.catch(() => { }).then(fn);
-    // The tail swallows a failure (the caller gets it from next) and lets the entry go when done.
-    const tail = next.catch(() => { }).finally(() => { if (queues.get(key) === tail) queues.delete(key); });
-    queues.set(key, tail);
+    queues.set(key, next.finally(() => { if (queues.get(key) === next) queues.delete(key); }));
     return next;
 }
 
@@ -289,7 +279,6 @@ export function syncModule(moduleId, { mode = 'manual', scope = '', only = null,
         const manifest0 = loadManifest(moduleId, scope);
         if (!manifest0) return { ...result, error: moduleId === 'phone' ? 'Choose a contact first.' : 'No chat is open.' };
         const entries = entriesOf(moduleId, scope);
-        if (!entries) return { ...result, error: 'Its entries could not be read, so nothing was changed.' };
         const { batchSize } = vectorSettings();
         const plan = planSync(moduleId, manifest0, entries, { mode, only });
         const manifest = plan.manifest;
@@ -300,13 +289,9 @@ export function syncModule(moduleId, { mode = 'manual', scope = '', only = null,
                 await deleteHashes(collection, plan.toDelete, { signal });
                 result.removed = plan.toDelete.length;
             } catch (err) {
-                // Harmless for retrieval (unknown hashes are ignored there), but worth saying. They are
-                // asked for again next time, and "all" inserts nothing this time: the same hashes
-                // would be added beside the ones still there.
+                // Harmless for retrieval (unknown hashes are ignored there), but worth saying.
                 manifest.lastError = String(err?.message || err);
                 result.error = manifest.lastError;
-                manifest.pendingDelete = [...new Set([...(manifest.pendingDelete || []), ...plan.toDelete])];
-                if (mode === 'all') { storeManifest(moduleId, scope, manifest); changed(); return result; }
             }
         }
 
@@ -328,7 +313,7 @@ export function syncModule(moduleId, { mode = 'manual', scope = '', only = null,
                 // Ollama down or the model missing fails every batch the same way; stop asking.
                 break;
             }
-            if (!storeManifest(moduleId, scope, manifest)) { result.error = 'Another chat was opened, so this one stopped.'; break; }
+            storeManifest(moduleId, scope, manifest);
             onProgress?.(Math.min(total, i + batch.length), total);
         }
 
@@ -369,8 +354,6 @@ export function setEntry(moduleId, scope, id, patch) {
         const manifest = loadManifest(moduleId, scope);
         if (!manifest) return { error: 'No chat is open.' };
         const drop = setEntryFlags(manifest, id, patch);
-        // A change here must not be answered from the search caches.
-        entryEdits++;
         let error = '';
         if (drop.length) {
             try {
@@ -387,15 +370,12 @@ export function setEntry(moduleId, scope, id, patch) {
     }).then(async (res) => {
         // An edit or a re-enable takes effect at once when auto-vectorize is on.
         const s = vectorSettings();
-        if (!res.error && moduleActive(s, moduleId, flags()) && s.autoVectorize && ('text' in patch || patch.enabled === true || patch.deleted === false)) {
+        if (!res.error && moduleActive(s, moduleId, flags()) && s.autoVectorize && ('text' in patch || patch.enabled === true)) {
             await syncModule(moduleId, { mode: 'auto', scope, quiet: true });
         }
         return res;
     });
 }
-
-/** What an adapter's remove returns for an entry that is only taken out of the collection. */
-const TOMBSTONE = Symbol('tombstone');
 
 /**
  * Deletes an entry. Rivalry records and games/fight talk are deleted from the history itself,
@@ -404,7 +384,8 @@ const TOMBSTONE = Symbol('tombstone');
  */
 export async function deleteEntry(moduleId, scope, entry) {
     const remove = ADAPTERS[moduleId]?.remove;
-    if (remove && remove(entry) !== TOMBSTONE) {
+    if (remove) {
+        remove(entry);
         return syncModule(moduleId, { mode: 'cleanup', scope, quiet: true });
     }
     return setEntry(moduleId, scope, entry.id, { deleted: true });
@@ -425,7 +406,7 @@ export function panelData(moduleId, scope = '') {
         return { on, master, badge, collection: '', status: manifestStatus(moduleId, null, []), rows: [], scopeNeeded: true };
     }
     const manifest = loadManifest(moduleId, scope, { persist: false });
-    const entries = entriesOf(moduleId, scope) || [];
+    const entries = entriesOf(moduleId, scope);
     const rows = entries.map(e => {
         const rec = manifest?.entries?.[e.id] || null;
         return {
@@ -481,9 +462,9 @@ async function cachedPicks(moduleId, scope, text, extra = {}) {
     const manifest = loadManifest(moduleId, scope, { persist: false });
     if (!manifest) return { ids: null, error: '' };
     const collection = collectionFor(moduleId, scope, manifest);
-    const entries = new Map((entriesOf(moduleId, scope) || []).map(e => [e.id, e]));
+    const entries = new Map(entriesOf(moduleId, scope).map(e => [e.id, e]));
     const topK = extra.topK ?? s.topK;
-    const key = `${collection}|${manifest.lastSync}|${entryEdits}|${hashString(text)}|${topK}|${s.threshold}|${extra.excludeKey || ''}`;
+    const key = `${collection}|${manifest.lastSync}|${hashString(text)}|${topK}|${s.threshold}|${extra.excludeKey || ''}`;
     if (cache.has(key)) return { ...cache.get(key), entries, manifest };
     const result = await retrievePicks(service, {
         collection, text, manifest, entries, topK, threshold: s.threshold, timeoutMs: s.timeoutMs, exclude: extra.exclude || null,
@@ -523,7 +504,7 @@ async function onGenerationStarted(type, _options, dryRun) {
 async function searchChatModules(type) {
     const s = vectorSettings();
     if (!s.enabled) return;
-    const active = ['rivalry', ...TALK_KINDS].filter(id => moduleActive(s, id, flags()));
+    const active = ['rivalry', 'bonds', ...TALK_KINDS].filter(id => moduleActive(s, id, flags()));
     const phoneOn = moduleActive(s, 'phone', flags());
     if (!active.length && !phoneOn) return;
     const chat = getContext()?.chat || [];
@@ -548,55 +529,6 @@ async function searchChatModules(type) {
     await Promise.all(jobs);
 }
 
-/* ---- Cognition memories ------------------------------------------------------------------ */
-
-/**
- * How close each of this chat's Cognition memories is to `text`, for cognition-inject.js to
- * blend with its other signals. Never throws.
- *
- * Meaning comes from the vector search and words from scoring every memory's summary and
- * triggers; the two are blended as VectFox's A2 does (cognition-search-core.js).
- *
- * @returns {Promise<{ similarity: Map<string, number>|null, meaning?: Map<string, number>,
- *   words?: Map<string, number>, error: string }>} similarity is null
- *   when the module is off, nothing is remembered yet, or the search failed: Cognition then picks
- *   by its other signals alone.
- */
-export async function searchCognition(text, { want = 6 } = {}) {
-    const s = vectorSettings();
-    if (!text || !moduleActive(s, 'cognition', flags())) return { similarity: null, error: '' };
-    const manifest = loadManifest('cognition', '', { persist: false });
-    const anything = Object.values(manifest?.entries || {}).some(r => r.vectorized && r.enabled && !r.deleted);
-    if (!anything) return { similarity: null, error: '' };
-    const collection = collectionFor('cognition', '', manifest);
-    const k = overFetch(manifest, Math.max(1, Math.min(100, want)));
-    const key = `${collection}|${manifest.lastSync}|${entryEdits}|${hashString(text)}|${k}|${s.threshold}`;
-    let meaning = cognitionCache.get(key) || null;
-    if (!meaning) {
-        try {
-            const results = await withTimeout(service.query(collection, text, k, s.threshold), s.timeoutMs);
-            meaning = similarityById(results, manifest);
-            cognitionCache.set(key, meaning);
-            if (cognitionCache.size > CACHE_MAX) cognitionCache.delete(cognitionCache.keys().next().value);
-        } catch (err) {
-            const error = String(err?.message || err);
-            warnOnce('search', `Could not search the Cognition memories, so they are picked by trigger words, importance and how recent they are this time. ${error}`);
-            return { similarity: null, error };
-        }
-    }
-    // Words as well as meaning, over every memory of the chat (cognition-search-core.js). The word
-    // side is worked out fresh each time, because memories change between syncs.
-    // Family and circle facts share the collection, so they are word-scored too, by their own text.
-    const open = (id) => { const rec = manifest.entries?.[id]; return !rec || (rec.enabled !== false && !rec.deleted); };
-    let docs = [];
-    // The memory file's older memories are word-scored by their index line: the same summary and triggers.
-    try { const st = cognitionStore(); docs = (st?.memories || []).concat(st?.archive?.index || []).filter(m => open(m.id)); } catch { /* no store */ }
-    try { docs = docs.concat(kinVectorEntries().filter(f => open(f.id)).map(f => ({ id: f.id, summary: f.text }))); } catch { /* no families or circles */ }
-    const { similarity, words } = hybridSimilarity(docs, text, meaning);
-    return { similarity, meaning, words, error: '' };
-}
-const cognitionCache = new Map();
-
 /* ---- phone memories in the main story ------------------------------------------------ */
 
 /*
@@ -613,11 +545,12 @@ function sceneRelevance(chat, scanDepth) {
     let here = new Set();
     try { here = sceneSet(); } catch { /* no chat open */ }
     const text = (chat || []).filter(m => m && !m.is_system).slice(-scanDepth).map(m => String(m?.mes || '')).join('\n');
+    const known = getSettings().characters || [];
     return (name) => {
         const n = String(name || '').trim();
         if (!n) return false;
         if (here.has(n.toLowerCase())) return true;
-        const rec = cardNamed(n);
+        const rec = known.find(c => String(c.name).toLowerCase() === n.toLowerCase());
         // A known character's aliases count too, the way the rest of Worldkit finds names.
         if (rec) return charactersMentionedIn(text, [rec]).length > 0;
         return mentionsName(text, n, true);
@@ -629,16 +562,8 @@ function sceneRelevance(chat, scanDepth) {
  * is built later, with the room the shared total gives it (currentTalkInjection).
  * @returns {Promise<null | { key: string, name: string, items: object[] }[]>} best first per contact
  */
-/** The clock texts are dated against: the story's when it has one, the real one otherwise. */
-function phoneTime() {
-    let clock = null;
-    try { clock = sceneClock(undefined, 'cognition'); } catch { /* no chat open */ }
-    return { clock, nowMs: Date.now() };
-}
-
 async function searchPhone(text, chat, s) {
     try {
-        const time = phoneTime();
         const threads = phoneSettings().threads || {};
         const chats = phoneSettings().chats || {};
         const keys = phoneRecallTargets({
@@ -651,7 +576,7 @@ async function searchPhone(text, chat, s) {
         const visible = chat.filter(m => m && !m.is_system).slice(-300).map(m => String(m?.mes || '')).join('\n');
         const you = player();
         const groups = await Promise.all(keys.map(async (key) => {
-            const entries = entriesOf('phone', key) || [];
+            const entries = entriesOf('phone', key);
             const exclude = new Set(entries.filter(e => memoryVisibleIn(e.messages, visible)).map(e => e.id));
             const r = await cachedPicks('phone', key, text, {
                 topK: s.modules.phone.recall, exclude, excludeKey: hashString([...exclude].sort().join(',')),
@@ -666,10 +591,9 @@ async function searchPhone(text, chat, s) {
             const items = r.ids.map(id => byId.get(id)).filter(Boolean).map(e => ({
                 id: e.id,
                 start: e.start,
-                // How long ago, by the story clock when there is one (fork): "3 days ago to 2 days ago".
-                label: whenLabel(e.messages, time) || new Date(e.start).toLocaleDateString(),
-                // Rebuilt from the live thread: every text, at full length, each with how long ago it was sent.
-                text: phoneMemoryText(e.messages, { player: you, contact: name, time }),
+                label: new Date(e.start).toLocaleDateString(),
+                // Rebuilt from the live thread: every text, at full length.
+                text: phoneMemoryText(e.messages, { player: you, contact: name }),
             }));
             return { key, name, items };
         }));
@@ -727,7 +651,7 @@ export function currentTalkInjection({ record = false } = {}) {
     }
     const phoneGroups = active.includes('phone') ? phoneRecall : null;
     if (Array.isArray(phoneGroups) && phoneGroups.length) {
-        build.phone = (room) => buildPhoneRecall(phoneGroups, { budgetTokens: room, recall: s.modules.phone.recall, now: nowLine(phoneTime()) });
+        build.phone = (room) => buildPhoneRecall(phoneGroups, { budgetTokens: room, recall: s.modules.phone.recall });
     }
     const total = historyTotal();
     const share = shareHistory({ total, active, settings: s, build });
@@ -760,7 +684,7 @@ function applyTalkInjection() {
             user: extension_prompt_roles.USER,
             assistant: extension_prompt_roles.ASSISTANT,
         };
-        setExtensionPrompt(TALK_INJECT_KEY, forStory(text), extension_prompt_types.IN_CHAT, s.injectDepth, false, roles[s.injectRole]);
+        setExtensionPrompt(TALK_INJECT_KEY, text, extension_prompt_types.IN_CHAT, s.injectDepth, false, roles[s.injectRole]);
     } catch (err) {
         // Never half a block: on any failure nothing of it is sent, and no event counts as sent.
         try { setExtensionPrompt(TALK_INJECT_KEY, '', extension_prompt_types.IN_CHAT, 0, false); } catch { /* ignore */ }
@@ -798,18 +722,17 @@ export function initVectors() {
     eventSource.makeFirst(event_types.GENERATION_STARTED, onGenerationStarted);
 
     eventSource.on(RIVALRY_CHANGED_EVENT, () => scheduleSync('rivalry'));
+    eventSource.on(BONDS_CHANGED_EVENT, () => scheduleSync('bonds'));
     eventSource.on(TALK_CHANGED_EVENT, (kind) => { if (TALK_KINDS.includes(kind)) scheduleSync(kind); });
     eventSource.on(PHONE_CHANGED_EVENT, (contact) => { if (contact) scheduleSync('phone', String(contact)); });
-    eventSource.on(COGNITION_CHANGED_EVENT, () => scheduleSync('cognition'));
     eventSource.on(event_types.CHAT_CHANGED, () => {
         clearPicks();
         phoneRecall = null;
         cache.clear();
-        cognitionCache.clear();
         clearRecallStats();
         // The last chat's remembered games, fights and texts must not reach the next one.
         applyTalkInjection();
         // Catch up on anything written while vectors were off or Ollama was down.
-        for (const id of ['rivalry', ...TALK_KINDS, 'cognition']) scheduleSync(id);
+        for (const id of ['rivalry', 'bonds', ...TALK_KINDS]) scheduleSync(id);
     });
 }

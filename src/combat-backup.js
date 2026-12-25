@@ -34,8 +34,7 @@ export async function readBackup(path) {
     const response = await fetch(String(path).startsWith('/') ? path : `/${path}`);
     if (!response.ok) throw new Error(`The backup file could not be read (HTTP ${response.status}).`);
     const backup = await response.json();
-    // Backups are written as worldkit-combat-*; files from before the rename say sillynpc-combat-*.
-    if (!backup || !/^(worldkit|sillynpc)-combat-/.test(String(backup.format || ''))) {
+    if (!backup || !String(backup.format || '').startsWith('sillynpc-combat-')) {
         throw new Error('That file is not a combat backup.');
     }
     return backup;

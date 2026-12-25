@@ -1,5 +1,5 @@
 /**
- * The hands-on mechanics contract (fork): what every mechanic (slice, stir, pour, sprinkle, ...) shares. A mechanic is a pure core:
+ * The hands-on mechanics contract (fork): what every mechanic (slice, stir, sear, sprinkle, ...) shares. A mechanic is a pure core:
  * no screen, no clock of its own, no randomness of its own. The screen feeds it an input frame and a time step, and reads back a
  * state, events and a 0..1 performance. Because of that a simulated player can play any mechanic in a test.
  *

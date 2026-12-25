@@ -6,10 +6,9 @@ import { findCharacter, getActiveCharacters, getChatCast } from './characters.js
 import { escapeRegExp, personaFileFromAvatar } from './utils.js';
 import {
     resolvePersonaSpeaker,
-    getPlayerImageUrl, getCurrentPersonaKey, getCastDecisions,
+    getPlayerImageUrl, getCurrentPersonaKey,
 } from './status-logic.js';
 import { faceFor, faceAssignmentVersion } from './default-portraits.js';
-import { finder, whoIs, keyOf, chosenVersions } from './who.js';
 import { noteSpeakers } from './scene-cast.js';
 // Re-exported from their new home: status-logic.js needs them and cannot import this
 // file, because this file imports status-logic.js. Every existing caller already asks
@@ -34,11 +33,9 @@ let cachedOptimizedPatterns = null;
 
 function getOptimizedPatterns(characters) {
     const caseInsensitive = getSettings().caseInsensitive;
-
-    const who = finder();
+    
     // Generate a quick signature of the current characters list to invalidate the cache if names/aliases are edited, added, or reordered.
-    const signature = characters.map(c => `${c.id}:${c.category}:${c.name}:${(c.aliases || []).map(a => `${a.pattern}-${a.isRegex}`).join(',')}`).join('|')
-        + who.groups.map(g => g.map(c => `${c.id}=${who.formsOf(c).join(',')}`).join('&')).join('|');
+    const signature = characters.map(c => `${c.name}:${(c.aliases || []).map(a => `${a.pattern}-${a.isRegex}`).join(',')}`).join('|');
 
     // Keyed on the signature alone. It used to also require the same array instance, which
     // was free when the caller passed the settings array straight through - but the list is
@@ -53,8 +50,6 @@ function getOptimizedPatterns(characters) {
     const charMap = new Map();
     const plainNames = [];
     const regexAliases = [];
-    // Names several cards share: which of them is meant is asked of the finder where the name stands.
-    const shared = new Set();
     const flags = caseInsensitive ? 'gui' : 'gu';
 
     for (const char of characters) {
@@ -66,9 +61,7 @@ function getOptimizedPatterns(characters) {
         for (const name of names) {
             const escaped = escapeRegExp(name);
             plainNames.push(escaped);
-            const key = caseInsensitive ? name.toLowerCase() : name;
-            if (who.isVersioned(char)) shared.add(key);
-            charMap.set(key, char);
+            charMap.set(caseInsensitive ? name.toLowerCase() : name, char);
         }
 
         for (const alias of char.aliases.filter(a => a.isRegex && a.pattern)) {
@@ -76,22 +69,8 @@ function getOptimizedPatterns(characters) {
                 regexAliases.push({
                     regex: new RegExp(`(?:${alias.pattern})\\s*:`, flags),
                     char,
-                    shared: who.isVersioned(char),
                 });
             } catch { /* skip */ }
-        }
-    }
-
-    // A version written with its faction, "Kisuke (Timeline 0)", is one name, whether or not it belongs to this chat.
-    for (const group of who.groups) {
-        for (const char of group) {
-            for (const form of who.formsOf(char)) {
-                const key = caseInsensitive ? form.toLowerCase() : form;
-                if (charMap.has(key) && !shared.has(key)) continue;
-                plainNames.push(escapeRegExp(form));
-                charMap.set(key, char);
-                shared.add(key);
-            }
         }
     }
 
@@ -104,7 +83,7 @@ function getOptimizedPatterns(characters) {
         combinedRegex = new RegExp(`(?<![\\p{L}\\p{N}_])(${joinedNames})(?![\\p{L}\\p{N}_])\\s*:`, flags);
     }
 
-    cachedOptimizedPatterns = { characters, caseInsensitive, combinedRegex, charMap, regexAliases, shared, signature };
+    cachedOptimizedPatterns = { characters, caseInsensitive, combinedRegex, charMap, regexAliases, signature };
     return cachedOptimizedPatterns;
 }
 
@@ -218,10 +197,7 @@ export function chatRenderSignature() {
         (cast.exclude || []).join(','),
     ].join('|');
 
-    // Which card a shared name means here changes whose portrait it gets.
-    const versions = JSON.stringify(chosenVersions());
-
-    return `${characters}#${decoration}#${trackerBox}#${scope}#${versions}`;
+    return `${characters}#${decoration}#${trackerBox}#${scope}`;
 }
 
 
@@ -319,16 +295,16 @@ function injectCharacterImages(mesEl) {
     try {
         if (markerDetectionOn()) {
             injectAtMarkers(textContainer, {
-                findChar: name => findCharacterByExactName(name, allCharacters, messageId),
+                findChar: name => findCharacterByExactName(name, allCharacters),
                 makeAvatar: (char, name) => char
-                    ? createAvatarImg({ char, defaultImage: pickFace(keyOf(char), char), isLastMessage })
+                    ? createAvatarImg({ char, defaultImage: pickFace(char.name, char), isLastMessage })
                     : createAvatarImg({ defaultImage: pickFace(name), name, isLastMessage }),
                 hideNames: !!getSettings().hideSpeakerNames,
             });
         }
         if (legacyDetectionOn()) {
-            injectAtBoldSpeakers(textContainer, allCharacters, pickFace, isLastMessage, messageId);
-            injectAtPlainTextSpeakers(textContainer, allCharacters, pickFace, isLastMessage, messageId);
+            injectAtBoldSpeakers(textContainer, allCharacters, pickFace, isLastMessage);
+            injectAtPlainTextSpeakers(textContainer, allCharacters, pickFace, isLastMessage);
         }
     } finally {
         const names = pendingActiveCharacters;
@@ -400,7 +376,7 @@ export function shouldHideSpeakerName(char) {
     return !!getSettings().hideSpeakerNames && !!char;
 }
 
-function injectAtBoldSpeakers(container, characters, pickFace, isLastMessage, messageId) {
+function injectAtBoldSpeakers(container, characters, pickFace, isLastMessage) {
     const candidates = Array.from(container.querySelectorAll('strong, b, em, i'));
     const ignored = getIgnoredSpeakerLabels();
 
@@ -411,13 +387,13 @@ function injectAtBoldSpeakers(container, characters, pickFace, isLastMessage, me
         if (!colonNode) continue;
 
         const trimmed = text.trim();
-        const char = findCharacterByExactName(trimmed, characters, messageId);
+        const char = findCharacterByExactName(trimmed, characters);
         // A card always wins: being named after a stat does not stop somebody existing.
         // Without a card, a label the system already knows as a property is a property.
         if (!char && ignored.has(normaliseSpeakerLabel(trimmed))) continue;
 
         const avatar = char
-            ? createAvatarImg({ char, defaultImage: pickFace(keyOf(char), char), isLastMessage })
+            ? createAvatarImg({ char, defaultImage: pickFace(char.name, char), isLastMessage })
             : createAvatarImg({ defaultImage: pickFace(trimmed), name: trimmed, isLastMessage });
 
        if (el.parentNode) {
@@ -478,7 +454,7 @@ function findFollowingColonNode(el) {
     return null;
 }
 
-function injectAtPlainTextSpeakers(container, characters, pickFace, isLastMessage, messageId) {
+function injectAtPlainTextSpeakers(container, characters, pickFace, isLastMessage) {
     const patterns = getOptimizedPatterns(characters);
     if (!patterns.combinedRegex && patterns.regexAliases.length === 0) return;
 
@@ -498,15 +474,15 @@ function injectAtPlainTextSpeakers(container, characters, pickFace, isLastMessag
     while ((n = walker.nextNode())) textNodes.push(n);
 
     for (const node of textNodes) {
-        replaceTextNodeWithMatches(node, patterns, pickFace, isLastMessage, messageId);
+        replaceTextNodeWithMatches(node, patterns, pickFace, isLastMessage);
     }
 }
 
-function replaceTextNodeWithMatches(node, patterns, pickFace, isLastMessage, messageId) {
+function replaceTextNodeWithMatches(node, patterns, pickFace, isLastMessage) {
     const text = node.nodeValue;
     if (!text) return;
     const hideNames = getSettings().hideSpeakerNames;
-    const { combinedRegex, charMap, regexAliases, shared, caseInsensitive } = patterns;
+    const { combinedRegex, charMap, regexAliases, caseInsensitive } = patterns;
 
     const matches = [];
 
@@ -516,10 +492,9 @@ function replaceTextNodeWithMatches(node, patterns, pickFace, isLastMessage, mes
         let m;
         while ((m = combinedRegex.exec(text)) !== null) {
             const matchedName = m[1];
-            const key = caseInsensitive ? matchedName.toLowerCase() : matchedName;
-            const char = shared.has(key) ? versionIn(matchedName, messageId) : charMap.get(key);
-            if (char || shared.has(key)) {
-                matches.push({ start: m.index, end: m.index + m[0].length, char, name: matchedName });
+            const char = charMap.get(caseInsensitive ? matchedName.toLowerCase() : matchedName);
+            if (char) {
+                matches.push({ start: m.index, end: m.index + m[0].length, char });
             }
             if (m.index === combinedRegex.lastIndex) combinedRegex.lastIndex++;
         }
@@ -530,8 +505,7 @@ function replaceTextNodeWithMatches(node, patterns, pickFace, isLastMessage, mes
         ra.regex.lastIndex = 0;
         let m;
         while ((m = ra.regex.exec(text)) !== null) {
-            const called = m[0].replace(/\s*:$/, '');
-            matches.push({ start: m.index, end: m.index + m[0].length, char: ra.shared ? versionIn(called, messageId) : ra.char, name: called });
+            matches.push({ start: m.index, end: m.index + m[0].length, char: ra.char });
             if (m.index === ra.regex.lastIndex) ra.regex.lastIndex++;
         }
     }
@@ -555,13 +529,13 @@ function replaceTextNodeWithMatches(node, patterns, pickFace, isLastMessage, mes
             fragment.appendChild(document.createTextNode(text.slice(cursor, m.start)));
         }
         fragment.appendChild(createAvatarImg({
-            char: m.char, name: m.name, defaultImage: pickFace(m.char ? keyOf(m.char) : m.name, m.char), isLastMessage,
+            char: m.char, defaultImage: pickFace(m.char?.name, m.char), isLastMessage,
         }));
         
         const nameSpan = document.createElement('span');
         nameSpan.className = 'sillynpc-speaker-name';
         nameSpan.textContent = text.slice(m.start, m.end);
-        if (hideNames && m.char) nameSpan.style.display = 'none';
+        if (hideNames) nameSpan.style.display = 'none';
         fragment.appendChild(nameSpan);
         
         cursor = m.end;
@@ -570,23 +544,10 @@ function replaceTextNodeWithMatches(node, patterns, pickFace, isLastMessage, mes
     node.parentNode.replaceChild(fragment, node);
 }
 
-/** Which of several cards of the same name a name in this message is, asking the player when nothing tells. */
-function versionIn(name, messageId) {
-    // Said to be you, or nobody of the cast, in this chat: that is settled already.
-    const ask = !getCastDecisions()[String(name).trim().toLowerCase()];
-    return whoIs(name, { messageId: Number(messageId), ask, keep: isLatest(messageId) }).card;
-}
-
-function isLatest(messageId) {
-    return Number(messageId) >= (getContext()?.chat?.length || 0) - 1;
-}
-
-function findCharacterByExactName(text, characters, messageId) {
+function findCharacterByExactName(text, characters) {
     const patterns = getOptimizedPatterns(characters);
     const caseInsensitive = getSettings().caseInsensitive;
     const target = caseInsensitive ? text.toLowerCase() : text;
-
-    if (patterns.shared.has(target)) return versionIn(text, messageId);
 
     // 1. Fast lookup via map
     const char = patterns.charMap.get(target);
@@ -597,7 +558,7 @@ function findCharacterByExactName(text, characters, messageId) {
         // We need a version of the regex that matches the whole string
         try {
             const fullRegex = new RegExp(`^(?:${ra.regex.source.replace(/\\s\*:$/, '')})$`, ra.regex.flags.replace('g', ''));
-            if (fullRegex.test(text)) return ra.shared ? versionIn(text, messageId) : ra.char;
+            if (fullRegex.test(text)) return ra.char;
         } catch { /* skip */ }
     }
 
@@ -632,7 +593,7 @@ export function createAvatarImg({ char, defaultImage, name, isLastMessage }) {
 
     // Asked here rather than at each caller, so both the bold path and the plain-text one
     // get it - and so a decision made about a name that also has a card still wins.
-    const label = (char && keyOf(char)) || name || '';
+    const label = char?.name || name || '';
     const persona = label ? resolvePersonaSpeaker(label) : null;
 
     if (persona) {
@@ -655,13 +616,13 @@ export function createAvatarImg({ char, defaultImage, name, isLastMessage }) {
         };
     } else if (char) {
         img.src = char.imageUrl || defaultImage || BUILT_IN_DEFAULT_AVATAR;
-        img.alt = label;
-        img.title = `${label || 'unnamed'} — click to edit card`;
+        img.alt = char.name || '';
+        img.title = `${char.name || 'unnamed'} — click to edit card`;
         img.dataset.charId = char.id;
         if (char.name) {
-            img.dataset.charName = label;
+            img.dataset.charName = char.name;
             if (isLastMessage && pendingActiveCharacters) {
-                pendingActiveCharacters.add(label);
+                pendingActiveCharacters.add(char.name);
             }
         }
     } else {
@@ -944,8 +905,6 @@ function addRefreshButtonToMessage(mesEl) {
         // It used to re-parse this message for a <status_update> block and apply it. That
         // only ever worked in inline mode, and nothing writes those blocks any more, so the
         // button now does what its name says: draw the tracker and the chat decorations again.
-        // Forced: what the user wants redrawn is often something the signature cannot see.
-        invalidateChatRender();
         reprocessAllMessages();
     });
     toolbar.insertBefore(btn, toolbar.firstChild);

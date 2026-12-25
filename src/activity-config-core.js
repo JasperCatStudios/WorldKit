@@ -1,8 +1,3 @@
-import { readTimeChoice } from './mission-orders.js';
-import { readSteps, DISHES } from './activity-kitchen-core.js';
-import { normalizeHighScores } from './activity-board-core.js';
-import { cleanFolder } from './activity-rhythm-core.js';
-import { normalizeBests } from './activity-drill-moves-core.js';
 import { DEFAULT_TERMS, normalizeTerms } from './activity-terms.js';
 import { GENERIC_RECIPES, GENERIC_FISH, GENERIC_SEEDS } from './activity-harvest-data.js';
 import { normalizeScripts } from './activity-scripts-core.js';
@@ -44,6 +39,7 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     cannedLines: true,            // built-in lines for the partner when the model is off (off means silence)
     showHowTo: true,              // the How to play tab
     talkTokens: 120,
+    bondOn: true,
     xpOn: true,
     itemsOn: true,
     vitalsOn: true,
@@ -54,39 +50,18 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     combatProfXpCap: 12,
     musicOn: true,
     scripts: [],                  // the activity files the player added: [{ name, url }]
-    debugMode: false,             // testing: ignores energy, the partner requirement and exam limits
+    debugMode: false,             // testing: ignores energy, the partner requirement, exam limits and the daily bond limit
+    classicCooking: false,        // the old three-tap cooking instead of the hands-on kitchen (kept as a fallback)
     mechControls: {},             // the way you last played each kind of step: { stir: 'button', ... }
     controls: 'auto',             // how the hands-on games are played: auto, pointer (mouse and touch) or button (the action button or key)
     myRecipes: [],                // dishes the player made in the recipe creator (see activity-recipe-creator-core.js)
     musicVolume: 0.5,
     assist: false,                // timing games: a wider zone and a slower marker
-    actionKey: 'KeyA',            // the key (or mouse button, e.g. 'Mouse1') that presses the big action button in crafts and drills
+    flipKey: 'KeyF',              // the second action key: flips the fish (and serves it on the last side)
+    actionKey: 'KeyA',            // the key (or mouse button, e.g. 'Mouse1') that presses the big action button in cooking and fishing
     soundMapUrl: '',              // a sound map just for activities (music and effects); '' uses the world preset's
     difficulty: 'normal',
-    flightRide: '',               // Ring Flight: what was ridden last, which game, and whether up and down are the other way round
-    flightGame: 'rings',
-    flightInvert: false,
-    archeryWeapon: '',            // Archery Range: the weapon, the way to aim (point, pull or taps) and whether the sight allows for the drop
-    archeryAim: 'point',
-    archeryHelp: true,
-    fishRod: 'light',             // Fishing: the rod and the line used last, and what the catches so far add up to (better gear opens with it)
-    fishLine: 'standard',
-    fishPoints: 0,
-    rhythmStyle: '',              // Rhythm Duel: what was sparred with last, the song (a file in the music folder; '' for none), its speed and how long it plays
-    rhythmSong: '',
-    rhythmSpeed: 'normal',
-    rhythmSeconds: 120,
-    musicFolder: 'activity-music', // the folder under user/images with songs of the player's own
-    highScores: {},               // the best scores, by world and player, kept across chats
-    scoreStory: true,             // a new best tells the story whose score was beaten
-    rivalScores: true,            // now and then somebody beats the player's score
-    statTraining: true,           // good runs slowly raise the stats they use
-    missionWalk: true,            // missions: the party is seen walking from place to place
-    missionOrders: false,         // missions: now and then somebody in the story hands one out by themselves
-    missionTime: 'auto',          // missions: story minutes one takes, or 'auto' for as long as it should (mission-orders.js)
     pairs: 8,                     // Study board size: 4, 8 or 12
-    studyPairs: 'same',           // Study pairs: 'same' (two of a rune) or 'meaning' (a rune and its meaning, optional)
-    studyVersus: false,           // Study against the partner (turns) instead of together
     // Tea Time
     teaLlm: true,                 // off: built-in openers and lines, no request
     teaRounds: 3,                 // 3 or 5
@@ -133,7 +108,7 @@ export function normalizeActivitySettings(raw) {
         talkOn: bool('talkOn'), showTalk: bool('showTalk'), cannedLines: bool('cannedLines'),
         talkCooldownSec: int(r.talkCooldownSec, 0, 300, d.talkCooldownSec), speakCooldownSec: int(r.speakCooldownSec, 0, 300, d.speakCooldownSec), showHowTo: bool('showHowTo'),
         talkTokens: int(r.talkTokens, 30, 400, d.talkTokens),
-        xpOn: bool('xpOn'), itemsOn: bool('itemsOn'), vitalsOn: bool('vitalsOn'),
+        bondOn: bool('bondOn'), xpOn: bool('xpOn'), itemsOn: bool('itemsOn'), vitalsOn: bool('vitalsOn'),
         energyCost: int(r.energyCost, 0, 100, d.energyCost),
         activityMinutes: int(r.activityMinutes, 0, 600, d.activityMinutes),
         combatProfXp: bool('combatProfXp'),
@@ -141,24 +116,18 @@ export function normalizeActivitySettings(raw) {
         combatProfXpCap: int(r.combatProfXpCap, 0, 500, d.combatProfXpCap),
         musicOn: bool('musicOn'),
         scripts: normalizeScripts(r.scripts),
+        classicCooking: bool('classicCooking'),
         debugMode: bool('debugMode'),
         controls: ['auto', 'pointer', 'button'].includes(r.controls) ? r.controls : 'auto',
         mechControls: Object.fromEntries(Object.entries(obj(r.mechControls)).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && (v === 'pointer' || v === 'button')).slice(0, 30)),
         myRecipes: normalizeMyRecipes(r.myRecipes, normalizeRecipe),
-        assist: bool('assist'), missionWalk: bool('missionWalk'), missionOrders: bool('missionOrders'), missionTime: readTimeChoice(r.missionTime),
-        flightRide: text(r.flightRide, 20), flightGame: r.flightGame === 'race' ? 'race' : 'rings', flightInvert: bool('flightInvert'), archeryWeapon: text(r.archeryWeapon, 20), archeryAim: ['pull', 'taps'].includes(r.archeryAim) ? r.archeryAim : 'point', archeryHelp: bool('archeryHelp'), statTraining: bool('statTraining'), scoreStory: bool('scoreStory'), rivalScores: bool('rivalScores'),
-        fishRod: text(r.fishRod, 20) || d.fishRod, fishLine: text(r.fishLine, 20) || d.fishLine, fishPoints: int(r.fishPoints, 0, 1e9, 0),
-        rhythmStyle: text(r.rhythmStyle, 20), rhythmSong: String(r.rhythmSong ?? '').slice(0, 260), rhythmSpeed: ['half', 'double'].includes(r.rhythmSpeed) ? r.rhythmSpeed : 'normal',
-        rhythmSeconds: [0, 60, 120].includes(r.rhythmSeconds) ? r.rhythmSeconds : d.rhythmSeconds, musicFolder: cleanFolder(r.musicFolder) || d.musicFolder,
-        highScores: normalizeHighScores(r.highScores, normalizeBests),
+        assist: bool('assist'),
         actionKey: normalizeActionKey(r.actionKey, d.actionKey),
+        flipKey: normalizeActionKey(r.flipKey, d.flipKey),
         soundMapUrl: text(r.soundMapUrl, 300),
         musicVolume: Math.min(1, Math.max(0, Number.isFinite(Number(r.musicVolume)) ? Number(r.musicVolume) : d.musicVolume)),
         difficulty: DIFFICULTY_IDS.includes(r.difficulty) ? r.difficulty : d.difficulty,
         pairs: [4, 8, 12].includes(Number(r.pairs)) ? Number(r.pairs) : d.pairs,
-        // Study: 'same' pairs (two of a rune, the default) or 'meaning' pairs (a rune and its meaning); and together or against the partner.
-        studyPairs: r.studyPairs === 'meaning' ? 'meaning' : 'same',
-        studyVersus: bool('studyVersus'),
         teaLlm: bool('teaLlm'),
         teaRounds: Number(r.teaRounds) === 5 ? 5 : 3,
         teaFreeText: bool('teaFreeText'), teaGuestAsks: bool('teaGuestAsks'), teaShowKnown: bool('teaShowKnown'), teaBatchOpeners: bool('teaBatchOpeners'),
@@ -172,7 +141,7 @@ export function normalizeActivitySettings(raw) {
 /* ------------------------------------------------------------------ presets */
 
 /** The kinds of activity the module can run. A preset lists which are on, and may relabel them. */
-export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam', 'mission', 'meal', 'flight', 'archery', 'rhythm', 'chain', 'dodge', 'quest']);
+export const ACTIVITY_KINDS = Object.freeze(['memory', 'mastermind', 'tea', 'harvest', 'craft', 'drill', 'exam']);
 
 /** Tabs of the hub. */
 export const HUB_TABS = Object.freeze([
@@ -180,34 +149,25 @@ export const HUB_TABS = Object.freeze([
     ['study', 'Study'],
     ['crafting', 'Crafting'],
     ['training', 'Training'],
-    ['missions', 'Missions'],
 ]);
 
 /**
- * The activity tiles a preset can hold.
+ * The activity tiles a preset can hold. Only `study` is built so far; the others are listed by the preset
+ * and shown as "coming soon" by the hub, so a preset written today keeps working as phases land.
  */
 export const GENERIC_ACTIVITIES = Object.freeze([
     { id: 'study', label: 'Study', kind: 'memory', tab: 'study', icon: 'fa-book-open', blurb: 'Match the tiles in pairs and build up what you know.', solo: true },
     // ARCHIVED (off): the clue puzzle (kind 'mastermind', src/activity-mastermind-core.js, games/potion-ui.js) is kept but hidden. It is not a crafting game; a new crafting design replaces it. Remove `off` to bring the tile back.
     { id: 'potion', label: 'Brewing', kind: 'mastermind', off: true, tab: 'study', icon: 'fa-flask', blurb: 'Work out the recipe from the clues.', solo: true },
     { id: 'tea', label: 'Tea Time', kind: 'tea', tab: 'leisure', icon: 'fa-mug-hot', blurb: 'Share a cup and see how the conversation goes.' },
-    { id: 'meal', label: 'Share a Meal', kind: 'meal', tab: 'leisure', icon: 'fa-bowl-food', blurb: 'Lay the table and eat with somebody. No cooking needed.' },
     { id: 'alchemy', label: 'Alchemy', kind: 'craft', craft: 'alchemy', tab: 'crafting', icon: 'fa-flask', blurb: 'Choose herbs and water, grind, simmer and seal a potion.', solo: true },
     { id: 'smithing', label: 'Smithing', kind: 'craft', craft: 'smithing', tab: 'crafting', icon: 'fa-hammer', blurb: 'Choose metal and a handle, heat the work and strike it on the beat.', solo: true },
-    { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Cook a dish by hand in the kitchen, then share the meal with your partner.', solo: true },
-    { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Cast near a shadow, strike, and play the fish: tight, but never too tight.', solo: true },
-    { id: 'missions', label: 'Missions', kind: 'mission', tab: 'missions', icon: 'fa-dungeon', blurb: 'Take up to three people into a dungeon: fights, treasure, a boss and a rating.', solo: true, minutes: 180 },
-    { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'Targets pop up and fade. Tap each one before it is gone.', solo: true },
-    { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'Targets run, pop up, swing and fly past. Hit them before they get away.', solo: true },
-    { id: 'skills', label: 'Skill Drills', kind: 'drill', drill: 'skills', tab: 'training', icon: 'fa-dumbbell', blurb: 'A drill for every skill of this world.', solo: true },
-    { id: 'archery', label: 'Archery Range', kind: 'archery', tab: 'training', icon: 'fa-bullseye', blurb: 'Ten shots against your partner: mind the distance and the wind, and let go.', solo: true },
-    { id: 'flight', label: 'Ring Flight', kind: 'flight', tab: 'training', icon: 'fa-wind', blurb: 'Fly or ride through the rings before time runs out, or race for them.', solo: true },
-    { id: 'rhythm', label: 'Rhythm Duel', kind: 'rhythm', tab: 'training', icon: 'fa-music', blurb: 'Parry on the beat and let the feints pass. To its own beat, or to a song of yours.', solo: true },
-    { id: 'chain', label: 'Signs in a Row', kind: 'chain', tab: 'training', icon: 'fa-link', blurb: 'Signs light up one after another. Repeat them, and the row grows.', solo: true },
-    { id: 'dodge', label: 'Survival Dodge', kind: 'dodge', tab: 'training', icon: 'fa-shield-halved', blurb: 'Things come from every side. Stay out of all of it for 75 seconds.', solo: true },
-    { id: 'quest', label: 'Quest Run', kind: 'quest', tab: 'training', icon: 'fa-person-running', blurb: 'Run, jump and climb with a job to do. Every world has its own.', solo: true },
+    { id: 'cook', label: 'Cooking', kind: 'harvest', tab: 'crafting', icon: 'fa-utensils', blurb: 'Time three steps and cook a dish together.', solo: true },
+    { id: 'fish', label: 'Fishing', kind: 'harvest', tab: 'leisure', icon: 'fa-fish', blurb: 'Wait for a bite, hook it and reel it in.', solo: true },
+    { id: 'target', label: 'Target Practice', kind: 'drill', drill: 'target', tab: 'training', icon: 'fa-bullseye', blurb: 'A steady mark crosses the lane. Tap when it is inside the ring.', solo: true },
+    { id: 'moving', label: 'Moving Targets', kind: 'drill', drill: 'moving', tab: 'training', icon: 'fa-crosshairs', blurb: 'The mark speeds up and slows down. Tap when it is inside the ring.', solo: true },
     { id: 'exam', label: 'Exam', kind: 'exam', tab: 'training', icon: 'fa-certificate', blurb: 'A graded set of drills. Pass it to raise a skill one rank and earn a credential. Needs an examiner.' },
-    { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Plant, care and come back later. Three good visits in a row and it is harvest time.', solo: true },
+    { id: 'garden', label: 'Gardening', kind: 'harvest', tab: 'leisure', icon: 'fa-seedling', blurb: 'Plant, tend and harvest. Plants grow as you tend them on different days.', solo: true },
 ]);
 
 export const GENERIC_PRESET = Object.freeze({
@@ -268,8 +228,7 @@ export function exportPreset(preset) {
 function normalizeActivity(raw) {
     const r = obj(raw);
     const id = text(r.id, 40).toLowerCase().replace(/[^a-z0-9_-]/g, '');
-    // Explore was an activity once; it belongs to the Scene module, so a tile kept from before is let go.
-    if (!id || r.kind === 'explore') return null;
+    if (!id) return null;
     let kind = ACTIVITY_KINDS.includes(r.kind) ? r.kind : '';
     // A kind this build does not know is kept, shown as unavailable, and written back untouched.
     const unsupported = !kind;
@@ -288,11 +247,12 @@ function normalizeActivity(raw) {
         ...(kind === 'harvest' ? { mode: HARVEST_MODES.includes(r.mode) ? r.mode : (HARVEST_MODES.includes(id) ? id : '') } : {}),
         ...(Object.keys(extra).length ? { extra } : {}),
         label: text(r.label, 40) || id,
-        tab: HUB_TABS.some(t => t[0] === r.tab) ? r.tab : (kind === 'memory' || kind === 'mastermind' || kind === 'exam' ? 'study' : kind === 'craft' ? 'crafting' : kind === 'mission' ? 'missions' : kind === 'drill' || kind === 'flight' || kind === 'archery' || kind === 'rhythm' || kind === 'chain' || kind === 'dodge' || kind === 'quest' ? 'training' : 'leisure'),
+        tab: HUB_TABS.some(t => t[0] === r.tab) ? r.tab : (kind === 'memory' || kind === 'mastermind' || kind === 'exam' ? 'study' : kind === 'craft' ? 'crafting' : kind === 'drill' ? 'training' : 'leisure'),
         icon: /^fa-[a-z0-9-]+$/.test(String(r.icon || '')) ? r.icon : 'fa-star',
         blurb: text(r.blurb, 120),
         // A looping music tag from the sound map, played while this activity is open (empty means none).
         ...(text(r.music, 60) ? { music: text(r.music, 60) } : {}),
+        ...(r.soon && !unsupported ? { soon: true } : {}),
         ...(r.off ? { off: true } : {}),
         // Can be played alone (no partner): the puzzles and the leisure tasks, not the ones that need a guest.
         ...(r.solo ? { solo: true } : {}),
@@ -313,10 +273,8 @@ export function normalizeRecipe(raw) {
         return any.length ? { label: text(q.label, 40) || 'an ingredient', any, qty: int(q.qty, 1, 9, 1) } : null;
     }).filter(Boolean);
     const restore = restoreValue(r.restore);
-    // steps: what is done in the kitchen, when the recipe says so itself; dish: how it looks on the table (activity-kitchen-core.js).
-    const steps = readSteps(r.steps);
     // restore: the hunger (0 to 100) eating this dish gives while the Vitals Tracker is on; without one the default for a dish is used.
-    return { id: text(r.id, 30).toLowerCase().replace(/[^a-z0-9_-]/g, '') || name.toLowerCase().replace(/[^a-z0-9]+/g, ''), name, needs, desc: text(r.desc, 90), ...(restore !== null ? { restore } : {}), ...(steps.length > 1 ? { steps } : {}), ...(DISHES.includes(r.dish) ? { dish: r.dish } : {}) };
+    return { id: text(r.id, 30).toLowerCase().replace(/[^a-z0-9_-]/g, '') || name.toLowerCase().replace(/[^a-z0-9]+/g, ''), name, needs, desc: text(r.desc, 90), ...(restore !== null ? { restore } : {}) };
 }
 
 /**
@@ -389,8 +347,6 @@ export function normalizePreset(raw, idHint = '') {
         study: {
             runes: (Array.isArray(study.runes) ? study.runes : []).map(v => text(v, 4)).filter(Boolean).slice(0, 12),
             profs: (Array.isArray(study.profs) ? study.profs : []).map(v => text(v, 40)).filter(Boolean).slice(0, 6),
-            // What each rune means, for meaning pairs: { rune: meaning }.
-            meanings: Object.fromEntries(Object.entries(obj(study.meanings)).map(([k, v]) => [text(k, 4), text(v, 24)]).filter(([k, v]) => k && v).slice(0, 24)),
         },
         potion: {
             recipe: text(obj(r.potion).recipe, 40) || 'Herbal Tonic',
@@ -400,7 +356,7 @@ export function normalizePreset(raw, idHint = '') {
         },
         harvest: normalizeHarvest(r.harvest),
         crafts: normalizeCrafts(r.crafts),
-        drills: normalizeDrills(r.drills, text(r.world, 40)),
+        drills: normalizeDrills(r.drills),
         exam: normalizeExam(r.exam),
         tea: {
             category: text(obj(r.tea).category, 24) || 'Tea',
@@ -427,15 +383,13 @@ export function normalizePreset(raw, idHint = '') {
  */
 export function presetFor({ presetId = '', typeId = '', builtIns = {}, userPresets = {} } = {}) {
     const all = { ...builtIns, ...userPresets };
-    // A preset that belongs to no world still gets the drills of the world being played.
-    const drilled = (p) => (p && !p.world && typeId ? { ...p, drills: normalizeDrills(p.drills, typeId) } : p);
-    const picked = presetId && all[presetId] ? drilled(normalizePreset(all[presetId], presetId)) : null;
+    const picked = presetId && all[presetId] ? normalizePreset(all[presetId], presetId) : null;
     if (picked) return picked;
     if (typeId) {
         const match = Object.values(all).map(p => normalizePreset(p)).filter(Boolean).find(p => p.world && p.world === typeId);
         if (match) return match;
     }
-    return drilled(normalizePreset(GENERIC_PRESET));
+    return normalizePreset(GENERIC_PRESET);
 }
 
 /** The activities of a preset that belong on one hub tab, in order, with the ones switched off left out. */

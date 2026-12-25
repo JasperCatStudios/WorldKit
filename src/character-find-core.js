@@ -2,16 +2,16 @@
  * Finding the character you want to join you (fork): the pure part. Search and sort for every list of characters in combat, games and
  * activities. No DOM, no SillyTavern imports, so node can test it.
  *
- * An entry is { name, faction? }. A context says what the sorts need to know: who is in the scene, who was picked lately, how many
- * moments each has shared with the player (from Cognition), and the order the Characters menu lists the factions in. Anything the context lacks simply does not move an entry.
+ * An entry is { name, faction? }. A context says what the sorts need to know: who is in the scene, how close each bond is, who was
+ * picked lately, and the order the Characters menu lists the factions in. Anything the context lacks simply does not move an entry.
  */
 
 /** The ways to order a list, in the order the menu shows them: [id, label]. */
 export const FIND_SORTS = Object.freeze([
     ['scene', 'In the scene first'],
     ['name', 'A to Z'],
+    ['bond', 'Closest bond first'],
     ['recent', 'Picked lately first'],
-    ['shared', 'Most shared with you first'],
     ['faction', 'By faction'],
 ]);
 export const FIND_SORT_IDS = Object.freeze(FIND_SORTS.map(([id]) => id));
@@ -45,25 +45,29 @@ const byName = (a, b) => String(a.name).localeCompare(String(b.name), undefined,
  * The entries in the order a sort asks for, as a new array. A tie is always settled by name, so the order never jumps about.
  * @param {{ name: string, faction?: string }[]} entries
  * @param {string} mode one of FIND_SORT_IDS
- * @param {{ scene?: Set<string>|string[], recent?: string[], shared?: Map<string, number>, factionOrder?: string[] }} [ctx]
+ * @param {{ scene?: Set<string>|string[], bond?: Map<string, number>|Record<string, number>, recent?: string[], factionOrder?: string[] }} [ctx]
  */
 export function sortEntries(entries, mode, ctx = {}) {
     const list = [...(entries || [])];
     const key = (n) => fold(n);
     const scene = ctx.scene instanceof Set ? ctx.scene : new Set((ctx.scene || []).map(key));
+    const bondOf = (n) => {
+        const b = ctx.bond;
+        const v = b instanceof Map ? b.get(key(n)) : b?.[key(n)] ?? b?.[n];
+        return Number.isFinite(Number(v)) ? Number(v) : -Infinity;
+    };
     const recent = (ctx.recent || []).map(key);
     const rank = (n) => { const i = recent.indexOf(key(n)); return i < 0 ? Infinity : i; };
-    const sharedOf = (n) => Number(ctx.shared?.get?.(key(n))) || 0;
     const order = (ctx.factionOrder || []).map(key);
     const factionRank = (f) => { if (!fold(f)) return -1; const i = order.indexOf(key(f)); return i < 0 ? order.length : i; };
     const cmp = {
         name: byName,
         scene: (a, b) => Number(scene.has(key(b.name))) - Number(scene.has(key(a.name))) || byName(a, b),
+        bond: (a, b) => bondOf(b.name) - bondOf(a.name) || byName(a, b),
         recent: (a, b) => (rank(a.name) === rank(b.name) ? byName(a, b) : rank(a.name) - rank(b.name)),
-        shared: (a, b) => sharedOf(b.name) - sharedOf(a.name) || byName(a, b),
         faction: (a, b) => factionRank(a.faction) - factionRank(b.faction) || fold(a.faction).localeCompare(fold(b.faction)) || byName(a, b),
     }[cleanSort(mode)];
-    // Number.isNaN guards: Infinity - Infinity is NaN, which `||` treats as "equal" and falls through to the name.
+    // Number.isNaN guards: -Infinity - -Infinity is NaN, which `||` treats as "equal" and falls through to the name.
     return list.sort((a, b) => { const r = cmp(a, b); return Number.isNaN(r) ? byName(a, b) : r; });
 }
 

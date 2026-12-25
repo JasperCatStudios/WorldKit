@@ -2,11 +2,9 @@ import { redrawWhenIdle } from './ui-edit-guard.js';
 import { eventSource } from '../../../../events.js';
 import { buildSettingToggle, buildSettingSelect, buildSettingNumber } from './ui-shared.js';
 import { buildThemePicker } from './ui-tracker-theme.js';
-import { goTo } from './ui-nav.js';
-import { dbItemNamed } from './item-database.js';
+import { renderItemDatabase } from './ui-item-database.js';
 import {
     inventorySettings, saveInventorySettings, inventoryStore, setGoldFor, removePersonFor, playerName, giveItemFor, takeItemFor, ensurePlayerInventory,
-    databaseItems, databasePresets, giveDbItemFor,
     runInventoryUpdate, latestReplyId, currentInventoryInjection, INVENTORY_CHANGED_EVENT,
 } from './inventory.js';
 import {
@@ -69,9 +67,7 @@ export function renderInventoryView(view) {
     })));
     // The connection that reads replies is chosen in Connections, under Trackers.
 
-    view.append(itemDatabaseLink());
-
-    view.append(el('h3', 'sillynpc-section-title', 'Who and what'));
+    view.append(el('h4', 'sillynpc-combat-heading', 'Who and what'));
     view.append(namespaced(buildSettingToggle({
         store: STORE, key: 'includeNpcs', label: 'Track Other Characters',
         help: 'Off (the default): only you. On: the reader also keeps a pack for characters it knows from the scene.',
@@ -85,7 +81,7 @@ export function renderInventoryView(view) {
 
     renderPeople(view, rerender);
 
-    view.append(el('h3', 'sillynpc-section-title', 'Reader and story prompt'));
+    view.append(el('h4', 'sillynpc-combat-heading', 'Reader and story prompt'));
     view.append(namespaced(buildSettingNumber({ store: STORE, key: 'maxTokens', label: 'Reply Budget', suffix: 'tokens', help: 'The answer is a small JSON object; 800 is plenty.', advanced: true })));
     view.append(namespaced(buildSettingNumber({ store: STORE, key: 'contextMessages', label: 'Earlier Messages Read', suffix: 'messages', advanced: true })));
     // The reader instructions are in the Prompts tab, under Tracker prompts.
@@ -94,13 +90,10 @@ export function renderInventoryView(view) {
     view.append(namespaced(buildSettingSelect({ store: INJECT, key: 'role', label: 'Prompt Role', options: options(INVENTORY_ROLES), advanced: true })));
 
     const preview = el('pre', 'snpc-vit-preview notes');
-    preview.hidden = true;
     const showPreview = el('button', 'menu_button', 'Preview what is sent');
     showPreview.type = 'button';
-    showPreview.addEventListener('click', () => { preview.hidden = false; preview.textContent = currentInventoryInjection({ everyone: true }) || '(nothing yet)'; });
-    const previewRow = el('div', 'snpc-idb-actions');
-    previewRow.append(showPreview);
-    view.append(previewRow, preview);
+    showPreview.addEventListener('click', () => { preview.textContent = currentInventoryInjection({ everyone: true }) || '(nothing yet)'; });
+    view.append(showPreview, preview);
 
     const panel = view.closest('.sillynpc-tab-panel');
     if (panel) panel.scrollTop = scroll;
@@ -141,120 +134,81 @@ function numberBox(value, onCommit, { min = 0, width = '6em' } = {}) {
     return field;
 }
 
-/** The Item Database is part of the world, in World Management, so it can be used with the tracker off. A link here. */
-function itemDatabaseLink() {
-    const card = el('div', 'snpc-idb-card snpc-inv-dblink');
-    const text = el('div', '');
-    text.append(el('b', '', 'Item Database'), el('br'),
-        el('small', 'notes', `${databaseItems().length} items and ${databasePresets().length} presets. They belong to the world, so they live in World Management, where you can change them whether this tracker is on or off.`));
-    const open = el('button', 'menu_button', 'Open the Item Database');
-    open.type = 'button';
-    open.addEventListener('click', () => { if (!goTo('systems', 'items')) toastr.info('Open World Management, then Item Database.'); });
-    card.append(text, open);
-    return card;
-}
-
 function renderPeople(view, rerender) {
-    const head = el('div', 'snpc-inv-head');
-    head.append(el('h3', 'sillynpc-section-title', 'Packs in this chat'));
-    view.append(head);
+    view.append(el('h4', 'sillynpc-combat-heading', 'Packs in this chat'));
     const store = inventoryStore();
     if (!store) { view.append(el('p', 'notes', 'Open a chat to see its inventory.')); return; }
     const settings = inventorySettings();
-    const tools = el('div', 'snpc-idb-actions');
     // Your own pack is always there to fill in, even before anything has been read.
     if (!store.people.some(p => p.player)) {
         const mine = el('button', 'menu_button', 'Start your own pack');
         mine.type = 'button';
         mine.addEventListener('click', () => { ensurePlayerInventory(); rerender(); });
-        tools.append(mine);
+        view.append(mine);
     }
-    const update = el('button', 'menu_button', 'Read the latest reply now');
-    update.type = 'button';
-    update.title = 'Have the reader look at the newest reply for anything found, bought, used or lost.';
-    update.addEventListener('click', () => {
-        const id = latestReplyId();
-        if (id >= 0) runInventoryUpdate(id, { force: true, button: true }).then(rerender);
-    });
-    tools.append(update);
-    view.append(tools);
-
-    const names = el('datalist');
-    names.id = 'snpc-inv-db-names';
-    for (const item of databaseItems()) names.append(new Option(item.name));
-    view.append(names);
-
     const list = el('div', 'snpc-inv-people');
     for (const p of store.people) {
         if (!settings.includeNpcs && !p.player) continue;
-        const isYou = p.name.toLowerCase() === playerName().toLowerCase();
-        const card = el('div', 'snpc-inv-card');
-        const top = el('div', 'snpc-inv-card-head');
-        top.append(el('b', '', p.name));
-        if (isYou) top.append(el('span', 'snpc-idb-tag', 'you'));
-        else if (p.player) top.append(el('span', 'snpc-idb-tag', 'an earlier persona'));
-        top.append(el('span', 'snpc-inv-count', `${p.items.length} item${p.items.length === 1 ? '' : 's'}`));
-        if (settings.trackGold) {
-            const purse = el('label', 'snpc-inv-purse');
-            purse.append(el('span', '', settings.currencyName), numberBox(p.gold, (n) => { setGoldFor(p.name, n); }, { width: '7em' }));
-            top.append(purse);
-        }
-        if (!isYou) {
+        const card = el('div', 'snpc-inv-person');
+        card.style.cssText = 'margin:8px 0; padding:8px; border:1px solid var(--SmartThemeBorderColor, #444); border-radius:6px;';
+        const head = el('div', 'sillynpc-setting-row');
+        head.append(el('b', '', `${p.name}${p.name.toLowerCase() === playerName().toLowerCase() ? ' (you)' : (p.player ? ' (an earlier persona)' : '')}`));
+        if (p.name.toLowerCase() !== playerName().toLowerCase()) {
             const gone = el('button', 'menu_button', 'Remove');
             gone.type = 'button';
             gone.title = 'Delete this whole inventory record from this chat';
-            gone.addEventListener('click', () => { if (window.confirm(`Remove ${p.name}'s whole pack from this chat?`)) removePersonFor(p.name); });
-            top.append(gone);
+            gone.style.marginLeft = 'auto';
+            gone.addEventListener('click', () => { removePersonFor(p.name); });
+            head.append(gone);
         }
-        card.append(top);
-        const rows = el('div', 'snpc-inv-items');
+        card.append(head);
+        if (settings.trackGold) {
+            const purse = el('div', 'sillynpc-setting-row');
+            purse.append(el('span', 'notes', settings.currencyName), numberBox(p.gold, (n) => { setGoldFor(p.name, n); }));
+            card.append(purse);
+        }
         for (const item of p.items) {
-            const line = el('div', 'snpc-inv-item');
-            line.append(el('span', 'snpc-inv-qty', `x${item.qty}`));
-            const name = el('span', 'snpc-inv-name', item.name);
-            line.append(name);
-            if (item.kind) line.append(el('span', 'snpc-idb-tag', item.kind));
-            line.append(el('small', 'snpc-inv-note', item.note || ''));
+            const line = el('div', 'sillynpc-setting-row');
+            line.append(
+                el('span', '', `${item.name} x${item.qty}${item.kind ? ` [${item.kind}]` : ''}${item.note ? ` - ${item.note}` : ''}`),
+            );
             const drop = el('button', 'menu_button', 'Drop');
             drop.type = 'button';
             drop.title = 'Take away the whole stack';
             drop.addEventListener('click', () => { takeItemFor(p.name, item.name, null); });
             line.append(drop);
-            rows.append(line);
+            card.append(line);
         }
-        if (!p.items.length) rows.append(el('small', 'notes', 'Carrying nothing.'));
-        card.append(rows, addItemRow(p.name));
+        if (!p.items.length) card.append(el('small', 'notes', 'Carrying nothing.'));
+        card.append(addItemRow(p.name));
         list.append(card);
     }
     view.append(list);
+    const update = el('button', 'menu_button', 'Read the latest reply now');
+    update.type = 'button';
+    update.addEventListener('click', () => {
+        const id = latestReplyId();
+        if (id >= 0) runInventoryUpdate(id, { force: true, button: true }).then(rerender);
+    });
+    view.append(update);
+    renderItemDatabase(view, rerender);
 }
 
-/** Add an item: a name from the Item Database fills in its kind and note; any other name is added as typed. */
 function addItemRow(name) {
-    const row = el('div', 'snpc-inv-add');
+    const row = el('div', 'sillynpc-setting-row');
     const item = el('input', 'text_pole');
     item.type = 'text';
-    item.placeholder = 'Add an item (names from the Item Database fill themselves in)';
-    item.setAttribute('aria-label', 'Item to add');
-    item.setAttribute('list', 'snpc-inv-db-names');
-    const qty = numberBox(1, () => {}, { min: 1, width: '5em' });
-    qty.setAttribute('aria-label', 'How many');
+    item.placeholder = 'Item';
+    const qty = numberBox(1, () => {}, { min: 1, width: '4em' });
     const kind = el('input', 'text_pole');
     kind.type = 'text';
     kind.placeholder = 'Kind (Weapon, Tool...)';
-    kind.setAttribute('aria-label', 'Kind');
     const add = el('button', 'menu_button', 'Add');
     add.type = 'button';
-    const submit = () => {
-        const typed = item.value.trim();
-        if (!typed) return;
-        const count = Number(qty.value) || 1;
-        const known = dbItemNamed(databaseItems(), typed);
-        if (known && !kind.value.trim()) giveDbItemFor(name, known, count);
-        else giveItemFor(name, { name: typed, qty: count, kind: kind.value });
-    };
-    add.addEventListener('click', submit);
-    item.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    add.addEventListener('click', () => {
+        if (!item.value.trim()) return;
+        giveItemFor(name, { name: item.value, qty: Number(qty.value) || 1, kind: kind.value });
+    });
     row.append(item, qty, kind, add);
     return row;
 }

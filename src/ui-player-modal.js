@@ -1,7 +1,6 @@
 import { debugLog } from './constants.js';
 import { eventSource } from '../../../../events.js';
 import { POPUP_TYPE, Popup } from '../../../../popup.js';
-import { redrawWhenIdle } from './ui-edit-guard.js';
 import { getSettings } from './settings.js';
 import { escapeHtml } from './utils.js';
 import { openManagePopup } from './ui-manage.js';
@@ -263,9 +262,7 @@ function renderTabExtras(dom) {
     }
 
     const combatEdit = dom.querySelector('.sillynpc-sheet-content .sillynpc-combat-section');
-    // Saved when a box is left (Tab, or a press on the next stat): redrawn at once, the sheet lost
-    // the focus and that press. It waits until nobody is typing in the sheet.
-    if (combatEdit) renderCombatSection(card, combatEdit, { onChange: () => redrawWhenIdle(dom, () => { if (dom.isConnected) refreshModal(dom); }) });
+    if (combatEdit) renderCombatSection(card, combatEdit, { onChange: () => refreshModal(dom) });
 
     const loreEdit = dom.querySelector('.sillynpc-sheet-content .lorebook-section-container');
     if (loreEdit) {

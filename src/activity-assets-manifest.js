@@ -42,11 +42,15 @@ export const ASSET_MANIFEST = Object.freeze([
         used: true, values: { part: ['mug', 'water', 'cutlery', 'napkin', 'candle', 'breadbasket', 'platter', 'cake'] },
     }),
 
-    // ---- Crafting steps (used now). Every piece has a plain-shape fallback, so the steps play with no art. The kitchen draws itself.
-    img('mech.prop', 'Crafting', 'props/{set}/{part}.webp', 'A prop of the crafting steps, cut out on a transparent background, seen from slightly above. The plate is also under the Tea Time snacks. The set is the prop family (kitchen).', '320x290', true, {
-        used: true, values: { set: ['kitchen'], part: ['board', 'knife', 'saucepan', 'spoon', 'shaker', 'plate', 'jug', 'glass'] },
+    // ---- The hands-on kitchen (used now). Every piece has a plain-shape fallback, so the game plays with no art.
+    img('mech.bench', 'Kitchen', 'bench/kitchen.webp', 'The kitchen counter behind the cooking steps. Leave the middle empty: the props are drawn on it.', '1376x768', false, { used: true }),
+    img('mech.prop', 'Kitchen', 'props/{set}/{part}.webp', 'A prop of the cooking steps, cut out on a transparent background, seen from slightly above. The set is the prop family (kitchen).', '320x290', true, {
+        used: true, values: { set: ['kitchen'], part: ['board', 'knife', 'saucepan', 'spoon', 'pan', 'stove', 'shaker', 'plate', 'bowl', 'jug', 'glass', 'knob'] },
     }),
-    img('mech.item', 'Crafting', 'items/{item}.webp', 'A picture of a material or item in a crafting step, named by its Item Database id (so a fish called "trout" is items/trout.webp). A step may also ask for the same name with -cut or -cooked.', '320x290', true, {
+    img('mech.food', 'Kitchen', 'food/{item}.webp', 'A food shown in the cooking steps, cut out on a transparent background: raw and golden-cooked fillet, whole and chopped herbs.', '320x290', true, {
+        used: true, values: { item: ['fish-fillet', 'fish-fillet-cooked', 'herbs', 'herbs-cooked', 'vegetables', 'vegetables-cooked', 'fruit', 'fruit-cooked', 'bread', 'bread-cooked', 'grain-cooked', 'soup-cooked', 'pie-cooked', 'herbs-cut', 'butter', 'sauce'] },
+    }),
+    img('mech.item', 'Kitchen', 'items/{item}.webp', 'A picture of any ingredient or dish, named by its Item Database id (so a fish called "trout" is items/trout.webp). Looked for after the kitchen food folder, so it also works for crafting and for items of your own. Same cut-out style as the kitchen food.', '320x290', true, {
         used: true, values: { item: ['trout', 'carrot', 'iron-ore'] },
     }),
 
@@ -87,9 +91,7 @@ export const SOUND_TAGS = Object.freeze([
     'activity_potion_pour', 'activity_potion_hint', 'activity_potion_success', 'activity_potion_fail',
     'activity_tea_pour', 'activity_tea_cup', 'activity_tea_good', 'activity_tea_bad', 'activity_tea_music',
     'activity_cook_chop', 'activity_cook_sizzle', 'activity_cook_bubble', 'activity_cook_done',
-    'activity_fish_cast', 'activity_fish_bite', 'activity_fish_reel', 'activity_fish_catch', 'activity_fish_lost',
-    'activity_bow_loose', 'activity_bow_hit', 'activity_bow_miss', 'activity_cast_fire', 'activity_armor_strain',
-    'activity_lance_thrust', 'activity_axe_swing', 'activity_punch_combo', 'activity_parry_clash', 'activity_order_bell', 'activity_drill_whistle',
+    'activity_fish_cast', 'activity_fish_bite', 'activity_fish_catch', 'activity_fish_lost',
     'activity_garden_dig', 'activity_garden_water', 'activity_garden_harvest',
     'activity_mech_perfect', 'activity_mech_good', 'activity_mech_miss', 'activity_mech_streak', 'activity_mech_flow_up', 'activity_mech_step_done', 'activity_mech_serve', 'activity_mech_ruin_comic',
     'activity_mech_slice_cut', 'activity_mech_slice_guard', 'activity_mech_stir_loop', 'activity_mech_stir_splash', 'activity_mech_sear_sizzle', 'activity_mech_sear_flip', 'activity_mech_sear_land', 'activity_mech_sear_warn', 'activity_mech_sprinkle_shake',

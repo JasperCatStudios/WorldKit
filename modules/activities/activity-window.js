@@ -16,10 +16,6 @@ const el = (tag, className, text) => {
 };
 
 import { lineTools, editLine } from '../../src/talk-tools.js';
-import { narrateAction } from '../../src/spoken-line.js';
-import { touchDevice } from '../../src/touch-ease.js';
-import { actionWords, withAction } from '../../src/action-button.js';
-import { attachPages } from '../../src/fit-screen.js';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -62,14 +58,9 @@ export function createActivityWindow({ onClose, onBack } = {}) {
     // On a phone the talk starts folded to one line: the latest thing said shows here, and a tap opens the chat and the rules.
     const preview = el('div', 'snpc-act-preview');
     who.append(whoName, whoSub, preview);
-    // Says what a tap on the folded bar does; a press on it is a press on the bar.
-    const talkButton = el('button', 'snpc-act-opentalk');
-    talkButton.type = 'button';
-    // The bar's own height is left free while the opened chat lies over the activity, so the activity keeps its size.
-    const showTalk = (big) => { if (big && !root.classList.contains('is-chat-big')) body.style.setProperty('--talk', `${side.offsetHeight}px`); root.classList.toggle('is-chat-big', big); talkButton.textContent = big ? 'Close chat' : 'Open chat'; talkButton.setAttribute('aria-expanded', String(Boolean(big))); };
-    partnerRow.append(avatar, who, talkButton);
-    partnerRow.title = 'Open or close the chat';
-    partnerRow.addEventListener('click', () => showTalk(!root.classList.contains('is-chat-big')));
+    partnerRow.append(avatar, who);
+    partnerRow.title = 'Tap to make the talk bigger or smaller';
+    partnerRow.addEventListener('click', () => root.classList.toggle('is-chat-big'));
 
     const tabs = el('div', 'snpc-act-tabs');
     tabs.setAttribute('role', 'tablist');
@@ -104,28 +95,14 @@ export function createActivityWindow({ onClose, onBack } = {}) {
     send.append(el('i', 'fa-solid fa-paper-plane'));
     inputRow.append(input, send);
 
-    // Who hears you, for an activity with more than one person in it (setTalkTo). Hidden otherwise.
-    const talkTo = el('select', 'snpc-act-select snpc-act-talkto');
-    talkTo.setAttribute('aria-label', 'Who you talk to');
-    talkTo.hidden = true;
-
-    side.append(partnerRow, tabs, chat, help, talkTo, inputRow);
-    // The activity in a column of its own: when it is taller than the window it is turned into pages, with their bar under it.
-    const stage = el('div', 'snpc-act-stage');
-    stage.append(main);
-    body.append(stage, side);
-    const pages = attachPages(main, {
-        key: () => `${title.textContent}|${root.dataset.view}|${main.firstElementChild?.className}|${main.querySelector('.snpc-act-hubtab.is-active')?.dataset.tab || ''}|${main.querySelector('.snpc-act-guide-steps .is-now')?.textContent || ''}`,
-        start: () => main.querySelector('[data-fit-start]'),
-    });
+    side.append(partnerRow, tabs, chat, help, inputRow);
+    body.append(main, side);
     root.append(head, body);
 
     /** Every line said or logged, in order: { who, text, kind: 'bot' | 'user' | 'system' }. */
     const lines = [];
     let sayHandler = null;
-    let talkNo = 0;
     let returnFocus = null;
-    let lastTo = '';
 
     /** Which side-panel parts the player wants (settings): the table talk and the How to play tab. Both on by default. */
     let panels = { talk: true, howTo: true };
@@ -152,7 +129,6 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         chatTab.hidden = !talk;
         logTab.hidden = !panels.talk;
         inputRow.hidden = !talk;
-        talkTo.hidden = !talk || talkTo.options.length < 2;
         helpTab.hidden = !panels.howTo;
         tabs.hidden = !(panels.talk || panels.howTo);
         side.hidden = !isPlay || !(panels.talk || panels.howTo);
@@ -171,8 +147,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         if (!text) return;
         input.value = '';
         api.addLine(api.userName, text, 'user');
-        lastTo = talkTo.value;
-        sayHandler?.(text, { to: lastTo });
+        sayHandler?.(text);
     };
     send.addEventListener('click', submit);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
@@ -205,7 +180,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
             const gone = new Set(lines.splice(start));
             chat.querySelectorAll('.snpc-act-msg').forEach(r => { if (gone.has(r._line)) r.remove(); });
             refreshTools();
-            sayHandler?.(asked.text, { regen: true, to: lastTo });
+            sayHandler?.(asked.text, { regen: true });
         };
         for (const row of chat.querySelectorAll('.snpc-act-msg')) {
             const line = row._line;
@@ -218,7 +193,7 @@ export function createActivityWindow({ onClose, onBack } = {}) {
                     onCancel: () => { text.textContent = line.text; refreshTools(); },
                 });
             };
-            row.append(lineTools({ narrate: line.kind === 'bot' ? narrateAction(line.who, line.text) : undefined, edit, regen: asked && lines.indexOf(line) === lines.length - 1 ? regen : undefined }));
+            row.append(lineTools({ edit, regen: asked && lines.indexOf(line) === lines.length - 1 ? regen : undefined }));
         }
     }
 
@@ -233,12 +208,11 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         setView(view) {
             const play = view === 'play';
             // Every new screen starts with the talk folded again (on a phone).
-            showTalk(false);
+            root.classList.remove('is-chat-big');
             root.dataset.view = play ? 'play' : 'hub';
             // The side panel belongs to the play view only; it must come back whenever a game starts.
             isPlay = play;
             applyPanels();
-            pages.fit();
         },
         /** The player's choices for the side panel: { talk, howTo }. Applied at once and kept for the next game. */
         setPanels({ talk = true, howTo = true } = {}) {
@@ -248,31 +222,22 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         setPartner(name, picture = '', sub = '') {
             whoName.textContent = name || '';
             whoSub.textContent = sub;
-            // On your own the folded bar has nobody to name, only the chat to open.
-            partnerRow.classList.toggle('is-alone', sub === 'Playing alone');
             if (picture) { avatar.src = picture; avatar.style.display = ''; } else { avatar.removeAttribute('src'); avatar.style.display = 'none'; }
         },
         setSub(text) { whoSub.textContent = text; },
         /** Shows or hides the header's Back button (it takes the player to the menu). */
-        setBack(on, to = 'Menu') {
-            backBtn.hidden = !on;
-            backBtn.lastChild.textContent = ` ${to}`;
-            backBtn.title = `Back to the ${to.toLowerCase()}`;
-            backBtn.setAttribute('aria-label', backBtn.title);
-        },
+        setBack(on) { backBtn.hidden = !on; },
         /** Removes the window for good (the Back button builds a fresh one), so anything still running in it sees it closed. */
-        destroy() { pages.stop(); root.classList.remove('is-open'); root.remove(); },
+        destroy() { root.classList.remove('is-open'); root.remove(); },
         /**
          * The How to play tab: a list of { title, text } sections (text may have several paragraphs separated by a blank line).
          * Called by each activity when it starts. The tab the player is on does not change.
          */
         setHelp(sections) {
             help.replaceChildren();
-            const all = [...(sections || [])];
-            if (!touchDevice() && !all.some(s => /action (key|button)/i.test(s.title || ''))) all.push({ title: 'Your action button', text: `The action button is ${actionWords()}. The mouse always works too. In a game steered with W A S D those letters steer, and Space acts. You can choose another key or a mouse button in the Activities settings.` });
-            for (const s of all) {
+            for (const s of sections || []) {
                 if (s.title) help.append(el('h4', 'snpc-act-help-title', s.title));
-                for (const para of withAction(s.text || '').split(/\n\s*\n/)) if (para.trim()) help.append(el('p', 'snpc-act-help-text', para.trim()));
+                for (const para of String(s.text || '').split(/\n\s*\n/)) if (para.trim()) help.append(el('p', 'snpc-act-help-text', para.trim()));
             }
         },
         showHelp() { setTab('help'); },
@@ -282,10 +247,8 @@ export function createActivityWindow({ onClose, onBack } = {}) {
             setTab(on ? 'help' : 'chat');
             applyPanels();
         },
-        /** Which conversation this is. An answer that was asked for in an earlier one is not said in this one. */
-        talkNo: () => talkNo,
         /** Starts a new conversation (the talk of a new session). */
-        resetTalk() { talkNo += 1; api.setTalkTo([]); lines.length = 0; chat.replaceChildren(); preview.textContent = ''; },
+        resetTalk() { lines.length = 0; chat.replaceChildren(); preview.textContent = ''; },
         /** kind: 'bot' (the partner), 'user', 'system' (shows in the Log tab only), 'typing' (removed by removeTyping). */
         addLine(name, text, kind = 'bot') {
             const line = kind !== 'typing' ? { who: name, text, kind } : null;
@@ -295,8 +258,6 @@ export function createActivityWindow({ onClose, onBack } = {}) {
             if (kind === 'bot' || kind === 'typing') row.append(el('b', '', `${name}: `));
             row.append(el('span', 'snpc-act-text', text));
             if (line) row._line = line;
-            // A moving portrait on the table moves its mouth to a line that is not read aloud.
-            if (line?.kind === 'bot') document.dispatchEvent(new CustomEvent('worldkit-line', { detail: { who: name, text } }));
             chat.append(row);
             chat.scrollTop = chat.scrollHeight;
             refreshTools();
@@ -306,22 +267,11 @@ export function createActivityWindow({ onClose, onBack } = {}) {
         /** The partner's and the player's lines (not the log), for the talk entry kept in the chat history. */
         talk() { return lines.filter(l => l.kind === 'bot' || l.kind === 'user').map(l => ({ who: l.who, text: l.text })); },
         onSay(fn) { sayHandler = fn; },
-        /** Who can be spoken to: [value, label] pairs. The one chosen stays while it is there; else the first. The handler gets it as { to }. */
-        setTalkTo(options) {
-            const had = talkTo.value;
-            const same = options.length === talkTo.options.length && options.every(([v, l], i) => talkTo.options[i].value === v && talkTo.options[i].text === l);
-            if (!same) {
-                talkTo.replaceChildren(...options.map(([v, l]) => new Option(l, v)));
-                talkTo.value = options.some(([v]) => v === had) ? had : options[0]?.[0] ?? '';
-            }
-            applyPanels();
-        },
         setTalkVisible(on) { side.hidden = !on; },
         open(from) {
             returnFocus = from || document.activeElement;
             if (!root.isConnected) document.body.append(root);
             root.classList.add('is-open');
-            pages.fit();
             (closeBtn).focus({ preventScroll: true });
         },
         isOpen: () => root.classList.contains('is-open'),

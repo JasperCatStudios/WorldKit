@@ -19,8 +19,6 @@
 import { HUB_TABS } from './activity-config-core.js';
 
 export const CUSTOM_KIND = 'custom';
-/** Sent on the page when an activity is registered or removed, and when the Activities settings change. */
-export const ACTIVITIES_CHANGED_EVENT = 'worldkit-activities-changed';
 
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const int = (v, lo, hi) => (Number.isFinite(Number(v)) && String(v ?? '').trim() !== '' ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : undefined);
@@ -76,29 +74,6 @@ export function createRegistry({ onChange } = {}) {
         /** The run function of a registered activity, or null. */
         runnerOf(id) { return entries.get(String(id ?? ''))?.run || null; },
         has(id) { return entries.has(String(id ?? '')); },
-    };
-}
-
-/**
- * One run of a drop-in activity, from its start until the player closes the window, leaves for the hub or starts it again.
- * `end()` runs the activity's own clean-up functions once; after it, nothing the old run still does may touch the screen.
- */
-export function createRun({ isOpen = () => true, onError = () => {} } = {}) {
-    let over = false;
-    const after = [];
-    const tidy = (fn) => { try { fn(); } catch (err) { onError(err); } };
-    return {
-        alive: () => !over && Boolean(isOpen()),
-        /** Runs `fn` when this run ends; at once when it already has. */
-        onEnd(fn) {
-            if (typeof fn !== 'function') return;
-            if (over) tidy(fn); else after.push(fn);
-        },
-        end() {
-            if (over) return;
-            over = true;
-            for (const fn of after.splice(0)) tidy(fn);
-        },
     };
 }
 

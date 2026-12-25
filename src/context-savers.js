@@ -12,9 +12,9 @@
 /** Which scripts there are, in the order shown. `names` are matched without regard to case. */
 export const CONTEXT_SAVERS = Object.freeze([
     { key: 'states', label: 'Internal States', names: ['Worldkit - Internal States Context Saver'] },
+    { key: 'bonds', label: 'Bonds', names: ['Worldkit - Bond Tracker Context Saver', 'SillyNPC - Bond Tracker Context Saver'] },
     { key: 'vitals', label: 'Vitals', names: ['Worldkit - Vitals Context Saver'] },
     { key: 'inventory', label: 'Inventory', names: ['Worldkit - Inventory Context Saver'] },
-    { key: 'cognition', label: 'Cognition', names: ['Worldkit - Cognition Context Saver'] },
 ]);
 
 /** The script for a saver, or null when it has not been imported. */

@@ -1,5 +1,4 @@
 import { getSettings, saveSettings } from './settings.js';
-import { sceneFold, offLine } from './ui-scene-fold.js';
 import { promptListAvailable } from './prompt-slot.js';
 import { identitySettings, saveIdentitySettings, currentIdentityText } from './identity.js';
 import {
@@ -191,6 +190,8 @@ export function buildIdentityCard(char) {
  */
 export function buildIdentitySettings(rerender) {
     const wrap = el('div', 'sillynpc-identity-settings');
+    const heading = el('h4', 'sillynpc-subsection-title', 'Hidden Identities');
+    wrap.append(heading);
     wrap.append(el('p', 'notes',
         'For characters you linked as one secret person (profile, Identity tab). When one of them is in the scene, the story model is told never to reveal it, '
         + 'with that card\'s own prompt. Off sends nothing.'));
@@ -200,10 +201,27 @@ export function buildIdentitySettings(rerender) {
 
     wrap.append(row('Send it', select(IDENTITY_MODES, cfg.mode, v => set({ mode: v }, true)),
         'Always: every reply while one of the two is in the scene. Random: each reply has a chance, with a cooldown, so the secret is brought up now and then.'));
-    if (cfg.mode === 'off') wrap.append(offLine('Off: nothing is sent. The settings below are used once you choose Always or Random.'));
+    if (cfg.mode === 'off') return wrap;
     if (cfg.mode === 'random') {
         wrap.append(row('Chance each reply, %', number(cfg.chance, 0, 100, v => set({ chance: v })), '100 means every reply.'));
         wrap.append(row('Cooldown (replies)', number(cfg.cooldown, 0, 50, v => set({ cooldown: v })), 'At least this many replies between two times. Not used at 100%.'));
+    }
+
+    if (promptListAvailable()) {
+        const box = el('input');
+        box.type = 'checkbox';
+        box.checked = cfg.inList;
+        box.addEventListener('change', () => set({ inList: box.checked }, true));
+        const label = el('label', 'checkbox_label');
+        label.append(box, el('span', '', "Manage In SillyTavern's Prompt List"));
+        wrap.append(label);
+    }
+    if (!cfg.inList) {
+        wrap.append(row('Where', select(IDENTITY_POSITIONS, cfg.position, v => set({ position: v }, true))));
+        if (cfg.position === 'chat') wrap.append(row('Messages back', number(cfg.depth, 0, 100, v => set({ depth: v })), '0 is right after the newest message'));
+        wrap.append(row('Role', select(IDENTITY_ROLES, cfg.role, v => set({ role: v }))));
+    } else {
+        wrap.append(row('Order', number(cfg.order, 0, 1000, v => set({ order: v })), 'Blocks at the same depth are sorted by this. Position, depth and role are set in the prompt list.'));
     }
 
     const instr = el('textarea', 'text_pole');
@@ -217,27 +235,8 @@ export function buildIdentitySettings(rerender) {
     const reset = el('button', 'menu_button', 'Restore default');
     reset.type = 'button';
     reset.addEventListener('click', () => { instr.value = DEFAULT_IDENTITY_INSTRUCTION; set({ instruction: '' }); });
-    const told = sceneFold('writing/identities/told', 'What the model is told', { inner: true });
-    told.body.append(el('label', 'sillynpc-setting-label', 'General instruction'), instr,
+    wrap.append(el('label', 'sillynpc-setting-label', 'General instruction'), instr,
         el('small', 'notes', '<<name>> is the card in the scene and <<other>> the one they secretly are. It goes first, then the card\'s own prompt.'), reset);
-    const place = sceneFold('writing/identities/place', 'Where it goes in the prompt', { inner: true });
-    if (promptListAvailable()) {
-        const box = el('input');
-        box.type = 'checkbox';
-        box.checked = cfg.inList;
-        box.addEventListener('change', () => set({ inList: box.checked }, true));
-        const label = el('label', 'checkbox_label');
-        label.append(box, el('span', '', "Manage In SillyTavern's Prompt List"));
-        place.body.append(label);
-    }
-    if (!cfg.inList) {
-        place.body.append(row('Where', select(IDENTITY_POSITIONS, cfg.position, v => set({ position: v }, true))));
-        if (cfg.position === 'chat') place.body.append(row('Messages back', number(cfg.depth, 0, 100, v => set({ depth: v })), '0 is right after the newest message'));
-        place.body.append(row('Role', select(IDENTITY_ROLES, cfg.role, v => set({ role: v }))));
-    } else {
-        place.body.append(row('Order', number(cfg.order, 0, 1000, v => set({ order: v })), 'Blocks at the same depth are sorted by this. Position, depth and role are set in the prompt list.'));
-    }
-    wrap.append(told.box, place.box);
 
     const preview = el('button', 'menu_button', 'Preview what would be sent now');
     preview.type = 'button';

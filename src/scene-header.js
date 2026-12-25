@@ -5,7 +5,7 @@ import { classifyWeather } from './weather-kind.js';
  *   [ 🕰️ Time 07:24 AM | 🗓️ Friday, February 07, 1182 | 📍 Place - Area | 🌫️ Fog, 34 °F ]
  *
  * Two readers live here:
- * - parseSceneHeader / sceneClockFrom: moved unchanged from modules/shim.js. Phone, Games and Combat read the
+ * - parseSceneHeader / sceneClockFrom: moved unchanged from modules/shim.js. Phone, Bonds, Games and Combat read the
  *   story's clock through shim.js#sceneClock, and their answers must not change, quirks included. Pinned by
  *   tests/scene-header.test.mjs against a verbatim copy of the old code.
  * - readSceneHeader / sceneFromChat: the Scene module's own reader. It adds the area, the weather kind and the

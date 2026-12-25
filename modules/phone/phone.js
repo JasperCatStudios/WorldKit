@@ -1,7 +1,3 @@
-import { initiativeReason } from '../../src/phone-gap-core.js';
-import { calendarClock, calendarDays, calendarSeen } from '../../src/calendar-link.js';
-import { gapWords, dayWords, occasionFor, lastContact } from '../../src/phone-calendar-core.js';
-import { spanText } from '../../src/calendar-core.js';
 import { getRequestHeaders, eventSource, event_types, saveSettingsDebounced, name1, substituteParams, setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../../script.js';
 import { placeWritingPrompt, promptListAvailable } from '../../src/prompt-slot.js';
 import { ensureButtonRow } from '../../src/floating-buttons.js';
@@ -12,28 +8,18 @@ import { extension_settings, getContext } from '../../../../../extensions.js';
 // Fork: the phone's people are Worldkit's characters, not SillyTavern's cards.
 import { phoneCharacters as characters, isInChat, factionOf, factionOrder, isUserName, sceneNames, messageInvolves, recordOf, save as saveChars, primeLore, sceneClock } from '../shim.js';
 import { buildMarkerRegex, getMarkerPair } from '../../src/speaker-marker.js';
-import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../../../../popup.js';
+import { Popup, POPUP_TYPE } from '../../../../../popup.js';
 import { speakNamed } from '../../src/tts.js';
 import { toneForCaption, phoneToneRuleText } from '../../src/spoken-line.js';
 import { getSettings as getWorldkitSettings } from '../../src/settings.js';
-import { listWorkflowFiles as wfList, readWorkflowFile as wfRead, saveWorkflowFile as wfSave, deleteWorkflowFile as wfDelete, WORKFLOWS_CHANGED } from '../../src/comfy-workflow-files.js';
 import { bindWorkflow, substituteValue, hasPromptHelper } from '../../src/comfy-workflow-bind.js';
 import { fixModelNames } from '../../src/comfy-model-names.js';
 import { personaBlock as corePersona, extensionMemoryBlock as coreMemory } from '../../src/context-blocks.js';
-import { voiceBlock, voiceSkips } from '../../src/cognition-voice.js';
 import { mountVectorPanel } from '../../src/ui-vectors.js';
 import { pickVisionImages, buildVisionContent, fitSize, visionKeysOf, shouldRetryWithoutImages, visionReport, newestPlayerPhoto, MAX_VISION_IMAGES, VISION_SIDE, VISION_QUALITY } from '../../src/phone-vision.js';
-import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge, chooseBridge, bridgeText, markShown, agoText } from '../../src/phone-bridge.js';
+import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge, chooseBridge, bridgeText, markShown } from '../../src/phone-bridge.js';
 import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArrival, arrivalText } from '../../src/phone-bridge.js';
-import { normalizeNsfwSwitches, normalizeGallerySending, isGalleryPath, galleryPhotoText, galleryPhotoPrompt } from '../../src/gallery-core.js';
-import { mountNsfwSwitches, mountGallerySending } from '../../src/ui-phone-nsfw.js';
-import { keepDrawnPicture, discardKeptPicture, pickGalleryPicture, rollGalleryPicture, markGallerySent, nsfwOnForName, galleryCharacterFor, galleryFor } from '../../src/gallery-phone.js';
-import { movablePictures, movePictures, moveOfferText, elsewhereText } from '../../src/phone-picture-move-core.js';
-import { normalizeRandomPictures, normalizeImageCheck, randomReady, underDailyCap, countRandom, pickWorkflow, RANDOM_PICTURE_PROMPT } from '../../src/phone-random-pictures-core.js';
-import { mountRandomPictures } from '../../src/ui-phone-random-pictures.js';
-import { mountGalleryForName, galleryNameOf } from '../../src/ui-gallery.js';
 import { detectImageRequest, needsContextResolution, llmResolveMessages, parseLlmResolution, buildImageRequest, promptsForRequest } from '../../src/phone-image-requests.js';
-import { followNames, forStory } from '../../src/who.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
 import { PRODUCT_NAME } from '../../src/constants.js';
@@ -49,7 +35,6 @@ const MODULE_NAME = 'sillynpc_phone';
    time of day), not by a coin flip.
    ============================================================ */
 
-import { slashPromptText, slashQuotedText } from '../../src/slash-text.js';
 import { phonePromptHost, DEFAULT_PROMPT_BASE, PROMPT_SHORT_BASE, DEFAULT_PROMPT, PROMPT_SHORT } from '../../src/phone-prompts.js';
 
 const PROMPT_PRESETS = [
@@ -143,10 +128,6 @@ const defaults = {
     cast: {},               // card name -> "Sam Lee, Mark, Анна": people who live inside one RP card
     aliases: {},            // card name -> "Алекс, Ал": other ways the model writes that name (2.0.1)
     looks: {},              // person -> { useAvatar, refKey, desc }: who they look like on photos
-    nsfw: {},               // fork: WorldKit character id -> true when NSFW gallery pictures may be sent or used (off by default)
-    galleryPictures: { enabled: false, chance: 20, notWithinDays: 3 },   // fork: unprompted texts may carry a WorldKit gallery picture
-    randomPictures: { enabled: false, chance: 10, perDay: 3, pool: [] },  // fork: unprompted texts may come with a picture drawn just now
-    imageCheck: { mode: '', ok: false, at: 0 },                          // fork: the last check of the picture connection
     current: ''             // the conversation currently open
 };
 
@@ -202,10 +183,6 @@ function loadSettings() {
     } catch (e) { /* damaged settings are handled below */ }
     for (const k of ['threads', 'active', 'state', 'unread', 'diaries', 'cast', 'looks', 'aliases', 'chats', 'mainLabels', 'groups', 'gallery']) if (!settings[k] || typeof settings[k] !== 'object') settings[k] = {};
     settings.groups = normalizeGroups(settings.groups);
-    settings.nsfw = normalizeNsfwSwitches(settings.nsfw);
-    settings.galleryPictures = normalizeGallerySending(settings.galleryPictures);
-    settings.randomPictures = normalizeRandomPictures(settings.randomPictures);
-    settings.imageCheck = normalizeImageCheck(settings.imageCheck);
     // The old "also bring them to the player" tick on the texts setting became its own setting: whoever had it on
     // keeps arrivals in the same mode as their texts.
     if (settings.bridge && settings.bridge.arrive === true && (!settings.arrival || !settings.arrival.mode)) {
@@ -368,8 +345,8 @@ const L = {
         e_404: 'The provider does not know this model — check the name.', e_429: 'The provider is rate-limiting. Wait a minute.',
         e_5xx: 'The provider answers with error {n} — retried, no luck. Try later or switch models.', e_other: 'Could not draw: {m}',
         e_empty: 'no picture in the answer',
-        set_voice: 'Voice notes', tts_on: 'Speak them in the contact\'s voice', tts_auto: 'Speak new ones right away',
-        tts_none: 'The voice engine is not answering — check it in the Worldkit voice settings.',
+        set_voice: 'Voice notes', tts_on: 'Speak them in the contact\'s voice (AllTalk)', tts_auto: 'Speak new ones right away',
+        tts_none: 'AllTalk is not answering — check its address in the Worldkit voice settings.',
         tts_novoice: '{name} has no voice — pick one on their Worldkit page.',
         set_wall: 'Wallpaper', wall_pick: 'Choose image', wall_clear: 'Remove', wall_dim: 'Veil', wall_nostore: 'Browser storage is unavailable — the wallpaper cannot be saved.',
         set_lite: 'No blur behind the bubbles (faster)',
@@ -678,59 +655,12 @@ function notify(name, text, contactId) {
     } catch (e) { console.debug('[Phone] notification error', e); }
 }
 
-/* WHOSE CARD A CONTACT IS (fork). Everything here is kept under the contact's name. settings.who remembers the card
-   behind each name ({ name, id }), so a renamed card, a renamed faction or a second character of the same name never
-   parts anybody from their texts. A thread from before that fits several characters asks whose it is, and keeps a copy
-   in settings.beforeIds first. */
-const BY_CONTACT = ['threads', 'active', 'state', 'unread', 'diaries', 'cast', 'looks', 'aliases', 'mainLabels', 'gallery', 'bridgeShown'];
-function contactNames() {
-    const names = new Set();
-    for (const k of BY_CONTACT) for (const n of Object.keys(settings[k] || {})) if (!isGroup(n) && !chatInfo(n) && !String(n).startsWith(CHAT_PREFIX)) names.add(n);
-    for (const c of Object.values(settings.chats || {})) if (c?.name) names.add(c.name);
-    for (const g of Object.values(settings.groups || {})) for (const m of g?.members || []) names.add(m);
-    return [...names];
-}
-function moveContact(from, to) {
-    cancelRequestFor(from);
-    for (const k of BY_CONTACT) {
-        if (settings[k]?.[from] === undefined) continue;
-        const empty = Array.isArray(settings[k][to]) && !settings[k][to].length;
-        if (settings[k][to] === undefined || empty) { settings[k][to] = settings[k][from]; delete settings[k][from]; }
-    }
-    for (const id of [to, ...chatsOf(from)]) for (const m of settings.threads[id] || []) if (m.who === 'char' && m.name === from) m.name = to;
-    for (const c of Object.values(settings.chats || {})) if (c?.name === from) c.name = to;
-    for (const g of Object.values(settings.groups || {})) if (g?.members) g.members = g.members.map(m => (m === from ? to : m));
-    if (settings.current === from) settings.current = to;
-    saveSettings();
-    phoneChanged(from);
-    phoneChanged(to);
-    lastSig = '';
-    setTimeout(() => { renderBubbles(true); }, 0);
-}
-function followContacts() {
-    if (!Array.isArray(settings.who)) settings.who = [];
-    const changed = followNames(settings.who, contactNames(), {
-        chat: false,
-        ask: 'Several characters go by "{name}". Whose texts, pictures and settings are the ones on the phone under that name?',
-        copy: (name) => {
-            const was = Object.fromEntries(BY_CONTACT.filter(k => settings[k]?.[name] !== undefined).map(k => [k, settings[k][name]]));
-            settings.beforeIds = [...(settings.beforeIds || []), structuredClone({ name, at: Date.now(), was })].slice(-20);
-        },
-        move: moveContact,
-    });
-    if (changed) saveSettings();
-}
-
 /* ============================================================
    THREADS  (keyed by character, NOT by chat — so the phone keeps
    working when a chat is closed or the player is elsewhere)
    ============================================================ */
 function threadOf(name) {
-    if (!Array.isArray(settings.threads[name])) {
-        settings.threads[name] = [];
-        // Whose it is, is noted right away: a second card with this name may come before the next chat is opened.
-        queueMicrotask(followContacts);
-    }
+    if (!Array.isArray(settings.threads[name])) settings.threads[name] = [];
     return settings.threads[name];
 }
 function pushRaw(id, msg) {
@@ -740,7 +670,7 @@ function pushRaw(id, msg) {
     const prev = th.length ? th[th.length - 1].ts : 0;
     if (!(msg.ts > prev)) msg.ts = prev + 1;
     // Fork: the story's clock when it was sent, so "two hours ago" means two hours in the story.
-    if (msg.sc === undefined) { const c = sceneClock(undefined, 'phone'); msg.sc = c ? c.ms : null; if (c?.chat) msg.scChat = c.chat; }
+    if (msg.sc === undefined) { const c = sceneClock(); msg.sc = c ? c.ms : null; }
     th.push(msg);
     if (th.length > 200) forgetMessages(th.splice(0, th.length - 200));   // keep the store bounded
     saveSettings();
@@ -754,23 +684,6 @@ function pushRaw(id, msg) {
 }
 function pushMsg(name, who, text, from) {
     pushRaw(name, { who, name: from || name, text, ts: Date.now() });
-}
-// fork: a photo message the phone draws now, from a pool workflow when there is one
-function pushRandomPhoto(id, rnd, words, from) {
-    const isPhoto = classify(words).type === 'image';
-    const text = isPhoto ? words : `[sent a photo: ${String(words).replace(/[\[\]]/g, '').slice(0, 300)}]`;
-    const msg = { who: 'char', name: from || id, text, ts: Date.now(), rnd };
-    const st = stateOf(id);
-    Object.assign(st, countRandom(st, st.dayStamp || new Date().toDateString()));
-    pushRaw(id, msg);
-    setTimeout(() => queuePhoto(id, msg, false), 0);
-}
-// fork: a photo message whose picture is a WorldKit gallery file. The tag carries what the AI reads of it,
-// so the main chat gets the description; the gallery notes when it was sent.
-function pushGalleryPhoto(id, pic, words, from) {
-    const text = galleryPhotoText(pic.entry, galleryNameOf, classify(words).type === 'image' ? classify(words).text : words);
-    pushRaw(id, { who: 'char', name: from || id, text, ts: Date.now(), gen: pic.entry.file, gal: { char: pic.char.id, id: pic.entry.id } });
-    markGallerySent(pic.char, pic.entry);
 }
 function stateOf(name) {
     if (!settings.state[name]) settings.state[name] = { lastInitiative: 0, todayCount: 0, dayStamp: '', ignored: 0 };
@@ -853,33 +766,20 @@ function renameChat(id, label) {
     else delete settings.mainLabels[id];
     saveSettings();
 }
-/** Tells the vectors (and anything else listening) that a conversation's texts changed. */
-function phoneChanged(id) {
-    try { eventSource.emit('sillynpc-phone-changed', id); } catch (e) { /* nobody listening */ }
-}
-
-/** A reply being written for one of these conversations is stopped: it would land in a thread that moved or went. */
-function cancelRequestFor(...ids) {
-    if (busy && ids.includes(busyFor)) cancelRequest();
-}
-
 function deleteChat(id) {
     if (!chatInfo(id)) return;
     const name = baseName(id);
-    cancelRequestFor(id);
     forgetMessages(settings.threads[id]);
     delete settings.threads[id]; delete settings.state[id]; delete settings.unread[id]; if (settings.diaries) delete settings.diaries[id];
     delete settings.active[id]; delete settings.chats[id];
     if (settings.current === id) settings.current = name;
     saveSettings();
-    phoneChanged(id);   // its remembered texts go too
 }
 /** Swaps what is in an extra chat with the character's first chat: the messages, the labels, all of it. */
 function swapWithMain(id) {
     const c = chatInfo(id);
     if (!c) return;
     const main = c.name;
-    cancelRequestFor(id, main);
     for (const k of ['threads', 'state', 'unread', 'diaries']) {
         const a = settings[k][main]; const b = settings[k][id];
         if (b === undefined) delete settings[k][main]; else settings[k][main] = b;
@@ -933,14 +833,10 @@ function openContact(id) {
 /* ============================================================
    TIME — they must feel the clock and the calendar
    ============================================================ */
-/** With the calendar linked: the card ids of a thread, and how long ago (story ms) one of them was last in the story. */
-const idsOf = (names) => names.map(n => recordOf(n)?.id).filter(Boolean);
-const lastMet = (names) => calendarSeen('phone', (m) => names.some(n => m.name === n || messageInvolves(n, m.mes)));
-
-function timeContext(lastTs, lastSc, names = [], th = []) {
+function timeContext(lastTs, lastSc) {
     // Fork: the time is the story's, read from the header of the latest message. The real
     // clock is only the fallback for a chat that has no header at all.
-    const clock = sceneClock(undefined, 'phone');
+    const clock = sceneClock();
     if (!clock) return realTimeContext(lastTs);
     const h = clock.hour;
     const partOfDay = h < 5 ? 'deep night' : h < 11 ? 'morning' : h < 17 ? 'afternoon' : h < 22 ? 'evening' : 'night';
@@ -953,13 +849,6 @@ function timeContext(lastTs, lastSc, names = [], th = []) {
         else if (mins < 60 * 24) gap = `${Math.floor(mins / 60)} hours have passed in the story since the last message.`;
         else gap = `${Math.floor(mins / 1440)} days have passed in the story since the last message.`;
     } else gap = 'This is the first message in this thread.';
-    if (calendarClock('phone')) {
-        // The calendar knows the real gap: it is said outright, or that there is none, so nobody makes one up.
-        // The text just written is not the gap: what came before it is.
-        const before = lastContact(th, clock.ms);
-        const at = storyTimeOf(before.last, clock);
-        gap = [gapWords({ player: name1, first: !before.last, justNow: before.justNow, gapMs: at != null ? Math.max(0, clock.ms - at) : null, metMs: lastMet(names), span: spanText }), dayWords(calendarDays('phone'), idsOf(names), name1)].filter(Boolean).join(' ');
-    }
     const where = clock.place ? ` ${clock.place} is where ${name1 || 'the player'} is.` : '';
     const weather = clock.weather ? ` Weather there: ${clock.weather}.` : '';
     return `[STORY TIME: ${clock.dateText}, ${clock.timeText} - ${partOfDay}.${where}${weather} ${gap}]`;
@@ -982,17 +871,10 @@ function realTimeContext(lastTs) {
     } else gap = 'This is the first message in this thread.';
     return `[REAL TIME: ${now.toLocaleDateString()} (${days[now.getDay()]}), ${hh}:${mm} — ${partOfDay}. ${gap}]`;
 }
-/** A message's story time, when it can be set against this chat's clock (sent in this chat); null otherwise. */
-function storyTimeOf(msg, clock) {
-    if (!msg || msg.sc == null || !clock) return null;
-    if (msg.scChat && clock.chat && msg.scChat !== clock.chat) return null;
-    return clock.ms >= msg.sc ? msg.sc : null;   // a story time ahead of now (a branch back) is not trusted
-}
-function agoLabel(ts, sc, scChat) {
+function agoLabel(ts, sc) {
     // Fork: in story minutes when the message knows its story time, real ones otherwise.
-    const clock = sc != null ? sceneClock(undefined, 'phone') : null;
-    const at = storyTimeOf({ sc, scChat }, clock);
-    const m = at != null ? Math.max(0, Math.floor((clock.ms - at) / 60000)) : Math.floor((Date.now() - ts) / 60000);
+    const clock = sc != null ? sceneClock() : null;
+    const m = clock ? Math.max(0, Math.floor((clock.ms - sc) / 60000)) : Math.floor((Date.now() - ts) / 60000);
     if (m < 2) return t('just_now');
     if (m < 60) return t('min_ago', { n: m });
     if (m < 1440) return t('hr_ago', { n: Math.floor(m / 60) });
@@ -1061,15 +943,6 @@ function diaryPersonaOf(name) {
 // Nina's chat is open, and Alex got Nina's story as "what is happening right
 // now". The story is now passed only to characters who are really in the open chat —
 // the same check the diary already used (openChatHas).
-/** The story's last messages that involve these people, at most `count`: { m, i } with the place in the chat. */
-function involvedStory(names, count) {
-    const chat = getContext().chat || [];
-    const n = Math.max(0, count);
-    if (!n || !Array.isArray(names) || !names.length) return [];
-    const from = Math.max(0, chat.length - Math.max(40, n * 6));
-    return chat.slice(from).map((m, i) => ({ m, i: from + i }))
-        .filter(({ m }) => !m.is_system && names.some(nm => messageInvolves(nm, m.mes))).slice(-n);
-}
 /* The main story as a contact sees it (fork).
 
    Not the tail of the chat handed to everybody, and not only to people standing in the
@@ -1083,12 +956,14 @@ function mainChatContext(names, count) {
         if (!chat.length) return '';
         const n = Math.max(0, count === undefined ? settings.mainChatMessages : count);
         if (!n) return '';
+        const scan = chat.slice(-Math.max(40, n * 6)).filter(m => !m.is_system);
+        const involved = scan.filter(m => names.some(nm => messageInvolves(nm, m.mes)));
         // Messages go in whole. The story section as a whole has a token budget instead:
         // the newest involved messages are kept until it is full, older ones are dropped.
         const budget = Math.max(500, settings.mainChatTokens || 50000);
         const lines = [];
         let used = 0;
-        for (const { m } of involvedStory(names, n).reverse()) {
+        for (const m of involved.slice(-n).reverse()) {
             const line = `${m.name}: ${String(m.mes || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim()}`;
             const cost = estTokens(line);
             if (lines.length && used + cost > budget) break;
@@ -1113,13 +988,7 @@ function threadContext(name, limit = Math.max(2, settings.threadMemory || 24)) {
     const th = threadOf(name).slice(-limit);
     if (!th.length) return '';
     const you = name1 || 'You';
-    // Fork: each text says how long ago it was sent, by the story's clock first, so the replies know
-    // whether a message is from a minute or a week ago: "Mira (22 minutes ago): ...".
-    const time = bridgeTime();
-    return th.map(m => {
-        const ago = agoText(m, time);
-        return `${m.who === 'user' ? you : m.name}${ago ? ` (${ago})` : ''}: ${m.text}`;
-    }).join('\n');
+    return th.map(m => `${m.who === 'user' ? you : m.name}: ${m.text}`).join('\n');
 }
 
 /* ============================================================
@@ -1282,90 +1151,6 @@ async function migratePhotos() {
     if (moved) { saveSettings(); lastSig = ''; renderBubbles(); }
     return moved;
 }
-/* Fork: pictures the phone drew before WorldKit galleries existed live only in the browser's storage. With a yes,
-   each moves to disk, into the gallery of the character who sent it (phone-picture-move-core.js). */
-function movableNow() {
-    return movablePictures(settings.threads, settings.gallery, IMG_PREFIX)
-        .map(p => ({ ...p, char: galleryCharacterFor(p.name || baseName(p.contactId)) }))
-        .filter(p => p.char);
-}
-/** Splits the list into pictures whose bytes are in this browser's storage and those kept in another browser. */
-async function splitByBrowser(list) {
-    const store = imgStore();
-    const here = [], elsewhere = [];
-    for (const p of list) {
-        let v = null;
-        try { v = store ? await store.getItem(p.key) : null; } catch (e) { v = null; }
-        (v ? here : elsewhere).push(p);
-    }
-    return { here, elsewhere };
-}
-async function moveOldPictures(list) {
-    const store = imgStore();
-    return movePictures(list, {
-        read: async (key) => (store ? store.getItem(key) : null),
-        save: async (p, data) => (await keepDrawnPicture({ name: p.char.name, data, prompt: p.prompt, mode: p.mode, at: Number(p.msg.ts) || 0 }))?.file || '',
-        // the browser's copy goes only once the gallery lists the file and the file loads as a picture
-        verify: async (p, file) => {
-            const char = galleryCharacterFor(p.char.name) || p.char;
-            if (!galleryFor(char).some(e => e.file === file)) return false;
-            const r = await fetch(file, { cache: 'no-store' });
-            return r.ok && /^image\//i.test(r.headers.get('content-type') || '') && (await r.blob()).size > 0;
-        },
-        point: (p, file) => { p.msg.gen = file; p.msg.wkKept = true; saveSettings(); },
-        drop: (keys) => { dropImages(keys); lastSig = ''; renderBubbles(); },
-        discard: (p, file) => discardKeptPicture(p.char.name, file),
-    });
-}
-// the once-only offer is remembered per browser, because each browser keeps the pictures it drew
-const MOVE_OFFER_KEY = 'worldkit_phone_picture_move_offer';
-function moveOfferAnswered() { try { return !!localStorage.getItem(MOVE_OFFER_KEY); } catch (e) { return false; } }
-function answerMoveOffer(v) { try { localStorage.setItem(MOVE_OFFER_KEY, v); } catch (e) { /* private mode: it may ask again */ } }
-/** Asks once per browser, after load; `manual` is the button in the settings, which asks every time. Nothing moves without a yes. */
-async function offerPictureMove(manual) {
-    if (!manual && moveOfferAnswered()) return;
-    const { here, elsewhere } = await splitByBrowser(movableNow());
-    if (!here.length) {
-        if (manual) toastr.info(elsewhere.length ? elsewhereText(elsewhere.length) : 'No older phone pictures are left to move.');
-        refreshMoveBox();
-        return;
-    }
-    const names = [...new Set(here.map(p => p.char.name))];
-    const answer = await new Popup(moveOfferText(here.length, names), POPUP_TYPE.CONFIRM, '', { okButton: 'Move them', cancelButton: 'Not now' }).show();
-    if (answer !== POPUP_RESULT.AFFIRMATIVE) {
-        if (!manual) { answerMoveOffer('declined'); toastr.info('You can move them later from the phone settings, under Gallery pictures.'); }
-        return;
-    }
-    answerMoveOffer('done');
-    const r = await moveOldPictures(here);
-    const pics = (n) => (n === 1 ? '1 picture' : `${n} pictures`);
-    if (r.failed || r.elsewhere) toastr.warning(`Moved ${pics(r.moved)}. ${pics(r.failed + r.elsewhere)} could not be moved and stay where they were, in the browser's storage.`);
-    else toastr.success(`Moved ${pics(r.moved)} into the WorldKit galleries.`);
-    refreshMoveBox();
-}
-async function refreshMoveBox() {
-    const host = document.getElementById('rph-gallery-move');
-    if (!host) return;
-    const { here, elsewhere } = await splitByBrowser(movableNow());
-    host.style.display = here.length || elsewhere.length ? '' : 'none';
-    host.replaceChildren();
-    if (here.length) {
-        const note = document.createElement('small');
-        note.className = 'notes';
-        note.textContent = `${here.length === 1 ? '1 picture' : `${here.length} pictures`} the phone drew before WorldKit galleries existed are still only in this browser's storage.`;
-        const btn = document.createElement('div');
-        btn.className = 'menu_button';
-        btn.textContent = 'Move them to the gallery';
-        btn.addEventListener('click', () => { offerPictureMove(true).catch(e => console.warn('[Phone] picture move failed', e)); });
-        host.append(note, btn);
-    }
-    if (elsewhere.length) {
-        const note = document.createElement('small');
-        note.className = 'notes';
-        note.textContent = elsewhereText(elsewhere.length);
-        host.append(note);
-    }
-}
 
 /* ============================================================
    PHOTO GENERATION — the Rabbit Hole's engine, carried over
@@ -1404,6 +1189,15 @@ function sizeOptions(current) {
 }
 /* Saved ComfyUI workflows are files in SillyTavern's own workflow folder (data/<profile>/user/workflows), the same ones its
    Image Generation extension lists, so they are kept on disk, shared with the phone, and not in the settings. */
+async function wfApi(path, body) {
+    const r = await fetch(`/api/sd/comfy/${path}`, { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify(body || {}) });
+    if (!r.ok) throw new Error(`workflow files: HTTP ${r.status}`);
+    return r;
+}
+const wfList = async () => (await (await wfApi('workflows')).json()).map(String);
+const wfRead = async (file) => String(await (await wfApi('workflow', { file_name: file })).json());
+const wfSave = (file, text) => wfApi('save-workflow', { file_name: file, workflow: text });
+const wfDelete = (file) => wfApi('delete-workflow', { file_name: file });
 /** A name typed or taken from a file, as a safe .json file name. */
 function wfFileName(name) {
     const base = String(name || '').replace(/\.json$/i, '').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -1437,6 +1231,7 @@ let imgCancelled = false;
 function imgFetch(url, opts) {
     const ctrl = new AbortController();
     imgAbort = ctrl;
+    imgCancelled = false;
     const timer = setTimeout(() => {
         try { ctrl.abort(new DOMException('timeout', 'TimeoutError')); } catch (e) { try { ctrl.abort(); } catch (e2) { } }
     }, IMG_TIMEOUT_S * 1000);
@@ -1600,7 +1395,7 @@ async function callComfy(prompt, ref, extras = {}) {
     const { w, h } = comfySize();
     const seed = Math.floor(Math.random() * 2 ** 32);
     const ctrl = new AbortController();
-    imgAbort = ctrl;
+    imgAbort = ctrl; imgCancelled = false;
     const sig = ctrl.signal;
     let promptId = null;
     const giveUp = async () => {
@@ -1610,9 +1405,7 @@ async function callComfy(prompt, ref, extras = {}) {
     try {
         let ckpt = c.ckpt;
         // a selfie goes through the selfie workflow when there is one; everything else through the general one
-        // fork: a random picture brings the workflow picked from the pool
-        const wfText = String(extras.workflowText || '').trim() ? extras.workflowText
-            : extras.selfie && String(c.selfieWorkflow || '').trim() ? c.selfieWorkflow : c.workflow;
+        const wfText = extras.selfie && String(c.selfieWorkflow || '').trim() ? c.selfieWorkflow : c.workflow;
         if (!String(wfText || '').trim() && !ckpt) {
             const info = await comfyInfo();
             ckpt = info.ckpts[0] || '';
@@ -1698,8 +1491,8 @@ async function callSdImage(prompt, who) {
     const card = who ? characters.find(c => c.name === who) : null;
     const tags = String(card?.imagePrompt || '').trim();
     const negative = String(card?.imageNegative || '').trim();
-    // Through slash-text.js: a "|" in the card's tags or the photo text would start another command.
-    const command = `/sd quiet=true${negative ? ` negative="${slashQuotedText(negative)}"` : ''} ${slashPromptText(`${tags ? `${tags}, ` : ''}${prompt}`)}`;
+    const quote = (x) => x.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const command = `/sd quiet=true${negative ? ` negative="${quote(negative)}"` : ''} ${tags ? `${tags}, ` : ''}${prompt}`;
     const result = await getContext().executeSlashCommandsWithOptions(command, { displayCommand: false, showOutput: false });
     const url = String(result?.pipe || '').trim();
     if (!url) throw new Error('SillyTavern returned no image. Is the Image Generation extension set up?');
@@ -1826,7 +1619,6 @@ async function drawWithRetry(prompt, onRetry, ref, extras) {
             if (typeof onRetry === 'function') onRetry(attempt + 1, tries - 1, wait);
             console.warn(`[Phone] photo: attempt ${attempt + 1}/${tries} failed (${e.message}) — retrying in ${wait}ms`);
             await sleep(wait);
-            if (imgCancelled) { const c = new Error('cancelled'); c.name = 'AbortError'; throw c; }
         }
     }
     throw lastErr || new Error('failed');
@@ -2158,34 +1950,11 @@ let genRunning = false;
 let genRev = 0;                 // bumps the bubble signature when a photo's state changes
 function photoId(contactId, m) { return contactId + '\u0001' + m.ts + '\u0001' + m.text; }
 function findMsg(contactId, ts, text) { return threadOf(contactId).find(m => m.ts === ts && m.text === text) || null; }
-// fork: the last check of the picture connection, for random pictures (phone-random-pictures-core.js)
-function markImageCheck(ok) {
-    settings.imageCheck = { mode: detectImageMode(), ok: !!ok, at: Date.now() };
-    saveSettings();
-    try { document.getElementById('rph-random-pics')?.wkStatus?.(); } catch { /* the settings may not be open */ }
-}
-/** Fork: a random picture to send with this unprompted text, or null. It counts against the day's cap once sent. */
-function planRandomPicture(contactId, name) {
-    const cfg = normalizeRandomPictures(settings.randomPictures);
-    const mode = detectImageMode();
-    if (!randomReady({ cfg, check: settings.imageCheck, mode, drawing: !!imgCfg().enabled, ready: imgReady() }).ok) return null;
-    if (Math.random() * 100 >= cfg.chance) return null;
-    const st = stateOf(contactId);
-    const day = st.dayStamp || new Date().toDateString();
-    if (!underDailyCap(st, day, cfg.perDay)) return null;
-    let plan = { wf: '', nsfw: false };
-    if (mode === 'comfy' && cfg.pool.length) {
-        const wf = pickWorkflow(cfg.pool, nsfwOnForName(name));
-        if (!wf) return null;
-        plan = { wf: wf.file, nsfw: wf.nsfw };
-    }
-    return plan;
-}
 function queuePhoto(contactId, m, manual, redo) {
     const cfg = imgCfg();
     if (!cfg.enabled) { if (manual) toastr.info(t('img_off')); return; }
     if (!imgReady()) { if (manual) toastr.warning(drawErrText(detectImageMode() === 'comfy' ? comfyErr('comfy-noaddr', '') : new Error('no-img-cfg'))); return; }
-    if (!m || m.who === 'user' || m.gal || (m.gen && !redo)) return;   // fork: a gallery picture is never drawn over
+    if (!m || m.who === 'user' || (m.gen && !redo)) return;
     const id = photoId(contactId, m);
     const st = genState.get(id);
     if (st === 'queued' || st === 'busy') return;
@@ -2200,9 +1969,6 @@ async function runGenQueue() {
     try {
         while (genQueue.length) {
             const job = genQueue.shift();
-            // A cancel is for the picture it was pressed on: each picture starts uncancelled, and the
-            // tries inside one picture keep it (fetches no longer reset it between tries).
-            imgCancelled = false;
             const id = photoId(job.contactId, job);
             const m = findMsg(job.contactId, job.ts, job.text);
             if (!m || (m.gen && !job.redo)) { genState.delete(id); continue; }
@@ -2240,16 +2006,8 @@ async function runGenQueue() {
                     const sw = String(imgConn().comfy?.selfieWorkflow || '');
                     if (!sw.includes('%image%') && !sw.includes('%sheet%')) toastr.warning("The selfie workflow in use has no image input, so the character's picture is not sent to it. Pick your selfie workflow in the Selfie drop-down.", '', { preventDuplicates: true });
                 }
-                // fork: a random picture drawn by a workflow from the pool, read from SillyTavern's workflow folder
-                const poolWf = m.rnd && m.rnd.wf && detectImageMode() === 'comfy' ? m.rnd.wf : '';
-                if (poolWf) {
-                    const r = bindWorkflow(await wfRead(poolWf));
-                    if (!r.ok) throw new Error(`The workflow "${poolWf.replace(/\.json$/i, '')}" in the random pictures pool has no prompt input, so it cannot draw.`);
-                    extras.workflowText = r.json;
-                }
-                console.info('[Phone] picture drawn by', poolWf ? `the pool workflow ${poolWf}` : extras.selfie ? 'the selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'the general workflow' : 'the built-in graph'), '| request:', m.req ? m.req.mode : 'none');
+                console.info('[Phone] picture drawn by', extras.selfie ? 'the selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'the general workflow' : 'the built-in graph'), '| request:', m.req ? m.req.mode : 'none');
                 const data = await drawWithRetry(promptUsed, null, ref, extras);
-                markImageCheck(true);
                 const key = newImgKey();
                 let stored = false;
                 try { stored = await putImage(key, data); } catch (e) { stored = false; }
@@ -2258,16 +2016,11 @@ async function runGenQueue() {
                     const old = live.gen;                 // a redraw replaces the photo only once the new one is here
                     if (stored) { live.gen = key; galleryAdd(job.contactId, { key, prompt: promptUsed, mode: live.req?.mode || 'character', title: photoTitle(live) }); }
                     else live.gen = typeof data === 'string' ? data : await blobToDataUrl(data);  // no storage: the old way
-                    // Fork: every drawn picture is also kept on disk, in the WorldKit gallery of whoever sent it.
-                    keepDrawnPicture({ name: live.name, data, prompt: promptUsed, mode: live.req?.mode || 'character', api: detectImageMode(), nsfw: !!(poolWf && live.rnd?.nsfw) || /\b(nsfw|explicit|hentai|ecchi|lewd)\b/i.test(String(promptUsed || '')), workflow: detectImageMode() !== 'comfy' ? '' : (poolWf ? poolWf.replace(/\.json$/i, '') : extras.selfie ? 'selfie workflow' : (String(imgConn().comfy?.workflow || '').trim() ? 'general workflow' : 'built-in graph')) })
-                        .then(entry => { if (entry) { live.wkKept = true; saveSettings(); } });
                     saveSettings();
                     if (old && old !== live.gen) dropImages([old]);
                 } else if (stored) dropImages([key]);
                 genState.delete(id);
             } catch (e) {
-                // fork: a random picture that fails turns random pictures off until the next passed check
-                if (m.rnd && !imgCancelled) markImageCheck(false);
                 if (imgCancelled || (e && e.name === 'AbortError' && imgCancelled)) genState.delete(id);
                 else if (job.redo) { genState.delete(id); toastr.warning(drawErrText(e)); console.warn('[Phone] redraw failed', e); }   // the old photo stays
                 else { genState.set(id, { err: drawErrText(e) }); console.warn('[Phone] photo failed', e); toastr.warning(drawErrText(e), '', { preventDuplicates: true }); }
@@ -2371,8 +2124,6 @@ function openGallery(id) {
                 <div class="rph-gal-olist"></div>
                 <button type="button" class="rph-gal-btn rph-gal-oadd"><i class="fa-solid fa-plus"></i> Add outfit</button>
             </div></details>
-        <div class="rph-gal-wk"></div>
-        <div class="rph-gal-oldhead" hidden><b>Older phone pictures</b><small>Kept only in this browser. Pictures drawn from now on are in the gallery above.</small></div>
         <div class="rph-gal-grid"></div>
         <div class="rph-gal-empty" hidden>No pictures yet. Ask for one with the camera.</div>
     </div>
@@ -2391,9 +2142,6 @@ function openGallery(id) {
     document.body.appendChild(root);
     const q = (sel) => root.querySelector(sel);
     q('.rph-gal-title').textContent = `Gallery · ${who}`;
-    // Fork: the character's WorldKit gallery is this page's gallery; the phone's own list stays below it.
-    let wkGallery = null;
-    if (!isGroup(id)) { try { wkGallery = mountGalleryForName(q('.rph-gal-wk'), who); } catch (e) { console.warn('[Phone] the WorldKit gallery could not be shown', e); } }
     let sort = 'new';
     let shown = [];
     let at = -1;
@@ -2488,9 +2236,8 @@ function openGallery(id) {
         shown = sorted();
         const grid = q('.rph-gal-grid');
         grid.replaceChildren();
-        q('.rph-gal-count').textContent = shown.length && !wkGallery ? String(shown.length) : '';
-        q('.rph-gal-empty').hidden = shown.length > 0 || !!wkGallery;
-        q('.rph-gal-oldhead').hidden = !wkGallery || !shown.length;
+        q('.rph-gal-count').textContent = shown.length ? String(shown.length) : '';
+        q('.rph-gal-empty').hidden = shown.length > 0;
         shown.forEach((entry, i) => {
             const card = document.createElement('button');
             card.type = 'button';
@@ -2506,7 +2253,7 @@ function openGallery(id) {
             card.append(img, cap, kind);
             card.addEventListener('click', () => openBig(i));
             grid.append(card);
-            imageUrl(entry.key).then(u => { if (u) img.src = u; else { card.classList.add('is-lost'); card.title = 'This picture is kept in the storage of another browser, the one that drew it.'; } });
+            imageUrl(entry.key).then(u => { if (u) img.src = u; else card.classList.add('is-lost'); });
         });
     };
 
@@ -2570,7 +2317,7 @@ function openGallery(id) {
    never goes through the slash-command parser (no | or {{…}} surprises). The voice
    is chosen by the character's name, exactly as Tavern's own voice map does it.
    ============================================================ */
-/* Fork: voice notes are read through Worldkit's own voices, in the voice chosen on the
+/* Fork: voice notes are read through Worldkit's own AllTalk voices, in the voice chosen on the
    contact's Worldkit page. Nothing of SillyTavern's TTS is involved. */
 async function speakVoice(name, text, _thread, tone = '') {
     const words = String(text || '').trim();
@@ -2622,10 +2369,7 @@ async function callAI(system, user, imageUrls) {
         const out = typeof result === 'string' ? result
             : settings.profileId ? (result?.content ?? '')
                 : context.extractMessageFromData(result);
-        // Why the model stopped, where the answer says (the raw provider answer does; the connection
-        // manager's extracted one does not): a reply cut at the length limit is continued once.
-        const finish = String(result?.choices?.[0]?.finish_reason ?? result?.stop_reason ?? result?.candidates?.[0]?.finishReason ?? '');
-        lastFinish = /^(length|max_tokens)$/i.test(finish) ? 'length' : '';
+        lastFinish = '';
         const text = String(out || '').trim();
         if (!text) {
             // An empty answer used to end as the bare "phone stays silent" toast with nothing in
@@ -2816,8 +2560,6 @@ async function testVision(contactId) {
     if (!settings.vision) return 'Vision is OFF. Tick "Let characters see the photos I send" in the phone settings first.';
     if (!settings.profileId) return 'No connection profile is chosen for the phone. Pictures only go to the model through a connection profile: choose one in the phone settings.';
     if (!contactId) return 'No contact is open.';
-    // The test shares the reply's request lock and timer, so it waits for a reply in progress.
-    if (busy) return 'A reply is being written. Try the test again once it has arrived.';
     const photo = newestPlayerPhoto(threadOf(contactId));
     if (!photo) return 'You have not sent a photo in this conversation yet. Send one, then test again.';
     let url = await storedDataUrl(photo.key);
@@ -2858,14 +2600,9 @@ function openPromptViewer(contactId) {
     };
     const mk = (text, fn) => { const b = document.createElement('div'); b.className = 'menu_button'; b.textContent = text; b.addEventListener('click', fn); bar.append(b); };
     const target = (contactId && !isGroup(contactId)) ? contactId : currentContact();
-    // Building takes a moment (Cognition is searched), so a later press of another button wins.
-    let asked = 0;
-    const preview = async () => {
-        const mine = ++asked;
+    const preview = () => {
         if (!target) { show(null, 'No contact is open.'); return; }
-        info.textContent = 'Building the next request...';
-        const req = await buildRequest(contactMembers(target), '', false, target);
-        if (mine !== asked) return;
+        const req = buildRequest(contactMembers(target), '', false, target);
         const would = { enabled: Boolean(settings.vision), hasProfile: Boolean(settings.profileId), found: 0, sent: 0, retried: false, error: '', items: [] };
         const picks = pickVisionImages(threadOf(target), { max: MAX_VISION_IMAGES });
         would.found = picks.length;
@@ -2875,12 +2612,11 @@ function openPromptViewer(contactId) {
     };
     mk('Next request', preview);
     mk('Test vision', async () => {
-        asked++;
         info.textContent = 'Vision test: the model is asked plainly what is in your latest photo, with no character and no story.';
         pre.textContent = 'Asking...';
         pre.textContent = await testVision(target);
     });
-    mk('Last sent', () => { asked++; show(lastSent, lastSent ? `Last sent: ${lastSent.kind} for ${lastSent.contact}, ${new Date(lastSent.at).toLocaleTimeString()}` : 'Nothing has been sent yet.'); });
+    mk('Last sent', () => show(lastSent, lastSent ? `Last sent: ${lastSent.kind} for ${lastSent.contact}, ${new Date(lastSent.at).toLocaleTimeString()}` : 'Nothing has been sent yet.'));
     mk('Copy', async () => { try { await navigator.clipboard.writeText(pre.textContent); toastr.success('Copied.'); } catch (e) { toastr.error('Could not copy.'); } });
     wrap.append(bar, info, pre);
     preview();
@@ -2930,9 +2666,6 @@ function bridgeTurnKey(type) {
         const ctx = getContext();
         const chat = Array.isArray(ctx.chat) ? ctx.chat.slice() : [];
         if ((type === 'regenerate' || type === 'swipe') && chat.length && !chat[chat.length - 1]?.is_user) chat.pop();
-        // Your own new message is left out too: whether it is in the chat yet when this runs differs
-        // between a send and a swipe, and the turn must key the same for both.
-        while (chat.length && chat[chat.length - 1]?.is_user) chat.pop();
         const last = chat[chat.length - 1];
         return [ctx.chatId ?? '', chat.length, last?.send_date ?? '', String(last?.mes ?? '').length].join('|');
     } catch (e) { return ''; }
@@ -2943,7 +2676,7 @@ const BRIDGE_NAME = 'Worldkit - Phone Texts';
 /** The time words in the block are the story's clock first, the real one as the fallback (never shown in the phone). */
 function bridgeTime() {
     let clock = null;
-    try { clock = sceneClock(undefined, 'phone'); } catch (e) { clock = null; }
+    try { clock = sceneClock(); } catch (e) { clock = null; }
     return { clock, nowMs: Date.now() };
 }
 
@@ -3024,19 +2757,17 @@ function registerPhoneTextsCommand() {
 function bridgeApply(text, key = BRIDGE_KEY, name = BRIDGE_NAME, orderOffset = 0) {
     const b = bridgeBox();
     if (b.inList && promptListAvailable()) {
-        placeWritingPrompt(key, forStory(text), { inList: true, depth: b.depth, order: b.order + orderOffset, name });
+        placeWritingPrompt(key, text, { inList: true, depth: b.depth, order: b.order + orderOffset, name });
         return;
     }
     // not in the list: make sure no list entry is left holding old text, then use the extension slot
     placeWritingPrompt(key, '', { inList: false });
     const role = extension_prompt_roles[String(b.role).toUpperCase()] ?? extension_prompt_roles.SYSTEM;
-    setExtensionPrompt(key, forStory(text), extension_prompt_types.IN_CHAT, b.depth, false, role);
+    setExtensionPrompt(key, text, extension_prompt_types.IN_CHAT, b.depth, false, role);
 }
 
 function onBridgeGeneration(type, _options, dryRun) {
-    if (dryRun) return;
-    // A placed block stays until replaced: a background request or an impersonation gets none.
-    if (type === 'quiet' || type === 'impersonate') { try { bridgeApply(''); } catch (e) { /* not ready */ } return; }
+    if (dryRun || type === 'quiet' || type === 'impersonate') return;
     try {
         // always empty first: nothing stale stays in the prompt (and when it is off, the list entry goes too)
         const b = bridgeBox();
@@ -3117,8 +2848,7 @@ function setArrivalArmed(on) {
 }
 
 function onArrivalGeneration(type, _options, dryRun) {
-    if (dryRun) return;
-    if (type === 'quiet' || type === 'impersonate') { try { bridgeApply('', ARRIVAL_KEY, ARRIVAL_NAME, 1); } catch (e) { /* not ready */ } return; }
+    if (dryRun || type === 'quiet' || type === 'impersonate') return;
     try {
         const a = arrivalBox();
         if (!settings.enabled || a.mode === 'off') {
@@ -3276,28 +3006,19 @@ function setupBridgeUI() {
 // Fork: who the player is, and what other extensions remember. Shared with every module and
 // switched per module in the Modules tab - see src/context-blocks.js.
 function personaBlock() { return corePersona('phone'); }
-// The story's Cognition block stays out while the phone has its own (src/cognition-voice.js): that one is for the last scene's people.
-function extensionMemoryBlock() { return coreMemory('phone', { skip: voiceSkips('phone') }); }
-/** What the people in this thread remember, how they see the player and what they know, from Cognition. */
-function cognitionFor(names, contactId) {
-    return voiceBlock('phone', {
-        voices: names, said: threadOf(contactId).slice(-6).map(m => `${m.who === 'user' ? (name1 || 'You') : m.name}: ${m.text}`).join('\n'),
-        shown: involvedStory(names, settings.mainChatMessages).map(x => x.i), group: isGroup(contactId) || names.length > 1,
-    });
-}
+function extensionMemoryBlock() { return coreMemory('phone'); }
 
 // the last request actually sent, for the viewer
 let lastSent = null;
 
 /** Builds the request for a reply, without sending it. */
-async function buildRequest(names, reasonLine, isInitiative, contactId) {
+function buildRequest(names, reasonLine, isInitiative, contactId) {
     const primary = contactId || names[0];
     const th = threadOf(primary);
     const lastTs = th.length ? th[th.length - 1].ts : 0;
     const sys = buildSystem(names, reasonLine);
-    const lastSc = th.length ? storyTimeOf(th[th.length - 1], sceneClock(undefined, 'phone')) : null;
-    const cognition = await cognitionFor(names, primary);
-    const head = (know) => [personaBlock(), know, extensionMemoryBlock(), timeContext(lastTs, lastSc, names, th)];
+    const lastSc = th.length ? th[th.length - 1].sc : null;
+    const head = [personaBlock(), extensionMemoryBlock(), timeContext(lastTs, lastSc)];
     // Photos from the player waiting for an answer, which the model is shown when vision is on: say so,
     // so a custom prompt without the photo rule still reacts to what is in them.
     const seeing = settings.vision && settings.profileId ? pickVisionImages(th, { max: MAX_VISION_IMAGES }).length : 0;
@@ -3308,9 +3029,9 @@ async function buildRequest(names, reasonLine, isInitiative, contactId) {
             ? '[Write the next message(s) NOW, on your own initiative. Do not greet formally; continue naturally from everything above.]'
             : '[Write your reply now.]'
     ];
-    const build = (mainN, thN, know) => {
+    const build = (mainN, thN) => {
         const th = threadContext(primary, thN);
-        return head(know).concat([mainChatContext(names, mainN), th ?`[YOUR TEXT CONVERSATION SO FAR. The time in brackets after a name is how long ago that text was sent; it is not part of the text, so never write it in your reply.]\n${th}` : ''], tail)
+        return head.concat([mainChatContext(names, mainN), th ?`[YOUR TEXT CONVERSATION SO FAR]\n${th}` : ''], tail)
             .filter(Boolean).join('\n\n');
     };
     // BUG FIX (1.9.0): «Контекст (токенов)» was in the panel but used nowhere. It is now
@@ -3318,17 +3039,11 @@ async function buildRequest(names, reasonLine, isInitiative, contactId) {
     // story lines go first, then the oldest texts (the last few always stay).
     let mainN = Math.max(0, settings.mainChatMessages);
     let thN = Math.max(2, settings.threadMemory || 24);
-    let know = cognition.text;
-    let user = build(mainN, thN, know);
+    let user = build(mainN, thN);
     const budget = Math.max(1000, settings.contextTokens) - Math.max(120, settings.maxTokens || 900);
-    // What they remember gives way first, to half its size; then the story, then the texts.
-    if (estTokens(sys) + estTokens(user) > budget && cognition.small !== know) {
-        know = cognition.small;
-        user = build(mainN, thN, know);
-    }
     while (estTokens(sys) + estTokens(user) > budget && (mainN > 0 || thN > 4)) {
         if (mainN > 0) mainN--; else thN--;
-        user = build(mainN, thN, know);
+        user = build(mainN, thN);
     }
     return { sys, user, primary };
 }
@@ -3373,7 +3088,7 @@ async function visionUrlsFor(contactId) {
 async function generateReply(names, reasonLine, isInitiative, contactId) {
     // Fork: the phone's own request never carries remembered texts. Worldkit's vectors bring old
     // texts back to the MAIN story only (src/vectors.js), so a reply here is exactly as it was.
-    const { sys, user, primary } = await buildRequest(names, reasonLine, isInitiative, contactId);
+    const { sys, user, primary } = buildRequest(names, reasonLine, isInitiative, contactId);
     lastSent = { at: Date.now(), contact: primary, kind: isInitiative ? 'initiative' : 'reply', sys, user };
     const pics = await visionUrlsFor(primary);
     lastSent.vision = lastVision;
@@ -3593,12 +3308,7 @@ async function sendUserText(text) {
 
     const rq = beginRequest(cur); renderBubbles();
     try {
-        const askedPic = detectImageRequest(clean, pictureHistory(cur)).triggered;
-        // fork: with drawing off, a picture request is answered from the character's WorldKit gallery
-        const galPic = askedPic && !imgCfg().enabled && !isGroup(cur) ? pickGalleryPicture(names[0], { category: 'selfie' }) : null;
-        if (galPic) {
-            await galleryAnswer(cur, names, clean, galPic, rq);
-        } else if (plainPictures() && askedPic) {
+        if (plainPictures() && detectImageRequest(clean, pictureHistory(cur)).triggered) {
             await photoAnswer(cur, names, clean, rq);
         } else {
         const msgs = await generateReply(names, '', false, cur);
@@ -3695,10 +3405,7 @@ async function askForPhoto() {
 
     const rq = beginRequest(cur); renderBubbles();
     try {
-        // fork: with drawing off, the camera button sends a selfie from the character's WorldKit gallery when there is one
-        const galPic = !imgCfg().enabled && !isGroup(cur) ? pickGalleryPicture(names[0], { category: 'selfie' }) : null;
-        if (galPic) await galleryAnswer(cur, names, typed, galPic, rq);
-        else await photoAnswer(cur, names, typed, rq);
+        await photoAnswer(cur, names, typed, rq);
     } catch (e) {
         requestFailed(e, rq, 'reply');
     }
@@ -3735,19 +3442,11 @@ async function readPictureRequest(cur, asked, charName) {
         }
     }
     let clock = null;
-    try { clock = sceneClock(undefined, 'phone'); } catch (e) { clock = null; }
+    try { clock = sceneClock(); } catch (e) { clock = null; }
     return buildImageRequest(asked, hist, {
         charName, resolved, outfits: outfitsOf(charName), styles: stylesOf(),
         hour: clock ? clock.hour : new Date().getHours(), weather: clock?.weather || '', place: clock?.place || '',
     });
-}
-/** Fork: the answer to a picture request when a gallery picture is sent instead of a drawn one. */
-async function galleryAnswer(cur, names, asked, pic, rq) {
-    const said = asked ? ` They said: "${String(asked).replace(/"/g, "'").slice(0, 200)}".` : '';
-    const ask = `${name1 || 'The player'} asked for a picture.${said} Answer with exactly ONE message. ${galleryPhotoPrompt(pic.entry, galleryNameOf)}`;
-    const msgs = await generateReply(names, ask, false, cur);
-    if (!isCurrent(rq)) return;
-    pushGalleryPhoto(cur, pic, msgs[0]?.text || '', msgs[0]?.name);
 }
 /** One photo message from one contact; with a request typed, it carries how to draw it. */
 async function photoAnswer(cur, names, asked, rq) {
@@ -3792,16 +3491,8 @@ async function regenerateAfter(ts) {
     let index = -1;
     for (let i = th.length - 1; i >= 0; i--) if (th[i].ts === ts && th[i].who === 'user') { index = i; break; }
     if (index < 0) { toastr.info('That message is not in the thread any more.'); return; }
-    // An older message of yours: everything after it goes, your own later texts too, so ask first.
-    const later = th.slice(index + 1).filter(m => m.who === 'user').length;
-    if (later) {
-        const ok = await Popup.show.confirm('Write the reply again from here?', `The ${later} message${later === 1 ? '' : 's'} you sent after this one, and every reply after it, will be deleted.`);
-        if (!ok) return;
-        if (busy || th[index]?.ts !== ts) return;
-    }
     forgetMessages(th.splice(index + 1));            // cut their previous answer
     saveSettings();
-    phoneChanged(cur);
     scrollOffset = 0;
     const rq = beginRequest(cur); renderBubbles(true);
     try {
@@ -3823,20 +3514,11 @@ async function fireInitiative(contactId, reason) {
     if (busy) return;
     const names = contactMembers(contactId);
     if (!names.length) return;
-    // fork: now and then the text carries a picture from the character's WorldKit gallery
-    const pic = !isGroup(contactId) && rollGalleryPicture() ? pickGalleryPicture(names[0]) : null;
-    // fork: or, now and then, a picture drawn just now (phone-random-pictures-core.js)
-    const rnd = !pic && !isGroup(contactId) ? planRandomPicture(contactId, names[0]) : null;
     const rq = beginRequest(contactId); renderBubbles();
     try {
-        const withPic = pic ? `\n[${galleryPhotoPrompt(pic.entry, galleryNameOf)}]` : rnd ? `\n[${RANDOM_PICTURE_PROMPT}]` : '';
-        const msgs = await generateReply(names, `\n[WHY YOU ARE WRITING NOW: ${reason} Write in a way that flows from this reason — do not mention these instructions.]${withPic}`, true, contactId);
+        const msgs = await generateReply(names, `\n[WHY YOU ARE WRITING NOW: ${reason} Write in a way that flows from this reason — do not mention these instructions.]`, true, contactId);
         if (msgs.length && isCurrent(rq)) {
-            msgs.forEach((m, i) => {
-                if (pic && i === 0) pushGalleryPhoto(contactId, pic, m.text, m.name);
-                else if (rnd && i === 0) pushRandomPhoto(contactId, rnd, m.text, m.name);
-                else pushMsg(contactId, 'char', m.text, m.name);
-            });
+            msgs.forEach(m => pushMsg(contactId, 'char', m.text, m.name));
             const st = stateOf(contactId);
             st.lastInitiative = Date.now();
             st.todayCount = (st.todayCount || 0) + 1;
@@ -3871,7 +3553,7 @@ function initiativeTick() {
     if (!names.length) return;
 
     const now = new Date();
-    const clock = sceneClock(undefined, 'phone');
+    const clock = sceneClock();
     const hour = clock ? clock.hour : now.getHours();
     const qf = settings.quietFrom, qt = settings.quietTo;
     const quiet = qf === qt ? false : (qf < qt ? (hour >= qf && hour < qt) : (hour >= qf || hour < qt));
@@ -3888,7 +3570,7 @@ function initiativeTick() {
         const last = th.length ? th[th.length - 1] : null;
         const lastTs = last ? last.ts : 0;
         const sinceMsgMin = !lastTs ? 9999
-            : storyTimeOf(last, clock) != null ? Math.max(0, (clock.ms - last.sc) / 60000)
+            : (clock && last && last.sc != null) ? Math.max(0, (clock.ms - last.sc) / 60000)
                 : (Date.now() - lastTs) / 60000;
         const sinceInitMin = st.lastInitiative ? (Date.now() - st.lastInitiative) / 60000 : 9999;
 
@@ -3920,21 +3602,17 @@ function initiativeTick() {
 
         pressure += (Math.random() - 0.5) * 0.25;               // a little life, not a metronome
 
-        // A birthday or a festival of the calendar (linked to the phone): a reason of its own, once each.
-        const members = contactMembers(name);
-        const occasion = occasionFor(calendarDays('phone'), idsOf(members), name1);
-        const newDay = occasion && st.occasion !== `${dayKey}|${occasion.key}` ? occasion : null;
-        if (newDay) pressure += 0.6;
-
         if (pressure < 1.35) continue;
 
         // --- a concrete reason, so the message is logical and continues something ---
-        if (newDay) st.occasion = `${dayKey}|${newDay.key}`;
-        const reason = newDay?.reason || initiativeReason({
-            name: name1 || 'The player', first: !last, userLast: last?.who === 'user', minutes: sinceMsgMin, storyIdle, idleMin,
-            // With a story clock, only a text sent in this story can be measured; without one, the real clock counts.
-            known: !clock || storyTimeOf(last, clock) != null,
-        });
+        let reason;
+        if (last && last.who === 'user') reason = `${name1 || 'The player'} wrote to you last and you never answered; ${Math.round(sinceMsgMin)} minutes have passed.`;
+        else if (sinceMsgMin > 60 * 48) reason = `You have not talked for ${Math.floor(sinceMsgMin / 1440)} days. You noticed the silence.`;
+        else if (storyIdle > 45) reason = `The story you two share has been paused for ${Math.round(storyIdle)} minutes — nothing is moving, and you are getting impatient about it.`;
+        else if (idleMin > 120) reason = `${name1 || 'The player'} has been away for ${Math.round(idleMin / 60)} hours. You are thinking about them.`;
+        else {
+            reason = `It has been quiet for ${Math.round(sinceMsgMin)} minutes and something about the day made you want to write first.`;
+        }
 
         fireInitiative(name, reason);
         break;   // one initiative per tick — never a pile-up
@@ -4041,7 +3719,7 @@ function ensureLayer() {
         refreshPhotoBtn();
         $('#rph-input').on('keydown', (e) => {
             e.stopPropagation();
-            if (e.key === 'Enter' && !e.isComposing) sendFromBar();
+            if (e.key === 'Enter') sendFromBar();
         });
         $('#rph-contacts').on('click', () => { renderRoster(); $('#rph-roster').toggleClass('visible'); });
         $('#rph-min').on('click', () => {
@@ -4183,7 +3861,7 @@ function renderPhoneClock() {
     const el = document.querySelector('#rph-layer .rph-clock');
     if (!el) return;
     // Fork: the story's time, not the computer's.
-    const clock = sceneClock(undefined, 'phone');
+    const clock = sceneClock();
     const d = clock ? new Date(clock.ms) : new Date();
     el.textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
@@ -4236,17 +3914,7 @@ function renderTabs() {
     }
 }
 
-let cardsKey = null;
-/** A card added, renamed or moved to another faction while the phone is open: its thread goes along at the next draw, not at the next chat. */
-function followNewCards() {
-    const key = [...characters].map(c => c.name).join('\n');
-    if (key === cardsKey) return;
-    const first = cardsKey === null;
-    cardsKey = key;
-    if (!first) followContacts();
-}
 function renderBubbles(force) {
-    followNewCards();
     if (force) lastSig = '';
     ensureLayer();
     const layer = document.getElementById('rph-layer');
@@ -4291,7 +3959,7 @@ function renderBubbles(force) {
     if (sig === lastSig) {
         // same content: only the "5 min ago" labels age — update them in place
         const labels = stack.querySelectorAll('.rph-time');
-        slice.forEach((m, i) => { if (labels[i]) labels[i].textContent = agoLabel(m.ts, m.sc, m.scChat); });
+        slice.forEach((m, i) => { if (labels[i]) labels[i].textContent = agoLabel(m.ts, m.sc); });
         hydrateImages(stack, false);
         return;
     }
@@ -4349,7 +4017,7 @@ function renderBubbles(force) {
                 const redoing = st === 'queued' || st === 'busy';
                 inner = `<div class="rph-imgwrap gen${redoing ? ' redoing' : ''}" data-ts="${escapeHtml(m.ts)}">${imgTag(m.gen, true)}` +
                     (redoing ? `<span class="rph-redo-veil"><i class="fa-solid fa-spinner fa-spin"></i><i class="fa-solid fa-xmark rph-photo-stop" title="${escapeHtml(t('img_cancel'))}"></i></span>`
-                        : (imgOn && !mine && !m.gal ? `<i class="fa-solid fa-rotate rph-photo-redo" title="${escapeHtml(t('img_redo'))}"></i>` : '')) +
+                        : (imgOn && !mine ? `<i class="fa-solid fa-rotate rph-photo-redo" title="${escapeHtml(t('img_redo'))}"></i>` : '')) +
                     `</div>` + words;
             }
             else inner = photoPlaceholder(cur, m, mine, imgOn) + words;
@@ -4410,7 +4078,7 @@ function renderBubbles(force) {
         if (phone) el.removeAttribute('style');
         else el.setAttribute('style', `opacity:${opacity}; transform:translateX(${-bulge.toFixed(1)}px); max-width:${settings.bubbleWidth}px;`);
         const tl = el.querySelector('.rph-time');
-        if (tl) tl.textContent = agoLabel(m.ts, m.sc, m.scChat);
+        if (tl) tl.textContent = agoLabel(m.ts, m.sc);
         nextNodes.set(key, el);
         return el;
     });
@@ -4420,15 +4088,7 @@ function renderBubbles(force) {
     if (phone && start > 0) all.push(extra(`<div class="rph-more"><span>${escapeHtml(t('earlier'))}</span></div>`));
     all.push(...nodes);
     if (busy) all.push(extra(`<div class="rph-msg typing"><div class="rph-body">${typingWho}<div class="rph-text">•••</div></div><i class="fa-solid fa-xmark rph-cancel" title="${escapeHtml(t('cancel_title'))}"></i></div>`));
-    // Putting the bubbles back takes the focus out of a message being edited (a text arriving
-    // mid-sentence moved the caret away, and the next keys went to the page): it is put back.
-    const editing = document.activeElement?.matches?.('.rph-edit-in') && stack.contains(document.activeElement) ? document.activeElement : null;
-    const caret = editing ? [editing.selectionStart, editing.selectionEnd, editing.scrollTop] : null;
     stack.replaceChildren(...all);
-    if (editing?.isConnected && document.activeElement !== editing) {
-        editing.focus({ preventScroll: true });
-        try { editing.setSelectionRange(caret[0], caret[1]); editing.scrollTop = caret[2]; } catch { /* not a text box any more */ }
-    }
 
     hydrateImages(stack, pinBottom);
     if (phone && pinBottom) {
@@ -4470,9 +4130,7 @@ function imgTag(ref, allowLink) {
         const u = imgUrlCache.get(ref) || '';
         return `<img class="rph-img" data-key="${escapeHtml(ref)}"${u ? ` src="${escapeHtml(u)}"` : ''} alt="" draggable="false" decoding="async">`;
     }
-    // fork: a WorldKit gallery picture is a file in SillyTavern's own images folder
-    const src = isGalleryPath(ref) && !/["'<>\s]/.test(String(ref)) ? escapeHtml(ref)
-        : allowLink && /^https:\/\/[^\s"'<>]+$/i.test(String(ref || '')) ? escapeHtml(ref) : safeImg(ref);
+    const src = allowLink && /^https:\/\/[^\s"'<>]+$/i.test(String(ref || '')) ? escapeHtml(ref) : safeImg(ref);
     return `<img class="rph-img" src="${src}" draggable="false" decoding="async">`;
 }
 // a photo the character only described: an icon — and, with generation on, a way to develop it
@@ -4488,7 +4146,7 @@ function photoPlaceholder(cur, m, mine, imgOn) {
     }
     return `<div class="rph-photo can-gen" data-ts="${escapeHtml(m.ts)}"><i class="fa-regular fa-image"></i><span class="rph-develop"><i class="fa-solid fa-camera"></i> ${escapeHtml(t('img_develop'))}</span></div>`;
 }
-function msgKey(cur, m) { return cur + '\u0001' + m.ts + '\u0001' + m.who + '\u0001' + m.text + '\u0001' + (m.imgKey || '') + (m.gen ? '\u0001g' + (String(m.gen).startsWith('data:') ? '' : m.gen) : ''); }
+function msgKey(cur, m) { return cur + '\u0001' + m.ts + '\u0001' + m.who + '\u0001' + m.text + '\u0001' + (m.imgKey || '') + (m.gen ? '\u0001g' : ''); }
 function msgByTs(cur, ts, type) {
     return threadOf(cur).find(x => x.ts === ts && (!type || classify(x.text).type === type)) || null;
 }
@@ -4546,7 +4204,6 @@ function startEdit(cur, el, ts) {
         if (!g || !v || v === g.m.text) { close(); return; }
         g.m.text = v;
         saveSettings();
-        phoneChanged(cur);   // the remembered texts follow the edit
         editRev++;
         close();
         renderBubbles();
@@ -4576,7 +4233,6 @@ function askDelete(cur, btn, ts) {
     if (!f) return;
     forgetMessages(f.th.splice(f.i, 1));        // a photo goes with its message
     saveSettings();
-    phoneChanged(cur);
     editRev++;
     renderBubbles();
 }
@@ -4639,7 +4295,7 @@ function onStackClick(e) {
 /* ============================================================
    ROSTER + BUTTON
    ============================================================ */
-function openPhone() { followContacts(); settings.enabled = true; settings.phoneMin = false; saveSettings(); renderBubbles(); renderButton(); }
+function openPhone() { settings.enabled = true; settings.phoneMin = false; saveSettings(); renderBubbles(); renderButton(); }
 
 function renderButton() {
     const container = $(ensureButtonRow());
@@ -4820,10 +4476,8 @@ function bindOwnGroups(body) {
         const id = String($(this).attr('data-gid'));
         const ok = await Popup.show.confirm('Delete group chat', `"${groupLabel(id)}" and every message in it will be deleted. This cannot be undone.`);
         if (!ok) return;
-        cancelRequestFor(id);
         forgetMessages(settings.threads[id]);
         for (const k of ['threads', 'state', 'unread', 'diaries', 'active', 'groups']) delete settings[k][id];
-        phoneChanged(id);
         openGroupEdits.delete(id);
         if (settings.current === id) settings.current = '';
         saveSettings(); lastSig = ''; renderRoster(); renderBubbles(true);
@@ -4835,7 +4489,6 @@ let rosterFilter = '';
 function renderRoster() {
     const body = $('#rph-roster-body');
     if (!body.length) return;
-    followContacts();
     const ctx = getContext();
     const seen = new Set();
     const list = [];
@@ -4926,7 +4579,7 @@ function renderRoster() {
     });
 
     body.on('click.rph', '.rph-toggle', function () {
-        const n = String($(this).attr('data-name') ?? '');
+        const n = $(this).data('name');
         settings.active[n] = !settings.active[n];
         if (!settings.active[n]) { delete settings.active[n]; if (settings.current === n) settings.current = ''; }
         else settings.current = n;      // switching someone on opens their thread
@@ -4936,7 +4589,7 @@ function renderRoster() {
     });
     body.on('click.rph', '.rph-edit-btn', function (e) {
         e.stopPropagation();
-        const name = String($(this).attr('data-name') ?? '');
+        const name = String($(this).data('name'));
         const row = body.find(`.rph-editrow[data-name="${CSS.escape(name)}"]`);
         if (row.is(':visible')) { row.hide(); return; }
         renderContactEditor(row[0], name);
@@ -4945,7 +4598,7 @@ function renderRoster() {
     body.on('keydown.rph', '.rph-editrow textarea, .rph-editrow input', e => e.stopPropagation());
     body.on('click.rph', '.rph-cast-btn', function (e) {
         e.stopPropagation();
-        const row = body.find(`.rph-castrow[data-name="${CSS.escape(String($(this).attr('data-name') ?? ''))}"]`);
+        const row = body.find(`.rph-castrow[data-name="${CSS.escape(String($(this).data('name')))}"]`);
         row.toggle();
         if (row.is(':visible')) row.find('input').trigger('focus');
     });
@@ -4979,7 +4632,7 @@ function renderRoster() {
     /* «Внешность для фото»: one card, and the people living inside it */
     body.on('click.rph', '.rph-look-btn', function (e) {
         e.stopPropagation();
-        const card = String($(this).attr('data-name') ?? '');
+        const card = String($(this).data('name'));
         const row = body.find(`.rph-lookrow[data-name="${CSS.escape(card)}"]`);
         if (row.is(':visible')) { row.hide(); return; }
         renderLookEditor(row[0], card, card);
@@ -5041,14 +4694,14 @@ function renderRoster() {
         } catch (e) { toastr.warning(t('look_err', { m: e.message || '' })); }
         if (row.isConnected) renderLookEditor(row, row.dataset.name, row.dataset.who);
     });
-    body.on('click.rph', '.rph-open-chat', function () { openContact(String($(this).attr('data-id') ?? '')); renderRoster(); });
+    body.on('click.rph', '.rph-open-chat', function () { openContact($(this).data('id')); renderRoster(); });
     body.on('click.rph', '.rph-chat-new', function () {
-        const id = newChatWith(String($(this).attr('data-name') ?? ''));
+        const id = newChatWith($(this).data('name'));
         openContact(id);
         renderRoster();
     });
     body.on('click.rph', '.rph-chat-rename', function () {
-        const id = String($(this).attr('data-id') ?? '');
+        const id = $(this).data('id');
         const next = window.prompt('Label for this chat (empty to clear):', labelOf(id));
         if (next === null) return;
         renameChat(id, next);
@@ -5056,21 +4709,21 @@ function renderRoster() {
         renderRoster(); renderBubbles(true);
     });
     body.on('click.rph', '.rph-chat-swap', function () {
-        const id = String($(this).attr('data-id') ?? '');
+        const id = $(this).data('id');
         if (!window.confirm('Swap this chat with the first chat? Their messages and labels trade places.')) return;
         swapWithMain(id);
         lastTabSig = '';
         renderRoster(); renderBubbles(true);
     });
     body.on('click.rph', '.rph-chat-del', function () {
-        const id = String($(this).attr('data-id') ?? '');
+        const id = $(this).data('id');
         if (!window.confirm(`Delete "${contactLabel(id)}" and all of its messages?`)) return;
         deleteChat(id);
         lastTabSig = '';
         renderRoster(); renderBubbles(true);
     });
     body.on('click.rph', '.rph-open', function () {
-        const id = String($(this).attr('data-open') ?? '');
+        const id = $(this).data('open');
         if (!settings.active[id]) { settings.active[id] = true; }
         openContact(id);
         renderRoster();
@@ -5089,12 +4742,11 @@ function renderRoster() {
         }
         clearTimeout(this._disarm);
         this.classList.remove('armed'); this.textContent = t('clear');
-        cancelRequestFor(cur);
         forgetMessages(settings.threads[cur]);
         settings.threads[cur] = [];
         settings.state[cur] = { lastInitiative: 0, todayCount: 0, dayStamp: '', ignored: 0 };
         delete settings.unread[cur];
-        saveSettings(); phoneChanged(cur); scrollOffset = 0; renderBubbles(true);
+        saveSettings(); scrollOffset = 0; renderBubbles(true);
     });
 }
 
@@ -5194,11 +4846,6 @@ function settingsHtml() {
             <label class="checkbox_label"><input type="checkbox" id="rph-sound"><span>${t('set_sound')}</span></label>
             <label class="checkbox_label"><input type="checkbox" id="rph-vision"><span>${t('set_vision')}</span></label>
             </div>
-
-            <div class="rph-box" id="rph-gallery-send"></div>
-            <div class="rph-box" id="rph-gallery-move" style="display:none"></div>
-            <div class="rph-box" id="rph-random-pics"></div>
-            <div class="rph-box" id="rph-nsfw"></div>
 
             <div class="rph-box" id="rph-bridge"><div class="rph-boxhead">📲 ${t('br_hdr')}</div>
             <small>${t('br_mode_hint')}</small>
@@ -5384,19 +5031,8 @@ function addProfilePicker() {
 }
 
 function setupUI() {
-    // Drawn again where it was: WorldKit's Modules tab shows this panel inside its Phone pane, and
-    // putting the new one back in SillyTavern's drawer (after a language change) left that pane blank.
-    const old = $('.rph-settings').first();
-    const away = old.length && old.parent().length && !old.parent().is('#extensions_settings');
-    if (away) {
-        const keep = old.hasClass('sillynpc-module-panel');
-        old.siblings('.rph-settings').remove();
-        old.replaceWith(settingsHtml());
-        if (keep) $('.rph-settings').first().addClass('sillynpc-module-panel');
-    } else {
-        $('.rph-settings').remove();
-        $('#extensions_settings').append(settingsHtml());
-    }
+    $('.rph-settings').remove();
+    $('#extensions_settings').append(settingsHtml());
     addProfilePicker();
     // Fork: Worldkit's vectors for the phone's threads, per contact. Drawn by the shared panel.
     try {
@@ -5408,7 +5044,6 @@ function setupUI() {
     $('.rph-settings .rph-drawer-toggle').on('click', function () {
         $('#rph-drawer').slideToggle();
         $(this).find('.inline-drawer-icon').toggleClass('down up');
-        try { document.getElementById('rph-random-pics')?.wkRefresh?.(); refreshMoveBox().catch(() => {}); } catch { /* fork: random pictures and moving older pictures */ }
     });
     $('.rph-settings .rph-subtoggle').on('click', function () {
         $(this).next('.inline-drawer-content').slideToggle();
@@ -5451,7 +5086,7 @@ function setupUI() {
     };
     showSkin();
     $('.rph-skintile').on('click', function () {
-        const k = String($(this).attr('data-skin') ?? '');
+        const k = String($(this).data('skin'));
         if (!SKINS.includes(k) || k === settings.skin) return;
         settings.skin = k;
         settings.phoneMin = false;      // switching skins should show the result
@@ -5502,10 +5137,6 @@ function setupUI() {
     $('#rph-lite').prop('checked', !!settings.lite).on('change', function () { settings.lite = this.checked; saveSettings(); renderBubbles(true); });
 
     $('#rph-vision').prop('checked', settings.vision !== false).on('change', function () { settings.vision = this.checked; saveSettings(); });
-    // Fork: the NSFW switch for each character, read by the WorldKit galleries (src/ui-phone-nsfw.js).
-    try { mountNsfwSwitches(document.getElementById('rph-nsfw'), settings, saveSettings); } catch (e) { console.warn('[Phone] NSFW switches failed', e); }
-    try { mountGallerySending(document.getElementById('rph-gallery-send'), settings, saveSettings); } catch (e) { console.warn('[Phone] gallery sending settings failed', e); }
-    try { mountRandomPictures(document.getElementById('rph-random-pics'), settings, saveSettings, { mode: detectImageMode, drawing: () => !!imgCfg().enabled, ready: imgReady, listWorkflows: wfList }); } catch (e) { console.warn('[Phone] random picture settings failed', e); }
 
     /* voice notes */
     $('#rph-tts').prop('checked', !!settings.tts).on('change', function () { settings.tts = this.checked; saveSettings(); });
@@ -5625,7 +5256,6 @@ function setupImageUI() {
             fillComfyLists();
             const from = !String(imgConn().apiUrl || '').trim() && comfyBorrowed() ? t('comfy_from_lens') : '';
             comfyState(t('comfy_ok', { c: i.ckpts.length, l: i.loras.length }) + from + ' · CORS ok', 'ok');
-            markImageCheck(true);
             if (!quiet && !i.ckpts.length) toastr.warning(drawErrText(comfyErr('comfy-nockpt', '')));
         } catch (e) {
             comfyState(drawErrText(e), 'bad');
@@ -5805,9 +5435,9 @@ function setupImageUI() {
         const file = wfFileName(fileName);
         if (s && file) await keepAs(s, file);
     };
-    // at start, and when a workflow is imported or removed elsewhere: the folder's list; a slot's file read again (so an edit made elsewhere, or on the computer, is picked up);
+    // once at start: the folder's list; a slot's file read again (so an edit made elsewhere, or on the computer, is picked up);
     // and a workflow loaded before the folder was used is kept there under a name
-    const syncFiles = async () => {
+    (async () => {
         await loadFiles();
         for (const s of SLOTS) {
             try {
@@ -5828,9 +5458,7 @@ function setupImageUI() {
             } catch (e) { console.warn('[Phone] workflow file sync failed', e); }
         }
         fillPicks();
-    };
-    syncFiles();
-    window.addEventListener(WORKFLOWS_CHANGED, syncFiles);
+    })();
     $('#rph-comfy-test').on('click', () => comfyTest(false));
     $('#rph-img-mode, #rph-img-url').on('change', () => { if (refresh() && !comfyInfoCache) comfyTest(true); });
     if (refresh() && comfyBaseUrl()) comfyTest(true);
@@ -5841,7 +5469,6 @@ function setupImageUI() {
    ============================================================ */
 jQuery(() => {
     loadSettings();
-    followContacts();
     let tries = 0;
     const mount = () => { if ($('#extensions_settings').length) { setupUI(); return; } if (tries++ < 40) setTimeout(mount, 250); };
     mount();
@@ -5851,11 +5478,7 @@ jQuery(() => {
     // the lorebook entries linked to characters become their profile on the phone
     eventSource.on('sillynpc-profile-updated', () => { lastSig = ''; renderBubbles(); });
     // photos from older versions leave settings.json for the browser's own storage
-    setTimeout(() => {
-        migratePhotos().catch(e => console.warn('[Phone] photo move failed', e))
-            // fork: then, once, the offer to move the phone's older pictures into the WorldKit galleries
-            .then(() => offerPictureMove(false)).catch(e => console.warn('[Phone] picture move offer failed', e));
-    }, 1500);
+    setTimeout(() => { migratePhotos().catch(e => console.warn('[Phone] photo move failed', e)); }, 1500);
 
     const unlock = () => { actx(); window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
     window.addEventListener('pointerdown', unlock);
@@ -5863,7 +5486,7 @@ jQuery(() => {
 
     ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, markActivity, { passive: true }));
     eventSource.on(event_types.MESSAGE_SENT, markActivity);
-    eventSource.on(event_types.CHAT_CHANGED, () => { followContacts(); scrollOffset = 0; renderButton(); renderBubbles(); });
+    eventSource.on(event_types.CHAT_CHANGED, () => { scrollOffset = 0; renderButton(); renderBubbles(); });
     // Fork: the phone in the story
     eventSource.on(event_types.GENERATION_STARTED, onBridgeGeneration);
     eventSource.on(event_types.GENERATION_STARTED, onArrivalGeneration);

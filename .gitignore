@@ -1,5 +1,7 @@
-# The tests/ folder is kept in the repo. SillyTavern loads only what manifest.json names
-# (index.js and style.css), so it never runs them. Run them with: node --test tests/*.test.mjs
+# The test suite is not part of what SillyTavern loads - manifest.json names only
+# index.js and style.css - so it is kept out of the published extension. The files
+# stay on disk: `node tests/run.mjs` still works locally.
+tests/
 
 # Scratch / editor debris
 temp_*.txt

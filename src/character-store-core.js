@@ -40,14 +40,10 @@ export function parseStore(text) {
  *
  * @param {object[]|null} fromFile  null when there is no usable file
  * @param {object[]} inline         characters found inside settings.json (the old place)
- * @param {{ pending?: boolean }} [opts] pending: the last write to the file failed, so the inline list is newer
  * @returns {{ use: object[], source: 'file'|'inline'|'none', migrate: boolean }}
  */
-export function chooseCharacters(fromFile, inline, { pending = false } = {}) {
+export function chooseCharacters(fromFile, inline) {
     const inlineList = Array.isArray(inline) ? inline : [];
-    // A write that failed last time left the newest copy in settings.json, and said so: that copy wins
-    // and goes into the file, or the older file would bring back what the edits had changed.
-    if (pending && inlineList.length) return { use: inlineList, source: 'inline', migrate: true };
     if (fromFile && (fromFile.length || !inlineList.length)) return { use: fromFile, source: 'file', migrate: false };
     if (inlineList.length) return { use: inlineList, source: 'inline', migrate: true };
     return { use: [], source: 'none', migrate: false };

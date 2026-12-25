@@ -74,18 +74,32 @@ A thing laid on the meal table: a mug, a glass of water, cutlery, a napkin, a ca
 - Size: 257x256, transparent background.
 - File: `props/table/mug.webp`, `props/table/water.webp`, `props/table/cutlery.webp`, `props/table/napkin.webp`, `props/table/candle.webp`, `props/table/breadbasket.webp`, `props/table/platter.webp`, `props/table/cake.webp`
 
-## Crafting
+## Kitchen
+
+### `mech.bench`
+
+The kitchen counter behind the cooking steps. Leave the middle empty: the props are drawn on it.
+
+- Size: 1376x768, opaque.
+- File: `bench/kitchen.webp`
 
 ### `mech.prop`
 
-A prop of the crafting steps, cut out on a transparent background, seen from slightly above. The plate is also under the Tea Time snacks. The set is the prop family (kitchen).
+A prop of the cooking steps, cut out on a transparent background, seen from slightly above. The set is the prop family (kitchen).
 
 - Size: 320x290, transparent background.
-- File: `props/kitchen/board.webp`, `props/kitchen/knife.webp`, `props/kitchen/saucepan.webp`, `props/kitchen/spoon.webp`, `props/kitchen/shaker.webp`, `props/kitchen/plate.webp`, `props/kitchen/jug.webp`, `props/kitchen/glass.webp`
+- File: `props/kitchen/board.webp`, `props/kitchen/knife.webp`, `props/kitchen/saucepan.webp`, `props/kitchen/spoon.webp`, `props/kitchen/pan.webp`, `props/kitchen/stove.webp`, `props/kitchen/shaker.webp`, `props/kitchen/plate.webp`, `props/kitchen/bowl.webp`, `props/kitchen/jug.webp`, `props/kitchen/glass.webp`, `props/kitchen/knob.webp`
+
+### `mech.food`
+
+A food shown in the cooking steps, cut out on a transparent background: raw and golden-cooked fillet, whole and chopped herbs.
+
+- Size: 320x290, transparent background.
+- File: `food/fish-fillet.webp`, `food/fish-fillet-cooked.webp`, `food/herbs.webp`, `food/herbs-cooked.webp`, `food/vegetables.webp`, `food/vegetables-cooked.webp`, `food/fruit.webp`, `food/fruit-cooked.webp`, `food/bread.webp`, `food/bread-cooked.webp`, `food/grain-cooked.webp`, `food/soup-cooked.webp`, `food/pie-cooked.webp`, `food/herbs-cut.webp`, `food/butter.webp`, `food/sauce.webp`
 
 ### `mech.item`
 
-A picture of a material or item in a crafting step, named by its Item Database id (so a fish called "trout" is items/trout.webp). A step may also ask for the same name with -cut or -cooked.
+A picture of any ingredient or dish, named by its Item Database id (so a fish called "trout" is items/trout.webp). Looked for after the kitchen food folder, so it also works for crafting and for items of your own. Same cut-out style as the kitchen food.
 
 - Size: 320x290, transparent background.
 - File: `items/trout.webp`, `items/carrot.webp`, `items/iron-ore.webp`
@@ -221,20 +235,8 @@ Sounds come from your sound map today: set its address under Activities settings
 | `activity_cook_done` | `activity-cook-done.mp3` |
 | `activity_fish_cast` | `activity-fish-cast.mp3` |
 | `activity_fish_bite` | `activity-fish-bite.mp3` |
-| `activity_fish_reel` | `activity-fish-reel.mp3` |
 | `activity_fish_catch` | `activity-fish-catch.mp3` |
 | `activity_fish_lost` | `activity-fish-lost.mp3` |
-| `activity_bow_loose` | `activity-bow-loose.mp3` |
-| `activity_bow_hit` | `activity-bow-hit.mp3` |
-| `activity_bow_miss` | `activity-bow-miss.mp3` |
-| `activity_cast_fire` | `activity-cast-fire.mp3` |
-| `activity_armor_strain` | `activity-armor-strain.mp3` |
-| `activity_lance_thrust` | `activity-lance-thrust.mp3` |
-| `activity_axe_swing` | `activity-axe-swing.mp3` |
-| `activity_punch_combo` | `activity-punch-combo.mp3` |
-| `activity_parry_clash` | `activity-parry-clash.mp3` |
-| `activity_order_bell` | `activity-order-bell.mp3` |
-| `activity_drill_whistle` | `activity-drill-whistle.mp3` |
 | `activity_garden_dig` | `activity-garden-dig.mp3` |
 | `activity_garden_water` | `activity-garden-water.mp3` |
 | `activity_garden_harvest` | `activity-garden-harvest.mp3` |

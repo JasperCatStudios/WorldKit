@@ -1,4 +1,3 @@
-import { addStory } from './games/mission-story.js';
 import { term } from '../../src/activity-terms.js';
 import {
     askPartner, settleActivity, sfx, activitySettings, talkAllowed, packItems, giveItemsNow, takeItemNow, inventoryActive, userName,
@@ -7,7 +6,7 @@ import {
 
 /**
  * What a drop-in activity receives (fork). Built for each run from the hub's own pieces, so a custom activity uses exactly the
- * tools the built-in games use: the activity window, the partner, table talk, one call to settle (XP, items, records,
+ * tools the built-in games use: the activity window, the partner, table talk, one call to settle (XP, bonds, items, records,
  * the story report), sounds, art, wording, the inventory. Documented in docs/MAKE-AN-ACTIVITY.md.
  */
 
@@ -21,10 +20,9 @@ const el = (tag, className, text) => {
 };
 
 /**
- * @param {{ activity: object, win: object, partner: { name: string, alone: boolean }, preset: object, leave: () => void, restart: () => void,
- *   run: { alive: () => boolean, onEnd: (fn: Function) => void } }} ctx `run` is this run's life (createRun in activity-registry.js)
+ * @param {{ activity: object, win: object, partner: { name: string, alone: boolean }, preset: object, leave: () => void, restart: () => void }} ctx
  */
-export function buildCustomApi({ activity, win, partner, preset, leave, restart, run }) {
+export function buildCustomApi({ activity, win, partner, preset, leave, restart }) {
     const who = partner.alone ? '' : partner.name;
     let settled = false;
     const api = {
@@ -42,37 +40,32 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart,
         /** The wording of the active world: api.term('knowledge'). */
         term: (key, vars) => term(preset, key, vars),
         rng: Math.random,
-        /** Whether this run is still on the screen: false once the player closed the window, left for the hub or started again. */
-        alive: () => run.alive(),
-        /** Runs fn once when this run is over, however it ends: the place to stop timers and remove listeners. */
-        onEnd: (fn) => run.onEnd(fn),
 
         /**
          * The partner says something short (never blocks, never throws). beat is 'start', 'moment', 'end' or 'chat';
          * detail: { state, player, outcome, event } describes what is going on in plain words.
          */
         async talk(beat, detail = {}) {
-            if (!who || !run.alive() || !talkAllowed(beat)) return;
+            if (!who || !win.isOpen() || !talkAllowed(beat)) return;
             try {
                 win.addLine(who, '...', 'typing');
                 const out = await askPartner({
                     partner: who, label: activity.label, beat, stateText: String(detail.state || ''), playerText: String(detail.player || ''),
                     talkSoFar: win.talk(), outcome: String(detail.outcome || ''), event: String(detail.event || ''),
                 });
-                if (!run.alive()) return;
                 win.removeTyping();
-                if (out?.text) win.addLine(who, out.text, 'bot');
-            } catch (err) { console.warn('[Worldkit] custom activity talk failed', err); try { if (run.alive()) win.removeTyping(); } catch { /* window gone */ } }
+                if (win.isOpen() && out?.text) win.addLine(who, out.text, 'bot');
+            } catch (err) { console.warn('[Worldkit] custom activity talk failed', err); try { win.removeTyping(); } catch { /* window gone */ } }
         },
 
         /**
-         * Ends the activity: records it, pays XP, hands out items, writes the story report. Safe to call once;
+         * Ends the activity: records it, pays XP and bonds, hands out items, writes the story report. Safe to call once;
          * a second call does nothing. result: { grade: 'perfect'|'good'|'fair'|'poor'|'failed', summary, levelXp?, profXp?,
-         * subject?, items?: [{ name, qty, kind, note }], consume?: [{ name, qty }], winners?: [] }.
-         * Returns the lines to show on the result card. Ignored once the run is over (a timer left running out of sight pays nothing).
+         * subject?, bonds?: [{ meter, amount }], items?: [{ name, qty, kind, note }], consume?: [{ name, qty }], winners?: [] }.
+         * Returns the lines to show on the result card.
          */
         settle(result = {}) {
-            if (settled || !run.alive()) return [];
+            if (settled) return [];
             settled = true;
             const grade = GRADES[result.grade] ? result.grade : 'fair';
             return settleActivity({
@@ -82,7 +75,7 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart,
                 lines: win.talk(),
                 rewards: {
                     grade, levelXp: Number(result.levelXp) || 0, profXp: Number(result.profXp) || 0, partnerProfXp: Number(result.partnerProfXp) || 0,
-                    items: Array.isArray(result.items) ? result.items : [],
+                    bonds: Array.isArray(result.bonds) ? result.bonds : [], items: Array.isArray(result.items) ? result.items : [],
                     consume: Array.isArray(result.consume) ? result.consume : [],
                 },
             });
@@ -90,7 +83,6 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart,
 
         /** Shows the result card: { title, grade, extra, lines, again } with Play again and Back to the hub buttons. */
         result({ title = 'Done', grade = '', extra = '', lines = [], again = 'Play again' } = {}) {
-            if (!run.alive()) return;
             const box = el('div', 'snpc-act-result');
             box.append(el('h3', '', title));
             if (grade) box.append(el('p', 'snpc-act-grade', `${GRADES[grade] || grade}${extra ? `: ${extra}` : ''}`));
@@ -106,7 +98,6 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart,
             back.addEventListener('click', () => leave());
             row.append(again1, back);
             box.append(row);
-            addStory(box);
             win.main.replaceChildren(box);
             again1.focus();
         },
@@ -120,8 +111,8 @@ export function buildCustomApi({ activity, win, partner, preset, leave, restart,
         /** The inventory, when the player uses one (api.inventory.active). */
         inventory: { active: inventoryActive(), items: () => packItems(), give: (items) => giveItemsNow(items), take: (name, qty = 1) => takeItemNow(name, qty) },
         /** Back to the hub, and run again. */
-        leave: () => { if (run.alive()) leave(); },
-        restart: () => { if (run.alive()) restart(); },
+        leave: () => leave(),
+        restart: () => restart(),
     };
     return api;
 }

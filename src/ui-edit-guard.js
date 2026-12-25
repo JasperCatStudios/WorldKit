@@ -20,71 +20,32 @@ export function isEditingIn(root) {
     if (!root || !active || active === document.body || !root.contains(active)) return false;
     if (active.matches?.(ENTRY)) {
         const type = String(active.getAttribute?.('type') || '').toLowerCase();
-        // A tick box or a radio is a click, not typing: once it has changed, nothing is lost by a
-        // redraw. (Treating them as typing kept a redraw waiting until the next click, which then
-        // landed on a node the redraw had just replaced.)
-        return !['button', 'submit', 'reset', 'checkbox', 'radio'].includes(type);
+        // a checkbox or a colour well is a click, not typing
+        return !['button', 'submit', 'reset'].includes(type);
     }
     return false;
 }
 
-/* While a mouse button or a finger is down, a redraw would swap the node under it, and the click
-   that ends the press would land on nothing. So a redraw asked for then waits for the press to end
-   and its click to be handled. */
-let pressed = false;
-const afterPress = [];
-let watching = false;
-function watchPresses() {
-    if (watching || typeof document === 'undefined' || !document.addEventListener) return;
-    watching = true;
-    document.addEventListener('pointerdown', () => { pressed = true; }, true);
-    const up = () => {
-        if (!pressed) return;
-        pressed = false;
-        // The click comes right after the press ends, in the same task: run once it has.
-        setTimeout(() => { for (const f of afterPress.splice(0)) f(); }, 0);
-    };
-    document.addEventListener('pointerup', up, true);
-    document.addEventListener('pointercancel', up, true);
-}
-watchPresses();
-
-/**
- * Runs `fn` now, or once the press in progress (mouse button or finger down) has ended and its
- * click has been handled. Returns whether it ran now.
- * @param {() => void} fn
- */
-export function whenNotPressed(fn) {
-    watchPresses();
-    if (!pressed) { fn(); return true; }
-    afterPress.push(fn);
-    return false;
-}
-
-/** For tests: forget a press that never ended. */
-export function resetPresses() { pressed = false; afterPress.length = 0; }
-
 const waiting = new WeakMap();
 
 /**
- * Runs `redraw` now, or, if `root` is being edited, once after the person has left the control, and never in the
- * middle of a press. Several requests while they are still typing become one redraw. Returns whether it ran at once.
+ * Runs `redraw` now, or, if `root` is being edited, once after the person has left the control. Several requests while
+ * they are still typing become one redraw. Returns whether it ran at once.
  * @param {Element|null|undefined} root
  * @param {() => void} redraw
  */
 export function redrawWhenIdle(root, redraw) {
     if (!root) return false;
-    if (!isEditingIn(root)) return whenNotPressed(() => { if (!isEditingIn(root)) redraw(); else redrawWhenIdle(root, redraw); });
+    if (!isEditingIn(root)) { redraw(); return true; }
     if (waiting.has(root)) return false;
     const run = () => {
-        // focusout fires before the focus has moved (often on the press of a button elsewhere),
-        // so wait a tick, and for the press to end, and check again
-        setTimeout(() => whenNotPressed(() => {
+        // focusout fires before the focus has moved, so wait a tick and check again
+        setTimeout(() => {
             if (isEditingIn(root)) return;     // moved to another control inside: stay deferred
             root.removeEventListener('focusout', run);
             waiting.delete(root);
             if (root.isConnected) redraw();
-        }), 0);
+        }, 0);
     };
     waiting.set(root, run);
     root.addEventListener('focusout', run);

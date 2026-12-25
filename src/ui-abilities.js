@@ -1,6 +1,5 @@
 import { validateExpr } from './combat-formula.js';
 import { validateAbilities, MAX_ABILITIES } from './combat-abilities.js';
-import { AREA_SHAPES, areaText } from './combat-area.js';
 import { gearRules, needsText } from './combat-gear.js';
 import { groupByCategory, normalizeAbility, freeId } from './combat-ability-overlay.js';
 import {
@@ -24,7 +23,7 @@ const el = (tag, className, text) => {
     return node;
 };
 
-const KIND_LABEL = { passive: 'Passive', active: 'Active', defensive: 'Defence', support: 'For a friend' };
+const KIND_LABEL = { passive: 'Passive', active: 'Active', defensive: 'Defence' };
 
 function poolLabel(type, role) {
     return (type.pools || []).find(p => p.role === role)?.label || role;
@@ -38,29 +37,12 @@ export function abilityFacts(type, a) {
     return bits.join(' · ');
 }
 
-/** "STR +12, MOV +1" from { str: 12, mov: 1 }. */
-const buffText = (buff, type) => Object.entries(buff || {}).map(([id, n]) => `${(type.stats || []).find(s => s.id === id)?.abbr || id} ${n > 0 ? '+' : ''}${n}`).join(', ');
-/** The other way round, for the box in the editor. What is no stat of this world is left out. */
-function readBuff(text, type) {
-    const out = {};
-    for (const [, word, n] of String(text).matchAll(/([\p{L}_ ]+?)\s*:?\s*([+-]?\d+)/gu)) {
-        const w = word.trim().toLowerCase();
-        const s = (type.stats || []).find(x => [x.id, x.abbr, x.label].some(k => String(k || '').toLowerCase() === w));
-        if (s) out[s.id] = Number(n);
-    }
-    return out;
-}
-
 function tip(type, a) {
     const lines = [a.desc];
     if (a.chance) lines.push(`Chance: ${a.chance}`);
     if (a.effect?.dmgMult && a.effect.dmgMult !== 1) lines.push(`Blow x${a.effect.dmgMult}`);
-    if (a.effect?.buff) lines.push(buffText(a.effect.buff, type));
-    if (a.effect?.again) lines.push('They may act again');
     if (a.effect?.block) lines.push(`Blocks ${Math.round(a.effect.block * 100)}%`);
     if (a.effect?.heal) lines.push(`Heals ${Math.round(a.effect.heal * 100)}% (not in a spar)`);
-    if (a.effect?.bind) lines.push(`Binds ${Math.round(a.effect.bind * 100)}%: whoever it hurts loses their next turn`);
-    if (areaText(a)) lines.push(areaText(a, true));
     if (a.power) lines.push(`Power ${a.power}`);
     if (a.needs) lines.push(needsText(gearRules(type), a.needs));
     return lines.filter(Boolean).join('\n');
@@ -83,7 +65,7 @@ export function abilityPicker(type, held, onChange) {
 
     const top = el('div', 'snpc-abil-top');
     const search = el('input', 'text_pole');
-    search.placeholder = 'Find a technique';
+    search.placeholder = 'Find an ability';
     const count = el('small', 'notes');
     top.append(search, count);
     root.append(top);
@@ -127,7 +109,7 @@ export function abilityPicker(type, held, onChange) {
             group.append(grid);
             body.append(group);
         }
-        if (!body.childElementCount) body.append(el('p', 'notes', list.length ? 'No ability matches.' : 'These world rules have no techniques yet. Add one with + New technique.'));
+        if (!body.childElementCount) body.append(el('p', 'notes', list.length ? 'No ability matches.' : 'This world type has no abilities yet. Make some in the Combat tab.'));
     };
     search.addEventListener('input', draw);
     draw();
@@ -154,20 +136,23 @@ function typeOptions() {
 
 /** Renders the ability editor into a host. `rerender` redraws the whole Combat pane. */
 export function renderAbilityEditor(host, rerender) {
-    // Follows the world rules in use, like every Combat tab; they are picked in World Management.
-    const active = activeCombatType();
-    const type = active && typeOptions().find(t => t.id === active.id);
-    if (!type) { host.append(el('p', 'notes', 'Pick world rules for this world in World Management first. Each set of rules keeps its own techniques.')); return; }
-    if (editingType !== type.id) { editingType = type.id; selected = ''; draft = null; }
+    const types = typeOptions();
+    if (!types.length) { host.append(el('p', 'notes', 'No usable world types.')); return; }
+    if (!types.some(t => t.id === editingType)) editingType = (activeCombatType() || types[0]).id;
+    const type = types.find(t => t.id === editingType);
     const list = type.abilities || [];
 
     const redraw = () => { host.replaceChildren(); renderAbilityEditor(host, rerender); };
 
     const bar = el('div', 'snpc-aed-bar');
+    const typeSel = el('select', 'text_pole');
+    for (const t of types) typeSel.append(new Option(`${t.name}${t.builtin ? ' (built-in)' : ''}`, t.id));
+    typeSel.value = type.id;
+    typeSel.addEventListener('change', () => { editingType = typeSel.value; selected = ''; draft = null; redraw(); });
     const search = el('input', 'text_pole');
     search.placeholder = 'Find an ability';
     search.value = filter;
-    const add = el('button', 'menu_button', '+ New technique');
+    const add = el('button', 'menu_button', '+ New ability');
     add.type = 'button';
     add.addEventListener('click', () => {
         selected = '';
@@ -175,7 +160,7 @@ export function renderAbilityEditor(host, rerender) {
         draft.__new = true;
         redraw();
     });
-    bar.append(search, add);
+    bar.append(typeSel, search, add);
     host.append(bar);
 
     const cols = el('div', 'snpc-aed');
@@ -241,7 +226,7 @@ export function renderAbilityEditor(host, rerender) {
     for (const g of groupByCategory(list)) cats.append(new Option(g.category));
     category.setAttribute('list', cats.id);
     const kind = el('select', 'text_pole');
-    for (const k of ['active', 'passive', 'defensive', 'support']) kind.append(new Option(KIND_LABEL[k], k));
+    for (const k of ['active', 'passive', 'defensive']) kind.append(new Option(KIND_LABEL[k], k));
     kind.value = a.kind;
     const desc = el('textarea', 'text_pole'); desc.rows = 2; desc.value = a.desc || '';
 
@@ -267,18 +252,6 @@ export function renderAbilityEditor(host, rerender) {
     const drain = el('input', 'text_pole'); drain.type = 'number'; drain.step = '0.05'; drain.min = '0'; drain.max = '1'; drain.value = a.effect?.drain ?? 0;
     const counter = el('input', 'text_pole'); counter.type = 'number'; counter.step = '0.1'; counter.min = '0'; counter.max = '3'; counter.value = a.effect?.counter ?? 0;
 
-    const share = (value, max = 1) => { const i = el('input', 'text_pole'); i.type = 'number'; i.step = '0.05'; i.min = '0'; i.max = String(max); i.value = value ?? 0; return i; };
-    const store = share(a.effect?.store);
-    const payout = share(a.effect?.payout, 3);
-    const bind = share(a.effect?.bind);
-    const area = el('select', 'text_pole');
-    area.append(new Option('Only the one aimed at', ''), ...Object.entries(AREA_SHAPES).map(([id, s]) => new Option(`${s.label}: ${s.where}`, id)));
-    area.value = AREA_SHAPES[a.effect?.area] ? a.effect.area : '';
-    const reach = el('input', 'text_pole'); reach.value = Array.isArray(a.range) ? a.range.join('-') : ''; reach.placeholder = 'e.g. 1-3';
-
-    const buff = el('input', 'text_pole'); buff.value = buffText(a.effect?.buff, type); buff.placeholder = 'e.g. STR +12, MOV +1';
-    const again = el('input'); again.type = 'checkbox'; again.checked = Boolean(a.effect?.again);
-
     // What gear it needs (optional): see needs in combat-gear.js. Names are separated by commas.
     const csv = (v) => (Array.isArray(v) ? v.join(', ') : '');
     const needTogether = el('input', 'text_pole'); needTogether.value = csv(a.needs?.together); needTogether.placeholder = 'e.g. Twin Tide, Salt Fang';
@@ -302,13 +275,6 @@ export function renderAbilityEditor(host, rerender) {
         below: field('Only when health is below (%)', below, '0 means always. 50 means only while under half health.'),
         missing: field('Grows when hurt (0 to 5)', missing, '1 doubles the blow by the time you have nothing left'),
         drain: field('Drains (0 to 1)', drain, 'Share of the damage dealt that you take back as health. Never in a spar.'),
-        buff: field('Raises for a turn', buff, 'Stats of a friend next to you, such as STR +12, MOV +1'),
-        again: field('They act again', again, 'A dance: a friend who has acted may act once more'),
-        store: field('Stores (0 to 1)', store, 'Share of what it blocks that you keep. It weighs you down until a blow pays it out.'),
-        payout: field('Pays out (0 to 3)', payout, 'Adds what you have stored to the blow, this many times over, and frees you of the weight'),
-        bind: field('Binds (0 to 1)', bind, 'Chance that whoever it hurts loses their next turn, and is easier to hit until then. They always get a turn before they can be bound again.'),
-        reach: field('Reaches on the map (tiles)', reach, 'Such as 1-3. Empty: as far as the weapon or spell usually goes.'),
-        area: field('Catches', area, 'The others it catches take 40% of the blow, each with a roll of their own. Friends are never caught.'),
         counter: field('Strikes back (0 to 3)', counter, 'After being struck you hit back at once, at this strength'),
     };
     const showKind = () => {
@@ -319,8 +285,7 @@ export function renderAbilityEditor(host, rerender) {
         groups.power.style.display = k === 'active' ? '' : 'none';
         groups.pool.style.display = k === 'passive' ? 'none' : '';
         groups.amount.style.display = k === 'passive' ? 'none' : '';
-        groups.dmg.style.display = k === 'defensive' || k === 'support' ? 'none' : '';
-        groups.buff.style.display = groups.again.style.display = k === 'support' ? '' : 'none';
+        groups.dmg.style.display = k === 'defensive' ? 'none' : '';
         const t = trigger.value;
         const passive = k === 'passive';
         groups.below.style.display = passive ? '' : 'none';
@@ -328,8 +293,6 @@ export function renderAbilityEditor(host, rerender) {
         groups.drain.style.display = (k === 'active' || (passive && t === 'attack')) ? '' : 'none';
         groups.counter.style.display = passive && t === 'defend' ? '' : 'none';
         groups.block.style.display = (k === 'defensive' || (passive && t === 'defend')) ? '' : 'none';
-        groups.store.style.display = groups.block.style.display;
-        groups.payout.style.display = groups.bind.style.display = groups.area.style.display = groups.reach.style.display = k === 'active' ? '' : 'none';
         groups.heal.style.display = (k === 'defensive' || (passive && t !== 'attack')) ? '' : 'none';
         if (passive) groups.dmg.style.display = t === 'attack' ? '' : 'none';
     };
@@ -344,7 +307,7 @@ export function renderAbilityEditor(host, rerender) {
     g1.append(field('Name', label), field('Category', category), field('Kind', kind));
     form.append(g1, field('Description', desc));
     const g2 = el('div', 'snpc-aed-grid');
-    g2.append(groups.trigger, groups.chance, groups.below, groups.prof, groups.power, groups.pool, groups.amount, groups.dmg, groups.missing, groups.drain, groups.payout, groups.bind, groups.area, groups.reach, groups.block, groups.store, groups.heal, groups.counter, groups.buff, groups.again);
+    g2.append(groups.trigger, groups.chance, groups.below, groups.prof, groups.power, groups.pool, groups.amount, groups.dmg, groups.missing, groups.drain, groups.block, groups.heal, groups.counter);
     form.append(g2);
     const needsBox = el('details', 'snpc-gear-more');
     needsBox.open = Boolean(a.needs);
@@ -367,8 +330,7 @@ export function renderAbilityEditor(host, rerender) {
         id: a.id, label: label.value, category: category.value, kind: kind.value, desc: desc.value,
         trigger: trigger.value, chance: chance.value, whenBelow: Number(below.value) / 100, prof: prof.value, power: power.value,
         cost: pool.value ? { pool: pool.value, amount: amount.value } : null,
-        effect: { dmgMult: dmg.value, block: block.value, heal: heal.value, missingBonus: missing.value, drain: drain.value, counter: counter.value, store: store.value, payout: payout.value, bind: bind.value, area: area.value, buff: readBuff(buff.value, type), again: again.checked },
-        classes: a.classes, element: a.element, range: (reach.value.match(/\d+/g) || []).map(Number).slice(0, 2).flatMap((n, i, all) => (all.length === 1 ? [1, n] : [n])),
+        effect: { dmgMult: dmg.value, block: block.value, heal: heal.value, missingBonus: missing.value, drain: drain.value, counter: counter.value },
         needs: readNeeds(),
     });
     const check = (ability) => {

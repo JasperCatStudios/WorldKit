@@ -91,6 +91,6 @@ export function describeScene(scene) {
     const time = [scene.timeText, scene.dateText].filter(Boolean).join(', ') || 'unknown';
     const source = scene.source === 'header'
         ? `scene header${Number.isInteger(scene.messageId) ? ` of message #${scene.messageId}` : ''}`
-        : scene.source === 'calendar' ? 'the calendar' : 'device clock (no scene header in this chat)';
-    return `Place: ${place} · Weather: ${weather}${weatherFrom} · Time: ${time}${scene.timeSource === 'calendar' && scene.source === 'header' ? ' [from the calendar]' : ''} · From: ${source}`;
+        : 'device clock (no scene header in this chat)';
+    return `Place: ${place} · Weather: ${weather}${weatherFrom} · Time: ${time} · From: ${source}`;
 }

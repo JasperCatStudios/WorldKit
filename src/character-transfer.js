@@ -1,18 +1,13 @@
-import { cleanFolder } from './scene-sprites-core.js';
 import { normalizeGradient, legacyGradient } from './gradient-style.js';
 import { getSettings, saveSettings, normalizeSettings } from './settings.js';
 import { createCharacter } from './characters.js';
 import { adoptImageForCharacter, createLoreEntry, saveLoreContent } from './api.js';
-import { setCurrentPortrait } from './portraits-core.js';
 import { tryAutoSyncLorebook, getChatLorebookName } from './lorebook.js';
 import { loadWorldInfo } from '../../../../world-info.js';
 import { debugLog } from './constants.js';
 import { portableCombat, normalizeCombatBlock } from './combat-store.js';
 import { normalizeKnives } from './knives-core.js';
 import { prefsForExport, prefsFromRecord } from './likes-core.js';
-import { normalizeBirthday } from './calendar-core.js';
-import { normalizeTies } from './cognition-relations-core.js';
-import { kinForCharacterFile, kinFromCharacterFile } from './cognition-kin.js';
 
 /**
  * Sending one character to somebody else, and taking one in.
@@ -36,13 +31,6 @@ import { kinForCharacterFile, kinFromCharacterFile } from './cognition-kin.js';
  * A file written by an older version still carries its portraits, and still gets them
  * back. Nothing in the reader assumes they are absent.
  */
-
-/** The birthday for a file: who knows it goes by name, since ids are not the same on another install. */
-function birthdayForExport(raw) {
-    const b = normalizeBirthday(raw);
-    if (!b) return {};
-    return { birthday: { ...b, who: b.who.map(id => (getSettings().characters || []).find(c => c.id === id)?.name).filter(Boolean) } };
-}
 
 export const TRANSFER_FORMAT = 'worldkit-characters';
 /** Files written before the rename. Still read. */
@@ -90,11 +78,7 @@ export async function serialiseCharacter(char) {
         aliases: Array.isArray(char.aliases) ? structuredClone(char.aliases) : [],
         imagePrompt: String(char.imagePrompt || ''),
         imageNegative: String(char.imageNegative || ''),
-        // The SillyTavern sprite folder for the Scene module's expression sprites: a folder name, not a file, so it travels.
-        ...(char.spriteFolder ? { spriteFolder: cleanFolder(char.spriteFolder) } : {}),
         // A secret identity travels by the other card's name (ids are not the same on another install).
-        // Known ties travel by the other person's name too; a name that is no card here is the player.
-        ties: normalizeTies(char.ties).map(t => ({ name: t.name, label: t.label, note: t.note })),
         identity: char.identity ? { withName: String(char.identity.withName || ''), prompt: String(char.identity.prompt || ''), knownBy: (Array.isArray(char.identity.knownBy) ? char.identity.knownBy : []).map(k => String(k?.name || '')).filter(Boolean) } : null,
         statusOverrides: char.statusOverrides && typeof char.statusOverrides === 'object'
             ? structuredClone(char.statusOverrides)
@@ -113,7 +97,6 @@ export async function serialiseCharacter(char) {
         knives: normalizeKnives(char.knives).map(k => ({ text: k.text, ...(k.theme ? { theme: k.theme } : {}) })),
         // Likes and dislikes, only when there are any (a card without them is sent without the field).
         ...prefsForExport(char.prefs),
-        ...birthdayForExport(char.birthday),
         // The combat sheets under every world type, so a shared cast can fight at once.
         combat: portableCombat(char.combat),
         lore: await readLoreEntry(char),
@@ -135,13 +118,7 @@ export async function exportCharacters(chars) {
         version: TRANSFER_VERSION,
         exported: new Date().toISOString(),
         characters: records,
-        // Family trees and circles go by name, for each world, only where they touch these characters.
-        ...((families) => (Object.keys(families).length ? { families } : {}))(safeKin(() => kinForCharacterFile(chars), {})),
     };
-}
-
-function safeKin(fn, fallback) {
-    try { return fn(); } catch (err) { debugLog('Transfer: families failed', err); return fallback; }
 }
 
 /* ─── In ──────────────────────────────────────────────────────────────────── */
@@ -204,15 +181,9 @@ function applyRecord(char, record, name) {
     char.imageFit = String(record.imageFit || '');
     char.imagePrompt = String(record.imagePrompt || '');
     char.imageNegative = String(record.imageNegative || '');
-    // A sprite folder only when the file names one; a file without it leaves the card's own alone.
-    if (typeof record.spriteFolder === 'string') {
-        const folder = cleanFolder(record.spriteFolder);
-        if (folder) char.spriteFolder = folder; else delete char.spriteFolder;
-    }
     char.identity = record.identity && typeof record.identity === 'object'
         ? { withId: '', withName: String(record.identity.withName || ''), prompt: String(record.identity.prompt || ''), knownBy: (Array.isArray(record.identity.knownBy) ? record.identity.knownBy : []).map(n => ({ id: '', name: String(n || '') })).filter(k => k.name) }
         : null;
-    if (Array.isArray(record.ties)) char.ties = normalizeTies(record.ties.map(t => ({ to: '', name: t?.name, label: t?.label, note: t?.note })));
     char.aliases = Array.isArray(record.aliases) ? structuredClone(record.aliases) : [];
     char.statusOverrides = record.statusOverrides && typeof record.statusOverrides === 'object'
         ? structuredClone(record.statusOverrides)
@@ -232,35 +203,26 @@ function applyRecord(char, record, name) {
     if (likes.action === 'set') char.prefs = likes.prefs;
     else if (likes.action === 'clear') delete char.prefs;
 
-    // A birthday, when the file has one. Who knows it comes back from names; a name that is no card here is left out.
-    const birthday = normalizeBirthday(record.birthday);
-    if (birthday) {
-        const cards = getSettings().characters || [];
-        char.birthday = { ...birthday, who: birthday.who.map(n => cards.find(c => c.name === n)?.id).filter(Boolean) };
-    }
-
     // Combat sheets, when the file has them. A file without them leaves the card as it was.
     if (record.combat && typeof record.combat === 'object') char.combat = normalizeCombatBlock(record.combat);
 }
 
-/**
- * Writes the inlined portraits back to disk and points the card at the right one.
- *
- * Added to what the card already has, never in place of it. Files written by this version carry no portraits at all,
- * and overwriting a character from one used to empty its portrait list: every portrait it had fell off the card.
- */
+/** Writes the inlined portraits back to disk and points the card at the right one. */
 async function restoreImages(char, record) {
+    char.images = [];
+    char.imageUrl = '';
+
     const wanted = Number(record.portrait);
     const stored = [];
     for (const dataUri of Array.isArray(record.images) ? record.images : []) {
         if (typeof dataUri !== 'string' || !dataUri.startsWith('data:')) continue;
-        // Writes the file (named after this card's id) and lists it - the same path a portrait chosen from disk
-        // takes, so an imported one behaves like any other.
-        stored.push(await adoptImageForCharacter(char, dataUri, { use: false }));
+        // Writes the file, adds it to the list and points imageUrl at it - the same path a
+        // portrait chosen from disk takes, so an imported one behaves like any other.
+        stored.push(await adoptImageForCharacter(char, dataUri));
     }
 
     if (stored.length) {
-        setCurrentPortrait(char, stored[wanted >= 0 && wanted < stored.length ? wanted : 0]);
+        char.imageUrl = stored[wanted >= 0 && wanted < stored.length ? wanted : 0];
     }
 }
 
@@ -308,18 +270,13 @@ async function restoreLore(char, record) {
  */
 export async function importCharacters(payload, { onCollision } = {}) {
     const result = { added: [], overwritten: [], skipped: [], notes: [] };
-    let renamed = false;
 
     for (const record of payload.characters) {
         const wanted = String(record?.name || '').trim();
         if (!wanted) { result.skipped.push('(unnamed)'); continue; }
 
-        // The faction tells people with one name apart: the same faction is the same person. One card of the name in another
-        // faction is still asked about; of several, one that fits none of them is another version and comes in beside them.
-        const named = (getSettings().characters || []).filter(c => String(c.name || '').toLowerCase() === wanted.toLowerCase());
-        const faction = (v) => String(v || '').trim().toLowerCase();
-        const twin = named.find(c => faction(c.category) === faction(record.category));
-        const existing = twin || (named.length === 1 ? named[0] : null);
+        const existing = (getSettings().characters || [])
+            .find(c => String(c.name || '').toLowerCase() === wanted.toLowerCase());
 
         let choice = 'rename';
         if (existing) choice = onCollision ? await onCollision(wanted) : 'rename';
@@ -330,7 +287,7 @@ export async function importCharacters(payload, { onCollision } = {}) {
         // Named before the card exists, not after. createCharacter adds one under this
         // name straight away, so asking afterwards what names are free finds the card it
         // is about to name and renames around it - every import arrived as "(2)".
-        const name = overwriting || (named.length && !twin) ? wanted : freeName(wanted);
+        const name = overwriting ? wanted : freeName(wanted);
 
         // Overwriting keeps the card that is already there - its id and its position -
         // and replaces what is on it. A fresh card would take the name while cast
@@ -343,16 +300,6 @@ export async function importCharacters(payload, { onCollision } = {}) {
         if (loreNote) result.notes.push(`${name}: ${loreNote}`);
 
         (overwriting ? result.overwritten : result.added).push(name);
-        if (name !== wanted) renamed = true;
-    }
-
-    // Families go by name, so they come in only when every character kept its name.
-    if (payload.families && typeof payload.families === 'object') {
-        if (renamed) result.notes.push('Family trees and circles were not brought in, because a character was renamed.');
-        else {
-            const n = safeKin(() => kinFromCharacterFile(payload.families), 0);
-            if (n) result.notes.push(`Added ${n} family ${n === 1 ? 'link' : 'links'}.`);
-        }
     }
 
     // The same repair pass settings loaded at startup go through, for the same reason:

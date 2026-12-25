@@ -37,7 +37,7 @@ Every mechanic works with a finger or mouse, and also with the action button (th
 | `tune` | Drags to keep a ring on a drifting target (the ring moves by how far you drag, so a finger never hides the target). Surges throw it off now and then. | `durationMs`, `drift` (how fast it wanders), `band` (ring size), `surges` |
 | `assemble` | Drags each part, in order, onto its outline. | `count` (parts of a plain figure) or `parts` (your own: `id`, `x`, `y`, `w`, `h`), `tol` |
 
-`slice`, `stir`, `sprinkle`, `pour` and `plate` can also be used in a craft's steps. Cooking has steps of its own (see Cooking in [ACTIVITIES.md](ACTIVITIES.md)); they are not craft steps.
+The cooking mechanics (`slice`, `stir`, `sear`, `sprinkle`, `pour`, `plate`) can also be used in a craft's steps, except that `sear` needs the kitchen screen.
 
 Numbers can be a plain number, `{ "base": 0.3, "perTier": -0.02 }` or a list of five numbers (one per crafter tier). Nothing in a step names a world: the words, colours and shapes are data, so the same mechanic can write a charm, wire a machine or sign a contract.
 

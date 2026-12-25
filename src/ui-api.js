@@ -2,6 +2,7 @@ import { POPUP_TYPE, POPUP_RESULT, Popup } from '../../../../popup.js';
 // The chat shows this picture beside every line the character speaks, so changing
 // it has to redraw. reprocess.js rather than chat.js: chat.js imports this file.
 import { triggerReprocess } from './reprocess.js';
+import { getRequestHeaders } from '../../../../../script.js';
 import { pickAndProcessImage } from './utils.js';
 import { world_names } from '../../../../world-info.js';
 import { getChatLorebookName } from './lorebook.js';
@@ -12,10 +13,8 @@ import {
     createLoreEntry, 
     generateLoreContent, 
     saveLoreContent, 
-    generateCharacterImageLogic,
-    deleteImageFile,
+    generateCharacterImageLogic 
 } from './api.js';
-import { addPortrait, dropPortrait, canonicalPortraitPath, portraitUsedElsewhere } from './portraits-core.js';
 
 export async function generateLoreEntry(char, { onSave } = {}) {
     if (!char.name) {
@@ -284,15 +283,17 @@ export async function generateLoreEntry(char, { onSave } = {}) {
  *
  * @param {string} path
  */
-async function deleteGeneratedImage(char, path) {
+async function deleteGeneratedImage(path) {
     if (!path || path.startsWith('data:')) return;
-    const p = canonicalPortraitPath(path);
-    // The writer reuses a file it already has for the same picture; one this card lists, or anything else uses, stays.
-    if ((char?.images || []).map(canonicalPortraitPath).includes(p) || portraitUsedElsewhere(p, char, getSettings())) return;
-    if (!(await deleteImageFile(p))) console.warn(LOG_PREFIX, 'Could not delete the discarded image:', p);
-    // Remembered as unwanted either way, so a file that could not be deleted is never listed again.
-    dropPortrait(char, p);
-    saveSettings();
+    try {
+        await fetch('/api/images/delete', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ path }),
+        });
+    } catch (err) {
+        console.warn(LOG_PREFIX, 'Could not delete the discarded image:', err);
+    }
 }
 
 /**
@@ -495,11 +496,13 @@ export async function generateCharacterImage(char, { onSave } = {}) {
     const action = await askResultAction(imageUrl);
 
     if (action === 'discard') {
-        await deleteGeneratedImage(char, imageUrl);
+        await deleteGeneratedImage(imageUrl);
         return;
     }
 
-    addPortrait(char, imageUrl, { use: action === 'use' });
+    if (!Array.isArray(char.images)) char.images = [];
+    if (!char.images.includes(imageUrl)) char.images.push(imageUrl);
+    if (action === 'use') char.imageUrl = imageUrl;
     saveSettings();
     if (action === 'use') triggerReprocess();
 

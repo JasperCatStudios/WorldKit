@@ -1,16 +1,12 @@
-import { STATES_PARTS, keptElsewhere, doubled, nothingKept } from './states-sections-core.js';
 import { getSettings, saveSettings } from './settings.js';
 import { eventSource } from '../../../../events.js';
 import { buildSettingToggle, buildSettingNumber, buildSettingTextArea } from './ui-shared.js';
-import { previewVoice, voiceChoices, ttsStatus, VOICE_KEYS, forgetVoices } from './tts.js';
-import { applyDeliveryPrompt } from './delivery.js';
-import { CHATTERBOX_TONES } from './tts-text.js';
+import { previewVoice, voiceChoices, ttsStatus, VOICE_KEYS } from './tts.js';
 import { generateFromCard, DEFAULT_IMAGE_INJECT_TEMPLATE } from './image-prompts.js';
 import { buildSettingSelect } from './ui-shared.js';
 import { engineOf, ENGINES, ELEVEN_MODELS } from './tts-engines.js';
-import { internalStatesMode, usesSeparateInternalStates, drawSection } from './internal-states.js';
+import { INTERNAL_STATES_SYSTEM, drawSection } from './internal-states.js';
 import { buildThemePicker } from './ui-tracker-theme.js';
-import { exploreTracksPlaces } from './npc-locations-core.js';
 
 import { PRODUCT_NAME } from './constants.js';
 /**
@@ -161,7 +157,7 @@ export function buildPhoneticField(char) {
 }
 
 /**
- * A dropdown of the voices the engine offers, bound to whatever the caller keeps a voice in.
+ * A dropdown of the voices AllTalk offers, bound to whatever the caller keeps a voice in.
  *
  * @param {{ label: string, get: () => string, set: (voice: string) => void, sample?: string }} spec
  * @returns {HTMLElement}
@@ -178,12 +174,6 @@ export function buildVoicePicker({ label: labelText, get, set, sample = 'This is
     row.append(label(labelText), select);
 
     (async () => {
-        // Voices off: the voice server is not asked (the Voices switch promises it never is). The
-        // choice already made still shows, and the list is filled once the voices are on.
-        if (!getSettings().ttsEnabled) {
-            select.replaceChildren(new Option(get() ? `${get()} (voices are off)` : 'Voices are off (Modules, Voices)', String(get() || '')));
-            return;
-        }
         const voices = await voiceChoices();
         select.replaceChildren();
         if (!voices.length) {
@@ -282,7 +272,7 @@ function buildCloudEngineSettings(engine) {
 }
 
 /**
- * The Voices settings: where the voice engine is, who reads what, and what is read.
+ * The Voices settings: where AllTalk is, who reads what, and what is read.
  *
  * @param {HTMLElement} container
  */
@@ -311,7 +301,7 @@ function drawVoiceSettings(container) {
         label: 'Voice Engine',
         help: 'Voices are per engine: a voice picked under one is not valid under another, so change engines before picking voices.',
         options: Object.entries(ENGINES).map(([value, text]) => ({ value, label: text })),
-        onChange: () => { applyDeliveryPrompt(); container.replaceChildren(); drawVoiceSettings(container); },
+        onChange: () => { container.replaceChildren(); drawVoiceSettings(container); },
     }));
 
     // connection
@@ -323,16 +313,9 @@ function drawVoiceSettings(container) {
     url.type = 'text';
     url.className = 'text_pole';
     url.style.cssText = 'flex:1; min-width:14em;';
-    const chatterbox = engine === 'chatterbox';
-    const urlKey = chatterbox ? 'chatterboxUrl' : 'alltalkUrl';
-    const engineName = chatterbox ? 'Chatterbox' : 'AllTalk';
-    const port = chatterbox ? '8004' : '7851';
-    url.placeholder = `http://localhost:${port}`;
-    url.setAttribute('aria-label', `${engineName} address`);
-    url.value = settings[urlKey] || '';
-    // Saved as typed. The voice lists are asked for again once the address is finished.
-    url.addEventListener('input', () => { settings[urlKey] = url.value.trim(); saveSettings(); });
-    url.addEventListener('change', () => { forgetVoices(); container.replaceChildren(); drawVoiceSettings(container); });
+    url.placeholder = 'http://localhost:7851';
+    url.value = settings.alltalkUrl || '';
+    url.addEventListener('change', () => { settings.alltalkUrl = url.value.trim(); saveSettings(); });
     const language = document.createElement('input');
     language.type = 'text';
     language.className = 'text_pole';
@@ -342,16 +325,13 @@ function drawVoiceSettings(container) {
     language.addEventListener('change', () => { settings.alltalkLanguage = language.value.trim() || 'en'; saveSettings(); });
     const status = document.createElement('small');
     status.className = 'notes';
-    urlRow.append(label(`${engineName} address`), url, ...(chatterbox ? [] : [label('Language'), language]), button('fa-plug', 'Test', async () => {
+    urlRow.append(label('AllTalk address'), url, label('Language'), language, button('fa-plug', 'Test', async () => {
         status.textContent = 'Checking...';
         const result = await ttsStatus();
         status.textContent = result.ready ? 'Connected.' : result.reason;
     }));
-    connection.append(urlRow, status, note(`On a phone, use the address of the computer running ${engineName} (for example http://192.168.1.20:${port}), not localhost.`));
-    if (chatterbox) {
-        connection.append(note(`English only. Chatterbox acts on these delivery tags, by making the voice more or less intense: ${CHATTERBOX_TONES.join(', ')}. A real whisper, and the sound of a laugh or a sigh, depend on the server you run. The story model is told to use only these, and any other tag is left out.`));
-    }
-    if (engine !== 'elevenlabs') container.append(connection);
+    connection.append(urlRow, status, note('On a phone, use the address of the computer running AllTalk (for example http://192.168.1.20:7851), not localhost.'));
+    if (engine === 'alltalk') container.append(connection);
     else container.append(buildCloudEngineSettings(engine));
 
     // who reads whom
@@ -370,7 +350,7 @@ function drawVoiceSettings(container) {
         key: 'ttsAutoSpeak',
         label: 'Read New Replies Aloud',
         help: 'Reads each new reply as it finishes: only "quoted" speech and (thoughts), each in its '
-            + 'speaker\'s voice. Each spoken line also has its own Read aloud button right after its words, and the '
+            + 'speaker\'s voice. Each spoken line also has its own speak button just before its words, and the '
             + 'message toolbar (the three dots) has one that reads the whole message. A line that has been '
             + 'spoken before is replayed from the saved audio instead of being requested again. This follows '
             + 'the Voices settings here only; SillyTavern\'s own TTS is not involved.',
@@ -394,8 +374,7 @@ function drawVoiceSettings(container) {
     container.append(buildSettingToggle({
         key: 'ttsToneTags',
         label: 'Send Delivery To The Voice',
-        onChange: () => applyDeliveryPrompt(),
-        help: 'A line marked [whisper]...[/whisper] is sent to Eleven v4 or v3 as [whispers], and to Chatterbox as a calmer voice. '
+        help: 'A line marked [whisper]...[/whisper] is sent to Eleven v4 or v3 as [whispers] and the closing tag is dropped. '
             + 'Off, or on any other model or engine, the tags are removed and only the words are read.',
     }));
 }
@@ -412,92 +391,52 @@ export function renderInternalStatesSettings(container, rerender) {
     heading.textContent = 'Internal States';
     container.append(heading);
 
-    const options = [
-        { value: 'after', label: 'After The Reply' },
-        { value: 'manual', label: 'Only When I Press Update' },
-        { value: 'off', label: 'Off' },
-    ];
-    if (internalStatesMode() === 'inline') {
-        options.unshift({ value: 'inline', label: 'In The Reply' });
-    }
-    container.append(buildSettingSelect({
-        key: 'internalStatesMode',
-        label: 'When Internal States Update',
-        options,
-        help: 'After The Reply reads each new reply on the Internal States connection. In manual mode, use the Update Internal States button under a reply.',
-        onChange: () => {
-            document.querySelectorAll('#chat .mes').forEach(drawSection);
-            rerender();
-        },
-    }));
+    const redraw = () => document.querySelectorAll('#chat .mes').forEach(drawSection);
+
+    // An on/off switch like Bonds and Vitals. It is stored in internalStatesMode: off is "off", on is
+    // "after" (a second request writes the block) or "inline" (the story model writes it, see below).
+    const toggleWrap = document.createElement('div');
+    toggleWrap.className = 'sillynpc-setting';
+    toggleWrap.dataset.setting = 'internalStatesMode';
+    const toggleRow = document.createElement('label');
+    toggleRow.className = 'checkbox_label sillynpc-setting-row';
+    toggleRow.style.cursor = 'pointer';
+    const toggleLabel = document.createElement('span');
+    toggleLabel.className = 'sillynpc-setting-label';
+    toggleLabel.style.fontWeight = '500';
+    toggleLabel.textContent = 'Internal States';
+    const toggleBox = document.createElement('input');
+    toggleBox.type = 'checkbox';
+    toggleBox.checked = getSettings().internalStatesMode !== 'off';
+    toggleBox.addEventListener('change', () => {
+        getSettings().internalStatesMode = toggleBox.checked ? 'after' : 'off';
+        saveSettings();
+        redraw();
+        rerender();
+    });
+    toggleRow.append(toggleLabel, toggleBox);
+    const toggleHelp = document.createElement('small');
+    toggleHelp.className = 'notes';
+    toggleHelp.style.cssText = 'margin-top:4px; display:block;';
+    toggleHelp.textContent = 'A second request writes the state block (agendas, thoughts, body scale, Chekhov, GM '
+        + 'notebook, world sim; bonds live in the Bonds view) and it is shown in its own section under the message. '
+        + 'It uses the connection chosen for Internal states in Connections (the Main API until you pick one), '
+        + 'and its instructions are in Prompts, under Tracker prompts.';
+    toggleWrap.append(toggleRow, toggleHelp);
+    container.append(toggleWrap);
     container.append(buildThemePicker('states', { onChange: rerender }));
 
-    if (!usesSeparateInternalStates()) {
-        if (internalStatesMode() === 'inline') {
-            container.append(Object.assign(document.createElement('small'), {
-                className: 'notes',
-                textContent: 'In The Reply mode is drawn by SillyTavern\'s regexes. To tidy the agendas, Chekhov bullets and thoughts there too, '
-                    + 'import the "Worldkit - Internal States Tidy" scripts from the extension\'s regex/internal-states folder.',
-            }));
-        }
-        return;
-    }
+    if (getSettings().internalStatesMode === 'off') return;
 
-    container.append(buildSettingToggle({
-        key: 'internalStatesTidy',
-        label: 'Tidy Lines',
-        help: 'Puts each NPC agenda field, each Chekhov bullet and each internal-thought field on its own line, and splits entries a '
-            + 'model ran together, so the block never reads as a wall of text. Only the display and what the story model is sent change; '
-            + 'the block is stored as it was written.',
-        onChange: () => document.querySelectorAll('#chat .mes').forEach(drawSection),
-    }));
-
-    // One switch for each part of the block: what is off is not written and not sent.
-    const parts = document.createElement('h4');
-    parts.className = 'sillynpc-is-parts';
-    parts.textContent = 'What It Keeps';
-    container.append(parts, Object.assign(document.createElement('small'), {
-        className: 'notes',
-        textContent: 'A part that is off is not written, not shown to the writer and not told to the story model. Fewer parts are quicker and leave more room for the story. Older replies keep what they have.',
-    }));
-    const twice = doubled(getSettings());
-    if (twice.length) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'menu_button sillynpc-is-slim';
-        button.textContent = `Switch off what is kept elsewhere (${twice.map(p => p.label).join(', ')})`;
-        button.addEventListener('click', () => {
-            for (const p of twice) getSettings()[p.key] = false;
-            saveSettings();
-            rerender();
-        });
-        container.append(button);
-    }
-    for (const part of STATES_PARTS) {
-        const also = keptElsewhere(getSettings(), part);
-        container.append(buildSettingToggle({
-            key: part.key,
-            label: part.label,
-            help: `${part.help}${also ? ` ${also.label[0].toUpperCase()}${also.label.slice(1)} is on and keeps ${also.what} too.` : ''}`,
-            onChange: rerender,
-        }));
-    }
-    if (nothingKept(getSettings())) {
-        container.append(Object.assign(document.createElement('small'), { className: 'notes', textContent: 'Every part is off, so nothing is written or sent.' }));
-    }
-    if (exploreTracksPlaces(getSettings())) {
-        container.append(Object.assign(document.createElement('small'), {
-            className: 'notes sillynpc-is-explore-note',
-            textContent: 'Explore is on, so it keeps track of where people are and Internal States leaves its locations out. '
-                + 'Switch off Explore, or its "Keep track of where people are", to bring them back.',
-        }));
-    }
+    // A save that still has the old In The Reply choice keeps it (nothing is written here, the preset and
+    // its regexes handle it), so the settings below only apply to the written-after kind.
+    if (getSettings().internalStatesMode !== 'after') return;
 
     container.append(buildSettingNumber({
         key: 'internalStatesMaxTokens',
         label: 'Reply Budget',
         suffix: 'tokens',
-        help: 'Each update rewrites the whole block. Allow 3000 tokens or more. A block that has grown longer than this gets the room it needs, up to 16000.',
+        help: 'The whole block is rewritten every message, so give it room: 3000 or more.',
     }));
     container.append(buildSettingNumber({
         key: 'internalStatesContextMessages',
@@ -516,24 +455,41 @@ export function renderInternalStatesSettings(container, rerender) {
 }
 
 /**
- * Writing Rules, Character Image Prompts: how the list of image prompts is worded and placed. Its switch is in the card's header.
+ * The fork's switches, drawn at the foot of the Writing Rules tab.
  *
  * @param {HTMLElement} view
+ * @param {() => void} rerender
  */
-export function renderImagePromptSettings(view) {
-    view.append(buildSettingNumber({
-        key: 'imagePromptInjectDepth',
-        advanced: true,
-        label: 'Image Tag Depth',
-        suffix: 'messages back',
-        help: 'How far back from the newest message the list is inserted.',
+export function renderForkSettings(view, rerender) {
+    const imageHeading = document.createElement('h3');
+    imageHeading.className = 'sillynpc-section-title';
+    imageHeading.style.marginTop = '24px';
+    imageHeading.textContent = 'Character Image Prompts';
+    view.append(imageHeading);
+
+    view.append(buildSettingToggle({
+        key: 'imagePromptInject',
+        label: 'Send Image Prompts To The Model',
+        help: 'Lists the saved image prompt of every character who spoke or was named in the '
+            + 'last few messages, and asks the model to reuse those tags whenever it writes '
+            + 'an image prompt of its own.',
+        onChange: rerender,
     }));
-    view.append(buildSettingTextArea({
-        key: 'imagePromptInjectTemplate',
-        advanced: true,
-        label: 'Image Tag Wording',
-        help: '{{list}} is replaced with one line per character. Empty uses the built-in wording.',
-        recommended: DEFAULT_IMAGE_INJECT_TEMPLATE,
-        emptyNote: 'The built-in wording is sent.',
-    }));
+    if (getSettings().imagePromptInject) {
+        view.append(buildSettingNumber({
+            key: 'imagePromptInjectDepth',
+            advanced: true,
+            label: 'Image Tag Depth',
+            suffix: 'messages back',
+            help: 'How far back from the newest message the list is inserted.',
+        }));
+        view.append(buildSettingTextArea({
+            key: 'imagePromptInjectTemplate',
+            advanced: true,
+            label: 'Image Tag Wording',
+            help: '{{list}} is replaced with one line per character. Empty uses the built-in wording.',
+            recommended: DEFAULT_IMAGE_INJECT_TEMPLATE,
+            emptyNote: 'The built-in wording is sent.',
+        }));
+    }
 }

@@ -27,9 +27,6 @@ function store() {
 /** Fired after any change to the record, so the vectors can follow it. */
 export const RIVALRY_CHANGED_EVENT = 'sillynpc-rivalry-changed';
 
-/** Fired with a removed record's fight id, so what else that fight did can be taken back. */
-export const RIVALRY_REMOVED_EVENT = 'sillynpc-rivalry-removed';
-
 function save() {
     getContext()?.saveMetadataDebounced?.();
     // Not awaited: listeners only schedule work, and saving must never wait on them.
@@ -77,11 +74,10 @@ export function updateRecord(id, patch) {
 export function removeRecord(id) {
     const s = store();
     if (!s) return false;
-    const gone = s.records.find(r => r.id === id);
-    if (!gone) return false;
-    s.records = s.records.filter(r => r !== gone);
+    const before = s.records.length;
+    s.records = s.records.filter(r => r.id !== id);
+    if (s.records.length === before) return false;
     save();
-    if (gone.event) eventSource.emit(RIVALRY_REMOVED_EVENT, gone.event);
     return true;
 }
 

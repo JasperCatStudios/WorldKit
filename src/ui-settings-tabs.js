@@ -1,7 +1,18 @@
 import { getSettings, saveSettings } from './settings.js';
 import { pickAndProcessImages, resolveImageFolder, describeSaveDestination } from './utils.js';
-import { buildSettingSelect, buildSettingToggle, buildSettingSlider, buildSettingNumber, updateAllExtensionThemes, applyPortraitFraming, applySpeechPadding } from './ui-shared.js';
+import { promptListAvailable } from './prompt-slot.js';
+import { applyDialogueFormatPrompt } from './dialogue-format.js';
+import { applyDelivery, syncDeliveryScripts } from './delivery.js';
+import { buildDeliveryPlacement, buildDeliveryChecker } from './ui-delivery-check.js';
+import { buildIdentitySettings } from './ui-identity.js';
+import { buildSceneHeaderSettings } from './ui-scene-header-prompt.js';
+import { buildSoundSettings } from './ui-sound.js';
+import { buildResultInjectionPanel } from './ui-result-injection.js';
+import { buildSettingSelect, buildSettingToggle, buildSettingTextArea, buildSettingSlider, buildSettingNumber, updateAllExtensionThemes, applyPortraitFraming, applySpeechPadding } from './ui-shared.js';
+import { buildPromptEditor, buildPromptBudget } from './ui-prompts.js';
 import { buildContextSaverControls } from './ui-context-savers.js';
+import { renderBanList } from './ui-banlist.js';
+import { promptById } from './prompts.js';
 import { world_names } from '../../../../world-info.js';
 import { extension_settings } from '../../../../extensions.js';
 import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../../../popup.js';
@@ -11,9 +22,8 @@ import { getSecretLabelById } from '../../../../secrets.js';
 import { getRequestHeaders } from '../../../../../script.js';
 import { getContext } from '../../../../extensions.js';
 import { clearRuns } from './default-portraits.js';
-import { addFace, removeFace, touchFace } from './face-pool-core.js';
 import { triggerReprocess } from './chat.js';
-import { buildStrangerVoices } from './ui-character-extras.js';
+import { renderForkSettings, buildStrangerVoices } from './ui-character-extras.js';
 import { renderFactionSettings } from './ui-faction.js';
 import { renderDeliveryStyles } from './ui-delivery-styles.js';
 
@@ -32,27 +42,12 @@ export function renderAppearanceView(view, onReprocessMessages, updateExtensionT
     const reprocess = () => onReprocessMessages();
     const rerender = () => renderAppearanceView(view, onReprocessMessages, updateExtensionTheme);
 
-    // Each part of the page sits under a header of its own, styled like Colour below, so the faction
-    // palettes and the typography menu no longer read as loose rows under the artwork settings.
-    const heading = (text, first = false) => {
-        const h = document.createElement('h3');
-        h.className = 'sillynpc-section-title';
-        if (!first) h.style.marginTop = '20px';
-        h.textContent = text;
-        view.append(h);
-    };
-
-    heading('Faction Themes', true);
+    const title = document.createElement('h3');
+    title.className = 'sillynpc-section-title';
+    title.textContent = 'Chat & Menu Styling';
+    view.appendChild(title);
     try { renderFactionSettings(view, rerender); } catch (err) { console.warn('[Worldkit] faction settings failed', err); }
-
-    heading('Tonal Typography');
-    const typographyIntro = document.createElement('small');
-    typographyIntro.className = 'notes';
-    typographyIntro.textContent = 'How each delivery tag ([whisper], [shout], ...) looks in the chat. Open the list to change a tag\'s size, weight, font and effects.';
-    view.append(typographyIntro);
     try { renderDeliveryStyles(view, rerender); } catch (err) { console.warn('[Worldkit] delivery styles failed', err); }
-
-    heading('Chat & Menu Styling');
 
     view.append(buildSettingSlider({
         key: 'menuFontScale',
@@ -133,6 +128,218 @@ export function renderAppearanceView(view, onReprocessMessages, updateExtensionT
 }
 
 /**
+ * What the model is asked to write, and how what it writes is read back.
+ *
+ * A tab of its own because these three - the dialogue format, the narrator rules and the
+ * ban list - are one job done three ways, and they were scattered across two tabs, one of
+ * which was called Settings and held the popup size as well.
+ *
+ * The reading half belongs with them rather than with the styling: "Not Speakers" and
+ * lenient matching decide what counts as somebody talking, which is the same question the
+ * dialogue format asks the model to make easy.
+ */
+export function renderWritingRulesView(view, onReprocessMessages) {
+    if (!view) return;
+
+    view.replaceChildren();
+    const reprocess = () => onReprocessMessages();
+    const rerender = () => renderWritingRulesView(view, onReprocessMessages);
+
+    const title = document.createElement('h3');
+    title.className = 'sillynpc-section-title';
+    title.textContent = 'What The Model Is Asked To Write';
+    view.appendChild(title);
+
+    const intro = document.createElement('p');
+    intro.className = 'notes sillynpc-tab-intro';
+    intro.textContent = 'Everything here is sent with your messages, and each is placed '
+        + 'rather than merely worded: where an instruction sits in the prompt decides '
+        + 'whether it holds. Only the dialogue format is on to begin with, because the '
+        + 'rest of the extension reads what it asks for.';
+    view.appendChild(intro);
+
+    const formatHeading = document.createElement('h4');
+    formatHeading.className = 'sillynpc-subsection-title';
+    formatHeading.textContent = 'Dialogue Formatting';
+    view.append(formatHeading);
+
+    view.append(buildSettingToggle({
+        key: 'dialogueFormatEnabled',
+        label: 'Ask The Model To Format Dialogue',
+        help: 'Sends the Dialogue Format prompt with every message, asking for a speaker '
+            + 'line - the name in brackets before each line, like \u27e6Name\u27e7 "Hello." - which is what avatars, speech '
+            + 'blocks and colours all read. Without it, whether your chat is decorated '
+            + 'depends on your persona or preset happening to ask for the same thing, and '
+            + 'switching either one silently stops all of it.',
+        onChange: rerender,
+    }));
+    if (getSettings().dialogueFormatEnabled) {
+        view.append(buildPromptEditor(promptById('dialogueFormat')));
+        if (promptListAvailable()) {
+            view.append(buildSettingToggle({
+                key: 'dialogueFormatInPromptList',
+                label: "Manage In SillyTavern's Prompt List",
+                help: "Puts the dialogue format into SillyTavern's own prompt list, under AI Response Configuration, where it can be dragged among the system prompts, given another depth, or switched off beside everything else. It goes in as In-Chat at depth 0, which is where it already sits, so switching this on moves nothing until you move it. The entry is kept in your chat completion preset: it is exported with that preset, and loading a different one drops it until Worldkit puts it back. The text stays here - the list owns only where it goes and whether it is sent. Chat Completion only: there is no such list on Text Completion.",
+                onChange: () => {
+                    // At once rather than at the next message: the list entry is
+                    // what makes the block appear there at all, and a setting whose
+                    // effect waits for a send reads as a setting that did nothing.
+                    applyDialogueFormatPrompt();
+                    rerender();
+                },
+            }));
+        }
+        // Hidden rather than disabled when the list owns the block. There is no extension
+        // injection left to give a depth to then - the entry in the list is the injection,
+        // and its own depth field is the one that means anything.
+        if (!getSettings().dialogueFormatInPromptList) view.append(buildSettingNumber({
+            key: 'dialogueFormatDepth',
+            advanced: true,
+            label: 'Format Reminder Depth',
+            suffix: 'messages back',
+            help: 'How far back from the newest message the prompt above is inserted. 0 '
+                + 'puts it after the newest one, so it is the last thing the model reads '
+                + 'before answering - which is where a layout rule holds best, and why it '
+                + 'is the default. Raise it only if it crowds something you would rather '
+                + 'have last.',
+        }));
+    }
+
+    const deliveryHeading = document.createElement('h4');
+    deliveryHeading.className = 'sillynpc-subsection-title';
+    deliveryHeading.textContent = 'Delivery Tags';
+    view.append(deliveryHeading);
+    const appearanceNote = document.createElement('small');
+    appearanceNote.className = 'notes';
+    appearanceNote.textContent = 'How tagged lines look (size, weight, spacing, font, underline, effects) is set in the Appearance tab, under Tonal Typography. '
+        + 'The same place lets you hear each tag with an ElevenLabs voice. This page only decides whether the tags are used and what the model is told.';
+    view.append(appearanceNote);
+    view.append(buildSettingToggle({
+        key: 'deliveryTagsEnabled',
+        label: 'Ask The Model To Mark How Lines Are Said',
+        help: 'The model wraps a line in a delivery tag when it is said in a notable way, like [whisper]"I know."[/whisper]. '
+            + 'The saved message keeps the tags; two SillyTavern regex scripts (see the Regex list) show them styled and the look '
+            + 'of each is set under Appearance. A voice that understands them (Eleven v4, v4 Turbo, v3) is told the delivery with the '
+            + 'closing tag dropped; any other voice reads only the words. Smaller models sometimes forget a tag, and then the line shows plain.',
+        onChange: () => { applyDelivery({ force: true }); rerender(); },
+    }));
+    if (getSettings().deliveryTagsEnabled) {
+        view.append(buildPromptEditor(promptById('deliveryTags')));
+        view.append(buildDeliveryPlacement(rerender));
+        view.append(buildSettingToggle({
+            key: 'deliverySaverOn',
+            label: 'Hide Delivery Tags From The Model In Older Messages',
+            help: 'Takes the tags out of what is sent back to the model, from the depth below. Saves a few tokens a turn; the model then sees '
+                + 'fewer examples of its own tags, so it may use them less.',
+            onChange: () => { syncDeliveryScripts(); },
+        }));
+        view.append(buildSettingNumber({
+            key: 'deliverySaverDepth',
+            advanced: true,
+            label: 'Hide From This Many Messages Back',
+            suffix: 'messages back',
+            help: '2 keeps the tags on the newest reply and removes them from older ones.',
+            onChange: () => { syncDeliveryScripts(); },
+        }));
+        view.append(buildDeliveryChecker());
+    }
+
+    view.append(buildIdentitySettings(rerender));
+
+    // The scene header: the Scene module reads the date, time, place and weather from it.
+    try { view.append(buildSceneHeaderSettings(rerender)); } catch (err) { console.warn('[Worldkit] scene header settings failed', err); }
+
+    // Sound effects: [sfx:name] chips.
+    try { view.append(buildSoundSettings(rerender)); } catch (err) { console.warn('[Worldkit] sound settings failed', err); }
+
+    // Knives (saved story twists kept on each character): when one is offered to the story. The twists themselves are on the profile.
+    const knivesHeading = document.createElement('h4');
+    knivesHeading.className = 'sillynpc-subsection-title';
+    knivesHeading.textContent = 'Knives';
+    view.append(knivesHeading);
+    try { view.append(buildResultInjectionPanel('knives')); } catch (err) { console.warn('[Worldkit] knives settings failed', err); }
+
+    const banHeading = document.createElement('h4');
+    banHeading.className = 'sillynpc-subsection-title';
+    banHeading.textContent = 'Ban List';
+    view.append(banHeading);
+
+    view.append(buildSettingToggle({
+        key: 'banListEnabled',
+        label: 'Stop The Model Repeating Itself',
+        help: 'Phrases you have banned are sent to the sampler where your backend takes '
+            + 'them, which means the model cannot write them - not that it is asked not '
+            + 'to. On an API that has no such thing they are asked for in the prompt '
+            + 'instead, and the panel says which of the two you are getting.',
+        onChange: rerender,
+    }));
+    if (getSettings().banListEnabled) {
+        const banPanel = document.createElement('div');
+        view.append(banPanel);
+        renderBanList(banPanel);
+
+        view.append(buildSettingNumber({
+            key: 'banScanDepth',
+            advanced: true,
+            label: 'Scan Depth',
+            suffix: 'replies',
+            help: 'How many of the model\'s own replies the scan reads. Your own messages '
+                + 'are skipped - your habits are not what this is for. 0 reads the whole '
+                + 'chat, which costs more and finds older habits.',
+        }));
+    }
+
+    const readingHeading = document.createElement('h3');
+    readingHeading.className = 'sillynpc-section-title';
+    readingHeading.style.marginTop = '24px';
+    readingHeading.textContent = 'How Its Writing Is Read';
+    view.append(readingHeading);
+
+    const readingNote = document.createElement('p');
+    readingNote.className = 'notes sillynpc-tab-intro';
+    readingNote.textContent = 'The other side of the same question: which of the words in a '
+        + 'reply are somebody speaking.';
+    view.append(readingNote);
+
+    view.append(buildSettingSelect({
+        key: 'speakerDetection',
+        label: 'Speaker Detection',
+        help: 'Speaker Tag reads only the tag the model is asked to write at the start of a '
+            + 'line, so a name in prose, or bold text from another extension, is never '
+            + 'taken for somebody speaking. Tag And Legacy also keeps the bold-colon and '
+            + 'name-in-prose matching, which is what to pick for chats written before the '
+            + 'tag existed.',
+        options: [
+            { value: 'marker', label: 'Speaker Tag only' },
+            { value: 'both', label: 'Tag and legacy styles' },
+            { value: 'legacy', label: 'Legacy styles only (upstream)' },
+        ],
+        onChange: () => { reprocess(); rerender(); },
+    }));
+    if (getSettings().speakerDetection !== 'legacy') {
+        view.append(buildMarkerPairControl(() => { reprocess(); rerender(); }));
+    }
+
+    view.append(buildSettingTextArea({
+        key: 'speakerIgnoreList',
+        label: 'Not Speakers',
+        help: 'Words the narrator writes in bold before a colon that are not people - DC, '
+            + 'Cost, Damage, Roll. One per line or separated by commas. Everything you '
+            + 'named in System Builder is already excluded, so stats and collections need '
+            + 'no entry here. A character who has a card is never ignored.',
+        onChange: reprocess,
+    }));
+    view.append(buildSettingToggle({
+        key: 'caseInsensitive',
+        label: 'Lenient Name Matching',
+        help: 'Matches character names regardless of uppercase/lowercase letters.',
+        onChange: reprocess,
+    }));
+
+    renderForkSettings(view, () => { reprocess(); rerender(); });
+}
+
+/**
  * The extension itself: whether it runs, how big its menu is, and how to see what it does.
  *
  * What is left of a tab called Settings once everything that belonged to a subject went to
@@ -160,12 +367,7 @@ export function renderAdvancedView(view, handlers = {}) {
         label: 'Enable Worldkit',
         help: 'The master switch. Off, nothing is decorated, no prompt is sent and the '
             + 'tracker reads nothing - your characters and everything they hold are kept.',
-        onChange: () => {
-            triggerReprocess();
-            // Weather and sprites draw over the page on their own, so they are told too.
-            import('./scene-weather.js').then(m => m.syncSceneWeather?.()).catch(() => { });
-            import('./scene-sprites.js').then(m => m.syncSceneSprites?.()).catch(() => { });
-        },
+        onChange: () => triggerReprocess(),
     }));
 
     view.append(buildSettingToggle({
@@ -233,36 +435,6 @@ export function renderAdvancedView(view, handlers = {}) {
         + 'character and of you, and deletes the files (the older user/images/sillynpc folder too). The cards themselves, '
         + 'and the faces for strangers, stay.';
     view.append(portraitNote);
-
-    const checkNote = document.createElement('p');
-    checkNote.className = 'notes sillynpc-tab-intro';
-    checkNote.textContent = 'Check portraits puts back portrait files a character lost from its list, moves any portrait '
-        + 'still kept inside the settings onto disk, and takes exact copies off each list. It deletes nothing. To put '
-        + 'back an older portrait by hand, use Find lost under the portrait in the character editor.';
-    view.append(checkNote);
-
-    const checkBtn = document.createElement('button');
-    checkBtn.type = 'button';
-    checkBtn.className = 'menu_button';
-    checkBtn.innerHTML = '<i class="fa-solid fa-stethoscope"></i> <span>Check portraits</span>';
-    checkBtn.addEventListener('click', async () => {
-        checkBtn.disabled = true;
-        try {
-            const { checkAllPortraits } = await import('./portraits.js');
-            const r = await checkAllPortraits();
-            const parts = [];
-            if (r.recovered) parts.push(`${r.recovered} put back`);
-            if (r.moved) parts.push(`${r.moved} moved to disk`);
-            if (r.folded) parts.push(`${r.folded} exact ${r.folded === 1 ? 'copy' : 'copies'} taken off`);
-            toastr.success(parts.length ? `Portraits: ${parts.join(', ')}.` : 'All portraits are in order.', PRODUCT_NAME);
-        } catch (err) {
-            console.error(LOG_PREFIX, 'Could not check portraits', err);
-            toastr.error(String(err.message || err), PRODUCT_NAME);
-        } finally {
-            checkBtn.disabled = false;
-        }
-    });
-    view.append(checkBtn);
 
     const wipeBtn = document.createElement('button');
     wipeBtn.type = 'button';
@@ -392,7 +564,6 @@ export function renderDefaultView(view, rerender) {
         tags.value = (entry.tags || []).join(', ');
         tags.addEventListener('change', () => {
             entry.tags = tags.value.split(',').map(t => t.trim()).filter(Boolean);
-            touchFace(entry);
             saveSettings();
         });
         cell.appendChild(tags);
@@ -407,7 +578,6 @@ export function renderDefaultView(view, rerender) {
         gender.value = entry.gender || '';
         gender.addEventListener('change', () => {
             entry.gender = gender.value;
-            touchFace(entry);
             saveSettings();
             rerender?.();
         });
@@ -419,12 +589,8 @@ export function renderDefaultView(view, rerender) {
         remove.innerHTML = '<i class="fa-solid fa-xmark"></i>';
         remove.title = 'Take this face out of the pool.';
         remove.addEventListener('click', () => {
-            // Remembered as taken out, so another open tab cannot put it back. The picture's file stays on disk.
-            const settings = getSettings();
-            const faces = { pool: [...settings.defaultImages], removed: settings.removedFaces || [] };
-            removeFace(faces, entry.src);
-            settings.defaultImages.splice(0, settings.defaultImages.length, ...faces.pool);
-            settings.removedFaces = faces.removed;
+            const at = getSettings().defaultImages.indexOf(entry);
+            if (at !== -1) getSettings().defaultImages.splice(at, 1);
             saveSettings();
             // Anybody already wearing it is given another the next time they are drawn;
             // faceForCard checks that the face it remembers is still in the pool.
@@ -452,16 +618,11 @@ export function renderDefaultView(view, rerender) {
         try {
             const settings = getSettings();
             if (!Array.isArray(settings.defaultImages)) settings.defaultImages = [];
-            let same = 0;
             for (const dataUri of picked) {
                 const stored = await persistGeneratedImage(dataUri, 'default');
-                // The same picture added twice is one face: the writer hands back the file it already has.
-                const faces = { pool: settings.defaultImages, removed: settings.removedFaces || [] };
-                if (!addFace(faces, stored).added) same++;
-                settings.removedFaces = faces.removed;
+                settings.defaultImages.push({ src: stored, tags: [], gender: '' });
             }
             saveSettings();
-            if (same) toastr.info(`${same} of those ${same === 1 ? 'is' : 'are'} already in the pool, so ${same === 1 ? 'it was' : 'they were'} not added again.`, PRODUCT_NAME);
         } catch (err) {
             console.error(LOG_PREFIX, 'Could not add fallback portraits', err);
             toastr.error(String(err.message || err), PRODUCT_NAME);
@@ -498,4 +659,54 @@ export function renderDefaultView(view, rerender) {
         });
         view.appendChild(forget);
     }
+}
+
+/**
+ * The two strings the speaker tag is written between.
+ *
+ * Changing them does not rewrite the Dialogue Format prompt, because that text may be
+ * yours - the button beside it does, on request. Rewriting it silently would throw away
+ * edits, and leaving it silently would ask the model for one tag while reading another.
+ *
+ * @param {() => void} onChange Redraws the chat.
+ * @returns {HTMLElement}
+ */
+function buildMarkerPairControl(onChange) {
+    const wrap = document.createElement('div');
+    wrap.className = 'sillynpc-setting';
+    wrap.dataset.setting = 'speakerMarkerPair';
+
+    const row = document.createElement('div');
+    row.className = 'sillynpc-setting-row';
+    const label = document.createElement('label');
+    label.className = 'sillynpc-setting-label';
+    label.textContent = 'Speaker Tag Brackets';
+    row.append(label);
+
+    const make = (key, placeholder) => {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'text_pole';
+        input.style.width = '5em';
+        input.maxLength = 8;
+        input.placeholder = placeholder;
+        input.value = getSettings()[key] ?? '';
+        input.addEventListener('change', () => {
+            getSettings()[key] = input.value.trim();
+            saveSettings();
+            onChange();
+        });
+        return input;
+    };
+    row.append(make('speakerMarkerOpen', 'open'), make('speakerMarkerClose', 'close'));
+    wrap.append(row);
+
+    const help = document.createElement('small');
+    help.className = 'notes';
+    help.style.cssText = 'display:block; margin-top:4px;';
+    help.textContent = 'The pair the speaker name is written between. After changing it, '
+        + 'press Restore Recommended under Dialogue Format so the model is asked for the '
+        + 'same pair that is being read.';
+    wrap.append(help);
+    return wrap;
 }

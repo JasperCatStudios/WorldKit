@@ -48,7 +48,7 @@ export async function exportCharacterFile(chars) {
 }
 
 /** Which of the incoming names are already in use here. */
-export function collidingNames(payload) {
+function collidingNames(payload) {
     const here = new Set((getSettings().characters || [])
         .map(c => String(c.name || '').toLowerCase()));
     return payload.characters
@@ -64,7 +64,7 @@ export function collidingNames(payload) {
  *
  * @returns {Promise<string|null>} 'rename' | 'overwrite' | 'skip', or null if cancelled.
  */
-export async function askAboutCollisions(names) {
+async function askAboutCollisions(names) {
     const wrap = document.createElement('div');
     wrap.className = 'sillynpc-import-collision';
 

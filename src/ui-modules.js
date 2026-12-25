@@ -1,10 +1,7 @@
-import { makeSwitch } from './ui-scene-fold.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import { buildResultInjectionPanel } from './ui-result-injection.js';
 import { buildLevelingPanel } from './ui-leveling.js';
 import { renderVoiceSettings } from './ui-character-extras.js';
-import { refreshSpeakButtons } from './tts.js';
-import { applyDeliveryPrompt } from './delivery.js';
 import { getSettings, saveSettings } from './settings.js';
 import { moduleSends, setModuleSends } from './context-blocks.js';
 import { getModulePane, moduleLoadState, onModuleLoad, missingModuleText } from './module-panes.js';
@@ -45,7 +42,7 @@ export const MODULES = [
         id: 'combat',
         name: 'Combat',
         icon: 'fa-khanda',
-        blurb: 'Duels and sparring by a world\'s rules: Fire Emblem, Bleach, Black Clover, or your own (made in World Management).',
+        blurb: 'Duels and sparring by the rules of a world type: Fire Emblem, Bleach, Black Clover, or your own.',
         // Drawn by modules/combat/combat.js through registerModulePane, not borrowed from a drawer.
         render: true,
     },
@@ -53,7 +50,7 @@ export const MODULES = [
         id: 'activities',
         name: 'Activities',
         icon: 'fa-seedling',
-        blurb: 'Things to do with a character: tea, meals, cooking, fishing, crafting, study, drills, games, missions and maps to explore.',
+        blurb: 'Things to do with a character: tea, cooking, fishing, gardening, crafting and study. Beta: more is planned.',
         // Drawn by modules/activities/activities.js through registerModulePane.
         render: true,
     },
@@ -90,20 +87,13 @@ function holder() {
 }
 
 /** Gives every borrowed panel back when the tab is no longer on screen. */
-const returnWatchers = new WeakMap();
 function returnWhenGone(view, borrowed) {
-    // One watcher per view: each redraw of the tab added another, all watching the whole page
-    // until the menu closed.
-    returnWatchers.get(view)?.disconnect();
     const observer = new MutationObserver(() => {
         if (view.isConnected) return;
         observer.disconnect();
-        for (const panel of borrowed) if (!panel.isConnected) holder().append(panel);
-        // And any panel a module drew again in place while it was here.
-        reclaimBorrowed(view);
+        for (const panel of borrowed) holder().append(panel);
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    returnWatchers.set(view, observer);
 }
 
 /**
@@ -137,6 +127,20 @@ function watchForMissing(view, mods) {
         if (mods.some(m => (m.render ? getModulePane(m.id) : document.querySelector(m.drawer)))) redraw();
     }, 500);
     watchers.set(view, stop);
+}
+
+/** A switch, as a labelled checkbox. */
+function makeSwitch(checked, onChange) {
+    const label = document.createElement('label');
+    label.className = 'sillynpc-switch';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = !!checked;
+    input.addEventListener('change', () => onChange(input.checked));
+    const slider = document.createElement('span');
+    slider.className = 'sillynpc-switch-slider';
+    label.append(input, slider);
+    return label;
 }
 
 /** Which pane was open last, kept for the session so redrawing the tab does not jump back. */
@@ -194,9 +198,8 @@ export function renderModulesView(view) {
         head.className = 'sillynpc-pane-head';
         const text = document.createElement('small');
         text.className = 'notes';
-        text.textContent = 'Characters read aloud through AllTalk, Chatterbox or ElevenLabs, a voice each. Off, nothing is read and the voice engine is never contacted.';
-        // Drawn again on a change, so the voice lists below fill in (they ask the voice server only while voices are on).
-        head.append(text, makeSwitch(getSettings().ttsEnabled, (on) => { getSettings().ttsEnabled = on; saveSettings(); refreshSpeakButtons(); applyDeliveryPrompt(); redrawWhenIdle(view, () => renderModulesView(view)); }));
+        text.textContent = 'Characters read aloud through AllTalk, a voice each. Off, nothing is read and AllTalk is never contacted.';
+        head.append(text, makeSwitch(getSettings().ttsEnabled, (on) => { getSettings().ttsEnabled = on; saveSettings(); }));
         pane.append(head);
         renderVoiceSettings(pane);
     });
@@ -206,7 +209,7 @@ export function renderModulesView(view) {
         const intro = document.createElement('p');
         intro.className = 'notes';
         intro.textContent = 'Every module can send your persona and what other extensions remember (VectFox, '
-            + 'Summaryception, WorldKit Cognition) with its requests. Which modules do is chosen on each module\'s tab; the limits are here. '
+            + 'Summaryception) with its requests. Which modules do is chosen on each module\'s tab; the limits are here. '
             + 'The memory is what those extensions put in the story prompt at the last main-chat reply.';
         pane.append(intro);
 
@@ -312,12 +315,9 @@ export function renderModulesView(view) {
                 const box = panel.querySelector(mod.enableBox);
                 if (box) {
                     head.append(makeSwitch(box.checked, (on) => {
-                        // The module may have drawn its panel again since (the Phone does on a
-                        // language change): the box on the page now, not the one found then.
-                        const now = document.querySelector(`${mod.drawer} ${mod.enableBox}`) || box;
-                        now.checked = on;
+                        box.checked = on;
                         // jQuery handlers hear a native event, so one dispatch reaches them.
-                        now.dispatchEvent(new Event('change', { bubbles: true }));
+                        box.dispatchEvent(new Event('change', { bubbles: true }));
                     }));
                     // The pane's switch is that checkbox, so the second copy is hidden.
                     (box.closest('label') || box).classList.add('sillynpc-hidden');

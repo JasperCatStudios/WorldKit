@@ -8,13 +8,12 @@ import { debugLog } from './constants.js';
 import { dressWithTheme } from './tracker-theme-setting.js';
 import { vitalsBlockHtml, vitalsToText } from './vitals-core.js';
 import { isEditingIn } from './ui-edit-guard.js';
-import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
 import { vitalsSettings, vitalsStore, latestReplyId, runVitalsUpdate, editVitalsText, VITALS_CHANGED_EVENT } from './vitals.js';
 
 /**
- * The Vitals section under a reply (fork), drawn right below the Internal States block. The
- * block is dressed by the chosen look, or by the display regexes (regex/vitals/Worldkit-Vitals-Bars.json),
- * then made safe to insert. It is never part of the message text.
+ * The Vitals section under a reply (fork), drawn right below the Bond Tracker's section. The
+ * block is dressed by the display regexes (regex/vitals/Worldkit-Vitals-Bars.json) the same way the
+ * bond block is, then made safe to insert. It is never part of the message text.
  */
 
 const busy = new Set();
@@ -23,13 +22,13 @@ const editing = new Set();
 /** What was typed in each open edit box, by "id:swipe", so a redraw puts it back instead of the saved numbers. */
 const drafts = new Map();
 
-/** Puts the section under the Internal States block when there is one. */
+/** Puts the section under the bond section when there is one, so Status reads after Bonds. */
 function place(mesEl, section) {
-    const anchor = mesEl.querySelector('.sillynpc-internal-states')
+    const anchor = mesEl.querySelector('.sillynpc-bond-section:not(.sillynpc-vitals-section):not(.sillynpc-inventory-section)')
+        || mesEl.querySelector('.sillynpc-internal-states')
         || mesEl.querySelector('.sillynpc-status-box')
         || mesEl.querySelector('.mes_text');
     anchor?.insertAdjacentElement('afterend', section);
-    hideTextCopy(mesEl, 'VITALS');
 }
 
 function dress(html) {
@@ -48,7 +47,6 @@ function dress(html) {
 export function drawVitalsSection(mesEl) {
     if (!mesEl) return;
     mesEl.querySelector(':scope .sillynpc-vitals-section')?.remove();
-    showTextCopy(mesEl, 'VITALS');
     const settings = vitalsSettings();
     if (!settings.enabled || !getSettings().enabled) return;
     const id = Number(mesEl.getAttribute('mesid'));
@@ -62,7 +60,7 @@ export function drawVitalsSection(mesEl) {
     if (!record && !latest) return;
 
     const section = document.createElement('div');
-    section.className = 'sillynpc-vitals-section sillynpc-tracker-section';
+    section.className = 'sillynpc-vitals-section sillynpc-bond-section';
     const bar = document.createElement('div');
     bar.className = 'sillynpc-is-bar';
     const title = document.createElement('span');
