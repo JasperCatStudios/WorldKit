@@ -250,6 +250,8 @@
     border-radius: 6px;
 }
 
+/* SillyTavern makes a button as narrow as its longest word: "Skip to the end" stood in four lines and was cut off. */
+.snpc-fight .menu_button { width: max-content; max-width: 100%; }
 .snpc-fight .menu_button {
     color: #eee7da;
     background: linear-gradient(#504b43, #34312d);
@@ -1055,6 +1057,8 @@
     .snpc-fight:is(.is-map, .is-setup) { --wk-top: var(--topBarBlockSize, 35px); width: 100vw; max-width: 100vw; height: calc(100vh - var(--wk-top)); height: calc(100dvh - var(--wk-top)); padding: 8px 10px 12px; border-radius: 0; gap: 6px; }
     .is-map .snpc-fight-main { flex: none; }
     .is-map .snpc-fight-chat { flex: none; }
+    /* Stacked under the map there is no height left to share, so it takes its own; without this the talk spilled out of its frame. */
+    .is-map .snpc-fight-chat-content { flex: none; }
     .is-map .snpc-fight-chat .snpc-fight-log, .is-map .snpc-fight-chat-log { flex: none; max-height: 240px; }
     .is-map .wk-map-field { width: min(100%, calc((100vh - var(--wk-top) - 310px) * 0.75)); width: min(100%, calc((100dvh - var(--wk-top) - 310px) * 0.75)); }
 }

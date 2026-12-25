@@ -442,6 +442,7 @@ async function startGame(type) {
     keepTalk({ leaving: true, final: true });
     gameSession++;                     // invalidate any timers from the previous game
     gameState.active = true;
+    gameState.settingUp = true;        // nothing is dealt yet: see renderGameArea
     gameState.gameType = type;
     gameState.winner = null;
     gameState.chatLog = [];
@@ -462,8 +463,9 @@ async function startGame(type) {
     // Left, closed or another game started while the opponent got ready.
     if (sess !== gameSession || !gameState.active || gameState.gameType !== type) return;
 
-    if (type === 'chess') initChessGame();
-    else if (type === 'ttt') initTicTacToe();
+    if (type === 'chess') { initChessGame(); return; } // it may still wait for its rules file
+    gameState.settingUp = false;
+    if (type === 'ttt') initTicTacToe();
     else if (type === 'bs') initBattleship();
     else if (type === 'bj') initBlackjack();
     else if (type === 'rps') initRps();
@@ -488,6 +490,7 @@ function initChessGame() {
         }
         setTimeout(initChessGame, 150); return;
     }
+    gameState.settingUp = false;
     chessLoadTries = 0;
     chessInstance = new Chess();
     gameState.selectedSquare = null;
@@ -1752,12 +1755,13 @@ async function launchTable(type, names, { dealer = '', partner = '' } = {}) {
     gameState.winners = null;
     gameState.opponentName = names[0];
     gameState.dispositions = {};
-    if (type === 'bottle') { gameState.table = { names, engine: false }; bottleStart(names); return; }
+    if (type === 'bottle') { gameState.settingUp = false; gameState.table = { names, engine: false }; bottleStart(names); return; }
     if (names.length === 1) {
         gameState.table = null;
         $('#rpg-game-canvas').html('<div class="rpg-game-loading"><i class="fa-solid fa-circle-notch fa-spin"></i> ' + t('opp_getting_ready') + '</div>');
         try { await determineDisposition(); } catch (e) { /* played fair */ }
         if (sess !== gameSession) return;
+        gameState.settingUp = false;
         startClassic(type);
         return;
     }
@@ -1765,6 +1769,7 @@ async function launchTable(type, names, { dealer = '', partner = '' } = {}) {
     $('#rpg-game-canvas').html('<div class="rpg-game-loading"><i class="fa-solid fa-circle-notch fa-spin"></i> ' + t('opp_getting_ready') + '</div>');
     try { await determineDispositions(names); } catch (e) { /* played fair */ }
     if (sess !== gameSession) return;
+    gameState.settingUp = false;
     initTableGame(type);
 }
 
@@ -2361,6 +2366,9 @@ function settleCards(table, before) {
 
 function renderGameArea() {
     const canvas = $('#rpg-game-canvas');
+    // Somebody is still picking who sits down, or the opponent is getting ready: there is no game to draw yet, and
+    // the window opened again shows that same screen, with what was picked in it.
+    if (gameState.active && gameState.settingUp && canvas.children().length) return;
     const cardsBefore = cardsOn(canvas[0]);
     Promise.resolve().then(() => settleCards(canvas[0], cardsBefore));
     canvas.empty();

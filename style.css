@@ -1096,6 +1096,10 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     display: inline-flex;
     align-items: center;
     gap: var(--sillynpc-space-sm);
+    /* On a phone the bar is wider than the page: without this, Select all slid off its left edge. */
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 100%;
 }
 
 /* Destructive, and it is the button the count lives on, so it is the one that looks it. */

@@ -4217,7 +4217,17 @@ function renderTabs() {
     }
 }
 
+let cardsKey = null;
+/** A card added, renamed or moved to another faction while the phone is open: its thread goes along at the next draw, not at the next chat. */
+function followNewCards() {
+    const key = [...characters].map(c => c.name).join('\n');
+    if (key === cardsKey) return;
+    const first = cardsKey === null;
+    cardsKey = key;
+    if (!first) followContacts();
+}
 function renderBubbles(force) {
+    followNewCards();
     if (force) lastSig = '';
     ensureLayer();
     const layer = document.getElementById('rph-layer');

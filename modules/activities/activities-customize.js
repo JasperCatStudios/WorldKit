@@ -127,7 +127,7 @@ export function renderCustomize(host, { changed }) {
                 : `Press "Make an editable copy of ${active.name}". The copy is chosen for you automatically and the cards for names, wording, study and the rest appear below it.`,
             'the Fire Emblem preset has six activities, its own wording and its own lists. Copy it and change them for your world.');
         const copy = el('button', 'menu_button', raw ? 'Make another copy' : `Make an editable copy of ${active.name}`);
-        copy.style.cssText = 'white-space: normal; max-width: 100%;';
+        copy.style.cssText = 'white-space: normal; width: auto; min-width: 0; max-width: 100%; height: auto; box-sizing: border-box; margin-left: 0; margin-right: 0;';
         copy.type = 'button';
         copy.addEventListener('click', () => {
             const source = raw || (BUILT_IN_PRESETS[active.id] ? JSON.parse(JSON.stringify(BUILT_IN_PRESETS[active.id])) : JSON.parse(JSON.stringify(GENERIC_PRESET)));
