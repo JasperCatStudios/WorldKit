@@ -19,7 +19,7 @@ import { chooseSoundCategories } from './ui-sound-library.js';
 import { soundSettings, saveSoundSettings, loadSoundMap, forgetSoundMap, effectiveMapUrl } from './sound-runtime.js';
 import {
     DEFAULT_KIT_URL, KIT_AREAS, isKitUrl, kitFolderName, kitFileUrl, normalizeCatalog, groupCatalog, scriptsFromFile, mergeRegexScripts,
-    formatBytes, kitPlace, kitPageUrl, packFileUrl,
+    formatBytes, fitWords, kitPlace, kitPageUrl, packFileUrl,
 } from './content-kit.js';
 import { chosenPacks, readRemote, fetchRemote, remoteUrl, downloadPack, removePack } from './kit-store.js';
 import { exploreRows } from './ui-kit-explore.js';
@@ -55,7 +55,7 @@ const el = (tag, className, text) => {
 };
 
 /** 'unknown' until checked, then 'missing' (not installed), 'ready' (catalog read) or 'broken' (installed, no catalog). */
-const state = { status: 'unknown', place: '', sharedToo: false, forAll: null, catalog: null, busy: '', message: '', open: new Set(['worlds']), remote: null, progress: '', found: new Map(), scanned: false, scanning: false };
+const state = { status: 'unknown', place: '', sharedToo: false, forAll: null, catalog: null, busy: '', message: '', open: new Set(['worlds']), remote: null, progress: '', found: new Map(), foundIn: '', scanned: false, scanning: false };
 
 /** Asks GitHub what there is. Only the list is read; nothing is downloaded. */
 async function loadRemote() {
@@ -90,6 +90,9 @@ async function loadRemote() {
 const listing = () => (state.status === 'ready' ? state.catalog : state.remote?.listing);
 /** What goes into Worldkit's own lists, and so can be found there and taken out again. */
 const IMPORTS = new Set(['system', 'world', 'characters', 'families', 'lorebook', 'items', 'scenes', 'regex', 'sounds', 'workflow']);
+
+/** Of those, what belongs to one world. */
+const WORLD_OWN = new Set(['characters', 'families', 'items', 'scenes']);
 
 const savedUrl = () => {
     const url = String(getSettings().contentKitUrl || '').trim();
@@ -513,18 +516,19 @@ async function footprint(item) {
     };
 }
 
-/** Looks at every importable item once and remembers which ones are in your settings; redrawn when it is done. */
+/** Looks at every importable item once and remembers which ones are in your settings. True when the list has to be drawn again. */
 async function scanInstalled() {
     state.scanning = true;
     // Marked at the start: an import or removal while this runs clears it again, and the next look
     // then scans once more instead of keeping this scan's older answer.
     state.scanned = true;
     const found = new Map();
+    const world = openWorld();
     // Read from GitHub, only what was imported from here is looked at: opening the page must not fetch the whole list.
     const online = state.status !== 'ready';
     const imported = new Set(getSettings().kitImported || []);
     for (const item of listing()?.items || []) {
-        if (item.pack || !IMPORTS.has(item.type) || (online && item.type !== 'workflow' && !imported.has(item.file))) continue;
+        if (item.pack || !IMPORTS.has(item.type) || (online && !['workflow', 'families'].includes(item.type) && !imported.has(item.file))) continue;
         try {
             const f = await footprint(item);
             if (f) found.set(item.file, f);
@@ -532,9 +536,16 @@ async function scanInstalled() {
             console.warn(LOG_PREFIX, `Content Kit could not check ${item.file}`, err);
         }
     }
-    state.found = found;
     state.scanning = false;
+    if (world !== openWorld()) { state.scanned = false; return true; }   // another world was opened meanwhile: this answer is not about it
+    const changed = [...found.keys()].join('\n') !== [...state.found.keys()].join('\n');
+    state.found = found;
+    state.foundIn = world;
+    return changed;
 }
+
+/** The world that is open. Characters, items, places, family trees and circles are its own, so what is "installed" is too. */
+const openWorld = () => String(getSettings().activeSystem || '');
 
 /** Takes one item's import back out, after saying exactly what goes. */
 async function removeItem(item) {
@@ -596,6 +607,37 @@ function button(label, icon, onClick, { title = '', disabled = false } = {}) {
     return b;
 }
 
+/** The families files read so far, by address and name, so that drawing the page again reads nothing twice. */
+const familyFiles = new Map();
+let kinModule = null;
+
+/**
+ * Whether the people of a families file have a card in the open world. The file is read when its row comes on the screen,
+ * not before: it is small, but there are many. The line holds its place meanwhile, so nothing below it moves.
+ */
+function fitLine(item) {
+    const line = el('small', 'notes snpc-kit-fit', 'Looking for its characters...');
+    const key = `${savedUrl()}|${state.status}|${item.file}`;
+    const tell = () => {
+        const fit = kinModule.familiesFit(familyFiles.get(key));
+        line.textContent = !fit ? 'This is not a WorldKit families file.' : fitWords(fit);
+    };
+    if (kinModule && familyFiles.has(key)) { tell(); return line; }
+    const read = async () => {
+        try {
+            kinModule ||= await import('./cognition-kin.js');
+            if (!familyFiles.has(key)) familyFiles.set(key, JSON.parse(await fetchKitText(item.file)));
+            tell();
+        } catch (err) {
+            console.warn(LOG_PREFIX, `Content Kit could not read ${item.file}`, err);
+            line.textContent = 'Its characters could not be checked just now.';
+        }
+    };
+    const seen = new IntersectionObserver((entries) => { if (entries.some(e => e.isIntersecting)) { seen.disconnect(); read(); } }, { rootMargin: '200px' });
+    seen.observe(line);
+    return line;
+}
+
 function itemRow(item, rerender) {
     if (item.pack) return packRow(item, rerender);
     const row = el('div', 'sillynpc-setting-row');
@@ -610,8 +652,11 @@ function itemRow(item, rerender) {
             + 'your own instead, put files with the same names under data/<your user>/user/images/worldkit-art/.'
         : item.type === 'explore' ? `${item.description} Used straight from this download: switch on Explore maps in the Scene, then use the compass button.`
         : item.type === 'workflow' ? 'A ComfyUI workflow for the Phone. Import saves it in your profile\'s workflows folder (user/workflows).'
+        // Whether its characters are here is said by the row itself, so the catalog's standing advice is not repeated.
+        : item.type === 'families' ? item.description.replace(/\s*Import the characters first\./i, '').trim()
         : item.description;
     if (said) text.append(document.createElement('br'), el('small', 'notes', said));
+    if (item.type === 'families') text.append(document.createElement('br'), fitLine(item));
     row.append(text);
     if (item.type === 'art' || item.type === 'explore') return row;   // nothing to import: WorldKit reads it from the download
     if (item.link) {   // too big for the repository: it is kept elsewhere, and the browser opens the page
@@ -659,7 +704,8 @@ function itemRow(item, rerender) {
             state.busy = item.file;
             try {
                 const sentence = await removeItem(item);
-                if (sentence) rememberImport(item.file, false);
+                // What a world owns may still be in another world, so that file stays on the list of things to look for.
+                if (sentence && !WORLD_OWN.has(item.type)) rememberImport(item.file, false);
                 if (sentence) toastr.success(sentence, `${PRODUCT_NAME}: ${item.name}`);
             } catch (err) {
                 console.error(LOG_PREFIX, 'Content Kit remove failed', err);
@@ -785,7 +831,7 @@ function renderCatalog(view, rerender) {
         }
         for (const section of mine) {
             if (mine.length > 1) details.append(el('h4', 'snpc-kit-type', section.label));
-            if (section.type === 'families') details.append(el('p', 'notes', 'These go into the world you have open, for all its chats. Import the characters first: the trees find them by name.'));
+            if (section.type === 'families') details.append(el('p', 'notes', `These go into ${openWorld() ? `"${openWorld()}", ` : ''}the world you have open, for all its chats.`));
             for (const group of section.groups) details.append(...groupRows(section, group, rerender));
         }
         view.append(details);
@@ -823,13 +869,28 @@ function groupRows(section, group, rerender) {
     return [fold];
 }
 
+/**
+ * The page as the menu opens it. What is installed is looked up again each time: another world may be open by now, or
+ * something was deleted on its own page. The answer for another world is dropped at once, so its Update and Remove
+ * never stand where this world needs Import.
+ */
 export function renderContentKitView(view) {
     if (!view) return;
+    if (state.foundIn !== openWorld()) state.found = new Map();
+    state.scanned = false;
+    drawContentKit(view);
+}
+
+/** The page that is on the screen. */
+let shown = null;
+
+function drawContentKit(view) {
+    if (view.isConnected) shown = view;
     // The page stays where it was: an import redraws it, and it must not jump back to the top.
     const scroll = view.closest('.sillynpc-tab-panel')?.scrollTop ?? 0;
     view.replaceChildren();
     view.classList.add('snpc-content-kit');
-    const rerender = () => renderContentKitView(view);
+    const rerender = () => drawContentKit(view);
 
     view.append(el('h3', 'sillynpc-section-title', 'Content Kit'));
     view.append(el('p', 'notes sillynpc-tab-intro',
@@ -945,7 +1006,11 @@ export function renderContentKitView(view) {
         } else list.append(el('p', 'notes', 'Looking what there is...'));
     } else list.append(el('p', 'notes', 'Checking...'));
     // Which items are already in your settings is read in the background, then the list is drawn again with Remove buttons.
-    if (listing() && view.isConnected && !state.scanned && !state.scanning) scanInstalled().finally(() => { if (view.isConnected) redrawWhenIdle(view, rerender); });
+    if (listing() && view.isConnected && !state.scanned && !state.scanning) scanInstalled().then((changed) => {
+        // The page on the screen now: the menu may have been closed and opened again while this ran.
+        const now = shown;
+        if (now?.isConnected && (changed || !state.scanned)) redrawWhenIdle(now, () => drawContentKit(now));
+    });
 
     const panel = view.closest('.sillynpc-tab-panel');
     if (panel) panel.scrollTop = scroll;

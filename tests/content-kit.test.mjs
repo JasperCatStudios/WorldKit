@@ -108,3 +108,12 @@ test('Explore maps are arranged by series: the world map with its room maps, pla
     // Nothing could be read: the sets are still there to download.
     assert.deepEqual(exploreBySeries(items, null).map(s => s.rooms.length), [1, 1]);
 });
+
+test('a families row says how many of its people are in the open world', async () => {
+    const { fitWords } = await import('../src/content-kit.js');
+    assert.match(fitWords({ people: 5, here: 0 }), /^None of its characters are in this world yet\. Import them first/);
+    assert.equal(fitWords({ people: 5, here: 5 }), 'All 5 of its characters are in this world.');
+    assert.equal(fitWords({ people: 1, here: 1 }), 'Its one character is in this world.');
+    assert.equal(fitWords({ people: 5, here: 2 }), '2 of its 5 characters are in this world. The others show by name only.');
+    assert.doesNotMatch(fitWords({ people: 5, here: 2 }), /Import/);
+});

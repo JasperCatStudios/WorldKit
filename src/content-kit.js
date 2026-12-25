@@ -194,6 +194,14 @@ export function normalizeCatalog(raw) {
     return { version: Number(raw?.version) || 1, items };
 }
 
+/** What a families file's row says about its people: how many have a card in the open world. */
+export function fitWords({ people, here }) {
+    if (!people) return 'It names nobody.';
+    if (!here) return 'None of its characters are in this world yet. Import them first: the trees find them by name.';
+    if (here >= people) return `${people === 1 ? 'Its one character is' : `All ${people} of its characters are`} in this world.`;
+    return `${here} of its ${people} characters ${here === 1 ? 'is' : 'are'} in this world. The others show by name only.`;
+}
+
 /** The catalog arranged for the screen: one section per type in KIT_TYPES order, with sub-groups (regex looks). */
 export function groupCatalog(catalog) {
     const sections = [];
