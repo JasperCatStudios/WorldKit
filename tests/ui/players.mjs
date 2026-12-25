@@ -63,9 +63,6 @@ export function makePlayer(t, win, moveView) {
                 }
                 t.key('Space', { target: t.document.body });
             }
-        } else if (run.mechanic === 'target') {
-            while (Math.abs(moveView(run).mark - moveView(run).center) > run.cur.width / 8 && !run.over && run.phase === 'live') t.advance(2);
-            if (phone) t.tap(main().querySelector('.snpc-act-bigtap'), { hold: 1 }); else t.key('Space');
         }
     }
 

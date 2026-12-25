@@ -1,11 +1,9 @@
-import { zoneWidth, sweepMs, hitQuality } from './activity-harvest-core.js';
 import { newRange, stepRange, actRange, rangeView } from './activity-range-core.js';
 
 /**
  * Drill moves (fork): the rules of every kind of training drill, without the screen. A drill is data (see activity-drill-core.js); its
  * `mechanic` picks one of these moves:
  *
- *   target  a mark crosses a lane; press when it is inside the ring (the first drill kind).
  *   popup   marks pop up on a 3 by 3 field and fade; tap each one before it is gone. A quick tap is worth more.
  *   swipe   an arrow shows the way to strike; swipe (or press the arrow key) that way just as the ring closes.
  *   sigil   numbered points appear; draw through them in order before the spell fizzles.
@@ -22,7 +20,7 @@ import { newRange, stepRange, actRange, rangeView } from './activity-range-core.
  * `rng`, so a test can play any move. Pure: no DOM, no SillyTavern imports.
  */
 
-export const MOVE_MECHANICS = Object.freeze(['target', 'popup', 'swipe', 'sigil', 'beat', 'track']);
+export const MOVE_MECHANICS = Object.freeze(['popup', 'swipe', 'sigil', 'beat', 'track']);
 export const TWISTS = Object.freeze(['feint', 'fast', 'small']);
 export const TWIST_TEXT = Object.freeze({
     feint: 'Watch for feints: a fake mark, a flipped arrow, a false point or a ghost note.',
@@ -141,29 +139,8 @@ const SIGIL = {
 };
 
 /** The lane drill: the first drill kind, kept as it was (a mark crosses, press inside the ring), now with combos and twists. */
-const TARGET = {
-    start(s) {
-        const width = Math.min(0.9, zoneWidth(s.difficulty, s.assist) * (s.drill.ring || 1) * smaller(s));
-        const sweep = Math.round(sweepMs(s.difficulty, s.assist) / paceOf(s));
-        const wobble = clamp((s.drill.wobble || 0) + (s.twist === 'feint' ? 0.5 : 0), 0, 1.2);
-        s.cur = { center: 0.2 + s.rng() * 0.6, width, sweep, wobble, phase: s.rng() * Math.PI * 2, at: 0 };
-    },
-    step(s) { return s.cur.at > s.cur.sweep * 2 ? 'miss' : null; },
-    act(s, a) {
-        if (a.type !== 'press') return null;
-        return hitQuality(laneMark(s.cur), s.cur.center, s.cur.width);
-    },
-    view(s) { return { mark: laneMark(s.cur), center: s.cur.center, width: s.cur.width }; },
-};
-/** Where the lane mark is: across and back, with the wobble bending time so it seems to speed up and slow down. */
-export function laneMark(c) {
-    const t = Math.max(0, c.at);
-    const bent = Math.max(0, t + c.wobble * 0.35 * c.sweep * Math.sin((t / c.sweep) * Math.PI * 1.7 + c.phase));
-    const cycle = (bent / c.sweep) % 2;
-    return cycle <= 1 ? cycle : 2 - cycle;
-}
 
-const SEQUENTIAL = { popup: POPUP, swipe: SWIPE, sigil: SIGIL, target: TARGET };
+const SEQUENTIAL = { popup: POPUP, swipe: SWIPE, sigil: SIGIL };
 const GAP_MS = 520;
 
 /* ------------------------------------------------------------------ the beat lanes (notes overlap, so it has its own loop) */
@@ -199,7 +176,7 @@ function beatSpawn(s) {
  *           spar?: { tier: number } | null, rounds?: number }} [opts] `mechanic` overrides the drill's own (the exam mixes moves)
  */
 export function newMoveRun(drill, { difficulty = 'normal', assist = false, rng = Math.random, twist = '', mechanic = '', spar = null, rounds } = {}) {
-    const mech = MOVE_MECHANICS.includes(mechanic) ? mechanic : MOVE_MECHANICS.includes(drill?.mechanic) ? drill.mechanic : 'target';
+    const mech = MOVE_MECHANICS.includes(mechanic) ? mechanic : MOVE_MECHANICS.includes(drill?.mechanic) ? drill.mechanic : 'popup';
     const total = clamp(Math.round(Number(rounds) || Number(drill?.rounds) || 6), 3, 20);
     const s = {
         drill: { speed: 1, ring: 1, wobble: 0, ...drill }, mechanic: mech, difficulty: diffOf(difficulty), assist: Boolean(assist), rng,
@@ -285,7 +262,7 @@ function stepBeat(s, events) {
 }
 
 /**
- * The player acts: { type: 'press' } (target), { type: 'cell', cell } (popup), { type: 'dir', dir } (swipe), { type: 'point', index }
+ * The player acts: { type: 'cell', cell } (popup), { type: 'dir', dir } (swipe), { type: 'point', index }
  * (sigil), { type: 'lane', lane } (beat), { type: 'shot', x, y, reach? } (track: a point on the range, 0 to 1 across and down;
  * `reach` widens the targets for a finger or a keyboard aim) or { type: 'focus' } (track). Returns the events: a judged round, a 'progress' (a sigil point), or a 'stray' (a wrong
  * tap that breaks the combo but is not a round). `any: true` with 'dir' or 'lane' is the one-button way: the side is right by itself, and Good is the most.

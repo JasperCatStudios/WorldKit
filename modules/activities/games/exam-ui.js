@@ -2,6 +2,9 @@ import { judgeTest, judgeExam, examRewards, examScorecard, isPerfectTest } from 
 import { TWIST_TEXT } from '../../../src/activity-drill-moves-core.js';
 import { settleActivity, activitySettings, credentialItem, sfx } from '../activities-runtime.js';
 import { runDrill } from './drill-ui.js';
+import { runDrillGame } from './drill-game-ui.js';
+import { runArchery } from './archery-ui.js';
+import { gameText } from '../../../src/drill-games/index.js';
 import { resultCard } from './harvest-ui.js';
 
 /**
@@ -23,7 +26,9 @@ const el = (tag, className, text) => {
 };
 
 const percent = (n) => `${Math.round(n * 100)}%`;
-const MOVE_NAME = { target: 'the lane', popup: 'pop-up targets', swipe: 'strikes', sigil: 'a sigil', beat: 'the beat', track: 'a moving target' };
+const MOVE_NAME = { popup: 'pop-up targets', swipe: 'strikes', sigil: 'a sigil', beat: 'the beat', track: 'a moving target' };
+/** What a test is, in a few words: a game of its own, the range, or a move. */
+const testName = (test) => (test.game ? gameText(test.game).name : test.range ? 'ten shots at the range' : MOVE_NAME[test.mechanic] || '');
 const TWIST_NAME = { feint: 'Feints', fast: 'Faster', small: 'Smaller window' };
 
 /**
@@ -49,7 +54,7 @@ export function runExam(win, ctx) {
     win.setTitle(ctx.label, 'fa-certificate');
     win.setHelp([
         { title: 'The goal', text: `Pass every test to raise ${ctx.subjectLabel} from ${ctx.fromRung || 'no rank'} to ${ctx.toRung}. Passing earns a ${ctx.credentialName}.` },
-        { title: 'The tests', text: `${plan.length} drill${plan.length === 1 ? '' : 's'} in a row, each a different move. Each one needs a share of the points, shown before it starts. After the first, the ${words.examiner.toLowerCase()} adds a twist: feints, a faster pace or a smaller window.` },
+        { title: 'The tests', text: `${plan.length} drill${plan.length === 1 ? '' : 's'} in a row${plan.some(t => t.mechanic) ? ', each a different move' : ', each harder than the last'}. Each one needs a share of the points, shown before it starts.${plan.some(t => t.twist) ? ` After the first, the ${words.examiner.toLowerCase()} adds a twist: feints, a faster pace or a smaller window.` : ''}` },
         { title: 'The scorecard', text: 'The card shows every test: the one you are on, and a stamp on each one you have sat, with its score.' },
         { title: 'A second chance', text: `A perfect test (90% of the points or more) earns a second chance. You can hold one at a time. If you then fail a test, you can sit that test once more. Without one, the first test you fail ends the ${words.exam.toLowerCase()}.` },
         { title: 'Retrying', text: 'You can sit the exam again later. A failed attempt gives a little XP, and no rank or credential.' },
@@ -64,7 +69,7 @@ export function runExam(win, ctx) {
             const drill = drills[row.drill];
             const li = el('li', `snpc-exam-row is-${row.state}`);
             const what = el('span', 'snpc-exam-what');
-            what.append(el('strong', '', drill?.label || row.drill), el('small', '', ` ${MOVE_NAME[row.mechanic] || ''}${row.twist ? ` · ${TWIST_NAME[row.twist]}` : ''} · ${row.difficulty} · needs ${percent(row.need)}`));
+            what.append(el('strong', '', drill?.label || row.drill), el('small', '', ` ${testName(row)}${row.twist ? ` · ${TWIST_NAME[row.twist]}` : ''} · ${row.difficulty} · needs ${percent(row.need)}`));
             li.append(what);
             if (row.state === 'passed' || row.state === 'failed') {
                 const stamp = el('span', `snpc-exam-stamp is-${row.state}${row.index === stampAt ? ' is-new' : ''}`, `${row.state === 'passed' ? (row.perfect ? 'Perfect' : 'Passed') : 'Failed'} ${percent(row.score)}`);
@@ -105,7 +110,7 @@ export function runExam(win, ctx) {
         const test = plan[i];
         const drill = drills[test.drill];
         card(`Test ${i + 1} of ${plan.length}: ${drill.label}`, [
-            `This one is ${MOVE_NAME[test.mechanic] || 'the drill'}, ${drill.rounds} rounds, ${test.difficulty} setting.`,
+            test.mechanic ? `This one is ${testName(test) || 'the drill'}, ${drill.rounds} rounds, ${test.difficulty} setting.` : `This one is ${testName(test)}, on the ${test.difficulty} setting.`,
             ...(test.twist ? [`${examiner}'s twist: ${TWIST_TEXT[test.twist]}`] : []),
             `You need ${percent(test.need)} of the points to pass.`,
             'Press Begin when you are ready. The box above the drill says what to do and which keys to use.',
@@ -115,6 +120,9 @@ export function runExam(win, ctx) {
     function begin(i) {
         const test = plan[i];
         sfx('activity_exam_begin');
+        const common = { label: ctx.label, drill: drills[test.drill], difficulty: test.difficulty, keepTalk: true, rng: ctx.rng, data: ctx.data, card: ctx.card, onLeave: ctx.onLeave, onAgain: ctx.onAgain, onFinish: (run) => verdictOf(i, run) };
+        if (test.game) { drillNow = runDrillGame(win, { ...common, partner: '', teacher: ctx.examiner, game: test.game }); return; }
+        if (test.range) { drillNow = runArchery(win, { ...common, partner: '', weapon: test.range, aim: ctx.aim || 'point', help: test.difficulty !== 'hard', me: ctx.me, bestKey: '' }); return; }
         drillNow = runDrill(win, {
             partner: '', label: ctx.label, drill: drills[test.drill], difficulty: test.difficulty, keepTalk: true,
             mechanic: test.mechanic || '', twist: test.twist || '', rng: ctx.rng,

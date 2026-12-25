@@ -184,7 +184,9 @@ test('the built-in drills have their own moves', () => {
     assert.equal(normalizeDrill(GENERIC_DRILLS.target).mechanic, 'popup');
     assert.equal(normalizeDrill(GENERIC_DRILLS.moving).mechanic, 'track');
     assert.equal(normalizeDrill({ id: 'x', mechanic: 'sigil' }).mechanic, 'sigil');
-    assert.equal(normalizeDrill({ id: 'x', mechanic: 'nonsense' }).mechanic, 'target');
+    assert.equal(normalizeDrill({ id: 'x', mechanic: 'nonsense' }).mechanic, 'popup');
+    assert.equal(normalizeDrill({ id: 'x', mechanic: 'target' }).mechanic, 'popup', 'the lane with the green ring is gone: an old drill of it pops up now');
+    assert.equal(normalizeDrill({ id: 'x', game: 'axe' }).game, 'axe'); assert.equal(normalizeDrill({ id: 'x', game: 'constructor' }).game, undefined); assert.equal(normalizeDrill({ id: 'x', range: 'longbow' }).range, 'longbow');
 });
 
 test('exam: each test is a different move, with a twist after the first', async () => {

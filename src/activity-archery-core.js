@@ -209,6 +209,8 @@ export function archeryRewards(s) {
     const profXp = Math.round(24 * WORTH[grade] * by(s.difficulty, 0.85, 1, 1.2));
     return { grade, profXp, partnerProfXp: Math.floor(profXp / 2), levelXp: Math.round(10 * WORTH[grade]) };
 }
+/** The shots as an exam counts them: near the middle is perfect, on the inner half good, anything else a miss. */
+export const archeryResults = (s) => s.hits.map((h, i) => { const ring = i === SHOTS - 1 ? h / 3 : h; return ring >= 8 ? 'perfect' : ring >= 5 ? 'good' : 'miss'; });
 /** What a faultless round scores: the top of its leaderboard. */
 export const topArchery = () => FULL * 10 + STREAK * Array.from({ length: SHOTS - 1 }, (_, i) => Math.min(5, i + 1)).reduce((a, b) => a + b, 0);
 /** The round in plain words, for the partner's talk and the record. `rival` is who shoots against the player, '' for nobody. */

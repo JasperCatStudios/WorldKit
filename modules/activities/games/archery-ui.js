@@ -1,4 +1,4 @@
-import { newArchery, WEAPONS, archeryRewards, archeryOutcome, describeArchery, topArchery, SHOTS, FULL } from '../../../src/activity-archery-core.js';
+import { newArchery, WEAPONS, archeryRewards, archeryOutcome, archeryResults, describeArchery, topArchery, SHOTS, FULL } from '../../../src/activity-archery-core.js';
 import { trainingPoints, runStatsOf } from '../../../src/activity-stat-core.js';
 import { readWalkPictures, scenePicture, calm } from '../../../src/mission-walk.js';
 import { activeCombatType } from '../../../src/combat-access.js';
@@ -39,7 +39,7 @@ export function runArchery(win, ctx) {
     const rival = partner;
     const round = newArchery({ weapon: ctx.weapon, aim: ctx.aim, help: ctx.help, difficulty: ctx.difficulty, assist: assistOn(s), me: ctx.me, them: ctx.them || ctx.me, rng: ctx.rng || Math.random });
     let finished = false; let stage = null;
-    win.resetTalk();
+    if (!ctx.keepTalk) win.resetTalk();
     win.setView('play');
     win.setTitle(label, ctx.icon || 'fa-bullseye');
     win.setHelp([
@@ -55,7 +55,7 @@ export function runArchery(win, ctx) {
     guide.set(partner ? `Ten shots against ${partner}.` : 'Ten shots. Nearest the middle counts most.', { how: archeryHow(round.aim, round.help) });
     const board = { board: ctx.bestKey, label: `${label} (${weapon.label.toLowerCase()})`, profs: weapon.profs, top: topArchery(), partner };
     // Alone, the scores of others are what there is to beat; a partner is beaten shot by shot.
-    wrap.append(guide.el, ...(partner ? [] : [chaseLine(board, () => round.points)]), place);
+    wrap.append(guide.el, ...(partner || ctx.onFinish ? [] : [chaseLine(board, () => round.points)]), place);
     win.main.replaceChildren(wrap);
     const cheer = partner ? createCheer(partner) : null;
     const stop = () => { stage?.stop(); cheer?.stop(); };
@@ -74,6 +74,8 @@ export function runArchery(win, ctx) {
         if (finished || !win.isOpen() || !wrap.isConnected) return;
         finished = true;
         stop();
+        // Inside an exam: the shots go back to it, and nothing is settled here.
+        if (ctx.onFinish) { ctx.onFinish(Object.assign(round, { results: archeryResults(round) })); return; }
         const rewards = archeryRewards(round); const out = archeryOutcome(round);
         speak('end', '', rewards.grade);
         const record = saveDrillBest(ctx.bestKey, round);

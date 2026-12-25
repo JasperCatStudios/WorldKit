@@ -1,11 +1,12 @@
 import { WORLD_DRILLS } from './drill-presets.js';
 import { GRADE_XP } from './activity-memory-core.js';
-import { zoneWidth, sweepMs, markerAt, hitQuality } from './activity-harvest-core.js';
+import { isDrillGame } from './drill-games/index.js';
+import { WEAPONS } from './activity-archery-core.js';
 
 /**
  * Skill drills (fork): short, repeatable practice for one proficiency, written as DATA so a world can add its own
- * (a bow drill, a spell-practice drill, a riding drill) without any new code. A drill picks one of five moves (`mechanic`):
- * "target" (a mark crosses a lane; tap inside the ring), "popup" (tap marks that pop up and fade), "swipe" (strike the way the
+ * (a bow drill, a spell-practice drill, a riding drill) without any new code. A drill names a game of its own (`game`, src/drill-games),
+ * a weapon of the Archery Range (`range`), or picks one of five moves (`mechanic`): "popup" (tap marks that pop up and fade), "swipe" (strike the way the
  * arrow points as the ring closes), "sigil" (draw through numbered points in order) and "beat" (step in the right lane on the
  * beat). Their rules are in activity-drill-moves-core.js. A drill also chooses how many rounds, how fast, how wide the ring is, and
  * how much the mark wobbles (wind, a nervous horse, an unsteady hand).
@@ -14,9 +15,7 @@ import { zoneWidth, sweepMs, markerAt, hitQuality } from './activity-harvest-cor
  * any world. Pure: no DOM, no SillyTavern imports. Chance is injected as `rng`.
  */
 
-export const DRILL_MECHANICS = Object.freeze(['target', 'popup', 'swipe', 'sigil', 'beat', 'track']);
-const DIFFICULTIES = ['easy', 'normal', 'hard'];
-const diff = (d) => (DIFFICULTIES.includes(d) ? d : 'normal');
+export const DRILL_MECHANICS = Object.freeze(['popup', 'swipe', 'sigil', 'beat', 'track']);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const num = (v, lo, hi, dflt) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt; };
@@ -44,7 +43,11 @@ export function normalizeDrill(raw, fallbackId = '') {
     const terms = obj(r.terms);
     return {
         id,
-        mechanic: DRILL_MECHANICS.includes(r.mechanic) ? r.mechanic : 'target',
+        mechanic: DRILL_MECHANICS.includes(r.mechanic) ? r.mechanic : 'popup',
+        // A game of its own, or the Archery Range, instead of a move.
+        ...(isDrillGame(r.game) ? { game: r.game, ...(isDrillGame(r.examGame) ? { examGame: r.examGame } : {}) } : Object.hasOwn(WEAPONS, r.range || '') ? { range: r.range } : {}),
+        ...(r.extra === true ? { extra: true } : {}),
+        ...(r.everyone === true ? { everyone: true } : {}),
         label: text(r.label, 40) || id,
         blurb: text(r.blurb, 120),
         // The proficiency this drill trains (an id of the active combat type); empty lets the player pick one at the start.
@@ -77,8 +80,8 @@ export const drillSkills = (drill) => [drill?.prof, ...(drill?.profs || [])].fil
 /** The ids of the drills that belong to a skill; when none does, the neutral ones, and with none of those every drill. */
 export function drillsForSkill(drills, skill) {
     const ids = Object.keys(drills || {});
-    const own = ids.filter(id => drillSkills(drills[id]).includes(skill));
-    const neutral = ids.filter(id => !drills[id].prof);
+    const own = ids.filter(id => !drills[id].extra && drillSkills(drills[id]).includes(skill));
+    const neutral = ids.filter(id => !drills[id].extra && !drills[id].prof);
     return own.length ? own : neutral.length ? neutral : ids;
 }
 
@@ -91,51 +94,6 @@ export function normalizeDrills(raw, world = '') {
     }
     for (const [id, d] of Object.entries(GENERIC_DRILLS)) if (!out[id]) out[id] = normalizeDrill(d, id);
     return out;
-}
-
-/**
- * A new run. `assist` (always on for a touch screen) widens the ring and slows the mark, as in the other timing games.
- * Each round has its own ring centre, away from the very edges so a tap there is not a lucky guess.
- */
-export function newDrill(drill, { difficulty = 'normal', assist = false, rng = Math.random } = {}) {
-    const d = normalizeDrill(drill) || normalizeDrill(GENERIC_DRILLS.target);
-    const width = Math.min(0.9, zoneWidth(diff(difficulty), assist) * d.ring);
-    const sweep = Math.round(sweepMs(diff(difficulty), assist) / d.speed);
-    const centers = Array.from({ length: d.rounds }, () => 0.2 + rng() * 0.6);
-    return { drill: d, difficulty: diff(difficulty), assist: Boolean(assist), width, sweep, centers, round: 0, results: [], over: false, phase: rng() * Math.PI * 2 };
-}
-
-/**
- * Where the mark is `ms` after the round began (0 to 1 along the lane). A wobble bends time, so the mark seems to speed up and
- * slow down while still crossing the whole lane.
- */
-export function markAt(state, ms) {
-    const t = Math.max(0, Number(ms) || 0);
-    const w = state.drill.wobble * 0.35;
-    const bent = t + w * state.sweep * Math.sin((t / state.sweep) * Math.PI * 1.7 + state.phase);
-    return markerAt(Math.max(0, bent), state.sweep);
-}
-
-/** The ring centre for the round now being played. */
-export const centerOf = (state) => state.centers[Math.min(state.round, state.centers.length - 1)];
-
-/** A tap `ms` into the round. Returns 'perfect', 'good' or 'miss' (and moves on), or '' when the run is already over. */
-export function tapDrill(state, ms) {
-    if (state.over) return '';
-    const quality = hitQuality(markAt(state, ms), centerOf(state), state.width);
-    state.results.push(quality);
-    state.round += 1;
-    if (state.round >= state.drill.rounds) state.over = true;
-    return quality;
-}
-
-/** A round that ran out of time with no tap is a miss. */
-export function missDrill(state) {
-    if (state.over) return '';
-    state.results.push('miss');
-    state.round += 1;
-    if (state.round >= state.drill.rounds) state.over = true;
-    return 'miss';
 }
 
 /** Points: perfect 2, good 1, miss 0, as a share of the best possible (0 to 1). */

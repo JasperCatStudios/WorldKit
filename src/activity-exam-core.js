@@ -77,13 +77,15 @@ export function examTarget(preset, { rungs = [], rankIndex = -1 } = {}) {
 /** The name of the credential for a tier, such as "Beginner Seal": the tier word and the preset's credential word. */
 export const credentialName = (tierName, credentialWord) => `${tierName} ${credentialWord}`.trim();
 
+/** The most tests in an exam of drill games. */
+export const GAME_TESTS = 3;
 /**
  * The tests of an exam: a list of { drill, difficulty, need, mechanic, twist }. Harder tiers have more tests, harder settings and a
  * higher share of points to reach. Drills are taken in turn from `drillIds` (the preset's list, else every drill given).
  *
  * The exam is a gauntlet: each test plays a different move (the drill's own first, then the others in turn), so even a skill with
  * one drill is tested five ways; and after the first test the examiner adds a twist (a feint, a faster pace or a smaller window),
- * which one going round with the tier. The plan has no chance in it, so the setup screen shows the exam that will be sat.
+ * which one going round with the tier. A drill with a game of its own (or the Archery Range) is that game each time, harder as it goes on. The plan has no chance in it, so the setup screen shows the exam that will be sat.
  * @param {object} preset
  * @param {{ tier: number }} target
  * @param {string[]} drillIds the drills that may be used, in order
@@ -96,13 +98,18 @@ export function examPlan(preset, target, drillIds, drills = {}) {
     const allowed = cfg.drills.length ? drillIds.filter(id => cfg.drills.includes(id)) : [...drillIds];
     const pool = allowed.length ? allowed : [...drillIds];
     if (!pool.length) return [];
-    const count = clamp(cfg.testsMin + tier, 1, Math.max(cfg.testsMin, EXAM_DEFAULTS.testsMax));
+    // A drill game is longer than a round of moves, so an exam of games has three at the most.
+    const plays = (id) => drills?.[id]?.game || drills?.[id]?.range;
+    const count = clamp(cfg.testsMin + tier, 1, Math.min(pool.some(plays) ? GAME_TESTS : Infinity, Math.max(cfg.testsMin, EXAM_DEFAULTS.testsMax)));
     const tests = [];
     const used = new Set();
     for (let i = 0; i < count; i++) {
         const progress = (tier + (count > 1 ? i / (count - 1) : 1)) / tiers;     // 0 to 1 through the exam and the tiers
         const drill = pool[i % pool.length];
-        const own = MOVE_MECHANICS.includes(drills?.[drill]?.mechanic) ? drills[drill].mechanic : 'target';
+        const difficulty = progress < 0.34 ? 'easy' : progress < 0.67 ? 'normal' : 'hard';
+        const need = Math.round(clamp(cfg.passBase + cfg.passStep * tier, 0.1, EXAM_DEFAULTS.passMax) * 100) / 100;
+        if (plays(drill)) { const d = drills[drill]; tests.push({ drill, difficulty, need, ...(d.game ? { game: d.examGame || d.game } : { range: d.range }) }); continue; }
+        const own = MOVE_MECHANICS.includes(drills?.[drill]?.mechanic) ? drills[drill].mechanic : 'popup';
         // The drill's own move the first time, then a move not used yet in this exam (all five before any comes back).
         // A drill that names its moves is only tested by those, so the exam stays about the skill.
         const fit = drills?.[drill]?.moves?.length ? drills[drill].moves : MOVE_MECHANICS;
@@ -112,8 +119,8 @@ export function examPlan(preset, target, drillIds, drills = {}) {
         used.add(mechanic);
         tests.push({
             drill,
-            difficulty: progress < 0.34 ? 'easy' : progress < 0.67 ? 'normal' : 'hard',
-            need: Math.round(clamp(cfg.passBase + cfg.passStep * tier, 0.1, EXAM_DEFAULTS.passMax) * 100) / 100,
+            difficulty,
+            need,
             mechanic,
             twist: i === 0 ? '' : TWISTS[(i - 1 + tier) % TWISTS.length],
         });

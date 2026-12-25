@@ -28,7 +28,7 @@ import { newTalkId } from '../../src/talk-log.js';
 import { combatPrefs, activeCombatType, isMarkedPersona, isCombatDisabled } from '../../src/combat-access.js';
 import { getTypeData, hasTypeData } from '../../src/combat-store.js';
 import { playerRecord } from '../../src/ui-starter-sheet.js';
-import { addXp, setRank, setStat } from '../../src/combat-edit.js';
+import { addXp, setRank, setStat, visibleProfs } from '../../src/combat-edit.js';
 import { levelUpReport } from '../../src/combat-level.js';
 import { levelingSettings } from '../../src/leveling.js';
 import { likesPromptText } from '../../src/likes-core.js';
@@ -200,6 +200,25 @@ export function craftTier(profId, who = '') {
         const rank = getTypeData(record, type.dataKey)?.profs?.[profId]?.rank;
         return rankTier(rank == null ? -1 : rungIndex(ladder, rank), (ladder?.rungs || []).length);
     } catch { return 0; }
+}
+
+/** The player's combat sheet for the world, or null with no world or no sheet. */
+export function playerSheet() {
+    const type = activeCombatType();
+    const record = playerRecord();
+    return type && record && hasTypeData(record, type.dataKey) ? getTypeData(record, type.dataKey) : null;
+}
+/** The player's card for the drills, with what is written about them: their linked lorebook entry and their persona's description. */
+export function playerCard() {
+    const record = playerRecord();
+    let persona = '';
+    try { persona = String(getContext()?.substituteParams?.('{{persona}}') || '').replace('{{persona}}', ''); } catch { /* told by the card alone */ }
+    return { ...(record || { name: userName() }), about: [record ? profileText(record) : '', persona].filter(Boolean).join('\n') };
+}
+/** The skills the player has: the ones of their people, and whatever else they hold. All of the world's without a sheet. */
+export function ownSubjects() {
+    const sheet = playerSheet();
+    return sheet ? visibleProfs(activeCombatType(), sheet).map(p => ({ id: p.id, label: p.label })) : allSubjects();
 }
 
 /** What somebody's combat sheet brings to a run (the player's, or with `who` a character's); see runnerOf. `skill` is a skill's id. */
