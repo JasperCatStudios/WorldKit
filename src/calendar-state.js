@@ -5,7 +5,7 @@ import { LOG_PREFIX, debugLog } from './constants.js';
 import { sceneSettings, getScene, SCENE_CHANGED_EVENT } from './scene-state.js';
 import { readSceneHeader } from './scene-header.js';
 import { sceneNames } from './scene-cast.js';
-import { keyOf } from './who.js';
+import { cardNamed, keyOf } from './who.js';
 import { playerRecord } from './ui-starter-sheet.js';
 import { connectCalendar } from './calendar-link.js';
 import {
@@ -106,7 +106,7 @@ export function scenePeople() {
     present.add('player');
     const near = new Set(present);
     for (const c of cards) for (const t of Array.isArray(c?.ties) ? c.ties : []) {
-        const other = t?.to || cards.find(x => x.name === t?.name)?.id;
+        const other = t?.to || (t?.name ? cardNamed(t.name)?.id : null);
         if (!other) continue;
         if (present.has(c.id)) near.add(other);
         if (present.has(other)) near.add(c.id);

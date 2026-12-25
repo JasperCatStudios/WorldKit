@@ -1053,7 +1053,7 @@ function drawSetup(body) {
         who.classList.add(mine ? 'is-player' : 'is-foe');
         const title = el('div', 'snpc-fight-who-head');
         title.append(el('b', '', keyOf(p.record) || 'You'), el('small', 'notes', side.title));
-        if (p.drop) title.append(button('Take out', `Takes ${p.record.name} out of the fight`, () => { p.drop(); setupShown = ''; draw(); }));
+        if (p.drop) title.append(button('Take out', `Takes ${keyOf(p.record) || p.record.name} out of the fight`, () => { p.drop(); setupShown = ''; draw(); }));
         who.append(title);
         if (p.swap) {
             const label = el('label', 'snpc-fight-field', 'Who');
@@ -1340,7 +1340,7 @@ export async function beginMissionFight(m) {
     ready = null;
     session = {
         type, state, pace, records: new Map([...m.party, ...m.foes.map(r => ({ id: r.id, record: r }))].map(p => [p.id, p.record])),
-        targetId: m.foes[0]?.id, spectators: [], diffLevel: Number(row?.level) || 0, chat: [], talkTo: m.party.find(p => p.id !== 'player')?.record && keyOf(m.party.find(p => p.id !== 'player').record) || m.foes[0]?.name,
+        targetId: m.foes[0]?.id, spectators: [], diffLevel: Number(row?.level) || 0, chat: [], talkTo: m.party.find(p => p.id !== 'player')?.record && keyOf(m.party.find(p => p.id !== 'player').record) || keyOf(m.foes[0]),
         talking: false, saved: false, reported: false, posting: false, failed: false, mission: { token: m.token, onEnd: m.onEnd, onBack: m.onBack },
     };
     primeFightArt();

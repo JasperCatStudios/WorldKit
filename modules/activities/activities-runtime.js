@@ -717,10 +717,12 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
         const act = activityById(activityId);
         const minutes = took !== null ? took : Number.isFinite(Number(act?.minutes)) ? act.minutes : s.activityMinutes;
         // The story's clock moves by what the activity says it took, once; the real time it was played is not added on top.
-        countedMinutes = minutes;
-        if (calendarAdd('activities', minutes)) extra.push('The story time already counts this activity.');
+        const counted = calendarAdd('activities', minutes);
+        if (counted) extra.push('The story time already counts this activity.');
         // Added to a report that has not gone yet: two activities before one story reply both reach it.
         const report = safe(activityReport({ label, user, partners: company, grade, extra, minutes, lost, told: took !== null }));
+        // Kept per report, so a mission's length changed afterwards corrects only what this report added.
+        if (counted) countedFor.set(report, minutes);
         queueResult('activities', report, { append: true });
         if (onReport) onReport(report); else lastReport = report;
         saveSettings();
@@ -730,7 +732,8 @@ export function settleActivity({ activityId, label, partner, subject = '', summa
     return shown;
 }
 
-let countedMinutes = 0;
+/** The story minutes the calendar added for each report, so a later change of length adds only the difference. */
+const countedFor = new Map();
 let lastReport = '';
 /** The report of the activity that was just settled, once: for the Send to story button under its result. */
 export function takeReport() { const r = lastReport; lastReport = ''; return r; }
@@ -881,7 +884,12 @@ export function saveMissionRun(run) {
 export function retimeMission(report, minutes) {
     const next = withTime(report, minutes > 0 ? timeWords(minutes) : '');
     replaceResult('activities', report, next);
-    if (minutes >= 0 && minutes !== countedMinutes && calendarAdd('activities', minutes - countedMinutes)) countedMinutes = minutes;
+    const had = countedFor.get(report);
+    if (had !== undefined) {
+        countedFor.delete(report);
+        const moved = minutes >= 0 && minutes !== had && calendarAdd('activities', minutes - had);
+        countedFor.set(next, moved ? minutes : had);
+    }
     const store = activityStore();
     const entry = store?.missionLog?.findLast(m => m.report === report);
     if (entry) { entry.report = next; saveStore(); }

@@ -325,14 +325,18 @@ export function noteBreak(chat, meta, cfg, now) {
     if (gap <= cfg.away.after * MINUTE) return null;
     const mark = liveMark(chat, meta);
     // A break inside a break (you looked in and left again) is one break. A date you set by hand starts anew.
-    const old = mark?.away && mark.why === 'away' ? mark.away : null;
-    const real = gap + (old?.real || 0);
-    const from = old ? old.from : t;
+    let old = mark?.away && mark.why === 'away' ? mark.away : null;
     // What was chosen for the earlier part stays; an automatic jump is worked out again from the whole break.
     const auto = !old || old.choice === 'auto' || old.choice === 'ask';
+    // Asking first: an earlier part that was already answered keeps its answer, and only the new part is asked about.
+    const answered = cfg.away.ask && old && !auto;
+    const kept = answered ? old : null;
+    if (answered) old = null;
+    const real = gap + (old?.real || 0);
+    const from = old ? old.from : t;
     const jump = cfg.away.ask ? 0 : auto ? jumpFor(cfg, real) : (t - from) + jumpFor(cfg, gap);
     const capped = cfg.away.maxDays * DAY;
-    return { i, t: from + Math.min(jump, Math.max(capped, t - from)), why: 'away', seen: now, away: { from, real, choice: cfg.away.ask ? 'ask' : 'auto', bond: old?.bond || '', note: old?.note || '' } };
+    return { i, t: from + Math.min(jump, Math.max(capped, t - from)), why: 'away', seen: now, away: { from, real, choice: cfg.away.ask ? 'ask' : 'auto', bond: (old || kept)?.bond || '', note: (old || kept)?.note || '' } };
 }
 
 /** What each answer to a break would make of the clock. */

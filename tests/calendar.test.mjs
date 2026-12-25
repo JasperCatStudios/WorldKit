@@ -110,6 +110,15 @@ test('asking first: nothing passes until it is answered; the longest jump holds'
     assert.equal(C.noteBreak(chatOf(), {}, cfg(), REAL + 400 * DAY).t, T0 + 92 * DAY);
 });
 
+test('asking first: an answer given before stays when you look in and leave again', () => {
+    const c = cfg({ away: { on: true, ask: true, flow: { n: 2, unit: 'weeks' } } }); const chat = chatOf(); const meta = {};
+    meta.mark = C.chooseBreak(C.noteBreak(chat, meta, c, REAL + 7 * DAY), c, 'pass');
+    const answered = meta.mark.t; assert.ok(answered > T0);
+    meta.mark = C.noteBreak(chat, meta, c, REAL + 7 * DAY + 40 * MINUTE);
+    assert.equal(meta.mark.t, answered); assert.equal(meta.mark.away.from, answered); assert.equal(meta.mark.away.choice, 'ask');
+    assert.equal(C.chooseBreak(meta.mark, c, 'none').t, answered);
+});
+
 test('held time: no break, no minutes, no header', () => {
     const chat = chatOf(); const meta = { hold: true };
     assert.equal(C.noteBreak(chat, meta, cfg(), REAL + DAY), null);
