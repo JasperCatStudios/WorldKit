@@ -1680,7 +1680,7 @@ Every activity fits the window without scrolling; only the chat and **How to pla
 - **Cooking:** a busy kitchen with different steps for every dish, such as scaling, kneading, frying, grilling and seasoning. The **Recipe creator** builds a recipe from your items, has one written by your model, or takes one pasted from a chat. **Share a Meal** serves the dish to a character afterwards.
 - **Share a Meal:** choose a dish and eat with somebody, no cooking needed. Food from your pack can go on the table too, and one you cooked well counts for more.
 - **A portrait for the table:** on a character's profile, **Gallery**, **Tea Time and Share a Meal portrait** takes an upload or one of their pictures. The best size is 800 x 1200, upright. See [the portrait guide](ACTIVITIES.md#portraits-for-tea-time-and-share-a-meal).
-- **Fishing and Gardening:** cast near a shadow, strike when the float goes under and keep the line's tension in the green; or keep plants happy three visits in a row, coming back later in between. A caught fish can go into any recipe that asks for a fish.
+- **Fishing and Gardening:** cast near a shadow, strike when the float goes under and keep the line's tension in the green; or keep plants happy three visits in a row, one visit on each day of your story. A caught fish can go into any recipe that asks for a fish.
 - **Rhythm Duel:** a sparring bout to a beat, or to a song of your own from the music folder.
 - **Skill Drills:** a drill for every skill of the world, weapons included. An exam uses the drills of its own skill.
 - **Signs in a Row:** repeat a chain of signs that grows by one each time.

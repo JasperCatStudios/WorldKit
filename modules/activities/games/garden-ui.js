@@ -16,8 +16,8 @@ import { createGardenPainter, gardenOf, colsOf, bedAt, weedAt, bugAt, deadAt, be
 
 /**
  * The garden (fork): six beds that you look after by hand. There are no tools to choose: holding on a plant waters it, weeds are pulled
- * up, beetles and brown leaves are tapped. A visit cares for every plant that wants it, then they rest until later (the next story day or
- * three hours). Three good visits in a row and a plant can be pulled up. The rules are in src/activity-garden-core.js; the garden is
+ * up, beetles and brown leaves are tapped. A visit cares for every plant that wants it, then they rest until the next story day: one
+ * visit a day. Three good visits in a row and a plant can be pulled up. The rules are in src/activity-garden-core.js; the garden is
  * saved in the chat as you go, so closing the window loses nothing but an unfinished visit.
  */
 const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== undefined) n.textContent = text; return n; };
@@ -45,7 +45,7 @@ export function runGarden(win, ctx) {
         { title: 'The goal', text: `Keep each plant happy ${STREAK} visits in a row, then pull it up. The hearts under a plant are its streak.` },
         { title: 'Planting', text: `Choose an empty bed and pick a seed. A free bag of seeds is always on hand; other seeds come from your pack and are used up. ${place[0].toUpperCase()}${place.slice(1)} has room for ${MAX_PLOTS} plants.` },
         { title: 'Caring', text: 'Press Care and the clock starts. Hold on a plant to water it and stop in the green part of its bar. Pull weeds up (or tap them twice). Tap beetles and brown leaves. Leave the bee alone: it helps.' },
-        { title: 'Coming back', text: 'After a visit the plants rest. They want care again on the next day of your story, or after three hours, whichever comes first.' },
+        { title: 'Coming back', text: 'After a visit the plants rest until the next day of your story. One visit a day counts, so come back tomorrow.' },
         { title: 'The streak', text: 'A plant that is not happy when a visit ends loses its streak and starts again. It does not shrink. One that never lost it is golden and gives two more.' },
         { title: 'Neighbours', text: 'Food next to a flower or herb gets fewer beetles. Two of the same plant side by side get more.' },
         { title: 'Keyboard', text: 'The arrow keys choose a bed. Space does what it needs: pull, shoo, snip, plant or harvest; hold Space to water.' },
@@ -54,7 +54,7 @@ export function runGarden(win, ctx) {
     win.onSay((text) => { speak('chat', text); });
 
     const wrap = el('div', 'snpc-act-flight snpc-act-garden');
-    const guide = guideBox({ steps: ['Plant', 'Care', 'Come back later', 'Harvest'] });
+    const guide = guideBox({ steps: ['Plant', 'Care', 'Come back tomorrow', 'Harvest'] });
     const root = el('div', 'snpc-fly snpc-garden');
     root.tabIndex = 0; root.setAttribute('role', 'application'); root.dataset.action = 'Space'; root.setAttribute('aria-label', withAction('The garden. Arrow keys choose a bed, Space cares for it; hold Space to water.'));
     const canvas = el('canvas', 'snpc-fly-view'); canvas.setAttribute('aria-hidden', 'true');
@@ -113,7 +113,7 @@ export function runGarden(win, ctx) {
         sel = bed;
         const plot = plotIn(bed);
         if (plot && isReady(plot)) hold = { kind: 'pull', id: e.pointerId, plot, y0: y, x, y };
-        else if (!plot) { choosing = true; render(); } else say(`${plot.produce}: ${plotText(plot, day, nowMs())}.`);
+        else if (!plot) { choosing = true; render(); } else say(`${plot.produce}: ${plotText(plot, day)}.`);
     });
     root.addEventListener('pointermove', (e) => {
         if (hold?.id !== e.pointerId) return;
@@ -137,7 +137,7 @@ export function runGarden(win, ctx) {
         if (!k || !alive() || growing || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || (e.target?.closest?.('button') && !root.contains(e.target))) return;
         e.preventDefault(); keys = true;
         const c = colsOf(...dims());
-        if (k !== 'act') { const n = sel + { left: -1, right: 1, up: -c, down: c }[k]; if (n >= 0 && n < MAX_PLOTS) sel = n; watering = false; const p = plotIn(sel); if (!caring()) say(p ? `${p.produce}: ${plotText(p, day, nowMs())}.` : `Bed ${sel + 1} is empty.`); return; }
+        if (k !== 'act') { const n = sel + { left: -1, right: 1, up: -c, down: c }[k]; if (n >= 0 && n < MAX_PLOTS) sel = n; watering = false; const p = plotIn(sel); if (!caring()) say(p ? `${p.produce}: ${plotText(p, day)}.` : `Bed ${sel + 1} is empty.`); return; }
         if (e.repeat) return;
         const plot = plotIn(sel);
         if (caring()) { const pot = plot && potOf(visit, plot.id); if (!pot) return; const kind = ['weeds', 'bugs', 'dead'].find(x => pot[x].length); if (kind) clear(pot, kind, 0); else watering = true; return; }
@@ -150,7 +150,7 @@ export function runGarden(win, ctx) {
     /* ---- the garden */
     const say = (text) => { if (status.textContent !== text) status.textContent = text; };
     const save = (g) => { garden = g; saveGarden(g); };
-    function readyVisit() { visit = newVisit(garden, { day, nowMs: nowMs(), difficulty: s.difficulty, assist: assistOn(s), helper: Boolean(partner), rng }); }
+    function readyVisit() { visit = newVisit(garden, { day, difficulty: s.difficulty, assist: assistOn(s), helper: Boolean(partner), rng }); }
     function begin() {
         if (!alive() || caring() || growing || !visit.pots.length) return;
         choosing = false; startVisit(visit); hold = null;
@@ -169,7 +169,7 @@ export function runGarden(win, ctx) {
         sfx(out.unhappy.length ? 'activity_mech_good' : 'activity_mech_perfect');
         const names = (l) => l.map(p => p.produce).join(', ');
         const rest = garden.plots.find(p => !isReady(p));
-        say(`${out.happy.length} of ${out.happy.length + out.unhappy.length} are happy.${out.lost.length ? ` Streak lost: ${names(out.lost)}.` : ''}${out.ready.length ? ` Ready to harvest: ${names(out.ready)}!` : ''}${rest ? ` They want care again ${laterText({ last: { at: nowMs() } }, nowMs())}.` : ''}`);
+        say(`${out.happy.length} of ${out.happy.length + out.unhappy.length} are happy.${out.lost.length ? ` Streak lost: ${names(out.lost)}.` : ''}${out.ready.length ? ` Ready to harvest: ${names(out.ready)}!` : ''}${rest ? ' Come back tomorrow to care for them again.' : ''}`);
         speak('moment', '', '', `the plants were just cared for: ${out.happy.length} happy${out.unhappy.length ? `, ${names(out.unhappy)} not` : ''}${out.ready.length ? `; ${names(out.ready)} can be harvested` : ''}`);
         render();
     }
@@ -204,7 +204,7 @@ export function runGarden(win, ctx) {
         stopCare.hidden = !now; pullAll.hidden = now || !ready.length || Boolean(growing); pullAll.textContent = ready.length ? `Harvest the ${ready[0].produce}` : 'Harvest';
         done.hidden = back.hidden = now; done.classList.toggle('is-quiet', Boolean(due || ready.length));
         count.textContent = now ? '' : `${garden.plots.length} of ${MAX_PLOTS} beds`; if (!now) clock.textContent = '';
-        list.replaceChildren(...(now ? [] : garden.plots.map(p => { const li = el('li', ''); li.append(el('strong', '', p.produce), ` ${'♥'.repeat(p.streak)}${'♡'.repeat(STREAK - p.streak)} ${plotText(p, day, nowMs())}`); return li; })));
+        list.replaceChildren(...(now ? [] : garden.plots.map(p => { const li = el('li', ''); li.append(el('strong', '', p.produce), ` ${'♥'.repeat(p.streak)}${'♡'.repeat(STREAK - p.streak)} ${plotText(p, day)}`); return li; })));
         seeds.replaceChildren();
         if (choosing && !now && room) {
             const all = availableSeeds(preset);
@@ -220,7 +220,7 @@ export function runGarden(win, ctx) {
         else if (ready.length) guide.set(`The ${ready[0].produce} is ready. Pull it up!`, { step: 3, how: pick('Swipe it upward, or tap it twice. Or press Harvest.', 'Drag it upward, or press Harvest.') });
         else if (due) guide.set(`${plants(due)[0].toUpperCase()}${plants(due).slice(1)} want${due === 1 ? 's' : ''} care.`, { step: 1, how: `The clock starts when you press Care. ${STREAK} good visits in a row and it can be harvested.` });
         else if (!garden.plots.length) guide.set('Choose an empty bed and plant a seed.', { step: 0, how: pick('Tap a bed.', 'Click a bed, or choose one with the arrow keys and press Space.') });
-        else guide.set('Everyone is cared for. Come back later.', { step: 2, how: `They want care again ${laterText(garden.plots.find(p => p.last) || {}, nowMs())}.${room ? ' There is still room to plant.' : ''}` });
+        else guide.set('Everyone is cared for today. Come back tomorrow.', { step: 2, how: `They want care again ${laterText()}.${room ? ' There is still room to plant.' : ''}` });
     }
 
     /* ---- the clock */
@@ -269,8 +269,8 @@ export function runGarden(win, ctx) {
             rewards: { grade: rewards.grade, levelXp: rewards.levelXp },
         });
         for (const it of harvested) lines.unshift(`You harvested ${it.qty} x ${it.name} (${it.note}).`);
-        const next = garden.plots.find(p => !isReady(p) && !isDue(p, day, nowMs()));
-        if (next) lines.push(`The plants want care again ${laterText(next, nowMs())}.`);
+        const next = garden.plots.find(p => !isReady(p) && !isDue(p, day));
+        if (next) lines.push(`The plants want care again ${laterText()}.`);
         resultCard({ title: 'A good day in the garden', grade: rewards.grade, extra: harvested.length ? `${harvested.length} harvested` : '', lines, onLeave, win });
     }
 

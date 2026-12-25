@@ -2,9 +2,9 @@
  * The garden (fork): how plants grow and what a care visit is, without the screen.
  *
  * Six beds. Every plant wants care: it is left happy when its soil is damp (not a puddle) and it has no weeds, beetles or brown leaves.
- * One visit looks after every plant that wants care, against a clock. Then they rest, and want care again later: on the next day of the
- * story, or after three real hours, whichever comes first. A plant that is left happy three visits in a row can be harvested. One visit
- * that leaves it unhappy starts its streak again; it does not shrink. A plant that never lost its streak is golden and gives the most.
+ * One visit looks after every plant that wants care, against a clock. Then they rest until the next day of the story: one visit a day
+ * counts, so waiting on the same day (story hours or real ones) or going back to an earlier date gives no extra visit. A plant that is
+ * left happy three visits in a row can be harvested. One visit that leaves it unhappy starts its streak again; it does not shrink. A plant that never lost its streak is golden and gives the most.
  *
  * Neighbours matter: a different kind next door keeps beetles away, the same plant next door brings them.
  * Pure: no DOM, no SillyTavern imports. Times are seconds unless the name says ms.
@@ -12,7 +12,6 @@
 export const MAX_PLOTS = 6;
 export const GARDEN_COLS = 3;
 export const STREAK = 3;
-export const LATER_MS = 3 * 60 * 60 * 1000;
 /** Damp enough, and too much. */
 export const DAMP = 0.5;
 export const PUDDLE = 1;
@@ -64,23 +63,46 @@ export function normalizeGarden(raw) {
 }
 
 export const isReady = (plot) => plot.streak >= STREAK;
-/** Whether a plant wants care now: never cared for, another day of the story, or three hours later. */
-export function isDue(plot, day, nowMs) {
+
+const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const dayNumber = (year, month, day) => { const d = new Date(Date.UTC(2000, 0, 1)); d.setUTCFullYear(year, month - 1, day); return Math.round(d.getTime() / 86400000); };
+/**
+ * Where a day key (activity-store-core.js#dayKey) stands among the others of its kind, as a count of days, or null when it
+ * cannot be told: "story:Sunday, February 07, 1182" and "device:2026-12-25". The weekday and the case of the month do not
+ * count, so one date written two ways is one day.
+ */
+export function dayOrder(key) {
+    const k = String(key ?? '');
+    let m = /^device:(-?\d{1,6})-(\d{1,2})-(\d{1,2})$/.exec(k);
+    if (m) return { kind: 'device', n: dayNumber(Number(m[1]), Number(m[2]), Number(m[3])) };
+    m = /^story:.*?([A-Za-z]+)\s+(\d{1,2}),?\s+(-?\d{1,6})\s*$/.exec(k);
+    const month = m ? MONTH_NAMES.indexOf(m[1].toLowerCase()) + 1 : 0;
+    if (month && Number(m[2]) >= 1 && Number(m[2]) <= 31) return { kind: 'story', n: dayNumber(Number(m[3]), month, Number(m[2])) };
+    return null;
+}
+/** A date this many days or more before the last care is taken for the story starting over (or a slip of the pen put right), not a step back. */
+export const REWIND_DAYS = 7;
+/**
+ * Whether a plant wants care now: never cared for, or a later day of the story than its last care. One visit a day: hours
+ * on the same day do not count, and a date a few days earlier (a swipe, an edit, the story going back) does not either.
+ * Two keys that cannot be put in order (another kind, or a date that cannot be read) count as another day when they differ.
+ */
+export function isDue(plot, day) {
     if (isReady(plot)) return false;
     const l = plot.last;
-    return !l || l.day !== day || (l.at > 0 && nowMs - l.at >= LATER_MS);
+    if (!l) return true;
+    if (l.day === day) return false;
+    const was = dayOrder(l.day); const now = dayOrder(day);
+    if (!was || !now || was.kind !== now.kind) return true;
+    return now.n > was.n || was.n - now.n >= REWIND_DAYS;
 }
-/** How long until it wants care when the story stays on the same day, in words. */
-export function laterText(plot, nowMs) {
-    if (!plot.last?.at) return 'on the next day of the story';
-    const min = Math.max(1, Math.ceil((plot.last.at + LATER_MS - nowMs) / 60000));
-    return `in ${min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`}, or on the next day of the story`;
-}
+/** When it wants care again, in words. */
+export const laterText = () => 'tomorrow, on the next day of the story';
 /** A plant in one line. */
-export function plotText(plot, day, nowMs) {
+export function plotText(plot, day) {
     if (isReady(plot)) return 'ready to harvest';
     const n = STREAK - plot.streak;
-    return `${isDue(plot, day, nowMs) ? 'wants care now' : `resting, wants care ${laterText(plot, nowMs)}`}; ${n} more good visit${n === 1 ? '' : 's'} in a row`;
+    return `${isDue(plot, day) ? 'wants care now' : 'cared for today, come back tomorrow'}; ${n} more good visit${n === 1 ? '' : 's'} in a row`;
 }
 /** How big it is, 0 to 1. A lost streak does not shrink it. */
 export const growthOf = (plot) => 0.18 + (0.82 * plot.best) / STREAK;
@@ -136,9 +158,9 @@ export function harvestPlot(garden, plotId) {
 /* ------------------------------------------------------------------ a care visit */
 
 /** Everything that wants care now, with what is wrong with it. The clock starts with startVisit. */
-export function newVisit(garden, { day = '', nowMs = 0, difficulty = 'normal', assist = false, helper = false, rng = Math.random } = {}) {
+export function newVisit(garden, { day = '', difficulty = 'normal', assist = false, helper = false, rng = Math.random } = {}) {
     const v = { difficulty, assist, helper: helper ? 6 : 0, help: 6, rng, pots: [], started: false, over: false, left: 0, time: 0 };
-    for (const plot of garden.plots) if (isDue(plot, day, nowMs)) addPot(v, garden, plot);
+    for (const plot of garden.plots) if (isDue(plot, day)) addPot(v, garden, plot);
     if (v.pots.length > 1) v.pots[Math.floor(rng() * v.pots.length)].bee = { a: 0 };
     return v;
 }
@@ -223,7 +245,7 @@ export function gardenRewards(acts) {
 export function describeGarden(garden, v, day, nowMs) {
     if (v?.started && !v.over) return `caring for the plants: ${v.pots.filter(p => p.done).length} of ${v.pots.length} are happy, ${v.pots.reduce((n, p) => n + jobsOf(p), 0)} weeds, beetles and brown leaves left`;
     if (!garden.plots.length) return 'an empty garden, nothing planted yet';
-    return garden.plots.map(p => `${p.produce}: ${isReady(p) ? 'ready to harvest' : isDue(p, day, nowMs) ? 'wants care' : 'happy'}`).join(', ');
+    return garden.plots.map(p => `${p.produce}: ${isReady(p) ? 'ready to harvest' : isDue(p, day) ? 'wants care' : 'cared for today'}`).join(', ');
 }
 
 /** How a plant is drawn: its shape and its colour, from its name. */

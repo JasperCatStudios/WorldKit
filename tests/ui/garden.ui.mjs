@@ -6,7 +6,7 @@ const t = await setup({ device: 'desktop' });
 const win = await openWindow(t);
 const { runGarden } = await t.load('modules/activities/games/garden-ui.js');
 const { activePreset, saveGarden, gardenState } = await t.load('modules/activities/activities-runtime.js');
-const { isTidy, LATER_MS } = await t.load('src/activity-garden-core.js');
+const { isTidy } = await t.load('src/activity-garden-core.js');
 const { seeded } = await t.load('src/activity-harvest-core.js');
 const main = () => win.main;
 const press = (text, root = main()) => { const b = t.button(root, text); assert.ok(b && !b.hidden, `a "${text}" button (have: ${t.buttons(root).join(' | ')})`); b.click(); };
@@ -31,8 +31,11 @@ function careFor(g) {
     }
 }
 
-test('plant, care, come back later, three in a row, harvest', async () => {
-    t.setDevice('desktop'); saveGarden({ plots: [], next: 1 });
+/** The story on day n: the header of the newest message says so. */
+const storyDay = (n) => { globalThis.__ctx.chat.splice(0, Infinity, { is_user: false, mes: `[ 🕰️ Time 08:00 AM | 🗓️ Sunday, February ${String(n).padStart(2, '0')}, 1182 | 📍 Garden ]` }); };
+
+test('plant, care, come back tomorrow, three days in a row, harvest', async () => {
+    t.setDevice('desktop'); saveGarden({ plots: [], next: 1 }); storyDay(1);
     let { g } = open();
     assert.ok(main().querySelectorAll('.snpc-garden-seeds button').length >= 2, 'an empty garden offers the seeds at once');
     main().querySelector('.snpc-garden-seeds button').click();
@@ -43,12 +46,14 @@ test('plant, care, come back later, three in a row, harvest', async () => {
         assert.match(status(), /2 of 2 are happy/); t.advance(3000);
         assert.deepEqual(gardenState().plots.map(p => p.streak), [n, n]);
         if (n === 3) break;
-        assert.ok(hidden('Care'), 'they rest'); assert.match(main().querySelector('.snpc-act-guide-text').textContent, /Come back later/); assert.match(main().querySelector('.snpc-garden-list').textContent, /in 3 h/);
-        press('Finish'); assert.match(main().querySelector('.snpc-act-result').textContent, /want care again/);
-        now += LATER_MS; ({ g } = open());
+        assert.ok(hidden('Care'), 'they rest'); assert.match(main().querySelector('.snpc-act-guide-text').textContent, /Come back tomorrow/); assert.match(main().querySelector('.snpc-garden-list').textContent, /come back tomorrow/);
+        press('Finish'); assert.match(main().querySelector('.snpc-act-result').textContent, /want care again tomorrow/);
+        now += 30 * 3600e3; ({ g } = open()); assert.ok(hidden('Care'), 'many hours later on the same day, still resting'); press('Back');
+        storyDay(n + 1); ({ g } = open());
     }
     press('Harvest the'); press('Harvest the'); assert.equal(gardenState().plots.length, 0);
     press('Finish'); assert.match(main().querySelector('.snpc-act-result').textContent, /You harvested 4 x/);
+    globalThis.__ctx.chat.length = 0;
 });
 
 test('phone: weeds are pulled with a finger, and an unfinished plant loses its streak', async () => {
