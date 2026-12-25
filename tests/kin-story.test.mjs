@@ -156,7 +156,8 @@ test('the light pass asks for family changes only while the features are on', as
     assert.ok(!off.user.includes('CIRCLES'));
     const on = buildLightPrompt({ table, message: 'They wed.', kin: { circles: ['Knights of Seiros (inside Church of Seiros)'] } });
     assert.ok(on.system.includes('- family:'));
-    assert.ok(on.system.trim().endsWith('"about":""}]}'));
+    const keys = Object.keys(JSON.parse(on.system.split('Shape:\n')[1]));
+    assert.ok(keys.includes('family') && keys.indexOf('family') < keys.indexOf('memories'));
     assert.ok(on.user.includes('### CIRCLES\nKnights of Seiros (inside Church of Seiros)'));
 });
 

@@ -152,3 +152,37 @@ test('pronouns are rewritten only when they can mean one person', () => {
     assert.equal(X.namedText('They argued.', ['Rhea'], all).ok, false);
     assert.equal(X.namedText('Jeralt said "I will protect you."', ['Jeralt'], all).ok, true, 'quoted speech is left alone');
 });
+
+test('a reply with a list closed too early, a wrong bracket or a missing end is mended', async () => {
+    const { parseJsonReply, replyWasCut } = await import('../src/cognition-extract-core.js');
+    const early = '{"events":[{"ref":"e1"}],"memories":[{"holder":"C1","t":["a","b"]}],\n{"holder":"C2"}],\n"standing":[{"circle":"A","with":"B"}]}';
+    const mended = parseJsonReply(early);
+    assert.deepEqual(mended.memories.map(m => m.holder), ['C1', 'C2']);
+    assert.equal(mended.standing[0].with, 'B');
+    assert.equal(replyWasCut(early), false);
+    assert.deepEqual(parseJsonReply('{"a":[{"b":1},{"b":2}}'), { a: [{ b: 1 }, { b: 2 }] });
+    const cut = '```json\n{"events":[{"ref":"e1"}],"memories":[{"holder":"C1"},{"holder":"C2","summary":"Reina ]} held the';
+    assert.deepEqual(parseJsonReply(cut), { events: [{ ref: 'e1' }], memories: [{ holder: 'C1' }] });
+    assert.equal(replyWasCut(cut), true);
+    assert.equal(replyWasCut('{"events":[]}'), false);
+    assert.equal(parseJsonReply('I cannot do that.'), null);
+    assert.equal(parseJsonReply('{"events'), null);
+    // Right JSON, and brackets inside a text, stay as they are.
+    assert.deepEqual(parseJsonReply('{"a":"x],{y","b":[[1],[2]]}'), { a: 'x],{y', b: [[1], [2]] });
+});
+
+test('a crowded scene may answer at greater length', () => {
+    assert.equal(X.lightReplyBudget(1500, 4), 1500);
+    assert.equal(X.lightReplyBudget(1500, 15), 2850);
+});
+
+test('the short lists are asked for before the long memories, and the shape stays JSON', () => {
+    const all = X.lightSystem({ kin: true, standing: true, reputation: true, loops: true, deaths: true, dead: true });
+    const shape = all.slice(all.indexOf('{"pronouns"'));
+    const keys = Object.keys(JSON.parse(shape));
+    for (const k of ['family', 'standing', 'reputation', 'loops', 'settled', 'deaths', 'returned']) assert.ok(keys.indexOf(k) > 0 && keys.indexOf(k) < keys.indexOf('memories'), k);
+    assert.deepEqual(keys.slice(-4), ['memories', 'moments', 'learned', 'claims']);
+    const empty = JSON.parse(/- Nothing worth keeping: (\{.*\})/.exec(all)[1]);
+    assert.deepEqual(Object.keys(empty), keys.slice(1), 'the empty answer shows every list');
+    assert.equal(X.lightSystem({}), X.LIGHT_SYSTEM);
+});

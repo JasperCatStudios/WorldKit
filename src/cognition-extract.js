@@ -29,7 +29,7 @@ import { addRecord, noteAdded, readKey, beginRead, revertRead, findRead, wasRead
 import { applyKnownTies, resolveTies } from './cognition-relations-core.js';
 import { knownEventsTable, syncIdentities, claimLine } from './cognition-knowledge-core.js';
 import {
-    castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, describeBadReply,
+    castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, replyWasCut, lightReplyBudget, describeBadReply,
     checkPairs, buildCheckPrompt, applyCheck, describeCheck, storyTextOf,
 } from './cognition-extract-core.js';
 import { applyKinPass, applyStandingPass, applyReputationPass, standingFromChanges, kinChangeLine } from './cognition-kin-story-core.js';
@@ -279,7 +279,7 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
             });
             // request: the re-read's own connection, with no fallback to the main API (rereadChat).
             const ask = request || ((sys, u, max) => requestOnConnection('cognitionProfileId', sys, u, max));
-            const raw = await ask(system, user, cs.maxTokens);
+            const raw = await ask(system, user, lightReplyBudget(cs.maxTokens, table.ids.length));
             if (!stillHere(text)) return null;
             answer = parseJsonReply(raw);
             if (!answer) {
@@ -289,6 +289,8 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
                 if (!request) toastr.warning(`Cognition could not read this reply: ${why}.`, PRODUCT_NAME);
                 return null;
             }
+            // The end of the answer is missing, and that is where circles, promises and deaths are.
+            if (!request && replyWasCut(raw)) toastr.warning('Cognition kept only part of this reply: the answer was cut off. Raise Reply Budget (Cognition settings) for scenes with many people.', PRODUCT_NAME);
             await fixPronounsIn([answer], { roster, table, context: `${earlier}\n\n${speakerOfMessage(message)}: ${text}`, request: ask });
             if (!stillHere(text)) return null;
             remember(message, 'light', { answer, table: table.toJSON(), known: Object.fromEntries(known), loops: Object.fromEntries(loopRefs) });
@@ -332,7 +334,7 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
             // A death on the list above shows in the family tree by itself (chatWorld).
             const family = (Array.isArray(answer?.family) ? answer.family : []).filter(f => !deathsOn() || !/^(death|died)$/i.test(String(f?.type || '').trim()));
             if (kinOn().any && family.length) {
-                const kin = applyKinPass(s, family, { table, roster, read, source, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world });
+                const kin = applyKinPass(s, family, { table, roster, read, source, worldOf: worldOfId, storyOf: (w) => chatWorld(w).world, standing: kinOn().circles ? answer?.standing : [] });
                 found.added.push(...kin.added);
                 found.dropped.push(...kin.dropped);
                 if (kinOn().circles) {

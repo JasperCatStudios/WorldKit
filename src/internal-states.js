@@ -1,3 +1,4 @@
+import { statesBudget } from './reader-core.js';
 import { isCurrentReply, queueAfterReply } from './after-reply.js';
 import { hasReadableText } from './message-content.js';
 import { eventSource, event_types } from '../../../../events.js';
@@ -268,8 +269,8 @@ function extractBlock(raw) {
     return `${GFX_START}\n<internal_states>\n${body}\n</internal_states>\n${GFX_END}`;
 }
 
-function request(userPrompt) {
-    const maxTokens = Number(getSettings().internalStatesMaxTokens) || 3000;
+function request(userPrompt, previousHtml) {
+    const maxTokens = statesBudget(Number(getSettings().internalStatesMaxTokens) || 3000, previousHtml);
     return requestOnConnection('internalStatesProfileId', systemPrompt(), userPrompt, maxTokens);
 }
 
@@ -327,12 +328,13 @@ export async function generateInternalStates(messageId, { force = false, button 
                 latest,
             ].join('\n');
 
-            const reply = await request(userPrompt);
+            const reply = await request(userPrompt, previous ? shownBlock(previous.html) : '');
             if (!isCurrent() || !canRequest() || message.mes !== latest) return;
             const block = extractBlock(reply);
             if (!block) {
                 const seen = String(reply ?? '').trim();
                 console.warn(LOG_PREFIX, 'Internal States reply had no block. Start of it:', seen.slice(0, 600));
+                if (/<internal_states>|INTERNAL STATES/i.test(seen) && !/<\/internal_states>/i.test(seen)) throw new Error('The answer was cut off before the block was finished. Raise Reply Budget (Trackers, Internal States).');
                 throw new Error(seen
                     ? `The reply did not contain a state block (it began: "${seen.slice(0, 80).replace(/\s+/g, ' ')}").`
                     : 'The reply was empty (the model returned nothing; a thinking model may have used all its tokens, so try raising the Internal States max tokens).');

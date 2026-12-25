@@ -102,6 +102,19 @@ test('the reading pass keeps a conflict between circles it was given', () => {
     assert.equal(out.dropped.length, 1);
 });
 
+test('"outsiders" is the one circle that the same answer names under standing', () => {
+    const go = (standing) => {
+        const store = emptyStore();
+        const read = beginRead(store, { key: '1:0', messageId: 1 });
+        applyKinPass(store, [{ type: 'conflict', circle: 'Blue Lions', against: 'outsiders', kind: 'allied' }],
+            { table: castTable(roster, ['dim', 'byl']), roster, read, source: { type: 'chat' }, worldOf, storyOf: () => world([]), standing });
+        return store.kinChanges[0].with;
+    };
+    assert.equal(go([{ circle: 'Black Eagles', with: 'Blue Lions', change: 'up' }]), 'Black Eagles');
+    assert.equal(go([]), '');
+    assert.equal(go([{ circle: 'Black Eagles', with: 'Blue Lions' }, { circle: 'Blue Lions', with: 'Blade Breakers' }]), '', 'two of them: everyone outside stays');
+});
+
 test('conflicts travel in a families file by circle name and merge without doubles', () => {
     const w = world([{ a: 'bl', b: 'be', kind: 'feud', about: 'old grudge' }, { a: 'bs', b: '', kind: 'distrust', secret: true }]);
     const { nameOf } = kinNames(w, cards);

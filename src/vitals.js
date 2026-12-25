@@ -1,3 +1,5 @@
+import { withKeptNames, readerBudget } from './reader-core.js';
+import { cognitionRoster } from './cognition.js';
 import { hasReadableText } from './message-content.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
@@ -62,6 +64,11 @@ export function vitalsStore() {
 function saveStore() {
     getContext()?.saveMetadataDebounced?.();
     eventSource.emit(VITALS_CHANGED_EVENT);
+}
+
+/** How many are in the scene, for the length of the answer. */
+function peopleHere() {
+    try { return [...sceneNames()].length; } catch { return 0; }
 }
 
 function knownNames() {
@@ -146,9 +153,10 @@ function rememberUpdate(message, update) {
 function commit(update, ctx) {
     const store = vitalsStore();
     if (!store) return null;
+    // Whose a shared name is comes first; then everybody gets the name WorldKit keeps them by.
     const { rows, waiting } = settleRows(update?.people, ctx?.messageId ?? null);
     update = { ...update, people: rows };
-    const result = applyTurn(store, update, vitalsSettings(), {
+    const result = applyTurn(store, withKeptNames(update, { names: [playerName(), ...store.people.map(p => p.name), ...knownNames()], roster: cognitionRoster() }), vitalsSettings(), {
         known: knownNames(), player: playerName(), now: Date.now(), ...ctx,
     });
     // The message's send date goes with the turn, so a delete can find the message it belongs to.
@@ -236,7 +244,7 @@ export async function runVitalsUpdate(messageId, { force = false, button = false
             const { system, user } = buildMonitorPrompt(settings, people, {
                 playerName: playerName(), recent, latest: tellApart(message.mes, messageId, buildMarkerRegex()), speaker: message.name,
             });
-            const raw = await requestOnConnection('vitalsProfileId', system, user, settings.maxTokens);
+            const raw = await requestOnConnection('vitalsProfileId', system, user, readerBudget(settings.maxTokens, peopleHere()));
             if (!sameChat()) return null;
             update = parseUpdate(raw);
             rememberUpdate(message, update);
