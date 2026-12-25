@@ -2,6 +2,8 @@ import { eventSource } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { mayJoinScene, resolveCanonicalName } from './status-logic.js';
+import { idFor, keyOf } from './who.js';
+import { findCharacter } from './characters.js';
 import { debugLog } from './constants.js';
 import { normalizeCastStore as normalizeStore, stepCast } from './scene-cast-core.js';
 
@@ -33,7 +35,8 @@ function store() {
 
 /** The names of everyone in the scene now, or an empty list when there is no chat or nobody yet. */
 export function sceneNames() {
-    try { return (store()?.present || []).map(p => p.name); } catch { return []; }
+    // By id where it is known, so somebody whose card or faction was renamed is still the same person.
+    try { return (store()?.present || []).map(p => keyOf(p.id && findCharacter(p.id)) || p.name); } catch { return []; }
 }
 
 /** The same, lower-cased, for quick checks. */
@@ -61,6 +64,7 @@ export function noteSpeakers(names, messageId) {
 
     const grace = Math.max(0, Number(getSettings().statusTracker?.castGraceMessages ?? 3));
     const { changed, left } = stepCast(s, incoming, messageId, grace);
+    for (const p of s.present) if (!p.id && incoming.includes(p.name)) { const id = idFor(p.name); if (id) p.id = id; }
     if (left.length) debugLog('Scene cast: leaving', left);
 
     if (!changed) return false;

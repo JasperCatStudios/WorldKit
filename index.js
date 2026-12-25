@@ -35,6 +35,8 @@ import { reloadCurrentChat } from '../../../../script.js';
 import { placeWritingPrompt } from './src/prompt-slot.js';
 import { applyBanList } from './src/banlist.js';
 import { applyHistoryInjection } from './src/history-inject.js';
+import { initWho } from './src/who-run.js';
+import { whoIs, askWho } from './src/who.js';
 import { initTts } from './src/tts.js';
 import { primeLore } from './src/profile-text.js';
 import { initInternalStates } from './src/internal-states.js';
@@ -149,6 +151,12 @@ function wireAvatarClicks() {
         // Default-image case: this name has no card. Offer both readings of that - a
         // person nobody has carded yet, or another name for somebody already carded.
         const speakerName = avatar.dataset.charName || '';
+        // Several cards have this name and nothing told which: that is the question, not a new card.
+        const { card, among } = whoIs(speakerName);
+        if (!card && among.length > 1) {
+            askWho(speakerName, among, { again: true });
+            return;
+        }
         const choice = await askAboutUnknownSpeaker(speakerName);
         if (!choice) return;
 
@@ -256,6 +264,11 @@ jQuery(async () => {
         setReprocessCallback(reprocessAllMessages);
         await addSettingsPanel();
         wireAvatarClicks();
+        try {
+            initWho();
+        } catch (whoErr) {
+            console.error(LOG_PREFIX, 'initWho failed', whoErr);
+        }
         try {
             initTts();
             try { syncDeliveryScripts(); applyDeliveryStyle(); } catch (err) { debugLog('Delivery tag scripts not synced', err); }

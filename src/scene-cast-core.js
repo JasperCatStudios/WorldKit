@@ -6,7 +6,7 @@
  * leaves it. Calling it again for the same message adds to the same moment instead of advancing the clock.
  */
 
-/** The store as kept in chat metadata, repaired: { tick, messageId, seen, present: [{ name, lastSeenTick }] }. */
+/** The store as kept in chat metadata, repaired: { tick, messageId, seen, present: [{ name, id?, lastSeenTick }] }. */
 export function normalizeCastStore(raw) {
     const s = raw && typeof raw === 'object' ? raw : {};
     return {
@@ -14,7 +14,7 @@ export function normalizeCastStore(raw) {
         messageId: s.messageId ?? null,
         seen: Array.isArray(s.seen) ? s.seen.filter(n => typeof n === 'string') : [],
         present: Array.isArray(s.present)
-            ? s.present.filter(p => p && typeof p.name === 'string').map(p => ({ name: p.name, lastSeenTick: Number.isFinite(p.lastSeenTick) ? p.lastSeenTick : 0 }))
+            ? s.present.filter(p => p && typeof p.name === 'string').map(p => ({ name: p.name, ...(p.id ? { id: String(p.id) } : {}), lastSeenTick: Number.isFinite(p.lastSeenTick) ? p.lastSeenTick : 0 }))
             : [],
     };
 }

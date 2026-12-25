@@ -14,6 +14,7 @@ import { getContext } from '../../../../st-context.js';
 import { power_user } from '../../../../power-user.js';
 import { setUserAvatar, getUserAvatar } from '../../../../personas.js';
 import { getSettings, saveSettings, defaultSettings, normaliseStatDefs } from './settings.js';
+import { findCardForName, resolveCanonicalName, cardNamed, keyOf, whoIs } from './who.js';
 import { LOG_PREFIX, PRODUCT_NAME, debugLog, isStaticField } from './constants.js';
 import { splitValue, ceilingFromValue } from './utils.js';
 import { getIgnoredSpeakerLabels, normaliseSpeakerLabel } from './speaker-labels.js';
@@ -1468,7 +1469,9 @@ export function applyUpdate(update, options = {}) {
         let charData = stateCharMap.get(lowerUpdName);
         
         // Find character definition in settings
-        let matchedChar = settingsCharMap.get(lowerUpdName) || settingsCharRegexList.find(r => r.regex.test(updChar.name))?.char;
+        const found = whoIs(canonicalUpdName);
+        // One of several cards of the name is the finder's to tell; not settled, it is nobody's.
+        let matchedChar = found.among.length > 1 || found.how === 'faction' ? found.card : settingsCharMap.get(lowerUpdName) || settingsCharRegexList.find(r => r.regex.test(updChar.name))?.char;
 
         // In 'speakers' mode presence is decided by what appeared in the message, so a
         // character the model invents in its JSON must not silently join the scene.
@@ -1602,47 +1605,12 @@ export function applyUpdate(update, options = {}) {
     return state;
 }
 
-/**
- * The character card a name belongs to: the card's own name first, then its aliases.
- *
- * @param {string} name
- * @returns {object|null}
+/*
+ * findCardForName: the card a name belongs to, its own name first, then its aliases.
+ * resolveCanonicalName: the name a character is stored under. Aliases collapse onto the card's name, and one of several
+ * cards with the same name goes by its name and faction. Both are the one finder's (who.js).
  */
-export function findCardForName(name) {
-    if (!name) return null;
-    const lower = String(name).trim().toLowerCase();
-    const cards = getSettings().characters || [];
-
-    const byName = cards.find(c => (c.name || '').toLowerCase() === lower);
-    if (byName) return byName;
-
-    for (const card of cards) {
-        for (const alias of card.aliases || []) {
-            if (!alias?.pattern) continue;
-            if (alias.isRegex) {
-                try { if (new RegExp(alias.pattern, 'i').test(name)) return card; } catch { /* invalid regex */ }
-            } else if (alias.pattern.trim().toLowerCase() === lower) {
-                return card;
-            }
-        }
-    }
-    return null;
-}
-
-/**
- * The name a character should be stored under.
- *
- * Aliases collapse onto the card's own name, so a character the narrator calls
- * "Instructor Kovacs" in one line and "Mr. Kovacs" in the next is one row in the cast
- * rather than two. A name with no card is its own canonical form - unknown characters
- * are tracked too, and there is nothing to collapse them onto.
- *
- * @param {string} name
- * @returns {string}
- */
-export function resolveCanonicalName(name) {
-    return findCardForName(name)?.name || String(name ?? '').trim();
-}
+export { findCardForName, resolveCanonicalName };
 
 /** This name is you. You are the player, and the player is not one of the cast. */
 export const CAST_PERSONA = 'persona';
@@ -1750,7 +1718,7 @@ export function mayJoinScene(name) {
 function updateCardOffstage(card, updChar, state, settings, { dryRun = false, allowReplace = false } = {}) {
     // A detached actor: built the same way the cast builds one, so it starts from what
     // the card already knows rather than from nothing.
-    const actor = buildCharacterState(card.name, state, settings);
+    const actor = buildCharacterState(keyOf(card), state, settings);
 
     const validKeys = new Set((settings.npcStats || []).map(s => s.name.toLowerCase()));
     const sourceStats = updChar.stats || {};
@@ -1788,8 +1756,7 @@ function buildCharacterState(charName, state, trackerSettings) {
     if (trackerSettings.sceneBindingStat) {
         charData.boundTo = state.global[trackerSettings.sceneBindingStat] ?? '';
     }
-    const matchedChar = (getSettings().characters || [])
-        .find(c => (c.name || '').toLowerCase() === charName.toLowerCase());
+    const matchedChar = cardNamed(charName);
 
     (trackerSettings.npcStats || []).forEach(stat => {
         let value = stat.defaultValue || '';

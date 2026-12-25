@@ -78,7 +78,10 @@ function beatText(element, speaker) {
     const text = String(element.textContent ?? '').replace(/\s+/g, ' ').trim();
     if (!speaker) return text;
 
-    const name = speaker.trim();
+    // One of several cards with the same name goes by "Name (Faction)", and the line may say the name alone.
+    const full = speaker.trim();
+    const alone = full.replace(/\s*\([^()]*\)$/, '');
+    const name = !text.toLowerCase().startsWith(full.toLowerCase()) && alone ? alone : full;
     if (!text.toLowerCase().startsWith(name.toLowerCase())) return text;
 
     // A tag the extension replaced is the name and nothing else, so the name always goes.
