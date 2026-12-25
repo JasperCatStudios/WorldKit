@@ -9,6 +9,7 @@ import {
 } from './delivery-core.js';
 import { deliveryInject, deliveryStatus, applyDelivery, setDeliveryScriptOn } from './delivery.js';
 import { DELIVERY_SCRIPT_IDS } from './delivery-core.js';
+import { redrawWhenIdle } from './ui-edit-guard.js';
 
 /**
  * Writing Rules, Delivery Tags (fork): where the instruction is injected, and a checker that shows
@@ -52,15 +53,21 @@ function number(value, min, max, onChange) {
     return i;
 }
 
-/** The injection controls: where, how far back, which role, order, or SillyTavern's prompt list. */
-export function buildDeliveryPlacement(rerender) {
+/**
+ * The injection controls: where, how far back, which role, order, or SillyTavern's prompt list.
+ * @param {() => void} rerender when a choice changes which controls show
+ * @param {() => void} [onChange] after any other change
+ */
+export function buildDeliveryPlacement(rerender, onChange) {
     const wrap = el('div', 'sillynpc-delivery-placement');
     const o = deliveryInject();
+    const where = el('small', 'notes', describeDeliveryPlacement(o));
     const set = (patch, redraw = false) => {
         getSettings().deliveryInject = normalizeDeliveryInject({ ...deliveryInject(), ...patch });
         saveSettings();
         applyDelivery();
-        if (redraw) rerender();
+        where.textContent = describeDeliveryPlacement(deliveryInject());
+        if (redraw) rerender(); else onChange?.();
     };
 
     if (promptListAvailable()) {
@@ -79,7 +86,7 @@ export function buildDeliveryPlacement(rerender) {
     } else {
         wrap.append(row('Order', number(o.order, 0, 1000, v => set({ order: v })), 'Blocks at the same depth are sorted by this. The entry\'s position, depth and role are set in the prompt list.'));
     }
-    wrap.append(el('small', 'notes', describeDeliveryPlacement(o)));
+    wrap.append(where);
     return wrap;
 }
 
@@ -104,23 +111,20 @@ function safePreview(html) {
 
 const SAMPLE = 'She leaned in close. [whisper]"Stay quiet."[/whisper] Then, louder, [shout, urgent]"Run!"[/shout] He laughed. "Fine." Then, quietly: "I... [pause] don\'t know. [sighs] Really."';
 
-/** The checker: status, a sample, and what each step makes of it. */
-export function buildDeliveryChecker() {
-    const wrap = el('div', 'sillynpc-delivery-check');
-    wrap.append(el('h4', 'sillynpc-combat-heading', 'Check The Tags'));
-
+/** What is on, what is installed and what is sent, with a button beside whatever can be switched here. */
+function statusLines(again, onSaver) {
     const status = deliveryStatus();
     const lines = el('ul', 'sillynpc-delivery-status');
     const item = (ok, text) => { const li = el('li', '', `${ok ? 'Yes' : 'No'} - ${text}`); li.dataset.ok = ok ? '1' : '0'; lines.append(li); };
-    item(status.enabled, 'Delivery Tags is on, so the instruction is sent to the story model with each message');
+    item(status.enabled, status.enabled ? 'Delivery Tags is on, so the instruction is sent to the story model with each message' : 'Delivery Tags is off, so nothing is sent and the chat shows tags as written');
     const scriptSwitch = (id, entry) => {
-        if (!entry.installed || entry.on) return;
+        if (!entry.installed || entry.on || !status.enabled) return;   // off with the feature: its switch turns both on
         const toggle = el('button', 'menu_button', 'Turn on');
         toggle.type = 'button';
         toggle.style.marginLeft = '8px';
         toggle.addEventListener('click', () => {
             setDeliveryScriptOn(id, true);
-            toggle.closest('.sillynpc-delivery-check')?.replaceWith(buildDeliveryChecker());
+            again();
         });
         lines.lastChild.append(toggle);
     };
@@ -145,14 +149,28 @@ export function buildDeliveryChecker() {
             getSettings().deliverySaverOn = !status.saver.on;
             saveSettings();
             applyDelivery();
-            toggle.closest('.sillynpc-delivery-check')?.replaceWith(buildDeliveryChecker());
+            again();
+            onSaver?.();
         });
         li.append(toggle);
     }
     const engine = engineOf();
     item(engineActsOnTags(), `the voice engine (${ENGINES[engine]}) ${engineTakesTone() ? 'acts on the delivery tags it supports, and only those are offered to the story model' : engineReadsAudioTags() ? 'reads delivery tags' : 'does not read delivery tags: only the words are spoken'}`);
-    wrap.append(lines);
-    wrap.append(el('small', 'notes', `The instruction is sent: ${describeDeliveryPlacement(status.inject)}`));
+    return [lines, el('small', 'notes', status.enabled ? `The instruction is sent: ${describeDeliveryPlacement(status.inject)}` : 'The instruction is not sent while Delivery Tags is off.')];
+}
+
+/**
+ * The checker: status, a sample, and what each step makes of it. `refresh` on the returned element reads the status again and
+ * leaves the sample and its result alone.
+ * @param {() => void} [onSaver] after the context saver was switched here
+ */
+export function buildDeliveryChecker(onSaver) {
+    const wrap = el('div', 'sillynpc-delivery-check');
+    const top = el('div');
+    const refresh = () => top.replaceChildren(...statusLines(refresh, onSaver));
+    refresh();
+    wrap.refresh = () => redrawWhenIdle(top, refresh);
+    wrap.append(top);
 
     const sample = el('textarea', 'text_pole');
     sample.rows = 3;
@@ -161,6 +179,7 @@ export function buildDeliveryChecker() {
     wrap.append(sample);
 
     const out = el('div', 'sillynpc-delivery-out');
+    const engine = engineOf();
     const button = el('button', 'menu_button', 'Check');
     button.type = 'button';
     button.addEventListener('click', () => {

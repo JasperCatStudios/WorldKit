@@ -70,7 +70,7 @@ Most of Worldkit is off until you switch it on. In the code, the main switch for
 
 **Cognition is on by default.** It sends one more request after each reply, on your main API until you pick another connection under **Connections → Cognition**. If your API costs money or counts requests, pick a small or local model there, or switch **Use Cognition** off at the top of the [Cognition](#cognition) tab. The **Activities** hub (the green button) is on by default too.
 
-The main dialogue formatting setting, **Ask The Model To Format Dialogue**, is on by default. This is what makes Worldkit recognise who is speaking. Turning it on or off is covered in the [Writing Rules](#writing-rules) section.
+The main dialogue formatting setting, **Dialogue Format** on the Writing Rules page, is on by default. This is what makes Worldkit recognise who is speaking. Turning it on or off is covered in the [Writing Rules](#writing-rules) section.
 
 ### Where the Worldkit menu is
 
@@ -107,7 +107,7 @@ The menu has these tabs, in this order:
 
 ### A first setup in five steps
 
-1. Open the Worldkit menu and go to **Writing Rules**. Check that **Ask The Model To Format Dialogue** is on.
+1. Open the Worldkit menu and go to **Writing Rules**. Check that the **Dialogue Format** switch is on.
 2. Go to **Characters**. Open a character who speaks in the chat and give them a card (see [Characters and dialogue](#characters-and-dialogue)).
 3. Send a message and check that the speaker's name now has a portrait and coloured speech.
 4. Only then switch on a tracker. Start with one, such as **Internal States**.
@@ -128,8 +128,8 @@ It makes a group scene easy to follow at a glance, because each speaker has a di
 ### Turn it on
 
 1. Open the Worldkit menu and go to **Writing Rules**.
-2. Make sure **Ask The Model To Format Dialogue** is on.
-3. Speaker detection is set under **Speaker Detection** on the same page (see [Writing Rules](#writing-rules)).
+2. Make sure the **Dialogue Format** switch is on.
+3. Speaker detection is set on the same page, under **How Speakers Are Read** (see [Writing Rules](#writing-rules)).
 
 ### How to use it
 
@@ -227,7 +227,7 @@ A stranger keeps the same face for as long as they keep appearing.
 
 ### Tips and gotchas
 
-- If a chat is not being decorated, check that **Ask The Model To Format Dialogue** is still on. A persona or preset that asks the model for a different layout is the usual cause.
+- If a chat is not being decorated, check that the **Dialogue Format** switch on **Writing Rules** is still on. A persona or preset that asks the model for a different layout is the usual cause.
 - Speakers are only recognised when the reply uses the speaker format. A reply in a different layout is not decorated.
 - Importing a character can replace existing data if you choose a full backup. Read the confirmation carefully (see [Advanced](#advanced)).
 
@@ -1514,16 +1514,26 @@ To make the speaker format reliable, and to stop repeated or unwanted phrases.
 
 ### Turn it on
 
-Open the Worldkit menu and go to **Writing Rules**. Most of these switches are on or off directly.
+Open the Worldkit menu and go to **Writing Rules**. Each feature is a card under a heading: its switch comes first, then its name and what it does. Tap the name to open its settings.
+
+| Heading | Cards |
+| --- | --- |
+| **Speakers** | Dialogue Format, How Speakers Are Read |
+| **Scene** | Scene Header, Character Image Prompts |
+| **Tags and sounds** | Delivery Tags, Hide Tags That Are Not On Your Lists, Sound Effects |
+| **Secrets and twists** | Hidden Identities, Knives |
+| **Repetition** | Ban List |
+
+Inside a card, **What the model is told** holds the prompt and **Where it goes in the prompt** its place. Hidden Identities and Knives have a list instead of a switch, and the card shows what it is set to. You can set up a card that is off; a line in it says so. On a phone one card is open at a time.
 
 ### How to use it
 
-1. Switch on **Ask The Model To Format Dialogue** (on by default). It asks the model for the speaker line that Worldkit reads.
-2. Choose **Speaker Detection**. The choices are **Speaker Tag only**, **Tag and legacy styles** and **Legacy styles only (upstream)**. The default is the speaker tag only.
-3. Set **Speaker Tag Brackets** (open and close), up to 8 characters each.
+1. Switch on **Dialogue Format** (on by default). It asks the model for the speaker line that Worldkit reads.
+2. Open **How Speakers Are Read** and choose **Speaker Detection**. The choices are **Speaker Tag only**, **Tag and legacy styles** and **Legacy styles only (upstream)**. The default is the speaker tag only.
+3. Set **Speaker Tag Brackets** (open and close), up to 8 characters each. They are greyed out with **Legacy styles only**, which does not read them.
 4. Add words that are not speakers under **Not Speakers**, so that they are not read as names.
 5. Switch on **Lenient Name Matching** to match names regardless of capital letters.
-6. To ban phrases, use **Stop The Model Repeating Itself** (see below).
+6. To ban phrases, switch on **Ban List** (see below).
 
 ### What you will see
 
@@ -1531,23 +1541,26 @@ When it works, each speaker's line is styled and drawn with their portrait.
 
 ### Settings explained
 
-- **Ask The Model To Format Dialogue**: asks the model for the speaker format.
+- **Dialogue Format** (Ask The Model To Format Dialogue): asks the model for the speaker format.
 - **Manage In SillyTavern's Prompt List**: lets the dialogue prompt be managed from SillyTavern's own prompt list instead. Off by default.
 - **Format Reminder Depth** (advanced): how far back the format reminder is placed in the story.
-- **Stop The Model Repeating Itself**: turns on the ban list. The ban list stops phrases the model keeps repeating. Off by default.
+- **Ban List** (Stop The Model Repeating Itself): turns on the ban list. The ban list stops phrases the model keeps repeating. Off by default.
 - **Scan Depth** (advanced): how far back the ban scan reads.
 - **Speaker Detection**: described above.
 - **Speaker Tag Brackets**: the characters that wrap the speaker name.
 - **Not Speakers**: words never read as names.
 - **Lenient Name Matching**: matches names without caring about capital letters.
 
-#### Other sections on this page
+#### The other cards on this page
 
 - **Hidden Identities**: lets a character be known by another name, or not at all, to chosen people. See [Hidden identities](#hidden-identities-secret-alter-egos-and-disguises).
 - **Scene Header**: the prompt that asks the model to open each reply with a place, weather and time line, which the [Scene](#scene) module and Explore read. It is on for new installs; an install from before this change keeps its own setting. Switch it off if your preset already asks for such a line.
 - **Delivery Tags**: lets the model mark how a line is spoken (for example whispered), so the line can be styled and, with ElevenLabs or Chatterbox voices, performed. Each tag has its own style.
 - **Sound Effects**: off by default. When on, the model is told the names of the sounds in your sound map and can write `[sfx:name]` in a reply. Each one shows as a small tappable chip under the text; you can also let a new reply play its sounds by itself. Set the map address (empty uses the Content Kit sound pack), the volume, and a **Play a sound** test button. The list of names costs tokens on every reply, and the token estimate is shown.
-- **Speak buttons**: a button on each message reads it aloud. A line already saved shows a filled, green button so you know replaying it costs nothing.
+- **Hide Tags That Are Not On Your Lists**: hides tags the model makes up, like `[giggles nervously]`, in the chat and in what is sent back to the model. Your saved messages are not changed.
+- **Character Image Prompts**: lists the saved image prompt of everyone in the last few messages, so the model reuses those tags when it writes an image prompt.
+- **Knives**: when a saved twist is offered to the story. See [Knives](#knives).
+- **Speak buttons** (set under **Modules**, **Voices**, not here): a button on each message reads it aloud. A line already saved shows a filled, green button so you know replaying it costs nothing.
 
 #### The ban list
 
@@ -1737,7 +1750,7 @@ When **Show Every Setting** is on, extra fields appear on the other pages, marke
 Each item says what you may see, and what to try. Items marked (code reading) were found from the code and have not been tested in a running copy.
 
 - **The chat is not decorated (no portraits, no coloured speech).**
-  Check **Writing Rules**, and make sure **Ask The Model To Format Dialogue** is on. Check that your persona or preset does not ask for a different layout.
+  Check **Writing Rules**, and make sure the **Dialogue Format** switch is on. Check that your persona or preset does not ask for a different layout.
 
 - **A tracker does nothing.**
   Check that its master switch is on (for example **Track Inventory**). A tracker that is switched off does nothing. Check the connection on **Connections**.

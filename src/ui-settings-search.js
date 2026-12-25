@@ -66,7 +66,8 @@ export function ownText(el) {
 /** The sub-tab a pane's content belongs to ("Phone", "Combat", "Vitals"), from where it sits. */
 function subOf(root, el) {
     const pane = el.closest?.('.sillynpc-subpane');
-    if (!pane) return '';
+    // A page of folding cards (Writing Rules) names the card instead.
+    if (!pane) return el.closest?.('[data-search-sub]')?.dataset.searchSub || '';
     const panes = [...root.querySelectorAll('.sillynpc-subpane')];
     const tabs = [...root.querySelectorAll('.sillynpc-subtab')];
     const at = panes.indexOf(pane);

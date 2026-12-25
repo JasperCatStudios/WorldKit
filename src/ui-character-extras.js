@@ -516,41 +516,24 @@ export function renderInternalStatesSettings(container, rerender) {
 }
 
 /**
- * The fork's switches, drawn at the foot of the Writing Rules tab.
+ * Writing Rules, Character Image Prompts: how the list of image prompts is worded and placed. Its switch is in the card's header.
  *
  * @param {HTMLElement} view
- * @param {() => void} rerender
  */
-export function renderForkSettings(view, rerender) {
-    const imageHeading = document.createElement('h3');
-    imageHeading.className = 'sillynpc-section-title';
-    imageHeading.style.marginTop = '24px';
-    imageHeading.textContent = 'Character Image Prompts';
-    view.append(imageHeading);
-
-    view.append(buildSettingToggle({
-        key: 'imagePromptInject',
-        label: 'Send Image Prompts To The Model',
-        help: 'Lists the saved image prompt of every character who spoke or was named in the '
-            + 'last few messages, and asks the model to reuse those tags whenever it writes '
-            + 'an image prompt of its own.',
-        onChange: rerender,
+export function renderImagePromptSettings(view) {
+    view.append(buildSettingNumber({
+        key: 'imagePromptInjectDepth',
+        advanced: true,
+        label: 'Image Tag Depth',
+        suffix: 'messages back',
+        help: 'How far back from the newest message the list is inserted.',
     }));
-    if (getSettings().imagePromptInject) {
-        view.append(buildSettingNumber({
-            key: 'imagePromptInjectDepth',
-            advanced: true,
-            label: 'Image Tag Depth',
-            suffix: 'messages back',
-            help: 'How far back from the newest message the list is inserted.',
-        }));
-        view.append(buildSettingTextArea({
-            key: 'imagePromptInjectTemplate',
-            advanced: true,
-            label: 'Image Tag Wording',
-            help: '{{list}} is replaced with one line per character. Empty uses the built-in wording.',
-            recommended: DEFAULT_IMAGE_INJECT_TEMPLATE,
-            emptyNote: 'The built-in wording is sent.',
-        }));
-    }
+    view.append(buildSettingTextArea({
+        key: 'imagePromptInjectTemplate',
+        advanced: true,
+        label: 'Image Tag Wording',
+        help: '{{list}} is replaced with one line per character. Empty uses the built-in wording.',
+        recommended: DEFAULT_IMAGE_INJECT_TEMPLATE,
+        emptyNote: 'The built-in wording is sent.',
+    }));
 }

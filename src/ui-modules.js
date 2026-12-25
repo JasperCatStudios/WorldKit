@@ -1,3 +1,4 @@
+import { makeSwitch } from './ui-scene-fold.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import { buildResultInjectionPanel } from './ui-result-injection.js';
 import { buildLevelingPanel } from './ui-leveling.js';
@@ -136,20 +137,6 @@ function watchForMissing(view, mods) {
         if (mods.some(m => (m.render ? getModulePane(m.id) : document.querySelector(m.drawer)))) redraw();
     }, 500);
     watchers.set(view, stop);
-}
-
-/** A switch, as a labelled checkbox. */
-function makeSwitch(checked, onChange) {
-    const label = document.createElement('label');
-    label.className = 'sillynpc-switch';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.checked = !!checked;
-    input.addEventListener('change', () => onChange(input.checked));
-    const slider = document.createElement('span');
-    slider.className = 'sillynpc-switch-slider';
-    label.append(input, slider);
-    return label;
 }
 
 /** Which pane was open last, kept for the session so redrawing the tab does not jump back. */

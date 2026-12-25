@@ -1,9 +1,23 @@
 /**
- * The folding parts of the Scene pane (fork). Which ones are open is kept for the session, so a menu that is drawn
+ * The folding parts of the Scene pane and the Writing Rules page (fork). Which ones are open is kept for the session, so a menu that is drawn
  * again, closed or folded away comes back the way it was left. Everything starts closed.
  */
 
 const open = new Set();
+
+/** A switch, as a labelled checkbox. */
+export function makeSwitch(checked, onChange) {
+    const label = document.createElement('label');
+    label.className = 'sillynpc-switch';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = !!checked;
+    input.addEventListener('change', () => onChange(input.checked));
+    const slider = document.createElement('span');
+    slider.className = 'sillynpc-switch-slider';
+    label.append(input, slider);
+    return label;
+}
 
 /**
  * @param {string} key names it for remembering, such as 'weather' or 'weather/try'
@@ -44,8 +58,28 @@ export function sceneFold(key, title, { inner = false, line = '', main = null } 
         open.add(key);
         // On a phone one part is open at a time, so the page stays short.
         if (!inner && window.matchMedia?.('(max-width: 700px)').matches) {
-            for (const other of box.closest('.sillynpc-scene-parts')?.querySelectorAll('.sillynpc-scene-fold[open]:not(.sillynpc-scene-fold-inner)') || []) if (other !== box) other.open = false;
+            const others = [...(box.closest('.sillynpc-scene-parts, .sillynpc-fold-page')?.querySelectorAll('.sillynpc-scene-fold[open]:not(.sillynpc-scene-fold-inner)') || [])].filter(o => o !== box);
+            if (!others.length) return;
+            // A long part closing above this one would pull the header that was just tapped off the screen: it stays where it is.
+            const was = head.getBoundingClientRect().top;
+            for (const other of others) other.open = false;
+            const moved = head.getBoundingClientRect().top - was;
+            if (moved) { const roll = scrollerOf(box); if (roll) roll.scrollTop += moved; }
         }
     });
     return { box, body, say: (text) => { word.textContent = text; } };
+}
+
+/** The nearest box around an element that scrolls. */
+function scrollerOf(node) {
+    for (let e = node.parentElement; e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
+    return null;
+}
+
+/** The line inside a card whose switch is off: what that means for the settings under it. */
+export function offLine(text) {
+    const line = document.createElement('p');
+    line.className = 'notes sillynpc-fold-off';
+    line.textContent = text;
+    return line;
 }

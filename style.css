@@ -4490,3 +4490,44 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .worldkit-twin-facts dd { margin: 0; overflow-wrap: anywhere; }
 .worldkit-twin-about { width: 100%; max-height: 220px; overflow-y: auto; white-space: pre-wrap; font-size: .9em; }
 .worldkit-twin .menu_button { width: auto; }
+
+/* ─── Folding cards: the Scene pane and the Writing Rules page (src/ui-scene-fold.js) ─── */
+.sillynpc-scene-fold { margin: 8px 0; border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3)); border-radius: 8px; }
+.sillynpc-scene-fold > summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; font-weight: 700; font-size: 1.05em; list-style: none; }
+.sillynpc-scene-fold > summary::-webkit-details-marker { display: none; }
+.sillynpc-scene-fold > summary::before { content: '\25B8'; width: 1em; flex: 0 0 auto; opacity: .8; }
+.sillynpc-scene-fold[open] > summary::before { content: '\25BE'; }
+.sillynpc-scene-fold > summary:focus-visible { outline: 2px solid var(--SmartThemeQuoteColor, #7aa7d9); outline-offset: -2px; border-radius: 8px; }
+.sillynpc-scene-fold > summary:has(.sillynpc-scene-fold-switch)::before { order: 9; margin-left: 2px; }
+.sillynpc-scene-fold-switch { flex: none; }
+.sillynpc-scene-fold-words { flex: 1; min-width: 0; text-align: left; }
+.sillynpc-scene-fold-words > * { display: block; }
+.sillynpc-scene-fold-line { font-size: .82em; font-weight: 400; opacity: .8; }
+.sillynpc-scene-group { margin-top: 14px; }
+.sillynpc-scene-group > h4 { margin: 0 0 4px; text-align: left; }
+.sillynpc-scene-parts[hidden] { display: none; }
+.sillynpc-scene-fold-word { margin-left: auto; font-weight: 400; opacity: .75; text-align: right; }
+.sillynpc-scene-fold-body { padding: 0 12px 10px; }
+.sillynpc-scene-fold-inner { margin: 6px 0; background: rgba(128, 128, 128, .06); }
+.sillynpc-scene-fold-inner > summary { padding: 8px 10px; font-size: 1em; font-weight: 600; }
+.sillynpc-scene-fold-inner > .sillynpc-scene-fold-body { padding: 0 10px 8px; }
+
+.sillynpc-scene-fold-body .menu_button { box-sizing: border-box; max-width: 100%; min-width: 0 !important; height: auto; white-space: normal; }
+.sillynpc-scene-fold-body .menu_button span { white-space: normal; }
+/* A card is drawn again in place after a choice. The browser's own scroll keeping would then hold on to something below it
+   and move the page under the finger. */
+.sillynpc-fold-page { overflow-anchor: none; text-align: left; }
+/* Writing Rules: the settings inside a card, one under the other with room between them. */
+.sillynpc-fold-page :is(.sillynpc-scene-fold-body, .sillynpc-identity-settings, .sillynpc-scene-header-settings, .sillynpc-sound-settings, .sillynpc-result-injection, .sillynpc-delivery-placement, .sillynpc-delivery-check) > * + * { margin-top: 10px; }
+.sillynpc-fold-page .sillynpc-scene-fold-body .menu_button { display: inline-flex; width: auto; margin-right: 8px; }
+.sillynpc-fold-page .sillynpc-scene-fold-body textarea { width: 100%; box-sizing: border-box; margin: 4px 0; }
+.sillynpc-fold-page .sillynpc-scene-fold-body :is(small.notes, p.notes) { display: block; text-align: left; margin-bottom: 0; }
+.sillynpc-fold-page .checkbox_label { display: flex; align-items: center; gap: 8px; text-align: left; }
+.sillynpc-fold-page :is(.sillynpc-setting-label, .sillynpc-ban-mode, .sillynpc-fold-off, .sillynpc-delivery-status) { text-align: left; }
+.sillynpc-fold-page .sillynpc-scene-fold-body > .sillynpc-setting-label, .sillynpc-fold-page .sillynpc-result-injection > .sillynpc-setting-label { display: block; }
+.sillynpc-fold-off { padding: 6px 10px; border-left: 3px solid var(--sillynpc-accent, #7aa7d9); border-radius: 4px; background: rgba(128, 128, 128, .1); }
+/* A finger needs more room than a mouse. */
+@media (max-width: 700px) {
+    .sillynpc-fold-page :is(.menu_button, select.text_pole, input.text_pole, summary, .checkbox_label) { min-height: 38px; box-sizing: border-box; }
+    .sillynpc-fold-page .checkbox_label.sillynpc-setting-row { flex-direction: row; align-items: center; }
+}

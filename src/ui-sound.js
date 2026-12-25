@@ -1,7 +1,17 @@
 import {
     soundSettings, saveSoundSettings, applySfxPrompt, loadSoundMap, loadedMap, mapStatus, effectiveMapUrl, playSound, SOUND_MAP_EVENT,
 } from './sound-runtime.js';
+import { sceneFold, offLine } from './ui-scene-fold.js';
 import { SOUND_ROLES, DEFAULT_SFX_PROMPT, sfxPromptText, roughTokens } from './sound-core.js';
+
+/** The switch in the header of the card. */
+export const soundOn = () => soundSettings().enabled;
+export function setSoundOn(on) {
+    soundSettings().enabled = on;
+    saveSoundSettings();
+    applySfxPrompt();
+    if (on) loadSoundMap(true);
+}
 
 /**
  * Writing Rules, Sound Effects (fork): a switch that lets the story model write [sfx:name] and shows each as a tappable chip,
@@ -36,11 +46,6 @@ export function buildSoundSettings(rerender) {
     };
 
     const wrap = el('div', 'sillynpc-sound-settings');
-    wrap.append(el('h4', 'sillynpc-subsection-title', 'Sound Effects'));
-    wrap.append(el('p', 'notes',
-        'The story model may write [sfx:name] where a sound happens. Each one shows as a small chip in the reply; tap it to hear the sound. '
-        + 'The sounds come from a sound map: the sound pack in the Content Kit (Modules, Content Kit, Sounds) has 99 of them.'));
-
     const cfg = soundSettings();
     const set = (patch, redraw = false) => {
         Object.assign(soundSettings(), patch);
@@ -49,17 +54,22 @@ export function buildSoundSettings(rerender) {
         if (redraw) rerender?.();
     };
 
-    wrap.append(check('Show [sfx:name] As Tappable Chips And Tell The Story Model Which Sounds It May Use', cfg.enabled, (v) => {
-        set({ enabled: v }, true);
-        if (v) loadSoundMap(true);
-    }));
-    if (!cfg.enabled) return wrap;
+    if (!cfg.enabled) wrap.append(offLine('Off: no chips are shown and the model is told nothing about sounds. The settings below are used once you switch it on.'));
 
     const status = el('p', 'notes', mapStatus());
-    const refreshStatus = () => { status.textContent = mapStatus(); };
-    document.addEventListener(SOUND_MAP_EVENT, refreshStatus, { once: true });
-    loadSoundMap().then(refreshStatus, refreshStatus);
-    wrap.append(status);
+    const cost = el('small', 'notes');
+    const showCost = () => {
+        const sent = sfxPromptText(soundSettings(), loadedMap());
+        cost.textContent = sent ? `About ${roughTokens(sent)} tokens are sent with every reply (the instruction and the sound list).` : 'Nothing is sent until a sound map is loaded.';
+    };
+    const refreshStatus = () => { status.textContent = mapStatus(); showCost(); };
+    // Every time a map loads, for as long as this card is on the page.
+    const onMap = () => { if (status.isConnected) refreshStatus(); else document.removeEventListener(SOUND_MAP_EVENT, onMap); };
+    if (cfg.enabled) {
+        document.addEventListener(SOUND_MAP_EVENT, onMap);
+        loadSoundMap().then(refreshStatus, refreshStatus);
+        wrap.append(status);
+    }
     const chosen = cfg.packs.flatMap(p => p.groups);
     if (chosen.length) wrap.append(el('p', 'notes', `Added from the sound library: ${chosen.join(', ')}. Change them with Update on it in the Content Kit.`));
 
@@ -67,7 +77,7 @@ export function buildSoundSettings(rerender) {
     url.type = 'text';
     url.placeholder = effectiveMapUrl();
     url.value = cfg.mapUrl;
-    url.addEventListener('change', () => { set({ mapUrl: url.value.trim() }); loadSoundMap(true).then(refreshStatus, refreshStatus); });
+    url.addEventListener('change', () => { set({ mapUrl: url.value.trim() }); if (soundSettings().enabled) loadSoundMap(true).then(refreshStatus, refreshStatus); });
     wrap.append(row('Sound map address', url, 'Leave empty to use the Content Kit sound pack. A path on this server (for example /user/files/mysounds/map.json) or a full address; the audio files sit beside the map.'));
 
     const volume = el('input', 'text_pole');
@@ -86,12 +96,12 @@ export function buildSoundSettings(rerender) {
         if (!names.length) { toastr.info('No sounds are loaded yet.', 'Worldkit'); return; }
         if (!await playSound(names[Math.floor(Math.random() * names.length)])) toastr.info('The browser would not play it. Tap the page and try again.', 'Worldkit');
     });
-    wrap.append(test);
+    if (cfg.enabled) wrap.append(test);
 
     wrap.append(check('Tell The Story Model The Sound Names', cfg.promptOn, v => set({ promptOn: v }, true)));
-    if (!cfg.promptOn) return wrap;
 
-    wrap.append(row('Messages back', (() => {
+    const place = sceneFold('writing/sounds/place', 'Where it goes in the prompt', { inner: true });
+    place.body.append(row('Messages back', (() => {
         const i = el('input', 'text_pole');
         i.type = 'number'; i.min = '0'; i.max = '100'; i.style.width = '6em'; i.value = String(cfg.depth);
         i.addEventListener('change', () => set({ depth: Number(i.value) }));
@@ -101,17 +111,12 @@ export function buildSoundSettings(rerender) {
     for (const [k, v] of Object.entries(SOUND_ROLES)) role.append(new Option(v, k));
     role.value = cfg.role;
     role.addEventListener('change', () => set({ role: role.value }));
-    wrap.append(row('Role', role));
+    place.body.append(row('Role', role));
 
     const text = el('textarea', 'text_pole');
     text.rows = 6;
     text.maxLength = 4000;
     text.value = cfg.text || DEFAULT_SFX_PROMPT;
-    const cost = el('small', 'notes');
-    const showCost = () => {
-        const sent = sfxPromptText(soundSettings(), loadedMap());
-        cost.textContent = sent ? `About ${roughTokens(sent)} tokens are sent with every reply (the instruction and the sound list).` : 'Nothing is sent until a sound map is loaded.';
-    };
     showCost();
     text.addEventListener('input', () => {
         const v = text.value.trim();
@@ -121,7 +126,10 @@ export function buildSoundSettings(rerender) {
     const reset = el('button', 'menu_button', 'Restore default');
     reset.type = 'button';
     reset.addEventListener('click', () => { text.value = DEFAULT_SFX_PROMPT; set({ text: '' }); showCost(); });
-    wrap.append(el('label', 'sillynpc-setting-label', 'The instruction'), text,
+    const told = sceneFold('writing/sounds/told', 'What the model is told', { inner: true });
+    if (cfg.enabled && !cfg.promptOn) told.body.append(offLine('Not sent while Tell The Story Model The Sound Names is off.'));
+    told.body.append(el('label', 'sillynpc-setting-label', 'The instruction'), text,
         el('small', 'notes', '{{sounds}} is replaced with the list of sound names (loops are left out; they are for ambience).'), cost, reset);
+    wrap.append(told.box, place.box);
     return wrap;
 }

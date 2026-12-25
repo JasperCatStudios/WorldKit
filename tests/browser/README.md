@@ -19,6 +19,7 @@ node crawl.mjs characters modules   # page by page; a few minutes for the larger
 PHONE=1 node cases.mjs              # the same at phone size
 
 W=1280 node scene-redraw.mjs        # the Scene page and the calendar window: redraws, order, fit (also W=390, W=360)
+W=390 node writing-rules.mjs         # the Writing Rules page: order, switches, typing, search, fit (also W=1280, W=360, and API=textgenerationwebui)
 W=390 node mission-chest.mjs         # a chest in a mission: what it says, that it fits, and that the choice follows
 node calendar-pane.mjs              # the calendar's settings (PHONE=1 as well)
 node calendar-window.mjs            # breaks, the bar, the window (PHONE=1 as well)

@@ -160,30 +160,6 @@
     }
 }
 
-/* The folding parts of the pane. */
-.sillynpc-scene-fold { margin: 8px 0; border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3)); border-radius: 8px; }
-.sillynpc-scene-fold > summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; cursor: pointer; font-weight: 700; font-size: 1.05em; list-style: none; }
-.sillynpc-scene-fold > summary::-webkit-details-marker { display: none; }
-.sillynpc-scene-fold > summary::before { content: '\25B8'; width: 1em; flex: 0 0 auto; opacity: .8; }
-.sillynpc-scene-fold[open] > summary::before { content: '\25BE'; }
-.sillynpc-scene-fold > summary:focus-visible { outline: 2px solid var(--SmartThemeQuoteColor, #7aa7d9); outline-offset: -2px; border-radius: 8px; }
-.sillynpc-scene-fold > summary:has(.sillynpc-scene-fold-switch)::before { order: 9; margin-left: 2px; }
-.sillynpc-scene-fold-switch { flex: none; }
-.sillynpc-scene-fold-words { flex: 1; min-width: 0; text-align: left; }
-.sillynpc-scene-fold-words > * { display: block; }
-.sillynpc-scene-fold-line { font-size: .82em; font-weight: 400; opacity: .8; }
-.sillynpc-scene-group { margin-top: 14px; }
-.sillynpc-scene-group > h4 { margin: 0 0 4px; text-align: left; }
-.sillynpc-scene-parts[hidden] { display: none; }
-.sillynpc-scene-fold-word { margin-left: auto; font-weight: 400; opacity: .75; text-align: right; }
-.sillynpc-scene-fold-body { padding: 0 12px 10px; }
-.sillynpc-scene-fold-inner { margin: 6px 0; background: rgba(128, 128, 128, .06); }
-.sillynpc-scene-fold-inner > summary { padding: 8px 10px; font-size: 1em; font-weight: 600; }
-.sillynpc-scene-fold-inner > .sillynpc-scene-fold-body { padding: 0 10px 8px; }
-
-.sillynpc-scene-fold-body .menu_button { box-sizing: border-box; max-width: 100%; min-width: 0 !important; height: auto; white-space: normal; }
-.sillynpc-scene-fold-body .menu_button span { white-space: normal; }
-
 /* Weather section */
 .sillynpc-weather-status { margin: 4px 0 8px; }
 .sillynpc-weather-density { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

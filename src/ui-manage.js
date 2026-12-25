@@ -29,7 +29,8 @@ import { renderCombatSection } from './ui-combat-section.js';
 import { renderProfileView } from './ui-profile.js';
 import { renderCharacterExtras, renderInternalStatesSettings } from './ui-character-extras.js';
 import { buildDialogueGradientPanel } from './ui-gradient.js';
-import { renderAppearanceView, renderWritingRulesView, renderAdvancedView } from './ui-settings-tabs.js';
+import { renderAppearanceView, renderAdvancedView } from './ui-settings-tabs.js';
+import { renderWritingRulesView } from './ui-writing-rules.js';
 import { renderPromptsView } from './ui-prompts.js';
 import { renderConnectionsView } from './connections.js';
 import { renderVitalsView } from './ui-vitals.js';
@@ -229,11 +230,11 @@ function setupSettingsSearch() {
             switchTab(entry.tab);
             // Into the right module or section first (Phone, Combat, Vitals...), then to the line itself.
             if (entry.sub) {
-                const nav = [...(manageRoot?.querySelectorAll('.sillynpc-subtab, .sillynpc-charview-tab') || [])].find(b => ownText(b) === entry.sub);
+                const nav = [...(manageRoot?.querySelectorAll('.sillynpc-subtab, .sillynpc-charview-tab') || [])].find(b => b.offsetParent !== null && ownText(b) === entry.sub);
                 nav?.click();
             }
             if (entry.key) revealSetting(entry.key);
-            else if (!entry.nav && !entry.page) setTimeout(() => revealByName(entry.label), 150);
+            else if (!entry.nav && !entry.page) setTimeout(() => revealByName(entry.label, entry.sub), 150);
         },
     }));
 }
@@ -261,10 +262,12 @@ function foldedAway(node) {
 }
 
 /** Scrolls to a line by what it says, for the settings that carry no key. */
-function revealByName(text) {
+function revealByName(text, sub = '') {
     const want = String(text || '').trim().toLowerCase();
-    const hit = [...(manageRoot?.querySelectorAll(LABEL_SELECTOR) || [])].find(el => ownText(el).toLowerCase() === want
+    const hits = [...(manageRoot?.querySelectorAll(LABEL_SELECTOR) || [])].filter(el => ownText(el).toLowerCase() === want
         && (el.offsetParent !== null || foldedAway(el)));
+    // Several cards of a page can have a "Role": the one in the card the answer named.
+    const hit = hits.find(el => sub && el.closest('[data-search-sub]')?.dataset.searchSub === sub) || hits[0];
     if (!hit) return;
     openFoldsAround(hit);
     if (hit.parentElement?.tagName === 'SUMMARY') hit.closest('details').open = true;
