@@ -182,5 +182,7 @@ test('the short lists are asked for before the long memories, and the shape stay
     const keys = Object.keys(JSON.parse(shape));
     for (const k of ['family', 'standing', 'reputation', 'loops', 'settled', 'deaths', 'returned']) assert.ok(keys.indexOf(k) > 0 && keys.indexOf(k) < keys.indexOf('memories'), k);
     assert.deepEqual(keys.slice(-4), ['memories', 'moments', 'learned', 'claims']);
+    const empty = JSON.parse(/- Nothing worth keeping: (\{.*\})/.exec(all)[1]);
+    assert.deepEqual(Object.keys(empty), keys.slice(1), 'the empty answer shows every list');
     assert.equal(X.lightSystem({}), X.LIGHT_SYSTEM);
 });

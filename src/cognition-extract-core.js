@@ -390,7 +390,10 @@ export function lightSystem({ kin = false, standing = false, reputation = false,
         lists.push(`${shape},`);
     }
     // The short lists stand before the long memories: an answer that runs out of room loses a memory, not a war or a death.
-    if (lists.length) out = out.replace('\n "memories":', `\n${lists.join('\n')}\n "memories":`).replace('\n- Nothing worth keeping', '\n- Write the lists in the order of the shape: the short ones before "memories".\n- Nothing worth keeping');
+    // The example of an empty answer names every list as well: with five of them shown, a model leaves the others out.
+    const names = lists.join('\n').match(/(?<=^ ")[a-z]+(?=":)/gm) || [];
+    if (names.length) out = out.replace('{"events":[],"memories":[]', `{"events":[],${names.map(n => `"${n}":[]`).join(',')},"memories":[]`);
+    if (lists.length) out = out.replace('\n "memories":', `\n${lists.join('\n')}\n "memories":`).replace('\n- Nothing worth keeping', '\n- Write every list of the shape, in its order: the short ones before "memories". One with nothing in it is [].\n- Nothing worth keeping');
     return out;
 }
 
