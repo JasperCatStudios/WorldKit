@@ -56,4 +56,11 @@ await T('whist-table', async () => {
   await start('whist', { engine: true, names: ['Mira', 'Tobin', 'Sela'], partner: 'Tobin' }); await G("gameState.tableMsg = 'Tobin takes the trick.'; renderGameArea()"); const msg = page.locator('.rpg-whist-msg');
   ok('whist table: after a trick it still says that it is your turn', /takes the trick.*your turn/i.test(await msg.innerText()), await msg.innerText()); const r = await page.locator('.rpg-whist-wrap').evaluate(e => e.scrollWidth <= e.clientWidth + 1); ok('whist table: it fits', r);
 });
+await T('send-button', async () => {
+  for (const [w, h] of phone ? [[W, 740], [740, W]] : [[1280, 850], [1920, 1000], [1024, 768], [900, 700]]) {
+    await page.setViewportSize({ width: w, height: h }); await wait(400); const send = page.locator('#rpg-game-send-btn'); let opened = false; if (!await send.isVisible()) { await page.getByText('Open chat').first().click(); opened = true; await wait(400); }
+    const r = await page.evaluate(() => { const box = (q) => document.querySelector(q).getBoundingClientRect(); const s = box('#rpg-game-send-btn'), i = box('#rpg-game-input-field'), c = box('.rpg-game-sidebar'); return { s: [s.left, s.right, s.width].map(Math.round), input: Math.round(i.width), side: Math.round(c.right), ok: s.width > 25 && s.right <= c.right && s.right <= innerWidth && s.left >= i.right && s.bottom <= c.bottom + 1 && i.width > 80 }; });
+    ok(`the chat's Send button is whole at ${w}x${h}`, r.ok, r); await shot(page, `games-send-${w}`); if (opened) { await page.locator('.rpg-game-opponent').click(); await wait(300); }
+  }
+});
 console.log([...new Set(log.filter(l => /PAGEERROR/.test(l)))].slice(0, 4).join('\n')); console.log(bad ? `${bad} FAILED` : 'ALL OK'); await b.close();

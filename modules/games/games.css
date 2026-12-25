@@ -286,11 +286,13 @@
 
 .rpg-game-input-container { display: flex; gap: 8px; padding: 12px; background: rgba(255,255,255,0.05); border-top: 1px dashed #a4947d; }
 .rpg-game-input {
+    min-width: 0; /* else the box keeps its usual width and pushes Send out of the window */
     flex-grow: 1; background: #282727; border: 1px solid #a4947d; border-radius: 7px;
     padding: 8px 10px; color: #eee7da; font-size: 0.85rem; font-family: inherit;
 }
 .rpg-game-input:focus { outline: none; border-color: #c79a2e; }
 .rpg-game-send {
+    flex-shrink: 0;
     background: linear-gradient(180deg,#4c6e8c,#3a566f); border: 1px solid rgba(0,0,0,0.2);
     color: #fdf6ea; width: 36px; height: 36px; border-radius: 7px; cursor: pointer;
     display: flex; align-items: center; justify-content: center;
