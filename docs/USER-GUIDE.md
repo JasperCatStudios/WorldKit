@@ -826,11 +826,20 @@ It gives your characters a life outside the scene, so messages arrive between ch
 ### How to use it
 
 1. Click the phone button to open the phone.
-2. The **Who is online** list shows your characters. A character appears here only when the character is enabled for the phone. If the list is empty, check that your characters are enabled.
+2. Open **Contacts**. It lists every character in this chat. Search by name or faction, and sort by **Online first**, **By faction** or **A to Z**.
 3. Click a character to open a conversation and type a message.
 4. When a character texts back, the phone shows an unread badge if the phone is tucked away.
 5. To send a photo, use the photo option in the conversation.
 6. To set how characters start conversations, use **Initiative** (see below).
+
+#### Contacts
+
+- **Online at random.** People come online and go offline at random a few times each story day (night, morning, afternoon and evening). Only someone who is online texts you first. **About how many are online at once, %** under **Initiative** sets the share (30 by default).
+- **Muting.** Everyone can text you unless you mute them. The switch on each row mutes or unmutes that person. A muted person never texts you first and is left out of invites and other texts that come by themselves. You can still write to them.
+- **Saved contacts and numbers.** The star saves someone as a contact. Someone you have not saved shows as a phone number, such as (555) 014-2271, until you save them. When an unsaved person texts you, they are listed under **New numbers**, and the conversation shows a **Not in your contacts** bar with **Save** and **Mute**. When you first update, everyone you had switched on or had a conversation with is saved for you.
+- **Who texts first.** Someone texts first only when they are online, not muted, not with you in the scene, and you already know them: you have a conversation, you saved them, you were with them lately, or you share a circle (when Cognition is on). At most three people a day text you for the first time, so 200 characters do not all write at once.
+- **Profile.** The card button on a row opens that person's profile: favourite them (favourites sort first), **Message**, **Call**, **Mute**, add them to one of your groups, see the pictures they sent, or save or remove them. A call is a voice message they answer out loud, so **Call** works only when **Speak them in the contact's voice** is on under **Voice notes**.
+- **Factions switched off for this chat stay off the phone.** If you limit this chat to certain categories in the Characters menu, people in the other factions are not in Contacts, do not text you and are left out of invites. Switch the faction back on in the Characters menu to bring them back.
 
 ### What you will see
 
@@ -933,7 +942,7 @@ Characters can send photos.
 
 - The phone and its messages cost AI requests. Check the **Connections** and **Advanced** pages if you want to control costs.
 - The Phone System Prompt, which tells the model how to write texts, is in the [Prompts tab](#prompts-tab), under **Phone prompts**.
-- If a character does not appear in **Who is online**, check that the character is enabled.
+- If a character does not appear in **Contacts**, check that the character's faction is not switched off for this chat in the Characters menu.
 - The `/phone-send-texts` and `/phone-bring-contacts` commands only work in Manual mode.
 
 ---

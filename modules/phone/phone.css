@@ -1289,3 +1289,39 @@ body[data-rph-skin="lace"] #rph-btn { background: radial-gradient(circle at 35% 
 /* Fork: the WorldKit gallery on the Pictures page, above the phone's own older pictures. */
 .rph-gal-wk:not(:empty) { margin-bottom: 12px; }
 .rph-gal-oldhead { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
+
+/* fork: Contacts (src/phone-contacts-core.js): who is online, saved and muted, a contact's profile, and the bar on an unsaved number */
+.rph-ava-wrap { position: relative; display: inline-flex; flex-shrink: 0; }
+.rph-ava-wrap .rph-dot { position: absolute; right: -1px; bottom: -1px; border: 2px solid var(--SmartThemeBlurTintColor, #222); }
+.rph-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #8e8e93; vertical-align: middle; }
+.rph-dot.on { background: #34c759; }
+.rph-row-name .rph-rn { display: block; overflow: hidden; text-overflow: ellipsis; }
+.rph-row-name .rph-status { display: block; opacity: .65; font-size: .78em; overflow: hidden; text-overflow: ellipsis; }
+.rph-row.is-muted .rph-row-name { opacity: .55; }
+.rph-fav-mark { color: #ffcc00; font-size: .8em; }
+.rph-save-btn, .rph-prof-btn { cursor: pointer; font-size: 13px; opacity: .45; padding: 4px; flex-shrink: 0; transition: opacity .15s; }
+.rph-save-btn:hover, .rph-prof-btn:hover, .rph-save-btn.on { opacity: .95; }
+.rph-save-btn.on { color: #ffcc00; }
+.rph-row.rph-number .menu_button { margin: 0; padding: 2px 8px; font-size: .8em; }
+.rph-ava-unknown { display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }
+.rph-contacts-hint { margin: 0 0 6px; }
+.rph-prof-back { margin: 0; padding: 2px 8px; }
+.rph-prof { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px 10px; }
+.rph-prof-top { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.rph-prof-top .rph-ava { width: 72px; height: 72px; font-size: 1.6rem; }
+.rph-prof-name { font-size: 1.1rem; }
+.rph-prof-top small { opacity: .7; }
+.rph-prof-fav.on { color: #ffcc00; }
+.rph-prof-acts { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.rph-prof-acts .menu_button { margin: 0; flex: 1 1 0; min-width: 80px; }
+.rph-prof-acts .menu_button[disabled] { opacity: .45; cursor: not-allowed; }
+.rph-prof-note { opacity: .65; text-align: center; }
+.rph-prof-groups { display: flex; flex-wrap: wrap; gap: 4px; }
+.rph-chip { padding: 2px 8px; border-radius: 10px; background: rgba(127, 127, 127, .2); font-size: .8em; }
+.rph-prof-pics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.rph-prof-pic img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; display: block; }
+.rph-prof-pics small { grid-column: 1 / -1; opacity: .65; }
+.rph-unknown-bar { display: flex; align-items: center; gap: 6px; margin: 4px 8px 8px; padding: 6px 10px; border-radius: 10px; background: rgba(127, 127, 127, .15); font-size: .82em; }
+.rph-unknown-bar span { flex: 1; opacity: .8; }
+.rph-unknown-bar button { border: 0; border-radius: 8px; padding: 3px 10px; cursor: pointer; background: rgba(10, 132, 255, .85); color: #fff; font-size: .9em; }
+.rph-unknown-bar .rph-unk-mute { background: rgba(127, 127, 127, .35); color: inherit; }

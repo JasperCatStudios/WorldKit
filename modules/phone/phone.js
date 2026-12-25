@@ -39,6 +39,7 @@ import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, n
 import { normalizeInvites, normalizeInviteState, countInvite, inviteDue, recentPeople, pickSender, pickInvite, pickPin, inviteReason, answerText, normalizeInvite, inviteStatus, STORY_LOOKBACK } from '../../src/phone-invites-core.js';
 import { inviteKit, recentActivities, circleMatesNow, dislikersNow, deadNames, exploreReady, meetingPlaces, openMeeting } from '../../src/phone-invites.js';
 import { rivalSettings, pickRival, rivalReason, dislikeNote } from '../../src/phone-rivals-core.js';
+import { nameSet, onlineShare, firstSaved, onlineSeed, isOnline, seenHoursAgo, unknownNumber, statusLine, mayTextFirst, sortContacts, CONTACT_SORTS, ONLINE_DEFAULT } from '../../src/phone-contacts-core.js';
 import { mountInvites } from '../../src/ui-phone-invites.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
@@ -137,7 +138,7 @@ const defaults = {
     bridge: {},             // the phone in the story: normalized by normalizeBridge in loadSettings
     bridgeShown: {},        // thread id -> time of the last text already given to the story
     bridgeArmed: false,     // "on request" mode: the next reply carries the texts
-    rosterSort: 'faction',  // contacts list: 'faction' (by the Characters menu factions) or 'az'
+    rosterSort: 'online',   // Contacts: 'online' (online first), 'faction' (by the Characters menu factions) or 'az'
     arrival: {},            // phone contacts enter the scene: normalized by normalizeArrival in loadSettings (separate from the texts)
     arrivalArmed: false,    // its "on request" mode: the next reply brings them
     threads: {},            // contactId -> [{who:'user'|'char', name, text, ts}]
@@ -157,6 +158,11 @@ const defaults = {
     rivalMinutes: 240,      // about one such text every so many real minutes, on average
     rivalPerDay: 2,         // at most so many a day
     rivalState: {},         // when the last one came, and how many today
+    muted: {},              // fork (Contacts): name -> true, never texts first (src/phone-contacts-core.js)
+    saved: {},              // name -> true, a contact: shown by name; anybody else who writes shows as a number
+    fav: {},                // name -> true, a favourite: first in Contacts
+    onlineShare: ONLINE_DEFAULT,   // about this many percent are online at once; only people online text first
+    contactsV2: false,      // whoever had a conversation was saved once, when Contacts came
     current: ''             // the conversation currently open
 };
 
@@ -220,6 +226,14 @@ function loadSettings() {
     settings.inviteState = normalizeInviteState(settings.inviteState);
     Object.assign(settings, rivalSettings(settings));
     settings.rivalState = normalizeInviteState(settings.rivalState);
+    for (const k of ['muted', 'saved', 'fav']) settings[k] = nameSet(settings[k]);
+    settings.onlineShare = onlineShare(settings.onlineShare);
+    // The first time Contacts run, nobody the player knows turns into a number.
+    if (!settings.contactsV2) {
+        settings.saved = firstSaved(settings, id => !String(id).startsWith('#'));
+        settings.contactsV2 = true;
+    }
+    if (!CONTACT_SORTS.includes(settings.rosterSort)) settings.rosterSort = 'online';
     // The old "also bring them to the player" tick on the texts setting became its own setting: whoever had it on
     // keeps arrivals in the same mode as their texts.
     if (settings.bridge && settings.bridge.arrive === true && (!settings.arrival || !settings.arrival.mode)) {
@@ -312,7 +326,7 @@ const L = {
         api_wait: 'проверяю…', api_badkey: 'Ключ не подошёл.', api_http: 'Провайдер ответил {n}.', api_ok: '✓ на связи',
         api_nomodel: 'модели {m} у провайдера нет', api_unreach: 'Не достучаться до {url}',
         title: 'Телефон', hdr: 'RPG Телефон',
-        ph: 'Написать…', caption_ph: 'Подпись к фото…', pend_remove: 'Убрать', roster: 'Кто на связи', no_chars: 'Нет доступных персонажей.',
+        ph: 'Написать…', caption_ph: 'Подпись к фото…', pend_remove: 'Убрать', roster: 'Контакты', no_chars: 'Нет доступных персонажей.',
         set_enable: 'Включить телефон', set_lang: 'Язык', set_api: 'API',
         set_url: 'URL — https://openrouter.ai/api/v1', set_key: 'API-ключ', set_model: 'Модель — например google/gemma-4-31b-it', set_temp: 'Температура',
         set_ctx: 'Контекст, токены', set_msgs: 'Из основного чата',
@@ -327,7 +341,7 @@ const L = {
         timeout: 'Модель не ответила вовремя — попробуй ещё раз.', open_chat: 'Открыть переписку',
         set_right: 'Справа, px', set_top: 'Сверху, px',
         nokey: 'Сначала укажи API-ключ в настройках телефона.',
-        noactive: 'Никто не выбран — открой «Кто на связи» и включи персонажей.',
+        noactive: 'Пока некому писать: открой «Контакты» и выбери имя.',
         err: 'Телефон не отвечает (ошибка ИИ).',
         clear: 'Очистить переписку', cleared: 'Переписка очищена.', clear_confirm: 'Точно стереть: {name}?',
         ask_photo: 'Попросить прислать фото', ask_photo_off: 'Попросить фото: включи генерацию фото в настройках телефона',
@@ -398,7 +412,7 @@ const L = {
         api_wait: 'checking…', api_badkey: 'The key was rejected.', api_http: 'The provider answered {n}.', api_ok: '✓ connected',
         api_nomodel: 'the provider has no model {m}', api_unreach: 'Cannot reach {url}',
         title: 'Phone', hdr: 'RPG Phone',
-        ph: 'Type a message…', caption_ph: 'Add a caption…', pend_remove: 'Remove', roster: 'Who is online', no_chars: 'No characters available.',
+        ph: 'Type a message…', caption_ph: 'Add a caption…', pend_remove: 'Remove', roster: 'Contacts', no_chars: 'No characters available.',
         set_enable: 'Enable the phone', set_lang: 'Language', set_api: 'API',
         set_url: 'URL — https://openrouter.ai/api/v1', set_key: 'API key', set_model: 'Model — e.g. google/gemma-4-31b-it', set_temp: 'Temperature',
         set_ctx: 'Context, tokens', set_msgs: 'From the main chat',
@@ -413,7 +427,7 @@ const L = {
         timeout: 'The model did not answer in time — try again.', open_chat: 'Open conversation',
         set_right: 'Right, px', set_top: 'Top, px',
         nokey: 'Set the API key in the phone settings first.',
-        noactive: 'Nobody selected — open "Who is online" and enable characters.',
+        noactive: 'Nobody to text yet: open Contacts and tap a name.',
         err: 'The phone stays silent (AI error).',
         clear: 'Clear thread', cleared: 'Thread cleared.', clear_confirm: 'Really erase: {name}?',
         ask_photo: 'Ask for a photo', ask_photo_off: 'Ask for a photo: turn on photo generation in the phone settings',
@@ -685,8 +699,8 @@ function notify(name, text, contactId) {
     try {
         if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
         const ch = characters.find(c => c.name === name);
-        const icon = ch && ch.avatar ? (ch.avatar.startsWith('data:') ? ch.avatar : `${location.origin}${ch.avatar}`) : undefined;
-        const n = new Notification(name, { body: String(text).slice(0, 160), icon, silent: true });
+        const icon = ch && ch.avatar && shownAs(name) === name ? (ch.avatar.startsWith('data:') ? ch.avatar : `${location.origin}${ch.avatar}`) : undefined;
+        const n = new Notification(shownAs(name), { body: String(text).slice(0, 160), icon, silent: true });
         n.onclick = () => { window.focus(); openPhone(); if (contactId) openContact(contactId); };
         setTimeout(n.close.bind(n), 12000);
     } catch (e) { console.debug('[Phone] notification error', e); }
@@ -696,7 +710,7 @@ function notify(name, text, contactId) {
    behind each name ({ name, id }), so a renamed card, a renamed faction or a second character of the same name never
    parts anybody from their texts. A thread from before that fits several characters asks whose it is, and keeps a copy
    in settings.beforeIds first. */
-const BY_CONTACT = ['threads', 'active', 'state', 'unread', 'diaries', 'cast', 'looks', 'aliases', 'mainLabels', 'gallery', 'bridgeShown'];
+const BY_CONTACT = ['threads', 'active', 'state', 'unread', 'diaries', 'cast', 'looks', 'aliases', 'mainLabels', 'gallery', 'bridgeShown', 'muted', 'saved', 'fav'];
 function contactNames() {
     const names = new Set();
     for (const k of BY_CONTACT) for (const n of Object.keys(settings[k] || {})) if (!isGroup(n) && !chatInfo(n) && !String(n).startsWith(CHAT_PREFIX)) names.add(n);
@@ -846,9 +860,35 @@ function contactLabel(id) {
     if (isGroup(id)) return String(id).slice(GROUP_PREFIX.length);
     const c = chatInfo(id);
     const label = labelOf(id);
-    if (c) return `${c.name} · ${label || `chat ${c.n}`}`;
-    return label ? `${id} · ${label}` : id;
+    if (c) return `${shownAs(c.name)} · ${label || `chat ${c.n}`}`;
+    return label ? `${shownAs(id)} · ${label}` : shownAs(id);
 }
+
+/* CONTACTS (fork, src/phone-contacts-core.js): everyone may text unless muted, people go on and off line through the story
+   day, and somebody not saved shows as a number. */
+function isPerson(id) { return !isGroup(id) && !chatInfo(id) && !String(id || '').startsWith(CHAT_PREFIX); }
+const isMuted = (name) => settings.muted?.[baseName(name)] === true;
+const isSaved = (name) => settings.saved?.[baseName(name)] === true;
+const isFav = (name) => settings.fav?.[baseName(name)] === true;
+/** How the phone shows somebody: their name once saved, else a number. The model always knows who they are. */
+function shownAs(name) { const n = baseName(name); return !n || isSaved(n) || isUserName(n) || !characters.some(c => c.name === n) ? n : unknownNumber(n); }
+/** Which part of the story day it is, for who is online: the story's clock, else the computer's. */
+function onlineSeedNow() {
+    const c = sceneClock(undefined, 'phone');
+    const d = new Date();
+    return onlineSeed(c ? { dateText: c.dateText, hour: c.hour } : { dateText: d.toDateString(), hour: d.getHours() });
+}
+const onlineNow = (name, seed = onlineSeedNow()) => !isMuted(name) && isOnline(baseName(name), seed, settings.onlineShare);
+function setSaved(name, on) { const n = baseName(name); if (on) settings.saved[n] = true; else delete settings.saved[n]; saveSettings(); lastSig = ''; lastTabSig = ''; }
+function setMuted(name, on) {
+    const n = baseName(name);
+    if (on) { settings.muted[n] = true; delete settings.active[n]; if (settings.current === n) settings.current = ''; } else delete settings.muted[n];
+    saveSettings(); lastSig = ''; lastTabSig = '';
+}
+/** Who is dead in this chat, lower-case: the dead send no texts. */
+function deadSet() { return new Set([...(inviteKit()?.dead?.() || []).map(n => String(n).toLowerCase()), ...deadNames()]); }
+/** Everybody who could be on the phone: characters of this chat (a faction switched off for it stays off), not the player. */
+function phonePeople() { return [...new Set(characters.map(c => c?.name).filter(Boolean))].filter(n => !isUserName(n) && isInChat(n)); }
 function contactMembers(id) { return isGroup(id) ? groupMemberNames(id) : [baseName(id)]; }
 function newChatWith(name) {
     const used = chatsOf(name).map(id => (chatInfo(id) ? chatInfo(id).n : 1));
@@ -911,7 +951,8 @@ function awayFromScene() {
     return (name) => !isUserName(name) && !here.has(String(name || '').trim().toLowerCase());
 }
 function contactList() {
-    const list = activeNames();
+    // A character switched off for this chat (or their whole faction) is not on the phone, whatever was switched on before.
+    const list = activeNames().filter(id => isGroup(id) || isInChat(baseName(id)));
     const gid = groupContactId();
     if (gid && !list.includes(gid) && settings.active[gid]) list.unshift(gid);
     return list;
@@ -2923,6 +2964,7 @@ function bridgeContacts() {
     for (const id of activeNames()) {
         if (isGroup(id)) continue;
         const name = baseName(id);
+        if (!isInChat(name)) continue;   // a faction switched off for this chat is off the phone
         if (seen.has(name)) continue;
         seen.add(name);
         const useId = open && open !== name && chatInfo(open) && baseName(open) === name ? open : name;
@@ -3866,6 +3908,7 @@ async function fireInitiative(contactId, reason, { invite = null } = {}) {
             });
             if (invite) { const th = threadOf(contactId); const last = th[th.length - 1]; if (last?.who === 'char') last.invite = invite; }
             sent = true;
+            if (isPerson(contactId)) settings.active[contactId] = true;   // whoever texts is on the phone
             const st = stateOf(contactId);
             st.lastInitiative = Date.now();
             st.todayCount = (st.todayCount || 0) + 1;
@@ -3894,24 +3937,53 @@ async function fireInitiative(contactId, reason, { invite = null } = {}) {
 let lastUserActivity = Date.now();
 function markActivity() { lastUserActivity = Date.now(); }
 
+/**
+ * Who may text first now (fork, Contacts): the group threads that are on, and everybody of this chat who is online, not
+ * muted, not in the scene, and has a conversation with the player, is saved, or was with the player lately or shares a
+ * circle with them (src/phone-contacts-core.js). In a shuffled order, so nobody is always first.
+ */
+function textableNames() {
+    const away = awayFromScene();
+    const seed = onlineSeedNow();
+    const dead = deadSet();
+    const hasThread = (n) => Array.isArray(settings.threads[n]) && settings.threads[n].length > 0;
+    const pool = phonePeople().filter(n => away(n) && !dead.has(n.toLowerCase()) && onlineNow(n, seed));
+    const strangers = pool.filter(n => !hasThread(n) && !isSaved(n));
+    const known = strangers.length ? latelyOrCircle(strangers) : new Set();
+    const people = pool.filter(n => mayTextFirst({ online: true, hasThread: hasThread(n), saved: isSaved(n), known: known.has(n) }));
+    for (let i = people.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [people[i], people[j]] = [people[j], people[i]]; }
+    return [...contactList().filter(id => isGroup(id)), ...people];
+}
+
+/** First texts (from somebody with no conversation yet) are spaced out: at most 3 a story day, two pauses apart. */
+function firstTextAllowed(dayKey) {
+    const f = settings.firstTexts && typeof settings.firstTexts === 'object' ? settings.firstTexts : {};
+    if (f.day === dayKey && (f.today || 0) >= 3) return false;
+    return !f.at || (Date.now() - f.at) / 60000 >= settings.minGapMinutes * 2;
+}
+function countFirstText(dayKey) {
+    const f = settings.firstTexts && typeof settings.firstTexts === 'object' ? settings.firstTexts : {};
+    settings.firstTexts = { day: dayKey, today: (f.day === dayKey ? f.today || 0 : 0) + 1, at: Date.now() };
+}
+
 function initiativeTick() {
     if (!settings.enabled || !settings.initiative || !apiKey() || busy || inviting) return;
-    const away = awayFromScene();
-    const names = contactList().filter(n => !chatInfo(n) && away(n));
-    if (!names.length) return;
-
     const now = new Date();
     const clock = sceneClock(undefined, 'phone');
     if (quietNow(clock)) return;
+    const names = textableNames();
+    if (!names.length) return;
 
     const dayKey = clock ? clock.dateText : now.toDateString();
 
     for (const name of names) {
-        const st = stateOf(name);
+        // Looked at without being written: 200 people must not each get a record just for being looked at.
+        const st = settings.state[name] || { lastInitiative: 0, todayCount: 0, dayStamp: '', ignored: 0 };
         if (st.dayStamp !== dayKey) { st.dayStamp = dayKey; st.todayCount = 0; }
         if (st.todayCount >= settings.maxPerDay) continue;
 
-        const th = threadOf(name);
+        const th = Array.isArray(settings.threads[name]) ? settings.threads[name] : [];
+        if (!th.length && !firstTextAllowed(dayKey)) continue;
         const last = th.length ? th[th.length - 1] : null;
         const lastTs = last ? last.ts : 0;
         const sinceMsgMin = !lastTs ? 9999
@@ -3965,6 +4037,7 @@ function initiativeTick() {
 
         // fork: somebody who dislikes the player says so in how they write (phone-rivals-core.js)
         const foe = isGroup(name) || chatInfo(name) ? null : dislikersNow([baseName(name)]).get(baseName(name));
+        if (!th.length) countFirstText(dayKey);
         fireInitiative(name, reason + dislikeNote(foe, name1));
         break;   // one initiative per tick — never a pile-up
     }
@@ -3985,14 +4058,8 @@ function quietNow(clock) {
 }
 
 /** Who may write an invite now: { name, recent, circle } for each, nobody in the scene with the player. */
-function inviteCandidates() {
-    const away = awayFromScene();
-    const dead = new Set([...(inviteKit()?.dead?.() || []).map(n => String(n).toLowerCase()), ...deadNames()]);
-    const all = [...new Set(characters.map(c => c?.name).filter(Boolean))].filter(n => away(n) && !dead.has(n.toLowerCase()));
-    // People who dislike the player text them other things (rivalTick), never an invite.
-    const foes = dislikersNow(all);
-    const names = all.filter(n => !foes.has(n));
-    if (!names.length) return [];
+/** Who of `names` the player was with lately (recent) or shares a circle with (circles), by name, for invites and first texts. */
+function lately(names) {
     const texts = names.map(n => { const th = settings.threads[n]; const last = Array.isArray(th) && th.length ? th[th.length - 1] : null; return last ? { name: n, ts: last.ts } : null; }).filter(Boolean);
     let story = [];
     try {
@@ -4001,6 +4068,22 @@ function inviteCandidates() {
     } catch { /* no chat */ }
     const recent = recentPeople({ texts, activities: recentActivities(), story, now: Date.now(), days: settings.invites.recentDays });
     const circles = settings.invites.circles ? circleMatesNow(names) : new Map();
+    return { recent, circles };
+}
+/** The same as one set of names. */
+function latelyOrCircle(names) { const { recent, circles } = lately(names); return new Set(names.filter(n => recent.has(n) || circles.has(n))); }
+
+function inviteCandidates() {
+    const away = awayFromScene();
+    const dead = deadSet();
+    const seed = onlineSeedNow();
+    // Only people of this chat who are online and not muted write (Contacts).
+    const all = phonePeople().filter(n => away(n) && !dead.has(n.toLowerCase()) && onlineNow(n, seed));
+    // People who dislike the player text them other things (rivalTick), never an invite.
+    const foes = dislikersNow(all);
+    const names = all.filter(n => !foes.has(n));
+    if (!names.length) return [];
+    const { recent, circles } = lately(names);
     return names.filter(n => recent.has(n) || circles.has(n)).map(n => ({ name: n, recent: recent.get(n) || '', circle: circles.get(n) || '' }));
 }
 
@@ -4066,15 +4149,16 @@ function rivalTick() {
     const day = clock ? clock.dateText : new Date().toDateString();
     if (!inviteDue({ mode: 'random', randomMinutes: settings.rivalMinutes, perDay: settings.rivalPerDay }, settings.rivalState, { now: Date.now(), day })) return;
     const away = awayFromScene();
-    const dead = new Set([...(inviteKit()?.dead?.() || []).map(n => String(n).toLowerCase()), ...deadNames()]);
-    const names = [...new Set(characters.map(c => c?.name).filter(Boolean))].filter(n => away(n) && !dead.has(n.toLowerCase()));
+    const dead = deadSet();
+    const seed = onlineSeedNow();
+    const names = phonePeople().filter(n => away(n) && !dead.has(n.toLowerCase()) && onlineNow(n, seed));
     const foes = dislikersNow(names);
     // Each person keeps to the unprompted texts' own pause and most a day.
     const free = [...foes.keys()].filter(n => {
-        const st = stateOf(n);
-        if (st.dayStamp !== day) { st.dayStamp = day; st.todayCount = 0; }
+        const st = settings.state[n] || { lastInitiative: 0, todayCount: 0, dayStamp: '' };
+        const today = st.dayStamp === day ? st.todayCount || 0 : 0;
         const since = st.lastInitiative ? (Date.now() - st.lastInitiative) / 60000 : Infinity;
-        return st.todayCount < settings.maxPerDay && since >= settings.minGapMinutes;
+        return today < settings.maxPerDay && since >= settings.minGapMinutes;
     });
     const name = pickRival(free, { last: settings.rivalState.from });
     if (!name) return;
@@ -4163,8 +4247,9 @@ function avaKey(name) {
     const ch = characters.find(c => c.name === name);
     return ch && ch.avatar ? ch.avatar : '';
 }
-function avatarHtml(name) {
+function avatarHtml(name, { real = false } = {}) {
     name = baseName(name);
+    if (!real && shownAs(name) !== name) return '<span class="rph-ava rph-ava-npc rph-ava-unknown" style="background:#636366">#</span>';
     const ch = characters.find(c => c.name === name);
     if (ch && ch.avatar) return `<img class="rph-ava" src="${escapeHtml(ch.avatar)}" draggable="false">`;
     let hue = 0; for (const c of String(name)) hue = (hue * 31 + c.charCodeAt(0)) % 360;
@@ -4597,7 +4682,7 @@ function renderBubbles(force) {
             ${mine || status ? '' : avatarHtml(shownName)}
             <div class="rph-body">
                 <div class="rph-head">
-                    <span class="rph-name">${escapeHtml(mine ? (name1 || 'You') : shownName)}</span>
+                    <span class="rph-name">${escapeHtml(mine ? (name1 || 'You') : shownAs(shownName))}</span>
                     <span class="rph-time"></span>
                     ${mine ? `<i class="fa-solid fa-rotate rph-regen" data-ts="${escapeHtml(m.ts)}" title="${escapeHtml(t('regen_title'))}"></i>` : ''}
                     ${status ? '' : acts}
@@ -4632,6 +4717,10 @@ function renderBubbles(force) {
     const extra = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; };
     const all = [];
     if (phone && start > 0) all.push(extra(`<div class="rph-more"><span>${escapeHtml(t('earlier'))}</span></div>`));
+    // fork (Contacts): somebody not saved shows as a number; the bar saves or mutes them
+    if (cur && isPerson(cur) && !isSaved(cur) && characters.some(c => c.name === baseName(cur))) {
+        all.push(extra(`<div class="rph-unknown-bar"><span>Not in your contacts</span><button type="button" class="rph-unk-save">Save</button><button type="button" class="rph-unk-mute">${isMuted(cur) ? 'Unmute' : 'Mute'}</button></div>`));
+    }
     all.push(...nodes);
     if (busy) all.push(extra(`<div class="rph-msg typing"><div class="rph-body">${typingWho}<div class="rph-text">•••</div></div><i class="fa-solid fa-xmark rph-cancel" title="${escapeHtml(t('cancel_title'))}"></i></div>`));
     // Putting the bubbles back takes the focus out of a message being edited (a text arriving
@@ -4809,6 +4898,8 @@ function onStackClick(e) {
     const dl = tgt.closest('.rph-del-btn');
     if (dl && cur) { e.stopPropagation(); askDelete(cur, dl, Number(dl.dataset.ts)); return; }
     if (tgt.closest('.rph-edit')) return;      // typing in the editor is not a click on the bubble
+    const unk = tgt.closest('.rph-unk-save, .rph-unk-mute');
+    if (unk && cur) { e.stopPropagation(); if (unk.classList.contains('rph-unk-save')) setSaved(cur, true); else setMuted(cur, !isMuted(cur)); renderBubbles(true); renderRoster(); return; }
     const iv = tgt.closest('.rph-inv-yes, .rph-inv-no');
     if (iv && cur) { e.stopPropagation(); answerInvite(cur, Number(iv.dataset.ts), iv.classList.contains('rph-inv-yes')); return; }
     const pin = tgt.closest('.rph-pin');
@@ -5050,54 +5141,117 @@ function bindOwnGroups(body) {
 
 /* The roster's search text (fork). Kept across redraws, so switching somebody on does not clear it. */
 let rosterFilter = '';
+/**
+ * One contact's profile, in place of the list (fork, Contacts): favourite, message, call, mute, groups, the pictures they
+ * sent, and saving them. A call is a voice message they answer out loud, so it needs the phone's text to speech.
+ */
+function renderProfile(body, n) {
+    const away = awayFromScene();
+    const seed = onlineSeedNow();
+    const muted = isMuted(n); const saved = isSaved(n); const fav = isFav(n);
+    const status = statusLine({ muted, inScene: !away(n), online: away(n) && onlineNow(n, seed), seen: seenHoursAgo(n, seed), saved });
+    const groups = Object.keys(settings.groups || {});
+    const inGroups = groups.filter(id => (settings.groups[id]?.members || []).some(m => m.toLowerCase() === n.toLowerCase()));
+    const canJoin = groups.filter(id => !inGroups.includes(id));
+    const pics = (Array.isArray(settings.threads[n]) ? settings.threads[n] : []).filter(m => m && m.who === 'char' && (m.gen || m.imgKey)).slice(-9).reverse();
+    const tts = !!settings.tts;
+    const html = `<div class="rph-roster-title"><button type="button" class="rph-prof-back menu_button" aria-label="Back to Contacts"><i class="fa-solid fa-chevron-left"></i> ${escapeHtml(t('roster'))}</button><span>Profile</span></div>
+    <div class="rph-prof">
+        <div class="rph-prof-top">
+            <span class="rph-prof-ava">${avatarHtml(n, { real: true })}</span>
+            <b class="rph-prof-name">${escapeHtml(n)}</b>
+            <small>${escapeHtml([factionOf(n), status].filter(Boolean).join(' · '))}</small>
+            <button type="button" class="menu_button rph-prof-fav${fav ? ' on' : ''}" aria-pressed="${fav}"><i class="fa-${fav ? 'solid' : 'regular'} fa-star"></i> ${fav ? 'Favourite' : 'Add to favourites'}</button>
+        </div>
+        <div class="rph-prof-acts">
+            <button type="button" class="menu_button rph-prof-msg"><i class="fa-solid fa-comment"></i> Message</button>
+            <button type="button" class="menu_button rph-prof-call"${tts ? '' : ' disabled aria-describedby="rph-prof-callwhy"'}><i class="fa-solid fa-phone"></i> Call</button>
+            <button type="button" class="menu_button rph-prof-mute" aria-pressed="${muted}"><i class="fa-solid fa-bell${muted ? '' : '-slash'}"></i> ${muted ? 'Unmute' : 'Mute'}</button>
+        </div>
+        <small class="rph-prof-note" id="rph-prof-callwhy">${tts ? `A call: ${escapeHtml(n)} answers out loud, in their text to speech voice.` : 'Calling needs text to speech: switch on "Speak them in the contact\'s voice" under Voice notes in the phone settings.'}</small>
+        <div class="rph-roster-letter">Groups</div>
+        <div class="rph-prof-groups">${inGroups.map(id => `<span class="rph-chip">${escapeHtml(groupLabel(id))}</span>`).join('') || '<small>In none of your groups.</small>'}</div>
+        ${canJoin.length ? `<select class="text_pole rph-prof-join" aria-label="Add to a group"><option value="">Add to a group…</option>${canJoin.map(id => `<option value="${escapeHtml(id)}">${escapeHtml(groupLabel(id))}</option>`).join('')}</select>` : `<small>${groups.length ? 'They are in all your groups.' : 'Make a group under Your groups in Contacts first.'}</small>`}
+        <div class="rph-roster-letter">Pictures they sent</div>
+        <div class="rph-prof-pics">${pics.map(m => `<span class="rph-prof-pic">${m.imgKey ? imgTag(m.imgKey) : imgTag(m.gen, true)}</span>`).join('') || '<small>No pictures yet.</small>'}</div>
+        ${pics.length ? '<button type="button" class="menu_button rph-prof-gallery"><i class="fa-solid fa-images"></i> All their pictures</button>' : ''}
+        <button type="button" class="menu_button rph-prof-save">${saved ? 'Remove from contacts' : 'Save as a contact'}</button>
+    </div>`;
+    body.html(html);
+    body.off('.rph');
+    hydrateImages(body[0], false);
+    const back = () => { rosterProfile = ''; renderRoster(); };
+    body.on('click.rph', '.rph-prof-back', back);
+    body.on('click.rph', '.rph-prof-fav', () => { if (isFav(n)) delete settings.fav[n]; else settings.fav[n] = true; saveSettings(); renderRoster(); });
+    body.on('click.rph', '.rph-prof-mute', () => { setMuted(n, !isMuted(n)); renderRoster(); renderBubbles(true); });
+    body.on('click.rph', '.rph-prof-save', () => { setSaved(n, !isSaved(n)); renderRoster(); renderBubbles(true); });
+    body.on('click.rph', '.rph-prof-gallery', () => openGallery(n));
+    body.on('change.rph', '.rph-prof-join', function () {
+        const id = String(this.value || '');
+        if (!id) return;
+        const out = addMember(settings.groups, id, n, phonePeople());
+        if (!out.ok) toastr.info(out.reason, PRODUCT_NAME);
+        saveSettings(); renderRoster();
+    });
+    const talk = () => { settings.active[n] = true; rosterProfile = ''; openContact(n); $('#rph-roster').removeClass('visible'); };
+    body.on('click.rph', '.rph-prof-msg', talk);
+    body.on('click.rph', '.rph-prof-call', () => { if (!settings.tts) return; talk(); void askForVoiceMessage(); });
+}
+
+let rosterProfile = '';
 function renderRoster() {
     const body = $('#rph-roster-body');
     if (!body.length) return;
     followContacts();
-    const ctx = getContext();
-    const seen = new Set();
-    const list = [];
-    // this chat's characters first, then everybody else - the order the list comes in
-    // Everyone is listed, including whoever is in the current scene (marked "in the scene"): hiding them made a
-    // contact impossible to find by search, and nobody could tell why she was missing. Only the player is left out.
+    // Contacts (fork, src/phone-contacts-core.js): everybody of this chat is listed, and can text unless muted. Characters
+    // (or whole factions) switched off for this chat are not: the Characters menu is where they come back. Only the player
+    // is left out; whoever is in the scene is listed, marked so.
     const away = awayFromScene();
-    // Characters (or whole factions) switched off for this chat are not contacts: the Characters menu is where they come back.
-    characters.forEach(c => { if (c?.name && !seen.has(c.name) && !isUserName(c.name) && isInChat(c.name)) { seen.add(c.name); list.push(c.name); } });
-    // somebody already switched on stays listed even after stepping into the scene
-    Object.keys(settings.active).forEach(n => { if (settings.active[n] && !seen.has(n) && !isUserName(n) && !isGroup(n) && isInChat(n) && characters.some(c => c.name === n)) { seen.add(n); list.push(n); } });
-
-    // By faction by default (the Characters menu's order), A to Z inside each; or plain A to Z. Narrowed by the search box:
-    // with 100+ contacts the order they came in is no way to find anyone.
-    const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
-    const sortMode = settings.rosterSort === 'az' ? 'az' : 'faction';
+    const seed = onlineSeedNow();
+    const list = phonePeople();
+    if (rosterProfile && !list.includes(rosterProfile)) rosterProfile = '';
+    if (rosterProfile) { renderProfile(body, rosterProfile); return; }
+    const on = (n) => away(n) && onlineNow(n, seed);
+    const sortMode = CONTACT_SORTS.includes(settings.rosterSort) ? settings.rosterSort : 'online';
     const order = factionOrder();
     const rank = (n) => { const i = order.indexOf(factionOf(n)); return i === -1 ? order.length : i; };
-    if (sortMode === 'faction') list.sort((a, b) => (rank(a) - rank(b)) || byName(a, b));
-    else list.sort(byName);
     const q = rosterFilter.trim().toLowerCase();
-    const shown = q ? list.filter(n => n.toLowerCase().includes(q)) : list;
+    const shown = q ? list.filter(n => n.toLowerCase().includes(q) || factionOf(n).toLowerCase().includes(q)) : list;
+    const ordered = sortContacts(shown, { sort: sortMode, online: on, fav: isFav, factionOf, factionRank: rank });
+    // Somebody not saved who has texted: the number shows on the phone, so it is listed first, to be saved or muted.
+    const numbers = list.filter(n => !isSaved(n) && Array.isArray(settings.threads[n]) && settings.threads[n].length);
 
-    let html = `<div class="rph-roster-title"><button type="button" class="rph-roster-close" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button><span><i class="fa-solid fa-mobile-screen-button"></i> ${t('roster')}</span></div>`;
+    let html = `<div class="rph-roster-title"><button type="button" class="rph-roster-close" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button><span><i class="fa-solid fa-address-book"></i> ${t('roster')}</span></div>`;
     const gid = groupContactId();
-    html += `<div class="rph-roster-searchrow"><input type="search" id="rph-roster-search" class="text_pole" placeholder="Search ${list.length} contacts" value="${escapeHtml(rosterFilter)}" autocomplete="off"><span class="rph-roster-count">${q ? `${shown.length} of ${list.length}` : ''}</span><select id="rph-roster-sort" class="text_pole" title="How the contacts are grouped"><option value="faction"${sortMode === 'faction' ? ' selected' : ''}>By faction</option><option value="az"${sortMode === 'az' ? ' selected' : ''}>A to Z</option></select></div>`;
+    html += `<div class="rph-roster-searchrow"><input type="search" id="rph-roster-search" class="text_pole" placeholder="Search ${list.length} people by name or faction" value="${escapeHtml(rosterFilter)}" autocomplete="off"><span class="rph-roster-count">${q ? `${shown.length} of ${list.length}` : `<i class="rph-dot on"></i> Online now: ${list.filter(on).length} of ${list.length}`}</span><select id="rph-roster-sort" class="text_pole" title="How Contacts are sorted" aria-label="Sort"><option value="online"${sortMode === 'online' ? ' selected' : ''}>Online first</option><option value="faction"${sortMode === 'faction' ? ' selected' : ''}>By faction</option><option value="az"${sortMode === 'az' ? ' selected' : ''}>A to Z</option></select></div>`;
+    html += '<div class="rph-hint rph-contacts-hint">Everyone here can text you while online. The switch mutes them. The star saves them, so they show by name, not as a number.</div>';
+    if (!q && numbers.length) {
+        html += '<div class="rph-roster-letter">New numbers</div>';
+        html += numbers.map(n => `<div class="rph-row rph-number">
+            <span class="rph-ava rph-ava-npc rph-ava-unknown" style="background:#636366">#</span>
+            <span class="rph-row-name rph-open" data-open="${escapeHtml(n)}" title="${escapeHtml(t('open_chat'))}"><span class="rph-rn">${escapeHtml(unknownNumber(n))}</span><small class="rph-status">Texted you · not saved</small></span>
+            <button type="button" class="menu_button rph-save-btn" data-name="${escapeHtml(n)}">Save</button>
+            <button type="button" class="menu_button rph-mute-btn" data-name="${escapeHtml(n)}">${isMuted(n) ? 'Unmute' : 'Mute'}</button>
+        </div>`).join('');
+    }
     if (!list.length) html += `<div class="rph-hint">${t('no_chars')}</div>`;
     else if (!shown.length) html += `<div class="rph-hint">No contact matches "${escapeHtml(rosterFilter.trim())}".</div>`;
-    let letter = '';
-    html += shown.map(n => {
-        // the heading of each group: the faction, or the first letter in A to Z
-        const first = sortMode === 'faction' ? (factionOf(n) || 'No faction') : (n.trim()[0] || '#').toUpperCase();
-        const head = !q && first !== letter ? `<div class="rph-roster-letter">${escapeHtml(first)}</div>` : '';
-        letter = first;
+    html += ordered.map(({ name: n, head }) => {
+        const headHtml = head && !q ? `<div class="rph-roster-letter">${escapeHtml(head)}</div>` : '';
         const castTxt = String(settings.cast[n] || '');
         const castN = castTxt.split(/[,;\n]/).filter(x => x.trim()).length;
-        return `${head}
-        <div class="rph-row">
-            ${avatarHtml(n)}
-            <span class="rph-row-name rph-open" data-open="${escapeHtml(n)}" title="${escapeHtml(t('open_chat'))}">${escapeHtml(n)}${away(n) ? '' : ' <small class="rph-here">in the scene</small>'}${settings.active[n] && unreadOf(n) ? ` <b class="rph-unread">•</b>` : ''}</span>
+        const muted = isMuted(n); const saved = isSaved(n);
+        const status = statusLine({ muted, inScene: !away(n), online: on(n), seen: seenHoursAgo(n, seed), saved });
+        return `${headHtml}
+        <div class="rph-row${muted ? ' is-muted' : ''}">
+            <span class="rph-ava-wrap">${avatarHtml(n, { real: true })}<i class="rph-dot${on(n) ? ' on' : ''}"></i></span>
+            <span class="rph-row-name rph-open" data-open="${escapeHtml(n)}" title="${escapeHtml(t('open_chat'))}"><span class="rph-rn">${escapeHtml(n)}${isFav(n) ? ' <i class="fa-solid fa-star rph-fav-mark" title="Favourite"></i>' : ''}${settings.active[n] && unreadOf(n) ? ` <b class="rph-unread">•</b>` : ''}</span><small class="rph-status">${escapeHtml(status)}</small></span>
+            <i class="fa-regular fa-id-card rph-prof-btn" data-name="${escapeHtml(n)}" title="Profile" role="button" tabindex="0" aria-label="${escapeHtml(n)}: profile"></i>
+            <i class="fa-${saved ? 'solid' : 'regular'} fa-star rph-save-btn${saved ? ' on' : ''}" data-name="${escapeHtml(n)}" title="${saved ? 'Saved as a contact: shows by name. Press to remove.' : 'Not saved: texts show as a number. Press to save.'}" role="button" tabindex="0" aria-pressed="${saved}"></i>
             ${settings.active[n] ? `<i class="fa-solid fa-image-portrait rph-look-btn" data-name="${escapeHtml(n)}" title="${escapeHtml(t('look_title'))}"></i>` : ''}
             <i class="fa-solid fa-pen rph-edit-btn" data-name="${escapeHtml(n)}" title="Edit this contact"></i>
             ${settings.active[n] ? `<i class="fa-solid fa-user-group rph-cast-btn ${castN ? 'has' : ''}" data-name="${escapeHtml(n)}" title="${escapeHtml(t('cast_title'))}">${castN ? `<b>${castN}</b>` : ''}</i>` : ''}
-            <div class="rph-toggle ${settings.active[n] ? 'on' : ''}" data-name="${escapeHtml(n)}"><div class="rph-knob"></div></div>
+            <div class="rph-toggle ${muted ? '' : 'on'}" data-name="${escapeHtml(n)}" role="switch" tabindex="0" aria-checked="${!muted}" title="${muted ? 'Muted: never texts you first. Press to unmute.' : 'Can text you. Press to mute.'}"><div class="rph-knob"></div></div>
         </div>
         <div class="rph-editrow" data-name="${escapeHtml(n)}" style="display:none"></div>
         ${settings.active[n] ? chatManagerHtml(n) : ''}
@@ -5131,7 +5285,7 @@ function renderRoster() {
     body.on('click.rph', '.rph-roster-close', () => { $('#rph-roster').removeClass('visible'); });
     body.on('keydown.rph', '#rph-roster-search', e => e.stopPropagation());
     body.on('change.rph', '#rph-roster-sort', function () {
-        settings.rosterSort = this.value === 'az' ? 'az' : 'faction';
+        settings.rosterSort = CONTACT_SORTS.includes(this.value) ? this.value : 'online';
         saveSettings();
         renderRoster();
     });
@@ -5143,8 +5297,28 @@ function renderRoster() {
         if (box) { box.focus(); try { box.setSelectionRange(at, at); } catch { /* search inputs may refuse a selection */ } }
     });
 
+    body.on('keydown.rph', '.rph-toggle, .rph-save-btn, .rph-prof-btn', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $(this).trigger('click'); } });
+    body.on('click.rph', '.rph-save-btn', function (e) {
+        e.stopPropagation();
+        const n = String($(this).attr('data-name') ?? '');
+        setSaved(n, !isSaved(n));
+        renderRoster(); renderBubbles(true);
+    });
+    body.on('click.rph', '.rph-mute-btn', function (e) {
+        e.stopPropagation();
+        const n = String($(this).attr('data-name') ?? '');
+        setMuted(n, !isMuted(n));
+        renderRoster(); renderBubbles(true);
+    });
+    body.on('click.rph', '.rph-prof-btn', function (e) {
+        e.stopPropagation();
+        rosterProfile = String($(this).attr('data-name') ?? '');
+        renderRoster();
+    });
     body.on('click.rph', '.rph-toggle', function () {
         const n = String($(this).attr('data-name') ?? '');
+        // A person: the switch is "can text you"; off mutes them (Contacts). A group thread keeps its on and off.
+        if (isPerson(n)) { setMuted(n, !isMuted(n)); scrollOffset = 0; renderRoster(); renderBubbles(true); return; }
         settings.active[n] = !settings.active[n];
         if (!settings.active[n]) { delete settings.active[n]; if (settings.current === n) settings.current = ''; }
         else settings.current = n;      // switching someone on opens their thread
@@ -5408,6 +5582,8 @@ function settingsHtml() {
                 <div><label for="rph-qf">${t('set_quiet')}</label><input type="number" min="0" max="23" id="rph-qf" class="text_pole"></div>
                 <div><label for="rph-qt">${t('set_quiet_to')}</label><input type="number" min="0" max="23" id="rph-qt" class="text_pole"></div>
             </div>
+            <div class="rph-row"><div><label for="rph-online">About how many are online at once, %</label><input type="number" min="5" max="100" id="rph-online" class="text_pole"></div></div>
+            <small class="notes">People come online at random a few times each story day, and only people online text you first. Mute someone in Contacts so they never do.</small>
             <label class="checkbox_label"><input type="checkbox" id="rph-rivals"><span>People who dislike you text too</span></label>
             <small class="notes">With Cognition on: people in a circle that sees you as Disliked or Hated, or who see you as an enemy, text you now and then with something to say. They never invite you to anything.</small>
             <div class="rph-row" id="rph-rivals-row">
@@ -5703,6 +5879,7 @@ function setupUI() {
     $('#rph-rivals').prop('checked', !!settings.rivalTexts).on('change', function () { settings.rivalTexts = this.checked; saveSettings(); showRivals(); });
     showRivals();
     num('#rph-rival-min', 'rivalMinutes', 10, 10080, 240);
+    num('#rph-online', 'onlineShare', 5, 100, ONLINE_DEFAULT);
     num('#rph-rival-day', 'rivalPerDay', 1, 20, 2);
     $('#rph-notify').prop('checked', settings.notify).on('change', function () { settings.notify = this.checked; saveSettings(); });
     $('#rph-sound').prop('checked', settings.sound).on('change', function () { settings.sound = this.checked; saveSettings(); });
