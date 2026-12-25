@@ -20,7 +20,7 @@
  */
 
 export const BUZZ_WHEN = Object.freeze(['events', 'random', 'manual']);
-export const BUZZ_DEFAULTS = Object.freeze({ on: true, when: 'events', every: 6, many: 3, pics: true, know: true, replies: true, likes: true, quick: true });
+export const BUZZ_DEFAULTS = Object.freeze({ on: true, when: 'events', every: 6, many: 3, pics: true, know: true, replies: true, likes: true });
 export const MAX_POSTS = 200;
 export const MAX_REPLIES = 24;
 export const MAX_LIKES = 80;
@@ -42,19 +42,28 @@ export function buzzSettings(raw) {
         on: bool(r.on, BUZZ_DEFAULTS.on), when,
         every: int(r.every, 1, 72, BUZZ_DEFAULTS.every), many: int(r.many, 1, 10, BUZZ_DEFAULTS.many),
         pics: bool(r.pics, BUZZ_DEFAULTS.pics), know: bool(r.know, BUZZ_DEFAULTS.know), replies: bool(r.replies, BUZZ_DEFAULTS.replies),
-        likes: bool(r.likes, BUZZ_DEFAULTS.likes), quick: bool(r.quick, BUZZ_DEFAULTS.quick),
+        likes: bool(r.likes, BUZZ_DEFAULTS.likes),
     };
 }
 
-const reply = (r) => (isObj(r) && str(r.by, 80) && str(r.text) ? { by: str(r.by, 80), text: str(r.text), ts: Number(r.ts) || 0, ...(r.quick === true ? { quick: true } : {}) } : null);
+const reply = (r) => (isObj(r) && str(r.by, 80) && str(r.text) ? { by: str(r.by, 80), text: str(r.text), ts: Number(r.ts) || 0 } : null);
+const names = (v) => [...new Set((Array.isArray(v) ? v : []).map(n => str(n, 80)).filter(Boolean))].slice(0, MAX_LIKES);
+/** name -> reaction, repaired; an older post's likedBy (hearts) and thumbsBy (thumbs up) are read too. */
+const reactionMap = (p) => {
+    const out = {};
+    if (isObj(p.reactions)) for (const [k, v] of Object.entries(p.reactions)) if (str(k, 80) && REACTIONS.includes(v)) out[str(k, 80)] = v;
+    for (const n of names(p.thumbsBy)) if (!out[n]) out[n] = 'like';
+    for (const n of names(p.likedBy)) if (!out[n]) out[n] = 'love';
+    return Object.fromEntries(Object.entries(out).slice(0, MAX_LIKES));
+};
 const post = (p) => {
     // a post is words, a picture, or both
     if (!isObj(p) || !str(p.id, 40) || !str(p.by, 80) || (!str(p.text) && !(typeof p.pic === 'string' && p.pic))) return null;
     return {
         id: str(p.id, 40), by: str(p.by, 80), text: str(p.text), pic: typeof p.pic === 'string' ? p.pic.slice(0, 400) : '',
         picText: str(p.picText, 300), ts: Number(p.ts) || 0, sc: Number.isFinite(Number(p.sc)) && p.sc !== null && p.sc !== '' ? Number(p.sc) : null,
-        chat: str(p.chat, 200), liked: p.liked === true,
-        likedBy: [...new Set((Array.isArray(p.likedBy) ? p.likedBy : []).map(n => str(n, 80)).filter(Boolean))].slice(0, MAX_LIKES),
+        chat: str(p.chat, 200), mine: REACTIONS.includes(p.mine) ? p.mine : p.liked === true ? 'love' : p.thumbed === true ? 'like' : '',
+        reactions: reactionMap(p),
         replies: (Array.isArray(p.replies) ? p.replies : []).map(reply).filter(Boolean).slice(-MAX_REPLIES),
     };
 };
@@ -110,89 +119,118 @@ export function pickPosters(names, many, rand = Math.random) {
 }
 
 export const hash = (t) => { let h = 2166136261; for (const c of String(t)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
-/** Likes on a post: the people in the story who liked it, and the player. */
-export const likesOf = (p) => (Array.isArray(p.likedBy) ? p.likedBy.length : 0) + (p.liked ? 1 : 0);
+/* ---- reactions ----------------------------------------------------------------------------------- */
 
-/* ---- likes and quick replies, with no AI request ------------------------------------------------- */
+/** The six reactions, in the order the bar shows them, each a plain emoji. */
+export const REACTIONS = Object.freeze(['like', 'love', 'haha', 'wow', 'sad', 'angry']);
+export const REACTION_EMOJI = Object.freeze({ like: '👍', love: '❤️', haha: '😂', wow: '😮', sad: '😢', angry: '😠' });
+export const REACTION_WORDS = Object.freeze({ like: 'Like', love: 'Love', haha: 'Haha', wow: 'Wow', sad: 'Sad', angry: 'Angry' });
 
-/** The chance, each minute, that somebody likes a post or answers with a few words. */
+/** Each reaction's count on a post, the player's included, and the total. */
+export function reactionCounts(p) {
+    const counts = Object.fromEntries(REACTIONS.map(r => [r, 0]));
+    for (const r of Object.values(p?.reactions || {})) if (r in counts) counts[r]++;
+    if (REACTIONS.includes(p?.mine)) counts[p.mine]++;
+    return { counts, total: Object.values(counts).reduce((a, b) => a + b, 0) };
+}
+/** The reactions shown on a post: the most given first, at most three. */
+export const topReactions = (p) => {
+    const { counts } = reactionCounts(p);
+    return REACTIONS.filter(r => counts[r]).sort((a, b) => counts[b] - counts[a]).slice(0, 3);
+};
+/** All reactions on a post (kept for older callers): the total. */
+export const likesOf = (p) => reactionCounts(p).total;
+
+/** The player's reaction: the same one again takes it back, another one replaces it. */
+export const toggleMine = (p, r) => { p.mine = p.mine === r || !REACTIONS.includes(r) ? '' : r; return p; };
+
+/* ---- reactions at random, with no AI request ------------------------------------------------------ */
+/* Only reactions come this way. Anything a person writes, a reply included, goes through the phone's connection. */
+
+/** The chance, each minute, that somebody reacts to a post. */
 export const QUICK_CHANCE = 0.35;
-/** Only posts this new (real hours) get likes and quick replies, and only once they are a minute old. */
+/** Only posts this new (real hours) get reactions, and only once they are a minute old. */
 export const QUICK_HOURS = 48;
 export const QUICK_MIN_AGE_MS = 60000;
-/** At most this many quick replies under one post. */
-export const QUICK_REPLIES_MAX = 3;
-/** Of the actions, the share that is a quick reply rather than a like. */
-export const QUICK_REPLY_SHARE = 0.18;
 
-export const QUICK_LINES = Object.freeze({
-    English: Object.freeze({
-        any: ['Ha!', 'Same.', 'Agreed.', 'Love this.', 'Wait, really?', 'Called it.', 'This made my day.', 'Not again.', 'Saw that coming.', 'Tell me everything later.'],
-        pic: ['Great picture!', 'Where was this?', 'Look at that!', 'Send me that one.', 'Wish I had been there.'],
-        you: ['Glad you posted this.', 'Save me a seat next time.', 'You always find the good stuff.'],
-    }),
-    Russian: Object.freeze({
-        any: ['Ха!', 'Согласен.', 'Обожаю.', 'Серьёзно?', 'Я так и знал.', 'Сделал мой день.', 'Опять?', 'Расскажешь потом всё.'],
-        pic: ['Отличное фото!', 'Где это?', 'Вот это да!', 'Скинь мне это фото.', 'Жаль, меня там не было.'],
-        you: ['Хорошо, что ты это выложил.', 'В следующий раз зови меня.'],
-    }),
-});
+const MOOD_WORDS = {
+    sad: /\b(died|dead|death|funeral|lost|loss|miss(ed)? (him|her|them|you)|grief|cried|crying|tears|hurt|wounded|sorry|gone|alone|sick|ill)\b|умер|погиб|похорон|плак|скуча|больно|грус/i,
+    angry: /\b(furious|angry|hate|unfair|betray(ed)?|liar|lied|how dare|disgust(ing)?|ruined|cheat(ed)?)\b|бесит|ненавиж|предал|злюсь|нечестно/i,
+    haha: /\b(lol|lmao|haha+|ha ha|joke|hilarious|funny|ridiculous|tripped|fell over|snack)\b|😂|ахах|смешн|шутк/i,
+    wow: /\b(can'?t believe|unbelievable|no way|incredible|amazing|huge|finally|record|first time|shock(ed|ing)?|what\?!)\b|!!|невероят|не верю|впервые/i,
+};
+/** The feeling of a post from its words, cheaply: 'sad', 'angry', 'haha', 'wow' or '' when none stands out. */
+export function moodOf(text) {
+    const t = String(text || '');
+    for (const m of ['sad', 'angry', 'haha', 'wow']) if (MOOD_WORDS[m].test(t)) return m;
+    return '';
+}
 
 /**
- * One like or quick reply, picked by simple rules, or null. Somebody online who can see the post (not its writer, not
- * muted, and for the player's posts nobody who dislikes the player) likes it or says a few words. People who are
- * friends with the player (a good circle), saved contacts and people of the writer's faction are likelier to.
- * @param {{ posts: object[], people: { name: string, online: boolean, muted?: boolean, saved?: boolean, friend?: boolean, foe?: boolean, faction?: string }[],
- *   player: string, factionOf: (n: string) => string, chat?: string, cfg?: object, nowMs?: number, rand?: () => number, lang?: string }} o
- * @returns {{ type: 'like'|'reply', postId: string, by: string, text?: string } | null}
+ * How likely each reaction is, from how the person feels about the player (on the player's posts) and the post's mood.
+ * Friends lean to love and like, people who dislike the player to haha and angry; a sad post gets sad, and nobody but
+ * someone who dislikes the player laughs at it.
  */
-export function quickAction({ posts, people, player, factionOf, chat = '', cfg, nowMs = Date.now(), rand = Math.random, lang = 'English' }) {
+export function reactionWeights({ mine = false, friend = false, foe = false, mood = '' }) {
+    let w = mine && foe ? { like: 0, love: 0, haha: 4, wow: 1, sad: 0, angry: 3 }
+        : mine && friend ? { like: 3, love: 5, haha: 1, wow: 1, sad: 0, angry: 0 }
+            : { like: 5, love: 1.5, haha: 1, wow: 1, sad: 0, angry: 0 };
+    w = { ...w };
+    if (mood === 'sad') { w.sad += foe && mine ? 0 : 7; if (!(foe && mine)) { w.haha = 0; w.angry = 0; } w.like *= 0.5; }
+    if (mood === 'angry') { w.angry += foe && mine ? 0 : 3; if (!(foe && mine)) w.like += 1; }
+    if (mood === 'haha') w.haha += 4;
+    if (mood === 'wow') w.wow += 4;
+    return w;
+}
+
+const pickWeighted = (weights, rand) => {
+    const list = Object.entries(weights).filter(([, v]) => v > 0);
+    let roll = rand() * list.reduce((a, [, v]) => a + v, 0);
+    for (const [k, v] of list) { roll -= v; if (roll <= 0) return k; }
+    return list.length ? list[list.length - 1][0] : 'like';
+};
+
+/**
+ * One reaction, picked by simple rules, or null. Somebody online who can see the post (not its writer, not muted)
+ * reacts to it once. Friends of the player (a good circle), saved contacts and people of the writer's faction react
+ * more often; which reaction follows reactionWeights.
+ * @param {{ posts: object[], people: { name: string, online: boolean, muted?: boolean, saved?: boolean, friend?: boolean, foe?: boolean }[],
+ *   player: string, factionOf: (n: string) => string, chat?: string, cfg?: object, nowMs?: number, rand?: () => number }} o
+ * @returns {{ type: string, postId: string, by: string } | null}
+ */
+export function quickAction({ posts, people, player, factionOf, chat = '', cfg, nowMs = Date.now(), rand = Math.random }) {
     const c = buzzSettings(cfg);
-    if (!c.on || (!c.likes && !c.quick)) return null;
+    if (!c.on || !c.likes) return null;
     if (rand() >= QUICK_CHANCE) return null;
     const fresh = posts.filter(p => (!p.chat || !chat || p.chat === chat) && nowMs - p.ts >= QUICK_MIN_AGE_MS && nowMs - p.ts <= QUICK_HOURS * 3600000);
-    if (!fresh.length) return null;
-    const replying = c.quick && (!c.likes || rand() < QUICK_REPLY_SHARE);
     const options = [];
     for (const p of fresh) {
         const mine = p.by === player;
-        const liked = new Set(p.likedBy || []);
-        const quickCount = p.replies.filter(r => r.quick).length;
-        if (replying && quickCount >= QUICK_REPLIES_MAX) continue;
+        const done = p.reactions || {};
         for (const who of people) {
-            if (!who.online || who.muted || who.name === p.by || who.name === player) continue;
-            if (mine && who.foe) continue;
-            if (!replying && liked.has(who.name)) continue;
-            if (replying && p.replies.some(r => r.by === who.name)) continue;
+            if (!who.online || who.muted || who.name === p.by || who.name === player || done[who.name]) continue;
             let w = 1;
-            if (mine) w *= who.friend ? 4 : who.saved ? 2 : 1;
+            if (mine) w *= who.friend ? 4 : who.saved ? 2 : who.foe ? 0.7 : 1;
             else if (factionOf(who.name) && factionOf(who.name) === factionOf(p.by)) w *= 2;
             if (who.saved) w *= 1.5;
             w *= 1 + Math.max(0, 1 - (nowMs - p.ts) / (QUICK_HOURS * 3600000));   // newer posts first
-            options.push({ p, who: who.name, w });
+            options.push({ p, who, w });
         }
     }
     if (!options.length) return null;
     let roll = rand() * options.reduce((a, o) => a + o.w, 0);
     const pick = options.find(o => (roll -= o.w) <= 0) || options[options.length - 1];
-    if (!replying) return { type: 'like', postId: pick.p.id, by: pick.who };
-    const lines = QUICK_LINES[lang] || QUICK_LINES.English;
-    const pool = [...lines.any, ...(pick.p.pic ? lines.pic : []), ...(pick.p.by === player ? lines.you : [])];
-    const used = new Set(pick.p.replies.map(r => r.text));
-    const left = pool.filter(t => !used.has(t));
-    if (!left.length) return null;
-    return { type: 'reply', postId: pick.p.id, by: pick.who, text: left[Math.floor(rand() * left.length)] };
+    const mine = pick.p.by === player;
+    const type = pickWeighted(reactionWeights({ mine, friend: mine && pick.who.friend, foe: mine && pick.who.foe, mood: moodOf(pick.p.text) }), rand);
+    return { type, postId: pick.p.id, by: pick.who.name };
 }
 
-/** Puts a like or quick reply on its post. Returns the post, or null when it is gone. */
-export function applyQuick(store, a, nowMs = Date.now()) {
+/** Puts a reaction on its post, once per person. Returns the post, or null when it is gone. */
+export function applyQuick(store, a) {
     const p = store.posts.find(x => x.id === a?.postId);
-    if (!p) return null;
-    if (a.type === 'like') {
-        p.likedBy = [...new Set([...(p.likedBy || []), a.by])].slice(0, MAX_LIKES);
-    } else if (a.type === 'reply' && a.text) {
-        p.replies = [...p.replies, { by: a.by, text: a.text, ts: nowMs, quick: true }].slice(-MAX_REPLIES);
-    }
+    if (!p || !a.by || !REACTIONS.includes(a.type)) return null;
+    p.reactions = { ...(p.reactions || {}) };
+    if (!p.reactions[a.by]) p.reactions[a.by] = a.type;
     return p;
 }
 

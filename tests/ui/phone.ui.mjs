@@ -234,8 +234,12 @@ test('the home screen opens Buzz; Make posts now, a reply, a profile, Home and M
     assert.equal(phone().buzz.posts.length, 2);
     assert.ok(!/Nobody: not/.test(roster().textContent), 'a name not on the phone does not post');
     const mira = [...posts].find(p => /courtyard/.test(p.textContent));
-    mira.querySelector('.rph-buzz-like').click(); await settle();
-    assert.equal(phone().buzz.posts.find(p => p.by === 'Mira').liked, true, 'like');
+    mira.querySelector('.rph-buzz-react').click(); await settle();
+    const bar = roster().querySelector('.rph-buzz-reactbar');
+    assert.ok(bar, 'React opens the bar'); assert.equal(bar.querySelectorAll('.rph-buzz-pickr').length, 6, 'six reactions');
+    bar.querySelector('[data-r="love"]').click(); await settle();
+    assert.equal(phone().buzz.posts.find(p => p.by === 'Mira').mine, 'love', 'your reaction is kept');
+    assert.equal(roster().querySelector('.rph-buzz-reactbar'), null, 'the bar closes');
     [...roster().querySelectorAll('.rph-buzz-post')].find(p => /courtyard/.test(p.textContent)).querySelector('.rph-buzz-open').click(); await settle();
     assert.match(roster().textContent, /Replies/); assert.match(roster().textContent, /It was\./);
     answers.push('> @Mira: Come again tomorrow.');
@@ -297,25 +301,31 @@ test('Buzz: your own post with a picture from your gallery, and the reply is ask
     assert.deepEqual(errors, []);
 });
 
-test('Buzz: liked by names under a post, and liking a picture on a person\'s page', async () => {
+test('Buzz: who reacted under a post, and all six reactions on a picture on a person\'s page', async () => {
     const roster = () => $id('rph-roster-body');
     const drawer = () => $id('rph-roster');
     const mira = phone().buzz.posts.find(p => p.by === 'Mira');
     mira.pic = '/user/images/world-kit-gallery/mira_1.png';
-    mira.likedBy = ['Dedue', 'Annette'];
-    mira.liked = false;
+    mira.reactions = { Dedue: 'haha', Annette: 'love' };
+    mira.mine = '';
     phone().phoneApp = 'buzz';
     drawer().classList.remove('visible');
     $id('rph-contacts').click(); await settle();
     const post = [...roster().querySelectorAll('.rph-buzz-post')].find(a => /courtyard/.test(a.textContent));
-    assert.match(post.querySelector('.rph-buzz-likedby').textContent, /Liked by Dedue, Annette/);
+    assert.match(post.querySelector('.rph-buzz-likedby').textContent, /😂 Dedue, ❤️ Annette/);
+    assert.match(post.querySelector('.rph-buzz-react').textContent, /2/);
     post.querySelector('.rph-buzz-person').click(); await settle();
-    const like = roster().querySelector('.rph-buzz-piclike');
-    assert.ok(like, 'a heart on the picture'); assert.match(like.textContent, /2/);
-    like.click(); await settle();
-    assert.equal(phone().buzz.posts.find(p => p.by === 'Mira').liked, true, 'liking the picture likes its post');
-    assert.match(roster().querySelector('.rph-buzz-piclike').textContent, /3/);
-    assert.ok($id('rph-buzz-likes') && $id('rph-buzz-quick'), 'the two no-AI switches are in the settings');
+    const tile = roster().querySelector('.rph-buzz-tile .rph-buzz-react');
+    assert.ok(tile, 'a React button on the picture');
+    tile.click(); await settle();
+    roster().querySelector('.rph-buzz-reactbar [data-r="wow"]').click(); await settle();
+    assert.equal(phone().buzz.posts.find(p => p.by === 'Mira').mine, 'wow', 'reacting to the picture reacts to its post');
+    assert.match(roster().querySelector('.rph-buzz-tile .rph-buzz-react').textContent, /3/);
+    roster().querySelector('.rph-buzz-tile .rph-buzz-react').click(); await settle();
+    roster().querySelector('.rph-buzz-reactbar [data-r="wow"]').click(); await settle();
+    assert.equal(phone().buzz.posts.find(p => p.by === 'Mira').mine, '', 'the same reaction again takes it back');
+    assert.ok($id('rph-buzz-likes'), 'the random reactions switch is in the settings');
+    assert.equal($id('rph-buzz-quick'), null, 'no switch for replies without AI');
     assert.deepEqual(errors, []);
 });
 

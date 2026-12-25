@@ -1,6 +1,6 @@
 import {
     normalizeBuzz, buzzSettings, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor,
-    newPostId, addPosts, likesOf, BUZZ_SYSTEM, MAX_REPLIES, quickAction, applyQuick,
+    newPostId, addPosts, BUZZ_SYSTEM, REACTIONS, REACTION_EMOJI, REACTION_WORDS, reactionCounts, topReactions, toggleMine, MAX_REPLIES, quickAction, applyQuick,
 } from '../../src/phone-buzz-core.js';
 
 /**
@@ -95,7 +95,7 @@ export function createBuzz(deps) {
             const sc = deps.storyMs();
             const made = parsePosts(out, posters, { others: c.replies ? others : [], picCount: (n) => pics.get(n)?.length || 0 }).map((p, i) => {
                 const pic = p.pic >= 0 ? pics.get(p.by)[p.pic] : null;
-                return { id: newPostId(now + i), by: p.by, text: p.text, pic: pic ? pic.file : '', picText: pic ? pic.text : '', ts: now + i, sc, chat, liked: false, replies: p.replies.map(r => ({ ...r, ts: now + i })) };
+                return { id: newPostId(now + i), by: p.by, text: p.text, pic: pic ? pic.file : '', picText: pic ? pic.text : '', ts: now + i, sc, chat, mine: '', reactions: {}, replies: p.replies.map(r => ({ ...r, ts: now + i })) };
             });
             noteBatch(why);
             if (!made.length) return { ok: false, why: 'The model wrote no posts this time.' };
@@ -118,14 +118,14 @@ export function createBuzz(deps) {
     }
 
     /** The minute check: posts after the story moves on, and at random when set so. */
-    /** A like or a few words from somebody online, now and then, with no AI request. */
+    /** A reaction from somebody online, now and then, with no AI request. Words always go through the phone's connection. */
     function quickTick() {
         const c = cfg();
-        if (!c.on || (!c.likes && !c.quick)) return null;
+        if (!c.on || !c.likes) return null;
         const names = deps.people();
         const friends = deps.friends(names); const foes = deps.foes(names);
         const people = names.map(n => ({ name: n, online: deps.online(n), muted: deps.muted(n) || hidden(n), saved: deps.saved(n), friend: friends.has(n), foe: foes.has(n) }));
-        const a = quickAction({ posts: store().posts, people, player: player(), factionOf: deps.faction, chat: deps.chatId(), cfg: c, lang: deps.lang() });
+        const a = quickAction({ posts: store().posts, people, player: player(), factionOf: deps.faction, chat: deps.chatId(), cfg: c });
         if (!a || !applyQuick(store(), a)) return null;
         deps.save(); redraw();
         return a;
@@ -191,7 +191,7 @@ export function createBuzz(deps) {
         if (!words && !picture) return false;
         // a post may be a picture alone
         const chat = deps.chatId();
-        const p = { id: newPostId(), by: player(), text: words, pic: picture ? picture.file : '', picText: picture ? String(picture.text || '').slice(0, 300) : '', ts: Date.now(), sc: deps.storyMs(), chat, liked: false, replies: [] };
+        const p = { id: newPostId(), by: player(), text: words, pic: picture ? picture.file : '', picText: picture ? String(picture.text || '').slice(0, 300) : '', ts: Date.now(), sc: deps.storyMs(), chat, mine: '', reactions: {}, replies: [] };
         const s = store();
         s.posts = [p, ...s.posts].slice(0, 200);
         deps.save();
@@ -210,12 +210,21 @@ export function createBuzz(deps) {
     const avatarBtn = (n, cls = '') => (n === player()
         ? `<span class="rph-buzz-ava${cls}"><span class="rph-ava rph-ava-npc" style="background:#2F6FD6">${esc(n.slice(0, 1).toUpperCase())}</span></span>`
         : `<button type="button" class="rph-buzz-ava rph-buzz-person${cls}" data-name="${esc(n)}" aria-label="${esc(n)}: their page">${deps.avatar(n)}</button>`);
+    /** The React button: your reaction, or a plain thumbs up, with the post's top reactions and the total beside it. */
+    const reactBtn = (p, cls = '') => {
+        const { total } = reactionCounts(p);
+        const top = topReactions(p).map(r => REACTION_EMOJI[r]).join('');
+        const mineWord = p.mine ? REACTION_WORDS[p.mine] : 'React';
+        return `<button type="button" class="rph-buzz-react${p.mine ? ' on' : ''}${cls}" data-id="${esc(p.id)}" aria-expanded="${picker === p.id}" aria-label="${esc(p.mine ? `Your reaction: ${mineWord}. ${total} reactions. Change it` : `React. ${total} reactions`)}"><span class="rph-buzz-emoji" aria-hidden="true">${p.mine ? REACTION_EMOJI[p.mine] : '👍'}</span>${top && total ? ` <span class="rph-buzz-top" aria-hidden="true">${top}</span> ${total}` : total ? ` ${total}` : ''}</button>`;
+    };
+    /** The bar of six reactions, open under one post at a time. */
+    const reactBar = (p) => (picker !== p.id ? '' : `<div class="rph-buzz-reactbar" role="group" aria-label="Reactions">${REACTIONS.map(r => `<button type="button" class="rph-buzz-pickr${p.mine === r ? ' on' : ''}" data-id="${esc(p.id)}" data-r="${r}" aria-pressed="${p.mine === r}" aria-label="${REACTION_WORDS[r]}" title="${REACTION_WORDS[r]}">${REACTION_EMOJI[r]}</button>`).join('')}</div>`);
     const likedLine = (p) => {
-        const names = [...(p.liked ? ['you'] : []), ...(p.likedBy || [])];
-        if (!names.length) return '';
-        const shown = names.slice(0, 2).join(', ');
-        const more = names.length - 2;
-        return `<small class="rph-buzz-likedby">Liked by ${esc(shown)}${more > 0 ? ` and ${more} ${more === 1 ? 'other' : 'others'}` : ''}</small>`;
+        const who = [...(p.mine ? [['you', p.mine]] : []), ...Object.entries(p.reactions || {})];
+        if (!who.length) return '';
+        const shown = who.slice(0, 3).map(([n, r]) => `${REACTION_EMOJI[r] || ''} ${n}`).join(', ');
+        const more = who.length - 3;
+        return `<small class="rph-buzz-likedby">${esc(shown)}${more > 0 ? ` and ${more} ${more === 1 ? 'other' : 'others'}` : ''}</small>`;
     };
     const postHtml = (p) => `<article class="rph-buzz-post">
         ${avatarBtn(p.by)}
@@ -225,8 +234,9 @@ export function createBuzz(deps) {
             ${pic(p)}
             <div class="rph-buzz-acts">
                 <button type="button" class="rph-buzz-open" data-id="${esc(p.id)}" aria-label="Replies: ${p.replies.length}"><i class="fa-regular fa-comment"></i> ${p.replies.length}</button>
-                <button type="button" class="rph-buzz-like${p.liked ? ' on' : ''}" data-id="${esc(p.id)}" aria-pressed="${p.liked}" aria-label="Like, ${likesOf(p)}"><i class="fa-${p.liked ? 'solid' : 'regular'} fa-heart"></i> ${likesOf(p)}</button>
+                ${reactBtn(p)}
             </div>
+            ${reactBar(p)}
             ${likedLine(p)}
         </div>
     </article>`;
@@ -291,7 +301,9 @@ export function createBuzz(deps) {
             <small>${h ? 'Their posts are hidden from your feed. They can still text you.' : 'Muting them in Contacts also hides their posts.'}</small></div>`;
         const pics = theirs.filter(p => p.pic);
         html += '<div class="rph-roster-letter">Pictures they posted</div>';
-        html += pics.length ? `<div class="rph-buzz-grid">${pics.map(p => `<span class="rph-buzz-pic rph-buzz-tile">${deps.imgTag(p.pic)}<button type="button" class="rph-buzz-like rph-buzz-piclike${p.liked ? ' on' : ''}" data-id="${esc(p.id)}" aria-pressed="${p.liked}" aria-label="Like this picture, ${likesOf(p)}"><i class="fa-${p.liked ? 'solid' : 'regular'} fa-heart"></i> ${likesOf(p)}</button></span>`).join('')}</div>` : '<div class="rph-hint">No pictures yet.</div>';
+        html += pics.length ? `<div class="rph-buzz-grid">${pics.map(p => `<span class="rph-buzz-pic rph-buzz-tile">${deps.imgTag(p.pic)}${reactBtn(p, ' rph-buzz-piclike')}</span>`).join('')}</div>` : '<div class="rph-hint">No pictures yet.</div>';
+        const open = pics.find(p => p.id === picker);
+        if (open) html += reactBar(open);
         html += '<div class="rph-roster-letter">Posts</div>';
         html += theirs.map(postHtml).join('') || '<div class="rph-hint">No posts yet.</div>';
         return html;
@@ -309,6 +321,7 @@ export function createBuzz(deps) {
     let draft = '';
     let draftPic = null;     // { file, text } on the post being written
     let picking = false;     // the persona gallery is open in the compose box
+    let picker = '';         // the post whose reaction bar is open
 
     function bind(body) {
         body._buzzBound = true;
@@ -351,7 +364,13 @@ export function createBuzz(deps) {
                 return;
             }
             if (t.classList.contains('rph-buzz-open')) { postId = id; view = 'post'; render(body); return; }
-            if (t.classList.contains('rph-buzz-like')) { const p = s.posts.find(x => x.id === id); if (p) { p.liked = !p.liked; deps.save(); render(body); } return; }
+            if (t.classList.contains('rph-buzz-react')) { picker = picker === id ? '' : id; render(body); return; }
+            if (t.classList.contains('rph-buzz-pickr')) {
+                const p = s.posts.find(x => x.id === id);
+                if (p) { toggleMine(p, t.dataset.r); deps.save(); }
+                picker = ''; render(body);
+                return;
+            }
             if (t.classList.contains('rph-buzz-person')) { person = t.dataset.name || ''; view = 'person'; render(body); return; }
             if (t.classList.contains('rph-buzz-follow')) { s.follow[person] = !follows(person); deps.save(); render(body); return; }
             if (t.classList.contains('rph-buzz-hide')) { if (hidden(person)) delete s.hidden[person]; else s.hidden[person] = true; deps.save(); render(body); return; }
@@ -409,9 +428,8 @@ export function createBuzz(deps) {
         const pics = check('rph-buzz-pics', 'Add pictures from their WorldKit gallery', 'pics');
         const know = check('rph-buzz-know', 'Only what they would know (the story lines that involve them, and Cognition when it is on)', 'know');
         const replies = check('rph-buzz-replies', 'They reply to each other and to you', 'replies');
-        const likes = check('rph-buzz-likes', 'People like posts and pictures at random (no AI request)', 'likes');
-        const quick = check('rph-buzz-quick', 'Short replies at random, like "Ha!" or "Where was this?" (no AI request)', 'quick');
-        hostEl.append(pics.lab, know.lab, replies.lab, likes.lab, quick.lab);
+        const likes = check('rph-buzz-likes', 'People react to posts and pictures at random, by how they feel about you and the post (no AI request; anything they write uses the phone\'s connection)', 'likes');
+        hostEl.append(pics.lab, know.lab, replies.lab, likes.lab);
         const btnRow = el('div', 'rph-btnrow');
         const make = el('div', 'menu_button', 'Make posts now'); make.id = 'rph-buzz-make-now';
         const said = el('small', 'notes'); said.setAttribute('role', 'status');
@@ -424,7 +442,7 @@ export function createBuzz(deps) {
         hostEl.append(btnRow, said);
         function sync() {
             const c = cfg();
-            on.box.checked = c.on; when.value = c.when; pics.box.checked = c.pics; know.box.checked = c.know; replies.box.checked = c.replies; likes.box.checked = c.likes; quick.box.checked = c.quick;
+            on.box.checked = c.on; when.value = c.when; pics.box.checked = c.pics; know.box.checked = c.know; replies.box.checked = c.replies; likes.box.checked = c.likes;
             every.input.value = String(c.every); many.input.value = String(c.many);
             every.wrap.style.display = c.when === 'random' ? '' : 'none';
             whenNote.textContent = { events: 'A few people post after something happens in the main story.', random: 'As above, and people who are online also post at random about their day or what happened.', manual: 'Nobody posts until you press Make posts now.' }[c.when];

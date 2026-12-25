@@ -1379,4 +1379,10 @@ span.rph-buzz-ava { cursor: default; }
 .rph-buzz-likedby { opacity: .65; font-size: .78em; }
 .rph-buzz-tile { position: relative; display: block; }
 .rph-buzz-piclike { position: absolute; right: 4px; bottom: 4px; border: 0; border-radius: 10px; padding: 2px 7px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 11px; cursor: pointer; }
-.rph-buzz-piclike.on { color: #ff8a8f; }
+.rph-buzz-react.on { opacity: 1; font-weight: 700; }
+.rph-buzz-emoji, .rph-buzz-top { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
+.rph-buzz-reactbar { display: flex; gap: 2px; padding: 4px; margin: 2px 0; border-radius: 20px; background: rgba(127, 127, 127, .18); width: max-content; max-width: 100%; }
+.rph-buzz-pickr { border: 0; background: transparent; font-size: 20px; line-height: 1; padding: 5px 6px; border-radius: 50%; cursor: pointer; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; transition: transform .1s; }
+.rph-buzz-pickr:hover, .rph-buzz-pickr:focus-visible { transform: scale(1.25); }
+.rph-buzz-pickr.on { background: rgba(127, 127, 127, .3); }
+@media (prefers-reduced-motion: reduce) { .rph-buzz-pickr { transition: none; } .rph-buzz-pickr:hover { transform: none; } }
