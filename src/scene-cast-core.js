@@ -20,6 +20,33 @@ export function normalizeCastStore(raw) {
 }
 
 /**
+ * People whose card goes by another name now (renamed, or a second card with the same name arrived) take that
+ * name in the store, so they are not in the scene twice.
+ *
+ * @param {object} s the store
+ * @param {(id: string) => string} nameNow the name a card id goes by now, or '' when the card is gone
+ * @param {(from: string, id: string) => void} [moved] told about each changed name
+ */
+export function renameCast(s, nameNow, moved = null) {
+    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+    const present = [];
+    for (const p of s.present) {
+        const now = p.id ? nameNow(p.id) : '';
+        if (now && now !== p.name) {
+            s.seen = s.seen.map(n => (same(n, p.name) ? now : n));
+            const from = p.name;
+            p.name = now;
+            moved?.(from, p.id);
+        }
+        const have = present.find(q => same(q.name, p.name));
+        if (have) { have.lastSeenTick = Math.max(have.lastSeenTick, p.lastSeenTick); have.id ||= p.id; if (!have.id) delete have.id; }
+        else present.push(p);
+    }
+    s.present = present;
+    s.seen = s.seen.filter((n, i, all) => all.findIndex(m => same(m, n)) === i);
+}
+
+/**
  * One message's speakers, applied to the store in place.
  *
  * @param {object} s the store (normalizeCastStore)

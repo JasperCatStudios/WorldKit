@@ -62,6 +62,31 @@ function sceneIds(f, base) {
     return ids;
 }
 
+/**
+ * Notes that a plain name was this card's up to now: a second card of the same name just came to a chat the first was
+ * already in. Messages from before then stay with the first, whatever is chosen for the chat later.
+ */
+export function noteFirst(from, id, until = null) {
+    const context = getContext();
+    const meta = context?.chatMetadata;
+    const card = findById(id);
+    const key = fold(from);
+    if (!meta || !card || key !== fold(card.name) || fold(keyOf(card)) === key) return;
+    if (meta[KEY]?.first?.[key] || chosenVersions()[key]) return;
+    const last = until ?? (context.chat?.length || 0) - 1;
+    if (!(last > 0)) return;
+    meta[KEY] = { ...(meta[KEY] && typeof meta[KEY] === 'object' ? meta[KEY] : {}) };
+    meta[KEY].first = { ...meta[KEY].first, [key]: { id: String(id), until: last } };
+    context.saveMetadataDebounced?.();
+}
+const findById = (id) => cards().find(c => String(c?.id) === String(id)) || null;
+
+/** The names that were one card's when message `messageId` was written: see noteFirst. */
+function firstOwners(messageId) {
+    const first = getContext()?.chatMetadata?.[KEY]?.first;
+    return Object.fromEntries(Object.entries(first && typeof first === 'object' ? first : {}).filter(([, v]) => Number(messageId) < v?.until).map(([k, v]) => [k, v.id]));
+}
+
 /** What find() is told about the open chat, or about one of its messages. */
 function about(f, { messageId = null } = {}) {
     let active = [];
@@ -74,7 +99,7 @@ function about(f, { messageId = null } = {}) {
     const last = Number(messageId) >= chat.length - 1;
     return {
         ...base,
-        kept: message.extra?.[KEY]?.[String(message.swipe_id ?? 0)] || {},
+        kept: { ...firstOwners(messageId), ...message.extra?.[KEY]?.[String(message.swipe_id ?? 0)] },
         // The scene is about now, so it settles the latest message only. An older one goes by its own words.
         sceneIds: last ? [...sceneIds(f, base), ...said] : said,
     };
@@ -228,7 +253,10 @@ export function followStore(what, store) {
         return followCards(store.people, f, {
             about: aboutChat(f),
             backUp: r => backUp(what, r),
-            moved: (from, to) => renameInTurns(store.turns, from, to),
+            moved: (from, to, r) => {
+                renameInTurns(store.turns, from, to);
+                if (r.id) noteFirst(from, r.id);
+            },
         });
     } catch (err) {
         console.warn('[Worldkit] records stay under the names they had', err);

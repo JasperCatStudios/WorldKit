@@ -1,10 +1,10 @@
+import { normalizeCastStore, renameCast, stepCast } from '../src/scene-cast-core.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeFinder, plainWhereAlone, versionsPrompt, followCards, renameInTurns, NO_FACTION } from '../src/who-core.js';
 import { makeRoster } from '../src/cognition-store-core.js';
 import { namesIn } from '../src/cognition-names-core.js';
 import { normalizeStore, applyTurn, revertTurn, normalizeVitalsSettings } from '../src/vitals-core.js';
-import { normalizeCastStore, stepCast } from '../src/scene-cast-core.js';
 import { characterFolderName, cleanFolderList } from '../src/image-folders-core.js';
 import { latestParts } from '../src/scene-sprites-core.js';
 
@@ -196,4 +196,13 @@ test('a folder for each character: plain letters, never the same for two', () =>
     assert.equal(characterFolderName({ id: 'x-7f3a', name: 'Dávid', category: '' }), 'David-7f3a');
     assert.equal(characterFolderName({ id: 'x-7f3a', name: '浦原', category: '../..' }), 'character-7f3a');
     assert.deepEqual(cleanFolderList(['ok-1', '../up', 'ok-1', 5, 'a/b']), ['ok-1']);
+});
+
+test('somebody whose name changes is still in the scene once', () => {
+    const s = normalizeCastStore({ tick: 3, messageId: '3', seen: ['Kisuke'], present: [{ name: 'Kisuke', id: 'g', lastSeenTick: 3 }, { name: 'Old man', lastSeenTick: 2 }] });
+    renameCast(s, id => (id === 'g' ? 'Kisuke (Timeline 58)' : ''));
+    stepCast(s, ['Kisuke (Timeline 58)', 'Kisuke (Timeline 0)'], 4);
+    assert.deepEqual(s.present.map(p => p.name), ['Kisuke (Timeline 58)', 'Old man', 'Kisuke (Timeline 0)']);
+    renameCast(s, () => '');
+    assert.equal(s.present.length, 3);
 });

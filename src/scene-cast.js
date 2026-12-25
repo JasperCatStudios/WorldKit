@@ -2,10 +2,10 @@ import { eventSource } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { mayJoinScene, resolveCanonicalName } from './status-logic.js';
-import { idFor, keyOf } from './who.js';
+import { idFor, keyOf, noteFirst } from './who.js';
 import { findCharacter } from './characters.js';
 import { debugLog } from './constants.js';
-import { normalizeCastStore as normalizeStore, stepCast } from './scene-cast-core.js';
+import { normalizeCastStore as normalizeStore, renameCast, stepCast } from './scene-cast-core.js';
 
 /**
  * Who is in the scene right now (fork). This used to be a side effect of the original SillyNPC tracker, which
@@ -63,6 +63,7 @@ export function noteSpeakers(names, messageId) {
     }
 
     const grace = Math.max(0, Number(getSettings().statusTracker?.castGraceMessages ?? 3));
+    renameCast(s, id => keyOf(findCharacter(id)) || '', (from, id) => noteFirst(from, id, Number(messageId)));
     const { changed, left } = stepCast(s, incoming, messageId, grace);
     for (const p of s.present) if (!p.id && incoming.includes(p.name)) { const id = idFor(p.name); if (id) p.id = id; }
     if (left.length) debugLog('Scene cast: leaving', left);
