@@ -65,7 +65,7 @@ test('parsePosts reads posts, pictures and replies, and drops anyone else', () =
     ].join('\n');
     const out = parsePosts(text, ['Mira', 'Kael'], { others: ['Sera', 'Bram'], picCount: (n) => (n === 'Mira' ? 2 : 0) });
     assert.equal(out.length, 2);
-    assert.deepEqual(out[0], { by: 'Mira', text: 'Lanterns on the water last night.', pic: 0, replies: [{ by: 'Kael', text: 'We fished three out of the nets.' }, { by: 'Sera', text: 'Same.' }] });
+    assert.deepEqual(out[0], { by: 'Mira', text: 'Lanterns on the water last night.', pic: 0, shot: '', replies: [{ by: 'Kael', text: 'We fished three out of the nets.' }, { by: 'Sera', text: 'Same.' }] });
     assert.equal(out[1].by, 'Kael'); assert.equal(out[1].text, 'Rematch when the river is lower.'); assert.equal(out[1].pic, -1, 'a picture they do not have');
 });
 

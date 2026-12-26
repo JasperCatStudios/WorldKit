@@ -2,6 +2,7 @@ import {
     normalizeBuzz, buzzSettings, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor,
     newPostId, addPosts, pickAnswerers, visiblePost, peopleOnline, whoToFollow, mostReacted, BUZZ_SYSTEM, REACTIONS, REACTION_EMOJI, REACTION_WORDS, reactionCounts, topReactions, toggleMine, MAX_REPLIES, quickAction, applyQuick,
 } from '../../src/phone-buzz-core.js';
+import { LIFE_PER_BATCH } from '../../src/phone-life-photos-core.js';
 
 /**
  * Buzz, the phone's social app (fork, Dec 25 2026): its home page (write a post, who is online, the feed, who to follow),
@@ -39,6 +40,7 @@ import {
  *   player's gallery and gives it back; null when nothing was picked
  * @param {(file: string) => Promise<string>} deps.seePicture the picture as a data URL for the model, '' when the
  *   phone's vision is off or the file cannot be read
+ * @param {{ left: (kind: string) => number, draw: (words: string) => Promise<string> }} [deps.life] life photos (modules/phone/life-photos.js)
  * @param {(names: string[]) => Set<string>} deps.friends people in a circle with the player who think well of them (Cognition)
  * @param {(names: string[]) => Set<string>} deps.foes people who dislike the player (Cognition)
  */
@@ -53,6 +55,7 @@ export function createBuzz(deps) {
     let host = null;
     let stack = [];          // the pages behind this one, for Back: { view, postId, person, top }
     const kept = new Map();  // what was being written in each chat: { draft, draftPic }
+    const taking = new Set();    // posts whose life photo is being drawn
     const replies = new Map();   // the reply being typed under each post
 
     const store = () => { const s = deps.settings(); s.buzz = normalizeBuzzLive(s.buzz); return s.buzz; };
@@ -101,23 +104,36 @@ export function createBuzz(deps) {
             }
             const s = store();
             const others = online.filter(n => !posters.includes(n)).slice(0, 8);
-            const user = [deps.persona(), postPrompt({ posters: blocks, recent: s.posts.filter(p => seer()(p.by)).slice(0, 12), others, player: player(), why, replies: c.replies, lang: deps.lang() })].filter(Boolean).join('\n\n');
+            const photos = Math.min(LIFE_PER_BATCH, deps.life?.left('buzz') || 0);
+            const user = [deps.persona(), postPrompt({ photos, posters: blocks, recent: s.posts.filter(p => seer()(p.by)).slice(0, 12), others, player: player(), why, replies: c.replies, lang: deps.lang() })].filter(Boolean).join('\n\n');
             const out = await deps.callAI(BUZZ_SYSTEM, user);
+            const shots = new Map();   // post id -> what its photo shows
             const now = Date.now();
             const sc = deps.storyMs();
             const made = parsePosts(out, posters, { others: c.replies ? others : [], picCount: (n) => pics.get(n)?.length || 0 }).map((p, i) => {
                 const pic = p.pic >= 0 ? pics.get(p.by)[p.pic] : null;
-                return { id: newPostId(now + i), by: p.by, text: p.text, pic: pic ? pic.file : '', picText: pic ? pic.text : '', ts: now + i, sc, chat, mine: '', reactions: {}, replies: p.replies.map(r => ({ ...r, ts: now + i })) };
+                const id = newPostId(now + i); if (p.shot && shots.size < photos) shots.set(id, p.shot);
+                return { id, by: p.by, text: p.text, pic: pic ? pic.file : '', picText: pic ? pic.text : '', ts: now + i, sc, chat, mine: '', reactions: {}, replies: p.replies.map(r => ({ ...r, ts: now + i })) };
             });
             noteBatch(why);
             if (!made.length) return { ok: false, why: 'The model wrote no posts this time.' };
             addPosts(s, made);
             deps.save();
+            for (const [id, shot] of shots) void takePhoto(id, shot);
             return { ok: true, count: made.length };
         } catch (e) {
             console.warn('[Phone] Buzz could not make posts', e);
             return { ok: false, why: String(e?.message || e) };
         } finally { busy = ''; redraw(); deps.news(); }
+    }
+
+    /** The photo of a post is drawn after it is up, and put on it when it is there. Without one the post is just words. */
+    async function takePhoto(id, shot) {
+        taking.add(id); redraw();
+        try {
+            const file = await deps.life.draw(shot); const p = store().posts.find(x => x.id === id);
+            if (p) { p.pic = file; p.picText = shot.slice(0, 300); deps.save(); }
+        } catch (e) { console.info('[Phone] no life photo for a post:', e.message); } finally { taking.delete(id); redraw(); }
     }
 
     function noteBatch(why) {
@@ -219,7 +235,7 @@ export function createBuzz(deps) {
 
     /* ---- drawing ------------------------------------------------------------------------ */
 
-    const pic = (p) => (p.pic ? `<div class="rph-buzz-pic">${deps.imgTag(p.pic)}</div>` : '');
+    const pic = (p) => (p.pic ? `<div class="rph-buzz-pic">${deps.imgTag(p.pic)}</div>` : taking.has(p.id) ? '<div class="rph-buzz-taking"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> The photo is loading...</div>' : '');
     const meta = (p) => esc([p.by === player() ? 'You' : deps.faction(p.by), deps.ago(p.ts, p.sc, p.chat)].filter(Boolean).join(' · '));
     const myAva = () => `<span class="rph-ava rph-ava-npc" style="background:#2F6FD6">${esc(player().slice(0, 1).toUpperCase())}</span>`;
     const avatarBtn = (n, cls = '') => (n === player()

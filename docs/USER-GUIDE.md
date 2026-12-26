@@ -979,6 +979,18 @@ Characters can send photos.
 - **Style**, **Styles list**, **Photo prompt**: how photos look. The photo prompt is editable in the [Prompts tab](#prompts-tab), under **Phone prompts**.
 - ComfyUI settings are also present for those who use ComfyUI.
 
+#### Life photos
+
+People share photos of what is around them: their dinner, a view, a stray cat, a kettle that broke. Never of people, so these need no character pictures or LoRAs. The AI that writes the post or the text also describes the photo, so there is no extra text request, and everyone who answers knows what it shows.
+
+- **Share life photos** (phone settings, **Life photos**): off at first. It needs a NanoGPT key saved in SillyTavern (API Connections, NanoGPT). Only models that NanoGPT's subscription includes can be picked. A subscription had 100 pictures a day in December 2026; without one, NanoGPT takes them from your balance.
+- **With posts on Buzz**: at most two posts of each batch may have one. The post is up at once and the photo appears when it is drawn, in about ten seconds.
+- **With texts they send by themselves**: with the chance you set. A gallery picture or a random picture goes first when one is due. The turn button on the photo takes it again.
+- **At most a day**: 30 at first, for everyone together, counted by NanoGPT's day (UTC). When they are used up, posts and texts go on without photos.
+- **Look**: the style, such as *anime style illustration, painted background art, clean line art, soft natural light*. **Take a test photo** draws one to look at, and counts as one.
+- When a photo fails, the post keeps its words, a text shows a button to try again, the settings say why, and none is drawn by itself for an hour.
+- The pictures are files in `user/images/worldkit-life`. The settings of your character pictures are not used or changed.
+
 ### Tips and gotchas
 
 - The phone and its messages cost AI requests. Check the **Connections** and **Advanced** pages if you want to control costs.

@@ -18,6 +18,7 @@
  *   unseen: number                   posts not looked at yet, for the badge on the icon
  * }
  */
+import { lifeBuzzRule, takePhotoTag } from './phone-life-photos-core.js';
 
 export const BUZZ_WHEN = Object.freeze(['events', 'random', 'manual']);
 export const BUZZ_DEFAULTS = Object.freeze({ on: true, when: 'events', every: 6, many: 3, pics: true, know: true, replies: true, likes: true });
@@ -242,9 +243,9 @@ export const BUZZ_SYSTEM = 'You write posts for Buzz, a social app on the phones
 /**
  * The request for a batch of posts.
  * @param {{ posters: { name: string, card: string, story: string, pics: string[] }[], recent?: { by: string, text: string }[],
- *   others?: string[], player?: string, why?: string, replies?: boolean, lang?: string }} o
+ *   others?: string[], player?: string, why?: string, replies?: boolean, lang?: string, photos?: number }} o   photos: how many posts may come with a life photo
  */
-export function postPrompt({ posters, recent = [], others = [], player = 'the player', why = 'events', replies = true, lang = 'English' }) {
+export function postPrompt({ posters, recent = [], others = [], player = 'the player', why = 'events', replies = true, lang = 'English', photos = 0 }) {
     const people = posters.map(p => {
         const pics = p.pics.length ? `\nPictures in ${p.name}'s own phone gallery they may post (at most one, only if it fits):\n${p.pics.map((d, i) => `  [pic ${i + 1}] ${d}`).join('\n')}` : '';
         return `### ${p.name}\n${str(p.card, 1500)}\nWhat ${p.name} knows of the story lately:\n${p.story || '(nothing new: they post about their own day)'}${pics}`;
@@ -258,11 +259,11 @@ export function postPrompt({ posters, recent = [], others = [], player = 'the pl
         ? `\nUnder a post, 0 to 2 replies may follow from other people, each on its own line starting with "> @Name:". Replies may only come from: ${repliers.join(', ')}.`
         : '';
     return `${people}${feed}\n\n[Write Buzz posts now, in ${lang}. ${rule} ${player} is the player: people may mention or tag them, but never write as them.\n`
-        + `Format, nothing else: each post on its own line as "@Name: the post", one to three sentences. To post a picture, end the post with its tag, like [pic 2].${replyRule}]`;
+        + `Format, nothing else: each post on its own line as "@Name: the post", one to three sentences. To post a picture, end the post with its tag, like [pic 2].${lifeBuzzRule(photos)}${replyRule}]`;
 }
 
 const NAME_LINE = /^\s*(>\s*)?@?\s*([^:\n]{1,80}?)\s*:\s*(.+)$/;
-const cleanText = (t) => str(str(String(t).replace(/\[pic\s*\d+\]/gi, '')).replace(/^["“]|["”]$/g, ''));
+const cleanText = (t) => str(str(takePhotoTag(String(t).replace(/\[pic\s*\d+\]/gi, '')).text).replace(/^["“]|["”]$/g, ''));
 
 /**
  * Reads a batch of posts. Lines from anyone but the posters (and, for replies, the allowed people) are dropped, as are
@@ -270,7 +271,7 @@ const cleanText = (t) => str(str(String(t).replace(/\[pic\s*\d+\]/gi, '')).repla
  * @param {string} text
  * @param {string[]} posters
  * @param {{ others?: string[], picCount?: (name: string) => number }} o
- * @returns {{ by: string, text: string, pic: number, replies: { by: string, text: string }[] }[]}
+ * @returns {{ by: string, text: string, pic: number, shot: string, replies: { by: string, text: string }[] }[]}
  */
 export function parsePosts(text, posters, { others = [], picCount = () => 0 } = {}) {
     const canon = (list) => { const m = new Map(); for (const n of list) m.set(String(n).toLowerCase(), n); return m; };
@@ -292,7 +293,8 @@ export function parsePosts(text, posters, { others = [], picCount = () => 0 } = 
         if (out.some(p => p.by === who)) continue;
         const tag = /\[pic\s*(\d+)\]/i.exec(m[3]);
         const n = tag ? Number(tag[1]) : 0;
-        out.push({ by: who, text: words, pic: n >= 1 && n <= picCount(who) ? n - 1 : -1, replies: [] });
+        const pic = n >= 1 && n <= picCount(who) ? n - 1 : -1;
+        out.push({ by: who, text: words, pic, shot: pic < 0 ? takePhotoTag(m[3]).shot : '', replies: [] });
     }
     return out;
 }

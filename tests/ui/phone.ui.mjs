@@ -469,3 +469,100 @@ test('the phone switched off and on draws one phone, and nothing it started keep
 });
 
 test.after(() => { console.warn = warn; console.error = fail; });
+
+test('life photos: the settings, a post on Buzz with one, the daily limit, and a failure that leaves the words', async () => {
+    const roster = () => $id('rph-roster-body');
+    const calls = []; let works = true; const before = globalThis.fetch;
+    globalThis.fetch = async (url, o) => {
+        if (!/nanogpt\/generate|images\/upload/.test(String(url))) return before(url, o);
+        const body = JSON.parse(o.body); calls.push([String(url), body]);
+        if (/generate/.test(url)) return works ? { ok: true, status: 200, json: async () => ({ image: '/9j/4AAQ' }) } : { ok: false, status: 500, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => ({ path: `user/images/${body.ch_name}/${body.filename}` }) };
+    };
+    const quiet = console.info; console.info = () => {};
+    try {
+        const on = $id('rph-life-on'); assert.ok(on && !on.checked, 'off at first');
+        assert.ok(!shown($id('rph-life-day').closest('.rph-row').parentElement), 'the rest is hidden while off');
+        change(on, true); assert.equal(phone().lifePhotos.enabled, true); assert.ok(shown($id('rph-life-day').closest('.rph-row').parentElement));
+        change($id('rph-life-day'), '500'); assert.equal(phone().lifePhotos.perDay, 100);
+        change($id('rph-life-day'), '2');
+        const answers = []; const asked = [];
+        globalThis.__ctx.generateRawData = async (o) => { asked.push(JSON.stringify(o)); return answers.shift() || ''; };
+        globalThis.__ctx.extractMessageFromData = (r) => r;
+        phone().onlineShare = 100; delete phone().buzz.hidden.Dedue; delete phone().muted?.Dedue;
+        const make = async (answer) => { answers.push(answer); await app('buzz'); $id('rph-buzz-make-now').click(); for (let i = 0; i < 4; i++) await settle(); };
+        await make('@Dedue: The kettle gave up. [photo: a cracked kettle on an iron stove]');
+        assert.match(asked.at(-1), /\[photo:/, 'the request offers photos');
+        const p = phone().buzz.posts.find(x => /kettle gave up/.test(x.text));
+        assert.ok(p, 'the post is up'); assert.ok(!/photo:/.test(p.text));
+        assert.match(p.pic, /^\/user\/images\/worldkit-life\/life-.*\.jpg$/); assert.equal(p.picText, 'a cracked kettle on an iron stove');
+        assert.equal(calls[0][1].model, 'z-image-turbo'); assert.match(calls[0][1].prompt, /No people/);
+        const art = [...roster().querySelectorAll('.rph-buzz-post')].find(a => /kettle gave up/.test(a.textContent));
+        assert.ok(art.querySelector('.rph-buzz-pic img'), 'the photo is on the post'); assert.equal(phone().lifeState.count, 1);
+
+        works = false; await make('@Dedue: Rain again. [photo: rain on a yard]');
+        const q = phone().buzz.posts.find(x => /Rain again/.test(x.text));
+        assert.ok(q && !q.pic, 'the words stay without a photo'); assert.equal(phone().lifeState.count, 1, 'a failure is not counted');
+        assert.ok(!/photo is loading/.test(roster().textContent)); assert.match($id('rph-life').textContent, /The last one failed/);
+        const n = calls.length; works = true; await make('@Dedue: Still raining. [photo: a puddle]');
+        assert.equal(calls.length, n, 'nothing is drawn by itself for an hour after a failure');
+        assert.ok(!/\[photo:/.test(asked.at(-1)));
+        assert.deepEqual(errors, []);
+    } finally { globalThis.fetch = before; console.info = quiet; change($id('rph-life-on'), false); }
+});
+
+test('life photos: an unprompted text with one shows the photo, and can be taken again', async () => {
+    const before = globalThis.fetch; let made = 0;
+    globalThis.fetch = async (url, o) => {
+        if (/nanogpt\/generate/.test(url)) return { ok: true, status: 200, json: async () => ({ image: '/9j/4AAQ' }) };
+        if (/images\/upload/.test(url)) return { ok: true, status: 200, json: async () => ({ path: `user/images/worldkit-life/shot${++made}.jpg` }) };
+        return before(url, o);
+    };
+    try {
+        change($id('rph-life-on'), true); change($id('rph-life-day'), '30');
+        phone().lifeState = {};
+        phone().threads.Dedue.push({ who: 'char', name: 'Dedue', text: '[sent a photo: a pot of red flowers by a greenhouse door] They opened today.', ts: Date.now(), life: true, wkKept: true });
+        await refresh(); await tabTo('Dedue');
+        const hole = layer().querySelector('.rph-photo.can-gen'); assert.ok(hole, 'a photo not drawn yet can be drawn, with the phone\'s own pictures off');
+        hole.click(); for (let i = 0; i < 3; i++) await settle();
+        const m = phone().threads.Dedue.at(-1); assert.equal(m.gen, '/user/images/worldkit-life/shot1.jpg');
+        assert.ok(layer().querySelector('img[src="/user/images/worldkit-life/shot1.jpg"]'), 'it shows');
+        const again = layer().querySelector('.rph-photo-redo'); assert.ok(again); again.click(); for (let i = 0; i < 3; i++) await settle();
+        assert.equal(phone().threads.Dedue.at(-1).gen, '/user/images/worldkit-life/shot2.jpg');
+        assert.equal(phone().lifeState.count, 2); assert.deepEqual(errors, []);
+    } finally { globalThis.fetch = before; change($id('rph-life-on'), false); }
+});
+
+test('life photos: the phone writes a text by itself, asks for a photo with it, and draws only a photo with nobody in it', async () => {
+    const before = globalThis.fetch; let drawn = 0; const asked = [];
+    globalThis.fetch = async (url, o) => {
+        if (/nanogpt\/generate/.test(url)) { drawn++; return { ok: true, status: 200, json: async () => ({ image: '/9j/4AAQ' }) }; }
+        if (/images\/upload/.test(url)) return { ok: true, status: 200, json: async () => ({ path: 'user/images/worldkit-life/own.jpg' }) };
+        return before(url, o);
+    };
+    let answer = '';
+    globalThis.__ctx.generateRawData = async (o) => { asked.push(JSON.stringify(o)); return answer; };
+    globalThis.__ctx.extractMessageFromData = (r) => r;
+    const s = phone(); const kept = { threads: s.threads, state: s.state };
+    const run = async (said) => {
+        answer = said; const old = Date.now() - 5 * 86400000;
+        s.state = {}; s.lifeState = {}; s.threads = { Dedue: [{ who: 'user', name: 'You', text: 'See you.', ts: old }] };
+        for (let i = 0; i < 4 && s.threads.Dedue.length < 2; i++) await settle(61000);
+        for (let i = 0; i < 3; i++) await settle();
+        return s.threads.Dedue.slice(1);
+    };
+    try {
+        Object.assign(s, { initiative: true, quietFrom: 0, quietTo: 0, onlineShare: 100, rivalTexts: false }); s.muted = { Mira: true, Annette: true };
+        s.randomPictures.enabled = false; s.galleryPictures.enabled = false;
+        change($id('rph-life-on'), true); change($id('rph-life-chance'), '100');
+        let got = await run('Dedue: [sent a photo: a pot of red flowers by a greenhouse door] They opened today.');
+        assert.ok(got.length, 'the phone wrote by itself'); assert.match(asked.at(-1), /photo you just took/);
+        assert.equal(got[0].life, true); assert.equal(got[0].gen, '/user/images/worldkit-life/own.jpg'); assert.equal(drawn, 1);
+        got = await run('Dedue: [sent a photo: a selfie in the greenhouse] Here.');
+        assert.ok(got.length); assert.ok(!got[0].life); assert.equal(drawn, 1, 'a selfie is not drawn by this');
+        change($id('rph-life-chance'), '0'); asked.length = 0;
+        got = await run('Dedue: Dinner is ready.');
+        assert.ok(got.length); assert.ok(!/photo you just took/.test(asked.at(-1)));
+        assert.deepEqual(errors, []);
+    } finally { globalThis.fetch = before; Object.assign(s, kept); s.muted = {}; change($id('rph-life-on'), false); }
+});

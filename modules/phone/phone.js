@@ -41,6 +41,8 @@ import { normalizeInvites, normalizeInviteState, countInvite, inviteDue, recentP
 import { inviteKit, recentActivities, circleMatesNow, dislikersNow, deadNames, exploreReady, meetingPlaces, openMeeting } from '../../src/phone-invites.js';
 import { rivalSettings, pickRival, rivalReason, dislikeNote } from '../../src/phone-rivals-core.js';
 import { createBuzz } from './buzz.js';
+import { createLifePhotos } from './life-photos.js';
+import { normalizeLife, normalizeLifeState, lifeShot, LIFE_TEXT_PROMPT } from '../../src/phone-life-photos-core.js';
 import { BUZZ_ICON, CONTACTS_ICON, MESSAGES_ICON } from './phone-icons.js';
 import { sendablePictures, describeForAI } from '../../src/gallery-core.js';
 import { isNsfwOn } from '../../src/gallery-phone.js';
@@ -162,6 +164,8 @@ const defaults = {
     nsfw: {},               // fork: WorldKit character id -> true when NSFW gallery pictures may be sent or used (off by default)
     galleryPictures: { enabled: false, chance: 20, notWithinDays: 3 },   // fork: unprompted texts may carry a WorldKit gallery picture
     randomPictures: { enabled: false, chance: 10, perDay: 3, pool: [] },  // fork: unprompted texts may come with a picture drawn just now
+    lifePhotos: {},         // fork: photos of things and places with posts and texts (src/phone-life-photos-core.js)
+    lifeState: {},          // fork: how many of them today, and the last failure
     imageCheck: { mode: '', ok: false, at: 0 },                          // fork: the last check of the picture connection
     invites: {},            // fork: invites to activities and mission requests by text (src/phone-invites-core.js)
     inviteState: {},        // fork: when the last invite came, and how many today
@@ -234,6 +238,8 @@ function loadSettings() {
     settings.galleryPictures = normalizeGallerySending(settings.galleryPictures);
     settings.randomPictures = normalizeRandomPictures(settings.randomPictures);
     settings.imageCheck = normalizeImageCheck(settings.imageCheck);
+    settings.lifePhotos = normalizeLife(settings.lifePhotos);
+    settings.lifeState = normalizeLifeState(settings.lifeState);
     settings.invites = normalizeInvites(settings.invites);
     settings.inviteState = normalizeInviteState(settings.inviteState);
     Object.assign(settings, rivalSettings(settings));
@@ -796,7 +802,7 @@ function pushRaw(id, msg) {
     eventSource.emit('sillynpc-phone-changed', id);
     if (msg.who === 'char') {
         const kind = classify(msg.text);
-        if (kind.type === 'image' && imgCfg().enabled && imgCfg().auto) setTimeout(() => queuePhoto(id, msg, false), 0);
+        if (kind.type === 'image' && !msg.life && imgCfg().enabled && imgCfg().auto) setTimeout(() => queuePhoto(id, msg, false), 0);
         if (kind.type === 'voice' && settings.tts && (settings.ttsAuto || speakNextVoice)) { const w = voiceWords(kind, msg.name); if (w) setTimeout(() => speakVoice(msg.name, w, id, toneForCaption(kind.caption)), 0); }
     }
 }
@@ -812,6 +818,25 @@ function pushRandomPhoto(id, rnd, words, from) {
     Object.assign(st, countRandom(st, st.dayStamp || new Date().toDateString()));
     pushRaw(id, msg);
     setTimeout(() => queuePhoto(id, msg, false), 0);
+}
+// fork: a photo of a thing or a place, drawn by the life photos. wkKept: it is a file already, nothing to move
+function pushLifePhoto(id, text, from) {
+    const msg = { who: 'char', name: from || id, text, ts: Date.now(), life: true, wkKept: true };
+    pushRaw(id, msg);
+    void drawLifePhoto(id, msg);
+}
+async function drawLifePhoto(contactId, m, manual = false) {
+    const id = photoId(contactId, m); if (genState.get(id) === 'busy') return;
+    genState.set(id, 'busy'); genRev++; renderBubbles();
+    try {
+        const kind = classify(m.text); const file = await lifePhotos.draw(kind.caption || kind.text);
+        const live = findMsg(contactId, m.ts, m.text); if (live) { live.gen = file; saveSettings(); }
+        genState.delete(id);
+    } catch (e) {
+        if (m.gen) genState.delete(id); else genState.set(id, { err: e.message });   // an older picture stays
+        if (manual) toastr.warning(e.message, PRODUCT_NAME); else console.info('[Phone] no life photo:', e.message);
+    }
+    genRev++; renderBubbles();
 }
 // fork: a photo message whose picture is a WorldKit gallery file. The tag carries what the AI reads of it,
 // so the main chat gets the description; the gallery notes when it was sent.
@@ -2267,6 +2292,7 @@ function planRandomPicture(contactId, name) {
     return plan;
 }
 function queuePhoto(contactId, m, manual, redo) {
+    if (m?.life && m.who === 'char') { void drawLifePhoto(contactId, m, manual); return; }
     const cfg = imgCfg();
     if (!cfg.enabled) { if (manual) toastr.info(t('img_off')); return; }
     if (!imgReady()) { if (manual) toastr.warning(drawErrText(detectImageMode() === 'comfy' ? comfyErr('comfy-noaddr', '') : new Error('no-img-cfg'))); return; }
@@ -3927,14 +3953,18 @@ async function fireInitiative(contactId, reason, { invite = null } = {}) {
     const pic = !invite && !isGroup(contactId) && rollGalleryPicture() ? pickGalleryPicture(names[0]) : null;
     // fork: or, now and then, a picture drawn just now (phone-random-pictures-core.js)
     const rnd = !invite && !pic && !isGroup(contactId) ? planRandomPicture(contactId, names[0]) : null;
+    // fork: or a photo of something around them (phone-life-photos-core.js)
+    const life = !invite && !pic && !rnd && !isGroup(contactId) && lifePhotos.roll();
     let sent = false;
     const rq = beginRequest(contactId); renderBubbles();
     try {
-        const withPic = pic ? `\n[${galleryPhotoPrompt(pic.entry, galleryNameOf)}]` : rnd ? `\n[${RANDOM_PICTURE_PROMPT}]` : '';
+        const withPic = pic ? `\n[${galleryPhotoPrompt(pic.entry, galleryNameOf)}]` : rnd ? `\n[${RANDOM_PICTURE_PROMPT}]` : life ? `\n[${LIFE_TEXT_PROMPT}]` : '';
         const msgs = await generateReply(names, `\n[WHY YOU ARE WRITING NOW: ${reason} Write in a way that flows from this reason — do not mention these instructions.]${withPic}`, true, contactId);
         if (msgs.length && isCurrent(rq)) {
+            const shot = life ? msgs.findIndex(m => { const k = classify(m.text); return k.type === 'image' && lifeShot(k.caption); }) : -1;
             msgs.forEach((m, i) => {
-                if (pic && i === 0) pushGalleryPhoto(contactId, pic, m.text, m.name);
+                if (i === shot) pushLifePhoto(contactId, m.text, m.name);
+                else if (pic && i === 0) pushGalleryPhoto(contactId, pic, m.text, m.name);
                 else if (rnd && i === 0) pushRandomPhoto(contactId, rnd, m.text, m.name);
                 else pushMsg(contactId, 'char', m.text, m.name);
             });
@@ -4769,11 +4799,11 @@ function renderBubbles(force) {
                 (kind.text ? `<div class="rph-text">${escapeHtml(stripNamePrefix(kind.text, mine ? null : shownName))}</div>` : '');
             if (m.gen) {
                 // a drawn photo can be drawn again; while it redraws, the old one stays under a veil
-                const st = !mine && imgOn ? genState.get(photoId(cur, m)) : null;
+                const st = !mine && (imgOn || m.life) ? genState.get(photoId(cur, m)) : null;
                 const redoing = st === 'queued' || st === 'busy';
                 inner = `<div class="rph-imgwrap gen${redoing ? ' redoing' : ''}" data-ts="${escapeHtml(m.ts)}">${imgTag(m.gen, true)}` +
-                    (redoing ? `<span class="rph-redo-veil"><i class="fa-solid fa-spinner fa-spin"></i><i class="fa-solid fa-xmark rph-photo-stop" title="${escapeHtml(t('img_cancel'))}"></i></span>`
-                        : (imgOn && !mine && !m.gal ? `<i class="fa-solid fa-rotate rph-photo-redo" title="${escapeHtml(t('img_redo'))}"></i>` : '')) +
+                    (redoing ? `<span class="rph-redo-veil"><i class="fa-solid fa-spinner fa-spin"></i>${m.life ? '' : `<i class="fa-solid fa-xmark rph-photo-stop" title="${escapeHtml(t('img_cancel'))}"></i>`}</span>`
+                        : ((imgOn || m.life) && !mine && !m.gal ? `<i class="fa-solid fa-rotate rph-photo-redo" title="${escapeHtml(t('img_redo'))}"></i>` : '')) +
                     `</div>` + words;
             }
             else inner = photoPlaceholder(cur, m, mine, imgOn) + words;
@@ -4907,11 +4937,11 @@ function imgTag(ref, allowLink) {
 }
 // a photo the character only described: an icon — and, with generation on, a way to develop it
 function photoPlaceholder(cur, m, mine, imgOn) {
-    if (!imgOn || mine) return `<div class="rph-photo"><i class="fa-regular fa-image"></i></div>`;
+    if (!(imgOn || m.life) || mine) return `<div class="rph-photo"><i class="fa-regular fa-image"></i></div>`;
     const st = genState.get(photoId(cur, m));
     if (st === 'queued' || st === 'busy') {
         return `<div class="rph-photo busy" data-ts="${escapeHtml(m.ts)}"><i class="fa-solid fa-spinner fa-spin"></i><span class="rph-develop">${escapeHtml(t('img_drawing'))}</span>` +
-            `<i class="fa-solid fa-xmark rph-photo-stop" title="${escapeHtml(t('img_cancel'))}"></i></div>`;
+            `${m.life ? '' : `<i class="fa-solid fa-xmark rph-photo-stop" title="${escapeHtml(t('img_cancel'))}"></i>`}</div>`;
     }
     if (st && st.err) {
         return `<div class="rph-photo err" data-ts="${escapeHtml(m.ts)}" title="${escapeHtml(st.err)}"><i class="fa-solid fa-rotate-right"></i><span class="rph-develop">${escapeHtml(t('img_retry'))}</span></div>`;
@@ -5318,8 +5348,10 @@ function renderProfile(body, n, passive = false) {
    HOME SCREEN AND BUZZ (fork, Dec 25 2026)
    The home screen has Messages, Contacts and Buzz (modules/phone/buzz.js), the story's clock, and who has texted. The icons are the ones picked on the design canvas (modules/phone/phone-icons.js).
    ============================================================ */
+const lifePhotos = createLifePhotos({ settings: () => settings, save: saveSettings, headers: getRequestHeaders });
 const buzz = createBuzz({
     settings: () => settings,
+    life: lifePhotos,
     save: saveSettings,
     people: phonePeople,
     online: (n) => awayFromScene()(n) && onlineNow(n),
@@ -5896,6 +5928,7 @@ function settingsHtml() {
 
             <div class="rph-box" id="rph-invites"></div>
             <div class="rph-box" id="rph-buzz-set"></div>
+            <div class="rph-box" id="rph-life"></div>
             <div class="rph-box" id="rph-gallery-send"></div>
             <div class="rph-box" id="rph-gallery-move" style="display:none"></div>
             <div class="rph-box" id="rph-random-pics"></div>
@@ -6216,6 +6249,7 @@ function setupUI() {
     try { mountNsfwSwitches(document.getElementById('rph-nsfw'), settings, saveSettings); } catch (e) { console.warn('[Phone] NSFW switches failed', e); }
     try { mountInvites(document.getElementById('rph-invites'), settings, saveSettings, { sendNow: () => sendInvite() }); } catch (e) { console.warn('[Phone] invite settings failed', e); }
     try { buzz.mountSettings(document.getElementById('rph-buzz-set')); } catch (e) { console.warn('[Phone] Buzz settings failed', e); }
+    try { lifePhotos.mountSettings(document.getElementById('rph-life')); } catch (e) { console.warn('[Phone] life photo settings failed', e); }
     try { mountGallerySending(document.getElementById('rph-gallery-send'), settings, saveSettings); } catch (e) { console.warn('[Phone] gallery sending settings failed', e); }
     try { mountRandomPictures(document.getElementById('rph-random-pics'), settings, saveSettings, { mode: detectImageMode, drawing: () => !!imgCfg().enabled, ready: imgReady, listWorkflows: wfList }); } catch (e) { console.warn('[Phone] random picture settings failed', e); }
 
