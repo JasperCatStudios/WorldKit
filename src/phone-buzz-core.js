@@ -308,8 +308,8 @@ export function replyPrompt({ post: p, from, cards, player, lang = 'English', se
     const look = !pic ? ''
         : seen ? ' The post\'s picture is attached to this request and you can see it: react to what is actually in it where that fits, with a specific detail.'
             : ' The post has a picture, described in brackets: react to it where that fits.';
-    return `${cards}\n\nA post on Buzz and its replies so far:\n${thread}\n\n[Write the next replies now, in ${lang}: 1 or 2 short replies, each on its own line as "> @Name: the reply". `
-        + `They may only come from: ${from.join(', ')}. Answer what ${player} wrote last, in character.${look} Never write as ${player}.]`;
+    return `${cards}\n\nA post on Buzz and its replies so far:\n${thread}\n\n[Write the next replies now, in ${lang}: 1 or 2 short replies, each on its own line, starting with who is replying: ${from.map(n => `"> @${n}: "`).join(' or ')}. `
+        + `They may only come from: ${from.join(', ')}. Answer what ${player} wrote last, in character.${look} ${player} does not reply here: no line starts with "> @${player}:".]`;
 }
 
 /** Reads replies: allowed names only, at most two, none from the player. */

@@ -125,7 +125,7 @@
 .rph-inv-head { display: flex; align-items: center; gap: 8px; }
 .rph-inv-head i { font-size: 1.05rem; color: #8ec5ff; }
 .rph-inv-head span { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
-.rph-inv-head small { font-size: 0.72rem; opacity: 0.85; }
+.rph-inv-head small { font-size: 0.72rem; opacity: 0.85; color: inherit; }
 .rph-inv-head b { font-size: 0.88rem; overflow-wrap: anywhere; }
 .rph-pin { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255, 140, 120, 0.5); background: rgba(255, 140, 120, 0.14); color: inherit; font: inherit; font-size: 0.82rem; cursor: pointer; }
 .rph-pin i { color: #ff8c78; }

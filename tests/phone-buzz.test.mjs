@@ -226,3 +226,11 @@ test('a post is shown without the replies and reactions of people who are muted,
     assert.deepEqual(v.replies.map(r => r.by), ['Cid']); assert.deepEqual(v.reactions, { Cid: 'love' }); assert.equal(v.mine, 'wow');
     assert.equal(p.replies.length, 2); assert.equal(Object.keys(p.reactions).length, 2);
 });
+
+test('the reply request shows each replier\'s own line start, and says the player is not one of them', () => {
+    // A small local model copied "@Name" as the player's name, and every reply was thrown away.
+    const ask = replyPrompt({ post: { by: 'Kay', text: 'Hi', replies: [] }, from: ['Mira', 'Jo'], cards: '', player: 'Kay' });
+    assert.ok(ask.includes('"> @Mira: " or "> @Jo: "'));
+    assert.ok(!ask.includes('@Name'));
+    assert.ok(ask.includes('no line starts with "> @Kay:"'));
+});
