@@ -12,17 +12,25 @@ export const FINGER = {
     nerves(S, m, b, h) { if (S.phase !== 'plug' || S.tick % 30) return; const i = S.order.findIndex((_, j) => S.plugged[j] === undefined); if (i < 0) return; h.down(...m.plug(i)); h.to(...m.PORT[S.order[i]]); h.up(...m.PORT[S.order[i]]); },
     heart(S, m, b, h) { const q = S.beats.find(z => !z.lead && z.v === null); if (q && S.t >= q.at - 0.01) { h.down(50, 40); h.up(); } },
     walk(S, m, b, h) { const e = lean(S); if (S.down > 0) { h.up(); return; } const x = 50 - Math.max(-1, Math.min(1, e * 2.4)) * 30; if (!b.down) h.down(x, 70); else h.to(x, 70); },
+    grind(S, m, b, h) { S.fa = (S.fa ?? 0) + 0.1; const p = [50 + Math.cos(S.fa) * 15, 55 + Math.sin(S.fa) * 15]; if (S.v > 0.755) { h.up(); h.next(); } else if (!b.down) h.down(...p); else h.to(...p); },
+    write(S, m, b, h) { const t = m.lines[S.i]; if (!t) return; if (S.now !== S.i || !S.on) { S.now = S.i; S.along = S.d; h.up(); h.down(...t.at(S.d)); return; } S.along = Math.min(t.total + 1, S.along + 0.6); h.to(...t.at(S.along)); },
+    ward(S, m, b, h) { if (S.tick % 14) return; const q = S.motes.find(z => !z.back && z.t > 0.3); if (q) { h.down(q.x, q.y); h.up(); } },
+    stamp(S, m, b, h) { const q = m.at[S.i]; if (!q) return; if (S.on) { if (S.press > m.mid - 0.01) h.up(); } else if (S.rest <= 0 && Math.hypot(S.x - q[0], S.y - q[1]) < 2.9) h.down(50, 60); },
 };
 export const KEYS = {
     crane(S, m, b, h) { if (S.fall) return; const id = b.made.G.look.parts[S.i]; if (id && S.t > 0.6 && Math.abs(m.joint()[0] - JOINT[id][0]) < 0.6 && Math.abs(m.joint()[1] - JOINT[id][1]) < 4) h.tap(); },
     nerves(S, m, b, h) { if (S.phase !== 'plug' || S.t < 0.1) return; const i = S.order.findIndex((_, j) => S.plugged[j] === undefined); const free = S.limbs.filter(l => !Object.values(S.plugged).includes(l)); if (free[S.hop % free.length] === S.order[i]) h.tap(); },
     heart(S, m, b, h) { const q = S.beats.find(z => !z.lead && z.v === null); if (q && S.t >= q.at - 0.01) h.tap(); },
     walk(S, m, b, h) { if (S.tick % 9 === 0) h.hold(lean(S) < 0); },
+    grind(S, m, b, h) { h.hold(S.v < 0.755); },
+    write(S, m, b, h) { const t = m.lines[S.i]; if (t) h.hold(S.d < t.total - 0.4); },
+    ward(S, m, b, h) { if (S.tick % 6 === 0 && S.motes.some(z => !z.back && m.edge(z) < m.rim * 0.6)) h.tap(); },
+    stamp(S, m, b, h) { const q = m.at[S.i]; if (!q) return; if (S.on) { if (S.press > m.mid - 0.01) h.hold(false); } else if (S.rest <= 0 && Math.hypot(S.x - q[0], S.y - q[1]) < 2.9) h.hold(true); },
 };
 /** Somebody ordinary: they see things a quarter of a second late, and are a little off. */
 const late = (S, k) => { (S.seen ||= []).push([S.a, S.va]); const [a, va] = S.seen[Math.max(0, S.seen.length - 16)]; return a + va * k; };
 const off = (S, k) => { S.shake ??= 7; S.shake = (S.shake * 16807) % 2147483647; return (S.shake / 2147483647 - 0.5) * 2 * k; };
 export const ORDINARY = {
-    finger: { ...FINGER, heart(S, m, b, h) { const q = S.beats.find(z => !z.lead && z.v === null); if (q && q !== S.q) { S.q = q; S.when = q.at + off(S, 0.13); } if (q && S.t >= S.when) { h.down(50, 40); h.up(); } }, walk(S, m, b, h) { const e = late(S, 0.3); if (S.down > 0) { h.up(); return; } if (Math.abs(e) < 0.06) { h.up(); return; } const x = 50 - Math.sign(e) * 24; if (!b.down) h.down(x, 70); else h.to(x, 70); } },
-    keys: { ...KEYS, walk(S, m, b, h) { const e = late(S, 0.3); if (S.tick % 5 === 0) h.hold(e < 0); } },
+    finger: { ...FINGER, write(S, m, b, h) { const t = m.lines[S.i]; if (!t) return; if (S.now !== S.i || !S.on) { S.now = S.i; S.along = S.d; h.up(); h.down(...t.at(S.d)); return; } S.along = Math.min(t.total + 1, S.along + 0.7); const [x, y] = t.at(S.along); if (S.tick % 9 === 0) { S.ox = off(S, 4.5); S.oy = off(S, 4.5); } h.to(x + (S.ox || 0), y + (S.oy || 0)); }, heart(S, m, b, h) { const q = S.beats.find(z => !z.lead && z.v === null); if (q && q !== S.q) { S.q = q; S.when = q.at + off(S, 0.13); } if (q && S.t >= S.when) { h.down(50, 40); h.up(); } }, walk(S, m, b, h) { const e = late(S, 0.3); if (S.down > 0) { h.up(); return; } if (Math.abs(e) < 0.06) { h.up(); return; } const x = 50 - Math.sign(e) * 24; if (!b.down) h.down(x, 70); else h.to(x, 70); } },
+    keys: { ...KEYS, write(S, m, b, h) { const t = m.lines[S.i]; if (!t) return; if (S.w !== S.i) { S.w = S.i; S.miss = off(S, 5); } h.hold(S.d < t.total + S.miss); }, walk(S, m, b, h) { const e = late(S, 0.3); if (S.tick % 5 === 0) h.hold(e < 0); } },
 };

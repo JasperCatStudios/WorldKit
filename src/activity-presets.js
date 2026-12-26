@@ -285,7 +285,7 @@ const BL_SEALING = {
     terms: { craftVerb: 'Write', workplace: 'the writing desk', prep: 'Trim', finish: 'Seal' },
     recipes: [
         {
-            id: 'plain-ward-tag', name: 'Plain Ward Tag', level: 1, desc: 'A simple charm of two strokes. Any paper and ink.',
+            id: 'plain-ward-tag', name: 'Plain Ward Tag', level: 1, desc: 'The sign for stop, in four strokes. Any paper and ink.',
             slots: [{ id: 'paper', label: 'paper', tags: ['paper'] }, { id: 'ink', label: 'ink', tags: ['ink'] }],
             targets: { crispness: { min: 3, ideal: [4, 9], max: 10 }, bleed: { ideal: [0, 4], max: 6 } },
             steps: BL_SEAL_STEPS('cross', 1, 0.065, 0.3), set: 'desk',
@@ -299,14 +299,14 @@ const BL_SEALING = {
             outputs: { perfect: { name: 'Calling Tag', note: 'cleanly written', qty: 2 }, good: { name: 'Calling Tag', note: 'well written' }, fair: { name: 'Calling Tag', note: 'wobbly' }, failed: { name: 'Blank Tag', note: 'the ink ran' } },
         },
         {
-            id: 'binding-tag', name: 'Binding Tag', level: 2, desc: 'A charm of three strokes, tied with cord. Needs a firm hand.',
+            id: 'binding-tag', name: 'Binding Tag', level: 2, desc: 'The sign for bind, in seven strokes, tied with cord. Two seals.',
             slots: [{ id: 'paper', label: 'paper', tags: ['paper'] }, { id: 'ink', label: 'ink', tags: ['ink'] }, { id: 'cord', label: 'a cord', tags: ['cord'] }],
             targets: { potency: { min: 5, ideal: [6, 12], max: 16 }, crispness: { min: 4, ideal: [5, 10], max: 10 }, bleed: { ideal: [0, 4], max: 6 } },
             steps: BL_SEAL_STEPS('peak', 2, 0.055, 0.32), set: 'desk',
             outputs: { perfect: { name: 'Binding Tag', note: 'holds firm', qty: 1 }, good: { name: 'Binding Tag', note: 'well made' }, fair: { name: 'Binding Tag', note: 'loose' }, failed: { name: 'Blank Tag', note: 'the ink ran' } },
         },
         {
-            id: 'barrier-seal', name: 'Barrier Seal', level: 3, desc: 'A boxed charm of three strokes, sealed three times. Fine paper and strong ink.',
+            id: 'barrier-seal', name: 'Barrier Seal', level: 3, desc: 'The sign for a boundary, in nine strokes, sealed three times. Fine paper, strong ink.',
             slots: [{ id: 'paper', label: 'fine paper', tags: ['fine'] }, { id: 'ink', label: 'a strong ink', tags: ['potent'] }, { id: 'cord', label: 'a cord', tags: ['cord'] }],
             targets: { potency: { min: 8, ideal: [10, 16], max: 20 }, crispness: { min: 5, ideal: [6, 10], max: 10 }, bleed: { ideal: [0, 3], max: 5 } },
             steps: BL_SEAL_STEPS('box', 3, 0.05, 0.34), set: 'desk',

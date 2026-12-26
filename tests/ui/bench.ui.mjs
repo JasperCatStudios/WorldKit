@@ -23,6 +23,7 @@ const ctx = new Proxy({}, {
     set: (t, k, v) => { if (/undefined|NaN/.test(String(v))) throw new Error(`${String(k)} = ${v}`); t[k] = v; return true; },
 });
 w.HTMLCanvasElement.prototype.getContext = () => ctx;
+w.HTMLCanvasElement.prototype.toDataURL = () => '';
 w.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: size[0], height: size[1] });
 const { createBench } = await import('../../modules/activities/games/bench/bench.js');
 const GAMES = {
