@@ -101,9 +101,9 @@ export const CALENDAR_LISTS = [
             Yachiru Kusajishi: 2/12
             Cyan Sung-Sun, Sung-Sun: 2/17?
             Ryuken Ishida: 3/14?
+            Rojuro Otoribashi, Rose: 3/17
             Don Kanonji: 3/23?
             Izuru Kira: 3/27
-            Rojuro Otoribashi, Rose: 3/27?
             Mayuri Kurotsuchi: 3/30
             Nemu Kurotsuchi: 3/30?
             Keigo Asano: 4/1
