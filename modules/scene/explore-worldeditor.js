@@ -1,11 +1,12 @@
-import { normalizeWorld, resolvePins } from '../../src/explore-world.js';
+import { normalizeWorld, resolvePins, allPins, LEVELS } from '../../src/explore-world.js';
 import { foldPlace } from '../../src/scene-locations.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { Popup } from '../../../../../popup.js';
 
 /**
  * The world map's part of the map maker (fork, Scene module): a picture of the whole world, or none, and a pin for each place. A pin is
- * dropped by choosing a place and tapping where it is; the next place without a pin is chosen by itself.
+ * dropped by choosing a place and tapping where it is; the next place without a pin is chosen by itself. A pin can have a map inside it,
+ * made in the same way.
  */
 const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== undefined) n.textContent = text; return n; };
 const button = (text, on, title = '') => { const b = el('button', 'menu_button', text); b.type = 'button'; if (title) b.title = title; b.addEventListener('click', on); return b; };
@@ -18,18 +19,28 @@ const OTHER = '+other';
 export function worldEditor({ store, world, places, locations, kitWorld, pick, savePicture, fetchKit, save, write, fail, open = false }) {
     const box = el('details', 'wk-exped-world'); box.open = open; const head = el('summary', '', 'World map'); const body = el('div'); box.append(head, body);
     let chosen = ''; let named = '';
-    const mine = () => store.worlds[world] || null;
-    const set = async (map) => { store.worlds[world] = normalizeWorld(map); await write(); box.open = true; draw(); };
+    /** The pins whose maps are open, from the outside in: none for the world map itself. */
+    let inside = [];
+    const nameOf = (pin) => resolvePins({ pins: [pin] }, locations)[0]?.name || pin.name || 'a place that is gone';
+    const mine = () => (inside.length ? inside.at(-1).map : store.worlds[world]) || null;
+    const set = async (map) => { const made = normalizeWorld(map, inside.length); if (inside.length) inside.at(-1).map = made; else store.worlds[world] = made; await write(); box.open = true; draw(); };
     const picture = async () => {
         const file = await pick(); if (!file || !box.isConnected) return;
         const pic = await savePicture(file, 'world map', { whole: true });
         await set({ pins: [], ...(mine() || {}), picture: pic.picture });
     };
-    const pinned = (id) => resolvePins(mine(), locations).some(p => p.id === id);
+    const pinned = (id) => allPins(store.worlds[world], locations).some(p => p.id === id);
+    const back = () => { const from = inside.at(-1); inside = inside.slice(0, -1); draw(); return from; };
     const nextFree = () => places.find(p => !pinned(p.id))?.id || '';
 
     function draw() {
-        const map = mine(); head.textContent = `World map${map ? ` (${map.pins.length} pin${map.pins.length === 1 ? '' : 's'})` : kitWorld ? ' (Content Kit)' : ''}`;
+        const map = mine(); const outer = inside.length ? (inside.length > 1 ? nameOf(inside.at(-2)) : 'the world map') : '';
+        const backRow = el('div', 'wk-exped-row'); if (outer) backRow.append(button(`Back to ${outer}`, back)); const where = outer ? [backRow, el('p', 'notes', `The map inside ${nameOf(inside.at(-1))}: tapping its pin opens this one.`)] : [];
+        if (outer && !map) {
+            backRow.append(button('Add a picture', () => { picture().catch(fail); }), button('Start without a picture', () => { void set({ picture: '', pins: [] }).catch(fail); }));
+            body.replaceChildren(...where); return;
+        }
+        head.textContent = `World map${map ? ` (${map.pins.length} pin${map.pins.length === 1 ? '' : 's'})` : kitWorld ? ' (Content Kit)' : ''}`;
         if (!map) {
             const row = el('div', 'wk-exped-row');
             if (kitWorld) row.append(button('Change this world map', () => { void set(kitWorld).catch(fail); }, 'Makes the Content Kit\'s your own'));
@@ -56,7 +67,7 @@ export function worldEditor({ store, world, places, locations, kitWorld, pick, s
         const show = () => {
             fill();
             dots.replaceChildren(...map.pins.map((p, i) => { const n = el('span', 'wk-exped-wdot', String(i + 1)); n.style.left = `${p.x}%`; n.style.top = `${p.y}%`; n.title = p.name; return n; }));
-            list.replaceChildren(...map.pins.map((p, i) => { const li = el('li'); const nm = resolvePins({ pins: [p] }, locations)[0]?.name || p.name || 'a place that is gone'; const b = button('Remove', () => { map.pins = map.pins.filter(q => q !== p); save(); show(); }); b.setAttribute('aria-label', `Remove the pin of ${nm}`); li.append(el('span', '', `${i + 1}. ${nm}`), b); return li; }));
+            list.replaceChildren(...map.pins.map((p, i) => { const li = el('li'); const nm = nameOf(p); const b = button('Remove', async () => { if (p.map && !await Popup.show.confirm(`Remove the pin of ${nm}?`, 'The map inside it goes too.')) return; map.pins = map.pins.filter(q => q !== p); save(); show(); }); b.setAttribute('aria-label', `Remove the pin of ${nm}`); li.append(el('span', '', `${i + 1}. ${nm}`), b); if (inside.length < LEVELS) li.append(button(p.map ? 'Its map' : 'Add its map', () => { inside = [...inside, p]; draw(); }, `A map inside ${nm}: tapping its pin opens it`)); return li; }));
             head.textContent = `World map (${map.pins.length} pin${map.pins.length === 1 ? '' : 's'})`;
         };
         const drop = (x, y) => {
@@ -67,7 +78,7 @@ export function worldEditor({ store, world, places, locations, kitWorld, pick, s
             } else { const p = places.find(q => q.id === chosen); if (!p) return; pin = { x, y, place: p.id, name: p.name }; }
             // A place has one pin: a second tap moves it.
             const id = resolvePins({ pins: [pin] }, locations)[0]?.id; const made = normalizeWorld({ pins: [pin] }).pins[0]; const moves = map.pins.findIndex(p => resolvePins({ pins: [p] }, locations)[0]?.id === id);
-            if (moves >= 0) map.pins[moves] = made; else { map.pins.push(made); if (chosen !== OTHER) chosen = nextFree() || chosen; }
+            if (moves >= 0) map.pins[moves] = map.pins[moves].map ? { ...made, map: map.pins[moves].map } : made; else { map.pins.push(made); if (chosen !== OTHER) chosen = nextFree() || chosen; }
             save(); show();
         };
         field.addEventListener('click', (e) => { const r = field.getBoundingClientRect(); if (!r.width || !r.height) return; cross.hidden = true; drop(((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100); });
@@ -76,11 +87,12 @@ export function worldEditor({ store, world, places, locations, kitWorld, pick, s
             if (d) { const by = e.shiftKey ? 5 : 1; at.x = Math.max(0, Math.min(100, at.x + d[0] * by)); at.y = Math.max(0, Math.min(100, at.y + d[1] * by)); cross.hidden = false; cross.style.left = `${at.x}%`; cross.style.top = `${at.y}%`; } else drop(at.x, at.y);
         });
         const row = el('div', 'wk-exped-row');
-        row.append(button(map.picture ? 'New picture' : 'Add a picture', () => { picture().catch(fail); }, 'The pins stay where they are'), button('Delete this world map', async () => {
-            if (!await Popup.show.confirm('Delete this world map?', 'Its pins go too. The places, their maps and the picture file stay.')) return;
-            delete store.worlds[world]; await write(); if (box.isConnected) draw();
+        row.append(button(map.picture ? 'New picture' : 'Add a picture', () => { picture().catch(fail); }, 'The pins stay where they are'), button(outer ? 'Delete this inner map' : 'Delete this world map', async () => {
+            if (!await Popup.show.confirm(outer ? `Delete the map inside ${nameOf(inside.at(-1))}?` : 'Delete this world map?', 'Its pins go too. The places, their maps and the picture file stay.')) return;
+            if (outer) { delete inside.at(-1).map; inside = inside.slice(0, -1); } else delete store.worlds[world];
+            await write(); if (box.isConnected) draw();
         }));
-        body.replaceChildren(el('p', 'notes', 'Choose a place, then tap where it is. Tap again to move it.'), line, other, field, list, row); show();
+        body.replaceChildren(...where, el('p', 'notes', 'Choose a place, then tap where it is. Tap again to move it.'), line, other, field, list, row); show();
     }
     draw();
     return box;

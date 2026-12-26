@@ -429,6 +429,8 @@ body.wk-exp-sheeted #rpg-buttons-container { visibility: hidden; }
 .wk-exp-pindot { display: grid; place-items: center; width: 26px; height: 26px; margin: 2px; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; background: #2f6fd0 center top / cover no-repeat; box-shadow: 0 1px 5px #000; font-size: 11px; font-weight: 700; }
 .wk-exp-pindot.is-face { position: relative; overflow: hidden; background-color: #4a4640; } .wk-exp-pindot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
 .wk-exp-pin.is-plain .wk-exp-pindot { border-color: #d8d2c4; background-color: #5a5148; }
+.wk-exp-pin.is-map .wk-exp-pindot { border-radius: 7px; background-color: #8a5a1f; border-color: #ffe2a8; }
+.wk-exp-up { position: absolute; left: 6px; top: 6px; z-index: 6; width: auto; max-width: 70%; padding: 0 10px; gap: 6px; display: flex; align-items: center; background: rgba(20, 22, 18, 0.8); border-color: #a4947d; color: #fff; font-size: 13px; } .wk-exp-up[hidden] { display: none; } .wk-exp-up span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wk-exp-pin.is-you { z-index: 3; } .wk-exp-pin.is-you .wk-exp-pindot { border-color: #ffd77a; box-shadow: 0 0 0 3px #ffd77a88, 0 1px 5px #000; }
 .wk-exp-pin.is-picked { z-index: 4; } .wk-exp-pin.is-picked .wk-exp-pindot { transform: scale(1.3); }
 .wk-exp-pinmore { position: absolute; right: -7px; top: -4px; padding: 0 4px; border-radius: 8px; background: #1b1b1f; font-size: 10px; line-height: 1.5; }

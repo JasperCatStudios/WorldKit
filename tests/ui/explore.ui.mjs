@@ -365,3 +365,33 @@ test('the map maker drops, moves and removes pins of the world map, with and wit
     assert.deepEqual(map().pins, [{ x: 10, y: 10, place: 'library', name: 'Library' }, { x: 100, y: 100, place: '', name: 'Old Pier' }]);
     t.fire(host.querySelector('.wk-exped-world li button'), 'click'); await flush(); await settle(); assert.equal(map().pins.length, 1); host.remove();
 });
+
+for (const device of ['desktop', 'phone']) test(`${device}: a pin with a map inside opens it, shows you and the people of it outside, and there is a way back`, async () => {
+    t.setDevice(device); await close();
+    for (const k of Object.keys(saved)) delete saved[k];
+    Object.assign(saved, { maps: maps(false), away: {}, worlds: { [s.matchWorld]: { picture: '', pins: [{ x: 60, y: 60, name: 'Far Town' }, { x: 20, y: 30, name: 'Monastery', map: { picture: '', pins: [{ x: 20, y: 30, place: 'courtyard' }, { x: 40, y: 80, name: 'Old Pier' }] } }] } } });
+    globalThis.__ctx.chat = [{ name: 'Mira', is_user: false, mes: header('Courtyard') }]; globalThis.__ctx.chatMetadata.worldkit_explore = null; await eventSource.emit('chat_id_changed'); await open();
+    const btn = (words) => [...dock().querySelectorAll('button')].find(b => b.textContent.includes(words) && !b.hidden);
+    const ids = () => [...dock().querySelectorAll('.wk-exp-pin')].map(p => p.dataset.id).sort(); const pin = (id) => dock().querySelector(`.wk-exp-pin[data-id="${id}"]`); const press = async (n) => { t.fire(n, 'click', { detail: 0 }); await settle(); };
+    const up = () => dock().querySelector('.wk-exp-up');
+    if (title() !== 'Courtyard') { await press(btn('Places')); await press([...dock().querySelectorAll('.wk-exp-place')].find(b => b.textContent.includes('Courtyard'))); }
+    if (!dock().querySelector('.wk-exp-stage').hidden) await press(btn('World'));
+    assert.deepEqual(ids(), ['courtyard', 'pin:old pier'], 'it opens on the map you are in'); assert.equal(up().hidden, false);
+    await press(up()); assert.deepEqual(ids(), ['pin:far town', 'pin:monastery']); assert.equal(up().hidden, true); assert.ok(pin('pin:monastery').classList.contains('is-you'), 'you are in there');
+    await press(pin('pin:monastery')); assert.deepEqual(ids(), ['courtyard', 'pin:old pier'], 'one tap opens it'); assert.equal(title(), 'Courtyard', 'and moves nobody');
+    await press(pin('pin:old pier')); await press(btn('Go there')); assert.equal(title(), 'Old Pier'); assert.deepEqual(ids(), ['courtyard', 'pin:old pier'], 'the inner map stays open');
+    await press(up()); await press(pin('pin:far town')); await press(btn('Go there')); assert.equal(title(), 'Far Town'); assert.deepEqual(ids(), ['pin:far town', 'pin:monastery']);
+    await press(pin('pin:monastery')); assert.ok(btn('Go there'), 'the place itself can be gone to as well'); await press(btn('Go there')); assert.equal(title(), 'Monastery');
+    await close();
+});
+
+test('the map maker makes a map inside a pin, and moving the pin keeps it', async () => {
+    const { renderExploreMaps } = await t.load('modules/scene/explore-editor.js');
+    for (const k of Object.keys(saved)) delete saved[k]; Object.assign(saved, { maps: maps(false), away: {}, worlds: { [s.matchWorld]: { picture: '', pins: [{ x: 10, y: 10, place: 'library', name: 'Library' }] } } });
+    const host = t.document.createElement('div'); t.document.body.append(host); const flush = await renderExploreMaps(host, { world: true }); await settle();
+    const b = (words) => [...host.querySelectorAll('.wk-exped-world button')].find(n => n.textContent.includes(words)); const map = () => Object.values(Object.values(saved.systems)[0].worlds)[0];
+    const put = (id, x) => { const n = host.querySelector('.wk-exped-wfield'); n.__rect = { left: 0, top: 0, width: 200, height: 100 }; const what = host.querySelector('.wk-exped-world select'); what.value = id; t.fire(what, 'change'); t.fire(n, 'click', { clientX: x, clientY: 50 }); };
+    t.fire(b('Add its map'), 'click'); t.fire(b('Start without a picture'), 'click'); await settle(); put('courtyard', 100); await flush(); await settle();
+    assert.deepEqual(map().pins[0].map.pins, [{ x: 50, y: 50, place: 'courtyard', name: 'Courtyard' }]);
+    t.fire(b('Back to the world map'), 'click'); put('library', 40); await flush(); await settle(); assert.equal(map().pins[0].x, 20); assert.equal(map().pins[0].map.pins.length, 1, 'the map inside moved along'); assert.ok(b('Its map')); host.remove();
+});

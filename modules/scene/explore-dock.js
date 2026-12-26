@@ -15,6 +15,7 @@ import { setWeatherHost } from '../../src/scene-weather.js';
 import { tellStory, pendingNote, clearNote } from './explore.js';
 import { openMapEditor } from './explore-editor.js';
 import { createWorldView } from './explore-worldview.js';
+import { resolvePins, worldLevel, pathToPin, pinHolds } from '../../src/explore-world.js';
 import { getSettings } from '../../src/settings.js';
 import { exploreTracksPlaces, lastPlaces, readLocations, PLACES_READ_EVENT } from '../../src/npc-locations-core.js';
 
@@ -189,6 +190,8 @@ function startMap(host, ui) {
     let called = null;
     /** Where the player is: a place with a room map, or only a pin on the world map. `picked` is the pin the card speaks of. */
     let hereId = ''; let picked = '';
+    /** The map of the world that is open: the ids of the pins it lies in, from the outside in. */
+    let level = [];
     let company = ''; let faceLeft = false; let figures = {}; let people = [];
     const alive = () => !gone && host.isConnected;
     const offs = [];
@@ -208,7 +211,7 @@ function startMap(host, ui) {
     const card = el('div', 'wk-exp-card'); card.setAttribute('aria-live', 'polite');
     const bar = el('div', 'wk-exp-bar');
     const list = el('div', 'wk-exp-places'); list.hidden = true;
-    const worldMap = createWorldView({ onPick: (id) => { beside = null; list.hidden = true; showPin(id); drawWorld(); }, onAct: () => card.querySelector('.wk-exp-row button')?.click() });
+    const worldMap = createWorldView({ onPick: (id, tapped) => { beside = null; list.hidden = true; if (tapped && levelPin(id)?.map) openLevel(id); else { showPin(id); drawWorld(); } }, onAct: () => card.querySelector('.wk-exp-row button')?.click(), onUp: () => { const from = level.at(-1); level = level.slice(0, -1); beside = null; list.hidden = true; showPin(from); drawWorld(true); } });
     const worldBtn = button('World', '', () => { halt(); list.hidden = true; if (view === 'world') setView('room'); else if (set.worldMap) { setView('world'); worldMap.focus(); } else say('No world map yet', 'One picture of the whole world with a pin for each place. Tapping a pin takes you there, also to a place without a map of its own.', [button('Make a world map', '', () => { void openMapEditor('', { world: true }).then(() => { if (alive()) reload(); }); }, 'fa-plus'), button('Not now', 'is-quiet', showPlace)]); }, 'fa-earth-europe');
     bar.append(worldBtn, button('Places', '', () => { halt(); list.hidden = !list.hidden; if (!list.hidden) drawPlaces(); }, 'fa-map-location-dot'),
         button('Edit map', 'is-quiet', () => { void openMapEditor(isMapped(hereId) && view === 'room' ? hereId : '', { world: view === 'world' }).then(() => { if (alive()) reload(); }); }, 'fa-pen'));
@@ -498,13 +501,17 @@ function startMap(host, ui) {
         const w = view === 'world'; halt(); beside = null;
         stage.hidden = w; worldMap.el.hidden = !w;
         worldBtn.hidden = w && !isMapped(hereId); worldBtn.lastChild.textContent = w ? 'Back to the room' : 'World';
-        if (w) { stopStrolls(); picked = hereId; drawWorld(true); } else drawPlace();
+        if (w) { stopStrolls(); picked = hereId; level = pathToPin(set.worldMap, set.locations, hereId) || []; drawWorld(true); } else drawPlace();
         lookFor(); showPlace();
     }
+    const levelPins = () => resolvePins(worldLevel(set.worldMap, set.locations, level).map, set.locations);
+    const levelPin = (id) => levelPins().find(p => p.id === id);
+    /** The map inside a pin. Its card is the one of the whole place, or yours when you are in there. */
+    function openLevel(id) { level = [...level, id]; showPin(hereId !== id && levelPin(hereId) ? hereId : id); drawWorld(true); }
     function drawWorld(centre = false) {
         if (view !== 'world') return;
-        const at = whereabouts();
-        worldMap.show({ picture: set.worldMap?.picture || '', picked, pins: set.pins.map(p => ({ ...p, you: p.id === hereId ? { name: userName(), face: figures[userName()]?.portrait || cardOf(userName())?.imageUrl || '' } : null, story: p.id === storyId, mapped: isMapped(p.id), people: (at[p.id] || []).map(name => ({ name, face: cardOf(name)?.imageUrl || '' })) })) }, centre);
+        const at = whereabouts(); const open = worldLevel(set.worldMap, set.locations, level); level = open.path;
+        worldMap.show({ picture: open.map?.picture || '', picked, up: level.length ? open.names.at(-2) || 'the world map' : '', pins: levelPins().map(p => ({ ...p, holds: pinHolds(p, set.locations) })).map(p => ({ ...p, you: p.holds.includes(hereId) ? { name: userName(), face: figures[userName()]?.portrait || cardOf(userName())?.imageUrl || '' } : null, story: p.holds.includes(storyId), mapped: isMapped(p.id), people: p.holds.flatMap(q => at[q] || []).map(name => ({ name, face: cardOf(name)?.imageUrl || '' })) })) }, centre);
     }
     /** The card of a pinned place: who is there, and the way to it. Where you are already, what there is to do. */
     function showPin(id) {
@@ -512,9 +519,12 @@ function startMap(host, ui) {
         if (!p) { say('The world map', 'Choose a place.', []); return; }
         const names = whereabouts()[id] || []; const there = id === hereId; const who = placeWho(p, names);
         const sub = `${p.about ? `${p.about.replace(/([^.!?])$/, '$1.')} ` : ''}${who ? `${there ? 'Here' : 'There'} now: ${who}.` : `Nobody${there ? ' else' : ''} is ${there ? 'here' : 'there'} right now.`}${id === storyId ? ' The story is here.' : ''}`;
-        if (!there) { say(p.name, sub, [button(company ? `Go there with ${company}` : 'Go there', '', () => travel(id), 'fa-person-walking')]); return; }
-        if (isMapped(id)) { say(p.name, `You are here. ${sub}`, [button('Walk around', '', () => setView('room'), 'fa-door-open')]); return; }
+        // A place with a map inside it: that map comes first.
+        const inner = levelPin(id)?.map ? [button('Open its map', '', () => { openLevel(id); worldMap.focus(); }, 'fa-map')] : [];
+        if (!there) { say(p.name, sub, [...inner, button(company ? `Go there with ${company}` : 'Go there', '', () => travel(id), 'fa-person-walking')]); return; }
+        if (isMapped(id)) { say(p.name, `You are here. ${sub}`, [...inner, button('Walk around', '', () => setView('room'), 'fa-door-open')]); return; }
         say(p.name, `You are here. ${sub}`, [
+            ...inner,
             ...names.map(n => button(n, '', () => showPerson(n))),
             ...spotsOf(p).map(s => button(s.text, '', () => doing(s.found, company), s.found.icon)),
             ...(company ? [button(`Part ways with ${company}`, 'is-quiet', () => { company = ''; remember(where()); drawWorld(); showPlace(); })] : []),
@@ -532,7 +542,7 @@ function startMap(host, ui) {
         hereId = id; sitting = false; here = []; list.hidden = true; ui.setTitle(nameOf(id)); setView('world'); remember(where());
     }
     function showPlace() {
-        if (view === 'world') { showPin(hereId); drawWorld(); return; }
+        if (view === 'world') { showPin(levelPin(hereId) || !level.length ? hereId : picked); drawWorld(); return; }
         const loose = spots().filter(s => s.x === null);
         const taken = here.filter(p => p.sitting);
         const seat = !sitting && place.seats.length && nearestSeat(place, me, taken);

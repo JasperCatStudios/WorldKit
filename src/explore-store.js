@@ -1,6 +1,6 @@
 import { getRequestHeaders } from '../../../../../script.js';
 import { EXPLORE_FORMAT, normalizeSet, normalizeSets, normalizeMaps, migrateSets, setFromPack, setsFor, withKitMaps, mapsFor } from './explore-core.js';
-import { kitWorldFor, normalizeWorld, resolvePins, pinPlaces } from './explore-world.js';
+import { kitWorldFor, normalizeWorld, allPins, pinPlaces, withKitLevels } from './explore-world.js';
 import { chosenPacks, kitAssetUrl, fetchRemote } from './kit-store.js';
 import { readKitPacks } from './kit-packs.js';
 import { combatPrefs } from './combat-access.js';
@@ -113,19 +113,22 @@ async function kitWorld(world) {
     // Nothing downloaded, nothing to ask for.
     const packs = await readKitPacks(); if (!packs.explore.length && !packs.maps.length && !packs.backdrops.length) return null;
     const response = await fetch(kitAssetUrl(`${WORLDS}/${WORLDS}.json`), { cache: 'no-cache' });
-    const map = response.ok ? kitWorldFor(await response.json(), world, rules()) : null;
-    return map ? normalizeWorld({ ...map, picture: kitAssetUrl(`${WORLDS}/${map.picture}`) }) : null;
+    const list = response.ok ? await response.json() : null; const map = kitWorldFor(list, world, rules());
+    const placed = (m) => ({ ...m, picture: kitAssetUrl(`${WORLDS}/${m.picture}`), pins: (m.pins || []).map(p => (p?.map ? { ...p, map: placed(p.map) } : p)) });
+    return map ? normalizeWorld(placed(withKitLevels(list, map))) : null;
 }
 /** Gets the Content Kit's world map for this world from GitHub: the pins and a copy of the picture. Null when it has none. */
 export async function fetchKitWorld() {
-    const map = kitWorldFor(await (await fetchRemote(`${WORLDS}/${WORLDS}.json`)).json(), sceneSettings().matchWorld, rules());
-    return map ? copyKitWorld(map) : null;
+    const list = await (await fetchRemote(`${WORLDS}/${WORLDS}.json`)).json(); const map = kitWorldFor(list, sceneSettings().matchWorld, rules());
+    return map ? copyKitWorld(withKitLevels(list, map)) : null;
 }
-/** A world map of the kit as a copy of your own: its picture is saved here, its pins ride along. */
+/** A world map of the kit as a copy of your own: its picture is saved here, its pins ride along, and so do the maps inside them. */
 async function copyKitWorld(map, read = fetchRemote) {
     const blob = await (await read(`${WORLDS}/${map.picture}`)).blob();
     const { picture } = await savePicture(new File([blob], map.picture, { type: blob.type || 'image/webp' }), 'world map', { whole: true });
-    return normalizeWorld({ ...map, picture });
+    const pins = [];
+    for (const p of map.pins || []) pins.push(p?.map ? { ...p, map: await copyKitWorld(p.map, read) } : p);
+    return normalizeWorld({ ...map, picture, pins });
 }
 
 /** Whether the open world has a world map of its own already. */
@@ -133,7 +136,8 @@ export const hasOwnWorld = async () => Boolean((await loadMaps()).worlds?.[scene
 /** Makes one of the kit's world maps the one of the open world. `read` fetches a file of the kit. */
 export async function useKitWorld(map, read) {
     const world = sceneSettings().matchWorld;
-    const made = await copyKitWorld(map, read);
+    const inner = (map.pins || []).some(p => typeof p?.map === 'string');
+    const made = await copyKitWorld(inner ? withKitLevels(await (await (read || fetchRemote)(`${WORLDS}/${WORLDS}.json`)).json(), map) : map, read);
     const store = await loadMaps();
     store.worlds ||= {}; store.worlds[world] = made;
     await saveMaps(store);
@@ -165,7 +169,7 @@ export function exploreSet({ store, locations, worldMap }) {
     const world = sceneSettings().matchWorld;
     const set = mapsFor(store, locations, world);
     set.locations = locations; set.worldMap = worldMap;
-    set.pins = resolvePins(worldMap, locations.filter(l => !l.world || !world || l.world === world));
+    set.pins = allPins(worldMap, locations.filter(l => !l.world || !world || l.world === world));
     // A pinned place without a room map is a place too: people are there, and you can go.
     set.all = [...set.places, ...pinPlaces(set.pins, set.places)];
     return set;
