@@ -217,6 +217,8 @@ export const CALENDAR_DEFAULTS = Object.freeze({
     away: { on: false, flow: { n: 1, unit: 'weeks' }, ask: false, after: 30, maxDays: 92 },
     presets: [],
     tell: false,
+    /** How many messages back the block goes in the story prompt; 0 is after the newest message. */
+    depth: 0,
     links: { phone: false, activities: false, cognition: false, explore: false },
     texts: {},
     events: [],
@@ -252,6 +254,7 @@ export function normalizeCalendar(raw) {
         },
         presets,
         tell: r.tell === true,
+        depth: Number.isInteger(r.depth) ? Math.max(0, Math.min(100, r.depth)) : 0,
         links: Object.fromEntries(LINKS.map(k => [k, r.links?.[k] === true])),
         texts,
         events: normalizeEvents(r.events),

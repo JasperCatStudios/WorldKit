@@ -55,7 +55,7 @@ export function applyCalendarPrompt({ blank = false, type = '' } = {}) {
     try {
         const text = blank ? '' : calendarText(type);
         if (!text && !placed) return '';
-        setExtensionPrompt(KEY, text ? forStory(text) : '', extension_prompt_types.IN_CHAT, 0, false, extension_prompt_roles.SYSTEM);
+        setExtensionPrompt(KEY, text ? forStory(text) : '', extension_prompt_types.IN_CHAT, calendarSettings().depth, false, extension_prompt_roles.SYSTEM);
         placed = true;
         return text;
     } catch (err) {

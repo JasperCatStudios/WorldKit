@@ -17,6 +17,7 @@ import { renderBanList } from './ui-banlist.js';
 import { promptById } from './prompts.js';
 import { renderImagePromptSettings } from './ui-character-extras.js';
 import { sceneFold, makeSwitch, offLine } from './ui-scene-fold.js';
+import { buildPromptPlacement } from './ui-prompt-placement.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 
 /**
@@ -123,6 +124,14 @@ export function renderWritingRulesView(view, onReprocessMessages) {
         page.append(g);
         return g;
     };
+
+    /* ---- placement ---- */
+    card(group('The prompt'), {
+        key: 'placement',
+        title: 'Prompt Placement',
+        line: 'How far back in the chat the background goes, in one choice.',
+        fill: (body) => { body.append(buildPromptPlacement()); },
+    });
 
     /* ---- speakers ---- */
     const speakers = group('Speakers');
