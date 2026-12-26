@@ -11,7 +11,7 @@
  *   cfg:    { on, when: 'events'|'random'|'manual', every (story hours), many, pics, know, replies }
  *   posts:  [{ id, by, text, pic: file|'' , picText, ts, sc, chat, liked, replies: [{ by, text, ts }] }]   newest first
  *   follow: { name: true|false }   who the player follows; unset = followed when saved in Contacts
- *   hidden: { name: true }         posts hidden from the feed
+ *   hidden: { name: true }         muted on Buzz: their posts, replies and reactions are not shown (blocked is the phone's own mute)
  *   seen:   { chatId: number }      the main chat's length at the last batch, per chat
  *   lastRandom: { chatId: storyMs } the story time of the last post made at random, per chat
  *   lastAt: ms                       when the last batch was made (real time), to keep batches apart
@@ -337,6 +337,39 @@ export function feedFor(posts, { tab, chat, player, onPhone, follows, hidden, mu
     return posts.filter(p => (!p.chat || !chat || p.chat === chat)
         && (p.by === player || (onPhone(p.by) && !hidden(p.by) && !muted(p.by)))
         && (tab !== 'following' || p.by === player || follows(p.by)));
+}
+
+/**
+ * Who answers the player's own post: anybody online. The first is somebody who knows the player, when there is one,
+ * the second is any of the others, a stranger included.
+ */
+export function pickAnswerers(names, knows, rand = Math.random) {
+    const first = pickPosters(names.filter(knows), 1, rand);
+    return [...first, ...pickPosters(names.filter(n => !first.includes(n)), 2 - first.length, rand)];
+}
+
+/** A post as it is shown: without the replies and reactions of people who are not to be seen. The stored post is left whole. */
+export function visiblePost(p, sees) {
+    return { ...p, replies: p.replies.filter(r => sees(r.by)), reactions: Object.fromEntries(Object.entries(p.reactions || {}).filter(([n]) => sees(n))) };
+}
+
+/* ---- the home page: only people really on the phone and posts really made ---- */
+
+/** Who is online now, the people followed first, then by name. */
+export function peopleOnline(names, { online, follows, max = 20 }) {
+    return names.filter(online).sort((a, b) => (follows(b) - follows(a)) || a.localeCompare(b)).slice(0, max);
+}
+/** People not followed: who has posted first, then who is online, then by name. */
+export function whoToFollow(names, { online, follows, posts = [], max = 4 }) {
+    const wrote = new Set(posts.map(p => p.by));
+    const rank = (n) => (wrote.has(n) ? 2 : 0) + (online(n) ? 1 : 0);
+    return names.filter(n => !follows(n)).sort((a, b) => rank(b) - rank(a) || a.localeCompare(b)).slice(0, max);
+}
+/** The post with the most reactions, once there are enough posts to choose from (4) and it has at least 2; null otherwise. */
+export function mostReacted(posts) {
+    if (posts.length < 4) return null;
+    const best = posts.reduce((a, p) => (reactionCounts(p).total > reactionCounts(a).total ? p : a));
+    return reactionCounts(best).total >= 2 ? best : null;
 }
 
 /** A new post id. */

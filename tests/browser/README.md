@@ -20,6 +20,7 @@ PHONE=1 node cases.mjs              # the same at phone size
 
 W=1280 node scene-redraw.mjs        # the Scene page and the calendar window: redraws, order, fit (also W=390, W=360)
 W=390 node writing-rules.mjs         # the Writing Rules page: order, switches, typing, search, fit (also W=1280, W=360, and API=textgenerationwebui)
+W=390 node phone-home.mjs            # the phone's screens in every skin: Home and Back, fit, typing, scrolling, another chat (also W=1280, W=360)
 W=390 node mission-chest.mjs         # a chest in a mission: what it says, that it fits, and that the choice follows
 W=390 node kit-worlds.mjs            # the Content Kit after switching worlds: Import, Update and Remove are the open world's (also W=1280)
 WK_KIT=<clone of Worldkit-Content> W=390 node kit-page.mjs   # every card of the Content Kit: import, update, remove, fit, jumps (also W=1280)

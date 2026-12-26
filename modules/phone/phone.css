@@ -140,25 +140,18 @@
 #rph-send:hover { color: #7bd88f; transform: scale(1.12); }
 
 /* ============================================================
-   ROSTER
+   THE PHONE'S SCREENS
    ============================================================ */
+/* The home screen, Messages, Contacts and Buzz, on the phone's own screen (fork): it takes the place of the conversation. */
 #rph-roster {
-    position: fixed;
-    right: 20px; bottom: 84px;
-    width: min(300px, 92vw);
-    max-height: 62vh; overflow-y: auto;
-    z-index: 3002;
-    border-radius: 14px;
-    padding: 14px;
-    background: linear-gradient(150deg, rgba(30, 44, 78, 0.94), rgba(18, 22, 40, 0.95));
-    border: 1px solid rgba(150, 195, 255, 0.3);
-    backdrop-filter: blur(10px);
-    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
-    opacity: 0; pointer-events: none; transform: translateY(8px);
-    transition: opacity 0.18s, transform 0.18s;
+    display: none; box-sizing: border-box;
+    flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+    padding: 10px 12px 14px;
+    font-size: 14px; line-height: 1.4;
     scrollbar-width: thin;
 }
-#rph-roster.visible { opacity: 1; pointer-events: auto; transform: translateY(0); }
+.rph-inapp #rph-roster { display: block; }
+.rph-inapp #rph-tabs, .rph-inapp #rph-stack, .rph-inapp #rph-bar { display: none !important; }
 #rph-roster::-webkit-scrollbar { width: 6px; }
 #rph-roster::-webkit-scrollbar-thumb { background: rgba(150, 195, 255, 0.35); border-radius: 3px; }
 /* the scrollbar in the skin's colours: Chrome draws its own grey bar once scrollbar-width is set,
@@ -171,8 +164,7 @@ body[data-rph-skin="modern"] #rph-roster { scrollbar-color: #c7c7cc transparent;
 @media (prefers-color-scheme: dark) { body[data-rph-skin="modern"] #rph-roster { scrollbar-color: #48484a transparent; } }
 
 .rph-roster-title { font-weight: 700; font-size: 0.95rem; color: #bcd8ff; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
-.rph-roster-close { background: none; border: none; color: inherit; font-size: 1.15rem; line-height: 1; padding: 6px 10px; cursor: pointer; opacity: .8; border-radius: 8px; }
-.rph-roster-close:hover { opacity: 1; background: rgba(255,255,255,0.08); }
+
 .rph-hint { font-size: 0.8rem; opacity: 0.85; margin-bottom: 8px; }
 .rph-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 10px; }
 .rph-row:hover { background: rgba(255,255,255,0.05); }
@@ -394,6 +386,7 @@ body[data-rph-skin="modern"] #rph-roster { scrollbar-color: #c7c7cc transparent;
 .rph-phone .rph-tbtn {
     flex: none; width: 30px; height: 30px; border-radius: 50%;
     display: inline-flex; align-items: center; justify-content: center;
+    margin: 0; padding: 0; border: 0; background: transparent;
     cursor: pointer; color: var(--ph-accent); font-size: 14px;
     transition: background .15s, transform .15s;
 }
@@ -512,14 +505,33 @@ body[data-rph-skin="modern"] #rph-roster { scrollbar-color: #c7c7cc transparent;
 .rph-phone #rph-send:hover { color: var(--ph-send-ink); transform: scale(1.08); filter: brightness(1.08); }
 .rph-phone #rph-attach { color: var(--ph-accent); opacity: .85; }
 .rph-phone #rph-attach:hover { color: var(--ph-accent); opacity: 1; }
-#rph-layer.rph-phone .rph-home { display: block; flex: none; height: 16px; background: var(--ph-bar-bg); position: relative; }
-.rph-phone .rph-home::after {
-    content: ""; position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%);
+#rph-layer.rph-phone .rph-home { display: flex; align-items: center; justify-content: center; flex: none; height: 30px; background: var(--ph-bar-bg); position: relative; }
+/* the strip at the bottom of every screen: Home. Back and Minimize are in the header; the arc's bubbles have none, so theirs are here */
+.rph-navbtn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box;
+    height: 100%; min-width: 44px; margin: 0; padding: 0 16px; border: 0; border-radius: 10px;
+    background: transparent; color: var(--ph-accent); font: inherit; font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer;
+    touch-action: manipulation;
+}
+.rph-navbtn:hover { background: var(--ph-hover, rgba(127, 127, 127, .15)); }
+.rph-navbtn:focus-visible, .rph-tbtn:focus-visible, .rph-conv:focus-visible { outline: 2px solid var(--ph-accent, #8ec5ff); outline-offset: -2px; }
+.rph-phone #rph-homebtn { width: 46%; }
+.rph-phone .rph-nav-back, .rph-phone .rph-nav-min { display: none; }
+.rph-at-home #rph-homebtn { visibility: hidden; }
+.rph-at-home .rph-home::after {
+    content: ""; position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
     width: 34%; height: 4px; border-radius: 3px; background: var(--ph-home); opacity: .8;
 }
+/* the arc: a small pill under the bar */
+#rph-layer:not(.rph-phone) .rph-home {
+    display: flex; align-self: flex-end; gap: 2px; padding: 0 4px; height: 34px; pointer-events: auto; border-radius: 17px;
+    background: rgba(22, 26, 44, .82); border: 1px solid rgba(150, 195, 255, .25);
+}
+#rph-layer:not(.rph-phone) .rph-navbtn { color: #cfe2ff; padding: 0 12px; }
 
-/* a phone on a phone: full width above the corner buttons, no dragging */
+/* a phone on a phone: full width, no dragging, and the corner buttons out of its way (Minimize brings them back) */
 @media (max-width: 600px) {
+    body[data-rph-cover] #rpg-buttons-container { display: none !important; }
     #rph-layer.rph-phone { left: 8px; right: 8px; top: 8px; bottom: 82px; width: auto; height: auto; }
 }
 
@@ -687,10 +699,6 @@ body[data-rph-skin="modern"] #rph-roster { scrollbar-color: #c7c7cc transparent;
 #rph-layer.rph-skin-modern #rph-send::before { content: "\f062"; }     /* arrow-up, like a stock messenger */
 
 /* ---------- roster, diary and the corner button follow the skin ---------- */
-body[data-rph-skin="cute"] #rph-roster {
-    background: linear-gradient(160deg, #fff6f9, #ffe6ef); border: 1.5px solid #f6b3cb; color: #6d4656;
-    box-shadow: 0 14px 34px -8px rgba(170, 60, 110, .4); font-family: "Nunito", "Quicksand", ui-rounded, system-ui, sans-serif;
-}
 body[data-rph-skin="cute"] .rph-roster-title { color: #c2507c; }
 body[data-rph-skin="cute"] .rph-toggle { background: rgba(255, 111, 159, .18); }
 body[data-rph-skin="cute"] .rph-toggle.on { background: #ff8cb6; }
@@ -698,22 +706,12 @@ body[data-rph-skin="cute"] .rph-toggle.on .rph-knob { background: #fff; }
 body[data-rph-skin="cute"] .rph-open:hover { color: #ff6f9f; }
 body[data-rph-skin="cute"] #rph-btn { background: linear-gradient(135deg, #ff9fc0, #ff6f9f); border-color: #fff; }
 
-body[data-rph-skin="goth"] #rph-roster {
-    background: linear-gradient(160deg, rgba(34, 15, 44, .97), rgba(16, 7, 22, .98)); border: 1px solid #b8913f; color: #ece1f4;
-    box-shadow: 0 0 0 3px #160b1b, 0 0 0 4px rgba(184, 145, 63, .5), 0 16px 40px rgba(0, 0, 0, .6);
-    font-family: "Cormorant Garamond", "EB Garamond", Georgia, serif;
-}
 body[data-rph-skin="goth"] .rph-roster-title { color: #e6c66a; font-variant: small-caps; letter-spacing: .08em; }
 body[data-rph-skin="goth"] .rph-toggle.on { background: rgba(212, 175, 55, .45); }
 body[data-rph-skin="goth"] .rph-toggle.on .rph-knob { background: #f1dca0; }
 body[data-rph-skin="goth"] .rph-open:hover { color: #e6c66a; }
 body[data-rph-skin="goth"] #rph-btn { background: radial-gradient(circle at 35% 30%, #4a1f5c, #160b1b); border-color: #d4af37; color: #e6c66a; }
 
-body[data-rph-skin="modern"] #rph-roster {
-    background: rgba(250, 250, 252, .97); border: .5px solid rgba(0, 0, 0, .12); color: #000;
-    box-shadow: 0 14px 40px rgba(0, 0, 0, .28); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-}
 body[data-rph-skin="modern"] .rph-roster-title { color: #000; }
 body[data-rph-skin="modern"] .rph-toggle { background: #e9e9eb; }
 body[data-rph-skin="modern"] .rph-toggle.on { background: #34c759; }
@@ -721,7 +719,6 @@ body[data-rph-skin="modern"] .rph-toggle.on .rph-knob, body[data-rph-skin="moder
 body[data-rph-skin="modern"] .rph-open:hover { color: #0a84ff; }
 body[data-rph-skin="modern"] #rph-btn { background: linear-gradient(145deg, #3a3a3e, #1c1c1f); border-color: #8e8e93; }
 @media (prefers-color-scheme: dark) {
-    body[data-rph-skin="modern"] #rph-roster { background: rgba(28, 28, 30, .97); border-color: rgba(255, 255, 255, .12); color: #fff; }
     body[data-rph-skin="modern"] .rph-roster-title { color: #fff; }
     body[data-rph-skin="modern"] .rph-toggle { background: #39393d; }
 }
@@ -964,11 +961,10 @@ body[data-rph-skin="modern"] .rph-lookrow .text_pole { background: #fff; color: 
     content: ""; position: absolute; top: -6px; right: -6px; width: 14px; height: 11px; pointer-events: none;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 30'%3E%3Cg fill='%23fff' stroke='%23d0628d' stroke-width='2'%3E%3Cpath d='M20 11 C14 2 3 1 3 8 C3 14 12 15 20 13 Z'/%3E%3Cpath d='M20 11 C26 2 37 1 37 8 C37 14 28 15 20 13 Z'/%3E%3C/g%3E%3Ccircle cx='20' cy='12' r='3.4' fill='%23ff8cb6' stroke='%23d0628d' stroke-width='1.6'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-#rph-layer.rph-skin-cute .rph-home::before {
+#rph-layer.rph-skin-cute.rph-at-home .rph-home::before {
     content: "✦ ⋆ ✦"; position: absolute; left: 50%; top: -1px; transform: translateX(-50%);
     font-size: 8px; letter-spacing: 4px; color: var(--ph-lav); opacity: .7;
 }
-#rph-layer.rph-skin-cute .rph-home::after { bottom: 3px; }
 
 /* ============================================================
    LACE — black and crimson with antique gold: a Victorian letter.
@@ -1063,17 +1059,12 @@ body[data-rph-skin="modern"] .rph-lookrow .text_pole { background: #fff; color: 
 }
 #rph-layer.rph-skin-lace #rph-send::before { content: "\f004"; font-size: 12px; }   /* a heart pressed into the wax */
 #rph-layer.rph-skin-lace .rph-more, #rph-layer.rph-skin-lace .rph-msg.sysmsg .rph-body { border: 1px dotted rgba(201, 164, 92, .4); font-style: italic; border-radius: 4px; }
-#rph-layer.rph-skin-lace .rph-home::after { width: 22%; height: 3px; }
+#rph-layer.rph-skin-lace.rph-at-home .rph-home::after { width: 22%; height: 3px; }
 
 /* settings tile + roster / diary / corner button in lace */
 .rph-skintile.lace .rph-skinart { background: #170e12; border: 2px solid #c9a45c; border-radius: 6px; box-shadow: inset 0 0 0 2px #170e12, inset 0 0 0 3px rgba(201, 164, 92, .45); }
 .rph-skintile.lace .rph-skinart::before, .rph-skintile.lace .rph-skinart i { background: #2a1820; box-shadow: 0 0 0 1px rgba(201, 164, 92, .6); border-radius: 3px; }
 .rph-skintile.lace .rph-skinart::after { background: #7e1326; box-shadow: 0 0 0 1px rgba(201, 164, 92, .7); border-radius: 3px; }
-body[data-rph-skin="lace"] #rph-roster {
-    background: linear-gradient(165deg, rgba(30, 18, 22, .98), rgba(14, 8, 11, .98)); border: 1px solid #c9a45c; color: #f0e5d8; border-radius: 8px;
-    box-shadow: 0 0 0 3px #0c0709, 0 0 0 4px rgba(201, 164, 92, .45), 0 16px 40px rgba(0, 0, 0, .65);
-    font-family: "Playfair Display", "Cormorant Garamond", Georgia, serif;
-}
 body[data-rph-skin="lace"] .rph-roster-title { color: #f1e4c4; font-variant: small-caps; letter-spacing: .12em; }
 body[data-rph-skin="lace"] .rph-toggle.on { background: rgba(179, 18, 42, .7); }
 body[data-rph-skin="lace"] .rph-toggle.on .rph-knob { background: #e9c77a; }
@@ -1292,11 +1283,11 @@ body[data-rph-skin="lace"] #rph-btn { background: radial-gradient(circle at 35% 
 
 /* fork: Contacts (src/phone-contacts-core.js): who is online, saved and muted, a contact's profile, and the bar on an unsaved number */
 .rph-ava-wrap { position: relative; display: inline-flex; flex-shrink: 0; }
-.rph-ava-wrap .rph-dot { position: absolute; right: -1px; bottom: -1px; border: 2px solid var(--SmartThemeBlurTintColor, #222); }
+.rph-ava-wrap .rph-dot { position: absolute; right: -1px; bottom: -1px; box-shadow: 0 0 0 2px var(--ph-field-bg, #222); }
 .rph-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #8e8e93; vertical-align: middle; }
 .rph-dot.on { background: #34c759; }
 .rph-row-name .rph-rn { display: block; overflow: hidden; text-overflow: ellipsis; }
-.rph-row-name .rph-status { display: block; opacity: .65; font-size: .78em; overflow: hidden; text-overflow: ellipsis; }
+.rph-row-name .rph-seen { display: block; opacity: .65; font-size: .78em; overflow: hidden; text-overflow: ellipsis; }
 .rph-row.is-muted .rph-row-name { opacity: .55; }
 .rph-fav-mark { color: #ffcc00; font-size: .8em; }
 .rph-save-btn, .rph-prof-btn { cursor: pointer; font-size: 13px; opacity: .45; padding: 4px; flex-shrink: 0; transition: opacity .15s; }
@@ -1305,7 +1296,6 @@ body[data-rph-skin="lace"] #rph-btn { background: radial-gradient(circle at 35% 
 .rph-row.rph-number .menu_button { margin: 0; padding: 2px 8px; font-size: .8em; }
 .rph-ava-unknown { display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }
 .rph-contacts-hint { margin: 0 0 6px; }
-.rph-prof-back { margin: 0; padding: 2px 8px; }
 .rph-prof { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px 10px; }
 .rph-prof-top { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .rph-prof-top .rph-ava { width: 72px; height: 72px; font-size: 1.6rem; }
@@ -1326,18 +1316,119 @@ body[data-rph-skin="lace"] #rph-btn { background: radial-gradient(circle at 35% 
 .rph-unknown-bar button { border: 0; border-radius: 8px; padding: 3px 10px; cursor: pointer; background: rgba(10, 132, 255, .85); color: #fff; font-size: .9em; }
 .rph-unknown-bar .rph-unk-mute { background: rgba(127, 127, 127, .35); color: inherit; }
 
-/* fork: the home screen and Buzz (modules/phone/buzz.js), in the apps drawer; they take the skin's own colours */
-.rph-apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 8px; padding: 14px 4px 18px; }
+/* ============================================================
+   THE SCREENS (fork, Dec 26 2026): what the home screen, Messages, Contacts and Buzz share.
+   Everything takes the skin's --ph-* colours; the arc has no phone, so it sets its own here and shows them on a card.
+   ============================================================ */
+#rph-layer.rph-frameless {
+    --ph-bezel: 0px; --ph-radius: 18px; --ph-screen-radius: 18px;
+    --ph-case: transparent;
+    --ph-screen: linear-gradient(150deg, #1e2c4e, #121628);
+    --ph-top-bg: transparent; --ph-top-line: 1px solid rgba(150, 195, 255, .2);
+    --ph-status-ink: #eef4ff; --ph-name-ink: #dfeaff; --ph-name-ink2: #8ec5ff; --ph-muted: #a9b8d6;
+    --ph-accent: #8ec5ff; --ph-accent-soft: rgba(142, 197, 255, .35); --ph-hover: rgba(142, 197, 255, .14);
+    --ph-in-ink: #eef4ff; --ph-bar-bg: rgba(10, 14, 28, .5);
+    --ph-field-bg: rgba(8, 12, 26, .6); --ph-field-border: 1px solid rgba(150, 195, 255, .35); --ph-field-ink: #eef4ff;
+    --ph-home: #8ec5ff; --ph-ava-border: 0; --ph-font: inherit;
+    animation: none;
+}
+#rph-layer.rph-frameless .rph-status { display: none; }
+#rph-layer.rph-frameless .rph-top { padding-top: 8px; }
+.rph-inapp .rph-top-ava { display: none !important; }
+#rph-layer.rph-inapp .rph-top { min-height: 46px; box-sizing: border-box; }
+#rph-layer.rph-inapp .rph-top-name { font-size: 17px; font-weight: 700; }
+#rph-layer.rph-inapp .rph-top-sub { font-size: 12px; }
+#rph-layer.rph-inapp .rph-top-sub:empty { display: none; }
+#rph-layer.rph-at-home .rph-top { background: transparent; border-bottom: 0; }
+#rph-layer.rph-at-home .rph-top::after, #rph-layer.rph-at-home .rph-top-who { display: none; }
+#rph-layer.rph-at-home .rph-top { justify-content: flex-end; }
+#rph-layer.rph-at-home .rph-status, #rph-layer.rph-at-home .rph-home { background: transparent; }
+.rph-at-home #rph-contacts { display: none; }
+/* over a wallpaper only the home screen lets it show; a list has to be readable */
+#rph-layer.has-wall.rph-inapp:not(.rph-at-home) #rph-roster { background: var(--ph-bar-bg); }
+#rph-layer #rph-roster .text_pole { background: var(--ph-field-bg); color: var(--ph-field-ink); border: var(--ph-field-border); }
+#rph-layer #rph-roster .text_pole option { background: Canvas; color: CanvasText; }
+#rph-layer #rph-roster .text_pole::placeholder { color: var(--ph-muted); opacity: 1; }
+#rph-roster small { color: var(--ph-muted); opacity: 1; }
+#rph-roster .menu_button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; width: auto; min-height: 32px; white-space: nowrap; }
+#rph-roster .menu_button.rph-save-btn { opacity: 1; }
+#rph-roster .menu_button:not([disabled]) { filter: none; }
+#rph-roster .rph-chat-new { color: var(--ph-accent); }
+#rph-roster .rph-row { gap: 4px; }
+#rph-roster .rph-row > .rph-row-name { margin: 0 2px 0 4px; }
+#rph-roster .rph-row > i { padding: 4px 2px; margin: 0; }
+#rph-layer.rph-skin-lace.rph-inapp { --ph-field-bg: rgba(8, 5, 7, .75); --ph-field-border: 1px solid rgba(201, 164, 92, .5); }
+#rph-roster #rph-clear { white-space: normal; }
+/* small grey words sit on the screen itself here, not in a bubble: a shade that can be read */
+#rph-layer.rph-skin-modern.rph-inapp { --ph-muted: #66666c; }
+#rph-layer.rph-skin-cute.rph-inapp { --ph-muted: #99597a; }
+@media (prefers-color-scheme: dark) { #rph-layer.rph-skin-modern.rph-inapp { --ph-muted: #a5a5ab; } }
+#rph-roster .menu_button[disabled] { opacity: .45; cursor: not-allowed; }
+#rph-roster .rph-hint { opacity: 1; color: var(--ph-muted); }
+#rph-roster .rph-btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+#rph-roster .rph-btnrow .menu_button { flex: 1 1 auto; width: auto; margin: 0; }
+
+/* the home screen */
+.rph-bigclock { margin-top: 10px; text-align: center; font-size: 46px; line-height: 1.1; font-weight: 300; font-variant-numeric: tabular-nums; color: var(--ph-name-ink); }
+.rph-bigdate { min-height: 20px; margin: 2px 0 22px; text-align: center; font-size: 14px; color: var(--ph-name-ink); }
+.has-wall .rph-bigclock, .has-wall .rph-bigdate, .has-wall .rph-app-name { text-shadow: 0 0 6px rgb(var(--ph-veil, 0, 0, 0)), 0 0 2px rgb(var(--ph-veil, 0, 0, 0)); }
+.rph-news { margin-top: 18px; padding: 4px; border-radius: 16px; background: var(--ph-bar-bg); box-shadow: 0 0 0 1px var(--ph-accent-soft); }
+
+/* the list of conversations */
+#rph-roster .rph-newchat { width: 100%; box-sizing: border-box; min-height: 38px; margin: 0 0 8px !important; }
+.rph-conv { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; margin: 0; padding: 9px 6px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rph-conv:hover { background: var(--ph-hover); }
+#rph-roster .rph-conv .rph-ava { width: 42px; height: 42px; }
+.rph-conv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rph-conv-top { display: flex; align-items: baseline; gap: 8px; }
+.rph-conv-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
+.rph-conv-top small { flex: none; font-size: 11.5px; color: var(--ph-muted); }
+.rph-conv-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ph-muted); }
+.rph-conv.is-new .rph-conv-last { color: inherit; font-weight: 600; }
+.rph-conv-new { flex: none; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px; background: #e5484d; color: #fff; font-size: 11px; line-height: 20px; text-align: center; }
+
+/* the apps, and Buzz (modules/phone/buzz.js) */
+.rph-apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 8px; padding: 0 4px; }
 .rph-app { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; border: 0; border-radius: 14px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
 .rph-app:hover, .rph-app:focus-visible { background: rgba(127, 127, 127, .14); }
 .rph-app-ico { position: relative; width: 58px; height: 58px; display: block; }
 .rph-app-ico svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25)); }
 .rph-app-name { font-size: .82em; }
 .rph-app-badge { position: absolute; top: -5px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #e5484d; color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 700; }
-.rph-app-home { margin: 0 4px 0 0; padding: 2px 8px; }
-.rph-buzz-title .menu_button { margin: 0; padding: 2px 8px; }
-.rph-buzz-title > span { flex: 1; }
-.rph-buzz-tabs { display: flex; gap: 6px; margin: 4px 0 8px; }
+.rph-buzz-prompt { display: flex; align-items: center; gap: 8px; }
+.rph-buzz-write { flex: 1; min-width: 0; height: 38px; padding: 0 14px; border: var(--ph-field-border); border-radius: 19px; background: var(--ph-field-bg); color: var(--ph-muted); font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rph-layer .rph-buzz-write { border: 1px solid var(--ph-accent-soft); }
+.rph-buzz-writepic { flex: none; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ph-accent); font-size: 18px; cursor: pointer; }
+.rph-buzz-writepic:hover, .rph-buzz-now:hover, .rph-buzz-hot:hover { background: var(--ph-hover); }
+.rph-buzz-strip { display: flex; gap: 4px; margin: 2px -12px 4px; padding: 2px 8px 6px; overflow-x: auto; scrollbar-width: none; }
+.rph-buzz-strip::-webkit-scrollbar { display: none; }
+.rph-buzz-now { flex: 0 0 62px; min-width: 0; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 2px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 11.5px; cursor: pointer; }
+.rph-buzz-now > span:last-child { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+#rph-roster .rph-buzz-now .rph-ava { width: 44px; height: 44px; }
+.rph-buzz-hot { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--ph-accent-soft); border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.rph-buzz-hot > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rph-buzz-none { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; padding: 14px; border-radius: 14px; border: 1px solid var(--ph-accent-soft); text-align: center; }
+.rph-buzz-none > span { color: var(--ph-muted); font-size: 13px; }
+.rph-buzz-meet { padding-bottom: 6px; border-bottom: 1px solid rgba(127, 127, 127, .2); }
+.rph-buzz-meetrow { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.rph-buzz-meetrow .menu_button { flex: none; width: auto; margin: 0; padding: 4px 12px; }
+.rph-buzz-meetname { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rph-buzz-meetname b, .rph-buzz-meetname small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rph-buzz-meetname small { color: var(--ph-muted); }
+#rph-roster .rph-buzz-end { margin-top: 12px; }
+.rph-buzz-head small { flex: 1; min-width: 0; }
+.rph-buzz-more { flex: none; align-self: flex-start; width: 32px; height: 28px; margin: -4px -4px 0 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ph-muted); font-size: 14px; cursor: pointer; }
+.rph-buzz-more:hover, .rph-buzz-more[aria-expanded="true"], .rph-buzz-menu button:hover, .rph-buzz-offlink:hover { background: var(--ph-hover); }
+.rph-buzz-reply .rph-buzz-more { margin: 0 -4px 0 0; }
+.rph-buzz-menu { display: flex; flex-direction: column; margin: 2px 0 6px; padding: 4px; border: 1px solid var(--ph-accent-soft); border-radius: 12px; background: var(--ph-field-bg); }
+.rph-buzz-menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 9px; background: transparent; color: var(--ph-field-ink); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.rph-buzz-menu button > i { flex: none; width: 18px; text-align: center; color: var(--ph-accent); }
+.rph-buzz-menu button > span { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.rph-buzz-offlink { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; min-height: 42px; margin: 10px 0 0; padding: 0 10px; border: 1px solid var(--ph-accent-soft); border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.rph-buzz-offlink > span { flex: 1; }
+.rph-buzz-offlink > i { color: var(--ph-muted); font-size: 12px; }
+span.rph-buzz-meetname { cursor: default; }
+.rph-buzz-tabs { display: flex; gap: 6px; margin: 10px 0 8px; }
 .rph-buzz-tabs .menu_button { flex: 1; margin: 0; }
 .rph-buzz-tab.on { font-weight: 700; box-shadow: inset 0 -2px 0 currentColor; }
 .rph-buzz-compose { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }

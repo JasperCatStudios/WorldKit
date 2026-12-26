@@ -3489,7 +3489,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     .snpc-hist-head { flex-direction: row-reverse; justify-content: flex-end; gap: 12px; }
     /* Close buttons were 11-30px wide: make them a thumb-sized target without moving the layout. */
     #rpg-game-modal .rpg-game-close { padding: 14px; margin: -14px; font-size: 1.3rem; }
-    .snpc-fight-close, .snpc-hist-close, .rph-roster-close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+    .snpc-fight-close, .snpc-hist-close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
     /* The table and the mini chat stack instead of sitting side by side. */
     #rpg-game-modal .rpg-game-body { flex-direction: column; padding: 8px; gap: 8px; }
     /* The chat is one line under the game. Opened, it lies over the game: the table keeps its size, so nothing is drawn again. */
@@ -3570,9 +3570,9 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     #rpg-game-modal .rpg-game-opp-name { font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     #rpg-game-modal .rpg-menu-history { margin-bottom: 6px; }
     #rpg-game-modal .rpg-bt-circle { width: min(280px, 78vw); height: min(280px, 78vw); }
-    /* The phone's roster, diary and the phone itself are placed from the bottom edge, and on a
+    /* The phone's diary and the phone itself are placed from the bottom edge, and on a
        phone that edge is not where they expect (they ended up above the top of the screen). */
-    #rph-roster, #rph-diary-panel {
+    #rph-diary-panel {
         top: 48px !important;
         bottom: auto !important;
         left: 8px !important;
