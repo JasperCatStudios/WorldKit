@@ -575,7 +575,10 @@ export function runCraft(win, ctx) {
                 wrap.classList.remove('snpc-act-flight', 'is-bench');
                 made = { scores, steps, picture: String(picture || '').trim() };
                 const total = steps.reduce((n, x) => n + x.weight, 0);
-                results.push({ stage: 'bench', weight: stage.weight, performance: steps.reduce((n, x, i) => n + x.weight * (scores[i] || 0), 0) / total });
+                const performance = steps.reduce((n, x, i) => n + x.weight * (scores[i] || 0), 0) / total;
+                // Good materials alone never save it: when hardly anything went right, it is a failure, and leaves what a failure leaves.
+                ruined = performance < 0.15;
+                results.push({ stage: 'bench', weight: stage.weight, performance });
                 next();
             },
         });

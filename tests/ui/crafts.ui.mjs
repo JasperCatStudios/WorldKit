@@ -125,9 +125,9 @@ test('redraw: closing mid-step stops the craft; leaving mid-step lets go of ever
 });
 
 /** The bench the screen made, and the end of every step: how each is played is in bench.ui.mjs. */
-function openBench(id, partner = '') {
+function openBench(id, partner = '', more = {}) {
     let bench = null; const calls = { leave: 0, again: 0 };
-    runCraft(win, { partner, label: id, activityId: id, craft: normalizeCraft(BUILT_IN_PRESETS.bleach.crafts[id]), difficulty: 'normal', assist: false, tier: 0, partnerTier: 4, partnerFeedback: {}, pack: null, onBench: b => { bench = b; }, onLeave: () => calls.leave++, onAgain: () => { calls.again++; } });
+    runCraft(win, { partner, label: id, activityId: id, craft: normalizeCraft(BUILT_IN_PRESETS.bleach.crafts[id]), difficulty: 'normal', assist: false, tier: 0, partnerTier: 4, partnerFeedback: {}, pack: null, onBench: b => { bench = b; }, onLeave: () => calls.leave++, onAgain: () => { calls.again++; }, ...more });
     main().querySelector('.snpc-act-recipe').click();
     fillSlots().click();
     return { calls, get bench() { return bench; } };
@@ -174,4 +174,30 @@ test('the chosen recipe can be changed, also where only it is shown', () => {
     main().querySelector('.snpc-act-recipe').click(); assert.ok(main().querySelector('.is-picked'));
     press('Choose another recipe'); assert.equal(main().querySelector('.is-picked, .is-chosen'), null); assert.ok(main().querySelectorAll('.snpc-act-recipe').length > 3);
     main().replaceChildren();
+});
+
+const R = await t.load('modules/activities/activities-runtime.js');
+const INV = await t.load('src/inventory.js');
+const { getSettings } = await t.load('src/settings.js');
+/** The player's pack as "name xqty: note". */
+const pack = () => (INV.getInventory(INV.playerName())?.items || []).map(i => `${i.name} x${i.qty || 1}: ${i.note || ''}`).sort();
+const emptyPack = () => { for (const i of [...(INV.getInventory(INV.playerName())?.items || [])]) INV.takeItemFor(INV.playerName(), i.name, 999); };
+for (const id of ['gigai', 'sealing', 'sewing']) test(`${id}: what is made goes into the Inventory, all of it, and a failed one leaves its own item`, () => {
+    t.setDevice('desktop'); Object.assign(R.activitySettings(), { itemsOn: true }); INV.inventorySettings().enabled = true; getSettings().enabled = true; assert.ok(R.inventoryActive());
+    const first = normalizeCraft(BUILT_IN_PRESETS.bleach.crafts[id]).recipes[0];
+    for (const [score, grade] of [[1, 'perfect'], [0, 'failed']]) {
+        emptyPack(); assert.deepEqual(pack(), []);
+        finishBench(openBench(id, '', { tier: 5 }).bench, score);
+        const out = first.outputs[grade]; assert.deepEqual(pack(), [`${out.name} x${out.qty}: ${out.note}`], `${grade}: ${main().querySelector('.snpc-act-grade').textContent}`);
+        assert.match(main().textContent, new RegExp(`You received ${out.qty > 1 ? `${out.qty} x ` : ''}${out.name}`));
+        assert.equal(out.qty, grade === 'perfect' && id !== 'gigai' ? 2 : 1);
+    }
+    emptyPack(); main().replaceChildren();
+});
+test('with the Inventory on, better materials come from the pack and are used up; a craft never eats what it made', () => {
+    emptyPack(); INV.giveItemFor(INV.playerName(), { name: 'Wool Cloth', qty: 2 });
+    let bench = null; runCraft(win, { partner: '', label: 'Sewing', activityId: 'sewing', craft: normalizeCraft(BUILT_IN_PRESETS.bleach.crafts.sewing), difficulty: 'normal', assist: false, tier: 0, pack: R.packItems(), onBench: b => { bench = b; }, onLeave() {}, onAgain() {} });
+    main().querySelector('.snpc-act-recipe').click(); chipOf('Wool Cloth').click(); chipOf('Plain Thread').click(); fillSlots().click(); finishBench(bench, 0.8);
+    assert.ok(pack().some(x => x.startsWith('Wool Cloth x1')), pack().join()); assert.ok(pack().some(x => x.startsWith('Cloth Pouch')), pack().join());
+    emptyPack(); main().replaceChildren();
 });
