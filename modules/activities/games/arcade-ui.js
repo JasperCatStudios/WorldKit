@@ -79,7 +79,7 @@ export async function runArcade(win, ctx) {
     const cheer = partner ? createCheer(partner) : null; if (cheer) head.append(cheer.el); const stop = () => { stage?.stop(); cheer?.stop(); };
     whenGone(wrap, () => { finished = true; stop(); });
     const here = () => !finished && wrap.isConnected && win.isOpen();
-    const board = { board: ctx.bestKey, label: `${label} (${ctx.difficulty})`, profs: skin.profs, taste: A.taste, top: A.top(ctx.world, ctx.difficulty), partner };
+    const board = { board: ctx.bestKey, label: `${label} (${ctx.difficulty})`, profs: skin.profs, taste: `${A.taste} ${label}`, top: A.top(ctx.world, ctx.difficulty), partner };
     let bad = 0; let last = 0;
     function onEvent(e) {
         const sound = A.sounds[e.type]; const now = Date.now(); if (sound && !(e.type === 'jump' && now - last < 250)) { sfx(sound); if (e.type === 'jump') last = now; }

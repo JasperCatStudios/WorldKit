@@ -1,7 +1,7 @@
 /**
  * Hosting (fork): the rules of Tea Time and Share a Meal, without the screen. You are the host: you choose a drink (a tea tin), make it,
  * choose what to put out to eat, and offer it. The guest reacts to how well it suits them and how well it was made, and you may talk
- * all the while. There are no conversation topics to score.
+ * all the while.
  *
  * The total is the drink's taste score (liked +2, disliked -1), the food's (liked +2, disliked -2, anything else +1, none 0), how well
  * the drink was made (the steeping: 0 to 2), one point for talking while hosting and one for setting the table nicely (a meal). It is graded perfect, good, fair or poor.

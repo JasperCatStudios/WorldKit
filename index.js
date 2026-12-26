@@ -52,6 +52,7 @@ import { initResultInjection } from './src/result-runtime.js';
 import { initVitalsSection } from './src/vitals-section.js';
 import { initInventory } from './src/inventory.js';
 import { initIdentity } from './src/identity.js';
+import { initLikesPrompt } from './src/likes-inject.js';
 import { initSceneHeaderPrompt } from './src/scene-header-inject.js';
 import { initChatKeys } from './src/chat-keys.js';
 import { initSound } from './src/sound-runtime.js';
@@ -311,6 +312,11 @@ jQuery(async () => {
                 initIdentity();
             } catch (identityErr) {
                 console.error(LOG_PREFIX, 'initIdentity failed', identityErr);
+            }
+            try {
+                initLikesPrompt();
+            } catch (likesErr) {
+                console.error(LOG_PREFIX, 'initLikesPrompt failed', likesErr);
             }
             try {
                 initSceneHeaderPrompt();

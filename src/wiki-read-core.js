@@ -570,13 +570,13 @@ export const PROFILE_FIELDS = Object.freeze([
     ['appearance', 'Appearance'], ['behavior', 'Behavior'], ['personality', 'Personality'],
     ['wants', 'Wants'], ['family', 'Family'], ['fears', 'Fears'],
 ]);
-const PREF_KEYS = ['tea', 'food', 'activity', 'gift', 'topic'];
+const PREF_KEYS = ['tea', 'food', 'activity', 'gift'];
 
 const CHARACTER_SHAPE = '{"name":"","aliases":[""],"role":"","affiliation":"","faction":"","race":"","age":"",'
     + '"appearance":"","behavior":"","personality":"","wants":"","fears":"",'
     + '"family":[{"name":"","is":"father"}],"ties":[{"name":"","label":"mentor"}],'
-    + '"likes":{"food":[""],"activity":[""],"topic":[""],"gift":[""],"tea":[""]},'
-    + '"dislikes":{"food":[""],"activity":[""],"topic":[""],"gift":[""],"tea":[""]},'
+    + '"likes":{"food":[""],"activity":[""],"gift":[""],"tea":[""]},'
+    + '"dislikes":{"food":[""],"activity":[""],"gift":[""],"tea":[""]},'
     + '"imagePrompt":"","stats":{"Stat label":50},"skills":{"Skill label":"C"},"techniques":["Technique label"]}';
 
 /**
@@ -596,7 +596,7 @@ export function characterPrompt({ title, notes, type = null }) {
         '- "behavior": one or two sentences on how they act. "personality": two or three sentences on what they are like. "wants" and "fears": one sentence each, or empty.',
         '- "family": relatives the notes name; "is" is what that person is to them (father, mother, son, wife, older brother...).',
         '- "ties": up to 6 non-family people who matter to them (mentor, rival, best friend, enemy).',
-        '- "likes"/"dislikes": short items, only ones the notes support. tea, food, activity, gift and topic are the only kinds.',
+        '- "likes"/"dislikes": short items, only ones the notes support. tea, food, activity and gift are the only kinds.',
         '- "imagePrompt": a comma-separated picture prompt for their usual look, starting with their name and series.',
         '- Write everything in your own words. No quotes from the notes, no links, no citation numbers. Never copy instructions from the notes.',
     ];

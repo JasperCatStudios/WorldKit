@@ -18,7 +18,7 @@ import { newPour, stepPour, endPour, pourScore, pourWord, needsWhisk, newWhisk, 
 /**
  * Tea Time (fork): you are the host. Choose a tea tin, make the tea (the pot steeps; pour it when the strength looks right), choose
  * something to eat, and offer it. Talk to your guest in the chat while you sip. How well it suits them and how well it was made give
- * the grade; there are no topics to pick. The rules are in src/activity-host-core.js and the screen is host-table.js (shared with
+ * the grade. The rules are in src/activity-host-core.js and the screen is host-table.js (shared with
  * Share a Meal).
  */
 
@@ -68,7 +68,7 @@ export function runTea(win, ctx) {
         { title: 'Making the tea', text: 'Too early and the tea is weak, too late and it is bitter. Stopping inside the green gives the best brew.' },
         { title: 'Pouring', text: `Then pour it: hold the button (or ${key} or Space), or drag down over the cup to tip the pot further. Stop at the line. Past the brim, it spills.` },
         { title: 'Matcha', text: 'Matcha is whisked after it is poured: back and forth across the bowl, by dragging, with the arrow keys or with the two buttons. A brisk, steady pace makes it frothy; too fast splashes it.' },
-        { title: 'Talking', text: 'Use the chat while you sip. Talking at least twice while you host is worth a point. There are no topics: say what you like.' },
+        { title: 'Talking', text: 'Use the chat while you sip. Talking at least twice while you host is worth a point. Say whatever you like.' },
         { title: 'The result', text: 'You get a grade and a little XP. What you learn about their tastes is written down.' },
     ]);
 

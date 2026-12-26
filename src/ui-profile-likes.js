@@ -1,19 +1,29 @@
+import { eventSource } from '../../../../events.js';
 import { saveSettings } from './settings.js';
-import { redrawWhenIdle } from './ui-edit-guard.js';
+import { INVENTORY_CHANGED_EVENT } from './inventory.js';
+import { whenNotPressed } from './ui-edit-guard.js';
 import { requestOnConnection } from './connections.js';
 import { profileText } from './profile-text.js';
 import {
-    PREF_CATEGORIES, PREF_LABELS, PREF_MAX_CHARS, PREF_NOTE_MAX, GENERIC_SUGGESTIONS,
+    PREF_CATEGORIES, PREF_LABELS, PREF_NOTE_MAX, PREF_SIDES, normKey,
     normalizePrefs, addPref, removePref, setNote, setFavoriteMeal, FEEDBACK_KEYS, FEEDBACK_LABELS, FEEDBACK_STYLES, setFeedbackTaste, applyFeedbackStyle, feedbackStyleOf, hasPrefs, buildPrefsRequest, parsePrefSuggestion,
 } from './likes-core.js';
+import { activityNamed, choicesFor, isItemKind, isKnown, itemNamed } from './likes-pick-core.js';
+import { likeSources } from './likes-sources.js';
+import { likesPicker } from './ui-likes-pick.js';
+import { buildLikesPlaces } from './ui-likes-settings.js';
 
 /**
- * The Likes tab on a character's profile (fork): what they like and dislike, in five lists (teas, foods,
- * activities, gifts, topics) and a free note. Activities such as Tea Time read it, and so can the story.
+ * The Likes tab on a character's profile (fork): what they like and dislike (teas, foods, activities, gifts), their favourite
+ * meal, how they take feedback and a free note. Activities such as Tea Time read it, and so do the story, the phone and Buzz.
  *
- * Chips save as you press a button; the note saves as you type and is never redrawn from there. "Suggest from
- * lore" asks the model (the Activities connection) and shows what it found as chips to keep or drop: nothing is
- * applied silently. A card is only given a `prefs` field once something is set.
+ * Teas, foods, gifts and the favourite meal are picked from the world's Item Database, activities from the world's activities
+ * (ui-likes-pick.js). A name the database lacks is offered to it first. What was saved before stays, with a dashed edge and a +
+ * that makes the same offer.
+ *
+ * Only the chips are ever drawn again: the search boxes, the "add it" form, the note and the feedback lists stay the same ones,
+ * so nothing typed is lost. "Suggest from lore" asks the model (the Activities connection) and shows what it found as chips to
+ * keep or drop: nothing is applied silently. A card is only given a `prefs` field once something is set.
  */
 
 const el = (tag, className, text) => {
@@ -23,19 +33,26 @@ const el = (tag, className, text) => {
     return node;
 };
 
-const LIKE = '#3f9b5a';
-const DISLIKE = '#c0504d';
+const ONE = { tea: 'a tea', food: 'a food', activity: 'an activity', gift: 'a gift' };
+const SIDE = { likes: { word: 'Likes', icon: 'fa-thumbs-up', verb: 'like' }, dislikes: { word: 'Dislikes', icon: 'fa-thumbs-down', verb: 'dislike' } };
+
+function iconButton(icon, label, onClick) {
+    const b = el('button', 'snpc-pref-btn');
+    b.type = 'button';
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.append(el('i', `fa-solid ${icon}`));
+    b.addEventListener('click', onClick);
+    return b;
+}
 
 /**
  * @param {object} char the character card (the saved object)
- * @param {{ suggestions?: Partial<Record<string, string[]>> }} [opts] pick lists from a world preset
  * @returns {HTMLElement}
  */
-export function buildLikesCard(char, { suggestions } = {}) {
+export function buildLikesCard(char) {
     const card = el('div', 'snpc-likes-card');
-    card.append(el('p', 'notes',
-        'What this character likes and dislikes. Tea Time and other activities read it, and it can colour how they talk. '
-        + 'Tap a chip to remove it. Press Like or Dislike to add what you typed.'));
+    card.append(el('p', 'notes', 'Pick from the item database and activities. Press a box to see the list, or type to search it.'));
 
     const status = el('small', 'notes');
     status.setAttribute('role', 'status');
@@ -48,106 +65,101 @@ export function buildLikesCard(char, { suggestions } = {}) {
     };
     const current = () => normalizePrefs(char.prefs);
 
-    /** Suggestions waiting for a decision: { side, category, value }. Not saved. */
+    /** Suggestions waiting for a decision: { side, category, value }; category 'meal' is the favourite meal. Not saved. */
     let pending = [];
+    const settled = (s) => { pending = pending.filter(p => p !== s); };
 
-    const chip = (text, color, { ghost = false, onRemove, onKeep } = {}) => {
-        const c = el('span', 'snpc-pref-chip');
-        c.style.cssText = `display:inline-flex; align-items:center; gap:4px; padding:2px 4px 2px 8px; margin:2px; border-radius:12px; border:1px ${ghost ? 'dashed' : 'solid'} ${color}; ${ghost ? '' : `background:${color}22;`} font-size:0.9em; min-height:28px;`;
-        c.append(el('span', '', text));
-        if (onKeep) {
-            const keep = el('button', 'menu_button');
-            keep.type = 'button'; keep.title = 'Keep'; keep.setAttribute('aria-label', `Keep ${text}`);
-            keep.style.cssText = 'padding:2px 6px; margin:0; min-height:24px;';
-            keep.append(el('i', 'fa-solid fa-check'));
-            keep.addEventListener('click', onKeep);
-            c.append(keep);
+    const add = (side, category, value) => {
+        const res = addPref(char.prefs, side, category, value);
+        say(res.reason && !res.changed ? res.reason : '');
+        if (res.changed) commit(res.prefs);
+        draw();
+    };
+    const setMeal = (name) => { commit(setFavoriteMeal(char.prefs, name)); say(''); draw(); };
+
+    /** One saved value. `rename(name)` puts the database's name in its place once it was added there. */
+    const chip = (kind, value, src, { side = 'likes', remove, rename, picker }) => {
+        const missing = isItemKind(kind) && !isKnown(kind, value, src);
+        const c = el('span', `snpc-pref-chip is-${side}${missing ? ' is-missing' : ''}`);
+        c.append(el('span', '', value));
+        if (missing) {
+            c.title = 'Not in the item database.';
+            c.append(iconButton('fa-plus', `Add ${value} to the item database`, () => picker.offer(value, '', rename)));
         }
-        const x = el('button', 'menu_button');
-        x.type = 'button'; x.title = ghost ? 'Drop' : 'Remove'; x.setAttribute('aria-label', `${ghost ? 'Drop' : 'Remove'} ${text}`);
-        x.style.cssText = 'padding:2px 6px; margin:0; min-height:24px;';
-        x.append(el('i', 'fa-solid fa-xmark'));
-        x.addEventListener('click', onRemove);
-        c.append(x);
+        c.append(iconButton('fa-xmark', `Remove ${value}`, remove));
+        return c;
+    };
+    /** One suggestion: a tick keeps it (after the offer, when the database lacks it), a cross drops it. */
+    const ghost = (s, picker, keep) => {
+        const c = el('span', `snpc-pref-chip is-ghost is-${s.side || 'likes'}`);
+        c.append(el('span', '', `${s.value}?`),
+            iconButton('fa-check', `Keep ${s.value}`, () => {
+                const src = likeSources();
+                const known = isItemKind(s.category) ? itemNamed(src.items, s.value)?.name : activityNamed(src.activities, s.value);
+                const take = (name) => { settled(s); keep(name); };
+                if (known) take(known); else if (isItemKind(s.category)) picker.offer(s.value, '', take); else { settled(s); draw(); }
+            }),
+            iconButton('fa-xmark', `Drop ${s.value}`, () => { settled(s); draw(); }));
         return c;
     };
 
-    const rowsHost = el('div', 'snpc-likes-rows');
-    rowsHost.style.cssText = 'display:flex; flex-direction:column; gap:10px; margin:8px 0;';
+    /** Each part draws its own chips; the pickers are made once. */
+    const parts = [];
+    const missingNote = el('small', 'notes', 'A dashed edge means the item database does not have it. It still counts; press + to add it there.');
 
     const draw = () => {
         const prefs = current();
-        rowsHost.replaceChildren();
-        for (const category of PREF_CATEGORIES) {
-            const row = el('div', 'snpc-likes-row');
-            row.append(el('strong', '', PREF_LABELS[category]));
-
-            const chips = el('div');
-            chips.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; min-height:30px;';
-            for (const side of ['likes', 'dislikes']) {
-                const color = side === 'likes' ? LIKE : DISLIKE;
-                for (const value of prefs[side][category]) {
-                    chips.append(chip(`${side === 'likes' ? '👍' : '👎'} ${value}`, color, {
-                        onRemove: () => { commit(removePref(char.prefs, side, category, value).prefs); draw(); },
-                    }));
-                }
-            }
-            for (const s of pending.filter(p => p.category === category)) {
-                chips.append(chip(`${s.side === 'likes' ? '👍' : '👎'} ${s.value}?`, s.side === 'likes' ? LIKE : DISLIKE, {
-                    ghost: true,
-                    onKeep: () => { commit(addPref(char.prefs, s.side, s.category, s.value).prefs); pending = pending.filter(p => p !== s); draw(); },
-                    onRemove: () => { pending = pending.filter(p => p !== s); draw(); },
-                }));
-            }
-            if (!chips.childNodes.length) chips.append(el('small', 'notes', 'Nothing yet.'));
-            row.append(chips);
-
-            const add = el('div');
-            add.style.cssText = 'display:flex; gap:6px; align-items:center; flex-wrap:wrap;';
-            const input = el('input', 'text_pole');
-            input.type = 'text';
-            input.maxLength = PREF_MAX_CHARS;
-            input.placeholder = `Add to ${PREF_LABELS[category].toLowerCase()}`;
-            input.style.cssText = 'flex:1; min-width:10em;';
-            const listId = `snpc-likes-${category}-${char.id || 'card'}`;
-            const list = el('datalist');
-            list.id = listId;
-            for (const s of (suggestions?.[category] || GENERIC_SUGGESTIONS[category] || [])) list.append(new Option(s, s));
-            input.setAttribute('list', listId);
-            const press = (side) => {
-                if (!input.value.trim()) return;
-                const res = addPref(char.prefs, side, category, input.value);
-                if (res.reason && !res.changed) { say(res.reason); return; }
-                if (res.changed) commit(res.prefs);
-                say('');
-                draw();
-            };
-            const like = el('button', 'menu_button', 'Like');
-            like.type = 'button';
-            like.style.minHeight = '32px';
-            like.addEventListener('click', () => press('likes'));
-            const dislike = el('button', 'menu_button', 'Dislike');
-            dislike.type = 'button';
-            dislike.style.minHeight = '32px';
-            dislike.addEventListener('click', () => press('dislikes'));
-            input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); press('likes'); } });
-            add.append(input, list, like, dislike);
-            row.append(add);
-            rowsHost.append(row);
-        }
+        const src = likeSources();
+        for (const p of parts) p(prefs, src);
+        missingNote.hidden = !card.querySelector('.snpc-pref-chip.is-missing');
     };
 
-    // The favourite meal: a dish the character loves most. A cooked dish with this name is noticed in the story.
-    const favWrap = el('div');
-    favWrap.append(el('strong', '', 'Favourite meal'));
-    const fav = el('input', 'text_pole');
-    fav.type = 'text';
-    fav.maxLength = PREF_MAX_CHARS;
-    fav.placeholder = 'One dish they love most, e.g. Roast fish';
-    fav.setAttribute('aria-label', 'Favourite meal');
-    fav.value = current().favoriteMeal;
-    fav.addEventListener('input', () => { commit(setFavoriteMeal(char.prefs, fav.value)); });
-    favWrap.append(fav);
+    const rowsHost = el('div', 'snpc-likes-rows');
+    for (const category of PREF_CATEGORIES) {
+        const row = el('section', 'snpc-likes-row');
+        row.dataset.kind = category;
+        row.append(el('strong', '', PREF_LABELS[category]));
+        const sides = el('div', 'snpc-likes-sides');
+        for (const side of PREF_SIDES) {
+            const half = el('div', `snpc-likes-side is-${side}`);
+            half.dataset.side = side;
+            const head = el('div', 'snpc-likes-side-head');
+            head.append(el('i', `fa-solid ${SIDE[side].icon}`), el('span', '', SIDE[side].word));
+            const chips = el('div', 'snpc-likes-chips');
+            const picker = likesPicker({
+                kind: category, label: `${PREF_LABELS[category]} they ${SIDE[side].verb}`, placeholder: `Pick ${ONE[category]}`,
+                picked: () => current()[side][category], onPick: (name) => add(side, category, name),
+            });
+            half.append(head, chips, picker.element);
+            sides.append(half);
+            parts.push((prefs, src) => {
+                chips.replaceChildren(
+                    ...prefs[side][category].map(value => chip(category, value, src, {
+                        side, picker,
+                        remove: () => { commit(removePref(char.prefs, side, category, value).prefs); draw(); },
+                        rename: (name) => { if (normKey(name) !== normKey(value)) commit(addPref(removePref(char.prefs, side, category, value).prefs, side, category, name).prefs); draw(); },
+                    })),
+                    ...pending.filter(s => s.category === category && s.side === side).map(s => ghost(s, picker, (name) => add(side, category, name))));
+            });
+        }
+        row.append(sides);
+        rowsHost.append(row);
+    }
+
+    // The favourite meal: the dish the character loves most. A cooked dish with this name is noticed in the story.
+    const favWrap = el('section', 'snpc-likes-row');
+    favWrap.dataset.kind = 'meal';
+    const favChips = el('div', 'snpc-likes-chips');
+    const favPicker = likesPicker({
+        kind: 'meal', label: 'Favourite meal', placeholder: 'Pick the dish they love most',
+        picked: () => [current().favoriteMeal].filter(Boolean), onPick: setMeal,
+    });
+    favWrap.append(el('strong', '', 'Favourite meal'), favChips, favPicker.element);
+    parts.push((prefs, src) => {
+        favChips.replaceChildren(
+            ...(prefs.favoriteMeal ? [chip('meal', prefs.favoriteMeal, src, { picker: favPicker, remove: () => setMeal(''), rename: setMeal })] : []),
+            ...pending.filter(s => s.category === 'meal').map(s => ghost(s, favPicker, setMeal)));
+    });
 
     // How they take feedback: used when they help with a craft and the player answers their work.
     const fbWrap = el('div');
@@ -197,8 +209,7 @@ export function buildLikesCard(char, { suggestions } = {}) {
     noteWrap.append(note);
 
     // Suggest from lore.
-    const suggest = el('div');
-    suggest.style.cssText = 'display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px;';
+    const suggest = el('div', 'snpc-likes-suggest');
     const go = el('button', 'menu_button', 'Suggest from lore');
     go.type = 'button';
     go.title = 'Asks the model (the Activities connection) what this character might like, from their linked lorebook entry. You choose which to keep.';
@@ -206,27 +217,28 @@ export function buildLikesCard(char, { suggestions } = {}) {
         go.disabled = true;
         say('Asking...');
         try {
-            const { system, user } = buildPrefsRequest({ name: char.name, profile: profileText(char), existing: char.prefs });
+            const { system, user } = buildPrefsRequest({ name: char.name, profile: profileText(char), existing: char.prefs, choices: choicesFor(likeSources()) });
             const raw = await requestOnConnection('activitiesProfileId', system, user, 800);
             const found = parsePrefSuggestion(raw);
             if (!found) { say('The model gave nothing that could be read. Try again.'); return; }
-            // A favourite meal fills an empty box (visible and editable); it never replaces one you set.
-            if (found.favoriteMeal && !current().favoriteMeal) { commit(setFavoriteMeal(char.prefs, found.favoriteMeal)); fav.value = found.favoriteMeal; }
             // Suggested feedback tastes fill only the answers you have not set.
             if (Object.keys(found.feedback || {}).length) { const before = JSON.stringify(current().feedback); commit({ ...current(), feedback: { ...found.feedback, ...current().feedback } }); if (JSON.stringify(current().feedback) !== before) drawFeedback(); }
             const have = current();
+            const { activities } = likeSources();
             pending = [];
-            for (const side of ['likes', 'dislikes']) {
+            for (const side of PREF_SIDES) {
                 for (const category of PREF_CATEGORIES) {
-                    for (const value of found[side][category]) {
-                        const known = have.likes[category].concat(have.dislikes[category]).some(v => v.toLowerCase() === value.toLowerCase());
-                        if (!known) pending.push({ side, category, value });
+                    for (const said of found[side][category]) {
+                        // An activity this world does not have cannot be kept, so it is not shown.
+                        const value = isItemKind(category) ? said : activityNamed(activities, said);
+                        const known = have.likes[category].concat(have.dislikes[category]).some(v => normKey(v) === normKey(value));
+                        if (value && !known) pending.push({ side, category, value });
                     }
                 }
             }
+            if (found.favoriteMeal && !have.favoriteMeal) pending.push({ side: '', category: 'meal', value: found.favoriteMeal });
             say(pending.length ? `${pending.length} suggestion${pending.length === 1 ? '' : 's'}: tick the ones to keep.` : 'Nothing new to suggest.');
-            // The answer can come while someone types in an "Add to" box: the rows wait for them.
-            redrawWhenIdle(rowsHost, draw);
+            draw();
         } catch (err) {
             console.warn('[Worldkit] suggest likes failed', err);
             say('Could not get suggestions.');
@@ -238,19 +250,29 @@ export function buildLikesCard(char, { suggestions } = {}) {
     const clear = el('button', 'menu_button', 'Clear all');
     clear.type = 'button';
     clear.addEventListener('click', () => {
-        if (!hasPrefs(char.prefs)) return;
+        if (!hasPrefs(char.prefs) && !pending.length) return;
         commit(normalizePrefs(null));
         pending = [];
         note.value = '';
-        fav.value = '';
         drawFeedback();
         say('Cleared.');
         draw();
     });
     suggest.append(go, clear, status);
 
+    const places = el('section', 'snpc-likes-where');
+    places.append(el('strong', '', 'Who is told'),
+        el('small', 'notes', 'For every character. Tea Time and other activities use likes either way. Somebody with nothing set adds nothing.'), buildLikesPlaces({ all: true }));
+
     // The Tea Time and Share a Meal portrait is chosen on the Gallery tab (ui-host-portrait.js).
-    card.append(rowsHost, favWrap, fbWrap, noteWrap, suggest);
+    card.append(rowsHost, favWrap, missingNote, fbWrap, noteWrap, suggest, places);
     draw();
+
+    // An item added, renamed or deleted elsewhere: which chips the database has changes. Nothing typed is in the way of that.
+    const onItems = () => {
+        if (!card.isConnected) { eventSource.removeListener(INVENTORY_CHANGED_EVENT, onItems); return; }
+        whenNotPressed(draw);
+    };
+    eventSource.on(INVENTORY_CHANGED_EVENT, onItems);
     return card;
 }

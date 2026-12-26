@@ -87,15 +87,6 @@ export const ACTIVITY_SETTINGS_DEFAULTS = Object.freeze({
     pairs: 8,                     // Study board size: 4, 8 or 12
     studyPairs: 'same',           // Study pairs: 'same' (two of a rune) or 'meaning' (a rune and its meaning, optional)
     studyVersus: false,           // Study against the partner (turns) instead of together
-    // Tea Time
-    teaLlm: true,                 // off: built-in openers and lines, no request
-    teaRounds: 3,                 // 3 or 5
-    teaFreeText: true,
-    teaGuestAsks: true,           // the guest sometimes asks the player a question
-    teaShowKnown: true,           // the "Known so far" note
-    teaBatchOpeners: false,       // lite mode: one request for all the openers
-    teaMaxTokens: 700,            // room for the JSON reply (a model that thinks first needs it)
-    teaContextMessages: 6,
     presetId: '',                 // '' means pick by the active combat type
     presets: {},                  // user presets by id (imported or edited)
 });
@@ -159,11 +150,6 @@ export function normalizeActivitySettings(raw) {
         // Study: 'same' pairs (two of a rune, the default) or 'meaning' pairs (a rune and its meaning); and together or against the partner.
         studyPairs: r.studyPairs === 'meaning' ? 'meaning' : 'same',
         studyVersus: bool('studyVersus'),
-        teaLlm: bool('teaLlm'),
-        teaRounds: Number(r.teaRounds) === 5 ? 5 : 3,
-        teaFreeText: bool('teaFreeText'), teaGuestAsks: bool('teaGuestAsks'), teaShowKnown: bool('teaShowKnown'), teaBatchOpeners: bool('teaBatchOpeners'),
-        teaMaxTokens: int(r.teaMaxTokens, 500, 2000, d.teaMaxTokens),
-        teaContextMessages: int(r.teaContextMessages, 0, 30, d.teaContextMessages),
         presetId: text(r.presetId, 60),
         presets,
     };

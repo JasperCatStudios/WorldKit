@@ -34,6 +34,7 @@ import { mountRandomPictures } from '../../src/ui-phone-random-pictures.js';
 import { mountGalleryForName, galleryNameOf } from '../../src/ui-gallery.js';
 import { detectImageRequest, needsContextResolution, llmResolveMessages, parseLlmResolution, buildImageRequest, promptsForRequest } from '../../src/phone-image-requests.js';
 import { followNames, forStory } from '../../src/who.js';
+import { likesLineFor } from '../../src/likes-inject.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
 import { normalizeInvites, normalizeInviteState, countInvite, inviteDue, recentPeople, pickSender, pickInvite, pickPin, inviteReason, answerText, normalizeInvite, inviteStatus, STORY_LOOKBACK } from '../../src/phone-invites-core.js';
@@ -2866,7 +2867,7 @@ function castLine(names) {
     return c.length ? `People who live in this story and may text too, each under their own name: ${c.join(', ')}.\n` : '';
 }
 function buildSystem(names, reasonLine) {
-    const cards = names.map(cardOf).join('\n\n');
+    const cards = names.map(n => [cardOf(n), likesLineFor(n, 'phone')].filter(Boolean).join('\n')).join('\n\n');
     const you = name1 || 'the player';
     // Fork: the prompt carries its own placeholders (<<contact>>, <<user>>, <<open>>, <<close>>)
     // and none of SillyTavern's macros, so nothing else that handles {{char}} or {{user}} can
@@ -5297,7 +5298,8 @@ const buzz = createBuzz({
     people: phonePeople,
     online: (n) => awayFromScene()(n) && onlineNow(n),
     muted: isMuted, setMuted, mutedNames: () => Object.keys(settings.muted), saved: isSaved, faction: factionOf,
-    card: (n) => cardOf(n).slice(0, 1500),
+    // Buzz cuts a card at 1500 characters: the likes keep their place at its end.
+    card: (n) => { const likes = likesLineFor(n, 'buzz').slice(0, 700); return [cardOf(n).slice(0, 1500 - (likes ? likes.length + 1 : 0)), likes].filter(Boolean).join('\n'); },
     avatar: (n) => avatarHtml(n, { real: true }),
     // what this person knows of the story lately: the main chat lines that involve them, the newest kept
     story: (n) => {

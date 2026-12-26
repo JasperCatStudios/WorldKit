@@ -31,7 +31,7 @@ export const PROFILE_TABS = Object.freeze([
     ['equipment', 'Equipment', 'fa-shield-halved', 'Weapons and tools.'],
     ['knives', 'Knives', 'sillynpc-icon-dagger', 'Story twists this character can bring into the story.'],
     ['inventory', 'Inventory', 'fa-bag-shopping', 'What they carry, and their money.'],
-    ['likes', 'Likes', 'fa-mug-hot', 'What they like and dislike: teas, foods, activities, gifts and topics.'],
+    ['likes', 'Likes', 'fa-mug-hot', 'What they like and dislike: teas, foods, activities and gifts.'],
     ['birthday', 'Birthday', 'fa-cake-candles', 'Their birthday, and who knows it. The calendar of the Scene module shows it.'],
     ['identity', 'Identity', 'fa-mask', 'A secret identity: link this card to another one they secretly are.'],
     ['ties', 'Ties', 'fa-people-arrows', 'Who they already are to others when the story starts: a son, a sister, an old friend.'],

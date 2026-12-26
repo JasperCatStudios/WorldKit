@@ -145,7 +145,7 @@ export function runDrill(win, ctx) {
     const bestLine = el('small', 'snpc-act-note is-small snpc-drill-best', best ? `Your best here: ${best.points} points (combo ${best.combo}).` : '');
     bestLine.hidden = !best;
     const guide = guideBox();
-    const board = { board: ctx.bestKey || ctx.activityId || drill.id, label, profs: [ctx.subject || drill.prof].filter(Boolean), top: topScore(run.rounds, mech), partner };
+    const board = { board: ctx.bestKey || ctx.activityId || drill.id, label, profs: [ctx.subject || drill.prof].filter(Boolean), taste: ctx.taste || label, top: topScore(run.rounds, mech), partner };
     const lastBit = fight ? 'the spar against the player begins' : `the last rounds begin, and now you work beside the player`;
     const lastTold = fight ? `${partner} squares up for the spar!` : `${partner} joins in beside you!`;
     wrap.append(hud, guide.el, ...(exam ? [] : [chaseLine(board, () => run.points, () => !sparBanner.hidden)]), sparBanner, stage, status, controls, bestLine);

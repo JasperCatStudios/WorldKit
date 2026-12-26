@@ -5,7 +5,7 @@ import { open, ready, shot } from './open.mjs';
 const W = Number(process.env.W || 1280); const phone = W < 700; const API = process.env.API || 'openai'; const P = `w${W}`;
 const { b, page, log } = await open(phone ? { width: W, height: 780, touch: true } : {}); page.setDefaultTimeout(6000); await ready(page);
 let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n, v ? '' : String(x).slice(0, 700)); };
-const KEYS = ['format', 'reading', 'sceneHeader', 'imagePrompts', 'delivery', 'strayTags', 'sounds', 'identities', 'knives', 'banList'];
+const KEYS = ['format', 'reading', 'sceneHeader', 'imagePrompts', 'delivery', 'strayTags', 'sounds', 'likes', 'identities', 'knives', 'banList'];
 
 await page.evaluate(async (API) => {
   toastr.options.timeOut = 1; const m = document.querySelector('#main_api'); m.value = API; m.dispatchEvent(new Event('change', { bubbles: true })); await wait(400);
@@ -30,7 +30,7 @@ await page.evaluate(async (API) => {
 const run = async (name, f, arg) => { try { for (const [n, v, x] of await page.evaluate(f, arg)) ok(n, v, x); } catch (e) { bad++; console.log('FAIL', name, String(e.message).slice(0, 500)); await shot(page, `${P}-fail`); } };
 
 await run('order', async (KEYS) => {
-  const out = []; const heads = [...view().querySelectorAll('section > h4')].map(h => h.textContent).join(); out.push(['the headings, in order', heads === 'Speakers,Scene,Tags and sounds,Secrets and twists,Repetition', heads]);
+  const out = []; const heads = [...view().querySelectorAll('section > h4')].map(h => h.textContent).join(); out.push(['the headings, in order', heads === 'Speakers,Scene,Tags and sounds,Characters,Secrets and twists,Repetition', heads]);
   const keys = [...view().querySelectorAll('section > details')].map(d => d.dataset.fold.slice(8)).join(); out.push(['the cards, in order', keys === KEYS.join(), keys]); out.push(['everything starts closed', !view().querySelector('details[open]')]); out.push(['the closed page fits', !fit(view()).length, fit(view()).join('; ')]);
   const before = JSON.stringify(S), p = prompts(); for (const k of KEYS) await expand(k); out.push(['looking changes no setting', JSON.stringify(S) === before]); out.push(['and nothing that is sent', prompts() === p]); return out;
 }, KEYS);
@@ -76,6 +76,6 @@ await run('search', async () => {
   return out;
 });
 if (phone) await run('one at a time', async () => { const out = []; for (const d of view().querySelectorAll('details[open]')) d.open = false; await wait(80); at('delivery').querySelector(':scope > summary .sillynpc-scene-fold-title').click(); at('delivery').querySelectorAll('details').forEach(d => { d.open = true; }); await wait(150); const h = at('identities').querySelector(':scope > summary'); h.scrollIntoView({ block: 'center' }); await wait(80); const top = h.getBoundingClientRect().top; h.click(); await wait(250); out.push(['phone: opening a card closes the other one', at('identities').open && !at('delivery').open]); out.push(['and the header that was tapped stays under the finger', Math.abs(h.getBoundingClientRect().top - top) < 3, `${top}>${h.getBoundingClientRect().top}`]); return out; });
-await run('again', async () => { for (let i = 0; i < 3; i++) { await shut(); await menu(); } return [['closed and opened 3 times: one page, once', document.querySelectorAll('.sillynpc-fold-page').length === 1 && view().querySelectorAll('section > details').length === 10]]; });
+await run('again', async () => { for (let i = 0; i < 3; i++) { await shut(); await menu(); } return [['closed and opened 3 times: one page, once', document.querySelectorAll('.sillynpc-fold-page').length === 1 && view().querySelectorAll('section > details').length === 11]]; });
 await page.evaluate(async () => { at('sceneHeader').querySelector('summary input').click(); await wait(50); S.devMode = false; for (const d of view().querySelectorAll('details[open]')) d.open = false; await wait(80); if (sc()) sc().scrollTop = 0; }); await shot(page, `${P}-page`);
 const errs = [...new Set(log.filter(l => /PAGEERROR|\[Worldkit\]/.test(l) && !/not valid JSON|No API is connected/.test(l)))]; ok('no errors', !errs.length, errs.slice(0, 4).join('\n')); console.log(bad ? `${bad} FAILED` : 'ALL OK'); await b.close();

@@ -92,7 +92,7 @@ export async function runRhythm(win, ctx) {
     chart ||= chartStandard({ difficulty: ctx.difficulty, rng });
     bout = newBout({ chart, difficulty: ctx.difficulty, assist: assistOn(s), me: ctx.me });
 
-    const board = { board: ctx.bestKey, label: `${label} (${style.label.toLowerCase()})`, profs: style.profs, taste: 'sparring', top: TOP, partner };
+    const board = { board: ctx.bestKey, label: `${label} (${style.label.toLowerCase()})`, profs: style.profs, taste: `sparring ${label}`, top: TOP, partner };
     place.before(chaseLine(board, () => bout.points));
 
     let bad = 0;

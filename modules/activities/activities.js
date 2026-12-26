@@ -105,7 +105,16 @@ const invites = Object.freeze({
     /** Who died in this chat: the dead send no texts. */
     dead: () => missionDead().map(p => p.name),
 });
-try { window.WorldkitActivities = Object.freeze({ register: registry.register, unregister: registry.unregister, list: registry.list, openFromMap: (id, partner) => openFromMap(id, partner), invites }); } catch { /* no window */ }
+/** What a character's likes can be picked from (src/likes-sources.js): the world's activities and dishes, and its tea category. */
+const tastes = () => {
+    const preset = activePreset();
+    return {
+        activities: [...preset.activities, ...registry.list()].filter(a => a.label && !a.off && !a.soon && !a.unsupported).map(a => String(ARCADE[a.kind] ? arcadeName(a, worldId()) : a.label)),
+        dishes: allRecipes(preset.harvest?.recipes, activitySettings().myRecipes).filter(r => r?.name).map(r => ({ name: r.name, desc: r.desc || '' })),
+        teaCategory: String(preset.tea?.category || 'Tea'),
+    };
+};
+try { window.WorldkitActivities = Object.freeze({ register: registry.register, unregister: registry.unregister, list: registry.list, openFromMap: (id, partner) => openFromMap(id, partner), invites, tastes }); } catch { /* no window */ }
 
 /**
  * Opens an activity's setup screen by what it IS, not by its id: its kind, and for the harvest kind its mode (cook, fish or garden).
@@ -644,7 +653,7 @@ function showCookSetup(activity) {
     const standings = el('div', '');
     const paintBoard = () => {
         const best = drillBest(`cook-${difficulty.value}`);
-        const board = boardCard({ board: `cook-${difficulty.value}`, profs: ['cooking'], taste: 'cooking', top: KITCHEN_TOP, partner: partner.alone ? '' : partner.name });
+        const board = boardCard({ board: `cook-${difficulty.value}`, profs: ['cooking'], taste: `cooking ${activity.label}`, top: KITCHEN_TOP, partner: partner.alone ? '' : partner.name });
         standings.replaceChildren(...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points.`)] : []), ...(board ? [board] : []));
     };
     difficulty.addEventListener('change', paintBoard);
@@ -738,7 +747,7 @@ function showFishSetup(activity) {
     function paint() {
         rods.paint(); reels.paint();
         const best = drillBest(bestKey());
-        const board = boardCard({ board: bestKey(), profs: [], taste: 'fishing', top: topFishing, partner: partner.alone ? '' : partner.name });
+        const board = boardCard({ board: bestKey(), profs: [], taste: `fishing ${activity.label}`, top: topFishing, partner: partner.alone ? '' : partner.name });
         standings.replaceChildren(...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points.`)] : []), ...(board ? [board] : []));
     }
     paint();
@@ -874,7 +883,7 @@ function showFlight(activity) {
         sheet.replaceChildren(line(userName(), ''), ...(partner.alone ? [] : [line(partner.name, partner.name)]),
             el('p', 'snpc-act-note is-small', flightHow(mountNow())),
             ...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (chain ${best.combo}).`)] : []));
-        const board = boardCard({ board: bestKey(), profs: mountNow().profs, top: topFlight(mountNow().id, s.flightGame, s.difficulty), partner: partner.alone ? '' : partner.name });
+        const board = boardCard({ board: bestKey(), profs: mountNow().profs, taste: activity.label, top: topFlight(mountNow().id, s.flightGame, s.difficulty), partner: partner.alone ? '' : partner.name });
         standings.replaceChildren(...(board ? [board] : []));
     }
     paint();
@@ -956,7 +965,7 @@ function showRhythm(activity) {
         const best = drillBest(bestKey());
         sheet.replaceChildren(sheetLine(now().profs, userName(), ''), ...(partner.alone ? [] : [sheetLine(now().profs, partner.name, partner.name)]), el('p', 'snpc-act-note is-small', rhythmHow()),
             ...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (streak ${best.combo}).`)] : []));
-        const board = boardCard({ board: bestKey(), profs: now().profs, taste: 'sparring', top: topRhythm, partner: partner.alone ? '' : partner.name });
+        const board = boardCard({ board: bestKey(), profs: now().profs, taste: `sparring ${activity.label}`, top: topRhythm, partner: partner.alone ? '' : partner.name });
         standings.replaceChildren(...(board ? [board] : []));
     }
     paint();
@@ -1009,7 +1018,7 @@ function showArcade(activity) {
         const best = drillBest(bestKey());
         sheet.replaceChildren(sheetLine(skin.profs, userName(), ''), ...(partner.alone ? [] : [sheetLine(skin.profs, partner.name, partner.name)]), el('p', 'snpc-act-note is-small', A.how(skin)),
             ...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points.`)] : []));
-        const board = boardCard({ board: bestKey(), profs: skin.profs, taste: A.taste, top: A.top(world, s.difficulty), partner: partner.alone ? '' : partner.name });
+        const board = boardCard({ board: bestKey(), profs: skin.profs, taste: `${A.taste} ${name}`, top: A.top(world, s.difficulty), partner: partner.alone ? '' : partner.name });
         standings.replaceChildren(...(board ? [board] : []));
     }
     paint();
@@ -1078,7 +1087,7 @@ function showArchery(activity, drill = null) {
         sheet.replaceChildren(sheetLine(now().profs, userName(), ''), ...(partner.alone ? [] : [sheetLine(now().profs, partner.name, partner.name)]),
             el('p', 'snpc-act-note is-small', archeryHow(s.archeryAim, s.archeryHelp)),
             ...(best ? [el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (chain ${best.combo}).`)] : []));
-        const board = boardCard({ board: bestKey(), profs: now().profs, top: topArchery(), partner: partner.alone ? '' : partner.name });
+        const board = boardCard({ board: bestKey(), profs: now().profs, taste: activity.label, top: topArchery(), partner: partner.alone ? '' : partner.name });
         standings.replaceChildren(...(board ? [board] : []));
     }
     paint();
@@ -1172,7 +1181,7 @@ function showDrill(activity, chosen = '') {
         w.userName = userName();
         const again = () => showDrill(activity, drillId);
         (drill.game ? runDrillGame : runDrill)(w, {
-            data: sheet, card,
+            data: sheet, card, taste: activity.label,
             partner: partner.alone ? '' : partner.name, activityId: activity.id, bestKey, label: many ? drill.label : activity.label, drill, difficulty: s.difficulty,
             subject: subject.value, subjectLabel: subject.selectedOptions[0]?.textContent || '', onLeave: () => showHub(), onAgain: again,
             // The partner's skill in what the drill trains sets how well they do in the spar at the end.
@@ -1185,7 +1194,7 @@ function showDrill(activity, chosen = '') {
     row.append(go, back);
     box.append(row);
     {
-        const board = boardCard({ board: bestKey, profs: [drill.prof || subject.value].filter(Boolean), top: drill.game ? topOfGame(drill.game) : topScore(drill.rounds, drill.mechanic), partner: partner.alone ? '' : partner.name });
+        const board = boardCard({ board: bestKey, profs: [drill.prof || subject.value].filter(Boolean), taste: activity.label, top: drill.game ? topOfGame(drill.game) : topScore(drill.rounds, drill.mechanic), partner: partner.alone ? '' : partner.name });
         if (board) box.append(board);
     }
     w.main.replaceChildren(box);

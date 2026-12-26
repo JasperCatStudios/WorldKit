@@ -3,9 +3,10 @@
  *
  * Shape, on the card as `prefs`:
  *   { version: 1,
- *     likes:    { tea:[], food:[], activity:[], gift:[], topic:[] },
- *     dislikes: { tea:[], food:[], activity:[], gift:[], topic:[] },
- *     note: '' }
+ *     likes:    { tea:[], food:[], activity:[], gift:[] },
+ *     dislikes: { tea:[], food:[], activity:[], gift:[] },
+ *     favoriteMeal: '', feedback: {}, note: '' }
+ * Older cards and files may also hold a `topic` list. It is no longer used: it is dropped when the card is read.
  * Values are short strings (PREF_MAX_CHARS), at most PREF_MAX_PER_LIST per list, compared without
  * regard to case, spaces or dashes. A card with no `prefs` field means "nothing set"; nothing here
  * adds the field to a card just by reading it.
@@ -13,10 +14,11 @@
  * Pure: no DOM, no SillyTavern imports, so node can test it.
  */
 
-export const PREF_CATEGORIES = Object.freeze(['tea', 'food', 'activity', 'gift', 'topic']);
-export const PREF_LABELS = Object.freeze({ tea: 'Teas', food: 'Foods', activity: 'Activities', gift: 'Gifts', topic: 'Topics' });
+export const PREF_CATEGORIES = Object.freeze(['tea', 'food', 'activity', 'gift']);
+export const PREF_LABELS = Object.freeze({ tea: 'Teas', food: 'Foods', activity: 'Activities', gift: 'Gifts' });
 export const PREF_SIDES = Object.freeze(['likes', 'dislikes']);
-export const PREF_MAX_CHARS = 40;
+/** As long as an item's name in the Item Database can be. */
+export const PREF_MAX_CHARS = 60;
 export const PREF_MAX_PER_LIST = 40;
 export const PREF_NOTE_MAX = 300;
 
@@ -207,13 +209,18 @@ export function matchPref(raw, category, value) {
 
 const join = (list) => list.join(', ');
 
+/** How many of each kind the story, the phone and Buzz are told, so a long list does not fill the prompt. */
+export const PROMPT_PER_KIND = 6;
+
 /**
  * The prompt line: "Likes: jasmine tea, fishing. Dislikes: bitter tea, crowds. Note: ...". Empty
  * when there is nothing. Categories are not named: the values say what they are.
+ * @param {object} raw
+ * @param {{ perKind?: number }} [opts] at most this many of each kind on each side, the first ones
  */
-export function likesPromptText(raw) {
+export function likesPromptText(raw, { perKind = PREF_MAX_PER_LIST } = {}) {
     const p = normalizePrefs(raw);
-    const flat = (side) => PREF_CATEGORIES.flatMap(c => p[side][c]);
+    const flat = (side) => PREF_CATEGORIES.flatMap(c => p[side][c].slice(0, perKind));
     const parts = [];
     const likes = flat('likes');
     const dislikes = flat('dislikes');
@@ -228,25 +235,69 @@ export function likesPromptText(raw) {
     return parts.join(' ');
 }
 
+/** What the story model is told to do with them. */
+export const LIKES_INSTRUCTION = 'Tastes of the characters here. Let them show in how they act and react when they fit; never list them.';
+
+/**
+ * The block for the main story: one line for each person who has something set, each person once. Empty, with no heading,
+ * when nobody has.
+ * @param {{ id?: string, name: string, prefs?: object }[]} people
+ */
+export function likesStoryBlock(people) {
+    const seen = new Set();
+    const lines = [];
+    for (const c of people || []) {
+        const key = String(c?.id || c?.name || '').trim().toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const text = likesPromptText(c.prefs, { perKind: PROMPT_PER_KIND });
+        if (text) lines.push(`- ${c.name}: ${text}`);
+    }
+    return lines.length ? `[${LIKES_INSTRUCTION}\n${lines.join('\n')}]` : '';
+}
+
+/** The line that goes with a character's description on the phone and on Buzz, or ''. */
+export function likesCardLine(name, prefs) {
+    const text = likesPromptText(prefs, { perKind: PROMPT_PER_KIND });
+    return text ? `${name}'s tastes (show them only when they fit; never list them): ${text}` : '';
+}
+
+/* ------------------------------------------------------------------ where they are sent */
+
+export const LIKES_POSITIONS = Object.freeze({ prompt: 'After the main prompt', before: 'Before the main prompt', chat: 'In the chat, some messages back' });
+export const LIKES_ROLES = Object.freeze({ system: 'System', user: 'User', assistant: 'Assistant' });
+
+/** The settings repaired: everything on, in the chat 4 messages back, unless said otherwise. */
+export function normalizeLikesSettings(raw) {
+    const r = obj(raw);
+    const depth = Math.round(Number(r.depth ?? 4));
+    return {
+        enabled: r.enabled !== false,
+        story: r.story !== false,
+        phone: r.phone !== false,
+        buzz: r.buzz !== false,
+        position: Object.hasOwn(LIKES_POSITIONS, r.position) ? r.position : 'chat',
+        depth: Number.isFinite(depth) ? Math.max(0, Math.min(50, depth)) : 4,
+        role: Object.hasOwn(LIKES_ROLES, r.role) ? r.role : 'system',
+    };
+}
+
 /* ------------------------------------------------------------------ suggestions */
 
-/** A few generic ideas for the editor's pick lists. A world preset can supply its own. */
-export const GENERIC_SUGGESTIONS = Object.freeze({
-    tea: ['Jasmine', 'Mint', 'Chamomile', 'Black tea', 'Green tea', 'Spiced chai', 'Berry blend', 'Bitter tea'],
-    food: ['Honey cakes', 'Roast fish', 'Fresh bread', 'Stew', 'Sweets', 'Fruit', 'Spicy food', 'Cheese'],
-    activity: ['Fishing', 'Gardening', 'Cooking', 'Reading', 'Sparring', 'Riding', 'Singing', 'Napping'],
-    gift: ['Flowers', 'Books', 'Sweets', 'Tea leaves', 'Jewellery', 'Weapons', 'Handmade things'],
-    topic: ['Training', 'Home', 'Old stories', 'Music', 'Food', 'The weather', 'Politics', 'Crowds'],
-});
+/** How many names of each kind the request lists. */
+const REQUEST_CHOICES = 80;
 
 export const PREFS_SYSTEM = 'You read a character description and list what the character likes and dislikes. Answer with one JSON object and nothing else.';
 
 /**
  * The request for "suggest from lore". The reply is read by parsePrefSuggestion and shown as chips
- * for the user to keep or drop; nothing is applied silently.
+ * for the user to keep or drop; nothing is applied silently. `choices` names what there is to choose from (the world's items and
+ * activities), so most of what comes back can be picked as it is.
+ * @param {{ choices?: Partial<Record<string, string[]>> }} [a]
  * @returns {{ system: string, user: string }}
  */
-export function buildPrefsRequest({ name, profile, existing, system } = {}) {
+export function buildPrefsRequest({ name, profile, existing, system, choices = {} } = {}) {
+    const lists = PREF_CATEGORIES.filter(c => choices[c]?.length).map(c => `- ${c}: ${choices[c].slice(0, REQUEST_CHOICES).join(', ')}`);
     const have = likesPromptText(existing);
     const lines = [
         `Character: ${name || 'Unknown'}`,
@@ -256,10 +307,11 @@ export function buildPrefsRequest({ name, profile, existing, system } = {}) {
         have ? `Already noted (do not repeat): ${have}` : '',
         '',
         `Suggest what ${name || 'this character'} likes and dislikes. Use these keys for each side: ${PREF_CATEGORIES.join(', ')}.`,
+        lists.length ? `Use these exact names wherever one fits${choices.activity?.length ? ' (for activity, only these)' : ''}:\n${lists.join('\n')}` : '',
         `Each value is a short word or phrase (at most ${PREF_MAX_CHARS} characters). At most 5 per key; leave a key empty when the description gives no hint.`,
         'Also name their single favourite meal (one dish) as "favoriteMeal", or leave it empty.',
         'Also say how they take feedback on their work, as "feedback": for each of praise, critique, empathize (pity or comfort) and silence (being left alone), "like" if they would welcome it, "dislike" if it would annoy them, or "" if neither.',
-        'Answer only with JSON of this shape: {"likes":{"tea":[],"food":[],"activity":[],"gift":[],"topic":[]},"dislikes":{"tea":[],"food":[],"activity":[],"gift":[],"topic":[]},"favoriteMeal":"","feedback":{"praise":"","critique":"","empathize":"","silence":""}}',
+        'Answer only with JSON of this shape: {"likes":{"tea":[],"food":[],"activity":[],"gift":[]},"dislikes":{"tea":[],"food":[],"activity":[],"gift":[]},"favoriteMeal":"","feedback":{"praise":"","critique":"","empathize":"","silence":""}}',
     ];
     return { system: system || PREFS_SYSTEM, user: lines.filter((l, i) => l || lines[i - 1]).join('\n') };
 }
@@ -322,5 +374,7 @@ export function prefsFromRecord(record) {
     const raw = record && typeof record === 'object' ? record.prefs : undefined;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { action: 'keep' };
     const prefs = normalizePrefs(raw);
-    return hasPrefs(prefs) ? { action: 'set', prefs } : { action: 'clear' };
+    if (hasPrefs(prefs)) return { action: 'set', prefs };
+    // An older file may hold nothing but topics, which are no longer kept: that is no reason to empty the card.
+    return PREF_SIDES.some(s => obj(raw[s]).topic?.length) ? { action: 'keep' } : { action: 'clear' };
 }

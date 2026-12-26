@@ -82,7 +82,7 @@ export function runKitchen(win, ctx) {
         sfx(failed ? 'activity_mech_ruin_comic' : 'activity_mech_serve');
         speak('end', '', failed ? 'poor' : grade);
         const record = saveDrillBest(ctx.bestKey, { points, bestCombo: scores.filter(v => v > 0.85).length });
-        const board = { board: ctx.bestKey, label, profs: ['cooking'], taste: 'cooking', top: KITCHEN_TOP, partner };
+        const board = { board: ctx.bestKey, label, profs: ['cooking'], taste: `cooking ${label}`, top: KITCHEN_TOP, partner };
         const stat = runStatsOf(activeCombatType()).handling; const worth = trainingPoints(grade, difficulty);
         const lines = settleActivity({
             activityId: ctx.activityId || 'cook', label, partner, subject: rewards.subject, lines: win.talk(), extra: scoreNews(board, record, points),

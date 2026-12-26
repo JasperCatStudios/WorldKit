@@ -100,7 +100,7 @@ export function runFishing(win, ctx) {
         const before = s.fishPoints || 0;
         s.fishPoints = before + points; saveActivitySettings();
         const opened = [...RODS.map(g => [g, rodName]), ...LINES.map(g => [g, lineName])].filter(([g]) => !unlocked(g, before) && unlocked(g, s.fishPoints)).map(([g, name]) => name(ctx.world, g.id));
-        const board = { board: ctx.bestKey, label, profs: [], taste: ctx.taste || 'fishing', top: TOP, partner };
+        const board = { board: ctx.bestKey, label, profs: [], taste: `${ctx.taste || 'fishing'} ${label}`, top: TOP, partner };
         const legend = caught.find(x => x.fish.cls === 'legend');
         const trains = runStatsOf(activeCombatType()).handling;
         const worth = trainingPoints(rewards.grade, ctx.difficulty);

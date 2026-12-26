@@ -400,6 +400,8 @@ export const defaultSettings = {
     inventory: {},
     /** Your own items and presets for the Item Database ({ items: [], presets: [] }); the built-in ones are in item-database.js. */
     itemDatabase: {},
+    /** Where characters' likes and dislikes are sent; repaired by normalizeLikesSettings in likes-core.js, so {} is every default. */
+    likes: {},
     /** Which connection reads replies for the inventory. Empty means your main API. */
     inventoryProfileId: '',
     /** The look of each tracker block: { states, vitals, inventory }, each plain, parchment, persona or tactical. */

@@ -65,7 +65,7 @@ export function runFlight(win, ctx) {
     const guide = guideBox();
     guide.set(race ? `${partner ? `Beat ${partner}` : 'Against the clock'}: two laps through the gates.` : `Get the ${goalOf(run)} rings before the time is up.`, { how: flightHow(mount) });
     const place = el('div', 'snpc-fly-place');
-    const board = { board: ctx.bestKey, label: `${label} (${mount.label.toLowerCase()}, ${race ? 'race' : 'rings'})`, profs: mount.profs, top: topFlight(mount.id, ctx.game, ctx.difficulty), partner };
+    const board = { board: ctx.bestKey, label: `${label} (${mount.label.toLowerCase()}, ${race ? 'race' : 'rings'})`, profs: mount.profs, taste: label, top: topFlight(mount.id, ctx.game, ctx.difficulty), partner };
     wrap.append(guide.el, ...(race && partner ? [] : [chaseLine(board, () => run.points)]), place);
     win.main.replaceChildren(wrap);
 
