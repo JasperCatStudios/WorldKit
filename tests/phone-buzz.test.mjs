@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quickAction, applyQuick, REACTIONS, REACTION_EMOJI, reactionCounts, topReactions, toggleMine, moodOf, reactionWeights, buzzSettings, BUZZ_DEFAULTS, normalizeBuzz, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor, addPosts, likesOf, EVENT_LINES, MIN_GAP_MIN, MAX_POSTS } from '../src/phone-buzz-core.js';
+import { quickAction, applyQuick, REACTIONS, REACTION_EMOJI, reactionCounts, topReactions, toggleMine, moodOf, reactionWeights, buzzSettings, BUZZ_DEFAULTS, normalizeBuzz, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor, addPosts, likesOf, EVENT_LINES, MIN_GAP_MIN, MAX_POSTS, peopleOnline, whoToFollow, mostReacted,
+} from '../src/phone-buzz-core.js';
 
 test('buzzSettings repairs values and reads the older "both" as random', () => {
     assert.deepEqual(buzzSettings(null), { ...BUZZ_DEFAULTS });
@@ -194,4 +195,17 @@ test('quickAction leaves out muted people, the writer, other chats, posts too ne
     assert.equal(quickAction({ ...quickBase(), nowMs: 30000, rand: r() }), null, 'under a minute old');
     assert.equal(quickAction({ ...quickBase(), nowMs: 49 * HOUR, rand: r() }), null, 'older than two days');
     assert.equal(quickAction({ ...quickBase(), cfg: { likes: false }, rand: r() }), null);
+});
+
+test('the home page: who is online, who to follow and the post with the most reactions', () => {
+    const on = new Set(['Ana', 'Cid', 'Bo']); const f = new Set(['Cid']);
+    const o = { online: (n) => on.has(n), follows: (n) => f.has(n) };
+    const all = ['Dee', 'Cid', 'Bo', 'Ana'];
+    assert.deepEqual(peopleOnline(all, o), ['Cid', 'Ana', 'Bo'], 'followed first, then by name; nobody offline');
+    assert.deepEqual(peopleOnline(all, { ...o, max: 1 }), ['Cid']);
+    assert.deepEqual(whoToFollow(all, { ...o, posts: [{ by: 'Dee' }] }), ['Dee', 'Ana', 'Bo'], 'who has posted, then who is online; nobody followed');
+    const p = (id, n) => ({ id, reactions: Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, 'like'])), mine: '' });
+    assert.equal(mostReacted([p('a', 5), p('b', 1), p('c', 0)]), null, 'too few posts to choose from');
+    assert.equal(mostReacted([p('a', 1), p('b', 1), p('c', 0), p('d', 0)]), null, 'one reaction is not much');
+    assert.equal(mostReacted([p('a', 1), p('b', 3), p('c', 3), p('d', 0)]).id, 'b');
 });

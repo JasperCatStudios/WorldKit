@@ -339,6 +339,25 @@ export function feedFor(posts, { tab, chat, player, onPhone, follows, hidden, mu
         && (tab !== 'following' || p.by === player || follows(p.by)));
 }
 
+/* ---- the home page: only people really on the phone and posts really made ---- */
+
+/** Who is online now, the people followed first, then by name. */
+export function peopleOnline(names, { online, follows, max = 20 }) {
+    return names.filter(online).sort((a, b) => (follows(b) - follows(a)) || a.localeCompare(b)).slice(0, max);
+}
+/** People not followed: who has posted first, then who is online, then by name. */
+export function whoToFollow(names, { online, follows, posts = [], max = 4 }) {
+    const wrote = new Set(posts.map(p => p.by));
+    const rank = (n) => (wrote.has(n) ? 2 : 0) + (online(n) ? 1 : 0);
+    return names.filter(n => !follows(n)).sort((a, b) => rank(b) - rank(a) || a.localeCompare(b)).slice(0, max);
+}
+/** The post with the most reactions, once there are enough posts to choose from (4) and it has at least 2; null otherwise. */
+export function mostReacted(posts) {
+    if (posts.length < 4) return null;
+    const best = posts.reduce((a, p) => (reactionCounts(p).total > reactionCounts(a).total ? p : a));
+    return reactionCounts(best).total >= 2 ? best : null;
+}
+
 /** A new post id. */
 export const newPostId = (now = Date.now(), rand = Math.random) => `b${now.toString(36)}${Math.floor(rand() * 1e6).toString(36)}`;
 

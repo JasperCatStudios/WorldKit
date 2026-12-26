@@ -825,12 +825,14 @@ It gives your characters a life outside the scene, so messages arrive between ch
 
 ### How to use it
 
-1. Click the phone button to open the phone.
-2. The phone's back arrow (or the phone button) opens the **home screen**, with **Messages**, **Contacts** and **Buzz**. It reopens on the app you used last. Open **Contacts**. It lists every character in this chat. Search by name or faction, and sort by **Online first**, **By faction** or **A to Z**.
-3. Click a character to open a conversation and type a message.
-4. When a character texts back, the phone shows an unread badge if the phone is tucked away.
-5. To send a photo, use the photo option in the conversation.
-6. To set how characters start conversations, use **Initiative** (see below).
+1. Click the phone button to open the phone. It always opens on its **home screen**, with **Messages**, **Contacts** and **Buzz**, the story's time, and who has texted you. Click the button again, or the **–** in the phone's top corner, to put the phone away.
+2. Every app is on the phone's own screen. **Home** at the bottom of every screen goes back to the home screen, and the back arrow at the top goes back one step. With the Bubbles skin, the back arrow, Home and – are in the small bar under a conversation.
+3. **Messages** lists your conversations, the newest first, with what was said last and how many texts are new. Open one to read and write. **New message** opens Contacts.
+4. **Contacts** lists every character in this chat. Search by name or faction, and sort by **Online first**, **By faction** or **A to Z**.
+5. Click a character to open a conversation and type a message.
+6. When a character texts back while you are on another screen, Messages on the home screen shows how many are new. While the phone is put away, the phone button shows it.
+7. To send a photo, use the photo option in the conversation.
+8. To set how characters start conversations, use **Initiative** (see below).
 
 #### Contacts
 
@@ -843,15 +845,16 @@ It gives your characters a life outside the scene, so messages arrive between ch
 
 #### Buzz, the social app
 
+- **The home page.** At the top you write a post, or press the picture button to post a picture. Under it are the people **Online now** (tap one for their page), the post with the **Most reactions** once there are a few, the feed, and **Who to follow**. **Make posts now** has people post at once (one AI request). Before anyone has posted, the page says how posts come. Without an AI connected nobody can write, but you can still post, react, follow people and look at their pages. Your own picture beside the box opens your page.
 - **What it is.** People in Contacts who are online post on Buzz about what just happened in the main story, sometimes with a picture from their WorldKit gallery, and reply to each other. The feed has **For you** (everyone) and **Following** (people you follow, and your own posts). You follow your saved contacts unless you change it on their page.
 - **Story events stay out of sight.** Buzz never lists the story's events. The people posting are given what they know in the prompt: the main story lines that involve them, and Cognition when it is on. So the posts read as people talking.
-- **Posts, replies and pages.** The pencil writes a post of your own, and one or two people who know you reply. **From your gallery** adds a picture from your persona's Gallery tab, and **Upload one** adds a new one (it is kept in that gallery too). People who reply react to the picture, and with vision on they see the picture itself. Open a post to read its replies and answer; the person you answer replies. Tap a name to see their pictures and posts, follow them, message them, or hide their posts. Muted people and factions switched off for the chat never show.
+- **Posts, replies and pages.** The box at the top writes a post of your own, and one or two people who know you reply. **From your gallery** adds a picture from your persona's Gallery tab, and **Upload one** adds a new one (it is kept in that gallery too). People who reply react to the picture, and with vision on they see the picture itself. Open a post to read its replies and answer; the person you answer replies. Tap a name to see their pictures and posts, follow them, message them, or hide their posts. Muted people and factions switched off for the chat never show.
 - **Reactions.** **React** under a post, or on a picture on someone's page, opens six reactions: 👍 Like, ❤️ Love, 😂 Haha, 😮 Wow, 😢 Sad and 😠 Angry. Pick one, pick another to change it, or pick the same one again to take it back. The button shows the post's top reactions and the total, and a line under the post shows who reacted with what. Every minute or so, someone online may react to a post from the last two days, with no AI request. Friends from a good circle lean to love and like on your posts, people who dislike you lean to haha and angry, and a post's mood counts too: a sad post gets sad reactions and no laughs, except from people who dislike you. Anything people write, replies included, always goes through the phone's connection. The random reactions have a switch in the settings.
 - **Settings** (phone settings, **Buzz, the social app**): **When people post** (after main story events; after events and at random times, about every set number of story hours; or only when you press **Make posts now**), how many posts each event gets, gallery pictures, **Only what they would know**, and whether they reply. Each batch of posts is one AI request.
 
 ### What you will see
 
-- A phone window with a list of contacts, a conversation view and a wallpaper.
+- A phone window with a home screen, your conversations, contacts, Buzz and a wallpaper. On a small screen it fills the page, and the corner buttons are hidden until you put it away.
 - An unread badge on the phone button when messages arrive while the phone is closed.
 - Texts from characters in the conversation.
 

@@ -1,13 +1,14 @@
 import {
     normalizeBuzz, buzzSettings, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor,
-    newPostId, addPosts, BUZZ_SYSTEM, REACTIONS, REACTION_EMOJI, REACTION_WORDS, reactionCounts, topReactions, toggleMine, MAX_REPLIES, quickAction, applyQuick,
+    newPostId, addPosts, peopleOnline, whoToFollow, mostReacted, BUZZ_SYSTEM, REACTIONS, REACTION_EMOJI, REACTION_WORDS, reactionCounts, topReactions, toggleMine, MAX_REPLIES, quickAction, applyQuick,
 } from '../../src/phone-buzz-core.js';
 
 /**
- * Buzz, the phone's social app (fork, Dec 25 2026): the feed, a post with its replies, a person's page, writing a post,
- * the settings box, and making posts when the story moves on. The rules and the prompts are in src/phone-buzz-core.js.
+ * Buzz, the phone's social app (fork, Dec 25 2026): its home page (write a post, who is online, the feed, who to follow),
+ * a post with its replies, a person's page and your own, the settings box, and making posts when the story moves on. The rules and the prompts are in src/phone-buzz-core.js.
  *
- * It draws into the phone's apps drawer (#rph-roster-body), so it takes the phone's skin. Everything it needs from the
+ * It draws on the phone's screen (#rph-roster-body), so it takes the phone's skin; the phone's header holds the title and
+ * Back. Everything it needs from the
  * phone is handed in (`deps`), so this file never reaches into the phone's own state.
  *
  * @param {object} deps
@@ -28,7 +29,9 @@ import {
  * @param {() => number|null} deps.storyMs @param {() => string} deps.lang @param {() => string} deps.persona
  * @param {(ts: number, sc: number|null, chat: string) => string} deps.ago
  * @param {(n: string) => void} deps.message opens the person's phone conversation
- * @param {() => void} deps.home goes back to the home screen @param {() => void} deps.close closes the drawer
+ * @param {() => boolean} deps.looking Buzz is on the phone's screen now @param {() => void} deps.changed another Buzz page is open
+ * @param {() => void} deps.news there may be new posts: the badge on the home screen
+ * @param {() => boolean} deps.aiReady there is an AI connected to write with
  * @param {(s: string) => string} deps.esc @param {(kind: string, text: string) => void} deps.toast
  * @param {() => { id: string, file: string, text: string }[]} deps.myPictures the player's own persona gallery
  * @param {() => Promise<{ file: string, text: string }|null>} deps.uploadPicture asks for a file, keeps it in the
@@ -47,6 +50,9 @@ export function createBuzz(deps) {
     let composing = false;
     let busy = '';
     let host = null;
+    let stack = [];          // the pages behind this one, for Back: { view, postId, person, top }
+    const kept = new Map();  // what was being written in each chat: { draft, draftPic }
+    const replies = new Map();   // the reply being typed under each post
 
     const store = () => { const s = deps.settings(); s.buzz = normalizeBuzzLive(s.buzz); return s.buzz; };
     // normalizing on every read would copy 200 posts each time: only when the shape is off
@@ -57,6 +63,7 @@ export function createBuzz(deps) {
     const hidden = (n) => Boolean(store().hidden[n]);
     const onPhoneSet = () => new Set(deps.people());
     const redraw = () => { if (host && host.isConnected && host.dataset.app === 'buzz') render(host); };
+    const scroller = () => host?.parentElement;
 
     /* ---- making posts ----------------------------------------------------------------- */
 
@@ -105,7 +112,7 @@ export function createBuzz(deps) {
         } catch (e) {
             console.warn('[Phone] Buzz could not make posts', e);
             return { ok: false, why: String(e?.message || e) };
-        } finally { busy = ''; redraw(); }
+        } finally { busy = ''; redraw(); deps.news(); }
     }
 
     function noteBatch(why) {
@@ -177,11 +184,13 @@ export function createBuzz(deps) {
         const p = store().posts.find(x => x.id === id);
         const words = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 600);
         if (!p || !words) return;
+        // refused: the words stay in the box
         if (busy) { deps.toast('info', 'Buzz is still busy. Try again in a moment.'); return; }
         if (deps.phoneBusy()) { deps.toast('info', 'The phone is writing a reply. Try again when it is done.'); return; }
+        replies.delete(id);
         p.replies.push({ by: player(), text: words, ts: Date.now() });
         deps.save(); redraw();
-        if (!cfg().replies) return;
+        if (!cfg().replies || !deps.aiReady()) return;
         const from = p.by === player() ? answerersOfMine() : [p.by];
         await answer(p, from);
     }
@@ -195,20 +204,19 @@ export function createBuzz(deps) {
         const s = store();
         s.posts = [p, ...s.posts].slice(0, 200);
         deps.save();
-        composing = false; view = 'feed'; redraw();
-        if (cfg().replies && !busy && !deps.phoneBusy()) await answer(p, answerersOfMine());
+        composing = false; view = 'feed'; stack = []; redraw();
+        const top = scroller(); if (top) top.scrollTop = 0;
+        if (cfg().replies && deps.aiReady() && !busy && !deps.phoneBusy()) await answer(p, answerersOfMine());
         return true;
     }
 
     /* ---- drawing ------------------------------------------------------------------------ */
 
-    const title = (left, mid, right = '') => `<div class="rph-roster-title rph-buzz-title">${left}<span>${mid}</span>${right}</div>`;
-    const homeBtn = '<button type="button" class="menu_button rph-app-home" aria-label="Home"><i class="fa-solid fa-table-cells-large"></i></button>';
-    const backBtn = '<button type="button" class="menu_button rph-buzz-back"><i class="fa-solid fa-chevron-left"></i> Buzz</button>';
     const pic = (p) => (p.pic ? `<div class="rph-buzz-pic">${deps.imgTag(p.pic)}</div>` : '');
     const meta = (p) => esc([p.by === player() ? 'You' : deps.faction(p.by), deps.ago(p.ts, p.sc, p.chat)].filter(Boolean).join(' · '));
+    const myAva = () => `<span class="rph-ava rph-ava-npc" style="background:#2F6FD6">${esc(player().slice(0, 1).toUpperCase())}</span>`;
     const avatarBtn = (n, cls = '') => (n === player()
-        ? `<span class="rph-buzz-ava${cls}"><span class="rph-ava rph-ava-npc" style="background:#2F6FD6">${esc(n.slice(0, 1).toUpperCase())}</span></span>`
+        ? `<button type="button" class="rph-buzz-ava rph-buzz-person${cls}" data-name="${esc(n)}" aria-label="Your page">${myAva()}</button>`
         : `<button type="button" class="rph-buzz-ava rph-buzz-person${cls}" data-name="${esc(n)}" aria-label="${esc(n)}: their page">${deps.avatar(n)}</button>`);
     /** The React button: your reaction, or a plain thumbs up, with the post's top reactions and the total beside it. */
     const reactBtn = (p, cls = '') => {
@@ -246,21 +254,39 @@ export function createBuzz(deps) {
         const c = cfg();
         const set = onPhoneSet();
         const list = feedFor(s.posts, { tab, chat: deps.chatId(), player: player(), onPhone: (n) => set.has(n), follows, hidden, muted: deps.muted });
-        let html = title(homeBtn, '<i class="fa-solid fa-bolt"></i> Buzz', '<button type="button" class="menu_button rph-buzz-write" aria-label="Write a post"><i class="fa-solid fa-pen"></i></button>');
-        html += `<div class="rph-buzz-tabs" role="group" aria-label="What to show">${[['you', 'For you'], ['following', 'Following']].map(([id, label]) => `<button type="button" class="menu_button rph-buzz-tab${tab === id ? ' on' : ''}" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join('')}</div>`;
-        if (composing) {
-            html += `<div class="rph-buzz-compose"><label for="rph-buzz-draft">New post. People who know you may reply.</label>
+        const ai = deps.aiReady();
+        const making = busy === 'posts';
+        const people = deps.people().filter(n => !deps.muted(n) && !hidden(n));
+        let html = c.on ? '' : '<div class="rph-hint">Buzz is off, so nobody posts by themselves. Switch it on under Buzz in the phone settings.</div>';
+        html += composing
+            ? `<div class="rph-buzz-compose"><label for="rph-buzz-draft">New post. People who know you may reply.</label>
                 <textarea id="rph-buzz-draft" class="text_pole" rows="3" maxlength="600" placeholder="Say something"></textarea>
                 ${composePicHtml()}
-                <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-send">Post</button><button type="button" class="menu_button rph-buzz-cancel">Cancel</button></div></div>`;
-        }
-        if (!c.on) html += '<div class="rph-hint">Buzz is off. Switch it on under Buzz in the phone settings.</div>';
-        if (busy === 'posts') html += '<div class="rph-hint rph-buzz-busy"><i class="fa-solid fa-ellipsis fa-beat-fade"></i> People are writing posts…</div>';
+                <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-send">Post</button><button type="button" class="menu_button rph-buzz-cancel">Cancel</button></div></div>`
+            : `<div class="rph-buzz-prompt">${avatarBtn(player())}<button type="button" class="rph-buzz-write">${draft.trim() ? esc(draft.trim().slice(0, 60)) : "What's on your mind?"}</button><button type="button" class="rph-buzz-writepic" aria-label="Post a picture" title="Post a picture"><i class="fa-solid fa-image"></i></button></div>`;
+        const online = peopleOnline(people, { online: deps.online, follows });
+        html += '<div class="rph-roster-letter">Online now</div>';
+        html += online.length
+            ? `<div class="rph-buzz-strip">${online.map(n => `<button type="button" class="rph-buzz-person rph-buzz-now" data-name="${esc(n)}" aria-label="${esc(n)}: their page"><span class="rph-ava-wrap">${deps.avatar(n)}<i class="rph-dot on"></i></span><span>${esc(n)}</span></button>`).join('')}</div>`
+            : `<div class="rph-hint">${people.length ? 'Nobody right now. People come and go through the story day.' : 'Nobody is on the phone in this chat yet.'}</div>`;
+        const top = mostReacted(list);
+        if (top) html += `<div class="rph-roster-letter">Most reactions</div><button type="button" class="rph-buzz-open rph-buzz-hot" data-id="${esc(top.id)}"><span class="rph-buzz-emoji" aria-hidden="true">${topReactions(top).map(r => REACTION_EMOJI[r]).join('')}</span><span><b>${esc(top.by === player() ? 'You' : top.by)}</b> ${esc(top.text || 'posted a picture')}</span><small>${reactionCounts(top).total}</small></button>`;
+        html += `<div class="rph-buzz-tabs" role="group" aria-label="What to show">${[['you', 'For you'], ['following', 'Following']].map(([id, label]) => `<button type="button" class="menu_button rph-buzz-tab${tab === id ? ' on' : ''}" data-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join('')}</div>`;
+        if (making) html += '<div class="rph-hint rph-buzz-busy"><i class="fa-solid fa-ellipsis fa-beat-fade"></i> People are writing posts…</div>';
+        const make = `<button type="button" class="menu_button rph-buzz-make"${ai && !making ? '' : ' disabled'} title="Asks the AI once">Make posts now</button>`;
         if (!list.length) {
-            html += `<div class="rph-hint">${tab === 'following' ? 'Nobody you follow has posted yet. Follow people from their page.' : 'Nobody has posted yet. People post after things happen in the story.'}</div>`;
-            if (tab === 'you' && busy !== 'posts') html += '<div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-make">Make posts now</button></div>';
+            const how = !ai ? 'People need an AI to write with. Pick a connection for the phone on the Connections tab. Until then you can post, follow people and look at their pages.'
+                : tab === 'following' ? 'Nobody you follow has posted yet.'
+                    : c.on && c.when !== 'manual' ? 'People who are online post after things happen in the story.' : 'People post when you press Make posts now.';
+            html += `<div class="rph-buzz-none"><b>Nobody has posted yet</b><span>${how}</span><div class="rph-btnrow">${make}<button type="button" class="menu_button rph-buzz-first">Write a post</button></div></div>`;
         }
-        html += list.map(postHtml).join('');
+        const posts = list.map(postHtml);
+        const meet = whoToFollow(people, { online: deps.online, follows, posts: s.posts });
+        if (meet.length) {
+            posts.splice(3, 0, `<div class="rph-buzz-meet"><div class="rph-roster-letter">Who to follow</div>${meet.map(n => `<div class="rph-buzz-meetrow">${avatarBtn(n)}<button type="button" class="rph-buzz-person rph-buzz-meetname" data-name="${esc(n)}"><b>${esc(n)}</b><small>${esc(deps.faction(n) || (deps.online(n) ? 'Online now' : ''))}</small></button><button type="button" class="menu_button rph-buzz-followone" data-name="${esc(n)}">Follow</button></div>`).join('')}</div>`);
+        }
+        html += posts.join('');
+        if (list.length) html += `<div class="rph-btnrow rph-buzz-end">${make}</div>`;
         return html;
     }
 
@@ -280,9 +306,8 @@ export function createBuzz(deps) {
 
     function postViewHtml() {
         const p = store().posts.find(x => x.id === postId);
-        if (!p) { view = 'feed'; return feedHtml(); }
-        let html = title(backBtn, 'Post');
-        html += postHtml(p);
+        if (!p) { view = 'feed'; stack = []; return feedHtml(); }
+        let html = postHtml(p);
         html += '<div class="rph-roster-letter">Replies</div>';
         html += p.replies.map(r => `<div class="rph-buzz-reply">${r.by === player() ? avatarBtn(r.by, ' small') : avatarBtn(r.by, ' small')}<div><b>${esc(r.by === player() ? 'You' : r.by)}</b> ${esc(r.text)}</div></div>`).join('') || '<div class="rph-hint">No replies yet.</div>';
         if (busy === p.id) html += '<div class="rph-hint rph-buzz-busy"><i class="fa-solid fa-ellipsis fa-beat-fade"></i> Someone is replying…</div>';
@@ -292,15 +317,17 @@ export function createBuzz(deps) {
 
     function personHtml() {
         const n = person;
-        if (!onPhoneSet().has(n)) { view = 'feed'; return feedHtml(); }
+        const me = n === player();
+        if (!me && !onPhoneSet().has(n)) { view = 'feed'; stack = []; return feedHtml(); }
         const theirs = store().posts.filter(p => p.by === n && (!p.chat || p.chat === deps.chatId()));
         const f = follows(n); const h = hidden(n);
-        let html = title(backBtn, 'Profile');
-        html += `<div class="rph-buzz-who"><span class="rph-buzz-bigava">${deps.avatar(n)}</span><b>${esc(n)}</b><small>${esc([deps.faction(n), `${theirs.length} posts`].filter(Boolean).join(' · '))}</small>
+        const count = `${theirs.length} ${theirs.length === 1 ? 'post' : 'posts'}`;
+        let html = me ? `<div class="rph-buzz-who"><span class="rph-buzz-bigava">${myAva()}</span><b>${esc(n)}</b><small>${count} · following ${deps.people().filter(follows).length}</small>
+            <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-first">Write a post</button></div></div>` : `<div class="rph-buzz-who"><span class="rph-buzz-bigava">${deps.avatar(n)}</span><b>${esc(n)}</b><small>${esc([deps.faction(n), deps.online(n) ? 'online' : '', count].filter(Boolean).join(' · '))}</small>
             <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-follow${f ? ' on' : ''}" aria-pressed="${f}">${f ? 'Following' : 'Follow'}</button><button type="button" class="menu_button rph-buzz-msg">Message</button><button type="button" class="menu_button rph-buzz-hide" aria-pressed="${h}">${h ? 'Show posts' : 'Hide posts'}</button></div>
             <small>${h ? 'Their posts are hidden from your feed. They can still text you.' : 'Muting them in Contacts also hides their posts.'}</small></div>`;
         const pics = theirs.filter(p => p.pic);
-        html += '<div class="rph-roster-letter">Pictures they posted</div>';
+        html += '<div class="rph-roster-letter">' + (me ? 'Pictures you posted' : 'Pictures they posted') + '</div>';
         html += pics.length ? `<div class="rph-buzz-grid">${pics.map(p => `<span class="rph-buzz-pic rph-buzz-tile">${deps.imgTag(p.pic)}${reactBtn(p, ' rph-buzz-piclike')}</span>`).join('')}</div>` : '<div class="rph-hint">No pictures yet.</div>';
         const open = pics.find(p => p.id === picker);
         if (open) html += reactBar(open);
@@ -309,14 +336,58 @@ export function createBuzz(deps) {
         return html;
     }
 
+    /**
+     * Draws the open page. When nothing on it changed the page is left alone; when something did, what is being typed,
+     * the cursor and the place on the page stay. The cursor is only put in a box when a person opened that box.
+     */
     function render(body) {
         host = body;
         body.dataset.app = 'buzz';
-        if (view === 'feed') { store().unseen = 0; }
-        body.innerHTML = view === 'post' ? postViewHtml() : view === 'person' ? personHtml() : feedHtml();
-        deps.hydrate(body);
-        if (composing) { const d = body.querySelector('#rph-buzz-draft'); if (d) { d.value = draft; d.focus(); } }
+        const html = view === 'post' ? postViewHtml() : view === 'person' ? personHtml() : feedHtml();
+        if (view === 'feed' && deps.looking() && store().unseen) { store().unseen = 0; deps.save(); }
+        if (body.__html !== html) {
+            const at = document.activeElement;
+            const held = at && at.id && body.contains(at) ? { id: at.id, from: at.selectionStart, to: at.selectionEnd } : null;
+            const box = scroller(); const top = box ? box.scrollTop : 0;
+            const strip = body.querySelector('.rph-buzz-strip')?.scrollLeft || 0;
+            body.innerHTML = html; body.__html = html;
+            deps.hydrate(body);
+            const d = body.querySelector('#rph-buzz-draft'); if (d) d.value = draft;
+            const r = body.querySelector('#rph-buzz-reply'); if (r) r.value = replies.get(postId) || '';
+            const again = held && body.querySelector(`#${held.id}`);
+            if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(held.from, held.to); } catch { /* not a text box */ } }
+            const row = body.querySelector('.rph-buzz-strip'); if (row) row.scrollLeft = strip;
+            if (box) box.scrollTop = top;
+        }
         if (!body._buzzBound) bind(body);
+        deps.changed();
+    }
+    /** Opens a page of Buzz over this one; Back returns here, at the same place. */
+    function go(next) {
+        const box = scroller();
+        stack.push({ view, postId, person, top: box ? box.scrollTop : 0 });
+        stack = stack.slice(-30);
+        picker = '';
+        view = next.view; postId = next.postId || ''; person = next.person || '';
+        redraw();
+        if (box) box.scrollTop = 0;
+    }
+    /** One step back inside Buzz; false when this is its home page. */
+    function back() {
+        if (view === 'feed' && composing) { composing = false; picking = false; redraw(); return true; }   // the words wait in the box
+        const last = stack.pop();
+        if (!last) { if (view === 'feed') return false; view = 'feed'; picker = ''; redraw(); return true; }
+        ({ view, postId, person } = last); picker = '';
+        redraw();
+        const box = scroller(); if (box) box.scrollTop = last.top;
+        return true;
+    }
+    function write(withPicture = false) {
+        if (view !== 'feed') { view = 'feed'; stack = []; }
+        composing = true; picking = withPicture;
+        redraw();
+        const box = scroller(); if (box) box.scrollTop = 0;
+        host?.querySelector('#rph-buzz-draft')?.focus({ preventScroll: true });
     }
     let draft = '';
     let draftPic = null;     // { file, text } on the post being written
@@ -326,7 +397,7 @@ export function createBuzz(deps) {
     function bind(body) {
         body._buzzBound = true;
         body.addEventListener('keydown', (e) => { if (body.dataset.app === 'buzz' && e.target.closest('textarea, input')) e.stopPropagation(); });
-        body.addEventListener('input', (e) => { if (body.dataset.app === 'buzz' && e.target.id === 'rph-buzz-draft') draft = e.target.value; });
+        body.addEventListener('input', (e) => { if (body.dataset.app !== 'buzz') return; if (e.target.id === 'rph-buzz-draft') draft = e.target.value; if (e.target.id === 'rph-buzz-reply') replies.set(postId, e.target.value); });
         body.addEventListener('click', (e) => {
             if (body.dataset.app !== 'buzz') return;
             const t = e.target.closest('button');
@@ -334,10 +405,10 @@ export function createBuzz(deps) {
             e.stopPropagation();
             const s = store();
             const id = t.dataset.id || '';
-            if (t.classList.contains('rph-app-home')) { deps.home(); return; }
-            if (t.classList.contains('rph-buzz-back')) { view = 'feed'; render(body); return; }
             if (t.classList.contains('rph-buzz-tab')) { tab = t.dataset.tab === 'following' ? 'following' : 'you'; render(body); return; }
-            if (t.classList.contains('rph-buzz-write')) { composing = !composing; render(body); return; }
+            if (t.classList.contains('rph-buzz-write') || t.classList.contains('rph-buzz-first')) { write(); return; }
+            if (t.classList.contains('rph-buzz-writepic')) { write(true); return; }
+            if (t.classList.contains('rph-buzz-followone')) { s.follow[t.dataset.name] = true; deps.save(); render(body); return; }
             if (t.classList.contains('rph-buzz-cancel')) { composing = false; draft = ''; draftPic = null; picking = false; render(body); return; }
             if (t.classList.contains('rph-buzz-send')) {
                 const words = draft; const picture = draftPic;
@@ -355,15 +426,20 @@ export function createBuzz(deps) {
             }
             if (t.classList.contains('rph-buzz-picup')) {
                 t.disabled = true;
-                deps.uploadPicture().then((m) => { if (m) { draftPic = m; picking = false; } render(body); })
-                    .catch((err) => { deps.toast('warning', `The picture was not added: ${String(err?.message || err)}`); render(body); });
+                const chat = deps.chatId();
+                // the phone may be on another screen or in another chat by the time the file is read
+                deps.uploadPicture().then((m) => {
+                    if (!m) return;
+                    if (deps.chatId() === chat) { draftPic = m; picking = false; } else kept.set(chat, { draft: '', ...kept.get(chat), draftPic: m });
+                }).catch((err) => deps.toast('warning', `The picture was not added: ${String(err?.message || err)}`))
+                    .finally(() => { if (t.isConnected) t.disabled = false; redraw(); });
                 return;
             }
             if (t.classList.contains('rph-buzz-make')) {
                 void makePosts({ manual: true, why: 'events' }).then(r => { if (!r.ok) deps.toast('info', r.why); });
                 return;
             }
-            if (t.classList.contains('rph-buzz-open')) { postId = id; view = 'post'; render(body); return; }
+            if (t.classList.contains('rph-buzz-open')) { if (view !== 'post' || postId !== id) go({ view: 'post', postId: id }); return; }
             if (t.classList.contains('rph-buzz-react')) { picker = picker === id ? '' : id; render(body); return; }
             if (t.classList.contains('rph-buzz-pickr')) {
                 const p = s.posts.find(x => x.id === id);
@@ -371,15 +447,13 @@ export function createBuzz(deps) {
                 picker = ''; render(body);
                 return;
             }
-            if (t.classList.contains('rph-buzz-person')) { person = t.dataset.name || ''; view = 'person'; render(body); return; }
+            if (t.classList.contains('rph-buzz-person')) { const n = t.dataset.name || ''; if (view !== 'person' || person !== n) go({ view: 'person', person: n }); return; }
             if (t.classList.contains('rph-buzz-follow')) { s.follow[person] = !follows(person); deps.save(); render(body); return; }
             if (t.classList.contains('rph-buzz-hide')) { if (hidden(person)) delete s.hidden[person]; else s.hidden[person] = true; deps.save(); render(body); return; }
             if (t.classList.contains('rph-buzz-msg')) { deps.message(person); return; }
             if (t.classList.contains('rph-buzz-replysend')) {
                 const box = body.querySelector('#rph-buzz-reply');
-                const words = box ? box.value : '';
-                if (box) box.value = '';
-                void reply(id, words);
+                void reply(id, box ? box.value : '');
             }
         });
         body.addEventListener('keydown', (e) => {
@@ -394,7 +468,7 @@ export function createBuzz(deps) {
         if (!hostEl) return;
         const s = store();
         const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-        const set = (patch) => { s.cfg = buzzSettings({ ...cfg(), ...patch }); deps.save(); sync(); };
+        const set = (patch) => { s.cfg = buzzSettings({ ...cfg(), ...patch }); deps.save(); sync(); redraw(); };
         hostEl.replaceChildren();
         hostEl.append(el('div', 'rph-boxhead', 'Buzz, the social app'));
         hostEl.append(el('small', 'notes', 'People in Contacts who are online post about what just happened in the story, and reply to each other and to you. What happened reaches them in the prompt, so the posts read as people talking. Muted people and factions switched off for the chat never post.'));
@@ -453,7 +527,17 @@ export function createBuzz(deps) {
     return {
         render, tick, quickTick, makePosts, mountSettings,
         unseen: () => store().unseen || 0,
-        open: (body) => { view = 'feed'; render(body); },
+        /** Opened from the home screen: always its home page. A post being written stays. */
+        start: () => { view = 'feed'; stack = []; picker = ''; },
+        back, deep: () => view !== 'feed' || composing,
+        /** The header's words: the page's name and a line under it. */
+        title: () => (view === 'post' ? ['Post', ''] : view === 'person' ? [person === player() ? 'Your page' : 'Profile', ''] : ['Buzz', '']),
+        /** Another chat: its people and posts, on the home page. What was being written stays with the chat it was for. */
+        chatChanged: (from, to) => {
+            kept.set(from, { draft, draftPic });
+            ({ draft, draftPic } = kept.get(to) || { draft: '', draftPic: null });
+            view = 'feed'; stack = []; picker = ''; composing = false; picking = false;
+        },
         isBusy: () => Boolean(busy),
     };
 }

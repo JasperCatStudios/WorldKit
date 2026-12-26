@@ -127,7 +127,7 @@ const defaults = {
     offsetTop: 90,
     skin: 'arc',            // 'arc' = the floating bubbles; the rest draw a real phone
     phoneSize: 100,         // % — phone skins only
-    phoneMin: false,        // phone skins: tucked away, the corner button brings it back
+    phoneMin: false,        // tucked away, the corner button brings it back
     wallKey: '',            // phone skins: wallpaper, kept in the browser's own storage (only the key is here)
     wallDim: 25,            // % veil over the wallpaper, so the bubbles stay readable
     lite: false,            // arc: drop the glass blur — cheaper on slow machines
@@ -145,7 +145,8 @@ const defaults = {
     bridge: {},             // the phone in the story: normalized by normalizeBridge in loadSettings
     bridgeShown: {},        // thread id -> time of the last text already given to the story
     bridgeArmed: false,     // "on request" mode: the next reply carries the texts
-    phoneApp: 'home',       // fork: the apps drawer opens on 'home' (Messages, Contacts, Buzz), 'contacts' or 'buzz'
+    phoneApp: 'home',       // fork: the screen the phone is on: 'home', 'messages' (the list), 'chat' (one conversation), 'contacts' or 'buzz'
+    openChat: '',           // fork: the conversation the 'chat' screen shows
     rosterSort: 'online',   // Contacts: 'online' (online first), 'faction' (by the Characters menu factions) or 'az'
     arrival: {},            // phone contacts enter the scene: normalized by normalizeArrival in loadSettings (separate from the texts)
     arrivalArmed: false,    // its "on request" mode: the next reply brings them
@@ -177,6 +178,7 @@ const defaults = {
 /* SKINS. 'arc' is the original look — bubbles floating over the page, untouched.
    The other three draw a phone: same contacts, same thread, same bar, inside a case. */
 const SKINS = ['arc', 'cute', 'goth', 'lace', 'modern'];
+const PHONE_APPS = ['home', 'messages', 'chat', 'contacts', 'buzz'];
 function isPhoneSkin() { return settings.skin && settings.skin !== 'arc'; }
 
 /* PER-CONTACT ACCENT (fork). A contact's thread is tinted with their Worldkit accent colour.
@@ -187,8 +189,8 @@ function contactAccent() {
     const color = String(contactCard()?.color || '').trim();
     return settings.contactAccent !== false && /^#[0-9a-f]{6}$/i.test(color) ? color : '';
 }
-function applyContactAccent(layer) {
-    const color = contactAccent();
+function applyContactAccent(layer, inChat = true) {
+    const color = inChat ? contactAccent() : '';   // the other screens are nobody's: they keep the skin's own colour
     const vars = ['--ph-accent', '--ph-accent-soft', '--ph-dot', '--ph-hover'];
     if (!color || !isPhoneSkin()) { vars.forEach(v => layer.style.removeProperty(v)); return; }
     const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16)).join(', ');
@@ -242,7 +244,8 @@ function loadSettings() {
         settings.contactsV2 = true;
     }
     if (!CONTACT_SORTS.includes(settings.rosterSort)) settings.rosterSort = 'online';
-    if (!['home', 'contacts', 'buzz'].includes(settings.phoneApp)) settings.phoneApp = 'home';
+    settings.phoneApp = 'home';   // the phone always starts on its home screen
+    if (typeof settings.openChat !== 'string') settings.openChat = '';
     // The old "also bring them to the player" tick on the texts setting became its own setting: whoever had it on
     // keeps arrivals in the same mode as their texts.
     if (settings.bridge && settings.bridge.arrive === true && (!settings.arrival || !settings.arrival.mode)) {
@@ -710,7 +713,7 @@ function notify(name, text, contactId) {
         const ch = characters.find(c => c.name === name);
         const icon = ch && ch.avatar && shownAs(name) === name ? (ch.avatar.startsWith('data:') ? ch.avatar : `${location.origin}${ch.avatar}`) : undefined;
         const n = new Notification(shownAs(name), { body: String(text).slice(0, 160), icon, silent: true });
-        n.onclick = () => { window.focus(); openPhone(); if (contactId) openContact(contactId); };
+        n.onclick = () => { window.focus(); openPhone(); if (contactId) openContact(contactId, 'messages'); };
         setTimeout(n.close.bind(n), 12000);
     } catch (e) { console.debug('[Phone] notification error', e); }
 }
@@ -738,6 +741,7 @@ function moveContact(from, to) {
     for (const c of Object.values(settings.chats || {})) if (c?.name === from) c.name = to;
     for (const g of Object.values(settings.groups || {})) if (g?.members) g.members = g.members.map(m => (m === from ? to : m));
     if (settings.current === from) settings.current = to;
+    if (settings.openChat === from) settings.openChat = to;
     saveSettings();
     phoneChanged(from);
     phoneChanged(to);
@@ -984,7 +988,13 @@ function currentContact() {
     settings.current = list[0];
     return settings.current;
 }
-function openContact(id) {
+/** Opens a conversation on the phone's screen. `from` is the screen Back returns to (left out: as it was). */
+function openContact(id, from = '') {
+    if (from) chatFrom = from;
+    keepAppScroll();
+    if (!settings.active[id]) settings.active[id] = true;
+    settings.phoneApp = 'chat';
+    settings.openChat = id;
     lastSig = '';
     phoneWindow = PHONE_PAGE;
     settings.current = id;
@@ -993,6 +1003,8 @@ function openContact(id) {
     saveSettings();
     renderBubbles();
 }
+/** Whether the player has this conversation in front of them: a text that lands there is not a new one. */
+function isReading(id) { return !phoneTucked() && appNow() === 'chat' && currentContact() === id; }
 
 /* ============================================================
    TIME — they must feel the clock and the calendar
@@ -3922,7 +3934,7 @@ async function fireInitiative(contactId, reason, { invite = null } = {}) {
             st.lastInitiative = Date.now();
             st.todayCount = (st.todayCount || 0) + 1;
             st.ignored = (st.ignored || 0) + 1;   // unanswered until the player replies
-            if (currentContact() !== contactId || phoneTucked()) settings.unread[contactId] = (settings.unread[contactId] || 0) + msgs.length;
+            if (!isReading(contactId)) settings.unread[contactId] = (settings.unread[contactId] || 0) + msgs.length;
             saveSettings();
             renderButton();
             notify(msgs[0].name, msgs[0].text, contactId);
@@ -4270,8 +4282,9 @@ function ensureLayer() {
     if (!document.getElementById('rph-layer')) {
         const d = document.createElement('div');
         d.id = 'rph-layer';
-        // .rph-screen is display:contents in the 'arc' skin, so the original layout is
-        // exactly what it was; the status bar, header and home line exist only for phones
+        // .rph-screen is display:contents under the 'arc' skin's bubbles, so that layout is what it was; the status bar
+        // and header exist only for phones. The home screen, the message list, Contacts and Buzz are drawn in
+        // #rph-roster (fork): it stands in for the conversation, and the arc shows it as a plain card.
         d.innerHTML = `
             <div class="rph-screen">
                 <div class="rph-status">
@@ -4279,10 +4292,10 @@ function ensureLayer() {
                     <span class="rph-sicons"><i class="fa-solid fa-signal"></i><i class="fa-solid fa-wifi"></i><i class="fa-solid fa-battery-three-quarters"></i></span>
                 </div>
                 <div class="rph-top">
-                    <i class="fa-solid fa-chevron-left rph-tbtn" id="rph-contacts"></i>
+                    <button type="button" class="rph-tbtn" id="rph-contacts"><i class="fa-solid fa-chevron-left"></i></button>
                     <span class="rph-top-ava"></span>
                     <div class="rph-top-who"><b class="rph-top-name"></b><small class="rph-top-sub"></small></div>
-                    <i class="fa-solid fa-minus rph-tbtn" id="rph-min"></i>
+                    <button type="button" class="rph-tbtn" id="rph-min"><i class="fa-solid fa-minus"></i></button>
                 </div>
                 <div id="rph-tabs"></div>
                 <div id="rph-stack"></div>
@@ -4301,7 +4314,12 @@ function ensureLayer() {
                     <input type="text" id="rph-input" placeholder="" maxlength="800">
                     <i class="fa-solid fa-paper-plane" id="rph-send"></i>
                 </div>
-                <div class="rph-home"></div>
+                <div id="rph-roster"><div id="rph-roster-body"></div></div>
+                <div class="rph-home">
+                    <button type="button" class="rph-navbtn rph-nav-back" aria-label="Back"><i class="fa-solid fa-chevron-left"></i></button>
+                    <button type="button" class="rph-navbtn" id="rph-homebtn"><i class="fa-solid fa-house"></i><span>Home</span></button>
+                    <button type="button" class="rph-navbtn rph-nav-min"><i class="fa-solid fa-minus"></i></button>
+                </div>
             </div>`;
         document.body.appendChild(d);
 
@@ -4309,7 +4327,7 @@ function ensureLayer() {
             // over the contact strip: scroll the contacts sideways, not the history
             const tabs = e.target.closest && e.target.closest('#rph-tabs');
             if (tabs) { tabs.scrollLeft += (e.deltaY || e.deltaX); e.preventDefault(); return; }
-            if (isPhoneSkin()) return;   // a phone screen scrolls natively
+            if (isPhoneSkin() || appNow() !== 'chat') return;   // a phone screen scrolls natively
             const th = currentThread();
             const max = Math.max(0, th.length - settings.visibleCount);
             scrollOffset = Math.max(0, Math.min(max, scrollOffset + (e.deltaY > 0 ? -1 : 1)));
@@ -4349,23 +4367,68 @@ function ensureLayer() {
             e.stopPropagation();
             if (e.key === 'Enter' && !e.isComposing) sendFromBar();
         });
-        $('#rph-contacts').on('click', () => { renderRoster(); $('#rph-roster').toggleClass('visible'); });
-        $('#rph-min').on('click', () => {
-            settings.phoneMin = true; saveSettings();
-            $('#rph-roster').removeClass('visible');
-            renderBubbles(); renderButton();
-        });
+        $(d).find('#rph-contacts, .rph-nav-back').on('click', goBack);
+        $('#rph-homebtn').on('click', () => goApp('home'));
+        $(d).find('#rph-min, .rph-nav-min').on('click', tuckPhone);
+        // SillyTavern's own keys stay out of what is typed on the phone
+        document.getElementById('rph-roster').addEventListener('keydown', (e) => { if (e.target.closest('input, textarea, select')) e.stopPropagation(); });
         setupPhoneDrag(d);
         document.getElementById('rph-stack').addEventListener('click', onStackClick);
         document.getElementById('rph-stack').addEventListener('scroll', onStackScroll, { passive: true });
     }
     $('#rph-input').attr('placeholder', t(pendingFiles.length ? 'caption_ph' : 'ph'));
     $('#rph-attach').attr('title', t('attach'));
-    $('#rph-contacts').attr('title', t('contacts'));
-    $('#rph-min').attr('title', t('minimize'));
+    $('#rph-min, #rph-layer .rph-nav-min').attr({ title: t('minimize'), 'aria-label': t('minimize') });
 }
 
-function phoneTucked() { return isPhoneSkin() && !!settings.phoneMin; }
+function phoneTucked() { return !!settings.phoneMin; }
+function tuckPhone() { keepAppScroll(); settings.phoneMin = true; saveSettings(); renderBubbles(); renderButton(); }
+
+/* ============================================================
+   THE PHONE'S SCREENS (fork, Dec 26 2026)
+   settings.phoneApp is the screen the phone is on. Home holds the apps; Messages is the list of conversations and
+   'chat' is one of them (the bubbles and the bar below); Contacts and Buzz are drawn by renderRoster. Every screen
+   has Home in the strip at the bottom, and Back in the header goes one step.
+   ============================================================ */
+let profileFrom = 0;         // where the contact list was when a profile was opened over it
+let chatFrom = 'messages';   // the screen a conversation was opened from: Back returns to it
+const appScroll = {};        // how far each screen was scrolled, so Back lands where it was left
+let shownScreen = '';        // the screen, chat and way in that #rph-roster holds now
+
+/** The screen to draw. A conversation whose contact is not on the phone here (another chat, muted, deleted) shows the list. */
+function appNow() {
+    if (settings.phoneApp !== 'chat') return PHONE_APPS.includes(settings.phoneApp) ? settings.phoneApp : 'home';
+    if (!settings.openChat || !contactList().includes(settings.openChat)) return 'messages';
+    settings.current = settings.openChat;
+    return 'chat';
+}
+function keepAppScroll() {
+    const el = document.getElementById('rph-roster');
+    const app = shownScreen.split('|')[0];
+    if (el && app) appScroll[app] = el.scrollTop;
+}
+/** Goes to a screen. `keep` lands where it was left; otherwise it starts at the top. */
+function goApp(app, { keep = false } = {}) {
+    keepAppScroll();
+    if (!keep) appScroll[app] = 0;
+    settings.phoneApp = app;
+    shownScreen = '';
+    saveSettings();
+    if (app === 'chat' && appNow() === 'chat') delete settings.unread[settings.openChat];
+    renderBubbles(true);
+}
+function goBack() {
+    const app = appNow();
+    if (app === 'chat') { goApp(chatFrom, { keep: true }); return; }
+    if (app === 'buzz' && buzz.back()) return;
+    if (app === 'contacts' && rosterProfile) { rosterProfile = ''; shownScreen = ''; appScroll.contacts = profileFrom; goApp('contacts', { keep: true }); return; }
+    goApp('home', { keep: true });
+}
+/** What Back says it does, for its tooltip and for screen readers. */
+function backLabel(app) {
+    const to = app === 'chat' ? chatFrom : app === 'buzz' && buzz.deep() ? 'buzz' : app === 'contacts' && rosterProfile ? 'contacts' : 'home';
+    return `Back to ${{ messages: 'Messages', contacts: t('roster'), buzz: 'Buzz' }[to] || 'Home'}`;
+}
 
 // Phone skins: drag the phone by its status bar / header. The position is the same
 // offsetRight / offsetTop the panel already has, so both stay in sync.
@@ -4383,7 +4446,7 @@ function setupPhoneDrag(layer) {
         layer.style.top = drag.top + 'px';
     };
     layer.addEventListener('pointerdown', (e) => {
-        if (!isPhoneSkin() || e.button !== 0 || window.innerWidth <= 600) return;
+        if (!layer.classList.contains('rph-phone') || e.button !== 0 || window.innerWidth <= 600) return;
         const grip = e.target.closest && e.target.closest('.rph-status, .rph-top');
         if (!grip || e.target.closest('.rph-tbtn, button, input, select, textarea, [data-nodrag]')) return;
         const r = layer.getBoundingClientRect();              // the only read
@@ -4473,9 +4536,17 @@ function clearWallpaper() {
 }
 
 // header of the phone skins: who this conversation is with, and whether they are typing
-function renderPhoneTop(cur) {
+function renderPhoneTop(cur, app = appNow()) {
     const ava = document.querySelector('#rph-layer .rph-top-ava');
     if (!ava) return;
+    const back = backLabel(app);
+    $('#rph-layer').find('#rph-contacts, .rph-nav-back').attr({ title: back, 'aria-label': back });
+    if (app !== 'chat') {
+        const [name, sub] = app === 'buzz' ? buzz.title() : app === 'contacts' ? [rosterProfile ? 'Profile' : t('roster'), ''] : [app === 'messages' ? 'Messages' : '', ''];
+        $('#rph-layer .rph-top-name').text(name);
+        $('#rph-layer .rph-top-sub').text(sub).removeClass('typing');
+        return;
+    }
     const label = cur ? contactLabel(cur) : t('title');
     const avaHtml = !cur ? '<span class="rph-ava rph-ava-npc"><i class="fa-solid fa-mobile-screen-button"></i></span>'
         : isGroup(cur) ? `<span class="rph-ava rph-ava-npc" style="background:#3c5a8a"><i class="fa-solid fa-users"></i></span>` : avatarHtml(cur);
@@ -4559,22 +4630,38 @@ function renderBubbles(force) {
     const stack = document.getElementById('rph-stack');
     if (!layer || !stack) return;
 
+    const app = appNow();
+    const inApp = app !== 'chat';
     const phone = isPhoneSkin();
     const wall = phone && !!settings.wallKey;
     const skin = effectiveSkin();
-    const skinCls = 'rph-skin-' + (skin || 'arc') + (phone ? ' rph-phone' : '') + (!phone && settings.lite ? ' rph-lite' : '') + (wall ? ' has-wall' : '');
+    // the arc has no phone around it: its other screens use the phone's layout as a plain card (rph-frameless)
+    const framed = phone || inApp;
+    const skinCls = 'rph-skin-' + (skin || 'arc') + (framed ? ' rph-phone' : '') + (framed && !phone ? ' rph-frameless' : '') + (inApp ? ` rph-inapp rph-at-${app}` : '') + (!phone && settings.lite ? ' rph-lite' : '') + (wall ? ' has-wall' : '');
     if (layer.className.replace(/\s*dragging/, '') !== skinCls) layer.className = skinCls + (layer.classList.contains('dragging') ? ' dragging' : '');
     if (wall) applyWallpaper(layer);
-    applyContactAccent(layer);
+    applyContactAccent(layer, !inApp);
     if (document.body.dataset.rphSkin !== skin) document.body.dataset.rphSkin = skin || 'arc';   // roster/diary follow the skin
-    layer.style.display = settings.enabled && !phoneTucked() ? '' : 'none';
-    if (phone) { if (!layer.classList.contains('dragging')) placePhone(layer); }
+    const out = settings.enabled && !phoneTucked();
+    layer.style.display = out ? '' : 'none';
+    // on a small screen the phone fills it: the corner buttons would lie over its lists and switches
+    document.body.toggleAttribute('data-rph-cover', out && framed);
+    if (framed) { if (!layer.classList.contains('dragging')) placePhone(layer); }
     else {
         layer.style.width = ''; layer.style.height = '';
         layer.style.right = settings.offsetRight + 'px';
         layer.style.top = settings.offsetTop + 'px';
     }
     if (!settings.enabled) return;
+    if (inApp) {
+        // the conversation waits as it is, half-written edits and all; coming back draws it anew
+        lastSig = '';
+        renderPhoneClock();
+        renderRoster({ passive: true });
+        renderPhoneTop('', app);
+        return;
+    }
+    shownScreen = '';
 
     renderTabs();
     const th = currentThread();
@@ -4589,7 +4676,8 @@ function renderBubbles(force) {
     const slice = th.slice(start, end);
 
     const cur = currentContact() || '';
-    if (phone) { renderPhoneClock(); renderPhoneTop(cur); }
+    if (phone) renderPhoneClock();
+    renderPhoneTop(cur, app);
     const lastTs = th.length ? th[th.length - 1].ts : 0;
     const sig = [cur, th.length, lastTs, busy, scrollOffset, settings.bubbleWidth, settings.arcDepth,
         settings.visibleCount, settings.fade, settings.offsetRight, settings.offsetTop, settings.language,
@@ -4965,21 +5053,12 @@ function renderButton() {
     if (btn.length === 0) {
         btn = $(`<div class="rpg-floating-btn" id="rph-btn" title="${escapeHtml(t('hdr'))}" style="position:static; margin:0;"><i class="fa-solid fa-mobile-screen-button"></i></div>`);
         container.prepend(btn);
-        if ($('#rph-roster').length === 0) $('body').append('<div id="rph-roster"><div id="rph-roster-body"></div></div>');
+        // the button brings the phone out, always on its home screen, and puts it away again
         btn.on('click', () => {
-            // a tucked-away phone comes back first; otherwise the button opens the roster as before
-            if (phoneTucked()) {
-                settings.phoneMin = false;
-                const cur = currentContact();
-                if (cur) delete settings.unread[cur];
-                saveSettings(); renderBubbles(true); renderButton();
-                return;
-            }
-            renderRoster(); $('#rph-roster').toggleClass('visible');
-        });
-        $(document).off('click.rphRoster').on('click.rphRoster', (e) => {
-            if (!document.body.contains(e.target)) return;
-            if (!e.target.closest('#rph-roster') && !e.target.closest('#rph-btn') && !e.target.closest('#rph-contacts')) $('#rph-roster').removeClass('visible');
+            if (!phoneTucked()) { tuckPhone(); return; }
+            settings.phoneMin = false;
+            goApp('home');
+            renderButton();
         });
     }
     btn.toggle(!!settings.enabled);
@@ -4991,7 +5070,7 @@ function renderButton() {
         badge.text(unread > 9 ? '9+' : unread);
     } else badge.remove();
     btn.toggleClass('tucked', phoneTucked());
-    btn.attr('title', phoneTucked() ? t('phone_back') : t('hdr'));
+    btn.attr('title', phoneTucked() ? t('phone_back') : t('minimize'));
 }
 
 // the small editor under a card in «Кто на связи»
@@ -5154,7 +5233,7 @@ let rosterFilter = '';
  * One contact's profile, in place of the list (fork, Contacts): favourite, message, call, mute, groups, the pictures they
  * sent, and saving them. A call is a voice message they answer out loud, so it needs the phone's text to speech.
  */
-function renderProfile(body, n) {
+function renderProfile(body, n, passive = false) {
     const away = awayFromScene();
     const seed = onlineSeedNow();
     const muted = isMuted(n); const saved = isSaved(n); const fav = isFav(n);
@@ -5164,8 +5243,7 @@ function renderProfile(body, n) {
     const canJoin = groups.filter(id => !inGroups.includes(id));
     const pics = (Array.isArray(settings.threads[n]) ? settings.threads[n] : []).filter(m => m && m.who === 'char' && (m.gen || m.imgKey)).slice(-9).reverse();
     const tts = !!settings.tts;
-    const html = `<div class="rph-roster-title"><button type="button" class="rph-prof-back menu_button" aria-label="Back to Contacts"><i class="fa-solid fa-chevron-left"></i> ${escapeHtml(t('roster'))}</button><span>Profile</span></div>
-    <div class="rph-prof">
+    const html = `<div class="rph-prof">
         <div class="rph-prof-top">
             <span class="rph-prof-ava">${avatarHtml(n, { real: true })}</span>
             <b class="rph-prof-name">${escapeHtml(n)}</b>
@@ -5186,12 +5264,10 @@ function renderProfile(body, n) {
         ${pics.length ? '<button type="button" class="menu_button rph-prof-gallery"><i class="fa-solid fa-images"></i> All their pictures</button>' : ''}
         <button type="button" class="menu_button rph-prof-save">${saved ? 'Remove from contacts' : 'Save as a contact'}</button>
     </div>`;
-    body.html(html);
-    body[0].dataset.app = 'contacts';
+    if (passive && body[0].__html === html) return;
+    putScreen(body, html);
     body.off('.rph');
     hydrateImages(body[0], false);
-    const back = () => { rosterProfile = ''; renderRoster(); };
-    body.on('click.rph', '.rph-prof-back', back);
     body.on('click.rph', '.rph-prof-fav', () => { if (isFav(n)) delete settings.fav[n]; else settings.fav[n] = true; saveSettings(); renderRoster(); });
     body.on('click.rph', '.rph-prof-mute', () => { setMuted(n, !isMuted(n)); renderRoster(); renderBubbles(true); });
     body.on('click.rph', '.rph-prof-save', () => { setSaved(n, !isSaved(n)); renderRoster(); renderBubbles(true); });
@@ -5203,15 +5279,14 @@ function renderProfile(body, n) {
         if (!out.ok) toastr.info(out.reason, PRODUCT_NAME);
         saveSettings(); renderRoster();
     });
-    const talk = () => { settings.active[n] = true; rosterProfile = ''; openContact(n); $('#rph-roster').removeClass('visible'); };
+    const talk = () => { settings.active[n] = true; openContact(n, 'contacts'); };
     body.on('click.rph', '.rph-prof-msg', talk);
     body.on('click.rph', '.rph-prof-call', () => { if (!settings.tts) return; talk(); void askForVoiceMessage(); });
 }
 
 /* ============================================================
    HOME SCREEN AND BUZZ (fork, Dec 25 2026)
-   The apps drawer opens on a home screen with Messages, Contacts and Buzz (modules/phone/buzz.js), or on the app
-   last used there. The icons are the ones picked on the design canvas (modules/phone/phone-icons.js).
+   The home screen has Messages, Contacts and Buzz (modules/phone/buzz.js), the story's clock, and who has texted. The icons are the ones picked on the design canvas (modules/phone/phone-icons.js).
    ============================================================ */
 const buzz = createBuzz({
     settings: () => settings,
@@ -5244,9 +5319,13 @@ const buzz = createBuzz({
     storyMs: () => sceneClock(undefined, 'phone')?.ms ?? null,
     lang: genLang, persona: personaBlock,
     ago: (ts, sc) => agoLabel(ts, sc, ''),
-    message: (n) => { settings.active[n] = true; settings.phoneApp = 'contacts'; saveSettings(); openContact(n); $('#rph-roster').removeClass('visible'); },
-    home: () => { settings.phoneApp = 'home'; saveSettings(); renderRoster(); },
-    close: () => $('#rph-roster').removeClass('visible'),
+    message: (n) => openContact(n, 'buzz'),
+    // the phone is out and on Buzz: what is drawn is being looked at
+    looking: () => !!settings.enabled && !phoneTucked() && appNow() === 'buzz',
+    changed: () => renderPhoneTop('', appNow()),
+    news: () => { if (appNow() === 'home') renderRoster({ passive: true }); },
+    // whether there is an AI to write with: the phone's own connection, or SillyTavern's
+    aiReady: () => !!settings.profileId || getContext().onlineStatus !== 'no_connection',
     esc: escapeHtml,
     toast: (kind, text) => (toastr[kind] || toastr.info)(text, PRODUCT_NAME),
     // the player's own pictures: their persona's WorldKit gallery (the Gallery tab on their profile)
@@ -5268,36 +5347,122 @@ const buzz = createBuzz({
     },
 });
 
-function renderHome(body) {
-    body.off('.rph');
-    body[0].dataset.app = 'home';
-    const unread = contactList().reduce((a, id) => a + unreadOf(id), 0);
-    const news = buzz.unseen();
+/** Puts a screen's html in place, remembering it, so a look that finds nothing new can leave the page alone. */
+function putScreen(body, html) { body.html(html); body[0].__html = html; }
+
+/** The last thing said in a conversation, in a few words, for the list and the home screen. */
+function previewOf(id) {
+    const th = Array.isArray(settings.threads[id]) ? settings.threads[id] : [];
+    const m = th[th.length - 1];
+    if (!m) return { m: null, words: 'No messages yet' };
+    const kind = classify(m.text);
+    const said = kind.type === 'note' && !kind.text ? kind.caption : stripNamePrefix(kind.text, m.who === 'user' ? null : m.name);
+    const what = m.img || m.imgKey || kind.type === 'image' ? 'Photo' : kind.type === 'voice' ? 'Voice message' : m.file || kind.type === 'file' ? 'File' : '';
+    const words = [what, said].filter(Boolean).join(': ').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const who = m.who === 'user' ? 'You: ' : isGroup(id) && m.name ? `${shownAs(m.name)}: ` : '';
+    return { m, words: who + words };
+}
+/** The conversations on the phone here, the newest first. */
+function conversations() {
+    return contactList().map(id => ({ id, ...previewOf(id) })).sort((a, b) => (b.m?.ts || 0) - (a.m?.ts || 0));
+}
+function convHtml({ id, m, words }) {
+    const un = unreadOf(id);
+    const ava = isGroup(id) ? '<span class="rph-ava rph-ava-npc" style="background:#3c5a8a"><i class="fa-solid fa-users"></i></span>' : avatarHtml(id);
+    const label = contactLabel(id);
+    const typing = busy && busyFor === id;
+    return `<button type="button" class="rph-conv${un ? ' is-new' : ''}" data-id="${escapeHtml(id)}" aria-label="${escapeHtml(label)}${un ? `, ${un} new` : ''}">
+        ${ava}<span class="rph-conv-main"><span class="rph-conv-top"><b>${escapeHtml(label)}</b>${m ? `<small>${escapeHtml(agoLabel(m.ts, m.sc, m.scChat))}</small>` : ''}</span><span class="rph-conv-last">${escapeHtml(typing ? t('typing') : words)}</span></span>${un ? `<b class="rph-conv-new">${un > 99 ? '99+' : un}</b>` : ''}</button>`;
+}
+function bindConversations(body, from) {
+    body.on('click.rph', '.rph-conv', function () { openContact(String($(this).attr('data-id') ?? ''), from); });
+}
+
+function renderHome(body, passive) {
+    const all = conversations();
+    const unread = all.reduce((a, c) => a + unreadOf(c.id), 0);
     const badge = (n) => (n ? `<b class="rph-app-badge">${n > 99 ? '99+' : n}</b>` : '');
-    const app = (id, icon, label, count) => `<button type="button" class="rph-app" data-app="${id}" aria-label="${label}${count ? `, ${count} new` : ''}"><span class="rph-app-ico">${icon}${badge(count)}</span><span class="rph-app-name">${label}</span></button>`;
-    body.html(`<div class="rph-roster-title"><button type="button" class="rph-roster-close" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button><span>Home</span></div>
-        <div class="rph-apps">${app('messages', MESSAGES_ICON, 'Messages', unread)}${app('contacts', CONTACTS_ICON, t('roster'), 0)}${app('buzz', BUZZ_ICON, 'Buzz', news)}</div>`);
-    body.on('click.rph', '.rph-roster-close', () => { $('#rph-roster').removeClass('visible'); });
+    const app = (id, icon, label, count) => `<button type="button" class="rph-app" data-app="${id}" aria-label="${escapeHtml(label)}${count ? `, ${count} new` : ''}"><span class="rph-app-ico">${icon}${badge(count)}</span><span class="rph-app-name">${escapeHtml(label)}</span></button>`;
+    const clock = sceneClock(undefined, 'phone');
+    const d = clock ? new Date(clock.ms) : new Date();
+    const date = clock ? String(clock.dateText || '') : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+    const fresh = all.filter(c => unreadOf(c.id)).slice(0, 3);
+    const html = `<div class="rph-bigclock">${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</div>
+        <div class="rph-bigdate">${escapeHtml(date)}</div>
+        <div class="rph-apps">${app('messages', MESSAGES_ICON, 'Messages', unread)}${app('contacts', CONTACTS_ICON, t('roster'), 0)}${app('buzz', BUZZ_ICON, 'Buzz', buzz.unseen())}</div>
+        ${fresh.length ? `<div class="rph-news">${fresh.map(convHtml).join('')}</div>` : ''}`;
+    if (passive && body[0].__html === html) return;
+    putScreen(body, html);
+    body.off('.rph');
+    bindConversations(body, 'home');
     body.on('click.rph', '.rph-app', function () {
         const id = String($(this).attr('data-app') || '');
-        if (id === 'messages') {
-            $('#rph-roster').removeClass('visible');
-            if (phoneTucked()) { settings.phoneMin = false; saveSettings(); renderBubbles(true); renderButton(); }
-            return;
-        }
-        settings.phoneApp = id === 'buzz' ? 'buzz' : 'contacts';
-        saveSettings();
-        renderRoster();
+        if (!PHONE_APPS.includes(id)) return;
+        if (id === 'contacts') rosterProfile = '';
+        if (id === 'buzz') buzz.start();
+        goApp(id);
     });
 }
 
+function renderMessages(body, passive) {
+    const all = conversations();
+    const html = `<button type="button" class="menu_button rph-newchat"><i class="fa-solid fa-pen-to-square"></i> New message</button>
+        ${all.length ? all.map(convHtml).join('') : `<div class="rph-hint">${phonePeople().length ? 'No conversations yet. Press New message and pick somebody to write to.' : t('no_chars')}</div>`}`;
+    if (passive && body[0].__html === html) return;
+    // somebody texting while a finger or the Tab key is on a row: the same row keeps the focus
+    const held = body[0].contains(document.activeElement) ? document.activeElement.getAttribute('data-id') : null;
+    putScreen(body, html);
+    if (held !== null) [...body[0].querySelectorAll('.rph-conv')].find(r => r.dataset.id === held)?.focus({ preventScroll: true });
+    body.off('.rph');
+    bindConversations(body, 'messages');
+    body.on('click.rph', '.rph-newchat', () => { rosterProfile = ''; goApp('contacts'); });
+}
+
+/** Something in Contacts is half done (an editor is open, a field is being filled in, a delete is armed): only the person's own press redraws it. */
+function contactsInUse(body) {
+    const el = body[0];
+    if ([...el.querySelectorAll('.rph-editrow, .rph-lookrow, .rph-castrow')].some(r => r.style.display !== 'none')) return true;
+    if (el.querySelector('#rph-clear.armed')) return true;
+    if ([...el.querySelectorAll('.rph-grp-new input')].some(i => i.value)) return true;
+    const at = document.activeElement;
+    return Boolean(at && el.contains(at) && at.id !== 'rph-roster-search' && at.matches('input, textarea, select'));
+}
+
 let rosterProfile = '';
-function renderRoster() {
+let rosterChat = null;       // the chat the screens were last drawn for
+/**
+ * Draws the open screen (home, Messages, Contacts or Buzz; a conversation is renderBubbles' own). `passive` is a look
+ * for news, after a text or once a minute: a screen with nothing new, or with something half typed on it, stays as it is.
+ * Going to another screen or another chat always draws.
+ */
+function renderRoster({ passive = false } = {}) {
     const body = $('#rph-roster-body');
-    if (!body.length) return;
-    if (settings.phoneApp === 'home') { renderHome(body); return; }
-    if (settings.phoneApp === 'buzz') { body.off('.rph'); buzz.render(body[0]); return; }
-    body[0].dataset.app = 'contacts';
+    const app = appNow();
+    if (!body.length || app === 'chat') return;
+    const chat = String(getContext().chatId || '');
+    if (rosterChat !== chat) {
+        // another chat, other people: nothing typed or opened for the last one stays
+        if (rosterChat !== null) { rosterProfile = ''; rosterFilter = ''; for (const k of Object.keys(appScroll)) delete appScroll[k]; buzz.chatChanged(rosterChat, chat); shownScreen = ''; }
+        rosterChat = chat;
+    }
+    const screen = `${app}|${chat}`;
+    const moved = screen !== shownScreen;
+    const scroller = document.getElementById('rph-roster');
+    if (moved) {
+        if (body[0].contains(document.activeElement)) document.activeElement.blur();   // a field left this way saves itself
+        body.off('.rph');
+        body[0].dataset.app = app;
+        shownScreen = screen;
+    }
+    const look = passive && !moved;
+    if (app === 'home') renderHome(body, look);
+    else if (app === 'messages') renderMessages(body, look);
+    else if (app === 'buzz') buzz.render(body[0]);
+    else if (!look || !contactsInUse(body)) renderContacts(body, look);
+    if (moved && scroller) scroller.scrollTop = appScroll[app] || 0;
+    if (!passive) renderPhoneTop('', app);
+}
+function renderContacts(body, passive) {
     followContacts();
     // Contacts (fork, src/phone-contacts-core.js): everybody of this chat is listed, and can text unless muted. Characters
     // (or whole factions) switched off for this chat are not: the Characters menu is where they come back. Only the player
@@ -5306,7 +5471,7 @@ function renderRoster() {
     const seed = onlineSeedNow();
     const list = phonePeople();
     if (rosterProfile && !list.includes(rosterProfile)) rosterProfile = '';
-    if (rosterProfile) { renderProfile(body, rosterProfile); return; }
+    if (rosterProfile) { renderProfile(body, rosterProfile, passive); return; }
     const on = (n) => away(n) && onlineNow(n, seed);
     const sortMode = CONTACT_SORTS.includes(settings.rosterSort) ? settings.rosterSort : 'online';
     const order = factionOrder();
@@ -5317,7 +5482,7 @@ function renderRoster() {
     // Somebody not saved who has texted: the number shows on the phone, so it is listed first, to be saved or muted.
     const numbers = list.filter(n => !isSaved(n) && Array.isArray(settings.threads[n]) && settings.threads[n].length);
 
-    let html = `<div class="rph-roster-title"><button type="button" class="rph-roster-close" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button><button type="button" class="menu_button rph-app-home" aria-label="Home" title="Home"><i class="fa-solid fa-table-cells-large"></i></button><span><i class="fa-solid fa-address-book"></i> ${t('roster')}</span></div>`;
+    let html = '';
     const gid = groupContactId();
     html += `<div class="rph-roster-searchrow"><input type="search" id="rph-roster-search" class="text_pole" placeholder="Search ${list.length} people by name or faction" value="${escapeHtml(rosterFilter)}" autocomplete="off"><span class="rph-roster-count">${q ? `${shown.length} of ${list.length}` : `<i class="rph-dot on"></i> Online now: ${list.filter(on).length} of ${list.length}`}</span><select id="rph-roster-sort" class="text_pole" title="How Contacts are sorted" aria-label="Sort"><option value="online"${sortMode === 'online' ? ' selected' : ''}>Online first</option><option value="faction"${sortMode === 'faction' ? ' selected' : ''}>By faction</option><option value="az"${sortMode === 'az' ? ' selected' : ''}>A to Z</option></select></div>`;
     html += '<div class="rph-hint rph-contacts-hint">Everyone here can text you while online. The switch mutes them. The star saves them, so they show by name, not as a number.</div>';
@@ -5325,7 +5490,7 @@ function renderRoster() {
         html += '<div class="rph-roster-letter">New numbers</div>';
         html += numbers.map(n => `<div class="rph-row rph-number">
             <span class="rph-ava rph-ava-npc rph-ava-unknown" style="background:#636366">#</span>
-            <span class="rph-row-name rph-open" data-open="${escapeHtml(n)}" title="${escapeHtml(t('open_chat'))}"><span class="rph-rn">${escapeHtml(unknownNumber(n))}</span><small class="rph-status">Texted you · not saved</small></span>
+            <span class="rph-row-name rph-open" data-open="${escapeHtml(n)}" title="${escapeHtml(t('open_chat'))}"><span class="rph-rn">${escapeHtml(unknownNumber(n))}</span><small class="rph-seen">Texted you · not saved</small></span>
             <button type="button" class="menu_button rph-save-btn" data-name="${escapeHtml(n)}">Save</button>
             <button type="button" class="menu_button rph-mute-btn" data-name="${escapeHtml(n)}">${isMuted(n) ? 'Unmute' : 'Mute'}</button>
         </div>`).join('');
@@ -5341,7 +5506,7 @@ function renderRoster() {
         return `${headHtml}
         <div class="rph-row${muted ? ' is-muted' : ''}">
             <span class="rph-ava-wrap">${avatarHtml(n, { real: true })}<i class="rph-dot${on(n) ? ' on' : ''}"></i></span>
-            <span class="rph-row-name rph-open" data-open="${escapeHtml(n)}" title="${escapeHtml(t('open_chat'))}"><span class="rph-rn">${escapeHtml(n)}${isFav(n) ? ' <i class="fa-solid fa-star rph-fav-mark" title="Favourite"></i>' : ''}${settings.active[n] && unreadOf(n) ? ` <b class="rph-unread">•</b>` : ''}</span><small class="rph-status">${escapeHtml(status)}</small></span>
+            <span class="rph-row-name rph-open" data-open="${escapeHtml(n)}" title="${escapeHtml(t('open_chat'))}"><span class="rph-rn">${escapeHtml(n)}${isFav(n) ? ' <i class="fa-solid fa-star rph-fav-mark" title="Favourite"></i>' : ''}${settings.active[n] && unreadOf(n) ? ` <b class="rph-unread">•</b>` : ''}</span><small class="rph-seen">${escapeHtml(status)}</small></span>
             <i class="fa-regular fa-id-card rph-prof-btn" data-name="${escapeHtml(n)}" title="Profile" role="button" tabindex="0" aria-label="${escapeHtml(n)}: profile"></i>
             <i class="fa-${saved ? 'solid' : 'regular'} fa-star rph-save-btn${saved ? ' on' : ''}" data-name="${escapeHtml(n)}" title="${saved ? 'Saved as a contact: shows by name. Press to remove.' : 'Not saved: texts show as a number. Press to save.'}" role="button" tabindex="0" aria-pressed="${saved}"></i>
             ${settings.active[n] ? `<i class="fa-solid fa-image-portrait rph-look-btn" data-name="${escapeHtml(n)}" title="${escapeHtml(t('look_title'))}"></i>` : ''}
@@ -5372,14 +5537,15 @@ function renderRoster() {
     // the whole list instead of one per row on every redraw.
     const scroller = document.getElementById('rph-roster');
     const keepTop = scroller ? scroller.scrollTop : 0;
-    body.html(html);
+    if (passive && body[0].__html === html) return;
+    const search = document.activeElement?.id === 'rph-roster-search' ? document.activeElement.selectionStart : null;
+    putScreen(body, html);
     { const warn = buildPersonaWarning(); if (warn) body.prepend(warn); }
     if (scroller) scroller.scrollTop = keepTop;
+    if (search !== null) { const box = document.getElementById('rph-roster-search'); box?.focus({ preventScroll: true }); try { box?.setSelectionRange(search, search); } catch { /* search inputs may refuse a selection */ } }
     body.off('.rph');
     bindOwnGroups(body);
 
-    body.on('click.rph', '.rph-roster-close', () => { $('#rph-roster').removeClass('visible'); });
-    body.on('click.rph', '.rph-app-home', () => { settings.phoneApp = 'home'; saveSettings(); renderRoster(); });
     body.on('keydown.rph', '#rph-roster-search', e => e.stopPropagation());
     body.on('change.rph', '#rph-roster-sort', function () {
         settings.rosterSort = CONTACT_SORTS.includes(this.value) ? this.value : 'online';
@@ -5409,8 +5575,12 @@ function renderRoster() {
     });
     body.on('click.rph', '.rph-prof-btn', function (e) {
         e.stopPropagation();
+        keepAppScroll();
+        const list = appScroll.contacts;
         rosterProfile = String($(this).attr('data-name') ?? '');
         renderRoster();
+        document.getElementById('rph-roster').scrollTop = 0;
+        profileFrom = list;
     });
     body.on('click.rph', '.rph-toggle', function () {
         const n = String($(this).attr('data-name') ?? '');
@@ -5530,11 +5700,10 @@ function renderRoster() {
         } catch (e) { toastr.warning(t('look_err', { m: e.message || '' })); }
         if (row.isConnected) renderLookEditor(row, row.dataset.name, row.dataset.who);
     });
-    body.on('click.rph', '.rph-open-chat', function () { openContact(String($(this).attr('data-id') ?? '')); renderRoster(); });
+    body.on('click.rph', '.rph-open-chat', function () { openContact(String($(this).attr('data-id') ?? ''), 'contacts'); });
     body.on('click.rph', '.rph-chat-new', function () {
         const id = newChatWith(String($(this).attr('data-name') ?? ''));
-        openContact(id);
-        renderRoster();
+        openContact(id, 'contacts');
     });
     body.on('click.rph', '.rph-chat-rename', function () {
         const id = String($(this).attr('data-id') ?? '');
@@ -5560,9 +5729,7 @@ function renderRoster() {
     });
     body.on('click.rph', '.rph-open', function () {
         const id = String($(this).attr('data-open') ?? '');
-        if (!settings.active[id]) { settings.active[id] = true; }
-        openContact(id);
-        renderRoster();
+        openContact(id, 'contacts');
     });
     // two presses: the first arms the button for 3 s, the second wipes — one stray
     // click used to erase a whole conversation with no way back
@@ -5934,7 +6101,7 @@ function setupUI() {
     };
 
     $('#rph-enabled').prop('checked', settings.enabled).on('change', function () {
-        settings.enabled = this.checked; saveSettings(); renderButton(); renderBubbles();
+        settings.enabled = this.checked; settings.phoneApp = 'home'; saveSettings(); renderButton(); renderBubbles();
         if (this.checked && typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission();
     });
     $('#rph-lang').val(settings.language).on('change', function () {
@@ -6380,7 +6547,7 @@ jQuery(() => {
     // (a page reload); one more look then, cheap — nothing is redrawn unless a picture changed
     for (const ev of [event_types.APP_READY, event_types.CHARACTER_PAGE_LOADED]) if (ev) eventSource.on(ev, () => renderBubbles());
     let resizeT = null;
-    window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (isPhoneSkin()) renderBubbles(); }, 120); });
+    window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (isPhoneSkin() || appNow() !== 'chat') renderBubbles(); }, 120); });
 
     // the initiative engine keeps ticking regardless of which chat is open — or none at all
     setInterval(initiativeTick, 60000);
