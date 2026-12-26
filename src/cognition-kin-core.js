@@ -723,6 +723,31 @@ export function groupView(world, cards, group) {
     };
 }
 
+/** Everyone a person is close to: parents and their partners, siblings, children, grandparents, grandchildren, aunts, uncles, nieces, nephews and cousins. */
+const NEAR_RELS = new Set(['parent', 'stepparent', 'partner', 'sibling', 'half', 'stepsibling', 'child', 'stepchild', 'grandparent', 'grandchild', 'auntuncle', 'nibling', 'cousin']);
+
+/**
+ * One person's part of the tree, for the "Whose family" filter: the world with only their family.
+ * @param {string} reach 'near': their close family; 'all': everyone joined to them by any chain of links.
+ */
+export function personView(world, key, reach = 'near') {
+    if (!key || !personOf(world, key)) return world;
+    const keep = new Set([key]);
+    if (reach === 'all') {
+        for (let before = 0; before !== keep.size;) {
+            before = keep.size;
+            for (const l of world.parents) if (keep.has(l.parent) || keep.has(l.child)) { keep.add(l.parent); keep.add(l.child); }
+            for (const l of world.partners) if (keep.has(l.a) || keep.has(l.b)) { keep.add(l.a); keep.add(l.b); }
+        }
+    } else for (const r of relativesOf(world, key)) if (NEAR_RELS.has(r.rel)) keep.add(r.key);
+    return {
+        ...world,
+        people: world.people.filter(p => keep.has(p.key)),
+        parents: world.parents.filter(l => keep.has(l.parent) && keep.has(l.child)),
+        partners: world.partners.filter(l => keep.has(l.a) && keep.has(l.b)),
+    };
+}
+
 /** The circles a group filter shows: those with a member of the group, and the circles they sit inside. */
 export function groupCircles(world, cards, group) {
     if (group === null || group === undefined) return world.circles;

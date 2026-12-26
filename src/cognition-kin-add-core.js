@@ -10,7 +10,7 @@
  */
 
 import {
-    personOf, parentProblem, normalizeParentLink, normalizePartnerLink, addUnknownPerson, relativesOf,
+    personOf, parentProblem, normalizeParentLink, normalizePartnerLink, addUnknownPerson, relativesOf, normalizeSecret, normalizePairSecret, pairSecretOf,
 } from './cognition-kin-core.js';
 
 export const ADD_RELS = Object.freeze(['parent', 'partner', 'child', 'sibling', 'stepsibling', 'auntuncle', 'cousin']);
@@ -56,6 +56,20 @@ function joinAsSiblings(world, a, b, nameOf, made) {
         added++;
     }
     return added ? '' : 'Those two are already siblings.';
+}
+
+/**
+ * Keeps secret what two people are to each other: on their own link when they have one (parent,
+ * child, partner), else on everything between them (siblings, cousins, an aunt).
+ */
+export function keepSecret(world, a, b, { knownBy = [], cover = '' } = {}) {
+    const secret = normalizeSecret({ on: true, knownBy, cover });
+    const link = world.parents.find(l => (l.parent === a && l.child === b) || (l.parent === b && l.child === a))
+        || world.partners.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a));
+    if (link) { link.secret = secret; return; }
+    const had = pairSecretOf(world, a, b);
+    world.pairSecrets = (world.pairSecrets || []).filter(x => x !== had);
+    world.pairSecrets.push(normalizePairSecret({ id: had?.id, a, b, knownBy: secret.knownBy, cover: secret.cover }));
 }
 
 /**

@@ -4373,6 +4373,7 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-ft-card.is-unknown .snpc-ft-card-name { font-style: italic; }
 .snpc-ft-rel-line { display: flex; align-items: stretch; gap: 4px; }
 .snpc-ft-rel-line > .snpc-ft-rel { flex: 1 1 auto; min-width: 0; }
+.snpc-ft-add .snpc-kin-secret:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
 .snpc-ft-pair-lock { flex: none; opacity: 0.55; }
 .snpc-ft-pair-lock.is-on { opacity: 1; color: var(--snpc-ft-secret); }
 .snpc-ft-pair { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px dotted var(--snpc-ft-secret); border-radius: 8px; }

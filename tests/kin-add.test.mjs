@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    normalizeWorld, ensurePerson, relativesOf, partOf, kinNames, familyLines, kinTies, worldToFile, worldFromFile, mergeWorld, pairSecretOf, normalizePairSecret,
+    normalizeWorld, ensurePerson, relativesOf, partOf, kinNames, familyLines, kinTies, worldToFile, worldFromFile, mergeWorld, pairSecretOf, normalizePairSecret, personView,
 } from '../src/cognition-kin-core.js';
-import { addRelative, nameUnknown, throughOptions } from '../src/cognition-kin-add-core.js';
+import { addRelative, keepSecret, nameUnknown, throughOptions } from '../src/cognition-kin-add-core.js';
 import { familyGroups, treeLayout, TREE } from '../src/cognition-kin-layout-core.js';
 import { makeRoster } from '../src/cognition-store-core.js';
 
@@ -166,4 +166,38 @@ test('an unknown made from an unknown is named for the nearest known person', ()
     addRelative(w, sib.key, { rel: 'partner', unknown: true }, names());
     assert.ok(w.people.some(p => p.name === "Unknown partner in Edelgard's family"));
     assert.ok(!w.people.some(p => /Unknown \w+ of Unknown/.test(p.name)));
+});
+
+test('a cousin added as a secret is known only to the people listed', () => {
+    const { w, k, nameOf } = setup('Wren Halloway', 'Finn Marsh', 'Ada');
+    assert.ok(addRelative(w, k['Wren Halloway'], { rel: 'cousin', other: k['Finn Marsh'] }, nameOf).ok);
+    keepSecret(w, k['Wren Halloway'], k['Finn Marsh'], { knownBy: [k.Ada], cover: 'Old friends.' });
+    keepSecret(w, k['Finn Marsh'], k['Wren Halloway'], { knownBy: [k.Ada], cover: 'Old friends.' });
+    assert.equal(w.pairSecrets.length, 1, 'said twice, kept once');
+    const lines = viewer => familyLines(w, k['Wren Halloway'], kinNames(w, []).nameOf, { viewer }).map(x => x.line);
+    assert.deepEqual(lines(null), []);
+    assert.deepEqual(lines(k['Wren Halloway']), []);
+    assert.equal(lines(k.Ada).length, 1);
+});
+
+test('a secret parent keeps the secret on the link itself', () => {
+    const { w, k, nameOf } = setup('Wren Halloway', 'Aldous');
+    addRelative(w, k['Wren Halloway'], { rel: 'parent', other: k.Aldous, kind: 'birth' }, nameOf);
+    keepSecret(w, k['Wren Halloway'], k.Aldous, { knownBy: [k.Aldous] });
+    assert.equal(w.pairSecrets.length, 0);
+    assert.deepEqual([w.parents[0].secret.on, w.parents[0].secret.knownBy], [true, [k.Aldous]]);
+});
+
+test('one person\'s family: close, or everyone related', () => {
+    const { w, k, nameOf } = setup('Wren', 'Mother', 'Cousin of Mother', 'Child of Cousin', 'Stranger', 'Child of Stranger');
+    addRelative(w, k.Wren, { rel: 'parent', other: k.Mother, kind: 'birth' }, nameOf);
+    addRelative(w, k.Mother, { rel: 'cousin', other: k['Cousin of Mother'] }, nameOf);
+    addRelative(w, k['Cousin of Mother'], { rel: 'child', other: k['Child of Cousin'], kind: 'birth' }, nameOf);
+    addRelative(w, k.Stranger, { rel: 'child', other: k['Child of Stranger'], kind: 'birth' }, nameOf);
+    const names = (...a) => personView(w, ...a).people.filter(p => !p.unknown).map(p => p.name).sort();
+    assert.deepEqual(names(k.Wren), ['Mother', 'Wren']);
+    assert.deepEqual(names(k.Mother), ['Cousin of Mother', 'Mother', 'Wren']);
+    assert.deepEqual(names(k.Wren, 'all'), ['Child of Cousin', 'Cousin of Mother', 'Mother', 'Wren']);
+    assert.equal(personView(w, 'n:nobody'), w);
+    assert.equal(treeLayout(personView(w, k.Mother), nameOf).families.length, 1, 'the cousin stays joined to her');
 });

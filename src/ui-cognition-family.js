@@ -3,7 +3,7 @@ import { cognitionSettings, cognitionStore } from './cognition.js';
 import { getSettings } from './settings.js';
 import {
     PARENT_KINDS, PARTNER_KINDS, ensurePerson, personKey, personOf, kinNames, parentProblem,
-    normalizeParentLink, normalizePartnerLink, relativesOf, kinLabel, removePerson, groupView, groupCircles,
+    normalizeParentLink, normalizePartnerLink, relativesOf, kinLabel, removePerson, groupView, personView, groupCircles,
 } from './cognition-kin-core.js';
 import { normalizeCircle, circleById, canNest, pathOf, setMember, removeCircle, renameCircle, membersOf, countsIn, isFormer, rankedMembers } from './cognition-circles-core.js';
 import { canonWorld, chatWorld, cardsOf, storyChanges, worldList, chatStandings, forgetStandingOf } from './cognition-kin.js';
@@ -15,7 +15,7 @@ import { changeCanon, linkEditor, canonLabel, chatCopySwitch } from './ui-cognit
 import { personPicker } from './ui-cognition-pick.js';
 import { isUnlisted } from './cognition-pick-core.js';
 import { circleNoteText } from './cognition-kin-recall-core.js';
-import { addRelative, nameUnknown, throughOptions, unknownWhat } from './cognition-kin-add-core.js';
+import { addRelative, keepSecret, nameUnknown, throughOptions, unknownWhat } from './cognition-kin-add-core.js';
 import { exportKinPart, importKinPart } from './cognition-kin.js';
 import { pairSecretOf, normalizePairSecret } from './cognition-kin-core.js';
 import { secretEditor } from './ui-cognition-kin.js';
@@ -135,7 +135,7 @@ function worldPicker(ctx, extra = []) {
     if ((getSettings().characters || []).some(c => c?.id && !c.category)) pick.append(new Option('No group', ''));
     const now = shownGroup();
     pick.value = now === null ? EVERYONE : now;
-    pick.addEventListener('change', () => { group = pick.value === EVERYONE ? null : pick.value; famSel = ''; famEdit = ''; crSel = ''; crFocus = ''; crFind = ''; ctx.redraw(); });
+    pick.addEventListener('change', () => { group = pick.value === EVERYONE ? null : pick.value; famOf = ''; famSel = ''; famEdit = ''; crSel = ''; crFocus = ''; crFind = ''; ctx.redraw(); });
     bar.append(el('span', 'notes', 'Group:'), pick, ...extra);
     return bar;
 }
@@ -196,6 +196,38 @@ let famNote = '';
 let famFill = null;
 let famView = 'canon';
 let famScroll = { left: 0, top: 0, key: '' };
+/** Whose family the tree shows ('' for the group's or everyone's), and how far it reaches: 'near' or 'all'. */
+let famOf = '';
+let famReach = 'near';
+
+function showFamilyOf(key, ctx) {
+    famOf = key;
+    famScroll = { left: 0, top: 0, key: '' };
+    if (key) { group = null; famZoom = 1; }
+    ctx.redraw();
+}
+
+/** "Family of": one person's family instead of a whole group. */
+function familyOfPicker(rec, nameOf, ctx) {
+    const linked = new Set([...rec.parents.flatMap(l => [l.parent, l.child]), ...rec.partners.flatMap(l => [l.a, l.b])]);
+    const people = rec.people.filter(p => linked.has(p.key) && !p.unknown).map(p => ({ key: p.key, name: nameOf(p.key) })).sort((a, b) => a.name.localeCompare(b.name));
+    if (famOf && !people.some(p => p.key === famOf)) famOf = '';
+    const who = el('select', 'text_pole');
+    who.title = 'Show only one person\'s family';
+    who.setAttribute('aria-label', 'Family of');
+    who.append(new Option('Anyone', ''));
+    for (const p of people) who.append(new Option(p.name, p.key));
+    who.value = famOf;
+    who.addEventListener('change', () => { famSel = who.value; famEdit = ''; showFamilyOf(who.value, ctx); });
+    const reach = el('select', 'text_pole');
+    reach.title = 'Close family: parents, siblings, children, grandparents, aunts, uncles and cousins. Everyone related: whoever is joined to them by any chain of family links.';
+    reach.setAttribute('aria-label', 'How much of the family');
+    reach.append(new Option('Close family', 'near'), new Option('Everyone related', 'all'));
+    reach.value = famReach;
+    reach.hidden = !famOf;
+    reach.addEventListener('change', () => { famReach = reach.value; showFamilyOf(famOf, ctx); });
+    return [el('span', 'notes', 'Family of:'), who, reach];
+}
 
 export function renderFamilyTab(body, ctx) {
     const w = shownWorld(ctx);
@@ -211,16 +243,16 @@ export function renderFamilyTab(body, ctx) {
             extra.push(b);
         }
     }
-    body.append(worldPicker(ctx, extra));
-    const copy = chatCopySwitch(ctx.redraw);
-    if (copy) body.append(copy);
-    if (!cognitionSettings().familyTrees) body.append(el('p', 'notes', 'Family Trees is off in the Cognition settings, so nothing here reaches the story for now.'));
-
     const canon = canonWorld(w);
     const rec = famView === 'story' ? chatWorld(w).world : canon;
     const cards = cardsOf(w);
     const { nameOf, keyOf } = kinNames(rec, cards);
-    const L = treeLayout(groupView(rec, cards, shownGroup()), nameOf);
+    body.append(worldPicker(ctx, [...familyOfPicker(rec, nameOf, ctx), ...extra]));
+    const copy = chatCopySwitch(ctx.redraw);
+    if (copy) body.append(copy);
+    if (!cognitionSettings().familyTrees) body.append(el('p', 'notes', 'Family Trees is off in the Cognition settings, so nothing here reaches the story for now.'));
+
+    const L = treeLayout(famOf ? personView(rec, famOf, famReach) : groupView(rec, cards, shownGroup()), nameOf);
 
     const wrap = el('div', 'snpc-ft');
     const chart = el('div', 'snpc-ft-chart');
@@ -389,6 +421,9 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     who.append(el('span', 'notes', [me?.died ? 'Died' : '', card ? '' : 'No card'].filter(Boolean).join(' · ')));
     head.append(who, button('fa-xmark', '', 'Close', () => { famSel = ''; famEdit = ''; ctx.redraw(); }));
     side.append(head);
+    if (me && !me.unknown && famOf !== key && [...rec.parents, ...rec.partners].some(l => [l.parent, l.child, l.a, l.b].includes(key))) {
+        side.append(button('fa-filter', 'Show only this family', `The tree shows only ${name}'s family`, () => showFamilyOf(key, ctx)));
+    } else if (famOf === key) side.append(button('fa-filter-circle-xmark', 'Show everyone again', '', () => showFamilyOf('', ctx)));
 
     const rels = me ? relativesOf(rec, key).filter(r => CLOSE_RELS.includes(r.rel)) : [];
     const list = el('div', 'snpc-ft-rels');
@@ -491,6 +526,18 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     unknownBox.append(unknown, el('span', '', 'Unknown (nobody knows who yet)'));
     const words = el('select', 'text_pole');
     const pick = personPicker(source, '', { allowUnlisted: true, placeholder: 'Who: type a name…' });
+    // Kept secret from the start: who knows, and what everyone else believes.
+    const secretBox = el('div', 'snpc-kin-secret');
+    const secretRow = el('label', 'snpc-cog-field-check');
+    const secret = el('input');
+    secret.type = 'checkbox';
+    secretRow.append(secret, el('span', '', 'Secret'));
+    const known = el('input', 'text_pole');
+    known.placeholder = 'Who knows (names, with commas). Leave out anyone who does not, even one of the two.';
+    known.title = 'Everyone who knows the truth. Anyone not listed knows only the cover story, or nothing.';
+    const cover = el('input', 'text_pole');
+    cover.placeholder = 'Cover story: what everyone else believes (optional)';
+    secretBox.append(secretRow, known, cover);
     let many = null;
     const fill = () => {
         kind.replaceChildren();
@@ -511,11 +558,13 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
         for (const v of ['n', 'm', 'f']) words.append(new Option(unknownWhat(rel.value, v), v));
         words.hidden = !unknown.checked;
         if (many) many.hidden = !unknown.checked;
-        pick.hidden = unknown.checked;
+        pick.hidden = secretBox.hidden = unknown.checked;
+        known.hidden = cover.hidden = !secret.checked;
     };
     fill();
     rel.addEventListener('change', fill);
     unknown.addEventListener('change', fill);
+    secret.addEventListener('change', fill);
     const said = el('small', 'notes');
     const row = el('div', 'snpc-cog-bar');
     row.append(rel, kind, through);
@@ -529,7 +578,7 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     many.setAttribute('aria-label', 'How many');
     many.hidden = !unknown.checked;
     row2.append(unknownBox, words, many);
-    add.append(row, row2, pick, said, button('fa-plus', 'Add', '', () => {
+    add.append(row, row2, pick, secretBox, said, button('fa-plus', 'Add', '', () => {
         said.textContent = '';
         let placed = '';
         const ok = changeCanon(w, (r) => {
@@ -542,6 +591,13 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
             }
             const res = addRelative(r, self.key, { rel: rel.value, other, unknown: unknown.checked, count: many?.value, words: words.value, kind: kind.value, through: through.value }, (k) => kinNames(r, cardsOf(w)).nameOf(k) || name);
             if (!res.ok) { said.textContent = ` ${res.said}`; return false; }
+            if (secret.checked && !unknown.checked) {
+                const find = kinNames(r, cardsOf(w)).keyOf;
+                const names = known.value.split(',').map(s => s.trim()).filter(Boolean);
+                const missing = names.filter(n => !find(n));
+                if (missing.length) { said.textContent = ` Not in the tree or the cards: ${missing.join(', ')}.`; return false; }
+                keepSecret(r, self.key, other, { knownBy: names.map(find), cover: cover.value });
+            }
             famNote = res.said;
             placed = self.key;
             return true;
