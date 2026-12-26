@@ -100,7 +100,7 @@ test('a message that cannot be told from one still needed stays', () => {
 });
 
 test('a reply that is no account is not kept', () => {
-    const good = 'Reina walked to the river and met Ichigo there. '.repeat(4).trim();
+    const good = 'Rose walked to the river and met Ichigo there. '.repeat(4).trim();
     assert.equal(readAccount(`<think>hm</think>\n${good}`).text, good);
     assert.equal(readAccount(`## Record\n${good}`).text, good);
     assert.equal(readAccount('').text, '');
@@ -146,7 +146,7 @@ test('it is off until asked for', () => {
 test('what folding left out comes back when the newest message touches on it, once', () => {
     const chat = chatOf(40);
     const s = cover(chat, [[0, 4], [5, 9], [10, 14], [15, 19], [20, 24]]);
-    s.parts[0].text = 'Rukia sleeps in the closet at the clinic (known only to Reina, Rukia). It rained all night in Karakura.';
+    s.parts[0].text = 'Rukia sleeps in the closet at the clinic (known only to Rose, Rukia). It rained all night in Karakura.';
     s.parts[1].text = 'Renji paid with a strawberry candy. Uryu mended the fence.';
     s.parts[4].text = 'Rukia painted the closet door blue.';
     const ask = (q, budget = 500) => detailsText(s, { queries: [q], score: wordScores, budget });
@@ -155,7 +155,7 @@ test('what folding left out comes back when the newest message touches on it, on
     addFold(s, group, 'Much happened. Uryu mended the fence.');
     const out = ask('Does Rukia still sleep in that closet?');
     assert.ok(out.startsWith(DETAILS_HEADING));
-    assert.match(out, /closet at the clinic \(known only to Reina, Rukia\)\./);
+    assert.match(out, /closet at the clinic \(known only to Rose, Rukia\)\./);
     assert.doesNotMatch(out, /painted|strawberry/);
     assert.equal(ask('Who mended the fence?'), '', 'the account still tells it');
     assert.equal(ask('Does Rukia still sleep in that closet?', 0), '');
