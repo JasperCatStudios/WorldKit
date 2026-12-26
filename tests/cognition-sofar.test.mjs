@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     normalizeSoFar, standing, coveredIds, alignSoFar, nextRun, runsDue, nextFold, addPart, addFold, removePart, setPartText, messageKey,
-    readAccount, soFarText, detailsText, DETAILS_HEADING, leaveOutCovered, buildPartPrompt, buildFoldPrompt, SOFAR_HEADING,
+    readAccount, soFarText, detailsText, DETAILS_HEADING, accountSentences, sentenceHash, leaveOutCovered, buildPartPrompt, buildFoldPrompt, SOFAR_HEADING,
 } from '../src/cognition-sofar-core.js';
-import { wordScores } from '../src/cognition-search-core.js';
+import { wordScores, meaningSearches } from '../src/cognition-search-core.js';
 import { normalizeStore } from '../src/cognition-store-core.js';
 import { normalizeCognitionSettings } from '../src/cognition-settings-core.js';
 
@@ -160,4 +160,49 @@ test('what folding left out comes back when the newest message touches on it, on
     assert.equal(ask('Who mended the fence?'), '', 'the account still tells it');
     assert.equal(ask('Does Rukia still sleep in that closet?', 0), '');
     assert.equal(ask('Good morning.'), '');
+});
+
+test('details found by meaning need no shared word, and words fill what room is left', () => {
+    const s = cover(chatOf(40), [[0, 4], [5, 9], [10, 14], [15, 19], [20, 24]]);
+    s.parts[0].text = 'Rukia sleeps in the closet at the clinic. It rained all night in Karakura.';
+    s.parts[1].text = 'Renji paid with a strawberry candy. Uryu mended the fence.';
+    s.parts[4].text = 'Rukia painted the closet door blue.';
+    addFold(s, nextFold(s, 1), 'Much happened. Uryu mended the fence.');
+    const candy = sentenceHash('Renji paid with a strawberry candy.');
+    const ask = (q, meaning, budget = 500) => detailsText(s, { queries: [q], score: wordScores, budget, meaning });
+    assert.equal(ask('Which sweets did he hand me?', null), '', 'words alone miss it');
+    assert.match(ask('Which sweets did he hand me?', [[candy]]), /strawberry candy/);
+    const both = ask('Does Rukia still sleep in that closet?', [[candy]]);
+    assert.match(both, /strawberry/);
+    assert.match(both, /closet at the clinic/);
+    assert.equal(ask('Which?', [[sentenceHash('Uryu mended the fence.')]]), '', 'the account still tells it');
+    assert.equal(ask('Which?', [[sentenceHash('Rukia painted the closet door blue.'), 12345]]), '', 'a part sent as it is, and a sentence that is gone, are not details');
+});
+
+test('a sentence found by several searches comes before one found by a single search', () => {
+    const s = cover(chatOf(40), [[0, 4], [5, 9], [10, 14], [15, 19], [20, 24]]);
+    s.parts[0].text = 'Alpha went north to the old mill. Bravo stayed home with the lamp.';
+    addFold(s, nextFold(s, 1), 'Much happened.');
+    const [a, b] = ['Alpha went north to the old mill.', 'Bravo stayed home with the lamp.'].map(sentenceHash);
+    const room = Math.ceil(DETAILS_HEADING.length / 4) + 18;
+    const out = detailsText(s, { queries: [], score: wordScores, budget: room, meaning: [[a, b], [b]] });
+    assert.match(out, /Bravo/);
+    assert.doesNotMatch(out, /Alpha/);
+});
+
+test('the sentences to search are those of the written parts, never of a fold', () => {
+    const s = cover(chatOf(40), [[0, 4], [5, 9], [10, 14], [15, 19], [20, 24]]);
+    addFold(s, nextFold(s, 1), 'A fold tells it again.');
+    const list = accountSentences(s);
+    assert.equal(list.some(d => d.text.includes('fold tells')), false);
+    assert.equal(new Set(list.map(d => d.part)).size, 5);
+});
+
+test('a short message is one search by meaning, a long one is searched question by question', () => {
+    assert.deepEqual(meaningSearches('Okay.'), []);
+    assert.deepEqual(meaningSearches('Where does Rukia sleep?'), ['Where does Rukia sleep?']);
+    const filler = 'She walks slowly along the river and looks at the lights. '.repeat(12);
+    assert.deepEqual(meaningSearches(`${filler}"Who mended the old fence?" ${filler}"Renji paid with candy. Remember?" ${filler}`),
+        ['"Renji paid with candy. Remember?"', '"Who mended the old fence?"']);
+    assert.equal(meaningSearches(filler).length, 1);
 });

@@ -10,11 +10,13 @@ import { dateOfMessage } from './scene-header.js';
 import { forStory } from './who.js';
 import { promptSteps } from './tag-filter.js';
 import { LOG_PREFIX, PRODUCT_NAME, debugLog } from './constants.js';
+import { syncSoFarSentences, searchSoFarSentences, VECTORS_CHANGED_EVENT } from './vectors.js';
 import { cognitionSettings, cognitionStore, saveCognitionStore, cognitionRoster, playerName } from './cognition.js';
 import { profileConnection, learnLocalContext, storyText, waitUntilIdle } from './cognition-extract.js';
 import {
     alignSoFar, coveredIds, standing, nextRun, runsDue, nextFold, addPart, addFold, removePart, setPartText, messageKey, roughTokens,
     buildPartPrompt, buildFoldPrompt, readAccount, soFarText, detailsText, leaveOutCovered,
+    accountSentences, MEANING_FLOOR,
 } from './cognition-sofar-core.js';
 
 /**
@@ -247,11 +249,24 @@ export function sentInFull() {
 /** Whether the account goes to the story with the next reply. */
 export const soFarSent = () => soFarOn() && Boolean(cognitionStore()?.soFar.parts.length);
 
-/** What folding left out that touches on the newest message, or ''. */
-export function soFarDetails(queries) {
-    if (!soFarOn()) return '';
-    const store = cognitionStore();
-    return store ? detailsText(store.soFar, { queries, score: wordScores, budget: cognitionSettings().soFar.detailTokens }) : '';
+/** What folding left out that touches on the newest message, or ''. `words` and `meaning` are what to look for each way. */
+export async function soFarDetails({ words = [], meaning = [] } = {}) {
+    const budget = cognitionSettings().soFar.detailTokens;
+    const store = soFarOn() ? cognitionStore() : null;
+    // Nothing folded, nothing left out: then there is nothing to search for.
+    if (!store || !(budget > 0) || !store.soFar.parts.some(p => p.of.length)) return '';
+    const found = await searchSoFarSentences(meaning, { floor: MEANING_FLOOR });
+    return detailsText(store.soFar, { queries: words, score: wordScores, budget, meaning: found });
+}
+
+let syncTimer = null;
+/** The sentences' vectors follow the account a moment after it changes, and not while it is being written. */
+function syncSoon() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+        const store = soFarOn() && !writing && getContext()?.chatMetadata ? cognitionStore() : null;
+        if (store?.soFar.parts.length) syncSoFarSentences(accountSentences(store.soFar)).then(r => { if (r.inserted || r.removed) debugLog('Story so far: sentences for the meaning search', r); });
+    }, 2500);
 }
 
 /** Sets or clears the block. Never throws: a failure clears it, and then every message is sent. */
@@ -286,6 +301,9 @@ function align() {
 
 export function initCognitionSoFar() {
     promptSteps.push(leaveOut);
+    eventSource.on(CHANGED, syncSoon);
+    // The vectors may have been switched on, or emptied, after the account was written.
+    eventSource.on(VECTORS_CHANGED_EVENT, syncSoon);
     eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => { if (!dryRun && type !== 'quiet') applySoFar(); });
     const line = () => { try { align(); } catch (err) { console.warn(LOG_PREFIX, 'Story so far could not line up with this chat', err); } changed(); };
     eventSource.on(event_types.CHAT_CHANGED, line);

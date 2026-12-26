@@ -47,6 +47,34 @@ export function wordsOf(text) {
         .filter(w => w.length >= 2 && !STOP.has(w));
 }
 
+/** Most questions of one message that are searched on their own. */
+const QUESTIONS_MOST = 4;
+/** Past this many characters a message is about too much at once for one search by meaning to find any of it. */
+const ONE_THING = 600;
+
+/**
+ * What to search for by meaning in the newest message: the message itself while it is short, and in a long one each
+ * question it asks, the last ones first. One vector for a whole long message is close to nothing in particular.
+ *
+ * @param {string} text plain text
+ * @returns {string[]}
+ */
+export function meaningSearches(text) {
+    const all = String(text ?? '').trim();
+    if (wordsOf(all).length < 2) return []; // "Okay." is close to everything.
+    if (all.length <= ONE_THING) return [all];
+    const parts = all.split(/\n+|(?<=[.!?]["'”’*]*)\s+/).map(x => x.trim()).filter(Boolean);
+    const asked = [];
+    parts.forEach((p, i) => {
+        if (!/\?["'”’*]*$/.test(p)) return;
+        // "Remember?" says nothing without the line before it.
+        const line = wordsOf(p).length < 3 && i ? `${parts[i - 1]} ${p}` : p;
+        if (wordsOf(line).length >= 2) asked.push(line.slice(-300));
+    });
+    const last = [...new Set(asked)].slice(-QUESTIONS_MOST).reverse();
+    return last.length ? last : [all.slice(-8000)];
+}
+
 /** What a memory is searched by: its summary (its title when it has none) and its trigger words. */
 export function memorySearchText(m) {
     const summary = String(m?.summary ?? '').replace(/\s+/g, ' ').trim() || String(m?.title ?? '').replace(/\s+/g, ' ').trim();

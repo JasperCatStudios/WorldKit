@@ -21,7 +21,7 @@ test('agent settings: defaults, and numbers kept in range', () => {
 
 test('the planner prompt holds the scene, the turns and the newest message', () => {
     const { system, user } = A.plannerPrompt({ message: 'Do you remember the river?', turns: [{ name: 'Jeralt', text: 'Morning.' }], scene: ['Jeralt', 'Byleth'], max: 3 });
-    assert.match(system, /1 to 3 short searches/);
+    assert.match(system, /at most 3/);
     assert.match(system, /never he, she, they/);
     assert.match(user, /In the scene: Jeralt, Byleth\./);
     assert.match(user, /Jeralt: Morning\./);

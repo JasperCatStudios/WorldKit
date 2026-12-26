@@ -49,7 +49,9 @@ export function normalizeRecallAgent(raw) {
     };
 }
 
-/** How much of each earlier turn the agent reads: enough to tell who is meant, not enough to search for instead. */
+/** How much of the newest message the agent reads: all of it, short of a pasted book. */
+export const MESSAGE_CHARS = 8000;
+/** How much of each earlier turn the agent reads, from its end: enough to tell who is meant, not enough to search for instead. */
 export const TURN_CHARS = 500;
 
 /** Search words: 5 to 15 words each, at most this many characters. */
@@ -65,19 +67,20 @@ export const SEARCH_MAX_CHARS = 200;
  */
 export function plannerPrompt({ message = '', turns = [], scene = [], max = RECALL_AGENT_DEFAULTS.searches, feelings = [] } = {}) {
     const system = [
-        'You help a story recall what its characters remember. Their memories are short summaries of past events, searched by meaning and by words.',
-        `Read the newest message and the turns before it, then write 1 to ${max} short searches that would find the past events, promises, people and places the next reply needs to remember.`,
-        'The first searches are about what the newest message asks or mentions. The turns before it are only there to tell who and what it means; search for them only when the newest message is about them.',
-        'Each search is 5 to 15 words. Use people\'s and places\' names, never he, she, they, you, your father or the like. Do not copy the message; say what to look for.',
+        'You help a story recall what happened earlier. The record is a long list of short past-tense sentences about past events, searched by meaning and by words.',
+        'Go through the newest message from its first line to its last and find every place that reaches back to something earlier: a question about the past, a promise or a debt, an object, a place, somebody\'s history, "remember when". Spoken lines and questions count most. A long message mostly describes what happens right now: do not search for that.',
+        `Write one search for each such place, at most ${max}, the most direct question first. When nothing reaches back, write one search about the people and the matter at hand.`,
+        'Each search is one thing only, 5 to 15 words, with people\'s and places\' names, never he, she, they, you, your father or the like. Keep the telling words of the message, and say the thing a second way when it was only described. The turns before the message are only there to tell who and what is meant; never search for them.',
+        'Do not guess a name, a place or a date that nothing supports.',
         ...(feelings?.length ? ['When it fits the scene, one search may look for an earlier time a person felt the way they feel now, naming the person and the feeling.'] : []),
         'Answer with JSON only, nothing before or after it: {"searches": ["..."], "reason": "one short sentence"}',
     ].join('\n');
-    const lines = (turns || []).map(t => `${oneLine(t?.name) || 'Someone'}: ${oneLine(t?.text).slice(0, TURN_CHARS)}`).filter(Boolean);
+    const lines = (turns || []).map(t => `${oneLine(t?.name) || 'Someone'}: ${oneLine(t?.text).slice(-TURN_CHARS)}`).filter(Boolean);
     const user = [
         scene?.length ? `In the scene: ${scene.map(oneLine).filter(Boolean).join(', ')}.` : '',
         feelings?.length ? `How they feel now: ${feelings.map(oneLine).filter(Boolean).join('; ')}.` : '',
         lines.length ? `Last turns, oldest first:\n${lines.join('\n')}` : '',
-        `Newest message:\n${oneLine(message).slice(0, 2000) || '(none)'}`,
+        `Newest message:\n${oneLine(message).slice(0, MESSAGE_CHARS) || '(none)'}`,
     ].filter(Boolean).join('\n\n');
     return { system, user };
 }

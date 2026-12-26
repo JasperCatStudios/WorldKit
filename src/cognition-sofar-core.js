@@ -11,6 +11,8 @@
  * Pure: no DOM, no SillyTavern imports.
  */
 
+import { hashString } from './vector-core.js';
+
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const clean = (s) => String(s ?? '').replace(/\r/g, '').trim();
 export const roughTokens = (text) => Math.ceil(String(text ?? '').length / 4);
@@ -316,22 +318,36 @@ const wordsOf = (s) => new Set(clean(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).f
 /** A text in sentences. A mark in brackets stays with the sentence it follows. */
 const sentences = (text) => clean(text).split(/\n+|(?<=[.!?]["'”’]?)\s+(?=[\p{Lu}"“])/u).map(clean).filter(Boolean);
 
+/** How a sentence is known in the vector collection: by its text alone, so a sentence that did not change keeps its vector. */
+export const sentenceHash = (text) => hashString(clean(text));
+
+/** Every sentence of the parts written from the messages, oldest first. Folds are left out: they only retell these. */
+export function accountSentences(soFar) {
+    const out = [];
+    for (const p of [...(soFar?.parts || [])].filter(x => !x.of.length).sort((a, b) => a.from - b.from)) {
+        sentences(p.text).forEach((text, i) => out.push({ id: `${p.id}:${i}`, part: p.id, text, date: p.date, at: out.length, hash: sentenceHash(text) }));
+    }
+    return out;
+}
+
+/** How closely a sentence must fit a search in meaning (cosine). Measured with qwen3-embedding on a 346 message chat. */
+export const MEANING_FLOOR = 0.4;
 /**
  * What folding left out, found again: the sentences of the parts behind the folds that fit the newest message (or one of
- * the recall agent's searches). A sentence the account still tells is not told twice.
+ * the recall agent's searches). By meaning first when the vectors answered, then by the words they share with it: a small
+ * vector model can miss a rare name, and words alone miss everything said another way. A sentence the account still tells
+ * is not told twice.
  *
  * @param {object} soFar
- * @param {{ queries: string[], score: (docs: object[], query: string, opts: object) => Map<string, number>, budget?: number }} opts
+ * @param {{ queries: string[], score: (docs: object[], query: string, opts: object) => Map<string, number>, budget?: number,
+ *           meaning?: number[][]|null }} opts meaning: for each search the sentence hashes the vectors found, best first
  */
-export function detailsText(soFar, { queries = [], score, budget = 600 } = {}) {
+export function detailsText(soFar, { queries = [], score, budget = 600, meaning = null } = {}) {
     const now = standing(soFar);
     const shown = new Set(now.map(p => p.id));
-    const docs = [];
-    const told = now.flatMap(p => sentences(p.text)).map(wordsOf);
-    for (const p of [...(soFar?.parts || [])].filter(x => !x.of.length && !shown.has(x.id)).sort((a, b) => a.from - b.from)) {
-        sentences(p.text).forEach((text, i) => docs.push({ id: `${p.id}:${i}`, text, date: p.date, at: docs.length }));
-    }
+    const docs = accountSentences(soFar).filter(d => !shown.has(d.part));
     if (!docs.length || !(budget > 0)) return '';
+    const told = now.flatMap(p => sentences(p.text)).map(wordsOf);
     const best = new Map();
     const has = new Map(docs.map(d => [d.id, wordsOf(d.text)]));
     for (const q of queries.filter(Boolean)) {
@@ -342,10 +358,25 @@ export function detailsText(soFar, { queries = [], score, budget = 600 } = {}) {
             if (both.length > 1 || both.some(w => rare.has(w))) best.set(id, Math.max(best.get(id) || 0, s));
         }
     }
+    // Each search gets its best sentence in before any gets its second: they look for different things.
+    const near = new Map();
+    for (const list of meaning || []) {
+        // Counted among the folded sentences only, so one the account still shows takes no place.
+        const place = new Map([...new Set(list)].filter(h => docs.some(d => d.hash === h)).map((h, i) => [h, i]));
+        for (const d of docs) {
+            if (!place.has(d.hash)) continue;
+            const was = near.get(d.id) || { first: Infinity, times: 0 };
+            near.set(d.id, { first: Math.min(was.first, place.get(d.hash)), times: was.times + 1 });
+        }
+    }
+    const order = [
+        ...docs.filter(d => near.has(d.id)).sort((a, b) => near.get(a.id).first - near.get(b.id).first || near.get(b.id).times - near.get(a.id).times || b.at - a.at),
+        ...docs.filter(d => !near.has(d.id) && (best.get(d.id) || 0) >= DETAIL_FLOOR).sort((a, b) => best.get(b.id) - best.get(a.id) || b.at - a.at),
+    ];
     const kept = [];
     const dates = new Set();
     let used = roughTokens(DETAILS_HEADING);
-    for (const d of docs.filter(x => (best.get(x.id) || 0) >= DETAIL_FLOOR).sort((a, b) => best.get(b.id) - best.get(a.id) || b.at - a.at)) {
+    for (const d of order) {
         const words = wordsOf(d.text);
         if (told.some(t => [...words].filter(w => t.has(w)).length >= words.size * TOLD_ALREADY)) continue;
         const cost = roughTokens(`- ${d.text}`) + 1 + (dates.has(d.date) ? 0 : roughTokens(d.date) + 1);

@@ -11,7 +11,7 @@ import {
     phoneThreadName, phoneRecallTargets, memoryVisibleIn, phoneMemoryText, buildPhoneRecall, shareHistory,
 } from './vector-core.js';
 import {
-    vectorSettings, currentSource, insertItems, deleteHashes, purgeCollection, service,
+    vectorSettings, currentSource, insertItems, deleteHashes, listHashes, purgeCollection, service,
     publishPicks, currentPicks, clearPicks, warnOnce, publishSentTalk, setRecallStats, getRecallStats, clearRecallStats,
     historyTotal, publishRivalryRoom,
 } from './vector-service.js';
@@ -351,6 +351,7 @@ export function purgeModule(moduleId, scope = '') {
         if (!manifest) return { error: 'Nothing to purge.' };
         try {
             await purgeCollection(collectionFor(moduleId, scope, manifest));
+            if (moduleId === 'cognition') await purgeCollection(soFarCollection(manifest));
         } catch (err) {
             manifest.lastError = String(err?.message || err);
             storeManifest(moduleId, scope, manifest);
@@ -601,6 +602,67 @@ export async function searchCognition(text, { want = 6 } = {}) {
     return { similarity, meaning, words, error: '' };
 }
 const cognitionCache = new Map();
+
+/* ---- the story so far, sentence by sentence ------------------------------------------- */
+
+/*
+ * The account's sentences have a collection of their own, so hundreds of them never crowd the memories out of a search.
+ * It goes by the chat's Cognition key and by each sentence's text, and nothing more is saved in the chat: what is in it
+ * is asked of the vector store. On whenever the Cognition memories are.
+ */
+const soFarCollection = (manifest) => collectionId('cogsofar', manifest.key);
+
+/**
+ * Brings the collection in line with the account's sentences. Never throws.
+ * @param {{ hash: number, text: string }[]} list
+ * @returns {Promise<{ inserted: number, removed: number, error: string }>}
+ */
+export function syncSoFarSentences(list) {
+    return queued('cogsofar', '', async () => {
+        const out = { inserted: 0, removed: 0, error: '' };
+        if (!moduleInUse('cognition')) return out;
+        const manifest = loadManifest('cognition', '');
+        if (!manifest) return out;
+        const collection = soFarCollection(manifest);
+        const want = new Map(list.map(d => [d.hash, d.text]));
+        try {
+            const have = new Set(await listHashes(collection));
+            const gone = [...have].filter(h => !want.has(h));
+            const due = [...want].filter(([h]) => !have.has(h)).map(([hash, text], index) => ({ hash, text, index }));
+            if (gone.length) { await deleteHashes(collection, gone); out.removed = gone.length; }
+            for (let i = 0; i < due.length; i += SENTENCES_AT_ONCE) {
+                // Another chat was opened: this one goes on when it is open again.
+                if (String(getContext().chatId) !== manifest.owner) break;
+                const some = due.slice(i, i + SENTENCES_AT_ONCE);
+                await insertItems(collection, some);
+                out.inserted += some.length;
+            }
+        } catch (err) {
+            out.error = String(err?.message || err);
+            warnOnce('insert', out.error);
+        }
+        return out;
+    });
+}
+const SENTENCES_AT_ONCE = 32;
+
+/**
+ * For each search, the hashes of the account's sentences closest in meaning, best first; null when the vectors are off or
+ * did not answer, and then the account's details go by words alone. Never throws.
+ */
+export async function searchSoFarSentences(searches, { most = 40, floor = 0.4 } = {}) {
+    const list = [...new Set((searches || []).filter(Boolean))];
+    if (!list.length || !moduleInUse('cognition')) return null;
+    const manifest = loadManifest('cognition', '', { persist: false });
+    if (!manifest) return null;
+    try {
+        const found = await Promise.all(list.map(q => withTimeout(service.query(soFarCollection(manifest), q, most, floor), vectorSettings().timeoutMs)));
+        return found.map(r => r.map(x => x.hash));
+    } catch (err) {
+        warnOnce('search', `Could not search the story so far by meaning, so its details are found by words this time. ${err?.message || err}`);
+        return null;
+    }
+}
 
 /* ---- phone memories in the main story ------------------------------------------------ */
 

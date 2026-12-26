@@ -17,7 +17,7 @@ import { runRecallAgent } from './cognition-agent.js';
 import { bestOf } from './cognition-agent-core.js';
 import { archivedCandidates, withMemories } from './cognition-archive-core.js';
 import { buildStoryRecord, storyItems } from './cognition-story-core.js';
-import { wordScores } from './cognition-search-core.js';
+import { wordScores, meaningSearches } from './cognition-search-core.js';
 import { sentInFull, soFarDetails, soFarSent } from './cognition-sofar.js';
 import { archivedMemories } from './cognition-archive.js';
 import { feelingsForRecall, feelingLines } from './cognition-emotion-core.js';
@@ -97,6 +97,8 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         ? feelingsForRecall(store.feelings, roster.canon || ((id) => id), skipLastReply ? chat.length - 1 : -1)
         : null;
 
+    const plain = buildQueryText([{ mes: newest }], { count: 1, maxChars: 8000 });
+    const asked = meaningSearches(plain);
     let similarity = null;
     let error = '';
     let searched = false;
@@ -111,9 +113,11 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
             docs,
             feelings: feelings ? feelingLines(feelings, scene, (id) => roster.nameOf(id)) : [],
         });
-        const r = moduleInUse('cognition') ? await searchCognition(text, { want: Math.max(v.topK, inject.perCharacter * holders.length) + (inject.storyTokens ? 20 : 0) }) : { similarity: null, error: '' };
-        similarity = r.similarity;
-        error = r.error;
+        // The newest message is searched on its own too: behind two long messages its meaning is lost.
+        const want = Math.max(v.topK, inject.perCharacter * holders.length) + (inject.storyTokens ? 20 : 0);
+        const found = moduleInUse('cognition') ? await Promise.all([text, ...asked].map(q => searchCognition(q, { want }))) : [];
+        similarity = found.reduce((all, r) => bestOf(all, r.similarity), null);
+        error = found.find(r => r.error)?.error || '';
         searched = similarity !== null;
         agent = await agentRun;
     }
@@ -159,7 +163,7 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         searches: agent?.ran ? agent.searches : [], budget: inject.storyTokens,
         skip: new Set([...kept, ...recallStore.memories.filter(m => kept.has(m.id) && m.event_id).map(m => m.event_id)]),
     });
-    const details = soFarDetails([newest, ...(agent?.ran ? agent.searches : [])]);
+    const details = await soFarDetails({ words: [plain, ...(agent?.ran ? agent.searches : [])], meaning: search ? [...asked, ...(agent?.ran ? agent.searches : [])] : [] });
     block.text = [details, record.text, block.text].filter(Boolean).join('\n\n');
     block.tokens += record.tokens + Math.ceil(details.length / 4);
     block.story = record.kept;
