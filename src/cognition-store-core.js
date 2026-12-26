@@ -26,6 +26,7 @@
  * Pure: no DOM, no SillyTavern imports, so node can test it.
  */
 
+import { normalizeSoFar } from './cognition-sofar-core.js';
 import { normalizeLoop } from './cognition-loops-core.js';
 import { normalizeFeelings } from './cognition-emotion-core.js';
 import { normalizeStandingChange, normalizeStandingBase, foldStanding } from './cognition-standing-core.js';
@@ -463,7 +464,7 @@ export const KINDS = Object.freeze({
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {}, names: {}, datesFixed: false };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {}, names: {}, datesFixed: false, soFar: { parts: [] } };
 }
 
 /* ---- the memory file's index ---------------------------------------------------------- */
@@ -635,6 +636,7 @@ export function normalizeStore(raw, now = Date.now()) {
     out.names = {};
     for (const [id, name] of Object.entries(r.names && typeof r.names === 'object' && !Array.isArray(r.names) ? r.names : {}).slice(0, 1000)) if (str(name, TEXT.name)) out.names[str(id, 100)] = str(name, TEXT.name);
     out.datesFixed = r.datesFixed === true;
+    out.soFar = normalizeSoFar(r.soFar);
     out.feelings = normalizeFeelings(r.feelings);
     return out;
 }

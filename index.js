@@ -44,6 +44,7 @@ import { initOldBondsCleanup } from './src/old-bonds-cleanup.js';
 import { initCognition } from './src/cognition.js';
 import { initCognitionArchive } from './src/cognition-archive.js';
 import { initCognitionInject } from './src/cognition-inject.js';
+import { initCognitionSoFar } from './src/cognition-sofar.js';
 import { initCognitionExtract } from './src/cognition-extract.js';
 import { initCognitionEmotion } from './src/cognition-emotion.js';
 import { initOldMemoryCleanup } from './src/old-memory-cleanup.js';
@@ -284,6 +285,7 @@ jQuery(async () => {
             try {
                 initCognition();
                 initCognitionArchive();
+                initCognitionSoFar();
                 initCognitionInject();
                 initCognitionExtract();
                 initCognitionEmotion();

@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    normalizeSoFar, standing, coveredIds, alignSoFar, nextRun, runsDue, nextFold, addPart, addFold, removePart, setPartText, messageKey,
+    readAccount, soFarText, detailsText, DETAILS_HEADING, leaveOutCovered, buildPartPrompt, buildFoldPrompt, SOFAR_HEADING,
+} from '../src/cognition-sofar-core.js';
+import { wordScores } from '../src/cognition-search-core.js';
+import { normalizeStore } from '../src/cognition-store-core.js';
+import { normalizeCognitionSettings } from '../src/cognition-settings-core.js';
+
+const chatOf = (n, date = (i) => `d${i}`) => Array.from({ length: n }, (_, i) => ({ name: i % 2 ? 'Rose' : 'Narrator', is_user: Boolean(i % 2), send_date: date(i), mes: `m${i}` }));
+const cover = (chat, runs) => { const s = { parts: [] }; for (const [a, b] of runs) { const ids = []; for (let i = a; i <= b; i++) ids.push(i); addPart(s, { ids, keys: ids.map(i => messageKey(chat[i])), date: `day ${a}`, text: `What happened from ${a} to ${b}. `.repeat(8).trim() }); } return s; };
+const sized = (n, tokens = 1000) => Array.from({ length: n }, (_, id) => ({ id, tokens }));
+
+test('the newest messages are never in a part, and a part waits until there is enough for one', () => {
+    const opts = { keepTokens: 5000, partTokens: 4000 };
+    assert.equal(nextRun(sized(8), new Set(), opts), null);
+    assert.deepEqual(nextRun(sized(9), new Set(), opts), [0, 1, 2, 3]);
+    assert.equal(runsDue(sized(17), new Set(), opts), 3);
+    assert.equal(nextRun(sized(6, 90000), new Set(), opts).includes(2), false, 'the last four stay however long they are');
+});
+
+test('a gap before covered messages is written however small it is', () => {
+    assert.deepEqual(nextRun(sized(20), new Set([0, 1, 4, 5, 6]), { keepTokens: 5000, partTokens: 4000 }), [2, 3]);
+});
+
+test('messages another extension hid are due right up to the newest, since nothing else sends them', () => {
+    const m = sized(20).map((x, i) => ({ ...x, hidden: i < 14 }));
+    const opts = { keepTokens: 9000, partTokens: 4000 };
+    const have = new Set();
+    for (let run = nextRun(m, have, opts); run; run = nextRun(m, have, opts)) run.forEach(id => have.add(id));
+    assert.deepEqual([...have], Array.from({ length: 14 }, (_, i) => i));
+});
+
+test('one huge message still gets a part of its own', () => {
+    const m = sized(12); m[0].tokens = 50000;
+    assert.deepEqual(nextRun(m, new Set(), { keepTokens: 4000, partTokens: 4000 }), [0]);
+});
+
+test('folds take the oldest three, stand in for them, and give them back when removed', () => {
+    const chat = chatOf(40);
+    const s = cover(chat, [[0, 4], [5, 9], [10, 14], [15, 19], [20, 24]]);
+    assert.equal(nextFold(s, 100000), null);
+    const group = nextFold(s, 10);
+    assert.deepEqual(group.map(p => p.from), [0, 5, 10]);
+    const f = addFold(s, group, 'All of it in one.');
+    assert.deepEqual(standing(s).map(p => [p.from, p.to]), [[0, 14], [15, 19], [20, 24]]);
+    assert.equal(coveredIds(s).size, 25);
+    assert.equal(nextFold(s, 10), null, 'the newest two parts are never folded');
+    removePart(s, f.id);
+    assert.equal(standing(s).length, 5);
+});
+
+test('removing a part takes the folds made from it', () => {
+    const s = cover(chatOf(40), [[0, 4], [5, 9], [10, 14], [15, 19], [20, 24]]);
+    addFold(s, nextFold(s, 10), 'All.');
+    removePart(s, s.parts[1].id);
+    assert.deepEqual(standing(s).map(p => p.from), [0, 10, 15, 20]);
+});
+
+test('parts follow their messages when an earlier one is deleted', () => {
+    const chat = chatOf(30);
+    const s = cover(chat, [[0, 9], [10, 19]]);
+    chat.splice(3, 1);
+    assert.equal(alignSoFar(s, chat), 0);
+    assert.deepEqual(standing(s).map(p => [p.from, p.to]), [[0, 8], [9, 18]]);
+    assert.equal(coveredIds(s).has(19), false);
+});
+
+test('a branch drops what had not happened yet, folds of it too', () => {
+    const chat = chatOf(40);
+    const s = cover(chat, [[0, 9], [10, 19], [20, 29], [30, 32], [33, 35]]);
+    addFold(s, nextFold(s, 10), 'One to twenty nine.');
+    const gone = alignSoFar(s, chat.slice(0, 29));
+    assert.equal(gone, 4);
+    assert.deepEqual(standing(s).map(p => [p.from, p.to]), [[0, 9], [10, 19]]);
+});
+
+test('messages with one date for all are told apart by their order', () => {
+    const chat = chatOf(20, () => 'same');
+    const s = cover(chat, [[0, 5], [6, 11]]);
+    assert.equal(alignSoFar(s, chat), 0);
+    assert.deepEqual(standing(s).map(p => [p.from, p.to]), [[0, 5], [6, 11]]);
+});
+
+test('only covered messages leave the prompt, and the chat itself is untouched', () => {
+    const chat = chatOf(20);
+    chat[2].is_system = true;
+    const prompt = chat.filter(m => !m.is_system).map((m, index) => ({ ...m, mes: `${m.mes}!`, index }));
+    assert.equal(leaveOutCovered(prompt, chat, new Set([0, 1, 2, 3, 4])), 4);
+    assert.equal(prompt[0].send_date, 'd5');
+    assert.equal(chat.length, 20);
+    assert.equal(leaveOutCovered(prompt, chat, new Set()), 0);
+});
+
+test('a message that cannot be told from one still needed stays', () => {
+    const chat = chatOf(20, () => 'same');
+    const prompt = chat.map(m => ({ ...m }));
+    assert.equal(leaveOutCovered(prompt, chat, new Set([0, 1, 2])), 0);
+});
+
+test('a reply that is no account is not kept', () => {
+    const good = 'Reina walked to the river and met Ichigo there. '.repeat(4).trim();
+    assert.equal(readAccount(`<think>hm</think>\n${good}`).text, good);
+    assert.equal(readAccount(`## Record\n${good}`).text, good);
+    assert.equal(readAccount('').text, '');
+    assert.equal(readAccount('Sure.').text, '');
+    assert.equal(readAccount(`I'm sorry, but ${good}`).text, '');
+    assert.equal(readAccount(`<think>${good}`).text, '');
+    assert.equal(readAccount(`${good} And then they`).text, good, 'cut off: the whole sentences count');
+});
+
+test('the text says it is for the narrator and gives each day once', () => {
+    const s = cover(chatOf(20), [[0, 4], [5, 9]]);
+    s.parts[1].date = s.parts[0].date;
+    const text = soFarText(s);
+    assert.ok(text.startsWith(SOFAR_HEADING));
+    assert.equal(text.split('day 0:').length, 2);
+    assert.equal(soFarText({ parts: [] }), '');
+});
+
+test('the requests carry the pages, the secrets and who knows them', () => {
+    const p = buildPartPrompt({ player: 'Rose', messages: [{ speaker: 'Narrator', text: 'It rained.' }], secrets: ['Rose took the key (Rose)'] });
+    assert.match(p.user, /It rained\./);
+    assert.match(p.user, /Rose took the key \(Rose\)/);
+    assert.match(p.system, /known only to/);
+    assert.match(buildFoldPrompt({ player: 'Rose', parts: [{ text: 'A.', date: 'Monday' }, { text: 'B.' }] }).user, /PART 1 \(Monday\):\nA\.[\s\S]*PART 2:\nB\./);
+});
+
+test('it is kept with the chat, and garbage is not', () => {
+    const s = cover(chatOf(20), [[0, 4]]);
+    const again = normalizeStore(normalizeStore({ soFar: JSON.parse(JSON.stringify(s)) }));
+    assert.deepEqual(again.soFar.parts, s.parts);
+    assert.deepEqual(normalizeSoFar({ parts: [null, 5, { id: 'x' }, { id: 'f', of: ['gone'], text: 'words' }] }), { parts: [] });
+    assert.deepEqual(normalizeStore({}).soFar, { parts: [] });
+    assert.equal(setPartText(s, s.parts[0].id, 'Mine.').hand, true);
+});
+
+test('it is off until asked for', () => {
+    const d = normalizeCognitionSettings({}).soFar;
+    assert.equal(d.on, false);
+    assert.equal(d.leaveOut, true);
+    assert.equal(normalizeCognitionSettings({ soFar: { on: true, keepTokens: 5 } }).soFar.keepTokens, 2000);
+});
+
+test('what folding left out comes back when the newest message touches on it, once', () => {
+    const chat = chatOf(40);
+    const s = cover(chat, [[0, 4], [5, 9], [10, 14], [15, 19], [20, 24]]);
+    s.parts[0].text = 'Rukia sleeps in the closet at the clinic (known only to Reina, Rukia). It rained all night in Karakura.';
+    s.parts[1].text = 'Renji paid with a strawberry candy. Uryu mended the fence.';
+    s.parts[4].text = 'Rukia painted the closet door blue.';
+    const ask = (q, budget = 500) => detailsText(s, { queries: [q], score: wordScores, budget });
+    assert.equal(ask('Where does Rukia sleep, the closet?'), '', 'nothing is folded, so nothing was left out');
+    const group = nextFold(s, 1);
+    addFold(s, group, 'Much happened. Uryu mended the fence.');
+    const out = ask('Does Rukia still sleep in that closet?');
+    assert.ok(out.startsWith(DETAILS_HEADING));
+    assert.match(out, /closet at the clinic \(known only to Reina, Rukia\)\./);
+    assert.doesNotMatch(out, /painted|strawberry/);
+    assert.equal(ask('Who mended the fence?'), '', 'the account still tells it');
+    assert.equal(ask('Does Rukia still sleep in that closet?', 0), '');
+    assert.equal(ask('Good morning.'), '');
+});

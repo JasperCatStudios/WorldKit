@@ -82,10 +82,10 @@ function alike(a, b) {
  * @param {{ scene: string[], newest?: string, recentText?: string, recentIds?: Set<number>|null, similarity?: Map<string, number>|null,
  *           searches?: string[], skip?: Set<string>, budget?: number }} opts
  *   newest: the message being answered; searches: the recall agent's own searches; skip: memories and events the
- *   block writes out already; budget: approx tokens, 0 for none.
+ *   block writes out already; budget: approx tokens, 0 for none; latest: false leaves the latest events out (the story so far tells them).
  * @returns {{ text: string, tokens: number, kept: string[] }}
  */
-export function buildStoryRecord(store, roster, { scene = [], newest = '', recentText = '', recentIds = null, similarity = null, searches = [], skip = new Set(), budget = 0 } = {}) {
+export function buildStoryRecord(store, roster, { scene = [], newest = '', recentText = '', recentIds = null, similarity = null, searches = [], skip = new Set(), budget = 0, latest = true } = {}) {
     const none = { text: '', tokens: 0, kept: [] };
     if (!(budget > 0)) return none;
     const items = storyItems(store, roster).filter(x => !skip.has(x.id) && !(recentIds?.size && x.messageId !== null && recentIds.has(Number(x.messageId))));
@@ -135,7 +135,7 @@ export function buildStoryRecord(store, roster, { scene = [], newest = '', recen
     const ranked = items.map(x => ({ x, s: fit(x) })).filter(r => r.s >= FIT_FLOOR).sort((a, b) => b.s - a.s || b.x.order - a.x.order);
     for (const r of ranked) if (!add(r.x, budget * FIT_SHARE)) break;
     const have = new Set(kept.map(k => k.id));
-    for (const x of [...items].sort((a, b) => late.get(b.id) - late.get(a.id) || b.order - a.order)) if (!have.has(x.id) && !add(x, budget)) break;
+    if (latest) for (const x of [...items].sort((a, b) => late.get(b.id) - late.get(a.id) || b.order - a.order)) if (!have.has(x.id) && !add(x, budget)) break;
     if (!kept.length) return none;
 
     // Story order: by day where the dates can be read (a message can be read late), then as they were kept.

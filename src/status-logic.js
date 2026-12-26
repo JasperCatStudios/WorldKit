@@ -2252,7 +2252,7 @@ const SYSTEM_EXCLUDED_ROOT = new Set([
     'statusTracker', 'activeSystem', 'defaultWorld', 'version', 'enabled',
     // Which provider makes images and where the files land: accounts and disk.
     'imageBackend', 'geminiImageModel', 'imageSaveRoute',
-    'loreProfileId', 'imageProfileId', 'combatProfileId', 'internalStatesProfileId', 'exploreProfileId', 'vitalsProfileId', 'inventoryProfileId', 'knivesProfileId', 'activitiesProfileId', 'cognitionProfileId', 'cognitionRecallProfileId', 'cognitionRereadProfileId',
+    'loreProfileId', 'imageProfileId', 'combatProfileId', 'internalStatesProfileId', 'exploreProfileId', 'vitalsProfileId', 'inventoryProfileId', 'knivesProfileId', 'activitiesProfileId', 'cognitionProfileId', 'cognitionRecallProfileId', 'cognitionRereadProfileId', 'cognitionStoryProfileId',
     'wikiProfileId', 'wikiRead',
     // Custom combat world types are a library, like the systems themselves: shared by all of them.
     'combatTypes', 'combatAbilities', 'combatEnemies', 'combatMissions', 'enemyPortraits', 'combatMaps', 'combatDrawnMaps', 'combatSpriteFolder', 'combatMounts',

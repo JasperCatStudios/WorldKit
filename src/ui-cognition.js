@@ -4,6 +4,7 @@ import { Popup } from '../../../../popup.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import { morphChildren } from './ui-morph.js';
 import { cognitionRevision } from './cognition-rev.js';
+import { buildCognitionSoFarBox } from './ui-cognition-sofar.js';
 import { buildCognitionSettingsBox, buildCognitionReadingBox, buildCognitionPlacesBox } from './ui-cognition-settings.js';
 import { buildCognitionTidyBox } from './ui-cognition-tidy.js';
 import { buildFamiliesBox } from './ui-cognition-kin.js';
@@ -375,7 +376,7 @@ function staticPart(view) {
         + 'Each reply is read for it, everything can be added and fixed by hand here, and each person\'s own part goes to the story before each reply. Records always use names, never he, she or they.'));
     let boxes = settingBoxes.get(view);
     if (!boxes) {
-        boxes = [buildCognitionSettingsBox(), buildCognitionPlacesBox(), buildCognitionReadingBox(), buildCognitionTidyBox(), buildFamiliesBox()];
+        boxes = [buildCognitionSettingsBox(), buildCognitionSoFarBox(), buildCognitionPlacesBox(), buildCognitionReadingBox(), buildCognitionTidyBox(), buildFamiliesBox()];
         settingBoxes.set(view, boxes);
     }
     view.append(...boxes);

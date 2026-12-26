@@ -166,6 +166,7 @@ export const defaultSettings = {
     /** The Cognition recall agent's own connection profile. Empty: the agent does not run. */
     cognitionRecallProfileId: '',
     cognitionRereadProfileId: '',
+    cognitionStoryProfileId: '',
     banListEnabled: false,
     banList: [],
     /** How far back the scan reads when it goes looking for them. */

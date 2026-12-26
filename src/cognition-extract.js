@@ -71,7 +71,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const clip = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 /** Waits while SillyTavern is still writing a reply, so a pass never races the story model. */
-async function waitUntilIdle() {
+export async function waitUntilIdle() {
     await sleep(600);
     for (let i = 0; i < 240; i++) {
         const stop = document.getElementById('mes_stop');
@@ -122,7 +122,7 @@ function earlierText(chat, messageId, count) {
 }
 
 /** A message as the reader reads it: out-of-character notes out, short speaker tags made full names. */
-function storyText(mes, messageId = null) {
+export function storyText(mes, messageId = null) {
     let marker = {};
     try { marker = getMarkerPair(); } catch { /* defaults */ }
     return storyTextOf(tellApart(mes, messageId, buildMarkerRegex()), getSettings().characters || [], marker);
@@ -530,10 +530,12 @@ export function stopCatchUp() { if (catching) catching.stop = true; }
 /** What a local server itself says its context is, by address: a preset often says far more, and what does not fit is cut off unseen. */
 const localContexts = new Map();
 
+const REREAD_KEYS = ['cognitionRereadProfileId', 'cognitionProfileId'];
+const chosenProfile = (keys) => keys.map(k => getSettings()[k]).find(Boolean) || '';
+
 /** Asks the re-read's local server (KoboldCpp) for its real context size, once per address. Never throws; an online API is not asked. */
-export async function learnLocalContext() {
-    const s = getSettings();
-    const profile = profileDetails(s.cognitionRereadProfileId || s.cognitionProfileId || '');
+export async function learnLocalContext(keys = REREAD_KEYS) {
+    const profile = profileDetails(chosenProfile(keys));
     const address = String(profile?.['api-url'] || '').trim();
     if (!isLocalAddress(address) || localContexts.get(address)) return;
     try {
@@ -549,9 +551,13 @@ export async function learnLocalContext() {
  * size comes from the profile's own context size.
  */
 export function rereadConnection() {
-    const s = getSettings();
-    const id = s.cognitionRereadProfileId || s.cognitionProfileId || '';
-    if (!id) return { ok: false, why: 'Pick a connection profile for Cognition re-read (or for Cognition) under Connections first. A chat is not re-read on your main API.' };
+    return profileConnection(REREAD_KEYS, 'Pick a connection profile for Cognition re-read (or for Cognition) under Connections first. A chat is not re-read on your main API.');
+}
+
+/** The first profile chosen under these settings, with its context size; why: what to say when there is none. */
+export function profileConnection(keys, why) {
+    const id = chosenProfile(keys);
+    if (!id) return { ok: false, why };
     const profile = profileDetails(id);
     if (!profile) return { ok: false, why: 'The chosen connection profile was not found, or Connection Manager is off. Pick it again under Connections.' };
     const cs = cognitionSettings();

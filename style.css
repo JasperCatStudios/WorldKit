@@ -3917,6 +3917,10 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-body .snpc-cog-undo-btn { flex: none; opacity: 0.75; font-size: 0.85em; margin: 0; padding: 0 2px; }
 .snpc-cog-body .snpc-cog-undo-btn:hover { opacity: 1; }
 .snpc-cog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.snpc-cog-sofar-list { display: flex; flex-direction: column; gap: 4px; max-height: 420px; overflow: auto; }
+.snpc-cog-sofar-part > summary { cursor: pointer; padding: 4px 0; }
+.snpc-cog-sofar-text { width: 100%; resize: vertical; }
+.snpc-cog-sofar-warn { font-weight: 600; }
 .snpc-cog-tidy-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .snpc-cog-tidy-row { border: 1px solid var(--SmartThemeBorderColor); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
 .snpc-cog-tidy-label { font-weight: 600; }

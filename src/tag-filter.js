@@ -125,8 +125,14 @@ export function applyTagFilter() {
 
 /* ---- in the prompt ------------------------------------------------------------------ */
 
+/** Other parts of WorldKit that work on the prompt's copy of the chat: the manifest can name only one function. Run first, in order. */
+export const promptSteps = [];
+
 /** SillyTavern's generation interceptor (named in manifest.json). Takes stray tags out of every reply in the prompt. */
 export function tagFilterInterceptor(chat) {
+    for (const step of promptSteps) {
+        try { step(chat); } catch (err) { console.warn(LOG_PREFIX, 'A prompt step failed', err); }
+    }
     if (!tagFilterOn()) return;
     try {
         const changed = filterPromptChat(chat, currentTagFilter());

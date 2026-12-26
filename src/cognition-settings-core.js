@@ -82,6 +82,20 @@ export const COGNITION_DEFAULTS = Object.freeze({
         activities: Object.freeze({ on: true, budget: 400, groupBudget: 600, search: true }),
         combat: Object.freeze({ on: true, budget: 300, groupBudget: 600, search: false }),
     }),
+    /** The story so far (cognition-sofar-core.js): a running account of the whole chat, sent in place of the messages it covers. Off until asked for: it costs requests. */
+    soFar: Object.freeze({
+        on: false,
+        /** The messages it covers are left out of the prompt. The chat itself is never changed. */
+        leaveOut: true,
+        /** The newest messages always sent word for word (approx tokens). */
+        keepTokens: 22000,
+        /** Past this the oldest parts are folded together (approx tokens). */
+        budgetTokens: 8000,
+        /** Room for details folding left out that fit the newest message (approx tokens), beside the Cognition block. */
+        detailTokens: 600,
+        /** About this much of the chat goes into one part (approx tokens). */
+        partTokens: 8000,
+    }),
     inject: Object.freeze({
         enabled: true,
         position: 'chat',
@@ -151,6 +165,18 @@ export function normalizeInject(raw) {
     };
 }
 
+export function normalizeSoFarSettings(raw) {
+    const r = isObj(raw) ? raw : {};
+    const d = COGNITION_DEFAULTS.soFar;
+    return {
+        on: bool(r.on, d.on), leaveOut: bool(r.leaveOut, d.leaveOut),
+        keepTokens: int(r.keepTokens, 2000, 1000000, d.keepTokens),
+        budgetTokens: int(r.budgetTokens, 1000, 100000, d.budgetTokens),
+        detailTokens: int(r.detailTokens, 0, 10000, d.detailTokens),
+        partTokens: int(r.partTokens, 1000, 50000, d.partTokens),
+    };
+}
+
 export function normalizePlaces(raw) {
     const r = isObj(raw) ? raw : {};
     const out = {};
@@ -196,6 +222,7 @@ export function normalizeCognitionSettings(raw) {
         loopsClosedKeep: int(r.loopsClosedKeep, 0, 200, d.loopsClosedKeep),
         recall: normalizeRecallAgent(r.recall),
         places: normalizePlaces(r.places),
+        soFar: normalizeSoFarSettings(r.soFar),
         inject: normalizeInject(r.inject),
     };
 }

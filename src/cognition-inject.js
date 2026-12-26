@@ -18,6 +18,7 @@ import { bestOf } from './cognition-agent-core.js';
 import { archivedCandidates, withMemories } from './cognition-archive-core.js';
 import { buildStoryRecord, storyItems } from './cognition-story-core.js';
 import { wordScores } from './cognition-search-core.js';
+import { sentInFull, soFarDetails, soFarSent } from './cognition-sofar.js';
 import { archivedMemories } from './cognition-archive.js';
 import { feelingsForRecall, feelingLines } from './cognition-emotion-core.js';
 
@@ -150,12 +151,17 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
     });
     const kept = new Set((block.people || []).flatMap(p => p.kept));
     const record = buildStoryRecord(recallStore, roster, {
-        scene: scene.filter(id => !named.includes(id)), newest, recentText: recent.text, recentIds: recent.ids, similarity: searched ? similarity : null,
+        scene: scene.filter(id => !named.includes(id)), newest, recentText: recent.text,
+        // With older messages left out, whatever is still sent in full needs no line here: the room goes to what is not.
+        recentIds: new Set([...recent.ids, ...(sentInFull() || [])]),
+        latest: !soFarSent(),
+        similarity: searched ? similarity : null,
         searches: agent?.ran ? agent.searches : [], budget: inject.storyTokens,
         skip: new Set([...kept, ...recallStore.memories.filter(m => kept.has(m.id) && m.event_id).map(m => m.event_id)]),
     });
-    block.text = [record.text, block.text].filter(Boolean).join('\n\n');
-    block.tokens += record.tokens;
+    const details = soFarDetails([newest, ...(agent?.ran ? agent.searches : [])]);
+    block.text = [details, record.text, block.text].filter(Boolean).join('\n\n');
+    block.tokens += record.tokens + Math.ceil(details.length / 4);
     block.story = record.kept;
     return { ...block, scene, searched, error, agent: agent ? { ...agent, added: block.agent || [] } : null };
 }
