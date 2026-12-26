@@ -10,6 +10,7 @@ import { restoreValue } from './activity-hunger-core.js';
 import { normalizeMyRecipes } from './activity-recipe-creator-core.js';
 import { normalizeCraft } from './craft/craft-core.js';
 import { GENERIC_CRAFTS } from './activity-craft-data.js';
+import { BLEACH_PRESET } from './activity-presets.js';
 import { normalizeDrills } from './activity-drill-core.js';
 import { normalizeExam } from './activity-exam-core.js';
 
@@ -325,9 +326,18 @@ export function normalizeRecipe(raw) {
  */
 export function normalizeCrafts(raw) {
     const out = {};
+    const builtIn = { ...BLEACH_PRESET.crafts, ...GENERIC_CRAFTS };
     for (const [id, c] of Object.entries(obj(raw))) {
         const craft = normalizeCraft(c, id);
-        if (craft && craft.recipes.length && craft.materials.length) out[craft.id] = craft;
+        if (!craft || !craft.recipes.length || !craft.materials.length) continue;
+        // Hands-on stages with no steps in a recipe would be an empty screen: a copy that lost them has the built-in ones back, and a craft
+        // of somebody's own is played with timing instead.
+        if (craft.stages.some(s => s.stage === 'mech') && !craft.play && craft.recipes.some(r => !r.script)) {
+            const own = normalizeCraft(builtIn[craft.id], craft.id);
+            if (own) craft.recipes = craft.recipes.map(r => (r.script ? r : { ...r, script: (own.recipes.find(x => x.id === r.id) || own.recipes.find(x => x.level === r.level) || own.recipes[0]).script }));
+            else if (craft.stages.every(s => s.stage === 'mech') && craft.recipes.every(r => !r.script)) craft.stages = normalizeCraft({ id: 'x' }).stages;
+        }
+        out[craft.id] = craft;
     }
     for (const [id, c] of Object.entries(GENERIC_CRAFTS)) if (!out[id]) out[id] = normalizeCraft(c, id);
     return out;

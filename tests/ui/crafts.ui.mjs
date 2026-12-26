@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setup, openWindow, baseline, leftovers } from './harness.mjs';
 
 const t = await setup({ device: 'desktop' });
+Object.defineProperty(t.document, 'hidden', { configurable: true, get: () => false });
 const win = await openWindow(t);
 const { runCraft } = await t.load('modules/activities/games/craft-ui.js');
 const { normalizeCraft } = await t.load('src/craft/craft-core.js');
@@ -84,7 +85,6 @@ test('an experiment that makes nothing gives a hint and uses nothing up', async 
 
 for (const [id, data, steps] of [
     ['smithing', GENERIC_CRAFTS.smithing, ['Hammer the glowing spots', 'Grind the edge', 'Fill the quench tub']],
-    ['sewing', BUILT_IN_PRESETS.bleach.crafts.sewing, ['Cut the cloth', 'Stitch the seams', 'Knot it off']],
     ['gadgetry', BUILT_IN_PRESETS.bleach.crafts.gadgetry, ['Seat the parts', 'Wire the circuit', 'Tune the charge', 'Seal the casing']],
 ]) {
     test(`${id}: the first recipe is played with its hands-on steps on a phone`, async () => {
@@ -122,4 +122,56 @@ test('redraw: closing mid-step stops the craft; leaving mid-step lets go of ever
     t.advance(200);
     left = (await leftovers(t, before));
     assert.equal(left.listeners, 0, JSON.stringify(left.by));
+});
+
+/** The bench the screen made, and the end of every step: how each is played is in bench.ui.mjs. */
+function openBench(id, partner = '') {
+    let bench = null; const calls = { leave: 0, again: 0 };
+    runCraft(win, { partner, label: id, activityId: id, craft: normalizeCraft(BUILT_IN_PRESETS.bleach.crafts[id]), difficulty: 'normal', assist: false, tier: 0, partnerTier: 4, partnerFeedback: {}, pack: null, onBench: b => { bench = b; }, onLeave: () => calls.leave++, onAgain: () => { calls.again++; } });
+    main().querySelector('.snpc-act-recipe').click();
+    fillSlots().click();
+    return { calls, get bench() { return bench; } };
+}
+function finishBench(bench, score = 0.95) { for (let i = 0; i < 400 && !main().querySelector('.snpc-act-result'); i++) { if (bench.state.play && bench.state.wait <= 0) bench.state.b.done(score); t.advance(400); } }
+for (const id of ['gigai', 'sealing', 'sewing']) for (const device of ['desktop', 'phone']) {
+    test(`${id} on a ${device}: opens on the workbench, never on a timing bar or an empty screen, and ends with the thing made`, () => {
+        t.setDevice(device);
+        const run = openBench(id);
+        assert.equal(main().querySelectorAll('canvas.snpc-bench').length, 1);
+        assert.equal(main().querySelector('.snpc-act-meter, .snpc-mech-stage'), null);
+        assert.ok(main().querySelector('.snpc-act-guide-how').textContent.length > 20, 'says what to do');
+        finishBench(run.bench);
+        assert.match(main().querySelector('.snpc-act-result').textContent, /Perfect|Good/);
+        assert.equal(main().querySelector('canvas'), null);
+        assert.equal(main().querySelector('.is-bench'), null);
+        press('Craft again'); assert.equal(run.calls.again, 1);
+    });
+}
+test('with a partner they lend a hand first, then the workbench', () => {
+    t.setDevice('desktop');
+    const run = openBench('sealing', 'Mira');
+    assert.match(main().textContent, /Mira lends a hand/);
+    t.advance(1000); press('Praise'); t.advance(1000);
+    assert.equal(main().querySelectorAll('canvas.snpc-bench').length, 1);
+    finishBench(run.bench); assert.ok(main().querySelector('.snpc-act-result'));
+});
+test('the workbench: closing, reopening and starting again leave nothing running and nothing twice', async () => {
+    t.setDevice('desktop'); main().replaceChildren();
+    const before = await baseline(t);
+    for (const id of ['gigai', 'sealing', 'sewing']) {
+        const run = openBench(id); t.advance(600); t.key('Space'); t.advance(300);
+        win.close(); const at = run.bench.state.b.time; t.advance(2000); assert.equal(run.bench.state.b.time, at, 'it waits while the window is closed');
+        win.open(); win.setView('play'); t.advance(300); assert.ok(run.bench.state.b.time > at, 'and goes on');
+        const next = openBench(id); await new Promise(r => queueMicrotask(r)); t.advance(100);
+        assert.equal(main().querySelectorAll('canvas').length, 1); assert.ok(run.bench.state.stopped, 'the old one has stopped'); assert.ok(!next.bench.state.stopped);
+        main().replaceChildren();
+        const left = await leftovers(t, before); assert.equal(left.frames, 0); assert.equal(left.listeners, 0, JSON.stringify(left.by));
+    }
+});
+test('the chosen recipe can be changed, also where only it is shown', () => {
+    openBench('sewing'); main().replaceChildren();
+    runCraft(win, { partner: '', label: 'Sewing', craft: normalizeCraft(BUILT_IN_PRESETS.bleach.crafts.sewing), difficulty: 'normal', assist: false, tier: 0, pack: null, onLeave() {}, onAgain() {} });
+    main().querySelector('.snpc-act-recipe').click(); assert.ok(main().querySelector('.is-picked'));
+    press('Choose another recipe'); assert.equal(main().querySelector('.is-picked, .is-chosen'), null); assert.ok(main().querySelectorAll('.snpc-act-recipe').length > 3);
+    main().replaceChildren();
 });
