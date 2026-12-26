@@ -67,6 +67,75 @@ export function gradientFallback(value) {
     return normalizeGradient(value)?.stops[0]?.color || '';
 }
 
+/* ---- readable text ---- */
+
+/** The contrast painted chat text is brought up to (WCAG's figure for normal text). */
+export const TEXT_CONTRAST = 4.5;
+const channels = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const light = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const luminance = (rgb) => 0.2126 * light(rgb[0]) + 0.7152 * light(rgb[1]) + 0.0722 * light(rgb[2]);
+
+/** How well two #rrggbb colours stand apart, 1 to 21. */
+export function contrastOf(a, b) {
+    const [hi, lo] = [luminance(channels(a)), luminance(channels(b))].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+/** [hue 0-360, saturation 0-1, lightness 0-1] of r, g, b. */
+function toHsl(rgb) {
+    const [r, g, b] = rgb.map(c => c / 255);
+    const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo, l = (hi + lo) / 2;
+    if (!d) return [0, 0, l];
+    const h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
+}
+function fromHsl(h, s, l) {
+    const a = s * Math.min(l, 1 - l);
+    return `#${[0, 8, 4].map(n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }).join('')}`;
+}
+
+/** The colour made lighter (darker on a light background), hue and strength kept, only as far as it takes to be read on `bg`. */
+export function readableColor(hex, bg = '#1e1e1e', min = TEXT_CONTRAST) {
+    if (!HEX.test(String(hex)) || !HEX.test(String(bg)) || contrastOf(hex, bg) >= min) return hex;
+    const end = contrastOf('#ffffff', bg) >= contrastOf('#000000', bg) ? 1 : 0;
+    const [h, s, l] = toHsl(channels(hex));
+    for (let step = 1; step < 100; step++) {
+        const lit = fromHsl(h, s, l + (end - l) * step / 100);
+        if (contrastOf(lit, bg) >= min) return lit;
+    }
+    return end ? '#ffffff' : '#000000';
+}
+
+const RGB = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?/;
+const hexOf = (m) => `#${[m[1], m[2], m[3]].map(n => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('')}`;
+
+/**
+ * What a theme puts behind the chat's words, as a colour. On a theme so see-through that its colours say nothing, the
+ * wallpaper shows; then its text colour tells: light words are meant for a dark picture, dark words for a light one.
+ * @param {(name: string) => string} read a theme variable's value
+ */
+export function backdropFrom(read) {
+    for (const name of ['--SmartThemeBotMesBlurTintColor', '--SmartThemeChatTintColor', '--SmartThemeBlurTintColor']) {
+        const m = String(read(name) || '').match(RGB);
+        if (m && Number(m[4] ?? 1) >= 0.3) return hexOf(m);
+    }
+    const words = String(read('--SmartThemeBodyColor') || '').match(RGB);
+    return words && contrastOf(hexOf(words), '#ffffff') > contrastOf(hexOf(words), '#000000') ? '#e6e6e6' : '#1e1e1e';
+}
+
+/** `over` laid on `under`, `share` (0 to 1) of it showing. Anything that is no #rrggbb leaves `under` as it is. */
+export function mixColors(under, over, share) {
+    if (!/^#[0-9a-f]{6}$/i.test(String(under)) || !/^#[0-9a-f]{6}$/i.test(String(over))) return under;
+    const at = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+    return `#${[0, 1, 2].map(i => Math.round(at(under, i) * (1 - share) + at(over, i) * share).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** A gradient for painting words with: the stops too close to the background are moved until they can be read. The saved one is not touched. */
+export function readableGradient(value, bg = '#1e1e1e', min = TEXT_CONTRAST) {
+    const g = normalizeGradient(value);
+    return g ? { ...g, stops: g.stops.map(s => ({ ...s, color: readableColor(s.color, bg, min) })) } : null;
+}
+
 // name: [type, angle, x, y, [[colour, position], ...], [animated, seconds, reverse]]
 const PRESET_TABLE = {
     'sunset-ribbon': ['linear', 112, 50, 50, [['#ff6b6b', 0], ['#ff9f43', 34], ['#feca57', 67], ['#ee5a6f', 100]], [false, 8, false]],

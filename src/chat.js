@@ -1,4 +1,4 @@
-import { normalizeGradient, gradientCss, gradientFallback } from './gradient-style.js';
+import { normalizeGradient, gradientCss, gradientFallback, readableGradient, backdropFrom, mixColors } from './gradient-style.js';
 import { LOG_PREFIX, BUILT_IN_DEFAULT_AVATAR, paletteColorFor, debugLog } from './constants.js';
 import { getSettings } from './settings.js';
 import { getContext } from '../../../../st-context.js';
@@ -682,6 +682,41 @@ export function createAvatarImg({ char, defaultImage, name, isLastMessage }) {
     return img;
 }
 
+/*
+ * The colour behind the chat's words, from the theme: what painted dialogue has to stand out from. Read once and kept, because
+ * reading a style makes the browser work out the whole page again, and a long chat has hundreds of lines. When the theme
+ * changes, the gradients on the page are painted again for the new one.
+ */
+let backdrop = '';
+/** Each painted block's own gradient as saved, and its character's background, so it can be painted again. */
+const paintedBlocks = new WeakMap();
+
+function chatBackdrop() {
+    if (backdrop) return backdrop;
+    try {
+        const own = document.documentElement.style;
+        const css = getComputedStyle(document.documentElement);
+        backdrop = backdropFrom((name) => own.getPropertyValue(name) || css.getPropertyValue(name));
+        if (!themeWatch) {
+            themeWatch = new MutationObserver(() => {
+                const was = backdrop;
+                backdrop = '';
+                if (chatBackdrop() !== was) document.querySelectorAll('.sillynpc-gradient-text').forEach(paintGradient);
+            });
+            themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+        }
+    } catch { backdrop = backdropFrom(() => ''); }
+    return backdrop;
+}
+let themeWatch = null;
+
+function paintGradient(block) {
+    const kept = paintedBlocks.get(block);
+    if (!kept) return;
+    const behind = kept.bg ? mixColors(chatBackdrop(), kept.bg, 0.35) : chatBackdrop();
+    block.style.setProperty('--sillynpc-gradient', gradientCss(readableGradient(kept.gradient, behind)));
+}
+
 /**
  * The colour a speech block should carry.
  *
@@ -789,7 +824,8 @@ function decorateSpeechBlocks(container) {
                 }
                 if (colour.gradient) {
                     // The character's gradient paints the dialogue text itself (and can drift slowly).
-                    block.style.setProperty('--sillynpc-gradient', gradientCss(colour.gradient));
+                    paintedBlocks.set(block, { gradient: colour.gradient, bg: colour.bg || '' });
+                    paintGradient(block);
                     block.style.setProperty('--sillynpc-gradient-duration', `${colour.gradient.animation.duration}s`);
                     block.style.setProperty('--sillynpc-gradient-direction', colour.gradient.animation.reverse ? 'alternate-reverse' : 'alternate');
                     block.classList.add('sillynpc-gradient-text');
