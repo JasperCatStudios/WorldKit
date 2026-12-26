@@ -15,6 +15,19 @@ export const MIX_RULES = Object.freeze(['sum', 'avg', 'max', 'min']);
 export const GRADES = Object.freeze(['failed', 'poor', 'fair', 'good', 'perfect']);
 import { normalizeScript } from '../mech/script-core.js';
 
+/**
+ * The crafts played by hand on one picture, the workbench (modules/activities/games/bench): `play` names one. A craft with one of these ids
+ * has it without saying so, so a copy made before the workbench plays it too. `play: 'steps'` keeps a craft to its stages, and so does a
+ * recipe with steps somebody wrote themselves.
+ */
+export const BENCH_PLAYS = Object.freeze(['gigai', 'sealing', 'sewing']);
+const OLD_STEPS = Object.freeze({ gigai: ['seat', 'wire', 'tune', 'core'], sealing: ['write', 'seal'], sewing: ['cut', 'stitch', 'buttons', 'knot'] });
+function playOf(raw, id, recipes) {
+    if (BENCH_PLAYS.includes(raw.play)) return raw.play;
+    if (raw.play || !BENCH_PLAYS.includes(id)) return '';
+    return recipes.every(r => (r.script?.steps || []).every(s => OLD_STEPS[id].includes(s.id))) ? id : '';
+}
+
 export const STAGE_IDS = Object.freeze(['prep', 'tend', 'work', 'finish', 'mech']);
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -101,8 +114,10 @@ function normalizeRecipe(raw, propIds, at) {
     const r = obj(raw);
     const name = text(r.name, 50);
     if (!name) return null;
-    // A recipe may carry `steps`: a script of hands-on steps for the craft's `mech` stage (the same format cooking recipes use).
-    const script = Array.isArray(r.steps) && r.steps.length ? normalizeScript({ set: r.set, steps: r.steps }).script : null;
+    // A recipe may carry `steps`: a script of hands-on steps for the craft's `mech` stage (the same format cooking recipes use). One that was
+    // repaired before holds them in `script`: they are read from there, so a recipe never loses its steps by being repaired twice.
+    const written = Array.isArray(r.steps) && r.steps.length ? { set: r.set, steps: r.steps } : obj(r.script);
+    const script = Array.isArray(written.steps) && written.steps.length ? normalizeScript(written).script : null;
     const targets = {};
     for (const [k, v] of Object.entries(obj(r.targets))) if (propIds.includes(k)) targets[k] = normalizeTarget(v);
     const slots = list(r.slots).slice(0, 4).map(normalizeSlot);
@@ -131,8 +146,9 @@ export function normalizeCraft(raw, idHint = '') {
     const recipes = list(raw.recipes).map((r, i) => normalizeRecipe(r, propIds, i)).filter(Boolean).slice(0, 40);
     const stages = list(raw.stages).map(s => (typeof s === 'string' ? { stage: s } : obj(s))).filter(s => STAGE_IDS.includes(s.stage)).slice(0, 6)
         .map(s => ({ stage: s.stage, weight: Math.max(0, num(s.weight, 1)), params: obj(s.params) }));
+    const play = playOf(raw, id, recipes);
     return {
-        id, label: text(raw.label, 40) || id, icon: /^fa-[a-z0-9-]+$/.test(String(raw.icon || '')) ? raw.icon : 'fa-hammer',
+        id, ...(play ? { play } : raw.play === 'steps' ? { play: 'steps' } : {}), label: text(raw.label, 40) || id, icon: /^fa-[a-z0-9-]+$/.test(String(raw.icon || '')) ? raw.icon : 'fa-hammer',
         prof: slug(raw.prof, 40), music: text(raw.music, 60),
         materialWeight: clamp(num(raw.materialWeight, 0.3), 0, 0.8),
         properties, materials, recipes,

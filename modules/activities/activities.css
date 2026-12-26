@@ -989,6 +989,12 @@
     .snpc-act-flight .snpc-kitchen { display: block; grid-column: 2; grid-row: 1 / span 2; aspect-ratio: auto; height: calc(100dvh - 164px); min-height: 180px; max-height: none; }
     .snpc-act-flight .snpc-kitchen-bar { display: flex; grid-column: 1; grid-row: 2; margin: 0; min-height: 44px; }
 }
+/* The workbench: a craft played by hand on one picture. */
+.snpc-bench { background: #2a2026; }
+.snpc-bench-box > .snpc-kitchen-bar:not(:has(button:not([hidden]))) { display: none; }
+.snpc-act-main > .is-bench > .snpc-bench-box { flex: 1 1 0; }
+.snpc-bench-made { display: block; width: 132px; height: 132px; margin: 0 auto 6px; border: 1px solid #a4947d; border-radius: 12px; }
+.is-tight .snpc-bench-made { width: 84px; height: 84px; }
 .snpc-act-recipe-steps { opacity: 0.75; font-style: italic; }
 .snpc-recipe-writer { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0; }
 .snpc-recipe-writer textarea { width: 100%; box-sizing: border-box; resize: vertical; }

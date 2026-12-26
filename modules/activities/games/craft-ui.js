@@ -12,6 +12,11 @@ import { createMeter, bigButton, talker } from './harvest-ui.js';
 import { runMechSteps } from './mech/runner.js';
 import { whenGone } from './gone.js';
 import { guideBox, pick } from './guide.js';
+import { createBench } from './bench/bench.js';
+import { GIGAI } from './bench/gigai.js';
+import { SEALING } from './bench/sealing.js';
+import { SEWING } from './bench/sewing.js';
+import { touchDevice } from '../../../src/touch-ease.js';
 
 /**
  * The crafting screen (fork): choose materials, then play the craft's stages (prep, tend, finish) and settle. The rules are in
@@ -27,6 +32,16 @@ const el = (tag, className, text) => {
     if (text !== undefined) node.textContent = text;
     return node;
 };
+
+/** The crafts played on the workbench, by the craft's `play` (see BENCH_PLAYS in craft-core.js). */
+const BENCHES = { gigai: GIGAI, sealing: SEALING, sewing: SEWING };
+/** The workbench's sounds, as tags of the sound map. */
+const BENCH_SOUNDS = {
+    tap: 'activity_mech_plate_pick', pick: 'activity_mech_plate_pick', place: 'activity_mech_plate_place', thud: 'activity_mech_sear_land', fall: 'activity_mech_ruin_comic', step: 'activity_mech_plate_pick', heart: 'activity_mech_heart',
+    good: 'activity_mech_good', bad: 'activity_mech_miss', best: 'activity_mech_perfect', grind: 'activity_mech_trace_brush', brush: 'activity_mech_trace_brush', stamp: 'activity_mech_stamp_thud', spill: 'activity_mech_stir_splash',
+    snip: 'activity_mech_slice_cut', steam: 'activity_mech_sear_sizzle', stitch: 'activity_mech_plate_pick', pull: 'activity_mech_trace_brush',
+};
+const APART = { grind: 230, brush: 260, steam: 700, snip: 170, stitch: 90, pull: 260, step: 180 };
 
 const GRADE_TEXT = { perfect: 'Perfect', good: 'Good', fair: 'Fair', poor: 'Poor', failed: 'Failed' };
 
@@ -67,13 +82,18 @@ export function runCraft(win, ctx) {
     win.setView('play');
     win.setTitle(label, craft.icon || 'fa-hammer');
     // Only the stages this craft has are explained.
-    const has = new Set((craft.stages || []).map(st => st.stage));
+    const game = BENCHES[craft.play] || null;
+    // A craft on the workbench is played there from start to end, in place of its stages. A partner still lends a hand first.
+    const stages = game ? [...(partner ? [{ stage: 'help', weight: 1 }] : []), { stage: 'bench', weight: 6 }] : craft.stages;
+    const has = new Set(stages.map(st => st.stage));
     const hiddenCount = (craft.recipes || []).filter(r => r.hidden).length;
     win.setHelp([
-        { title: 'The goal', text: `Make something good. Pick a recipe, choose materials that fit it, then ${say('prep', 'prepare')} them and do the work with your hands.` },
+        { title: 'The goal', text: `Make something good. Pick a recipe, choose materials that fit it, then ${game ? '' : `${say('prep', 'prepare')} them and `}do the work with your hands.` },
         { title: 'Choosing materials', text: 'Each material has properties. The bars show what your choice adds up to and the green band is what the recipe wants. Better materials reach the band more easily, and a perfect result needs materials that fit well.' },
         ...(has.has('prep') ? [{ title: 'Preparing', text: 'Tap the button when the marker is in the green zone, once for each material. A good tap makes the material a little stronger, a miss weakens it.' }] : []),
         ...(has.has('work') ? [{ title: 'Heat and strike', text: 'Hold the button to heat the work until it is ready, then tap on each beat. Each good strike shapes it. When the heat drops below the green band the work is cold: do not strike it (that cracks it), let that beat pass and heat it again. Too many cracks shatter it.' }] : []),
+        ...(game ? [{ title: 'At the workbench', text: `${game.steps({ id: '', name: '', level: 1, materials: [], slots: [] }).map(x => `${x.title}: ${x.how.point}`).join(' ')} Every step waits for you before it starts.` }] : []),
+        ...(has.has('help') ? [{ title: 'Your partner', text: `${partner} prepares one of the materials. Say what you think of it: praise, advice or a kind word.` }] : []),
         ...(has.has('mech') ? [{ title: 'Hands-on steps', text: 'Each recipe has steps you do with your hands: stirring in circles, pouring up to a line, drawing along a line, pressing as a ring closes, dragging parts into place, keeping a ring on a drifting light. Each step says what to do. Play them with the mouse or a finger, or switch a step to the action button under it.' }] : []),
         ...(has.has('tend') ? [{ title: 'Tending', text: `Hold the button (or your action key) to raise the gauge and let go to lower it. Keep it inside the band for the whole time. Holding too long past the top ruins ${say('tended', 'the work')}.` }] : []),
         ...(has.has('finish') ? [{ title: 'Finishing', text: 'One last tap in the green zone seals it. The grade comes from your materials, your hands and your skill.' }] : []),
@@ -302,6 +322,7 @@ export function runCraft(win, ctx) {
     /* ------------------------------------------------------------------ the stages */
 
     let results = [];
+    let made = null;              // what came of the workbench: the score of each step, and a picture of the thing
     let prep = 'good';
     let ruined = false;
     let picks = [];
@@ -309,6 +330,7 @@ export function runCraft(win, ctx) {
 
     function begin() {
         results = [];
+        made = null;
         prep = 'good';
         ruined = false;
         picks = recipe.slots.filter(s => filled[s.id]).map(s => ({ material: filled[s.id], qty: s.qty }));
@@ -330,13 +352,15 @@ export function runCraft(win, ctx) {
 
     function runStages(at) {
         if (!alive()) return;
-        const stage = craft.stages[at];
+        const stage = stages[at];
         if (!stage) { settle(); return; }
         const next = () => runStages(at + 1);
         if (stage.stage === 'prep') stagePrep(stage, next);
         else if (stage.stage === 'tend') stageTend(stage, next);
         else if (stage.stage === 'work') stageWork(stage, next);
         else if (stage.stage === 'mech') stageMech(stage, next);
+        else if (stage.stage === 'help') stageHelp(stage, next);
+        else if (stage.stage === 'bench') stageBench(stage, next);
         else stageFinish(stage, next);
     }
 
@@ -344,15 +368,18 @@ export function runCraft(win, ctx) {
      * One timing tap for each different material. With a partner, the last material is theirs: they get the task, it goes perfectly,
      * normally or badly (by their skill), and the player answers (praise, critique or empathize), which the story hears about.
      */
-    function stagePrep(stage, next) {
+    /** On the workbench only the partner prepares something; the player's own work is all there. */
+    const stageHelp = (stage, next) => stagePrep(stage, next, true);
+    function stagePrep(stage, next, onlyHelp = false) {
         const all = [...new Map(picks.map(p => [p.material.id, p.material])).values()];
         const helper = partner && all.length >= 2 ? all[all.length - 1] : null;
-        const mats = helper ? all.slice(0, -1) : all;
+        const mats = onlyHelp ? [] : helper ? all.slice(0, -1) : all;
         const scores = [];
         let i = 0;
         const scale = difficultyScale(recipe.level, tier);
 
         const finishPrep = () => {
+            if (onlyHelp && !scores.length) { next(); return; }
             const avg = scores.reduce((n, v) => n + v, 0) / Math.max(1, scores.length);
             prep = avg >= 0.8 ? 'perfect' : avg >= 0.4 ? 'good' : 'miss';
             mix = mixture(craft, picks, prep);
@@ -519,6 +546,34 @@ export function runCraft(win, ctx) {
         cleanups.push(() => run.stop());
     }
 
+    /** The whole craft on one picture (bench/bench.js): each step gives 0 to 1, and together they are the performance. */
+    function stageBench(stage, next) {
+        const guide = guideBox();
+        wrap.classList.add('snpc-act-flight', 'is-bench');
+        const lately = {};
+        const materials = picks.map(x => x.material);
+        const bench = createBench({
+            game, made: { id: recipe.id, name: recipe.name, level: recipe.level, slots: recipe.slots, materials }, difficulty, assist, touch: touchDevice(), calm: Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches), isOpen: () => win.isOpen(),
+            ease: difficultyScale(recipe.level, tier) ** 0.5 * effectScale(craft, mix, 'mech', 'ease'), drift: effectScale(craft, mix, 'mech', 'drift'), blot: effectScale(craft, mix, 'mech', 'ink'),
+            onSay: (text, how) => guide.set(text, { how }),
+            onSound: (name) => { const now = performance.now(); if (APART[name] && now - (lately[name] ?? -1e6) < APART[name]) return; lately[name] = now; if (BENCH_SOUNDS[name]) sfx(BENCH_SOUNDS[name]); },
+            onBuzz: (ms) => { try { if (touchDevice()) navigator.vibrate?.(ms); } catch { /* fine */ } },
+            onScore: (v, step) => { if (v < 0.35 || v > 0.9) speak('moment', '', '', `"${step.title.toLowerCase()}" for the ${recipe.name} went ${v > 0.9 ? 'perfectly' : 'wrong in a funny way'}`); },
+            onOver: (scores, steps, picture) => {
+                if (!alive()) return;
+                wrap.classList.remove('snpc-act-flight', 'is-bench');
+                made = { scores, steps, picture: String(picture || '').trim() };
+                const total = steps.reduce((n, x) => n + x.weight, 0);
+                results.push({ stage: 'bench', weight: stage.weight, performance: steps.reduce((n, x, i) => n + x.weight * (scores[i] || 0), 0) / total });
+                next();
+            },
+        });
+        wrap.replaceChildren(guide.el, bench.el);
+        cleanups.push(() => { bench.stop(); wrap.classList.remove('snpc-act-flight', 'is-bench'); });
+        bench.focus();
+        ctx.onBench?.(bench);
+    }
+
     function stageWork(stage, next) {
         const scale = difficultyScale(recipe.level, tier);
         const params = workParams({
@@ -636,10 +691,12 @@ export function runCraft(win, ctx) {
             rewards: { grade, levelXp: rewards.levelXp, profXp: rewards.profXp, partnerProfXp: rewards.partnerProfXp, items: rewards.items, consume: rewards.consume },
         });
         const box = el('div', 'snpc-act-result');
+        if (made?.picture) { const img = el('img', 'snpc-bench-made'); img.src = made.picture; img.alt = recipe.name; box.append(img); }
         box.append(el('h3', '', out ? `${out.name}` : 'Nothing was made'));
         box.append(el('p', 'snpc-act-grade', `${GRADE_TEXT[grade]}${out?.note ? `: ${out.note}` : ''}`));
         const list = el('ul');
         list.append(el('li', '', `Materials fit ${Math.round(fit * 100)}%, your work ${Math.round(performance * 100)}%.`));
+        if (made) list.append(el('li', 'snpc-act-note is-small', `${made.steps.map((x, i) => `${x.title} ${Math.round((made.scores[i] || 0) * 100)}`).join(', ')}.`));
         if (out && rewards.items[0]?.qty > 1) list.append(el('li', '', `You made ${rewards.items[0].qty}.`));
         for (const l of lines) list.append(el('li', '', l));
         box.append(list);

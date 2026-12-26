@@ -80,7 +80,8 @@ export function runMechSteps(opts) {
     flowBar.append(flowFill);
     top.append(title, flowBar);
     const hint = el('p', 'snpc-act-note is-small snpc-kit-hint', '');
-    const stage = el('div', 'snpc-act-stage');
+    // A class of its own: the window's column is `snpc-act-stage`, and its styles once squeezed this picture to nothing.
+    const stage = el('div', 'snpc-mech-stage');
     stage.style.cssText = 'position:relative; width:min(100%, calc(34dvh * 1.6)); margin:0 auto; aspect-ratio:16/10; background:#23262b; border-radius:12px; overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none;';
     const status = el('div', 'snpc-act-status');
     status.setAttribute('aria-live', 'polite');
