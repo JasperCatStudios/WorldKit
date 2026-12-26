@@ -53,7 +53,7 @@ export function runArchery(win, ctx) {
     win.onSay((text) => { speak('chat', text); });
     const wrap = el('div', 'snpc-act-flight'); const guide = guideBox(); const place = el('div', 'snpc-fly-place');
     guide.set(partner ? `Ten shots against ${partner}.` : 'Ten shots. Nearest the middle counts most.', { how: archeryHow(round.aim, round.help) });
-    const board = { board: ctx.bestKey, label: `${label} (${weapon.label.toLowerCase()})`, profs: weapon.profs, top: topArchery(), partner };
+    const board = { board: ctx.bestKey, label: `${label} (${weapon.label.toLowerCase()})`, profs: weapon.profs, taste: label, top: topArchery(), partner };
     // Alone, the scores of others are what there is to beat; a partner is beaten shot by shot.
     wrap.append(guide.el, ...(partner || ctx.onFinish ? [] : [chaseLine(board, () => round.points)]), place);
     win.main.replaceChildren(wrap);

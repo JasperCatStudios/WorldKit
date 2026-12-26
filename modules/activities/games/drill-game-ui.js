@@ -33,7 +33,7 @@ export function runDrillGame(win, ctx) {
     const id = ctx.game || drill.game; const teacher = ctx.teacher || partner; const text = gameText(id, teacher); const rng = ctx.rng || Math.random;
     const run = { results: [], points: 0, bestCombo: 0, difficulty: ctx.difficulty, drill: { rounds: 10 }, over: false, state: null };
     let stage = null; let button = null; let done = false; let begun = false; let spoke = false; let cast = null;
-    const board = { board: ctx.bestKey || drill.id, label, profs: [drill.prof || ctx.subject].filter(Boolean), top: topOfGame(id), partner };
+    const board = { board: ctx.bestKey || drill.id, label, profs: [drill.prof || ctx.subject].filter(Boolean), taste: ctx.taste || label, top: topOfGame(id), partner };
     stopMusic();
     if (!ctx.keepTalk) win.resetTalk();
     win.setView('play');

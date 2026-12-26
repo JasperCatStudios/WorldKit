@@ -3,6 +3,7 @@ import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { debugLog } from './constants.js';
 import { cutAtLine } from './text-cut-core.js';
+import { LIKES_KEY } from './likes-slot.js';
 
 /**
  * What every module sends along with its own request (fork): who the player is, and what the
@@ -58,7 +59,8 @@ export function extensionMemoryBlock(moduleId, { skip = [] } = {}) {
         const slots = getContext().extensionPrompts || {};
         const parts = [];
         for (const key of Object.keys(slots).sort()) {
-            if (!prefixes.some(p => key.startsWith(p)) || skip.some(p => key.startsWith(p))) continue;
+            // Likes and dislikes are of whoever was in the story's scene; a module that wants them sends its own people's.
+            if (key === LIKES_KEY || !prefixes.some(p => key.startsWith(p)) || skip.some(p => key.startsWith(p))) continue;
             const value = String(slots[key]?.value ?? '').trim();
             if (value) parts.push(value);
         }

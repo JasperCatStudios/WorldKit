@@ -6,6 +6,8 @@ import { applyTagFilter } from './tag-filter.js';
 import { buildDeliveryPlacement, buildDeliveryChecker } from './ui-delivery-check.js';
 import { buildIdentitySettings } from './ui-identity.js';
 import { identitySettings } from './identity.js';
+import { buildLikesSettings } from './ui-likes-settings.js';
+import { likesSettings, saveLikesSettings } from './likes-inject.js';
 import { buildSceneHeaderSettings, sceneHeaderOn, setSceneHeaderOn } from './ui-scene-header-prompt.js';
 import { buildSoundSettings, soundOn, setSoundOn } from './ui-sound.js';
 import { buildResultInjectionPanel } from './ui-result-injection.js';
@@ -326,6 +328,16 @@ export function renderWritingRulesView(view, onReprocessMessages) {
                     + 'The sounds come from a sound map: the sound pack in the Content Kit (Modules, Content Kit, Sounds) has 99 of them.',
             }), buildSoundSettings(redraw));
         },
+    });
+
+    /* ---- characters ---- */
+    card(group('Characters'), {
+        key: 'likes',
+        title: 'Likes and Dislikes',
+        line: 'Tells the story, phone texts and Buzz what a character likes and dislikes.',
+        on: () => likesSettings().enabled,
+        set: (on) => saveLikesSettings({ enabled: on }),
+        fill: (body, redraw) => { body.append(buildLikesSettings(redraw)); },
     });
 
     /* ---- secrets and twists ---- */

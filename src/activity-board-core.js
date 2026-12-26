@@ -98,7 +98,7 @@ export function normalizeBoards(raw) {
         const id = boardId(k); const top = num(o(v).top);
         if (!id || !top) continue;
         const beaten = Object.fromEntries(Object.entries(o(v.beaten)).slice(-20).map(([n, b]) => [n.trim().toLowerCase().slice(0, 100), { points: num(o(b).points), day: String(o(b).day ?? '').slice(0, 80) }]).filter(([n, b]) => n && b.points));
-        out[id] = { label: String(v.label ?? '').slice(0, 100), profs: (Array.isArray(v.profs) ? v.profs : []).map(String).slice(0, 6), ...(v.taste ? { taste: String(v.taste).slice(0, 40) } : {}), top, beaten };
+        out[id] = { label: String(v.label ?? '').slice(0, 100), profs: (Array.isArray(v.profs) ? v.profs : []).map(String).slice(0, 6), ...(v.taste ? { taste: String(v.taste).slice(0, 120) } : {}), top, beaten };
     }
     return out;
 }

@@ -5,6 +5,8 @@ import { buildConnectionProfilePicker } from './ui-connection-profiles.js';
 import { listTypes, validateType, normalizeType, typeToFile } from './combat-types.js';
 import { withUserGear, withUserAbilities } from './combat-access.js';
 import { importCharacters } from './character-transfer.js';
+import { categoryFor, missingLikes, withKnownLikes } from './likes-pick-core.js';
+import { addItemToDatabase, likeSources } from './likes-sources.js';
 import { collidingNames, askAboutCollisions } from './ui-transfer.js';
 import { characterFile, assembleGear, withGear, itemFile, copyWorldType, WIKI_CAPS } from './wiki-read-core.js';
 import {
@@ -463,6 +465,33 @@ function buildCharactersStep() {
     const saveBtn = button('Save as character file', 'fa-download');
     addBtn.disabled = saveBtn.disabled = true;
 
+    // Likes are picked from the Item Database, so what a page names that it lacks is offered here first: nothing is added by itself.
+    const likesHost = el('div');
+    session.newItems ||= new Set();
+    const readyRecords = () => session.items.filter(i => i.status === 'ready').map(i => i.record);
+    const wanted = () => missingLikes(readyRecords(), likeSources()).filter(m => session.newItems.has(m.key));
+    const drawLikes = () => {
+        likesHost.replaceChildren();
+        const missing = missingLikes(readyRecords(), likeSources());
+        if (!missing.length) return;
+        likesHost.append(note('These likes and dislikes are not in the Item Database. Tick the ones to add to it; the others are left off the characters.'));
+        const box = el('div', 'wk-wiki-list');
+        const boxes = [];
+        for (const m of missing) {
+            const tick = el('label', 'wk-wiki-tick');
+            const cb = el('input');
+            cb.type = 'checkbox';
+            cb.checked = session.newItems.has(m.key);
+            cb.addEventListener('change', () => { if (cb.checked) session.newItems.add(m.key); else session.newItems.delete(m.key); });
+            tick.append(cb, document.createTextNode(` ${m.value} · ${m.kind}, ${m.who.join(', ')}`));
+            boxes.push([m, cb]);
+            box.append(tick);
+        }
+        const all = button('Tick all', 'fa-check-double');
+        all.addEventListener('click', () => { for (const [m, cb] of boxes) { cb.checked = true; session.newItems.add(m.key); } });
+        likesHost.append(box, row(all));
+    };
+
     const countLine = () => {
         readBtn.textContent = '';
         readBtn.innerHTML = '<i class="fa-solid fa-user-plus"></i> ';
@@ -536,6 +565,8 @@ function buildCharactersStep() {
         if (!world?.saved) { session.busy = false; stopBtn.disabled = true; countLine(); return; }
         const type = world.type;
         session.items = [];
+        session.newItems.clear();
+        drawLikes();
         let said = '';
         try {
             session.items = await readCharacters(session.wiki, chosen, {
@@ -554,16 +585,20 @@ function buildCharactersStep() {
     stopBtn.addEventListener('click', () => { session.stop = true; status.textContent = 'Stopping after this character'; });
 
     addBtn.addEventListener('click', async () => {
-        const payload = characterFile(session.items.filter(i => i.status === 'ready').map(i => i.record));
+        const payload = characterFile(withKnownLikes(readyRecords(), likeSources(), wanted().map(m => m.value)));
         if (!payload.characters.length) return;
         try {
             const clashes = collidingNames(payload);
             let choice = 'rename';
             if (clashes.length) { choice = await askAboutCollisions(clashes); if (!choice) return; }
             addBtn.disabled = true;
+            const adding = wanted();
             const result = await importCharacters(payload, { onCollision: async () => choice });
+            for (const m of adding) addItemToDatabase({ name: m.value, category: categoryFor(m.kind, likeSources()) });
             toastr.success(`${result.added.length} added${result.overwritten.length ? `, ${result.overwritten.length} replaced` : ''}${result.skipped.length ? `, ${result.skipped.length} skipped` : ''}.`, PRODUCT_NAME);
             for (const n of result.notes) toastr.info(n, PRODUCT_NAME);
+            if (adding.length) toastr.success(`${adding.length} item${adding.length === 1 ? '' : 's'} added to the Item Database.`, PRODUCT_NAME);
+            drawLikes();
         } catch (err) {
             console.error(LOG_PREFIX, 'Adding wiki characters failed', err);
             toastr.error(String(err.message || err), PRODUCT_NAME);
@@ -571,22 +606,23 @@ function buildCharactersStep() {
         addBtn.disabled = false;
     });
     saveBtn.addEventListener('click', () => {
-        const payload = characterFile(session.items.filter(i => i.status === 'ready').map(i => i.record));
+        const payload = characterFile(withKnownLikes(readyRecords(), likeSources(), wanted().map(m => m.value)));
         offerDownload(payload, `${session.wiki?.name || 'wiki'}.characters.json`);
     });
 
     part.append(row(category, findCats, listBtn), catHost, listHost, status,
-        lock, portraitsLabel, row(readBtn, stopBtn), results, row(addBtn, saveBtn));
+        lock, portraitsLabel, row(readBtn, stopBtn), results, likesHost, row(addBtn, saveBtn));
     // What was listed, ticked and read before the tab was drawn again is shown again: the ticks
     // were kept and counted, but the list they were in had gone.
     if (session.titles.length) listHost.replaceChildren(tickList(session.titles, session.picked, { onChange: countLine }));
     for (const item of session.items) drawItem(item);
+    drawLikes();
     stopBtn.disabled = !session.busy;
     if (session.busy) status.textContent = 'Reading';
     addHooks('chars', {
         part,
         drawItem,
-        finish: (text) => { status.textContent = text; stopBtn.disabled = true; countLine(); },
+        finish: (text) => { status.textContent = text; stopBtn.disabled = true; drawLikes(); countLine(); },
     });
     countLine();
     return { part, refresh: countLine };

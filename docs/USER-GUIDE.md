@@ -204,6 +204,24 @@ Categories sort characters into groups such as worlds, factions or scenes. You c
 - Select characters and use **Export selected** to save them as a file. Portraits and lorebook entries travel with the card.
 - Keep character files private if they contain characters you have made for your own use.
 
+#### Likes and dislikes
+
+The **Likes** tab of a character's profile holds the teas, foods, activities and gifts they like and dislike, their favourite meal, how they take feedback on their work, and a note.
+
+- Press a box to see what there is, and type to search. Teas, foods, gifts and the favourite meal come from the [Item Database](#item-database-and-presets), activities from the activities of the world. The items that fit are shown first; typing searches the whole database.
+- If you type an item the database does not have, the list offers to add it. You can change its name and category first. **Add and pick it** saves it in the Item Database and picks it; **Don't add it** changes nothing.
+- A dish you can cook that is marked **not in the database yet** makes the same offer.
+- A chip with a dashed edge was saved earlier and is not in the database. It still counts. Press its **+** to add it, or its **x** to remove it.
+- **Suggest from lore** shows what the model found as chips with a tick and a cross. Ticking one that the database does not have makes the same offer.
+
+Where they are used:
+
+- **Activities**: the teas, foods and gifts you bring at Tea Time and Share a Meal, a favourite or liked dish when you cook, the scores on the leaderboards, and what your partner says.
+- **The main story**: one line for each character in the scene who has something set.
+- **Phone texts and Buzz**: a line for whoever writes.
+
+At most 6 of each kind are sent to the story, texts and Buzz. A character with nothing set adds nothing. The ticks under **Who is told**, at the end of the Likes tab, switch each place off, for every character. **Writing Rules**, **Likes and Dislikes** has the same ticks, the place in the prompt, and a preview.
+
 #### Lorebook links
 
 A lorebook is a set of notes SillyTavern can draw on. You can link a character to a lorebook entry. Worldkit then reads who the character is from that entry.
@@ -1565,6 +1583,7 @@ Open the Worldkit menu and go to **Writing Rules**. Each feature is a card under
 | **Speakers** | Dialogue Format, How Speakers Are Read |
 | **Scene** | Scene Header, Character Image Prompts |
 | **Tags and sounds** | Delivery Tags, Hide Tags That Are Not On Your Lists, Sound Effects |
+| **Characters** | Likes and Dislikes |
 | **Secrets and twists** | Hidden Identities, Knives |
 | **Repetition** | Ban List |
 
@@ -1598,6 +1617,7 @@ When it works, each speaker's line is styled and drawn with their portrait.
 #### The other cards on this page
 
 - **Hidden Identities**: lets a character be known by another name, or not at all, to chosen people. See [Hidden identities](#hidden-identities-secret-alter-egos-and-disguises).
+- **Likes and Dislikes**: tells the main story, phone texts and Buzz what the characters there like and dislike. On by default, and nothing is sent for a character with nothing set. See [Likes and dislikes](#likes-and-dislikes).
 - **Scene Header**: the prompt that asks the model to open each reply with a place, weather and time line, which the [Scene](#scene) module and Explore read. It is on for new installs; an install from before this change keeps its own setting. Switch it off if your preset already asks for such a line.
 - **Delivery Tags**: lets the model mark how a line is spoken (for example whispered), so the line can be styled and, with ElevenLabs or Chatterbox voices, performed. Each tag has its own style.
 - **Sound Effects**: off by default. When on, the model is told the names of the sounds in your sound map and can write `[sfx:name]` in a reply. Each one shows as a small tappable chip under the text; you can also let a new reply play its sounds by itself. Set the map address (empty uses the Content Kit sound pack), the volume, and a **Play a sound** test button. The list of names costs tokens on every reply, and the token estimate is shown.
