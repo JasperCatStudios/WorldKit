@@ -463,7 +463,7 @@ export const KINDS = Object.freeze({
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {} };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {}, names: {}, datesFixed: false };
 }
 
 /* ---- the memory file's index ---------------------------------------------------------- */
@@ -631,6 +631,10 @@ export function normalizeStore(raw, now = Date.now()) {
     out.clock = isPlainClock(r.clock) ? { day: r.clock.day, kind: r.clock.kind } : { day: '', kind: '' };
     out.lastDate = str(r.lastDate, TEXT.date);
     out.threadsMoved = r.threadsMoved === true;
+    // The name each ID goes by, so people are found again when the chat moves to an install where their cards have other IDs.
+    out.names = {};
+    for (const [id, name] of Object.entries(r.names && typeof r.names === 'object' && !Array.isArray(r.names) ? r.names : {}).slice(0, 1000)) if (str(name, TEXT.name)) out.names[str(id, 100)] = str(name, TEXT.name);
+    out.datesFixed = r.datesFixed === true;
     out.feelings = normalizeFeelings(r.feelings);
     return out;
 }

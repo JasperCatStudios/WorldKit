@@ -16,7 +16,7 @@ import { renderLoops } from './ui-cognition-loops.js';
 import { renderDeaths, anyDeaths } from './ui-cognition-deaths.js';
 import { deathsOn } from './cognition-deaths.js';
 import { sortOldMemories, sorting, stopSorting } from './cognition-sort.js';
-import { rereadChat, planReread, rereadConnection, catchingUp, stopCatchUp, checkEventAgain } from './cognition-extract.js';
+import { rereadChat, learnLocalContext, planReread, rereadConnection, catchingUp, stopCatchUp, checkEventAgain } from './cognition-extract.js';
 import { AWARE_STATES, awarenessOf, peopleOfEvent } from './cognition-knowledge-core.js';
 import {
     cognitionStore, cognitionRoster, castCharacters, currentPlayerId, addByHand, editByHand, removeByHand, forgetByHand, setEventAwarenessByHand,
@@ -514,6 +514,7 @@ function catchUpRow() {
     });
     const start = async (count, again = false) => {
         if (catchingUp()) { stopCatchUp(); show('Stopping after this request…'); return; }
+        await learnLocalContext();
         const plan = planReread(count, { again });
         if (!plan.ok) { show(plan.why); return; }
         if (!plan.messages) { show('Every one of those messages was read already.'); return; }
@@ -542,7 +543,7 @@ function catchUpRow() {
     };
     for (const [label, count, icon, title, again = false] of [
         ['Catch up', () => catchUpCount, 'fa-forward', 'Read the latest messages that were never read, oldest first. Each message keeps its own undo.'],
-        ['Whole chat', () => Infinity, 'fa-book-open', 'Read every message of this chat that was never read, oldest first. Each message keeps its own undo.'],
+        ['Whole chat', () => Infinity, 'fa-book-open', 'Read every message of this chat that was never read, hidden ones too, oldest first. Each message keeps its own undo.'],
         ['Read again', () => catchUpCount, 'fa-rotate', 'Read the latest messages again, read before or not. Each new reading replaces what that message\'s old one kept.', true],
     ]) {
         const b = button(catchingUp() ? 'Stop' : label, () => start(count(), again), { icon, title });

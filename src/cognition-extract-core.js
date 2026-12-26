@@ -322,6 +322,8 @@ export const LIGHT_SYSTEM = [
     '- Only what happens or is said in the NEW MESSAGE. The earlier messages are context only.',
     '- A line that starts with a name in brackets, such as ⟦Rukia Kuchiki⟧, is said or thought by that person. Use those tags to tell who speaks and who acts, and write their names, never he or she.',
     '- An event is something that happened. participants: who took part. witnesses: who was there but saw or heard only part of it, with "part" saying which part.',
+    '- One event for each separate thing that happened or was told, up to 4. A long message usually holds more than one: a talk that reveals something and a fight after it are two events.',
+    '- details: on an event, at most 30 words with names: the plain facts someone could ask about weeks later that the summary leaves out. What was revealed, who has or gave which object, what was agreed or paid and how much, how it ended. Name each thing exactly as the message does. No moods, looks or gestures. "" when there are none.',
     '- unaware: on an event, who it was done to or near but who did not know it happened: asleep, unconscious, hidden from, looking away. Never in participants or witnesses, no memory of it, and never told it unless a later message shows them finding out.',
     '- pronouns: for each person in PEOPLE whose pronouns the messages show, "he", "she" or "they". It only helps fix a stray pronoun; still write names.',
     '- A memory belongs to one character, never P, written from that character\'s side, and only for something that character took part in, saw or heard. Skip small talk.',
@@ -338,7 +340,7 @@ export const LIGHT_SYSTEM = [
     '',
     'Shape:',
     '{"pronouns":{"C1":"he","P":"she"},',
-    ' "events":[{"ref":"e1","summary":"","place":"","participants":["C1"],"witnesses":[{"id":"C2","part":""}],"unaware":[],"secret":[],"quotes":[{"speaker":"C1","text":""}]}],',
+    ' "events":[{"ref":"e1","summary":"","details":"","place":"","participants":["C1"],"witnesses":[{"id":"C2","part":""}],"unaware":[],"secret":[],"quotes":[{"speaker":"C1","text":""}]}],',
     ' "memories":[{"holder":"C1","event":"e1","kind":"experience","title":"","summary":"","narrative":"","importance":60,"emotional_intensity":40,"emotions":[""],"triggers":[""],"quotes":[{"speaker":"C1","text":""}],"impact":"","cause":"","result":""}],',
     ' "moments":[{"from":"C1","to":"P","event":"e1","text":"","stance_tags":[""],"first_meeting":false}],',
     ' "learned":[{"who":"C2","event":"K1","from":"C1","awareness":"full","how":"told","what":"","believes":""}],',
@@ -400,6 +402,24 @@ export function lightSystem({ kin = false, standing = false, reputation = false,
 /** The light pass's system prompt with the family rules and the "family" list in its shape. */
 export const lightSystemWithKin = () => lightSystem({ kin: true });
 
+/** An event's facts to look up later, or '' when there are none, they only repeat the summary, or (strict) a pronoun in them is unclear. */
+function detailsOf(e, summary, own, allNames, { genderOf, strict }) {
+    const t = namedText(str(e.details), own, allNames, { genderOf });
+    if (!t.text || (!t.ok && strict) || t.text.toLowerCase() === summary.toLowerCase()) return '';
+    return wholeSentences(t.text, DETAILS_CHARS);
+}
+
+/** The most kept of an event's details: a small model writes on past what it was asked for, and every line costs room in the story. */
+const DETAILS_CHARS = 280;
+
+/** The sentences of a text that fit, or its start when not even the first does. */
+function wholeSentences(text, most) {
+    if (text.length <= most) return text;
+    const cut = text.slice(0, most);
+    const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+    return end > 40 ? cut.slice(0, end + 1) : clip(text, most);
+}
+
 const listOf = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
 
 /**
@@ -450,7 +470,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         }
         const keepers = [...new Set((Array.isArray(e.secret) ? e.secret : []).map(table.real).filter(id => id && (participants.includes(id) || witnesses.some(w => w.id === id))))];
         const ev = addRecord(store, 'event', {
-            kind: 'event', summary: summary.text, place: str(e.place, TEXT.short), date, participants, witnesses, unaware: [...unaware],
+            kind: 'event', summary: summary.text, narrative: detailsOf(e, summary.text, own, allNames, { genderOf, strict }), place: str(e.place, TEXT.short), date, participants, witnesses, unaware: [...unaware],
             secret: keepers.length ? { owners: keepers } : null,
             quotes: keptQuotes(e.quotes, table, roster, text), source,
         }, { now });

@@ -16,6 +16,8 @@ import { kinLinesForBlock } from './cognition-kin.js';
 import { runRecallAgent } from './cognition-agent.js';
 import { bestOf } from './cognition-agent-core.js';
 import { archivedCandidates, withMemories } from './cognition-archive-core.js';
+import { buildStoryRecord, storyItems } from './cognition-story-core.js';
+import { wordScores } from './cognition-search-core.js';
 import { archivedMemories } from './cognition-archive.js';
 import { feelingsForRecall, feelingLines } from './cognition-emotion-core.js';
 
@@ -72,9 +74,21 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
     try { mentionedIds = charactersMentionedIn(recent.text, known).map(c => String(c.id)); } catch { /* nobody named */ }
     let names = [];
     try { names = sceneNames(); } catch { /* no scene yet */ }
-    const scene = pickScene({
+    const inScene = pickScene({
         who: inject.who, sceneNames: names, mentionedIds, castIds: castCharacters().map(c => String(c.id)), roster,
     });
+    // Whoever the message being answered names is wanted too, though nobody heard them lately: at most four, without their secrets.
+    const heard = [...chat].filter(m => m && !m.is_system);
+    if (skipLastReply && heard.length && !heard[heard.length - 1].is_user) heard.pop();
+    const newest = String(heard[heard.length - 1]?.mes || '');
+    let named = [];
+    if (inject.named && inject.who === 'scene') {
+        try {
+            named = [...new Set(charactersMentionedIn(newest, known).map(c => (roster.canon || (id => id))(String(c.id))))]
+                .filter(id => roster.has(id) && !inScene.includes(id) && id !== roster.player?.id).slice(0, 4);
+        } catch { /* nobody named */ }
+    }
+    const scene = [...inScene, ...named];
     const holders = scene.filter(id => id !== roster.player?.id);
     if (!holders.length) return { ...none, scene };
     // How each person feels now (cognition-emotion.js), leaving out the reply being swiped or regenerated.
@@ -86,20 +100,28 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
     let error = '';
     let searched = false;
     let agent = null;
-    if (search && moduleInUse('cognition')) {
+    const docs = [...store.memories, ...(store.archive?.index || []), ...storyItems(store, roster).filter(x => x.event).map(x => ({ id: x.id, summary: x.search }))];
+    if (search) {
         const v = vectorSettings();
         const text = buildQueryText(chat, { count: v.queryMessages, skipLastReply });
         // The recall agent runs beside the normal search, on its own connection (cognition-agent.js).
         const agentRun = runRecallAgent({
             chat, skipLastReply, scene: scene.map(id => roster.nameOf(id)).filter(Boolean), threshold: v.threshold,
+            docs,
             feelings: feelings ? feelingLines(feelings, scene, (id) => roster.nameOf(id)) : [],
         });
-        const r = await searchCognition(text, { want: Math.max(v.topK, inject.perCharacter * holders.length) });
+        const r = moduleInUse('cognition') ? await searchCognition(text, { want: Math.max(v.topK, inject.perCharacter * holders.length) + (inject.storyTokens ? 20 : 0) }) : { similarity: null, error: '' };
         similarity = r.similarity;
         error = r.error;
         searched = similarity !== null;
         agent = await agentRun;
     }
+    // The newest message's own words count most: a question about one thing must not drown in the long replies before it.
+    // With no vector search the words stand in for it, and nothing is held back for scoring low.
+    const byWords = wordScores(docs, newest);
+    const wide = similarity || new Map([...wordScores(docs, recent.text)].map(([id, x]) => [id, x / 2]));
+    similarity = bestOf(wide, byWords);
+    const threshold = searched ? vectorSettings().threshold : 0;
     // A long chat's older memories wait in its memory file: the ones this turn's searches or trigger
     // words found are read whole and ranked with the rest, under the same rules.
     let recallStore = store;
@@ -117,14 +139,24 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         recentIds: recent.ids,
         similarity,
         inject: settings.loops ? inject : { ...inject, loopsPerCharacter: 0 },
-        threshold: vectorSettings().threshold,
+        threshold,
         halfLife: inject.halfLife,
         // The recall agent's searches can find a circle's note or a family fact too: they count with the normal search's.
         kin: kinLinesForBlock({ scene, recentText: recent.text, similarity: agent?.ran ? bestOf(similarity, agent.kin) : similarity, threshold: vectorSettings().threshold }),
         deaths: deathsForBlock(store, roster, recent.text),
         agent: agent?.ran ? { lists: agent.lists, extra: agent.extra } : null,
         feelings,
+        named,
     });
+    const kept = new Set((block.people || []).flatMap(p => p.kept));
+    const record = buildStoryRecord(recallStore, roster, {
+        scene: scene.filter(id => !named.includes(id)), newest, recentText: recent.text, recentIds: recent.ids, similarity: searched ? similarity : null,
+        searches: agent?.ran ? agent.searches : [], budget: inject.storyTokens,
+        skip: new Set([...kept, ...recallStore.memories.filter(m => kept.has(m.id) && m.event_id).map(m => m.event_id)]),
+    });
+    block.text = [record.text, block.text].filter(Boolean).join('\n\n');
+    block.tokens += record.tokens;
+    block.story = record.kept;
     return { ...block, scene, searched, error, agent: agent ? { ...agent, added: block.agent || [] } : null };
 }
 

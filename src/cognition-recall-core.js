@@ -282,13 +282,14 @@ function perspectiveLines(group, roster) {
  *   whole scene); the budget then binds even when nobody has a memory. null: everyone, as in the story.
  *   heading: the block's first line; '' for the story's own.
  *   deaths: the lines about who died in this story (cognition-deaths-core.js); none while everybody is alive.
+ *   named: people of `scene` who were only named, not heard lately: nothing secret of theirs goes in, and their heading says so.
  *   secrets: false leaves out every secret, every memory of a secret event and every loop some of the holders do not know of.
  * @returns {{ text: string, tokens: number, people: { id: string, name: string, kept: string[], left: number, agent: string[] }[],
  *             agent: { id: string, search: number }[], cut: number }}
  */
 export function buildCognitionBlock(store, roster, {
     scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2, kin = null,
-    agent = null, feelings = null, holders: only = null, heading = '', secrets = true, deaths = [],
+    agent = null, feelings = null, holders: only = null, heading = '', secrets = true, deaths = [], named = [],
 } = {}) {
     // A persona card with the player's name is the player: one person, under the player's ID.
     store = withMergedIds(store, roster.merged);
@@ -298,6 +299,8 @@ export function buildCognitionBlock(store, roster, {
     const voices = only ? new Set(only.map(canon)) : null;
     const holders = ids.filter(id => (voices ? voices.has(id) : true) && (!isPlayerId(id) || store.memories.some(m => m.holder === id)));
     if (!holders.some(id => !isPlayerId(id))) return { text: '', tokens: 0, people: [], agent: [], cut: 0 };
+    const away = new Set(named.map(canon));
+    const heard = ids.filter(id => !away.has(id));
     const latest = store.order || 0;
     const budget = inject?.budgetTokens ?? 1200;
     const reserve = inject?.reserveTokens ?? 100;
@@ -307,13 +310,13 @@ export function buildCognitionBlock(store, roster, {
     const nameOf = (id) => roster.nameOf(id) || '';
 
     // What is known: each fact once. What is still open: each loop once, naming who knows of it.
-    const known = sharedKnowledge(store, roster, ids, { recentText, most: inject?.knowledgePerCharacter ?? 4, holders: voices ? holders : null });
+    const known = sharedKnowledge(store, roster, ids, { recentText, most: inject?.knowledgePerCharacter ?? 4, holders: voices ? holders : away.size ? heard : null });
     const loopsMost = inject?.loopsPerCharacter ?? 3;
     const loopPick = new Map();
     if (loopsMost) {
         const everyone = (store.loops || []).filter(l => l.status === 'open' && everyoneKnows(l));
         for (const l of openLoopsFor({ ...store, loops: everyone }, '', { halfLife }).slice(0, loopsMost)) loopPick.set(l.id, l);
-        for (const id of holders) {
+        for (const id of holders.filter(h => !away.has(h))) {
             for (const l of openLoopsFor(store, id, { halfLife }).filter(l => !everyoneKnows(l)).slice(0, loopsMost)) loopPick.set(l.id, l);
         }
     }
@@ -323,7 +326,7 @@ export function buildCognitionBlock(store, roster, {
         const score = Math.min(loopScore(l, latest, halfLife), 5) / 5 + 0.5;
         return { line: `${loopLine(l)}${who.length ? ` Knows: ${listNames(who)}.` : ''}`, score, loop: true };
     });
-    const secretEvents = secrets ? null : new Set(store.events.filter(e => e.secret).map(e => e.id));
+    const secretEvents = secrets && !away.size ? null : new Set(store.events.filter(e => e.secret).map(e => e.id));
     const facts = known.shared.filter(f => secrets || !f.secret).map(f => ({ line: f.line, score: f.score, loop: false }));
     const ownOf = (id) => known.own.get(id) || { secrets: [], known: [] };
 
@@ -338,7 +341,7 @@ export function buildCognitionBlock(store, roster, {
             rels.push({ line: `- ${relationshipLine(rel, roster)}`, lately: lately.length ? `  Lately: ${lately.join(' ')}` : '', toPlayer: isPlayerId(other) });
         }
         const ranked = store.memories
-            .filter(m => m.holder === id && !stillVisible(m, recentIds) && !secretEvents?.has(m.event_id))
+            .filter(m => m.holder === id && !stillVisible(m, recentIds) && !((!secrets || away.has(id)) && secretEvents?.has(m.event_id)))
             .map(m => ({ m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife, feeling: feelings?.[m.holder]?.label || '' }) }))
             .filter(x => eligible(x.m, { similarity: x.similarity, threshold }))
             .sort((a, b) => b.score - a.score || b.m.story_order - a.m.story_order);
@@ -347,7 +350,7 @@ export function buildCognitionBlock(store, roster, {
         for (const x of ranked) for (const id of x.m.covers || []) if (!cover.has(id)) cover.set(id, x.score);
         const lean = ranked.filter(x => !(cover.get(x.m.id) >= x.score));
         const pool = dedupe(lean.map(x => x.m)).map(m => lean.find(x => x.m === m));
-        const head = isPlayerId(id) ? `## ${name.toUpperCase()} (THE PLAYER: context only; never write their words or acts)` : `## ${name.toUpperCase()}`;
+        const head = isPlayerId(id) ? `## ${name.toUpperCase()} (THE PLAYER: context only; never write their words or acts)` : `## ${name.toUpperCase()}${away.has(id) ? ' (named just now; may not be here)' : ''}`;
         const mine = kin?.get(id);
         const kinText = [
             mine?.family?.length ? `Family:\n${mine.family.map(l => `- ${l}`).join('\n')}` : '',
@@ -439,7 +442,7 @@ export function buildCognitionBlock(store, roster, {
     const agentAdded = !agent?.lists?.length || !(agent.extra > 0) ? [] : roundRobin(agent.lists, (memId) => {
         const m = store.memories.find(x => x.id === memId);
         const p = m && people.find(q => q.id === m.holder);
-        if (!p || p.kept.some(x => x.m === m) || stillVisible(m, recentIds)) return false;
+        if (!p || p.kept.some(x => x.m === m) || stillVisible(m, recentIds) || (away.has(p.id) && secretEvents?.has(m.event_id))) return false;
         const shown = p.kept.map(x => x.m);
         if (shown.some(k => (k.covers || []).includes(m.id) || overlap(`${k.title} ${k.summary}`, `${m.title} ${m.summary}`) >= 0.8)) return false;
         const x = { m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife, feeling: feelings?.[m.holder]?.label || '' }), agent: true };

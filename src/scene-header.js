@@ -79,6 +79,16 @@ export function sceneClockFrom(chat) {
     return null;
 }
 
+/** The date in the header of one message, or of the nearest message before it that has one. '' when there is none. */
+export function dateOfMessage(chat, messageId, { own = false } = {}) {
+    for (let i = Math.min(Number(messageId), (chat?.length || 0) - 1); i >= 0; i--) {
+        const clock = parseSceneHeader(chat[i]?.mes);
+        if (clock) return clock.dateText;
+        if (own) return '';
+    }
+    return '';
+}
+
 /* ---- the Scene module's reader ---------------------------------------------------------------------------------- */
 
 const HEAD_CHARS = 600;

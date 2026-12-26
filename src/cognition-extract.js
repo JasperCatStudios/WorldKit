@@ -5,10 +5,11 @@ import { getSettings } from './settings.js';
 import { buildMarkerRegex, getMarkerPair } from './speaker-marker.js';
 import { requestOnConnection, requestOnProfile, profileDetails } from './connections.js';
 import {
-    REREAD_DEFAULTS, estimateTokens, isRemoteProfile, contextSizeOf, runsOf, planBatches, replyBudget, batchSystem, buildBatchPrompt, splitBatchAnswer,
+    REREAD_DEFAULTS, estimateTokens, isLocalAddress, isRemoteProfile, contextSizeOf, runsOf, planBatches, replyBudget, batchSystem, buildBatchPrompt, splitBatchAnswer,
 } from './cognition-reread-core.js';
-import { hasReadableText } from './message-content.js';
+import { hasReadableText, isAppNote } from './message-content.js';
 import { sceneNames } from './scene-cast.js';
+import { dateOfMessage } from './scene-header.js';
 import { charactersMentionedIn } from './mentions.js';
 import { askWho, keyedCards, tellApart, unsettledIn, WHO_CHOSEN_EVENT } from './who.js';
 import { sceneClock } from '../modules/shim.js';
@@ -106,9 +107,17 @@ const speakerOfMessage = (m) => String(m?.name || '');
 
 const storyDate = () => { try { return String(sceneClock(undefined, 'cognition')?.dateText || ''); } catch { return ''; } };
 
+/**
+ * The story's date when a message was written: its own header's, else the nearest one before it. Only the newest
+ * message may fall back to the scene clock, which knows the date now.
+ */
+function dateAt(chat, messageId) {
+    return dateOfMessage(chat, messageId) || (messageId >= chat.length - 2 ? storyDate() : '');
+}
+
 function earlierText(chat, messageId, count) {
     return chat.slice(Math.max(0, messageId - count), messageId)
-        .filter(m => m && !m.is_system && hasReadableText(m))
+        .filter(m => m && !isAppNote(m) && hasReadableText(m))
         .map(m => `${m.name}: ${storyText(m.mes, chat.indexOf(m))}`).join('\n\n');
 }
 
@@ -214,7 +223,7 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
     const context = getContext();
     const chat = context?.chat;
     const message = chat?.[messageId];
-    if (!message || message.is_system || !hasReadableText(message)) return null;
+    if (!message || isAppNote(message) || !hasReadableText(message)) return null;
     if (message.is_user && !pulled) return null;
     const store = cognitionStore();
     if (!store) return null;
@@ -244,8 +253,8 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
         const text = storyText(raw, messageId);
         const roster = cognitionRoster(messageId);
         const earlier = earlierText(chat, messageId, cs.contextMessages);
-        // A re-read is of an older message: the scene clock's date now is not that message's date.
-        const date = request ? '' : storyDate();
+        // The message's own date: reading an older one must not give it the date the story has now.
+        const date = dateAt(chat, messageId);
         const saved = force ? null : remembered(message)?.light;
         let table;
         let answer;
@@ -436,7 +445,7 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
     try {
         const roster = cognitionRoster(messageId);
         const chars = getSettings().characters || [];
-        const scan = chat.slice(Math.max(0, messageId - cs.contextMessages), messageId + 1).filter(m => m && !m.is_system);
+        const scan = chat.slice(Math.max(0, messageId - cs.contextMessages), messageId + 1).filter(m => m && !isAppNote(m));
         const present = peopleFor(roster, scan.map(m => storyText(m.mes, chat.indexOf(m))), message.name, messageId);
         changeCognition(s => applyKnownTies(s, chars, roster, { only: new Set(present), extra: kinTiesForChat() }));
         const saved = force ? null : remembered(message)?.check;
@@ -468,7 +477,7 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         const source = sourceOf(messageId, swipeId, message);
         const result = changeCognition((s) => {
             const read = beginRead(s, { key, pass: 'check', messageId, swipeId, sendDate: source.sendDate });
-            return applyCheck(s, answer, { pairs, roster, read, source, ties, date: request ? "" : storyDate(), strict: cognitionSettings().dropPronouns });
+            return applyCheck(s, answer, { pairs, roster, read, source, ties, date: dateAt(getContext()?.chat || [], messageId), strict: cognitionSettings().dropPronouns });
         });
         if (!result) return null;
         if (result.dropped.length) debugLog('Cognition: check changes not kept', result.dropped);
@@ -509,7 +518,7 @@ export async function checkEventAgain(eventId) {
     if (src.type !== 'chat' || !Number.isFinite(Number(src.messageId))) return { ok: false, why: 'It was not read from a message, so there is nothing to read again.' };
     const id = Number(src.messageId);
     const message = getContext()?.chat?.[id];
-    if (!message || message.is_system) return { ok: false, why: `Message ${id} is gone or hidden.` };
+    if (!message || isAppNote(message)) return { ok: false, why: `Message ${id} is gone.` };
     if ((message.swipe_id ?? 0) !== (src.swipeId ?? 0)) return { ok: false, why: `Message ${id} shows another swipe now.` };
     if (!findRead(store, readKey(id, src.swipeId ?? 0), 'light')) return { ok: false, why: `The first read of message ${id} is too old to replace. Use the hand edit.` };
     const out = await runLightPass(id, { force: true, pulled: true });
@@ -517,6 +526,22 @@ export async function checkEventAgain(eventId) {
 }
 
 export function stopCatchUp() { if (catching) catching.stop = true; }
+
+/** What a local server itself says its context is, by address: a preset often says far more, and what does not fit is cut off unseen. */
+const localContexts = new Map();
+
+/** Asks the re-read's local server (KoboldCpp) for its real context size, once per address. Never throws; an online API is not asked. */
+export async function learnLocalContext() {
+    const s = getSettings();
+    const profile = profileDetails(s.cognitionRereadProfileId || s.cognitionProfileId || '');
+    const address = String(profile?.['api-url'] || '').trim();
+    if (!isLocalAddress(address) || localContexts.get(address)) return;
+    try {
+        const answer = await fetch(new URL('/api/extra/true_max_context_length', address), { signal: AbortSignal.timeout(3000) });
+        const n = Math.round(Number((await answer.json())?.value));
+        if (answer.ok && n >= 512) localContexts.set(address, n);
+    } catch { /* not KoboldCpp, or not running: the preset's size stands */ }
+}
 
 /**
  * The connection a re-read runs on: the Cognition re-read profile, else the Cognition one. Never
@@ -531,13 +556,15 @@ export function rereadConnection() {
     if (!profile) return { ok: false, why: 'The chosen connection profile was not found, or Connection Manager is off. Pick it again under Connections.' };
     const cs = cognitionSettings();
     const fromPreset = contextSizeOf(profile.preset);
+    const planned = cs.rereadContext || fromPreset || REREAD_DEFAULTS.contextTokens;
+    const real = localContexts.get(String(profile['api-url'] || '').trim()) || 0;
     return {
         ok: true,
         id,
         name: profile.name,
         remote: isRemoteProfile(profile),
-        contextTokens: cs.rereadContext || fromPreset || REREAD_DEFAULTS.contextTokens,
-        contextFrom: cs.rereadContext ? 'setting' : fromPreset ? 'profile' : 'guess',
+        contextTokens: real ? Math.min(real, planned) : planned,
+        contextFrom: real && real < planned ? 'server' : cs.rereadContext ? 'setting' : fromPreset ? 'profile' : 'guess',
     };
 }
 
@@ -551,7 +578,7 @@ function unreadIds(chat, count, again = false) {
     const out = [];
     for (let i = from; i < chat.length; i++) {
         const m = chat[i];
-        if (!m || m.is_system || !hasReadableText(m)) continue;
+        if (!m || isAppNote(m) || !hasReadableText(m)) continue;
         if (!again && store && wasRead(store, readKey(i, m.swipe_id ?? 0), 'light')) continue;
         out.push(i);
     }
@@ -596,7 +623,7 @@ async function readBatch(batchIds, { chat, chatId, plan, request, cs, again = fa
     const store = cognitionStore();
     const ids = batchIds.filter((id) => {
         const m = chat[id];
-        return m && !m.is_system && hasReadableText(m) && !(!again && store && wasRead(store, readKey(id, m.swipe_id ?? 0), 'light'))
+        return m && !isAppNote(m) && hasReadableText(m) && !(!again && store && wasRead(store, readKey(id, m.swipe_id ?? 0), 'light'))
             && !busy.has(`${chatId}:${readKey(id, m.swipe_id ?? 0)}`);
     });
     if (!ids.length) return { read: batchIds.length, added: 0, failed: '' };
@@ -629,7 +656,7 @@ async function readBatch(batchIds, { chat, chatId, plan, request, cs, again = fa
     const knownEvents = knownEventsTable(store, roster, table.ids);
     const open = cs.loops ? openLoopsTable(store, table.ids, { nameOf: roster.nameOf, halfLife: cs.inject.halfLife, text: [earlier, ...snapshot.map(x => x.text)].join('\n\n'), messageId: snapshot[0]?.id, canon: roster.canon }) : null;
     const loopRefs = open ? open.refs : new Map();
-    const date = '';
+    const date = dateAt(chat, ids[0]);
     const { system, user } = buildBatchPrompt({
         table, earlier, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open, deaths: deathsForPrompt(),
         items: snapshot.map((x, i) => ({ n: i + 1, speaker: speakerOf(x.message), text: x.text })),
@@ -671,7 +698,7 @@ async function readBatch(batchIds, { chat, chatId, plan, request, cs, again = fa
         try {
             remember(m, 'light', { answer: reading, table: table.toJSON(), known: Object.fromEntries(knownEvents.refs), loops: Object.fromEntries(loopRefs) });
             const result = keepReading(x.id, m, reading, {
-                table, roster, earlier: earlierText(chat, x.id, cs.contextMessages), text: x.text, date, known: knownEvents.refs, loopRefs,
+                table, roster, earlier: earlierText(chat, x.id, cs.contextMessages), text: x.text, date: dateAt(chat, x.id), known: knownEvents.refs, loopRefs,
             });
             added += result?.added?.length || 0;
         } catch (err) {
@@ -711,6 +738,7 @@ export async function rereadChat(count, onProgress = () => {}, { again = false }
     const none = (why) => ({ read: 0, total: 0, added: 0, requests: 0, checks: 0, last: null, stopped: Boolean(why), why });
     if (catching) return none('a re-read is running already');
     if (!active()) return none('Cognition is off');
+    await learnLocalContext();
     const plan = planReread(count, { again });
     if (!plan.ok) return none(plan.why);
     if (!plan.messages) return none('');

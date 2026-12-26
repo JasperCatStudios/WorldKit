@@ -2,7 +2,8 @@ import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { debugLog } from './constants.js';
 import { warnOnce } from './vector-service.js';
-import { searchCognition, moduleInUse } from './vectors.js';
+import { searchCognition } from './vectors.js';
+import { wordScores } from './cognition-search-core.js';
 import { normalizeRecallAgent, plannerPrompt, parsePlan, hitsOf, kinHitsOf } from './cognition-agent-core.js';
 
 /**
@@ -10,8 +11,8 @@ import { normalizeRecallAgent, plannerPrompt, parsePlan, hitsOf, kinHitsOf } fro
  * cognition-agent-core.js.
  *
  * It runs on its own connection profile (Connections, Cognition recall) and never on the main
- * API, so it never waits on the story model. With no profile chosen, the switch off, or the
- * Cognition vectors off, it does nothing and the normal search goes on alone. It never throws:
+ * API, so it never waits on the story model. With the Cognition vectors off its searches go by words
+ * alone. With no profile chosen or the switch off, it does nothing and the normal search goes on alone. It never throws:
  * a failure, a time-out or an answer with no usable searches leaves the normal pick as it is.
  */
 
@@ -28,7 +29,6 @@ export function recallAgentReady() {
     if (!s.enabled) return { ok: false, why: 'The recall agent is off.' };
     if (!getSettings()[PROFILE_KEY]) return { ok: false, why: 'The recall agent has no connection profile yet. Choose one under Connections, Cognition recall.' };
     if (!getContext()?.ConnectionManagerRequestService) return { ok: false, why: 'SillyTavern\'s Connection Manager is not available, so the recall agent cannot run.' };
-    if (!moduleInUse('cognition')) return { ok: false, why: 'The recall agent searches the Cognition vectors, which are off.' };
     return { ok: true, why: '' };
 }
 
@@ -70,12 +70,12 @@ async function askPlanner(profileId, system, user, maxTokens, signal) {
  * Plans and runs the agent's searches. Never throws.
  *
  * @param {{ chat: object[], skipLastReply?: boolean, scene: string[], threshold?: number }} input
- *   scene: the names of who is in the scene
+ *   scene: the names of who is in the scene; docs: the memories, searched by words when the vectors are off
  * @returns {Promise<{ ran: boolean, searches: string[], reason: string, lists: { id: string, score: number }[][],
  *                     kin: Map<string, number>|null, extra: number, error: string, ms: number, why: string }>}
  *   kin: the family and circle facts the searches found, for the Family and Circles lines.
  */
-export async function runRecallAgent({ chat, skipLastReply = false, scene = [], threshold = 0.25, feelings = [] }) {
+export async function runRecallAgent({ chat, skipLastReply = false, scene = [], threshold = 0.25, feelings = [], docs = [] }) {
     const started = Date.now();
     const s = recallAgentSettings();
     const none = { ran: false, searches: [], reason: '', lists: [], kin: null, extra: s.extra, error: '', ms: 0, why: '' };
@@ -97,7 +97,8 @@ export async function runRecallAgent({ chat, skipLastReply = false, scene = [], 
                 const one = deadline(s.searchTimeoutMs, null, 'One recall search');
                 try {
                     const r = await Promise.race([searchCognition(q, { want: Math.max(6, s.extra * 3) }), one.promise]);
-                    return { hits: hitsOf(r?.similarity, { threshold }), similarity: r?.similarity ?? null };
+                    const similarity = r?.similarity ?? wordScores(docs, q);
+                    return { hits: hitsOf(similarity, { threshold }), similarity };
                 } catch (err) {
                     debugLog('Cognition recall agent: a search failed', err);
                     return { hits: [], similarity: null };

@@ -6,6 +6,16 @@
  *
  * @param {{ mes?: any } | null | undefined} message
  */
+/**
+ * A note from SillyTavern itself (help, a comment, a welcome), not part of the story. A story message hidden with /hide or by
+ * a summary extension carries the same is_system mark, but it did happen, so it is no note.
+ */
+export function isAppNote(message) {
+    if (!message?.is_system) return false;
+    const type = message.extra?.type;
+    return Boolean(type && type !== 'narrator') || message.name === 'SillyTavern System';
+}
+
 export function hasReadableText(message) {
     return String(message?.mes ?? '').trim().length > 0;
 }

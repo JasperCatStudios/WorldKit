@@ -7,7 +7,7 @@ import { getActiveCharacters } from './characters.js';
 import { aboutFor, finder } from './who.js';
 import { getCurrentPersonaKey } from './status-logic.js';
 import { offerDownload } from './utils.js';
-import { LOG_PREFIX, debugLog } from './constants.js';
+import { LOG_PREFIX, PRODUCT_NAME, debugLog } from './constants.js';
 import {
     STORE_KEY, normalizeStore, makeRoster, playerId, addRecord, editRecord, removeRecord, forgetCharacter,
     setRelationshipState, restoreRelationshipState, getRecord, setRules, reconcileWithChat, applyCaps, undoOne, undoChange, undoClose, counts, nextOrder, CAPS,
@@ -22,6 +22,8 @@ import { kinTiesForChat, kinForChatFile, kinForCharacterFile, mergeFamilies } fr
 import { loopsFromThreads } from './cognition-loops-core.js';
 import { setEventAwareness } from './cognition-knowledge-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
+import { noteNames, relinkPeople, repairDates } from './cognition-story-core.js';
+import { dateOfMessage } from './scene-header.js';
 
 /**
  * WorldKit Cognition, the SillyTavern side (fork): where the store lives (this chat's metadata),
@@ -112,6 +114,7 @@ export function saveCognitionStore() {
         try {
             const n = mergeDuplicateRelationships(store, cognitionRoster().canon);
             if (n) debugLog(`Cognition: folded ${n} doubled relationships into one`);
+            noteNames(store, cognitionRoster());
         } catch (err) { debugLog('Cognition: could not fold doubled relationships', err); }
         // Older memories move to the chat's memory file (cognition-archive.js); only when it cannot be
         // written do they stay here, up to the hard limit.
@@ -365,10 +368,25 @@ function reconcile() {
     if (!meta?.[STORE_KEY] || !context.chatId) return;
     const store = cognitionStore();
     const { moved, reverted } = reconcileWithChat(store, context.chat || []);
+    let found = 0;
+    let dated = 0;
+    try {
+        // A chat brought over from another install: its people's cards have other IDs here, so they are matched by name.
+        const roster = cognitionRoster();
+        if (roster.people.some(p => !p.player)) {
+            const scene = Object.fromEntries((meta.sillynpc_scene?.present || []).filter(p => p?.id && p.name).map(p => [String(p.id), String(p.name)]));
+            const r = relinkPeople(store, roster, scene);
+            found = r.moved.size;
+            if (r.lost.length) console.warn(LOG_PREFIX, `Cognition: ${r.lost.length} people in this chat have no card here, so what they remember is kept but not sent.`);
+            if (found) toastr.info(`Cognition found ${found} ${found > 1 ? 'people' : 'person'} of this chat again by name.`, PRODUCT_NAME);
+        }
+        if (!store.datesFixed) { dated = repairDates(store, id => dateOfMessage(context.chat, id, { own: true })); store.datesFixed = true; }
+        noteNames(store, roster);
+    } catch (err) { console.warn(LOG_PREFIX, 'Cognition could not match this chat\'s people or dates', err); }
     let folded = 0;
     try { folded = mergeDuplicateRelationships(store, cognitionRoster().canon); } catch { /* no roster yet */ }
-    if (moved || reverted || folded) {
-        debugLog('Cognition: lined up with the chat', { moved, reverted });
+    if (moved || reverted || folded || found || dated) {
+        debugLog('Cognition: lined up with the chat', { moved, reverted, found, dated });
         saveCognitionStore();
     }
 }

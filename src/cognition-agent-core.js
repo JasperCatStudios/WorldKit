@@ -49,6 +49,9 @@ export function normalizeRecallAgent(raw) {
     };
 }
 
+/** How much of each earlier turn the agent reads: enough to tell who is meant, not enough to search for instead. */
+export const TURN_CHARS = 500;
+
 /** Search words: 5 to 15 words each, at most this many characters. */
 export const SEARCH_MAX_CHARS = 200;
 
@@ -64,11 +67,12 @@ export function plannerPrompt({ message = '', turns = [], scene = [], max = RECA
     const system = [
         'You help a story recall what its characters remember. Their memories are short summaries of past events, searched by meaning and by words.',
         `Read the newest message and the turns before it, then write 1 to ${max} short searches that would find the past events, promises, people and places the next reply needs to remember.`,
+        'The first searches are about what the newest message asks or mentions. The turns before it are only there to tell who and what it means; search for them only when the newest message is about them.',
         'Each search is 5 to 15 words. Use people\'s and places\' names, never he, she, they, you, your father or the like. Do not copy the message; say what to look for.',
         ...(feelings?.length ? ['When it fits the scene, one search may look for an earlier time a person felt the way they feel now, naming the person and the feeling.'] : []),
         'Answer with JSON only, nothing before or after it: {"searches": ["..."], "reason": "one short sentence"}',
     ].join('\n');
-    const lines = (turns || []).map(t => `${oneLine(t?.name) || 'Someone'}: ${oneLine(t?.text).slice(0, 1200)}`).filter(Boolean);
+    const lines = (turns || []).map(t => `${oneLine(t?.name) || 'Someone'}: ${oneLine(t?.text).slice(0, TURN_CHARS)}`).filter(Boolean);
     const user = [
         scene?.length ? `In the scene: ${scene.map(oneLine).filter(Boolean).join(', ')}.` : '',
         feelings?.length ? `How they feel now: ${feelings.map(oneLine).filter(Boolean).join('; ')}.` : '',

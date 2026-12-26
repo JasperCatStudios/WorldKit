@@ -93,6 +93,10 @@ export const COGNITION_DEFAULTS = Object.freeze({
         budgetTokens: 4000,
         /** Most memories in the whole block, as VectFox caps its events; a memory several people share counts once. 0: no cap. */
         mostMemories: 10,
+        /** Approx tokens for the story record: the events that fit the newest message, then the latest ones. Beside the block's own room. 0: none. */
+        storyTokens: 1500,
+        /** Someone the newest message names, though the scene tracker has not heard them lately, gets a section too (no secrets). */
+        named: true,
         /** Each present character's own room for memories before the rest goes by relevance (their best one always goes when the block has room). */
         reserveTokens: 300,
         /** Recency halves every this many steps of story order. */
@@ -133,6 +137,8 @@ export function normalizeInject(raw) {
         budgetTokens: r.sized ? int(r.budgetTokens, 100, 20000, d.budgetTokens) : (Number(r.budgetTokens) === 1200 ? d.budgetTokens : int(r.budgetTokens, 100, 20000, d.budgetTokens)),
         sized: true,
         mostMemories: int(r.mostMemories, 0, 100, d.mostMemories),
+        storyTokens: int(r.storyTokens, 0, 20000, d.storyTokens),
+        named: bool(r.named, d.named),
         reserveTokens: int(r.reserveTokens, 0, 4000, d.reserveTokens),
         halfLife: int(r.halfLife, 1, 1000, d.halfLife),
         perCharacter: int(r.perCharacter, 0, 30, d.perCharacter),

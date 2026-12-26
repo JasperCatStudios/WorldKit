@@ -25,6 +25,7 @@ import { cardNamed, forStory } from './who.js';
 import { cognitionStore, cognitionRoster, removeByHand, COGNITION_CHANGED_EVENT } from './cognition.js';
 import { memoryEmbedText, similarityById } from './cognition-recall-core.js';
 import { kinVectorEntries } from './cognition-kin.js';
+import { storyItems } from './cognition-story-core.js';
 import { hybridSimilarity } from './cognition-search-core.js';
 import { whenLabel, nowLine } from './phone-bridge.js';
 import { sceneClock } from '../modules/shim.js';
@@ -225,14 +226,17 @@ const ADAPTERS = {
                 eligible: true,
                 label: `${roster.nameOf(m.holder) || 'Someone'}: ${m.title || String(m.summary || '').slice(0, 60) || 'A memory'}`,
                 sub: [m.date, m.place].filter(Boolean).join(' · '),
-            })).concat(kinVectorEntries().map(f => ({
+            })).concat(storyItems(store, roster).filter(x => x.event).map(x => ({
+                // What happened, for the story record (cognition-story-core.js). Secrets are not in it.
+                id: x.id, text: x.search.slice(0, 2000), at: 0, importance: 40, eligible: true, label: x.text.slice(0, 80), sub: ['What happened', x.date].filter(Boolean).join(' · '),
+            }))).concat(kinVectorEntries().map(f => ({
                 // A family or circle fact, so a mention of it in meaning can bring it in.
                 id: f.id, text: f.text, at: 0, importance: 50, eligible: true, label: f.label, sub: 'Family and circles',
             })));
         },
         // A family or circle fact lives on its tree or circle, so deleting it here only takes it out of
         // the collection: the caller leaves a tombstone instead.
-        remove: (entry) => (String(entry.id).startsWith('kinfact:') ? TOMBSTONE : removeByHand('memory', entry.id)),
+        remove: (entry) => (/^(kinfact:|ev_)/.test(String(entry.id)) ? TOMBSTONE : removeByHand('memory', entry.id)),
     },
 };
 
@@ -591,6 +595,7 @@ export async function searchCognition(text, { want = 6 } = {}) {
     let docs = [];
     // The memory file's older memories are word-scored by their index line: the same summary and triggers.
     try { const st = cognitionStore(); docs = (st?.memories || []).concat(st?.archive?.index || []).filter(m => open(m.id)); } catch { /* no store */ }
+    try { docs = docs.concat(storyItems(cognitionStore(), cognitionRoster()).filter(x => x.event && open(x.id)).map(x => ({ id: x.id, summary: x.search }))); } catch { /* no store */ }
     try { docs = docs.concat(kinVectorEntries().filter(f => open(f.id)).map(f => ({ id: f.id, summary: f.text }))); } catch { /* no families or circles */ }
     const { similarity, words } = hybridSimilarity(docs, text, meaning);
     return { similarity, meaning, words, error: '' };
