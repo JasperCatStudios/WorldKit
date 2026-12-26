@@ -181,9 +181,15 @@ export function createBench({ game, made, difficulty = 'normal', ease = 1, drift
         // Which step this is: a row of beads in the corner.
         steps.forEach((s, i) => { p.oval(v.l + 5 + i * 5, v.t + 5, 1.7, 1.7, '#000a'); p.oval(v.l + 5 + i * 5, v.t + 5, 1.2, 1.2, i < at ? (scores[i] > 0.88 ? GOLD : scores[i] > 0.42 ? MINT : BAD) : i === at ? '#fff' : '#ffffff40'); });
         if (gate && wait <= 0) {
-            p.box(v.l, 36, v.r - v.l, 26, 0, '#000b'); p.words(steps[at].title, 50, 44, 7, '#fff', { weight: 800, halo: '' });
-            if (gateFor > 0.35) p.words(touch ? 'Tap to begin' : 'Click or press Space to begin', 50, 54, 4.2, GOLD, { halo: '' });
+            // What to do is written here too, never smaller than can be read: a low window has no room for it above the picture.
+            const big = Math.max(6.4, 19 / unit); const small = Math.max(3.8, 14 / unit); const lines = wrapped(how(), small, (v.r - v.l) * 0.88); const high = big * 1.5 + lines.length * small * 1.35 + small * 2.4; let y = 50 - high / 2;
+            p.box(v.l, y, v.r - v.l, high, 0, '#000c'); y += big * 0.95; p.words(steps[at].title, 50, y, big, '#fff', { weight: 800, halo: '' }); y += big * 0.6 + small * 0.6;
+            for (const l of lines) { p.words(l, 50, y, small, '#eee7da', { weight: 400, halo: '' }); y += small * 1.35; }
+            if (gateFor > 0.35) p.words(touch ? 'Tap to begin' : 'Click or press Space to begin', 50, y + small * 0.5, small, GOLD, { weight: 700, halo: '' });
         }
+    }
+    function wrapped(text, px, wide) {
+        cx.font = `400 ${px}px ${FONT}`; const out = ['']; for (const word of text.split(' ')) { const next = `${out[out.length - 1]} ${word}`.trim(); if (cx.measureText(next).width > wide && out[out.length - 1]) out.push(word); else out[out.length - 1] = next; } return out;
     }
     function frame(time) {
         if (stopped) return;

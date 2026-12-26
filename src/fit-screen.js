@@ -13,7 +13,7 @@
 /** Screens whose picture takes the room that is left, by their styles. */
 export const FILL = '.snpc-act-flight, .snpc-act-drill, .snpc-act-host, .snpc-act-study, .wk-mission';
 /** Always on the screen, whichever page is open. */
-const KEEP = '[data-fit-keep], .snpc-act-setup > .snpc-act-row, .snpc-act-result > .snpc-act-row, .snpc-act-who, .snpc-act-hubtabs, .snpc-act-guide, .rpg-menu-title, .snpc-find, #rpg-tb-start, #rpg-bt-start, #rpg-tb-roles, .rpg-back-btn';
+const KEEP = '[data-fit-keep], .snpc-act-setup > .snpc-act-row, .snpc-act-craft > .snpc-act-stickyrow, .snpc-act-result > .snpc-act-row, .snpc-act-who, .snpc-act-hubtabs, .snpc-act-guide, .rpg-menu-title, .snpc-find, #rpg-tb-start, #rpg-bt-start, #rpg-tb-roles, .rpg-back-btn';
 const OFF = 'wk-offpage';
 const SPLITS = new Set(['DIV', 'SECTION', 'UL', 'OL', 'DETAILS', 'FIELDSET', 'FORM', 'DL']);
 const TITLE = 'h2, h3, h4, h5, summary, .snpc-act-label, .rpg-bt-hint, .rpg-menu-who-label';

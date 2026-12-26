@@ -122,7 +122,7 @@ export function runCraft(win, ctx) {
         const place = say('workplace', 'The workshop');
         const guide = guideBox({ steps: ['Pick a recipe', 'Fill the slots', `${say('craftVerb', 'Start')} it`] });
         const verb = say('craftVerb', 'Start');
-        const intro = el('p', 'snpc-act-note is-small', `${place[0].toUpperCase()}${place.slice(1)}.`);
+        const intro = el('p', 'snpc-act-note is-small snpc-craft-place', `${place[0].toUpperCase()}${place.slice(1)}.`);
         wrap.append(guide.el, intro);
         if (notice) { const n = el('p', 'snpc-act-note snpc-craft-notice', notice); n.setAttribute('role', 'status'); wrap.append(n); }
 
@@ -149,6 +149,14 @@ export function runCraft(win, ctx) {
             b.addEventListener('click', () => { mode = 'experiment'; notice = ''; recipe = null; trial = []; showSelect(); });
             recipes.append(b);
         }
+        // In a low window only the chosen recipe stays (activities.css), so what comes next is in sight; this goes back to the list.
+        wrap.classList.toggle('is-picked', mode === 'experiment' || Boolean(recipe));
+        if (mode === 'experiment' || recipe) {
+            const other = el('button', 'snpc-act-btn is-quiet snpc-craft-other', 'Choose another recipe');
+            other.type = 'button';
+            other.addEventListener('click', () => { mode = 'recipe'; recipe = null; filled = {}; notice = ''; showSelect(); });
+            recipes.append(other);
+        }
         wrap.append(recipes);
         wrap.append(recipeBook());
         if (mode === 'experiment') {
@@ -160,7 +168,6 @@ export function runCraft(win, ctx) {
 
         // Slots.
         const slotBox = el('div', 'snpc-act-slots');
-        slotBox.style.cssText = 'display:flex; flex-direction:column; gap:6px; margin:8px 0;';
         for (const slot of recipe.slots) {
             const row = el('div', 'snpc-act-row');
             row.append(el('strong', '', `${slot.label}${slot.optional ? ' (optional)' : ''}${slot.qty > 1 ? ` x${slot.qty}` : ''}:`));
@@ -178,13 +185,15 @@ export function runCraft(win, ctx) {
         // The shelf: a material goes in the first empty slot that takes it (or replaces the first one that takes it).
         const used = (id) => recipe.slots.reduce((n, s) => n + (filled[s.id]?.id === id ? s.qty : 0), 0);
         const shelfBox = el('div', 'snpc-act-shelf');
-        shelfBox.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px; margin:6px 0;';
         if (!shelfRows.length) shelfBox.append(el('p', 'snpc-act-note is-small', 'Nothing in your pack can be used for this. Gather some materials first.'));
         for (const { material, count } of shelfRows) {
             const fits = recipe.slots.some(s => slotAccepts(s, material));
             const left = count === null ? Infinity : count - used(material.id);
             const c = chip(material, { count: count === null ? null : Math.max(0, left) });
             c.disabled = !fits || left <= 0;
+            // A low window shows only what fits a slot that is still empty.
+            const empty = recipe.slots.filter(sl => !sl.optional && !filled[sl.id]);
+            if (empty.length && !empty.some(sl => slotAccepts(sl, material))) c.classList.add('is-later');
             c.addEventListener('click', () => {
                 const target = recipe.slots.find(s => !filled[s.id] && slotAccepts(s, material)) || recipe.slots.find(s => slotAccepts(s, material));
                 if (!target) return;
@@ -196,12 +205,12 @@ export function runCraft(win, ctx) {
             });
             shelfBox.append(c);
         }
-        wrap.append(el('strong', '', 'The shelf'), shelfBox);
+        shelfBox.prepend(el('strong', 'snpc-act-shelf-title', 'The shelf'));
+        wrap.append(shelfBox);
 
         // What the choice adds up to.
         const check = checkStart(craft, recipe, filled, 'good');
         const bars = el('div', 'snpc-act-bars');
-        bars.style.cssText = 'display:flex; flex-direction:column; gap:6px; margin:8px 0;';
         for (const p of craft.properties) {
             const t = recipe.targets[p.id];
             const v = check.mix[p.id] || 0;
@@ -232,6 +241,8 @@ export function runCraft(win, ctx) {
         status.setAttribute('role', 'status');
         status.textContent = check.ok ? `Ready. How well it fits: ${Math.round(check.fit * 100)}%.` : check.reasons.join(' ');
         const missing = recipe.slots.filter(sl => !sl.optional && !filled[sl.id]);
+        // While something is missing, a low window opens on the page with the shelf (fit-screen.js).
+        if (missing.length) shelfBox.dataset.fitStart = '1';
         if (missing.length) guide.set(`Fill the ${missing[0].label} slot: tap a material on the shelf.`, { how: 'A material goes into the first empty slot it fits (greyed-out ones do not fit). Tap a filled slot to take it out.', step: 1 });
         else if (!check.ok) guide.set(check.reasons[0] || 'This mix will not work yet.', { how: 'Swap in other materials from the shelf: the bars show what the recipe wants.', step: 1 });
         else guide.set(`Press ${verb} to begin.`, { how: 'Then play each step in turn: each one shows what to do before it starts.', step: 2 });
@@ -269,7 +280,6 @@ export function runCraft(win, ctx) {
     /** Experiment: free slots, the whole shelf, and Try it. Nothing is used up by trying. */
     function showExperiment() {
         const slotBox = el('div', 'snpc-act-slots snpc-craft-trial');
-        slotBox.style.cssText = 'display:flex; flex-direction:column; gap:6px; margin:8px 0;';
         for (let i = 0; i < EXPERIMENT_SLOTS; i++) {
             const row = el('div', 'snpc-act-row');
             row.append(el('strong', '', `Slot ${i + 1}:`));
@@ -284,7 +294,6 @@ export function runCraft(win, ctx) {
         }
         wrap.append(slotBox);
         const shelfBox = el('div', 'snpc-act-shelf');
-        shelfBox.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px; margin:6px 0;';
         for (const { material, count } of shelfRows) {
             const left = count === null ? Infinity : count - trial.filter(m => m.id === material.id).length;
             const c = chip(material, { count: count === null ? null : Math.max(0, left) });
@@ -292,7 +301,9 @@ export function runCraft(win, ctx) {
             c.addEventListener('click', () => { if (trial.length < EXPERIMENT_SLOTS) { trial.push(material); sfx('activity_cook_chop'); showSelect(); } });
             shelfBox.append(c);
         }
-        wrap.append(el('strong', '', 'The shelf'), shelfBox);
+        shelfBox.prepend(el('strong', 'snpc-act-shelf-title', 'The shelf'));
+        if (!trial.length) shelfBox.dataset.fitStart = '1';
+        wrap.append(shelfBox);
         const row = el('div', 'snpc-act-row snpc-act-stickyrow');
         const tryIt = el('button', 'snpc-act-btn', 'Try it');
         tryIt.type = 'button';

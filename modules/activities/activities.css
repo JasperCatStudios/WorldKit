@@ -989,6 +989,24 @@
     .snpc-act-flight .snpc-kitchen { display: block; grid-column: 2; grid-row: 1 / span 2; aspect-ratio: auto; height: calc(100dvh - 164px); min-height: 180px; max-height: none; }
     .snpc-act-flight .snpc-kitchen-bar { display: flex; grid-column: 1; grid-row: 2; margin: 0; min-height: 44px; }
 }
+/* Choosing for a craft. In a low window the chosen recipe stands alone, so the slots, the shelf and the button that begins are in sight. */
+.snpc-act-slots, .snpc-act-bars { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.snpc-act-shelf { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.snpc-act-shelf-title { flex: 1 0 100%; }
+.snpc-act-slots .snpc-act-row { margin-top: 0; align-items: center; }
+.snpc-craft-other { display: none; }
+.is-tight .is-picked .snpc-craft-other { display: block; min-height: 40px; padding: 4px 12px; }
+.is-tight .is-picked .snpc-act-recipes { display: flex; flex-wrap: wrap; }
+.is-tight .is-picked .snpc-act-recipe.is-chosen { flex: 1 1 150px; min-height: 40px; padding: 4px 10px; }
+.is-tight .is-picked .snpc-act-recipe.is-chosen > small:not(.snpc-act-recipe-needs), .is-tight .is-picked .snpc-act-shelf .snpc-act-chip:is(:disabled, .is-later) { display: none; }
+.is-tight .is-picked .snpc-act-slots { flex-flow: row wrap; gap: 4px 14px; }
+.snpc-act-craft .snpc-act-chip { color: inherit; }
+.snpc-act-craft .snpc-act-chip:disabled { opacity: 0.45; }
+.is-tight .is-picked :is(.snpc-act-recipe:not(.is-chosen), .snpc-craft-book, .snpc-craft-place) { display: none; }
+.is-tight :is(.snpc-act-slots, .snpc-act-bars, .snpc-act-shelf) { gap: 4px; margin: 4px 0; }
+.is-tight .snpc-act-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 12px; font-size: 0.86rem; }
+.is-tight .snpc-act-craft .snpc-act-chip { min-height: 36px; padding: 3px 10px; font-size: 0.92rem; }
+.is-tight .snpc-act-craft > .snpc-act-stickyrow { margin-top: 4px; padding: 4px 0 0; }
 /* The workbench: a craft played by hand on one picture. */
 .snpc-bench { background: #2a2026; }
 .snpc-bench-box > .snpc-kitchen-bar:not(:has(button:not([hidden]))) { display: none; }
