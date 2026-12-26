@@ -1,4 +1,4 @@
-// The question "This belongs to..?" on a small screen: SillyTavern's message box stays free to tap and type in, and every answer can be
+// The question "Which Kisuke is in this story?" on a small screen: SillyTavern's message box stays free to tap and type in, and every answer can be
 // read and pressed, with WorldKit's phone out (as a phone, as floating texts) and put away, and with the on-screen keyboard open.
 // W=390|360|1280 is the width of the screen.
 import { open, ready, shot } from './open.mjs';
@@ -32,4 +32,11 @@ for (const [name, out, skin, chat] of [['phone out', true, 'cute', false], ['pho
   }
 }
 await page.setViewportSize({ width: W, height: tall }); await page.evaluate(() => ask()); await page.locator('.worldkit-who-pick').nth(1).click(); await page.waitForTimeout(400); ok('an answer closes it', !await page.locator('.worldkit-who').count());
+// The words, and a very long name.
+for (const [what, own] of [['the story', false], ['something else', true]]) {
+  const r = await page.evaluate(async (own) => { const s = (await import(WK + 'src/settings.js')).getSettings(); const two = s.characters.filter(c => c.name === 'Kisuke'); const w = await import(WK + 'src/who.js'); const o = [];
+    for (const name of ['Kisuke', 'Bartholomew Featherstonehaugh-Cholmondeley of Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch']) { w.askWho(name, two, { again: true, ...(own ? { text: 'Whose texts are the ones under "{name}"?', onPick() {} } : {}) }); await wait(300); const q = document.querySelector('.worldkit-who'); const b = q.getBoundingClientRect();
+      o.push([q.querySelector('.worldkit-who-title').textContent, q.getAttribute('aria-label'), q.scrollWidth <= q.clientWidth && b.left >= 0 && b.right <= innerWidth, q.querySelector('.worldkit-who-text').textContent]); if (name === 'Kisuke') q.querySelector('.worldkit-who-later').click(); } return o; }, own);
+  ok(`${what}: the title`, r[0][0] === (own ? 'Which Kisuke is this?' : 'Which Kisuke is in this story?') && r[0][1] === r[0][0], r); ok(`${what}: a long name wraps`, r[1][2], r); await shot(page, `ask-${W}-long-${own ? 'else' : 'story'}`); await page.locator('.worldkit-who-later').click();
+}
 console.log(bad ? `${bad} bad` : 'all ok'); await b.close(); process.exit(bad ? 1 : 0);

@@ -165,7 +165,7 @@ function commit(update, ctx) {
         const date = getContext()?.chat?.[ctx.messageId]?.send_date;
         if (turn && date) turn.sendDate = String(date);
     }
-    // A row whose name fits several characters waits for the answer to "This belongs to..?".
+    // A row whose name fits several characters waits for the answer to "Which Kisuke is in this story?".
     if (waiting.length && ctx?.messageId !== undefined) unanswered = { chatId: getContext()?.chatId, messageId: ctx.messageId, swipeId: ctx.swipeId };
     saveStore();
     return result;

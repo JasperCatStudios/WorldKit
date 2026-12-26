@@ -4464,7 +4464,7 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
     #rpg-game-modal .rpg-bt-wrap > :not(.rpg-bt-circle) { grid-column: 2; }
 }
 
-/* "This belongs to..?": which of several characters with the same name is meant (src/who-box.js). Beside the chat, never over the input. */
+/* "Which Kisuke is in this story?": which of several characters with the same name is meant (src/who-box.js). Beside the chat, never over the input. */
 .worldkit-who {
     position: fixed;
     right: 12px;
@@ -4493,8 +4493,8 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
     body[data-worldkit-who] #rph-layer:not(.rph-phone) #rph-stack { min-height: 0; justify-content: flex-end; overflow: visible clip; }
     body[data-worldkit-who] #rph-layer:not(.rph-phone) > :not(#rph-stack, .rph-screen), body[data-worldkit-who] #rph-layer:not(.rph-phone) :is(#rph-bar, .rph-home) { flex: none; }
 }
-.worldkit-who-title { display: block; font-size: 1.1em; }
-.worldkit-who-text { margin: 4px 0 10px; }
+.worldkit-who-title { display: block; font-size: 1.1em; overflow-wrap: anywhere; }
+.worldkit-who-text { margin: 4px 0 10px; overflow-wrap: anywhere; }
 .worldkit-who-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .worldkit-who-pick.menu_button {
     display: flex; flex: 1 1 90px; flex-direction: column; align-items: center; gap: 4px;

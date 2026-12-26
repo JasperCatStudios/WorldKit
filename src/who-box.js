@@ -5,7 +5,7 @@ import { faceFor } from './default-portraits.js';
 import { BUILT_IN_DEFAULT_AVATAR } from './constants.js';
 
 /**
- * "This belongs to..?" (fork): the small box that asks which of several characters with the same name is meant. It
+ * "Which Kisuke is in this story?" (fork): the small box that asks which of several characters with the same name is meant. It
  * stands beside the chat and blocks nothing: the story can go on, and what waits for the answer is done once it comes.
  */
 
@@ -79,10 +79,12 @@ function draw() {
     const box = el('div', 'worldkit-who');
     box.id = BOX_ID;
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', `Which ${now.name}?`);
-    box.append(el('b', 'worldkit-who-title', 'This belongs to..?'));
+    // With onPick it is about something else than this chat's story: the phone's texts, for one.
+    const title = now.onPick ? `Which ${now.name} is this?` : `Which ${now.name} is in this story?`;
+    box.setAttribute('aria-label', title);
+    box.append(el('b', 'worldkit-who-title', title));
     box.append(el('p', 'worldkit-who-text', now.text ? now.text.replaceAll('{name}', now.name)
-        : `${cards.length} characters go by "${now.name}". Which one is in this chat? You can carry on writing meanwhile.`));
+        : `${cards.length} characters share this name. You can carry on writing meanwhile.`));
     const row = el('div', 'worldkit-who-row');
     for (const card of cards) {
         const b = el('button', 'worldkit-who-pick menu_button');

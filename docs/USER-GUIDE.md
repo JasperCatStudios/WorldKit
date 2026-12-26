@@ -184,7 +184,7 @@ A faction is a group, such as a guild or a house. Characters in a faction take t
 Two cards may share a name, for example a Kisuke in "Timeline 0" and another in "Timeline 58". The **faction** tells them apart, and each keeps their own portraits, colors, voice, health, inventory, memories, phone texts and streaks.
 
 - WorldKit goes by the faction written with the name ("Kisuke (Timeline 0)"), then by who is in the scene, then by the factions switched on in this chat.
-- When none of that settles it, a small box asks **This belongs to..?** with the portraits. Pick one and it is remembered for this chat. You can carry on writing while it waits.
+- When none of that settles it, a small box asks, for example, **Which Kisuke is in this story?** with the portraits. Pick one and it is remembered for this chat. You can carry on writing while it waits.
 - When two of them are in one scene, the story model is asked to write the faction with the name. With one of them around, the prompt stays as it was.
 - **Characters with the same name**, at the top of the Characters tab, shows them all and lets you change who the plain name means in this chat. Two cards with the same name **and** the same faction are probably one character added twice; they can be compared side by side there before you delete either.
 - Information saved under the plain name moves to the right character on its own, and a copy of how it was is kept first. When it could belong to several of them, it stays where it is until you say whose it is.
