@@ -253,14 +253,14 @@ test('the home screen opens Buzz; Make posts now, a reply, a profile, Home and M
     const follow = roster().querySelector('.rph-buzz-follow'); const was = follow.getAttribute('aria-pressed') === 'true';
     follow.click(); await settle();
     assert.equal(phone().buzz.follow.Dedue, !was, 'follow toggles');
-    roster().querySelector('.rph-buzz-hide').click(); await settle();
-    assert.equal(phone().buzz.hidden.Dedue, true, 'hide their posts');
+    roster().querySelector('.rph-buzz-mute').click(); await settle();
+    assert.equal(phone().buzz.hidden.Dedue, true, 'mute hides their posts');
     await back();
     assert.ok(!/Training at dawn/.test(roster().textContent), 'hidden posts leave the feed');
     $id('rph-homebtn').click(); await settle();
     assert.equal(roster().dataset.app, 'home');
     roster().querySelector('.rph-app[data-app="messages"]').click(); await settle();
-    assert.equal(heading(), 'Messages'); assert.equal(roster().querySelectorAll('.rph-conv').length, 2, 'Messages lists the conversations (muting took Annette off)');
+    assert.equal(heading(), 'Messages'); assert.equal(roster().querySelectorAll('.rph-conv').length, 3, 'Messages lists the conversations, Annette back after unmuting');
     assert.ok($id('rph-buzz-set').querySelector('#rph-buzz-when'), 'the Buzz settings box is drawn');
     assert.deepEqual(errors, []);
 });
@@ -392,6 +392,50 @@ test('what is half typed stays when something else happens, and another chat sta
     assert.equal(heading(), 'Buzz', 'the post of the other chat is not left open'); assert.doesNotMatch(body().textContent, /half a post/);
     globalThis.__ctx.chatId = was; await eventSource.emit('CHAT_CHANGED'); await settle();
     assert.match(body().textContent, /half a post/, 'and it waits in its own chat');
+    assert.deepEqual(errors, []);
+});
+
+test('Buzz: mute and block from a post and a reply, the list that undoes them, and older hidden and muted people', async () => {
+    const body = () => $id('rph-roster-body'); const now2 = Date.now();
+    const more = async (where) => { where.querySelector('.rph-buzz-more').click(); await settle(); };
+    const kept = phone().buzz.posts; phone().buzz.hidden = { Dedue: true }; phone().muted = {}; phone().active.Annette = true;   // hidden by the version before
+    phone().buzz.posts = [
+        { id: 'm1', by: 'Mira', text: 'Tea at four', pic: '', picText: '', ts: now2, sc: null, chat: '', mine: '', reactions: { Dedue: 'love', Annette: 'wow' }, replies: [{ by: 'Dedue', text: 'I will come', ts: 5 }, { by: 'Annette', text: 'Not me', ts: 5 }] },
+        { id: 'm2', by: 'Annette', text: 'Hm.', pic: '', picText: '', ts: now2 - 9, sc: null, chat: '', mine: '', reactions: {}, replies: [] }];
+    await app('buzz');
+    const post = () => [...body().querySelectorAll('.rph-buzz-post')].find(p => /Tea at four/.test(p.textContent));
+    assert.doesNotMatch(post().textContent, /Dedue/, 'somebody hidden before is muted now: no reaction of theirs'); assert.match(post().querySelector('.rph-buzz-open').textContent, /1/, 'and their reply is not counted');
+    post().querySelector('.rph-buzz-open').click(); await settle();
+    assert.doesNotMatch(body().textContent, /I will come/); assert.match(body().textContent, /Not me/);
+    // block from a reply: the post stays open, they are gone everywhere, and off Messages
+    await more([...body().querySelectorAll('.rph-buzz-reply')].find(r => /Not me/.test(r.textContent)));
+    assert.match(body().querySelector('.rph-buzz-menu').textContent, /Muted in Contacts/);
+    body().querySelector('.rph-buzz-menu .rph-buzz-block').click(); await settle();
+    assert.equal(phone().muted.Annette, true); assert.equal(heading(), 'Post'); assert.doesNotMatch(body().textContent, /Not me|Annette/);
+    // mute the writer of the open post: back to the feed
+    await more(post()); body().querySelector('.rph-buzz-menu .rph-buzz-mute').click(); await settle();
+    assert.equal(heading(), 'Buzz'); assert.equal(body().querySelectorAll('.rph-buzz-post').length, 0); assert.equal(phone().muted.Mira, undefined, 'a mute on Buzz leaves the texts alone');
+    body().querySelector('.rph-buzz-offlink').click(); await settle(); assert.equal(heading(), 'Muted and blocked');
+    const rows = () => [...body().querySelectorAll('.rph-buzz-meetrow')].map(r => r.querySelector('.rph-buzz-meetname').textContent);
+    assert.deepEqual(rows(), ['AnnetteBlocked', 'DedueMuted', 'MiraMuted']);
+    for (const n of ['Annette', 'Dedue', 'Mira']) { body().querySelector(`.rph-buzz-undo[data-name="${n}"]`).click(); await settle(); }
+    assert.match(body().textContent, /Nobody is muted or blocked/); assert.deepEqual(phone().buzz.hidden, {}); assert.deepEqual(phone().muted, {});
+    await back(); assert.equal(body().querySelectorAll('.rph-buzz-post').length, 2, 'their posts are back'); assert.match(post().textContent, /Dedue/);
+    await app('messages'); assert.ok(body().querySelector('.rph-conv[data-id="Annette"]'), 'and so is the conversation, in Messages'); assert.ok(phone().threads.Annette.length);
+    // the person's page: muted, then blocked, then one press takes back both
+    await app('buzz'); post().querySelector('.rph-buzz-person').click(); await settle();
+    body().querySelector('.rph-buzz-mute').click(); await settle(); assert.match(body().textContent, /They can still text you/); assert.doesNotMatch(body().textContent, /Tea at four/);
+    body().querySelector('.rph-buzz-block').click(); await settle(); assert.equal(phone().muted.Mira, true); assert.equal(phone().buzz.hidden.Mira, undefined); assert.equal(body().querySelector('.rph-buzz-msg'), null);
+    body().querySelector('.rph-buzz-undo').click(); await settle(); assert.match(body().textContent, /Tea at four/);
+    // a stranger, neither saved nor followed, is asked to answer your post
+    const asked = []; globalThis.__ctx.generateRawData = async (o) => { asked.push(o.prompt); return '> @Mira: Lovely.\n> @Dedue: Yes.\n> @Annette: Fine.'; };
+    const saved = phone().saved; phone().saved = {}; const follow = phone().buzz.follow; phone().buzz.follow = { Mira: false, Dedue: false, Annette: false };
+    await app('buzz'); body().querySelector('.rph-buzz-write').click(); await settle(); assert.match(body().textContent, /Anyone who is online may reply/);
+    const d = body().querySelector('#rph-buzz-draft'); d.value = 'Hello all'; t.fire(d, 'input'); body().querySelector('.rph-buzz-send').click();
+    for (let i = 0; i < 6 && !phone().buzz.posts[0].replies.length; i++) await settle();
+    assert.equal(phone().buzz.posts[0].text, 'Hello all'); assert.equal(phone().buzz.posts[0].replies.length, 2, 'two strangers answered');
+    phone().saved = saved; phone().buzz.follow = follow; phone().buzz.posts = kept;
+    $id('rph-homebtn').click(); await settle();
     assert.deepEqual(errors, []);
 });
 

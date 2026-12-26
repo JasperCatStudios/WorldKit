@@ -1416,6 +1416,18 @@ body[data-rph-skin="lace"] #rph-btn { background: radial-gradient(circle at 35% 
 .rph-buzz-meetname b, .rph-buzz-meetname small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rph-buzz-meetname small { color: var(--ph-muted); }
 #rph-roster .rph-buzz-end { margin-top: 12px; }
+.rph-buzz-head small { flex: 1; min-width: 0; }
+.rph-buzz-more { flex: none; align-self: flex-start; width: 32px; height: 28px; margin: -4px -4px 0 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ph-muted); font-size: 14px; cursor: pointer; }
+.rph-buzz-more:hover, .rph-buzz-more[aria-expanded="true"], .rph-buzz-menu button:hover, .rph-buzz-offlink:hover { background: var(--ph-hover); }
+.rph-buzz-reply .rph-buzz-more { margin: 0 -4px 0 0; }
+.rph-buzz-menu { display: flex; flex-direction: column; margin: 2px 0 6px; padding: 4px; border: 1px solid var(--ph-accent-soft); border-radius: 12px; background: var(--ph-field-bg); }
+.rph-buzz-menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 9px; background: transparent; color: var(--ph-field-ink); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.rph-buzz-menu button > i { flex: none; width: 18px; text-align: center; color: var(--ph-accent); }
+.rph-buzz-menu button > span { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.rph-buzz-offlink { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; min-height: 42px; margin: 10px 0 0; padding: 0 10px; border: 1px solid var(--ph-accent-soft); border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.rph-buzz-offlink > span { flex: 1; }
+.rph-buzz-offlink > i { color: var(--ph-muted); font-size: 12px; }
+span.rph-buzz-meetname { cursor: default; }
 .rph-buzz-tabs { display: flex; gap: 6px; margin: 10px 0 8px; }
 .rph-buzz-tabs .menu_button { flex: 1; margin: 0; }
 .rph-buzz-tab.on { font-weight: 700; box-shadow: inset 0 -2px 0 currentColor; }

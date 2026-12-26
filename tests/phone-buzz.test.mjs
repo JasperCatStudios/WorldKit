@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quickAction, applyQuick, REACTIONS, REACTION_EMOJI, reactionCounts, topReactions, toggleMine, moodOf, reactionWeights, buzzSettings, BUZZ_DEFAULTS, normalizeBuzz, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor, addPosts, likesOf, EVENT_LINES, MIN_GAP_MIN, MAX_POSTS, peopleOnline, whoToFollow, mostReacted,
+import { quickAction, applyQuick, REACTIONS, REACTION_EMOJI, reactionCounts, topReactions, toggleMine, moodOf, reactionWeights, buzzSettings, BUZZ_DEFAULTS, normalizeBuzz, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor, addPosts, likesOf, EVENT_LINES, MIN_GAP_MIN, MAX_POSTS, pickAnswerers, visiblePost, peopleOnline, whoToFollow, mostReacted,
 } from '../src/phone-buzz-core.js';
 
 test('buzzSettings repairs values and reads the older "both" as random', () => {
@@ -208,4 +208,21 @@ test('the home page: who is online, who to follow and the post with the most rea
     assert.equal(mostReacted([p('a', 5), p('b', 1), p('c', 0)]), null, 'too few posts to choose from');
     assert.equal(mostReacted([p('a', 1), p('b', 1), p('c', 0), p('d', 0)]), null, 'one reaction is not much');
     assert.equal(mostReacted([p('a', 1), p('b', 3), p('c', 3), p('d', 0)]).id, 'b');
+});
+
+test('anybody online may answer your post: one who knows you when there is one, and somebody else', () => {
+    const names = ['Ana', 'Bo', 'Cid', 'Dee'];
+    for (let i = 0; i < 50; i++) {
+        const two = pickAnswerers(names, (n) => n === 'Cid');
+        assert.equal(two[0], 'Cid'); assert.equal(two.length, 2); assert.notEqual(two[1], 'Cid');
+    }
+    assert.equal(new Set(pickAnswerers(names, () => false)).size, 2, 'strangers answer too');
+    assert.deepEqual(pickAnswerers(['Ana'], () => true), ['Ana']); assert.deepEqual(pickAnswerers([], () => true), []);
+});
+
+test('a post is shown without the replies and reactions of people who are muted, and is kept whole', () => {
+    const p = { id: 'a', by: 'Ana', replies: [{ by: 'Bo', text: 'x' }, { by: 'Cid', text: 'y' }], reactions: { Bo: 'like', Cid: 'love' }, mine: 'wow' };
+    const v = visiblePost(p, (n) => n !== 'Bo');
+    assert.deepEqual(v.replies.map(r => r.by), ['Cid']); assert.deepEqual(v.reactions, { Cid: 'love' }); assert.equal(v.mine, 'wow');
+    assert.equal(p.replies.length, 2); assert.equal(Object.keys(p.reactions).length, 2);
 });

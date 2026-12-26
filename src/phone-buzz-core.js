@@ -11,7 +11,7 @@
  *   cfg:    { on, when: 'events'|'random'|'manual', every (story hours), many, pics, know, replies }
  *   posts:  [{ id, by, text, pic: file|'' , picText, ts, sc, chat, liked, replies: [{ by, text, ts }] }]   newest first
  *   follow: { name: true|false }   who the player follows; unset = followed when saved in Contacts
- *   hidden: { name: true }         posts hidden from the feed
+ *   hidden: { name: true }         muted on Buzz: their posts, replies and reactions are not shown (blocked is the phone's own mute)
  *   seen:   { chatId: number }      the main chat's length at the last batch, per chat
  *   lastRandom: { chatId: storyMs } the story time of the last post made at random, per chat
  *   lastAt: ms                       when the last batch was made (real time), to keep batches apart
@@ -337,6 +337,20 @@ export function feedFor(posts, { tab, chat, player, onPhone, follows, hidden, mu
     return posts.filter(p => (!p.chat || !chat || p.chat === chat)
         && (p.by === player || (onPhone(p.by) && !hidden(p.by) && !muted(p.by)))
         && (tab !== 'following' || p.by === player || follows(p.by)));
+}
+
+/**
+ * Who answers the player's own post: anybody online. The first is somebody who knows the player, when there is one,
+ * the second is any of the others, a stranger included.
+ */
+export function pickAnswerers(names, knows, rand = Math.random) {
+    const first = pickPosters(names.filter(knows), 1, rand);
+    return [...first, ...pickPosters(names.filter(n => !first.includes(n)), 2 - first.length, rand)];
+}
+
+/** A post as it is shown: without the replies and reactions of people who are not to be seen. The stored post is left whole. */
+export function visiblePost(p, sees) {
+    return { ...p, replies: p.replies.filter(r => sees(r.by)), reactions: Object.fromEntries(Object.entries(p.reactions || {}).filter(([n]) => sees(n))) };
 }
 
 /* ---- the home page: only people really on the phone and posts really made ---- */

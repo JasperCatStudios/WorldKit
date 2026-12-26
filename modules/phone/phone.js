@@ -742,6 +742,7 @@ function moveContact(from, to) {
     for (const g of Object.values(settings.groups || {})) if (g?.members) g.members = g.members.map(m => (m === from ? to : m));
     if (settings.current === from) settings.current = to;
     if (settings.openChat === from) settings.openChat = to;
+    for (const k of ['follow', 'hidden']) { const m = settings.buzz?.[k]; if (m && m[from] !== undefined) { if (m[to] === undefined) m[to] = m[from]; delete m[from]; } }
     saveSettings();
     phoneChanged(from);
     phoneChanged(to);
@@ -895,7 +896,9 @@ const onlineNow = (name, seed = onlineSeedNow()) => !isMuted(name) && isOnline(b
 function setSaved(name, on) { const n = baseName(name); if (on) settings.saved[n] = true; else delete settings.saved[n]; saveSettings(); lastSig = ''; lastTabSig = ''; }
 function setMuted(name, on) {
     const n = baseName(name);
-    if (on) { settings.muted[n] = true; delete settings.active[n]; if (settings.current === n) settings.current = ''; } else delete settings.muted[n];
+    if (on) { settings.muted[n] = true; delete settings.active[n]; if (settings.current === n) settings.current = ''; }
+    // unmuted, their conversation is back in Messages
+    else { delete settings.muted[n]; if (Array.isArray(settings.threads[n]) && settings.threads[n].length) settings.active[n] = true; }
     saveSettings(); lastSig = ''; lastTabSig = '';
 }
 /** Who is dead in this chat, lower-case: the dead send no texts. */
@@ -5293,7 +5296,7 @@ const buzz = createBuzz({
     save: saveSettings,
     people: phonePeople,
     online: (n) => awayFromScene()(n) && onlineNow(n),
-    muted: isMuted, saved: isSaved, faction: factionOf,
+    muted: isMuted, setMuted, mutedNames: () => Object.keys(settings.muted), saved: isSaved, faction: factionOf,
     card: (n) => cardOf(n).slice(0, 1500),
     avatar: (n) => avatarHtml(n, { real: true }),
     // what this person knows of the story lately: the main chat lines that involve them, the newest kept
