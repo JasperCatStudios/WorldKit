@@ -65,14 +65,15 @@ Every craft needs a free starting kit: tier 1 materials marked `"starter": true`
 
 Steps use the activity sounds (`activity_mech_*`, `activity_potion_*` and others) and play nothing when a sound map does not have a tag. The two Bleach examples reuse the existing sounds.
 
-## The workbench: Gigai Workshop, Sealing Tags and Sewing
+## The workbench: Gigai Workshop, Sealing Tags, Sewing and Gadgetry
 
-These three are not played with the steps above. Each has little games of its own on one picture, the workbench (`modules/activities/games/bench/`):
+These four are not played with the steps above. Each has little games of its own on one picture, the workbench (`modules/activities/games/bench/`):
 
 - **Gigai Workshop:** swing the parts into place with a crane, plug in the nerves from memory, start the heart on the beat, keep the body on its feet.
 - **Sealing Tags:** grind the ink, write the sign with a brush, catch the spirit energy that leaks out, press the seal.
 - **Sewing:** iron the cloth, cut it out, run the sewing machine, sew on buttons (when the recipe has them), pull the knot tight.
+- **Gadgetry:** fit cogs until the motor turns the last wheel, turn tiles to join the circuit, match a wave with two knobs, thump what pops loose in the first test run (not the cat).
 
-A craft says so with `"play": "gigai"`, `"sealing"` or `"sewing"`; crafts with those ids have it without saying so, also in a copy made earlier. Words, materials, recipes, grades and rewards stay data as for any craft, and the `mech` effects steer the bench too (`ease`, `drift`, and `ink` for how fast the brush blots). `"play": "steps"`, or a recipe with steps you wrote yourself, keeps the steps above.
+A craft says so with `"play": "gigai"`, `"sealing"`, `"sewing"` or `"gadgetry"`; crafts with those ids have it without saying so, also in a copy made earlier. Words, materials, recipes, grades and rewards stay data as for any craft, and the `mech` effects steer the bench too (`ease`, `drift`, and `ink` for how fast the brush blots). `"play": "steps"`, or a recipe with steps you wrote yourself, keeps the steps above.
 
-`src/activity-presets.js` still holds the steps of these crafts, and **Gadgetry** is a full example of a craft played with steps.
+`src/activity-presets.js` still holds the steps of these crafts, as full examples of steps for a craft of your own. When hardly anything goes right at the workbench (under 15%), the craft fails and leaves the recipe's `failed` item.

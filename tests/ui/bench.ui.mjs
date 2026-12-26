@@ -29,6 +29,7 @@ const { createBench } = await import('../../modules/activities/games/bench/bench
 const GAMES = {
     gigai: (await import('../../modules/activities/games/bench/gigai.js')).GIGAI,
     sealing: (await import('../../modules/activities/games/bench/sealing.js')).SEALING,
+    gadgetry: (await import('../../modules/activities/games/bench/gadgetry.js')).GADGETRY,
     sewing: (await import('../../modules/activities/games/bench/sewing.js')).SEWING,
 };
 const { BUILT_IN_PRESETS } = await import('../../src/activity-presets.js');

@@ -12,7 +12,7 @@ const bleach = BUILT_IN_PRESETS.bleach;
 /** What the player would meet: the workbench, steps by hand, or timing. */
 const playedAs = (c) => (BENCH_PLAYS.includes(c.play) ? 'bench' : c.stages.some(s => s.stage === 'mech') ? (c.recipes.every(r => r.script?.steps.length) ? 'steps' : 'EMPTY') : 'timing');
 const all = (p) => Object.fromEntries(Object.entries(p.crafts).map(([id, c]) => [id, playedAs(c)]));
-const WANT = { sewing: 'bench', gadgetry: 'steps', sealing: 'bench', gigai: 'bench', alchemy: 'steps', smithing: 'steps' };
+const WANT = { sewing: 'bench', gadgetry: 'bench', sealing: 'bench', gigai: 'bench', alchemy: 'steps', smithing: 'steps' };
 
 test('every craft of the Bleach world is played by hand', () => { assert.deepEqual(all(presetFor({ typeId: 'bleach', builtIns: BUILT_IN_PRESETS })), WANT); });
 test('and still is after being repaired twice, copied, saved and read again', () => {
@@ -28,7 +28,7 @@ test('a copy made before the workbench plays it, and keeps its own names, materi
     assert.equal(c.play, 'sewing'); assert.equal(c.label, 'Needlework'); assert.deepEqual(c.recipes.map(r => r.name), ['Lunch Bag']); assert.equal(c.materials.length, old.materials.length);
 });
 test('a copy that lost its steps has them back; one with steps of its own keeps them', () => {
-    const lost = JSON.parse(JSON.stringify(bleach.crafts.gadgetry)); for (const r of lost.recipes) delete r.steps;
+    const lost = { ...JSON.parse(JSON.stringify(bleach.crafts.gadgetry)), play: 'steps' }; for (const r of lost.recipes) delete r.steps;
     assert.equal(playedAs(normalizeCrafts({ gadgetry: lost }).gadgetry), 'steps');
     const mine = JSON.parse(JSON.stringify(bleach.crafts.sealing)); mine.recipes = [{ name: 'Mine', steps: [{ id: 'swirl', mech: 'stir' }] }];
     assert.equal(playedAs(normalizeCraft(mine)), 'steps');

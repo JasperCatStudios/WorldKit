@@ -332,7 +332,7 @@ export function normalizeCrafts(raw) {
         if (!craft || !craft.recipes.length || !craft.materials.length) continue;
         // Hands-on stages with no steps in a recipe would be an empty screen: a copy that lost them has the built-in ones back, and a craft
         // of somebody's own is played with timing instead.
-        if (craft.stages.some(s => s.stage === 'mech') && !craft.play && craft.recipes.some(r => !r.script)) {
+        if (craft.stages.some(s => s.stage === 'mech') && (!craft.play || craft.play === 'steps') && craft.recipes.some(r => !r.script)) {
             const own = normalizeCraft(builtIn[craft.id], craft.id);
             if (own) craft.recipes = craft.recipes.map(r => (r.script ? r : { ...r, script: (own.recipes.find(x => x.id === r.id) || own.recipes.find(x => x.level === r.level) || own.recipes[0]).script }));
             else if (craft.stages.every(s => s.stage === 'mech') && craft.recipes.every(r => !r.script)) craft.stages = normalizeCraft({ id: 'x' }).stages;

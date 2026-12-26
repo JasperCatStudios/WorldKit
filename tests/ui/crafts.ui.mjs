@@ -85,7 +85,7 @@ test('an experiment that makes nothing gives a hint and uses nothing up', async 
 
 for (const [id, data, steps] of [
     ['smithing', GENERIC_CRAFTS.smithing, ['Hammer the glowing spots', 'Grind the edge', 'Fill the quench tub']],
-    ['gadgetry', BUILT_IN_PRESETS.bleach.crafts.gadgetry, ['Seat the parts', 'Wire the circuit', 'Tune the charge', 'Seal the casing']],
+    ['gadgetry', { ...BUILT_IN_PRESETS.bleach.crafts.gadgetry, play: 'steps' }, ['Seat the parts', 'Wire the circuit', 'Tune the charge', 'Seal the casing']],
 ]) {
     test(`${id}: the first recipe is played with its hands-on steps on a phone`, async () => {
         t.setDevice('phone');
@@ -133,7 +133,7 @@ function openBench(id, partner = '', more = {}) {
     return { calls, get bench() { return bench; } };
 }
 function finishBench(bench, score = 0.95) { for (let i = 0; i < 400 && !main().querySelector('.snpc-act-result'); i++) { if (bench.state.play && bench.state.wait <= 0) bench.state.b.done(score); t.advance(400); } }
-for (const id of ['gigai', 'sealing', 'sewing']) for (const device of ['desktop', 'phone']) {
+for (const id of ['gigai', 'sealing', 'sewing', 'gadgetry']) for (const device of ['desktop', 'phone']) {
     test(`${id} on a ${device}: opens on the workbench, never on a timing bar or an empty screen, and ends with the thing made`, () => {
         t.setDevice(device);
         const run = openBench(id);
@@ -158,7 +158,7 @@ test('with a partner they lend a hand first, then the workbench', () => {
 test('the workbench: closing, reopening and starting again leave nothing running and nothing twice', async () => {
     t.setDevice('desktop'); main().replaceChildren();
     const before = await baseline(t);
-    for (const id of ['gigai', 'sealing', 'sewing']) {
+    for (const id of ['gigai', 'sealing', 'sewing', 'gadgetry']) {
         const run = openBench(id); t.advance(600); t.key('Space'); t.advance(300);
         win.close(); const at = run.bench.state.b.time; t.advance(2000); assert.equal(run.bench.state.b.time, at, 'it waits while the window is closed');
         win.open(); win.setView('play'); t.advance(300); assert.ok(run.bench.state.b.time > at, 'and goes on');
@@ -182,7 +182,7 @@ const { getSettings } = await t.load('src/settings.js');
 /** The player's pack as "name xqty: note". */
 const pack = () => (INV.getInventory(INV.playerName())?.items || []).map(i => `${i.name} x${i.qty || 1}: ${i.note || ''}`).sort();
 const emptyPack = () => { for (const i of [...(INV.getInventory(INV.playerName())?.items || [])]) INV.takeItemFor(INV.playerName(), i.name, 999); };
-for (const id of ['gigai', 'sealing', 'sewing']) test(`${id}: what is made goes into the Inventory, all of it, and a failed one leaves its own item`, () => {
+for (const id of ['gigai', 'sealing', 'sewing', 'gadgetry']) test(`${id}: what is made goes into the Inventory, all of it, and a failed one leaves its own item`, () => {
     t.setDevice('desktop'); Object.assign(R.activitySettings(), { itemsOn: true }); INV.inventorySettings().enabled = true; getSettings().enabled = true; assert.ok(R.inventoryActive());
     const first = normalizeCraft(BUILT_IN_PRESETS.bleach.crafts[id]).recipes[0];
     for (const [score, grade] of [[1, 'perfect'], [0, 'failed']]) {

@@ -2,8 +2,8 @@ import { sharp, soft } from '../../../../src/sharpness.js';
 import { withAction } from '../../../../src/action-button.js';
 
 /**
- * The workbench (fork): what the crafts played by hand on one picture share (Gigai Workshop, Sealing Tags, Sewing). It plays a list of
- * steps, one after another, and gives each 0 to 1. A craft brings its own steps and its own drawing (gigai.js, sealing.js, sewing.js).
+ * The workbench (fork): what the crafts played by hand on one picture share (Gigai Workshop, Sealing Tags, Sewing, Gadgetry). It plays a list of
+ * steps, one after another, and gives each 0 to 1. A craft brings its own steps and its own drawing (gigai.js, sealing.js, sewing.js, gadgetry.js).
  *
  * Everything is measured in the bench's own units: the work area is 100 by 100 in the middle of the picture, whatever its shape, and the
  * room around it is only scenery (view gives its edges). So a phone that is turned round, or a window that is resized, changes nothing.
@@ -100,7 +100,7 @@ export function createBench({ game, made, difficulty = 'normal', ease = 1, drift
     };
     let usingKeys = false;
     const button = (text) => { nextB.hidden = !text; if (text && nextB.textContent !== text) nextB.textContent = text; };
-    const how = () => { const s = steps[at]; return touch ? s.how.point.replace(/\bclick\b/g, 'tap') : `${s.how.point} ${withAction(`Or Space: ${s.how.key}`)}`; };
+    const how = () => { const s = steps[at]; return touch ? s.how.point.replace(/\bclick\b/g, 'tap').replace(/\bClick\b/g, 'Tap') : `${s.how.point} ${withAction(`Or Space: ${s.how.key}`)}`; };
     function begin() {
         at += 1; wait = 0; since = 0;
         if (at >= steps.length) { ended = 1e-6; play = null; button(''); onSay(`${made.name}: finished!`, '', null, at); return; }

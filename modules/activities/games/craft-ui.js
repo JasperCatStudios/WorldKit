@@ -16,6 +16,7 @@ import { createBench } from './bench/bench.js';
 import { GIGAI } from './bench/gigai.js';
 import { SEALING } from './bench/sealing.js';
 import { SEWING } from './bench/sewing.js';
+import { GADGETRY } from './bench/gadgetry.js';
 import { touchDevice } from '../../../src/touch-ease.js';
 
 /**
@@ -34,7 +35,7 @@ const el = (tag, className, text) => {
 };
 
 /** The crafts played on the workbench, by the craft's `play` (see BENCH_PLAYS in craft-core.js). */
-const BENCHES = { gigai: GIGAI, sealing: SEALING, sewing: SEWING };
+const BENCHES = { gigai: GIGAI, sealing: SEALING, sewing: SEWING, gadgetry: GADGETRY };
 /** The workbench's sounds, as tags of the sound map. */
 const BENCH_SOUNDS = {
     tap: 'activity_mech_plate_pick', pick: 'activity_mech_plate_pick', place: 'activity_mech_plate_place', thud: 'activity_mech_sear_land', fall: 'activity_mech_ruin_comic', step: 'activity_mech_plate_pick', heart: 'activity_mech_heart',

@@ -20,8 +20,8 @@ import { normalizeScript } from '../mech/script-core.js';
  * has it without saying so, so a copy made before the workbench plays it too. `play: 'steps'` keeps a craft to its stages, and so does a
  * recipe with steps somebody wrote themselves.
  */
-export const BENCH_PLAYS = Object.freeze(['gigai', 'sealing', 'sewing']);
-const OLD_STEPS = Object.freeze({ gigai: ['seat', 'wire', 'tune', 'core'], sealing: ['write', 'seal'], sewing: ['cut', 'stitch', 'buttons', 'knot'] });
+export const BENCH_PLAYS = Object.freeze(['gigai', 'sealing', 'sewing', 'gadgetry']);
+const OLD_STEPS = Object.freeze({ gigai: ['seat', 'wire', 'tune', 'core'], sealing: ['write', 'seal'], sewing: ['cut', 'stitch', 'buttons', 'knot'], gadgetry: ['seat', 'wire', 'tune', 'seal'] });
 function playOf(raw, id, recipes) {
     if (BENCH_PLAYS.includes(raw.play)) return raw.play;
     if (raw.play || !BENCH_PLAYS.includes(id)) return '';
