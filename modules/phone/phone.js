@@ -4655,6 +4655,7 @@ function renderBubbles(force) {
         layer.style.width = ''; layer.style.height = '';
         layer.style.right = settings.offsetRight + 'px';
         layer.style.top = settings.offsetTop + 'px';
+        layer.style.setProperty('--rph-top', settings.offsetTop + 'px');   // for the question box (style.css)
     }
     if (!settings.enabled) return;
     if (inApp) {

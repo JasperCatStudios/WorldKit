@@ -26,6 +26,39 @@ export function portraitOf(card) {
     return card.imageUrl || face || BUILT_IN_DEFAULT_AVATAR;
 }
 
+/**
+ * How much of the screen SillyTavern's message box takes, kept on the page while a question shows: the question stays
+ * above it, and on a small screen WorldKit's phone does too (style.css), so writing can go on.
+ */
+let watcher = null;
+function measure() {
+    const form = document.getElementById('form_sheld');
+    if (!form) return;
+    const taken = Math.max(0, Math.round(window.innerHeight - form.getBoundingClientRect().top));
+    const thread = document.getElementById('rph-stack');
+    const atEnd = thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight < 4;
+    document.body.style.setProperty('--worldkit-who-floor', `${taken}px`);
+    document.body.toggleAttribute('data-worldkit-who', true);
+    // The phone just got a little shorter: its newest text stays in view.
+    if (atEnd) thread.scrollTop = thread.scrollHeight;
+}
+
+function keepClear(on) {
+    if (on && !watcher) {
+        window.addEventListener('resize', measure);
+        const form = document.getElementById('form_sheld');
+        watcher = new ResizeObserver(measure);   // the message box grows with what is written in it
+        if (form) watcher.observe(form);
+        measure();
+    } else if (!on && watcher) {
+        window.removeEventListener('resize', measure);
+        watcher.disconnect();
+        watcher = null;
+        document.body.removeAttribute('data-worldkit-who');
+        document.body.style.removeProperty('--worldkit-who-floor');
+    }
+}
+
 function close() {
     document.getElementById(BOX_ID)?.remove();
 }
@@ -38,7 +71,7 @@ function next() {
 function draw() {
     close();
     const now = waiting[0];
-    if (!now) return;
+    if (!now) { keepClear(false); return; }
     const cards = (getSettings().characters || []).filter(c => now.ids.includes(String(c.id)));
     // One was deleted meanwhile: nothing is left to ask.
     if (cards.length < (now.onPick ? 1 : 2)) { next(); return; }
@@ -72,6 +105,7 @@ function draw() {
     later.addEventListener('click', next);
     box.append(later);
     document.body.append(box);
+    keepClear(true);
 }
 
 export function initWhoBox() {

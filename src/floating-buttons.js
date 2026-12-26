@@ -95,6 +95,9 @@ export function ensureButtonRow() {
         if (records.every(r => r.target === holder)) return;
         place(holder);
     }).observe(holder, { childList: true, attributes: true, subtree: true, attributeFilter: ['style'] });
+    // Hidden while the phone fills a small screen, the holder has no height, and its place worked out then is too low:
+    // shown again it lay on the message box and its Send button. Its size changing puts it right.
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (!holder.classList.contains('is-dragging')) place(holder); }).observe(holder);
     requestAnimationFrame(() => place(holder));
     return holder;
 }

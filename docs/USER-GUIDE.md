@@ -874,7 +874,7 @@ It gives your characters a life outside the scene, so messages arrive between ch
 
 ### What you will see
 
-- A phone window with a home screen, your conversations, contacts, Buzz and a wallpaper. On a small screen it fills the page, and the corner buttons are hidden until you put it away.
+- A phone window with a home screen, your conversations, contacts, Buzz and a wallpaper. On a small screen it fills the page, and the corner buttons are hidden until you put it away. While WorldKit asks which of two same-named characters you mean, it ends above the message box, so you can go on writing.
 - An unread badge on the phone button when messages arrive while the phone is closed.
 - Texts from characters in the conversation.
 
