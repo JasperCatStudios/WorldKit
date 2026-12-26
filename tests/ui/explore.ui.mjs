@@ -395,3 +395,35 @@ test('the map maker makes a map inside a pin, and moving the pin keeps it', asyn
     assert.deepEqual(map().pins[0].map.pins, [{ x: 50, y: 50, place: 'courtyard', name: 'Courtyard' }]);
     t.fire(b('Back to the world map'), 'click'); put('library', 40); await flush(); await settle(); assert.equal(map().pins[0].x, 20); assert.equal(map().pins[0].map.pins.length, 1, 'the map inside moved along'); assert.ok(b('Its map')); host.remove();
 });
+
+for (const device of ['desktop', 'phone']) test(`${device}: the guide makes a world with a map inside it, from names and taps`, async () => {
+    t.setDevice(device); const { renderExploreMaps } = await t.load('modules/scene/explore-editor.js');
+    for (const k of Object.keys(saved)) delete saved[k]; Object.assign(saved, { maps: maps(false), away: {} });
+    const host = t.document.createElement('div'); t.document.body.append(host); const flush = await renderExploreMaps(host, { world: true, guide: true }); await settle();
+    const q = (s) => host.querySelector(`.wk-exped-world ${s}`); const b = (words) => [...host.querySelectorAll('.wk-exped-world button')].find(n => n.textContent.includes(words));
+    const press = async (words) => { assert.ok(b(words), words); t.fire(b(words), 'click'); await settle(); }; const says = () => q('.wk-exped-step').textContent;
+    const tap = (x, y) => { const n = q('.wk-exped-wfield'); n.__rect = { left: 0, top: 0, width: 100, height: 100 }; t.fire(n, 'click', { clientX: x, clientY: y }); };
+    await press('Next'); assert.ok(q('textarea'), 'no names: it stays');
+    const area = q('textarea'); area.value = 'Harbour\n- Library\n- Pier\nLost Isle\n- Cave\nForest'; t.fire(area, 'input'); await press('Next');
+    assert.match(says(), /picture of your world/); await press('Go on without a picture');
+    assert.match(says(), /where Harbour is/); tap(10, 10); assert.match(says(), /where Lost Isle is/); await press('Undo'); assert.match(says(), /where Harbour is/); tap(20, 20);
+    await press('Skip'); assert.match(says(), /where Forest is/); tap(70, 70);
+    assert.match(says(), /picture of Harbour/, 'the map inside comes next'); await press('Go on without a picture'); tap(30, 30); tap(40, 40);
+    assert.ok(!q('.wk-exped-step'), 'done; the skipped island\'s cave is not asked');
+    await flush(); await settle(); const map = Object.values(Object.values(saved.systems)[0].worlds)[0];
+    assert.deepEqual(map.pins.map(p => [p.name, p.x]), [['Harbour', 20], ['Forest', 70]]); assert.deepEqual(map.pins[0].map.pins, [{ x: 30, y: 30, place: 'library', name: 'Library' }, { x: 40, y: 40, place: '', name: 'Pier' }]);
+    await press('Add several places'); const more = q('textarea'); more.value = 'Forest\n- Old Oak\nHill'; t.fire(more, 'input'); await press('Next'); assert.match(says(), /where Hill is/, 'what is there already is not asked again');
+    await press('Stop here'); assert.ok(b('Add several places')); host.remove();
+});
+
+test('the card of a pin adds a map inside it, and the editor opens there', async () => {
+    t.setDevice('desktop'); await close();
+    for (const k of Object.keys(saved)) delete saved[k];
+    Object.assign(saved, { maps: maps(false), away: {}, worlds: { [s.matchWorld]: { picture: '', pins: [{ x: 20, y: 30, place: 'courtyard' }, { x: 60, y: 60, name: 'Far Town' }] } } });
+    globalThis.__ctx.chat = [{ name: 'Mira', is_user: false, mes: header('Courtyard') }]; await eventSource.emit('chat_id_changed'); await open();
+    const btn = (words) => [...dock().querySelectorAll('button')].find(b => b.textContent.includes(words) && !b.hidden); const press = async (n) => { t.fire(n, 'click', { detail: 0 }); await settle(); };
+    if (!dock().querySelector('.wk-exp-stage').hidden) await press(btn('World'));
+    await press(dock().querySelector('.wk-exp-pin[data-id="pin:far town"]')); assert.ok(btn('Add a map inside')); assert.ok(btn('Go there')); await close();
+    const { renderExploreMaps } = await t.load('modules/scene/explore-editor.js'); const host = t.document.createElement('div'); t.document.body.append(host); await renderExploreMaps(host, { world: true, inside: 'pin:far town' }); await settle();
+    assert.match(host.querySelector('.wk-exped-world').textContent, /The map inside Far Town/); assert.ok(host.querySelector('.wk-exped-world').open); host.remove();
+});

@@ -15,7 +15,7 @@ import { setWeatherHost } from '../../src/scene-weather.js';
 import { tellStory, pendingNote, clearNote } from './explore.js';
 import { openMapEditor } from './explore-editor.js';
 import { createWorldView } from './explore-worldview.js';
-import { resolvePins, worldLevel, pathToPin, pinHolds } from '../../src/explore-world.js';
+import { resolvePins, worldLevel, pathToPin, pinHolds, LEVELS } from '../../src/explore-world.js';
 import { getSettings } from '../../src/settings.js';
 import { exploreTracksPlaces, lastPlaces, readLocations, PLACES_READ_EVENT } from '../../src/npc-locations-core.js';
 
@@ -212,7 +212,7 @@ function startMap(host, ui) {
     const bar = el('div', 'wk-exp-bar');
     const list = el('div', 'wk-exp-places'); list.hidden = true;
     const worldMap = createWorldView({ onPick: (id, tapped) => { beside = null; list.hidden = true; if (tapped && levelPin(id)?.map) openLevel(id); else { showPin(id); drawWorld(); } }, onAct: () => card.querySelector('.wk-exp-row button')?.click(), onUp: () => { const from = level.at(-1); level = level.slice(0, -1); beside = null; list.hidden = true; showPin(from); drawWorld(true); } });
-    const worldBtn = button('World', '', () => { halt(); list.hidden = true; if (view === 'world') setView('room'); else if (set.worldMap) { setView('world'); worldMap.focus(); } else say('No world map yet', 'One picture of the whole world with a pin for each place. Tapping a pin takes you there, also to a place without a map of its own.', [button('Make a world map', '', () => { void openMapEditor('', { world: true }).then(() => { if (alive()) reload(); }); }, 'fa-plus'), button('Not now', 'is-quiet', showPlace)]); }, 'fa-earth-europe');
+    const worldBtn = button('World', '', () => { halt(); list.hidden = true; if (view === 'world') setView('room'); else if (set.worldMap) { setView('world'); worldMap.focus(); } else say('No world map yet', 'One picture of the whole world with a pin for each place. Tapping a pin takes you there, also to a place without a map of its own.', [button('Make a world map', '', () => { void openMapEditor('', { world: true, guide: true }).then(() => { if (alive()) reload(); }); }, 'fa-plus'), button('Not now', 'is-quiet', showPlace)]); }, 'fa-earth-europe');
     bar.append(worldBtn, button('Places', '', () => { halt(); list.hidden = !list.hidden; if (!list.hidden) drawPlaces(); }, 'fa-map-location-dot'),
         button('Edit map', 'is-quiet', () => { void openMapEditor(isMapped(hereId) && view === 'room' ? hereId : '', { world: view === 'world' }).then(() => { if (alive()) reload(); }); }, 'fa-pen'));
     host.append(el('p', 'wk-exp-note', 'Opening the maps...'));
@@ -235,7 +235,7 @@ function startMap(host, ui) {
         set = exploreSet({ store, locations, worldMap: wm }); called = null;
         if (!set.all.length) {
             host.replaceChildren(el('p', 'wk-exp-note', 'No place has a map yet. Any square picture of a place seen from above will do: each one becomes a place of the Scene, or the map of one you have.'),
-                button('Add maps', '', () => { void openMapEditor('').then(() => { if (alive()) reload(); }); }, 'fa-plus'));
+                button('Make a world map', '', () => { void openMapEditor('', { world: true, guide: true }).then(() => { if (alive()) reload(); }); }, 'fa-earth-europe'), button('Add maps', '', () => { void openMapEditor('').then(() => { if (alive()) reload(); }); }, 'fa-plus'));
             return;
         }
         const dead = new Set(missionDead().map(d => String(d?.name || '').toLowerCase()));
@@ -521,14 +521,20 @@ function startMap(host, ui) {
         const sub = `${p.about ? `${p.about.replace(/([^.!?])$/, '$1.')} ` : ''}${who ? `${there ? 'Here' : 'There'} now: ${who}.` : `Nobody${there ? ' else' : ''} is ${there ? 'here' : 'there'} right now.`}${id === storyId ? ' The story is here.' : ''}`;
         // A place with a map inside it: that map comes first.
         const inner = levelPin(id)?.map ? [button('Open its map', '', () => { openLevel(id); worldMap.focus(); }, 'fa-map')] : [];
-        if (!there) { say(p.name, sub, [...inner, button(company ? `Go there with ${company}` : 'Go there', '', () => travel(id), 'fa-person-walking')]); return; }
-        if (isMapped(id)) { say(p.name, `You are here. ${sub}`, [...inner, button('Walk around', '', () => setView('room'), 'fa-door-open')]); return; }
+        const addInner = levelPin(id) && !levelPin(id).map && level.length < LEVELS ? [button('Add a map inside', 'is-quiet', () => { const way = level; void openMapEditor('', { world: true, inside: id }).then(async () => {
+            if (!alive()) return;
+            await reload(); if (!alive() || view !== 'world') return;
+            level = way; if (levelPin(id)?.map) openLevel(id); else { showPin(id); drawWorld(true); }
+        }); }, 'fa-map')] : [];
+        if (!there) { say(p.name, sub, [...inner, button(company ? `Go there with ${company}` : 'Go there', '', () => travel(id), 'fa-person-walking'), ...addInner]); return; }
+        if (isMapped(id)) { say(p.name, `You are here. ${sub}`, [...inner, button('Walk around', '', () => setView('room'), 'fa-door-open'), ...addInner]); return; }
         say(p.name, `You are here. ${sub}`, [
             ...inner,
             ...names.map(n => button(n, '', () => showPerson(n))),
             ...spotsOf(p).map(s => button(s.text, '', () => doing(s.found, company), s.found.icon)),
             ...(company ? [button(`Part ways with ${company}`, 'is-quiet', () => { company = ''; remember(where()); drawWorld(); showPlace(); })] : []),
             button('Add a room map', 'is-quiet', () => { void openMapEditor(id.startsWith('pin:') ? '' : id).then(() => { if (alive()) reload(); }); }, 'fa-plus'),
+            ...addInner,
         ]);
     }
     /** To another place, not through a door: from the world map or the list. The story hears of it with the next reply. */

@@ -461,6 +461,7 @@ body.wk-exp-sheeted #rpg-buttons-container { visibility: hidden; }
 .wk-exped-row, .wk-exped > .wk-exped-row, .wk-exped-people { display: flex; flex-flow: row wrap; gap: 6px; align-items: center; }
 .wk-exped :is(.wk-exped-row, .wk-exped-people) :is(select, .menu_button) { width: auto; margin: 0; white-space: nowrap; }
 .wk-exped-row .menu_button.is-on { outline: 2px solid #ffd77a; }
+.wk-exped-step { display: block; margin: 6px 0 2px; font-size: 1.1em; }
 .wk-exped-line { display: flex; align-items: center; gap: 8px; }
 .wk-exped-line[hidden] { display: none; }
 .wk-exped-line > span { flex: 0 0 8.5em; }
