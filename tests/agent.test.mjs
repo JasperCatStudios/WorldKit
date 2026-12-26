@@ -90,3 +90,19 @@ test('the agent keeps family and circle facts apart from memories, each at its b
     assert.deepEqual([...A.bestOf(new Map([['a', 0.2], ['b', 0.5]]), new Map([['a', 0.4]]))].sort(), [['a', 0.4], ['b', 0.5]]);
     assert.equal(A.bestOf(null, null), null);
 });
+
+test('the planner is told who is in the story, and only then to put a name to a description', () => {
+    const withPeople = A.plannerPrompt({ message: 'The bald one?', people: ['Ikkaku', 'Aizen'] });
+    assert.match(withPeople.user, /People in this story: Ikkaku, Aizen\./);
+    assert.match(withPeople.system, /only described/);
+    const without = A.plannerPrompt({ message: 'The bald one?' });
+    assert.doesNotMatch(without.user, /People in this story/);
+    assert.match(without.system, /Do not guess a name/);
+});
+
+test('the planner reads the end of a long message and the end of each turn', () => {
+    const { user } = A.plannerPrompt({ message: `${'word '.repeat(700)}LASTQUESTION`, turns: [{ name: 'A', text: `TURNSTART ${'word '.repeat(300)}TURNEND` }] });
+    assert.match(user, /LASTQUESTION/);
+    assert.match(user, /TURNEND/);
+    assert.doesNotMatch(user, /TURNSTART/);
+});

@@ -44,6 +44,15 @@ const ROLES = {
     assistant: extension_prompt_roles.ASSISTANT,
 };
 
+/** Most names the recall agent is told. */
+const PEOPLE_MOST = 40;
+/** Who the story's events are about, most often first. */
+function peopleInStory(store, roster) {
+    const times = new Map();
+    for (const e of store.events || []) for (const id of e.participants || []) times.set(String(id), (times.get(String(id)) || 0) + 1);
+    return [...new Set([...times].sort((a, b) => b[1] - a[1]).map(([id]) => roster.nameOf(id)).filter(Boolean))].slice(0, PEOPLE_MOST);
+}
+
 /** The last block that was set, for the preview and for "what was sent". */
 let lastSent = null;
 export const lastCognitionSent = () => lastSent;
@@ -110,7 +119,7 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         // The recall agent runs beside the normal search, on its own connection (cognition-agent.js).
         const agentRun = runRecallAgent({
             chat, skipLastReply, scene: scene.map(id => roster.nameOf(id)).filter(Boolean), threshold: v.threshold,
-            docs,
+            docs, people: peopleInStory(store, roster),
             feelings: feelings ? feelingLines(feelings, scene, (id) => roster.nameOf(id)) : [],
         });
         // The newest message is searched on its own too: behind two long messages its meaning is lost.
@@ -163,7 +172,10 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         searches: agent?.ran ? agent.searches : [], budget: inject.storyTokens,
         skip: new Set([...kept, ...recallStore.memories.filter(m => kept.has(m.id) && m.event_id).map(m => m.event_id)]),
     });
-    const details = await soFarDetails({ words: [plain, ...(agent?.ran ? agent.searches : [])], meaning: search ? [...asked, ...(agent?.ran ? agent.searches : [])] : [] });
+    const sought = agent?.ran ? agent.searches : [];
+    // A long message that asks nothing is searched whole only when the agent found nothing in it to look for: the lump finds little and takes the room.
+    const own = sought.length && asked.length === 1 && asked[0].length > 600 ? [] : asked;
+    const details = await soFarDetails({ words: [plain, ...sought], meaning: search ? [...sought, ...own] : [] });
     block.text = [details, record.text, block.text].filter(Boolean).join('\n\n');
     block.tokens += record.tokens + Math.ceil(details.length / 4);
     block.story = record.kept;

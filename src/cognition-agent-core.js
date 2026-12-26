@@ -62,21 +62,25 @@ export const SEARCH_MAX_CHARS = 200;
  *
  * @param {{ message: string, turns: { name: string, text: string }[], scene: string[], max?: number, feelings?: string[] }} input
  *   message: what the user just wrote; turns: the last few messages, oldest first; scene: names of who is there;
- *   feelings: how people in the scene feel now, as "Seraphina: embarrassment" lines
+ *   feelings: how people in the scene feel now, as "Seraphina: embarrassment" lines;
+ *   people: the names the story knows, so somebody who is only described can be told
  * @returns {{ system: string, user: string }}
  */
-export function plannerPrompt({ message = '', turns = [], scene = [], max = RECALL_AGENT_DEFAULTS.searches, feelings = [] } = {}) {
+export function plannerPrompt({ message = '', turns = [], scene = [], max = RECALL_AGENT_DEFAULTS.searches, feelings = [], people = [] } = {}) {
     const system = [
         'You help a story recall what happened earlier. The record is a long list of short past-tense sentences about past events, searched by meaning and by words.',
         'Go through the newest message from its first line to its last and find every place that reaches back to something earlier: a question about the past, a promise or a debt, an object, a place, somebody\'s history, "remember when". Spoken lines and questions count most. A long message mostly describes what happens right now: do not search for that.',
         `Write one search for each such place, at most ${max}, the most direct question first. When nothing reaches back, write one search about the people and the matter at hand.`,
         'Each search is one thing only, 5 to 15 words, with people\'s and places\' names, never he, she, they, you, your father or the like. Keep the telling words of the message, and say the thing a second way when it was only described. The turns before the message are only there to tell who and what is meant; never search for them.',
-        'Do not guess a name, a place or a date that nothing supports.',
+        people?.length
+            ? 'When somebody is only described ("the bald one", "that thief"), work out who of the people in this story it most likely is and search with that name; when two fit, write one search for each. Do not guess a place or a date that nothing supports.'
+            : 'Do not guess a name, a place or a date that nothing supports.',
         ...(feelings?.length ? ['When it fits the scene, one search may look for an earlier time a person felt the way they feel now, naming the person and the feeling.'] : []),
         'Answer with JSON only, nothing before or after it: {"searches": ["..."], "reason": "one short sentence"}',
     ].join('\n');
     const lines = (turns || []).map(t => `${oneLine(t?.name) || 'Someone'}: ${oneLine(t?.text).slice(-TURN_CHARS)}`).filter(Boolean);
     const user = [
+        people?.length ? `People in this story: ${people.map(oneLine).filter(Boolean).join(', ')}.` : '',
         scene?.length ? `In the scene: ${scene.map(oneLine).filter(Boolean).join(', ')}.` : '',
         feelings?.length ? `How they feel now: ${feelings.map(oneLine).filter(Boolean).join('; ')}.` : '',
         lines.length ? `Last turns, oldest first:\n${lines.join('\n')}` : '',
