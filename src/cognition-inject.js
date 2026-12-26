@@ -61,7 +61,7 @@ export const lastCognitionSent = () => lastSent;
  * The block as it would be sent now.
  *
  * @param {{ type?: string, search?: boolean, testMessage?: string }} [opts] search: false skips the vector search;
- *   testMessage: built as if the player had just sent this message (the compare view), nothing is set
+ *   testMessage: built as if the player had just sent this message, nothing is set
  * @returns {Promise<{ text: string, tokens: number, people: object[], scene: string[], searched: boolean, error: string,
  *                     agent: object|null }>}
  *   agent: what the recall agent did (cognition-agent.js), with `added` naming which memories it put in

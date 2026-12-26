@@ -9,7 +9,7 @@ import { dateOfMessage } from '../src/scene-header.js';
 const A = '11111111-1111-1111-1111-111111111111';
 const B = '22222222-2222-2222-2222-222222222222';
 const P = 'player:me';
-const roster = makeRoster([{ id: A, name: 'Renji' }, { id: B, name: 'Rukia' }], { id: P, name: 'Reina' });
+const roster = makeRoster([{ id: A, name: 'Renji' }, { id: B, name: 'Rukia' }], { id: P, name: 'Nora' });
 const src = (messageId) => ({ type: 'chat', messageId, swipeId: 0, key: `${messageId}:0`, sendDate: `d${messageId}` });
 const event = (s, summary, messageId, extra = {}) => addRecord(s, 'event', { kind: 'event', summary, participants: [A, P], date: 'Thursday, September 28, 2012', source: src(messageId), ...extra }, { now: 5 });
 
@@ -30,10 +30,10 @@ test('an old event that fits the newest message is in the record, though the roo
 
 test('each line says who here knows it, and secrets are never in it', () => {
     const r = buildStoryRecord(story(), roster, { scene: [A, B, P], newest: 'stolen letter breakfast candy', budget: 4000 });
-    assert.match(r.text, /strawberry candy at breakfast\. \(known here to Renji, Reina\)/);
+    assert.match(r.text, /strawberry candy at breakfast\. \(known here to Renji, Nora\)/);
     assert.doesNotMatch(r.text, /stolen letter/);
     const alone = buildStoryRecord(story(), roster, { scene: [B], newest: 'breakfast candy', budget: 300 });
-    assert.match(alone.text, /nobody here knows; Renji, Reina do/);
+    assert.match(alone.text, /nobody here knows; Renji, Nora do/);
 });
 
 test('no room, and events still on screen or already written out, send nothing', () => {
@@ -65,7 +65,7 @@ test('people are found again by name when their cards have new IDs, and a shared
     noteNames(s, roster);
     const kept = normalizeStore(JSON.parse(JSON.stringify(s)));
     assert.equal(kept.names[A], 'Renji');
-    const now = makeRoster([{ id: 'new-renji', name: 'Renji' }, { id: 'r1', name: 'Rukia' }, { id: 'r2', name: 'Rukia' }], { id: P, name: 'Reina' });
+    const now = makeRoster([{ id: 'new-renji', name: 'Renji' }, { id: 'r1', name: 'Rukia' }, { id: 'r2', name: 'Rukia' }], { id: P, name: 'Nora' });
     const r = relinkPeople(kept, now);
     assert.deepEqual([...r.moved], [[A, 'new-renji']]);
     assert.deepEqual(r.lost, [B]);
@@ -111,7 +111,7 @@ test('an event keeps its facts, whole sentences only, and the record finds and s
     const short = Object.keys(c).find(k => c[k] === A);
     const read = startRead ? startRead(s, { key: '1:0', messageId: 1 }) : { added: [], changed: [], superseded: [], closed: [] };
     const details = `Renji was paid with a strawberry candy and one coupon. ${'Renji looked at the wall for a while. '.repeat(12)}`;
-    X.applyLightPass(s, { events: [{ ref: 'e1', summary: 'Reina pays Renji', details, participants: [short, 'P'] }] }, { table, roster, read, source: src(1), text: '' });
+    X.applyLightPass(s, { events: [{ ref: 'e1', summary: 'Nora pays Renji', details, participants: [short, 'P'] }] }, { table, roster, read, source: src(1), text: '' });
     assert.match(s.events[0].narrative, /^Renji was paid with a strawberry candy and one coupon\./);
     assert.ok(s.events[0].narrative.length <= 280 && s.events[0].narrative.endsWith('.'));
     assert.match(buildStoryRecord(s, roster, { scene: [A], newest: 'Do you still have the coupon?', budget: 300 }).text, /strawberry candy and one coupon/);

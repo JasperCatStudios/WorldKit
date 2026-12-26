@@ -161,7 +161,7 @@ test('a reply with a list closed too early, a wrong bracket or a missing end is 
     assert.equal(mended.standing[0].with, 'B');
     assert.equal(replyWasCut(early), false);
     assert.deepEqual(parseJsonReply('{"a":[{"b":1},{"b":2}}'), { a: [{ b: 1 }, { b: 2 }] });
-    const cut = '```json\n{"events":[{"ref":"e1"}],"memories":[{"holder":"C1"},{"holder":"C2","summary":"Reina ]} held the';
+    const cut = '```json\n{"events":[{"ref":"e1"}],"memories":[{"holder":"C1"},{"holder":"C2","summary":"Nora ]} held the';
     assert.deepEqual(parseJsonReply(cut), { events: [{ ref: 'e1' }], memories: [{ holder: 'C1' }] });
     assert.equal(replyWasCut(cut), true);
     assert.equal(replyWasCut('{"events":[]}'), false);

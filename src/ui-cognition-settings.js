@@ -6,8 +6,6 @@ import { voiceBlock, voiceOn } from './cognition-voice.js';
 import { moduleInUse } from './vectors.js';
 import { readNewestReply, checkNow } from './cognition-extract.js';
 import { recallAgentReady } from './cognition-agent.js';
-import { vectfoxSide } from './vectfox-compare.js';
-import { compareSummary } from './vectfox-compare-core.js';
 import { cognitionRoster } from './cognition.js';
 import { buildThemePicker } from './ui-tracker-theme.js';
 
@@ -67,70 +65,6 @@ function preview(box) {
         }
     });
     box.append(btn, out);
-}
-
-/**
- * The compare view (phase R3 of the VectFox plan): what Cognition would send beside what VectFox sends, for the same
- * message. Reads only: nothing is put in the prompt.
- */
-function compare(box) {
-    const wrap = el('div', 'snpc-cog-compare');
-    wrap.append(el('div', 'snpc-cog-compare-head', 'Compare with VectFox'));
-    wrap.append(el('p', 'notes', 'Type a message as if you were sending it, or leave it empty to use the chat as it stands. Cognition and VectFox each show what they would send with it. Nothing is sent and nothing goes in the prompt. VectFox runs its usual steps for this, its Agent Mode included.'));
-    const input = el('textarea', 'text_pole');
-    input.rows = 2;
-    input.placeholder = 'A message to test (empty: the chat as it stands)';
-    const btn = el('button', 'menu_button snpc-cog-btn');
-    btn.type = 'button';
-    btn.append(el('i', 'fa-solid fa-scale-balanced'), el('span', '', 'Compare'));
-    const summary = el('p', 'notes');
-    const cols = el('div', 'snpc-cog-compare-cols');
-    const side = (title) => {
-        const col = el('div', 'snpc-cog-compare-col');
-        const head = el('b', '', title);
-        const note = el('p', 'notes');
-        const pre = el('pre', 'snpc-cog-preview-text');
-        col.append(head, note, pre);
-        cols.append(col);
-        return { note, pre };
-    };
-    const cog = side('Cognition');
-    const vf = side('VectFox');
-    btn.addEventListener('click', async (e) => {
-        e.preventDefault();
-        btn.disabled = true;
-        const message = input.value.trim();
-        summary.textContent = 'Comparing…';
-        for (const s of [cog, vf]) { s.note.textContent = ''; s.pre.textContent = ''; }
-        try {
-            const [c, v] = await Promise.all([
-                buildCurrentCognition({ type: 'normal', testMessage: message }).catch(err => ({ failed: err?.message || String(err) })),
-                vectfoxSide(message).catch(err => ({ source: 'none', text: '', events: 0, why: `VectFox failed: ${err?.message || err}` })),
-            ]);
-            if (c.failed) cog.note.textContent = `Could not build it: ${c.failed}`;
-            else {
-                cog.note.textContent = c.text
-                    ? `${c.people.reduce((n, p) => n + p.kept.length, 0)} memories${c.agent?.ran ? `, ${c.agent.added.length} of them from the recall agent` : ''}.${c.error ? ` The search failed: ${c.error}` : ''}`
-                    : 'Nothing to send for this message.';
-                cog.pre.textContent = c.text || '';
-            }
-            vf.note.textContent = v.source === 'search' ? `${v.events} events, from VectFox's search for this message.`
-                : v.source === 'last' ? `${v.why} This is what VectFox sent with the last reply, so it only compares when the box is empty.`
-                    : v.why;
-            vf.pre.textContent = v.text || '';
-            let names = [];
-            try { names = (c.scene || []).map(id => cognitionRoster().nameOf(id)); } catch { names = []; }
-            summary.textContent = v.text
-                ? compareSummary({ cognition: c.text || '', vectfox: v.text, names })
-                : `VectFox gave nothing to compare, so only Cognition's side is shown. You can still judge it on its own: does it name the right people and bring back the right moments?`;
-        } catch (err) {
-            summary.textContent = `Could not compare: ${err?.message || err}`;
-        } finally {
-            btn.disabled = false;
-        }
-    });
-    wrap.append(input, btn, summary, cols);
-    box.append(wrap);
 }
 
 /** What the recall agent did for the preview: its searches, its reason, and what each search added. */
@@ -296,7 +230,7 @@ export function buildCognitionSettingsBox() {
         buildSettingNumber({ store: STORE, key: 'inject.storyTokens', label: 'Room For What Happened', suffix: 'tokens', help: 'A record of earlier events, beside the room above: the ones that fit your newest message first, then the latest, in story order, each saying who here knows it. Raise it to use Cognition in place of a summary. 0 sends none. 0 to 20000.' }),
         buildSettingToggle({ store: STORE, key: 'inject.named', label: 'People You Name', help: 'Someone your newest message names gets a section too, even when the scene tracker has not heard them lately. Their secrets stay out.' }),
         buildSettingNumber({ store: STORE, key: 'inject.reserveTokens', label: 'Room Kept For Each Person', suffix: 'tokens', help: 'Each person\'s memories get this much first, so nobody is crowded out; the rest of the room goes to the best matches of anyone. 0 to 4000.' }),
-        buildSettingNumber({ store: STORE, key: 'inject.mostMemories', label: 'Most Memories', suffix: 'memories', help: 'At most this many memories in the whole block, as VectFox caps its events. A memory several people share counts once. 0: no cap.' }),
+        buildSettingNumber({ store: STORE, key: 'inject.mostMemories', label: 'Most Memories', suffix: 'memories', help: 'At most this many memories in the whole block. A memory several people share counts once. 0: no cap.' }),
         buildSettingNumber({ store: STORE, key: 'inject.perCharacter', label: 'Memories Per Person', suffix: 'memories', help: 'At most this many memories for one person. 0 sends relationships only.' }),
         buildSettingNumber({ store: STORE, key: 'inject.knowledgePerCharacter', label: 'Secrets and Knowledge Per Person', suffix: 'lines', help: 'At most this many lines about secrets and what one person knows that others may not. 0 sends none.' }),
         buildSettingToggle({ store: STORE, key: 'loops', label: 'Unfinished Business', help: 'Promises, threats, debts, deadlines, plans and open questions: the reader catches each one with the words it was made in and settles it when the story does. Each person gets only the ones they know of. Off: none are caught or sent; what is kept stays.' }),
@@ -341,7 +275,6 @@ export function buildCognitionSettingsBox() {
     adv.append(inner);
     body.append(adv);
     preview(body);
-    compare(body);
     box.append(body);
     return box;
 }
