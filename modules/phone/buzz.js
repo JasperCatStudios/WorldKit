@@ -144,6 +144,7 @@ export function createBuzz(deps) {
     }
 
     async function tick() {
+        if (!deps.on()) return;   // the phone is off or not enabled
         try { quickTick(); } catch (e) { console.warn('[Phone] Buzz likes failed', e); }
         const c = cfg();
         if (!c.on || c.when === 'manual' || busy) return;

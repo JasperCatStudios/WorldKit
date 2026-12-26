@@ -1477,3 +1477,17 @@ span.rph-buzz-ava { cursor: default; }
 .rph-buzz-pickr:hover, .rph-buzz-pickr:focus-visible { transform: scale(1.25); }
 .rph-buzz-pickr.on { background: rgba(127, 127, 127, .3); }
 @media (prefers-reduced-motion: reduce) { .rph-buzz-pickr { transition: none; } .rph-buzz-pickr:hover { transform: none; } }
+
+/* the power button on the home screen, and the dark screen of a phone that is off */
+.rph-power { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; margin: 22px auto 8px; padding: 0 18px; border: 1px solid var(--ph-accent-soft); border-radius: 20px; background: var(--ph-bar-bg); color: var(--ph-name-ink); font: inherit; font-size: 13.5px; cursor: pointer; }
+.rph-power:hover { background: var(--ph-hover); }
+#rph-offscreen { display: none; }
+#rph-layer.rph-off .rph-screen > * { visibility: hidden; }
+#rph-layer.rph-off #rph-offscreen { visibility: visible; position: absolute; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; box-sizing: border-box; background: #050506; color: #c9c9ce; text-align: center; }
+#rph-offscreen button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+#rph-off-on { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#rph-off-on i { display: grid; place-items: center; width: 76px; height: 76px; border: 2px solid currentColor; border-radius: 50%; font-size: 30px; }
+#rph-off-on:hover, #rph-off-on:focus-visible { color: #fff; }
+#rph-offscreen small { max-width: 230px; font-size: 12.5px; line-height: 1.45; }
+#rph-off-away { min-height: 40px; padding: 0 16px; text-decoration: underline; }
+#rph-btn.off { opacity: .45; }

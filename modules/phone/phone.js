@@ -129,6 +129,7 @@ const defaults = {
     skin: 'arc',            // 'arc' = the floating bubbles; the rest draw a real phone
     phoneSize: 100,         // % — phone skins only
     phoneMin: false,        // tucked away, the corner button brings it back
+    poweredOff: false,      // fork: switched off with its own power button; the corner button stays, dimmed
     wallKey: '',            // phone skins: wallpaper, kept in the browser's own storage (only the key is here)
     wallDim: 25,            // % veil over the wallpaper, so the bubbles stay readable
     lite: false,            // arc: drop the glass blur — cheaper on slow machines
@@ -340,6 +341,8 @@ const L = {
         api_nomodel: 'модели {m} у провайдера нет', api_unreach: 'Не достучаться до {url}',
         title: 'Телефон', hdr: 'RPG Телефон',
         ph: 'Написать…', caption_ph: 'Подпись к фото…', pend_remove: 'Убрать', roster: 'Контакты', no_chars: 'Нет доступных персонажей.',
+        power_off: 'Выключить', power_on: 'Включить', power_is_off: 'Телефон выключен', set_power: 'Питание',
+        power_hint: 'Пока телефон выключен, никто не пишет и не публикует посты, а история о нём не знает. Переписка сохраняется.',
         set_enable: 'Включить телефон', set_lang: 'Язык', set_api: 'API',
         set_url: 'URL — https://openrouter.ai/api/v1', set_key: 'API-ключ', set_model: 'Модель — например google/gemma-4-31b-it', set_temp: 'Температура',
         set_ctx: 'Контекст, токены', set_msgs: 'Из основного чата',
@@ -426,6 +429,8 @@ const L = {
         api_nomodel: 'the provider has no model {m}', api_unreach: 'Cannot reach {url}',
         title: 'Phone', hdr: 'RPG Phone',
         ph: 'Type a message…', caption_ph: 'Add a caption…', pend_remove: 'Remove', roster: 'Contacts', no_chars: 'No characters available.',
+        power_off: 'Power off', power_on: 'Power on', power_is_off: 'The phone is off', set_power: 'Switched on',
+        power_hint: 'While the phone is off, nobody texts or posts, and nothing from it is added to the story. Your chats are kept.',
         set_enable: 'Enable the phone', set_lang: 'Language', set_api: 'API',
         set_url: 'URL — https://openrouter.ai/api/v1', set_key: 'API key', set_model: 'Model — e.g. google/gemma-4-31b-it', set_temp: 'Temperature',
         set_ctx: 'Context, tokens', set_msgs: 'From the main chat',
@@ -3135,6 +3140,7 @@ function onBridgeGeneration(type, _options, dryRun) {
             return;
         }
         bridgeApply('');
+        if (!phoneOn()) return;   // powered off: emptied, and its place in the prompt list is kept
         const key = bridgeTurnKey(type);
         // a swipe or regenerate of the same turn: the same text, nothing marked or spent twice
         if (key && bridgeTurn && bridgeTurn.key === key) {
@@ -3216,6 +3222,7 @@ function onArrivalGeneration(type, _options, dryRun) {
             return;
         }
         bridgeApply('', ARRIVAL_KEY, ARRIVAL_NAME, 1);
+        if (!phoneOn()) return;
         const key = bridgeTurnKey(type);
         // a swipe or regenerate of the same turn: the same people arrive, nothing spent twice
         if (key && arrivalTurn && arrivalTurn.key === key) {
@@ -3992,7 +3999,7 @@ function countFirstText(dayKey) {
 }
 
 function initiativeTick() {
-    if (!settings.enabled || !settings.initiative || !apiKey() || busy || inviting) return;
+    if (!phoneOn() || !settings.initiative || !apiKey() || busy || inviting) return;
     const now = new Date();
     const clock = sceneClock(undefined, 'phone');
     if (quietNow(clock)) return;
@@ -4118,7 +4125,7 @@ let inviting = false;
  * 'mission' to ask for one kind. Returns { ok, name } or { ok: false, why } in plain words.
  */
 async function sendInvite({ name = '', want = '' } = {}) {
-    if (!settings.enabled) return { ok: false, why: 'The phone is off.' };
+    if (!phoneOn()) return { ok: false, why: 'The phone is off.' };
     if (settings.invites.mode === 'off') return { ok: false, why: 'Invites are off in the phone settings.' };
     const kit = inviteKit();
     if (!kit) return { ok: false, why: 'Invites need the Activities module on and a chat open.' };
@@ -4152,7 +4159,7 @@ async function sendInvite({ name = '', want = '' } = {}) {
 
 /** Once a real minute: an invite by itself, when the settings say one is due. */
 function inviteTick() {
-    if (!settings.enabled || busy || inviting || !apiKey()) return;
+    if (!phoneOn() || busy || inviting || !apiKey()) return;
     if (!['every', 'random'].includes(settings.invites.mode) || !inviteKit()) return;
     const clock = sceneClock(undefined, 'phone');
     if (quietNow(clock)) return;
@@ -4168,7 +4175,7 @@ function inviteTick() {
  */
 let rivalling = false;
 function rivalTick() {
-    if (!settings.enabled || !settings.initiative || !settings.rivalTexts || busy || inviting || rivalling || !apiKey()) return;
+    if (!phoneOn() || !settings.initiative || !settings.rivalTexts || busy || inviting || rivalling || !apiKey()) return;
     const clock = sceneClock(undefined, 'phone');
     if (quietNow(clock)) return;
     const day = clock ? clock.dateText : new Date().toDateString();
@@ -4324,6 +4331,11 @@ function ensureLayer() {
                     <button type="button" class="rph-navbtn" id="rph-homebtn"><i class="fa-solid fa-house"></i><span>Home</span></button>
                     <button type="button" class="rph-navbtn rph-nav-min"><i class="fa-solid fa-minus"></i></button>
                 </div>
+                <div id="rph-offscreen">
+                    <button type="button" id="rph-off-on"><i class="fa-solid fa-power-off"></i><span></span></button>
+                    <small></small>
+                    <button type="button" id="rph-off-away"></button>
+                </div>
             </div>`;
         document.body.appendChild(d);
 
@@ -4373,7 +4385,8 @@ function ensureLayer() {
         });
         $(d).find('#rph-contacts, .rph-nav-back').on('click', goBack);
         $('#rph-homebtn').on('click', () => goApp('home'));
-        $(d).find('#rph-min, .rph-nav-min').on('click', tuckPhone);
+        $(d).find('#rph-min, .rph-nav-min, #rph-off-away').on('click', tuckPhone);
+        $('#rph-off-on').on('click', () => setPower(true));
         // SillyTavern's own keys stay out of what is typed on the phone
         document.getElementById('rph-roster').addEventListener('keydown', (e) => { if (e.target.closest('input, textarea, select')) e.stopPropagation(); });
         setupPhoneDrag(d);
@@ -4382,10 +4395,22 @@ function ensureLayer() {
     }
     $('#rph-input').attr('placeholder', t(pendingFiles.length ? 'caption_ph' : 'ph'));
     $('#rph-attach').attr('title', t('attach'));
+    $('#rph-off-on span').text(t('power_on')); $('#rph-offscreen small').text(t('power_hint')); $('#rph-off-away').text(t('minimize'));
     $('#rph-min, #rph-layer .rph-nav-min').attr({ title: t('minimize'), 'aria-label': t('minimize') });
 }
 
 function phoneTucked() { return !!settings.phoneMin; }
+/** The phone is enabled and switched on. Off: nobody texts, invites or posts by themselves, and the story is told nothing of it. */
+function phoneOn() { return !!settings.enabled && !settings.poweredOff; }
+/** The power button. Off stops a text being written too; every chat and setting stays as it is. */
+function setPower(on) {
+    if (!on && busy) cancelRequest();
+    settings.poweredOff = !on;
+    $('#rph-power-set').prop('checked', on);
+    goApp('home');   // saves and draws
+    renderButton();
+    if (!phoneTucked()) document.querySelector(on ? '#rph-homebtn' : '#rph-off-on')?.focus({ preventScroll: true });
+}
 function tuckPhone() { keepAppScroll(); settings.phoneMin = true; saveSettings(); renderBubbles(); renderButton(); }
 
 /* ============================================================
@@ -4641,7 +4666,7 @@ function renderBubbles(force) {
     const skin = effectiveSkin();
     // the arc has no phone around it: its other screens use the phone's layout as a plain card (rph-frameless)
     const framed = phone || inApp;
-    const skinCls = 'rph-skin-' + (skin || 'arc') + (framed ? ' rph-phone' : '') + (framed && !phone ? ' rph-frameless' : '') + (inApp ? ` rph-inapp rph-at-${app}` : '') + (!phone && settings.lite ? ' rph-lite' : '') + (wall ? ' has-wall' : '');
+    const skinCls = 'rph-skin-' + (skin || 'arc') + (framed ? ' rph-phone' : '') + (framed && !phone ? ' rph-frameless' : '') + (inApp ? ` rph-inapp rph-at-${app}` : '') + (settings.poweredOff ? ' rph-off' : '') + (!phone && settings.lite ? ' rph-lite' : '') + (wall ? ' has-wall' : '');
     if (layer.className.replace(/\s*dragging/, '') !== skinCls) layer.className = skinCls + (layer.classList.contains('dragging') ? ' dragging' : '');
     if (wall) applyWallpaper(layer);
     applyContactAccent(layer, !inApp);
@@ -4657,7 +4682,7 @@ function renderBubbles(force) {
         layer.style.top = settings.offsetTop + 'px';
         layer.style.setProperty('--rph-top', settings.offsetTop + 'px');   // for the question box (style.css)
     }
-    if (!settings.enabled) return;
+    if (!phoneOn()) return;   // off: the dark screen lies over everything (rph-off)
     if (inApp) {
         // the conversation waits as it is, half-written edits and all; coming back draws it anew
         lastSig = '';
@@ -5050,7 +5075,7 @@ function onStackClick(e) {
 /* ============================================================
    ROSTER + BUTTON
    ============================================================ */
-function openPhone() { followContacts(); settings.enabled = true; settings.phoneMin = false; saveSettings(); renderBubbles(); renderButton(); }
+function openPhone() { followContacts(); settings.enabled = true; settings.poweredOff = false; $('#rph-power-set').prop('checked', true); settings.phoneMin = false; saveSettings(); renderBubbles(); renderButton(); }
 
 function renderButton() {
     const container = $(ensureButtonRow());
@@ -5068,14 +5093,14 @@ function renderButton() {
     }
     btn.toggle(!!settings.enabled);
     // unread counter on the corner button while the phone is tucked away
-    const unread = phoneTucked() ? contactList().reduce((a, id) => a + unreadOf(id), 0) : 0;
+    const unread = phoneOn() && phoneTucked() ? contactList().reduce((a, id) => a + unreadOf(id), 0) : 0;
     let badge = btn.find('.rph-btn-badge');
     if (unread) {
         if (!badge.length) badge = $('<span class="rph-btn-badge"></span>').appendTo(btn);
         badge.text(unread > 9 ? '9+' : unread);
     } else badge.remove();
-    btn.toggleClass('tucked', phoneTucked());
-    btn.attr('title', phoneTucked() ? t('phone_back') : t('minimize'));
+    btn.toggleClass('tucked', phoneTucked()).toggleClass('off', !!settings.poweredOff);
+    btn.attr('title', settings.poweredOff ? t('power_is_off') : phoneTucked() ? t('phone_back') : t('minimize'));
 }
 
 // the small editor under a card in «Кто на связи»
@@ -5327,7 +5352,8 @@ const buzz = createBuzz({
     ago: (ts, sc) => agoLabel(ts, sc, ''),
     message: (n) => openContact(n, 'buzz'),
     // the phone is out and on Buzz: what is drawn is being looked at
-    looking: () => !!settings.enabled && !phoneTucked() && appNow() === 'buzz',
+    on: () => phoneOn(),
+    looking: () => phoneOn() && !phoneTucked() && appNow() === 'buzz',
     changed: () => renderPhoneTop('', appNow()),
     news: () => { if (appNow() === 'home') renderRoster({ passive: true }); },
     // whether there is an AI to write with: the phone's own connection, or SillyTavern's
@@ -5396,11 +5422,13 @@ function renderHome(body, passive) {
     const html = `<div class="rph-bigclock">${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</div>
         <div class="rph-bigdate">${escapeHtml(date)}</div>
         <div class="rph-apps">${app('messages', MESSAGES_ICON, 'Messages', unread)}${app('contacts', CONTACTS_ICON, t('roster'), 0)}${app('buzz', BUZZ_ICON, 'Buzz', buzz.unseen())}</div>
-        ${fresh.length ? `<div class="rph-news">${fresh.map(convHtml).join('')}</div>` : ''}`;
+        ${fresh.length ? `<div class="rph-news">${fresh.map(convHtml).join('')}</div>` : ''}
+        <button type="button" class="rph-power"><i class="fa-solid fa-power-off"></i> ${escapeHtml(t('power_off'))}</button>`;
     if (passive && body[0].__html === html) return;
     putScreen(body, html);
     body.off('.rph');
     bindConversations(body, 'home');
+    body.on('click.rph', '.rph-power', () => setPower(false));
     body.on('click.rph', '.rph-app', function () {
         const id = String($(this).attr('data-app') || '');
         if (!PHONE_APPS.includes(id)) return;
@@ -5779,6 +5807,7 @@ function settingsHtml() {
         <div class="inline-drawer-content" id="rph-drawer" style="display:none;">
             <div class="rph-top">
                 <label class="checkbox_label"><input type="checkbox" id="rph-enabled"><span>${t('set_enable')}</span></label>
+                <label class="checkbox_label" title="${escapeHtml(t('power_hint'))}"><input type="checkbox" id="rph-power-set"><span>${t('set_power')}</span></label>
                 <select id="rph-lang" class="text_pole" title="${escapeHtml(t('set_lang'))}" aria-label="${escapeHtml(t('set_lang'))}"><option value="ru">Русский</option><option value="en">English</option></select>
             </div>
 
@@ -6107,9 +6136,12 @@ function setupUI() {
     };
 
     $('#rph-enabled').prop('checked', settings.enabled).on('change', function () {
-        settings.enabled = this.checked; settings.phoneApp = 'home'; saveSettings(); renderButton(); renderBubbles();
+        settings.enabled = this.checked; settings.phoneApp = 'home';
+        if (this.checked) { settings.poweredOff = false; $('#rph-power-set').prop('checked', true); }
+        saveSettings(); renderButton(); renderBubbles();
         if (this.checked && typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission();
     });
+    $('#rph-power-set').prop('checked', !settings.poweredOff).on('change', function () { setPower(this.checked); });
     $('#rph-lang').val(settings.language).on('change', function () {
         settings.language = $(this).val(); saveSettings();
         setupUI(); $('#rph-drawer').show(); renderBubbles(); renderRoster();
