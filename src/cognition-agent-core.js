@@ -21,7 +21,7 @@ export const RECALL_AGENT_DEFAULTS = Object.freeze({
     /** On before every story reply; it runs only once a profile is chosen for it in Connections. */
     enabled: true,
     /** Most searches the agent may write. */
-    searches: 4,
+    searches: 6,
     /** Most memories it may add on top of the normal pick. */
     extra: 4,
     /** All of the agent's work, planning and searching, in milliseconds. */

@@ -92,7 +92,7 @@ export const COGNITION_DEFAULTS = Object.freeze({
         /** Past this the oldest parts are folded together (approx tokens). */
         budgetTokens: 8000,
         /** Room for details folding left out that fit the newest message (approx tokens), beside the Cognition block. */
-        detailTokens: 600,
+        detailTokens: 1200,
         /** About this much of the chat goes into one part (approx tokens). */
         partTokens: 8000,
     }),
