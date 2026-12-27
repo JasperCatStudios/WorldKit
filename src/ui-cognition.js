@@ -5,6 +5,8 @@ import { redrawWhenIdle } from './ui-edit-guard.js';
 import { morphChildren } from './ui-morph.js';
 import { cognitionRevision } from './cognition-rev.js';
 import { buildCognitionSoFarBox } from './ui-cognition-sofar.js';
+import { renderRecord, scenesToLookAt } from './ui-cognition-record.js';
+import { SOFAR_CHANGED_EVENT } from './cognition-sofar.js';
 import { buildCognitionSettingsBox, buildCognitionReadingBox, buildCognitionPlacesBox } from './ui-cognition-settings.js';
 import { buildCognitionTidyBox } from './ui-cognition-tidy.js';
 import { buildFamiliesBox } from './ui-cognition-kin.js';
@@ -27,7 +29,7 @@ import {
 import { allArchivedMemories } from './cognition-archive.js';
 import { whoKnowsEvent, rememberedBy, pairSummary, AWARENESS_WORDS, METHOD_WORDS } from './cognition-view-core.js';
 import { peopleChips, tagChips, meter, facts, card } from './ui-cognition-cards.js';
-import { listDetail } from './ui-cognition-list.js';
+import { listDetail, pickInList } from './ui-cognition-list.js';
 
 /**
  * Saves a file of the chat or of one character, with the older memories from the chat's memory file
@@ -86,6 +88,11 @@ const TABS = [
     ['secrets', 'Secrets', 'fa-user-secret', 'What this person keeps hidden, and who else knows.'],
     ['loops', 'Unfinished business', 'fa-hourglass-half', 'Promises, threats, debts, deadlines, plans and questions this person knows of that are not settled yet.'],
 ];
+/** The chat's own tab: the story so far, scene by scene. It is the same whoever is picked. */
+const recordTab = () => {
+    const n = scenesToLookAt();
+    return ['record', n ? `Story record (${n})` : 'Story record', 'fa-book', n ? `The story so far, scene by scene. ${n} ${n === 1 ? 'scene needs' : 'scenes need'} a look: a message was edited after it was written.` : 'The story so far, scene by scene: read it, find a scene and fix what is wrong.'];
+};
 /** The world's tabs, shown when Family Trees or Circles is on. They are the same whoever is picked. */
 const WORLD_TABS = [
     ['family', 'Family tree', 'fa-sitemap', 'Everyone in this world\'s family tree, with zoom. Press someone to see and add to their family.', 'family'],
@@ -114,7 +121,10 @@ function tabBar(view, list) {
 /** Draws a world tab into body; false when `tab` is not one. */
 function renderWorldTab(body, ctx) {
     try {
-        if (tab === 'family') renderFamilyTab(body, ctx);
+        if (tab === 'record') {
+            const view = ctx.view;
+            renderRecord(body, { view, redraw: ctx.redraw, openRecord: x => openLinked(view, x), openSettings: () => openRecordSettings(view) });
+        } else if (tab === 'family') renderFamilyTab(body, ctx);
         else if (tab === 'circles') renderCirclesTab(body, ctx);
         else return false;
     } catch (err) {
@@ -122,6 +132,28 @@ function renderWorldTab(body, ctx) {
         body.append(el('p', 'notes', 'This part could not be drawn.'));
     }
     return true;
+}
+
+/** Goes to a record that may hold the same mistake, on its own tab. */
+function openLinked(view, item) {
+    const roster = cognitionRoster();
+    const home = roster.canon?.(item.home) || item.home;
+    if (roster.has(home) && !isPlayerId(home)) picked = home;
+    tab = item.tab;
+    const same = (id) => (roster.canon?.(id) || id) === picked;
+    // Knowledge lists what this person knows of an event, relationships whom it is with; the others list the record itself.
+    const key = tab === 'relationships' ? (same(item.from) ? item.to : item.from)
+        : item.kind === 'event' && tab === 'knowledge' ? cognitionStore()?.knowledge.find(k => k.event_id === item.id && same(k.holder))?.id || '' : item.id;
+    pickInList(`${tab}:${picked}`, tab === 'relationships' ? roster.canon?.(key) || key : key);
+    renderCognitionView(view);
+    view.querySelector('.snpc-cog-tabs')?.scrollIntoView({ block: 'start' });
+}
+
+function openRecordSettings(view) {
+    const box = view.querySelector('.snpc-cog-sofar-box');
+    if (!box) return;
+    box.open = true;
+    box.scrollIntoView({ block: 'start' });
 }
 
 let picked = '';
@@ -318,6 +350,8 @@ export function renderCognitionView(view) {
     if (!listening) {
         listening = true;
         eventSource.on(COGNITION_CHANGED_EVENT, laterRedraw);
+        // Its writing says how far it is without changing Cognition.
+        eventSource.on(SOFAR_CHANGED_EVENT, () => { if (tab === 'record') laterRedraw(); });
     }
     // A drawing for the settings search (off screen) must not cancel the real screen's redraw.
     if (view === currentView) {
@@ -344,7 +378,7 @@ export function renderCognitionView(view) {
     // The Family tree and Circles tabs are drawn whole each time and keep their own place (zoom,
     // scroll, what is picked). Matching their nodes kept the old ones whenever the focus sat in a
     // text box there (a name search, a role), so presses seemed to do nothing until the focus left.
-    if (WORLD_TAB_IDS.includes(tab) || !sameScreen) live.replaceChildren(...next.childNodes);
+    if (tab === 'record' || WORLD_TAB_IDS.includes(tab) || !sameScreen) live.replaceChildren(...next.childNodes);
     else morphChildren(live, next);
     reopenDetails(live, wasOpen, []);
     if (panel) panel.scrollTop = scroll;
@@ -376,7 +410,7 @@ function staticPart(view) {
         + 'Each reply is read for it, everything can be added and fixed by hand here, and each person\'s own part goes to the story before each reply. Records always use names, never he, she or they.'));
     let boxes = settingBoxes.get(view);
     if (!boxes) {
-        boxes = [buildCognitionSettingsBox(), buildCognitionSoFarBox(), buildCognitionPlacesBox(), buildCognitionReadingBox(), buildCognitionTidyBox(), buildFamiliesBox()];
+        boxes = [buildCognitionSettingsBox(), buildCognitionSoFarBox({ openRecord: () => { tab = 'record'; renderCognitionView(view); view.querySelector('.snpc-cog-tabs')?.scrollIntoView({ block: 'start' }); } }), buildCognitionPlacesBox(), buildCognitionReadingBox(), buildCognitionTidyBox(), buildFamiliesBox()];
         settingBoxes.set(view, boxes);
     }
     view.append(...boxes);
@@ -415,6 +449,12 @@ function drawLive(view, next) {
     renderOverview(next, view);
     if (!picked) {
         next.append(el('p', 'notes', 'Nobody to show yet: add characters to this chat\'s cast first.'));
+        // The story itself can be read with no cast.
+        tab = 'record';
+        next.append(tabBar(view, [recordTab()]));
+        const alone = el('div', 'snpc-cog-body');
+        next.append(alone);
+        renderWorldTab(alone, { view, redraw: () => renderCognitionView(view) });
         return;
     }
 
@@ -438,12 +478,12 @@ function drawLive(view, next) {
     }
     next.append(pickRow);
 
-    next.append(tabBar(view, [...TABS, ...deaths, ...shownWorldTabs]));
+    next.append(tabBar(view, [recordTab(), ...TABS, ...deaths, ...shownWorldTabs]));
 
     const body = el('div', 'snpc-cog-body');
     body.setAttribute('data-morph', '');
     next.append(body);
-    const ctx = { store, roster, people, who: picked, name: roster.nameOf(picked), redraw: () => renderCognitionView(view) };
+    const ctx = { view, store, roster, people, who: picked, name: roster.nameOf(picked), redraw: () => renderCognitionView(view) };
     if (renderWorldTab(body, ctx)) return;
     try {
         if (tab === 'knowledge') renderKnowledge(body, ctx);

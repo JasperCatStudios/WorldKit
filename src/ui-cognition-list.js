@@ -19,7 +19,14 @@ const views = new Map();
 /** The kept choices of one list. */
 function viewOf(id, sorts) {
     if (!views.has(id)) views.set(id, { sort: sorts[0]?.id || '', filters: {}, query: '', picked: '', scroll: 0 });
-    return views.get(id);
+    const v = views.get(id);
+    if (!v.sort) v.sort = sorts[0]?.id || '';
+    return v;
+}
+
+/** Picks a record in a list before it is drawn, with nothing filtered away. `id` is the list's (its tab and person). */
+export function pickInList(id, key) {
+    Object.assign(viewOf(id, []), { picked: key, query: '', filters: {}, scroll: 0 });
 }
 
 /** Whether an item's search text holds every word typed. */

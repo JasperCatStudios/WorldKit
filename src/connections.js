@@ -41,7 +41,7 @@ export const CONNECTION_USES = [
       help: 'Re-reading the messages of a chat that already exists (Catch up and Whole chat on the Cognition screen), several messages a request, as many as this profile\'s context size holds. It runs only on a profile, never on your main API.' },
     { id: 'cognitionStory', label: 'Cognition story so far', scope: 'root', key: 'cognitionStoryProfileId', fallback: 'Same as Cognition re-read',
       unavailable: 'Connection Manager is not available, so the story so far cannot be written.',
-      help: 'Writing the running account of the story (Cognition, Story so far): one request every several messages. A bigger model than the one that reads each reply is worth it here. It runs only on a profile, never on your main API.' },
+      help: 'Writing the running account of the story (Cognition, Story record): one request every several messages. A bigger model than the one that reads each reply is worth it here. It runs only on a profile, never on your main API.' },
     { id: 'cognitionRecall', label: 'Cognition recall', scope: 'root', key: 'cognitionRecallProfileId', fallback: 'None (the recall agent is off)',
       help: 'The recall agent: before each story reply it writes a few searches of the Cognition memories and adds what they find. It runs only on a profile chosen here, never on your main API, so it does not slow the story model. A small fast model is enough.' },
     { id: 'banscan', label: 'Ban scan', scope: 'root', key: 'banScanProfileId',

@@ -6,7 +6,7 @@ import { requestOnProfile } from './connections.js';
 import { REREAD_DEFAULTS, estimateTokens } from './cognition-reread-core.js';
 import { wordScores } from './cognition-search-core.js';
 import { hasReadableText, isAppNote } from './message-content.js';
-import { dateOfMessage } from './scene-header.js';
+import { dateOfMessage, readSceneHeader } from './scene-header.js';
 import { forStory } from './who.js';
 import { promptSteps } from './tag-filter.js';
 import { LOG_PREFIX, PRODUCT_NAME, debugLog } from './constants.js';
@@ -14,10 +14,11 @@ import { syncSoFarSentences, searchSoFarSentences, VECTORS_CHANGED_EVENT } from 
 import { cognitionSettings, cognitionStore, saveCognitionStore, cognitionRoster, playerName } from './cognition.js';
 import { profileConnection, learnLocalContext, storyText, waitUntilIdle } from './cognition-extract.js';
 import {
-    alignSoFar, coveredIds, standing, nextRun, runsDue, nextFold, addPart, addFold, removePart, setPartText, messageKey, roughTokens,
+    alignSoFar, coveredIds, standing, nextRun, runsDue, nextFold, addPart, addFold, removePart, fixPart, undoFix, shortOver, messageKey, messagePrint, stampPrints, printsOf, editedSince, roughTokens,
     buildPartPrompt, buildFoldPrompt, readAccount, soFarText, detailsText, leaveOutCovered,
-    accountSentences, MEANING_FLOOR,
+    accountSentences, sentenceSpans, replaceSentence, MEANING_FLOOR,
 } from './cognition-sofar-core.js';
+import { scenesOf, sceneTitle, linkedTo, changeRecords, undoRecords } from './cognition-record-core.js';
 
 /**
  * WorldKit Cognition: the story so far, the SillyTavern side (fork). Writes the account on its own connection, sends it
@@ -55,8 +56,29 @@ export const soFarConnection = () => profileConnection(['cognitionStoryProfileId
 
 function readable(chat) {
     const out = [];
-    chat.forEach((m, id) => { if (m && !isAppNote(m) && hasReadableText(m)) out.push({ id, tokens: roughTokens(m.mes), hidden: Boolean(m.is_system) }); });
+    const scenes = scenesNow(chat);
+    chat.forEach((m, id) => { if (m && !isAppNote(m) && hasReadableText(m)) out.push({ id, tokens: roughTokens(m.mes), hidden: Boolean(m.is_system), place: scenes[id].place }); });
     return out;
+}
+
+/** What each message's scene header says, kept while its text stays the same: a long chat is read many times. */
+const headers = new WeakMap();
+function headerOf(m) {
+    const have = headers.get(m);
+    if (have && have.mes === m.mes) return have;
+    const h = readSceneHeader(m.mes);
+    const now = { mes: m.mes, place: h?.place || '', date: h?.dateText || '' };
+    headers.set(m, now);
+    return now;
+}
+/** Where and when each message takes place; one that does not say goes on from the one before. */
+function scenesNow(chat) {
+    let place = '';
+    let date = '';
+    return chat.map((m) => {
+        if (m) { const h = headerOf(m); place = h.place || place; date = h.date || date; }
+        return { place, date };
+    });
 }
 
 function limits(conn = null) {
@@ -75,7 +97,7 @@ export function soFarStatus() {
     const covered = coveredIds(store.soFar);
     const parts = standing(store.soFar);
     return {
-        conn, parts, covered: messages.filter(m => covered.has(m.id)).length, messages: messages.length, due: runsDue(messages, covered, limits(conn)),
+        conn, parts, short: overRoom(store), covered: messages.filter(m => covered.has(m.id)).length, messages: messages.length, due: runsDue(messages, covered, limits(conn)),
         tokens: roughTokens(soFarText(store.soFar)), spared: messages.reduce((n, m) => n + (covered.has(m.id) && !chat[m.id].is_system ? m.tokens : 0), 0), why: lastWhy,
     };
 }
@@ -101,6 +123,19 @@ function secretsIn(store, roster, ids) {
     });
 }
 
+/** The messages of a part as they read now, and the request to tell them. */
+function pagesOf(chat, store, roster, run) {
+    const messages = run.map(id => ({ speaker: chat[id].is_user ? `${chat[id].name} (the player)` : String(chat[id].name || ''), text: storyText(chat[id].mes, id), key: messageKey(chat[id]), raw: String(chat[id].mes) }));
+    const size = messages.reduce((n, m) => n + roughTokens(m.raw), 0);
+    const before = standing(store.soFar).filter(p => p.to < run[0]).pop();
+    const date = dateOfMessage(chat, run[0]);
+    const prompt = buildPartPrompt({
+        player: playerName(), earlier: before?.text || '', date, messages, secrets: secretsIn(store, roster, run),
+        words: Math.round(Math.max(70, Math.min(320, 260 * size / 8000))),
+    });
+    return { messages, date, prompt };
+}
+
 async function ask(conn, prompt) {
     const room = conn.contextTokens - estimateTokens(prompt.system) - estimateTokens(prompt.user) - 200;
     let why = '';
@@ -122,10 +157,10 @@ async function ask(conn, prompt) {
  * Writes the parts that are due, oldest first, and folds the oldest when the account outgrows its room.
  * Everything written so far is kept when it stops.
  *
- * @param {{ onProgress?: (done: number, total: number) => void }} [opts]
+ * @param {{ onProgress?: (done: number, total: number) => void, foldsOnly?: boolean }} [opts] foldsOnly: write no new part, only what brings the account back into its room
  * @returns {Promise<{ written: number, folded: number, why: string }>}
  */
-export async function writeSoFar({ onProgress = () => {} } = {}) {
+export async function writeSoFar({ onProgress = () => {}, foldsOnly = false } = {}) {
     const out = { written: 0, folded: 0, why: '' };
     if (writing) return { ...out, why: 'it is being written already' };
     if (!soFarOn()) return { ...out, why: 'Story so far is off' };
@@ -165,17 +200,12 @@ export async function writeSoFar({ onProgress = () => {} } = {}) {
                 await pause();
                 continue;
             }
+            if (foldsOnly) break;
             const due = nextRun(readable(chat), coveredIds(store.soFar), opts);
             if (!due) break;
             const run = due.slice(0, most);
-            const messages = run.map(id => ({ speaker: chat[id].is_user ? `${chat[id].name} (the player)` : String(chat[id].name || ''), text: storyText(chat[id].mes, id), key: messageKey(chat[id]), raw: String(chat[id].mes) }));
-            const size = messages.reduce((n, m) => n + roughTokens(m.raw), 0);
-            const before = standing(store.soFar).filter(p => p.to < run[0]).pop();
-            const date = dateOfMessage(chat, run[0]);
-            const r = await ask(conn, buildPartPrompt({
-                player: playerName(), earlier: before?.text || '', date, messages, secrets: secretsIn(store, roster, run),
-                words: Math.round(Math.max(70, Math.min(320, 260 * size / 8000))),
-            }));
+            const { messages, date, prompt } = pagesOf(chat, store, roster, run);
+            const r = await ask(conn, prompt);
             if (!same()) break;
             if (!r.text) {
                 if (run.length < 2 || r.failed) { out.why = r.why; break; }
@@ -188,7 +218,7 @@ export async function writeSoFar({ onProgress = () => {} } = {}) {
             // The chat may have changed while the model wrote: only an account of what is still there is kept.
             if (!run.every((id, i) => chat[id] && messageKey(chat[id]) === messages[i].key && String(chat[id].mes) === messages[i].raw)) continue;
             const now = cognitionStore();
-            addPart(now.soFar, { ids: run, keys: messages.map(m => m.key), date, until: dateOfMessage(chat, run[run.length - 1]), text: r.text });
+            addPart(now.soFar, { ids: run, keys: messages.map(m => m.key), prints: run.map(id => messagePrint(chat[id])), date, until: dateOfMessage(chat, run[run.length - 1]), text: r.text });
             out.written++;
             mine.done++;
             saveCognitionStore();
@@ -215,16 +245,200 @@ async function keepUp() {
     if (s.due > AUTO_MOST) {
         if (told.has(chatId)) return;
         told.add(chatId);
-        toastr.info(`This chat has about ${s.due} parts of its story so far still to write. Until then those messages are sent as they are. Open Cognition, Story so far, and press Write.`, PRODUCT_NAME, { timeOut: 12000 });
+        toastr.info(`This chat has about ${s.due} parts of its story so far still to write. Until then those messages are sent as they are. Open Cognition, Story record, and press Catch up.`, PRODUCT_NAME, { timeOut: 12000 });
         return;
     }
     const r = await writeSoFar();
     if (r.why) debugLog('Story so far:', r.why);
 }
 
-export function removeSoFarPart(id) { const s = cognitionStore(); if (!s) return; removePart(s.soFar, id); saveCognitionStore(); changed(); }
-export function editSoFarPart(id, text) { const s = cognitionStore(); if (!s || !setPartText(s.soFar, id, text)) return false; saveCognitionStore(); changed(); return true; }
-export function clearSoFar() { const s = cognitionStore(); if (!s) return; s.soFar.parts = []; saveCognitionStore(); clear(); changed(); }
+/* ---- the story record: reading and fixing it ---------------------------------------------- */
+
+/** Whether some older parts are due to be told shorter. */
+const overRoom = (store) => Boolean(nextFold(store.soFar, cognitionSettings().soFar.budgetTokens));
+
+/**
+ * The record scene by scene, for the screen: every part written from the messages, oldest first, with where it took
+ * place, the short version that is sent for it, and which of its messages were edited since.
+ */
+export function soFarScenes() {
+    const store = cognitionStore();
+    const chat = getContext()?.chat || [];
+    if (!store) return [];
+    const scenes = scenesNow(chat);
+    return store.soFar.parts.filter(p => !p.of.length).sort((a, b) => a.from - b.from).map((p) => {
+        const short = shortOver(store.soFar, p.id);
+        return {
+            id: p.id, from: p.from, to: p.to, ids: p.ids, title: sceneTitle(scenesOf(p, scenes)), date: p.until && p.until !== p.date ? `${p.date} to ${p.until}` : p.date,
+            text: p.text, hand: p.hand, edited: editedSince(p, chat), short: short && { id: short.id, from: short.from, to: short.to, text: short.text, hand: short.hand },
+        };
+    });
+}
+
+/** The messages a part tells of, as the reader sees them. */
+export function soFarMessages(ids) {
+    const chat = getContext()?.chat || [];
+    return (ids || []).filter(id => chat[id]).map(id => ({ id, speaker: String(chat[id].name || ''), text: storyText(chat[id].mes, id) }));
+}
+
+/** What can be taken back, newest last: { label, parts: undoFix's, records: undoRecords' }. For the open chat, until it is closed or a message is deleted. */
+let undos = [];
+const UNDO_MOST = 30;
+const remember = (step) => { undos.push(step); if (undos.length > UNDO_MOST) undos.shift(); };
+export const lastSoFarFix = () => undos[undos.length - 1]?.label || '';
+
+/** Saves, lines the numbers up, and has what is due to be told shorter written a moment later. */
+function kept() {
+    saveCognitionStore();
+    changed();
+    refoldSoon();
+}
+
+export function undoSoFar() {
+    const step = undos.pop();
+    const store = step ? cognitionStore() : null;
+    if (!store) return { ok: false, records: 0 };
+    let ok = true;
+    const chat = getContext()?.chat || [];
+    // A message deleted since moved the others: what comes back is lined up first.
+    for (const f of step.parts) alignSoFar({ parts: (f.gone || []).filter(p => !p.of.length) }, chat);
+    for (const f of [...step.parts].reverse()) ok = undoFix(store.soFar, f) && ok;
+    alignSoFar(store.soFar, chat);
+    const records = undoRecords(store, step.records);
+    kept();
+    return { ok: ok && records === step.records.length, records };
+}
+
+/** The short versions over a part that somebody changed by hand. */
+export function handMadeOver(id) {
+    const store = cognitionStore();
+    const short = store && shortOver(store.soFar, id);
+    return Boolean(short?.hand);
+}
+
+/** Puts new words in a part. `again`: they were written anew from its messages, so edits up to now are told. */
+export function fixSoFarPart(id, text, { keepHand = false, again = false } = {}) {
+    const store = cognitionStore();
+    const part = store?.soFar.parts.find(p => p.id === id);
+    if (!part) return false;
+    const chat = getContext()?.chat || [];
+    const done = fixPart(store.soFar, id, text, { keepHand, hand: !again, prints: again ? printsOf(part, chat) : null });
+    if (!done) return false;
+    remember({ label: again ? 'The scene was written again.' : 'Your fix is saved.', parts: [done], records: [] });
+    kept();
+    return true;
+}
+
+/** The edited messages of a part changed nothing it tells. */
+export function soFarStillRight(id) {
+    const store = cognitionStore();
+    const part = store?.soFar.parts.find(p => p.id === id);
+    const done = part && fixPart(store.soFar, id, part.text, { prints: printsOf(part, getContext()?.chat || []) });
+    if (!done) return false;
+    remember({ label: 'Marked as still right.', parts: [done], records: [] });
+    kept();
+    return true;
+}
+
+/** Takes a scene out; its messages are sent again until it is written anew. */
+export function removeSoFarPart(id) {
+    const store = cognitionStore();
+    if (!store) return;
+    const { gone } = removePart(store.soFar, id);
+    if (gone.length) remember({ label: 'The scene was taken out.', parts: [{ gone }], records: [] });
+    kept();
+}
+
+/** Has a short version told anew from the scenes behind it. */
+export function dropSoFarShort(id) {
+    const store = cognitionStore();
+    if (!store) return;
+    const { gone } = removePart(store.soFar, id);
+    if (gone.length) remember({ label: 'The short version was set aside.', parts: [{ gone }], records: [] });
+    kept();
+}
+
+export function clearSoFar() { const s = cognitionStore(); if (!s) return; s.soFar.parts = []; undos = []; saveCognitionStore(); clear(); changed(); }
+
+/**
+ * Asks for one scene to be told again from its messages as they are now. Nothing is kept: the screen shows both.
+ * @returns {Promise<{ text: string, why: string }>}
+ */
+export async function tellSoFarAgain(id) {
+    if (writing) return { text: '', why: 'something is being written already' };
+    const { chatId, chat } = getContext() || {};
+    const mine = { stop: false, done: 0, total: 1 };
+    writing = mine;
+    changed();
+    try {
+        await learnLocalContext(['cognitionStoryProfileId', 'cognitionRereadProfileId', 'cognitionProfileId']);
+        const conn = soFarConnection();
+        if (!conn.ok) return { text: '', why: conn.why };
+        const store = cognitionStore();
+        const part = store?.soFar.parts.find(p => p.id === id);
+        const run = part?.ids.filter(i => chat[i]) || [];
+        if (!run.length) return { text: '', why: 'its messages are gone' };
+        const { prompt } = pagesOf(chat, store, cognitionRoster(), run);
+        const r = await ask(conn, prompt);
+        if (mine.stop || getContext()?.chatId !== chatId) return { text: '', why: 'stopped' };
+        return { text: r.text, why: r.text ? '' : r.why };
+    } finally {
+        writing = null;
+        changed();
+    }
+}
+
+/** What else may hold the mistake that was just put right (cognition-record-core.js#linkedTo). */
+export function soFarLinks(partId, before, after, own = []) {
+    const store = cognitionStore();
+    if (!store) return { list: [], more: 0 };
+    const chat = getContext()?.chat || [];
+    const roster = cognitionRoster();
+    const dates = new Map();
+    for (const m of chat) { const d = String(m?.send_date ?? ''); dates.set(d, (dates.get(d) || 0) + 1); }
+    // A record follows its message by send date, so one date for several messages says nothing.
+    const isMessage = (src) => Boolean(src.sendDate) && dates.get(src.sendDate) === 1 && String(chat[src.messageId]?.send_date ?? '') === src.sendDate;
+    return linkedTo(store, { partId, before, after, nameOf: id => roster.nameOf(id) || '', isMessage, own });
+}
+
+/** Changes what was ticked, all in one step that can be taken back. @returns {number} how many changed */
+export function changeSoFarLinks(items, { keepHand = false } = {}) {
+    const store = cognitionStore();
+    if (!store) return 0;
+    const parts = [];
+    let n = 0;
+    // From the last sentence to the first, so the numbers of those still to come stay right.
+    for (const x of items.filter(i => i.kind === 'record').sort((a, b) => b.index - a.index)) {
+        const part = store.soFar.parts.find(p => p.id === x.part);
+        const f = x.fields[0];
+        if (!part || !f.to.trim() || f.to === f.text || sentenceSpans(part.text)[x.index]?.text !== f.text) continue;
+        const done = fixPart(store.soFar, part.id, replaceSentence(part.text, x.index, f.to), { keepHand });
+        if (done) { parts.push(done); n++; }
+    }
+    const records = changeRecords(store, items);
+    n += records.length;
+    if (n) { remember({ label: `${n} linked ${n === 1 ? 'record' : 'records'} changed.`, parts, records }); kept(); }
+    return n;
+}
+
+let refoldTimer = null;
+/** A moment, so several fixes in a row are told in one go. */
+const REFOLD_WAIT_MS = 8000;
+/** After a fix set a short version aside: a new one, when the account is over its room without it. */
+function refoldSoon() {
+    clearTimeout(refoldTimer);
+    refoldTimer = setTimeout(async () => {
+        try {
+            if (writing) { refoldSoon(); return; }
+            const store = soFarOn() ? cognitionStore() : null;
+            if (!store || !overRoom(store) || !soFarConnection().ok) return;
+            await waitUntilIdle();
+            if (writing) { refoldSoon(); return; }
+            const r = await writeSoFar({ foldsOnly: true });
+            if (r.why) debugLog('Story so far: a short version was not written', r.why);
+        } catch (err) { console.warn(LOG_PREFIX, 'Story so far: a short version was not written', err); }
+    }, REFOLD_WAIT_MS);
+}
 
 /* ---- sending ----------------------------------------------------------------------------- */
 
@@ -296,7 +510,10 @@ function align() {
     const store = getContext()?.chatMetadata ? cognitionStore() : null;
     if (!store?.soFar.parts.length) return;
     const gone = alignSoFar(store.soFar, getContext().chat || []);
-    if (gone) { debugLog(`Story so far: ${gone} parts told of messages that are gone`); saveCognitionStore(); }
+    // A record from before edits were noticed: from here on they are.
+    const marked = stampPrints(store.soFar, getContext().chat || []);
+    if (gone) debugLog(`Story so far: ${gone} parts told of messages that are gone`);
+    if (gone || marked) saveCognitionStore();
 }
 
 export function initCognitionSoFar() {
@@ -306,8 +523,13 @@ export function initCognitionSoFar() {
     eventSource.on(VECTORS_CHANGED_EVENT, syncSoon);
     eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => { if (!dryRun && type !== 'quiet') applySoFar(); });
     const line = () => { try { align(); } catch (err) { console.warn(LOG_PREFIX, 'Story so far could not line up with this chat', err); } changed(); };
-    eventSource.on(event_types.CHAT_CHANGED, line);
+    eventSource.on(event_types.CHAT_CHANGED, () => { undos = []; clearTimeout(refoldTimer); line(); });
     // A regenerate deletes the old reply after the prompt was set, so what was set is set again for the chat as it is now.
     eventSource.on(event_types.MESSAGE_DELETED, () => { const had = shown; line(); if (had) applySoFar(); });
+    // The account does not follow an edit by itself; the record says which scene to look at.
+    let editTimer = null;
+    const onEdit = () => { clearTimeout(editTimer); editTimer = setTimeout(changed, 300); };
+    eventSource.on(event_types.MESSAGE_EDITED, onEdit);
+    eventSource.on(event_types.MESSAGE_UPDATED, onEdit);
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => { keepUp().catch(err => console.warn(LOG_PREFIX, 'Story so far', err)); });
 }
