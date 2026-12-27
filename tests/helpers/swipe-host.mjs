@@ -67,10 +67,13 @@ const host = globalThis.__host = { bus, context, settings: {}, asked: [], marks:
     // What was put in the prompt, by key; and the lorebooks, for the tests that have any.
     prompts: {}, bookNames: [], openBook: async () => null };
 
+/** The message box. */
+export const box = { value: '' };
+
 // Only what the readers look at without a page: the Stop button, and that no message is drawn (unless a test brings a page of its own).
 if (!globalThis.document) {
     const none = { addEventListener() {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, dataset: {} };
-    globalThis.document = { body: none, addEventListener() {}, getElementById: (id) => (id === 'mes_stop' ? { stop: true } : null), querySelector: () => null, querySelectorAll: () => [] };
+    globalThis.document = { body: none, addEventListener() {}, getElementById: (id) => (id === 'mes_stop' ? { stop: true } : id === 'send_textarea' ? box : null), querySelector: () => null, querySelectorAll: () => [] };
     globalThis.getComputedStyle = (el) => ({ display: el.stop && host.stopShown && !host.hiddenStop ? 'flex' : 'none' });
 }
 globalThis.requestAnimationFrame ||= (fn) => realTimeout(fn, 0);
@@ -180,6 +183,24 @@ export async function reply(text, how = {}) {
     await generate('normal', text, writeLast(), how);
     return chat.length - 1;
 }
+
+/**
+ * Starts a generation as Generate in SillyTavern 1.20's script.js does, up to the prompt: GENERATION_STARTED goes out first, then a slash
+ * command ends it, and only then is what is in the message box put in the chat.
+ */
+export async function startGeneration(type, options = {}, { dryRun = false, depth = 0 } = {}) {
+    await bus.emit('GENERATION_STARTED', type, options, dryRun);
+    if (dryRun || depth || ['regenerate', 'swipe', 'quiet', 'impersonate'].includes(type)) return;
+    const words = box.value;
+    if (words.trim().startsWith('/')) { box.value = ''; return; }
+    box.value = '';
+    if (!words || options.automatic_trigger) return;
+    const id = put(words.replaceAll('{{user}}', context.name1).replaceAll('{{char}}', context.name2), { user: true });
+    await bus.emit('MESSAGE_SENT', id);
+}
+
+/** For a test of what happens while SillyTavern is, or is not, sending. */
+export const sending = (on) => mark('is_send_press', on);
 
 /** The first save puts a new message in the chat, the next ones write it on. */
 function writeLast() {

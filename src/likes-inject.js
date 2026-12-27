@@ -1,5 +1,6 @@
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
+import { chatToAnswer } from './story-chat.js';
 import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles, name1 } from '../../../../../script.js';
 import { getSettings, saveSettings } from './settings.js';
 import { likesCardLine, likesStoryBlock, normalizeLikesSettings } from './likes-core.js';
@@ -42,24 +43,24 @@ export function likesSentTo(place) {
 }
 
 /** Who the story is told about: the cards of everybody in the scene, never the player. */
-function peopleHere() {
+function peopleHere(chat) {
     const me = String(name1 || '').trim().toLowerCase();
     const cards = keyedCards().filter(c => c?.name && String(c.name).trim().toLowerCase() !== me);
     const here = new Set(sceneNames().map(n => String(n).trim().toLowerCase()));
     if (here.size) return cards.filter(c => here.has(String(c.name).trim().toLowerCase()));
     // A chat that has only begun has no scene yet: whoever the last messages name.
-    const text = (getContext()?.chat || []).filter(m => m && !m.is_system).slice(-LOOK_BACK).map(m => `${m.name}: ${m.mes || ''}`).join('\n');
+    const text = chat.filter(m => m && !m.is_system).slice(-LOOK_BACK).map(m => `${m.name}: ${m.mes || ''}`).join('\n');
     const named = new Set(charactersMentionedIn(text).map(c => String(c.id)));
     return cards.filter(c => named.has(String(c.id)));
 }
 
 /** What the story is told right now, whether or not it is switched on (for the preview). */
-export const currentLikesText = () => forStory(likesStoryBlock(peopleHere()));
+export const currentLikesText = (chat = getContext()?.chat || []) => forStory(likesStoryBlock(peopleHere(chat)));
 
 /** Sets the block for the reply being written, or takes it away. */
-export function applyLikesPrompt({ blank = false } = {}) {
+export function applyLikesPrompt({ blank = false, type, options } = {}) {
     const s = likesSettings();
-    const text = !blank && likesSentTo('story') ? currentLikesText() : '';
+    const text = !blank && likesSentTo('story') ? currentLikesText(chatToAnswer(type, options)) : '';
     if (text) setExtensionPrompt(LIKES_KEY, text, POSITIONS[s.position], s.position === 'chat' ? s.depth : 0, false, ROLES[s.role]);
     else setExtensionPrompt(LIKES_KEY, '', extension_prompt_types.IN_PROMPT, 0, false);
     return text;
@@ -78,10 +79,10 @@ export function likesLineFor(name, place) {
 }
 
 export function initLikesPrompt() {
-    eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
+    eventSource.on(event_types.GENERATION_STARTED, (type, options, dryRun) => {
         if (dryRun) return;
         // A background request, or your own line being written for you, is not a character's reply.
-        try { applyLikesPrompt({ blank: type === 'quiet' || type === 'impersonate' }); } catch (err) { debugLog('Likes not placed', err); }
+        try { applyLikesPrompt({ blank: type === 'quiet' || type === 'impersonate', type, options }); } catch (err) { debugLog('Likes not placed', err); }
     });
     // Nothing of the last chat's people stays for whatever is asked next.
     eventSource.on(event_types.CHAT_CHANGED, () => { try { applyLikesPrompt({ blank: true }); } catch { /* nothing to take away */ } });

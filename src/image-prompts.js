@@ -1,6 +1,7 @@
 import { forStory, keyOf } from './who.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
+import { chatToAnswer } from './story-chat.js';
 import { getSettings } from './settings.js';
 import { getActiveCharacters } from './characters.js';
 import { charactersMentionedIn } from './mentions.js';
@@ -36,8 +37,7 @@ export const DEFAULT_IMAGE_INJECT_TEMPLATE = [
 ].join('\n');
 
 /** Characters with a prompt who are in the scene: who spoke or was named in the last few messages. */
-export function charactersInScene(depth = 4) {
-    const chat = getContext()?.chat;
+export function charactersInScene(depth = 4, chat = getContext()?.chat) {
     if (!Array.isArray(chat) || !chat.length) return [];
 
     const recent = chat.slice(-depth).map(m => String(m?.mes ?? '')).join('\n');
@@ -46,9 +46,9 @@ export function charactersInScene(depth = 4) {
 }
 
 /** The block sent to the story model, or '' when there is nothing to say. */
-export function buildImagePromptBlock() {
+export function buildImagePromptBlock(chat) {
     const settings = getSettings();
-    const lines = charactersInScene()
+    const lines = charactersInScene(4, chat)
         .map(char => `- ${forStory(keyOf(char))}: ${String(char.imagePrompt).trim().replace(/\s+/g, ' ')}`);
     if (!lines.length) return '';
 
@@ -60,20 +60,20 @@ export function buildImagePromptBlock() {
 }
 
 /** Puts the block in front of the story model, or takes it away. */
-export function applyImagePromptInjection() {
+export function applyImagePromptInjection(type, options) {
     const settings = getSettings();
     const on = settings.enabled && settings.imagePromptInject;
-    placeWritingPrompt(IMAGE_PROMPT_INJECT_KEY, on ? buildImagePromptBlock() : '', {
+    placeWritingPrompt(IMAGE_PROMPT_INJECT_KEY, on ? buildImagePromptBlock(chatToAnswer(type, options)) : '', {
         depth: Number(settings.imagePromptInjectDepth ?? 1),
         name: 'Worldkit - Character Image Tags',
     });
 }
 
 export function initImagePromptInjection() {
-    eventSource.on(event_types.GENERATION_STARTED, (_type, _options, dryRun) => {
+    eventSource.on(event_types.GENERATION_STARTED, (type, options, dryRun) => {
         if (dryRun) return;
         try {
-            applyImagePromptInjection();
+            applyImagePromptInjection(type, options);
         } catch (err) {
             debugLog('Could not place the character image tags', err);
         }

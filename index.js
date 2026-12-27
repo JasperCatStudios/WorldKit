@@ -396,7 +396,7 @@ jQuery(async () => {
         // "what does the extension use" can be compared at a glance instead of by reading
         // secrets.json. Dry runs are skipped: SillyTavern fires several per message while
         // measuring the prompt, and they would bury the real one.
-        eventSource.on(event_types.GENERATION_STARTED, (_type, _options, dryRun) => {
+        eventSource.on(event_types.GENERATION_STARTED, (type, options, dryRun) => {
             if (dryRun) return;
             debugLog(describeChatConnection());
             // Here rather than in the tracker's own handler: that one returns early when
@@ -406,7 +406,7 @@ jQuery(async () => {
                 applyDeliveryPrompt();
                 ensureDeliveryScriptsOn();
                 applyBanList();
-                applyHistoryInjection();
+                applyHistoryInjection(type, options);
             } catch (err) {
                 debugLog('Could not set what is injected into the story prompt', err);
             }

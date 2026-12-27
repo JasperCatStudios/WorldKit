@@ -5,6 +5,7 @@ import { isCurrentReply, waitUntilIdle } from './after-reply.js';
 import { onSwipe } from './swipe-settle.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
+import { chatToAnswer } from './story-chat.js';
 import { reconcileTurns } from './turn-reconcile-core.js';
 import {
     setExtensionPrompt, extension_prompt_types, extension_prompt_roles, name1,
@@ -262,8 +263,7 @@ const ROLES = {
     assistant: extension_prompt_roles.ASSISTANT,
 };
 
-function appliesFor(opts) {
-    const chat = getContext()?.chat || [];
+function appliesFor(opts, chat) {
     const recentText = chat.slice(-opts.scanDepth).map(m => String(m?.mes || '')).join('\n');
     const mentioned = (name) => {
         const rec = cardNamed(name);
@@ -282,18 +282,18 @@ function appliesFor(opts) {
 }
 
 /** The text that would be sent right now. */
-export function currentVitalsInjection({ everyone = false } = {}) {
+export function currentVitalsInjection({ everyone = false, chat = getContext()?.chat || [] } = {}) {
     const settings = vitalsSettings();
     const store = vitalsStore();
     if (!store) return '';
-    const names = selectPeople(store, settings.inject, { applies: everyone ? () => true : appliesFor(settings.inject) });
+    const names = selectPeople(store, settings.inject, { applies: everyone ? () => true : appliesFor(settings.inject, chat) });
     return buildInjection(store, names, settings, playerName());
 }
 
-export function applyVitalsPrompts() {
+export function applyVitalsPrompts(type, options) {
     const settings = vitalsSettings();
     const on = Boolean(getSettings().enabled) && settings.enabled;
-    const text = on ? forStory(currentVitalsInjection()) : '';
+    const text = on ? forStory(currentVitalsInjection({ chat: chatToAnswer(type, options) })) : '';
     if (text) setExtensionPrompt(INJECT_KEY, text, POSITIONS[settings.inject.position], settings.inject.depth, false, ROLES[settings.inject.role]);
     else setExtensionPrompt(INJECT_KEY, '', extension_prompt_types.IN_PROMPT, 0, false);
 }
@@ -302,7 +302,7 @@ export function applyVitalsPrompts() {
 
 export function initVitals() {
     eventSource.on(WHO_CHOSEN_EVENT, onAnswered);
-    eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
+    eventSource.on(event_types.GENERATION_STARTED, (type, options, dryRun) => {
         if (dryRun) return;
         try {
             if (type === 'regenerate') {
@@ -312,7 +312,7 @@ export function initVitals() {
                 const store = id >= 0 && id === last ? vitalsStore() : null;
                 if (store && revertTurn(store, String(id))) saveStore();
             }
-            applyVitalsPrompts();
+            applyVitalsPrompts(type, options);
         } catch (err) { debugLog('Vitals prompts failed', err); }
     });
 

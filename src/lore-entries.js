@@ -1,7 +1,7 @@
 import { eventSource, event_types } from '../../../../events.js';
-import { getContext } from '../../../../st-context.js';
+import { chatToAnswer } from './story-chat.js';
 import { world_names, loadWorldInfo } from '../../../../world-info.js';
-import { name1, setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../script.js';
+import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../script.js';
 import { getSettings } from './settings.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
 import { buildQueryText, stripHtml } from './vector-core.js';
@@ -152,19 +152,6 @@ async function find(searches, newest) {
     return { found: rankFound(ranked).map(id => byId.get(id)).filter(Boolean), how: lists ? 'meaning' : 'words', error };
 }
 
-/** What the story reply being written is answering. Your own message is still in the message box when a reply starts. */
-function listen(type) {
-    const chat = [...(getContext()?.chat || [])].filter(m => m && !m.is_system);
-    const again = type === 'regenerate' || type === 'swipe';
-    if (again && chat.length && !chat[chat.length - 1].is_user) chat.pop();
-    if (!type || type === 'normal') {
-        let typed = '';
-        try { typed = String(document.getElementById('send_textarea')?.value || '').trim(); } catch { /* no page */ }
-        if (typed && !typed.startsWith('/')) chat.push({ is_user: true, name: name1, mes: typed });
-    }
-    return chat;
-}
-
 function searchesFor(chat) {
     const newest = stripHtml(chat[chat.length - 1]?.mes || '');
     const out = meaningSearches(newest).map(text => ({ text, weight: 1 }));
@@ -208,7 +195,7 @@ function place() {
     if (block.left.length) debugLog(`Lore entries left out whole, no room: ${block.left.map(e => `${e.title} (${e.tokens})`).join(', ')}`);
 }
 
-async function onGenerationStarted(type, _options, dryRun) {
+async function onGenerationStarted(type, options, dryRun) {
     if (dryRun) return;
     turn = null;
     // A quiet request is never a story reply: the block stays as the last one set it.
@@ -217,7 +204,7 @@ async function onGenerationStarted(type, _options, dryRun) {
         if (!getSettings().enabled || !moduleInUse('lore') || !allLore().some(e => e.on)) { last = null; clear(); return; }
         // Your lorebook may have been edited since: what is sent is always what it says now.
         if (await refreshLinks()) readySoon();
-        const { newest, searches } = searchesFor(listen(type));
+        const { newest, searches } = searchesFor(chatToAnswer(type, options).filter(m => m && !m.is_system));
         for (const text of agentSearches()) searches.push({ text, weight: 0.8, agent: true });
         turn = { ...await find(searches, newest), activated: [] };
         place();

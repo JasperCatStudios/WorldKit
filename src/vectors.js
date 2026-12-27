@@ -1,5 +1,6 @@
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
+import { chatWithNewest } from './story-chat.js';
 import { extension_settings } from '../../../../extensions.js';
 import { name1, setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../script.js';
 import { saveSettings, getSettings } from './settings.js';
@@ -534,7 +535,7 @@ async function cachedPicks(moduleId, scope, text, extra = {}) {
  * of the way. Never throws and never waits longer than the timeout; any failure leaves no picks,
  * which is the old behavior.
  */
-async function onGenerationStarted(type, _options, dryRun) {
+async function onGenerationStarted(type, options, dryRun) {
     // Quiet requests (the tracker's own, other extensions') are frequent and never a story reply;
     // a dry run only counts tokens. Both leave the last story reply's picks and blocks alone, so
     // what the shared history reads still matches the recalled block that stays in the prompt.
@@ -542,7 +543,7 @@ async function onGenerationStarted(type, _options, dryRun) {
     clearPicks();
     phoneRecall = null;
     try {
-        await searchChatModules(type);
+        await searchChatModules(type, options);
     } catch (err) {
         // Whatever went wrong, the generation goes ahead as if vectors were off.
         clearPicks();
@@ -553,13 +554,13 @@ async function onGenerationStarted(type, _options, dryRun) {
     applyTalkInjection();
 }
 
-async function searchChatModules(type) {
+async function searchChatModules(type, options) {
     const s = vectorSettings();
     if (!s.enabled) return;
     const active = ['rivalry', ...TALK_KINDS].filter(id => moduleActive(s, id, flags()));
     const phoneOn = moduleActive(s, 'phone', flags());
     if (!active.length && !phoneOn) return;
-    const chat = getContext()?.chat || [];
+    const chat = chatWithNewest(type, options);
     const text = buildQueryText(chat, {
         count: s.queryMessages,
         // The reply a regenerate or a swipe replaces must not steer the search for its replacement.

@@ -1,6 +1,7 @@
 import { eventSource, event_types } from '../../../../events.js';
 import { deathsForBlock } from './cognition-deaths.js';
 import { getContext } from '../../../../st-context.js';
+import { chatWithNewest } from './story-chat.js';
 import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../script.js';
 import { getSettings } from './settings.js';
 import { debugLog } from './constants.js';
@@ -63,13 +64,14 @@ export const agentSearches = () => lastSearches;
 /**
  * The block as it would be sent now.
  *
- * @param {{ type?: string, search?: boolean, testMessage?: string }} [opts] search: false skips the vector search;
+ * @param {{ type?: string, search?: boolean, testMessage?: string, chat?: object[] }} [opts] search: false skips the vector search;
+ *   chat: the chat with the message being sent, which SillyTavern has not put in it yet (story-chat.js);
  *   testMessage: built as if the player had just sent this message, nothing is set
  * @returns {Promise<{ text: string, tokens: number, people: object[], scene: string[], searched: boolean, error: string,
  *                     agent: object|null }>}
  *   agent: what the recall agent did (cognition-agent.js), with `added` naming which memories it put in
  */
-export async function buildCurrentCognition({ type = 'normal', search = true, testMessage = '' } = {}) {
+export async function buildCurrentCognition({ type = 'normal', search = true, testMessage = '', chat: heardChat = null } = {}) {
     const none = { text: '', tokens: 0, people: [], scene: [], searched: false, error: '', agent: null };
     // A circle or family secret edited since the last reply counts from this one on.
     syncKinKnowledge();
@@ -79,7 +81,7 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
     const inject = settings.inject;
     const roster = cognitionRoster();
     const said = String(testMessage || '').trim();
-    const chat = [...(getContext()?.chat || [])];
+    const chat = [...(heardChat || getContext()?.chat || [])];
     if (said) chat.push({ is_user: true, is_system: false, name: playerName(), mes: said });
     const skipLastReply = !said && (type === 'regenerate' || type === 'swipe');
     const recent = recentWindow(chat, { count: inject.scanDepth, skipLastReply });
@@ -192,7 +194,7 @@ function clear() {
 }
 
 /** Sets or clears the block. Never throws: a failure clears it. */
-export async function applyCognitionPrompt(type = 'normal') {
+export async function applyCognitionPrompt(type = 'normal', options = {}) {
     lastSearches = [];
     try {
         const settings = cognitionSettings();
@@ -201,7 +203,7 @@ export async function applyCognitionPrompt(type = 'normal') {
             clear();
             return;
         }
-        const block = await buildCurrentCognition({ type });
+        const block = await buildCurrentCognition({ type, chat: chatWithNewest(type, options) });
         lastSearches = block.agent?.ran ? block.agent.searches : [];
         lastSent = block.text ? { ...block, at: Date.now() } : null;
         if (!block.text) { clear(); return; }
@@ -215,11 +217,11 @@ export async function applyCognitionPrompt(type = 'normal') {
 }
 
 export function initCognitionInject() {
-    eventSource.on(event_types.GENERATION_STARTED, async (type, _options, dryRun) => {
+    eventSource.on(event_types.GENERATION_STARTED, async (type, options, dryRun) => {
         // A dry run only counts tokens; a quiet request is never a story reply. Both leave the
         // block as the last story reply set it.
         if (dryRun || type === 'quiet') return;
-        await applyCognitionPrompt(type);
+        await applyCognitionPrompt(type, options);
     });
     eventSource.on(event_types.CHAT_CHANGED, () => {
         lastSent = null;

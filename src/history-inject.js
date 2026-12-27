@@ -1,5 +1,6 @@
 import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles, name1 } from '../../../../../script.js';
 import { getContext } from '../../../../st-context.js';
+import { chatToAnswer } from './story-chat.js';
 import { getSettings, saveSettings } from './settings.js';
 import { listRecords } from './rivalry.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
@@ -50,18 +51,14 @@ function clear() {
 }
 
 /** Whether the trigger holds for one person, for this generation. */
-function appliesFor(opts) {
+function appliesFor(opts, chat) {
     if (opts.trigger === 'scene') {
         let here = new Set();
         try { here = sceneSet(); } catch { /* no chat open */ }
         return (name) => here.has(String(name).trim().toLowerCase());
     }
     if (opts.trigger === 'mentioned') {
-        const chat = getContext()?.chat || [];
-        // What you have just typed counts too: it may not be in the chat yet when this runs.
-        let typed = '';
-        try { typed = String(document.getElementById('send_textarea')?.value || ''); } catch { /* no page */ }
-        const text = [...chat.slice(-opts.scanDepth).map(m => String(m?.mes || '')), typed].join('\n');
+        const text = chat.slice(-opts.scanDepth).map(m => String(m?.mes || '')).join('\n');
         return (name) => {
             const rec = cardNamed(name);
             if (rec) return charactersMentionedIn(text, [rec]).length > 0;
@@ -75,13 +72,13 @@ function appliesFor(opts) {
  * The text that would be injected right now. With `everyone` the trigger and the dice are
  * ignored, for the preview.
  */
-export function currentInjection({ everyone = false, record = false } = {}) {
+export function currentInjection({ everyone = false, record = false, chat = getContext()?.chat || [] } = {}) {
     const opts = injectSettings();
     const records = listRecords();
     if (!records.length) return '';
     // Everyone who took part in a record, on either side (allies too), but never the player.
     const names = selectOpponents(records, everyone ? { ...opts, trigger: 'always', chance: 100 } : opts, {
-        applies: everyone ? () => true : appliesFor(opts),
+        applies: everyone ? () => true : appliesFor(opts, chat),
         rng: everyone ? () => 0 : Math.random,
     }, name1 || '');
     const mode = historyMode(records);
@@ -118,12 +115,12 @@ function historyMode(records) {
     return { vectors, skip };
 }
 
-/** Sets or clears the prompt. Called on every generation. */
-export function applyHistoryInjection() {
+/** Sets or clears the prompt. Called on every generation, with its type and options. */
+export function applyHistoryInjection(type, options) {
     const settings = getSettings();
     const opts = injectSettings();
     if (!settings.enabled || !opts.enabled) { clear(); return; }
-    const text = currentInjection({ record: true });
+    const text = currentInjection({ record: true, chat: chatToAnswer(type, options) });
     if (!text) { clear(); return; }
     setExtensionPrompt(KEY, forStory(text), POSITIONS[opts.position], opts.depth, false, ROLES[opts.role]);
 }
