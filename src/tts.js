@@ -3,6 +3,7 @@ import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { cardNamed } from './who.js';
 import { beatsOfMessage, MESSAGE_RENDERED_EVENT } from './beats.js';
+import { justPutBack } from './swipe-settle.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import { genderOfFace, genderOfName } from './default-portraits.js';
 import { alltalkReady, alltalkVoices, speakWith, stopSpeech, speechTable, speechInline, isLineSaved } from './alltalk.js';
@@ -361,8 +362,8 @@ function onMessageDecorated(mesEl) {
         // Same message, same text: a redraw. A swipe or an edit changes the text.
         const key = `${getContext().chatId}:${id}:${String(message.mes).length}:${String(message.mes).slice(-40)}`;
         if (key === lastSpokenKey) return;
-        // Only a reply that has just arrived, not every message in a chat being loaded.
-        if (Date.now() - generationEndedAt > 15000) return;
+        // Only a reply that has just arrived, not every message in a chat being loaded, nor the old reply after a swipe that failed.
+        if (Date.now() - generationEndedAt > 15000 || justPutBack(id)) return;
         lastSpokenKey = key;
         speakMessage(mesEl).catch(err => console.warn(LOG_PREFIX, 'Reading the reply failed', err));
     } catch (err) {

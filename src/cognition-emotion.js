@@ -5,6 +5,8 @@ import { getSettings } from './settings.js';
 import { tellApart } from './who.js';
 import { buildMarkerRegex, getMarkerPair } from './speaker-marker.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
+import { onSwipe } from './swipe-settle.js';
+import { isCurrentReply } from './after-reply.js';
 import { cognitionSettings, cognitionStore, cognitionRoster, saveCognitionStore } from './cognition.js';
 import { storyTextOf } from './cognition-extract-core.js';
 import { splitBySpeaker, partsToLabel, withFeelings, withoutReply, cleanLabel, EMOTION_PARTS_MAX } from './cognition-emotion-core.js';
@@ -59,19 +61,25 @@ export async function waitUntilIdle() {
     }
 }
 
+/** The labels of each swipe, kept on the message, so a swipe back needs no classifier. */
+const EXTRA_KEY = 'worldkit_feelings';
+const keptLabels = (message) => message?.extra?.[EXTRA_KEY]?.[String(message.swipe_id ?? 0)] || null;
+
 const running = new Set();
 
 /** Labels each speaker of one reply and keeps the labels. Never throws. */
 export async function checkEmotions(messageId) {
-    if (!emotionsActive() || running.has(messageId)) return 0;
+    const at = `${getContext()?.chatId}:${messageId}:${getContext()?.chat?.[messageId]?.swipe_id ?? 0}`;
+    if (!emotionsActive() || running.has(at)) return 0;
     const api = classifierApi();
     if (api === '') return 0;
-    running.add(messageId);
+    running.add(at);
     try {
+        const { chatId } = getContext();
+        const message = getContext().chat?.[messageId];
+        const swipeId = message?.swipe_id ?? 0;
         await waitUntilIdle();
-        const context = getContext();
-        const chatId = context?.chatId;
-        const message = context?.chat?.[messageId];
+        if (!isCurrentReply(getContext(), chatId, messageId, message, swipeId)) return 0;
         if (!message || message.is_user || message.is_system) return 0;
         const mod = await expressionsModule();
         if (!mod?.getExpressionLabel) return 0;
@@ -90,11 +98,14 @@ export async function checkEmotions(messageId) {
                 if (label) labels.push({ id: p.id, label });
             } catch (err) { debugLog('Cognition: one emotion label failed', err); }
             // The chat changed or the reply was swiped while the classifier worked.
-            if (getContext()?.chatId !== chatId || getContext()?.chat?.[messageId] !== message) return 0;
+            if (!isCurrentReply(getContext(), chatId, messageId, message, swipeId)) return 0;
         }
         if (!labels.length) return 0;
         const store = cognitionStore();
         if (!store) return 0;
+        message.extra = message.extra || {};
+        message.extra[EXTRA_KEY] = { ...message.extra[EXTRA_KEY], [String(swipeId)]: labels };
+        getContext().saveChat?.();
         store.feelings = withFeelings(withoutReply(store.feelings, messageId), labels, messageId);
         saveCognitionStore();
         debugLog('Cognition: emotions', labels);
@@ -103,7 +114,7 @@ export async function checkEmotions(messageId) {
         console.warn(LOG_PREFIX, 'Cognition could not check emotions', err);
         return 0;
     } finally {
-        running.delete(messageId);
+        running.delete(at);
     }
 }
 
@@ -116,13 +127,26 @@ function forgetReply(messageId) {
     if (Object.keys(store.feelings).length !== before) saveCognitionStore();
 }
 
+/** A swipe takes back how the other reply left people feeling, and brings back what this one said, if it was labelled. */
+function swiped(messageId, how) {
+    const message = getContext()?.chat?.[messageId];
+    const labels = how === 'writing' || !emotionsActive() ? null : keptLabels(message);
+    const store = labels ? cognitionStore() : null;
+    if (store) {
+        store.feelings = withFeelings(withoutReply(store.feelings, messageId), labels, messageId);
+        saveCognitionStore();
+    } else if (how !== 'written') forgetReply(messageId);
+    // A reply stopped midway, which SillyTavern does not say was written.
+    if (!labels && how === 'written') checkEmotions(messageId).catch(err => console.warn(LOG_PREFIX, err));
+}
+
 export function initCognitionEmotion() {
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (messageId) => {
         if (!emotionsActive()) return;
         checkEmotions(Number(messageId)).catch(err => console.warn(LOG_PREFIX, err));
     });
-    eventSource.on(event_types.MESSAGE_SWIPED, (messageId) => {
-        try { forgetReply(Number(messageId)); } catch (err) { debugLog('Cognition: emotion swipe cleanup failed', err); }
+    onSwipe((messageId, how) => {
+        try { swiped(messageId, how); } catch (err) { debugLog('Cognition: emotion swipe cleanup failed', err); }
     });
     eventSource.on(event_types.MESSAGE_DELETED, () => {
         // Message numbers move after a delete, so a feeling from a reply that is gone or moved is dropped.

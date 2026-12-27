@@ -6,6 +6,7 @@ import { ensureButtonRow } from '../../src/floating-buttons.js';
 import { getSettings } from '../../src/settings.js';
 import { sceneSettings } from '../../src/scene-state.js';
 import { debugLog } from '../../src/constants.js';
+import { onSwipe } from '../../src/swipe-settle.js';
 import { placeWritingPrompt } from '../../src/prompt-slot.js';
 import { exploreTracksPlaces, lastPlaces, placesNote } from '../../src/npc-locations-core.js';
 
@@ -148,7 +149,7 @@ export function initExplore() {
         if (!dryRun) applyPlacesPrompt(type);
     });
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (messageId, type) => track(messageId, type === 'continue' || type === 'appendFinal'));
-    eventSource.on(event_types.MESSAGE_SWIPED, (messageId) => track(messageId));
+    onSwipe((messageId, how) => { if (how !== 'writing') track(messageId); });
     eventSource.on(event_types.MESSAGE_RECEIVED, (_id, type) => { if (type !== 'quiet' && note) clearNote(); });
     eventSource.on(event_types.CHAT_CHANGED, () => { clearNote(); if (dock?.isDockOpen()) dock.refreshDock(); });
 }

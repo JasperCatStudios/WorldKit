@@ -52,6 +52,7 @@ import { initVitals } from './src/vitals.js';
 import { initResultInjection } from './src/result-runtime.js';
 import { initVitalsSection } from './src/vitals-section.js';
 import { initInventory } from './src/inventory.js';
+import { onSwipe } from './src/swipe-settle.js';
 import { initIdentity } from './src/identity.js';
 import { initLikesPrompt } from './src/likes-inject.js';
 import { initSceneHeaderPrompt } from './src/scene-header-inject.js';
@@ -82,8 +83,8 @@ function onMessageRendered(messageId) {
     }
 }
 
-/** Swiping between replies rewrites the message in place, so it is decorated again. */
-function onSwipe(messageId) {
+/** Swiping rewrites the message in place, and a swipe that came to nothing draws the old reply again, so it is decorated again. */
+function redrawSwiped(messageId) {
     onMessageRendered(messageId);
 }
 
@@ -439,7 +440,7 @@ jQuery(async () => {
         // emits nothing else - no generation runs, so CHARACTER_MESSAGE_RENDERED never
         // fires. The new text arrived undecorated and stayed that way until something
         // else redrew the chat.
-        eventSource.on(event_types.MESSAGE_SWIPED, onSwipe);
+        onSwipe(redrawSwiped);
         eventSource.on(event_types.MORE_MESSAGES_LOADED, () => {
             // The signature describes the settings, not the DOM, and these two change
             // which messages exist without changing a setting - so they have to say

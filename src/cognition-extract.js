@@ -15,6 +15,7 @@ import { askWho, keyedCards, tellApart, unsettledIn, WHO_CHOSEN_EVENT } from './
 import { sceneClock } from '../modules/shim.js';
 import { profileText } from './profile-text.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
+import { onSwipe } from './swipe-settle.js';
 import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
 import { statesTextOf, statesTextWhenReady } from './internal-states.js';
 import { DOMPurify } from '../../../../../lib.js';
@@ -219,10 +220,12 @@ const deathsForPrompt = () => (deathsOn() ? { dead: chatDeaths().slice(0, 40).ma
  */
 export async function runLightPass(messageId, { force = false, pulled = false, quiet = false, request = null } = {}) {
     const cs = cognitionSettings();
-    if (!active() || (!cs.lightPass && !pulled)) return null;
+    if (!active()) return null;
     const context = getContext();
     const chat = context?.chat;
     const message = chat?.[messageId];
+    // With reading by itself off, a reading you asked for still comes back with its swipe: that needs no request.
+    if (!cs.lightPass && !pulled && !remembered(message)?.light?.answer) return null;
     if (!message || isAppNote(message) || !hasReadableText(message)) return null;
     if (message.is_user && !pulled) return null;
     const store = cognitionStore();
@@ -1101,9 +1104,8 @@ export function initCognitionExtract() {
     });
 
     // Only one swipe is the story: what other swipes of this message added is taken back.
-    eventSource.on(event_types.MESSAGE_SWIPED, (messageId) => {
+    onSwipe((id, how) => {
         try {
-            const id = Number(messageId);
             const message = getContext()?.chat?.[id];
             const store = cognitionStore();
             if (!message || !store) return;
@@ -1111,7 +1113,8 @@ export function initCognitionExtract() {
             const gone = readsOfOtherSwipes(store, id, swipeId);
             for (const k of gone) revertRead(store, k);
             if (gone.length) saveCognitionStore();
-            if (!active()) return;
+            // Nothing is written yet: the text is still the old reply's.
+            if (how === 'writing' || !active()) return;
             // A swipe read before brings back what it kept, with no new request.
             const mem = remembered(message);
             runLightPass(id).then(() => {

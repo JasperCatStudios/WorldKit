@@ -4,6 +4,7 @@ import { setExtensionPrompt, extension_prompt_types, extension_prompt_roles } fr
 import { getSettings, saveSettings } from './settings.js';
 import { debugLog, LOG_PREFIX } from './constants.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
+import { justPutBack } from './swipe-settle.js';
 import { kitAssetUrl } from './kit-store.js';
 import {
     normalizeSoundSettings, parseSoundMap, soundFileUrl, pickFile, findSfxTags, chipLabel, sfxPromptText, soundKey, SOUND_ROLES,
@@ -364,7 +365,7 @@ async function onMessageRendered(mesEl) {
         const message = chat[id];
         if (!message || message.is_user || message.is_system) return;
         const key = `${getContext().chatId}:${id}:${String(message.mes).length}:${String(message.mes).slice(-40)}`;
-        if (key === lastAutoKey || Date.now() - generationEndedAt > 15000) return;
+        if (key === lastAutoKey || Date.now() - generationEndedAt > 15000 || justPutBack(id)) return;
         lastAutoKey = key;
         for (const name of names) {
             await playSound(name);

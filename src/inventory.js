@@ -1,6 +1,8 @@
 import { withKeptNames, readerBudget } from './reader-core.js';
 import { cognitionRoster } from './cognition.js';
 import { hasReadableText } from './message-content.js';
+import { isCurrentReply } from './after-reply.js';
+import { onSwipe } from './swipe-settle.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { reconcileTurns } from './turn-reconcile-core.js';
@@ -330,10 +332,10 @@ export async function runInventoryUpdate(messageId, { force = false, button = fa
     inFlight.add(flight);
     try {
         // The store is the open chat's: after any wait, make sure it is still this message's chat.
-        const sameChat = () => getContext()?.chatId === context.chatId && getContext()?.chat?.[messageId] === message;
+        // And still this swipe: a read that ends after a swipe must not be kept as the other reply's.
+        const sameChat = () => isCurrentReply(getContext(), context.chatId, messageId, message, swipeId);
         if (!button) await waitUntilIdle();
         if (!sameChat()) return null;
-        if ((message.swipe_id ?? 0) !== swipeId) return null;
         let update = !force ? storedUpdate(message) : null;
         if (!update) {
             const people = (inventoryStore()?.people || []).filter(p => p.tracked);
@@ -431,13 +433,15 @@ export function initInventory() {
         runInventoryUpdate(Number(messageId)).catch(err => console.warn(LOG_PREFIX, err));
     });
 
-    eventSource.on(event_types.MESSAGE_SWIPED, (messageId) => {
+    onSwipe((id, how) => {
         try {
-            const id = Number(messageId);
             const message = getContext()?.chat?.[id];
             const store = inventoryStore();
             const s = inventorySettings();
             if (!message || !store || !s.enabled) return;
+            // A new reply is on its way: the old one's changes are not the story any more, and there is nothing to read yet.
+            if (how === 'writing') { if (revertTurn(store, String(id))) saveStore(); return; }
+            if (how === 'written' && store.turns.some(t => t.key === String(id) && t.swipeId === (message.swipe_id ?? 0))) return;
             const remembered = storedUpdate(message);
             // The read this swipe already had comes back whatever the timing: a read made by pressing
             // Update is as much this swipe's as one made after the reply.

@@ -1,0 +1,176 @@
+/**
+ * A stand-in for SillyTavern that swipes the way SillyTavern does, for the tests of what happens to the trackers and Cognition.
+ *
+ * The real vitals.js, inventory.js, internal-states.js, cognition-extract.js and cognition-emotion.js run on top of it; the files of
+ * SillyTavern they import are replaced here, and the model answers from `answer`. The order of the steps is SillyTavern 1.20's (swipe,
+ * saveReply, StreamingProcessor and endSwipe in its script.js), and three of them matter:
+ *   - A swipe to a new reply says MESSAGE_SWIPED before anything is written: the message has the new swipe number and still the old text.
+ *   - The Stop button only shows once everything that waits on GENERATION_STARTED is done, which a memory search can make many seconds.
+ *   - A swipe that failed is put back in silence: the old number, text and extra return and the message is drawn again, with no event.
+ * Waiting goes 20 times as fast as it says.
+ */
+import { register } from 'node:module';
+
+const root = new URL('../../', import.meta.url).href;
+register('data:text/javascript,' + encodeURIComponent(`
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const root = ${JSON.stringify(root)}, wanted = {};
+const real = {
+    eventSource: 'globalThis.__host.bus', event_types: 'new Proxy({}, { get: (t, k) => String(k) })',
+    getContext: '() => globalThis.__host.context', extension_settings: 'globalThis.__host.settings',
+    saveChatDebounced: '() => {}', substituteParams: '(s) => String(s ?? "")', name1: '"Robin"',
+    getRegexedString: '(s) => s', regex_placement: '{ AI_OUTPUT: 2 }', DOMPurify: '{ sanitize: (h) => h }',
+    extension_prompt_types: '{ IN_CHAT: 1, IN_PROMPT: 0, BEFORE_PROMPT: 2 }', extension_prompt_roles: '{ SYSTEM: 0, USER: 1, ASSISTANT: 2 }',
+};
+const any = 'const any = new Proxy(function () {}, { get: (t, k) => (k === "then" ? undefined : k === Symbol.toPrimitive ? () => "" : any), apply: () => any, construct: () => any });';
+const ask = 'export const requestOnConnection = (...a) => globalThis.__host.ask(...a); export const requestOnProfile = requestOnConnection;';
+export async function resolve(s, c, next) {
+    if (!s.startsWith('.') || !c.parentURL?.startsWith(root)) return next(s, c);
+    const url = new URL(s, c.parentURL).href;
+    if (url.startsWith(root) && !url.endsWith('/src/connections.js')) return next(s, c);
+    const names = wanted[url] ??= new Set();
+    const src = readFileSync(fileURLToPath(c.parentURL.split('?')[0]), 'utf8');
+    for (const m of src.matchAll(/import\\s*(?:(\\w+)\\s*,?\\s*)?(?:\\{([^}]*)\\})?\\s*from\\s*['"]([^'"]+)['"]/g)) if (m[3] === s) (m[2] || '').split(',').map(n => n.trim().split(/\\s+as\\s+/)[0]).filter(Boolean).forEach(n => names.add(n));
+    return { url: 'stand-in:' + [...names].join(',') + '#' + url, shortCircuit: true, format: 'module' };
+}
+export async function load(url, c, next) {
+    if (!url.startsWith('stand-in:')) return next(url, c);
+    if (url.endsWith('/expressions/index.js')) return { format: 'module', shortCircuit: true, source: 'export const getExpressionLabel = (t) => globalThis.__host.feeling(t);' };
+    const names = url.slice(9).split('#')[0].split(',').filter(Boolean);
+    const own = url.endsWith('/src/connections.js');
+    return { format: 'module', shortCircuit: true, source: any + (own ? ask : '') + names.filter(n => !own || !/^requestOn(Connection|Profile)$/.test(n)).map(n => 'export const ' + n + ' = ' + (real[n] || 'any') + ';').join('\\n') + '\\nexport default {};' };
+}`), import.meta.url);
+
+const FASTER = 20;
+const realTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms = 0, ...a) => realTimeout(fn, (Number(ms) || 0) / FASTER, ...a);
+export const wait = (ms) => new Promise(r => globalThis.setTimeout(r, ms));
+
+const listeners = {};
+const bus = {
+    on(e, f) { (listeners[e] ||= []).push(f); }, makeFirst(e, f) { (listeners[e] ||= []).unshift(f); }, makeLast(e, f) { bus.on(e, f); },
+    removeListener(e, f) { listeners[e] = (listeners[e] || []).filter(x => x !== f); },
+    async emit(e, ...a) { for (const f of [...(listeners[e] || [])]) { try { await f(...a); } catch (err) { console.error('listener of', e, err); } } },
+};
+
+const chat = [];
+const context = { chat, chatId: 'chat-1', chatMetadata: {}, name1: 'Robin', name2: 'Story', saveMetadataDebounced() {}, async saveChat() {}, saveChatDebounced() {} };
+const host = globalThis.__host = { bus, context, settings: {}, asked: [], ask: async () => '', feeling: async () => '', stopShown: false };
+
+// Only what the readers look at without a page: the Stop button, and that no message is drawn (unless a test brings a page of its own).
+if (!globalThis.document) {
+    const none = { addEventListener() {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, dataset: {} };
+    globalThis.document = { body: none, addEventListener() {}, getElementById: (id) => (id === 'mes_stop' ? { stop: true } : null), querySelector: () => null, querySelectorAll: () => [] };
+    globalThis.getComputedStyle = (el) => ({ display: el.stop && host.stopShown ? 'flex' : 'none' });
+}
+globalThis.requestAnimationFrame ||= (fn) => realTimeout(fn, 0);
+globalThis.toastr ||= { info() {}, warning() {}, error() {}, success() {}, options: {} };
+
+let clock = Date.UTC(2026, 11, 26, 20);
+const stamp = () => new Date(clock += 61000).toISOString();
+const infoOf = (m) => ({ send_date: m.send_date, extra: structuredClone(m.extra) });
+
+/** Puts a message in the chat as SillyTavern does, without saying so. */
+export function put(mes, { user = false } = {}) {
+    const m = { name: user ? 'Robin' : 'Story', is_user: user, is_system: false, mes, send_date: stamp(), extra: {} };
+    if (!user) Object.assign(m, { swipe_id: 0, swipes: [mes], swipe_info: [{ send_date: m.send_date, extra: {} }] });
+    chat.push(m);
+    return chat.length - 1;
+}
+
+function mesToSwipe(m) {
+    if (typeof m.swipes?.[m.swipe_id] !== 'string' || !m.swipe_info?.[m.swipe_id]) return;
+    m.swipes[m.swipe_id] = m.mes;
+    m.swipe_info[m.swipe_id] = infoOf(m);
+}
+
+function swipeToMes(m, id) {
+    m.swipe_id = id;
+    m.mes = m.swipes[id];
+    m.send_date = m.swipe_info[id]?.send_date;
+    m.extra = structuredClone(m.swipe_info[id]?.extra) ?? {};
+}
+
+/** Writes the swipe's text over the last message, as saveReply does. */
+function saveSwipe(m, mes) {
+    m.mes = mes;
+    m.send_date = stamp();
+    m.swipes[m.swipe_id] = mes;
+    m.swipe_info[m.swipe_id] = infoOf(m);
+}
+
+/** Called when SillyTavern draws a message anew (a test with a page of its own sets it). */
+export const page = { redraw() {} };
+
+/**
+ * A swipe to the right past the last reply: writes a new one.
+ * @param {string} text
+ * @param {{ streaming?: boolean, search?: number, writing?: number, fail?: boolean, stopAt?: string }} [how] search: how long the memory
+ *   search before the request takes. fail: the request fails, or is stopped before a word came. stopAt: streaming, stopped at this text.
+ */
+export async function swipeNew(text, { streaming = false, search = 0, writing = 3000, fail = false, stopAt = '' } = {}) {
+    const id = chat.length - 1, m = chat[id], was = m.swipe_id;
+    mesToSwipe(m);
+    m.swipe_id = m.swipes.length;
+    await bus.emit('MESSAGE_SWIPED', id);
+    await bus.emit('GENERATION_STARTED', 'swipe', {}, false);
+    if (search) await wait(search);
+    host.stopShown = true;
+    if (streaming && !fail) {
+        saveSwipe(m, '...');
+        for (const part of [text.slice(0, 12), stopAt || text]) { await wait(writing / 2); m.mes = part; m.swipes[m.swipe_id] = part; m.swipe_info[m.swipe_id] = infoOf(m); }
+    } else await wait(writing);
+    host.stopShown = false;
+    if (fail) {
+        await bus.emit('GENERATION_STOPPED');
+        await wait(400);   // the shake and the red flash
+        swipeToMes(m, was);
+        page.redraw(id);
+        return;
+    }
+    if (streaming) mesToSwipe(m);
+    else m.mes = text, m.send_date = stamp();
+    if (!stopAt) {
+        await bus.emit('MESSAGE_RECEIVED', id, 'swipe');
+        await bus.emit('CHARACTER_MESSAGE_RENDERED', id, 'swipe');
+    }
+    if (!streaming) { m.swipes[m.swipe_id] = m.mes; m.swipe_info[m.swipe_id] = infoOf(m); }
+}
+
+/** A swipe to a reply that is already there. */
+export async function swipeTo(swipeId) {
+    const id = chat.length - 1, m = chat[id];
+    mesToSwipe(m);
+    swipeToMes(m, swipeId);
+    page.redraw(id);
+    await bus.emit('MESSAGE_SWIPED', id);
+}
+
+/** A new story reply after your message. */
+export async function reply(text) {
+    put('Robin looks around.', { user: true });
+    const id = put(text);
+    await bus.emit('MESSAGE_RECEIVED', id, 'normal');
+    await bus.emit('CHARACTER_MESSAGE_RENDERED', id, 'normal');
+    return id;
+}
+
+/** The page is loaded again: the chat comes back from its file. */
+export async function reload() {
+    const saved = structuredClone(chat);
+    chat.length = 0; chat.push(...saved);
+    context.chatMetadata = structuredClone(context.chatMetadata);
+    await bus.emit('CHAT_CHANGED', context.chatId);
+}
+
+/** Another chat: empty, with nothing recorded. */
+export async function freshChat(name) {
+    chat.length = 0;
+    context.chatId = name;
+    context.chatMetadata = {};
+    host.asked.length = 0; host.stopShown = false;
+    await bus.emit('CHAT_CHANGED', name);
+}
+
+export { host, chat, context, bus };

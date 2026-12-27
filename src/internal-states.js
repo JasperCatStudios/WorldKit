@@ -9,6 +9,7 @@ import { getRegexedString, regex_placement } from '../../../regex/engine.js';
 import { getSettings } from './settings.js';
 import { placeWritingPrompt } from './prompt-slot.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
+import { onSwipe } from './swipe-settle.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import { dressWithTheme } from './tracker-theme-setting.js';
 import { requestOnConnection, isNoApi } from './connections.js';
@@ -521,9 +522,9 @@ export function initInternalStates() {
         if (internalStatesMode() !== 'after') return;
         generateInternalStates(Number(messageId), { force: type === 'continue' || type === 'appendFinal' }).catch(err => console.warn(LOG_PREFIX, err));
     });
-    eventSource.on(event_types.MESSAGE_SWIPED, (messageId) => {
-        if (internalStatesMode() !== 'after') return;
-        generateInternalStates(Number(messageId)).catch(err => console.warn(LOG_PREFIX, err));
+    onSwipe((messageId, how) => {
+        if (how === 'writing' || internalStatesMode() !== 'after') return;
+        generateInternalStates(messageId).catch(err => console.warn(LOG_PREFIX, err));
     });
     eventSource.on(MESSAGE_RENDERED_EVENT, drawSection);
 }

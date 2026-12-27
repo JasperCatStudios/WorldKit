@@ -1,0 +1,84 @@
+import { eventSource, event_types } from '../../../../events.js';
+import { getContext } from '../../../../st-context.js';
+import { debugLog } from './constants.js';
+
+/**
+ * Tells the trackers and Cognition what became of a swipe (fork).
+ *
+ * SillyTavern says MESSAGE_SWIPED for two different things: a swipe to a reply that is there, and a swipe that is about to write a new
+ * one. In the second case the message still holds the old reply's text under the new swipe number, and what comes of it is not always
+ * said: a swipe that fails, or is stopped before a word came, is put back to the old reply with no event at all, and one stopped midway
+ * keeps what was written with no event either. So a reader that starts on the event reads the wrong text, and one that takes the old
+ * reply's values back on the event never puts them there again.
+ *
+ * onSwipe(fn) calls fn(messageId, how) with
+ *   'shown'    the swipe shows a reply that is there: bring back what was read from it, or read it
+ *   'writing'  a new reply is about to be written: take back what the old one did, read nothing yet
+ *   'written'  the new reply is there: read it (unless CHARACTER_MESSAGE_RENDERED already has)
+ *   'back'     no new reply came, and the old one is shown again: bring back what was read from it
+ */
+
+const LOOK_EVERY = 250;
+/** A redraw soon after a swipe was put back is not a reply that has just arrived. */
+const BACK_MS = 3000;
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const handlers = [];
+let newest = 0;
+let back = { id: -1, at: 0 };
+
+const hasSwipe = (message) => typeof message?.swipes?.[message.swipe_id ?? 0] === 'string';
+
+function generating() {
+    const stop = document.getElementById('mes_stop');
+    return Boolean(stop) && getComputedStyle(stop).display !== 'none';
+}
+
+function tell(messageId, how) {
+    for (const fn of handlers) {
+        try { fn(messageId, how); } catch (err) { console.warn('[Worldkit] A swipe was not followed', err); }
+    }
+}
+
+/** Looks until the new reply is written or the old one is back. Nothing is told when the chat was left or another swipe came. */
+async function follow(messageId, message) {
+    const mine = ++newest;
+    const { chatId } = getContext();
+    const swipeId = message.swipe_id;
+    for (;;) {
+        await sleep(LOOK_EVERY);
+        const context = getContext();
+        if (mine !== newest || context?.chatId !== chatId || context.chat?.[messageId] !== message) return;
+        if (message.swipe_id !== swipeId) {
+            debugLog(`Swipe: no new reply came for message ${messageId}, the old one is back`);
+            back = { id: messageId, at: Date.now() };
+            tell(messageId, 'back');
+            return;
+        }
+        if (hasSwipe(message) && !generating()) {
+            // Stopped before the first word: SillyTavern keeps its "..." as the reply, and there is nothing in it to read.
+            if (String(message.mes).trim() !== '...') tell(messageId, 'written');
+            return;
+        }
+    }
+}
+
+function onSwiped(id) {
+    const messageId = Number(id);
+    const message = getContext()?.chat?.[messageId];
+    if (!message) return;
+    newest++;
+    // Only a message that keeps swipes can be waiting for one.
+    const writing = Array.isArray(message.swipes) && !hasSwipe(message);
+    tell(messageId, writing ? 'writing' : 'shown');
+    if (writing) follow(messageId, message).catch(err => console.warn('[Worldkit] A swipe was not followed', err));
+}
+
+/** Whether this message was just put back after a swipe that came to nothing. */
+export const justPutBack = (messageId) => back.id === Number(messageId) && Date.now() - back.at < BACK_MS;
+
+/** @param {(messageId: number, how: 'shown' | 'writing' | 'written' | 'back') => void} fn */
+export function onSwipe(fn) {
+    if (!handlers.length) eventSource.on(event_types.MESSAGE_SWIPED, onSwiped);
+    handlers.push(fn);
+}
