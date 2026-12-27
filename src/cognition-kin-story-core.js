@@ -523,7 +523,7 @@ function partnerSentence(l, nameOf) {
  * @param {{ name: string, world: object, nameOf: (key: string) => string }[]} worlds This chat's story of each world.
  * @param {object} roster
  * @param {{ cast: Set<string>, now?: number }} opts cast: roster IDs whose rows are kept (the player's included or not).
- * @returns {{ added: number, removed: number }}
+ * @returns {{ added: number, removed: number, updated: number }} updated: beliefs that took a cover story's new words.
  */
 export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() } = {}) {
     const inCast = (id) => Boolean(id) && (!cast || cast.has(id)) && !isPlayerId(id);
@@ -579,6 +579,7 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
 
     let added = 0;
     let removed = 0;
+    let updated = 0;
     const mine = (r) => r.source?.type === KIN_SOURCE;
     const rowsOf = (e) => store.knowledge.filter(k => k.event_id === e.id && mine(k));
     const ids = new Map();
@@ -604,6 +605,7 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
     }
     for (const [key, w] of order) {
         let e = store.events.find(x => mine(x) && x.source.key === key);
+        const before = e?.summary;
         const about = w.claim ? ids.get(w.about) : null;
         if (w.claim && !about) { if (e) { removeRecord(store, 'event', e.id); removed++; } continue; }
         // Someone who found out the truth in the story no longer believes the cover.
@@ -621,6 +623,14 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
         ids.set(key, e);
         const holders = w.claim ? believers : w.knowers;
         for (const k of rowsOf(e)) if (!holders.includes(k.holder)) { removeRecord(store, 'knowledge', k.id); removed++; }
+        // A cover story that was reworded, or is told by someone else now, is what they believe from here on.
+        // A belief that was changed by hand (its change date is newer) keeps its words.
+        if (w.claim) for (const k of rowsOf(e)) {
+            if (k.believed_version !== before && k.updated_at !== k.created_at) continue;
+            if (k.believed_version === w.summary && k.source_char === w.by) continue;
+            Object.assign(k, { believed_version: w.summary, source_char: w.by });
+            updated++;
+        }
         for (const id of holders) {
             if (store.knowledge.some(k => k.holder === id && k.event_id === e.id)) continue;
             addRecord(store, 'knowledge', w.claim
@@ -629,5 +639,5 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
             added++;
         }
     }
-    return { added, removed };
+    return { added, removed, updated };
 }

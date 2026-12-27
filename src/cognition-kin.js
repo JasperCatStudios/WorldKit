@@ -241,7 +241,7 @@ export function syncKinKnowledge() {
         const store = cognitionStore();
         if (!store) return null;
         const result = syncKinSecrets(store, worlds, cognitionRoster(), { cast });
-        if (result.added || result.removed) saveCognitionStore();
+        if (result.added || result.removed || result.updated) saveCognitionStore();
         return result;
     } catch (err) { debugLog('Cognition family sync failed', err); return null; }
 }

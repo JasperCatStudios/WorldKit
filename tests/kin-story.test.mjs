@@ -4,7 +4,7 @@ import { feWorld } from './kin.test.mjs';
 import { kinNames, kinTies, personKey } from '../src/cognition-kin-core.js';
 import { storyWorld, applyKinPass, kinChangeLine, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets } from '../src/cognition-kin-story-core.js';
 import { kinBlockLines, sharedCircles, kinFactRecords, kinNamesForAgent, factId, circleNoteId, circleNoteText } from '../src/cognition-kin-recall-core.js';
-import { emptyStore, makeRoster, beginRead, revertRead, normalizeStore, findRelationship } from '../src/cognition-store-core.js';
+import { emptyStore, makeRoster, beginRead, revertRead, normalizeStore, findRelationship, editRecord } from '../src/cognition-store-core.js';
 import { castTable } from '../src/cognition-extract-core.js';
 import { buildCognitionBlock } from '../src/cognition-recall-core.js';
 import { knowledgeFor } from '../src/cognition-knowledge-core.js';
@@ -208,4 +208,31 @@ test('a family secret the story learned about is kept while its keeper is out of
     syncKinSecrets(s, [{ name: '', world, nameOf }], roster, { cast: new Set(['a', 'b', 'c']) });
     assert.equal(s.events.length, 1);
     assert.equal(s.events[0].id, ev.id);
+});
+
+test('a changed cover story reaches the people who believed the old one, not a belief reworded by hand', () => {
+    const w = feWorld();
+    const l = w.parents.find(x => [personKey('set'), 'c:set'].includes(x.parent) && [personKey('fla'), 'c:fla'].includes(x.child));
+    l.secret = { on: true, knownBy: [l.parent, l.child], cover: 'Old story.' };
+    const cast = new Set(cards.map(c => c.id));
+    const store = emptyStore();
+    const sync = (now) => syncKinSecrets(store, [{ name: 'FE', world: w, nameOf: kinNames(w, cards).nameOf }], roster, { cast, now });
+    const row = (id) => store.knowledge.find(k => k.holder === id && k.believed_version);
+    sync(1000);
+    assert.equal(row('dim').believed_version, 'Old story.');
+    editRecord(store, 'knowledge', row('ded').id, { believed_version: 'My own words.' }, { now: 2000 });
+    l.secret.cover = 'New story.';
+    assert.equal(sync(3000).updated > 0, true, 'the change is reported, so the chat is saved');
+    assert.equal(row('dim').believed_version, 'New story.');
+    assert.equal(row('ded').believed_version, 'My own words.');
+    assert.deepEqual(sync(4000), { added: 0, removed: 0, updated: 0 }, 'nothing left to do the next time');
+    // A chat from before this was kept in step: the event has the new words, the belief the old ones.
+    row('dim').believed_version = 'Old story.';
+    sync(5000);
+    assert.equal(row('dim').believed_version, 'New story.');
+    // Another liar: the belief names who tells it now.
+    l.secret.knownBy = [l.child];
+    sync(6000);
+    assert.equal(store.events.find(e => e.kind === 'claim').by, 'fla');
+    assert.equal(row('dim').source_char, 'fla');
 });
