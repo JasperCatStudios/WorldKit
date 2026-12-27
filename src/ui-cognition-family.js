@@ -1414,7 +1414,7 @@ export const familyTabsOn = () => ({ family: Boolean(cognitionSettings().familyT
 
 /** For tests: forget what was picked. */
 export function resetFamilyTabs() {
-    group = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famFill = null; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: null };
+    group = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famFill = null; famZoom = 1; famFit = 'auto'; closeSecret(); famView = 'canon'; famScroll = { left: 0, top: 0, key: null };
     crSel = ''; crFocus = ''; crFind = ''; newInside = ''; crLines = false;
     resetStandingBox();
 }

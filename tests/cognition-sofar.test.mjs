@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    normalizeSoFar, standing, coveredIds, alignSoFar, nextRun, runsDue, nextFold, addPart, addFold, removePart, setPartText, messageKey,
+    normalizeSoFar, standing, coveredIds, alignSoFar, nextRun, runsDue, nextFold, addPart, addFold, removePart, fixPart, undoFix, foldsOver, shortOver, originalsOf, messageKey, messagePrint, stampPrints, printsOf, editedSince, sentenceSpans, replaceSentence,
     readAccount, soFarText, detailsText, DETAILS_HEADING, accountSentences, sentenceHash, leaveOutCovered, buildPartPrompt, buildFoldPrompt, SOFAR_HEADING,
 } from '../src/cognition-sofar-core.js';
 import { wordScores, meaningSearches } from '../src/cognition-search-core.js';
@@ -133,7 +133,8 @@ test('it is kept with the chat, and garbage is not', () => {
     assert.deepEqual(again.soFar.parts, s.parts);
     assert.deepEqual(normalizeSoFar({ parts: [null, 5, { id: 'x' }, { id: 'f', of: ['gone'], text: 'words' }] }), { parts: [] });
     assert.deepEqual(normalizeStore({}).soFar, { parts: [] });
-    assert.equal(setPartText(s, s.parts[0].id, 'Mine.').hand, true);
+    fixPart(s, s.parts[0].id, 'Mine.');
+    assert.equal(s.parts[0].hand, true);
 });
 
 test('it is off until asked for', () => {
@@ -205,4 +206,105 @@ test('a short message is one search by meaning, a long one is searched question 
     assert.deepEqual(meaningSearches(`${filler}"Who mended the old fence?" ${filler}"Renji paid with candy. Remember?" ${filler}`),
         ['"Renji paid with candy. Remember?"', '"Who mended the old fence?"']);
     assert.equal(meaningSearches(filler).length, 1);
+});
+
+const five = () => { const chat = chatOf(40); return { chat, s: cover(chat, [[0, 4], [5, 9], [10, 14], [15, 19], [20, 24]]) }; };
+const snap = (s) => JSON.parse(JSON.stringify(s.parts)).sort((a, b) => a.id.localeCompare(b.id));
+
+test('a fix is what is sent: the fold told from the old words goes, and no detail brings them back', () => {
+    const { s } = five();
+    s.parts[1].text = 'Tobin gave the brass key to Mara at the mill. It rained.';
+    const f = addFold(s, nextFold(s, 1), 'Tobin gave Mara a key.');
+    const before = snap(s);
+    assert.equal(shortOver(s, s.parts[1].id).id, f.id);
+    assert.deepEqual(originalsOf(s, f.id).map(p => p.from), [0, 5, 10]);
+    const done = fixPart(s, s.parts[1].id, 'Tobin gave the brass key to Isolde at the mill. It rained.');
+    assert.deepEqual(done.gone.map(p => p.id), [f.id]);
+    assert.doesNotMatch(soFarText(s), /Mara/);
+    assert.match(soFarText(s), /key to Isolde/);
+    addFold(s, nextFold(s, 1), 'Much happened.');
+    assert.doesNotMatch(detailsText(s, { queries: ['Who has the brass key from the mill?'], score: wordScores }), /Mara/);
+    assert.equal(undoFix(s, done), true);
+    assert.deepEqual(snap(s), before, 'undo brings the old fold back, and the one written since goes');
+    assert.equal(undoFix(s, { ...done, after: 'other words' }), false);
+});
+
+test('a fix reaches folds of folds', () => {
+    const { s } = five();
+    const f = addFold(s, s.parts.slice(0, 2), 'One.');
+    const g = addFold(s, [f, s.parts[2]], 'Two.');
+    assert.deepEqual(foldsOver(s, s.parts[0].id).map(p => p.id).sort(), [f.id, g.id].sort());
+    const before = snap(s);
+    const done = fixPart(s, s.parts[0].id, 'Fixed.');
+    assert.equal(standing(s).length, 5);
+    assert.equal(undoFix(s, done), true);
+    assert.deepEqual(snap(s), before);
+});
+
+test('a fold written by hand can be kept, and what lies under it goes with it later', () => {
+    const { s } = five();
+    const f = addFold(s, s.parts.slice(0, 2), 'One.');
+    const g = addFold(s, [f, s.parts[2]], 'Two.');
+    fixPart(s, g.id, 'Mine.');
+    const before = snap(s);
+    const done = fixPart(s, s.parts[0].id, 'Fixed.', { keepHand: true });
+    assert.deepEqual(standing(s).map(p => p.id), [g.id, s.parts[3].id, s.parts[4].id]);
+    assert.equal(s.parts.find(p => p.id === f.id).stale, true);
+    assert.equal(normalizeSoFar(JSON.parse(JSON.stringify(s))).parts.find(p => p.id === f.id).stale, true);
+    assert.equal(undoFix(s, done), true);
+    assert.deepEqual(snap(s), before);
+    fixPart(s, s.parts[0].id, 'Fixed.', { keepHand: true });
+    removePart(s, g.id);
+    assert.equal(standing(s).length, 5, 'the old fold under it told the old words, so it does not come back');
+});
+
+test('taking a part away can be undone until its messages are told again', () => {
+    const { chat, s } = five();
+    addFold(s, nextFold(s, 1), 'All.');
+    const before = snap(s);
+    const done = removePart(s, s.parts[1].id);
+    assert.equal(coveredIds(s).has(6), false);
+    assert.equal(undoFix(s, done), true);
+    assert.deepEqual(snap(s), before);
+    const again = removePart(s, s.parts.find(p => p.from === 5).id);
+    addPart(s, { ids: [5, 6], keys: [5, 6].map(i => messageKey(chat[i])), text: 'New.' });
+    assert.equal(undoFix(s, again), false);
+});
+
+test('a message edited after it was told shows, also after another one is deleted, until it is told again', () => {
+    const { chat, s } = five();
+    assert.equal(stampPrints(s, chat), 5);
+    assert.equal(stampPrints(s, chat), 0, 'only parts that have none');
+    const p = s.parts[1];
+    assert.deepEqual(editedSince(p, chat), []);
+    chat[6].mes = ` ${chat[6].mes}\n`;
+    assert.deepEqual(editedSince(p, chat), [], 'spaces are no edit');
+    chat[6].mes = 'Something else.';
+    assert.deepEqual(editedSince(p, chat), [6]);
+    chat.splice(5, 1);
+    alignSoFar(s, chat);
+    assert.deepEqual(editedSince(p, chat), [5]);
+    const done = fixPart(s, p.id, p.text, { prints: printsOf(p, chat) });
+    assert.deepEqual(editedSince(p, chat), []);
+    assert.equal(p.hand, false);
+    undoFix(s, done);
+    assert.deepEqual(editedSince(p, chat), [5]);
+    assert.equal(messagePrint({ mes: 'a  b' }), messagePrint({ mes: 'a b' }));
+});
+
+test('one sentence changes and the rest stays as it is', () => {
+    const t = 'Mara came to Harrow. "Stay," said Tobin.\nTobin gave Mara the key (known only to Mara, Tobin). It rained.';
+    assert.deepEqual(sentenceSpans(t).map(x => t.slice(x.start, x.end)), sentenceSpans(t).map(x => x.text));
+    assert.equal(sentenceSpans(t).length, 4);
+    assert.equal(replaceSentence(t, 2, 'Tobin kept the key.'), t.replace(/Tobin gave[^.]*\./, 'Tobin kept the key.'));
+    assert.equal(replaceSentence('One. Two. Three.', 1, ''), 'One. Three.');
+    assert.equal(replaceSentence('One. Two.', 0, ''), 'Two.');
+    assert.equal(replaceSentence('One. Two.', 9, 'x'), 'One. Two.');
+});
+
+test('a part ends where the place changes, once it is half full', () => {
+    const opts = { keepTokens: 5000, partTokens: 8000 };
+    const m = (cut) => sized(24).map((x, i) => ({ ...x, place: i < cut ? 'Mill' : 'Ferry' }));
+    assert.deepEqual(nextRun(m(5), new Set(), opts), [0, 1, 2, 3, 4]);
+    assert.equal(nextRun(m(2), new Set(), opts).length, 8, 'a short scene is told with the next one');
 });

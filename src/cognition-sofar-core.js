@@ -32,6 +32,9 @@ export const FOLD = 3;
 /** What tells one message from another: messages have no ID, and their numbers move when one is deleted. */
 export const messageKey = (m) => `${clean(m?.send_date)}|${clean(m?.name)}|${m?.is_user ? 1 : 0}`;
 
+/** What a message said when it was told, as a short mark, so a later edit shows. Spaces do not count. */
+export const messagePrint = (m) => hashString(clean(m?.mes).replace(/\s+/g, ' ')).toString(36);
+
 /* ---- what is kept ------------------------------------------------------------------------ */
 
 export function normalizePart(raw) {
@@ -40,11 +43,14 @@ export function normalizePart(raw) {
     const keys = (Array.isArray(raw.keys) ? raw.keys : []).filter(k => typeof k === 'string' && k).map(k => k.slice(0, 200));
     const of = (Array.isArray(raw.of) ? raw.of : []).filter(k => typeof k === 'string' && k);
     if (!raw.id || !text || (!keys.length && !of.length)) return null;
+    const prints = Array.isArray(raw.prints) && raw.prints.length === keys.length ? raw.prints.map(x => String(x ?? '').slice(0, 20)) : [];
     return {
         id: String(raw.id).slice(0, 60), level: Math.max(0, Math.min(20, Math.round(Number(raw.level)) || 0)), of,
         from: Math.max(0, Math.round(Number(raw.from)) || 0), to: Math.max(0, Math.round(Number(raw.to)) || 0),
         ids: (Array.isArray(raw.ids) ? raw.ids : []).filter(i => Number.isInteger(i) && i >= 0),
         keys, date: clean(raw.date).slice(0, 80), until: clean(raw.until).slice(0, 80), text, hand: raw.hand === true,
+        // prints: messagePrint of each of `keys`, as it was told. stale: a fold told from words that were fixed since, kept only under one written by hand.
+        prints, stale: raw.stale === true,
     };
 }
 
@@ -135,8 +141,9 @@ export function alignSoFar(soFar, chat) {
 /**
  * The next messages to write a part about, or null when none are due. The newest `keepTokens` of the chat stay word
  * for word. A part is written once there is enough for one, or when later messages are covered already (a gap).
+ * A part ends where the place changes once it is half full, so most parts tell of one scene.
  *
- * @param {{ id: number, tokens: number, hidden?: boolean }[]} messages every message that can be read, in order; hidden: SillyTavern does not send it
+ * @param {{ id: number, tokens: number, hidden?: boolean, place?: string }[]} messages every message that can be read, in order; hidden: SillyTavern does not send it
  * @param {Set<number>} covered
  * @param {{ keepTokens: number, partTokens: number }} opts
  */
@@ -148,6 +155,7 @@ export function nextRun(messages, covered, { keepTokens = 22000, partTokens = 80
     while (messages[end]?.hidden && messages.length - end > ALWAYS_KEEP) end++;
     const run = [];
     let size = 0;
+    let place = '';
     for (let i = 0; i < end; i++) {
         const m = messages[i];
         if (covered.has(m.id)) {
@@ -155,8 +163,10 @@ export function nextRun(messages, covered, { keepTokens = 22000, partTokens = 80
             continue;
         }
         if (run.length && (size + m.tokens > partTokens || run.length >= PART_MESSAGES)) return run;
+        if (run.length && m.place && place && m.place !== place && (size >= partTokens / 2 || run.length >= PART_MESSAGES / 2)) return run;
         run.push(m.id);
         size += m.tokens;
+        place = m.place || place;
     }
     return size >= partTokens * 0.8 || run.length >= PART_MESSAGES || (run.length && messages[end - 1].hidden) ? run : null;
 }
@@ -194,8 +204,8 @@ export function nextFold(soFar, budgetTokens) {
     return best?.group || null;
 }
 
-export function addPart(soFar, { ids, keys, date = '', until = '', text }) {
-    const part = { id: newId(), level: 0, of: [], ids: [...ids], keys, from: ids[0], to: ids[ids.length - 1], date, until, text, hand: false };
+export function addPart(soFar, { ids, keys, prints = [], date = '', until = '', text }) {
+    const part = { id: newId(), level: 0, of: [], ids: [...ids], keys, from: ids[0], to: ids[ids.length - 1], date, until, text, hand: false, prints, stale: false };
     soFar.parts.push(part);
     return part;
 }
@@ -203,25 +213,154 @@ export function addPart(soFar, { ids, keys, date = '', until = '', text }) {
 export function addFold(soFar, group, text) {
     const part = {
         id: newId(), level: Math.max(...group.map(p => p.level)) + 1, of: group.map(p => p.id), keys: [],
-        from: group[0].from, to: group[group.length - 1].to, date: group[0].date, until: group[group.length - 1].until || group[group.length - 1].date, text, hand: false,
+        from: group[0].from, to: group[group.length - 1].to, date: group[0].date, until: group[group.length - 1].until || group[group.length - 1].date, text, hand: false, prints: [], stale: false,
     };
     soFar.parts.push(part);
     return part;
 }
 
-/** Takes one part away, with every fold made from it. */
-export function removePart(soFar, id) {
-    soFar.parts = dropBroken(soFar.parts.filter(p => p.id !== id));
+/* ---- fixing it by hand ------------------------------------------------------------------- */
+
+/** Every fold made from a part, near or far. */
+export function foldsOver(soFar, id) {
+    const over = new Set([id]);
+    for (let grew = true; grew;) {
+        grew = false;
+        for (const p of soFar.parts) if (!over.has(p.id) && p.of.some(x => over.has(x))) { over.add(p.id); grew = true; }
+    }
+    over.delete(id);
+    return soFar.parts.filter(p => over.has(p.id));
 }
 
-/** Changes a part's words by hand. Folds made from it before keep theirs. */
-export function setPartText(soFar, id, text) {
+/** Every part a fold was made from, near or far. */
+function partsUnder(soFar, id) {
+    const out = new Set();
+    const byId = new Map(soFar.parts.map(p => [p.id, p]));
+    const walk = (x) => { for (const o of byId.get(x)?.of || []) if (!out.has(o)) { out.add(o); walk(o); } };
+    walk(id);
+    return soFar.parts.filter(p => out.has(p.id));
+}
+
+/** The parts a fold tells of that were written from the messages themselves, oldest first. */
+export const originalsOf = (soFar, id) => partsUnder(soFar, id).filter(p => !p.of.length).sort((a, b) => a.from - b.from);
+
+/** The fold that is sent in place of a part now, or null when the part is sent as it is. */
+export const shortOver = (soFar, id) => { const now = new Set(standing(soFar).map(p => p.id)); return foldsOver(soFar, id).find(p => now.has(p.id)) || null; };
+
+/** Folds told from old words go once no fold written by hand stands over them. */
+function dropStale(soFar) {
+    for (;;) {
+        const next = soFar.parts.filter(p => !p.stale || foldsOver(soFar, p.id).length);
+        if (next.length === soFar.parts.length) return;
+        soFar.parts = dropBroken(next);
+    }
+}
+
+/** Takes parts away with every fold made from them. Returns all that went. */
+function takeAway(soFar, ids) {
+    const before = soFar.parts;
+    soFar.parts = dropBroken(before.filter(p => !ids.has(p.id)));
+    dropStale(soFar);
+    const kept = new Set(soFar.parts.map(p => p.id));
+    return before.filter(p => !kept.has(p.id));
+}
+
+/**
+ * Takes one part away, with every fold made from it.
+ * @returns {{ gone: object[] }} what undoFix needs
+ */
+export function removePart(soFar, id) {
+    return { gone: takeAway(soFar, new Set([id])) };
+}
+
+/**
+ * Changes a part's words. A fold made from it told the old words, so it goes: the parts behind it are sent until a new
+ * one is written. With `keepHand`, a fold somebody wrote by hand stays.
+ *
+ * @param {object} soFar
+ * @param {string} id
+ * @param {string} text
+ * @param {{ keepHand?: boolean, hand?: boolean, prints?: string[]|null }} [opts] hand: false for words the model wrote again; prints: of the messages as they are now
+ * @returns {{ id: string, before: object, after: string, gone: object[], stale: string[] }|null} what undoFix needs, or null when nothing changed
+ */
+export function fixPart(soFar, id, text, { keepHand = false, hand = true, prints = null } = {}) {
     const part = soFar.parts.find(p => p.id === id);
     const t = clean(text).slice(0, PART_MOST * 2);
-    if (!part || !t) return null;
+    if (!part || !t || (t === part.text && !prints)) return null;
+    const before = { text: part.text, hand: part.hand, prints: part.prints };
+    const words = t !== part.text;
     part.text = t;
-    part.hand = true;
-    return part;
+    if (words) part.hand = hand;
+    if (prints) part.prints = prints;
+    if (!words) return { id, before, after: t, gone: [], stale: [] };
+    const over = foldsOver(soFar, id);
+    const byHand = keepHand ? over.filter(p => p.hand) : [];
+    // What a kept fold was made from has to stay as well.
+    const stay = new Set(byHand.flatMap(p => [p.id, ...partsUnder(soFar, p.id).map(x => x.id)]));
+    const stale = [];
+    for (const p of over) if (stay.has(p.id) && !p.hand && !p.stale) { p.stale = true; stale.push(p.id); }
+    return { id, before, after: t, gone: takeAway(soFar, new Set(over.filter(p => !stay.has(p.id)).map(p => p.id))), stale };
+}
+
+/**
+ * Takes a fix or a removal back, folds and all.
+ * @returns {boolean} false when the account moved on since, and then nothing changes
+ */
+export function undoFix(soFar, done) {
+    const part = done.id ? soFar.parts.find(p => p.id === done.id) : null;
+    if (done.id && part?.text !== done.after) return false;
+    const have = new Set(soFar.parts.map(p => p.id));
+    const back = (done.gone || []).filter(p => !have.has(p.id));
+    // A part written since for the same messages: both would tell them.
+    const covered = coveredIds(soFar);
+    if (back.some(p => !p.of.length && p.ids.some(i => covered.has(i)))) return false;
+    if (part) {
+        Object.assign(part, done.before);
+        // Folds told from the fix are as wrong now as the old ones were then.
+        takeAway(soFar, new Set(foldsOver(soFar, part.id).filter(p => !p.hand && !(done.stale || []).includes(p.id)).map(p => p.id)));
+    }
+    for (const id of done.stale || []) { const p = soFar.parts.find(x => x.id === id); if (p) p.stale = false; }
+    const byId = new Set(soFar.parts.map(p => p.id));
+    const folded = new Set(soFar.parts.flatMap(p => p.of));
+    for (const p of back.sort((a, b) => a.level - b.level)) {
+        if (!p.of.every(x => byId.has(x) && !folded.has(x))) continue;
+        soFar.parts.push(p);
+        byId.add(p.id);
+        p.of.forEach(x => folded.add(x));
+    }
+    return true;
+}
+
+/** Marks each told message as it reads now, for parts from before edits were noticed. Returns how many parts. */
+export function stampPrints(soFar, chat) {
+    let n = 0;
+    for (const p of soFar.parts) {
+        if (p.of.length || p.prints.length) continue;
+        p.prints = printsOf(p, chat);
+        n++;
+    }
+    return n;
+}
+
+/** The messages of a part, as [place in p.keys, number in the chat]. */
+function told(part, chat) {
+    const out = [];
+    let j = 0;
+    part.keys.forEach((k, i) => { if (j < part.ids.length && messageKey(chat[part.ids[j]]) === k) out.push([i, part.ids[j++]]); });
+    return out;
+}
+
+/** The prints of a part's messages as they read now; a message that is gone keeps the one it had. */
+export function printsOf(part, chat) {
+    const out = part.keys.map((k, i) => part.prints?.[i] || '');
+    for (const [i, id] of told(part, chat)) out[i] = messagePrint(chat[id]);
+    return out;
+}
+
+/** The numbers of the messages edited after a part was written from them. */
+export function editedSince(part, chat) {
+    if (!part.prints?.length) return [];
+    return told(part, chat).filter(([i, id]) => part.prints[i] && part.prints[i] !== messagePrint(chat[id])).map(([, id]) => id);
 }
 
 /* ---- the requests ------------------------------------------------------------------------ */
@@ -315,8 +454,32 @@ const COMMON = new Set('about after again already also another anything around a
 const TOLD_ALREADY = 0.85;
 
 const wordsOf = (s) => new Set(clean(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(x => x.length > 3));
+const SENTENCE_END = /\n+|(?<=[.!?]["'”’]?)\s+(?=[\p{Lu}"“])/u;
 /** A text in sentences. A mark in brackets stays with the sentence it follows. */
-const sentences = (text) => clean(text).split(/\n+|(?<=[.!?]["'”’]?)\s+(?=[\p{Lu}"“])/u).map(clean).filter(Boolean);
+export const sentences = (text) => clean(text).split(SENTENCE_END).map(clean).filter(Boolean);
+
+/** The sentences of a text with where each stands in it, so one can be changed and the rest stay as they are. */
+export function sentenceSpans(text) {
+    const src = String(text ?? '');
+    const out = [];
+    let at = 0;
+    for (const t of sentences(src)) {
+        const start = src.indexOf(t, at);
+        if (start < 0) continue;
+        at = start + t.length;
+        out.push({ text: t, start, end: at });
+    }
+    return out;
+}
+
+/** A text with one sentence put another way; '' takes it out. */
+export function replaceSentence(text, index, words) {
+    const src = String(text ?? '');
+    const s = sentenceSpans(src)[index];
+    if (!s) return src;
+    const w = clean(words);
+    return clean(w ? src.slice(0, s.start) + w + src.slice(s.end) : `${src.slice(0, s.start).replace(/[ \t]+$/, '')}${s.start ? ' ' : ''}${src.slice(s.end).replace(/^\s+/, '')}`);
+}
 
 /** How a sentence is known in the vector collection: by its text alone, so a sentence that did not change keeps its vector. */
 export const sentenceHash = (text) => hashString(clean(text));
