@@ -46,7 +46,7 @@ test('a conflict goes in when both sides are here, or one is here and the other 
     got = lines(w, ['dim'], 'The Eagles are training again.');
     assert.ok(got.get('dim').circles.includes(line), 'named by an alias');
     got = lines(w, ['dim', 'ded']);
-    assert.ok(!got.get('dim').circles.includes(line), 'only Blue Lions here, the Eagles unnamed');
+    assert.ok(!got.get('dim')?.circles.includes(line), 'only Blue Lions here, the Eagles unnamed');
 });
 
 test('a conflict with outsiders goes in with a non-member here, and a secret one only to members', () => {

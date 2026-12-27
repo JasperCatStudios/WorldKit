@@ -2,10 +2,11 @@
  * WorldKit Cognition: which family and circle facts go to the story model, and when (fork).
  *
  * The story model gets short sentences with names, one fact each, in the person's own section
- * of the Cognition block, under "Family:" and "Circles:". Never a tree, arrows or IDs. A fact
+ * of the Cognition block, under "Family:" and "Circles:". A circle several people here are in goes
+ * once, at the top of the block, with who is in it, their roles and what it is (sharedCircles). Never a tree, arrows or IDs. A fact
  * goes in when the scene or the recall search makes it matter, in this order:
  *
- *   1. Pairs in the scene: a family link or a shared circle between two people who are both there.
+ *   1. In the scene: a family link between two people who are both there, or a circle two or more of them are in.
  *   2. Named lately: a relative, a circle or a circle's alias named in the last messages (or the
  *      kin word, so "Where is your mother?" brings in the mother).
  *   3. Found by meaning: each fact is a small record in the Cognition vector collection, found
@@ -13,7 +14,8 @@
  *   4. Asked for by the agent: the recall agent (planned) gets the scene's close family and
  *      circle names (kinNamesForAgent) and its searches go through rule 3.
  *
- * Only public facts go here; secrets go under Secrets through syncKinSecrets.
+ * Only public facts go here; secrets go under Secrets through syncKinSecrets. The one exception is a secret
+ * circle whose members are here together: sharedCircles gives it as a line marked secret, naming who keeps it.
  *
  * Pure: no DOM, no SillyTavern imports.
  */
@@ -22,7 +24,7 @@ import { familyLines, personOf, kinWord, personKey } from './cognition-kin-core.
 import { standingLinesFor } from './cognition-standing-core.js';
 import { reputationLinesFor } from './cognition-reputation-core.js';
 import { conflictLinesFor, conflictNoteLines } from './cognition-conflicts-core.js';
-import { circlesOf, membershipSentence, sharedCircleSentence, isFormer, pathOf, membersOf, insideOf } from './cognition-circles-core.js';
+import { circlesOf, membershipSentence, sharedCircleLine, isFormer, pathOf, membersOf, insideOf } from './cognition-circles-core.js';
 import { isPlayerId } from './cognition-store-core.js';
 
 const fold = (s) => String(s ?? '').trim().toLowerCase();
@@ -95,9 +97,9 @@ export function circleNoteText(world, circleId, nameOf) {
     return parts.join(' ');
 }
 
-/** Other members of a circle to name in a line, public and current, without `me`. */
-function othersIn(world, circleId, me, nameOf, most = 5) {
-    const now = membersOf(world.circles, circleId, { viewer: null }).filter(m => m.key !== me && !isFormer(m.role));
+/** Other members of a circle to name in a line, public and current, without those in `but`. */
+function othersIn(world, circleId, but, nameOf, most = 5) {
+    const now = membersOf(world.circles, circleId, { viewer: null }).filter(m => !but.has(m.key) && !isFormer(m.role));
     const names = now.slice(0, most).map(m => nameOf(m.key)).filter(Boolean);
     if (!names.length) return '';
     const more = now.length - names.length;
@@ -135,6 +137,85 @@ export function kinFactRecords(worldName, world, nameOf, { family = true, circle
     return out;
 }
 
+/** Most shared circles written out for a scene, and how many of them say what they are about. */
+export const SHARED_MOST = 6;
+export const SHARED_FULL = 3;
+
+/** Whole sentences of a circle's "about" that fit in `max` characters; '' when not even the first does. */
+function aboutWithin(about, max) {
+    if (about.length <= max) return about;
+    const cut = about.slice(0, max + 1);
+    const end = Math.max(...['. ', '! ', '? '].map(x => cut.lastIndexOf(x)));
+    return end > 0 ? about.slice(0, end + 1) : '';
+}
+
+/**
+ * The circles two or more people of the scene are in, each once for the whole scene, those most of them share first.
+ *
+ * A public circle counts its public, current members. A secret circle counts only people who are there (not in `named`)
+ * and whose place in it all the others may know, and its line says who keeps it. When the same people share a circle and
+ * one inside it, only the inner one is written: its line says what it sits inside.
+ *
+ * @param {object} opts The scene's part of kinBlockLines' own, and:
+ *   named: people of `scene` who were only named, not heard lately. voices: only circles one of these is in (a request that
+ *   speaks for them), or null. secrets: false leaves secret circles out. full: how many circles say what they are about.
+ * @returns {{ world: string, circleId: string, ids: string[], keys: Set<string>, secret: boolean, line: string }[]}
+ */
+export function sharedCircles({
+    worlds, worldOf, roster, scene = [], recentText = '', similarity = null, threshold = 0.25, named = [], voices = null, secrets = true,
+    most = SHARED_MOST, full = SHARED_FULL, aboutMax = Infinity,
+}) {
+    const text = String(recentText || '');
+    const away = new Set(named);
+    const found = [];
+    for (const name of new Set(scene.filter(id => !isPlayerId(id)).map(worldOf))) {
+        const rec = worlds.get(name);
+        if (!rec?.world.circles?.length) continue;
+        const { circles } = rec.world;
+        // One person may be here twice, as a card and as the player: each counts once.
+        const here = new Map();
+        for (const id of scene) {
+            const key = roster.has(id) ? keyInWorld(rec.world, id, roster, rec.keyOf) : '';
+            if (key && !here.has(key)) here.set(key, id);
+        }
+        if (here.size < 2) continue;
+        const mine = [];
+        for (const circle of circles) {
+            if (circle.secret && !secrets) continue;
+            let who = membersOf(circles, circle.id, circle.secret ? {} : { viewer: null })
+                .filter(m => here.has(m.key) && !isFormer(m.role) && !(circle.secret && away.has(here.get(m.key))));
+            if (circle.secret) {
+                const seen = who.map(v => new Set(membersOf(circles, circle.id, { viewer: v.key }).map(m => m.key)));
+                who = who.filter(m => seen.every(s => s.has(m.key)));
+            }
+            if (who.length < 2 || (voices && !who.some(m => voices.includes(here.get(m.key))))) continue;
+            mine.push({ circle, who, keys: new Set(who.map(m => m.key)) });
+        }
+        const same = (a, b) => a.keys.size === b.keys.size && [...a.keys].every(k => b.keys.has(k));
+        for (const x of mine) {
+            const inner = insideOf(circles, x.circle.id);
+            // A secret inner circle does not stand in for the open one around it: others may know of that.
+            if (mine.some(y => inner.includes(y.circle) && y.circle.secret === x.circle.secret && same(x, y))) continue;
+            const { circle } = x;
+            const note = similarity ? similarity.get(circleNoteId(name, circle.id)) || 0 : 0;
+            const talked = [circle.name, ...circle.aliases].some(n => said(text, n)) || note >= threshold;
+            found.push({ ...x, name, rec, talked, note, depth: pathOf(circles, circle.id).length, size: membersOf(circles, circle.id).length });
+        }
+    }
+    found.sort((a, b) => Number(b.talked) - Number(a.talked) || b.who.length - a.who.length || b.depth - a.depth || a.size - b.size);
+    return found.slice(0, Math.max(0, most)).map(({ circle, who, keys, name, rec, note }, i) => {
+        const { world, nameOf, keyOf } = rec;
+        const idOf = new Map();
+        for (const id of scene) { const k = keyInWorld(world, id, roster, keyOf); if (keys.has(k) && !idOf.has(k)) idOf.set(k, id); }
+        const people = who.map(m => ({ name: roster.nameOf(idOf.get(m.key)) || nameOf(m.key), role: m.role, via: m.via, rank: m.rank }));
+        const path = pathOf(world.circles, circle.id).filter(c => circle.secret || !c.secret);
+        let line = sharedCircleLine(circle, people, { path, about: i < full ? aboutWithin(circle.about, aboutMax) : '' });
+        if (circle.secret) line = `Secret: ${line} Kept by ${listWords(people.map(p => p.name))}, who can speak of it when no one else can hear.`;
+        else if (note >= threshold) line += othersIn(world, circle.id, keys, nameOf);
+        return { world: name, circleId: circle.id, ids: [...idOf.values()], keys, secret: circle.secret, line };
+    });
+}
+
 /**
  * The Family and Circles lines of each person in the scene.
  *
@@ -144,11 +225,12 @@ export function kinFactRecords(worldName, world, nameOf, { family = true, circle
  *   A world's `standings` (standingsOf) adds how its circles stand with each other: said once, by the first person it is about,
  *   except a secret circle's, which stays with each of its members. secrets false leaves out what only members know: for one
  *   answer that speaks for several people.
+ *   shared: what sharedCircles gave for this scene. Someone named in one of those lines gets no line of their own about that circle.
  *   Its `reputations` (reputationsOf, keyed by roster ID) add what circles think of people, picked and said the same way.
  * @returns {Map<string, { family: string[], circles: string[] }>} By roster ID.
  */
 export function kinBlockLines({
-    worlds, worldOf, roster, scene = [], recentText = '', similarity = null, threshold = 0.25, most = 4, family = true, circles = true, secrets = true,
+    worlds, worldOf, roster, scene = [], recentText = '', similarity = null, threshold = 0.25, most = 4, family = true, circles = true, secrets = true, shared: together = [],
 }) {
     const out = new Map();
     if (!most || (!family && !circles)) return out;
@@ -194,11 +276,8 @@ export function kinBlockLines({
         }
         if (circles) {
             const shared = new Set();
-            for (const other of here) {
-                const line = sharedCircleSentence(world.circles, me, other, nameOf, null);
-                if (line && !shared.has(line)) { shared.add(line); rows.push({ part: 'circles', line, score: 3 }); }
-            }
             for (const entry of circlesOf(world.circles, me, { viewer: null })) {
+                if (together.some(x => x.world === name && x.circleId === entry.circle.id && x.keys.has(me))) continue;
                 const names = [entry.circle, ...entry.path].flatMap(c => [c.name, ...c.aliases]);
                 const named = names.some(n => said(text, n));
                 // A circle's own note found by meaning counts for everyone in it, also through a circle inside it.
@@ -209,7 +288,7 @@ export function kinBlockLines({
                 const current = !isFormer(entry.role);
                 let line = membershipSentence(nameOf(me), entry);
                 if ((named || note >= threshold) && entry.circle.about && current) line += ` ${entry.circle.name}: ${entry.circle.about.replace(/[.!?]*$/, '.')}`;
-                if (note >= threshold && current && !entry.circle.secret && !entry.secret) line += othersIn(world, entry.circle.id, me, nameOf);
+                if (note >= threshold && current && !entry.circle.secret && !entry.secret) line += othersIn(world, entry.circle.id, new Set([me]), nameOf);
                 rows.push({ part: 'circles', line, score });
             }
             // Conflicts between circles, or with everyone outside one (cognition-conflicts-core.js).

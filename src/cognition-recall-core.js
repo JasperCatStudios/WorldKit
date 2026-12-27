@@ -204,6 +204,12 @@ export const SHARED_HEADING = 'Known in the scene (only the people a line names 
 /** The heading of memories more than one person holds. */
 export const TOGETHER_HEADING = 'Remembered together:';
 
+/**
+ * The heading of the circles people here are in together. It stands before BOUNDARY_LINE and the lists of what is known, so
+ * a bond is not read as one more thing to keep quiet about; it says what the lines are for and asks for no mention.
+ */
+export const BONDS_HEADING = 'What people here belong to together (part of who they are to each other; it can color how they talk, act and think, whether or not anyone names it):';
+
 export const BOUNDARY_LINE = 'Each person knows only what is written under their own name, or on a line that names them. Nobody may use, hint at or know anything else.';
 
 /**
@@ -275,6 +281,7 @@ function perspectiveLines(group, roster) {
  *           inject: object, threshold?: number, halfLife?: number, moments?: number,
  *           kin?: Map<string, { family: string[], circles: string[] }>|null }} opts
  *   kin: each person's Family and Circles lines (kinBlockLines), already chosen and counted.
+ *   shared: the circles people here are in together (sharedCircles), each written once above everything else.
  *   agent: the recall agent's finds (cognition-agent-core.js), { lists: [{ id }][], extra }. After the two rounds,
  *   up to `extra` more memories go in, one per search in turn, each under the same rules as the rest: its holder
  *   is in the scene, it is not in view, not a near-copy of one kept and not summed up in one kept, and it fits.
@@ -288,7 +295,7 @@ function perspectiveLines(group, roster) {
  *             agent: { id: string, search: number }[], cut: number }}
  */
 export function buildCognitionBlock(store, roster, {
-    scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2, kin = null,
+    scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2, kin = null, shared = [],
     agent = null, feelings = null, holders: only = null, heading = '', secrets = true, deaths = [], named = [],
 } = {}) {
     // A persona card with the player's name is the player: one person, under the player's ID.
@@ -310,7 +317,17 @@ export function buildCognitionBlock(store, roster, {
     const nameOf = (id) => roster.nameOf(id) || '';
 
     // What is known: each fact once. What is still open: each loop once, naming who knows of it.
-    const known = sharedKnowledge(store, roster, ids, { recentText, most: inject?.knowledgePerCharacter ?? 4, holders: voices ? holders : away.size ? heard : null });
+    // A secret circle written above needs no second line, unless someone here who is not in that line knows of it too.
+    const bonds = (shared || []).filter(b => b.line && (secrets || !b.secret));
+    const told = new Set(store.events.filter((e) => {
+        const b = e.source?.type === 'kin' && bonds.find(x => x.secret && e.source.key === `kin:c:${x.world}:${x.circleId}`);
+        if (!b) return false;
+        const inLine = new Set(b.ids.map(canon));
+        const knows = [...(e.secret?.owners || []), ...(e.participants || []), ...(e.witnesses || []).map(w => w.id),
+            ...store.knowledge.filter(k => k.event_id === e.id).map(k => k.holder)];
+        return knows.every(id => inLine.has(id) || !ids.includes(id));
+    }).map(e => e.id));
+    const known = sharedKnowledge(told.size ? { ...store, events: store.events.filter(e => !told.has(e.id)) } : store, roster, ids, { recentText, most: inject?.knowledgePerCharacter ?? 4, holders: voices ? holders : away.size ? heard : null });
     const loopsMost = inject?.loopsPerCharacter ?? 3;
     const loopPick = new Map();
     if (loopsMost) {
@@ -367,6 +384,7 @@ export function buildCognitionBlock(store, roster, {
     ].filter(Boolean).join('\n');
     const header = () => [
         heading || '[WHAT EACH PERSON IN THE SCENE REMEMBERS, AND HOW EACH SEES THE OTHERS]',
+        bonds.length ? `${BONDS_HEADING}\n${bonds.map(b => `- ${b.line}`).join('\n')}` : '',
         inject?.boundaries !== false ? BOUNDARY_LINE : '',
         deaths.length ? `${DEATHS_HEADING}\n${deaths.map(l => `- ${l}`).join('\n')}` : '',
         facts.length ? `${SHARED_HEADING}\n${facts.map(f => `- ${f.line}`).join('\n')}` : '',
@@ -480,7 +498,7 @@ export function buildCognitionBlock(store, roster, {
         id: p.id, name: p.name, kept: p.kept.map(x => x.m.id), left: p.pool.filter(x => !p.kept.some(k => k.m === x.m)).length,
         agent: p.kept.filter(x => x.agent).map(x => x.m.id),
     }));
-    if (!sections.length && !togetherText && !facts.length && !loopItems.length && !deaths.length) return { text: '', tokens: 0, people: summary(), agent: [], cut };
+    if (!sections.length && !togetherText && !facts.length && !loopItems.length && !deaths.length && !bonds.length) return { text: '', tokens: 0, people: summary(), agent: [], cut };
     const text = [top, togetherText, ...sections].filter(Boolean).join('\n\n');
     return { text, tokens: tokens(text), people: summary(), agent: agentAdded, cut };
 }

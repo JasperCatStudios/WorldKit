@@ -113,7 +113,7 @@ async function build({ store, settings, mine, roster, speaking, others, several,
         weights: settings.inject.weights,
         feelings: settings.emotions ? feelingsForRecall(store.feelings, roster.canon || ((id) => id)) : null,
         deaths: deathsForBlock(store, roster, recentText, 4),
-        kin: kinLinesForBlock({ scene: [...speaking, ...others], recentText, similarity, threshold, most: VOICE_KIN, secrets: !several }),
+        ...kinLinesForBlock({ scene: [...speaking, ...others], recentText, similarity, threshold, most: VOICE_KIN, secrets: !several, voices: speaking, short: true }),
     };
     if (!settings.loops) recallStore = { ...recallStore, loops: [] };
     const budget = several ? mine.groupBudget : mine.budget;

@@ -13,7 +13,7 @@ import { normalizeWorld, kinNames, kinTies, worldToFile, worldFromFile, mergeWor
 import {
     storyWorld, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets,
 } from './cognition-kin-story-core.js';
-import { kinBlockLines, kinFactRecords, kinNamesForAgent } from './cognition-kin-recall-core.js';
+import { kinBlockLines, sharedCircles, kinFactRecords, kinNamesForAgent } from './cognition-kin-recall-core.js';
 import { addRecord, removeRecord, undoOne } from './cognition-store-core.js';
 import { standingsOf, fightPairs, dropFightStanding, addToStart, dropStandingChanges, STANDING_SIZES, standingKey } from './cognition-standing-core.js';
 import { reputationsOf, setReputationStart, reputationStart, dropReputationChanges, reputationKey } from './cognition-reputation-core.js';
@@ -194,16 +194,20 @@ export function kinTiesForChat() {
     return out;
 }
 
-/** The Family and Circles lines for the block. `most`: at most this many a person, when fewer than the setting. */
-export function kinLinesForBlock({ scene, recentText, similarity, threshold, most: only = null, secrets = true }) {
+/**
+ * The family and circle facts for the block: { kin: each person's own lines, shared: the circles people here are in together }.
+ * `most`: at most this many lines a person, when fewer than the setting. `named`, `voices` and `short` (less room) as sharedCircles has them.
+ */
+export function kinLinesForBlock({ scene, recentText, similarity, threshold, most: only = null, secrets = true, named = [], voices = null, short = false }) {
     const on = kinOn();
-    if (!on.any) return null;
+    if (!on.any) return { kin: null, shared: [] };
     const most = Math.min(cognitionSettings().inject.kinPerCharacter, only ?? Infinity);
-    return kinBlockLines({
+    const base = {
         worlds: new Map([...chatWorlds()].map(([name, rec]) => [name, { ...rec, standings: on.circles ? chatStandings(rec.world) : null, reputations: reputationOn() ? chatReputations(rec.world) : null }])),
-        worldOf: worldOfId, roster: cognitionRoster(), scene, recentText, similarity, threshold, most, secrets,
-        family: on.family, circles: on.circles,
-    });
+        worldOf: worldOfId, roster: cognitionRoster(), scene, recentText, similarity, threshold, secrets,
+    };
+    const shared = on.circles && most > 0 ? sharedCircles({ ...base, named, voices, ...(short ? { most: 2, full: 1, aboutMax: 160 } : {}) }) : [];
+    return { kin: kinBlockLines({ ...base, most, shared, family: on.family, circles: on.circles }), shared };
 }
 
 /** The scene's close family and circle names, for the recall agent (phase R2 of the VectFox plan). */

@@ -561,15 +561,18 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
             if (c.secret) {
                 const all = membersOf(world.circles, c.id).filter(m => countsIn(world.circles, c.id, m.key));
                 const names = all.map(m => nameOf(m.key)).filter(Boolean);
+                const what = c.about ? ` What it is: ${c.about.replace(/[.!?]*$/, m => m || '.')}` : c.kind ? ` It is ${/^[aeiou]/i.test(c.kind) ? 'an' : 'a'} ${c.kind}.` : '';
                 const owners = [...new Set(all.map(m => rid(m.key)).filter(inCast))];
-                if (names.length) want(`kin:c:${name}:${c.id}`, { summary: `${listNames(names)} ${names.length > 1 ? 'are members' : 'is a member'} of ${c.name}, which is kept secret.`, owners, knowers: [] });
+                if (names.length) want(`kin:c:${name}:${c.id}`, { summary: `${listNames(names)} ${names.length > 1 ? 'are members' : 'is a member'} of ${c.name}, which is kept secret.${what}`, owners, knowers: [] });
             }
             for (const m of c.members) {
                 if (!m.secret || c.secret || isFormer(m.role)) continue;
                 const who = rid(m.key);
-                if (!inCast(who)) continue;
+                // The player keeps no knowledge of their own here: their secret place is kept by the leaders who know of it.
+                const player = isPlayerId((roster.canon || ((id) => id))(who));
+                if (!inCast(who) && !player) continue;
                 const leaders = c.members.filter(x => isLead(x.role) && !x.secret && x.key !== m.key).map(x => rid(x.key)).filter(inCast);
-                want(`kin:m:${name}:${c.id}:${m.key}`, { summary: `${nameOf(m.key)} is secretly ${m.role && fold(m.role) !== 'member' ? `the ${m.role}` : 'a member'} of ${c.name}.`, owners: [who], knowers: leaders });
+                want(`kin:m:${name}:${c.id}:${m.key}`, { summary: `${nameOf(m.key)} is secretly ${m.role && fold(m.role) !== 'member' ? `the ${m.role}` : 'a member'} of ${c.name}.`, owners: inCast(who) ? [who] : leaders, knowers: inCast(who) ? leaders : [] });
             }
         }
     }

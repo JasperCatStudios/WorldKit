@@ -195,7 +195,9 @@ export function circlesOf(circles, key, { viewer = undefined } = {}) {
         const m = c.members.find(x => x.key === key);
         if (!m) continue;
         if (viewer !== undefined && !canSee(circles, c, m, viewer)) continue;
-        out.push({ circle: c, role: m.role, secret: m.secret || c.secret, path: pathOf(circles, c.id), member: m });
+        // A public circle inside a secret one never names the secret one to someone who may not know of it.
+        const path = pathOf(circles, c.id).filter(p => viewer === undefined || canSee(circles, p, null, viewer));
+        out.push({ circle: c, role: m.role, secret: m.secret || c.secret, path, member: m });
     }
     return out;
 }
@@ -224,28 +226,26 @@ export function membershipSentence(who, entry) {
 }
 
 /**
- * The smallest circle two people are both in, as one sentence, or '' when they share none the
- * viewer may know of: "Dimitri and Dedue are both in Blue Lions. Dimitri is the house leader."
+ * A circle several people here are in, as sentences: who of them is in it, what it is, their roles and what it is about.
+ * "Veta, Oswin and Notos are all in The Stormbound Tide, a pirate crew. Veta is the captain. What it is: smugglers who raid the empire."
+ * @param {object} circle
+ * @param {{ name: string, role: string, via: string, rank: number }[]} who
+ * @param {{ path?: object[], about?: string }} opts path: the circles it sits inside that may be named; about: '' leaves it out
  */
-export function sharedCircleSentence(circles, a, b, nameOf, viewer = a) {
-    const mine = circlesOf(circles, a, { viewer }).filter(x => !isFormer(x.role));
-    let best = null;
-    for (const x of mine) {
-        for (const c of [x.circle, ...x.path]) {
-            if (!countsIn(circles, c.id, b)) continue;
-            const theirs = membersOf(circles, c.id, { viewer }).find(m => m.key === b);
-            if (!theirs) continue;
-            const depth = pathOf(circles, c.id).length;
-            if (!best || depth > best.depth) best = { c, depth, theirs };
-            break;
-        }
-    }
-    if (!best) return '';
-    const [na, nb] = [nameOf(a), nameOf(b)];
-    if (!na || !nb) return '';
-    let line = `${na} and ${nb} are both in ${best.c.name}.`;
-    if (best.theirs.role && fold(best.theirs.role) !== 'member' && !isFormer(best.theirs.role)) line += ` ${nb} is ${roleWords(best.theirs.role)}.`;
-    return line;
+export function sharedCircleLine(circle, who, { path = [], about = circle.about } = {}) {
+    if (who.length < 2) return '';
+    const names = who.map(p => p.name);
+    const parts = [`${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} are ${who.length > 2 ? 'all' : 'both'} in ${circle.name}${pathWords(circle, path)}.`];
+    const low = lowestRank(circle);
+    const bits = who.map((p) => {
+        const rank = p.rank && low > 1 ? `rank ${p.rank} of ${low}` : '';
+        if (p.via) return `${p.name} is in it through ${p.via}`;
+        if (p.role && fold(p.role) !== 'member') return `${p.name} is ${roleWords(p.role)}${rank ? ` (${rank})` : ''}`;
+        return rank ? `${p.name} is ${rank}` : '';
+    }).filter(Boolean);
+    if (bits.length) parts.push(`${bits.join('; ')}.${who.some(p => p.rank) && low > 1 ? ' Rank 1 is the highest.' : ''}`);
+    if (about) parts.push(`What it is: ${about.replace(/[.!?]*$/, m => m || '.')}`);
+    return parts.join(' ');
 }
 
 /** Puts someone in a circle (or changes their role). Returns the member. A rank left out stays as it was. */

@@ -4,7 +4,7 @@ import {
     normalizeWorld, ensurePerson, relativesOf, kinNames, familyLines, kinTies, parentProblem, treeAround,
     worldToFile, worldFromFile, mergeWorld, personKey, addedTo, stillThere, takeOut, copyFits,
 } from '../src/cognition-kin-core.js';
-import { canNest, membersOf, circlesOf, membershipSentence, sharedCircleSentence, normalizeCircles } from '../src/cognition-circles-core.js';
+import { canNest, membersOf, circlesOf, membershipSentence, sharedCircleLine, normalizeCircles } from '../src/cognition-circles-core.js';
 import { makeRoster } from '../src/cognition-store-core.js';
 import { normalizeCognitionSettings } from '../src/cognition-settings-core.js';
 
@@ -120,7 +120,8 @@ test('circles nest without loops, and membership counts upward as via', () => {
     const { nameOf } = kinNames(w, cards);
     const mine = circlesOf(w.circles, personKey('dim'));
     assert.equal(membershipSentence('Dimitri', mine[0]), 'Dimitri is the house leader of Blue Lions, a house inside Officers Academy, inside Garreg Mach.');
-    assert.equal(sharedCircleSentence(w.circles, personKey('ded'), personKey('dim'), nameOf), 'Dedue and Dimitri are both in Blue Lions. Dimitri is the house leader.');
+const bl = w.circles.find(c => c.id === 'bl');
+    assert.equal(sharedCircleLine(bl, membersOf(w.circles, 'bl').map(m => ({ ...m, name: nameOf(m.key) }))), 'Dimitri and Dedue are both in Blue Lions, a house. Dimitri is the house leader.');
 });
 
 test('a world goes to a file by name and back onto other card IDs', () => {

@@ -12,7 +12,7 @@ import { buildCognitionBlock, pickScene, recentWindow } from './cognition-recall
 import { vectorSettings } from './vector-service.js';
 import { buildQueryText } from './vector-core.js';
 import { searchCognition, moduleInUse } from './vectors.js';
-import { kinLinesForBlock } from './cognition-kin.js';
+import { kinLinesForBlock, syncKinKnowledge } from './cognition-kin.js';
 import { runRecallAgent } from './cognition-agent.js';
 import { bestOf } from './cognition-agent-core.js';
 import { archivedCandidates, withMemories } from './cognition-archive-core.js';
@@ -68,6 +68,8 @@ export const lastCognitionSent = () => lastSent;
  */
 export async function buildCurrentCognition({ type = 'normal', search = true, testMessage = '' } = {}) {
     const none = { text: '', tokens: 0, people: [], scene: [], searched: false, error: '', agent: null };
+    // A circle or family secret edited since the last reply counts from this one on.
+    syncKinKnowledge();
     const store = cognitionStore();
     if (!store) return none;
     const settings = cognitionSettings();
@@ -156,7 +158,7 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         threshold,
         halfLife: inject.halfLife,
         // The recall agent's searches can find a circle's note or a family fact too: they count with the normal search's.
-        kin: kinLinesForBlock({ scene, recentText: recent.text, similarity: agent?.ran ? bestOf(similarity, agent.kin) : similarity, threshold: vectorSettings().threshold }),
+        ...kinLinesForBlock({ scene, named, recentText: recent.text, similarity: agent?.ran ? bestOf(similarity, agent.kin) : similarity, threshold: vectorSettings().threshold }),
         deaths: deathsForBlock(store, roster, recent.text),
         agent: agent?.ran ? { lists: agent.lists, extra: agent.extra } : null,
         feelings,

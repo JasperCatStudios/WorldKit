@@ -92,13 +92,13 @@ export const VOICE_KIN = 2;
  * @param {object} store
  * @param {object} roster makeRoster(...)
  * @param {{ voices: string[], present?: string[], recentText?: string, recentIds?: Set<number>|null, similarity?: Map<string, number>|null,
- *           kin?: Map|null, feelings?: object|null, budget?: number, group?: boolean, threshold?: number, halfLife?: number,
+ *           kin?: Map|null, shared?: object[], feelings?: object|null, budget?: number, group?: boolean, threshold?: number, halfLife?: number,
  *           weights?: object, causes?: boolean }} opts
  *   voices and present: roster IDs. group: several people answer in one request (secrets are left out); by default, more than one voice.
  * @returns {{ text: string, tokens: number, people: object[], voices: string[], present: string[] }} never over `budget` tokens
  */
 export function buildVoiceBlock(store, roster, {
-    voices = [], present = [], recentText = '', recentIds = null, similarity = null, kin = null, feelings = null, budget = 400, group = null,
+    voices = [], present = [], recentText = '', recentIds = null, similarity = null, kin = null, shared = [], feelings = null, budget = 400, group = null,
     threshold = 0.25, halfLife = 40, weights = DEFAULT_WEIGHTS, causes = false, deaths = [],
 } = {}) {
     if (!store || !roster) return EMPTY;
@@ -113,7 +113,7 @@ export function buildVoiceBlock(store, roster, {
     const room = Math.max(0, budget - (last ? tokens(last) + 1 : 0));
     const block = buildCognitionBlock(store, roster, {
         scene: [...speaking, ...others], holders: speaking, heading: voiceHeading(names), secrets: !several,
-        recentText, recentIds, similarity, kin, feelings, threshold, halfLife, moments: 1, deaths,
+        recentText, recentIds, similarity, kin, shared, feelings, threshold, halfLife, moments: 1, deaths,
         inject: voiceInject(room, speaking.length, { weights, causes }),
     });
     if (!block.text) return EMPTY;
