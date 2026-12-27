@@ -48,6 +48,9 @@ import { applyLoopPass, expireLoops } from './cognition-loops-story-core.js';
 import { pronounJobs, buildRewritePrompt, applyRewrites, rewriteBudget } from './cognition-pronoun-fix-core.js';
 import { namedText } from './cognition-extract-core.js';
 import { genderLookup, pronounKey } from './cognition-store-core.js';
+import { EXTRA_KEY, initCognitionFix, putFixesBack } from './cognition-fix.js';
+import { formsOn, formFor, openForm } from './ui-cognition-fix.js';
+import { isEditingIn, redrawWhenIdle } from './ui-edit-guard.js';
 
 /**
  * WorldKit Cognition: reading the story, the SillyTavern side (fork). After each reply the light
@@ -60,7 +63,6 @@ import { genderLookup, pronounKey } from './cognition-store-core.js';
  * request.
  */
 
-const EXTRA_KEY = 'worldkit_cognition';
 const PEOPLE_PER_READ = 16;
 
 const busy = new Set();
@@ -92,9 +94,14 @@ function remember(message, pass, value) {
     getContext()?.saveChat?.();
 }
 
-function forget(message) {
+/** Lets go of what was read from a message. keepFixes: it is only written on, so what a person put right in it still holds. */
+function forget(message, { keepFixes = false } = {}) {
     const slot = message?.extra?.[EXTRA_KEY];
-    if (slot) delete slot[String(message.swipe_id ?? 0)];
+    if (!slot) return;
+    const k = String(message.swipe_id ?? 0);
+    const fixes = keepFixes ? slot[k]?.fixes : null;
+    delete slot[k];
+    if (fixes) slot[k] = { fixes };
 }
 
 const speakerOfMessage = (m) => String(m?.name || '');
@@ -384,6 +391,7 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
                 noteLoopsSeen(s, text, messageId, roster.nameOf);
                 pruneLoops(s, { openMax: cs.loopsOpenMax, closedKeep: cs.loopsClosedKeep, halfLife: cs.inject.halfLife });
             }
+            putFixesBack(s, message, read);
             return found;
         });
         if (result?.dropped?.length) debugLog('Cognition: not kept from', key, result.dropped);
@@ -495,7 +503,9 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         const source = sourceOf(messageId, swipeId, message);
         const result = changeCognition((s) => {
             const read = beginRead(s, { key, pass: 'check', messageId, swipeId, sendDate: source.sendDate });
-            return applyCheck(s, answer, { pairs, roster, read, source, ties, date: dateAt(getContext()?.chat || [], messageId), strict: cognitionSettings().dropPronouns });
+            const done = applyCheck(s, answer, { pairs, roster, read, source, ties, date: dateAt(getContext()?.chat || [], messageId), strict: cognitionSettings().dropPronouns });
+            putFixesBack(s, message, read);
+            return done;
         });
         if (!result) return null;
         if (result.dropped.length) debugLog('Cognition: check changes not kept', result.dropped);
@@ -972,15 +982,31 @@ function undoButton(it, messageId) {
     return b;
 }
 
-/** The tracker under a message of what Cognition kept from it, in the look of the other trackers, each line with its own undo. */
+/** Opens the form that puts a row right, under it. */
+function editButton(it, message, messageId) {
+    const b = iconButton('fa-pen', it.kind === 'now' ? 'Raise or lower it' : 'Edit this', () => {
+        // Opened by hand, so it stays open when the next reply lands and once the form is saved.
+        sectionOpen.set(readKey(messageId, message.swipe_id ?? 0), true);
+        openForm(it, message, messageId, () => redraw(messageId));
+    });
+    b.classList.add('snpc-cog-edit-btn');
+    return b;
+}
+
+/** The tracker under a message of what Cognition kept from it, in the look of the other trackers, each line with its own edit and undo. */
 export function drawSection(mesEl) {
     if (!mesEl) return;
-    mesEl.querySelector(':scope .snpc-cog-section')?.remove();
+    const shown = mesEl.querySelector(':scope .snpc-cog-section');
+    const id = Number(mesEl.getAttribute('mesid'));
+    const message = getContext()?.chat?.[id];
+    // Someone is typing in a form of this reply: it is drawn again once they leave it.
+    if (shown && message && isEditingIn(shown) && formsOn(message, id).some(f => shown.contains(f.host) && f.host.contains(document.activeElement))) { redrawWhenIdle(shown, () => drawSection(mesEl)); return; }
+    // A form is put back as it was, with the focus on the button that had it.
+    const had = shown?.contains(document.activeElement) && document.activeElement.closest('.snpc-cog-fix') ? document.activeElement : null;
+    shown?.remove();
     showTextCopy(mesEl, 'COGNITION');
     const cs = cognitionSettings();
     if (!cs.showSection || !active()) return;
-    const id = Number(mesEl.getAttribute('mesid'));
-    const message = getContext()?.chat?.[id];
     const store = cognitionStore();
     if (!message || message.is_system || !store) return;
     const swipeId = message.swipe_id ?? 0;
@@ -994,7 +1020,8 @@ export function drawSection(mesEl) {
     if (newest) { const told = new Set(items.map(it => it.record?.id)); items.push(...chatDeaths().filter(d => !told.has(d.id)).slice(0, DEAD_MOST).map(d => ({ kind: 'dead', record: d }))); }
     const working = [...busy].some(k => !waiting.has(k) && (k.endsWith(`:${key}`) || k.endsWith(`:${key}:check`)));
     const failure = failures.get(key) || '';
-    if (!items.length && !working && !failure) return;
+    const forms = formsOn(message, id);
+    if (!items.length && !working && !failure && !forms.length) return;
 
     const roster = cognitionRoster();
     const section = el('div', 'snpc-cog-section sillynpc-tracker-section');
@@ -1017,32 +1044,46 @@ export function drawSection(mesEl) {
     head.append(caret, title, status);
     head.title = open ? 'Fold' : 'Show what Cognition kept from this message';
     if (groups.length) head.addEventListener('click', (e) => { e.stopPropagation(); sectionOpen.set(key, !open); redraw(id); });
-    const again = iconButton('fa-arrows-rotate', 'Read this message again (replaces what it kept)', () => runLightPass(id, { pulled: true, force: true }));
+    const again = iconButton('fa-arrows-rotate', 'Read this message again (replaces what it kept, except what you put right)', () => runLightPass(id, { pulled: true, force: true }));
     const check = iconButton('fa-people-arrows', 'Check relationships now', () => runCheck(id, { pulled: true, force: true }));
     check.style.marginLeft = 'auto';
     again.style.marginLeft = '0';
     bar.append(head, check, again);
     section.append(bar);
 
-    if (open && groups.length) {
+    if (open && (groups.length || forms.length)) {
         // A plain block like the other trackers', dressed in the chosen look; each row's slot then gets its undo button.
         const { html, rows } = cognitionBlockHtml(groups.map(g => ({
             title: g.title,
             kind: g.block,
             rows: g.items.map(it => ({ ...rowParts(it, roster, stands), item: it })),
         })));
-        if (html) {
+        if (html || forms.length) {
             const body = el('div', 'sillynpc-is-body snpc-cog-body');
-            body.innerHTML = dressBlock(html);
+            if (html) body.innerHTML = dressBlock(html);
+            section.append(body);
+            const left = new Set(forms);
             for (const slot of body.querySelectorAll('[data-cog-ref]')) {
                 const it = rows[Number(slot.getAttribute('data-cog-ref'))]?.item;
-                if (it?.record) slot.replaceWith(undoButton(it, id));
-                else slot.remove();
+                const form = it && formFor(forms, it);
+                if (form) {
+                    left.delete(form);
+                    const row = slot.parentElement;
+                    slot.remove();
+                    row.after(form.host);
+                } else if (it) {
+                    const acts = el('span', 'snpc-cog-row-acts');
+                    acts.append(editButton(it, message, id));
+                    if (it.record) acts.append(undoButton(it, id));
+                    slot.replaceWith(acts);
+                } else slot.remove();
             }
-            section.append(body);
+            // Its row went while the form was open (the message was read again): what was typed is still there to save.
+            for (const form of left) body.prepend(form.host);
         }
     }
     place(mesEl, section);
+    if (had?.isConnected && had !== document.activeElement) had.focus({ preventScroll: true });
 }
 
 function redraw(messageId) {
@@ -1082,6 +1123,7 @@ export function syncIdentityKnowledge() {
 /* ---- wiring -------------------------------------------------------------------------- */
 
 export function initCognitionExtract() {
+    initCognitionFix();
     eventSource.on(RIVALRY_REMOVED_EVENT, (fight) => { forgetFightStanding(fight); forgetFightDeaths(fight); });
     eventSource.on(WHO_CHOSEN_EVENT, async () => {
         const waited = [...unread.values()].filter(w => w.chatId === getContext()?.chatId).sort((a, b) => a.messageId - b.messageId);
@@ -1115,7 +1157,7 @@ export function initCognitionExtract() {
         if (!active()) return;
         const id = Number(messageId);
         const message = getContext()?.chat?.[id];
-        if (type === 'continue' && message) forget(message);
+        if (type === 'continue' && message) forget(message, { keepFixes: true });
         runLightPass(id, { force: type === 'continue' }).catch(err => console.warn(LOG_PREFIX, err));
     });
 

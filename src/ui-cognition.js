@@ -11,18 +11,19 @@ import { buildCognitionSettingsBox, buildCognitionReadingBox, buildCognitionPlac
 import { buildCognitionTidyBox } from './ui-cognition-tidy.js';
 import { buildFamiliesBox } from './ui-cognition-kin.js';
 import { renderFamilyTab, renderCirclesTab, familyTabsOn } from './ui-cognition-family.js';
-import { findPronouns } from './cognition-names-core.js';
-import { AWARENESS, METHODS, TRUTHS, EVENT_KINDS, MEMORY_KINDS, findRelationship, momentsOf, isPlayerId } from './cognition-store-core.js';
+import { MEMORY_KINDS, findRelationship, momentsOf, isPlayerId } from './cognition-store-core.js';
 import { MEMORY_KIND_WORDS, kindLabel, unsortedMemories } from './cognition-sort-core.js';
-import { personPicker, peoplePicker, quotesEditor } from './ui-cognition-pick.js';
+import { personPicker } from './ui-cognition-pick.js';
+import {
+    button, buildForm, swapIn, pickSource, whoKnewRows, askDropMemories, MEMORY_FIELDS, EVENT_FIELDS, SECRET_FIELDS, KNOWLEDGE_FIELDS, SIDE_FIELDS,
+} from './ui-cognition-form.js';
 import { renderLoops } from './ui-cognition-loops.js';
 import { renderDeaths, anyDeaths } from './ui-cognition-deaths.js';
 import { deathsOn } from './cognition-deaths.js';
 import { sortOldMemories, sorting, stopSorting } from './cognition-sort.js';
 import { rereadChat, learnLocalContext, planReread, rereadConnection, catchingUp, stopCatchUp, checkEventAgain } from './cognition-extract.js';
-import { AWARE_STATES, awarenessOf, peopleOfEvent } from './cognition-knowledge-core.js';
 import {
-    cognitionStore, cognitionRoster, castCharacters, currentPlayerId, addByHand, editByHand, removeByHand, forgetByHand, setEventAwarenessByHand,
+    cognitionStore, cognitionRoster, currentPlayerId, addByHand, editByHand, removeByHand, forgetByHand, setEventAwarenessByHand,
     undoRecord, setRelationshipByHand, setRulesByHand, putBackRelationship, applyTiesToCast, cognitionCounts,
     exportCognitionFile, importCognitionFile, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
@@ -65,16 +66,6 @@ const el = (tag, className, text) => {
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
-};
-
-const button = (label, onClick, { icon = '', title = '', danger = false } = {}) => {
-    const b = el('button', `menu_button snpc-cog-btn${danger ? ' is-danger' : ''}`);
-    b.type = 'button';
-    if (icon) b.append(el('i', `fa-solid ${icon}`));
-    if (label) b.append(el('span', '', label));
-    if (title) b.title = title;
-    b.addEventListener('click', (e) => { e.preventDefault(); onClick(); });
-    return b;
 };
 
 const say = (kind, text) => {
@@ -203,143 +194,12 @@ function reopenDetails(view, keys, keep) {
 function sourceWords(rec) {
     const s = rec?.source || {};
     if (s.type === 'chat') return s.messageId !== null && s.messageId !== undefined ? `read from message ${s.messageId}` : 'read from the story';
-    if (s.type === 'hand') return 'set by hand';
+    if (s.type === 'hand') return Number.isInteger(s.messageId) ? `read from message ${s.messageId}, put right by you` : 'set by hand';
     if (s.type === 'import') return 'imported';
     if (s.type === 'tie') return 'from a known tie';
     if (s.type === 'activity') return 'from an activity';
     if (s.type === 'identity') return 'from a hidden identity';
     return '';
-}
-
-const tagsToText = (tags) => (tags || []).join(', ');
-const textToTags = (text) => String(text || '').split(',').map(t => t.trim()).filter(Boolean);
-
-/**
- * What the pickers search: every character WorldKit knows and the player. Offered first, before
- * anything is typed: the player, this chat's cast, then anyone else who already has records here.
- */
-function pickSource(store, roster) {
-    const first = [currentPlayerId(), ...castCharacters().map(c => c.id)];
-    if (store) {
-        for (const r of [...store.memories, ...store.knowledge]) first.push(r.holder);
-        for (const r of [...store.relationships, ...store.moments]) first.push(r.from, r.to);
-        for (const e of store.events) first.push(...(e.secret?.owners || []));
-    }
-    return { people: roster.people, first: [...new Set(first)].filter(id => roster.has(id)), nameOf: roster.nameOf };
-}
-
-/* ------------------------------------------------------------------ the form builder */
-
-/**
- * A small form: fields of a few kinds, a Save and a Cancel. Text a person wrote is checked for
- * pronouns before it is saved; the first Save shows what was found, the second saves anyway.
- * Quotes are words said in the story, so they are left as written.
- *
- * Field kinds: text, textarea, number, select, check, tags, quotes, person, people. The last three
- * are pickers that search `people` (pickSource). A person field with `unlisted` also takes a name
- * typed for someone with no card.
- */
-function buildForm(fields, values, { onSave, onCancel, saveLabel = 'Save', people = [] }) {
-    const form = el('div', 'snpc-cog-form');
-    const inputs = new Map();
-    for (const f of fields) {
-        // A picker holds its own search box and buttons, which a label would focus on every click.
-        const wrap = el(['person', 'people', 'quotes'].includes(f.kind) ? 'div' : 'label', `snpc-cog-field snpc-cog-field-${f.kind}`);
-        const v = values?.[f.key];
-        let input;
-        if (f.kind === 'quotes') {
-            input = quotesEditor(people, v || []);
-        } else if (f.kind === 'textarea') {
-            input = el('textarea', 'text_pole');
-            input.rows = f.rows || 2;
-            input.value = v ?? '';
-        } else if (f.kind === 'number') {
-            input = el('input', 'text_pole');
-            input.type = 'number';
-            input.min = String(f.min ?? 0);
-            input.max = String(f.max ?? 100);
-            input.value = String(v ?? f.fallback ?? 50);
-        } else if (f.kind === 'select') {
-            input = el('select', 'text_pole');
-            for (const [k, label] of f.options) input.append(new Option(label, k));
-            input.value = v ?? f.options[0]?.[0] ?? '';
-        } else if (f.kind === 'check') {
-            input = el('input');
-            input.type = 'checkbox';
-            input.checked = Boolean(v);
-        } else if (f.kind === 'person') {
-            input = personPicker(people, v, { blank: f.blank || '(nobody)', allowUnlisted: Boolean(f.unlisted) });
-        } else if (f.kind === 'people') {
-            input = peoplePicker(people, v || []);
-        } else {
-            input = el('input', 'text_pole');
-            input.type = 'text';
-            input.value = f.kind === 'tags' ? tagsToText(v) : (v ?? '');
-        }
-        if (f.placeholder && 'placeholder' in input) input.placeholder = f.placeholder;
-        const head = el('span', 'snpc-cog-field-label', f.label);
-        if (f.hint) head.title = f.hint;
-        if (f.kind === 'check') wrap.append(input, head);
-        else wrap.append(head, input);
-        if (f.hint && f.kind !== 'check') wrap.append(el('small', 'notes', f.hint));
-        form.append(wrap);
-        inputs.set(f.key, { f, input });
-    }
-
-    const read = () => {
-        const out = {};
-        for (const [key, { f, input }] of inputs) {
-            if (f.kind === 'number') out[key] = Number(input.value);
-            else if (f.kind === 'check') out[key] = input.checked;
-            else if (f.kind === 'tags') out[key] = textToTags(input.value);
-            else if (['quotes', 'people', 'person'].includes(f.kind)) out[key] = input.value;
-            else out[key] = input.value.trim();
-        }
-        return out;
-    };
-
-    const warn = el('div', 'snpc-cog-warn');
-    warn.hidden = true;
-    let warned = '';
-    const bar = el('div', 'snpc-cog-formbar');
-    const save = button(saveLabel, () => {
-        const data = read();
-        const words = [];
-        for (const [key, { f }] of inputs) {
-            if (!['text', 'textarea', 'tags'].includes(f.kind) || f.noPronounCheck) continue;
-            const text = Array.isArray(data[key]) ? data[key].join(', ') : data[key];
-            for (const w of findPronouns(text)) if (!words.includes(w)) words.push(w);
-        }
-        const sig = words.join(',');
-        if (words.length && warned !== sig) {
-            warned = sig;
-            warn.hidden = false;
-            warn.textContent = `These words read like pronouns: ${words.join(', ')}. Cognition keeps names in place of he, she and they, so the model never mixes people up. `
-                + 'Write the names in, or press Save anyway.';
-            save.querySelector('span').textContent = 'Save anyway';
-            return;
-        }
-        try {
-            onSave(data);
-            // A saved form closes: an open form is kept through a redraw, so it would stay over the list.
-            onCancel?.();
-        } catch (err) {
-            warn.hidden = false;
-            warn.textContent = String(err?.message || err);
-        }
-    }, { icon: 'fa-check' });
-    bar.append(save);
-    if (onCancel) bar.append(button('Cancel', onCancel, { icon: 'fa-xmark' }));
-    form.append(warn, bar);
-    return form;
-}
-
-/** Shows `form` in place of `row` until it is saved or cancelled. */
-function swapIn(row, makeForm) {
-    const host = el('div', 'snpc-cog-editing');
-    const back = () => host.replaceWith(row);
-    host.append(makeForm(back));
-    row.replaceWith(host);
 }
 
 /* ------------------------------------------------------------------ the view */
@@ -616,24 +476,6 @@ function sortRow() {
 
 /* ------------------------------------------------------------------ memories */
 
-const MEMORY_FIELDS = [
-    { key: 'title', kind: 'text', label: 'Title', placeholder: 'Jeralt finds Byleth by the river' },
-    { key: 'type', kind: 'select', label: 'Kind', options: [...MEMORY_KINDS, 'scene', 'understanding'].map(k => [k, `${MEMORY_KIND_WORDS[k][0]}: ${MEMORY_KIND_WORDS[k][1]}`]) },
-    { key: 'summary', kind: 'textarea', label: 'Summary', hint: 'One or two sentences, from the holder\'s side, with names.' },
-    { key: 'narrative', kind: 'textarea', label: 'Full account', rows: 3, hint: 'Optional: what happened in more detail, from the holder\'s side, in the third person and with names. The exact words said go under Words said.' },
-    { key: 'quotes', kind: 'quotes', label: 'Words said', hint: 'Pick who said it, then the words, kept as said. Someone with no card can be typed in by name.' },
-    { key: 'impact', kind: 'text', label: 'Still affects them', hint: 'How it changes them now.' },
-    { key: 'cause', kind: 'text', label: 'What led to it' },
-    { key: 'result', kind: 'text', label: 'What came of it' },
-    { key: 'importance', kind: 'number', label: 'Importance (0 to 100)' },
-    { key: 'emotional_intensity', kind: 'number', label: 'Feeling (0 to 100)', fallback: 30 },
-    { key: 'emotions', kind: 'tags', label: 'Emotions', placeholder: 'relief, fear' },
-    { key: 'triggers', kind: 'tags', label: 'Brought back by', placeholder: 'river, the old sword', hint: 'Words that bring the memory back when the story mentions them. With vectors on, they only lift a memory that is already close in meaning.' },
-    { key: 'place', kind: 'text', label: 'Place' },
-    { key: 'date', kind: 'text', label: 'Story date', hint: 'When it happened in the story.' },
-    { key: 'pinned', kind: 'check', label: 'Always keep (never trimmed)' },
-];
-
 function renderMemories(body, { store, roster, people, who, name, redraw }) {
     if (isPlayerId(who)) {
         body.append(el('p', 'notes', 'Your memories are your own: Cognition keeps what the characters remember. Pick a character above.'));
@@ -736,34 +578,6 @@ function renderMemories(body, { store, roster, people, who, name, redraw }) {
 
 /* ------------------------------------------------------------------ events (shared by knowledge and secrets) */
 
-const options = (list, words = {}) => list.map(v => [v, words[v] || v]);
-
-const EVENT_FIELDS = [
-    { key: 'summary', kind: 'textarea', label: 'What happened', hint: 'With names: "Jeralt left the Church of Seiros after Byleth was born."' },
-    { key: 'kind', kind: 'select', label: 'Kind', options: options(EVENT_KINDS, { event: 'Something that happened', claim: 'Something someone said', background: 'Background', activity: 'An activity' }) },
-    { key: 'truth', kind: 'select', label: 'True?', options: options(TRUTHS, { true: 'True', false: 'False (a lie or a mistake)', unknown: 'Unknown' }) },
-    { key: 'by', kind: 'person', unlisted: true, label: 'Said by', blank: '(not something someone said)', hint: 'For something someone said: who said it. The others under Who took part heard it. Someone with no card can be typed in by name.' },
-    { key: 'narrative', kind: 'textarea', label: 'More detail', rows: 3 },
-    { key: 'quotes', kind: 'quotes', label: 'Words said', hint: 'Pick who said it, then the words, kept as said.' },
-    { key: 'participants', kind: 'people', label: 'Who took part', hint: 'Type part of a name or an alias and pick. This chat\'s cast is offered first.' },
-    { key: 'place', kind: 'text', label: 'Place' },
-    { key: 'date', kind: 'text', label: 'Story date', hint: 'When it happened in the story.' },
-];
-
-const SECRET_FIELDS = [
-    ...EVENT_FIELDS,
-    { key: 'owners', kind: 'people', label: 'Whose secret', hint: 'The people who keep it hidden. Anyone else who knows is on the Knowledge tab.' },
-];
-
-const KNOWLEDGE_FIELDS = [
-    { key: 'awareness', kind: 'select', label: 'How much they know', options: options(AWARENESS, { full: 'All of it', partial: 'Part of it', suspicion: 'A suspicion', rumor: 'A rumour' }) },
-    { key: 'method', kind: 'select', label: 'How they know', options: options(METHODS, { participant: 'Was there, took part', witness: 'Saw it', told: 'Was told', inference: 'Worked it out', document: 'Read it', rumor: 'Heard a rumour', background: 'Background (always knew)', creator: 'Set by the author' }) },
-    { key: 'source_char', kind: 'person', unlisted: true, label: 'Told by', blank: '(nobody in particular)', hint: 'Someone with no card can be typed in by name.' },
-    { key: 'believed_version', kind: 'textarea', label: 'What they believe, if different', hint: 'Leave empty when they believe what happened.' },
-    { key: 'confidence', kind: 'number', label: 'How sure (0 to 100)', fallback: 80 },
-    { key: 'explanation', kind: 'text', label: 'Note' },
-];
-
 function eventLine(store, roster, eventId) {
     const ev = store.events.find(e => e.id === eventId);
     if (!ev) return { ev: null, text: '(the event is gone)' };
@@ -781,59 +595,13 @@ function whoKnewEditor(ev, { store, roster, people }, back) {
     const host = el('div', 'snpc-cog-editing snpc-cog-whoknew');
     host.append(el('b', '', 'Who knew'));
     host.append(el('p', 'notes', 'Someone asleep, knocked out or hidden from was there but did not know: they keep no knowledge or memory of it, and the story is never told they know.'));
-    const rows = [];
-    const list = el('div');
-    const addRow = (id, stand = null) => {
-        if (!id || rows.some(r => r.id === id)) return;
-        const now = stand || awarenessOf(store, ev, id);
-        const line = el('div', 'snpc-cog-bar');
-        const pick = el('select', 'text_pole');
-        for (const st of AWARE_STATES) pick.append(new Option(st.label, st.id));
-        pick.value = now.state;
-        const part = el('input', 'text_pole');
-        part.placeholder = 'Which part';
-        part.value = now.part;
-        const from = el('select', 'text_pole');
-        from.append(new Option('(told by nobody in particular)', ''));
-        for (const p of people?.people || []) if (p.id !== id) from.append(new Option(`told by ${p.name}`, p.id));
-        from.value = now.from;
-        const show = () => { part.style.display = pick.value === 'saw_part' ? '' : 'none'; from.style.display = pick.value === 'told' ? '' : 'none'; };
-        pick.addEventListener('change', show);
-        show();
-        line.append(el('span', 'snpc-cog-field-label', roster.nameOf(id) || id), pick, part, from);
-        list.append(line);
-        rows.push({ id, start: now, pick, part, from });
-    };
-    // A persona card that is the player is listed once, as the player.
-    const canon = roster.canon || ((x) => x);
-    const merged = [...(roster.merged || [])].reduce((m, [card, to]) => m.set(to, [...(m.get(to) || []), card]), new Map());
-    const standOf = (id) => {
-        const own = awarenessOf(store, ev, id);
-        if (own.state !== 'none') return own;
-        for (const card of merged.get(id) || []) { const a = awarenessOf(store, ev, card); if (a.state !== 'none') return a; }
-        return own;
-    };
-    for (const id of [...new Set(peopleOfEvent(store, ev).map(canon))]) addRow(id, standOf(id));
-    host.append(list);
-    const more = el('select', 'text_pole');
-    more.append(new Option('Add someone…', ''));
-    for (const p of people?.people || []) more.append(new Option(p.name, p.id));
-    more.addEventListener('change', () => { addRow(more.value); more.value = ''; });
-    host.append(more);
+    const who = whoKnewRows(ev, { store, roster, people });
+    host.append(...who.nodes);
     const acts = el('div', 'snpc-cog-bar');
     acts.append(button('Save', async () => {
-        const changes = rows.map(r => ({ id: r.id, state: r.pick.value, part: r.part.value.trim(), from: r.from.value }))
-            .filter((c, i) => c.state !== rows[i].start.state || c.part !== rows[i].start.part || c.from !== rows[i].start.from);
+        const changes = who.changes();
         if (!changes.length) { back(); return; }
-        const lost = changes.filter(c => c.state === 'unaware' || c.state === 'none')
-            .flatMap(c => store.memories.filter(m => canon(m.holder) === c.id && m.event_id === ev.id));
-        let dropMemories = false;
-        if (lost.length) {
-            dropMemories = Boolean(await Popup.show.confirm(
-                `Also delete ${lost.length} ${lost.length === 1 ? 'memory' : 'memories'} of it?`,
-                `${[...new Set(lost.map(m => roster.nameOf(m.holder)))].join(', ')} did not know it happened, so a memory of it is wrong. Cancel keeps the memories and still saves who knew.`,
-            ));
-        }
+        const dropMemories = await askDropMemories(ev, changes, { store, roster });
         // Close the editor first: an open form is kept through a redraw, so it would stay over the list.
         back();
         setEventAwarenessByHand(ev.id, changes, { dropMemories });
@@ -841,7 +609,7 @@ function whoKnewEditor(ev, { store, roster, people }, back) {
     if (ev.source?.type === 'chat') {
         const again = button('Check again', async () => {
             const b = again;
-            const ok = await Popup.show.confirm('Read this message again?', `Message ${ev.source.messageId} is read anew with today's rules, so someone asleep is no longer one who knows. What was read from it before is replaced, edits by hand included. It costs one request on the Cognition connection.`);
+            const ok = await Popup.show.confirm('Read this message again?', `Message ${ev.source.messageId} is read anew with today's rules, so someone asleep is no longer one who knows. What was read from it before is replaced, except what you put right under the message itself. It costs one request on the Cognition connection.`);
             if (!ok) return;
             if (b) b.disabled = true;
             const out = await checkEventAgain(ev.id);
@@ -1070,13 +838,6 @@ function renderSecrets(body, { store, roster, people, who, name, redraw }) {
 }
 
 /* ------------------------------------------------------------------ relationships */
-
-const SIDE_FIELDS = [
-    { key: 'status', kind: 'text', label: 'Status', placeholder: 'Protective father', hint: 'A few words for where this side stands.' },
-    { key: 'stance_tags', kind: 'tags', label: 'Feelings', placeholder: 'fond, guarded' },
-    { key: 'summary', kind: 'textarea', label: 'In a sentence or two', hint: 'With names, from this side.' },
-    { key: 'moment', kind: 'textarea', label: 'Keep as a moment (optional)', hint: 'What happened that changed it. Kept in this side\'s history.' },
-];
 
 function renderSide(ctx, from, to) {
     const { store, roster, people } = ctx;

@@ -3914,8 +3914,23 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-section .snpc-cog-caret { font-size: 0.8em; width: 1em; opacity: 0.7; }
 .snpc-cog-section .sillynpc-is-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snpc-cog-body { padding: 2px 0; }
-.snpc-cog-body .snpc-cog-undo-btn { flex: none; opacity: 0.75; font-size: 0.85em; margin: 0; padding: 0 2px; }
-.snpc-cog-body .snpc-cog-undo-btn:hover { opacity: 1; }
+.snpc-cog-row-acts { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.snpc-cog-body .snpc-cog-undo-btn, .snpc-cog-body .snpc-cog-edit-btn { flex: none; opacity: 0.75; font-size: 0.85em; margin: 0; padding: 0 2px; }
+.snpc-cog-body .snpc-cog-undo-btn:hover, .snpc-cog-body .snpc-cog-edit-btn:hover { opacity: 1; }
+/* The form under a row keeps SillyTavern's own colours and letters, whatever look the tracker is in. */
+.snpc-cog-fix { margin: 0 0 8px; padding: 10px; text-align: left; font: 400 15px/1.45 var(--mainFontFamily, inherit); letter-spacing: normal; text-transform: none; color: var(--SmartThemeBodyColor, #dcdcd2); background: var(--SmartThemeBlurTintColor, #17171b); border: 1px solid var(--SmartThemeQuoteColor, #c9a227); }
+.snpc-cog-fix p.notes { margin: 0 0 6px; }
+.snpc-cog-fix .snpc-cog-more > summary { cursor: pointer; padding: 6px 0; }
+.snpc-cog-fix .snpc-cog-more > .snpc-cog-field { margin-top: 6px; }
+.snpc-cog-fix .snpc-cog-whoknew .snpc-cog-bar { flex-wrap: wrap; }
+.snpc-cog-fix .snpc-cog-whoknew select, .snpc-cog-fix .snpc-cog-whoknew input { flex: 1 1 160px; width: auto; min-width: 0; }
+@media (pointer: coarse) {
+    .snpc-cog-body .snpc-cog-undo-btn, .snpc-cog-body .snpc-cog-edit-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; font-size: 1em; }
+    .snpc-cog-row-acts { gap: 2px; margin: -4px -6px -4px 0; }
+    .snpc-cog-fix .snpc-cog-btn { min-height: 42px; }
+    /* Smaller letters make a phone zoom in on the box. */
+    .snpc-cog-fix .text_pole { font-size: 16px; }
+}
 .snpc-cog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* Cognition: the Story record tab */

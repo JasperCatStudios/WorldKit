@@ -181,12 +181,15 @@ export const isPlayerId = (id) => String(id || '').startsWith(PLAYER_PREFIX);
  * with the message's send date so a delete earlier in the chat cannot confuse it). hand: made or
  * fixed by hand. import: brought in from a file. activity: left by a finished activity. tie: set
  * from a known tie on a character's profile. identity: kept in step with a hidden identity's link.
+ *
+ * hand with a key: an entry put right under its reply (cognition-fix-core.js). It is the person's own wording, and
+ * still that reply's: a swipe, a regenerate or a delete takes it back with the rest. hand without one is nobody's but theirs.
  */
 export function normalizeSource(raw) {
     const s = isObj(raw) ? raw : {};
     const type = oneOf(s.type, SOURCE_TYPES, 'hand');
     const out = { type };
-    if (type === 'chat') {
+    if (type === 'chat' || (type === 'hand' && s.key && Number.isInteger(s.messageId))) {
         out.messageId = Number.isInteger(s.messageId) && s.messageId >= 0 ? s.messageId : null;
         out.swipeId = int(s.swipeId, 0, 100000, 0);
         out.key = str(s.key, 60) || (out.messageId === null ? '' : `${out.messageId}:${out.swipeId}`);
@@ -196,6 +199,9 @@ export function normalizeSource(raw) {
     }
     return out;
 }
+
+/** Whether a record was put right by hand under the reply it was read from, and so goes and comes back with that reply. */
+export const fixedInReply = (r) => r?.source?.type === 'hand' && Boolean(r.source.key);
 
 export const readKey = (messageId, swipeId) => `${messageId}:${swipeId ?? 0}`;
 
@@ -553,7 +559,7 @@ export function normalizeIndexEntry(raw) {
 
 /** The index line of a whole memory. */
 export function indexEntryOf(m) {
-    return normalizeIndexEntry({ ...m, hand: m?.source?.type === 'hand' });
+    return normalizeIndexEntry({ ...m, hand: m?.source?.type === 'hand' && !fixedInReply(m) });
 }
 
 /** The file's name and its index, repaired. Index lines are unique, and never the player's. */
@@ -917,7 +923,7 @@ export function noteSuperseded(store, read, rowId, by = '') {
 }
 
 /** Puts back rows marked out of date by one read (all of them, or only those replaced by one row). */
-function restoreSuperseded(store, read, by = null) {
+export function restoreSuperseded(store, read, by = null) {
     let n = 0;
     for (const x of [...read.superseded]) {
         if (by !== null && x.by !== by) continue;
@@ -977,8 +983,9 @@ export function revertRead(store, key, pass = null) {
                 if (line && !line.hand && dropFromIndex(store, a.id)) n++;
                 continue;
             }
-            // A record changed by hand since is the player's own now: unlink it rather than lose it.
-            if (rec.source?.type === 'hand') continue;
+            // A record changed by hand since is the player's own now: unlink it rather than lose it. One put right
+            // under this reply is still this reply's: its fix is kept on the message and comes back with it.
+            if (rec.source?.type === 'hand' && rec.source.key !== key) continue;
             if (removeRecord(store, a.kind, a.id)) n++;
         }
         for (const c of read.changed) {

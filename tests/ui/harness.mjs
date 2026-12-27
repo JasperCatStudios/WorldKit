@@ -43,6 +43,8 @@ const SPECIAL = {
     characters: '[]', chat: '[]', chat_metadata: '{}', this_chid: 'undefined', power_user: '{}', main_api: "'openai'",
     generateRaw: "async () => ''", generateQuietPrompt: "async () => ''",
     user_avatar: "'default_user.png'",
+    // The tracker blocks under a reply: SillyTavern cleans the HTML and runs its regexes over it. No regexes are set up here.
+    DOMPurify: '{ sanitize: (h) => h }', getRegexedString: '(s) => s', regex_placement: '{ AI_OUTPUT: 2 }', getRegexScripts: '() => []',
 };
 
 const STUB_HEAD = "const stub = new Proxy(function(){}, { get: (t,k) => k === 'then' ? undefined : (k === Symbol.toPrimitive ? () => '' : stub), apply: () => stub, construct: () => stub });\n";

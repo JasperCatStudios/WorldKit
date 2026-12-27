@@ -17,7 +17,7 @@ const el = (tag, className, text) => {
     return node;
 };
 
-const LOOP_FIELDS = [
+export const LOOP_FIELDS = [
     { key: 'kind', kind: 'select', label: 'Kind', options: LOOP_KIND_LIST.map(k => [k.id, `${k.label}: ${k.hint}`]) },
     { key: 'text', kind: 'textarea', label: 'What is left open', hint: 'One line, with names: "Jeralt promised Byleth to be back before the full moon."' },
     { key: 'quote', kind: 'text', label: 'Words said', noPronounCheck: true, hint: 'Optional: the words it was said in, as said.' },
@@ -29,7 +29,7 @@ const LOOP_FIELDS = [
     { key: 'pinned', kind: 'check', label: 'Always send while open (never trimmed)' },
 ];
 
-const HOW_HINT = { kept: 'It was done, paid or answered.', broken: 'It was not done, or was turned against.', dropped: 'Let go: nobody holds anyone to it now.', expired: 'Its time ran out.' };
+export const HOW_HINT = { kept: 'It was done, paid or answered.', broken: 'It was not done, or was turned against.', dropped: 'Let go: nobody holds anyone to it now.', expired: 'Its time ran out.' };
 
 function settleRow(loop, button, onDone) {
     const row = el('div', 'snpc-cog-settle');
