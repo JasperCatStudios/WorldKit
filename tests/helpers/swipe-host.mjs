@@ -106,10 +106,11 @@ export const page = { redraw() {} };
 /**
  * A swipe to the right past the last reply: writes a new one.
  * @param {string} text
- * @param {{ streaming?: boolean, search?: number, writing?: number, fail?: boolean, stopAt?: string }} [how] search: how long the memory
+ * @param {{ streaming?: boolean, search?: number, writing?: number, fail?: boolean, stopAt?: string, silent?: boolean }} [how] search: how long the memory
  *   search before the request takes. fail: the request fails, or is stopped before a word came. stopAt: streaming, stopped at this text.
+ *   silent: the connection broke there instead, which SillyTavern says nothing of (your own Stop does say the reply is there).
  */
-export async function swipeNew(text, { streaming = false, search = 0, writing = 3000, fail = false, stopAt = '' } = {}) {
+export async function swipeNew(text, { streaming = false, search = 0, writing = 3000, fail = false, stopAt = '', silent = false } = {}) {
     const id = chat.length - 1, m = chat[id], was = m.swipe_id;
     mesToSwipe(m);
     m.swipe_id = m.swipes.length;
@@ -121,7 +122,8 @@ export async function swipeNew(text, { streaming = false, search = 0, writing = 
         saveSwipe(m, '...');
         for (const part of [text.slice(0, 12), stopAt || text]) { await wait(writing / 2); m.mes = part; m.swipes[m.swipe_id] = part; m.swipe_info[m.swipe_id] = infoOf(m); }
     } else await wait(writing);
-    host.stopShown = false;
+    // Streaming and a failure hide the Stop button first; without streaming it goes once the reply is saved.
+    if (streaming || fail) host.stopShown = false;
     if (fail) {
         await bus.emit('GENERATION_STOPPED');
         await wait(400);   // the shake and the red flash
@@ -131,11 +133,12 @@ export async function swipeNew(text, { streaming = false, search = 0, writing = 
     }
     if (streaming) mesToSwipe(m);
     else m.mes = text, m.send_date = stamp();
-    if (!stopAt) {
+    if (!silent) {
         await bus.emit('MESSAGE_RECEIVED', id, 'swipe');
         await bus.emit('CHARACTER_MESSAGE_RENDERED', id, 'swipe');
     }
     if (!streaming) { m.swipes[m.swipe_id] = m.mes; m.swipe_info[m.swipe_id] = infoOf(m); }
+    host.stopShown = false;
 }
 
 /** A swipe to a reply that is already there. */

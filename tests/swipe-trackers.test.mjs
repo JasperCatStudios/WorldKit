@@ -101,9 +101,10 @@ check('a reader that is slow finishes on a swipe that is already there without w
     await swipeTo(2); await settle(); assert.deepEqual(shown(), all(70));
 });
 
-check('a swipe stopped midway keeps what was written, and that is what is read', async () => {
-    await swipeNew(`${text(80)} And then the wall came down on them.`, { streaming: true, stopAt: text(80) }); await settle();
+for (const silent of [false, true]) check(`a swipe ${silent ? 'cut off by a lost connection' : 'you stop midway'} keeps what was written, and that is what is read`, async () => {
+    await swipeNew(`${text(80)} And then the wall came down on them.`, { streaming: true, stopAt: text(80), silent }); await settle();
     assert.deepEqual(shown(), all(80));
+    assert.deepEqual([...host.asked].sort(), ['cognition 80', 'inventory 80', 'states 80', 'vitals 80'], 'each asks once');
 });
 
 check('an empty answer leaves the swipe unread, and the replies around it right', async () => {
@@ -120,7 +121,7 @@ check('a read asked for by hand comes back too, with reading by itself off', asy
 });
 
 check('stopped before a word came, the "..." that is left is not read', async () => {
-    await swipeNew('...', { streaming: true, stopAt: '...' }); await settle();
+    await swipeNew('...', { streaming: true, stopAt: '...', silent: true }); await settle();
     assert.deepEqual(host.asked, []); assert.deepEqual(shown().memories, []);
     await swipeTo(0); await settle(); assert.deepEqual(shown(), all(90)); assert.deepEqual(host.asked, []);
 });
