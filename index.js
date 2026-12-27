@@ -62,6 +62,7 @@ import { initSound } from './src/sound-runtime.js';
 import { initTagFilter } from './src/tag-filter.js';
 import { initInventorySection } from './src/inventory-section.js';
 import { initVectors } from './src/vectors.js';
+import { initLoreEntries } from './src/lore-entries.js';
 import { recordModuleLoad } from './src/module-panes.js';
 import { initImagePromptInjection } from './src/image-prompts.js';
 
@@ -347,6 +348,7 @@ jQuery(async () => {
             // so it finishes before any module reads its picks. Off by default; off changes nothing.
             try {
                 initVectors();
+                initLoreEntries();
             } catch (vectorsErr) {
                 console.error(LOG_PREFIX, 'initVectors failed', vectorsErr);
             }

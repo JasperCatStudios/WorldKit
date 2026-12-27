@@ -2,6 +2,7 @@ import { eventSource } from '../../../../events.js';
 import { Popup } from '../../../../popup.js';
 import { saveSettings } from './settings.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
+import { goTo } from './ui-nav.js';
 import { buildSettingToggle, buildSettingNumber, buildSettingSlider, buildSettingSelect } from './ui-shared.js';
 import {
     VECTOR_MODULES, VECTOR_DEFAULTS, INJECT_ROLES, VECTORIZE_CHOICES, vectorizeTargets, vectorizeDecision,
@@ -169,7 +170,7 @@ function recallNumber(moduleId, onChange) {
 /** Placement of the games, fights and phone block, for Advanced. */
 function placementSettings() {
     return [
-        el('p', 'notes', 'Where the brought-back games, fights and phone texts go in the story ("[EARLIER GAMES THAT MAY MATTER]", "[EARLIER FIGHTS THAT MAY MATTER]", "[EARLIER TEXTS WITH ... THAT MAY MATTER]"):'),
+        el('p', 'notes', 'Where the brought-back games, fights and phone texts go in the story ("[EARLIER GAMES THAT MAY MATTER]", "[EARLIER FIGHTS THAT MAY MATTER]", "[EARLIER TEXTS WITH ... THAT MAY MATTER]"), and the texts from Lore & Scenes:'),
         buildSettingNumber({ store: STORE, key: 'injectDepth', label: 'Messages Back', suffix: 'messages', help: '0 is right after the newest message. 0 to 100.' }),
         buildSettingSelect({
             store: STORE, key: 'injectRole', label: 'Role',
@@ -940,6 +941,9 @@ export function renderVectorsView(view) {
     view.append(buildMasterBox(rerender));
     view.append(amountControl(rerender));
     view.append(buildOverview(rerender));
+    const lore = el('div', 'snpc-vec-toolbar');
+    lore.append(el('span', '', 'Whole texts and lorebook entries have a page of their own.'), button('Lore & Scenes', 'fa-book-open', 'Paste a text or pick lorebook entries', () => goTo('lore')));
+    view.append(lore);
     view.append(buildVectorizeBox());
     view.append(buildTabs(rerender));
 

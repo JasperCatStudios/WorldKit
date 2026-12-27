@@ -7,8 +7,8 @@ import { LOG_PREFIX, debugLog } from './constants.js';
 import {
     VECTOR_MODULES, MODULE_IDS, moduleActive, vectorBadge, TEMPLATES, chunkThread, buildQueryText,
     ensureManifest, planSync, markInserted, markFailed, setEntryFlags, clearManifest, entryState,
-    manifestStatus, embedText, collectionId, phoneKey, hashString, retrievePicks, droppedNote, overFetch, withTimeout,
-    phoneThreadName, phoneRecallTargets, memoryVisibleIn, phoneMemoryText, buildPhoneRecall, shareHistory,
+    manifestStatus, embedText, collectionId, phoneKey, hashString, retrievePicks, selectTopK, droppedNote, overFetch, withTimeout,
+    forgetMissing, phoneThreadName, phoneRecallTargets, memoryVisibleIn, phoneMemoryText, buildPhoneRecall, shareHistory,
 } from './vector-core.js';
 import {
     vectorSettings, currentSource, insertItems, deleteHashes, listHashes, purgeCollection, service,
@@ -29,6 +29,8 @@ import { storyItems } from './cognition-story-core.js';
 import { hybridSimilarity } from './cognition-search-core.js';
 import { whenLabel, nowLine } from './phone-bridge.js';
 import { sceneClock } from '../modules/shim.js';
+import { loreList, loreBag } from './lore-entries-store.js';
+import { partsOf, searchKey } from './lore-entries-core.js';
 
 /**
  * Vectors for Worldkit's histories (fork): SillyTavern wiring.
@@ -75,6 +77,15 @@ function loadManifest(moduleId, scope, { persist = true } = {}) {
         if (reset) saveSettings();
         return manifest;
     }
+    if (moduleId === 'lore' && scope === 'all') {
+        // The entries of every chat are kept with the settings, and so is what is known of their vectors.
+        const bag = loreBag('all');
+        const { manifest, reset } = ensureManifest(bag?.manifest, { owner: 'every chat', model });
+        if (!bag || (!bag.manifest && !persist)) return manifest;
+        bag.manifest = manifest;
+        if (reset) saveSettings();
+        return manifest;
+    }
     const meta = chatMeta();
     if (!meta) return null;
     const bag = meta[META_KEY] && typeof meta[META_KEY] === 'object' ? meta[META_KEY] : null;
@@ -92,6 +103,11 @@ function loadManifest(moduleId, scope, { persist = true } = {}) {
 function storeManifest(moduleId, scope, manifest) {
     if (moduleId === 'phone') {
         vectorSettings().phoneManifests[phoneKey(scope)] = manifest;
+        saveSettings();
+        return true;
+    }
+    if (moduleId === 'lore' && scope === 'all') {
+        loreBag('all', true).manifest = manifest;
         saveSettings();
         return true;
     }
@@ -238,6 +254,13 @@ const ADAPTERS = {
         // the collection: the caller leaves a tombstone instead.
         remove: (entry) => (/^(kinfact:|ev_)/.test(String(entry.id)) ? TOMBSTONE : removeByHand('memory', entry.id)),
     },
+    lore: {
+        // One that is switched off is not listed, so its vectors go; its text stays on its list.
+        entries: (scope) => loreList(scope === 'all' ? 'all' : 'chat').filter(e => e.on && e.text.trim()).map(e => ({
+            id: e.id, text: searchKey(e), parts: () => partsOf(e.text, e.title), at: e.at, importance: 0, eligible: true, label: e.title, sub: '',
+        })),
+        remove: null,
+    },
 };
 
 /** The module's entries, or null when listing them failed (a sync then changes nothing, rather than forgetting them all). */
@@ -294,7 +317,12 @@ export function syncModule(moduleId, { mode = 'manual', scope = '', only = null,
         if (!manifest0) return { ...result, error: moduleId === 'phone' ? 'Choose a contact first.' : 'No chat is open.' };
         const entries = entriesOf(moduleId, scope);
         if (!entries) return { ...result, error: 'Its entries could not be read, so nothing was changed.' };
-        const { batchSize } = vectorSettings();
+        // A whole entry is many parts, so each goes by itself: a failure costs one, and the count moves.
+        const batchSize = moduleId === 'lore' ? 1 : vectorSettings().batchSize;
+        if (moduleId === 'lore' && entries.length) {
+            // SillyTavern's own "purge vectors" empties a collection without a word: what is not there is put back.
+            try { forgetMissing(manifest0, await listHashes(collectionFor(moduleId, scope, manifest0), { signal })); } catch { /* the insert below says what is wrong */ }
+        }
         const plan = planSync(moduleId, manifest0, entries, { mode, only });
         const manifest = plan.manifest;
         const collection = collectionFor(moduleId, scope, manifest);
@@ -454,9 +482,9 @@ export function panelData(moduleId, scope = '') {
     };
 }
 
-/** One line per module for the core tab. */
+/** One line per module for the core tab. Lore entries have a page of their own. */
 export function overview() {
-    return MODULE_IDS.map(id => {
+    return MODULE_IDS.filter(id => id !== 'lore').map(id => {
         if (id === 'phone') {
             const contacts = phoneContacts();
             const sum = { total: 0, vectorized: 0, stale: 0, errors: 0 };
@@ -661,6 +689,39 @@ export async function searchSoFarSentences(searches, { most = 40, floor = 0.4 } 
     } catch (err) {
         warnOnce('search', `Could not search the story so far by meaning, so its details are found by words this time. ${err?.message || err}`);
         return null;
+    }
+}
+
+/* ---- lore entries --------------------------------------------------------------------------- */
+
+/**
+ * The lore entries closest in meaning to each search, on both lists. Never throws.
+ *
+ * @param {string[]} searches
+ * @returns {Promise<{ lists: string[][][]|null, error: string }>} for each search, one list of entry IDs per place they are kept,
+ *   best first; null when nothing could be searched by meaning, and then words alone have to do.
+ */
+export async function searchLoreEntries(searches) {
+    const list = [...new Set((searches || []).filter(Boolean))];
+    if (!list.length || !moduleInUse('lore')) return { lists: null, error: '' };
+    const s = vectorSettings();
+    const places = ['', 'all'].map(scope => {
+        const manifest = loadManifest('lore', scope, { persist: false });
+        const any = Object.values(manifest?.entries || {}).some(r => r.vectorized && r.enabled && !r.deleted);
+        return any ? { manifest, collection: collectionFor('lore', scope, manifest) } : null;
+    }).filter(Boolean);
+    if (!places.length) return { lists: null, error: '' };
+    try {
+        const lists = await Promise.all(list.map(q => Promise.all(places.map(async (p) => {
+            // Many parts of one entry can come first: enough is asked for that others are heard too.
+            const found = await withTimeout(service.query(p.collection, q, overFetch(p.manifest, 10), s.modules.lore.threshold), s.timeoutMs);
+            return selectTopK(found, p.manifest, { topK: 10, threshold: s.modules.lore.threshold });
+        }))));
+        return { lists, error: '' };
+    } catch (err) {
+        const error = String(err?.message || err);
+        warnOnce('search', `Could not search your lore and scenes by meaning, so only their words were searched this time. ${error}`);
+        return { lists: null, error };
     }
 }
 

@@ -26,6 +26,8 @@ export const VECTOR_MODULES = Object.freeze({
     // Each memory is embedded by what it is about, never its quotes; a pick is sent whole, by
     // cognition-inject.js, in its own block with its own room (not a share of the history amount).
     cognition: { label: 'Cognition memories', scope: 'chat', noun: 'memory', nouns: 'memories' },
+    // Whole lorebook entries, on a page of their own (lore-entries-core.js). Scope '' is the open chat, 'all' every chat.
+    lore: { label: 'Lore and scenes', scope: 'chat', noun: 'entry', nouns: 'entries' },
 });
 export const MODULE_IDS = Object.freeze(Object.keys(VECTOR_MODULES));
 
@@ -67,6 +69,9 @@ export const VECTOR_DEFAULTS = Object.freeze({
         games: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
         combat: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
         cognition: Object.freeze({ enabled: false }),
+        // On from the start: with no entries added it does nothing, so the master switch is the only one to find.
+        // room and recall are its own, never a share of the history amount. A whole entry is dear, so a match must be closer.
+        lore: Object.freeze({ enabled: true, recall: 3, room: 6000, threshold: 0.4 }),
     }),
 });
 
@@ -118,6 +123,12 @@ export function normalizeVectorSettings(raw) {
             games: { enabled: Boolean(mod('games').enabled), recall: int(mod('games').recall, 1, 6, 2), amountTokens: ownAmount(mod('games').amountTokens) },
             combat: { enabled: Boolean(mod('combat').enabled), recall: int(mod('combat').recall, 1, 6, 2), amountTokens: ownAmount(mod('combat').amountTokens) },
             cognition: { enabled: Boolean(mod('cognition').enabled) },
+            lore: {
+                enabled: mod('lore').enabled !== false,
+                recall: int(mod('lore').recall ?? d.modules.lore.recall, 1, 20, d.modules.lore.recall),
+                room: int(mod('lore').room ?? d.modules.lore.room, 200, 200000, d.modules.lore.room),
+                threshold: num(mod('lore').threshold ?? d.modules.lore.threshold, 0, 1, d.modules.lore.threshold),
+            },
         },
         // Kept by reference: the phone's manifests live here, see vectors.js.
         phoneManifests: obj(r.phoneManifests),
@@ -869,7 +880,8 @@ export function planSync(moduleId, manifest, entries, { mode = 'manual', only = 
             rec.vectorized = false;
             rec.chunks = [];
         }
-        const pieces = chunkText(text, maxChars);
+        // An entry that knows its own parts (lore entries, by their headings and bullets) is searched by those.
+        const pieces = typeof e.parts === 'function' && !rec.text ? e.parts() : chunkText(text, maxChars);
         if (!pieces.length) continue;
         toInsert.push({
             id,
@@ -893,6 +905,26 @@ export function planSync(moduleId, manifest, entries, { mode = 'manual', only = 
         delete next.entries[id];
     }
     return { manifest: next, toDelete: [...new Set(toDelete)], toInsert };
+}
+
+/**
+ * Entries whose vectors are no longer in the collection (it was emptied outside WorldKit) count as not remembered, so the
+ * next sync puts them back. Changes the manifest; returns how many.
+ * @param {number[]} present every hash the collection holds
+ */
+export function forgetMissing(manifest, present) {
+    const have = new Set((present || []).map(Number));
+    let n = 0;
+    for (const rec of Object.values(manifest?.entries || {})) {
+        if (!rec.vectorized || rec.chunks.every(h => have.has(h))) continue;
+        // What is left of it goes first, so nothing is there twice.
+        manifest.pendingDelete = [...(manifest.pendingDelete || []), ...rec.chunks.filter(h => have.has(h))];
+        rec.vectorized = false;
+        rec.chunks = [];
+        rec.hash = 0;
+        n++;
+    }
+    return n;
 }
 
 /** Records a successful insert. */

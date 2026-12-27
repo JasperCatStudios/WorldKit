@@ -40,6 +40,7 @@ import { renamePersonFor as renameVitalsPerson } from './vitals.js';
 import { renderCognitionView } from './ui-cognition.js';
 import { renderContentKitView } from './ui-content-kit.js';
 import { renderVectorsView } from './ui-vectors.js';
+import { renderLoreEntriesView } from './ui-lore-entries.js';
 import { applyFactionTheme, buildFactionBanner, factionPalette, safeWorld } from './ui-faction.js';
 import { activeCombatType } from './combat-access.js';
 import { renderModulesView } from './ui-modules.js';
@@ -393,6 +394,8 @@ function settingsTabs() {
           ] },
         { id: 'connections', label: 'Connections', container: 'sillynpc-connections-view',
           render: v => renderConnectionsView(v) },
+        { id: 'lore', label: 'Lore & Scenes', container: 'sillynpc-lore-view',
+          render: v => renderLoreEntriesView(v) },
         { id: 'vectors', label: 'Vectors', container: 'sillynpc-vectors-view',
           render: v => renderVectorsView(v) },
         { id: 'prompts', label: 'Prompts', container: 'sillynpc-prompts-view',

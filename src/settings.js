@@ -420,6 +420,8 @@ export const defaultSettings = {
      * default - which is off. What is in each chat's collections is in the chat's metadata.
      */
     vectors: {},
+    /** Lore & Scenes: the whole texts kept for every chat (lore-entries-store.js). Those of one chat are in that chat. */
+    loreEntries: {},
     /**
      * The Scene module: where and when the story is (read from the scene header), the global location map
      * ({ id, name, world, parentId, aliases, background }) and background switching. Repaired in place on read by

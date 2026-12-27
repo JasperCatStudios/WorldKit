@@ -30,14 +30,15 @@ Worldkit makes a chat feel like a living world. Characters get their own portrai
 11. [Prompts tab](#prompts-tab)
 12. [Connections tab](#connections-tab)
 13. [Vectors](#vectors)
-14. [Writing Rules](#writing-rules)
-15. [Appearance](#appearance)
-16. [Content Kit](#content-kit)
-17. [Activities](#activities)
-18. [Advanced](#advanced)
-19. [Troubleshooting](#troubleshooting)
-20. [Credits and licences](#credits-and-licences)
-21. [Where to get help](#where-to-get-help)
+14. [Lore & Scenes](#lore--scenes)
+15. [Writing Rules](#writing-rules)
+16. [Appearance](#appearance)
+17. [Content Kit](#content-kit)
+18. [Activities](#activities)
+19. [Advanced](#advanced)
+20. [Troubleshooting](#troubleshooting)
+21. [Credits and licences](#credits-and-licences)
+22. [Where to get help](#where-to-get-help)
 
 ---
 
@@ -94,6 +95,7 @@ The menu has these tabs, in this order:
 | **Trackers** | Internal States, Vitals and Inventory. |
 | **World Management** | Your worlds, saved states, and import and export. |
 | **Connections** | Which AI connection each helper uses. |
+| **Lore & Scenes** | Whole texts, pasted or picked from a lorebook, that come back when the story touches on them. |
 | **Vectors** | Optional memory search over the story. |
 | **Prompts** | Every instruction Worldkit sends to a model, and what each costs. |
 | **Content Kit** | Download the Worldkit-Content repository, import pieces of it, and remove them again. |
@@ -1600,6 +1602,50 @@ The page also has memory kinds for **Rivalry**, **Combat**, **Games** and **Phon
 
 - Vectors runs its searches on a separate search service rather than through your chat's AI connection.
 - Each memory kind sends only as many matches as its own number allows.
+
+---
+
+## Lore & Scenes
+
+### What it is
+
+A list of whole texts that come back when the story touches on them: a scene you kept, a place, a history. Paste a text of your own, or pick entries from a lorebook. When one is found, the story gets all of it. Nothing is ever cut.
+
+### Why you might want it
+
+A lorebook entry only fires when one of its keywords is said. Here any line in a long text can bring it back, even when the story says it in other words.
+
+### Turn it on
+
+1. Open the Worldkit menu and go to **Lore & Scenes**.
+2. If it says that Vectors are off, press **Turn Vectors on**. It uses the same Ollama as the [Vectors](#vectors) page.
+
+### How to use it
+
+1. Press **Paste a text** and paste the whole thing. The title is taken from its first heading, and you can change it. Or press **Pick from a lorebook**, choose the book, tick the entries and press **Add**.
+2. Under **Use it in**, choose **This chat only** or **Every chat**. You can change this later on each text.
+3. Wait until it says **Ready to be found**.
+4. To check, type something you might say under **Try it**. It shows what would be sent.
+
+### What you will see
+
+- Each text has a tick box (off keeps it but does not use it), whether it is ready, about how many tokens it costs, and buttons to read, edit, move or remove it.
+- After a reply, a box at the top says which texts were sent, and which one was left out because there was no room.
+
+### Settings explained
+
+- **Room For These Texts**: how much of each story prompt they may take, 6,000 tokens to start with. A scene of 9,000 characters is about 2,300. A text goes in whole or not at all. One that can never fit says so in the list, with a button that makes enough room.
+- **Most Texts At Once** (More settings): at most this many in one reply, 3 to start with.
+- **How Close The Meaning Must Be** (More settings): raise it if texts come back that have little to do with the scene, and lower it if the right one does not come back.
+
+### Tips and gotchas
+
+- There is no length limit. A text is searched in small parts that follow its headings and bullets, so headings and bullets help.
+- Your lorebooks are only read, never changed. Edit an entry in the lorebook and the change is followed here. If SillyTavern sends an entry because of its keywords, it is not sent a second time.
+- Texts for this chat are kept in the chat's own file, so they go along when you rename, export or branch it. Texts for every chat are kept with Worldkit's settings. Clearing the vectors loses neither.
+- When Ollama does not answer, your texts are kept and can still be found by their exact words. With Vectors off, nothing is sent.
+- The story model is told that these are records for the narrator, and that a character only knows what they did, saw or were told.
+- With the recall agent on (Cognition), what it looks for is searched here too.
 
 ---
 

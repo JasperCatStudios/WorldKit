@@ -56,6 +56,9 @@ function peopleInStory(store, roster) {
 /** The last block that was set, for the preview and for "what was sent". */
 let lastSent = null;
 export const lastCognitionSent = () => lastSent;
+/** What the recall agent looked for before this reply, for the lore entries' own search (lore-entries.js). */
+let lastSearches = [];
+export const agentSearches = () => lastSearches;
 
 /**
  * The block as it would be sent now.
@@ -190,6 +193,7 @@ function clear() {
 
 /** Sets or clears the block. Never throws: a failure clears it. */
 export async function applyCognitionPrompt(type = 'normal') {
+    lastSearches = [];
     try {
         const settings = cognitionSettings();
         if (!getSettings().enabled || !settings.enabled || !settings.inject.enabled) {
@@ -198,6 +202,7 @@ export async function applyCognitionPrompt(type = 'normal') {
             return;
         }
         const block = await buildCurrentCognition({ type });
+        lastSearches = block.agent?.ran ? block.agent.searches : [];
         lastSent = block.text ? { ...block, at: Date.now() } : null;
         if (!block.text) { clear(); return; }
         const inject = settings.inject;
@@ -218,6 +223,7 @@ export function initCognitionInject() {
     });
     eventSource.on(event_types.CHAT_CHANGED, () => {
         lastSent = null;
+        lastSearches = [];
         clear();
     });
 }

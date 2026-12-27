@@ -22,6 +22,8 @@ const real = {
     saveChatDebounced: '() => {}', substituteParams: '(s) => String(s ?? "")', name1: '"Robin"',
     getRegexedString: '(s) => s', regex_placement: '{ AI_OUTPUT: 2 }', DOMPurify: '{ sanitize: (h) => h }',
     extension_prompt_types: '{ IN_CHAT: 1, IN_PROMPT: 0, BEFORE_PROMPT: 2 }', extension_prompt_roles: '{ SYSTEM: 0, USER: 1, ASSISTANT: 2 }',
+    setExtensionPrompt: '(key, value, position, depth, scan, role) => { globalThis.__host.prompts[key] = { value, position, depth, role }; }',
+    world_names: 'globalThis.__host.bookNames', loadWorldInfo: '(name) => globalThis.__host.openBook(name)', getRequestHeaders: '() => ({})',
 };
 const any = 'const any = new Proxy(function () {}, { get: (t, k) => (k === "then" ? undefined : k === Symbol.toPrimitive ? () => "" : any), apply: () => any, construct: () => any });';
 const ask = 'export const requestOnConnection = (...a) => globalThis.__host.ask(...a); export const requestOnProfile = requestOnConnection;';
@@ -61,7 +63,9 @@ const bus = {
 
 const chat = [];
 const context = { chat, chatId: 'chat-1', chatMetadata: {}, name1: 'Robin', name2: 'Story', saveMetadataDebounced() {}, async saveChat() {}, saveChatDebounced() {} };
-const host = globalThis.__host = { bus, context, settings: {}, asked: [], marks: [], log: [], hiddenStop: false, ask: async () => '', feeling: async () => '', stopShown: false };
+const host = globalThis.__host = { bus, context, settings: {}, asked: [], marks: [], log: [], hiddenStop: false, ask: async () => '', feeling: async () => '', stopShown: false,
+    // What was put in the prompt, by key; and the lorebooks, for the tests that have any.
+    prompts: {}, bookNames: [], openBook: async () => null };
 
 // Only what the readers look at without a page: the Stop button, and that no message is drawn (unless a test brings a page of its own).
 if (!globalThis.document) {

@@ -65,6 +65,7 @@ Click any picture to see it full size.
 - **Writing rules and delivery tags:** dialogue format, a ban list, and tags for how a line is said (whispered, shouted).
 - **Voices and sound effects:** lines read aloud with AllTalk, Chatterbox or ElevenLabs (the last two with emotion tags), and tappable sound chips.
 - **Vectors:** optional search through older parts of the story.
+- **Lore & Scenes:** whole texts, pasted or from a lorebook, that come back uncut when the story touches on them.
 - **Content Kit:** download and import worlds, packs, looks, sounds and more from the [content pack](docs/CONTENT-PACK.md).
 
 **Modules** (each has its own switch in Modules)

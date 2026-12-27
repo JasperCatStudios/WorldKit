@@ -2254,6 +2254,8 @@ const SYSTEM_EXCLUDED_ROOT = new Set([
     'imageBackend', 'geminiImageModel', 'imageSaveRoute',
     'loreProfileId', 'imageProfileId', 'combatProfileId', 'internalStatesProfileId', 'exploreProfileId', 'vitalsProfileId', 'inventoryProfileId', 'knivesProfileId', 'activitiesProfileId', 'cognitionProfileId', 'cognitionRecallProfileId', 'cognitionRereadProfileId', 'cognitionStoryProfileId',
     'wikiProfileId', 'wikiRead',
+    // Whole lorebook entries kept for every chat: somebody's own texts, not a world's settings.
+    'loreEntries',
     // Custom combat world types are a library, like the systems themselves: shared by all of them.
     'combatTypes', 'combatAbilities', 'combatEnemies', 'combatMissions', 'enemyPortraits', 'combatMaps', 'combatDrawnMaps', 'combatSpriteFolder', 'combatMounts',
     // The world type you are in the middle of making: switching System must not throw it away.
