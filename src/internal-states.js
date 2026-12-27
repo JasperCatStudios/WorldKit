@@ -220,7 +220,7 @@ export async function statesTextWhenReady(messageId) {
             await new Promise(resolve => setTimeout(resolve, 500));
         }
     }
-    return how === 'off' ? (placesOf(message) ? `NPC LOCATIONS (Explore)\n${placesOf(message).text}` : '') : statesTextOf(message);
+    return how === 'off' ? (placesOf(message)?.text ? `NPC LOCATIONS (Explore)\n${placesOf(message).text}` : '') : statesTextOf(message);
 }
 
 /** The newest stored state before a given message, for continuity. */

@@ -11,6 +11,7 @@ import { portableCombat, normalizeCombatBlock } from './combat-store.js';
 import { normalizeKnives } from './knives-core.js';
 import { prefsForExport, prefsFromRecord } from './likes-core.js';
 import { normalizeBirthday } from './calendar-core.js';
+import { normalizeStartPlace, startPlaceForExport } from './start-place-core.js';
 import { normalizeTies } from './cognition-relations-core.js';
 import { kinForCharacterFile, kinFromCharacterFile } from './cognition-kin.js';
 
@@ -36,6 +37,13 @@ import { kinForCharacterFile, kinFromCharacterFile } from './cognition-kin.js';
  * A file written by an older version still carries its portraits, and still gets them
  * back. Nothing in the reader assumes they are absent.
  */
+
+/** The starting place for a file: by the name the place has now, since it may have been renamed after it was picked. */
+function startPlaceForFile(raw) {
+    const s = normalizeStartPlace(raw);
+    const now = s && (getSettings().scene?.locations || []).find(l => l?.id === s.id)?.name;
+    return startPlaceForExport(now ? { ...s, name: now } : s);
+}
 
 /** The birthday for a file: who knows it goes by name, since ids are not the same on another install. */
 function birthdayForExport(raw) {
@@ -114,6 +122,7 @@ export async function serialiseCharacter(char) {
         // Likes and dislikes, only when there are any (a card without them is sent without the field).
         ...prefsForExport(char.prefs),
         ...birthdayForExport(char.birthday),
+        ...startPlaceForFile(char.startPlace),
         // The combat sheets under every world type, so a shared cast can fight at once.
         combat: portableCombat(char.combat),
         lore: await readLoreEntry(char),
@@ -238,6 +247,10 @@ function applyRecord(char, record, name) {
         const cards = getSettings().characters || [];
         char.birthday = { ...birthday, who: birthday.who.map(n => cards.find(c => c.name === n)?.id).filter(Boolean) };
     }
+
+    // Where they start, when the file says so: by name, looked up among the places here each time it is used.
+    const start = normalizeStartPlace(record.startPlace);
+    if (start) char.startPlace = { ...start, id: '' };
 
     // Combat sheets, when the file has them. A file without them leaves the card as it was.
     if (record.combat && typeof record.combat === 'object') char.combat = normalizeCombatBlock(record.combat);

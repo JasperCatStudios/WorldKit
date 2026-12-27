@@ -72,12 +72,23 @@ export const EXPLORE_PLACES_SYSTEM = [
     ...LOCATIONS_SECTION.map(l => l.replace(/^ {2}/, '')),
 ].join('\n');
 
+/** The system part when somebody has a starting place (start-place-core.js) the story has not moved them from. Without any it is the plain one. */
+export const explorePlacesSystem = (starting = '') => (starting ? EXPLORE_PLACES_SYSTEM.replace('\n\nTEMPLATE\n', [
+    '',
+    '- STARTING PLACES says where people are whom the story has not placed yet. It is the baseline for them, not something that happened.',
+    '- Leave out somebody of STARTING PLACES until the messages speak of them. Then write where the messages have them; when the messages do not say, it is their starting place.',
+    '',
+    'TEMPLATE',
+    '',
+].join('\n')) : EXPLORE_PLACES_SYSTEM);
+
 /**
  * The user part of Explore's request.
  * `present` and `scene` are the Scene module's own word on who is in the scene and where it is (its header): evidence, like the messages.
- * @param {{ places: { name: string, aliases?: string[] }[], people: string[], present?: string[], scene?: string, previous: string, recent: string, latest: string, speaker: string }} o
+ * @param {{ places: { name: string, aliases?: string[] }[], people: string[], present?: string[], scene?: string, previous: string, starting?: string, recent: string, latest: string, speaker: string }} o
+ *   starting: who is still where they start, one line for a place (start-place-core.js startLines)
  */
-export function explorePlacesPrompt({ places = [], people = [], present = [], scene = '', previous = '', recent = '', latest = '', speaker = '' } = {}) {
+export function explorePlacesPrompt({ places = [], people = [], present = [], scene = '', previous = '', starting = '', recent = '', latest = '', speaker = '' } = {}) {
     const placeLines = places.slice(0, 120).map(p => `- ${p.name}${p.aliases?.length ? ` (also: ${p.aliases.slice(0, 4).join(', ')})` : ''}`);
     return [
         'PLACES:',
@@ -91,6 +102,7 @@ export function explorePlacesPrompt({ places = [], people = [], present = [], sc
         'PREVIOUS LOCATIONS:',
         previous || '(none yet - this is the first turn)',
         '',
+        ...(starting ? ['STARTING PLACES (not placed by the story yet):', starting, ''] : []),
         recent ? `RECENT MESSAGES:\n${recent}\n` : '',
         `LATEST MESSAGE${speaker ? ` (${speaker})` : ''}:`,
         latest,
@@ -112,15 +124,39 @@ export function locationLines(raw) {
     return out.join('\n');
 }
 
-/** "Dimitri" is "Dimitri Alexandre Blaiddyd" when he is the only one of that first name. */
-function personOf(name, people) {
-    const key = fold(name);
-    if (!key) return '';
-    const same = people.find(p => fold(p) === key);
-    if (same) return same;
-    const first = people.filter(p => fold(p).split(' ')[0] === key.split(' ')[0]);
-    return first.length === 1 ? first[0] : '';
+/** How names are compared here. */
+export const foldName = fold;
+
+/**
+ * Who a name in the lines is, for these people: "Dimitri" is "Dimitri Alexandre Blaiddyd" when he is the only one of that first name.
+ * @returns {(name: string) => string} '' for somebody else
+ */
+export function personFinder(people) {
+    const exact = new Map(); const first = new Map(); const seen = new Map();
+    for (const p of people) {
+        const key = fold(p); const word = key.split(' ')[0];
+        if (!exact.has(key)) exact.set(key, p);
+        first.set(word, first.has(word) ? '' : p);
+    }
+    return (name) => {
+        if (!seen.has(name)) { const key = fold(name); seen.set(name, (key && (exact.get(key) || first.get(key.split(' ')[0]))) || ''); }
+        return seen.get(name);
+    };
 }
+
+/** The lines as { name, said }, as they are written. */
+export function locationsIn(text) {
+    const out = [];
+    for (const line of String(text ?? '').split('\n')) {
+        const m = /^\s*-?\s*(.+?)\s*\|\s*Location\s*:\s*(.+?)\s*$/i.exec(line);
+        if (m) out.push({ name: m[1], said: clip(m[2], 200) });
+    }
+    return out;
+}
+
+const saysOff = (head) => /\b(off (this|the) map|elsewhere|not on (this|the) map)\b/i.test(head);
+/** Whether a line's words say that nobody can tell. */
+export const isUnknownPlace = (said) => { const head = String(said ?? '').split(',')[0]; return !saysOff(head) && /^\s*(unknown|unclear|none|n\/a|\?+)\s*$/i.test(head); };
 
 /**
  * What the lines say, for one map: by person, the place they are in, or off the map, or unknown.
@@ -131,17 +167,14 @@ function personOf(name, people) {
  * @returns {Record<string, { where: string, off: boolean, unknown: boolean, doing: string, said: string }>} where is a place id, '' when none
  */
 export function readLocations(text, people, findPlace) {
-    const out = {};
-    for (const line of String(text ?? '').split('\n')) {
-        const m = /^\s*-?\s*(.+?)\s*\|\s*Location\s*:\s*(.+?)\s*$/i.exec(line);
-        if (!m) continue;
-        const name = personOf(m[1], people);
+    const out = {}; const who = personFinder(people);
+    for (const { name: raw, said } of locationsIn(text)) {
+        const name = who(raw);
         if (!name) continue;
-        const said = clip(m[2], 200);
         const head = said.split(',')[0];
         const doing = clip(said.includes(',') ? said.slice(said.indexOf(',') + 1) : '', 120);
-        const isOff = /\b(off (this|the) map|elsewhere|not on (this|the) map)\b/i.test(head);
-        const isUnknown = !isOff && /^\s*(unknown|unclear|none|n\/a|\?+)\s*$/i.test(head);
+        const isOff = saysOff(head);
+        const isUnknown = isUnknownPlace(said);
         const place = isOff || isUnknown ? null : (findPlace(head) || findPlace(said));
         out[name] = { where: place?.id || '', off: !isUnknown && !place, unknown: isUnknown, doing, said };
     }

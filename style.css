@@ -4676,6 +4676,27 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
     .snpc-likes-places .checkbox_label { min-height: 38px; }
 }
 
+/* ---- Fork additions: the Starting place tab (ui-start-place.js) ---- */
+.snpc-start { min-width: 0; }
+.snpc-start [hidden] { display: none; }
+.snpc-start-now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0; }
+.snpc-start-now > strong, .snpc-start-now > small { min-width: 0; overflow-wrap: anywhere; }
+.snpc-start-now > small { opacity: 0.75; }
+.snpc-start-now.is-missing > strong { text-decoration: underline dashed; text-underline-offset: 3px; }
+.snpc-start-clear.menu_button { width: auto; margin: 0 0 0 auto; white-space: nowrap; }
+.snpc-start > input.text_pole { width: 100%; box-sizing: border-box; min-height: 32px; margin: 0; }
+.snpc-start-list { display: flex; flex-direction: column; gap: 2px; max-height: min(320px, 45vh); overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; }
+.snpc-start-row { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; width: 100%; box-sizing: border-box; padding: 6px 10px; border: 1px solid transparent; border-radius: 5px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.snpc-start-row:hover, .snpc-start-row:focus-visible { background: rgba(128,128,128,.28); }
+.snpc-start-row.is-picked { border-color: var(--sillynpc-accent); background: rgba(128,128,128,.18); }
+.snpc-start-name { min-width: 0; overflow-wrap: anywhere; }
+.snpc-start-row > small { opacity: 0.7; overflow-wrap: anywhere; }
+@media (max-width: 700px), (pointer: coarse) {
+    .snpc-start > input.text_pole { min-height: 40px; font-size: 16px; }
+    .snpc-start-row { min-height: 40px; align-items: center; }
+    .snpc-start-clear.menu_button { min-height: 38px; box-sizing: border-box; }
+}
+
 /* ---- Lore & Scenes: whole texts, pasted or from a lorebook (ui-lore-entries.js) ---- */
 .snpc-lore { min-width: 0; }
 .snpc-lore h4 { margin: 0 0 8px; }

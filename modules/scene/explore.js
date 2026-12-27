@@ -128,14 +128,31 @@ function track(messageId, force = false) {
  * A swipe or a regenerate is writing the last reply again: what was read for it is not "last known".
  */
 export function applyPlacesPrompt(type = '') {
-    let text = '';
-    if (exploreTracksPlaces(getSettings())) {
-        const chat = getContext()?.chat || [];
-        const end = (type === 'regenerate' || type === 'swipe') && chat.length && !chat[chat.length - 1]?.is_user ? chat.length - 1 : chat.length;
-        text = placesNote(lastPlaces(chat, end));
-    }
-    try { placeWritingPrompt(PLACES_PROMPT, forStory(text), { depth: Number(getSettings().internalStatesInjectDepth ?? 1), name: 'Worldkit - Explore, where people are' }); } catch (err) { debugLog('Explore places prompt not placed', err); }
+    const text = exploreTracksPlaces(getSettings()) ? placesNote(lastPlaces(getContext()?.chat || [], lastEnd(type))) : '';
+    placePlaces(text);
     return text;
+}
+function lastEnd(type) {
+    const chat = getContext()?.chat || [];
+    return (type === 'regenerate' || type === 'swipe') && chat.length && !chat[chat.length - 1]?.is_user ? chat.length - 1 : chat.length;
+}
+function placePlaces(text) {
+    try { placeWritingPrompt(PLACES_PROMPT, forStory(text), { depth: Number(getSettings().internalStatesInjectDepth ?? 1), name: 'Worldkit - Explore, where people are' }); } catch (err) { debugLog('Explore places prompt not placed', err); }
+}
+
+/**
+ * The same with the starting places of the profiles (start-place-core.js), when anybody has one: they need the maps, which are read
+ * from files. SillyTavern waits for this before it puts the prompt together. When the maps cannot be read, what was placed stands.
+ */
+export async function applyStartPlaces(type = '') {
+    if (!exploreTracksPlaces(getSettings()) || !(getSettings().characters || []).some(c => c?.startPlace)) return;
+    try {
+        tracker ||= import('./explore-track.js');
+        const text = await (await tracker).storyPlaces(lastEnd(type));
+        // Switched off, or another chat, while the maps were read.
+        if (text === null || !exploreTracksPlaces(getSettings())) return;
+        placePlaces(text);
+    } catch (err) { console.warn('[Worldkit] Explore could not tell the story where people start', err); }
 }
 
 let attached = false;
@@ -146,7 +163,9 @@ export function initExplore() {
     // A background request (a summary, the expression classifier) or your own impersonated line is not told; the story reply is.
     eventSource.on(event_types.GENERATION_STARTED, (type, _o, dryRun) => {
         place(note && type !== 'quiet' && type !== 'impersonate' ? told() : '');
-        if (!dryRun) applyPlacesPrompt(type);
+        if (dryRun) return undefined;
+        applyPlacesPrompt(type);
+        return applyStartPlaces(type);
     });
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (messageId, type) => track(messageId, type === 'continue' || type === 'appendFinal'));
     onSwipe((messageId, how) => { if (how !== 'writing') track(messageId); });

@@ -17,7 +17,9 @@ import { openMapEditor } from './explore-editor.js';
 import { createWorldView } from './explore-worldview.js';
 import { resolvePins, worldLevel, pathToPin, pinHolds, LEVELS } from '../../src/explore-world.js';
 import { getSettings } from '../../src/settings.js';
-import { exploreTracksPlaces, lastPlaces, readLocations, PLACES_READ_EVENT } from '../../src/npc-locations-core.js';
+import { exploreTracksPlaces, PLACES_READ_EVENT } from '../../src/npc-locations-core.js';
+import { knownPlaces, START_PLACE_EVENT } from '../../src/start-place-core.js';
+import { startsFor } from './explore-track.js';
 
 /**
  * Explore's map beside the chat (fork, Scene module). The place shown is the Scene's place when it has a map, and
@@ -188,6 +190,8 @@ function startMap(host, ui) {
     let stroll = 0; let aim = null; let storyId = '';
     /** The places with all their names, for reading where the story says people are (made when first needed). */
     let called = null;
+    /** Who starts where (their profiles), by name: made with the set, and again when a profile changes. */
+    let starts = {};
     /** Where the player is: a place with a room map, or only a pin on the world map. `picked` is the pin the card speaks of. */
     let hereId = ''; let picked = '';
     /** The map of the world that is open: the ids of the pins it lies in, from the outside in. */
@@ -232,7 +236,7 @@ function startMap(host, ui) {
             return;
         }
         if (!alive()) return;
-        set = exploreSet({ store, locations, worldMap: wm }); called = null;
+        set = exploreSet({ store, locations, worldMap: wm }); called = null; starts = startsFor(set);
         if (!set.all.length) {
             host.replaceChildren(el('p', 'wk-exp-note', 'No place has a map yet. Any square picture of a place seen from above will do: each one becomes a place of the Scene, or the map of one you have.'),
                 button('Make a world map', '', () => { void openMapEditor('', { world: true, guide: true }).then(() => { if (alive()) reload(); }); }, 'fa-earth-europe'), button('Add maps', '', () => { void openMapEditor('').then(() => { if (alive()) reload(); }); }, 'fa-plus'));
@@ -268,10 +272,11 @@ function startMap(host, ui) {
     /** Whoever is in the scene of the chat is where the story is, whatever the time of day. */
     const cast = () => { const now = storyId ? sceneNames() : null; return now ? { place: storyId, names: people.filter(n => n !== company && now.has(n.toLowerCase())) } : null; };
     /**
-     * Where the story says people are (explore-track.js): at a place of these maps, off them, or not known (then drawn as before).
-     * Read again from the chat each time, so a swipe or a deleted reply is followed. Nothing while the tracking is off.
+     * Where the story says people are (explore-track.js): at a place of these maps, off them, or not known (then drawn as before);
+     * whoever the story has not placed is where their profile says they start. Read again from the chat each time, so a swipe or a
+     * deleted reply is followed. While the tracking is off only the starting places count.
      */
-    const storySays = () => (exploreTracksPlaces(getSettings()) ? readLocations(lastPlaces(getContext()?.chat || []), people, (words) => placeInWords(called ||= placesCalled(set), words)) : {});
+    const storySays = () => knownPlaces({ chat: getContext()?.chat || [], people, starts, tracking: exploreTracksPlaces(getSettings()), findPlace: (words) => placeInWords(called ||= placesCalled(set), words) });
     const whereabouts = () => whoIsWhere({ ...set, places: set.all }, welcome(set, people).filter(n => n !== company), timeOf(), cast(), storySays());
 
     /* ---- figures */
@@ -703,6 +708,9 @@ function startMap(host, ui) {
     };
     eventSource.on(PLACES_READ_EVENT, onPlaces);
     offs.push(() => eventSource.removeListener(PLACES_READ_EVENT, onPlaces));
+    const onStart = () => { if (alive() && set) { starts = startsFor(set); onPlaces(); } };
+    eventSource.on(START_PLACE_EVENT, onStart);
+    offs.push(() => eventSource.removeListener(START_PLACE_EVENT, onStart));
     // A place renamed or added in the Scene's map while this is open.
     offs.push(onLocationsChanged(() => { if (alive()) void reload(); }));
 

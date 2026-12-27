@@ -219,8 +219,9 @@ export const welcome = (set, people) => { const away = new Set(set.away.map(n =>
  * Who is in every place at one time: everybody is in one place only. Somebody who is often somewhere is there two times out of
  * three; otherwise, like everybody else, they are anywhere. A full place sends the next one on.
  * @param {{ place: string, names: string[] }|null} story where the story is and who is in its scene: they are there, whatever the time
- * @param {Record<string, { where: string, off: boolean }>} [known] where the story says people are (npc-locations-core.js readLocations):
- *   somebody at a place of these maps is there, whatever the time; somebody off these maps is in none of them; the rest are drawn
+ * @param {Record<string, { where: string, off: boolean, firm?: boolean }>} [known] where the story says people are (npc-locations-core.js readLocations):
+ *   somebody at a place of these maps is there, whatever the time; somebody off these maps is in none of them; the rest are drawn.
+ *   `firm` (somebody with a starting place, start-place-core.js): there also when the place is full, so they are never drawn about
  * @returns {Record<string, string[]>} by place id
  */
 export function whoIsWhere(set, people, seed, story = null, known = {}) {
@@ -234,7 +235,7 @@ export function whoIsWhere(set, people, seed, story = null, known = {}) {
         const k = known?.[name];
         if (cast.has(name.toLowerCase()) || !k) continue;
         if (k.off) { placed.add(name); continue; }
-        if (out[k.where] && out[k.where].length < MAX_HERE + 3) { out[k.where].push(name); placed.add(name); }
+        if (out[k.where] && (k.firm || out[k.where].length < MAX_HERE + 3)) { out[k.where].push(name); placed.add(name); }
     }
     for (const [h, name] of order) {
         if (cast.has(name.toLowerCase()) || placed.has(name)) continue;

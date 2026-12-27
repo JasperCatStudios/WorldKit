@@ -10,6 +10,7 @@ import { buildKnivesCard } from './ui-knives.js';
 import { buildLikesCard } from './ui-profile-likes.js';
 import { buildGalleryCard } from './ui-gallery.js';
 import { buildBirthdayCard } from './ui-birthday.js';
+import { buildStartPlaceCard } from './ui-start-place.js';
 
 /**
  * The profile page's tab row (fork): Combat, Equipment, Voice and Visual Prompt, and above it
@@ -22,6 +23,7 @@ import { buildBirthdayCard } from './ui-birthday.js';
  *   Voice          the character's voice and phone skin
  *   Gallery        pictures that are not portraits (ui-gallery.js)
  *   Visual Prompt  the positive and negative picture prompts
+ *   Starting place where Explore has them until the story places them (ui-start-place.js)
  *   Family         the family tree around them, shared across their world (ui-cognition-kin.js)
  *   Circles        the groups they belong to, which can sit inside bigger ones
  */
@@ -33,6 +35,7 @@ export const PROFILE_TABS = Object.freeze([
     ['inventory', 'Inventory', 'fa-bag-shopping', 'What they carry, and their money.'],
     ['likes', 'Likes', 'fa-mug-hot', 'What they like and dislike: teas, foods, activities and gifts.'],
     ['birthday', 'Birthday', 'fa-cake-candles', 'Their birthday, and who knows it. The calendar of the Scene module shows it.'],
+    ['start', 'Starting place', 'fa-location-dot', 'Where they are on the Explore map until the story puts them somewhere.'],
     ['identity', 'Identity', 'fa-mask', 'A secret identity: link this card to another one they secretly are.'],
     ['ties', 'Ties', 'fa-people-arrows', 'Who they already are to others when the story starts: a son, a sister, an old friend.'],
     ['family', 'Family', 'fa-sitemap', 'Their family tree: parents, partners, siblings and children, shared across their world.'],
@@ -135,6 +138,7 @@ export function buildProfileTabs(char, options = {}) {
             else if (current === 'knives') host.append(buildKnivesCard(char));
             else if (current === 'likes') host.append(buildLikesCard(char));
             else if (current === 'birthday') host.append(buildBirthdayCard(char));
+            else if (current === 'start') host.append(buildStartPlaceCard(char));
             else if (current === 'identity') host.append(buildIdentityCard(char));
             else if (current === 'ties') host.append(buildTiesCard(char));
             else if (current === 'family') host.append(buildFamilyCard(char));

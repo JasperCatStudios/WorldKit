@@ -6,11 +6,13 @@ import { requestOnConnection, isNoApi } from '../../src/connections.js';
 import { queueAfterReply, isCurrentReply } from '../../src/after-reply.js';
 import { hasReadableText } from '../../src/message-content.js';
 import { loadAllMaps, exploreSet, placesCalled } from '../../src/explore-store.js';
-import { welcome } from '../../src/explore-core.js';
-import { partnerList, missionDead } from '../activities/activities-runtime.js';
+import { welcome, placeInWords } from '../../src/explore-core.js';
+import { getActiveCharacters, findCharacter } from '../../src/characters.js';
+import { partnerList, missionDead, cardOf } from '../activities/activities-runtime.js';
 import { sceneNames } from '../shim.js';
-import { getScene } from '../../src/scene-state.js';
-import { EXPLORE_PLACES_SYSTEM, explorePlacesPrompt, locationLines, exploreTracksPlaces, PLACES_KEY, PLACES_READ_EVENT, placesOf, lastPlaces, readingPlaces } from '../../src/npc-locations-core.js';
+import { getScene, sceneSettings } from '../../src/scene-state.js';
+import { explorePlacesSystem, explorePlacesPrompt, locationLines, exploreTracksPlaces, PLACES_KEY, PLACES_READ_EVENT, placesOf, placesNote, readingPlaces } from '../../src/npc-locations-core.js';
+import { startChoices, startsOf, currentPlaces, startLines, startsNote, withoutEchoes, speaksOf } from '../../src/start-place-core.js';
 
 /**
  * Where people are, for Explore (fork, Scene module): after each story reply a short request on its own connection (else the
@@ -32,6 +34,39 @@ function store(message, record) {
 export function explorePeople(set) {
     const dead = new Set(missionDead().map(d => String(d?.name || '').toLowerCase()));
     return welcome(set, partnerList().map(p => p.name).filter(n => !dead.has(n.toLowerCase())));
+}
+
+/**
+ * Who starts where on these maps (the profile's Starting place tab), by the names Explore knows people by; {} when nobody has one.
+ * @param {object} set exploreSet's
+ */
+export function startsFor(set) {
+    const people = partnerList().map(p => ({ name: p.name, card: findCharacter(p.id) || cardOf(p.name) }));
+    if (!people.some(p => p.card?.startPlace)) return {};
+    return startsOf(people, startChoices({ places: placesCalled(set), locations: set.locations, worldMap: set.worldMap, world: sceneSettings().matchWorld }));
+}
+
+/** Those still where they start, but for whoever is in the scene now or walks the map with the player: they are where the story is. */
+function stillThere(starting) {
+    let now = new Set(); try { now = sceneNames(); } catch { /* no scene yet */ }
+    const company = getContext()?.chatMetadata?.worldkit_explore?.with;
+    return starting.filter(n => n !== company && !now.has(n.toLowerCase()));
+}
+
+/**
+ * What the story model is told with the starting places in it: the last known places, then who is still where they start (of the
+ * characters of this chat only).
+ * @param {number} end the message the reply is written for (not counted)
+ */
+export async function storyPlaces(end) {
+    const context = getContext(); const chatId = context?.chatId;
+    const set = exploreSet(await loadAllMaps());
+    if (getContext()?.chatId !== chatId) return null;
+    const starts = startsFor(set);
+    const { text, starting } = currentPlaces(getContext()?.chat || [], end, explorePeople(set), starts);
+    const here = new Set(getActiveCharacters().map(c => c.id));
+    const ids = new Map(partnerList().map(p => [p.name, p.id]));
+    return [placesNote(text), startsNote(stillThere(starting).filter(n => here.has(ids.get(n))), starts)].filter(Boolean).join('\n\n');
 }
 
 /**
@@ -63,17 +98,23 @@ export async function trackPlaces(messageId, { force = false } = {}) {
             // The Scene's own word on who is here and where: its header, read from the same reply.
             let present = []; let scene = '';
             try { const now = sceneNames(); present = people.filter(n => now.has(n.toLowerCase())); const sc = getScene(); scene = sc?.location?.name || sc?.place || ''; } catch { /* no scene yet */ }
+            const called = placesCalled(set); const starts = startsFor(set);
+            const before = currentPlaces(chat, messageId, people, starts);
+            const starting = stillThere(before.starting); const startText = startLines(starting, starts);
             const user = explorePlacesPrompt({
-                places: placesCalled(set).map(p => ({ name: p.name, aliases: p.aliases })),
+                places: called.map(p => ({ name: p.name, aliases: p.aliases })),
                 people, present, scene,
-                previous: lastPlaces(chat, messageId),
+                previous: before.text, starting: startText,
                 recent, latest, speaker: message.name,
             });
             const own = Boolean(getSettings().exploreProfileId);
-            const reply = await requestOnConnection(own ? 'exploreProfileId' : 'internalStatesProfileId', substituteParams(EXPLORE_PLACES_SYSTEM), user, 800);
+            const reply = await requestOnConnection(own ? 'exploreProfileId' : 'internalStatesProfileId', substituteParams(explorePlacesSystem(startText)), user, 800);
             if (!isCurrent() || message.mes !== latest) return;
-            const text = locationLines(reply);
-            if (!text) throw new Error(`The reply had no locations (it began: "${String(reply ?? '').trim().slice(0, 80).replace(/\s+/g, ' ')}").`);
+            const read = locationLines(reply);
+            // With starting places an empty list is an answer: nobody has been placed by the story yet.
+            if (!read && !(startText && /NPC LOCATIONS/i.test(String(reply ?? '')))) throw new Error(`The reply had no locations (it began: "${String(reply ?? '').trim().slice(0, 80).replace(/\s+/g, ' ')}").`);
+            const names = (n) => { const c = findCharacter(partnerList().find(p => p.name === n)?.id) || cardOf(n); return [c?.name || n, ...(c?.aliases || []).filter(a => a?.pattern && !a.isRegex).map(a => a.pattern)]; };
+            const text = withoutEchoes(read, { people, starting, starts, findPlace: (words) => placeInWords(called, words), spokenOf: (n) => speaksOf(names(n), `${message.name}\n${latest}\n${recent}`) });
             store(message, { text, at: Date.now() });
             void eventSource.emit(PLACES_READ_EVENT, messageId);
             return text;

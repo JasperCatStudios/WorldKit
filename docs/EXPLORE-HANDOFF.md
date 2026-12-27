@@ -61,3 +61,10 @@ The merge is done. Carried into the Scene files: Content Kit packs (`withKitMaps
 - Dock: places with Scene aliases (`placesCalled`), story's "doing" on the card, **Off these maps** in Places, people regroup when a reading arrives (after a walk; not while sitting).
 - Internal States: built-in or own prompt loses the Locations rule and section while Explore tracks; the previous state and the story note lose the section too. Cognition's `statesTextOf` adds Explore's reading as `NPC LOCATIONS (Explore)` and waits for it.
 - Tests: `tests/npc-locations.test.mjs`, `tests/ui/explore-track.ui.mjs`.
+
+## Starting places (Dec 27, 2026)
+
+- `src/start-place-core.js` (pure): `char.startPlace = { id, name, inside }`, found by id, then by name. `currentPlaces` (the last known places with the story's older word for somebody the newest reading lost, and who is still where they start), `knownPlaces` (for `whoIsWhere`), `startsNote` (the story), `withoutEchoes` (a reading that only says a starting place back is not kept, so changing it later still works).
+- `src/ui-start-place.js`: the **Starting place** tab of the profile. Emits `START_PLACE_EVENT`; the open map follows.
+- `explore-track.js` `startsFor`, `storyPlaces`; `explore.js` `applyStartPlaces` (async, on GENERATION_STARTED, only when somebody has one). Without starting places the prompts are letter for letter as before.
+- Tests: `tests/start-place.test.mjs`, `tests/ui/start-place.ui.mjs`.
