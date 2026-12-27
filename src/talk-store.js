@@ -1,6 +1,6 @@
 import { getContext } from '../../../../st-context.js';
 import { eventSource } from '../../../../events.js';
-import { TALK_KEY, normalizeTalkStore, addTalkEntry, removeTalkEntry, isTalkKind } from './talk-log.js';
+import { TALK_KEY, normalizeTalkStore, addTalkEntry, updateTalkEntry, removeTalkEntry, isTalkKind } from './talk-log.js';
 
 /**
  * Where the games' and fights' table talk is kept (fork): the open chat's metadata, saved like
@@ -48,6 +48,14 @@ export function recordTalk(kind, entry) {
         console.warn('[Worldkit] could not keep the table talk', err);
         return null;
     }
+}
+
+/** Puts one entry's title, date or ending right. The entry as stored, or null when it is gone or would be left empty. */
+export function updateTalk(kind, id, patch) {
+    const s = store();
+    const saved = s ? updateTalkEntry(s, kind, id, patch) : null;
+    if (saved) save(kind);
+    return saved;
 }
 
 export function removeTalk(kind, id) {

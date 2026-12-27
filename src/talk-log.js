@@ -8,10 +8,11 @@
  *
  * Store shape (chat metadata `sillynpc_talk`):
  *   { games: [entry], combat: [entry], activities: [entry] }, oldest first, at most TALK_MAX_ENTRIES per kind.
- *   entry = { id, at, title, with: [name], date, lines: [{ who, text }], result, sideA?, sideB?, spectators? }
+ *   entry = { id, at, title, with: [name], date, lines: [{ who, text }], result, sideA?, sideB?, spectators?, fixed? }
  *   with is everyone at the table but the player. sideA / sideB, when present, say who stood
  *   where (the player's side first); older entries have none and read exactly as before.
  *   spectators, when present, are people who watched without fighting (also listed in with).
+ *   fixed, when present, names what the person put right by hand (FIXABLE): recording the entry again leaves those alone.
  *
  * Pure: no DOM, no SillyTavern imports, so node can test it.
  */
@@ -25,6 +26,8 @@ export const TALK_KINDS = Object.freeze(['games', 'combat']);
 export const ACTIVITY_KIND = 'activities';
 export const STORED_KINDS = Object.freeze([...TALK_KINDS, ACTIVITY_KIND]);
 export const TALK_MAX_ENTRIES = 100;
+/** What a person can put right on an entry. What was said in it is never touched. */
+export const FIXABLE = Object.freeze(['title', 'date', 'result']);
 /* Storage limits, generous on purpose: a line is kept as it was said, so recall never has less. */
 export const TALK_MAX_LINES = 200;
 export const TALK_LINE_CHARS = 2000;
@@ -70,6 +73,7 @@ export function normalizeTalkEntry(raw) {
     const sides = sideA.length && sideB.length ? { sideA, sideB } : {};
     const spectators = side(r.spectators).filter(n => !sideA.includes(n) && !sideB.includes(n));
     const activity = str(r.activity, 40);
+    const fixed = FIXABLE.filter(f => Array.isArray(r.fixed) && r.fixed.includes(f));
     const outcome = ['perfect', 'good', 'fair', 'poor'].includes(r.outcome) ? r.outcome : '';
     return {
         id,
@@ -83,6 +87,7 @@ export function normalizeTalkEntry(raw) {
         ...(spectators.length ? { spectators } : {}),
         ...(activity ? { activity } : {}),
         ...(outcome ? { outcome } : {}),
+        ...(fixed.length ? { fixed } : {}),
     };
 }
 
@@ -123,11 +128,39 @@ export function addTalkEntry(store, kind, raw) {
     if (at >= 0) {
         // The first time it was recorded stays its time, so it does not jump in the list.
         entry.at = list[at].at || entry.at;
+        // It happened when it was first recorded: a line said later, on another story day, does not move it.
+        entry.date = list[at].date || entry.date;
+        // What was put right by hand stays right.
+        const fixed = list[at].fixed || [];
+        for (const f of fixed) entry[f] = list[at][f];
+        if (fixed.length) entry.fixed = [...fixed];
         list[at] = entry;
     } else {
         list.push(entry);
     }
     if (list.length > TALK_MAX_ENTRIES) list.splice(0, list.length - TALK_MAX_ENTRIES);
+    return { ...entry, lines: entry.lines.map(l => ({ ...l })) };
+}
+
+/**
+ * Puts an entry's own title, date or ending right (FIXABLE); its lines, people and place in the list stay. An empty title is left as it was.
+ * @returns {object|null} the entry as stored, or null when it is gone or nothing would be left of it
+ */
+export function updateTalkEntry(store, kind, id, patch) {
+    const list = store && isTalkKind(kind) && Array.isArray(store[kind]) ? store[kind] : [];
+    const at = list.findIndex(e => e?.id === id);
+    if (at < 0) return null;
+    const next = { ...list[at], fixed: [...(list[at].fixed || [])] };
+    for (const f of FIXABLE) {
+        if (typeof patch?.[f] !== 'string' || (f === 'title' && !patch[f].trim())) continue;
+        const value = str(patch[f], 300);
+        if (value === list[at][f]) continue;
+        next[f] = value;
+        next.fixed.push(f);
+    }
+    const entry = normalizeTalkEntry(next);
+    if (!entry) return null;
+    list[at] = entry;
     return { ...entry, lines: entry.lines.map(l => ({ ...l })) };
 }
 
@@ -163,6 +196,44 @@ export function talkEmbedText(entry, kind = 'games') {
     if (e.result) out.push(`Result: ${e.result}`);
     for (const l of e.lines) out.push(`${l.who}: ${l.text}`);
     return out.join('\n');
+}
+
+/**
+ * What a search text somebody rewrote says differently from its entry. Before an entry itself could be put right, the search text was
+ * the only thing to edit, so a corrected date may stand there and nowhere else.
+ * @returns {{ title?: string, date?: string, result?: string }} only what differs; {} when nothing can be read from it
+ */
+export function talkTextFix(entry, text, kind = 'games') {
+    const e = normalizeTalkEntry(entry);
+    const lines = String(text ?? '').replace(/\r/g, '').trim().split('\n').map(l => l.trim());
+    const what = talkEmbedText(e, kind).split(':')[0];
+    if (!e || !lines[0].startsWith(`${what}: `)) return {};
+    const out = {};
+    const [, body, date] = /^(.*?)(?: \(([^()]*)\))?\.?$/.exec(lines[0].slice(what.length + 2));
+    const people = company(e, ', ');
+    // With other people in it, where the title ends cannot be told.
+    const title = body.endsWith(people) ? body.slice(0, body.length - people.length).trim() : '';
+    if (title && title !== e.title) out.title = title;
+    if (date?.trim() && date.trim() !== e.date) out.date = date.trim();
+    const result = /^Result: (.+)$/.exec(lines[1] || '')?.[1].trim();
+    if (result && result !== e.result) out.result = result;
+    return out;
+}
+
+/**
+ * A rewritten search text after its entry was put right: the same words with the corrected parts in them, or '' (the entry's own text)
+ * when nothing else was different.
+ */
+export function followTalkText(before, after, text, kind = 'games') {
+    const said = { ...normalizeTalkEntry(before), ...talkTextFix(before, text, kind) };
+    const lines = String(text ?? '').replace(/\r/g, '').trim().split('\n');
+    const swap = (i, from, to) => { if (from && from !== to && lines[i]) lines[i] = lines[i].replace(from, () => to); };
+    swap(0, said.title, after.title);
+    if (after.date) swap(0, `(${said.date})`, `(${after.date})`);
+    else swap(0, ` (${said.date})`, '');
+    if (/^Result: /.test(lines[1] || '')) swap(1, said.result, after.result);
+    const out = lines.join('\n');
+    return out === talkEmbedText(after, kind) ? '' : out;
 }
 
 const DECISIVE = /\b(won|wins|beat|beats|lost|loses|fell|falls|fled|flees|yield(?:s|ed)?|defeated|surrender(?:s|ed)?|checkmate)\b/i;

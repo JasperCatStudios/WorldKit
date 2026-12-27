@@ -494,3 +494,17 @@
 .snpc-vec-amount .sillynpc-number-input { width: 7em; }
 .snpc-vec-amount-unit { width: auto; min-width: 9em; }
 .snpc-vec-amount-hint { display: block; margin-top: 2px; font-size: 0.9em; }
+
+/* Putting an entry right, and the note under one whose search words were rewritten. */
+.snpc-vec-correct { margin-top: 8px; }
+.snpc-vec-own { margin: 4px 0 0; }
+.snpc-vec-unmade { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--snpc-vec-gap); }
+.snpc-vec-unmade > span { flex: 1 1 220px; min-width: 0; }
+.snpc-vec-unmade .snpc-vec-btn { white-space: normal; }
+
+/* On a phone the buttons go under the entry, so its name and date keep the whole width. */
+@media (max-width: 600px) {
+    .snpc-vec-line { grid-template-columns: minmax(0, 1fr) auto; }
+    .snpc-vec-who { grid-column: 1 / -1; grid-row: 1; }
+    .snpc-vec-name, .snpc-vec-sub { white-space: normal; }
+}

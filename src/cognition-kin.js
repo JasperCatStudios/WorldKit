@@ -316,6 +316,11 @@ export function standingFromFight({ fight, sideA, sideB, date = '' }) {
     } catch (err) { debugLog('Cognition: the fight changed no standing', err); return 0; }
 }
 
+/** A fight's date was put right: what it did to standings is dated the same. */
+export function redateFightStanding(fight, date) {
+    if (fight && cognitionStore()?.standing.some(x => x.fight === fight && x.date !== date)) changeCognition((s) => { for (const x of s.standing) if (x.fight === fight) x.date = date; });
+}
+
 /** The record of a fight was removed: what it did to standings goes too. */
 export function forgetFightStanding(fight) {
     if (fight && cognitionStore()?.standing.some(x => x.fight === fight)) changeCognition(s => dropFightStanding(s, fight));

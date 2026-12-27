@@ -3,6 +3,8 @@ import { Popup } from '../../../../popup.js';
 import { saveSettings } from './settings.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import { goTo } from './ui-nav.js';
+import { getContext } from '../../../../st-context.js';
+import { correctionForm } from './ui-vector-correct.js';
 import { buildSettingToggle, buildSettingNumber, buildSettingSlider, buildSettingSelect } from './ui-shared.js';
 import {
     VECTOR_MODULES, VECTOR_DEFAULTS, INJECT_ROLES, VECTORIZE_CHOICES, vectorizeTargets, vectorizeDecision,
@@ -11,7 +13,7 @@ import {
 } from './vector-core.js';
 import { vectorSettings, currentSource, testConnection, currentContextSize } from './vector-service.js';
 import {
-    panelData, syncModule, purgeModule, setEntry, deleteEntry, overview, phoneContacts, phoneModuleEnabled,
+    panelData, syncModule, purgeModule, setEntry, deleteEntry, correctTalk, overview, phoneContacts, phoneModuleEnabled,
     moduleInUse, recallNote, VECTORS_CHANGED_EVENT,
 } from './vectors.js';
 
@@ -496,6 +498,51 @@ function renderList(body, p, data) {
     }
 }
 
+/*
+ * Open correction forms, by panel place, chat and entry. Each is one node that every redraw puts back as it was, so nothing typed is
+ * lost, also when the page around the panel is drawn anew.
+ */
+const forms = new Map();
+const formKey = (p, row) => [p.embedded ? 'menu' : 'page', p.moduleId, p.scope, getContext()?.chatId ?? '', row.id].join('|');
+
+/** Opens (or, pressed again, goes to) the form that puts an entry's own record right. */
+function openCorrection(p, row) {
+    const key = formKey(p, row);
+    if (!forms.has(key)) {
+        const form = correctionForm(p.moduleId, row, { onClose: () => { forms.delete(key); p.render(); } });
+        if (!form) { toastr.info('This entry is gone, so there is nothing to change.', 'Worldkit vectors'); p.render(); return; }
+        forms.set(key, form);
+        p.render();
+    }
+    const form = forms.get(key);
+    form.scrollIntoView?.({ block: 'nearest' });
+    // On a phone the keyboard would cover the form before it is read.
+    if (!globalThis.matchMedia?.('(pointer: coarse)').matches) form.querySelector('textarea, input.text_pole')?.focus({ preventScroll: true });
+}
+
+/** Under a row whose search words were rewritten: what that did not change, and a button that does. */
+function ownWordsNote(p, row) {
+    const { noun } = VECTOR_MODULES[p.moduleId];
+    if (!row.unmade) return el('p', 'notes snpc-vec-own', 'Found by words you wrote. The story still gets the entry itself.');
+    const { fix, was } = row.unmade;
+    const keys = Object.keys(fix);
+    const note = el('div', 'snpc-vec-warn snpc-vec-unmade');
+    note.append(el('span', '', `You corrected only the words this ${noun} is found by. The ${noun} itself, and what the story is told, still ${keys.length === 1 && was[keys[0]] ? `says "${was[keys[0]]}"` : 'has the old details'}.`));
+    note.append(button(keys.length === 1 ? `Change it to "${fix[keys[0]]}"` : `Correct the ${noun} too`, 'fa-check', `Puts the ${noun} itself right: ${keys.map(k => fix[k]).join(' · ')}`, async () => {
+        const res = await correctTalk(p.moduleId, row.id, fix);
+        if (res.error) toastr.warning(res.error, 'Worldkit vectors');
+    }));
+    return note;
+}
+
+/** Whether an entry has a record of its own that can be put right from here. */
+const correctable = (moduleId, row) => ['rivalry', 'combat', 'games'].includes(moduleId) || Boolean(row.fixAs);
+
+/** Where to put an entry right that cannot be changed from here. */
+const changeAt = (moduleId, row) => (moduleId === 'phone' ? 'To change what comes back, change the texts themselves in the phone.'
+    : /^kinfact:/.test(row.id) ? 'To change what comes back, change the family tree or the circle it is from.'
+        : 'This older memory is kept in the chat\'s memory file, where it cannot be corrected.');
+
 function renderRow(p, row) {
     const { moduleId, scope } = p;
     const wrap = el('div', `snpc-vec-row is-${row.state}`);
@@ -505,7 +552,7 @@ function renderRow(p, row) {
     if (row.error) chip.title = row.error;
 
     const who = el('div', 'snpc-vec-who');
-    who.append(el('span', 'snpc-vec-name', row.label + (row.edited ? ' (edited)' : '')));
+    who.append(el('span', 'snpc-vec-name', row.label + (row.edited ? ' (own search words)' : '')));
     if (row.sub) who.append(el('span', 'snpc-vec-sub', row.sub));
 
     const actions = el('div', 'snpc-vec-actions');
@@ -515,9 +562,10 @@ function renderRow(p, row) {
         p.render();
     }));
     if (row.state !== 'deleted') {
-        actions.append(iconButton('fa-pen', 'Edit the text it is found by (it shows as changed until remembered again)', async () => {
-            const typed = await Popup.show.input('Edit the search text',
-                'This is only what it is found by; what comes back to the story is always the history itself, whole. Leave it empty to go back to the text from the history.', row.embedText);
+        if (correctable(moduleId, row)) actions.append(iconButton('fa-pen', 'Correct it: this list and what the story is told both follow', () => openCorrection(p, row)));
+        actions.append(iconButton('fa-magnifying-glass', 'Change only the words it is found by', async () => {
+            const typed = await Popup.show.input('Change the words it is found by',
+                `This does not correct the entry: the story still gets the entry itself. ${correctable(moduleId, row) ? 'To correct it, use the pencil.' : changeAt(moduleId, row)} Leave it empty to go back to the entry's own words.`, row.embedText);
             if (typed === null || typed === undefined) return;
             const text = String(typed).trim();
             const original = String(row.text ?? '').trim();
@@ -552,6 +600,9 @@ function renderRow(p, row) {
     const line = el('div', 'snpc-vec-line');
     line.append(chip, who, actions);
     wrap.append(line);
+    if (row.edited && row.state !== 'deleted') wrap.append(ownWordsNote(p, row));
+    const form = row.state !== 'deleted' && forms.get(formKey(p, row));
+    if (form) wrap.append(form);
     if (isOpen) wrap.append(el('pre', 'snpc-vec-text', row.embedText || '(empty)'));
     return wrap;
 }

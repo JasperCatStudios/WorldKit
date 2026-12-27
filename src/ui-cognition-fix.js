@@ -1,7 +1,7 @@
 import { getContext } from '../../../../st-context.js';
-import { cognitionRoster, cognitionStore, editByHand } from './cognition.js';
+import { changeCognition, cognitionRoster, cognitionStore, editByHand } from './cognition.js';
 import { chatWorld, changeStandingByHand, changeReputationByHand } from './cognition-kin.js';
-import { recordOf, traceOf, fixKind } from './cognition-fix-core.js';
+import { recordOf, traceOf, fixKind, fixEntry } from './cognition-fix-core.js';
 import { saveFix, replyOf } from './cognition-fix.js';
 import { LOOP_ENDS, LOOP_END_WORDS, addDays, daysBetween } from './cognition-loops-core.js';
 import { STANDING_SIZES } from './cognition-standing-core.js';
@@ -201,6 +201,20 @@ function nowForm({ stand }) {
     };
 }
 
+/** Someone who did not know of an event has no memory of it: when theirs should go too, the change says whose. */
+async function askWithout(change, eventId, roster) {
+    if (!change.people?.length) return;
+    const now = cognitionStore();
+    const ev = now && recordOf(now, 'event', eventId);
+    if (ev && await askDropMemories(ev, change.people, { store: now, roster })) change.without = change.people.filter(c => c.state === 'unaware' || c.state === 'none').map(c => c.id);
+}
+
+/** Every character but the player, for a field that asks who holds something. */
+function withCharacters(fields, people, roster) {
+    const source = { ...people, people: people.people.filter(p => !p.player), first: people.first.filter(x => !roster.get(x)?.player) };
+    return fields.map(f => (f.people === 'characters' ? { ...f, source } : f));
+}
+
 /**
  * Opens the form of one row.
  * @param {object} item The tracker's row.
@@ -229,16 +243,11 @@ export function openForm(item, message, messageId, redraw) {
         if (String(getContext()?.chatId ?? '') !== where.chatId) throw new Error('Another chat is open now. Go back to the chat this entry is from, then save.');
         if (spec.save) { spec.save(data); return; }
         const change = spec.change(data);
-        if (change.people?.length) {
-            const now = cognitionStore();
-            const ev = now && recordOf(now, 'event', trace.id);
-            if (ev && await askDropMemories(ev, change.people, { store: now, roster })) change.without = change.people.filter(c => c.state === 'unaware' || c.state === 'none').map(c => c.id);
-        }
+        await askWithout(change, trace.id, roster);
         saveFix(where, trace, item.pass, change);
     };
     if (spec.note) host.append(el('p', 'notes', spec.note));
-    const characters = { ...people, people: people.people.filter(p => !p.player), first: people.first.filter(x => !roster.get(x)?.player) };
-    host.append(buildForm(spec.fields.map(f => (f.people === 'characters' ? { ...f, source: characters } : f)), spec.values, { people, saveLabel: 'Save', onSave: save, onCancel: close }));
+    host.append(buildForm(withCharacters(spec.fields, people, roster), spec.values, { people, saveLabel: 'Save', onSave: save, onCancel: close }));
     open.set(id, { where, entry, host });
     for (const old of [...open.keys()].slice(0, Math.max(0, open.size - OPEN_MOST))) open.delete(old);
     redraw();
@@ -278,6 +287,33 @@ export function loopForm(id, { onClose }) {
     const host = el('div', 'snpc-cog-editing snpc-cog-fix');
     host.append(buildForm(fields, record, { people, saveLabel: 'Save', onSave: save, onCancel: onClose }));
     return host;
+}
+
+/**
+ * The form of a memory or something that happened, for another screen (the Vectors lists). Saved on the reply it came from like any line
+ * put right there, or by hand when no reply on the screen holds it.
+ * @returns {HTMLElement|null} null when it is not in this chat's record itself (gone, or kept in the chat's memory file)
+ */
+export function entryForm(kind, id, { onClose }) {
+    const store = cognitionStore();
+    const record = store && recordOf(store, kind, id);
+    if (!record) return null;
+    const roster = cognitionRoster();
+    const people = pickSource(store, roster);
+    const chatId = String(getContext()?.chatId ?? '');
+    const [trace, spec] = [traceOf(store, kind, id), formOf(kind, record, { store, roster, people })];
+    const save = async (data) => {
+        const change = spec.change(data);
+        await askWithout(change, id, roster);
+        if (String(getContext()?.chatId ?? '') !== chatId) throw new Error('Another chat is open now. Go back to the chat this entry is from, then save.');
+        const where = replyOf(kind, id);
+        if (where) { saveFix(where, trace, 'light', change); return; }
+        changeCognition((s) => {
+            if (!recordOf(s, kind, id)) throw new Error('This entry was removed meanwhile, so there is nothing to change.');
+            return fixEntry(s, { ...change, kind, id }, { read: null, fixes: [], nameOf: roster.nameOf });
+        });
+    };
+    return buildForm(withCharacters(spec.fields, people, roster), spec.values, { people, saveLabel: 'Save', onSave: save, onCancel: onClose });
 }
 
 /** For tests: forget every open form. */

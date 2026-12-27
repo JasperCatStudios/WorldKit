@@ -18,14 +18,14 @@ import {
 } from './vector-service.js';
 import { listRecords, removeRecord, RIVALRY_CHANGED_EVENT } from './rivalry.js';
 import { sidesText, winnerText, sideNames } from './rivalry-core.js';
-import { listTalk, removeTalk, TALK_CHANGED_EVENT } from './talk-store.js';
-import { talkEmbedText, talkImportance, buildTalkInjectionReport, TALK_KINDS } from './talk-log.js';
+import { listTalk, removeTalk, updateTalk, TALK_CHANGED_EVENT } from './talk-store.js';
+import { talkEmbedText, talkImportance, talkTextFix, followTalkText, buildTalkInjectionReport, TALK_KINDS } from './talk-log.js';
 import { charactersMentionedIn, mentionsName } from './mentions.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
 import { cardNamed, forStory } from './who.js';
 import { cognitionStore, cognitionRoster, removeByHand, COGNITION_CHANGED_EVENT } from './cognition.js';
 import { memoryEmbedText, similarityById } from './cognition-recall-core.js';
-import { kinVectorEntries } from './cognition-kin.js';
+import { kinVectorEntries, redateFightStanding } from './cognition-kin.js';
 import { storyItems } from './cognition-story-core.js';
 import { hybridSimilarity } from './cognition-search-core.js';
 import { whenLabel, nowLine } from './phone-bridge.js';
@@ -234,8 +234,10 @@ const ADAPTERS = {
             const roster = cognitionRoster();
             // The older memories kept in the chat's memory file are searched by their index line, which holds
             // the same summary and triggers, so their vectors stay as they were (cognition-archive-core.js).
-            return store.memories.concat(store.archive?.index || []).map(m => ({
+            return store.memories.concat(store.archive?.index || []).map((m, i) => ({
                 id: m.id,
+                // The record a correction goes to; one in the memory file is not at hand.
+                fixAs: i < store.memories.length ? 'memory' : '',
                 // What the memory is about, with names; never its quotes (see memoryEmbedText).
                 text: memoryEmbedText(m, roster),
                 at: Number(m.updated_at) || 0,
@@ -245,7 +247,7 @@ const ADAPTERS = {
                 sub: [m.date, m.place].filter(Boolean).join(' · '),
             })).concat(storyItems(store, roster).filter(x => x.event).map(x => ({
                 // What happened, for the story record (cognition-story-core.js). Secrets are not in it.
-                id: x.id, text: x.search.slice(0, 2000), at: 0, importance: 40, eligible: true, label: x.text.slice(0, 80), sub: ['What happened', x.date].filter(Boolean).join(' · '),
+                id: x.id, fixAs: 'event', text: x.search.slice(0, 2000), at: 0, importance: 40, eligible: true, label: x.text.slice(0, 80), sub: ['What happened', x.date].filter(Boolean).join(' · '),
             }))).concat(kinVectorEntries().map(f => ({
                 // A family or circle fact, so a mention of it in meaning can bring it in.
                 id: f.id, text: f.text, at: 0, importance: 50, eligible: true, label: f.label, sub: 'Family and circles',
@@ -428,6 +430,33 @@ export function setEntry(moduleId, scope, id, patch) {
     });
 }
 
+/**
+ * Puts a game's or a fight's own title, date or ending right: the row, the text it is found by and what comes back to the story all
+ * follow. What was said in it stays.
+ * @returns {Promise<{ error: string }>}
+ */
+export async function correctTalk(kind, id, patch) {
+    const noun = VECTOR_MODULES[kind].noun;
+    const before = listTalk(kind).find(e => e.id === id);
+    if (!before) return { error: `This ${noun} is not in the open chat any more, so nothing was changed.` };
+    const after = updateTalk(kind, id, patch);
+    if (!after) return { error: `Say how it ended: nothing was said in this ${noun}, so that is all there is of it.` };
+    if (kind === 'combat') redateFightStanding(id, after.date);
+    entryEdits++;
+    const own = loadManifest(kind, '', { persist: false })?.entries?.[id]?.text;
+    const text = own ? followTalkText(before, after, own, kind) : '';
+    if (own && text !== own) return setEntry(kind, '', id, { text });
+    changed();
+    return { error: '' };
+}
+
+/** What a rewritten search text of a game or fight says differently from the record itself, or null. */
+function talkFix(kind, id, text) {
+    const entry = TALK_KINDS.includes(kind) ? listTalk(kind).find(e => e.id === id) : null;
+    const fix = entry ? talkTextFix(entry, text, kind) : {};
+    return Object.keys(fix).length ? { fix, was: { title: entry.title, date: entry.date, result: entry.result } } : null;
+}
+
 /** What an adapter's remove returns for an entry that is only taken out of the collection. */
 const TOMBSTONE = Symbol('tombstone');
 
@@ -468,6 +497,8 @@ export function panelData(moduleId, scope = '') {
             enabled: rec ? rec.enabled : true,
             edited: Boolean(rec?.text),
             embedText: embedText(e, rec),
+            // A correction that was only made to the search text (rec.text), waiting to be made to the record.
+            unmade: rec?.text ? talkFix(moduleId, e.id, rec.text) : null,
             error: rec?.error || '',
         };
     });

@@ -1606,6 +1606,9 @@ For a long chat, the model may forget an early event. Vectors can bring back the
 3. Choose how many matches to bring back.
 4. Click **Remember** to store the existing history, or leave **Remember Automatically** on so new messages are stored shortly after they are written.
 
+5. To put an entry right (a wrong date, a wrong winner), press the **pencil** beside it in the list. It changes the entry itself, so the list and what the story is told both follow. What was said in a fight or game stays. Phone texts are changed in the phone.
+6. The **magnifier** changes only the words an entry is found by, never the entry. If you corrected a fight or game only there before, a note under it offers to correct the entry too.
+
 ### What you will see
 
 A status line for each kind of memory, saying whether it is searched and why it is not if it is not. For example, a message can say that the master switch "Use Vectors" is off.
