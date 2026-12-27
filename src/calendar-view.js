@@ -390,7 +390,7 @@ export function drawSetDate(host, t, on, { start = false } = {}) {
     const at = toInputs(t);
     const date = input('date', at.date, 'Date in the story'); const time = input('time', at.time, 'Time in the story');
     const row = el('div', 'wkc-week');
-    row.append(el('b', '', start ? 'The story starts on' : 'It is now'), date, time, btn(start ? 'Start' : 'Set', () => { const v = fromInputs(date.value, time.value); if (v !== null) on.set(v); else date.focus(); }, { className: 'is-on' }));
+    row.append(el('b', '', start ? 'The story starts on' : 'It is now'), date, time, btn(start ? 'Start' : 'Set', () => { const v = fromInputs(date.value, time.value); if (v !== null) on.set(v, { typed: true }); else date.focus(); }, { className: 'is-on' }));
     host.replaceChildren(row);
     if (!start) {
         const skip = el('div', 'wkc-chips');

@@ -1,4 +1,5 @@
 import { eventSource } from '../../../../../events.js';
+import { getContext } from '../../../../../st-context.js';
 import { redrawWhenIdle } from '../../src/ui-edit-guard.js';
 import { applyFactionTheme } from '../../src/ui-faction.js';
 import { sceneSettings } from '../../src/scene-state.js';
@@ -9,6 +10,7 @@ import { COGNITION_CHANGED_EVENT } from '../../src/cognition.js';
 import { removeLoop } from '../../src/cognition-fix.js';
 import { loopForm } from '../../src/ui-cognition-fix.js';
 import { DAY, between, dayStart, fullText, partsOf, shortDate, storyMs, seasonOf } from '../../src/calendar-core.js';
+import { isCorrection, recordedOn, redate } from '../../src/calendar-redate.js';
 import { el, btn, drawMonth, drawBar, drawEventForm, drawSetDate } from '../../src/calendar-view.js';
 import {
     onCalendar, calendarOn, calendarSettings, calendarNow, calendarHeld, calendarFar, calendarEvents, calendarPeople, calendarWorld, breakShown, shutBreak,
@@ -121,10 +123,35 @@ function drawNow() {
 function toggleDate(start) {
     if (win.form === 'date') { shutSheet(); return; }
     const today = new Date();
-    drawSetDate(win.sheet, calendarNow() ?? storyMs(today.getFullYear(), today.getMonth() + 1, today.getDate(), 8), { set: (v) => { shutSheet(); win.follow = true; setCalendarDate(v); } }, { start });
+    drawSetDate(win.sheet, calendarNow() ?? storyMs(today.getFullYear(), today.getMonth() + 1, today.getDate(), 8), { set: setDate }, { start });
     win.form = 'date';
     win.sheet.querySelector('input')?.focus();
 }
+/** You set the date. What was recorded on the day that was wrong goes along, or is offered (calendar-redate.js). */
+function setDate(to, { typed = false } = {}) {
+    const from = calendarNow();
+    const entries = from === null || dayStart(from) === dayStart(to) ? [] : recordedOn(from);
+    shutSheet(); win.follow = true;
+    setCalendarDate(to);
+    if (!entries.length) return;
+    if (isCorrection(from, to)) { void redate(entries, to); tellRedated(entries, to, true); }
+    else if (typed) tellRedated(entries, to, false);
+}
+
+/** Says which entries went to the new day, or still have the old one, with a button for the other way. */
+function tellRedated(entries, to, moved) {
+    if (!win) return;
+    const names = `${entries.slice(0, 3).map(e => e.title).join(', ')}${entries.length > 3 ? ` and ${entries.length - 3} more` : ''}`;
+    const one = entries.length === 1;
+    const chatId = getContext()?.chatId;
+    const row = el('div', 'wkc-far');
+    row.setAttribute('role', 'status');
+    row.append(el('span', '', moved ? `${names} moved to ${shortDate(to)} too.` : `${names} ${one ? 'is' : 'are'} still dated the day before you changed it.`),
+        btn(moved ? 'Put back' : `Move to ${shortDate(to)} too`, () => { if (getContext()?.chatId !== chatId) { shutSheet(); return; } void redate(entries, moved ? null : to); tellRedated(entries, to, !moved); }),
+        btn('', shutSheet, { icon: 'fa-xmark', title: 'Close this note', className: 'is-icon' }));
+    win.sheet.replaceChildren(row);
+}
+
 function shutSheet() { if (!win) return; win.sheet.replaceChildren(); win.form = ''; }
 
 const promiseEvent = (x) => ({ name: x.name.slice(0, 120), kind: 'own', repeat: 'once', what: x.note || '', ...pick(partsOf(x.at)) });

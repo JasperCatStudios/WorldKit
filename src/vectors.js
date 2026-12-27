@@ -436,7 +436,7 @@ export function setEntry(moduleId, scope, id, patch) {
  * @returns {Promise<{ error: string }>}
  */
 export async function correctTalk(kind, id, patch) {
-    const noun = VECTOR_MODULES[kind].noun;
+    const noun = VECTOR_MODULES[kind]?.noun || 'activity';
     const before = listTalk(kind).find(e => e.id === id);
     if (!before) return { error: `This ${noun} is not in the open chat any more, so nothing was changed.` };
     const after = updateTalk(kind, id, patch);
@@ -958,7 +958,12 @@ export function initVectors() {
     eventSource.makeFirst(event_types.GENERATION_STARTED, onGenerationStarted);
 
     eventSource.on(RIVALRY_CHANGED_EVENT, () => scheduleSync('rivalry'));
-    eventSource.on(TALK_CHANGED_EVENT, (kind) => { if (TALK_KINDS.includes(kind)) scheduleSync(kind); });
+    eventSource.on(TALK_CHANGED_EVENT, (kind) => {
+        if (!TALK_KINDS.includes(kind)) return;
+        // The lists show it at once; what it is found by follows when the changes settle.
+        changed();
+        scheduleSync(kind);
+    });
     eventSource.on(PHONE_CHANGED_EVENT, (contact) => { if (contact) scheduleSync('phone', String(contact)); });
     eventSource.on(COGNITION_CHANGED_EVENT, () => scheduleSync('cognition'));
     eventSource.on(event_types.CHAT_CHANGED, () => {
