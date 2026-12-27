@@ -10,7 +10,7 @@ import { COGNITION_CHANGED_EVENT } from '../../src/cognition.js';
 import { removeLoop } from '../../src/cognition-fix.js';
 import { loopForm } from '../../src/ui-cognition-fix.js';
 import { DAY, between, dayStart, fullText, partsOf, shortDate, storyMs, seasonOf } from '../../src/calendar-core.js';
-import { isCorrection, recordedOn, redate } from '../../src/calendar-redate.js';
+import { isCorrection, namesOf, recordedOn, redate } from '../../src/calendar-redate.js';
 import { el, btn, drawMonth, drawBar, drawEventForm, drawSetDate } from '../../src/calendar-view.js';
 import {
     onCalendar, calendarOn, calendarSettings, calendarNow, calendarHeld, calendarFar, calendarEvents, calendarPeople, calendarWorld, breakShown, shutBreak,
@@ -130,24 +130,27 @@ function toggleDate(start) {
 /** You set the date. What was recorded on the day that was wrong goes along, or is offered (calendar-redate.js). */
 function setDate(to, { typed = false } = {}) {
     const from = calendarNow();
-    const entries = from === null || dayStart(from) === dayStart(to) ? [] : recordedOn(from);
+    const other = from !== null && dayStart(from) !== dayStart(to);
+    const entries = other ? recordedOn(from) : [];
     shutSheet(); win.follow = true;
     setCalendarDate(to);
-    if (!entries.length) return;
-    if (isCorrection(from, to)) { void redate(entries, to); tellRedated(entries, to, true); }
-    else if (typed) tellRedated(entries, to, false);
+    if (!other) return;
+    // Also with nothing recorded yet: the reply with the wrong date may still be read.
+    const moved = isCorrection(from, to);
+    if (moved) void redate(entries, from, to);
+    if (namesOf(entries) && (moved || typed)) tellRedated(entries, from, to, moved);
 }
 
 /** Says which entries went to the new day, or still have the old one, with a button for the other way. */
-function tellRedated(entries, to, moved) {
+function tellRedated(entries, from, to, moved) {
     if (!win) return;
-    const names = `${entries.slice(0, 3).map(e => e.title).join(', ')}${entries.length > 3 ? ` and ${entries.length - 3} more` : ''}`;
+    const names = namesOf(entries);
     const one = entries.length === 1;
     const chatId = getContext()?.chatId;
     const row = el('div', 'wkc-far');
     row.setAttribute('role', 'status');
     row.append(el('span', '', moved ? `${names} moved to ${shortDate(to)} too.` : `${names} ${one ? 'is' : 'are'} still dated the day before you changed it.`),
-        btn(moved ? 'Put back' : `Move to ${shortDate(to)} too`, () => { if (getContext()?.chatId !== chatId) { shutSheet(); return; } void redate(entries, moved ? null : to); tellRedated(entries, to, !moved); }),
+        btn(moved ? 'Put back' : `Move to ${shortDate(to)} too`, () => { if (getContext()?.chatId !== chatId) { shutSheet(); return; } void redate(entries, from, moved ? null : to); tellRedated(entries, from, to, !moved); }),
         btn('', shutSheet, { icon: 'fa-xmark', title: 'Close this note', className: 'is-icon' }));
     win.sheet.replaceChildren(row);
 }

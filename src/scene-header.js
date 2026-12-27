@@ -1,4 +1,5 @@
 import { classifyWeather } from './weather-kind.js';
+import { rightDate } from './calendar-core.js';
 
 /**
  * The scene header (fork): the line the story puts at the top of a message,
@@ -79,11 +80,11 @@ export function sceneClockFrom(chat) {
     return null;
 }
 
-/** The date in the header of one message, or of the nearest message before it that has one. '' when there is none. */
-export function dateOfMessage(chat, messageId, { own = false } = {}) {
+/** The date in the header of one message, or of the nearest message before it that has one. '' when there is none. days: the days you put right (calendar-core.js#rightDate). */
+export function dateOfMessage(chat, messageId, { own = false, days = null } = {}) {
     for (let i = Math.min(Number(messageId), (chat?.length || 0) - 1); i >= 0; i--) {
         const clock = parseSceneHeader(chat[i]?.mes);
-        if (clock) return clock.dateText;
+        if (clock) return rightDate(clock.dateText, chat[i], days);
         if (own) return '';
     }
     return '';

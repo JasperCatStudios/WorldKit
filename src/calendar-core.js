@@ -88,6 +88,21 @@ export function headerParts(head) {
     return day === null && minutes === null ? null : { day, minutes };
 }
 
+/**
+ * A header's date, unless you put the calendar right after it was written: then the day you said (see calendar-redate.js).
+ * @param {string} dateText the date as the header has it
+ * @param {object} message the message whose header it is
+ * @param {{ was: number, now: string, at: number }[]} [days] worldkit_calendar.days of the chat
+ */
+export function rightDate(dateText, message, days) {
+    const day = Array.isArray(days) && days.length ? headerParts({ dateText })?.day ?? null : null;
+    if (day === null) return dateText;
+    // A reply written after that (a new swipe too) means the date it has.
+    const sent = realMs(message?.send_date);
+    const fix = days.find(d => d.was === day && sent !== null && sent <= d.at);
+    return fix ? fix.now : dateText;
+}
+
 /** SillyTavern's send_date in real ms: a number, an ISO date, "June 19, 2023 2:20pm" or "2023-6-19 @14h 20m 33s 123ms". */
 export function realMs(value) {
     if (typeof value === 'number' && Number.isFinite(value)) return value;

@@ -7,6 +7,7 @@ import { REREAD_DEFAULTS, estimateTokens } from './cognition-reread-core.js';
 import { wordScores } from './cognition-search-core.js';
 import { hasReadableText, isAppNote } from './message-content.js';
 import { dateOfMessage, readSceneHeader } from './scene-header.js';
+import { META_KEY } from './calendar-core.js';
 import { forStory } from './who.js';
 import { promptSteps } from './tag-filter.js';
 import { LOG_PREFIX, PRODUCT_NAME, debugLog } from './constants.js';
@@ -129,7 +130,8 @@ function pagesOf(chat, store, roster, run) {
     const messages = run.map(id => ({ speaker: chat[id].is_user ? `${chat[id].name} (the player)` : String(chat[id].name || ''), text: storyText(chat[id].mes, id), key: messageKey(chat[id]), raw: String(chat[id].mes) }));
     const size = messages.reduce((n, m) => n + roughTokens(m.raw), 0);
     const before = standing(store.soFar).filter(p => p.to < run[0]).pop();
-    const date = dateOfMessage(chat, run[0]);
+    const days = getContext()?.chatMetadata?.[META_KEY]?.days;
+    const date = dateOfMessage(chat, run[0], { days });
     const prompt = buildPartPrompt({
         player: playerName(), earlier: before?.text || '', date, messages, secrets: secretsIn(store, roster, run),
         words: Math.round(Math.max(70, Math.min(320, 260 * size / 8000))),
@@ -221,7 +223,7 @@ export async function writeSoFar({ onProgress = () => {}, foldsOnly = false, asi
             // The chat may have changed while the model wrote: only an account of what is still there is kept.
             if (!run.every((id, i) => chat[id] && messageKey(chat[id]) === messages[i].key && String(chat[id].mes) === messages[i].raw)) continue;
             const now = cognitionStore();
-            addPart(now.soFar, { ids: run, keys: messages.map(m => m.key), prints: run.map(id => messagePrint(chat[id])), date, until: dateOfMessage(chat, run[run.length - 1]), text: r.text });
+            addPart(now.soFar, { ids: run, keys: messages.map(m => m.key), prints: run.map(id => messagePrint(chat[id])), date, until: dateOfMessage(chat, run[run.length - 1], { days: getContext()?.chatMetadata?.[META_KEY]?.days }), text: r.text });
             out.written++;
             mine.done++;
             saveCognitionStore();

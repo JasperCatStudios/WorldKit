@@ -24,6 +24,7 @@ import { setEventAwareness } from './cognition-knowledge-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
 import { noteNames, relinkPeople, repairDates } from './cognition-story-core.js';
 import { dateOfMessage } from './scene-header.js';
+import { META_KEY as CALENDAR_KEY } from './calendar-core.js';
 
 /**
  * WorldKit Cognition, the SillyTavern side (fork): where the store lives (this chat's metadata),
@@ -380,7 +381,7 @@ function reconcile() {
             if (r.lost.length) console.warn(LOG_PREFIX, `Cognition: ${r.lost.length} people in this chat have no card here, so what they remember is kept but not sent.`);
             if (found) toastr.info(`Cognition found ${found} ${found > 1 ? 'people' : 'person'} of this chat again by name.`, PRODUCT_NAME);
         }
-        if (!store.datesFixed) { dated = repairDates(store, id => dateOfMessage(context.chat, id, { own: true })); store.datesFixed = true; }
+        if (!store.datesFixed) { dated = repairDates(store, id => dateOfMessage(context.chat, id, { own: true, days: meta[CALENDAR_KEY]?.days })); store.datesFixed = true; }
         noteNames(store, roster);
     } catch (err) { console.warn(LOG_PREFIX, 'Cognition could not match this chat\'s people or dates', err); }
     let folded = 0;

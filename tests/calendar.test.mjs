@@ -148,6 +148,16 @@ test('the first reply after a break may stay in the old moment, and nothing is a
     assert.equal(answer(chat, meta, back + 5 * MINUTE, header(T0)).why, 'earlier');
 });
 
+test('a header written before you put its day right means the day you said; one written later, or on another day, means its own', () => {
+    const [wrong, right] = ['Monday, December 28, 1192', 'Sunday, December 27, 1192'];
+    const days = [{ was: storyMs(1192, 12, 28), now: right, at: 5000 }];
+    assert.equal(C.rightDate(wrong, { send_date: 4000 }, days), right);
+    assert.equal(C.rightDate(wrong, { send_date: 6000 }, days), wrong);
+    assert.equal(C.rightDate(right, { send_date: 4000 }, days), right);
+    assert.equal(C.rightDate(wrong, { send_date: 4000 }, undefined), wrong);
+    assert.equal(C.rightDate(wrong, { send_date: 4000 }, [{ ...days[0], now: 'first', at: 4500 }, { ...days[0], now: 'second' }]), 'first', 'the first change after it was written');
+});
+
 test('a swipe adds nothing twice, a deleted message takes its time with it, a branch goes on from where it was', () => {
     const chat = chatOf(); const meta = {}; const c = cfg();
     write(chat, meta, c, REAL + 5 * MINUTE); const first = answer(chat, meta, REAL + 6 * MINUTE).t;

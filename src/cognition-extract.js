@@ -10,6 +10,7 @@ import {
 import { hasReadableText, isAppNote } from './message-content.js';
 import { sceneNames } from './scene-cast.js';
 import { dateOfMessage } from './scene-header.js';
+import { META_KEY } from './calendar-core.js';
 import { charactersMentionedIn } from './mentions.js';
 import { askWho, keyedCards, tellApart, unsettledIn, WHO_CHOSEN_EVENT } from './who.js';
 import { sceneClock } from '../modules/shim.js';
@@ -113,7 +114,7 @@ const storyDate = () => { try { return String(sceneClock(undefined, 'cognition')
  * message may fall back to the scene clock, which knows the date now.
  */
 function dateAt(chat, messageId) {
-    return dateOfMessage(chat, messageId) || (messageId >= chat.length - 2 ? storyDate() : '');
+    return dateOfMessage(chat, messageId, { days: getContext()?.chatMetadata?.[META_KEY]?.days }) || (messageId >= chat.length - 2 ? storyDate() : '');
 }
 
 function earlierText(chat, messageId, count) {
