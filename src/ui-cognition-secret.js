@@ -1,6 +1,7 @@
 import { Popup } from '../../../../popup.js';
+import { getContext } from '../../../../st-context.js';
 import { ensurePerson, personKey, personOf, kinLabel, kinNames, relativesOf } from './cognition-kin-core.js';
-import { canonWorld, cardsOf } from './cognition-kin.js';
+import { canonWorld, cardsOf, chatCopyState } from './cognition-kin.js';
 import { changeCanon } from './ui-cognition-kin.js';
 import { personPicker } from './ui-cognition-pick.js';
 import { isUnlisted } from './cognition-pick-core.js';
@@ -37,8 +38,27 @@ function press(icon, text, title, run, extra = '') {
     return b;
 }
 
-/** The panel's picks while it is open: { a, b, is, through, knownBy, cover, names, asked, more, said }. */
+/** The panel's picks while it is open: { a, b, is, through, knownBy, cover, names, more, said, typed, tree }.
+ *  typed: a name half typed in a search; tree: which tree it is about. */
 let draft = null;
+
+/** Which tree is open: a chat can have one of its own, and then what is picked in it says nothing about another. */
+const treeOpen = () => (chatCopyState().state === 'on' ? String(getContext()?.chatId ?? '') : '');
+
+/** Another tree is open now: the same two people, as far as it has them, with what they are to each other there. */
+function followTree() {
+    if (!draft || draft.tree === treeOpen()) return;
+    const here = (key) => (key && (personOf(canonWorld(''), key) || draft.names[key] || cardsOf('').some(c => personKey(c.id, c.name) === key)) ? key : '');
+    openSecretPanel(here(draft.a), here(draft.b));
+}
+
+/** Whether the panel on the screen was drawn for another tree; then nothing is changed, and it is drawn again for this one. */
+function outOfDate(on) {
+    if (draft?.tree === treeOpen()) return false;
+    if (draft) globalThis.toastr?.warning('Another chat with a tree of its own was opened meanwhile, so nothing was changed.', 'WorldKit');
+    on.redraw();
+    return true;
+}
 
 export const secretOpen = () => Boolean(draft);
 export const secretPeople = () => (draft ? [draft.a, draft.b].filter(Boolean) : []);
@@ -46,7 +66,7 @@ export function closeSecret() { draft = null; }
 
 /** Opens the panel for one person, two, or nobody yet. */
 export function openSecretPanel(a = '', b = '') {
-    draft = { a: '', b: '', is: null, through: '', knownBy: null, cover: '', names: {}, more: false, said: '' };
+    draft = { a: '', b: '', is: null, through: '', knownBy: null, cover: '', names: draft?.names || {}, more: false, said: '', typed: null, tree: treeOpen() };
     setPerson('a', a);
     setPerson('b', b);
 }
@@ -71,6 +91,7 @@ function setPerson(side, value) {
     if (key && key === draft[side === 'a' ? 'b' : 'a']) { draft.said = 'Pick two different people.'; return; }
     draft[side] = key;
     draft.said = '';
+    draft.typed = null;
     // The two they are now decide the rest: what is there already, or the two of them knowing.
     const had = draft.a && draft.b ? secretBetween(canonWorld(''), draft.a, draft.b) : null;
     draft.is = had?.r ? 'now' : null;
@@ -105,6 +126,7 @@ const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0,
  */
 export function secretPanel(source, on) {
     const box = el('div', 'snpc-ft-secret-panel');
+    followTree();
     const world = canonWorld('');
     const cards = cardsOf('');
     const names = kinNames(world, cards);
@@ -119,6 +141,13 @@ export function secretPanel(source, on) {
         c.append(el('span', '', text));
         c.addEventListener('click', (e) => { e.preventDefault(); run(); draw(); });
         return c;
+    };
+    /** A name half typed in a search stays through a redraw. */
+    const keepTyped = (picker, where) => {
+        const input = picker.querySelector('input[type=search]');
+        if (input && draft.typed?.where === where) input.value = draft.typed.text;
+        input?.addEventListener('input', () => { if (draft) draft.typed = input.value ? { where, text: input.value } : null; });
+        return picker;
     };
     const near = (key) => (personOf(world, key) ? relativesOf(world, key).sort((x, y) => Number(y.rel === 'partner') - Number(x.rel === 'partner')).map(r => r.key) : []).filter(k => !personOf(world, k)?.unknown);
 
@@ -158,9 +187,9 @@ export function secretPanel(source, on) {
                 row.append(c);
             }
             if (quick.length) box.append(row);
-            box.append(personPicker({ ...from, people: from.people.filter(p => p.id !== other) }, '', {
+            box.append(keepTyped(personPicker({ ...from, people: from.people.filter(p => p.id !== other) }, '', {
                 allowUnlisted: true, blank: '', placeholder: 'Someone else: type a name…', onChange: (v) => { if (v) { setPerson(side, v); on.redraw(); } },
-            }));
+            }), 'who'));
             if (draft.said) box.append(el('p', 'notes snpc-ft-secret-said', draft.said));
             return;
         }
@@ -197,16 +226,17 @@ export function secretPanel(source, on) {
         for (const k of shown) {
             who.append(chip(nameOf(k), known.includes(k), () => { draft.knownBy = known.includes(k) ? known.filter(x => x !== k) : [...known, k]; }));
         }
-        box.append(who, personPicker({ ...from, people: from.people.filter(p => !known.includes(p.id)) }, '', {
+        box.append(who, keepTyped(personPicker({ ...from, people: from.people.filter(p => !known.includes(p.id)) }, '', {
             allowUnlisted: true, blank: '', placeholder: 'Someone else who knows: type a name…',
             onChange: (v) => {
                 if (!v) return;
                 let k = v;
                 if (isUnlisted(v)) { const n = v.slice(v.indexOf(':') + 1).trim(); k = names.keyOf(n) || personKey('', n); draft.names[k] = n; }
                 draft.knownBy = [...new Set([...knowers(), k])];
+                draft.typed = null;
                 draw();
             },
-        }));
+        }), 'knows'));
 
         // What everyone else believes.
         const cover = el('input', 'text_pole');
@@ -215,6 +245,7 @@ export function secretPanel(source, on) {
         cover.value = draft.cover;
         const outcome = el('p', 'notes snpc-ft-secret-said');
         const save = press('fa-user-secret', now.secret ? 'Save' : 'Keep it secret', '', () => {
+            if (outOfDate(on)) return;
             let said = '';
             const ok = changeCanon('', (r) => {
                 const res = apply(r);
@@ -246,6 +277,7 @@ export function secretPanel(source, on) {
         bar.append(save);
         if (now.secret) {
             bar.append(press('fa-lock-open', 'No longer a secret', 'The relationship stays in the tree and everyone may know it', () => {
+                if (outOfDate(on)) return;
                 const ok = changeCanon('', (r) => { const why = openSecret(r, a, b); if (why) draft.said = why; return !why; });
                 if (ok === false) { outcome.textContent = draft.said; return; }
                 draft = null;
@@ -254,7 +286,7 @@ export function secretPanel(source, on) {
             if (canUnmake(world, a, b)) {
                 bar.append(press('fa-trash', 'Remove', 'Takes this secret relationship out of the tree', async () => {
                     const yes = await Popup.show.confirm('Remove this secret relationship?', `${truthLine(world, a, b, nameOf)} That goes out of the tree. What everyone else knows about the two stays.`);
-                    if (!yes) return;
+                    if (!yes || outOfDate(on)) return;
                     changeCanon('', (r) => { removeSecret(r, a, b); return true; });
                     draft = null;
                     on.done(personOf(canonWorld(''), a) ? a : '', 'The secret relationship is out of the tree.');

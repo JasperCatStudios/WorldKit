@@ -38,7 +38,9 @@ const SPECIAL = {
     POPUP_TYPE: '{ TEXT: 1, CONFIRM: 2, INPUT: 3, DISPLAY: 4 }', POPUP_RESULT: '{ AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null }',
     Popup: "class Popup { constructor(c){ this.content=c; this.dlg=document.createElement('dialog'); } async show(){ return null } completeCancelled(){} static show = { confirm: async () => true, input: async () => null, text: async () => null } }",
     callGenericPopup: 'async () => null',
-    world_names: '[]', characters: '[]', chat: '[]', chat_metadata: '{}', this_chid: 'undefined', power_user: '{}', main_api: "'openai'",
+    // The lorebooks, by name: a test that has any fills __books and adds the names to __bookNames.
+    world_names: '(globalThis.__bookNames ||= [])', loadWorldInfo: 'async (name) => (globalThis.__openBook || ((n) => globalThis.__books?.[n] || null))(name)',
+    characters: '[]', chat: '[]', chat_metadata: '{}', this_chid: 'undefined', power_user: '{}', main_api: "'openai'",
     generateRaw: "async () => ''", generateQuietPrompt: "async () => ''",
     user_avatar: "'default_user.png'",
 };
@@ -227,6 +229,7 @@ export async function setup({ device = 'desktop', settings = {} } = {}) {
     }
     if (!globalThis.ResizeObserver) globalThis.ResizeObserver = w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
     if (!globalThis.IntersectionObserver) globalThis.IntersectionObserver = w.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+    globalThis.CSS ||= { escape: (x) => String(x).replace(/[^\w-]/g, (c) => `\\${c}`) };
     globalThis.toastr = w.toastr = { info() {}, success() {}, warning() {}, error() {}, clear() {} };
     const jq = () => ({ on() { return this; }, off() { return this; }, find() { return this; }, append() { return this; }, remove() { return this; }, length: 0 });
     globalThis.$ = globalThis.jQuery = w.$ = w.jQuery = jq;

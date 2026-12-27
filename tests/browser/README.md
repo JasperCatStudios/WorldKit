@@ -25,6 +25,7 @@ W=390 node ask-box.mjs               # which of two same-named characters: the m
 W=390 node likes.mjs                 # the Likes tab: lists whole on the screen, picking, the offer to the database, and what the story, texts and Buzz are sent (also W=1280, W=360; needs mock-model.mjs)
 W=390 node family-secret.mjs         # the Family tree: a secret for any two people, changing one, what the story is told, and that no line runs over a card (also W=1280, W=360)
 W=390 node story-record.mjs          # Cognition, Story record: finding and fixing a scene, what else is offered, undo, edited messages, short versions (also W=1280, W=360; needs mock-model.mjs)
+W=390 node lore-scenes.mjs           # Lore & Scenes: pasting, a lorebook, typing and scrolling through a redraw, Try it, another chat, and that the message being sent is what is looked up (also W=1280, W=360; the last part needs mock-model.mjs)
 W=390 node mission-chest.mjs         # a chest in a mission: what it says, that it fits, and that the choice follows
 W=390 node kit-worlds.mjs            # the Content Kit after switching worlds: Import, Update and Remove are the open world's (also W=1280)
 WK_KIT=<clone of Worldkit-Content> W=390 node kit-page.mjs   # every card of the Content Kit: import, update, remove, fit, jumps (also W=1280)

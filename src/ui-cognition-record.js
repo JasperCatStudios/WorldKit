@@ -1,6 +1,7 @@
 import { Popup } from '../../../../popup.js';
 import { getContext } from '../../../../st-context.js';
 import { cognitionSettings } from './cognition.js';
+import { redrawWhenIdle } from './ui-edit-guard.js';
 import { sentenceSpans, replaceSentence } from './cognition-sofar-core.js';
 import { wordDiff, sceneFits, likelySource, excerpt, isChanged } from './cognition-record-core.js';
 import {
@@ -39,7 +40,7 @@ const range = (a, b) => (a === b ? `message ${a}` : `messages ${a} to ${b}`);
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const titleOf = (s) => s.title || upper(range(s.from, s.to));
 
-const fresh = (chatId) => ({ chatId, open: '', sort: 'story', only: 'all', q: '', short: false, messages: false, fix: null, run: '' });
+const fresh = (chatId) => ({ chatId, open: '', sort: 'story', only: 'all', q: '', short: false, messages: false, fix: null, run: '', anew: {}, scroll: 0 });
 let st = fresh('');
 
 /** The words that went in red and the new ones in green. */
@@ -217,9 +218,16 @@ async function again(ctx, scene) {
     const r = await tellSoFarAgain(scene.id);
     if (st.chatId !== chatId) return;
     st.run = r.text ? '' : `This scene was not written again: ${r.why}.`;
-    if (r.text) { st.open = scene.id; openFix(scene, { again: r.text }); }
-    ctx.redraw();
+    if (r.text) {
+        // Shown at once only where it was asked for: another scene may be open by now, with a fix being typed in it.
+        if (st.open === scene.id && !st.fix) openFix(scene, { again: r.text });
+        else { st.anew[scene.id] = r.text; st.run = `${titleOf(scene)} is written again. Open it to see the new words.`; }
+    }
+    later(ctx);
 }
+
+/** Draws again after work that ran by itself: whoever is typing goes on typing, and the drawing follows. */
+const later = (ctx) => redrawWhenIdle(ctx.view, ctx.redraw);
 
 function told(scene, text, part) {
     const p = el('p', 'snpc-rec-told');
@@ -261,7 +269,7 @@ function sceneCard(ctx, scene) {
     if (scene.hand) tags.append(el('span', 'snpc-rec-tag is-fixed', 'Fixed by you'));
     if (scene.short) tags.append(el('span', 'snpc-rec-tag', 'Sent as a short version'));
     if (tags.childNodes.length) head.append(tags);
-    head.addEventListener('click', () => { st.open = open ? '' : scene.id; st.fix = null; st.short = false; st.messages = false; ctx.redraw(); });
+    head.addEventListener('click', () => { st.open = open ? '' : scene.id; st.fix = null; st.short = false; st.messages = false; st.scroll = 0; ctx.redraw(); });
     card.append(head);
     if (!open) return card;
 
@@ -279,11 +287,13 @@ function sceneCard(ctx, scene) {
     if (st.fix?.scene === scene.id) body.append(fixBox(ctx, scene));
     else {
         const row = el('div', 'snpc-cog-actions');
-        row.append(button('Write this again from the messages', () => again(ctx, scene), { icon: 'fa-rotate', main: scene.edited.length > 0, off: busy, title: 'One request. You see the new words next to the old ones before anything changes.' }));
+        const anew = st.anew[scene.id];
+        if (anew) row.append(button('See the new words', () => { delete st.anew[scene.id]; st.run = ''; openFix(scene, { again: anew }); ctx.redraw(); }, { icon: 'fa-eye', main: true, title: 'This scene was written again. You see the new words next to the old ones before anything changes.' }));
+        row.append(button('Write this again from the messages', () => again(ctx, scene), { icon: 'fa-rotate', main: scene.edited.length > 0 && !anew, off: busy, title: 'One request. You see the new words next to the old ones before anything changes.' }));
         if (scene.edited.length) row.append(button('It is still right', () => { soFarStillRight(scene.id); ctx.redraw(); }, { icon: 'fa-check', title: 'The edit changed nothing this scene tells.' }));
         row.append(button('Edit the whole scene', () => { openFix(scene); ctx.redraw(); }, { icon: 'fa-pen' }));
         if (scene.short) row.append(button(st.short ? 'Hide the short version' : 'Show the short version', () => { st.short = !st.short; ctx.redraw(); }, { icon: 'fa-compress' }));
-        row.append(button(st.messages ? 'Hide the messages' : 'Read the messages', () => { st.messages = !st.messages; ctx.redraw(); }, { icon: 'fa-comments' }));
+        row.append(button(st.messages ? 'Hide the messages' : 'Read the messages', () => { st.messages = !st.messages; st.scroll = 0; ctx.redraw(); }, { icon: 'fa-comments' }));
         row.append(button('Take this scene out', async () => {
             const ok = await Popup.show.confirm('Take this scene out of the record?', 'Its messages are sent word for word again, until this scene is written anew. The chat itself stays as it is.');
             if (ok) { removeSoFarPart(scene.id); st.open = ''; ctx.redraw(); }
@@ -297,6 +307,7 @@ function sceneCard(ctx, scene) {
                 q.append(el('small', '', `Message ${m.id}, ${m.speaker}${scene.edited.includes(m.id) ? ', edited since' : ''}`), el('div', 'snpc-rec-message', m.text));
                 list.append(q);
             }
+            list.addEventListener('scroll', () => { st.scroll = list.scrollTop; });
             body.append(list);
         }
     }
@@ -336,7 +347,7 @@ function writeRow(ctx, s) {
             if (st.chatId !== chatId) return;
             const did = [r.written ? `Wrote ${r.written} ${r.written === 1 ? 'scene' : 'scenes'}` : '', r.folded ? `${r.written ? 'shortened' : 'Shortened'} the older ones` : ''].filter(Boolean).join(' and ');
             st.run = r.why === 'stopped' ? `${did || 'Nothing written'}. Stopped.` : r.why ? `${did ? `${did}. ` : ''}It stopped: ${r.why}.` : did ? `${did}.` : 'Nothing is due yet.';
-            ctx.redraw();
+            later(ctx);
         }, { icon: 'fa-pen-nib', main: Boolean(s.due), off: !soFarOn() || !s.conn.ok, title: 'Writes what is due, oldest first. Stop keeps what is written.' }));
     }
     row.append(button('Settings', ctx.openSettings, { icon: 'fa-gear', title: 'Opens Story record settings, further up this page.' }));
@@ -390,7 +401,7 @@ export function renderRecord(body, ctx) {
         for (const x of scenes) jump.append(new Option(`${x.title ? `${x.title}, ` : ''}${x.title ? range(x.from, x.to) : upper(range(x.from, x.to))}${x.edited.length ? ' (needs a look)' : ''}`, x.id));
         jump.addEventListener('change', () => {
             if (!jump.value) return;
-            Object.assign(st, { open: jump.value, only: 'all', q: '', fix: null, short: false, messages: false });
+            Object.assign(st, { open: jump.value, only: 'all', q: '', fix: null, short: false, messages: false, scroll: 0 });
             ctx.redraw();
             show(ctx, `[data-scene="${CSS.escape(st.open)}"]`, 'start');
         });
@@ -412,6 +423,9 @@ export function renderRecord(body, ctx) {
         box.append(find, pills, list);
         drawList(ctx, list, scenes);
     }
+
+    // The messages being read stay where they were, once they are on the page.
+    if (st.scroll) queueMicrotask(() => { const list = box.querySelector('.snpc-rec-messages'); if (list) list.scrollTop = st.scroll; });
 
     // While a fix is open its own box has the undo; a bar over it would only be in the way.
     const last = lastSoFarFix();

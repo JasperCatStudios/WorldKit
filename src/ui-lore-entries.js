@@ -1,5 +1,6 @@
 import { eventSource } from '../../../../events.js';
 import { Popup } from '../../../../popup.js';
+import { getContext } from '../../../../st-context.js';
 import { saveSettings } from './settings.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import { buildSettingNumber, buildSettingSlider, buildSettingToggle } from './ui-shared.js';
@@ -28,7 +29,10 @@ const ui = {
     find: '',
     try: { words: '', busy: false, result: null },
     advanced: false,
+    /** The chat the page was drawn for. */
+    chat: '',
 };
+const chatNow = () => String(getContext()?.chatId ?? '');
 
 const announce = () => { try { eventSource.emit(VECTORS_CHANGED_EVENT); } catch { /* not ready */ } };
 const STORE = { get: () => vectorSettings(), save: () => { saveSettings(); announce(); }, defaults: VECTOR_DEFAULTS };
@@ -59,6 +63,8 @@ const redraw = () => { if (page?.isConnected) renderLoreEntriesView(page); };
 
 /** After any change to a list: what is new is read, and what is gone is forgotten. */
 async function follow() {
+    // What "Try it" said was for the list as it was.
+    ui.try.result = null;
     redraw();
     const error = await makeLoreReady();
     if (error) say('warning', error);
@@ -120,9 +126,11 @@ function whereBox(state, onChange = () => {}) {
     const sel = el('select', 'text_pole');
     if (chatOpen()) sel.append(new Option('This chat only', 'chat'));
     sel.append(new Option('Every chat', 'all'));
+    // With no chat open there is only every chat, but that is not what was chosen: a chat opened next gets the choice back.
+    const shown = () => { state.goes = sel.value; };
     sel.value = state.scope === 'all' || !chatOpen() ? 'all' : 'chat';
-    state.scope = sel.value;
-    sel.addEventListener('change', () => { state.scope = sel.value; onChange(); });
+    shown();
+    sel.addEventListener('change', () => { state.scope = sel.value; shown(); onChange(); });
     lab.append(el('span', '', 'Use it in'), sel);
     return lab;
 }
@@ -138,6 +146,7 @@ function textForm(state, { save, saveLabel, cancel, where }) {
     const form = el('div', 'snpc-lore-form');
     const text = el('textarea', 'text_pole snpc-lore-text');
     text.value = state.text;
+    text.dataset.place = `text|${state.id || ''}`;
     text.rows = 12;
     text.placeholder = 'Paste the whole thing here: a scene, a place, a history. Headings and bullets are fine.';
     text.setAttribute('aria-label', 'The text');
@@ -165,7 +174,7 @@ function pasteForm() {
         where: whereBox(ui.draft),
         cancel: () => { ui.adding = ''; ui.draft = freshDraft(); redraw(); },
         save: async () => {
-            const { title, text, scope } = ui.draft;
+            const { title, text, goes: scope } = ui.draft;
             if (scope === 'chat' && !chatOpen()) { say('warning', 'No chat is open. Open one, or choose Every chat.'); return; }
             const { added, had } = await addLore(scope, [{ title, text }]);
             if (had.length) { say('info', `That text is already on the list, as "${had[0].title}".`); return; }
@@ -188,7 +197,8 @@ async function openBook(world) {
     // Another book was chosen while this one loaded.
     if (ui.book.world !== world) return;
     Object.assign(b, { list, error });
-    redraw();
+    // Something else on the page may be typed in by now.
+    if (page) redrawWhenIdle(page, redraw);
 }
 
 function bookForm() {
@@ -208,8 +218,8 @@ function bookForm() {
 
     const go = button('Add', 'fa-check', async () => {
         const chosen = (b.list || []).filter(e => b.picked.has(e.uid));
-        if (b.scope === 'chat' && !chatOpen()) { say('warning', 'No chat is open. Open one, or choose Every chat.'); return; }
-        const { added, had } = await addLore(b.scope, chosen.map(e => ({ title: e.title, text: e.text, link: { world: b.world, uid: e.uid } })));
+        if (b.goes === 'chat' && !chatOpen()) { say('warning', 'No chat is open. Open one, or choose Every chat.'); return; }
+        const { added, had } = await addLore(b.goes, chosen.map(e => ({ title: e.title, text: e.text, link: { world: b.world, uid: e.uid } })));
         if (had.length) say('info', `${many(had.length, 'entry was', 'entries were')} on the list already.`);
         b.picked = new Set();
         if (added.length) ui.adding = '';
@@ -224,6 +234,7 @@ function bookForm() {
         find.setAttribute('aria-label', 'Find an entry in this lorebook');
         find.value = b.find;
         const list = el('div', 'snpc-lore-picks');
+        list.dataset.place = `book|${b.world}`;
         const rows = b.list.map((e) => {
             const lab = el('label', 'checkbox_label snpc-lore-pick');
             const box = el('input');
@@ -336,7 +347,7 @@ function entryRow(e) {
         await follow();
     }, { extra: 'is-danger' }));
     row.append(bar);
-    if (open) row.append(el('pre', 'snpc-lore-read', e.text));
+    if (open) { const read = el('pre', 'snpc-lore-read', e.text); read.dataset.place = `read|${e.id}`; row.append(read); }
     return row;
 }
 
@@ -371,11 +382,14 @@ function tryBox() {
     const run = async () => {
         if (!t.words.trim() || t.busy) return;
         t.busy = true;
-        show();
-        try { t.result = await tryLore(t.words); } catch (err) { t.result = { failed: String(err?.message || err) }; }
-        t.busy = false;
-        // The page may have been drawn again meanwhile, with a box of its own.
-        if (out.isConnected) show(); else redraw();
+        t.show();
+        let result;
+        try { result = await tryLore(t.words); } catch (err) { result = { failed: String(err?.message || err) }; }
+        // Another chat was opened, and this answer is not about its texts.
+        if (ui.try !== t) return;
+        Object.assign(t, { busy: false, result });
+        // The page may have been drawn again meanwhile: the answer goes under the box that is there now.
+        t.show();
     };
     input.addEventListener('input', () => { t.words = input.value; });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
@@ -391,6 +405,7 @@ function tryBox() {
             if (r.how === 'words') out.append(el('div', 'snpc-lore-dim', 'Searched by exact words only.'));
         }
     };
+    t.show = show;
     const bar = el('div', 'snpc-lore-bar');
     bar.append(input, button('Try it', 'fa-magnifying-glass', run));
     box.append(el('h4', '', 'Try it'), bar, out);
@@ -428,13 +443,20 @@ export function renderLoreEntriesView(view) {
         eventSource.on(LORE_CHANGED_EVENT, wake);
         if (typeof queueMicrotask === 'function') queueMicrotask(() => { refreshLinks(); });
     }
+    if (ui.chat !== chatNow()) {
+        ui.chat = chatNow();
+        ui.try = { words: ui.try.words, busy: false, result: null };
+    }
     const rows = loreRows();
     // Entries of a chat no longer open cannot be edited: the words typed are kept where they can be added again.
     if (ui.edit && !rows.some(r => r.id === ui.edit.id)) {
         if (ui.edit.text !== ui.edit.was) { ui.draft = { title: ui.edit.title, text: ui.edit.text, scope: '' }; ui.adding = 'paste'; }
         ui.edit = null;
     }
-    const top = view.scrollTop;
+    // The page, and each long list or text in it, stays where it was scrolled to.
+    const panel = view.closest('.sillynpc-tab-panel') || view;
+    const top = panel.scrollTop;
+    const places = new Map([...view.querySelectorAll('[data-place]')].map(x => [x.dataset.place, x.scrollTop]));
     view.replaceChildren();
     view.classList.add('snpc-lore');
     view.append(
@@ -446,10 +468,11 @@ export function renderLoreEntriesView(view) {
     view.append(adding(), list(rows));
     if (rows.length) view.append(tryBox());
     view.append(settings());
-    view.scrollTop = top;
+    for (const x of view.querySelectorAll('[data-place]')) if (places.get(x.dataset.place)) x.scrollTop = places.get(x.dataset.place);
+    panel.scrollTop = top;
 }
 
 /** For tests: the page as it was when first opened. */
 export function resetLoreView() {
-    Object.assign(ui, { adding: '', draft: freshDraft(), edit: null, book: { world: '', list: null, error: '', find: '', picked: new Set(), scope: '' }, open: new Set(), find: '', try: { words: '', busy: false, result: null }, advanced: false });
+    Object.assign(ui, { adding: '', draft: freshDraft(), edit: null, book: { world: '', list: null, error: '', find: '', picked: new Set(), scope: '' }, open: new Set(), find: '', try: { words: '', busy: false, result: null }, advanced: false, chat: '' });
 }
