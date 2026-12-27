@@ -341,7 +341,7 @@ export function familyChart(world, nameOf, keys, { spread = 1 } = {}) {
     const endX = (r, key) => {
         const x = portX(key, 'up', r.id, X(key));
         const from = runX(r, row.get(key) - 1);
-        return ports.get(`up|${key}`).length === 1 && Math.abs(from - x) <= T.port + 2 ? from : x;
+        return ports.get(`up|${key}`).length === 1 && Math.abs(from - x) <= T.port * 2 ? from : x;
     };
 
     /* The lanes between rows: gap g is above row g. */

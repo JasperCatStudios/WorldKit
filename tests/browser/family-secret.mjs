@@ -29,7 +29,7 @@ await tab.scrollIntoViewIfNeeded(); await press(tab); await page.waitForTimeout(
 const view = page.locator('.snpc-ft-viewport'); const side = page.locator('.snpc-ft-side'); const card = (n) => page.locator('.snpc-ft-card', { hasText: n }).first();
 if (process.env.MODE === 'look') {
   await view.evaluate(v => v.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300); await shot(page, `${tag}-${W}`);
-  await press(page.locator('.snpc-ft-tools button', { hasText: 'Fit all' })); await page.waitForTimeout(300); await view.screenshot({ path: `${process.env.WK_SHOTS}/${tag}-${W}-tree.png` }); await b.close(); process.exit(0);
+  await press(page.locator('.snpc-ft-tools button', { hasText: 'Fit all' })); await page.waitForTimeout(300); await view.screenshot({ path: `${process.env.WK_SHOTS}/${tag}-${W}-tree.png` }); await page.evaluate(async () => { K.saveDefaultWorld(KC.normalizeWorld({})); await wait(1500); }); await b.close(); process.exit(0);
 }
 let taps = 0; const tap = async (l) => { taps++; await l.scrollIntoViewIfNeeded(); await press(l); await page.waitForTimeout(150); };
 const choice = (t) => side.locator('.snpc-ft-choice', { hasText: new RegExp(`^${t}$`) }).first();
