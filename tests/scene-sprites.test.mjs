@@ -359,3 +359,11 @@ test('a person made bigger by hand grows even where the row was made to fit, and
     assert.ok(Math.abs(two[0].height - one[0].height * 1.5) <= 1);
     assert.equal(two[1].height, one[1].height);
 });
+
+test('Who\'s showing says why someone has no sprite, and nothing for those who have one', () => {
+    assert.equal(S.whyNoSprite({ off: true, shown: false, missing: { crowd: 3 } }), 'off in this chat');
+    assert.equal(S.whyNoSprite({ missing: { crowd: 3 } }), 'not shown: only 3 at once');
+    assert.equal(S.whyNoSprite({ missing: { folder: 'Mira' } }), 'no pictures in "Mira"');
+    assert.equal(S.whyNoSprite({ shown: true, missing: { folder: 'Mira' } }), '');
+    assert.equal(S.whyNoSprite({}), '', 'not drawn yet: no reason is made up');
+});

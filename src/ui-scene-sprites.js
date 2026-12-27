@@ -2,14 +2,14 @@ import { POPUP_TYPE, POPUP_RESULT, Popup } from '../../../../popup.js';
 import { saveSettings, getSettings } from './settings.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
 import { sceneFold } from './ui-scene-fold.js';
-import { foldMenu, unfoldMenu } from './menu-fold.js';
+import { foldMenu, unfoldMenu, isMenuFolded, onMenuOpened } from './menu-fold.js';
 import { getActiveCharacters } from './characters.js';
 import { cardHaystack } from './ui-grid-filter.js';
 import { sceneNames } from './scene-cast.js';
 import { saveSceneSettings } from './scene-state.js';
 import {
     spriteSettings, syncSceneSprites, scheduleDraw, spriteReport, onSpriteStatus, isPlacing, setPlacing,
-    pickedSprite, pickSprite, setSpriteScale, isVisualNovel,
+    pickedSprite, pickSprite, setSpriteScale, resetSpritePlace, isVisualNovel,
     forgetSpriteFolders, describeFolder, readFolderNow, uploadSprite, deleteSprite,
     customExpressions, offeredLabels, addCustomExpression, removeCustomExpression,
     sceneSpriteList, setHiddenInChat, showEveryone, spritesActive, overlayFolderSprites,
@@ -44,6 +44,10 @@ const button = (label, title, icon) => {
 
 /** The bar fold asked for while placing by hand (menu-fold.js), 0 when none. */
 let placingFold = 0;
+/** Whether the menu was a bar already when that fold was asked for: it is left a bar, not opened, at the end. */
+let wasFolded = false;
+/** The bar shown instead while placing with no menu open (from Who's showing), and how to take it away. */
+let placingBar = null;
 
 /**
  * Every "Place them by hand" button on the page says what pressing it does now. The pane can be
@@ -51,7 +55,72 @@ let placingFold = 0;
  * a button's own label would go stale.
  */
 // Placing can end without a press here (the menu closed, Escape, the sprites switched off): every button follows.
-onSpriteStatus(() => { syncPlaceButtons(); if (!isPlacing() && placingFold) { unfoldMenu(placingFold); placingFold = 0; } });
+onSpriteStatus(() => {
+    syncPlaceButtons();
+    if (isPlacing()) return;
+    placingBar?.remove();
+    if (!placingFold) return;
+    const id = placingFold;
+    placingFold = 0;
+    if (!wasFolded) unfoldMenu(id);
+    else if (isMenuFolded(id)) foldMenu();
+});
+// The menu opening over the page covers the sprites and the bar.
+onMenuOpened(() => { if (placingBar) setPlacing(false); });
+
+const PLACING_TEXT = 'Drag a sprite to move it, tap it to change its size.';
+
+/**
+ * Lets the sprites be dragged and resized on the page. An open WorldKit menu folds to a bar for it, and opens again at
+ * the end; with no menu open the same controls get a bar of their own. Either bar has Done placing.
+ * @param {string} [id] whose size the bar starts on, '' for everyone; left out, whoever was picked last
+ */
+function startPlacing(id) {
+    if (id !== undefined) pickSprite(id);
+    if (isPlacing() && (placingBar || isMenuFolded(placingFold))) return;
+    setPlacing(true);
+    const spec = {
+        text: PLACING_TEXT,
+        content: placingControls(),
+        // In Visual Novel mode the sprites stand above the chat, so the bar goes over the chat.
+        low: isVisualNovel(),
+        actions: [{ label: 'Done placing', icon: 'fa-check', run: () => setPlacing(false) }],
+    };
+    wasFolded = isMenuFolded();
+    placingFold = foldMenu(spec);
+    if (!placingFold) placingBar = showPlacingBar(spec.content);
+}
+
+/** The bar for placing with no menu open: the folded menu's bar in looks, on the page itself. */
+function showPlacingBar(content) {
+    const box = el('div', 'sillynpc-placing-bar');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'Placing sprites');
+    const bar = el('div', 'sillynpc-fold-bar');
+    const done = button('Done placing', 'The sprites stay where you put them.', 'fa-check');
+    done.addEventListener('click', () => setPlacing(false));
+    bar.append(el('span', 'sillynpc-fold-text', PLACING_TEXT), content, done);
+    box.append(bar);
+    // Measured from the top, as the folded menu is: a phone's page is 0 high, so `bottom` has nothing to hold on to.
+    const seat = () => { box.style.top = `${isVisualNovel() ? Math.max(44, window.innerHeight - box.offsetHeight - 12) : 44}px`; };
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(seat) : null;
+    const stop = onSpriteStatus(seat);
+    window.addEventListener('resize', seat);
+    document.body.append(box);
+    watch?.observe(bar);
+    seat();
+    // Off the message box, where a phone would keep its keyboard up over the sprites.
+    done.focus({ preventScroll: true });
+    return {
+        remove() {
+            placingBar = null;
+            stop();
+            watch?.disconnect();
+            window.removeEventListener('resize', seat);
+            box.remove();
+        },
+    };
+}
 
 function syncPlaceButtons() {
     for (const b of document.querySelectorAll('[data-place-toggle]')) {
@@ -109,14 +178,16 @@ function placingControls() {
     bigger.addEventListener('click', () => write(read() + 5));
     size.input.before(smaller);
     size.input.after(bigger);
+    const reset = button('Reset', 'This person\'s move, size and mirror go back to none.', 'fa-arrow-rotate-left');
+    reset.addEventListener('click', () => { if (pickedSprite()) resetSpritePlace(pickedSprite()); });
     const note = el('small', 'notes');
-    box.append(who, size.row, note);
+    box.append(who, size.row, reset, note);
 
     let listed = null;
     const follow = (report) => {
         const shown = report?.shown || [];
         // Someone who left the scene cannot stay picked.
-        if (pickedSprite() && shown.length && !shown.some(x => x.id === pickedSprite())) { pickSprite(''); return; }
+        if (pickedSprite() && !shown.some(x => x.id === pickedSprite())) { pickSprite(''); return; }
         const key = JSON.stringify(shown.map(x => [x.id, x.name]));
         if (key !== listed) {
             listed = key;
@@ -124,6 +195,8 @@ function placingControls() {
         }
         who.value = pickedSprite();
         const one = Boolean(pickedSprite());
+        reset.style.display = one ? '' : 'none';
+        reset.disabled = !one || isDefaultPlacement(repairPlacement(s.place[pickedSprite()]));
         size.input.min = one ? '20' : '15';
         size.input.max = one ? '300' : '100';
         size.set(read());
@@ -353,8 +426,10 @@ function spritePanel(c, { onFolderChange }) {
 /**
  * Who's showing: everyone in the scene with a switch each. A switch takes effect at once and is kept with this chat,
  * since who crowds one scene says nothing about another story. Show everyone puts them all back.
+ * With `onPlace` (the list opened from the chat) it can also start placing, everyone or one person, and reset places.
+ * @param {{ onPlace?: (id: string) => void }} [opts]
  */
-function whoIsShowingList() {
+function whoIsShowingList({ onPlace } = {}) {
     const box = el('div', 'sillynpc-sprite-who');
     const list = el('div', 'sillynpc-sprite-who-list');
     const tools = el('div', 'sillynpc-scene-toolbar');
@@ -362,12 +437,25 @@ function whoIsShowingList() {
     const all = button('Show everyone', 'Switches every sprite in this chat back on.', 'fa-eye');
     const none = button('Switch everyone off', 'Then switch on just the ones you want.', 'fa-eye-slash');
     tools.append(all, none);
+    const place = button('Move and resize the sprites', 'Drag them on the page; a bar has their size and Done placing.', 'fa-up-down-left-right');
+    const nobody = el('small', 'notes sillynpc-sprite-who-nobody');
+    const resetAll = button('Reset everyone\'s place', 'Every person\'s own move, size and mirror go back to none, in every chat.', 'fa-arrow-rotate-left');
+    if (onPlace) {
+        place.classList.add('sillynpc-sprite-who-place');
+        place.addEventListener('click', () => onPlace(''));
+        resetAll.addEventListener('click', () => { resetSpritePlace(); draw(); });
+        tools.append(resetAll);
+        box.append(place, nobody);
+    }
     box.append(list, tools);
     const draw = () => {
         const people = sceneSpriteList();
         list.replaceChildren();
         all.disabled = !people.some(p => p.off);
         none.disabled = !people.some(p => !p.off);
+        place.disabled = !people.some(p => p.shown);
+        nobody.textContent = place.disabled ? 'Nobody\'s sprite is on the page right now, so there is nothing to move.' : '';
+        resetAll.disabled = !Object.keys(spriteSettings().place).length;
         if (!people.length) { list.append(el('small', 'notes', 'Nobody with a card is in the scene right now.')); return; }
         for (const p of people) {
             const row = el('label', 'sillynpc-sprite-who-row checkbox_label');
@@ -375,8 +463,22 @@ function whoIsShowingList() {
             tick.type = 'checkbox';
             tick.checked = !p.off;
             tick.addEventListener('change', () => { setHiddenInChat(p.id, !tick.checked); draw(); });
-            row.append(tick, el('span', '', p.name), el('small', 'notes', p.off ? 'off in this chat' : ''));
-            list.append(row);
+            row.append(tick, el('span', '', p.name), el('small', 'notes', p.why));
+            if (!onPlace) { list.append(row); continue; }
+            const line = el('div', 'sillynpc-sprite-who-line');
+            line.append(row);
+            if (p.moved) {
+                const back = button('', `Reset ${p.name}'s place, size and mirror`, 'fa-arrow-rotate-left');
+                back.setAttribute('aria-label', back.title);
+                back.addEventListener('click', () => { resetSpritePlace(p.id); draw(); });
+                line.append(back);
+            }
+            const move = button('Move', p.shown ? `Move or resize ${p.name}` : `${p.name}'s sprite is not on the page`, 'fa-up-down-left-right');
+            move.setAttribute('aria-label', `Move ${p.name}`);
+            move.disabled = !p.shown;
+            move.addEventListener('click', () => onPlace(p.id));
+            line.append(move);
+            list.append(line);
         }
     };
     all.addEventListener('click', () => { showEveryone(); draw(); });
@@ -497,8 +599,6 @@ function overlayPanel(fx) {
     return panel;
 }
 
-/** The quick list on its own, from the wand menu beside the chat box. */
-
 /** Other files in the folder with the same name but another extension (joy.webp beside joy.png): deleting one by name takes them all. */
 async function sameNameFiles(folder, file) {
     try {
@@ -509,16 +609,20 @@ async function sameNameFiles(folder, file) {
     } catch { return []; }
 }
 
+/** The quick list on its own, from the wand menu beside the chat box. Moving the sprites closes it, so the page is free. */
 export async function openWhoIsShowing() {
     const body = el('div');
+    let placeId = null;
+    const popup = new Popup(body, POPUP_TYPE.TEXT, '', { okButton: 'Done', cancelButton: false });
     body.append(el('h3', '', 'Who\'s showing'));
     if (!spritesActive()) {
         body.append(el('p', '', 'Expression sprites are off. Switch them on in WorldKit, Modules, Scene, Expression sprites (the Scene module needs to be on too).'));
     } else {
         body.append(el('small', 'notes', 'Untick someone to take their sprite off. This is kept for this chat only; new people who join the scene show.'));
-        body.append(whoIsShowingList());
+        body.append(whoIsShowingList({ onPlace: (id) => { placeId = id; popup.completeAffirmative(); } }));
     }
-    await new Popup(body, POPUP_TYPE.TEXT, '', { okButton: 'Done', cancelButton: false }).show();
+    await popup.show();
+    if (placeId !== null && spritesActive()) startPlacing(placeId);
 }
 
 export function renderSpriteSection(pane, { makeSwitch }) {
@@ -564,7 +668,7 @@ export function renderSpriteSection(pane, { makeSwitch }) {
     /* ---- who is showing, in this chat ---- */
     part('who', 'Who\'s showing in this scene');
     at.append(el('small', 'notes', 'Untick someone to take their sprite off, for this chat only. The same list opens from '
-        + '"Who\'s showing" in the wand menu beside the chat box, handy on a phone.'));
+        + '"Who\'s showing" in the wand menu beside the chat box, where you can move and resize the sprites too.'));
     at.append(whoIsShowingList());
 
     /* ---- where the row goes ---- */
@@ -577,22 +681,9 @@ export function renderSpriteSection(pane, { makeSwitch }) {
         'fa-up-down-left-right');
     placeBtn.dataset.placeToggle = '';
     placeBtn.addEventListener('click', () => {
-        setPlacing(!isPlacing());
-        syncPlaceButtons();
         // The sprites are on the page behind the menu, and the open menu stops the page being used:
         // it folds to a bar while they are placed, and Done placing on the bar opens it again.
-        if (isPlacing()) {
-            placingFold = foldMenu({
-                text: 'Drag a sprite to move it, tap it to change its size.',
-                content: placingControls(),
-                // In Visual Novel mode the sprites stand above the chat, so the bar goes over the chat.
-                low: isVisualNovel(),
-                actions: [{ label: 'Done placing', icon: 'fa-check', run: () => { setPlacing(false); syncPlaceButtons(); unfoldMenu(placingFold); } }],
-            });
-        } else if (placingFold) {
-            unfoldMenu(placingFold);
-            placingFold = 0;
-        }
+        if (isPlacing()) setPlacing(false); else startPlacing();
     });
     const resetBtn = button('Reset everyone\'s place', 'Every person\'s own move, size and mirror go back to none. The settings for the whole row stay.', 'fa-arrow-rotate-left');
     resetBtn.addEventListener('click', () => { s.place = {}; change(); drawCast(); });

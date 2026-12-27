@@ -36,7 +36,8 @@ const SPECIAL = {
     saveSettingsDebounced: '() => {}',
     name1: "'You'", name2: "'Them'",
     POPUP_TYPE: '{ TEXT: 1, CONFIRM: 2, INPUT: 3, DISPLAY: 4 }', POPUP_RESULT: '{ AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null }',
-    Popup: "class Popup { constructor(c){ this.content=c; this.dlg=document.createElement('dialog'); } async show(){ return null } completeCancelled(){} static show = { confirm: async () => true, input: async () => null, text: async () => null } }",
+    // A test that sets __popups gets each popup in it, on the page and open until it is completed, as SillyTavern's are.
+    Popup: "class Popup { constructor(c){ this.content=c; this.dlg=document.createElement('dialog'); } show(){ if (!globalThis.__popups) return Promise.resolve(null); this.dlg.append(this.content); document.body.append(this.dlg); globalThis.__popups.push(this); return new Promise(r => { this.end = (v) => { this.dlg.remove(); r(v); }; }); } async completeAffirmative(){ this.end?.(1) } async completeCancelled(){ this.end?.(null) } static show = { confirm: async () => true, input: async () => null, text: async () => null } }",
     callGenericPopup: 'async () => null',
     // The lorebooks, by name: a test that has any fills __books and adds the names to __bookNames.
     world_names: '(globalThis.__bookNames ||= [])', loadWorldInfo: 'async (name) => (globalThis.__openBook || ((n) => globalThis.__books?.[n] || null))(name)',

@@ -16,13 +16,13 @@ import {
     folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,
     latestSpeaker, repairPlacement, isDefaultPlacement, spriteStage, normLabel, spriteLabels, checkCustomName, normalizeMoods, withMoods,
     normalizeHidden, withHidden, splitHidden,
-    moveFor, overlayPicture, labelForWord,
+    moveFor, overlayPicture, labelForWord, whyNoSprite,
 } from './scene-sprites-core.js';
 import { faceForFeeling, talkTime } from './moving-portrait-core.js';
 import { createMovingPortrait, loadMovingPack } from './moving-portrait.js';
 import { hostPortraitOf } from './host-portrait-core.js';
 import { power_user } from '../../../../power-user.js';
-import { onMenuClosed } from './menu-fold.js';
+import { onMenuClosed, isMenuFolded } from './menu-fold.js';
 
 /**
  * Scene sprites, the SillyTavern side (fork). The rules are in scene-sprites-core.js, the settings in ui-scene-sprites.js.
@@ -52,6 +52,8 @@ let attached = false;
 let drawTimer = 0;
 let generation = 0;
 let placing = false;
+/** The chat placing began in: going to another one ends it, unless the WorldKit menu's bar is there to. */
+let placingChat = '';
 /** Whose size the bar changes while placing: a card id, or '' for everyone. */
 let picked = '';
 /** folder -> Promise of its sprite list */
@@ -66,7 +68,7 @@ const movingBroken = new Set();
 const heard = new Map();
 let settled = false;
 /** The last draw, for the status line and the settings section. */
-let lastReport = { lines: [], shown: [] };
+let lastReport = { lines: [], shown: [], missing: {} };
 const statusListeners = new Set();
 
 /** The sprite settings, live. */
@@ -218,10 +220,19 @@ export function showEveryone() {
     scheduleDraw(0);
 }
 
-/** The people in the scene with a card, and whether each is switched off here, for the quick list. */
+/**
+ * The people in the scene with a card, for the quick list: whether each is switched off here, whether their sprite is on
+ * the page, why not, and whether they were moved, resized or mirrored.
+ */
 export function sceneSpriteList() {
-    const off = new Set(hiddenInChat());
-    return sceneCards().map(p => ({ id: p.id, name: p.name, off: off.has(p.id) }));
+    const hidden = new Set(hiddenInChat());
+    const onPage = new Set(lastReport.shown.map(x => x.id));
+    const { place } = spriteSettings();
+    return sceneCards().map(p => {
+        const off = hidden.has(p.id);
+        const shown = !off && onPage.has(p.id);
+        return { id: p.id, name: p.name, off, shown, why: whyNoSprite({ off, shown, missing: lastReport.missing[p.id] }), moved: !isDefaultPlacement(place[p.id] && repairPlacement(place[p.id])) };
+    });
 }
 
 /* ---- custom expressions: SillyTavern's own list ---------------------------------------------------------------- */
@@ -467,7 +478,7 @@ async function draw() {
     const gen = ++generation;
     if (!spritesActive() || !chatMeta()) {
         removeStage();
-        lastReport = { lines: spritesActive() ? ['No chat is open.'] : [], shown: [] };
+        lastReport = { lines: spritesActive() ? ['No chat is open.'] : [], shown: [], missing: {} };
         notify();
         return;
     }
@@ -484,6 +495,8 @@ async function draw() {
     }
 
     const lines = [];
+    /** Card id -> why their sprite is not on the page (whyNoSprite). */
+    const missing = {};
     const strangers = sceneNames().filter(n => !resolveCard(n));
     if (!people.length && !strangers.length) lines.push('Nobody is in the scene yet. A speaker tag (⟦Name⟧) in a reply puts someone in it.');
     for (const n of strangers) lines.push(`${n}: in the scene, but has no WorldKit card, so no sprite.`);
@@ -493,7 +506,11 @@ async function draw() {
     for (const p of off) lines.push(`${p.name}: in the scene, switched off in this chat.`);
     const ordered = orderCast(on, s, lastSpoke);
     const shownIds = new Set(ordered.map(p => p.id));
-    for (const p of on) if (!shownIds.has(p.id)) lines.push(`${p.name}: in the scene, not shown (more than ${s.maxShown} people).`);
+    for (const p of on) {
+        if (shownIds.has(p.id)) continue;
+        missing[p.id] = { crowd: s.maxShown };
+        lines.push(`${p.name}: in the scene, not shown (more than ${s.maxShown} people).`);
+    }
 
     const items = [];
     for (const p of ordered) {
@@ -502,6 +519,7 @@ async function draw() {
         const list = pack ? [] : await listSprites(folder);
         if (gen !== generation) return;
         if (!pack && !list.length) {
+            missing[p.id] = { folder };
             lines.push(`${p.name}: in the scene, but the sprite folder "${folder}" has no sprites.`);
             continue;
         }
@@ -513,7 +531,7 @@ async function draw() {
         const file = pack ? { label: face, path: pack.img[`face-${face}`], mirrored: false } : chooseSprite(list, label, s.fallback);
         // A portrait cut in layers has no whole picture of a face.
         if (pack && pack.kind !== 'pictures') file.path = hostPortraitOf(p.card);
-        if (!file) continue;
+        if (!file) { missing[p.id] = { folder }; continue; }
         const why = s.source === 'none' ? 'always the fallback'
             : classified && (!tagged?.label || classified.messageId > tagged.messageId) && normLabel(classified.label) === label ? `the classifier, message #${classified.messageId}`
                 : tagged?.label === label ? `a tag in message #${tagged.messageId}` : 'the fallback';
@@ -591,8 +609,10 @@ async function draw() {
         holder.title = `${item.p.name}: ${item.file.label}`;
         holder.dataset.expression = item.file.label;
         holder.querySelector('.wk-sprite-name').textContent = `${item.p.name} · ${item.file.label}`;
+        // Under a finger: a reply arriving must not pull it back to where it stood.
+        if (!holder.classList.contains('wk-sprite-dragging')) Object.assign(holder.style, { left: `${spot.left}px`, bottom: `${spot.bottom}px` });
         Object.assign(holder.style, {
-            left: `${spot.left}px`, bottom: `${spot.bottom}px`, width: `${spot.width}px`, height: `${spot.height}px`,
+            width: `${spot.width}px`, height: `${spot.height}px`,
             zIndex: String(z.get(item.p.id) || 1),
         });
         holder.classList.toggle('wk-sprite-picked', placing && picked === item.p.id);
@@ -635,7 +655,7 @@ async function draw() {
     document.body.classList.toggle(HIDE_ST_CLASS, Boolean(s.hideSillyTavern && items.length));
 
     settled = true;
-    lastReport = { lines, shown: items.map((i, n) => ({ id: i.p.id, name: i.p.name, folder: i.folder, label: i.file.label, mirrored: Boolean(i.file.mirrored), ...spots[n] })) };
+    lastReport = { lines, missing, shown: items.map((i, n) => ({ id: i.p.id, name: i.p.name, folder: i.folder, label: i.file.label, mirrored: Boolean(i.file.mirrored), ...spots[n] })) };
     notify();
 }
 
@@ -655,6 +675,7 @@ export function setPlacing(on) {
     const next = !!on;
     if (next === placing) return;
     placing = next;
+    placingChat = placing ? getContext()?.chatId : '';
     if (placing) document.addEventListener('keydown', onPlacingKey, true);
     else document.removeEventListener('keydown', onPlacingKey, true);
     if (spritesActive()) {
@@ -666,10 +687,13 @@ export function setPlacing(on) {
 
 /** Escape ends placing too, so the sprites never stay in the way. */
 function onPlacingKey(e) {
-    if (e.key === 'Escape' && placing) setPlacing(false);
+    if (e.key !== 'Escape' || !placing) return;
+    // SillyTavern stops the reply being written on Escape: with no menu open this press is only for the sprites.
+    if (!isMenuFolded()) e.stopPropagation();
+    setPlacing(false);
 }
 
-// Placing is started from the menu, and the sprites catch every tap while it lasts: closing the menu ends it.
+// The sprites catch every tap while placing lasts: closing the menu it was started from ends it.
 onMenuClosed(() => { if (placing) setPlacing(false); });
 
 /** Who the size slider on the bar is for while placing: a card id, or '' for everyone. */
@@ -689,6 +713,14 @@ export function setSpriteScale(id, scale) {
     scheduleDraw(0);
 }
 
+/** One person's move, size and mirror back to none, or with no id everyone's. */
+export function resetSpritePlace(id = '') {
+    const s = spriteSettings();
+    if (id) delete s.place[id]; else s.place = {};
+    saveSceneSettings();
+    scheduleDraw(0);
+}
+
 function savePlace(id, place) {
     const s = spriteSettings();
     const fixed = repairPlacement(place);
@@ -700,7 +732,8 @@ function savePlace(id, place) {
 /** Drag moves one sprite and keeps the move as that person's nudge; the wheel makes them bigger or smaller. */
 function wireDrag(holder) {
     holder.addEventListener('pointerdown', (e) => {
-        if (!placing || e.button !== 0) return;
+        // One finger drags; a second one on the same sprite is no second drag.
+        if (!placing || e.button !== 0 || holder.classList.contains('wk-sprite-dragging')) return;
         e.preventDefault();
         const id = holder.dataset.id;
         pickSprite(id);
@@ -708,16 +741,22 @@ function wireDrag(holder) {
         const from = { x: e.clientX, y: e.clientY, left: parseFloat(holder.style.left) || 0, bottom: parseFloat(holder.style.bottom) || 0 };
         holder.setPointerCapture?.(e.pointerId);
         holder.classList.add('wk-sprite-dragging');
+        let at = from;
         const move = (ev) => {
+            if (ev.pointerId !== e.pointerId) return;
+            at = { x: ev.clientX, y: ev.clientY };
             holder.style.left = `${from.left + ev.clientX - from.x}px`;
             holder.style.bottom = `${from.bottom - (ev.clientY - from.y)}px`;
         };
         const up = (ev) => {
+            if (ev.pointerId !== e.pointerId) return;
+            // A drag the device cuts short ends where the finger last was: that event has no place of its own.
+            if (ev.type !== 'pointercancel') at = { x: ev.clientX, y: ev.clientY };
             holder.removeEventListener('pointermove', move);
             holder.removeEventListener('pointerup', up);
             holder.removeEventListener('pointercancel', up);
             holder.classList.remove('wk-sprite-dragging');
-            savePlace(id, { ...start, x: start.x + Math.round(ev.clientX - from.x), y: start.y - Math.round(ev.clientY - from.y) });
+            savePlace(id, { ...start, x: start.x + Math.round(at.x - from.x), y: start.y - Math.round(at.y - from.y) });
             scheduleDraw(0);
         };
         holder.addEventListener('pointermove', move);
@@ -754,6 +793,8 @@ const onSwiped = (messageId) => {
 const onChat = () => {
     // A draw from the chat just left, still waiting on a folder or a size, must not put its cast back.
     generation++;
+    // Reading the same chat again (SillyTavern does after some edits) is not going to another one.
+    if (placing && !isMenuFolded() && getContext()?.chatId !== placingChat) setPlacing(false);
     const host = document.getElementById(STAGE_ID);
     if (host) host.replaceChildren();
     heard.clear();
@@ -782,7 +823,7 @@ function addWandEntry() {
         const item = document.createElement('div');
         item.id = WAND_ID;
         item.classList.add('list-group-item', 'flex-container', 'flexGap5');
-        item.title = 'Switch the sprites of the people in this scene on and off';
+        item.title = 'Choose whose sprites show in this scene, and move or resize them';
         const icon = document.createElement('div');
         icon.classList.add('fa-solid', 'fa-users-viewfinder', 'extensionsMenuExtensionButton');
         const label = document.createElement('span');
@@ -848,7 +889,7 @@ export function syncSceneSprites() {
         generation++;
         setPlacing(false);
         removeStage();
-        lastReport = { lines: [], shown: [] };
+        lastReport = { lines: [], shown: [], missing: {} };
         notify();
     }
 }

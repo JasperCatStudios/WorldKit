@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { registerMenuFold, foldMenu, unfoldMenu, isMenuFolded, forgetFold } from '../src/menu-fold.js';
+import { registerMenuFold, foldMenu, unfoldMenu, isMenuFolded, forgetFold, onMenuOpened, menuOpened } from '../src/menu-fold.js';
 
 // The menu side, as ui-manage.js does it: open or not, folded or not, and what the bar says.
 function fakeMenu() {
@@ -48,4 +48,23 @@ test('a closed menu forgets its fold, so an old id cannot open the next menu', (
     assert.equal(isMenuFolded(), true, 'the old id is not the fold showing now');
     unfoldMenu(fresh);
     assert.equal(m.unfolds, 1);
+});
+
+test('asked with an id, folded means that very fold', () => {
+    fakeMenu();
+    const first = foldMenu({ text: 'a' });
+    assert.equal(isMenuFolded(first), true);
+    const second = foldMenu({ text: 'b' });
+    assert.deepEqual([isMenuFolded(first), isMenuFolded(second), isMenuFolded(0), isMenuFolded()], [false, true, false, true]);
+    forgetFold();
+    assert.deepEqual([isMenuFolded(second), isMenuFolded(0)], [false, false]);
+});
+
+test('the menu opening tells whoever asked, until they stop', () => {
+    let n = 0;
+    const stop = onMenuOpened(() => { n++; });
+    menuOpened();
+    stop();
+    menuOpened();
+    assert.equal(n, 1);
 });

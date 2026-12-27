@@ -49,9 +49,9 @@ export function unfoldMenu(id) {
     menu.unfold();
 }
 
-/** Whether the menu is folded now. */
-export function isMenuFolded() {
-    return current !== 0;
+/** Whether the menu is folded now; with an id, whether that fold is still the one showing. */
+export function isMenuFolded(id) {
+    return id === undefined ? current !== 0 : Boolean(id) && current === id;
 }
 
 /** For the menu: it was closed or opened again by its own means, so no fold stands. */
@@ -68,6 +68,24 @@ const closeListeners = new Set();
 export function onMenuClosed(fn) {
     closeListeners.add(fn);
     return () => closeListeners.delete(fn);
+}
+
+const openListeners = new Set();
+
+/**
+ * Something on the page that should end when the menu opens over it (placing sprites from Who's showing).
+ * @returns {() => void} to stop listening
+ */
+export function onMenuOpened(fn) {
+    openListeners.add(fn);
+    return () => openListeners.delete(fn);
+}
+
+/** For the menu: it is opening, from closed. */
+export function menuOpened() {
+    for (const fn of [...openListeners]) {
+        try { fn(); } catch (err) { console.warn('[Worldkit] a menu-open listener failed', err); }
+    }
 }
 
 /** For the menu: it closed. No fold stands, and whatever was waiting on the menu ends. */

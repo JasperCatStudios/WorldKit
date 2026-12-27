@@ -56,7 +56,7 @@ import { buildSettingsSearch, buildSettingsIndex, ownText, LABEL_SELECTOR } from
 import { makeActivatable } from './utils.js';
 import { registerNavigator } from './ui-nav.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
-import { registerMenuFold, foldMenu, unfoldMenu, menuClosed } from './menu-fold.js';
+import { registerMenuFold, foldMenu, unfoldMenu, menuClosed, menuOpened } from './menu-fold.js';
 import { renderItemDatabase } from './ui-item-database.js';
 
 /** @type {Popup|null} */
@@ -83,6 +83,7 @@ export async function openManagePopup({ tab = 'characters', charId = null } = {}
         return;
     }
     manageOpening = true;
+    menuOpened();
     try {
         await showManagePopup(tab, charId);
     } finally {

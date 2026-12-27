@@ -82,6 +82,18 @@ export function repairPlacement(raw) {
 export const isDefaultPlacement = (p) => !p || (p.x === 0 && p.y === 0 && p.scale === 100 && !p.flip);
 
 /**
+ * Why someone in the scene has no sprite on the page, in a few words for Who's showing; '' when they have one, or
+ * when the last draw has not got to them yet.
+ * @param {{ off?: boolean, shown?: boolean, missing?: { crowd?: number, folder?: string } | null }} p
+ */
+export function whyNoSprite({ off = false, shown = false, missing = null } = {}) {
+    if (off) return 'off in this chat';
+    if (shown || !missing) return '';
+    if (missing.crowd) return `not shown: only ${missing.crowd} at once`;
+    return `no pictures in "${missing.folder || ''}"`;
+}
+
+/**
  * The settings, repaired in place (a reference taken earlier stays live). An empty object is every default, which is off.
  * Kept under settings.scene.sprites.
  */

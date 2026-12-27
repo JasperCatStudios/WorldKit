@@ -4458,7 +4458,7 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
    Only how the dialog shows changes: its contents are hidden, never drawn again. */
 .sillynpc-fold-bar { display: none; }
 .sillynpc-menu-folded .sillynpc-manage { display: none !important; }
-.sillynpc-menu-folded .sillynpc-fold-bar {
+.sillynpc-menu-folded .sillynpc-fold-bar, .sillynpc-placing-bar .sillynpc-fold-bar {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
