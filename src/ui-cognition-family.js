@@ -207,14 +207,14 @@ let famNote = '';
 /** Suggestions read from a character's lore: { key, busy, list, ticked: Set, said }. */
 let famFill = null;
 let famView = 'canon';
-let famScroll = { left: 0, top: 0, key: '' };
+let famScroll = { left: 0, top: 0, key: null };
 /** Whose family the tree shows ('' for the group's or everyone's), and how far it reaches: 'near' or 'all'. */
 let famOf = '';
 let famReach = 'near';
 
 function showFamilyOf(key, ctx) {
     famOf = key;
-    famScroll = { left: 0, top: 0, key: '' };
+    famScroll = { left: 0, top: 0, key: null };
     if (key) { group = null; famFit = 'auto'; }
     ctx.redraw();
 }
@@ -1414,7 +1414,7 @@ export const familyTabsOn = () => ({ family: Boolean(cognitionSettings().familyT
 
 /** For tests: forget what was picked. */
 export function resetFamilyTabs() {
-    group = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famFill = null; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: '' };
+    group = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famFill = null; famZoom = 1; famView = 'canon'; famScroll = { left: 0, top: 0, key: null };
     crSel = ''; crFocus = ''; crFind = ''; newInside = ''; crLines = false;
     resetStandingBox();
 }
