@@ -1,5 +1,5 @@
 import {
-    DAY, HOUR, MINUTE, WEEK, MONTHS, WEEKDAYS, FLOW_UNITS, PLAY_CHOICES, READY_PRESETS, EVENT_KINDS, REPEATS,
+    DAY, HOUR, MINUTE, WEEK, MONTHS, WEEKDAYS, FLOW_UNITS, PLAY_CHOICES, PLAY_MOST, READY_PRESETS, EVENT_KINDS, REPEATS,
     partsOf, dayStart, sameDay, daysIn, storyMs, between, onDay, monthGrid, dateText, timeText, shortDate, spanText, fromInputs, toInputs,
     breakChoices, jumpFor, nextMorning, flowText, playRate, presetNow, usePreset, savePreset, removePreset,
 } from './calendar-core.js';
@@ -308,14 +308,20 @@ export function drawFlow(host, cfg, { t = null, makeSwitch, on }) {
     const play = el('section', 'wkc-part');
     const hint = el('p', 'wkc-hint');
     const custom = el('div', 'wkc-week');
+    const perMessage = el('div', 'wkc-week');
     const drawHint = () => {
         const r = playRate(cfg.play);
-        hint.textContent = cfg.play.mode === 'custom' ? `Three hours of playing are ${spanText(3 * HOUR * r)} in the story.` : PLAY_CHOICES[cfg.play.mode].text;
+        const words = cfg.play.mode === 'message' ? `Each message you send adds ${spanText(cfg.play.each * MINUTE)}, however long you take to write it. A swipe adds nothing. A reply can still move further when the scene does (travel, sleep).`
+            : cfg.play.mode === 'custom' ? `Ten minutes between two messages are ${spanText(Math.min(PLAY_MOST, 10 * MINUTE * r))} in the story.` : PLAY_CHOICES[cfg.play.mode].text;
+        hint.textContent = r ? `${words} One message never adds more than ${spanText(PLAY_MOST)}.` : words;
         custom.hidden = cfg.play.mode !== 'custom';
+        perMessage.hidden = cfg.play.mode !== 'message';
     };
     const rate = input('number', cfg.play.rate, 'Story minutes for one real minute', { min: 0.1, max: 1440, step: 'any', size: '5.5em', on: (v) => { const x = Number(v); if (x >= 0.1 && x <= 1440) { cfg.play.rate = x; on.save(); drawHint(); drawPresets(); } } });
     custom.append(el('b', '', '1 real minute ='), rate, el('span', '', 'story minutes'));
-    play.append(el('strong', 'wkc-title', 'While I play'), picker(PLAY_CHOICES, cfg.play.mode, (v) => { cfg.play.mode = v; on.save(); drawHint(); drawPresets(); }, 'While I play'), custom, hint);
+    const each = input('number', cfg.play.each, 'Story minutes for each message you send', { min: 1, max: 1440, step: 1, size: '5.5em', on: (v) => { const x = Math.round(Number(v)); if (x >= 1 && x <= 1440) { cfg.play.each = x; on.save(); drawHint(); drawPresets(); } } });
+    perMessage.append(el('b', '', 'Each message ='), each, el('span', '', 'story minutes'));
+    play.append(el('strong', 'wkc-title', 'While I play'), picker(PLAY_CHOICES, cfg.play.mode, (v) => { cfg.play.mode = v; on.save(); drawHint(); drawPresets(); }, 'While I play'), custom, perMessage, hint);
     drawHint();
     host.replaceChildren(away, play);
 }

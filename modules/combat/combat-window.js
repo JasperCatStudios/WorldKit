@@ -33,7 +33,7 @@ import { rate, calibrate, hasBody, easeFor, easedFoe, SPAR_SHARE } from '../../s
 import { armPeople, playerRecord, sheetGate, withoutSheet } from '../../src/ui-starter-sheet.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 import { activeCombatType, combatPrefs, personaRecordFor, isPersonaChar, isCombatDisabled, genericClasses, enemyPortraitUrl } from '../../src/combat-access.js';
-import { expandGenericPicks, tidyGenericPicks, genericCount, isGeneric, MAX_GENERIC_COUNT, MAX_GENERIC_SIDE } from '../../src/combat-generic.js';
+import { expandGenericPicks, tidyGenericPicks, genericCount, isGeneric, GENERIC_ID_PREFIX, MAX_GENERIC_COUNT, MAX_GENERIC_SIDE } from '../../src/combat-generic.js';
 import { lastTaggedSpeaker, sceneClock } from '../shim.js';
 import { recordTalk } from '../../src/talk-store.js';
 import { andList, sidesOfFight, talkEntry, fightRecord } from '../../src/combat-talk.js';
@@ -923,6 +923,8 @@ function setupSides(type, player, foes, suggested, classes) {
             addClass: (classId) => {
                 const had = playPick.generic.find(p => p.classId === classId && p.count < MAX_GENERIC_COUNT);
                 if (had) had.count++; else playPick.generic.push({ classId, count: 1 });
+                // The id expandGenericPicks gives the newest of its class.
+                return `${GENERIC_ID_PREFIX}${classId}:${genericCount(playPick.generic.filter(p => p.classId === classId))}`;
             },
             people: [
                 ...line.map((id, slot) => ({
@@ -1039,12 +1041,6 @@ function drawSetup(body) {
             who.append(select);
             if (setupShown === '+player' && !watch) who.append(el('small', 'notes', 'On a map you steer everybody on your side. In a list they take their own turns.'));
         }
-        if (side.addClass) {
-            who.append(el('small', 'notes', classes.length ? 'Or enemies with no character card:' : 'Enemies with no character card, like a Hollow or a Titan, are made under Modules, Combat, Generic Enemies.'));
-            const row = el('div', 'snpc-fight-actions');
-            for (const c of classes) row.append(button(`+ ${c.name}`, c.note || '', () => { side.addClass(c.id); draw(); }));
-            if (classes.length) who.append(row);
-        }
         who.append(button('Done', '', () => show(everyone[0].id)));
     } else {
         const p = everyone.find(x => x.id === setupShown);
@@ -1076,6 +1072,19 @@ function drawSetup(body) {
         }
         if (p.id === 'player' && !hasTypeData(player, type.dataKey)) who.append(el('small', 'notes', 'You have no combat sheet for this world yet: make one below.'));
         who.append(isGeneric(p.record) ? genericGearNote(p.record, type) : renderLoadoutPicker(p.record, type, { mode, onChange: () => draw() }));
+    }
+
+    // Generic enemies (no character card) have a list of their own, there whoever was tapped and apart from the characters and their search.
+    let enemies = null;
+    if (sides.foe.addClass) {
+        enemies = el('label', 'snpc-fight-field snpc-fight-add-enemy', 'Add a generic enemy');
+        const full = foeRecords.length >= MAX_GENERIC_SIDE;
+        const select = el('select', 'text_pole');
+        select.append(new Option(!classes.length ? 'None yet: make some under Modules, Combat, Enemies' : full ? `Their side is full (${MAX_GENERIC_SIDE})` : 'Pick a type of enemy...', ''));
+        for (const c of classes) { const o = new Option(c.name, c.id); o.title = c.note || ''; select.append(o); }
+        select.disabled = !classes.length || full;
+        select.addEventListener('change', () => { if (select.value) show(sides.foe.addClass(select.value)); });
+        enemies.append(select);
     }
 
     /* ---- what is seldom changed ---- */
@@ -1153,7 +1162,7 @@ function drawSetup(body) {
     foot.append(start, el('small', 'snpc-fight-pace', words.join(' ')));
 
     const side = el('div', 'snpc-fight-side');
-    side.append(who, options);
+    side.append(who, ...(enemies ? [enemies] : []), options);
     const both = el('div', 'snpc-fight-setup');
     both.append(stage, side);
     body.append(both, ...(gate ? [gate] : []), foot);

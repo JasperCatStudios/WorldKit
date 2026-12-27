@@ -58,10 +58,10 @@ test('1 real week: the examples of the plan', () => {
 });
 
 test('presets: a saved one keeps both choices, the same name replaces, and it can go', () => {
-    const c = cfg(); c.away.flow = { n: 3, unit: 'days' }; c.play = { mode: 'custom', rate: 7 };
+    const c = cfg(); c.away.flow = { n: 3, unit: 'days' }; c.play = { mode: 'custom', rate: 7, each: 15 };
     const id = C.savePreset(c, ' My flow '); assert.equal(C.presetNow(c), id);
     C.usePreset(c, 'long'); assert.equal(C.presetNow(c), 'long'); assert.equal(c.play.mode, 'custom');
-    c.play.mode = 'off'; C.usePreset(c, id); assert.deepEqual([c.away.flow, c.play], [{ n: 3, unit: 'days' }, { mode: 'custom', rate: 7 }]);
+    c.play.mode = 'off'; C.usePreset(c, id); assert.deepEqual([c.away.flow, c.play], [{ n: 3, unit: 'days' }, { mode: 'custom', rate: 7, each: 15 }]);
     c.away.flow.n = 5; assert.equal(C.savePreset(c, 'my FLOW'), id); assert.equal(c.presets.length, 1); assert.equal(C.savePreset(c, ' '), '');
     assert.deepEqual(C.normalizeCalendar(JSON.parse(JSON.stringify(c))).presets, c.presets);
     C.removePreset(c, id); assert.equal(c.presets.length, 0);
@@ -71,6 +71,30 @@ test('writing on: real minutes times the playing choice, the wait for the reply 
     const chat = chatOf(); const s = write(chat, {}, cfg(), REAL + 5 * MINUTE);
     assert.equal(s.d, 14 * MINUTE); assert.equal(s.t, T0 + 14 * MINUTE);
     const off = chatOf(); assert.equal(write(off, {}, cfg({ play: { mode: 'off' } }), REAL + 5 * MINUTE).t, T0);
+});
+
+test('a set time per message: the same for each, however long you took, and a swipe adds nothing', () => {
+    const c = cfg({ away: { on: false }, play: { mode: 'message', each: 20 } });
+    const chat = chatOf(); const meta = {}; let now = REAL;
+    for (const wait of [1, 25, 35, 600]) {
+        const before = C.clockAt(chat, meta); now += wait * MINUTE;
+        assert.equal(write(chat, meta, c, now).t - before, 20 * MINUTE, `after ${wait} minutes`);
+        now += MINUTE; assert.equal(answer(chat, meta, now).t - before, 20 * MINUTE, 'the reply adds nothing');
+        chat.pop(); assert.equal(answer(chat, meta, now + MINUTE).t - before, 20 * MINUTE, 'nor does a swipe');
+    }
+    assert.equal(write(chatOf(), { hold: true }, c, REAL + MINUTE).t, T0, 'held time stands still');
+    // A break that moved the clock is the time that passed; one you took back is not.
+    const away = cfg({ play: { mode: 'message', each: 20 } });
+    assert.equal(write(chatOf(), {}, away, REAL + 7 * DAY).t, T0 + 14 * DAY);
+    const back = chatOf(); const m = { mark: C.chooseBreak(C.noteBreak(back, {}, away, REAL + 7 * DAY), away, 'none') };
+    assert.equal(write(back, m, away, REAL + 7 * DAY + MINUTE).t, T0 + 20 * MINUTE);
+    assert.deepEqual([C.normalizeCalendar({ play: { mode: 'message' } }).play.each, C.normalizeCalendar({ play: { mode: 'message', each: 0 } }).play.each], [15, 1]);
+});
+
+test('with a speed, one message adds an hour at most: half an hour at 15 to 1 is no day', () => {
+    const c = cfg({ away: { on: false }, play: { mode: 'custom', rate: 15 } });
+    assert.equal(write(chatOf(), {}, c, REAL + MINUTE).t, T0 + 45 * MINUTE, 'a minute, and two of waiting for the reply');
+    assert.equal(write(chatOf(), {}, c, REAL + 29 * MINUTE).t, T0 + HOUR);
 });
 
 test('an evening of playing is what the table says', () => {

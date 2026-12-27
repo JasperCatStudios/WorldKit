@@ -1097,7 +1097,7 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 1. Open the combat window.
 2. At the top, choose **Fight** (you take the turns) or **Watch** (you pick two teams and spectate).
 3. The battlefield shows everybody on the tile they will start from: your side at the bottom, theirs at the top. The arrows and the list above it change the battlefield. With **Any battlefield** one is rolled for you, and **Another** rolls again.
-4. Tap a **+** to add somebody to that side: up to four characters each, and enemies with no character card on theirs. Tap a figure to change who it is, their weapon and their tools, or to take them out.
+4. Tap a **+** to add somebody to that side: up to four characters each. **Add a generic enemy**, beside the battlefield (under it on a phone), adds an enemy with no character card to theirs: pick its type, then set how many. Tap a figure to change who it is, their weapon and their tools, or to take them out.
 5. Open **Options** for the **Stakes** (**Spar**: you lose by running out of guard, then yield; **Fight**: health), the **Difficulty**, the extra rules, everybody's condition, and spectators.
 6. You can talk to anybody there before the fight, beside the battlefield (under it on a phone).
 7. Press **Start battle**. If somebody has no combat sheet yet, it stays off until you make one just above it: **Automatic** gives balanced stats, about equal to your other characters of that level, or pick a preset (Strong, Swift, Guardian, Magic), what they fight with, and their level.
@@ -1335,7 +1335,7 @@ The **Calendar** part gives each chat a story clock, ties it to your real time, 
 
 **How story time passes.** Two choices, each off until you set it.
 
-- **While I play**: story time stands still between messages, or runs along with your real time at the speed you pick.
+- **While I play**: the story model decides; or **Set time per message** adds the same story minutes with each message you send, however long you take to write it; or time runs along with your real time at the speed you pick. With a speed, one message never adds more than an hour, so a pause cannot skip a day.
 - **While I am away**: say what **one real week** is in the story, such as 1 day, 2 weeks or 4 weeks. The ready presets are **Slow**, **Short**, **Medium** and **Long**; set your own, give it a name and press **Save as preset** to keep it. A break starts after 30 minutes and can jump at most 92 story days; both numbers can be changed.
 
 **Coming back after a break.** The time passes by itself. A small bar above the chat box says how much, and one tap changes it: a night, **Until next morning**, another length, or **Stay in the scene** to take it back. Under **More** you can say what you did in that time and whether you were together or apart. The bar goes away with your next message. If you would rather choose before any time passes, tick **Ask me each time before any time passes**. A jump is kept with its message, so a swipe is told the same, and a branch keeps its own time.

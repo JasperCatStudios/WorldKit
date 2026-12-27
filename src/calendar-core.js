@@ -148,11 +148,15 @@ export const FLOW_UNITS = Object.freeze({ hours: HOUR, days: DAY, weeks: WEEK, m
 /** While you play: story minutes for one real minute. 0: the story model decides. */
 export const PLAY_CHOICES = Object.freeze({
     off: { label: 'The model decides', rate: 0, text: 'The story model decides how long each scene takes. Your own time adds nothing.' },
+    message: { label: 'Set time per message', rate: 0, text: '' },
     short: { label: 'Short', rate: 1, text: 'The story keeps pace with you. An evening of three hours is an evening there too.' },
     medium: { label: 'Medium', rate: 2, text: 'The story moves twice as fast. Play for three hours, and a morning has become an afternoon.' },
     long: { label: 'Long', rate: 4, text: 'The story moves four times as fast. Three hours of playing are half a day.' },
     custom: { label: 'My own', rate: null, text: '' },
 });
+
+/** With a speed, the most one message may add: a long think or a cup of tea is no half day in the story. */
+export const PLAY_MOST = HOUR;
 
 export const flowRate = (flow) => (Number(flow?.n) * (FLOW_UNITS[flow?.unit] || WEEK)) / WEEK;
 export const flowText = (flow) => {
@@ -169,14 +173,14 @@ export const READY_PRESETS = Object.freeze([
 ]);
 
 const normFlow = (raw) => ({ n: Math.round(num(raw?.n, 0.1, 999, 1) * 100) / 100, unit: FLOW_UNITS[raw?.unit] ? raw.unit : 'weeks' });
-const normPlay = (raw) => ({ mode: PLAY_CHOICES[raw?.mode] ? raw.mode : 'off', rate: num(raw?.rate, 0.1, 1440, 1) });
+const normPlay = (raw) => ({ mode: PLAY_CHOICES[raw?.mode] ? raw.mode : 'off', rate: num(raw?.rate, 0.1, 1440, 1), each: int(raw?.each, 1, 1440, 15) });
 
 export const playRate = (play) => (play?.mode === 'custom' ? play.rate : PLAY_CHOICES[play?.mode]?.rate || 0);
 
 /** The id of the preset the settings stand on now, or ''. */
 export function presetNow(cfg) {
     const same = (p) => p.flow.n === cfg.away.flow.n && p.flow.unit === cfg.away.flow.unit;
-    const mine = cfg.presets.find(p => same(p) && p.play.mode === cfg.play.mode && (p.play.mode !== 'custom' || p.play.rate === cfg.play.rate));
+    const mine = cfg.presets.find(p => same(p) && p.play.mode === cfg.play.mode && (p.play.mode !== 'custom' || p.play.rate === cfg.play.rate) && (p.play.mode !== 'message' || p.play.each === cfg.play.each));
     return mine?.id || READY_PRESETS.find(same)?.id || '';
 }
 /** Puts a preset into the settings (in place). Whether breaks count at all is not touched. */
@@ -228,7 +232,7 @@ export const DEFAULT_TEXTS = Object.freeze({
 
 export const CALENDAR_DEFAULTS = Object.freeze({
     enabled: false,
-    play: { mode: 'off', rate: 1 },
+    play: { mode: 'off', rate: 1, each: 15 },
     away: { on: false, flow: { n: 1, unit: 'weeks' }, ask: false, after: 30, maxDays: 92 },
     presets: [],
     tell: false,
@@ -389,13 +393,16 @@ export function stampMine(chat, meta, cfg, i, now) {
     const since = seen === null ? 0 : now - seen;
     const limit = cfg.away.after * MINUTE;
     if (mark?.away) stamp.away = { ...mark.away };
-    if (since > 0 && since <= limit) {
+    if (cfg.play.mode === 'message') {
+        // Always the same, however long you took to write. A break that moved the clock is the time that passed.
+        if (!(stamp.away && base > stamp.away.from)) { stamp.d = cfg.play.each * MINUTE; stamp.t += stamp.d; }
+    } else if (since > 0 && since <= limit) {
         // The time the reply before took to arrive counts as playing too. Swiping again hours later does not.
         const last = lastIndex(before);
         const mine = mark ? -1 : lastIndex(before, last);
         const wait = mine >= 0 && !before[last].is_user && before[mine].is_user ? (realMs(before[last].send_date) ?? 0) - (realMs(before[mine].send_date) ?? Infinity) : 0;
         const real = since + (wait > 0 && wait <= limit ? wait : 0);
-        stamp.d = Math.round((real * playRate(cfg.play)) / MINUTE) * MINUTE;
+        stamp.d = Math.min(PLAY_MOST, Math.round((real * playRate(cfg.play)) / MINUTE) * MINUTE);
         stamp.t += stamp.d;
     }
     if (stamp.away) { stamp.why = 'away'; stamp.d = stamp.t - stamp.away.from; }
