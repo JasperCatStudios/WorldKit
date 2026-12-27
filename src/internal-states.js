@@ -1,4 +1,5 @@
 import { statesBudget } from './reader-core.js';
+import { GFX_START, GFX_END, extractBlock, isCutOff } from './states-block-core.js';
 import { isCurrentReply, queueAfterReply } from './after-reply.js';
 import { hasReadableText } from './message-content.js';
 import { eventSource, event_types } from '../../../../events.js';
@@ -46,8 +47,6 @@ import { LOCATIONS_RULE, LOCATIONS_SECTION, statesTrackPlaces, exploreTracksPlac
 
 const EXTRA_KEY = 'sillynpc_internal_states';
 const INJECT_KEY = 'sillynpc-internal-states';
-const GFX_START = '<!-- GFX_START -->';
-const GFX_END = '<!-- GFX_END -->';
 
 const LEGACY_STATES_SYSTEM = [
     'You maintain the hidden "Internal States" of a roleplay for its story model. You are given the PREVIOUS STATE, recent messages and the LATEST MESSAGE. Output ONLY the updated state block in the exact template below. No commentary, no code fences.',
@@ -248,28 +247,6 @@ function htmlToText(html) {
         .trim();
 }
 
-/** Pulls the block out of a reply that may carry prose or a code fence around it. */
-function extractBlock(raw) {
-    const text = String(raw ?? '')
-        .replace(/<(think|thinking|thought|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-        .replace(/^[ \t]*```(?:html|xml|markdown)?[ \t]*$/gim, '')
-        .trim();
-    const wrapped = /<internal_states>\s*([\s\S]*?)\s*<\/internal_states>/i.exec(text);
-    const start = text.search(/<details\b[^>]*>\s*<summary>[^<]*INTERNAL STATES/i);
-    const end = text.toLowerCase().lastIndexOf('</details>');
-    const body = wrapped?.[1] ?? (start >= 0 && end > start ? text.slice(start, end + '</details>'.length) : '');
-    // Built-in blocks use details. Custom templates may wrap their sections in a div.
-    const root = /^<(details|div)\b/i.exec(body)?.[1]?.toLowerCase();
-    if (!root || !body.toLowerCase().endsWith(`</${root}>`)) return '';
-    let depth = 0;
-    for (const tag of body.matchAll(/<\/?details\b[^>]*>/gi)) {
-        depth += tag[0][1] === '/' ? -1 : 1;
-        if (depth < 0 || (root === 'details' && depth === 0 && tag.index + tag[0].length !== body.length)) return '';
-    }
-    if (depth !== 0) return '';
-    return `${GFX_START}\n<internal_states>\n${body}\n</internal_states>\n${GFX_END}`;
-}
-
 function request(userPrompt, previousHtml) {
     const maxTokens = statesBudget(Number(getSettings().internalStatesMaxTokens) || 3000, previousHtml);
     return requestOnConnection('internalStatesProfileId', systemPrompt(), userPrompt, maxTokens);
@@ -339,8 +316,8 @@ export async function generateInternalStates(messageId, { force = false, button 
             const block = extractBlock(reply);
             if (!block) {
                 const seen = String(reply ?? '').trim();
-                console.warn(LOG_PREFIX, 'Internal States reply had no block. Start of it:', seen.slice(0, 600));
-                if (/<internal_states>|INTERNAL STATES/i.test(seen) && !/<\/internal_states>/i.test(seen)) throw new Error('The answer was cut off before the block was finished. Raise Reply Budget (Trackers, Internal States).');
+                console.warn(LOG_PREFIX, 'Internal States: no block could be read from this answer:', seen);
+                if (isCutOff(seen)) throw new Error('The answer was cut off before the block was finished. Raise Reply Budget (Trackers, Internal States).');
                 throw new Error(seen
                     ? `The reply did not contain a state block (it began: "${seen.slice(0, 80).replace(/\s+/g, ' ')}").`
                     : 'The reply was empty (the model returned nothing; a thinking model may have used all its tokens, so try raising the Internal States max tokens).');
