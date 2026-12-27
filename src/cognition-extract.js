@@ -15,7 +15,7 @@ import { askWho, keyedCards, tellApart, unsettledIn, WHO_CHOSEN_EVENT } from './
 import { sceneClock } from '../modules/shim.js';
 import { profileText } from './profile-text.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
-import { onSwipe } from './swipe-settle.js';
+import { onSwipe, onSwipeDeleted, withoutSwipe } from './swipe-settle.js';
 import { waitUntilIdle, isCurrentReply } from './after-reply.js';
 import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
 import { statesTextOf, statesTextWhenReady } from './internal-states.js';
@@ -28,7 +28,7 @@ import {
     cognitionSettings, cognitionStore, saveCognitionStore, changeCognition, cognitionRoster, currentPlayerId,
     castCharacters, COGNITION_CHANGED_EVENT, undoRecord, undoRelationshipChange, undoLoopClose,
 } from './cognition.js';
-import { addRecord, noteAdded, readKey, beginRead, revertRead, findRead, wasRead, addedByMessage, readsOfOtherSwipes } from './cognition-store-core.js';
+import { addRecord, noteAdded, readKey, beginRead, revertRead, findRead, wasRead, addedByMessage, readsOfOtherSwipes, beforeMoves, noteMoves } from './cognition-store-core.js';
 import { applyKnownTies, resolveTies } from './cognition-relations-core.js';
 import { knownEventsTable, syncIdentities, claimLine } from './cognition-knowledge-core.js';
 import {
@@ -48,7 +48,7 @@ import { applyLoopPass, expireLoops } from './cognition-loops-story-core.js';
 import { pronounJobs, buildRewritePrompt, applyRewrites, rewriteBudget } from './cognition-pronoun-fix-core.js';
 import { namedText } from './cognition-extract-core.js';
 import { genderLookup, pronounKey } from './cognition-store-core.js';
-import { EXTRA_KEY, initCognitionFix, putFixesBack } from './cognition-fix.js';
+import { EXTRA_KEY, initCognitionFix, putFixesBack, removeLoop } from './cognition-fix.js';
 import { formsOn, formFor, openForm } from './ui-cognition-fix.js';
 import { isEditingIn, redrawWhenIdle } from './ui-edit-guard.js';
 
@@ -351,6 +351,7 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
         const result = changeCognition((s) => {
             applyKnownTies(s, getSettings().characters || [], roster, { only: new Set(table.ids), extra: kinTiesForChat() });
             const read = beginRead(s, { key, pass: 'light', messageId, swipeId, sendDate: source.sendDate });
+            const before = beforeMoves(s);
             const found = applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known, strict: cognitionSettings().dropPronouns });
             let stoodPairs = [];
             if (deathsOn()) {
@@ -392,6 +393,7 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
                 pruneLoops(s, { openMax: cs.loopsOpenMax, closedKeep: cs.loopsClosedKeep, halfLife: cs.inject.halfLife });
             }
             putFixesBack(s, message, read);
+            noteMoves(s, read, before);
             return found;
         });
         if (result?.dropped?.length) debugLog('Cognition: not kept from', key, result.dropped);
@@ -491,7 +493,8 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
                 about: aboutPeople([...new Set(pairs.flatMap(p => [p.from, p.to]))]),
             });
             const raw = await (request ? request(system, user, cs.maxTokens) : requestOnConnection('cognitionProfileId', system, user, cs.maxTokens));
-            if (getContext()?.chatId !== chatId || (message.swipe_id ?? 0) !== swipeId) return null;
+            // Swiped, deleted or written anew meanwhile: the answer is about a reply that is gone.
+            if (!isCurrentReply(getContext(), chatId, messageId, message, swipeId)) return null;
             answer = parseJsonReply(raw);
             if (!answer) {
                 console.warn(LOG_PREFIX, 'Cognition: the check was not usable. Full reply:', raw);
@@ -974,6 +977,7 @@ function undoButton(it, messageId) {
     const b = iconButton(it.kind === 'closed' ? 'fa-rotate-left' : 'fa-xmark', title, () => {
         if (it.kind === 'change') undoRelationshipChange(it.key, it.record.id);
         else if (it.kind === 'closed') undoLoopClose(it.key, it.record.id);
+        else if (it.kind === 'loop') removeLoop(it.record.id);
         else if (it.kind === 'dead') removeDeath(it.record);
         else undoRecord(it.kind, it.record.id);
         redraw(messageId);
@@ -1122,6 +1126,16 @@ export function syncIdentityKnowledge() {
 
 /* ---- wiring -------------------------------------------------------------------------- */
 
+/** A swipe read before brings back what it kept, with no new request; one never read is read. */
+function showAgain(id, message) {
+    const mem = remembered(message);
+    const key = readKey(id, message.swipe_id ?? 0);
+    runLightPass(id).then(() => {
+        if (mem?.check && !findRead(cognitionStore(), key, 'check')) return runCheck(id);
+        return null;
+    }).catch(err => console.warn(LOG_PREFIX, err));
+}
+
 export function initCognitionExtract() {
     initCognitionFix();
     eventSource.on(RIVALRY_REMOVED_EVENT, (fight) => { forgetFightStanding(fight); forgetFightDeaths(fight); });
@@ -1130,7 +1144,8 @@ export function initCognitionExtract() {
         unread.clear();
         for (const w of waited) await runLightPass(w.messageId, w.options).catch(err => console.warn(LOG_PREFIX, 'Cognition: a waiting read failed', err));
     });
-    eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
+    // First, so what goes to the story and to the calendar no longer holds the reply that is written anew.
+    eventSource.makeFirst(event_types.GENERATION_STARTED, (type, _options, dryRun) => {
         if (dryRun) return;
         syncIdentityKnowledge();
         syncKinKnowledge();
@@ -1173,13 +1188,20 @@ export function initCognitionExtract() {
             if (gone.length) saveCognitionStore();
             // Nothing is written yet: the text is still the old reply's.
             if (how === 'writing' || !active()) return;
-            // A swipe read before brings back what it kept, with no new request.
-            const mem = remembered(message);
-            runLightPass(id).then(() => {
-                if (mem?.check && !findRead(cognitionStore(), readKey(id, swipeId), 'check')) return runCheck(id);
-                return null;
-            }).catch(err => console.warn(LOG_PREFIX, err));
+            showAgain(id, message);
         } catch (err) { console.warn(LOG_PREFIX, 'Cognition swipe failed', err); }
+    });
+
+    onSwipeDeleted((id, at) => {
+        const message = getContext().chat[id];
+        const store = cognitionStore();
+        if (!store) return;
+        withoutSwipe(message, EXTRA_KEY, at);
+        const keys = [...new Set(store.reads.filter(r => r.messageId === id).map(r => r.key))];
+        for (const k of keys) revertRead(store, k);
+        if (keys.length) saveCognitionStore();
+        getContext().saveChat?.();
+        if (active()) showAgain(id, message);
     });
 
     eventSource.on(MESSAGE_RENDERED_EVENT, (mesEl) => {

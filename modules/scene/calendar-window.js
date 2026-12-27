@@ -1,9 +1,13 @@
+import { eventSource } from '../../../../../events.js';
 import { redrawWhenIdle } from '../../src/ui-edit-guard.js';
 import { applyFactionTheme } from '../../src/ui-faction.js';
 import { sceneSettings } from '../../src/scene-state.js';
 import { pathLabel, worldLabels } from '../../src/scene-locations.js';
 import { getAllCategories, getActiveCharacters } from '../../src/characters.js';
 import { calendarPromises } from '../../src/calendar-promises.js';
+import { COGNITION_CHANGED_EVENT } from '../../src/cognition.js';
+import { removeLoop } from '../../src/cognition-fix.js';
+import { loopForm } from '../../src/ui-cognition-fix.js';
 import { DAY, between, dayStart, fullText, partsOf, shortDate, storyMs, seasonOf } from '../../src/calendar-core.js';
 import { el, btn, drawMonth, drawBar, drawEventForm, drawSetDate } from '../../src/calendar-view.js';
 import {
@@ -48,7 +52,9 @@ export function openCalendar() {
     dialog.append(head, body);
     document.body.append(dialog);
     win = { dialog, now, sheet, page, view: null, sel: null, form: '', follow: true, off: null };
-    win.off = onCalendar(() => refreshWindow());
+    const offCalendar = onCalendar(() => refreshWindow());
+    eventSource.on(COGNITION_CHANGED_EVENT, followPromises);
+    win.off = () => { offCalendar(); eventSource.removeListener(COGNITION_CHANGED_EVENT, followPromises); };
     dialog.addEventListener('close', () => {
         win?.off?.(); win = null; dialog.remove();
         if (back?.isConnected) back.focus?.({ preventScroll: true });
@@ -78,6 +84,11 @@ function refreshWindow() {
     if (!win.view || (win.follow && t !== null && t !== win.last)) follow();
     drawNow();
     drawPage();
+}
+
+/** A reply was read, swiped away or deleted: the days are drawn again when what Cognition has for them is another. */
+function followPromises() {
+    if (win && calendarOn() && JSON.stringify(calendarPromises()) !== win.promises) drawPage();
 }
 
 function drawNow() {
@@ -135,13 +146,25 @@ function openForm(e, isNew) {
     first.focus();
 }
 
+/** Opens the form of something Cognition put here, the same as under its reply. */
+function openPromise(x) {
+    const form = loopForm(x.id, { onClose: shutSheet });
+    if (!form) { drawPage(); return; }
+    win.sheet.replaceChildren(form);
+    win.form = `promise ${x.id}`;
+    win.dialog.scrollTop = 0;
+    form.querySelector('textarea')?.focus();
+}
+
 function drawPage() {
     const w = win; if (!w) return;
+    const promises = calendarPromises();
+    w.promises = JSON.stringify(promises);
     const s = sceneSettings();
     const hadDay = w.page.contains(document.activeElement) ? document.activeElement.dataset.day : '';
     const scroll = w.page.querySelector('.wkc-list')?.scrollTop || 0;
     drawMonth(w.page, {
-        t: calendarNow(), ...w.view, sel: w.sel, events: calendarEvents(), people: calendarPeople(), extra: calendarPromises(),
+        t: calendarNow(), ...w.view, sel: w.sel, events: calendarEvents(), people: calendarPeople(), extra: promises,
         monthNames: calendarSettings().months[calendarWorld()] || Object.values(calendarSettings().months)[0],
         portraitOf: (p) => p.image, placeName: (id) => s.locations.find(l => l.id === id)?.name || '',
     }, {
@@ -151,6 +174,8 @@ function drawPage() {
         add: (t) => { w.sel = t; openForm({ ...pick(partsOf(t)), weekday: partsOf(t).weekday }, true); },
         edit: (e) => openForm(e, false),
         promise: (x) => openForm(promiseEvent(x), true),
+        fixPromise: openPromise,
+        dropPromise: (x) => { if (win.form === `promise ${x.id}`) shutSheet(); removeLoop(x.id); followPromises(); },
     });
     const list = w.page.querySelector('.wkc-list'); if (list) list.scrollTop = scroll;
     if (hadDay) w.page.querySelector(`[data-day="${hadDay}"]`)?.focus({ preventScroll: true });

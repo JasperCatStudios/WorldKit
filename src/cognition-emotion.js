@@ -5,11 +5,11 @@ import { getSettings } from './settings.js';
 import { tellApart } from './who.js';
 import { buildMarkerRegex, getMarkerPair } from './speaker-marker.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
-import { onSwipe } from './swipe-settle.js';
+import { onSwipe, onSwipeDeleted, withoutSwipe } from './swipe-settle.js';
 import { isCurrentReply, waitUntilIdle } from './after-reply.js';
 import { cognitionSettings, cognitionStore, cognitionRoster, saveCognitionStore } from './cognition.js';
 import { storyTextOf } from './cognition-extract-core.js';
-import { splitBySpeaker, partsToLabel, withFeelings, withoutReply, cleanLabel, EMOTION_PARTS_MAX } from './cognition-emotion-core.js';
+import { splitBySpeaker, partsToLabel, withFeelings, withoutReply, feelingsAsTold, cleanLabel, EMOTION_PARTS_MAX } from './cognition-emotion-core.js';
 
 /**
  * WorldKit Cognition: how each character feels now, the browser side (fork). The rules are in
@@ -106,24 +106,28 @@ export async function checkEmotions(messageId) {
     }
 }
 
-/** Drops what one reply said about feelings, when that reply changes or goes. */
-function forgetReply(messageId) {
+/** Lines the feelings up with the replies that are there. `without`: a reply that says nothing now, since it is being written anew. */
+function followChat(without = -1) {
     const store = cognitionStore();
-    if (!store?.feelings) return;
-    const before = Object.keys(store.feelings).length;
-    store.feelings = withoutReply(store.feelings, messageId);
-    if (Object.keys(store.feelings).length !== before) saveCognitionStore();
+    const chat = getContext()?.chat || [];
+    if (!store || !Object.keys(store.feelings || {}).length) return;
+    const labelsOf = (i) => (!chat[i] || chat[i].is_user || i === without ? undefined : keptLabels(chat[i]));
+    const next = feelingsAsTold(store.feelings, labelsOf, chat.length - 1);
+    if (JSON.stringify(next) === JSON.stringify(store.feelings)) return;
+    store.feelings = next;
+    saveCognitionStore();
 }
 
 /** A swipe takes back how the other reply left people feeling, and brings back what this one said, if it was labelled. */
 function swiped(messageId, how) {
     const message = getContext()?.chat?.[messageId];
     const labels = how === 'writing' || !emotionsActive() ? null : keptLabels(message);
+    if (how !== 'written') followChat(messageId);
     const store = labels ? cognitionStore() : null;
     if (store) {
         store.feelings = withFeelings(withoutReply(store.feelings, messageId), labels, messageId);
         saveCognitionStore();
-    } else if (how !== 'written') forgetReply(messageId);
+    }
     // A reply stopped midway, which SillyTavern does not say was written.
     if (!labels && how === 'written') checkEmotions(messageId).catch(err => console.warn(LOG_PREFIX, err));
 }
@@ -136,14 +140,8 @@ export function initCognitionEmotion() {
     onSwipe((messageId, how) => {
         try { swiped(messageId, how); } catch (err) { debugLog('Cognition: emotion swipe cleanup failed', err); }
     });
+    onSwipeDeleted((messageId, at) => { withoutSwipe(getContext().chat[messageId], EXTRA_KEY, at); followChat(); swiped(messageId, 'shown'); });
     eventSource.on(event_types.MESSAGE_DELETED, () => {
-        // Message numbers move after a delete, so a feeling from a reply that is gone or moved is dropped.
-        try {
-            const store = cognitionStore();
-            const chat = getContext()?.chat || [];
-            if (!store?.feelings) return;
-            const kept = Object.fromEntries(Object.entries(store.feelings).filter(([, f]) => f.messageId >= 0 && f.messageId < chat.length && !chat[f.messageId]?.is_user));
-            if (Object.keys(kept).length !== Object.keys(store.feelings).length) { store.feelings = kept; saveCognitionStore(); }
-        } catch (err) { debugLog('Cognition: emotion delete cleanup failed', err); }
+        try { followChat(); } catch (err) { debugLog('Cognition: emotion delete cleanup failed', err); }
     });
 }

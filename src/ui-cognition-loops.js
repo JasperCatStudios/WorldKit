@@ -1,5 +1,6 @@
 import { getContext } from '../../../../st-context.js';
-import { addByHand, editByHand, removeByHand, undoRecord, settleLoopByHand, keepLoopOpen, cognitionSettings } from './cognition.js';
+import { addByHand, editByHand, settleLoopByHand, keepLoopOpen, cognitionSettings } from './cognition.js';
+import { removeLoop } from './cognition-fix.js';
 import { peopleChips, facts, card } from './ui-cognition-cards.js';
 import { listDetail } from './ui-cognition-list.js';
 import { LOOP_KIND_LIST, LOOP_ENDS, LOOP_END_WORDS, loopLabel, knowsLoop, everyoneKnows, loopScore, isStaleLoop, loopSilence } from './cognition-loops-core.js';
@@ -114,8 +115,8 @@ export function renderLoops(body, { store, roster, people, who, name, buildForm,
         acts.append(button('', () => swapIn(row, back => buildForm(LOOP_FIELDS, loop, {
             people, onSave: (data) => editByHand('loop', loop.id, data), onCancel: back,
         })), { icon: 'fa-pen', title: 'Edit' }));
-        if (loop.source.type === 'chat') acts.append(button('', () => undoRecord('loop', loop.id), { icon: 'fa-arrow-rotate-left', title: 'Undo: take back what the reader added' }));
-        acts.append(button('', () => removeByHand('loop', loop.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
+        if (loop.source.type === 'chat') acts.append(button('', () => removeLoop(loop.id), { icon: 'fa-arrow-rotate-left', title: 'Undo: take back what the reader added' }));
+        acts.append(button('', () => removeLoop(loop.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
         foot.append(acts);
         row.append(foot);
         return row;

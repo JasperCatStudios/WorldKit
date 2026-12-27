@@ -98,6 +98,26 @@ export function withoutReply(feelings, messageId) {
 }
 
 /**
+ * The feelings as the chat has them once a reply was swiped away or deleted. Whoever's feeling came from a reply that no longer says
+ * it feels again as they did in the newest earlier reply that does.
+ * @param {(messageId: number) => ({ id: string, label: string }[]|null|undefined)} labelsOf What a reply was labelled: null when it was
+ *   never kept, undefined when the reply is gone or is being written anew.
+ * @param {number} last The newest message.
+ */
+export function feelingsAsTold(feelings, labelsOf, last) {
+    const out = {};
+    for (const [id, f] of Object.entries(feelings || {})) {
+        const here = f.messageId >= 0 ? labelsOf(f.messageId) : undefined;
+        if (here === null || here?.some(x => x.id === id && cleanLabel(x.label) === f.label)) { out[id] = f; continue; }
+        for (let i = last; i >= 0; i--) {
+            const said = labelsOf(i)?.find(x => x.id === id && cleanLabel(x.label));
+            if (said) { out[id] = { label: cleanLabel(said.label), messageId: i, at: f.at }; break; }
+        }
+    }
+    return out;
+}
+
+/**
  * "Seraphina: embarrassment" for each person in `ids` with a feeling that says something (not neutral).
  * @returns {string[]}
  */

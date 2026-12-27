@@ -1,9 +1,9 @@
 import { getContext } from '../../../../st-context.js';
-import { cognitionRoster, cognitionStore } from './cognition.js';
+import { cognitionRoster, cognitionStore, editByHand } from './cognition.js';
 import { chatWorld, changeStandingByHand, changeReputationByHand } from './cognition-kin.js';
 import { recordOf, traceOf, fixKind } from './cognition-fix-core.js';
-import { saveFix } from './cognition-fix.js';
-import { LOOP_ENDS, LOOP_END_WORDS } from './cognition-loops-core.js';
+import { saveFix, replyOf } from './cognition-fix.js';
+import { LOOP_ENDS, LOOP_END_WORDS, addDays, daysBetween } from './cognition-loops-core.js';
 import { STANDING_SIZES } from './cognition-standing-core.js';
 import { CONFLICT_KIND_LABELS, HEAT_LABELS } from './cognition-conflicts-core.js';
 import { unlistedValue } from './cognition-pick-core.js';
@@ -245,6 +245,39 @@ export function openForm(item, message, messageId, redraw) {
     host.scrollIntoView?.({ block: 'nearest' });
     // On a phone the keyboard would cover the form before it is read.
     if (!globalThis.matchMedia?.('(pointer: coarse)').matches) host.querySelector('textarea, input.text_pole')?.focus({ preventScroll: true });
+}
+
+/**
+ * The form of one unfinished business for another screen (the calendar), with a day to pick when it has one. It is saved on the reply it
+ * came from like any line put right there, or as an edit by hand when no reply holds it.
+ * @returns {HTMLElement|null} null when it is gone
+ */
+export function loopForm(id, { onClose }) {
+    const store = cognitionStore();
+    const record = store && recordOf(store, 'loop', id);
+    if (!record) return null;
+    const roster = cognitionRoster();
+    const people = pickSource(store, roster);
+    const [where, trace, spec] = [replyOf('loop', id), traceOf(store, 'loop', id), formOf('loop', record, { store, roster, people })];
+    const day = el('input', 'text_pole');
+    day.type = 'date';
+    day.min = record.start_day;
+    day.value = addDays(record.start_day, record.due_days);
+    const dated = { key: 'due_days', kind: 'own', label: 'The day it runs out', hint: `It was made on ${record.start_day}, so the day cannot be before that.`, make: () => day };
+    const at = spec.fields.findIndex(f => f.key === 'due');
+    const fields = record.start_day && record.due_days !== null ? spec.fields.toSpliced(at + 1, 0, dated) : spec.fields;
+    const save = ({ due_days: picked, ...patch }) => {
+        if (picked !== undefined) {
+            patch.due_days = picked ? daysBetween(record.start_day, picked) : -1;
+            if (patch.due_days < 0) throw new Error(`Pick a day on or after ${record.start_day}, the day it was made.`);
+        }
+        if (where) { saveFix(where, trace, 'light', { patch }); return; }
+        if (!patch.text) throw new Error('Write what is left open.');
+        if (!editByHand('loop', id, patch)) throw new Error('This entry was removed meanwhile, so there is nothing to change.');
+    };
+    const host = el('div', 'snpc-cog-editing snpc-cog-fix');
+    host.append(buildForm(fields, record, { people, saveLabel: 'Save', onSave: save, onCancel: onClose }));
+    return host;
 }
 
 /** For tests: forget every open form. */

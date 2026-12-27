@@ -418,8 +418,29 @@ function normalizeRead(raw) {
         closed: (Array.isArray(r.closed) ? r.closed : []).filter(isObj)
             .map(x => ({ id: str(x.id, 60), before: isObj(x.before) ? { status: str(x.before.status, 20) || 'open', why: str(x.before.why, TEXT.short), closed_order: int(x.before.closed_order, 0, 1e9, 0) } : null }))
             .filter(x => x.id),
+        /** What else it moved on, with the value before and after: the story's day, someone's pronouns, how fresh an older loop is. */
+        moved: (Array.isArray(r.moved) ? r.moved : []).filter(x => isObj(x) && MOVES[x.what])
+            .map(x => ({ what: x.what, id: str(x.id, 120), from: MOVES[x.what].norm(x.from), to: MOVES[x.what].norm(x.to) })),
+        /** Loops of earlier replies that had to make room for its own, as they were. */
+        pruned: (Array.isArray(r.pruned) ? r.pruned : []).filter(l => isObj(l) && l.id).map(l => normalizeStoredLoop(l)),
     };
 }
+
+const plainDay = (c) => (isPlainClock(c) ? { day: c.day, kind: c.kind } : { day: '', kind: '' });
+const loopField = (field) => ({
+    norm: (v) => int(v, -1, 1e9, 0),
+    get: (s, id) => getRecord(s, 'loop', id)?.[field],
+    set: (s, id, v) => { const l = getRecord(s, 'loop', id); if (l) l[field] = v; },
+});
+/** How many of the newest reads keep how fresh older loops were, and which had to make room. */
+const MOVES_KEPT = 24;
+/** What a read moves on besides its entries, and how each is read and put back. */
+const MOVES = Object.freeze({
+    clock: { norm: plainDay, get: (s) => plainDay(s.clock), set: (s, id, v) => { s.clock = { ...v }; } },
+    pronouns: { norm: (v) => pronounKey(v), get: (s, id) => s.pronouns?.[id] || '', set: (s, id, v) => { if (v) s.pronouns[id] = v; else delete s.pronouns[id]; } },
+    touched: loopField('touched'),
+    seen_msg: loopField('seen_msg'),
+});
 
 /* ---- the tidy log ---------------------------------------------------------------------- */
 
@@ -855,7 +876,10 @@ export function restoreRelationshipState(store, id, before) {
     rel.stance_tags = [...before.stance_tags];
     rel.summary = before.summary;
     rel.source = normalizeSource(before.source);
-    rel.changed_by = '';
+    // The state belongs to whoever set it: when that reply goes as well, its undo has to find it.
+    rel.changed_by = rel.source.key || '';
+    rel.story_order = before.story_order || rel.story_order;
+    rel.updated_at = before.at || rel.updated_at;
     const last = rel.history[rel.history.length - 1];
     if (last && last.status === before.status && last.summary === before.summary) rel.history.pop();
     return true;
@@ -962,6 +986,45 @@ export function noteChanged(read, relId, before, rules = null) {
     read.changed.push({ id: relId, before: before ? normalizeState(before) : null, rules: rules ? normalizeRules(rules) : null });
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What a read can move on besides its entries, as it is now: taken before the read is applied, for noteMoves. */
+export const beforeMoves = (store) => ({ clock: plainDay(store.clock), pronouns: { ...store.pronouns }, loops: structuredClone(store.loops) });
+
+/** Writes on the read what it moved on since `before`, so taking the read back puts that back too. */
+export function noteMoves(store, read, before) {
+    const note = (what, id, from) => { const to = MOVES[what].get(store, id); if (to !== undefined && !same(from, to)) read.moved.push({ what, id, from, to }); };
+    note('clock', '', before.clock);
+    for (const id of new Set([...Object.keys(before.pronouns), ...Object.keys(store.pronouns || {})])) note('pronouns', id, before.pronouns[id] || '');
+    for (const l of before.loops) {
+        if (!getRecord(store, 'loop', l.id)) { read.pruned.push(l); continue; }
+        note('touched', l.id, l.touched);
+        note('seen_msg', l.id, l.seen_msg);
+    }
+    // Every reply freshens most open loops: only the newest replies keep that, so a long chat's file stays small.
+    for (const r of store.reads.slice(0, -MOVES_KEPT)) { r.pruned = []; r.moved = r.moved.filter(m => m.what === 'clock' || m.what === 'pronouns'); }
+}
+
+/** Puts back what a read moved on. Where a later read moved it on from there, that read now goes back to where this one began. */
+function undoMoves(store, read) {
+    for (const l of read.pruned) {
+        if (getRecord(store, 'loop', l.id)) continue;
+        const at = store.loops.findIndex(x => x.story_order > l.story_order);
+        store.loops.splice(at < 0 ? store.loops.length : at, 0, l);
+    }
+    const others = store.reads.filter(r => r !== read);
+    // A loop this read made is not brought back by a later one that had taken it out.
+    for (const r of others) r.pruned = r.pruned.filter(l => l.source?.key !== read.key || l.source.type !== 'chat');
+    for (const m of read.moved) {
+        const onward = others.find(r => r.moved.some(x => x.what === m.what && x.id === m.id && same(x.from, m.to)));
+        if (onward) { onward.moved.find(x => x.what === m.what && x.id === m.id).from = m.from; continue; }
+        if (!same(MOVES[m.what].get(store, m.id), m.to)) continue;
+        // Later replies go on in the story's day this one brought, so it stays theirs.
+        const later = m.what === 'clock' && others.filter(r => r.pass === read.pass && r.messageId > read.messageId).sort((a, b) => a.messageId - b.messageId)[0];
+        if (later) later.moved.push(m); else MOVES[m.what].set(store, m.id, m.from);
+    }
+}
+
 /**
  * Takes back what one read did: removes what it added and puts the relationships it changed
  * back, as long as nothing later changed them again. With pass null, every pass of that key.
@@ -990,12 +1053,19 @@ export function revertRead(store, key, pass = null) {
         }
         for (const c of read.changed) {
             const rel = getRecord(store, 'relationship', c.id);
-            if (!rel || rel.changed_by !== key) continue;
+            if (!rel) continue;
+            if (rel.changed_by !== key) {
+                // A later reply changed it again: taking that one back must not bring this one's state back.
+                for (const r of store.reads) for (const x of r === read ? [] : r.changed) if (x.id === c.id && c.before && x.before?.source?.key === key) x.before = c.before;
+                rel.history = rel.history.filter(h => h.source?.key !== key);
+                continue;
+            }
             if (c.before) { restoreRelationshipState(store, c.id, c.before); n++; }
             if (c.rules) rel.rules = normalizeRules(c.rules);
         }
         n += restoreSuperseded(store, read);
         n += reopenClosed(store, read);
+        undoMoves(store, read);
         store.reads.splice(store.reads.indexOf(read), 1);
     }
     return n;
@@ -1095,7 +1165,8 @@ export function reconcileWithChat(store, chat) {
         renames.set(read.key, { key: readKey(at, read.swipeId), at });
     }
 
-    for (const read of gone) {
+    // The newest first, so each puts back what was there before it.
+    for (const read of gone.sort((a, b) => b.messageId - a.messageId || store.reads.indexOf(b) - store.reads.indexOf(a))) {
         if (!store.reads.includes(read)) continue;
         revertRead(store, read.key, read.pass);
         reverted++;
@@ -1114,6 +1185,12 @@ export function reconcileWithChat(store, chat) {
                 const byChange = rec.changed_by !== undefined ? renames.get(rec.changed_by) : undefined;
                 if (byChange) rec.changed_by = byChange.key;
             }
+        }
+        // The states and loops kept for an undo say where they came from too.
+        const kept = [...store.relationships.flatMap(r => r.history), ...store.reads.flatMap(r => [...r.changed.map(c => c.before), ...r.pruned])];
+        for (const { source } of kept.filter(Boolean)) {
+            const to = renames.get(source?.key);
+            if (to) { source.key = to.key; source.messageId = to.at; }
         }
     }
     return { moved, reverted };

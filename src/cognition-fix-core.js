@@ -14,6 +14,7 @@
  *   was: the entry as the reader wrote it. now: as the person left it.
  *   rows: for something that happened, who knew of it. event, eventId: what a memory, moment or thing learned was about.
  *   without: people who did not know of it, whose memories of it were taken out.
+ *   gone: the person took the entry out, so a reading that says it again keeps it out.
  * Once a reading is kept, applyFixes finds what the reader said again by its people and its words, and puts the fix over it. What the
  * reader left out this time is added back.
  *
@@ -258,7 +259,13 @@ export function applyFixes(store, read, fixes, { now = Date.now() } = {}) {
         takeOut(store, read, fix.kind, id);
     }
     let held = 0;
-    for (const fix of mine) {
+    for (const fix of mine.filter(f => f.gone)) {
+        // Only the same thing said again: something else by the same people is news.
+        const hit = pairs.find(p => p.fix === fix && p.id === on.get(fix) && p.n >= COPY);
+        if (hit && recordOf(store, fix.kind, hit.id)) takeOut(store, read, fix.kind, hit.id);
+        held++;
+    }
+    for (const fix of mine.filter(f => !f.gone)) {
         const id = on.get(fix) || addBack(store, read, fix, fix.now, now);
         if (!id) continue;
         fix.id = putFix(store, read, fix, id, now);
@@ -392,6 +399,21 @@ export function fixEntry(store, { kind, id, patch, people = [], heard = null, wi
 }
 
 /**
+ * Takes one entry out as the person asked, and writes that down, so reading its reply again, or swiping back to it, keeps it out.
+ * @param {{ read?: object|null, fixes?: object[] }} ctx As fixEntry takes it.
+ */
+export function removeEntry(store, kind, id, { read = null, fixes = [] } = {}) {
+    const rec = recordOf(store, kind, id);
+    if (!rec) return false;
+    if (read) {
+        let fix = fixes.find(f => f.kind === kind && f.id === id && f.pass === read.pass);
+        if (!fix) { fix = { kind, pass: read.pass, id, was: snapshotOf(kind, rec) }; fixes.push(fix); }
+        Object.assign(fix, { now: snapshotOf(kind, rec), gone: true });
+    }
+    return undoOne(store, storeKind(kind), id);
+}
+
+/**
  * The entry a form was opened on, in the reading that has replaced its own since: the same one read again, or, when the reader left
  * it out, the old one added back.
  * @returns {string} its ID, or '' when it cannot be placed
@@ -422,7 +444,7 @@ export function traceOf(store, kind, id) {
 export function followFixes(store, read, fixes) {
     let changed = false;
     const kept = fixes.filter((f) => {
-        if (f.pass !== read.pass) return true;
+        if (f.pass !== read.pass || f.gone) return true;
         const rec = recordOf(store, f.kind, f.id);
         const stored = f.kind === 'memory' && store.archive?.index?.some(e => e.id === f.id);
         if (!listed(read, f) || (!rec && !stored) || (f.kind === 'closed' && rec.status === 'open')) { changed = true; return false; }

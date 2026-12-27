@@ -69,7 +69,7 @@ function face(person, portraitOf, className) {
  * Draws the month and the chosen day into host.
  * @param {{ t: number|null, year: number, month: number, sel: number, events: object[], people: object[], extra?: object[],
  *   portraitOf?: Function, monthNames?: string[], weekStart?: number, placeName?: (id: string) => string }} m
- *   extra: things from elsewhere (Cognition's promises): { at, end, kind: 'promise', name, note }
+ *   extra: things from elsewhere (Cognition's promises): { id, at, end, kind: 'promise', name, note }
  */
 export function drawMonth(host, m, on) {
     const grid = monthGrid(m.year, m.month, m.weekStart || 0);
@@ -128,6 +128,18 @@ export function drawMonth(host, m, on) {
     host.replaceChildren(head, table, side);
 }
 
+/** Makes a button ask for a second tap: the first one shows `again` for three seconds. */
+function twice(b, again, on) {
+    let armed = 0;
+    b.addEventListener('click', () => {
+        if (armed) { clearTimeout(armed); on(); return; }
+        const say = el('span', '', again);
+        b.append(say); b.classList.remove('is-icon');
+        armed = setTimeout(() => { armed = 0; say.remove(); b.classList.add('is-icon'); }, 3000);
+    });
+    return b;
+}
+
 function drawDay(side, m, items, on) {
     const top = el('div', 'wkc-side-head');
     top.append(el('strong', '', dateText(m.sel).replace(/, -?\d+$/, '')), btn('Add', () => on.add(m.sel), { icon: 'fa-plus', className: 'is-quiet', title: 'Add something on this day' }));
@@ -155,7 +167,12 @@ function drawDay(side, m, items, on) {
         const more = x.event?.what || x.note;
         if (more) words.append(el('p', '', more));
         row.append(words);
-        if (x.kind === 'promise' && on.promise) row.append(btn('Make it an event', () => on.promise(x), { className: 'is-quiet' }));
+        if (x.kind === 'promise' && on.promise) {
+            const acts = el('div', 'wkc-item-acts');
+            acts.append(btn('Make it an event', () => on.promise(x), { className: 'is-quiet' }), btn('', () => on.fixPromise(x), { icon: 'fa-pen', title: `Change ${x.name}`, className: 'is-icon' }),
+                twice(btn('', () => {}, { icon: 'fa-trash', title: `Remove ${x.name}`, className: 'is-icon' }), 'Tap again to remove', () => on.dropPromise(x)));
+            row.append(acts);
+        }
         if (x.event || (x.kind === 'birthday' && on.person)) row.append(btn('', () => (x.event ? on.edit(x.event) : on.person(x.person)), { icon: 'fa-pen', title: `Change ${x.name}`, className: 'is-icon' }));
         list.append(row);
     }

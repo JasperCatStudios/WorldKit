@@ -2,7 +2,7 @@ import { eventSource } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { changeCognition, cognitionRoster, cognitionStore, COGNITION_CHANGED_EVENT } from './cognition.js';
 import { findRead, readKey } from './cognition-store-core.js';
-import { applyFixes, findAgain, fixEntry, followFixes, readOf } from './cognition-fix-core.js';
+import { applyFixes, findAgain, fixEntry, followFixes, readOf, removeEntry } from './cognition-fix-core.js';
 import { debugLog } from './constants.js';
 
 /**
@@ -67,9 +67,36 @@ export function saveFix(where, trace, pass, change) {
         const read = readOf(s, trace.kind, id, key);
         // The reply that holds it: settled business can be an older one's. A reply on another swipe holds nothing any more.
         const owner = read ? getContext().chat?.[read.messageId] : null;
-        const fixes = owner ? [...fixesOf(owner)] : [];
+        // Saved after it was taken out: the person wants it after all.
+        const fixes = owner ? fixesOf(owner).filter(f => !(f.gone && f.kind === trace.kind && f.id === trace.id)) : [];
         const done = fixEntry(s, { ...change, kind: trace.kind, id }, { read: owner ? read : null, fixes, nameOf: roster.nameOf });
         if (owner) keepFixes(owner, fixes);
+        return done;
+    });
+}
+
+/** The reply that holds an entry, as the open chat shows it: { read, owner }. owner is null for one that no shown reply holds. */
+function holderOf(store, kind, id) {
+    const read = readOf(store, kind, id);
+    const message = read ? getContext()?.chat?.[read.messageId] : null;
+    const owner = message && (message.swipe_id ?? 0) === read.swipeId && (!read.sendDate || String(message.send_date ?? '') === read.sendDate) ? message : null;
+    return { read, owner };
+}
+
+/** The reply an entry belongs to, as saveFix wants it, or null for one nobody but the person holds. */
+export function replyOf(kind, id) {
+    const store = cognitionStore();
+    const { read, owner } = store ? holderOf(store, kind, id) : {};
+    return owner ? { chatId: getContext().chatId, messageId: read.messageId, sendDate: String(owner.send_date ?? ''), swipeId: read.swipeId } : null;
+}
+
+/** Takes an unfinished business out for good: from Cognition, the story and the calendar. Reading its reply again does not bring it back. */
+export function removeLoop(id) {
+    return changeCognition((s) => {
+        const { read, owner } = holderOf(s, 'loop', id);
+        const fixes = owner ? [...fixesOf(owner)] : [];
+        const done = removeEntry(s, 'loop', id, { read: owner ? read : null, fixes });
+        if (done && owner) keepFixes(owner, fixes);
         return done;
     });
 }

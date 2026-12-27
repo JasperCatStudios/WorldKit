@@ -177,6 +177,17 @@ export async function swipeTo(swipeId) {
     await bus.emit('MESSAGE_SWIPED', id);
 }
 
+/** Deletes a swipe of the last reply, as SillyTavern's Delete Swipe does: the next one shows, the chat is drawn anew, and then it says so. */
+export async function deleteSwipe(swipeId) {
+    const id = chat.length - 1, m = chat[id];
+    mesToSwipe(m);
+    m.swipes.splice(swipeId, 1); m.swipe_info.splice(swipeId, 1);
+    const newSwipeId = Math.min(swipeId, m.swipes.length - 1);
+    swipeToMes(m, newSwipeId);
+    await bus.emit('CHAT_CHANGED', context.chatId);
+    await bus.emit('MESSAGE_SWIPE_DELETED', { messageId: id, swipeId, newSwipeId });
+}
+
 /** Your message, and the story reply after it. */
 export async function reply(text, how = {}) {
     put('Robin looks around.', { user: true });

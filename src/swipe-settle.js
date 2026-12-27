@@ -78,6 +78,28 @@ function onSwiped(id) {
 /** Whether this message was just put back after a swipe that came to nothing. */
 export const justPutBack = (messageId) => back.id === Number(messageId) && Date.now() - back.at < BACK_MS;
 
+/**
+ * Calls fn(messageId, swipeId) once a swipe was deleted and the reply after it, or before it, is on the screen. The swipes after it have
+ * moved down by one: withoutSwipe says so to what a reader keeps on the message by swipe.
+ */
+export function onSwipeDeleted(fn) {
+    if (!event_types.MESSAGE_SWIPE_DELETED) return;
+    eventSource.on(event_types.MESSAGE_SWIPE_DELETED, (gone) => {
+        const [messageId, swipeId] = [Number(gone?.messageId), Number(gone?.swipeId)];
+        if (!Number.isInteger(swipeId) || !getContext()?.chat?.[messageId]) return;
+        try { fn(messageId, swipeId); } catch (err) { console.warn('[Worldkit] A deleted swipe was not followed', err); }
+    });
+}
+
+/** Takes one swipe out of what is kept under `key` on a message, on the reply that shows and on every swipe behind it. */
+export function withoutSwipe(message, key, swipeId) {
+    const places = new Set([message.extra, ...(message.swipe_info || []).map(i => i?.extra)]);
+    for (const extra of places) {
+        if (!extra?.[key]) continue;
+        extra[key] = Object.fromEntries(Object.entries(extra[key]).filter(([k]) => Number(k) !== swipeId).map(([k, v]) => [Number(k) > swipeId ? String(k - 1) : k, v]));
+    }
+}
+
 /** @param {(messageId: number, how: 'shown' | 'writing' | 'written' | 'back') => void} fn */
 export function onSwipe(fn) {
     if (!handlers.length) {
