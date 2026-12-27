@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { host, chat, wait, put, reply, swipeNew, swipeTo, reload, freshChat } from './helpers/swipe-host.mjs';
+import { host, chat, wait, put, reply, regenerate, carryOn, swipeNew, swipeTo, reload, freshChat } from './helpers/swipe-host.mjs';
 
 /**
  * What a swipe does to the trackers and to Cognition: the real readers on a stand-in SillyTavern (helpers/swipe-host.mjs). Every reply
@@ -25,7 +25,7 @@ const FEEDS = { vitalsProfileId: 'vitals', inventoryProfileId: 'inventory', inte
 let slow = 500; let broken = new Set();
 host.ask = async (key, system, user) => {
     const who = FEEDS[key] || key; const n = Number([...user.matchAll(/HP(\d+)/g)].pop()?.[1]);
-    host.asked.push(`${who} ${n}`);
+    host.asked.push(`${who} ${n}`); host.log.push(`${who} ${n}`);
     await wait(slow);
     if (broken.has(who)) return '';
     if (who === 'vitals') return JSON.stringify({ people: [{ name: 'Yoruichi', health: n, reason: `hurt to ${n}` }] });
@@ -49,7 +49,7 @@ const shown = () => {
     };
 };
 const all = (n) => ({ health: n, vitalsHere: true, coins: [`Coin ${n}x1`], gold: 10, inventoryHere: true, states: n, memories: [`Hurt ${n}`], cognitionHere: true });
-const begin = async (name) => { slow = 500; broken = new Set(); await freshChat(name); put('Robin arrives.', { user: true }); await reply(text(90)); await settle(); assert.deepEqual(shown(), all(90), 'the first reply is read'); host.asked.length = 0; };
+const begin = async (name) => { slow = 500; broken = new Set(); await freshChat(name); put('Robin arrives.', { user: true }); await reply(text(90)); await settle(); assert.deepEqual(shown(), all(90), 'the first reply is read'); host.asked.length = 0; host.log.length = 0; };
 let nth = 0;
 const check = (name, fn) => test(name, async () => { await begin(`chat ${++nth}`); await fn(); });
 
@@ -136,4 +136,48 @@ test('how people feel follows the swipe too, and comes back without asking again
     await swipeNew(say(70), { fail: true }); await settle(); assert.equal(feels(), 'joy');
     await swipeTo(0); await settle(); assert.equal(feels(), 'anger'); assert.equal(asked.length, 2);
     cognition.cognitionSettings().emotions = false;
+});
+
+/** Requests sent while a reply was being written: between "asked" and "complete" (or "failed") in the log. */
+const early = () => { let on = false; return host.log.filter(l => { if (l === 'asked') on = true; else if (l === 'complete' || l === 'failed') on = false; else return on; return false; }); };
+const four = (n) => ['cognition', 'inventory', 'states', 'vitals'].map(w => `${w} ${n}`);
+const WRITE = { 'a reply': (n, how) => reply(text(n), how), 'a swipe': (n, how) => swipeNew(text(n), how), 'a regenerate': (n, how) => regenerate(text(n), how), 'a continue': (n, how) => carryOn(` ${text(n)}`, how) };
+
+for (const [what, write] of Object.entries(WRITE)) for (const streaming of [false, true]) {
+    check(`${what} is complete before anything is asked about it, after a long search too (${streaming ? 'streaming' : 'not streaming'})`, async () => {
+        await write(80, { streaming, search: 6000 }); await settle();
+        assert.deepEqual(early(), [], host.log.join(', '));
+        const after = host.log.slice(host.log.indexOf('complete') + 1).sort();
+        // Vitals and Inventory read a reply once, so one that is carried on much later is left to their Update button.
+        assert.deepEqual(after, what === 'a continue' ? four(80).filter(l => /^(cog|sta)/.test(l)) : four(80));
+    });
+}
+
+check('a page that hides the Stop button does not make anything start early', async () => {
+    host.hiddenStop = true;
+    await swipeNew(text(80), { streaming: true, search: 3000, writing: 9000, first: 20 }); await settle();
+    assert.deepEqual(early(), [], host.log.join(', ')); assert.deepEqual(shown(), all(80));
+});
+
+check('a reply not read yet when the next one is asked for waits until that one is there, however long it takes', async () => {
+    await reply(text(80)); await wait(100);
+    await reply(text(70), { writing: 130000 }); await settle();
+    assert.deepEqual(early(), [], host.log.join(', '));
+    assert.deepEqual([...host.asked].sort(), [...four(70), ...four(80)].sort());
+});
+
+check('Cognition waits again when the next reply was asked for while it waited for the Internal States', async () => {
+    cognition.cognitionSettings().sendStates = true; slow = 5000;
+    try { await reply(text(80)); await wait(3000); await reply(text(70), { search: 6000, writing: 8000 }); await settle(); await wait(20000); } finally { cognition.cognitionSettings().sendStates = false; }
+    assert.deepEqual(early(), [], host.log.join(', ')); assert.ok(host.asked.includes('cognition 80') && host.asked.includes('cognition 70'), host.asked.join(', '));
+});
+
+check('a reply written in two goes (Auto-Continue) is read once, whole', async () => {
+    await swipeNew(text(80), { streaming: true }); await carryOn(` ${text(75)}`, { streaming: true, search: 4000 }); await settle();
+    assert.deepEqual(early(), [], host.log.join(', ')); assert.deepEqual([...host.asked].sort(), four(75)); assert.deepEqual(shown(), all(75));
+});
+
+check('a reply carried on while it is being read is read again, whole', async () => {
+    slow = 8000; await swipeNew(text(80)); await wait(2000); await carryOn(` ${text(75)}`); slow = 500; await settle(); await wait(12000);
+    assert.equal(shown().states, 75); assert.deepEqual(shown().memories, ['Hurt 75']);
 });

@@ -1,6 +1,7 @@
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { debugLog } from './constants.js';
+import { initAfterReply, replyComing } from './after-reply.js';
 
 /**
  * Tells the trackers and Cognition what became of a swipe (fork).
@@ -29,11 +30,6 @@ let back = { id: -1, at: 0 };
 
 const hasSwipe = (message) => typeof message?.swipes?.[message.swipe_id ?? 0] === 'string';
 
-function generating() {
-    const stop = document.getElementById('mes_stop');
-    return Boolean(stop) && getComputedStyle(stop).display !== 'none';
-}
-
 function tell(messageId, how) {
     for (const fn of handlers) {
         try { fn(messageId, how); } catch (err) { console.warn('[Worldkit] A swipe was not followed', err); }
@@ -45,6 +41,7 @@ async function follow(messageId, message) {
     const mine = ++newest;
     const { chatId } = getContext();
     const swipeId = message.swipe_id;
+    let seen = null;
     for (;;) {
         await sleep(LOOK_EVERY);
         const context = getContext();
@@ -55,9 +52,13 @@ async function follow(messageId, message) {
             tell(messageId, 'back');
             return;
         }
-        if (hasSwipe(message) && !generating()) {
-            // Stopped before the first word: SillyTavern keeps its "..." as the reply, and there is nothing in it to read.
-            if (String(message.mes).trim() !== '...') tell(messageId, 'written');
+        // Complete only when nothing is being written and the text has stopped changing: some words are there from the first token on.
+        const text = String(message.mes);
+        const still = text === seen;
+        seen = text;
+        if (hasSwipe(message) && still && !replyComing()) {
+            // Stopped before the first word: SillyTavern keeps its "..." (or nothing) as the reply, and there is nothing in it to read.
+            if (!['', '...'].includes(text.trim())) tell(messageId, 'written');
             return;
         }
     }
@@ -79,6 +80,9 @@ export const justPutBack = (messageId) => back.id === Number(messageId) && Date.
 
 /** @param {(messageId: number, how: 'shown' | 'writing' | 'written' | 'back') => void} fn */
 export function onSwipe(fn) {
-    if (!handlers.length) eventSource.on(event_types.MESSAGE_SWIPED, onSwiped);
+    if (!handlers.length) {
+        initAfterReply();
+        eventSource.on(event_types.MESSAGE_SWIPED, onSwiped);
+    }
     handlers.push(fn);
 }

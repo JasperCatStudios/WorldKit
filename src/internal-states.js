@@ -276,6 +276,8 @@ function request(userPrompt, previousHtml) {
 }
 
 const inFlight = new Set();
+/** Of those, the ones asked for already: only they show "writing…", not the ones that wait for the reply to be complete. */
+const asked = new Set();
 /** Why the last attempt at a message failed, shown in its section. */
 const failures = new Map();
 /** Messages whose block is open for editing, by "id:swipe". */
@@ -305,12 +307,15 @@ export async function generateInternalStates(messageId, { force = false, button 
     inFlight.add(key);
     failures.delete(key);
     drawSection(document.querySelector(`#chat .mes[mesid="${messageId}"]`));
-    setBusy(messageId, true);
+    let latest = message.mes;
 
     try {
         return await queueAfterReply(async () => {
             if (!canRequest() || !hasReadableText(message) || (!force && stored(message))) return;
-            const latest = message.mes;
+            latest = message.mes;
+            asked.add(key);
+            drawSection(document.querySelector(`#chat .mes[mesid="${messageId}"]`));
+            setBusy(messageId, true);
             console.log(LOG_PREFIX, `Internal States: writing for message ${messageId}`);
             const previous = previousState(chat, messageId);
             const ct = (Number(previous?.ct) || 0) + 1;
@@ -354,6 +359,9 @@ export async function generateInternalStates(messageId, { force = false, button 
         if (button || !isNoApi(err)) toastr.warning(`Internal States could not be written: ${err?.message || err}`, PRODUCT_NAME);
     } finally {
         inFlight.delete(key);
+        asked.delete(key);
+        // The reply was carried on while it was read, and that block was let go: one is written for the whole of it.
+        if (!button && isCurrent() && message.mes !== latest) generateInternalStates(messageId, { force }).catch(err => console.warn(LOG_PREFIX, err));
         if (isCurrent()) {
             setBusy(messageId, false);
             drawSection(document.querySelector(`#chat .mes[mesid="${messageId}"]`));
@@ -406,7 +414,7 @@ export function drawSection(mesEl) {
     // One set of states per reply: the labelled section, not a second one in the text.
     if (record) hideTextCopy(mesEl, 'INTERNAL STATES', inText?.html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&') || '');
     const tail = `:${id}:${message.swipe_id ?? 0}`;
-    const busy = [...inFlight].some(k => k.endsWith(tail));
+    const busy = [...asked].some(k => k.endsWith(tail));
     const failure = [...failures].find(([k]) => k.endsWith(tail))?.[1] || '';
     const manualUpdate = internalStatesMode() === 'manual' && !nothingKept(getSettings()) && hasReadableText(message);
     if (!record && !busy && !failure && !manualUpdate) return;

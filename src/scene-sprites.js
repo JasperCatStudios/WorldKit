@@ -9,7 +9,8 @@ import { sceneNames } from './scene-cast.js';
 import { keyOf, whoIs } from './who.js';
 import { getMarkerPair } from './speaker-marker.js';
 import { COGNITION_CHANGED_EVENT, cognitionStore } from './cognition.js';
-import { emotionsActive, expressionsModule, classifierApi, waitUntilIdle } from './cognition-emotion.js';
+import { emotionsActive, expressionsModule, classifierApi } from './cognition-emotion.js';
+import { waitUntilIdle } from './after-reply.js';
 import { splitBySpeaker } from './cognition-emotion-core.js';
 import {
     folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,

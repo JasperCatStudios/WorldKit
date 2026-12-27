@@ -12,7 +12,8 @@ import { promptSteps } from './tag-filter.js';
 import { LOG_PREFIX, PRODUCT_NAME, debugLog } from './constants.js';
 import { syncSoFarSentences, searchSoFarSentences, VECTORS_CHANGED_EVENT } from './vectors.js';
 import { cognitionSettings, cognitionStore, saveCognitionStore, cognitionRoster, playerName } from './cognition.js';
-import { profileConnection, learnLocalContext, storyText, waitUntilIdle } from './cognition-extract.js';
+import { profileConnection, learnLocalContext, storyText } from './cognition-extract.js';
+import { waitUntilIdle } from './after-reply.js';
 import {
     alignSoFar, coveredIds, standing, nextRun, runsDue, nextFold, addPart, addFold, removePart, fixPart, undoFix, shortOver, messageKey, messagePrint, stampPrints, printsOf, editedSince, roughTokens,
     buildPartPrompt, buildFoldPrompt, readAccount, soFarText, detailsText, leaveOutCovered,
@@ -157,10 +158,11 @@ async function ask(conn, prompt) {
  * Writes the parts that are due, oldest first, and folds the oldest when the account outgrows its room.
  * Everything written so far is kept when it stops.
  *
- * @param {{ onProgress?: (done: number, total: number) => void, foldsOnly?: boolean }} [opts] foldsOnly: write no new part, only what brings the account back into its room
+ * @param {{ onProgress?: (done: number, total: number) => void, foldsOnly?: boolean }} [opts] foldsOnly: write no new part, only what brings the account back into its room;
+ *   aside: it runs by itself, so it steps aside for each story reply that is being written
  * @returns {Promise<{ written: number, folded: number, why: string }>}
  */
-export async function writeSoFar({ onProgress = () => {}, foldsOnly = false } = {}) {
+export async function writeSoFar({ onProgress = () => {}, foldsOnly = false, aside = false } = {}) {
     const out = { written: 0, folded: 0, why: '' };
     if (writing) return { ...out, why: 'it is being written already' };
     if (!soFarOn()) return { ...out, why: 'Story so far is off' };
@@ -180,6 +182,7 @@ export async function writeSoFar({ onProgress = () => {}, foldsOnly = false } = 
         // After a part the model could not write, the next ones are shorter until one works.
         let most = Infinity;
         while (same()) {
+            if (aside && !await waitUntilIdle(same)) break;
             const store = cognitionStore();
             if (!store) break;
             const roster = cognitionRoster();
@@ -248,7 +251,7 @@ async function keepUp() {
         toastr.info(`This chat has about ${s.due} parts of its story so far still to write. Until then those messages are sent as they are. Open Cognition, Story record, and press Catch up.`, PRODUCT_NAME, { timeOut: 12000 });
         return;
     }
-    const r = await writeSoFar();
+    const r = await writeSoFar({ aside: true });
     if (r.why) debugLog('Story so far:', r.why);
 }
 
@@ -434,7 +437,7 @@ function refoldSoon() {
             if (!store || !overRoom(store) || !soFarConnection().ok) return;
             await waitUntilIdle();
             if (writing) { refoldSoon(); return; }
-            const r = await writeSoFar({ foldsOnly: true });
+            const r = await writeSoFar({ foldsOnly: true, aside: true });
             if (r.why) debugLog('Story so far: a short version was not written', r.why);
         } catch (err) { console.warn(LOG_PREFIX, 'Story so far: a short version was not written', err); }
     }, REFOLD_WAIT_MS);

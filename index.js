@@ -53,6 +53,7 @@ import { initResultInjection } from './src/result-runtime.js';
 import { initVitalsSection } from './src/vitals-section.js';
 import { initInventory } from './src/inventory.js';
 import { onSwipe } from './src/swipe-settle.js';
+import { initAfterReply } from './src/after-reply.js';
 import { initIdentity } from './src/identity.js';
 import { initLikesPrompt } from './src/likes-inject.js';
 import { initSceneHeaderPrompt } from './src/scene-header-inject.js';
@@ -276,6 +277,7 @@ jQuery(async () => {
             initTts();
             try { syncDeliveryScripts(); applyDeliveryStyle(); } catch (err) { debugLog('Delivery tag scripts not synced', err); }
             initImagePromptInjection();
+            initAfterReply();
             initInternalStates();
             // The Bond Tracker was removed: this takes what it left out of the regex list and each opened chat.
             try {

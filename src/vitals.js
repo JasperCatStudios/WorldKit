@@ -1,7 +1,7 @@
 import { withKeptNames, readerBudget } from './reader-core.js';
 import { cognitionRoster } from './cognition.js';
 import { hasReadableText } from './message-content.js';
-import { isCurrentReply } from './after-reply.js';
+import { isCurrentReply, waitUntilIdle } from './after-reply.js';
 import { onSwipe } from './swipe-settle.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
@@ -192,17 +192,6 @@ function onAnswered() {
 /* ---- the separate request ------------------------------------------------------------- */
 
 const inFlight = new Set();
-const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-async function waitUntilIdle() {
-    await sleep(600);
-    for (let i = 0; i < 180; i++) {
-        const stop = document.getElementById('mes_stop');
-        if (!stop || getComputedStyle(stop).display === 'none') return;
-        await sleep(500);
-    }
-}
-
 export function latestReplyId() {
     const chat = getContext()?.chat || [];
     for (let i = chat.length - 1; i >= 0; i--) if (!chat[i].is_user && !chat[i].is_system) return i;
@@ -236,8 +225,7 @@ export async function runVitalsUpdate(messageId, { force = false, button = false
         // The store is the open chat's: after any wait, make sure it is still this message's chat.
         // And still this swipe: a read that ends after a swipe must not be kept as the other reply's.
         const sameChat = () => isCurrentReply(getContext(), context.chatId, messageId, message, swipeId);
-        if (!button) await waitUntilIdle();
-        if (!sameChat()) return null;
+        if (!button && !await waitUntilIdle(sameChat)) return null;
         let update = !force ? storedUpdate(message) : null;
         if (!update) {
             const people = (vitalsStore()?.people || []).filter(p => p.tracked);

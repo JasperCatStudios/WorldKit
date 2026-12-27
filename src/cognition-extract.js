@@ -16,6 +16,7 @@ import { sceneClock } from '../modules/shim.js';
 import { profileText } from './profile-text.js';
 import { MESSAGE_RENDERED_EVENT } from './beats.js';
 import { onSwipe } from './swipe-settle.js';
+import { waitUntilIdle, isCurrentReply } from './after-reply.js';
 import { hideTextCopy, showTextCopy } from './tracker-text-copy.js';
 import { statesTextOf, statesTextWhenReady } from './internal-states.js';
 import { DOMPurify } from '../../../../../lib.js';
@@ -63,6 +64,8 @@ const EXTRA_KEY = 'worldkit_cognition';
 const PEOPLE_PER_READ = 16;
 
 const busy = new Set();
+/** Of those, the ones that still wait for the story reply to be complete: nothing is asked yet, so nothing is shown. */
+const waiting = new Set();
 const failures = new Map();
 /** Readings that wait for the player to say which of two same-named characters is in the message, by read key. */
 const unread = new Map();
@@ -70,16 +73,6 @@ const unread = new Map();
 const active = () => Boolean(getSettings().enabled && cognitionSettings().enabled);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const clip = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
-
-/** Waits while SillyTavern is still writing a reply, so a pass never races the story model. */
-export async function waitUntilIdle() {
-    await sleep(600);
-    for (let i = 0; i < 240; i++) {
-        const stop = document.getElementById('mes_stop');
-        if (!stop || getComputedStyle(stop).display === 'none') return;
-        await sleep(500);
-    }
-}
 
 function latestReplyId() {
     const chat = getContext()?.chat || [];
@@ -236,14 +229,24 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
     const flight = `${context.chatId}:${key}`;
     if (busy.has(flight)) return null;
     busy.add(flight);
+    // What was read before is only put back: that asks nothing, so it need not wait, and the next reply is told of it.
+    const waits = !pulled && (force || !remembered(message)?.light?.answer);
+    if (waits) waiting.add(flight);
     failures.delete(key);
     redraw(messageId);
     const chatId = context.chatId;
-    const raw = String(message.mes);
-    const stillHere = () => getContext()?.chatId === chatId && (message.swipe_id ?? 0) === swipeId && String(message.mes) === raw;
+    let raw = String(message.mes);
+    const sameSwipe = () => isCurrentReply(getContext(), chatId, messageId, message, swipeId);
+    const stillHere = () => sameSwipe() && String(message.mes) === raw;
     try {
-        if (!pulled) await waitUntilIdle();
-        if ((message.swipe_id ?? 0) !== swipeId || !hasReadableText(message)) return null;
+        if (waits) {
+            if (!await waitUntilIdle(sameSwipe)) return null;
+            waiting.delete(flight);
+            redraw(messageId);
+        }
+        if (!sameSwipe() || !hasReadableText(message)) return null;
+        // Taken after the wait: a reply can be written in several goes (Auto-Continue), and all of it is read.
+        raw = String(message.mes);
         // Somebody here could be either of two cards: nothing is kept under the wrong one, and the read goes on by itself once
         // the player has said who it is.
         const unsettled = unsettledIn(raw, messageId, buildMarkerRegex());
@@ -284,6 +287,8 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
             if (cs.sendStates) {
                 try { states = request ? statesTextOf(message) : await statesTextWhenReady(messageId); } catch (err) { debugLog('Cognition: Internal States not read', err); }
                 if (!stillHere(text)) return null;
+                // That can take a while: another reply may be on its way by now.
+                if (!pulled && !await waitUntilIdle(stillHere)) return null;
             }
             const { system, user } = buildLightPrompt({
                 table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open, states, deaths: deathsForPrompt(),
@@ -319,7 +324,10 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
         return null;
     } finally {
         busy.delete(flight);
+        waiting.delete(flight);
         redraw(messageId);
+        // The reply was carried on while it was read, and that reading was let go: the whole of it is read now.
+        if (!pulled && sameSwipe() && String(message.mes) !== raw) runLightPass(messageId).catch(err => console.warn(LOG_PREFIX, err));
     }
 }
 
@@ -443,9 +451,16 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
     const flight = `${context.chatId}:${key}:check`;
     if (busy.has(flight)) return null;
     busy.add(flight);
+    const waits = !pulled && !quiet && (force || !remembered(message)?.check);
+    if (waits) waiting.add(flight);
     redraw(messageId);
     const chatId = context.chatId;
     try {
+        if (waits) {
+            if (!await waitUntilIdle(() => isCurrentReply(getContext(), chatId, messageId, message, swipeId))) return null;
+            waiting.delete(flight);
+            redraw(messageId);
+        }
         const roster = cognitionRoster(messageId);
         const chars = getSettings().characters || [];
         const scan = chat.slice(Math.max(0, messageId - cs.contextMessages), messageId + 1).filter(m => m && !isAppNote(m));
@@ -496,6 +511,7 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         return null;
     } finally {
         busy.delete(flight);
+        waiting.delete(flight);
         redraw(messageId);
     }
 }
@@ -976,7 +992,7 @@ export function drawSection(mesEl) {
     if (newest && kinOn().circles && cs.standing.now) items.push(...nowRows(stands, items));
     // The newest reply also lists who died before it. While everybody is alive there is nothing to list.
     if (newest) { const told = new Set(items.map(it => it.record?.id)); items.push(...chatDeaths().filter(d => !told.has(d.id)).slice(0, DEAD_MOST).map(d => ({ kind: 'dead', record: d }))); }
-    const working = [...busy].some(k => k.endsWith(`:${key}`) || k.endsWith(`:${key}:check`));
+    const working = [...busy].some(k => !waiting.has(k) && (k.endsWith(`:${key}`) || k.endsWith(`:${key}:check`)));
     const failure = failures.get(key) || '';
     if (!items.length && !working && !failure) return;
 
@@ -1142,5 +1158,5 @@ export function initCognitionExtract() {
         try { document.querySelectorAll('#chat .mes').forEach(drawSection); } catch (err) { debugLog('Cognition sections failed', err); }
     });
 
-    eventSource.on(event_types.CHAT_CHANGED, () => { busy.clear(); failures.clear(); unread.clear(); syncIdentityKnowledge(); syncKinKnowledge(); });
+    eventSource.on(event_types.CHAT_CHANGED, () => { busy.clear(); waiting.clear(); failures.clear(); unread.clear(); syncIdentityKnowledge(); syncKinKnowledge(); });
 }

@@ -6,7 +6,7 @@ import { tellApart } from './who.js';
 import { buildMarkerRegex, getMarkerPair } from './speaker-marker.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
 import { onSwipe } from './swipe-settle.js';
-import { isCurrentReply } from './after-reply.js';
+import { isCurrentReply, waitUntilIdle } from './after-reply.js';
 import { cognitionSettings, cognitionStore, cognitionRoster, saveCognitionStore } from './cognition.js';
 import { storyTextOf } from './cognition-extract-core.js';
 import { splitBySpeaker, partsToLabel, withFeelings, withoutReply, cleanLabel, EMOTION_PARTS_MAX } from './cognition-emotion-core.js';
@@ -26,7 +26,6 @@ const LLM_PARTS_MAX = 3;
 
 /** Whether Cognition's Check Emotions is labelling each speaker (scene-sprites.js reads its labels instead of asking again). */
 export const emotionsActive = () => Boolean(getSettings().enabled && cognitionSettings().enabled && cognitionSettings().emotions);
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 let expressions = null;
 let warned = false;
@@ -51,16 +50,6 @@ export function classifierApi() {
     return Number(s.api) === 99 ? '' : s.api;
 }
 
-/** Waits while SillyTavern is still writing a reply, so a label never races the story model. */
-export async function waitUntilIdle() {
-    await sleep(400);
-    for (let i = 0; i < 240; i++) {
-        const stop = document.getElementById('mes_stop');
-        if (!stop || getComputedStyle(stop).display === 'none') return;
-        await sleep(500);
-    }
-}
-
 /** The labels of each swipe, kept on the message, so a swipe back needs no classifier. */
 const EXTRA_KEY = 'worldkit_feelings';
 const keptLabels = (message) => message?.extra?.[EXTRA_KEY]?.[String(message.swipe_id ?? 0)] || null;
@@ -78,9 +67,8 @@ export async function checkEmotions(messageId) {
         const { chatId } = getContext();
         const message = getContext().chat?.[messageId];
         const swipeId = message?.swipe_id ?? 0;
-        await waitUntilIdle();
-        if (!isCurrentReply(getContext(), chatId, messageId, message, swipeId)) return 0;
-        if (!message || message.is_user || message.is_system) return 0;
+        if (!message || !await waitUntilIdle(() => isCurrentReply(getContext(), chatId, messageId, message, swipeId))) return 0;
+        if (message.is_user || message.is_system) return 0;
         const mod = await expressionsModule();
         if (!mod?.getExpressionLabel) return 0;
         let marker = {};

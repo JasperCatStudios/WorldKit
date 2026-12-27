@@ -39,12 +39,17 @@ export async function load(url, c, next) {
     if (url.endsWith('/expressions/index.js')) return { format: 'module', shortCircuit: true, source: 'export const getExpressionLabel = (t) => globalThis.__host.feeling(t);' };
     const names = url.slice(9).split('#')[0].split(',').filter(Boolean);
     const own = url.endsWith('/src/connections.js');
-    return { format: 'module', shortCircuit: true, source: any + (own ? ask : '') + names.filter(n => !own || !/^requestOn(Connection|Profile)$/.test(n)).map(n => 'export const ' + n + ' = ' + (real[n] || 'any') + ';').join('\\n') + '\\nexport default {};' };
+    // SillyTavern's own marks change while it runs, and whoever imports them sees the change.
+    const marks = names.filter(n => n === 'is_send_press' || n === 'is_group_generating');
+    const live = marks.map(n => 'export let ' + n + ' = false; globalThis.__host.marks.push((k, v) => { if (k === "' + n + '") ' + n + ' = v; });').join('');
+    return { format: 'module', shortCircuit: true, source: any + live + (own ? ask : '') + names.filter(n => !marks.includes(n)).filter(n => !own || !/^requestOn(Connection|Profile)$/.test(n)).map(n => 'export const ' + n + ' = ' + (real[n] || 'any') + ';').join('\\n') + '\\nexport default {};' };
 }`), import.meta.url);
 
 const FASTER = 20;
 const realTimeout = globalThis.setTimeout;
 globalThis.setTimeout = (fn, ms = 0, ...a) => realTimeout(fn, (Number(ms) || 0) / FASTER, ...a);
+const realNow = Date.now, began = realNow();
+Date.now = () => began + (realNow() - began) * FASTER;
 export const wait = (ms) => new Promise(r => globalThis.setTimeout(r, ms));
 
 const listeners = {};
@@ -56,13 +61,13 @@ const bus = {
 
 const chat = [];
 const context = { chat, chatId: 'chat-1', chatMetadata: {}, name1: 'Robin', name2: 'Story', saveMetadataDebounced() {}, async saveChat() {}, saveChatDebounced() {} };
-const host = globalThis.__host = { bus, context, settings: {}, asked: [], ask: async () => '', feeling: async () => '', stopShown: false };
+const host = globalThis.__host = { bus, context, settings: {}, asked: [], marks: [], log: [], hiddenStop: false, ask: async () => '', feeling: async () => '', stopShown: false };
 
 // Only what the readers look at without a page: the Stop button, and that no message is drawn (unless a test brings a page of its own).
 if (!globalThis.document) {
     const none = { addEventListener() {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, dataset: {} };
     globalThis.document = { body: none, addEventListener() {}, getElementById: (id) => (id === 'mes_stop' ? { stop: true } : null), querySelector: () => null, querySelectorAll: () => [] };
-    globalThis.getComputedStyle = (el) => ({ display: el.stop && host.stopShown ? 'flex' : 'none' });
+    globalThis.getComputedStyle = (el) => ({ display: el.stop && host.stopShown && !host.hiddenStop ? 'flex' : 'none' });
 }
 globalThis.requestAnimationFrame ||= (fn) => realTimeout(fn, 0);
 globalThis.toastr ||= { info() {}, warning() {}, error() {}, success() {}, options: {} };
@@ -103,42 +108,57 @@ function saveSwipe(m, mes) {
 /** Called when SillyTavern draws a message anew (a test with a page of its own sets it). */
 export const page = { redraw() {} };
 
+const mark = (name, v) => { for (const f of host.marks) f(name, v); };
+
+/**
+ * A story reply being written over the last message, from the ask to the end, with a line in host.log at both ends.
+ * @param {string} type 'normal', 'swipe', 'regenerate' or 'continue'
+ * @param {(text: string) => void} save puts the text in the chat, as saveReply does
+ */
+async function generate(type, text, save, { streaming = false, search = 0, writing = 3000, fail = false, stopAt = '', silent = false, first = writing / 2, drop = null } = {}) {
+    host.log.push('asked');
+    mark('is_send_press', true);
+    await bus.emit('GENERATION_STARTED', type, {}, false);
+    if (search) await wait(search);
+    host.stopShown = true;
+    if (drop) await drop();
+    if (streaming && !fail) {
+        save('...');
+        await wait(first);
+        for (const part of [text.slice(0, 12), stopAt || text]) { save(part); if (part !== (stopAt || text)) await wait(writing / 2); }
+    } else await wait(writing);
+    // Streaming and a failure hide the Stop button first; without streaming it goes once the reply is saved.
+    const free = () => { mark('is_send_press', false); if (host.stopShown && !host.hiddenStop) bus.emit('GENERATION_ENDED', chat.length); host.stopShown = false; };
+    if (streaming || fail) free();
+    if (fail) { host.log.push('failed'); await bus.emit('GENERATION_STOPPED'); return false; }
+    if (!streaming) save(text);
+    host.log.push('complete');
+    const id = chat.length - 1;
+    if (!silent) {
+        await bus.emit('MESSAGE_RECEIVED', id, type);
+        await bus.emit('CHARACTER_MESSAGE_RENDERED', id, type);
+    }
+    free();
+    return true;
+}
+
 /**
  * A swipe to the right past the last reply: writes a new one.
  * @param {string} text
  * @param {{ streaming?: boolean, search?: number, writing?: number, fail?: boolean, stopAt?: string, silent?: boolean }} [how] search: how long the memory
  *   search before the request takes. fail: the request fails, or is stopped before a word came. stopAt: streaming, stopped at this text.
+ *   first: how long the first word takes, streaming.
  *   silent: the connection broke there instead, which SillyTavern says nothing of (your own Stop does say the reply is there).
  */
-export async function swipeNew(text, { streaming = false, search = 0, writing = 3000, fail = false, stopAt = '', silent = false } = {}) {
+export async function swipeNew(text, how = {}) {
     const id = chat.length - 1, m = chat[id], was = m.swipe_id;
     mesToSwipe(m);
     m.swipe_id = m.swipes.length;
     await bus.emit('MESSAGE_SWIPED', id);
-    await bus.emit('GENERATION_STARTED', 'swipe', {}, false);
-    if (search) await wait(search);
-    host.stopShown = true;
-    if (streaming && !fail) {
-        saveSwipe(m, '...');
-        for (const part of [text.slice(0, 12), stopAt || text]) { await wait(writing / 2); m.mes = part; m.swipes[m.swipe_id] = part; m.swipe_info[m.swipe_id] = infoOf(m); }
-    } else await wait(writing);
-    // Streaming and a failure hide the Stop button first; without streaming it goes once the reply is saved.
-    if (streaming || fail) host.stopShown = false;
-    if (fail) {
-        await bus.emit('GENERATION_STOPPED');
-        await wait(400);   // the shake and the red flash
-        swipeToMes(m, was);
-        page.redraw(id);
-        return;
-    }
-    if (streaming) mesToSwipe(m);
-    else m.mes = text, m.send_date = stamp();
-    if (!silent) {
-        await bus.emit('MESSAGE_RECEIVED', id, 'swipe');
-        await bus.emit('CHARACTER_MESSAGE_RENDERED', id, 'swipe');
-    }
-    if (!streaming) { m.swipes[m.swipe_id] = m.mes; m.swipe_info[m.swipe_id] = infoOf(m); }
-    host.stopShown = false;
+    if (await generate('swipe', text, (t) => saveSwipe(m, t), how)) return;
+    await wait(400);   // the shake and the red flash
+    swipeToMes(m, was);
+    page.redraw(id);
 }
 
 /** A swipe to a reply that is already there. */
@@ -150,13 +170,28 @@ export async function swipeTo(swipeId) {
     await bus.emit('MESSAGE_SWIPED', id);
 }
 
-/** A new story reply after your message. */
-export async function reply(text) {
+/** Your message, and the story reply after it. */
+export async function reply(text, how = {}) {
     put('Robin looks around.', { user: true });
-    const id = put(text);
-    await bus.emit('MESSAGE_RECEIVED', id, 'normal');
-    await bus.emit('CHARACTER_MESSAGE_RENDERED', id, 'normal');
-    return id;
+    await generate('normal', text, writeLast(), how);
+    return chat.length - 1;
+}
+
+/** The first save puts a new message in the chat, the next ones write it on. */
+function writeLast() {
+    let m = null;
+    return (t) => { if (!m) { put(t); m = chat.at(-1); } else saveSwipe(m, t); };
+}
+
+/** The last reply is written anew; the old one goes once everything that waits on GENERATION_STARTED is done. */
+export async function regenerate(text, how = {}) {
+    await generate('regenerate', text, writeLast(), { ...how, async drop() { chat.pop(); await bus.emit('MESSAGE_DELETED', chat.length); } });
+}
+
+/** More is written after the last reply, as Continue and Auto-Continue do. */
+export async function carryOn(more, how = {}) {
+    const m = chat.at(-1), was = m.mes;
+    await generate('continue', more, (t) => saveSwipe(m, was + (t === '...' ? '' : t)), how);
 }
 
 /** The page is loaded again: the chat comes back from its file. */
@@ -169,6 +204,7 @@ export async function reload() {
 
 /** Another chat: empty, with nothing recorded. */
 export async function freshChat(name) {
+    host.log.length = 0; host.hiddenStop = false; mark('is_send_press', false);
     chat.length = 0;
     context.chatId = name;
     context.chatMetadata = {};
