@@ -877,7 +877,7 @@ function firstFoe(foes, suggested, classes) {
 
 /**
  * Who is on the two sides as picked, for the screen that sets a fight up. Each side: { title, people, room, add }, each
- * of its people: { id (in the fight), record, swap?, drop?, pick? (their row of generic enemies) }.
+ * of its people: { id (in the fight), record, swap?, drop? (may say whom to show next), pick? (their row of generic enemies) }.
  */
 function setupSides(type, player, foes, suggested, classes) {
     if (setupMode === 'watch') {
@@ -908,6 +908,14 @@ function setupSides(type, player, foes, suggested, classes) {
     const used = new Set([...line, ...playPick.allies]);
     const generics = expandGenericPicks(playPick.generic, classes, type,
         { taken: [player.name, ...foes.map(f => f.name)], limit: MAX_GENERIC_SIDE - line.length, imageOf: (classId) => enemyPortraitUrl(type.id, classId) });
+    // One generic enemy fewer, counted from those on the field; another of its type is shown next, if there is one.
+    const dropGeneric = (classId) => {
+        const left = generics.filter(r => r.classId === classId).length - 1;
+        playPick.generic = playPick.generic.filter(p => p.classId !== classId || left > 0);
+        const pick = playPick.generic.find(p => p.classId === classId);
+        if (pick) pick.count = left;
+        return pick ? `${GENERIC_ID_PREFIX}${classId}:${left}` : '';
+    };
     const free = foes.some(r => !used.has(r.id));
     return {
         player: {
@@ -926,11 +934,12 @@ function setupSides(type, player, foes, suggested, classes) {
                 // The id expandGenericPicks gives the newest of its class.
                 return `${GENERIC_ID_PREFIX}${classId}:${genericCount(playPick.generic.filter(p => p.classId === classId))}`;
             },
+            dropClass: (classId) => { playPick.generic = playPick.generic.filter(p => p.classId !== classId); },
             people: [
                 ...line.map((id, slot) => ({
                     id, record: byId.get(id), swap: (to) => setLine(line.map((x, i) => (i === slot ? to : x))), drop: () => setLine(line.filter(x => x !== id)),
                 })),
-                ...generics.map(record => ({ id: record.id, record, pick: playPick.generic.find(p => p.classId === record.classId) })),
+                ...generics.map(record => ({ id: record.id, record, pick: playPick.generic.find(p => p.classId === record.classId), drop: () => dropGeneric(record.classId) })),
             ],
         },
     };
@@ -1049,7 +1058,7 @@ function drawSetup(body) {
         who.classList.add(mine ? 'is-player' : 'is-foe');
         const title = el('div', 'snpc-fight-who-head');
         title.append(el('b', '', keyOf(p.record) || 'You'), el('small', 'notes', side.title));
-        if (p.drop) title.append(button('Take out', `Takes ${keyOf(p.record) || p.record.name} out of the fight`, () => { p.drop(); setupShown = ''; draw(); }));
+        if (p.drop) title.append(button('Take out', `Takes ${keyOf(p.record) || p.record.name} out of the fight`, () => { setupShown = p.drop() || ''; draw(); }));
         who.append(title);
         if (p.swap) {
             const label = el('label', 'snpc-fight-field', 'Who');
@@ -1077,14 +1086,24 @@ function drawSetup(body) {
     // Generic enemies (no character card) have a list of their own, there whoever was tapped and apart from the characters and their search.
     let enemies = null;
     if (sides.foe.addClass) {
-        enemies = el('label', 'snpc-fight-field snpc-fight-add-enemy', 'Add a generic enemy');
+        enemies = el('div', 'snpc-fight-add-enemy');
+        const label = el('label', 'snpc-fight-field', 'Add a generic enemy');
         const full = foeRecords.length >= MAX_GENERIC_SIDE;
         const select = el('select', 'text_pole');
         select.append(new Option(!classes.length ? 'None yet: make some under Modules, Combat, Enemies' : full ? `Their side is full (${MAX_GENERIC_SIDE})` : 'Pick a type of enemy...', ''));
         for (const c of classes) { const o = new Option(c.name, c.id); o.title = c.note || ''; select.append(o); }
         select.disabled = !classes.length || full;
         select.addEventListener('change', () => { if (select.value) show(sides.foe.addClass(select.value)); });
-        enemies.append(select);
+        label.append(select);
+        enemies.append(label);
+        // Those already added, each type with a button that takes it out again.
+        for (const pick of playPick.generic) {
+            const name = classes.find(c => c.id === pick.classId)?.name || '';
+            const row = el('div', 'snpc-fight-generic-row');
+            row.append(el('span', '', `${name} × ${pick.count}`),
+                button(pick.count > 1 ? 'Take out all' : 'Take out', `Takes every ${name} out of the fight`, () => { sides.foe.dropClass(pick.classId); draw(); }));
+            enemies.append(row);
+        }
     }
 
     /* ---- what is seldom changed ---- */

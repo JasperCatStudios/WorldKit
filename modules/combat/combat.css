@@ -661,6 +661,9 @@
 .snpc-generic-more { margin-top: 6px; }
 .snpc-generic-more > summary { cursor: pointer; }
 .snpc-fight-generic-row { display: flex; gap: 4px; align-items: center; }
+.snpc-fight-generic-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.snpc-fight-generic-row .menu_button { margin: 0; width: auto; white-space: nowrap; }
+.snpc-fight-add-enemy { display: flex; flex-direction: column; gap: 6px; }
 .snpc-fight-generic-row select { flex: 1; min-width: 0; }
 .snpc-fight-generic-row input[type="number"] { width: 4.5em; }
 

@@ -145,6 +145,34 @@ test('an enemy with no character card is added from the list beside the battlefi
     assert.deepEqual(errors, []);
 });
 
+test('generic enemies are taken out again: one from its own panel, a whole type from the list', async () => {
+    t.setDevice('desktop');
+    await newChat();
+    corner().click(); await settle();
+    const list = () => panel().querySelector('.snpc-fight-add-enemy select');
+    const rows = () => [...panel().querySelectorAll('.snpc-fight-generic-row')].map(r => r.querySelector('span').textContent);
+    const [one, two] = access.genericClasses('fe');
+    const add = async (cls) => { list().value = cls.id; t.fire(list(), 'change'); await settle(); };
+    const out = async (where, name) => { const b = buttonsIn(panel().querySelector(where)).find(x => x.textContent.trim() === name); assert.ok(b, `${name} is there`); b.click(); await settle(); };
+    assert.equal(rows().length, 0, 'none to begin with');
+    for (let i = 0; i < 12 && !list().disabled; i++) await add(one);
+    const most = Number(rows()[0].split('× ')[1]);
+    await out('.snpc-fight-who-head', 'Take out');
+    assert.equal(list().disabled, false, 'there is room again after one is taken out');
+    const left = Number(rows()[0].split('× ')[1]);
+    assert.ok(left === most - 1 && panel().querySelector('.snpc-fight-who-head b').textContent.includes(one.name), 'one fewer, and another of them shown');
+    await add(two);
+    assert.equal(rows().length, 2);
+    await out('.snpc-fight-generic-row', 'Take out all');
+    assert.deepEqual(rows(), [`${two.name} × 1`], 'only the other type is left');
+    await out('.snpc-fight-who-head', 'Take out');
+    assert.deepEqual(rows(), [], 'and the last one goes too');
+    assert.ok(panel().classList.contains('is-setup'));
+    assert.doesNotMatch(panel().textContent, /undefined|NaN/);
+    await newChat();
+    assert.deepEqual(errors, []);
+});
+
 /* ---- boxing ------------------------------------------------------------------------------------------------------ */
 
 // A drawing surface that remembers the colours of every line it strokes.
