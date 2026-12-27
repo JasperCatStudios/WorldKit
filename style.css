@@ -3960,14 +3960,14 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-row.is-settled { opacity: 0.75; }
 
 /* ---- Cognition: the Family tree and Circles tabs (ui-cognition-family.js) ---- */
-.snpc-cognition { --snpc-ft-accent: var(--SmartThemeQuoteColor, #e0a458); --snpc-ft-secret: #b69cff; --snpc-ft-line: var(--SmartThemeBorderColor, rgba(128,128,128,.6)); }
+.snpc-cognition { --snpc-ft-accent: var(--SmartThemeQuoteColor, #e0a458); --snpc-ft-secret: #b69cff; --snpc-ft-line: var(--SmartThemeBorderColor, rgba(128,128,128,.6)); --snpc-ft-link: color-mix(in srgb, var(--SmartThemeBodyColor, #dcdcd2) 60%, transparent); }
 .snpc-ft, .snpc-cr { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-top: 8px; }
 .snpc-ft-chart, .snpc-cr-main { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .snpc-ft-tools { align-items: center; }
 .snpc-ft-zoom { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
 .snpc-ft-legend { display: inline-flex; flex-wrap: wrap; gap: 10px; margin-left: auto; font-size: 0.85em; }
 .snpc-ft-key { display: inline-flex; align-items: center; gap: 5px; }
-.snpc-ft-key i { display: inline-block; width: 18px; border-top: 2px solid var(--snpc-ft-line); }
+.snpc-ft-key i { display: inline-block; width: 18px; border-top: 2px solid var(--snpc-ft-link); }
 .snpc-ft-key.is-dashed i { border-top-style: dashed; }
 .snpc-ft-key.is-secret i { border-top: 2px dotted var(--snpc-ft-secret); }
 .snpc-ft-key.is-nocard i { width: 12px; height: 12px; border: 1px dashed var(--snpc-ft-line); border-radius: 3px; }
@@ -3975,7 +3975,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-ft-stage { position: relative; }
 .snpc-ft-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .snpc-ft-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.snpc-ft-lines path { fill: none; stroke: var(--snpc-ft-line); stroke-width: 2; }
+.snpc-ft-lines path { fill: none; stroke: var(--snpc-ft-link); stroke-width: 2; stroke-linejoin: round; }
 .snpc-ft-lines path.is-dashed { stroke-dasharray: 6 5; }
 .snpc-ft-lines path.is-secret { stroke: var(--snpc-ft-secret); stroke-dasharray: 2 5; stroke-linecap: round; }
 .snpc-ft-card { position: absolute; display: flex; align-items: center; gap: 8px; box-sizing: border-box; margin: 0; padding: 0 10px; border-radius: 10px; border: 1px solid var(--SmartThemeBorderColor, #555); background: var(--SmartThemeBlurTintColor, #2a2a30); color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -4373,15 +4373,27 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-ft-card.is-unknown .snpc-ft-card-name { font-style: italic; }
 .snpc-ft-rel-line { display: flex; align-items: stretch; gap: 4px; }
 .snpc-ft-rel-line > .snpc-ft-rel { flex: 1 1 auto; min-width: 0; }
-.snpc-ft-add .snpc-kin-secret:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
 .snpc-ft-pair-lock { flex: none; opacity: 0.55; }
 .snpc-ft-pair-lock.is-on { opacity: 1; color: var(--snpc-ft-secret); }
-.snpc-ft-pair { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px dotted var(--snpc-ft-secret); border-radius: 8px; }
 .snpc-ft-many { flex: 0 0 64px; width: 64px; min-width: 0; }
 .snpc-ft-viewport.is-pannable { cursor: grab; }
 .snpc-ft-viewport.is-panning { cursor: grabbing; user-select: none; }
 .snpc-ft-viewport.is-pannable .snpc-ft-card, .snpc-ft-viewport.is-pannable button, .snpc-ft-viewport.is-pannable [role="button"] { cursor: pointer; }
 .snpc-ft-lines path.is-pair { stroke-width: 2.5; stroke-dasharray: 3 6; }
+.snpc-ft-lines path.is-secret { pointer-events: stroke; }
+.snpc-ft-card { border-color: color-mix(in srgb, var(--SmartThemeBodyColor, #dcdcd2) 28%, transparent); }
+.snpc-ft-card.is-unknown { padding: 0 8px; justify-content: center; text-align: center; background: transparent; }
+.snpc-ft-secret-panel { display: flex; flex-direction: column; gap: 9px; }
+.snpc-ft-secret-panel .snpc-ft-side-title { flex: 1; min-width: 0; }
+.snpc-ft-secret-panel .snpc-cog-chips:empty, .snpc-ft-secret-panel .snpc-cog-chip-none { display: none; }
+.snpc-ft-secret-panel p { margin: 0; }
+.snpc-ft-secret-pair, .snpc-ft-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.snpc-ft-choice { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 0; padding: 3px 11px; border: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor, #dcdcd2) 35%, transparent); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 0.92em; text-align: left; cursor: pointer; }
+.snpc-ft-choice:hover, .snpc-ft-choice:focus-visible { border-color: var(--snpc-ft-secret); }
+.snpc-ft-choice.is-on { border-color: var(--snpc-ft-secret); background: color-mix(in srgb, var(--snpc-ft-secret) 24%, transparent); }
+.snpc-ft-secret-done { margin: 0; padding: 7px 9px; border-left: 3px solid var(--snpc-ft-secret); background: color-mix(in srgb, var(--snpc-ft-secret) 12%, transparent); font-size: 0.92em; }
+.snpc-kin-secret-part:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 600px) { .snpc-ft-side { flex: 1 1 100%; } .snpc-ft-choice { min-height: 40px; } }
 
 /* ─── The WorldKit menu folded to a bar (menu-fold.js) ─────────────────────
    Only how the dialog shows changes: its contents are hidden, never drawn again. */

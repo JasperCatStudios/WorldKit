@@ -116,18 +116,18 @@ const shownName = (source, v) => {
  * @param {PickSource} source
  * @param {string[]} value
  */
-export function peoplePicker(source, value = [], { placeholder = 'Add someone: type a name…' } = {}) {
+export function peoplePicker(source, value = [], { placeholder = 'Add someone: type a name…', onChange = null } = {}) {
     const box = el('div', 'snpc-cog-picker is-many');
     const chips = el('div', 'snpc-cog-chips');
     let chosen = [...new Set(value || [])];
     const draw = () => {
-        chips.replaceChildren(...chosen.map(id => chip(shownName(source, id), () => { chosen = chosen.filter(x => x !== id); draw(); }, { unlisted: isUnlisted(id) })));
+        chips.replaceChildren(...chosen.map(id => chip(shownName(source, id), () => { chosen = chosen.filter(x => x !== id); draw(); onChange?.([...chosen]); }, { unlisted: isUnlisted(id) })));
         chips.hidden = !chosen.length;
     };
     const { wrap } = searchBox(source, {
         placeholder,
         exclude: () => chosen,
-        onPick: (id) => { if (!chosen.includes(id)) chosen.push(id); draw(); },
+        onPick: (id) => { if (!chosen.includes(id)) chosen.push(id); draw(); onChange?.([...chosen]); },
     });
     box.append(chips, wrap);
     draw();

@@ -10,15 +10,15 @@ import { canonWorld, chatWorld, cardsOf, storyChanges, worldList, chatStandings,
 import { standingKey, standingGoWarning, standingLine } from './cognition-standing-core.js';
 import { standingBox, reputationBox, resetStandingBox } from './ui-cognition-standing.js';
 import { reputationGoWarning } from './cognition-reputation-core.js';
-import { treeLayout, circleLayout, circleBoard, portraitSpots, initials, removeWarning, TREE, CIRCLES } from './cognition-kin-layout-core.js';
+import { treeLayout, circleLayout, circleBoard, portraitSpots, initials, removeWarning, CIRCLES } from './cognition-kin-layout-core.js';
 import { changeCanon, linkEditor, canonLabel, chatCopySwitch } from './ui-cognition-kin.js';
 import { personPicker } from './ui-cognition-pick.js';
 import { isUnlisted } from './cognition-pick-core.js';
 import { circleNoteText } from './cognition-kin-recall-core.js';
-import { addRelative, keepSecret, nameUnknown, throughOptions, unknownWhat } from './cognition-kin-add-core.js';
+import { addRelative, nameUnknown, throughOptions, unknownWhat } from './cognition-kin-add-core.js';
 import { exportKinPart, importKinPart } from './cognition-kin.js';
-import { pairSecretOf, normalizePairSecret } from './cognition-kin-core.js';
-import { secretEditor } from './ui-cognition-kin.js';
+import { secretBetween, truthLine } from './cognition-kin-secret-core.js';
+import { openSecretPanel, closeSecret, secretOpen, secretPeople, pickForSecret, secretPanel, secretList } from './ui-cognition-secret.js';
 import { fillPrompt, parseFillReply, fillSuggestions, applyFill } from './cognition-kin-fill-core.js';
 import { describeBadReply } from './cognition-extract-core.js';
 import { readLoreEntry } from './character-fill.js';
@@ -189,7 +189,19 @@ function portrait(w, rec, key, nameOf, size = 36) {
 
 let famSel = '';
 let famEdit = '';
+/** How far the tree is zoomed, and who sets it: 'auto' (fits by itself, never too small to read), 'all' (everyone in view) or 'hand'. */
 let famZoom = 1;
+let famFit = 'auto';
+/** The smallest the tree gets by itself. */
+const READABLE = 0.75;
+/** How wide the tree's view was last, for the first drawing of the next one. */
+let famRoom = 0;
+/** What the last chart showed, to bring whoever is picked into view only when that changes. */
+let famShown = '';
+/** What a secret just saved came to, shown until something else is picked. */
+let famSaid = { key: '', text: '' };
+/** The panel to bring into view after the next drawing (it sits under the tree on a phone). */
+let famToPanel = false;
 /** A note to show once under the Add form (unknown people made in between). */
 let famNote = '';
 /** Suggestions read from a character's lore: { key, busy, list, ticked: Set, said }. */
@@ -203,7 +215,7 @@ let famReach = 'near';
 function showFamilyOf(key, ctx) {
     famOf = key;
     famScroll = { left: 0, top: 0, key: '' };
-    if (key) { group = null; famZoom = 1; }
+    if (key) { group = null; famFit = 'auto'; }
     ctx.redraw();
 }
 
@@ -229,73 +241,21 @@ function familyOfPicker(rec, nameOf, ctx) {
     return [el('span', 'notes', 'Family of:'), who, reach];
 }
 
-export function renderFamilyTab(body, ctx) {
-    const w = shownWorld(ctx);
-    const changes = cognitionStore() ? storyChanges(w) : [];
-    if (!changes.length) famView = 'canon';
-    const extra = [];
-    if (changes.length) {
-        for (const [id, label, hint] of [['canon', ...canonLabel()], ['story', `This chat's story (${changes.length})`, 'Canon with what happened in this chat laid over it.']]) {
-            const b = el('button', `menu_button snpc-cog-btn${famView === id ? ' is-active' : ''}`, label);
-            b.type = 'button';
-            b.title = hint;
-            b.addEventListener('click', () => { famView = id; famEdit = ''; ctx.redraw(); });
-            extra.push(b);
-        }
-    }
-    const canon = canonWorld(w);
-    const rec = famView === 'story' ? chatWorld(w).world : canon;
-    const cards = cardsOf(w);
-    const { nameOf, keyOf } = kinNames(rec, cards);
-    body.append(worldPicker(ctx, [...familyOfPicker(rec, nameOf, ctx), ...extra]));
-    const copy = chatCopySwitch(ctx.redraw);
-    if (copy) body.append(copy);
-    if (!cognitionSettings().familyTrees) body.append(el('p', 'notes', 'Family Trees is off in the Cognition settings, so nothing here reaches the story for now.'));
+/** An unknown person's name without whom they belong to, which the lines show: "Unknown parent". */
+const shortUnknown = (name) => name.replace(/^(Unknown .+?) (?:of|in) .+$/, '$1');
 
-    const L = treeLayout(famOf ? personView(rec, famOf, famReach) : groupView(rec, cards, shownGroup()), nameOf);
+/** What a secret line keeps, and who knows. */
+function secretTitle(rec, line, nameOf) {
+    const id = line.linkIds[0];
+    const s = [...rec.parents, ...rec.partners].find(l => l.id === id) || (rec.pairSecrets || []).find(x => x.id === id);
+    if (!s) return 'Secret';
+    const [a, b] = [s.a || s.child, s.b || s.parent];
+    const known = (s.secret || s).knownBy.map(nameOf).filter(Boolean).join(', ');
+    return `Secret: ${truthLine(rec, a, b, nameOf)} Known by ${known || 'nobody'}.`;
+}
 
-    const wrap = el('div', 'snpc-ft');
-    const chart = el('div', 'snpc-ft-chart');
-    const tools = el('div', 'snpc-cog-bar snpc-ft-tools');
-    const viewport = el('div', 'snpc-ft-viewport');
-    const zoomText = el('span', 'snpc-ft-zoom', `${Math.round(famZoom * 100)}%`);
-    const setZoom = (z) => {
-        const before = famZoom;
-        famZoom = Math.max(0.3, Math.min(2, Math.round(z * 100) / 100));
-        // Zoom about the middle of what is shown.
-        const cx = (viewport.scrollLeft + viewport.clientWidth / 2) / before;
-        const cy = (viewport.scrollTop + viewport.clientHeight / 2) / before;
-        stage.style.width = `${L.width * famZoom}px`;
-        stage.style.height = `${L.height * famZoom}px`;
-        inner.style.transform = `scale(${famZoom})`;
-        zoomText.textContent = `${Math.round(famZoom * 100)}%`;
-        viewport.scrollLeft = cx * famZoom - viewport.clientWidth / 2;
-        viewport.scrollTop = cy * famZoom - viewport.clientHeight / 2;
-    };
-    const fit = () => setZoom(Math.min(1, (viewport.clientWidth - 8) / (L.width || 1), (viewport.clientHeight - 8) / (L.height || 1)));
-    tools.append(
-        button('fa-minus', '', 'Zoom out', () => setZoom(famZoom - 0.1)),
-        zoomText,
-        button('fa-plus', '', 'Zoom in', () => setZoom(famZoom + 0.1)),
-        button('fa-expand', 'Fit all', 'Shows the whole tree at once', fit),
-        ...partButtons('tree', ctx),
-    );
-    const legend = el('span', 'snpc-ft-legend notes');
-    for (const [cls, text] of [['is-solid', 'birth or married'], ['is-dashed', 'step, former or late'], ['is-secret', 'secret'], ['is-nocard', 'no card']]) {
-        const item = el('span', `snpc-ft-key ${cls}`);
-        item.append(el('i'), document.createTextNode(text));
-        legend.append(item);
-    }
-    tools.append(legend);
-
-    const stage = el('div', 'snpc-ft-stage');
-    const inner = el('div', 'snpc-ft-inner');
-    stage.style.width = `${L.width * famZoom}px`;
-    stage.style.height = `${L.height * famZoom}px`;
-    inner.style.width = `${L.width}px`;
-    inner.style.height = `${L.height}px`;
-    inner.style.transform = `scale(${famZoom})`;
-
+/** Draws a chart from treeLayout into `inner`. */
+function drawTree(inner, L, { w, rec, nameOf, ctx }) {
     // Each family that is not joined to another sits apart, under its name.
     for (const f of L.families || []) {
         const band = el('div', `snpc-ft-family${f.picked ? '' : ' is-default'}`);
@@ -330,10 +290,9 @@ export function renderFamilyTab(body, ctx) {
             const path = document.createElementNS(NS, 'path');
             path.setAttribute('d', line.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' '));
             path.setAttribute('class', `is-${line.style}${line.kind === 'pair' ? ' is-pair' : ''}`);
-            if (line.kind === 'pair') {
-                const sec = (rec.pairSecrets || []).find(x => x.id === line.linkIds[0]);
+            if (line.style === 'secret') {
                 const t = document.createElementNS(NS, 'title');
-                t.textContent = sec ? `Secret: what ${nameOf(sec.a)} and ${nameOf(sec.b)} are to each other. Known by ${sec.knownBy.map(nameOf).filter(Boolean).join(', ') || 'nobody'}.` : 'Secret';
+                t.textContent = secretTitle(rec, line, nameOf);
                 path.append(t);
             }
             svg.append(path);
@@ -341,27 +300,122 @@ export function renderFamilyTab(body, ctx) {
         inner.append(svg);
         for (const n of L.nodes) {
             const p = personOf(rec, n.key);
-            const card = el('button', `snpc-ft-card${p?.id ? '' : ' is-nocard'}${p?.unknown ? ' is-unknown' : ''}${p?.died ? ' is-died' : ''}${famSel === n.key ? ' is-picked' : ''}`);
+            const card = el('button', `snpc-ft-card${p?.id ? '' : ' is-nocard'}${p?.unknown ? ' is-unknown' : ''}${p?.died ? ' is-died' : ''}${(secretOpen() ? secretPeople().includes(n.key) : famSel === n.key) ? ' is-picked' : ''}`);
             card.type = 'button';
             card.style.left = `${n.x}px`;
             card.style.top = `${n.y}px`;
-            card.style.width = `${TREE.cardW}px`;
-            card.style.height = `${TREE.cardH}px`;
+            card.style.width = `${n.w}px`;
+            card.style.height = `${n.h}px`;
             const text = el('span', 'snpc-ft-card-text');
-            text.append(el('span', 'snpc-ft-card-name', nameOf(n.key)));
-            const sub = [p?.died ? 'died' : '', p?.unknown ? 'not known yet' : p?.id ? '' : 'no card'].filter(Boolean).join(' · ');
+            text.append(el('span', 'snpc-ft-card-name', p?.unknown ? shortUnknown(nameOf(n.key)) : nameOf(n.key)));
+            const sub = [p?.died ? 'died' : '', p?.unknown || p?.id ? '' : 'no card'].filter(Boolean).join(' · ');
             if (sub) text.append(el('span', 'snpc-ft-card-sub', sub));
-            card.append(portrait(w, rec, n.key, nameOf, 34), text);
-            card.title = `${nameOf(n.key)}: press to see and change this family`;
-            card.addEventListener('click', () => { famSel = n.key; famEdit = ''; ctx.redraw(); });
+            if (!p?.unknown) card.append(portrait(w, rec, n.key, nameOf, 34));
+            card.append(text);
+            card.title = secretOpen() ? `${nameOf(n.key)}: press to pick for the secret` : `${nameOf(n.key)}: press to see and change this family`;
+            card.addEventListener('click', () => {
+                if (secretOpen()) { pickForSecret(n.key); famToPanel = true; } else { famSel = n.key; famEdit = ''; }
+                ctx.redraw();
+            });
             inner.append(card);
         }
     } else {
         inner.append(el('p', 'notes snpc-ft-empty', shownGroup() === null
             ? 'Nobody has family links yet. Pick someone on the right to start the tree.'
             : 'Nobody in this group has family links yet. Pick someone on the right, or show Everyone.'));
-        stage.style.width = stage.style.height = '';
     }
+}
+
+export function renderFamilyTab(body, ctx) {
+    const w = shownWorld(ctx);
+    const changes = cognitionStore() ? storyChanges(w) : [];
+    if (!changes.length) famView = 'canon';
+    const extra = [];
+    if (changes.length) {
+        for (const [id, label, hint] of [['canon', ...canonLabel()], ['story', `This chat's story (${changes.length})`, 'Canon with what happened in this chat laid over it.']]) {
+            const b = el('button', `menu_button snpc-cog-btn${famView === id ? ' is-active' : ''}`, label);
+            b.type = 'button';
+            b.title = hint;
+            b.addEventListener('click', () => { famView = id; famEdit = ''; ctx.redraw(); });
+            extra.push(b);
+        }
+    }
+    const canon = canonWorld(w);
+    const rec = famView === 'story' ? chatWorld(w).world : canon;
+    const cards = cardsOf(w);
+    const { nameOf, keyOf } = kinNames(rec, cards);
+    body.append(worldPicker(ctx, [...familyOfPicker(rec, nameOf, ctx), ...extra]));
+    const copy = chatCopySwitch(ctx.redraw);
+    if (copy) body.append(copy);
+    if (!cognitionSettings().familyTrees) body.append(el('p', 'notes', 'Family Trees is off in the Cognition settings, so nothing here reaches the story for now.'));
+
+    const shown = famOf ? personView(rec, famOf, famReach) : groupView(rec, cards, shownGroup());
+    let L = null;
+
+    const wrap = el('div', 'snpc-ft');
+    const chart = el('div', 'snpc-ft-chart');
+    const tools = el('div', 'snpc-cog-bar snpc-ft-tools');
+    const viewport = el('div', 'snpc-ft-viewport');
+    const stage = el('div', 'snpc-ft-stage');
+    const inner = el('div', 'snpc-ft-inner');
+    const zoomText = el('span', 'snpc-ft-zoom');
+    const size = () => {
+        stage.style.width = L.nodes.length ? `${L.width * famZoom}px` : '';
+        stage.style.height = L.nodes.length ? `${L.height * famZoom}px` : '';
+        inner.style.transform = `scale(${famZoom})`;
+        zoomText.textContent = `${Math.round(famZoom * 100)}%`;
+    };
+    const setZoom = (z) => {
+        const before = famZoom;
+        famZoom = Math.max(0.2, Math.min(2, Math.round(z * 100) / 100));
+        // Zoom about the middle of what is shown.
+        const cx = (viewport.scrollLeft + viewport.clientWidth / 2) / before;
+        const cy = (viewport.scrollTop + viewport.clientHeight / 2) / before;
+        size();
+        viewport.scrollLeft = cx * famZoom - viewport.clientWidth / 2;
+        viewport.scrollTop = cy * famZoom - viewport.clientHeight / 2;
+    };
+    const byHand = (z) => { famFit = 'hand'; setZoom(z); };
+    // Measured with a scroll bar taken off, there or not, so one coming or going never sets the tree out again.
+    const roomIn = () => (viewport.isConnected && viewport.clientWidth ? viewport.offsetWidth - 18 : 0);
+    const fit = () => {
+        if (famFit === 'hand' || !roomIn() || !L.nodes.length) return;
+        const whole = Math.min(1, roomIn() / L.width, (viewport.offsetHeight - 18) / L.height);
+        setZoom(famFit === 'all' ? whole : Math.max(READABLE, whole));
+    };
+    tools.append(
+        button('fa-user-secret', 'Secret relationship', 'Gives any two people a secret relationship, or changes one', () => {
+            const start = famSel && !isUnlisted(famSel) && !personOf(rec, famSel)?.unknown ? famSel : '';
+            famView = 'canon';
+            openSecretPanel(start);
+            famToPanel = true;
+            ctx.redraw();
+        }, 'is-primary snpc-ft-secret-open'),
+        button('fa-minus', '', 'Zoom out', () => byHand(famZoom - 0.1)),
+        zoomText,
+        button('fa-plus', '', 'Zoom in', () => byHand(famZoom + 0.1)),
+        button('fa-expand', 'Fit all', 'Shows the whole tree at once, and keeps it so as the tree changes', () => { famFit = 'all'; fit(); }),
+        ...partButtons('tree', ctx),
+    );
+    const legend = el('span', 'snpc-ft-legend notes');
+    for (const [cls, text] of [['is-solid', 'birth or married'], ['is-dashed', 'step, former or late'], ['is-secret', 'secret'], ['is-nocard', 'no card']]) {
+        const item = el('span', `snpc-ft-key ${cls}`);
+        item.append(el('i'), document.createTextNode(text));
+        legend.append(item);
+    }
+    tools.append(legend);
+
+    /** Sets everyone out for the room there is, and draws the chart. */
+    const drawChart = (room) => {
+        L = treeLayout(shown, nameOf, { room });
+        inner.replaceChildren();
+        inner.style.width = `${L.width}px`;
+        inner.style.height = `${L.height}px`;
+        drawTree(inner, L, { w, rec, nameOf, ctx });
+        size();
+        fit();
+    };
+    drawChart(famRoom);
     stage.append(inner);
     viewport.append(stage);
     viewport.addEventListener('scroll', () => { famScroll = { left: viewport.scrollLeft, top: viewport.scrollTop, key: w }; });
@@ -369,26 +423,67 @@ export function renderFamilyTab(body, ctx) {
     viewport.addEventListener('wheel', (e) => {
         if (!e.ctrlKey) return;
         e.preventDefault();
-        setZoom(famZoom * (e.deltaY < 0 ? 1.1 : 0.9));
+        byHand(famZoom * (e.deltaY < 0 ? 1.1 : 0.9));
     }, { passive: false });
     chart.append(tools, viewport);
 
     wrap.append(chart, familySide(ctx, w, canon, rec, nameOf, keyOf));
     body.append(wrap);
-    // The tab is drawn off screen and put in place after, so the scroll goes back once it is there.
-    if (famScroll.key === w) {
-        const back = { ...famScroll };
-        const put = () => { viewport.scrollLeft = back.left; viewport.scrollTop = back.top; };
-        put();
-        (globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0)))(() => { if (viewport.isConnected) put(); });
-    }
+    // The tab is drawn off screen and put in place after: the room there is, the zoom that fits and
+    // the scroll are settled once it is there, and again when the view gets wider or narrower.
+    const back = famScroll.key === w ? { ...famScroll } : null;
+    const toPanel = famToPanel;
+    famToPanel = false;
+    const place = () => {
+        const room = roomIn();
+        if (!room) return;
+        if (Math.abs(room - famRoom) > 2) { famRoom = room; drawChart(room); } else fit();
+        if (back) { viewport.scrollLeft = back.left; viewport.scrollTop = back.top; }
+        const shows = `${famSel}|${L.width}|${L.nodes.length}|${L.lines.length}`;
+        // Nothing picked and never scrolled: the top of the first family, not an empty corner.
+        const n = L.nodes.find(x => x.key === famSel) || (back ? null : [...L.nodes].sort((a, b) => a.y - b.y || a.x - b.x)[0]);
+        if (n && shows !== famShown) bringIntoView(viewport, n);
+        famShown = shows;
+    };
+    const soon = globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0));
+    soon(() => {
+        place();
+        if (toPanel && wrap.isConnected) wrap.querySelector('.snpc-ft-side')?.scrollIntoView?.({ block: 'nearest' });
+        if (!globalThis.ResizeObserver || !viewport.isConnected) return;
+        const watch = new ResizeObserver(() => {
+            if (!viewport.isConnected) { watch.disconnect(); return; }
+            const room = roomIn();
+            if (room && Math.abs(room - famRoom) > 2) { famRoom = room; drawChart(room); }
+        });
+        watch.observe(viewport);
+    });
 }
 
-/** The panel beside the tree: the person pressed, or adding someone. */
+/** Scrolls the tree so a card is in view, when it is not. */
+function bringIntoView(viewport, n) {
+    const [x, y, r, b] = [n.x, n.y, n.x + n.w, n.y + n.h].map(v => v * famZoom);
+    if (x < viewport.scrollLeft || r > viewport.scrollLeft + viewport.clientWidth) viewport.scrollLeft = (x + r - viewport.clientWidth) / 2;
+    if (y < viewport.scrollTop || b > viewport.scrollTop + viewport.clientHeight) viewport.scrollTop = (y + b - viewport.clientHeight) / 2;
+}
+
+/** The panel beside the tree: a secret relationship, the person pressed, or adding someone. */
 function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     const side = el('aside', 'snpc-ft-side');
     const editable = famView === 'canon';
     const source = sourceFor(w, rec, ctx);
+    const secret = (a, b = '') => { famSaid = { key: '', text: '' }; openSecretPanel(a, b); famEdit = ''; famToPanel = true; ctx.redraw(); };
+
+    if (secretOpen() && editable) {
+        side.append(secretPanel(source, {
+            redraw: () => { famToPanel = secretOpen(); ctx.redraw(); },
+            done: (key, said) => { famSel = key; famSaid = { key, text: said }; famToPanel = true; ctx.redraw(); },
+            face: (key) => portrait(w, rec, key, (k) => nameOf(k) || source.nameOf(k), 22),
+        }));
+        return side;
+    }
+    closeSecret();
+    if (famSaid.text && famSaid.key === famSel) side.append(el('p', 'snpc-ft-secret-done', famSaid.text));
+    else famSaid = { key: '', text: '' };
 
     if (!famSel) {
         side.append(el('h4', 'snpc-ft-side-title', 'Add to the tree'));
@@ -406,6 +501,7 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
             },
         }));
         if (!editable) side.append(el('p', 'notes', 'This is the tree as this chat\'s story has it. Switch to ' + canonLabel()[0] + ' to change it.'));
+        else { const all = secretList(nameOf, secret); if (all) side.append(all); }
         return side;
     }
 
@@ -421,6 +517,9 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     who.append(el('span', 'notes', [me?.died ? 'Died' : '', card ? '' : 'No card'].filter(Boolean).join(' · ')));
     head.append(who, button('fa-xmark', '', 'Close', () => { famSel = ''; famEdit = ''; ctx.redraw(); }));
     side.append(head);
+    if (editable && !me?.unknown) {
+        side.append(button('fa-user-secret', 'Secret relationship', `Gives ${name} a secret relationship with anyone`, () => secret(card ? personKey(card.id, card.name) : me ? key : famSel), 'is-primary'));
+    }
     if (me && !me.unknown && famOf !== key && [...rec.parents, ...rec.partners].some(l => [l.parent, l.child, l.a, l.b].includes(key))) {
         side.append(button('fa-filter', 'Show only this family', `The tree shows only ${name}'s family`, () => showFamilyOf(key, ctx)));
     } else if (famOf === key) side.append(button('fa-filter-circle-xmark', 'Show everyone again', '', () => showFamilyOf('', ctx)));
@@ -437,8 +536,8 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
         const status = r.rel === 'partner' && ['engaged', 'ex', 'widowed'].includes(r.kind) ? KIND_WORDS[r.kind] : '';
         const bits = [kinLabel(r, personOf(rec, r.key)?.words || 'n'), status, personOf(rec, r.key)?.died ? 'died' : ''].filter(Boolean);
         row.append(el('span', 'snpc-ft-rel-label notes', bits.join(' · ')));
-        const pair = pairSecretOf(rec, key, r.key);
-        if (link?.secret?.on || pair) {
+        const hidden = Boolean(secretBetween(rec, key, r.key).secret);
+        if (hidden) {
             row.classList.add('is-secret');
             row.append(el('i', 'fa-solid fa-lock'));
         }
@@ -450,13 +549,11 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
         });
         const line = el('div', 'snpc-ft-rel-line');
         line.append(row);
-        if (editable) {
-            const lockId = `pair:${r.key}`;
-            line.append(button(pair ? 'fa-lock' : 'fa-lock-open', '', pair ? `Who knows what ${name} and ${nameOf(r.key)} are to each other` : `Keep secret what ${name} and ${nameOf(r.key)} are to each other`,
-                () => { famEdit = famEdit === lockId ? '' : lockId; ctx.redraw(); }, `snpc-ft-pair-lock${pair ? ' is-on' : ''}`));
-            list.append(line);
-            if (famEdit === lockId) list.append(pairSecretBox(w, rec, key, r, nameOf, keyOf, ctx));
-        } else list.append(line);
+        if (editable && !me?.unknown && !personOf(rec, r.key)?.unknown) {
+            line.append(button(hidden ? 'fa-lock' : 'fa-lock-open', '', hidden ? `Change the secret between ${name} and ${nameOf(r.key)}` : `Make what ${name} and ${nameOf(r.key)} are to each other a secret`,
+                () => secret(key, r.key), `snpc-ft-pair-lock${hidden ? ' is-on' : ''}`));
+        }
+        list.append(line);
         if (link && famEdit === link.id) {
             list.append(linkEditor(w, canon, { linkId: link.id }, nameOf, keyOf, () => { famEdit = ''; ctx.redraw(); }));
             const go = button('fa-arrow-right', `Show ${nameOf(r.key)}`, '', () => { famSel = r.key; famEdit = ''; ctx.redraw(); });
@@ -526,18 +623,6 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     unknownBox.append(unknown, el('span', '', 'Unknown (nobody knows who yet)'));
     const words = el('select', 'text_pole');
     const pick = personPicker(source, '', { allowUnlisted: true, placeholder: 'Who: type a name…' });
-    // Kept secret from the start: who knows, and what everyone else believes.
-    const secretBox = el('div', 'snpc-kin-secret');
-    const secretRow = el('label', 'snpc-cog-field-check');
-    const secret = el('input');
-    secret.type = 'checkbox';
-    secretRow.append(secret, el('span', '', 'Secret'));
-    const known = el('input', 'text_pole');
-    known.placeholder = 'Who knows (names, with commas). Leave out anyone who does not, even one of the two.';
-    known.title = 'Everyone who knows the truth. Anyone not listed knows only the cover story, or nothing.';
-    const cover = el('input', 'text_pole');
-    cover.placeholder = 'Cover story: what everyone else believes (optional)';
-    secretBox.append(secretRow, known, cover);
     let many = null;
     const fill = () => {
         kind.replaceChildren();
@@ -558,13 +643,11 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
         for (const v of ['n', 'm', 'f']) words.append(new Option(unknownWhat(rel.value, v), v));
         words.hidden = !unknown.checked;
         if (many) many.hidden = !unknown.checked;
-        pick.hidden = secretBox.hidden = unknown.checked;
-        known.hidden = cover.hidden = !secret.checked;
+        pick.hidden = unknown.checked;
     };
     fill();
     rel.addEventListener('change', fill);
     unknown.addEventListener('change', fill);
-    secret.addEventListener('change', fill);
     const said = el('small', 'notes');
     const row = el('div', 'snpc-cog-bar');
     row.append(rel, kind, through);
@@ -578,7 +661,7 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     many.setAttribute('aria-label', 'How many');
     many.hidden = !unknown.checked;
     row2.append(unknownBox, words, many);
-    add.append(row, row2, pick, secretBox, said, button('fa-plus', 'Add', '', () => {
+    add.append(row, row2, pick, said, button('fa-plus', 'Add', '', () => {
         said.textContent = '';
         let placed = '';
         const ok = changeCanon(w, (r) => {
@@ -591,13 +674,6 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
             }
             const res = addRelative(r, self.key, { rel: rel.value, other, unknown: unknown.checked, count: many?.value, words: words.value, kind: kind.value, through: through.value }, (k) => kinNames(r, cardsOf(w)).nameOf(k) || name);
             if (!res.ok) { said.textContent = ` ${res.said}`; return false; }
-            if (secret.checked && !unknown.checked) {
-                const find = kinNames(r, cardsOf(w)).keyOf;
-                const names = known.value.split(',').map(s => s.trim()).filter(Boolean);
-                const missing = names.filter(n => !find(n));
-                if (missing.length) { said.textContent = ` Not in the tree or the cards: ${missing.join(', ')}.`; return false; }
-                keepSecret(r, self.key, other, { knownBy: names.map(find), cover: cover.value });
-            }
             famNote = res.said;
             placed = self.key;
             return true;
@@ -621,21 +697,6 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
         }, 'is-danger'));
     }
     return side;
-}
-
-/** The secret on everything between two people: who knows it, and what everyone else believes. */
-function pairSecretBox(w, rec, key, r, nameOf, keyOf, ctx) {
-    const box = el('div', 'snpc-cog-editing snpc-ft-pair');
-    const had = pairSecretOf(rec, key, r.key);
-    box.append(el('p', 'notes', `Keeps secret that ${nameOf(r.key)} is ${nameOf(key)}'s ${kinLabel(r, personOf(rec, r.key)?.words || 'n')}. Only the people listed know it, so leave out either of the two if they do not know.`));
-    const save = (secret) => changeCanon(w, (x) => {
-        x.pairSecrets = (x.pairSecrets || []).filter(y => !((y.a === key && y.b === r.key) || (y.a === r.key && y.b === key)));
-        if (secret.on) x.pairSecrets.push(normalizePairSecret({ id: had?.id, a: key, b: r.key, knownBy: secret.knownBy, cover: secret.cover }));
-        return true;
-    });
-    box.append(secretEditor(w, rec, { secret: { on: Boolean(had), knownBy: had?.knownBy || [], cover: had?.cover || '' }, ends: [] }, nameOf, keyOf, save));
-    box.append(button('fa-check', 'Done', '', () => { famEdit = ''; ctx.redraw(); }));
-    return box;
 }
 
 /** Export and import buttons for the family tree alone or the circles alone. */

@@ -1,8 +1,7 @@
 /**
  * WorldKit Cognition: where things go on the Family tree and Circles tabs (fork).
  *
- * treeLayout places everyone in a world's family tree on a chart, a generation to a row: parents
- * above children, partners side by side on one row, and each family kept near its parents. It
+ * treeLayout sets a world's families side by side, each laid out by cognition-kin-tree-core.js. It
  * returns boxes and lines in plain numbers; ui-cognition-family.js draws them.
  *
  * circleLayout sizes the Circles tab: a small circle shows each member's portrait around its name,
@@ -13,18 +12,10 @@
  */
 
 import { rankedMembers } from './cognition-circles-core.js';
+import { TREE, familyChart } from './cognition-kin-tree-core.js';
+import { pairTruth } from './cognition-kin-core.js';
 
-export const TREE = Object.freeze({ cardW: 150, cardH: 60, gapIn: 26, gapOut: 56, rowH: 130, pad: 30, familyGap: 120, familyLabel: 40 });
-
-const SOLID_PARENT = new Set(['birth', 'adoptive']);
-const SOLID_PARTNER = new Set(['spouse', 'partner', 'engaged']);
-
-/** How a line looks: solid, dashed (step, guardian, former or late partner) or secret. */
-export function lineStyle(link, partner = false) {
-    if (link?.secret?.on) return 'secret';
-    if (partner) return SOLID_PARTNER.has(link?.kind) ? 'solid' : 'dashed';
-    return SOLID_PARENT.has(link?.kind) ? 'solid' : 'dashed';
-}
+export { TREE, lineStyle } from './cognition-kin-tree-core.js';
 
 /** The people a tree draws: everyone with at least one parent or partner link. */
 export function treePeople(world) {
@@ -32,175 +23,6 @@ export function treePeople(world) {
     for (const l of world.parents) { linked.add(l.parent); linked.add(l.child); }
     for (const l of world.partners) { linked.add(l.a); linked.add(l.b); }
     return world.people.filter(p => linked.has(p.key)).map(p => p.key);
-}
-
-/** A generation for each person: below every parent, level with every partner. */
-function generations(world, keys) {
-    const gen = new Map(keys.map(k => [k, 0]));
-    const cap = Math.min(60, keys.length + 2);
-    for (let round = 0; round < cap * 2; round++) {
-        let moved = false;
-        for (const l of world.parents) {
-            if (!gen.has(l.parent) || !gen.has(l.child)) continue;
-            const want = Math.min(cap, gen.get(l.parent) + 1);
-            if (gen.get(l.child) < want) { gen.set(l.child, want); moved = true; }
-        }
-        for (const l of world.partners) {
-            if (!gen.has(l.a) || !gen.has(l.b)) continue;
-            const g = Math.max(gen.get(l.a), gen.get(l.b));
-            if (gen.get(l.a) !== g || gen.get(l.b) !== g) { gen.set(l.a, g); gen.set(l.b, g); moved = true; }
-        }
-        if (!moved) break;
-    }
-    // A row nobody is in is closed up.
-    const used = [...new Set(gen.values())].sort((a, b) => a - b);
-    const squeeze = new Map(used.map((g, i) => [g, i]));
-    for (const [k, g] of gen) gen.set(k, squeeze.get(g));
-    return gen;
-}
-
-/**
- * Partners on one row as one unit, in an order that keeps each next to the one they are with:
- * the person with the most partners in the middle, the others either side.
- */
-function units(world, keys, gen, nameOf) {
-    const adj = new Map(keys.map(k => [k, []]));
-    for (const l of world.partners) {
-        if (adj.has(l.a) && adj.has(l.b) && gen.get(l.a) === gen.get(l.b)) { adj.get(l.a).push(l.b); adj.get(l.b).push(l.a); }
-    }
-    const seen = new Set();
-    const out = [];
-    const byName = (a, b) => nameOf(a).localeCompare(nameOf(b));
-    for (const start of [...keys].sort(byName)) {
-        if (seen.has(start)) continue;
-        // The whole group of partners this person is in.
-        const group = [];
-        const stack = [start];
-        seen.add(start);
-        while (stack.length) {
-            const k = stack.pop();
-            group.push(k);
-            for (const n of adj.get(k)) if (!seen.has(n)) { seen.add(n); stack.push(n); }
-        }
-        group.sort((a, b) => adj.get(b).length - adj.get(a).length || byName(a, b));
-        const hub = group[0];
-        const row = [hub];
-        let left = true;
-        const placed = new Set([hub]);
-        // Former partners go to the left of the hub, current ones to the right, so the line
-        // between current partners is the one their children hang from.
-        const partnerKind = (a, b) => world.partners.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a))?.kind || '';
-        const near = [...adj.get(hub)].sort((a, b) => (SOLID_PARTNER.has(partnerKind(hub, a)) ? 1 : 0) - (SOLID_PARTNER.has(partnerKind(hub, b)) ? 1 : 0) || byName(a, b));
-        for (const n of near) {
-            if (placed.has(n)) continue;
-            placed.add(n);
-            if (SOLID_PARTNER.has(partnerKind(hub, n))) row.push(n);
-            else if (left) row.unshift(n);
-            else row.push(n);
-            left = !left;
-        }
-        for (const k of group) if (!placed.has(k)) { placed.add(k); row.push(k); }
-        out.push({ gen: gen.get(hub), keys: row });
-    }
-    return out;
-}
-
-/**
- * The chart of a whole world's tree.
- * @param {object} world A normalized family record.
- * @param {(key: string) => string} nameOf
- * @returns {{ width: number, height: number, rows: number,
- *   nodes: { key: string, gen: number, x: number, y: number }[],
- *   lines: { kind: 'partner'|'child', style: string, points: number[][], linkIds: string[] }[] }}
- */
-function oneTreeLayout(world, nameOf = (k) => k, keys = treePeople(world)) {
-    const T = TREE;
-    if (!keys.length) return { width: 0, height: 0, rows: 0, nodes: [], lines: [] };
-    const gen = generations(world, keys);
-    const rows = Math.max(...gen.values()) + 1;
-    const all = units(world, keys, gen, nameOf);
-    const byGen = Array.from({ length: rows }, (_, g) => all.filter(u => u.gen === g));
-
-    const unitW = (u) => u.keys.length * T.cardW + (u.keys.length - 1) * T.gapIn;
-    const pos = new Map();
-    const place = (g) => {
-        let x = 0;
-        for (const u of byGen[g]) {
-            u.keys.forEach((k, i) => pos.set(k, x + i * (T.cardW + T.gapIn)));
-            x += unitW(u) + T.gapOut;
-        }
-    };
-    const centre = (k) => (pos.get(k) ?? 0) + T.cardW / 2;
-    const mean = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
-    const parentsOf = (k) => world.parents.filter(l => l.child === k && gen.has(l.parent)).map(l => l.parent);
-    const childrenOf = (k) => world.parents.filter(l => l.parent === k && gen.has(l.child)).map(l => l.child);
-    const sortBy = (g, near) => {
-        const list = byGen[g].map((u, i) => ({ u, i, at: mean(u.keys.flatMap(near).map(centre)) }));
-        // A unit with nobody to sit near keeps its place among the rest.
-        let last = -Infinity;
-        for (const e of list) { if (e.at === null) e.at = last; else last = e.at; }
-        list.sort((a, b) => a.at - b.at || a.i - b.i);
-        byGen[g] = list.map(e => e.u);
-    };
-    for (let g = 0; g < rows; g++) place(g);
-    // Each row is sorted under its parents, then each row above over its children, twice over.
-    for (let pass = 0; pass < 2; pass++) {
-        for (let g = 1; g < rows; g++) { sortBy(g, parentsOf); place(g); }
-        for (let g = rows - 2; g >= 0; g--) { sortBy(g, childrenOf); place(g); }
-    }
-    for (let g = 1; g < rows; g++) { sortBy(g, parentsOf); place(g); }
-
-    // Each row is centred on the widest.
-    const widthOf = (g) => (byGen[g].length ? byGen[g].reduce((s, u) => s + unitW(u), 0) + (byGen[g].length - 1) * T.gapOut : 0);
-    const widest = Math.max(...byGen.map((_, g) => widthOf(g)));
-    for (let g = 0; g < rows; g++) {
-        const shift = (widest - widthOf(g)) / 2;
-        for (const u of byGen[g]) for (const k of u.keys) pos.set(k, pos.get(k) + shift);
-    }
-
-    const X = (k) => T.pad + pos.get(k);
-    const Y = (k) => T.pad + gen.get(k) * T.rowH;
-    const nodes = keys.map(k => ({ key: k, gen: gen.get(k), x: X(k), y: Y(k) }));
-    const lines = [];
-    const partnerLink = (a, b) => world.partners.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a));
-    for (const l of world.partners) {
-        if (!gen.has(l.a) || !gen.has(l.b)) continue;
-        const [a, b] = X(l.a) < X(l.b) ? [l.a, l.b] : [l.b, l.a];
-        const y = Y(a) + T.cardH / 2;
-        lines.push({ kind: 'partner', style: lineStyle(l, true), points: [[X(a) + T.cardW, y], [X(b), y]], linkIds: [l.id] });
-    }
-    for (const child of keys) {
-        const links = world.parents.filter(l => l.child === child && gen.has(l.parent));
-        const used = new Set();
-        const cx = X(child) + T.cardW / 2;
-        const top = Y(child);
-        const elbow = (fromX, fromY, style, ids) => {
-            const midY = top - (top - fromY) / 2;
-            lines.push({ kind: 'child', style, points: [[fromX, fromY], [fromX, midY], [cx, midY], [cx, top]], linkIds: ids });
-        };
-        // Two parents who are partners, linked to this child the same way, share one line from
-        // the middle of the line between them.
-        for (const a of links) {
-            if (used.has(a.id)) continue;
-            const b = links.find(o => o !== a && !used.has(o.id) && partnerLink(a.parent, o.parent)
-                && lineStyle(a) === lineStyle(o) && gen.get(a.parent) === gen.get(o.parent));
-            if (b) {
-                used.add(a.id); used.add(b.id);
-                const x = (X(a.parent) + X(b.parent) + T.cardW) / 2;
-                elbow(x, Y(a.parent) + T.cardH / 2, lineStyle(a), [a.id, b.id]);
-            }
-        }
-        for (const a of links) {
-            if (used.has(a.id)) continue;
-            used.add(a.id);
-            elbow(X(a.parent) + T.cardW / 2, Y(a.parent) + T.cardH, lineStyle(a), [a.id]);
-        }
-    }
-    return {
-        width: widest + T.pad * 2,
-        height: (rows - 1) * T.rowH + T.cardH + T.pad * 2,
-        rows, nodes, lines,
-    };
 }
 
 /* ---- circles ------------------------------------------------------------------------------ */
@@ -393,16 +215,32 @@ export function familyGroups(world, nameOf = (k) => k) {
 
 /**
  * The chart of a whole tree, each family laid out on its own and set side by side with room
- * between them and a band above each for its name.
+ * between them and a band above each for its name. When there is `room` across, people are set
+ * further apart to use it.
+ * @param {{ room?: number }} [opts] room: how wide the chart may be without zooming out, in pixels.
  * @returns {{ width: number, height: number, rows: number,
- *   nodes: { key: string, gen: number, x: number, y: number }[],
- *   lines: { kind: 'partner'|'child', style: string, points: number[][], linkIds: string[] }[],
+ *   nodes: { key: string, gen: number, x: number, y: number, w: number, h: number }[],
+ *   lines: { kind: 'partner'|'child'|'pair', style: string, points: number[][], linkIds: string[] }[],
  *   families: { id: string, name: string, picked: boolean, keys: string[], x: number, y: number, width: number, height: number }[] }}
  */
-export function treeLayout(world, nameOf = (k) => k) {
-    const T = TREE;
+export function treeLayout(world, nameOf = (k) => k, { room = 0 } = {}) {
     const groups = familyGroups(world, nameOf);
     if (!groups.length) return { width: 0, height: 0, rows: 0, nodes: [], lines: [], families: [] };
+    // A secret between two people that is in links of its own shows on those; only one on links
+    // everyone can see needs a line of its own.
+    const drawn = { ...world, pairSecrets: (world.pairSecrets || []).filter(s => !pairTruth(world, s).links.length) };
+    let chart = setOut(drawn, nameOf, groups, 1);
+    for (const spread of [1.4, 1.8, 2.2]) {
+        if (chart.width >= room * 0.9) break;
+        const wider = setOut(drawn, nameOf, groups, spread);
+        if (wider.width > room) break;
+        chart = wider;
+    }
+    return chart;
+}
+
+function setOut(world, nameOf, groups, spread) {
+    const T = TREE;
     const nodes = [];
     const lines = [];
     const families = [];
@@ -410,7 +248,7 @@ export function treeLayout(world, nameOf = (k) => k) {
     let height = 0;
     let rows = 0;
     for (const g of groups) {
-        const L = oneTreeLayout(world, nameOf, g.keys);
+        const L = familyChart(world, nameOf, g.keys, { spread });
         const dx = x;
         const dy = T.familyLabel;
         for (const n of L.nodes) nodes.push({ ...n, x: n.x + dx, y: n.y + dy });
@@ -419,26 +257,6 @@ export function treeLayout(world, nameOf = (k) => k) {
         x += L.width + T.familyGap - T.pad;
         height = Math.max(height, L.height + dy);
         rows = Math.max(rows, L.rows);
-    }
-    // A secret on everything between two people (stepsiblings who do not know it) has no link of
-    // its own to draw, so it gets a dotted arc between the two, over their cards.
-    const at = new Map(nodes.map(n => [n.key, n]));
-    for (const sec of world.pairSecrets || []) {
-        const a = at.get(sec.a);
-        const b = at.get(sec.b);
-        if (!a || !b) continue;
-        const [p, q] = a.x <= b.x ? [a, b] : [b, a];
-        const start = [p.x + T.cardW / 2, p.y];
-        const end = [q.x + T.cardW / 2, q.y];
-        const lift = Math.max(24, Math.min(70, Math.abs(end[0] - start[0]) / 4));
-        const ctrl = [(start[0] + end[0]) / 2, Math.min(start[1], end[1]) - lift];
-        const points = [];
-        for (let i = 0; i <= 16; i++) {
-            const t = i / 16;
-            const u = 1 - t;
-            points.push([Math.round(u * u * start[0] + 2 * u * t * ctrl[0] + t * t * end[0]), Math.round(u * u * start[1] + 2 * u * t * ctrl[1] + t * t * end[1])]);
-        }
-        lines.push({ kind: 'pair', style: 'secret', points, linkIds: [sec.id] });
     }
     return { width: x - T.familyGap + T.pad, height, rows, nodes, lines, families };
 }

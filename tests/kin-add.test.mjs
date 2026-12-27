@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
     normalizeWorld, ensurePerson, relativesOf, partOf, kinNames, familyLines, kinTies, worldToFile, worldFromFile, mergeWorld, pairSecretOf, normalizePairSecret, personView,
 } from '../src/cognition-kin-core.js';
-import { addRelative, keepSecret, nameUnknown, throughOptions } from '../src/cognition-kin-add-core.js';
+import { setSecret } from '../src/cognition-kin-secret-core.js';
+import { addRelative, nameUnknown, throughOptions } from '../src/cognition-kin-add-core.js';
 import { familyGroups, treeLayout, TREE } from '../src/cognition-kin-layout-core.js';
 import { makeRoster } from '../src/cognition-store-core.js';
 
@@ -171,8 +172,8 @@ test('an unknown made from an unknown is named for the nearest known person', ()
 test('a cousin added as a secret is known only to the people listed', () => {
     const { w, k, nameOf } = setup('Wren Halloway', 'Finn Marsh', 'Ada');
     assert.ok(addRelative(w, k['Wren Halloway'], { rel: 'cousin', other: k['Finn Marsh'] }, nameOf).ok);
-    keepSecret(w, k['Wren Halloway'], k['Finn Marsh'], { knownBy: [k.Ada], cover: 'Old friends.' });
-    keepSecret(w, k['Finn Marsh'], k['Wren Halloway'], { knownBy: [k.Ada], cover: 'Old friends.' });
+    setSecret(w, { a: k['Wren Halloway'], b: k['Finn Marsh'], knownBy: [k.Ada], cover: 'Old friends.' }, nameOf);
+    setSecret(w, { a: k['Finn Marsh'], b: k['Wren Halloway'], knownBy: [k.Ada], cover: 'Old friends.' }, nameOf);
     assert.equal(w.pairSecrets.length, 1, 'said twice, kept once');
     const lines = viewer => familyLines(w, k['Wren Halloway'], kinNames(w, []).nameOf, { viewer }).map(x => x.line);
     assert.deepEqual(lines(null), []);
@@ -183,7 +184,7 @@ test('a cousin added as a secret is known only to the people listed', () => {
 test('a secret parent keeps the secret on the link itself', () => {
     const { w, k, nameOf } = setup('Wren Halloway', 'Aldous');
     addRelative(w, k['Wren Halloway'], { rel: 'parent', other: k.Aldous, kind: 'birth' }, nameOf);
-    keepSecret(w, k['Wren Halloway'], k.Aldous, { knownBy: [k.Aldous] });
+    setSecret(w, { a: k['Wren Halloway'], b: k.Aldous, knownBy: [k.Aldous] }, nameOf);
     assert.equal(w.pairSecrets.length, 0);
     assert.deepEqual([w.parents[0].secret.on, w.parents[0].secret.knownBy], [true, [k.Aldous]]);
 });

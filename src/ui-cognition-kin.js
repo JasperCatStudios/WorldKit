@@ -2,6 +2,7 @@ import { cognitionSettings, cognitionStore, COGNITION_CHANGED_EVENT } from './co
 import { eventSource } from '../../../../events.js';
 import { Popup } from '../../../../popup.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
+import { peoplePicker } from './ui-cognition-pick.js';
 import {
     PARENT_KINDS, PARTNER_KINDS, normalizeWorld, ensurePerson, personKey, personOf, kinNames, treeAround, parentProblem,
     normalizeParentLink, normalizePartnerLink, pruneNameOnly, worldHasKin,
@@ -111,40 +112,40 @@ function personPicker(world, rec, { except = '', placeholder = 'Pick someone…'
     return wrap;
 }
 
-/** The secret part of a link: who knows, and what everyone else believes. */
-export function secretEditor(world, rec, link, nameOf, keyOf, onSave) {
+/** The secret part of a link: who knows, picked by name, and what everyone else believes. */
+function secretEditor(world, rec, link, nameOf, onSave) {
     const box = el('div', 'snpc-kin-secret');
     const row = el('label', 'snpc-cog-field-check');
     const on = el('input');
     on.type = 'checkbox';
     on.checked = link.secret.on;
     row.append(on, el('span', '', 'Secret'));
-    const known = el('input', 'text_pole');
-    known.placeholder = 'Who knows (names, with commas). Leave out anyone who does not, even one of the two.';
-    known.title = 'Everyone who knows the truth. Anyone not listed knows only the cover story, or nothing.';
-    known.value = link.secret.knownBy.map(nameOf).filter(Boolean).join(', ');
+    const cards = cardsOf(world);
+    const people = [
+        ...cards.map(c => ({ id: personKey(c.id, c.name), name: c.name, aliases: c.aliases || [] })),
+        ...rec.people.filter(p => !p.id && !p.unknown).map(p => ({ id: p.key, name: p.name })),
+    ];
+    const named = (k) => nameOf(k) || people.find(p => p.id === k)?.name || '';
+    const source = { people, first: [...link.ends, ...rec.people.map(p => p.key)].filter(k => people.some(p => p.id === k)), nameOf: named };
     const cover = el('input', 'text_pole');
     cover.placeholder = 'Cover story: what everyone else believes (optional)';
     cover.value = link.secret.cover;
-    const said = el('small', 'notes');
-    const show = () => { known.hidden = cover.hidden = !on.checked; };
-    show();
-    const save = () => {
-        const names = known.value.split(',').map(s => s.trim()).filter(Boolean);
-        const keys = names.map(keyOf).filter(Boolean);
-        const missing = names.filter(n => !keyOf(n));
-        said.textContent = missing.length ? ` Not in the tree or the cards: ${missing.join(', ')}.` : '';
-        onSave({ on: on.checked, knownBy: keys, cover: cover.value });
+    const part = el('div', 'snpc-kin-secret-part');
+    let known = null;
+    const save = () => onSave({ on: on.checked, knownBy: known.value, cover: cover.value });
+    const fill = (value) => {
+        known = peoplePicker(source, value, { placeholder: 'Who else knows: type a name…', onChange: save });
+        part.replaceChildren(el('span', 'notes', 'Who knows:'), known, cover);
+        part.hidden = !on.checked;
     };
+    fill(link.secret.knownBy);
     on.addEventListener('change', () => {
         // Turned on with nobody listed: the two people it is about are the likeliest to know.
-        if (on.checked && !known.value.trim()) known.value = link.ends.map(nameOf).filter(Boolean).join(', ');
-        show();
+        fill(on.checked && !known.value.length ? link.ends.filter(k => named(k)) : known.value);
         save();
     });
-    known.addEventListener('change', save);
     cover.addEventListener('change', save);
-    box.append(row, known, cover, said);
+    box.append(row, part);
     return box;
 }
 
@@ -217,7 +218,7 @@ export function linkEditor(world, rec, entry, nameOf, keyOf, close) {
             const l = (parent ? r.parents : r.partners).find(x => x.id === link.id);
             if (!l) return false;
             if (parent) {
-                const why = parentProblem(r, l.parent, l.child, kind.value, l.id);
+                const why = parentProblem(r, l.parent, l.child, kind.value, l.id, l.secret.on);
                 if (why) { said.textContent = ` ${why}`; return false; }
             }
             l.kind = kind.value;
@@ -237,9 +238,15 @@ export function linkEditor(world, rec, entry, nameOf, keyOf, close) {
     const top = el('div', 'snpc-cog-bar');
     top.append(el('span', 'notes', parent ? 'Kind:' : 'Now:'), kind, note);
     box.append(top, said);
-    box.append(secretEditor(world, rec, link, nameOf, keyOf, (secret) => changeCanon(world, (r) => {
+    box.append(secretEditor(world, rec, link, nameOf, (secret) => changeCanon(world, (r) => {
         const l = (parent ? r.parents : r.partners).find(x => x.id === link.id);
         if (!l) return false;
+        if (parent && secret.on !== l.secret.on) {
+            const why = parentProblem(r, l.parent, l.child, l.kind, l.id, secret.on);
+            if (why) { said.textContent = ` ${why}`; return false; }
+        }
+        // Whoever knows has a place in the record, with a family link or not.
+        for (const c of cardsOf(world)) if (secret.knownBy.includes(personKey(c.id, c.name))) ensurePerson(r, { id: c.id, name: c.name });
         l.secret = { ...secret };
         return true;
     })));

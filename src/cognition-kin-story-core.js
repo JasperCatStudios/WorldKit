@@ -19,7 +19,7 @@
 import { addRecord, removeRecord, noteAdded, isPlayerId, normalizeKinChange, KIN_OPS } from './cognition-store-core.js';
 import { findPronouns } from './cognition-names-core.js';
 import {
-    normalizeWorld, ensurePerson, personOf, kinNames, parentProblem, normalizePartnerLink, normalizeParentLink, PARTNER_KINDS, kinWord, relativesOf, kinSentence,
+    normalizeWorld, ensurePerson, personOf, kinNames, parentProblem, normalizePartnerLink, normalizeParentLink, PARTNER_KINDS, kinWord, pairTruth, kinSentence,
 } from './cognition-kin-core.js';
 import { circleByName, normalizeCircle, setMember, countsIn, isLead, isFormer, membersOf } from './cognition-circles-core.js';
 import { standingChangesToFile, standingChangesFromFile, STANDING_SIZES, standingSize, standingWay, sizeOfDelta, standingKey, standingChangeLine } from './cognition-standing-core.js';
@@ -544,11 +544,14 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
                 wanted.set(`kin:cover:${name}:${l.id}`, { claim: true, summary: l.secret.cover, by: owners[0], about: key, believers, owners: [] });
             }
         };
-        for (const l of world.parents) link(l, 'p', parentSentence(world, l, nameOf), [l.parent, l.child]);
-        for (const l of world.partners) link(l, 'r', partnerSentence(l, nameOf), [l.a, l.b]);
+        // Someone unknown is only a place in the tree: no secret about them reaches the story.
+        const known = (...keys) => !keys.some(k => personOf(world, k)?.unknown);
+        for (const l of world.parents) if (known(l.parent, l.child)) link(l, 'p', parentSentence(world, l, nameOf), [l.parent, l.child]);
+        for (const l of world.partners) if (known(l.a, l.b)) link(l, 'r', partnerSentence(l, nameOf), [l.a, l.b]);
         // A secret on everything between two people (stepsiblings who do not know it).
         for (const x of world.pairSecrets || []) {
-            const r = relativesOf(world, x.a).find(y => y.key === x.b);
+            if (!known(x.a, x.b)) continue;
+            const { r } = pairTruth(world, x);
             const line = r ? kinSentence(world, x.a, r, nameOf) : '';
             const sentence = line || (nameOf(x.a) && nameOf(x.b) ? `${nameOf(x.a)} and ${nameOf(x.b)} are family.` : '');
             if (!sentence) continue;

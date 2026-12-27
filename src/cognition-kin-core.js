@@ -93,10 +93,53 @@ export function pairSecretOf(world, a, b) {
     return (world.pairSecrets || []).find(x => (x.a === a && x.b === b) || (x.a === b && x.b === a)) || null;
 }
 
-/** Whether `viewer` (a person key, or null for everyone) may know how `a` and `b` are related. */
+/**
+ * Whether `viewer` (a person key, or null for everyone) may know how `a` and `b` are related. When the
+ * secret is in the links themselves (cousins to everyone, brothers in secret), what the viewer can work
+ * out from the links they know of is only what everyone believes, so it stays in the open.
+ */
 export function pairVisible(world, a, b, viewer = null) {
     const s = pairSecretOf(world, a, b);
-    return !s || Boolean(viewer && s.knownBy.includes(viewer));
+    return !s || Boolean(viewer && s.knownBy.includes(viewer)) || pairTruth(world, s).links.length > 0;
+}
+
+const sameKnowers = (a, b) => a.length === b.length && a.every(k => b.includes(k));
+
+/** The links that make `r` (an entry of relativesOf for `a`) true, for whoever is related through people in between. */
+function linksBetween(world, a, r) {
+    const b = r.key;
+    const up = (x) => world.parents.filter(l => l.child === x && BLOODLIKE.has(l.kind));
+    const shared = (x, y) => {
+        const theirs = up(y);
+        return up(x).flatMap(l => { const m = theirs.find(o => o.parent === l.parent); return m ? [l, m] : []; });
+    };
+    const to = (p, c) => world.parents.filter(l => l.parent === p && l.child === c);
+    if (r.rel === 'sibling' || r.rel === 'half') return shared(a, b);
+    if (r.rel === 'auntuncle') return [...to(r.via, a), ...shared(r.via, b)];
+    if (r.rel === 'nibling') return [...to(r.via, b), ...shared(r.via, a)];
+    if (r.rel === 'cousin') return [...to(r.via, b), ...up(a).flatMap(l => { const s = shared(l.parent, r.via); return s.length ? [l, ...s] : []; })];
+    if (r.rel === 'stepsibling') {
+        const [mine, theirs] = [a, b].map(x => world.parents.filter(l => l.child === x).map(l => l.parent));
+        return world.partners.filter(l => (mine.includes(l.a) && theirs.includes(l.b)) || (mine.includes(l.b) && theirs.includes(l.a)));
+    }
+    return [];
+}
+
+/**
+ * What a secret between two people is really about: { r, links }. r is what `b` is to `a` in truth
+ * (an entry of relativesOf, or null), and links are the secret links that were made for it. No links
+ * means the tree itself is open and only the pair is hidden.
+ */
+export function pairTruth(world, s) {
+    const of = (opts) => relativesOf(world, s.a, { ...opts, every: true }).filter(r => r.key === s.b);
+    const all = of({});
+    const open = new Set(of({ visible: publicOnly }).map(r => (r.rel === 'half' ? 'sibling' : r.rel)));
+    for (const r of all) {
+        if (open.has(r.rel === 'half' ? 'sibling' : r.rel)) continue;
+        const links = [...new Set(linksBetween(world, s.a, r))].filter(l => l.secret.on && sameKnowers(l.secret.knownBy, s.knownBy));
+        if (links.length) return { r, links };
+    }
+    return { r: all[0] || null, links: [] };
 }
 
 /**
@@ -156,16 +199,17 @@ export function isAncestor(world, a, b, seen = new Set()) {
 
 /**
  * Why a parent link cannot go in, or '' when it can: nobody is their own parent or ancestor, a
- * pair is linked once, and a child has at most two birth parents.
+ * pair is linked once, and a child has at most two birth parents. Secret birth parents are counted
+ * apart from the open ones: a child can have the two everyone believes in and the two only some know of.
  */
-export function parentProblem(world, parent, child, kind = 'birth', ignoreId = '') {
+export function parentProblem(world, parent, child, kind = 'birth', ignoreId = '', secret = false) {
     if (!parent || !child) return 'Pick both people.';
     if (parent === child) return 'Nobody can be their own parent.';
     const links = world.parents.filter(l => l.id !== ignoreId);
     if (links.some(l => l.parent === parent && l.child === child)) return 'That link is already there.';
     if (links.some(l => l.parent === child && l.child === parent)) return 'That would make each the parent of the other.';
     if (isAncestor({ parents: links }, child, parent)) return 'That would make someone their own ancestor.';
-    if (kind === 'birth' && links.filter(l => l.child === child && l.kind === 'birth').length >= 2) return 'That child already has two birth parents.';
+    if (kind === 'birth' && links.filter(l => l.child === child && l.kind === 'birth' && Boolean(l.secret?.on) === Boolean(secret)).length >= 2) return `That child already has two ${secret ? 'secret ' : ''}birth parents.`;
     return '';
 }
 
@@ -186,7 +230,7 @@ export function normalizeWorld(raw) {
     for (const l of Array.isArray(r.parents) ? r.parents : []) {
         const link = normalizeParentLink(l);
         if (!known(link.parent) || !known(link.child) || out.parents.some(x => x.id === link.id)) continue;
-        if (parentProblem(out, link.parent, link.child, link.kind)) continue;
+        if (parentProblem(out, link.parent, link.child, link.kind, '', link.secret.on)) continue;
         link.secret = fixKnown(link.secret);
         out.parents.push(link);
         if (out.parents.length >= KIN_CAPS.parents) break;
@@ -277,6 +321,7 @@ export function kinNames(world, cards = []) {
 
 const visibleTo = (viewer) => (link) => !link.secret.on || (viewer && link.secret.knownBy.includes(viewer));
 const publicOnly = (link) => !link.secret.on;
+const BY_MARRIAGE = new Set(['stepparent', 'stepchild', 'stepsibling', 'parentinlaw', 'childinlaw', 'siblinginlaw']);
 
 /**
  * Everyone one person is related to, closest first, each once:
@@ -287,9 +332,10 @@ const publicOnly = (link) => !link.secret.on;
  *
  * @param {object} world
  * @param {string} key
- * @param {{ visible?: (link) => boolean }} [opts] Which links count (all of them by default).
+ * @param {{ visible?: (link) => boolean, every?: boolean }} [opts] visible: which links count (all of
+ *   them by default); every: someone related in more ways than one has an entry for each.
  */
-export function relativesOf(world, key, { visible = () => true } = {}) {
+export function relativesOf(world, key, { visible = () => true, every = false } = {}) {
     const parents = world.parents.filter(visible);
     const partners = world.partners.filter(visible);
     const up = (x, kinds = BLOODLIKE) => parents.filter(l => l.child === x && kinds.has(l.kind)).map(l => l.parent);
@@ -311,7 +357,7 @@ export function relativesOf(world, key, { visible = () => true } = {}) {
     };
 
     const out = [];
-    const add = (r) => { if (r.key && r.key !== key && !out.some(x => x.key === r.key)) out.push({ kind: '', via: '', ...r }); };
+    const add = (r) => { if (r.key && r.key !== key && !out.some(x => x.key === r.key && (!every || x.rel === r.rel))) out.push({ kind: '', via: '', ...r }); };
 
     for (const l of parents) if (l.child === key) add({ key: l.parent, rel: 'parent', kind: l.kind });
     for (const l of parents) if (l.parent === key) add({ key: l.child, rel: 'child', kind: l.kind });
@@ -338,13 +384,14 @@ export function relativesOf(world, key, { visible = () => true } = {}) {
     }
     for (const s of sibs) for (const x of partnersOf(s.key, BOUND)) add({ key: x, rel: 'siblinginlaw', via: s.key });
     for (const c of down(key)) for (const x of partnersOf(c, BOUND)) add({ key: x, rel: 'childinlaw', via: c });
-    // Two people joined by a link the viewer may not see are not shown as related some other way
+    // Two people joined by a link the viewer may not see are not shown as step family or in-laws
     // either: a secret father married to the mother is not "a stepfather" to those who do not know.
+    // What they are openly by blood or marriage (an uncle, a cousin) is what everyone believes, and stays.
     const hidden = new Set([
         ...world.parents.filter(l => !visible(l) && (l.parent === key || l.child === key)).map(l => (l.parent === key ? l.child : l.parent)),
         ...world.partners.filter(l => !visible(l) && (l.a === key || l.b === key)).map(l => (l.a === key ? l.b : l.a)),
     ]);
-    return hidden.size ? out.filter(r => !hidden.has(r.key)) : out;
+    return hidden.size ? out.filter(r => !hidden.has(r.key) || !BY_MARRIAGE.has(r.rel)) : out;
 }
 
 const W = (m, f, n) => ({ m, f, n });
@@ -504,11 +551,13 @@ export function removePerson(world, key) {
     for (const x of world.pairSecrets) x.knownBy = x.knownBy.filter(k => k !== key);
 }
 
-/** A person with no link and no circle left is dropped, unless they are a card. */
+/** A person with no link, no circle and no secret left is dropped, unless they are a card. */
 export function pruneNameOnly(world) {
     const used = new Set([
         ...world.parents.flatMap(l => [l.parent, l.child]), ...world.partners.flatMap(l => [l.a, l.b]),
         ...world.circles.flatMap(c => c.members.map(m => m.key)),
+        ...[...world.parents, ...world.partners].flatMap(l => (l.secret.on ? l.secret.knownBy : [])),
+        ...(world.pairSecrets || []).flatMap(x => [x.a, x.b, ...x.knownBy]),
     ]);
     world.people = world.people.filter(p => p.id || used.has(p.key));
 }
@@ -618,7 +667,7 @@ export function mergeWorld(into, add) {
         if (!had) out.people.push(p);
         else if (!had.family && p.family) had.family = p.family;
     }
-    for (const l of extra.parents) if (!parentProblem(out, l.parent, l.child, l.kind)) out.parents.push(l);
+    for (const l of extra.parents) if (!parentProblem(out, l.parent, l.child, l.kind, '', l.secret.on)) out.parents.push(l);
     for (const l of extra.partners) {
         if (!out.partners.some(x => (x.a === l.a && x.b === l.b) || (x.a === l.b && x.b === l.a))) out.partners.push(l);
     }

@@ -10,7 +10,7 @@
  */
 
 import {
-    personOf, parentProblem, normalizeParentLink, normalizePartnerLink, addUnknownPerson, relativesOf, normalizeSecret, normalizePairSecret, pairSecretOf,
+    personOf, parentProblem, normalizeParentLink, normalizePartnerLink, addUnknownPerson, relativesOf, normalizeSecret,
 } from './cognition-kin-core.js';
 
 export const ADD_RELS = Object.freeze(['parent', 'partner', 'child', 'sibling', 'stepsibling', 'auntuncle', 'cousin']);
@@ -44,32 +44,20 @@ function parentOrUnknown(world, k, nameOf, made) {
 }
 
 /** Makes `b` a sibling of `a`: `b` gets `a`'s full parents (an unknown one when `a` has none). */
-function joinAsSiblings(world, a, b, nameOf, made) {
+function joinAsSiblings(world, a, b, nameOf, made, secret = null) {
     if (!bloodParents(world, a).length) parentOrUnknown(world, a, nameOf, made);
-    const links = world.parents.filter(l => l.child === a && BLOOD.has(l.kind));
+    let links = world.parents.filter(l => l.child === a && BLOOD.has(l.kind));
+    // In secret, a's secret parents (the true ones) are the ones shared when a has both kinds.
+    if (secret && links.some(l => l.secret.on)) links = links.filter(l => l.secret.on);
     let added = 0;
     for (const l of links) {
         if (world.parents.some(x => x.parent === l.parent && x.child === b)) continue;
-        const why = parentProblem(world, l.parent, b, l.kind);
+        const why = parentProblem(world, l.parent, b, l.kind, '', Boolean(secret));
         if (why) return why;
-        world.parents.push(normalizeParentLink({ parent: l.parent, child: b, kind: l.kind }));
+        world.parents.push(normalizeParentLink({ parent: l.parent, child: b, kind: l.kind, secret }));
         added++;
     }
     return added ? '' : 'Those two are already siblings.';
-}
-
-/**
- * Keeps secret what two people are to each other: on their own link when they have one (parent,
- * child, partner), else on everything between them (siblings, cousins, an aunt).
- */
-export function keepSecret(world, a, b, { knownBy = [], cover = '' } = {}) {
-    const secret = normalizeSecret({ on: true, knownBy, cover });
-    const link = world.parents.find(l => (l.parent === a && l.child === b) || (l.parent === b && l.child === a))
-        || world.partners.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a));
-    if (link) { link.secret = secret; return; }
-    const had = pairSecretOf(world, a, b);
-    world.pairSecrets = (world.pairSecrets || []).filter(x => x !== had);
-    world.pairSecrets.push(normalizePairSecret({ id: had?.id, a, b, knownBy: secret.knownBy, cover: secret.cover }));
 }
 
 /**
@@ -89,7 +77,8 @@ export function throughOptions(world, self, rel) {
  * @param {{ rel: string, other?: string, unknown?: boolean, words?: string, kind?: string, through?: string }} what
  *   other: the relative's key (already in the world), or unknown: true to add an unknown person;
  *   kind: a parent or partner kind; through: for an aunt or uncle, which parent; for a cousin,
- *   which aunt or uncle ('' to use an unknown one).
+ *   which aunt or uncle ('' to use an unknown one); secret: { knownBy } to keep every link that joins
+ *   the two known only to those people, so nobody else can work it out from the people in between.
  * @param {(key: string) => string} nameOf
  * @returns {{ ok: boolean, said: string, other: string, made: string[] }}
  */
@@ -121,6 +110,8 @@ export function addRelative(world, self, what, nameOf) {
     const made = [];
     const fail = (said) => ({ ok: false, said, other: '', made: [] });
     const rel = what.rel;
+    const secret = what.secret ? normalizeSecret({ on: true, knownBy: what.secret.knownBy }) : null;
+    const hidden = Boolean(secret);
     if (!ADD_RELS.includes(rel)) return fail('Pick what they are.');
     let other = what.other || '';
     if (what.unknown) {
@@ -133,30 +124,30 @@ export function addRelative(world, self, what, nameOf) {
     const said = (() => {
         if (rel === 'partner') {
             if (world.partners.some(l => (l.a === self && l.b === other) || (l.b === self && l.a === other))) return 'Those two are already partners.';
-            world.partners.push(normalizePartnerLink({ a: self, b: other, kind: what.kind }));
+            world.partners.push(normalizePartnerLink({ a: self, b: other, kind: what.kind, secret }));
             return '';
         }
         if (rel === 'parent' || rel === 'child') {
             const [p, c] = rel === 'parent' ? [other, self] : [self, other];
-            const why = parentProblem(world, p, c, what.kind || 'birth');
+            const why = parentProblem(world, p, c, what.kind || 'birth', '', hidden);
             if (why) return why;
-            world.parents.push(normalizeParentLink({ parent: p, child: c, kind: what.kind || 'birth' }));
+            world.parents.push(normalizeParentLink({ parent: p, child: c, kind: what.kind || 'birth', secret }));
             return '';
         }
-        if (rel === 'sibling') return joinAsSiblings(world, self, other, nameOf, made);
+        if (rel === 'sibling') return joinAsSiblings(world, self, other, nameOf, made, secret);
         if (rel === 'stepsibling') {
             // A stepsibling's parent is married to one of this person's parents.
             const mine = parentOrUnknown(world, self, nameOf, made);
             const theirs = parentOrUnknown(world, other, nameOf, made);
             if (mine === theirs) return 'Those two share a parent, so they are siblings, not stepsiblings.';
             if (!world.partners.some(l => (l.a === mine && l.b === theirs) || (l.a === theirs && l.b === mine))) {
-                world.partners.push(normalizePartnerLink({ a: mine, b: theirs, kind: 'spouse' }));
+                world.partners.push(normalizePartnerLink({ a: mine, b: theirs, kind: 'spouse', secret }));
             }
             return '';
         }
         if (rel === 'auntuncle') {
             const parent = what.through && bloodParents(world, self).includes(what.through) ? what.through : parentOrUnknown(world, self, nameOf, made);
-            return joinAsSiblings(world, parent, other, nameOf, made);
+            return joinAsSiblings(world, parent, other, nameOf, made, secret);
         }
         if (rel === 'cousin') {
             let aunt = what.through && throughOptions(world, self, 'cousin').some(x => x.key === what.through) ? what.through : '';
@@ -168,9 +159,9 @@ export function addRelative(world, self, what, nameOf) {
                 if (why) return why;
                 aunt = u.key;
             }
-            const why = parentProblem(world, aunt, other, 'birth');
+            const why = parentProblem(world, aunt, other, 'birth', '', hidden);
             if (why) return why;
-            world.parents.push(normalizeParentLink({ parent: aunt, child: other, kind: 'birth' }));
+            world.parents.push(normalizeParentLink({ parent: aunt, child: other, kind: 'birth', secret }));
             return '';
         }
         return 'Pick what they are.';
@@ -203,7 +194,7 @@ export function nameUnknown(world, unknownKey, realKey) {
     for (const l of parents) {
         if (l.parent === l.child) return 'That would make someone their own parent.';
         if (test.parents.some(x => x.parent === l.parent && x.child === l.child)) continue;
-        const why = parentProblem(test, l.parent, l.child, l.kind);
+        const why = parentProblem(test, l.parent, l.child, l.kind, '', l.secret.on);
         if (why) return why;
         test.parents.push(l);
     }
