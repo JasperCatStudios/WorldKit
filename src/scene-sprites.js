@@ -6,6 +6,7 @@ import { getSettings } from './settings.js';
 import { LOG_PREFIX, debugLog } from './constants.js';
 import { sceneSettings, saveSceneSettings } from './scene-state.js';
 import { sceneNames } from './scene-cast.js';
+import { mayJoinScene } from './status-logic.js';
 import { keyOf, whoIs } from './who.js';
 import { getMarkerPair } from './speaker-marker.js';
 import { COGNITION_CHANGED_EVENT, cognitionStore } from './cognition.js';
@@ -16,7 +17,7 @@ import {
     folderFor, labelFromTags, latestParts, pickLabel, chooseSprite, orderCast, spriteArea, layoutSprites, stackOrder,
     latestSpeaker, repairPlacement, isDefaultPlacement, spriteStage, normLabel, spriteLabels, checkCustomName, normalizeMoods, withMoods,
     normalizeHidden, withHidden, splitHidden,
-    moveFor, overlayPicture, labelForWord, whyNoSprite,
+    roomFor, ROOM_LOOKBACK, moveFor, overlayPicture, labelForWord, whyNoSprite,
 } from './scene-sprites-core.js';
 import { faceForFeeling, talkTime } from './moving-portrait-core.js';
 import { createMovingPortrait, loadMovingPack } from './moving-portrait.js';
@@ -180,6 +181,15 @@ function sizeOf(path) {
         img.onerror = () => resolve({ w: 2, h: 3 });
         img.src = path;
     });
+}
+
+/**
+ * The shape of somebody's place in the row: their moving portrait's, or their neutral picture's (else the first they have), and
+ * never the shown expression's. Every expression is drawn as tall as this place, so none makes its person bigger or smaller.
+ */
+function placeShape(pack, list) {
+    if (pack) return Promise.resolve({ w: pack.rig.width || pack.rig.size, h: pack.rig.height || pack.rig.size });
+    return sizeOf(chooseSprite(list, 'neutral').path);
 }
 
 /* ---- labels ---------------------------------------------------------------------------------------------------- */
@@ -474,6 +484,33 @@ function speakNow(holder, text) {
     m.timer = setTimeout(() => m.made?.talk(false), ms);
 }
 
+/**
+ * People who are not shown but whose room the row keeps: in the scene past the most-shown limit, or stepped out of it after
+ * speaking within the last messages. Somebody quiet for a moment who then speaks again must not make the others grow and
+ * shrink. Never those you switched off.
+ */
+function keptRoom(people, shownIds, parts, chatLength) {
+    const kept = new Map(people.filter(p => !shownIds.has(p.id)).map(p => [p.id, p.card]));
+    const inScene = new Set(people.map(p => p.id));
+    for (const part of parts.values()) {
+        if (part.messageId < chatLength - ROOM_LOOKBACK || !mayJoinScene(part.name)) continue;
+        const card = resolveCard(part.name, part.messageId);
+        if (card && !inScene.has(card.id)) kept.set(card.id, card);
+    }
+    for (const id of hiddenInChat()) kept.delete(id);
+    return [...kept.values()];
+}
+
+/** The place shapes of people who are not shown; those with no pictures take no room. */
+async function shapesOf(cards) {
+    const shapes = await Promise.all(cards.map(async card => {
+        const pack = await movingPackOf(card);
+        const list = pack ? [] : await listSprites(folderFor(card));
+        return pack || list.length ? placeShape(pack, list) : null;
+    }));
+    return shapes.filter(Boolean);
+}
+
 async function draw() {
     const gen = ++generation;
     if (!spritesActive() || !chatMeta()) {
@@ -544,7 +581,10 @@ async function draw() {
 
     // The effects' switches (removing pairs took this line with it, and every draw then stopped here).
     const fx = s.fx;
-    const size = await Promise.all(items.map(i => (i.pack ? { w: i.pack.rig.width || i.pack.rig.size, h: i.pack.rig.height || i.pack.rig.size } : sizeOf(i.file.path))));
+    const size = await Promise.all(items.map(i => placeShape(i.pack, i.list)));
+    const others = await shapesOf(keptRoom(on, shownIds, parts, context.chat.length));
+    // The shown pictures are loaded before anything changes, so none is swapped in half loaded.
+    await Promise.all(items.map(i => (i.pack ? null : sizeOf(i.file.path))));
     const overlayList = fx.overlays ? await listSprites(fx.overlayFolder) : [];
     if (gen !== generation) return;
 
@@ -562,7 +602,8 @@ async function draw() {
         const place = repairPlacement(s.place[i.p.id]);
         return { key: i.p.id, width: where.room * (size[n].w / size[n].h), height: where.room, scale: place.scale / 100 };
     });
-    const spots = layoutSprites({ area, items: sized, spacing: s.spacing, align: where.align, offsetX: s.offsetX, offsetY: s.offsetY + where.floor, place: s.place, overlap: vn ? 0.4 : 0 });
+    const crowd = roomFor([...size, ...others].map(x => where.room * (x.w / x.h)), s.maxShown);
+    const spots = layoutSprites({ area, items: sized, crowd, spacing: s.spacing, align: where.align, offsetX: s.offsetX, offsetY: s.offsetY + where.floor, place: s.place, overlap: vn ? 0.4 : 0 });
     const z = stackOrder(items.map(i => i.p.id), lastSpoke);
     const speaker = latestSpeaker(items.map(i => i.p.id), lastSpoke);
     const focus = s.focusLatest && items.length > 1 ? speaker : '';

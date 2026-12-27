@@ -570,12 +570,12 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     display: block !important;
     max-width: none !important;
     cursor: pointer;
-    transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+    transition: box-shadow 0.2s ease-in-out;
     z-index: 1;
 }
 
 .sillynpc-chat-avatar:hover {
-    transform: scale(1.1);
+    /* No growing: a chat scrolling under a still mouse made the speaker's portrait swell and shrink by itself. */
     z-index: 10;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }

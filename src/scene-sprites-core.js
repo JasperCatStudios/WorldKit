@@ -64,6 +64,9 @@ export const MAX_SHOWN_PHONE = 5;
 /** How far back the chat is read for each person's newest lines. */
 export const LINES_LOOKBACK = 40;
 
+/** Whoever spoke within this many messages keeps their room in a crowded row after stepping out, so the others hold their size. */
+export const ROOM_LOOKBACK = 12;
+
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const num = (v, lo, hi, dflt) => {
     const n = Number(v);
@@ -362,30 +365,42 @@ export function spriteArea(area, { viewport, chatLeft, chatRight }) {
 }
 
 /**
+ * The widths a row needs room for: the widest `max` of everyone who may stand in it, whichever of them are shown right now.
+ * With more people than may show, whoever spoke last is kept, and the size must not depend on who that is.
+ */
+export function roomFor(widths, max = MAX_SHOWN_DEFAULT) {
+    return (widths || []).filter(w => w > 0).sort((a, b) => b - a).slice(0, Math.max(1, max));
+}
+
+/**
  * Where each sprite goes. The row is laid out left to right with `spacing` pixels between sprites (negative overlaps
  * them), aligned in the area, then moved by the row's offset and each sprite's own nudge. A row wider than the area is
  * squeezed to fit by overlapping, the way SillyTavern's group sprites do, before any offset or nudge is added; sprites
  * too big for the area at all (wider than it, or more than twice its width together) are made smaller first.
+ * An item's width is the person's, not the shown expression's (scene-sprites.js gives the shape of their neutral picture), so
+ * a new expression moves and resizes nobody. `crowd` is the widths the row has to have room for (roomFor), when that is more
+ * than the people in it: the share everyone shrinks by comes from it, so somebody stepping out and in again changes no size.
  * With `overlap` (Visual Novel mode) they are made small enough that neighbours cover at most about that share of each
  * other: two wide pictures of different widths could otherwise end up one exactly behind the other.
  *
  * @param {{ area: { left: number, width: number }, items: { key: string, width: number, height: number, scale?: number }[],
  *   spacing?: number, align?: string, offsetX?: number, offsetY?: number,
- *   place?: Record<string, { x: number, y: number }>, gaps?: Map<string, number> }} input scale is a person's own size (1 is as given). It counts
+ *   place?: Record<string, { x: number, y: number }>, gaps?: Map<string, number>, overlap?: number, crowd?: number[] }} input scale is a person's own size (1 is as given). It counts
  *   after the row was made to fit, so making someone bigger always shows, and never makes the others smaller
  * @returns {{ key: string, left: number, bottom: number, width: number, height: number, squeezed: boolean, shrink: number }[]}
  */
-export function layoutSprites({ area, items, spacing = 0, align = 'center', offsetX = 0, offsetY = 0, place = {}, gaps = new Map(), overlap = 0 }) {
+export function layoutSprites({ area, items, spacing = 0, align = 'center', offsetX = 0, offsetY = 0, place = {}, gaps = new Map(), overlap = 0, crowd = [] }) {
     const list = (items || []).filter(i => i && i.key);
     if (!list.length) return [];
     const aw0 = Math.max(0, Number(area?.width) || 0);
     // Too big for the room (a phone, or many people): every sprite shrinks by the same share, so none is wider than
     // the room and on average they overlap by half at most. Then the row is squeezed as before.
     const raw = list.map(i => Math.max(0, Number(i.width) || 0));
-    const rawSum = raw.reduce((a, b) => a + b, 0);
-    const widest = Math.max(0, ...raw);
-    const most = overlap > 0 ? 1 / (1 - Math.min(0.9, overlap) * (list.length - 1) / list.length) : 2;
-    const shrink = aw0 > 0 ? Math.min(1, widest > 0 ? aw0 / widest : 1, rawSum > 0 && list.length > 1 ? (most * aw0) / rawSum : 1) : 1;
+    const room = crowd.length >= list.length ? crowd : raw;
+    const roomSum = room.reduce((a, b) => a + b, 0);
+    const widest = Math.max(0, ...room);
+    const most = overlap > 0 ? 1 / (1 - Math.min(0.9, overlap) * (room.length - 1) / room.length) : 2;
+    const shrink = aw0 > 0 ? Math.min(1, widest > 0 ? aw0 / widest : 1, roomSum > 0 && room.length > 1 ? (most * aw0) / roomSum : 1) : 1;
     const own = list.map(i => (Number(i.scale) > 0 ? Number(i.scale) : 1));
     const widths = raw.map((w, i) => w * shrink * own[i]);
     const sum = widths.reduce((a, b) => a + b, 0);

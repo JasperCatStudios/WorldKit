@@ -367,3 +367,32 @@ test('Who\'s showing says why someone has no sprite, and nothing for those who h
     assert.equal(S.whyNoSprite({ shown: true, missing: { folder: 'Mira' } }), '');
     assert.equal(S.whyNoSprite({}), '', 'not drawn yet: no reason is made up');
 });
+
+test('the room of a crowded row: the widest who may stand in it, whoever is shown', () => {
+    assert.deepEqual(S.roomFor([100, 300, 0, 200, 250], 3), [300, 250, 200]);
+    assert.deepEqual(S.roomFor([], 3), []);
+    const area = { left: 0, width: 400 };
+    const row = (keys, crowd) => S.layoutSprites({ area, crowd, items: keys.map(key => ({ key, width: { a: 300, b: 200, c: 250, d: 350 }[key], height: 400 })) });
+    const crowd = S.roomFor([300, 200, 250, 350], 4);
+    const all = row(['a', 'b', 'c', 'd'], crowd);
+    assert.ok(all[0].shrink < 1);
+    // d steps out: everyone else is as big as before, and the row still fits.
+    const three = row(['a', 'b', 'c'], crowd);
+    assert.deepEqual(three.map(p => p.height), [all[0].height, all[0].height, all[0].height]);
+    assert.ok(three[2].left + three[2].width <= 401);
+    // Without a crowd, or with one smaller than the row, the row itself is what has to fit, as before.
+    assert.equal(row(['a', 'b', 'c', 'd'], [])[0].shrink, all[0].shrink);
+    assert.equal(row(['a', 'b', 'c', 'd'], [10])[0].shrink, all[0].shrink);
+});
+
+test('nothing in the styles makes a sprite or a portrait in the chat swell: the moves only shift and tilt', () => {
+    const css = readFileSync(new URL('../modules/scene/scene.css', import.meta.url), 'utf8');
+    for (const move of Object.keys(S.MOVES)) {
+        const frames = css.match(new RegExp(`@keyframes wk-sprite-${move} \\{.*`))?.[0];
+        assert.ok(frames, move);
+        assert.doesNotMatch(frames, /scale|matrix|zoom|width|height/, move);
+    }
+    assert.match(css, /\.wk-sprite-body img \{ width: auto; max-width: none; height: 100%;/, 'a picture is as tall as its place, whatever its shape');
+    const main = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    for (const rule of main.match(/\.sillynpc-chat-avatar(:hover)? \{[^}]*\}/g)) assert.doesNotMatch(rule, /transform/);
+});

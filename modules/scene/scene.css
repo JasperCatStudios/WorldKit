@@ -304,7 +304,11 @@ body.wk-sprites-hide-st #visual-novel-wrapper { display: none !important; }
 .sillynpc-sprite-who .menu_button:disabled, .sillynpc-placing-size .menu_button:disabled { opacity: .45; cursor: default; }
 
 /* ---- Scene sprite effects: small moves, marks above the head ---- */
+/* The moves shift and tilt a sprite; none may scale it, so nobody swells or shrinks as they speak. */
 #worldkit-sprite-stage .wk-sprite-body { width: 100%; height: 100%; display: flex; align-items: flex-end; justify-content: center; transform-origin: 50% 100%; }
+/* A picture is as tall as its person's place and as wide as its own shape makes it, standing on the middle. So an expression
+   drawn wider or narrower than the others shows its person at the same height, and the place itself never changes with it. */
+#worldkit-sprite-stage .wk-sprite-body img { width: auto; max-width: none; height: 100%; flex: none; }
 #worldkit-sprite-stage .wk-sprite-body img, #worldkit-sprite-stage .wk-sprite-body canvas { transition: transform .3s ease; }
 #worldkit-sprite-stage .wk-sprite { transform-origin: 50% 100%; }
 #worldkit-sprite-stage .wk-sprite { transition: left .4s ease, bottom .4s ease, width .3s ease, height .3s ease, opacity .25s ease, filter .25s ease, transform .3s ease; }
@@ -316,9 +320,9 @@ body.wk-sprites-hide-st #visual-novel-wrapper { display: none !important; }
 #worldkit-sprite-stage .wk-move-jolt { animation: wk-sprite-jolt .35s ease-out 1; }
 @keyframes wk-sprite-hop { 0%, 100% { transform: translateY(0); } 35% { transform: translateY(-5%); } 60% { transform: translateY(0); } 78% { transform: translateY(-1.5%); } }
 @keyframes wk-sprite-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-2%); } 40% { transform: translateX(2%); } 60% { transform: translateX(-1.5%); } 80% { transform: translateX(1%); } }
-@keyframes wk-sprite-sink { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(2%) scale(.98); } }
-@keyframes wk-sprite-lean { 0%, 100% { transform: rotate(0); } 45% { transform: rotate(-2deg) scale(1.02); } }
-@keyframes wk-sprite-jolt { 0% { transform: scale(1); } 30% { transform: scale(1.04, .97) translateY(-2%); } 100% { transform: scale(1); } }
+@keyframes wk-sprite-sink { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3%); } }
+@keyframes wk-sprite-lean { 0%, 100% { transform: rotate(0); } 45% { transform: rotate(-2deg); } }
+@keyframes wk-sprite-jolt { 0%, 100% { transform: translate(0); } 30% { transform: translate(1%, -3%); } 60% { transform: translate(-1%, 0); } }
 
 #worldkit-sprite-stage .wk-sprite-mark {
     position: absolute; left: var(--wk-mark-left, 68%); top: var(--wk-mark-top, 4%); width: var(--wk-mark-size, 14%); aspect-ratio: 1;
