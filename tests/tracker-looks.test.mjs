@@ -1,6 +1,7 @@
 /** Every look on a phone: folded sections, readable print, no stray bubbles. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { themeRegexes, applyThemeRegexes, applyDefaultRegexes, THEME_PARCHMENT, THEME_PERSONA, THEME_TACTICAL } from '../src/tracker-themes.js';
 import { DEFAULT_REGEXES } from '../src/default-regexes.js';
 
@@ -30,4 +31,10 @@ test('a note is shown in its bubble, and nobody without one gets an empty bubble
         assert.match(applyThemeRegexes(line(' | NOTE: tired'), 'vitals', t), /data-snpc-note="1"[^>]*>tired</);
         assert.doesNotMatch(applyThemeRegexes(line(''), 'vitals', t), /data-snpc-note/);
     }
+});
+
+test('a tracker clears a message text that the chat theme floats', () => {
+    const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    const rule = /#chat \.mes_block > :is\(([^)]*)\) \{ clear: both; \}/.exec(css)?.[1] || '';
+    for (const c of ['.sillynpc-internal-states', '.sillynpc-tracker-section']) assert.ok(rule.includes(c), c);
 });

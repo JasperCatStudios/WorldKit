@@ -2813,6 +2813,8 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 /* ---- Fork additions: Internal States section ---- */
 /* A tracker's block that is also in the reply's own text: its labelled section is shown instead (src/tracker-text-copy.js). */
 #chat .mes_text .sillynpc-text-copy { display: none !important; }
+/* Some themes float the message's text (Moonlit Echoes' Echo and Tide do it to your own). A tracker goes below it, never behind it. */
+#chat .mes_block > :is(.sillynpc-internal-states, .sillynpc-tracker-section, .sillynpc-status-box) { clear: both; }
 .sillynpc-internal-states { margin: 8px 0 0; border-top: 1px solid var(--SmartThemeBorderColor, #444); padding-top: 4px; }
 .sillynpc-is-bar { display: flex; align-items: center; gap: 8px; font-size: 0.85em; opacity: 0.85; }
 .sillynpc-is-title { font-weight: bold; letter-spacing: 0.04em; text-transform: uppercase; }
