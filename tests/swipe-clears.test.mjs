@@ -11,6 +11,13 @@ const same = (now, was, when) => { for (const k of LISTS) assert.deepEqual(now[k
 /** Reads a reply that keeps one of everything, three weeks of story later. */
 const second = async () => { answers.set(2, everything(2)); await reply(text(2, 22)); await settle(); };
 
+/** Waits until the model is being asked this, however slow the computer is, and then a little into its answer. */
+const asking = async (what) => {
+    for (let i = 0; i < 400 && host.asked.at(-1) !== what; i++) await wait(200);
+    assert.equal(host.asked.at(-1), what, 'it is being asked about');
+    await wait(500);
+};
+
 check('a new swipe takes back every kind of entry, before the new reply is written', async () => {
     const was = holds(); const days = calendarPromises();
     await second();
@@ -61,12 +68,11 @@ check('a regenerate takes it all back before anything goes to the story', async 
 
 check('a swipe made while the old reply is still read, or checked, keeps nothing of it', async () => {
     const was = holds();
-    for (const at of [1500, 7000]) {
+    for (const at of ['read 2', 'check 2']) {
         model.slow = 5000; answers.set(2, everything(2));
-        await reply(text(2, 22)); await wait(at);
-        const asked = host.asked.join(); assert.match(asked, at === 1500 ? /read 2$/ : /check 2$/, 'it is being asked about');
+        await reply(text(2, 22)); await asking(at);
         const swiping = swipeNew(text(3, 1), { writing: 8000 }); await wait(6500);
-        same(holds(), was, `swiped ${at} ms after the reply`);
+        same(holds(), was, `swiped during ${at}`);
         await swiping; model.slow = 300; await settle(14000);
         assert.deepEqual(traces(2), []);
         chat.splice(chat.length - 2); await bus.emit('MESSAGE_DELETED', chat.length); await settle(500);
@@ -76,8 +82,7 @@ check('a swipe made while the old reply is still read, or checked, keeps nothing
 
 check('a reply written anew while its check was asked does not get the old answer', async () => {
     model.slow = 5000; answers.set(2, everything(2));
-    await reply(text(2, 2)); await wait(7000);
-    assert.match(host.asked.join(), /check 2$/);
+    await reply(text(2, 2)); await asking('check 2');
     await regenerate(text(3, 2), { writing: 500 }); await wait(6000); model.slow = 300; await settle();
     assert.deepEqual(traces(2), []);
 });

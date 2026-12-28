@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { normalizePreset, presetFor, normalizeCrafts } from '../src/activity-config-core.js';
 import { copyForEditing } from '../src/activity-customize-core.js';
 import { BUILT_IN_PRESETS } from '../src/activity-presets.js';
@@ -39,7 +40,7 @@ test('a craft of somebody\'s own with hands-on stages and no steps is played wit
     assert.equal(playedAs(c), 'timing');
 });
 test('no picture wears the class of the window\'s own column, whose styles squeeze it to nothing', () => {
-    const dir = new URL('../modules/activities/', import.meta.url).pathname; const css = fs.readFileSync(`${dir}activities.css`, 'utf8'); const files = [];
+    const dir = fileURLToPath(new URL('../modules/activities/', import.meta.url)); const css = fs.readFileSync(`${dir}activities.css`, 'utf8'); const files = [];
     const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (p.endsWith('.js') && f.name !== 'activity-window.js') files.push(p); } }; walk(`${dir}games`);
     const frame = [...fs.readFileSync(`${dir}activity-window.js`, 'utf8').matchAll(/el\('div', '(snpc-act-(?:stage|main|body|side))'\)/g)].map(m => m[1]);
     assert.ok(frame.includes('snpc-act-stage') && frame.length >= 4 && css.includes('.snpc-act-stage'));
