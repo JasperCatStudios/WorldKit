@@ -1492,3 +1492,114 @@ span.rph-buzz-ava { cursor: default; }
 #rph-offscreen small { max-width: 230px; font-size: 12.5px; line-height: 1.45; }
 #rph-off-away { min-height: 40px; padding: 0 16px; text-decoration: underline; }
 #rph-btn.off { opacity: .45; }
+
+/* ============================================================
+   SPARK (fork, Dec 27 2026): the dating app (modules/phone/spark.js). Its own dark look on every skin; the header above it goes along.
+   ============================================================ */
+#rph-layer:has(#rph-roster-body[data-app="spark"]) .rph-status,
+#rph-layer:has(#rph-roster-body[data-app="spark"]) .rph-top,
+#rph-layer:has(#rph-roster-body[data-app="spark"]) .rph-home,
+#rph-layer:has(#rph-roster-body[data-app="spark"]) #rph-roster { background: #17121a !important; color: #fff; border-color: #2a222e; }
+#rph-layer:has(#rph-roster-body[data-app="spark"]) .rph-top-name,
+#rph-layer:has(#rph-roster-body[data-app="spark"]) .rph-top .rph-tbtn,
+#rph-layer:has(#rph-roster-body[data-app="spark"]) .rph-clock { color: #fff !important; text-shadow: none; }
+#rph-layer #rph-roster:has(> #rph-roster-body[data-app="spark"]) { padding: 0; }
+#rph-roster-body[data-app="spark"] { --spk: #ff5a5f; --spk-bg: #17121a; --spk-box: #2a222e; --spk-dim: #cbbfd0; display: flex; flex-direction: column; min-height: 100%; background: var(--spk-bg); color: #fff; font-family: Sora, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.45; text-align: left; text-shadow: none; }
+#rph-layer:has(#rph-roster-body[data-app="spark"]) .rph-home * { color: #cbbfd0; }
+.rph-spk-page { flex: 1 0 auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; min-width: 0; }
+.rph-spk-page.deck, .rph-spk-page.person:has(.rph-spk-card) { padding: 0; }
+.rph-spk-page h2, .rph-spk-page h3, .rph-spk-page p { margin: 0; color: inherit; border: 0; text-shadow: none; overflow-wrap: anywhere; }
+.rph-spk-page h2 { font-size: 21px; font-weight: 800; line-height: 1.15; }
+.rph-spk-page h3 { font-size: 15px; font-weight: 700; margin-top: 6px; }
+.rph-spk-hint, .rph-spk-page small { color: var(--spk-dim); font-size: 13px; }
+.rph-spk-page.deck > .rph-spk-hint { padding: 8px 14px; }
+#rph-roster-body:where([data-app="spark"]) button { font-family: inherit; color: inherit; border: 0; cursor: pointer; }
+#rph-roster-body[data-app="spark"] button:focus-visible, #rph-roster-body[data-app="spark"] input:focus-visible, #rph-roster-body[data-app="spark"] textarea:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#rph-layer #rph-roster-body[data-app="spark"] .text_pole { width: 100%; margin: 0; box-sizing: border-box; background: var(--spk-box); color: #fff; border: 1px solid #514358; border-radius: 14px; padding: 9px 12px; font: inherit; font-size: 15px; }
+#rph-roster-body[data-app="spark"] .text_pole::placeholder { color: #b3a6b8; opacity: 1; }
+.rph-spk-card { position: relative; flex: 1 0 auto; min-height: max(400px, 100%); display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; touch-action: pan-y; user-select: none; background: var(--spk-box); transition: transform .18s; }
+.rph-spk-card.dragging { transition: none; cursor: grabbing; }
+.rph-spk-photo { position: absolute; inset: 0; pointer-events: none; }
+.rph-spk-photo::after { content: ""; position: absolute; inset: 42% 0 0; background: linear-gradient(to top, #17121a 40%, rgba(23, 18, 26, .84) 66%, rgba(23, 18, 26, 0)); }
+#rph-roster-body[data-app="spark"] .rph-img { display: block; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; border: 0; object-fit: cover; object-position: 50% 15%; }
+.rph-spk-nopic { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 44px; background: #4a3a50; color: #fff; font-size: 26px; font-weight: 800; }
+.rph-spk-photo .rph-spk-nopic { font-size: 120px; padding-bottom: 40%; box-sizing: border-box; }
+.rph-spk-bars { position: absolute; top: 8px; left: 10px; right: 10px; display: flex; gap: 4px; z-index: 2; pointer-events: none; }
+.rph-spk-bars i { flex: 1; height: 4px; border-radius: 2px; background: rgba(23, 18, 26, .5); }
+.rph-spk-bars i.on { background: #fff; }
+#rph-roster-body .rph-spk-side { position: absolute; top: 0; bottom: 45%; width: 40%; background: none; z-index: 1; }
+.rph-spk-side.left { left: 0; } .rph-spk-side.right { right: 0; }
+.rph-spk-stamp { position: absolute; top: 70px; z-index: 3; padding: 4px 14px; border: 4px solid; border-radius: 10px; font-size: 26px; font-weight: 800; opacity: 0; pointer-events: none; background: rgba(23, 18, 26, .7); }
+.rph-spk-stamp.yes { left: 18px; color: var(--spk); transform: rotate(-12deg); } .rph-spk-stamp.no { right: 18px; color: #fff; transform: rotate(12deg); }
+.rph-spk-card[data-side="yes"] .yes, .rph-spk-card[data-side="no"] .no { opacity: 1; }
+.rph-spk-info { position: relative; z-index: 2; padding: 0 16px 14px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.rph-spk-info button, .rph-spk-info textarea { pointer-events: auto; }
+.rph-spk-info h2 { font-size: 30px; }
+.rph-spk-likes { color: #ffb3b5; font-weight: 700; }
+.rph-spk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rph-spk-chips span { padding: 4px 11px; border-radius: 14px; background: #3a303f; font-size: 13px; font-weight: 600; }
+.rph-spk-acts { display: flex; justify-content: center; align-items: center; gap: 18px; margin-top: 4px; }
+#rph-roster-body .rph-spk-act { width: 54px; height: 54px; border-radius: 50%; background: #fff; color: #17121a; font-size: 22px; }
+#rph-roster-body .rph-spk-act.like { width: 66px; height: 66px; background: var(--spk); font-size: 30px; }
+.rph-spk-note { display: flex; flex-direction: column; gap: 8px; }
+.rph-spk-row { display: flex; gap: 8px; } .rph-spk-row.wrap { flex-wrap: wrap; }
+.rph-spk-row > .rph-spk-btn { flex: 1 1 0; }
+.rph-spk-row.wrap > .rph-spk-btn { flex: 0 1 auto; }
+#rph-roster-body .rph-spk-btn { min-height: 40px; padding: 6px 14px; border-radius: 20px; background: var(--spk-box); font-size: 14px; font-weight: 700; }
+#rph-roster-body .rph-spk-req .rph-spk-btn, #rph-roster-body .rph-spk-note .rph-spk-btn { background: #45384b; }
+#rph-roster-body .rph-spk-btn.main, #rph-roster-body .rph-spk-req .rph-spk-btn.main, #rph-roster-body .rph-spk-note .rph-spk-btn.main { background: var(--spk); color: #17121a; }
+#rph-roster-body .rph-spk-btn.light { background: #fff; color: #17121a; flex: none; }
+#rph-roster-body .rph-spk-btn[disabled] { opacity: .6; cursor: default; }
+#rph-roster-body .rph-spk-round { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--spk-box); font-size: 16px; }
+#rph-roster-body .rph-spk-round.main { background: var(--spk); color: #17121a; }
+#rph-roster-body .rph-spk-card .rph-spk-more { position: absolute; top: 20px; right: 12px; z-index: 4; background: rgba(23, 18, 26, .72); }
+.rph-spk-menu { position: absolute; top: 64px; right: 12px; z-index: 5; width: min(250px, 80%); background: #fff; border-radius: 16px; padding: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+#rph-roster-body .rph-spk-menu button { display: flex; gap: 10px; width: 100%; padding: 9px; background: none; color: #17121a; text-align: left; border-radius: 10px; }
+#rph-roster-body .rph-spk-menu button:hover { background: #ece6ee; }
+.rph-spk-menu small { display: block; color: #5b4f60 !important; }
+.rph-spk-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#rph-roster-body .rph-spk-tile { position: relative; height: 170px; padding: 0; border-radius: 16px; overflow: hidden; background: var(--spk-box); }
+.rph-spk-tile > span:last-child { position: absolute; inset: auto 0 0; padding: 26px 10px 9px; text-align: left; background: linear-gradient(to top, #17121a 40%, rgba(23, 18, 26, 0)); }
+.rph-spk-tile b, .rph-spk-tile small { display: block; } .rph-spk-tile small { color: #fff; }
+#rph-roster-body .rph-spk-face { width: 48px; height: 48px; flex: none; padding: 0; border-radius: 50%; overflow: hidden; background: var(--spk-box); }
+.rph-spk-req { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 10px; padding: 12px; border-radius: 16px; background: var(--spk-box); }
+.rph-spk-req .rph-spk-row { grid-column: 1 / -1; }
+#rph-roster-body .rph-spk-conv { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; background: none; border-radius: 14px; text-align: left; }
+#rph-roster-body .rph-spk-conv:hover { background: var(--spk-box); }
+.rph-spk-conv > span:nth-child(2) { flex: 1; min-width: 0; }
+.rph-spk-conv small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rph-spk-conv.new small { color: #fff; font-weight: 700; }
+.rph-spk-page em, .rph-spk-nav em { font-style: normal; min-width: 20px; padding: 1px 5px; box-sizing: border-box; border-radius: 10px; background: var(--spk, #ff5a5f); color: #17121a; font-size: 12px; font-weight: 800; text-align: center; }
+.rph-spk-page.chat { padding: 0 12px; }
+.rph-spk-chathead { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 10px; padding: 8px 0; background: var(--spk-bg); }
+.rph-spk-chathead > div:nth-child(2) { flex: 1; min-width: 0; } .rph-spk-chathead b, .rph-spk-chathead small { display: block; }
+.rph-spk-chathead .rph-spk-menu { top: 54px; right: 0; }
+.rph-spk-thread { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+#rph-roster-body .rph-spk-msg { max-width: 82%; box-sizing: border-box; padding: 9px 14px; border-radius: 18px 18px 18px 6px; background: var(--spk-box); align-self: flex-start; white-space: pre-wrap; }
+#rph-roster-body .rph-spk-msg.me { align-self: flex-end; border-radius: 18px 18px 6px 18px; background: var(--spk); color: #17121a; }
+.rph-spk-date { overflow: hidden; border-radius: 18px; background: #fff; color: #17121a; padding: 14px; }
+.rph-spk-date.no { background: var(--spk-box); color: var(--spk-dim); }
+.rph-spk-datepic { height: 130px; margin: -14px -14px 12px; }
+.rph-spk-date h3 { font-size: 18px; margin: 0; } .rph-spk-date p { margin: 3px 0 0; } .rph-spk-date .rph-spk-row { margin-top: 12px; }
+#rph-roster-body .rph-spk-date .rph-spk-btn:not(.main) { background: #ece6ee; color: #17121a; }
+.rph-spk-write { position: sticky; bottom: 0; display: flex; align-items: center; gap: 6px; padding: 8px 0 10px; background: var(--spk-bg); }
+.rph-spk-write textarea { flex: 1; min-width: 0; resize: none; }
+.rph-spk-ask { display: flex; flex-direction: column; gap: 7px; margin: 0 -12px; padding: 14px 14px 16px; background: var(--spk-box); border-radius: 20px 20px 0 0; }
+.rph-spk-ask > div[role="radiogroup"] { display: flex; flex-direction: column; gap: 6px; }
+#rph-layer #rph-roster-body[data-app="spark"] .rph-spk-ask .text_pole { background: var(--spk-bg); }
+#rph-roster-body .rph-spk-kind { padding: 9px 13px; border-radius: 14px; background: var(--spk-bg); text-align: left; }
+.rph-spk-kind b, .rph-spk-kind small { display: block; }
+#rph-roster-body .rph-spk-kind.on { background: var(--spk); color: #17121a; } .rph-spk-kind.on small { color: #17121a !important; }
+#rph-roster-body .rph-spk-ask .rph-spk-btn:not(.main) { background: #45384b; }
+.rph-spk-mine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#rph-roster-body .rph-spk-mine button { position: relative; aspect-ratio: 3 / 4; padding: 0; border-radius: 12px; overflow: hidden; background: var(--spk-box); opacity: .55; }
+#rph-roster-body .rph-spk-mine button.on { opacity: 1; box-shadow: inset 0 0 0 3px var(--spk); } .rph-spk-mine button i { position: absolute; right: 6px; top: 6px; color: var(--spk); background: #17121a; border-radius: 50%; font-size: 20px; }
+.rph-spk-big { height: 340px; border-radius: 16px; overflow: hidden; flex: none; }
+.rph-spk-tick { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; } .rph-spk-tick input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--spk); }
+.rph-spk-empty { flex: 1; min-height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 24px; box-sizing: border-box; }
+#rph-roster-body[data-app="spark"] > .rph-spk-page { overflow-anchor: none; }
+.rph-spk-nav { position: sticky; bottom: 0; z-index: 6; flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 4px 6px 8px; background: #17121a; }
+#rph-roster-body .rph-spk-nav button { position: relative; min-height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0; background: none; color: #b9adbf; font-size: 17px; }
+.rph-spk-nav button span { font-size: 12px; } #rph-roster-body .rph-spk-nav button.on { color: var(--spk); font-weight: 700; }
+.rph-spk-nav em { position: absolute; top: 2px; left: calc(50% + 6px); }
+@media (prefers-reduced-motion: reduce) { .rph-spk-card { transition: none; } }

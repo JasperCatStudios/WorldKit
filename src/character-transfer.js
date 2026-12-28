@@ -123,6 +123,8 @@ export async function serialiseCharacter(char) {
         ...prefsForExport(char.prefs),
         ...birthdayForExport(char.birthday),
         ...startPlaceForFile(char.startPlace),
+        // Ticked as an adult for the phone's dating app (phone-spark.js).
+        ...(char.adult === true ? { adult: true } : {}),
         // The combat sheets under every world type, so a shared cast can fight at once.
         combat: portableCombat(char.combat),
         lore: await readLoreEntry(char),
@@ -251,6 +253,7 @@ function applyRecord(char, record, name) {
     // Where they start, when the file says so: by name, looked up among the places here each time it is used.
     const start = normalizeStartPlace(record.startPlace);
     if (start) char.startPlace = { ...start, id: '' };
+    if (typeof record.adult === 'boolean') { if (record.adult) char.adult = true; else delete char.adult; }
 
     // Combat sheets, when the file has them. A file without them leaves the card as it was.
     if (record.combat && typeof record.combat === 'object') char.combat = normalizeCombatBlock(record.combat);

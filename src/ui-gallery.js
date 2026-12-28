@@ -14,6 +14,7 @@ import {
     GALLERY_CATEGORIES, GALLERY_CATEGORY_LABELS, DESCRIPTION_MAX, PEOPLE_MAX, PLAYER_PREFIX,
     canBeNsfw, withCategory, withNsfw, withPerson, withoutPerson, withBox, boxFromPoints,
     describeForAI, filterGallery, appearancesOf, nsfwAllowed,
+    withDating,
 } from './gallery-core.js';
 
 /**
@@ -27,6 +28,18 @@ import {
  * Phase 2 adds Describe, which writes the description through the phone's connection profile (shown to keep or
  * drop, never saved by itself), and shows whether the NSFW switches in the phone settings let a picture go out.
  */
+
+/** A checkbox with its words. `act(on)` runs when it changes. */
+function tick(text, on, title, act) {
+    const label = el('label', 'checkbox_label');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = on;
+    box.addEventListener('change', () => act(box.checked));
+    label.title = title;
+    label.append(box, el('span', '', text));
+    return label;
+}
 
 const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -130,8 +143,8 @@ export function buildGalleryCard(char) {
 
     const catSelect = el('select', 'text_pole wk-gallery-filter');
     catSelect.title = 'Show one category, or pictures of this character in other galleries.';
-    for (const id of ['all', ...GALLERY_CATEGORIES, 'appears']) {
-        catSelect.append(new Option(id === 'all' ? 'All' : id === 'appears' ? 'Appears in' : GALLERY_CATEGORY_LABELS[id], id));
+    for (const id of ['all', ...GALLERY_CATEGORIES, 'dating', 'appears']) {
+        catSelect.append(new Option(id === 'all' ? 'All' : id === 'dating' ? 'Dating app photos' : id === 'appears' ? 'Appears in' : GALLERY_CATEGORY_LABELS[id], id));
     }
     catSelect.addEventListener('change', () => { state.category = catSelect.value; draw(); });
 
@@ -196,6 +209,7 @@ function buildGrid(char, state, { onOpen }) {
         const badges = el('span', 'wk-gallery-badges');
         badges.append(el('span', 'wk-gallery-badge', GALLERY_CATEGORY_LABELS[entry.category]));
         if (entry.nsfw) badges.append(el('span', 'wk-gallery-badge wk-gallery-badge-nsfw', 'NSFW'));
+        if (entry.dating) badges.append(el('span', 'wk-gallery-badge', 'Dating app'));
         if (!own && owner?.name) badges.append(el('span', 'wk-gallery-badge', `In ${owner.name}'s`));
         tile.append(badges);
         tile.title = hidden ? 'NSFW: tap to show' : own ? 'Open in the editor' : `In ${owner?.name || 'another'}'s gallery: tap to view`;
@@ -352,7 +366,12 @@ function buildEditor(char, start, { say, onClose }) {
             nsfwLabel.append(box, el('span', '', 'NSFW'));
             row.append(nsfwLabel);
         }
+        if (!entry.nsfw) row.append(tick('Dating app photo', entry.dating === true, 'Shows on Spark, the phone\'s dating app, on this character\'s swipe page.', (on) => commit(withDating(entry, on))));
         fields.append(row);
+        // Spark shows nobody whose card is not ticked as an adult, so a marked picture says so where it is marked.
+        if (entry.dating && !char.isPlayer && (getSettings().characters || []).includes(char)) {
+            fields.append(tick(`${char.name} is an adult (18 or over) and may be on Spark`, char.adult === true, 'Only adults are ever on Spark. No age is shown.', (on) => { if (on) char.adult = true; else delete char.adult; saveSettings(); redraw(); }));
+        }
         if (entry.nsfw) {
             const blocked = [char.id, ...entry.people.map(p => p.id)]
                 .filter((id, i, all) => id && !String(id).startsWith(PLAYER_PREFIX) && all.indexOf(id) === i && !isNsfwOn(id));

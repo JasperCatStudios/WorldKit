@@ -9,6 +9,7 @@
  *     file: '/user/images/world-kit-gallery/<character id>_<time>.png',
  *     category: 'selfie' | 'group' | 'object' | 'location',
  *     nsfw: false,                       // only Selfie and Group may carry it
+ *     dating: true,                      // a dating app photo: shown on Spark, the phone's dating app; there only when on, never with nsfw
  *     people: [{ id: '<character id>' | 'player:<persona key>', box: { x, y, w, h } | null }],
  *     description: '',
  *     describedBy: 'hand' | 'phone',
@@ -133,12 +134,14 @@ export function normalizeGalleryEntry(raw, { isKnown = null, now = Date.now() } 
     const file = str(raw.file).trim();
     if (!file || !(file.startsWith('/user/images/') || file.startsWith('data:image/'))) return null;
     const category = GALLERY_CATEGORIES.includes(raw.category) ? raw.category : 'selfie';
+    const nsfw = canBeNsfw(category) && raw.nsfw === true;
     const sentAt = (Array.isArray(raw.sentAt) ? raw.sentAt : []).map(Number).filter(Number.isFinite).sort((a, b) => a - b).slice(-SENT_KEEP);
     return {
         id: /^gi_[\w]+$/.test(str(raw.id)) ? raw.id : newGalleryId(now),
         file,
         category,
-        nsfw: canBeNsfw(category) && raw.nsfw === true,
+        nsfw,
+        ...(raw.dating === true && !nsfw ? { dating: true } : {}),
         people: normalizePeople(raw.people, isKnown),
         description: str(raw.description).trim().slice(0, DESCRIPTION_MAX),
         describedBy: raw.describedBy === 'phone' ? 'phone' : 'hand',
@@ -167,8 +170,8 @@ export function normalizeGallery(raw, options = {}) {
 }
 
 /** A new entry for a picture just saved. */
-export function makeGalleryEntry(file, { now = Date.now(), category = 'selfie', source = 'upload', gen = null, people = [], nsfw = false } = {}) {
-    return normalizeGalleryEntry({ file, category, source, gen, people, nsfw: nsfw === true, addedAt: now }, { now });
+export function makeGalleryEntry(file, { now = Date.now(), category = 'selfie', source = 'upload', gen = null, people = [], nsfw = false, dating = false } = {}) {
+    return normalizeGalleryEntry({ file, category, source, gen, people, nsfw: nsfw === true, dating, addedAt: now }, { now });
 }
 
 /** The entry with another category; a badge the new one cannot carry is cleared. */
@@ -179,7 +182,20 @@ export function withCategory(entry, category) {
 
 /** The entry with the NSFW badge on or off. Object and Location never take it. */
 export function withNsfw(entry, on) {
-    return { ...entry, nsfw: canBeNsfw(entry.category) && on === true };
+    const nsfw = canBeNsfw(entry.category) && on === true;
+    const { dating, ...rest } = entry;
+    return { ...rest, nsfw, ...(dating && !nsfw ? { dating: true } : {}) };
+}
+
+/** The entry marked as a dating app photo, or not. An NSFW picture never is one. */
+export function withDating(entry, on) {
+    const { dating, ...rest } = entry;
+    return on === true && !entry.nsfw ? { ...rest, dating: true } : rest;
+}
+
+/** The pictures of a gallery that show on Spark, the phone's dating app: newest first. */
+export function datingPhotos(gallery) {
+    return (Array.isArray(gallery) ? gallery : []).filter(e => e?.dating === true && !e.nsfw && e.file).sort((a, b) => num(b.addedAt) - num(a.addedAt));
 }
 
 /** The entry with a person added (no box), or unchanged when they are already in it or it is full. */
@@ -262,7 +278,7 @@ export function nsfwAllowed(entry, ownerId, nsfwOn) {
 
 /* ---- the grid ------------------------------------------------------------------------ */
 
-export const GALLERY_FILTERS = Object.freeze(['all', ...GALLERY_CATEGORIES, 'appears']);
+export const GALLERY_FILTERS = Object.freeze(['all', ...GALLERY_CATEGORIES, 'dating', 'appears']);
 export const NSFW_FILTERS = Object.freeze(['show', 'hide', 'only']);
 
 /**
@@ -274,6 +290,7 @@ export function filterGallery(own, { category = 'all', nsfw = 'show', appears = 
         ? appears.map(a => ({ entry: a.entry, owner: a.owner, own: false }))
         : (own || []).map(entry => ({ entry, owner: null, own: true }));
     if (GALLERY_CATEGORIES.includes(category)) list = list.filter(x => x.entry.category === category);
+    if (category === 'dating') list = list.filter(x => x.entry.dating);
     if (nsfw === 'hide') list = list.filter(x => !x.entry.nsfw);
     else if (nsfw === 'only') list = list.filter(x => x.entry.nsfw);
     return list.sort((a, b) => b.entry.addedAt - a.entry.addedAt);

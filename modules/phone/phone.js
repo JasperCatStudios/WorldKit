@@ -41,9 +41,12 @@ import { normalizeInvites, normalizeInviteState, countInvite, inviteDue, recentP
 import { inviteKit, recentActivities, circleMatesNow, dislikersNow, deadNames, exploreReady, meetingPlaces, openMeeting } from '../../src/phone-invites.js';
 import { rivalSettings, pickRival, rivalReason, dislikeNote } from '../../src/phone-rivals-core.js';
 import { createBuzz } from './buzz.js';
+import { createSpark } from './spark.js';
+import { renameInSpark } from '../../src/phone-spark-core.js';
+import { sparkPhotos, sparkMyGallery, markSparkPhoto, uploadSparkPhoto, sparkPortrait, sparkHome, isSparkAdult, setSparkAdult, tellSparkDate } from '../../src/phone-spark.js';
 import { createLifePhotos } from './life-photos.js';
 import { normalizeLife, normalizeLifeState, lifeShot, LIFE_TEXT_PROMPT } from '../../src/phone-life-photos-core.js';
-import { BUZZ_ICON, CONTACTS_ICON, MESSAGES_ICON } from './phone-icons.js';
+import { BUZZ_ICON, SPARK_ICON, CONTACTS_ICON, MESSAGES_ICON } from './phone-icons.js';
 import { sendablePictures, describeForAI } from '../../src/gallery-core.js';
 import { isNsfwOn } from '../../src/gallery-phone.js';
 import { addGalleryPicture } from '../../src/gallery.js';
@@ -149,7 +152,7 @@ const defaults = {
     bridge: {},             // the phone in the story: normalized by normalizeBridge in loadSettings
     bridgeShown: {},        // thread id -> time of the last text already given to the story
     bridgeArmed: false,     // "on request" mode: the next reply carries the texts
-    phoneApp: 'home',       // fork: the screen the phone is on: 'home', 'messages' (the list), 'chat' (one conversation), 'contacts' or 'buzz'
+    phoneApp: 'home',       // fork: the screen the phone is on: 'home', 'messages' (the list), 'chat' (one conversation), 'contacts', 'buzz' or 'spark'
     openChat: '',           // fork: the conversation the 'chat' screen shows
     rosterSort: 'online',   // Contacts: 'online' (online first), 'faction' (by the Characters menu factions) or 'az'
     arrival: {},            // phone contacts enter the scene: normalized by normalizeArrival in loadSettings (separate from the texts)
@@ -184,7 +187,7 @@ const defaults = {
 /* SKINS. 'arc' is the original look — bubbles floating over the page, untouched.
    The other three draw a phone: same contacts, same thread, same bar, inside a case. */
 const SKINS = ['arc', 'cute', 'goth', 'lace', 'modern'];
-const PHONE_APPS = ['home', 'messages', 'chat', 'contacts', 'buzz'];
+const PHONE_APPS = ['home', 'messages', 'chat', 'contacts', 'buzz', 'spark'];
 function isPhoneSkin() { return settings.skin && settings.skin !== 'arc'; }
 
 /* PER-CONTACT ACCENT (fork). A contact's thread is tinted with their Worldkit accent colour.
@@ -755,6 +758,7 @@ function moveContact(from, to) {
     if (settings.current === from) settings.current = to;
     if (settings.openChat === from) settings.openChat = to;
     for (const k of ['follow', 'hidden']) { const m = settings.buzz?.[k]; if (m && m[from] !== undefined) { if (m[to] === undefined) m[to] = m[from]; delete m[from]; } }
+    if (settings.spark) renameInSpark(settings.spark, from, to);
     saveSettings();
     phoneChanged(from);
     phoneChanged(to);
@@ -2898,7 +2902,7 @@ function castLine(names) {
     return c.length ? `People who live in this story and may text too, each under their own name: ${c.join(', ')}.\n` : '';
 }
 function buildSystem(names, reasonLine) {
-    const cards = names.map(n => [cardOf(n), likesLineFor(n, 'phone')].filter(Boolean).join('\n')).join('\n\n');
+    const cards = names.map(n => [cardOf(n), likesLineFor(n, 'phone'), spark.line(baseName(n))].filter(Boolean).join('\n')).join('\n\n');
     const you = name1 || 'the player';
     // Fork: the prompt carries its own placeholders (<<contact>>, <<user>>, <<open>>, <<close>>)
     // and none of SillyTavern's macros, so nothing else that handles {{char}} or {{user}} can
@@ -4480,13 +4484,14 @@ function goBack() {
     const app = appNow();
     if (app === 'chat') { goApp(chatFrom, { keep: true }); return; }
     if (app === 'buzz' && buzz.back()) return;
+    if (app === 'spark' && spark.back()) return;
     if (app === 'contacts' && rosterProfile) { rosterProfile = ''; shownScreen = ''; appScroll.contacts = profileFrom; goApp('contacts', { keep: true }); return; }
     goApp('home', { keep: true });
 }
 /** What Back says it does, for its tooltip and for screen readers. */
 function backLabel(app) {
-    const to = app === 'chat' ? chatFrom : app === 'buzz' && buzz.deep() ? 'buzz' : app === 'contacts' && rosterProfile ? 'contacts' : 'home';
-    return `Back to ${{ messages: 'Messages', contacts: t('roster'), buzz: 'Buzz' }[to] || 'Home'}`;
+    const to = app === 'chat' ? chatFrom : app === 'buzz' && buzz.deep() ? 'buzz' : app === 'spark' && spark.deep() ? 'spark' : app === 'contacts' && rosterProfile ? 'contacts' : 'home';
+    return `Back to ${{ messages: 'Messages', contacts: t('roster'), buzz: 'Buzz', spark: 'Spark' }[to] || 'Home'}`;
 }
 
 // Phone skins: drag the phone by its status bar / header. The position is the same
@@ -4601,7 +4606,7 @@ function renderPhoneTop(cur, app = appNow()) {
     const back = backLabel(app);
     $('#rph-layer').find('#rph-contacts, .rph-nav-back').attr({ title: back, 'aria-label': back });
     if (app !== 'chat') {
-        const [name, sub] = app === 'buzz' ? buzz.title() : app === 'contacts' ? [rosterProfile ? 'Profile' : t('roster'), ''] : [app === 'messages' ? 'Messages' : '', ''];
+        const [name, sub] = app === 'buzz' ? buzz.title() : app === 'spark' ? spark.title() : app === 'contacts' ? [rosterProfile ? 'Profile' : t('roster'), ''] : [app === 'messages' ? 'Messages' : '', ''];
         $('#rph-layer .rph-top-name').text(name);
         $('#rph-layer .rph-top-sub').text(sub).removeClass('typing');
         return;
@@ -5349,7 +5354,7 @@ function renderProfile(body, n, passive = false) {
    The home screen has Messages, Contacts and Buzz (modules/phone/buzz.js), the story's clock, and who has texted. The icons are the ones picked on the design canvas (modules/phone/phone-icons.js).
    ============================================================ */
 const lifePhotos = createLifePhotos({ settings: () => settings, save: saveSettings, headers: getRequestHeaders });
-const buzz = createBuzz({
+const social = {
     settings: () => settings,
     life: lifePhotos,
     save: saveSettings,
@@ -5409,6 +5414,18 @@ const buzz = createBuzz({
         if (!settings.vision || !settings.profileId || !isShownImagePath(file)) return '';
         try { const r = await fetch(file); if (!r.ok) return ''; const d = await blobToDataUrl(await r.blob()); return /^data:image\//i.test(d) ? d : ''; } catch (e) { return ''; }
     },
+};
+const buzz = createBuzz(social);
+/* Spark, the dating app (modules/phone/spark.js): what Buzz is handed, and its own. */
+const spark = createSpark({
+    ...social,
+    message: (n) => openContact(n, 'spark'),
+    looking: () => phoneOn() && !phoneTucked() && appNow() === 'spark',
+    dead: deadSet,
+    adult: isSparkAdult, setAdult: setSparkAdult, photos: sparkPhotos, portrait: sparkPortrait, home: sparkHome,
+    myGallery: sparkMyGallery, markMine: markSparkPhoto, uploadMine: uploadSparkPhoto,
+    places: async () => (await exploreReady() ? meetingPlaces() : []),
+    openMap: openMeeting, tellStory: tellSparkDate,
 });
 
 /** Puts a screen's html in place, remembering it, so a look that finds nothing new can leave the page alone. */
@@ -5453,7 +5470,7 @@ function renderHome(body, passive) {
     const fresh = all.filter(c => unreadOf(c.id)).slice(0, 3);
     const html = `<div class="rph-bigclock">${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</div>
         <div class="rph-bigdate">${escapeHtml(date)}</div>
-        <div class="rph-apps">${app('messages', MESSAGES_ICON, 'Messages', unread)}${app('contacts', CONTACTS_ICON, t('roster'), 0)}${app('buzz', BUZZ_ICON, 'Buzz', buzz.unseen())}</div>
+        <div class="rph-apps">${app('messages', MESSAGES_ICON, 'Messages', unread)}${app('contacts', CONTACTS_ICON, t('roster'), 0)}${app('buzz', BUZZ_ICON, 'Buzz', buzz.unseen())}${spark.on() ? app('spark', SPARK_ICON, 'Spark', spark.unseen()) : ''}</div>
         ${fresh.length ? `<div class="rph-news">${fresh.map(convHtml).join('')}</div>` : ''}
         <button type="button" class="rph-power"><i class="fa-solid fa-power-off"></i> ${escapeHtml(t('power_off'))}</button>`;
     if (passive && body[0].__html === html) return;
@@ -5466,6 +5483,7 @@ function renderHome(body, passive) {
         if (!PHONE_APPS.includes(id)) return;
         if (id === 'contacts') rosterProfile = '';
         if (id === 'buzz') buzz.start();
+        if (id === 'spark') spark.start();
         goApp(id);
     });
 }
@@ -5508,7 +5526,7 @@ function renderRoster({ passive = false } = {}) {
     const chat = String(getContext().chatId || '');
     if (rosterChat !== chat) {
         // another chat, other people: nothing typed or opened for the last one stays
-        if (rosterChat !== null) { rosterProfile = ''; rosterFilter = ''; for (const k of Object.keys(appScroll)) delete appScroll[k]; buzz.chatChanged(rosterChat, chat); shownScreen = ''; }
+        if (rosterChat !== null) { rosterProfile = ''; rosterFilter = ''; for (const k of Object.keys(appScroll)) delete appScroll[k]; buzz.chatChanged(rosterChat, chat); spark.chatChanged(); shownScreen = ''; }
         rosterChat = chat;
     }
     const screen = `${app}|${chat}`;
@@ -5524,6 +5542,7 @@ function renderRoster({ passive = false } = {}) {
     if (app === 'home') renderHome(body, look);
     else if (app === 'messages') renderMessages(body, look);
     else if (app === 'buzz') buzz.render(body[0]);
+    else if (app === 'spark') spark.render(body[0]);
     else if (!look || !contactsInUse(body)) renderContacts(body, look);
     if (moved && scroller) scroller.scrollTop = appScroll[app] || 0;
     if (!passive) renderPhoneTop('', app);
@@ -5928,6 +5947,7 @@ function settingsHtml() {
 
             <div class="rph-box" id="rph-invites"></div>
             <div class="rph-box" id="rph-buzz-set"></div>
+            <div class="rph-box" id="rph-spark-set"></div>
             <div class="rph-box" id="rph-life"></div>
             <div class="rph-box" id="rph-gallery-send"></div>
             <div class="rph-box" id="rph-gallery-move" style="display:none"></div>
@@ -6249,6 +6269,7 @@ function setupUI() {
     try { mountNsfwSwitches(document.getElementById('rph-nsfw'), settings, saveSettings); } catch (e) { console.warn('[Phone] NSFW switches failed', e); }
     try { mountInvites(document.getElementById('rph-invites'), settings, saveSettings, { sendNow: () => sendInvite() }); } catch (e) { console.warn('[Phone] invite settings failed', e); }
     try { buzz.mountSettings(document.getElementById('rph-buzz-set')); } catch (e) { console.warn('[Phone] Buzz settings failed', e); }
+    try { spark.mountSettings(document.getElementById('rph-spark-set')); } catch (e) { console.warn('[Phone] Spark settings failed', e); }
     try { lifePhotos.mountSettings(document.getElementById('rph-life')); } catch (e) { console.warn('[Phone] life photo settings failed', e); }
     try { mountGallerySending(document.getElementById('rph-gallery-send'), settings, saveSettings); } catch (e) { console.warn('[Phone] gallery sending settings failed', e); }
     try { mountRandomPictures(document.getElementById('rph-random-pics'), settings, saveSettings, { mode: detectImageMode, drawing: () => !!imgCfg().enabled, ready: imgReady, listWorkflows: wfList }); } catch (e) { console.warn('[Phone] random picture settings failed', e); }
@@ -6629,5 +6650,6 @@ jQuery(() => {
     // fork: texts from people who dislike you, a quarter minute off the others
     setTimeout(() => { rivalTick(); setInterval(rivalTick, 60000); }, 30000);
     setTimeout(() => { void buzz.tick(); setInterval(() => { void buzz.tick(); }, 60000); }, 50000);
+    setTimeout(() => { void spark.tick(); setInterval(() => { void spark.tick(); }, 60000); }, 20000);
     setInterval(renderBubbles, 60000);   // refresh the "5 min ago" labels
 });

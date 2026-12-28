@@ -220,7 +220,7 @@ test('the home screen opens Buzz; Make posts now, a reply, a profile, Home and M
     $id('rph-homebtn').click(); await settle();
     assert.equal(roster().dataset.app, 'home');
     const apps = [...roster().querySelectorAll('.rph-app')].map(b => b.dataset.app);
-    assert.deepEqual(apps, ['messages', 'contacts', 'buzz']);
+    assert.deepEqual(apps, ['messages', 'contacts', 'buzz', 'spark']);
     assert.ok(roster().querySelector('.rph-app[data-app="buzz"] svg'), 'the bee icon is drawn');
     roster().querySelector('.rph-app[data-app="buzz"]').click(); await settle();
     assert.equal(roster().dataset.app, 'buzz');
@@ -565,4 +565,48 @@ test('life photos: the phone writes a text by itself, asks for a photo with it, 
         assert.ok(got.length); assert.ok(!/photo you just took/.test(asked.at(-1)));
         assert.deepEqual(errors, []);
     } finally { globalThis.fetch = before; Object.assign(s, kept); s.muted = {}; change($id('rph-life-on'), false); }
+});
+
+test('Spark: only ticked adults, a like answered, a chat, a date and a block', async () => {
+    t.setDevice('desktop');
+    const roster = () => $id('rph-roster-body');
+    const answers = []; const asked = [];
+    globalThis.__ctx.generateRawData = async (o) => { asked.push(JSON.stringify(o)); return answers.shift() || ''; };
+    const until = async (re) => { for (let i = 0; i < 12 && !re.test(roster().textContent); i++) await settle(); assert.match(roster().textContent, re); };
+    const press = async (what, name) => { const b = [...roster().querySelectorAll(`[data-do="${what}"]`)].find(x => !name || x.dataset.name === name); assert.ok(b, `${what} ${name || ''} is there: ${roster().textContent.slice(0, 300)}`); b.click(); await settle(); };
+    await app('spark');
+    assert.equal(roster().dataset.app, 'spark'); assert.match(roster().textContent, /has to be 18 or over/);
+    await press('join');
+    assert.match(roster().textContent, /Nobody is on Spark yet/, 'nobody is there until ticked');
+    await press('adults');
+    const boxes = [...roster().querySelectorAll('[data-adult]')]; assert.ok(boxes.length >= 3); assert.ok(boxes.every(b => !b.checked));
+    for (const n of ['Mira', 'Dedue']) change(boxes.find(b => b.dataset.adult === n), true);
+    assert.equal(getSettings().characters.find(c => c.name === 'Mira').adult, true); assert.equal(getSettings().characters.find(c => c.name === 'Annette').adult, undefined);
+    answers.push('@Mira: fling, friends | I bake at midnight.\n@Dedue: friends | I garden.\n@Annette: fling | not here');
+    [...roster().querySelectorAll('[data-tab="deck"]')][0].click(); await settle();
+    await until(/bake at midnight|I garden/);
+    assert.ok(!asked.some(a => /### Annette/.test(a)), 'somebody without the tick is never in a prompt');
+    // like both, with a decision asked for by hand
+    const first = roster().querySelector('.rph-spk-card').dataset.name; const other = first === 'Mira' ? 'Dedue' : 'Mira';
+    await press('like', first); await press('pass', other);
+    assert.match(roster().textContent, /everyone for now/);
+    roster().querySelector('[data-tab="likes"]').click(); await settle();
+    answers.push(`@${first}: yes | fling | Took you long enough.`);
+    await press('decide'); for (let i = 0; i < 8 && !toasts.some(x => /matched on Spark/.test(x)); i++) await settle();
+    roster().querySelector('[data-tab="chats"]').click(); await settle(); await until(/Took you long enough/);
+    await press('chat', first); assert.match(roster().textContent, /Took you long enough/);
+    // a date the other way round: asked out in the chat, accepted, and sent to the story
+    answers.push('Then come out with me.\n[DATE fling | The Pier | at nine]');
+    const box = roster().querySelector('#rph-spk-draft'); change(box, 'Hello you'); await press('send'); await until(/asked you out/);
+    assert.match(roster().textContent, /Casual fling · The Pier · at nine/);
+    answers.push('Good.'); await press('dateyes'); await until(/You have a date with/); await until(/Good\./);
+    await press('tell'); assert.ok(toasts.some(x => /know about your date/.test(x)));
+    // and the player asks
+    await press('ask'); [...roster().querySelectorAll('.rph-spk-kind')].find(b => b.dataset.kind === 'serious').click(); await settle();
+    change(roster().querySelector('#rph-spk-place'), 'Library'); answers.push('Not yet.\n[NO]'); await press('senddate'); await until(/This date is off/);
+    await press('menu'); await press('block', first);
+    assert.equal(phone().muted[first], true); assert.ok(!roster().textContent.includes(first), 'gone from the chats');
+    delete phone().muted[first];
+    $id('rph-homebtn').click(); await settle();
+    assert.deepEqual(errors, []);
 });
