@@ -2,6 +2,7 @@
  * Enemies for everybody (fork): bandits, soldiers and monsters for each built-in world, ready to be picked in a fight.
  * They are shown until somebody changes the list; from then on the list is theirs (see genericClasses in combat-access.js).
  *
+ * A boss (`boss: true` among the extra details) is marked as one and has a set of skills; `like` is whose map figure it borrows.
  * A row is: name, level, stats in the world's own order, skills, abilities, weapon [name, skill, extra power], extra details, note.
  * What each can take on is written in the note. Pure data.
  */
@@ -24,8 +25,8 @@ const ROWS = {
         ['Cavalier', 5, [29, 11, 2, 7, 8, 5, 7, 3, 6], { lance: 'D', riding: 'D' }, [], ['Iron Lance', 'lance'], { class: 'Cavalier' }, 'Covers ground fast.'],
         ['Pegasus Knight', 5, [26, 10, 5, 8, 11, 6, 5, 8, 7], { lance: 'D', flying: 'D' }, [], ['Iron Lance', 'lance'], { class: 'Pegasus Knight' }, 'Flies over everything. Fears arrows.'],
         ['Armored Knight', 6, [32, 12, 1, 6, 3, 4, 12, 2, 5], { lance: 'D', heavyArmor: 'D' }, [], ['Iron Lance', 'lance'], { class: 'Armored Knight' }, 'Bring magic, or a hammer.'],
-        ['Bandit Chief', 6, [34, 14, 1, 8, 8, 5, 8, 3, 6], { axe: 'D' }, ['smite'], ['Steel Axe', 'axe'], { class: 'Brigand' }, 'Leads a band. Hard for one student.'],
-        ['Greatsword Soldier', 8, [36, 16, 2, 8, 6, 5, 10, 4, 6], { sword: 'D+' }, ['smite'], ['Greatsword', 'sword', 2], { class: 'Mercenary' }, 'Slow, and one swing is enough. For two students.'],
+        ['Bandit Chief', 6, [34, 14, 1, 8, 8, 5, 8, 3, 6], { axe: 'D' }, ['bombard'], ['Steel Axe', 'axe'], { class: 'Brigand' }, 'Leads a band. Hard for one student.'],
+        ['Greatsword Soldier', 8, [36, 16, 2, 8, 6, 5, 10, 4, 6], { sword: 'D+' }, ['bombard'], ['Greatsword', 'sword', 2], { class: 'Mercenary' }, 'Slow, and one swing is enough. For two students.'],
         ['Giant Wolf', 3, [26, 10, 1, 8, 11, 4, 4, 2, 2], { brawling: 'E+' }, [], ['Fangs', 'brawling'], { class: 'Monster (Wolf)', mov: 3 }, 'Hunts in packs of three.'],
         ['Giant Bat', 4, [27, 10, 4, 9, 11, 4, 5, 5, 2], { brawling: 'D' }, [], ['Fangs', 'brawling'], { class: 'Monster (Flier)', mov: 3 }, 'Comes out at night, over any wall.'],
         ['Giant Bird', 6, [31, 12, 2, 9, 11, 4, 7, 5, 2], { brawling: 'D' }, [], ['Talons', 'brawling'], { class: 'Monster (Flier)', mov: 3 }, 'Flies. Arrows bring it down.'],
@@ -41,6 +42,13 @@ const ROWS = {
         ['Dark Mage of the Deep', 30, [72, 24, 84, 68, 60, 24, 42, 74, 30], { reason: 'A' }, ['fiery_blast'], ['Miasma', 'reason'], { class: 'Dark Bishop' }, 'Those who slither in the dark.'],
         ['Dire Wolf', 28, [78, 70, 8, 68, 84, 32, 48, 30, 14], { brawling: 'B' }, [], ['Fangs', 'brawling'], { class: 'Monster (Wolf)', mov: 3 }, 'War years. Grown fat on battlefields, and still in packs.'],
         ['Greater Demonic Beast', 36, [190, 104, 50, 66, 54, 26, 88, 60, 12], { brawling: 'A' }, ['pavise', 'fiery_blast'], ['Crushing Claws', 'brawling', 3], { class: 'Demonic Beast' }, 'War years. Meant for a whole group.'],
+        // Bosses: each with skills of its own. The first two are for school days, the rest for the war.
+        ['Bandit King', 10, [48, 18, 2, 12, 9, 6, 11, 5, 8], { axe: 'C' }, ['luna', 'wrath', 'fiery_blast', 'renewal'], ['Steel Axe', 'axe', 1], { class: 'Warrior', boss: true, like: 'Bandit Chief' }, 'Every band on the road answers to him. For a group of students.'],
+        ['Black Rider', 16, [41, 17, 5, 12, 11, 5, 13, 8, 7], { lance: 'B', riding: 'C' }, ['luna', 'vantage', 'tempest_lance', 'pavise'], ['Steel Lance', 'lance', 2], { class: 'Paladin', boss: true, like: 'Cavalier' }, 'A masked rider who looks for strong opponents. For a group of students and their teacher.'],
+        ['Enemy General', 36, [128, 78, 20, 63, 48, 36, 83, 44, 53], { axe: 'A', heavyArmor: 'A' }, ['luna', 'pavise', 'fiery_blast', 'dauntless', 'fortress_stance'], ['Silver Axe', 'axe', 2], { class: 'Great Knight', boss: true, like: 'Fortress Knight' }, 'War years. Commands the field and does not leave it.'],
+        ['Blade Saint', 37, [120, 81, 22, 86, 85, 46, 61, 48, 53], { sword: 'A' }, ['sol', 'vantage', 'windsweep', 'frenzied_slash', 'quick_riposte'], ['Silver Sword', 'sword', 2], { class: 'Swordmaster', boss: true, like: 'Veteran Swordsman' }, 'War years. Heals on every cut that lands well.'],
+        ['Archmage of the Deep', 38, [103, 23, 80, 69, 57, 26, 46, 77, 36], { reason: 'A' }, ['sol', 'aegis', 'meteor', 'thoron', 'miracle'], ['Miasma', 'reason', 2], { class: 'Gremory', boss: true, like: 'Dark Mage of the Deep' }, 'War years. Rains fire on whole groups.'],
+        ['Ancient Demonic Beast', 42, [230, 110, 60, 76, 58, 28, 98, 74, 12], { brawling: 'A' }, ['luna', 'pavise', 'aegis', 'renewal', 'bombard'], ['Crushing Claws', 'brawling', 4], { class: 'Demonic Beast', boss: true, like: 'Greater Demonic Beast' }, 'War years. Meant for a whole army\'s best.'],
         ['Golem', 38, [170, 104, 20, 66, 36, 24, 102, 62, 10], { lance: 'A' }, ['pavise', 'aegis'], ['Stone Lance', 'lance'], { class: 'Golem', mov: 1 }, 'Ancient guardian of the monastery. War years.'],
     ],
     bleach: [
@@ -56,15 +64,25 @@ const ROWS = {
         ['Gillian', 34, [53, 58, 23, 58, 19, 73, 66], { cero: 'B' }, ['cero_debil', 'hierro'], ['Cero', 'cero', 2], { faction: 'Arrancar', tier: 'B', mov: 1 }, 'A Menos Grande: slow, huge, and it has a cero. For a lieutenant.'],
         ['Adjuchas', 42, [78, 76, 74, 69, 69, 78, 80], { cero: 'B', hand_to_hand: 'A' }, ['cero_debil', 'hierro'], ['Claws', 'hand_to_hand', 4], { faction: 'Arrancar', tier: 'A', mov: 3 }, 'Thinks, leads and hunts. For a lieutenant with help.'],
         ['Vasto Lorde', 54, [100, 96, 99, 99, 94, 99, 100], { cero: 'S', hand_to_hand: 'A', sonido: 'S' }, ['gran_rey_cero', 'hierro', 'hollow_regeneration'], ['Claws', 'hand_to_hand', 7], { faction: 'Arrancar', tier: 'S' }, 'Captains only.'],
+        // Bosses: each with skills of its own.
+        ['Hollow Pack Leader', 32, [58, 50, 54, 44, 46, 56, 50], { hand_to_hand: 'B', cero: 'C' }, ['bloodlust', 'hollow_regeneration', 'riposte_step', 'cero_debil'], ['Talons', 'hand_to_hand', 1], { faction: 'Arrancar', tier: 'B', mov: 3, boss: true, like: 'Stalker Hollow' }, 'The one the others follow. For a seated officer with help.'],
+        ['Menos Overlord', 44, [82, 84, 56, 80, 60, 92, 88], { cero: 'A', hand_to_hand: 'B' }, ['hierro', 'hollow_regeneration', 'cero_sincronizado', 'cero_oscuras', 'tough_a'], ['Cero', 'cero', 4], { faction: 'Arrancar', tier: 'A', mov: 1, boss: true, like: 'Gillian' }, 'A Gillian that ate the rest of its forest. For lieutenants, or a captain.'],
+        ['Arrancar Commander', 52, [91, 89, 91, 87, 82, 91, 91], { zanjutsu: 'A', cero: 'A', sonido: 'A' }, ['hierro', 'reiatsu_burst', 'desperate_flash', 'cero_oscuras', 'gran_rey_cero'], ['Zanpakutō', 'zanjutsu', 3], { faction: 'Arrancar', tier: 'S', boss: true, like: 'Arrancar Soldier' }, 'Has soldiers in white of its own. For captains.'],
+        ['Renegade Captain', 52, [89, 84, 87, 89, 87, 84, 89], { zanjutsu: 'S', kido: 'A', bakudo: 'A', hoho: 'A' }, ['shunpo', 'reiatsu_burst', 'berserk_reiatsu', 'hado_raikoho', 'danku'], ['Zanpakutō', 'zanjutsu', 3], { faction: 'Shinigami', tier: 'S', boss: true, like: 'Seated Soul Reaper' }, 'Left the Thirteen with everything they taught. For captains.'],
         ['Soul Reaper Recruit', 20, [29, 27, 30, 27, 29, 29, 27], { zanjutsu: 'D', kido: 'D', bakudo: 'E' }, [], ['Asauchi', 'zanjutsu'], { faction: 'Shinigami', tier: 'D' }, 'Fresh from the academy.'],
         ['Seated Soul Reaper', 32, [49, 46, 49, 46, 46, 48, 48], { zanjutsu: 'B', kido: 'C', bakudo: 'C', hoho: 'B' }, [], ['Zanpakutō', 'zanjutsu'], { faction: 'Shinigami', tier: 'C' }, 'An officer of the Thirteen.'],
         ['Arrancar Soldier', 36, [56, 56, 56, 51, 45, 56, 55], { zanjutsu: 'B', bala: 'C', sonido: 'B' }, ['hierro'], ['Zanpakutō', 'zanjutsu'], { faction: 'Arrancar', tier: 'B' }, 'A nameless number in white.'],
         ['Quincy Soldat', 34, [39, 42, 51, 58, 53, 44, 51], { archery: 'B', hirenkyaku: 'C' }, ['heilig_pfeil'], ['Spirit Bow', 'archery'], { faction: 'Quincy', tier: 'B' }, 'Shoots in ranks. Get close.'],
     ],
     bc: [
+        // Bosses: each with skills of its own.
+        ['Dungeon Warden', 28, [104, 82, 60, 58, 44, 24, 88, 68, 14], { hand_to_hand: 'B', reinforcement: 'B', mana_control: 'B' }, ['earth_major', 'crushing_blow', 'mana_regeneration', 'mana_sensing'], ['Stone Fists', 'hand_to_hand', 1], { grade: 'B', affinity: 'Earth Magic', mov: 2, boss: true, like: 'Dungeon Golem' }, 'Stands before the treasure room. For a whole team.'],
+        ['Midnight Sun Commander', 38, [86, 70, 92, 82, 86, 38, 68, 82, 56], { mana_control: 'A', reinforcement: 'B' }, ['light_major', 'mana_surge', 'counter_spell', 'ki_sense', 'barrier_dome'], ['Grimoire', 'mana_control', 2], { grade: 'A', affinity: 'Light Magic', boss: true, like: 'Midnight Sun Acolyte' }, 'Acolytes kneel to this one. For a vice-captain and company.'],
+        ['Fallen Captain', 46, [91, 78, 93, 87, 85, 39, 78, 85, 62], { mana_control: 'S', reinforcement: 'A', hand_to_hand: 'A' }, ['fire_major', 'mana_surge', 'last_stand', 'mana_sensing', 'elemental_barrier'], ['Grimoire', 'mana_control', 3], { grade: 'S', affinity: 'Fire Magic', boss: true, like: 'Senior Magic Knight' }, 'Once wore a captain\'s cloak. For captains.'],
+        ['Arch-Devil', 56, [100, 96, 100, 90, 94, 10, 90, 92, 50], { mana_control: 'S', hand_to_hand: 'S' }, ['dark_major', 'blood_feast', 'mana_surge', 'mana_regeneration', 'counter_spell'], ['Claws', 'hand_to_hand', 4], { grade: 'S', affinity: 'Dark Magic', mov: 4, boss: true, like: 'High-Ranking Devil' }, 'Several captains, and a prayer.'],
         ['Village Thug', 3, [42, 34, 22, 28, 30, 22, 28, 22, 15], { hand_to_hand: 'D' }, [], ['Club', 'hand_to_hand'], { grade: 'E', affinity: 'Fire Magic' }, 'A nuisance with a little magic.'],
         ['Bandit Mage', 8, [48, 34, 44, 38, 38, 26, 32, 34, 22], { mana_control: 'D' }, ['fire_minor'], ['Grimoire', 'mana_control'], { grade: 'D', affinity: 'Fire Magic' }, 'A first mission.'],
-        ['Bandit Boss', 16, [68, 58, 58, 50, 48, 34, 56, 46, 40], { mana_control: 'C', reinforcement: 'C' }, ['earth_mid', 'crushing_blow'], ['Grimoire', 'mana_control'], { grade: 'C', affinity: 'Earth Magic' }, 'Hard for one new knight.'],
+        ['Bandit Boss', 16, [68, 58, 58, 50, 48, 34, 56, 46, 40], { mana_control: 'C', reinforcement: 'C' }, ['earth_mid', 'crushing_blow', 'surpassing_limits'], ['Grimoire', 'mana_control'], { grade: 'C', affinity: 'Earth Magic', boss: true }, 'Hard for one new knight.'],
         ['Junior Magic Knight', 14, [54, 44, 54, 48, 50, 34, 42, 46, 38], { mana_control: 'C', reinforcement: 'D' }, ['wind_minor'], ['Grimoire', 'mana_control'], { grade: 'D', affinity: 'Wind Magic' }, 'Any squad, any mission.'],
         ['Senior Magic Knight', 26, [70, 58, 74, 66, 66, 42, 58, 64, 52], { mana_control: 'B', reinforcement: 'B' }, ['water_mid', 'mana_skin'], ['Grimoire', 'mana_control'], { grade: 'B', affinity: 'Water Magic' }, 'Knows the work.'],
         ['Diamond Soldier', 18, [60, 54, 58, 52, 50, 28, 56, 48, 30], { mana_control: 'C', creation: 'C' }, ['forged_arms'], ['Grimoire', 'mana_control'], { grade: 'C', affinity: 'Earth Magic' }, 'Drilled, and never alone.'],
@@ -86,6 +104,11 @@ const ROWS = {
         ['Heavy Titan', 1, [60, 19, 8, 17, 3, 8, 3], { close: 'Proficient' }, ['titan_large', 'titan_stomp', 'titan_swipe'], ['Titan Reach', 'close', 5], { id: 'heavy-titan', titan_size: 'Large', titan_height: 12, mov: 1 }, '12 m, broad and slow to turn. For four soldiers.'],
         ['Longreach Titan', 1, [64, 19, 9, 17, 3, 8, 3], { close: 'Proficient' }, ['titan_large', 'titan_grab', 'titan_stomp'], ['Titan Reach', 'close', 5], { id: 'longreach-titan', titan_size: 'Large', titan_height: 15, mov: 2 }, '15 m, long arms. For four soldiers.'],
         ['Smiling Titan', 1, [62, 19, 9, 17, 3, 8, 3], { close: 'Proficient' }, ['titan_large', 'titan_grab', 'titan_swipe'], ['Titan Reach', 'close', 5], { id: 'smiling-titan', titan_size: 'Large', titan_height: 14, mov: 2 }, '14 m, and it never stops smiling. For four soldiers.'],
+        // Bosses: each with skills of its own. A Titan still only falls to its nape.
+        ['Pack-Leader Titan', 1, [60, 20, 14, 17, 6, 10, 3], { close: 'Proficient' }, ['titan_medium', 'titan_lunge', 'titan_grab', 'titan_swipe', 'titan_stomp'], ['Titan Reach', 'close', 6], { id: 'pack-leader-titan', titan_size: 'Medium', titan_height: 10, mov: 3, boss: true, like: 'Loping Titan' }, '10 m, an Abnormal that others trail behind. For a full squad.'],
+        ['Towering Abnormal', 1, [84, 21, 10, 19, 5, 9, 3], { close: 'Advanced' }, ['titan_large', 'titan_lunge', 'titan_grab', 'titan_stomp', 'titan_swipe'], ['Titan Reach', 'close', 6], { id: 'towering-abnormal', titan_size: 'Large', titan_height: 17, mov: 2, boss: true, like: 'Longreach Titan' }, '17 m, and it leaps. For two squads.'],
+        ['Interior Squad Captain', 1, [46, 15, 18, 15, 14, 15, 13], { odm: 'Elite', guns: 'Elite', close: 'Advanced' }, ['pistol_volley', 'eye_shot', 'squad_call', 'field_medicine'], ['Anti-Personnel ODM Pistols', 'guns', 4], { id: 'interior-captain', boss: true, like: 'Interior Squad Gunner' }, 'Has hunted soldiers for years. For a veteran squad.'],
+        ['Marleyan Commander', 1, [46, 15, 16, 16, 15, 16, 17], { guns: 'Elite', close: 'Advanced' }, ['eye_shot', 'squad_call', 'field_medicine'], ['Marleyan Rifle', 'guns', 6], { id: 'marleyan-commander', boss: true, like: 'Marleyan Soldier' }, 'Never fights without a line of rifles.'],
         ['Trainee', 1, [26, 11, 12, 12, 10, 11, 10], { odm: 'Trained', blades: 'Trained', close: 'Trained' }, ['odm_guard', 'nape_strike'], ['ODM Blades', 'blades', 1], { id: 'trainee' }, 'Fresh from the training corps.'],
         ['Garrison Soldier', 1, [30, 12, 13, 13, 11, 12, 11], { odm: 'Proficient', blades: 'Trained', close: 'Trained' }, ['odm_guard', 'nape_strike'], ['ODM Blades', 'blades', 2], { id: 'garrison-soldier' }, 'Holds the wall.'],
         ['Survey Scout', 1, [33, 13, 15, 14, 11, 13, 11], { odm: 'Advanced', blades: 'Proficient', close: 'Proficient' }, ['odm_guard', 'nape_strike', 'squad_call'], ['ODM Blades', 'blades', 2], { id: 'survey-scout' }, 'Lived through at least one expedition.'],
@@ -99,9 +122,9 @@ const ROWS = {
 /** The enemies a world comes with, shaped like the ones somebody makes (combat-generic.js). */
 export function starterEnemies(typeId) {
     return (ROWS[typeId] || []).map(([name, level, stats, profs, abilities, [weapon, prof, power = 0], more, note]) => {
-        const { id, mov, ...meta } = more;
+        const { id, mov, boss, like, ...meta } = more;
         return {
-            ...(id ? { id } : {}), name, note, meta: { ...meta, level }, profs, abilities, weapon: { name: weapon, prof, power },
+            ...(id ? { id } : {}), ...(boss ? { boss } : {}), ...(like ? { like } : {}), name, note, meta: { ...meta, level }, profs, abilities, weapon: { name: weapon, prof, power },
             stats: { ...Object.fromEntries(STATS[typeId].map((id, i) => [id, stats[i]])), ...(mov ? { mov } : {}) },
         };
     });

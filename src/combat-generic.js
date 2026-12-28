@@ -62,6 +62,8 @@ export function normalizeGenericClass(raw) {
         profs,
         abilities: Array.isArray(c.abilities) ? [...new Set(c.abilities.map(String).filter(Boolean))] : [],
         weapon: normalizeWeapon(c.weapon),
+        // A boss: marked as one wherever it is shown, and in the story's report.
+        ...(c.boss === true ? { boss: true } : {}),
         // Whose map figure it has while it has none of its own: a monster made for a mission (mission-make.js).
         ...(text(c.like) ? { like: text(c.like) } : {}),
     };
@@ -135,6 +137,12 @@ export function genericSheet(cls) {
     };
 }
 
+/** The bosses of a world's own list that somebody's changed list does not have (by id or name). */
+export function missingBosses(list, own) {
+    const have = new Set(normalizeGenericList(list).flatMap(c => [c.id, c.name.toLowerCase()]));
+    return normalizeGenericList(own).filter(c => c.boss && !have.has(c.id) && !have.has(c.name.toLowerCase()));
+}
+
 /** Whether a record or fighter id is a generic enemy. */
 export function isGeneric(recordOrId) {
     if (typeof recordOrId === 'string') return recordOrId.startsWith(GENERIC_ID_PREFIX);
@@ -199,6 +207,7 @@ export function expandGenericPicks(picks, classes, type, opts = {}) {
                 generic: true,
                 classId: cls.id,
                 className: cls.name,
+                ...(cls.boss ? { boss: true } : {}),
                 ...(cls.like ? { like: cls.like } : {}),
                 note: cls.note,
                 imageUrl: typeof opts.imageOf === 'function' ? String(opts.imageOf(cls.id) || '') : '',

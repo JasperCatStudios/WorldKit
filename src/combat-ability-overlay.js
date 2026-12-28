@@ -1,5 +1,6 @@
 import { normalizeBody } from './combat-body.js';
 import { AREA_SHAPES } from './combat-area.js';
+import { isMove } from './combat-moves.js';
 import { ABILITY_KINDS, ABILITY_TRIGGERS } from './combat-abilities.js';
 
 /**
@@ -78,6 +79,7 @@ export function normalizeAbility(raw) {
         for (const [id, v] of Object.entries(e.buff && typeof e.buff === 'object' ? e.buff : {})) if (str(id, 40) && num(v)) buff[str(id, 40)] = Math.max(-100, Math.min(100, Math.round(num(v))));
         if (Object.keys(buff).length) effect.buff = buff;
         if (e.again) effect.again = true;
+        if (isMove(e.move)) effect.move = String(e.move);
         for (const k of ['dmgMult', 'block', 'heal', 'missingBonus', 'drain', 'store']) delete effect[k];
     }
     const classes = (Array.isArray(a.classes) ? a.classes : []).map(c => str(c, 60)).filter(Boolean).slice(0, 12);

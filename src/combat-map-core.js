@@ -1,8 +1,9 @@
 import { weightOf } from './combat-abilities.js';
 import {
-    RELEASE, wantsRelease, supportsOf, supportBlocked, mendFor, MEND_AT, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee, isBound, isHelpless, lostTurn, areaWorth, openTurn, payForWeapon,
+    jot, RELEASE, wantsRelease, supportsOf, supportBlocked, mendFor, MEND_AT, endRallies, rallied, takeTurn, living, offeredActions, canPay, activeAbilities, chooseAction, expectedDamage, toolActions, passTurn, counterStrike, attemptFlee, wantsToFlee, isBound, isHelpless, lostTurn, areaWorth, openTurn, payForWeapon,
 } from './combat-fight.js';
 import { areaId, inArea } from './combat-area.js';
+import { moveSpots } from './combat-moves.js';
 import { artSlug, figureSize } from './combat-art-core.js';
 import { bodyOf } from './combat-body.js';
 import { clampMov, classFlies, classMov } from './combat-mov.js';
@@ -457,9 +458,29 @@ export function createBoard(state, map) {
         const spot = units[id];
         return Boolean(spot) && inArea(areaId(action), from || units[fromId], units[atId], spot, actionRange(state.fighters[fromId], action));
     };
+    state.shiftFor = (actorId, friendId, kind, doIt = false) => shiftFriend(state, board, actorId, friendId, kind, doIt);
     state.round = 1;
     openPhase(state, board, true);
     return board;
+}
+
+/**
+ * Moves a friend about (combat-moves.js), or with doIt false only says where it would put them. Null when there is no room.
+ * @returns {{ id: string, from: { x: number, y: number }, to: { x: number, y: number }, friend?: boolean }[] | null} those who change tiles
+ */
+export function shiftFriend(state, board, actorId, friendId, kind, doIt = false) {
+    const [me, friend] = [board.units[actorId], board.units[friendId]];
+    if (!me || !friend) return null;
+    const stands = (who, x, y) => {
+        const there = inside(x, y) && unitAt(state, board, x, y);
+        return inside(x, y) && stepCost(board.rows[y][x], (who === 'me' ? me : friend).flying) < Infinity && (!there || there === me || there === friend);
+    };
+    const spots = moveSpots(kind, me, friend, stands);
+    if (!spots) return null;
+    const moved = [{ unit: friend, to: spots.friend, friend: true }, { unit: me, to: spots.me }].filter(m => m.to.x !== m.unit.x || m.to.y !== m.unit.y)
+        .map(m => ({ id: m.unit.id, from: { x: m.unit.x, y: m.unit.y }, to: { ...m.to }, ...(m.friend ? { friend: true } : {}) }));
+    if (doIt) for (const m of moved) Object.assign(board.units[m.id], m.to);
+    return moved;
 }
 
 /** Whether one fighter, where they stand, reaches another with this action. */
@@ -602,7 +623,7 @@ function openPhase(state, board, first = false) {
         const bound = isBound(f);
         if (f.stun > 0) f.stun--;
         unit.acted = true;
-        state.log.push(lostTurn(f, bound));
+        jot(state, lostTurn(f, bound));
         passTurn(state, f.id);
         if (bound) f.brokeLoose = true;
     }
@@ -760,6 +781,26 @@ function planSupport(type, state, board, id, reach, mine) {
             if (spot) return { to: { x: spot.x, y: spot.y }, action: mend.key, targetId: friend.id };
         }
     }
+    // Somebody badly hurt who has had their turn and could be struck: out of reach with them, unless one blow would end a foe.
+    const movers = mine < 1 ? acts.filter(a => a.effect.move && canPay(me.view, a)) : [];
+    const share = (f) => { const p = poolOf(state, f); return p?.max > 0 ? p.cur / p.max : 1; };
+    const hurt = movers.length ? living(state, me.side).filter(f => f.id !== id && board.units[f.id].acted && share(f) < MEND_AT).sort((a, b) => share(a) - share(b)) : [];
+    const danger = hurt.length ? dangerArea(type, state, board, otherSide(me.side)) : null;
+    for (const friend of hurt) {
+        const at = board.units[friend.id];
+        if (!danger.has(keyOf(at.x, at.y))) continue;
+        for (const spot of stops) {
+            if (distance(spot, at) !== 1) continue;
+            Object.assign(unit, { x: spot.x, y: spot.y });
+            const act = movers.find((a) => {
+                if (supportBlocked(state, me, a, friend)) return false;
+                const to = state.shiftFor(id, friend.id, a.effect.move).find(m => m.friend).to;
+                return !danger.has(keyOf(to.x, to.y));
+            });
+            Object.assign(unit, here);
+            if (act) return { to: { x: spot.x, y: spot.y }, action: act.key, targetId: friend.id };
+        }
+    }
     let best = null;
     for (const friend of living(state, me.side)) {
         if (friend.id === id) continue;
@@ -821,9 +862,9 @@ function bestStrike(type, state, board, id, reach) {
  * @returns {{ actor: object, path: object[], events: object[], phaseOver: boolean } | null} null when nobody is waiting
  */
 export function autoStep(type, state, board) {
-    // Whoever rallies goes first, whoever dances last: there is somebody to do it for.
-    const able = waiting(state, board).map(f => ({ f, acts: supportsOf(f, state.mode).filter(a => a.effect.buff || a.effect.again) }));
-    const rank = ({ acts }) => (acts.some(a => a.effect.again) ? 2 : acts.length ? 0 : 1);
+    // Whoever rallies goes first, whoever dances last: there is somebody to do it for. Whoever carries people off goes late too.
+    const able = waiting(state, board).map(f => ({ f, acts: supportsOf(f, state.mode).filter(a => a.effect.buff || a.effect.again || a.effect.move) }));
+    const rank = ({ acts }) => (acts.some(a => a.effect.again) ? 2 : acts.some(a => a.effect.buff) ? 0 : acts.length ? 1.5 : 1);
     const actor = able.sort((a, b) => rank(a) - rank(b))[0]?.f;
     if (!actor) return null;
     let out = actOnMap(type, state, board, actor.id, planTurn(type, state, board, actor.id));

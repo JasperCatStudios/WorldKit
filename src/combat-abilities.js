@@ -1,6 +1,7 @@
 import { abilityChance } from './combat-math.js';
 import { madeAgainst } from './combat-weapon-traits.js';
 import { AREA_SHAPES } from './combat-area.js';
+import { MOVES, isMove } from './combat-moves.js';
 
 /**
  * Abilities (fork): the things a character can do beyond the plain actions of a world type.
@@ -285,10 +286,11 @@ export function validateAbilities(type, validateExpr) {
             if (!a.form || typeof a.form !== 'object' || typeof a.form.id !== 'string' || !a.form.id) errors.push(`${name} form needs an id.`);
             else if (a.kind !== 'defensive') errors.push(`${name} enters a form, so it must be defensive (used on its owner).`);
         }
+        if (e.move !== undefined && (a.kind !== 'support' || !isMove(e.move))) errors.push(`${name} move must be one of ${Object.keys(MOVES).join(', ')}, on a support ability.`);
         if (a.kind === 'support') {
             const stats = new Set((type.stats || []).map(s => s.id));
             const ids = Object.keys(e.buff || {});
-            if (!e.again && !ids.length && !heals(a)) errors.push(`${name} does nothing for a friend: give it a buff or healing, or let them act again.`);
+            if (!e.again && !ids.length && !heals(a) && !e.move) errors.push(`${name} does nothing for a friend: give it a buff, healing or a move, or let them act again.`);
             for (const id of ids) if (!stats.has(id)) errors.push(`${name} raises "${id}", which the type has no stat for.`);
         }
         for (const [k, most] of [['store', 1], ['payout', 3], ['bind', 1]]) if (num(e[k]) < 0 || num(e[k]) > most) errors.push(`${name} ${k} must be between 0 and ${most}.`);

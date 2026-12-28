@@ -28,3 +28,11 @@ export function unitBadge(type, view) {
     badge.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${GLYPHS[kind]}</svg>`;
     return badge;
 }
+
+/** The word that marks a boss, beside a name or on a figure. */
+export function bossTag() {
+    const tag = document.createElement('span');
+    tag.className = 'wk-boss-tag';
+    tag.textContent = 'Boss';
+    return tag;
+}

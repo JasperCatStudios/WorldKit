@@ -80,12 +80,26 @@ export function withTime(report, said) {
     return lines.join('\n');
 }
 
+/** The most characters a waiting report may have: a fight of some twenty rounds. */
+export const MAX_REPORT = 24000;
+
+/** A report that is too long loses lines from its middle, never its beginning (who and how it ended) or its end, and says so. */
+export function fitReport(text, max = MAX_REPORT) {
+    if (text.length <= max) return text;
+    const gap = '\n(Some of the middle is left out here.)\n';
+    const room = max - gap.length;
+    const head = text.slice(0, Math.ceil(room / 2));
+    const tail = text.slice(-Math.floor(room / 2));
+    const [h, t] = [head.lastIndexOf('\n'), tail.indexOf('\n')];
+    return `${h > 0 ? head.slice(0, h) : head}${gap}${t >= 0 && t < tail.length - 1 ? tail.slice(t + 1) : tail}`;
+}
+
 /** What waits for delivery: the report, or null. */
 export function normalizePending(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const text = String(raw.text ?? '').trim();
     if (!text) return null;
-    return { text: text.slice(0, 6000), at: Number.isFinite(Number(raw.at)) ? Number(raw.at) : 0 };
+    return { text: fitReport(text), at: Number.isFinite(Number(raw.at)) ? Number(raw.at) : 0 };
 }
 
 /**

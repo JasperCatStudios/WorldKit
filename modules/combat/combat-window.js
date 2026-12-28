@@ -5,6 +5,7 @@ import { weightOf } from '../../src/combat-abilities.js';
 import { areaText } from '../../src/combat-area.js';
 import { abilityFactLines } from '../../src/combat-ability-facts.js';
 import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
+import { bossTag } from '../../src/ui-unit-badge.js';
 import { getContext } from '../../../../../extensions.js';
 import { eventSource, event_types } from '../../../../../../script.js';
 import { getSettings, saveSettings } from '../../src/settings.js';
@@ -37,6 +38,7 @@ import { activeCombatType, combatPrefs, personaRecordFor, isPersonaChar, isComba
 import { expandGenericPicks, tidyGenericPicks, genericCount, isGeneric, GENERIC_ID_PREFIX, MAX_GENERIC_COUNT, MAX_GENERIC_SIDE } from '../../src/combat-generic.js';
 import { lastTaggedSpeaker, sceneClock } from '../shim.js';
 import { recordTalk } from '../../src/talk-store.js';
+import { BANDS, asPercent, percentOf, describeEvent, battleReport } from '../../src/combat-log.js';
 import { andList, sidesOfFight, talkEntry, fightRecord } from '../../src/combat-talk.js';
 import { groupInstruction, parseGroupReply } from '../../src/group-talk.js';
 import { newTalkId } from '../../src/talk-log.js';
@@ -63,8 +65,6 @@ import { PRODUCT_NAME } from '../../src/constants.js';
  * back onto a character who already has combat data. Someone running on the type's defaults
  * is not given a sheet just for stepping into a fight.
  */
-
-const BANDS = { miss: 'Miss', stalemate: 'Stalemate', hit: 'Hit', strong: 'Strong hit', crit: 'Critical' };
 
 let panel = null;
 let session = null;
@@ -361,16 +361,8 @@ function resetStatus(type, records) {
 }
 
 /** Pools that read as a condition, not a count: Health 97%, not 194/200. Resources stay numbers. */
-const asPercent = (role) => role !== 'resource';
 
 /** Whole percent; never 100 while hurt and never 0 while standing. */
-function percentOf(cur, max) {
-    if (!(max > 0)) return 0;
-    const raw = (cur / max) * 100;
-    if (cur >= max) return 100;
-    if (cur <= 0) return 0;
-    return Math.max(1, Math.min(99, Math.round(raw)));
-}
 
 /** What says how somebody looks when there is no picture of them. A person is a person, whatever their name: only generic enemies are read. */
 const lookWords = (record) => (record?.generic ? [record.name, record.className, record.like].filter(Boolean).join(' | ') : ' ');
@@ -389,6 +381,7 @@ function fighterCard(fighter) {
     const name = el('div', 'snpc-fight-name', fighter.name);
     const badge = unitBadge(session.type, fighter.view);
     if (badge) name.prepend(badge);
+    if (fighter.boss) name.append(bossTag());
     info.append(name);
     if (fighter.weaponName) {
         // The real weapon, with its tier when it is a tiered one (a default fist has none).
@@ -420,84 +413,7 @@ function fighterCard(fighter) {
     return card;
 }
 
-function describe(event) {
-    if (event.skip) return event.reason;
-    const actor = session.state.fighters[event.actor];
-    const target = session.state.fighters[event.target];
-    if (event.passive && event.mended !== undefined) return `${actor.name}'s wounds close${event.mended > 0 ? ` (cuts ${event.cuts}/${event.need})` : ''}${event.healed > 0 ? `, ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health back` : ''}.`;
-    if (event.bite) return `${actor.name} bites down on ${target.name}: ${Math.max(1, Math.round((event.taken / Math.max(1, target.view.pools[event.pool]?.max || 1)) * 100))}% to ${event.pool}.${event.down ? ` ${target.name} falls.` : ''}`;
-    const worn = () => `${Math.max(1, Math.round((event.taken / Math.max(1, actor.view.pools.health?.max || 1)) * 100))}%`;
-    if (event.poison) return `Poison takes ${worn()} of ${actor.name}'s health.`;
-    if (event.recoil) return `${event.label} takes its price: ${worn()} of ${actor.name}'s own health.`;
-    if (event.passive) return `${actor.name} — ${event.label}: recovers ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health.`;
-    const share = (who, n) => `${Math.max(1, Math.round((n / Math.max(1, who.view.pools.health?.max || 1)) * 100))}%`;
-    // Running away (fork): the try, and how it went.
-    if (event.flee) {
-        if (event.escaped) return `${actor.name} runs for it (${event.chance}% chance) and gets away${event.clean ? ' clean' : ''}.`;
-        if (event.cutDown) return `${actor.name} runs for it (${event.chance}% chance), but is cut down before getting clear.`;
-        return `${actor.name} tries to run (${event.chance}% chance), but is caught and loses the turn.`;
-    }
-    // Tools from the belt (fork).
-    if (event.tool) {
-        const left = event.usesLeft > 0 ? ` (${event.usesLeft} left)` : ' (the last one)';
-        const lead = `${actor.name} ${event.verb || 'uses'} ${event.label}${left}`;
-        if (event.toolType === 'heal') return `${lead}: ${target.name} recovers ${share(target, event.healed || 0)} health${event.cured ? ', and the poison is gone' : ''}.`;
-        if (event.toolType === 'smoke') return `${lead}: cover for ${target.name}.`;
-        if (event.toolType === 'blind') return `${lead} at ${target.name}: ${event.landed ? 'blinded' : 'it misses'} (${event.chance}% chance).`;
-        if (event.toolType === 'stun') return `${lead} at ${target.name}: ${event.landed ? 'stunned' : 'it misses'} (${event.chance}% chance).`;
-        const hurt = event.taken > 0 ? `${BANDS[event.band] || event.band}, ${share(target, event.taken)} to ${event.pool}` : (BANDS[event.band] || event.band || 'no harm');
-        return `${lead} at ${target.name}: ${hurt}${event.slowed ? ', slowed' : ''}.${event.down ? ` ${target.name} falls.` : ''}`;
-    }
-    if (event.guard) {
-        return `${actor.name} stands guard over ${target.name}: blows aimed at ${target.name} go to ${actor.name} instead${event.braced > 0 ? `, and the first is braced (${Math.round(event.braced * 100)}% off)` : ''}.`;
-    }
-    if (event.support) {
-        if (event.healed > 0) return `${actor.name} — ${event.label}: ${target.name} recovers ${Math.max(1, Math.round((event.healed / target.view.pools.health.max) * 100))}% health${event.cured ? ', and the poison is gone' : ''}.`;
-        if (event.again) return `${actor.name} — ${event.label}: ${target.name} can act again.`;
-        return `${actor.name} — ${event.label}: ${target.name} has ${andList(event.buffs.map(b => `${b.name} +${b.n}`))} for a turn.`;
-    }
-    if (event.ability && event.target === event.actor) {
-        const bits = [];
-        if (event.turned) return `${actor.name} turns: ${event.form}!`;
-        if (event.release) return `${actor.name} releases ${event.label}: ${event.form}!`;
-        if (event.form) bits.push(`takes up ${event.form}`);
-        if (event.healed > 0) bits.push(`recovers ${Math.max(1, Math.round((event.healed / actor.view.pools.health.max) * 100))}% health`);
-        if (event.cured) bits.push('is rid of the poison');
-        if (event.braced > 0) bits.push(`braces against the next blow (${Math.round(event.braced * 100)}% off)`);
-        if (event.evading > 0) bits.push('watches for a chance to dodge the next blow');
-        return `${actor.name} — ${event.label}: ${bits.join(', ') || 'no effect'}.`;
-    }
-    const band = BANDS[event.band] || event.band;
-    const how = event.weapon ? `${event.label}, ${event.weapon}` : event.label;
-    const lead = event.parting ? `${actor.name} catches ${target.name} running (${event.label})` : event.riposte ? `${actor.name} ripostes the blow they turned aside` : event.counter ? `${actor.name} strikes back (${event.label})` : event.twice ? `${actor.name} strikes twice (${event.label})` : event.offhand ? `${actor.name} strikes again with the second blade (${event.label})` : event.follow ? `${actor.name} follows up` : `${actor.name} — ${how}`;
-    if (event.splash && !(event.taken > 0) && !(event.cut > 0) && !event.blocked) return `${target.name} is caught in it too: ${event.body ? 'it glances off' : 'no harm done'}.`;
-    const edge = event.advantage?.length ? ` (${event.advantage.join(', ')})` : '';
-    const pool = target.view.pools[event.pool];
-    const amount = pool && asPercent(event.pool) ? `${Math.max(1, Math.round((event.taken / pool.max) * 100))}%` : event.taken;
-    const extras = [];
-    if (event.passives?.length) extras.push(event.passives.join(', '));
-    if (event.gearCrit) extras.push('finds a weak point');
-    if (event.opening) extras.push('seizes the opening from the dodge');
-    if (event.guarded) extras.push(`${target.name} steps in for ${session.state.fighters[event.guarded]?.name || 'a friend'}`);
-    if (event.evaded) extras.push(`dodged: ${target.name} gains an opening`);
-    if (event.blocked > 0) extras.push(`${event.blocked}% blocked`);
-    if (event.healed > 0) extras.push(`recovers ${Math.max(1, Math.round((event.healed / target.view.pools.health.max) * 100))}% health`);
-    if (event.paid) extras.push(`everything ${actor.name} had stored goes into it`);
-    if (event.stored > 0) extras.push(`${target.name} keeps the force of it (${event.stored}% of what they can carry)`);
-    if (event.cut > 0) extras.push(event.opened ? `the ${event.weakName} lies open` : `cut ${event.cuts}/${event.need}`);
-    else if (event.body && !event.weak && event.band !== 'miss' && event.band !== 'stalemate') extras.push('it glances off');
-    if (event.weak === 'struck') extras.push(`into the ${event.weakName}`);
-    if (event.weak === 'closed') extras.push(`the ${event.weakName} is still covered`);
-    if (event.freed) extras.push(`${session.state.fighters[event.freed]?.name || 'a friend'} is free`);
-    if (event.seized) extras.push(`${target.name} is seized`);
-    if (event.poisoned) extras.push(`${target.name} is poisoned`);
-    if (event.bound) extras.push(`${target.name} is bound and loses the next turn`);
-    if (event.drained > 0) extras.push(`${actor.name} drains ${Math.max(1, Math.round((event.drained / actor.view.pools.health.max) * 100))}% health`);
-    const note = extras.length ? ` [${extras.join('; ')}]` : '';
-    const blow = event.taken > 0 ? `${band}, ${amount} to ${event.pool}${edge}${note}.` : (event.blocked > 0 ? `${band}, blocked${edge}${note}.` : `${band}${edge}${note}.`);
-    const end = event.down ? (session.state.mode === 'spar' ? ` ${target.name} yields.` : ` ${target.name} falls.`) : '';
-    return `${event.splash ? `${target.name} is caught in it too` : lead}: ${blow}${end}`;
-}
+const describe = (event) => describeEvent(session.state, event);
 
 function outcomeWord(state) {
     const ran = state.order.map(id => state.fighters[id]).filter(f => f.fled).map(f => f.name);
@@ -517,34 +433,7 @@ function outcomeWord(state) {
 /** The after-action report, as plain text for the chat. */
 function reportText() {
     const { state, type } = session;
-    const players = state.order.map(id => state.fighters[id]).filter(f => f.side === 'player');
-    const foes = state.order.map(id => state.fighters[id]).filter(f => f.side === 'foe');
-    const lost = state.over.loser === 'player' ? players : foes;
-    const won = state.over.loser === 'player' ? foes : players;
-    const names = (list) => list.map(f => f.name).join(' and ');
-    const lines = [];
-    lines.push(`[Combat report: ${state.mode === 'spar' ? 'sparring match' : 'fight'}, ${names(players)} against ${names(foes)}, ${type.name}]`);
-    const rounds = `${state.round} round${state.round === 1 ? '' : 's'}`;
-    const ran = [...players, ...foes].filter(f => f.fled);
-    const fell = lost.filter(f => !f.fled);
-    if (state.over.fled) {
-        lines.push(`Result: ${names(lost.filter(f => f.fled))} fled from ${names(won)} after ${rounds}.${fell.length ? ` ${names(fell)} fell.` : ''}`);
-    } else {
-        lines.push(`Result: ${names(won)} won after ${rounds}. ${names(fell.length ? fell : lost)} ${state.mode === 'spar' ? 'yielded' : 'fell'}.`);
-        if (ran.length) lines.push(`${names(ran)} fled the fight.`);
-    }
-    if (session.died?.size) lines.push(deathWord([...session.died].map(id => state.fighters[id].name)));
-    for (const f of [...players, ...foes]) {
-        const parts = [];
-        for (const [role, pool] of Object.entries(f.view.pools)) {
-            parts.push(`${pool.label} ${asPercent(role) ? `${percentOf(pool.cur, pool.max)}%` : `${Math.round(pool.cur)}/${pool.max}`}`);
-        }
-        lines.push(`${f.name}${f.weaponName ? ` (${f.weaponName})` : ''}: ${parts.join(', ')}.`);
-    }
-    // No XP or level lines here: the story is never told numbers or levels. Level-ups go on their own, in plain words (see awardXp).
-    lines.push('Blow by blow:');
-    for (const event of state.log) lines.push(`- ${describe(event)}`);
-    return lines.join('\n');
+    return battleReport({ state, type, note: session.died?.size ? deathWord([...session.died].map(id => state.fighters[id].name)) : '' });
 }
 
 const deathWord = (names) => `${andList(names)} died in this fight. ${names.length > 1 ? 'Their deaths are' : 'This death is'} real and final.`;
@@ -793,7 +682,8 @@ function drawBattle(body) {
         row.append(button);
     }
     // Rallies and dances: one button for each friend they can be done for.
-    for (const support of supportsOf(actor, state.mode)) {
+    // Moving a friend about needs a map, so it is not offered here.
+    for (const support of supportsOf(actor, state.mode).filter(a => !a.effect.move)) {
         for (const friend of living(state, 'player').filter(f => f.id !== actor.id && !f.fled)) {
             const why = supportBlocked(state, actor, support, friend);
             const button = el('button', 'menu_button is-ability is-support', `${support.label}: ${friend.name}`);
@@ -999,7 +889,7 @@ function drawSetup(body) {
     const cast = watch ? watchCast(player, foes) : foes;
     const spectators = () => chosenSpectators(cast, everyone.map(p => p.record));
     const people = [...sides.player.people.map(p => ({ ...p, side: 'player' })), ...sides.foe.people.map(p => ({ ...p, side: 'foe' }))]
-        .map(p => ({ id: p.id, name: keyOf(p.record) || 'You', side: p.side, basic: !isGeneric(p.record), data: startData(p.record, type) }));
+        .map(p => ({ id: p.id, name: keyOf(p.record) || 'You', side: p.side, basic: !isGeneric(p.record), boss: Boolean(p.record?.boss), data: startData(p.record, type) }));
     const foeRecords = sides.foe.people.map(p => p.record);
     const allyRecords = sides.player.people.slice(1).map(p => p.record);
     // Kept as one object from drawing to drawing: what was said before the fight, and a reply on its way, hang on it.
@@ -1092,7 +982,11 @@ function drawSetup(body) {
         const full = foeRecords.length >= MAX_GENERIC_SIDE;
         const select = el('select', 'text_pole');
         select.append(new Option(!classes.length ? 'None yet: make some under Modules, Combat, Enemies' : full ? `Their side is full (${MAX_GENERIC_SIDE})` : 'Pick a type of enemy...', ''));
-        for (const c of classes) { const o = new Option(c.name, c.id); o.title = c.note || ''; select.append(o); }
+        // Bosses are a group of their own under the ordinary ones.
+        const option = (c) => { const o = new Option(c.boss ? `${c.name} (boss)` : c.name, c.id); o.title = c.note || ''; return o; };
+        select.append(...classes.filter(c => !c.boss).map(option));
+        const bosses = classes.filter(c => c.boss);
+        if (bosses.length) { const group = el('optgroup'); group.label = 'Bosses'; group.append(...bosses.map(option)); select.append(group); }
         select.disabled = !classes.length || full;
         select.addEventListener('change', () => { if (select.value) show(sides.foe.addClass(select.value)); });
         label.append(select);
@@ -1211,8 +1105,8 @@ function peopleFor(type, player, foe, allies = [], more = []) {
     return [
         { id: 'player', name: player.name || 'You', side: 'player', basic: true, data: startData(player, type) },
         ...allies.map(r => ({ id: r.id, name: keyOf(r), side: 'player', basic: !isGeneric(r), data: startData(r, type) })),
-        { id: foe.id, name: keyOf(foe), side: 'foe', basic: !isGeneric(foe), data: startData(foe, type) },
-        ...more.map(r => ({ id: r.id, name: keyOf(r), side: 'foe', basic: !isGeneric(r), data: startData(r, type) })),
+        { id: foe.id, name: keyOf(foe), side: 'foe', basic: !isGeneric(foe), boss: Boolean(foe.boss), data: startData(foe, type) },
+        ...more.map(r => ({ id: r.id, name: keyOf(r), side: 'foe', basic: !isGeneric(r), boss: Boolean(r.boss), data: startData(r, type) })),
     ];
 }
 
@@ -1220,7 +1114,9 @@ function peopleFor(type, player, foe, allies = [], more = []) {
 function genericGearNote(record, type) {
     const weapon = getTypeData(record, type.dataKey).weapon;
     const what = weapon?.name ? `its ${weapon.name}` : 'its basic attacks';
-    return el('small', 'notes', `A ${record.className || 'generic enemy'} with no character card. It fights with ${what} and its class's numbers, at full health, and nothing about it is kept after the fight.${record.note ? ` ${record.note}` : ''}`);
+    const known = new Map((type.abilities || []).map(a => [a.id, a.label]));
+    const skills = record.boss ? (getTypeData(record, type.dataKey).abilities || []).map(id => known.get(id)).filter(Boolean) : [];
+    return el('small', 'notes', `${record.boss ? `A boss.${skills.length ? ` Skills: ${skills.join(', ')}.` : ''} ` : ''}A ${record.className || 'generic enemy'} with no character card. It fights with ${what} and its class's numbers, at full health, and nothing about it is kept after the fight.${record.note ? ` ${record.note}` : ''}`);
 }
 
 /** Starts the fight as set up. */
@@ -1349,7 +1245,7 @@ export async function beginMissionFight(m) {
     if (session && !session.state.over) return { ok: false, reason: 'There is still a fight going on in the Combat window. Finish it first.' };
     const people = [
         ...m.party.map(p => ({ id: p.id, name: keyOf(p.record) || 'You', side: 'player', basic: true, data: startData(p.record, type, p) })),
-        ...m.foes.map(r => ({ id: r.id, name: keyOf(r), side: 'foe', basic: false, data: startData(r, type) })),
+        ...m.foes.map(r => ({ id: r.id, name: keyOf(r), side: 'foe', basic: false, boss: Boolean(r.boss), data: startData(r, type) })),
     ];
     const rows = difficultyRows(type);
     const row = rows.find(r => Number(r.level) === m.level) || rows.find(r => !Number(r.mod)) || rows[0];
@@ -1439,7 +1335,7 @@ function beginWatch() {
     const records = new Map();
     const people = [];
     a.forEach((r, i) => { records.set(`a${i + 1}`, r); people.push({ id: `a${i + 1}`, name: keyOf(r), side: 'player', basic: !isGeneric(r), data: startData(r, type) }); });
-    b.forEach((r, i) => { records.set(`b${i + 1}`, r); people.push({ id: `b${i + 1}`, name: keyOf(r), side: 'foe', basic: !isGeneric(r), data: startData(r, type) }); });
+    b.forEach((r, i) => { records.set(`b${i + 1}`, r); people.push({ id: `b${i + 1}`, name: keyOf(r), side: 'foe', basic: !isGeneric(r), boss: Boolean(r.boss), data: startData(r, type) }); });
     rememberJoiners([...a, ...b].map(r => keyOf(r)));
     const state = startFight(type, people, { mode, diff: 0, seed: setupSeed, poolScale: 1, crowding: Boolean(ready.crowding), aiFlee: Boolean(ready.aiFlee) });
     ready = null;

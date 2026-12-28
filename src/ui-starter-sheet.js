@@ -108,7 +108,7 @@ export function sheetGate(type, records, { level = 1, onDone }) {
     go.type = 'button';
     go.addEventListener('click', () => {
         const cards = (getSettings().characters || []).filter(c => hasTypeData(c, type.dataKey)).map(c => getTypeData(c, type.dataKey));
-        const enemies = genericClasses(type.id).map(genericSheet);
+        const enemies = genericClasses(type.id).filter(c => !c.boss).map(genericSheet);
         for (const r of missing) {
             const p = picks.get(r) || {};
             giveSheet(r, type, starterSheet(type, { cards, enemies, level: p.level || start, build: p.build, prof: p.prof, faction: p.faction || '' }));

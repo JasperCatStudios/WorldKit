@@ -1,5 +1,6 @@
 import { AREA_SHAPES } from './combat-area.js';
 import { chancePercent } from './combat-abilities.js';
+import { MOVES, isMove } from './combat-moves.js';
 import { madeAgainst } from './combat-weapon-traits.js';
 
 /**
@@ -37,6 +38,7 @@ export function effectFacts(type, a, { onMap = true } = {}) {
     if (n('heal') > 0) out.push(`Heals ${pct(e.heal)} of full health (not in a spar).`);
     if (n('evade') > 0) out.push(`${pct(e.evade)} chance to dodge the next blow.`);
     if (e.buff && Object.keys(e.buff).length) out.push(`${buffWords(type, e.buff)} for a friend, for a turn.`);
+    if (isMove(e.move)) out.push(`${MOVES[e.move].where} Only on a battlefield map.`);
     if (e.again) out.push('A friend who has acted may act again.');
     const area = AREA_SHAPES[e.area];
     if (area) out.push(`Also catches ${onMap ? area.where : area.others === 1 ? 'one more foe' : `up to ${area.others} more foes`}, at ${pct(area.share)} strength.`);

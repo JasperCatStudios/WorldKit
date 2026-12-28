@@ -175,7 +175,7 @@ function letLoose(type, state, actor) {
     r.spent = true;
     if (r.form) takeForm(type, actor); else holdAt(type, actor, step.id, step.label);
     const events = [{ ...(r.form ? { turned: true } : {}), actor: actor.id, target: actor.id, action: RELEASE, label: actor.weaponName || step.label, ability: true, release: true, healed: 0, braced: 0, pool: 'health', band: '', taken: 0, down: false, form: step.label }];
-    state.log.push(...events);
+    jot(state, ...events);
     return { ok: true, free: true, events };
 }
 
@@ -709,7 +709,7 @@ function weaponPrice(state, actor, blow) {
 /** On a map the price is paid after the answer to the blow: actOnMap asks for it. */
 export function payForWeapon(state, id, blow) {
     const events = weaponPrice(state, state.fighters[id], blow);
-    state.log.push(...events);
+    jot(state, ...events);
     return events;
 }
 
@@ -728,7 +728,7 @@ export function openTurn(state, fighter) {
     const best = Math.max(0, ...(fighter.gearActions?.mend || []).map(m => (m.crest && crest(m.crest) ? m.crestShare : m.share)));
     const healed = healFighter(fighter, best);
     if (healed > 0) events.push(ownEvent(fighter, { label: fighter.weaponName || 'The weapon', healed }));
-    state.log.push(...events);
+    jot(state, ...events);
     return events;
 }
 
@@ -929,7 +929,7 @@ function advance(state) {
         // A guard holds until its owner next acts; a turn lost to a stun counts as that turn.
         if (next.guarding) { if (next.guarding.fresh) next.guarding.fresh = false; else next.guarding = null; }
         state.turnNo = (state.turnNo || 0) + 1;
-        state.log.push(lostTurn(next, bound));
+        jot(state, lostTurn(next, bound));
         tickEffects(state, next);
         if (bound) next.brokeLoose = true;
     }
@@ -976,7 +976,7 @@ export function concede(state, side, reason) {
     if (!state || state.over) return false;
     const left = livingOf(state, side);
     for (const f of left) f.down = true;
-    if (left.length) state.log.push({ actor: left[0].id, skip: true, reason: reason || `${left[0].name}'s side gives up the field.` });
+    if (left.length) jot(state, { actor: left[0].id, skip: true, reason: reason || `${left[0].name}'s side gives up the field.` });
     return checkOver(state);
 }
 
@@ -1028,7 +1028,7 @@ export function counterStrike(type, state, fromId, toId) {
         ...(poisoned ? { poisoned: true } : {}),
         ...(met ? met.note : {}),
     };
-    state.log.push(event);
+    jot(state, event);
     checkOver(state);
     return [event];
 }
@@ -1070,7 +1070,7 @@ export function startFight(type, people, opts = {}) {
         picked.push(...sharedAbilities(type, view, p.name, picked));
         const gated = gatedAbilities(gearRules(type), abilityList(type), picked, loadout);
         const fighter = {
-            id: p.id, name: p.name, side: p.side === 'player' ? 'player' : 'foe', view, down: false,
+            id: p.id, name: p.name, side: p.side === 'player' ? 'player' : 'foe', view, down: false, ...(p.boss ? { boss: true } : {}),
             // A fighter who holds gear but was given no old-style weapon still names a proficiency, so the
             // weapon is the attack and the world's other basic attacks are not offered beside it.
             weapon: p.weapon || (loadout.main.default ? null : { name: loadout.main.name, prof: loadout.main.prof, power: 0 }),
@@ -1216,7 +1216,7 @@ export function takeTurn(type, state, actionKey, targetId) {
         mendBody(state, actor, first);
         if (actor.holding && biteDown(state, actor, first)) {
             actor.turns = (actor.turns || 0) + 1;
-            state.log.push(...first);
+            jot(state, ...first);
             endTurn(state, actor);
             return { ok: true, events: first };
         }
@@ -1262,7 +1262,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             healed, braced: block > 0 ? block : 0, ...(evade > 0 ? { evading: evade } : {}), pool: 'health', band: '', taken: 0, down: false,
             ...(action.form ? { form: action.form.label } : {}), ...(cured ? { cured: true } : {}),
         });
-        state.log.push(...events);
+        jot(state, ...events);
         endTurn(state, actor);
         return { ok: true, events };
     }
@@ -1285,7 +1285,8 @@ export function takeTurn(type, state, actionKey, targetId) {
             if (fires(ab, actor.view, target.view, state.rng)) first.push(ab);
         }
         const ignored = Math.max(0, ...first.map(ab => Number(ab.effect?.ignoreDef) || 0));
-        const result = resolveAttack(type, actor.view, target.view, blowOf(actor, action, off, ignored), { holds: target.holds, rng: state.rng, diff: playerDiff(state, actor) + edge.hit + press + (bodyFor(actor, target) ? weakHit(target, bodyFor(actor, target), action) : 0), gear: off ? off.gear : action.gear });
+        const dealt = blowOf(actor, action, off, ignored);
+        const result = resolveAttack(type, actor.view, target.view, dealt, { holds: target.holds, rng: state.rng, diff: playerDiff(state, actor) + edge.hit + press + (bodyFor(actor, target) ? weakHit(target, bodyFor(actor, target), action) : 0), gear: off ? off.gear : action.gear });
         let damage = result.damage;
         const notes = [];
         let braceUsed = false;
@@ -1369,6 +1370,7 @@ export function takeTurn(type, state, actionKey, targetId) {
             damage, margin: result.margin, advantage: result.element ? [...result.advantage.labels, result.element.label] : result.advantage.labels,
             pool: applied.pool, taken: applied.taken, down: applied.down,
             passives: notes, blocked: Math.round(blocked * 100), healed, drained,
+            ...(damage > 0 && dealt.ignoreDef > 0 ? { ignored: Math.round(dealt.ignoreDef * 100) } : {}),
             ...(opening ? { opening: true } : {}),
             ...(dodgedBlow ? { evaded: true } : {}),
             ...(kept > 0 ? { stored: Math.round(weightOf(target) * 100) } : {}),
@@ -1451,7 +1453,7 @@ export function takeTurn(type, state, actionKey, targetId) {
     }
     if (!state.tactical) events.push(...weaponPrice(state, actor, action));
     engage(state, actor, target);
-    state.log.push(...events);
+    jot(state, ...events);
     endTurn(state, actor);
     return { ok: true, events };
 }
@@ -1493,7 +1495,7 @@ function guardAlly(state, actor, allyId) {
         actor: actor.id, target: ally.id, action: 'guard', label: 'Guard', guard: true, braced: block,
         pool: 'health', band: '', taken: 0, down: false,
     }];
-    state.log.push(...events);
+    jot(state, ...events);
     endTurn(state, actor);
     return { ok: true, events };
 }
@@ -1501,11 +1503,22 @@ function guardAlly(state, actor, allyId) {
 /** What a fighter can do for a friend, whether or not one is near. */
 export const supportsOf = (fighter, mode = 'fight') => supportActions(activeAbilities(fighter)).filter(a => mode !== 'spar' || !(a.effect.heal > 0));
 
+/** Writes events into the fight's log, each with the round it happened in, so the report can tell one round from the next. */
+export function jot(state, ...events) {
+    for (const e of events) { if (e.round === undefined) e.round = state.round; state.log.push(e); }
+}
+
 /** Why this cannot be done for that friend, or '' when it can. */
 export function supportBlocked(state, actor, action, ally) {
     if (!ally || ally.id === actor.id || ally.side !== actor.side || ally.down || ally.fled) return 'Pick a friend who is still standing.';
     if (!canPay(actor.view, action)) return 'Not enough left to pay for that.';
     if (!inReach(state, actor, ally, action)) return action.range?.[1] > 1 ? 'They are too far away.' : 'Stand next to them first.';
+    if (action.effect.move) {
+        if (typeof state.shiftFor !== 'function') return 'That needs a battlefield map.';
+        if (ally.held) return `${ally.name} is held fast.`;
+        if (bodyOf(activeAbilities(ally))) return `${ally.name} is too big to move.`;
+        if (!state.shiftFor(actor.id, ally.id, action.effect.move)) return 'There is no room for that here.';
+    }
     if (action.effect.heal > 0) {
         if (state.mode === 'spar') return 'There is no healing in a spar.';
         if (healthShare(ally) >= 1 && !action.effect.buff && !action.effect.again) return `${ally.name} is not hurt.`;
@@ -1543,12 +1556,14 @@ function supportAlly(type, state, actor, action, allyId) {
     const buff = action.effect.buff || null;
     if (buff) { addEffect(state, ally, { type: 'buff', buff: { ...buff }, label: action.label, left: 1 }); ally.refresh(); }
     if (action.effect.again && !state.tactical) state.encore = ally.id;
+    const moved = action.effect.move ? state.shiftFor(actor.id, ally.id, action.effect.move, true) : null;
     const names = buff ? Object.entries(buff).map(([id, n]) => ({ id, name: (type.stats || []).find(s => s.id === id)?.abbr || id.toUpperCase(), n })) : [];
     const events = [{
         actor: actor.id, target: ally.id, action: action.key.replace(/^mend:/, 'ability:'), label: action.label, support: true, buffs: names, again: Boolean(action.effect.again), ...(healed > 0 ? { healed } : {}), ...(cured ? { cured: true } : {}),
+        ...(moved ? { move: action.effect.move, moved } : {}),
         pool: 'health', band: '', taken: 0, down: false,
     }];
-    state.log.push(...events);
+    jot(state, ...events);
     endTurn(state, actor);
     return { ok: true, events };
 }
@@ -1585,7 +1600,7 @@ function chooseSupport(type, state, actor) {
 export function skipTurn(state, reason) {
     if (!state || state.over) return { ok: false, reason: 'The fight is over.' };
     const actor = currentActor(state);
-    state.log.push({ actor: actor?.id, skip: true, reason: reason || 'Cannot act.' });
+    jot(state, { actor: actor?.id, skip: true, reason: reason || 'Cannot act.' });
     endTurn(state, actor);
     return { ok: true };
 }
@@ -1680,7 +1695,7 @@ function useTool(type, state, actor, itemId, targetId) {
         }
         events.push(ev);
     }
-    state.log.push(...events);
+    jot(state, ...events);
     endTurn(state, actor);
     return { ok: true, events };
 }
@@ -1773,7 +1788,7 @@ export function attemptFlee(type, state) {
             events.push({ ...ev, escaped: true, clean });
         }
     }
-    state.log.push(...events);
+    jot(state, ...events);
     endTurn(state, actor);
     return { ok: true, events, escaped: Boolean(actor.fled) };
 }

@@ -1133,6 +1133,14 @@ Fire Emblem, Bleach, Black Clover and Attack on Titan each bring a list of bandi
 
 The Fire Emblem list has two halves. The first is for school days, on the scale the game starts its students on (Strength about 10). The second, from Veteran Soldier on, is for the war years, on the scale of characters who have grown as far as they can (Strength about 60). If your sheets sit somewhere else, make your own or change these.
 
+**Bosses**
+
+Every world has bosses among its generic enemies, each with a set of skills. They are under **Bosses** in the list beside the battlefield and carry a red **Boss** mark in the fight. Whoever waits at the end of a mission is marked too. If you changed a world's enemies before, your list was left alone: press **Add bosses** (it says how many) under **Modules, Combat, Enemies** to get them. Any class of your own becomes a boss with the **Boss** box.
+
+**What the story is told**
+
+**Send to story** passes on the whole fight, round by round: which skill fired and what it did, wards that caught a blow, who was moved where, and which enemy was a boss, with its skills. Only a very long fight (over 24,000 characters) loses lines, and then from its middle, never the end.
+
 **Portraits for generic enemies**
 
 Under **Modules, Combat, Enemies**, open a class: its portrait is at the top, with the same buttons a character's has (**Browse...**, the wand to generate, the arrows, the bin, **Find lost**). Every enemy of that class fights with it. A class's portraits are kept by its world and its id, not its name, so renaming the class keeps them, and deleting a class and making it again under the same name brings them back. Saving the class's numbers never changes its portrait. They are protected like character portraits: two open copies of SillyTavern do not lose each other's, and **Delete all character portraits** leaves them alone.
@@ -1199,6 +1207,7 @@ To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New 
 - **What an ability really does** is written out when you point at it: how much, how often for this character, and when. These lines are made from its rules, so they are right for your own abilities too.
 - **Luna** ignores half of the foe's defence, and **Sol** gives back half of the damage as health. The chance is a quarter of Dexterity: 10% at 40, 20% at 80. They are **specials**: one blow carries one of them at most. In **Techniques** you can tick **A special** and set **Ignores defence** on an ability of your own.
 - **A weapon's Special** is a passive ability that whoever holds the weapon has.
+- **Moves (map only)**: a support ability can put a friend somewhere else. Fire Emblem has five: **Shove** (1 tile away from you), **Smite** (2 tiles, or 1 when the second is not free), **Swap** (you trade places), **Reposition** (to your other side) and **Draw Back** (you step back and they come along). Stand beside the friend and press the button with their name; its tooltip says where they will end up. It takes your turn, and they keep theirs. It needs free ground they can stand on, and Titans cannot be moved. Friends the computer plays use these to pull somebody badly hurt out of reach. Smite used to be a punch: that art is now called **Bombard**.
 - **Stores**, **Pays out** and **Binds** can be given to any ability in **Techniques**. A ward that *stores* keeps a share of what it blocks: you carry it, and the more you carry the fewer steps you have and the easier you are to hit. A blow that *pays out* adds all of it and frees you. A blow that *binds* may cost whoever it hurts their next turn: they cannot move, strike back or give chase, and are easier to hit until it has passed. They always get a turn of their own before they can be bound again. **Reaches** says how many tiles off an ability can be used.
 - **Bleach**: a fight starts with the blade sealed. **Release** lets it go one step further (Shikai, Bankai, Resurrección, Fullbring, Complete Fullbring), once a turn, and does not use the turn. Flash steps decide how far somebody moves. Anybody trained in Kidō, Bakudō or Zanjutsu knows a few spells and sword forms by their rank, on top of the abilities you pick.
 - **Fire Emblem**: somebody with the ability **Beast Form** or **Demonic Beast** can turn once a fight (**Become: ...**). It is free, lasts until the fight is over, changes their stats and puts claws in their hands. A home-made ability can do the same. A picture named after them and the form (`Edgar Beast.idle.webp`) is used when there is one.

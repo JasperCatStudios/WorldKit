@@ -114,6 +114,7 @@ const foeRecords = (w, ids, scale, taken = []) => {
     for (const r of records) r.combat = { ...r.combat, types: { ...r.combat?.types, [w.type.dataKey]: fitFoe(w.type, getTypeData(r, w.type.dataKey), scale) } };
     return records;
 };
+const spotOfBoss = (mission, run) => core.spotOf(mission, run.at)?.kind === 'boss';
 const foesText = (w, ids) => genericSummary([...new Set(ids)].map(classId => ({ classId, count: ids.filter(x => x === classId).length })), w.classes);
 
 /** How the party does at a kind of test: who is best at it and their chance. The enemies of the mission set the bar. */
@@ -968,6 +969,9 @@ function drawMap(win, ctx, w, mission, run, news = '') {
             const no = core.beginFight(run);
             const place = run.at;
             const foes = foeRecords(w, core.foesHere(run), runScale(w, mission, run), run.party.map(p => p.name));
+            // Whoever waits at the end is marked as the boss, whatever class they are.
+            const chief = spotOfBoss(mission, run) && foes.find(r => r.classId === mission.boss.id);
+            for (const r of foes) if (r === chief) r.boss = true; else delete r.boss;
             const out = await beginMissionFight({
                 token: token(), foes, later: true, level: core.difficultyOf(run.difficulty).level,
                 ease: core.fightTerms(mission, run), edge: core.edgeHere(mission, run), maps: mission.fightMaps,

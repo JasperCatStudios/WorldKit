@@ -36,7 +36,7 @@ function turns(type, abilitiesA, abilitiesB, { key, mode = 'fight', hurtA = 1, h
     }
     return out;
 }
-const EFFECTS = new Set(['dmgMult', 'missingBonus', 'drain', 'ignoreDef', 'block', 'heal', 'counter', 'store', 'payout', 'bind', 'area', 'buff', 'again', 'weak', 'cut', 'pierce', 'grab', 'bite']);
+const EFFECTS = new Set(['dmgMult', 'missingBonus', 'drain', 'ignoreDef', 'block', 'heal', 'counter', 'store', 'payout', 'bind', 'area', 'buff', 'again', 'weak', 'cut', 'pierce', 'grab', 'bite', 'move']);
 const total = (runs, who = 'a') => runs.reduce((n, r) => n + r.events.filter(e => e.actor === who && e.target === 'b' && !e.splash).reduce((m, e) => m + (e.damage || 0), 0), 0);
 
 for (const type of Object.values(BUILTIN_TYPES)) {
@@ -68,6 +68,8 @@ for (const type of Object.values(BUILTIN_TYPES)) {
                 const p = state.fighters.d.view.pools.health; p.cur = Math.ceil(p.max / 2);
                 state.turn = state.order.indexOf('a');
                 const before = { ...state.fighters.d.view.stats };
+                // Moving a friend needs a map: combat-moves.test.mjs has those.
+                if (e.move) { assert.match(takeTurn(world, state, key, 'd').reason, /map/, at); continue; }
                 const r = takeTurn(world, state, key, 'd');
                 assert.ok(r.ok, `${at}: ${r.reason}`);
                 for (const [id, n] of Object.entries(e.buff || {})) if (id !== 'mov') assert.equal(state.fighters.d.view.stats[id], before[id] + n, `${at} ${id}`);

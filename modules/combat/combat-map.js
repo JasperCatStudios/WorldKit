@@ -8,7 +8,8 @@ import {
     attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, hitNames, swingNames, stepNames, downNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
     shotOf, walkArrow, aimArrow, areaTiles,
 } from '../../src/combat-map-core.js';
-import { unitBadge } from '../../src/ui-unit-badge.js';
+import { moveWords } from '../../src/combat-moves.js';
+import { bossTag, unitBadge } from '../../src/ui-unit-badge.js';
 import { UNIT_LABELS, unitType, hasUnitTypes } from '../../src/combat-mov.js';
 import { standIn } from '../../src/combat-standin.js';
 import { paintFace, whenLost } from '../../src/portrait-face.js';
@@ -216,7 +217,7 @@ export function createMapView(ctx) {
         hp.append(num, track);
         const icon = el('span', `wk-map-icon is-${p.style}`, ICONS[p.style]);
         const badge = unitBadge(type, state.fighters[id].view);
-        piece.append(body, icon, ...(badge ? [badge] : []), hp);
+        piece.append(body, icon, ...(badge ? [badge] : []), ...(state.fighters[id].boss ? [bossTag()] : []), hp);
         pieces[id] = { piece, body, num, fill, icon };
         field.append(piece);
     }
@@ -261,7 +262,7 @@ export function createMapView(ctx) {
             c.toggle('is-done', !f.down && f.side === board.phase && board.units[id].acted && !state.over);
             c.toggle('is-picked', sel?.id === id);
             c.toggle('is-poisoned', !f.down && isPoisoned(f));
-            pieces[id].piece.setAttribute('aria-label', `${f.name}, ${percent(health[id], maxOf(id))}%${!f.down && isPoisoned(f) ? ', poisoned' : ''}`);
+            pieces[id].piece.setAttribute('aria-label', `${f.name}${f.boss ? ', boss' : ''}, ${percent(health[id], maxOf(id))}%${!f.down && isPoisoned(f) ? ', poisoned' : ''}`);
         }
     }
 
@@ -327,6 +328,7 @@ export function createMapView(ctx) {
         const name = el('b', '', f.name);
         const badge = unitBadge(type, f.view);
         if (badge) name.prepend(badge);
+        if (f.boss) name.append(bossTag());
         text.append(name, ...extra.map(x => el('span', '', x)));
         box.append(face, text);
         return box;
@@ -508,8 +510,10 @@ export function createMapView(ctx) {
                 const was = { x: now.x, y: now.y };
                 Object.assign(now, { x: sel.at.x, y: sel.at.y });
                 const why = supportBlocked(state, f, a, friend);
+                // Where it would put them, said before it is done.
+                const goes = a.effect.move && !why ? `${f.name} ${moveWords(a.effect.move, f.side, friend.name, state.shiftFor(f.id, friend.id, a.effect.move))}. ` : '';
                 Object.assign(now, was);
-                const b = button(`${a.label}: ${friend.name}`, why || `${a.desc} Takes the turn.`, () => commit({ action: a.key, targetId: friend.id }), 'is-ability is-support');
+                const b = button(`${a.label}: ${friend.name}`, why || `${goes || a.desc} ${a.effect.move ? `${friend.name} keeps their own turn. ` : ''}Takes the turn.`.replace(/ {2,}/g, ' '), () => commit({ action: a.key, targetId: friend.id }), 'is-ability is-support');
                 b.disabled = Boolean(why);
                 acts.append(b);
             }
@@ -568,6 +572,7 @@ export function createMapView(ctx) {
     function apply(e) {
         const word = [];
         if (e.release) return [[e.actor, `${e.form}!`, 'is-crit is-word']];
+        if (e.moved) return [[e.target, `${e.label}!`, 'is-heal is-word']];
         if (e.support && !(e.healed > 0)) return [[e.target, e.again ? 'Again!' : e.buffs.length > 2 ? 'All up!' : e.buffs.map(b => `${b.name} +${b.n}`).join(' '), 'is-heal is-word']];
         if (e.flee) return e.cutDown ? word : [[e.actor, e.escaped ? 'Got away' : 'Caught', 'is-miss']];
         const hit = state.fighters[e.target];
@@ -600,6 +605,7 @@ export function createMapView(ctx) {
         const ward = at && (e.passives || []).find(n => effectFor([n], 'effect'));
         if (ward) showEffect(at, [ward], { ms: 1 / speed, mirrored: !mirrored });
         if (at && (isBlow(e) || e.healed > 0 || e.mended > 0 || e.poison || e.recoil || e.release || (e.target === e.actor && (e.braced > 0 || e.evading > 0)))) { showEffect(at, names, { ms: 1 / speed, mirrored }); hear(names); }
+        else if (e.moved) for (const m of e.moved) hear(stepNames(state.fighters[m.id]), { ms: 400 });
         else if (e.support) hear([e.again ? 'dance' : 'rally']);
         else if (e.guard) hear(['defend']);
         else if (e.tool) hear([e.toolType === 'stun' && e.landed ? 'stun' : e.toolType === 'smoke' || e.toolType === 'blind' ? 'smoke' : e.toolType === 'damage' ? 'fire crit' : 'miss']);
@@ -705,6 +711,7 @@ export function createMapView(ctx) {
                 await nap(140);
             }
             land(e, (id) => pieces[id]?.piece, b && a && board.units[e.actor].x > board.units[e.target].x);
+            for (const m of e.moved || []) putAt(m.id, m.to);
             for (const [id, text, look] of apply(e)) { floatText(pieces[id].piece, text, look); drawHealth(id); }
             if (b && (e.down || e.escaped)) b.piece.classList.add('is-gone');
             await nap(330);
@@ -974,6 +981,7 @@ export function setupBoard({ type, state, map, shown, person, onPick, add, alone
         if (f) b.append(el('span', 'wk-map-icon', ICONS[weaponStyle(f)]));
         const badge = f && unitBadge(type, f.view);
         if (badge) b.append(badge);
+        if (f?.boss) b.append(bossTag());
         b.append(el('span', 'wk-map-name', name));
         place(b, at);
     };

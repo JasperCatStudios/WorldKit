@@ -95,8 +95,8 @@ export const FE_ABILITIES = Object.freeze([
       effect: { block: 0.8 }, desc: 'Plant your feet like a fortress and take almost nothing.' },
 
     // Combat Arts: modest weapon arts. Cost 0.5 Energy for each point of power above basic (5).
-    { id: 'smite', label: 'Smite', category: 'Combat Arts', kind: 'active', prof: 'brawling', power: 8,
-      cost: { pool: 'guard', amount: 6 }, desc: 'A hard shoulder-charge that staggers the foe.' },
+    { id: 'bombard', label: 'Bombard', category: 'Combat Arts', kind: 'active', prof: 'brawling', power: 8,
+      cost: { pool: 'guard', amount: 6 }, desc: 'Both fists at once, with the whole body behind them.' },
     { id: 'windsweep', label: 'Windsweep', category: 'Combat Arts', kind: 'active', prof: 'sword', power: 8,
       cost: { pool: 'guard', amount: 6 }, effect: { area: 'around' }, desc: 'A wide arc that cuts the air as much as the foe.' },
     { id: 'grounder', label: 'Grounder', category: 'Combat Arts', kind: 'active', prof: 'sword', power: 9,
@@ -178,6 +178,13 @@ export const FE_ABILITIES = Object.freeze([
       effect: { buff: { str: 6, mag: 6, dex: 6, spd: 6, lck: 6, def: 6, res: 6, mov: 1 } }, desc: 'A little of everything for a friend beside you, for a turn: +6, and MOV +1.' },
     { id: 'rally_spectrum', label: 'Rally Spectrum', category: 'Rally and Dance', kind: 'support',
       effect: { buff: { str: 12, mag: 12, dex: 12, spd: 12, lck: 12, def: 12, res: 12 } }, desc: 'The great rally: everything but MOV +12 for a friend beside you, for a turn.' },
+
+    // Movement: a turn spent on where a friend stands (combat-moves.js). Free, and the friend keeps their own turn.
+    { id: 'shove', label: 'Shove', category: 'Movement', kind: 'support', effect: { move: 'shove' }, desc: 'A firm push gets a friend one step further.' },
+    { id: 'smite', label: 'Smite', category: 'Movement', kind: 'support', effect: { move: 'smite' }, desc: 'A running shoulder sends a friend flying two steps ahead.' },
+    { id: 'swap', label: 'Swap', category: 'Movement', kind: 'support', effect: { move: 'swap' }, desc: 'Step into a friend\'s place while they take yours.' },
+    { id: 'reposition', label: 'Reposition', category: 'Movement', kind: 'support', effect: { move: 'reposition' }, desc: 'Haul a friend past you, to your other side.' },
+    { id: 'draw_back', label: 'Draw Back', category: 'Movement', kind: 'support', effect: { move: 'drawBack' }, desc: 'Fall back a step and pull a friend along with you.' },
 
     // Turning into something else: free, once, and until the fight is over. A picture named after them and the form
     // ("Edgar Beast") is used when there is one.

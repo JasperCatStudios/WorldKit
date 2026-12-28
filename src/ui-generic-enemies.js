@@ -2,7 +2,9 @@ import { getSettings } from './settings.js';
 import { activeCombatType, genericClasses, saveGenericClassFor, addGenericClassFor, removeGenericClassFor, isCombatDisabled, personaRecordFor, enemyPortraitHolder } from './combat-access.js';
 import { buildPortraitBlock } from './ui-portrait.js';
 import { standInFace } from './combat-standin.js';
-import { blankGenericClass, normalizeGenericClass, MAX_GENERIC_CLASSES } from './combat-generic.js';
+import { starterEnemies } from './combat-enemies.js';
+import { bossTag } from './ui-unit-badge.js';
+import { missingBosses, blankGenericClass, normalizeGenericClass, MAX_GENERIC_CLASSES } from './combat-generic.js';
 import { ladderOf, project } from './combat-roles.js';
 import { detectLegacy, legacyPreviewData } from './combat-migrate.js';
 import { getPlayerCard } from './status-logic.js';
@@ -123,6 +125,18 @@ export function renderGenericEnemies(host, rerender) {
     addRow.append(nameBox, copyFrom, add);
     host.append(addRow);
 
+    // A list somebody changed is theirs, so bosses that came later are offered, not put in.
+    const bosses = missingBosses(classes, starterEnemies(type.id)).slice(0, MAX_GENERIC_CLASSES - classes.length);
+    if (bosses.length) {
+        const more = el('button', 'menu_button', `Add ${bosses.length} boss${bosses.length === 1 ? '' : 'es'}`);
+        more.type = 'button';
+        more.title = `Bosses that come with ${type.name}: ${bosses.map(b => b.name).join(', ')}. Your own classes stay as they are.`;
+        more.addEventListener('click', () => { for (const b of bosses) saveGenericClassFor(type.id, b); rerender(); });
+        const row = el('div', 'sillynpc-actions snpc-generic-add');
+        row.append(more);
+        host.append(row);
+    }
+
     if (!classes.length) {
         host.append(el('p', 'notes', 'No classes yet.'));
         return;
@@ -147,7 +161,7 @@ function classEditor(type, saved, rerender, sources = []) {
     const summary = el('summary', 'snpc-generic-summary');
     const shown = (type.stats || []).filter(s => draft.stats[s.id] !== undefined).slice(0, 4)
         .map(s => `${s.abbr || s.label} ${draft.stats[s.id]}`).join(', ');
-    summary.append(el('b', '', saved.name), el('small', 'notes', shown ? ` ${shown}` : ' world defaults'));
+    summary.append(el('b', '', saved.name), ...(saved.boss ? [bossTag()] : []), el('small', 'notes', shown ? ` ${shown}` : ' world defaults'));
     box.append(summary);
 
     // The class's portrait, worn by every enemy of the class in a fight. The same block a character has (Browse,
@@ -187,6 +201,12 @@ function classEditor(type, saved, rerender, sources = []) {
     note.placeholder = 'What they are, for you (optional)';
     note.addEventListener('input', () => { draft.note = note.value; });
     box.append(field('Note', note));
+
+    const boss = el('input');
+    boss.type = 'checkbox';
+    boss.checked = Boolean(draft.boss);
+    boss.addEventListener('change', () => { if (boss.checked) draft.boss = true; else delete draft.boss; });
+    box.append(field('Boss', boss, 'Marked as a boss in the fight and in the report the story gets. Give it abilities below.'));
 
     // The world's stats, each with its default shown when left blank.
     const stats = el('div', 'snpc-generic-grid');

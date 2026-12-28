@@ -56,7 +56,7 @@ export function buildDungeonRequest({ world, words, classes, level, wish = '', i
  "name": "up to 5 words", "blurb": "one or two sentences: what is wrong there, and why somebody has to go",
  "look": one of ${JSON.stringify(MISSION_LOOKS)},
  "newMonsters": [${invent ? '{ "name": "", "like": "id of the listed enemy it fights and looks like", "strength": "weaker" | "same" | "stronger" | "boss", "note": "one short sentence" }' : ''}],
- "monsters": ["3 or 4 ids from the list${invent ? ', or names of your new monsters' : ''}"],
+ "monsters": ["3 or 4 ids from the list${invent ? ', or names of your new monsters' : ''}, no bosses"],
  "boss": "one id${invent ? ' or new name' : ''}, the strongest one",
  "rooms": { "fight": ["6 room names of 2 to 4 words"], "treasure": ["4"], "event": ["4"], "rest": ["2"], "boss": "1 name", "entrance": ["2"] },
  "events": [ 4 of { "text": "what the party finds, one or two sentences", "options": [ 2 or 3 of { "label": "what to do, 2 to 5 words", "test": one of ${JSON.stringify([...Object.keys(TESTS), ''])}, "good": { "text": "", "loot": true or false, "heal": 0 to 0.2 }, "bad": { "text": "", "hurt": 0 to 0.15, "fight": true or false } } ] } ],
@@ -68,7 +68,7 @@ export function buildDungeonRequest({ world, words, classes, level, wish = '', i
     ].join('\n\n');
     const user = [
         `Level: about ${level}.`,
-        `The enemies of this world (id: name, level, note):\n${known.map(c => `${c.id}: ${c.name}, level ${levelOf(c)}${c.note ? `, ${text(c.note, 90)}` : ''}`).join('\n')}`,
+        `The enemies of this world (id: name, level, note):\n${known.map(c => `${c.id}: ${c.name}, level ${levelOf(c)}${c.boss ? ', a boss' : ''}${c.note ? `, ${text(c.note, 90)}` : ''}`).join('\n')}`,
         taken.length ? `There already are: ${taken.slice(0, 30).join('; ')}. Make something different.` : '',
         `What is wanted: ${text(wish, 600) || 'surprise me.'}`,
     ].filter(Boolean).join('\n\n');
@@ -130,7 +130,7 @@ export function monsterFrom(raw, classes, level) {
     if (!base) return null;
     const by = STRENGTH[r.strength] || 1;
     return {
-        ...structuredClone(base), id: '', name, note: text(r.note, 200) || base.note, like: base.like || base.name,
+        ...structuredClone(base), boss: r.strength === 'boss', id: '', name, note: text(r.note, 200) || base.note, like: base.like || base.name,
         stats: Object.fromEntries(Object.entries(base.stats || {}).map(([k, v]) => [k, Number.isInteger(v) ? Math.max(v > 0 ? 1 : 0, Math.round(v * by)) : v * by])),
         meta: { ...base.meta, ...(base.meta?.level !== undefined ? { level: Math.max(1, Math.round(levelOf(base) * by)) } : {}) },
     };
@@ -159,7 +159,8 @@ export function dungeonFrom(answer, { classes, level, taken = [] }) {
     const look = MISSION_LOOKS.includes(r.look) ? r.look : 'cave';
     const finish = (idOf) => {
         const find = (v) => { const w = typeof v === 'string' ? v : obj(v).id || obj(v).name; return fit.find(c => c.id === w || same(c.name, w))?.id || monsters.find(m => same(m.name, w)) && idOf(monsters.find(m => same(m.name, w)).name) || ''; };
-        const enemies = [...new Set(list(r.monsters).map(find).filter(Boolean))].slice(0, 6);
+        const bosses = new Set(fit.filter(c => c.boss).map(c => c.id));
+        const enemies = [...new Set(list(r.monsters).map(find).filter(id => id && !bosses.has(id)))].slice(0, 6);
         return {
             rooms, id, name, level, blurb: text(r.blurb, 240), look, fightMaps: FIGHT_MAPS[look],
             enemies: enemies.map(e => ({ id: e, weight: 1 })), boss: { id: find(r.boss) },
