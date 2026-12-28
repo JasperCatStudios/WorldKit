@@ -13,7 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { STATES_TIDY_RULES } from '../src/internal-states-format.js';
-import { COG_STAND_FIND } from '../src/tracker-themes.js';
+import { COG_STAND_FIND, cardBase, readable } from '../src/tracker-themes.js';
 import { TRACKER_SAVER_SCRIPTS } from '../src/saver-scripts.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,7 +22,7 @@ const read = (rel) => JSON.parse(fs.readFileSync(path.join(regexDir, rel), 'utf8
 const idFor = (name) => { const h = crypto.createHash('sha1').update(`worldkit-default:${name}`).digest('hex'); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`; };
 
 const display = (name, find, replace) => ({
-    id: idFor(name), scriptName: name, findRegex: find, replaceString: replace, trimStrings: [], placement: [2],
+    id: idFor(name), scriptName: name, findRegex: find, replaceString: readable(replace), trimStrings: [], placement: [2],
     disabled: false, markdownOnly: true, promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null,
 });
 
@@ -30,7 +30,7 @@ const display = (name, find, replace) => ({
 const menu = (name, words, accent, rgb) => display(
     name,
     `/<details>\\s{0,100}<summary>([^<]{0,200}?)(${words})([^<]{0,200}?)<\\/summary>((?:(?!<\\/details>)[\\s\\S])*)<\\/details>/g`,
-    `<details style="background:rgba(24,24,37,0.6);border:1px solid #313244;border-left:4px solid ${accent};border-radius:4px;margin:3px 0;"><summary style="background:linear-gradient(90deg, rgba(${rgb},0.25), rgba(${rgb},0.04));padding:10px 14px;font-weight:bold;color:${accent};cursor:pointer;text-transform:uppercase;letter-spacing:0.5px;list-style:none;">$1$2$3</summary><div style="padding:8px 14px 10px;font-size:0.9em;line-height:1.5;color:#cdd6f4;">$4</div></details>`);
+    `<details style="${cardBase('#f5e0dc')}background:rgba(24,24,37,0.6);border:1px solid #313244;border-left:4px solid ${accent};border-radius:4px;margin:3px 0;"><summary style="background:linear-gradient(90deg, rgba(${rgb},0.25), rgba(${rgb},0.04));padding:10px 14px;font-weight:bold;color:${accent};cursor:pointer;text-transform:uppercase;letter-spacing:0.5px;list-style:none;">$1$2$3</summary><div style="padding:8px 14px 10px;font-size:0.9em;line-height:1.5;color:#cdd6f4;">$4</div></details>`);
 
 const TEAL = ['#94e2d5', '148,226,213'];
 const PURPLE = ['#cba6f7', '203,166,247'];
@@ -46,7 +46,8 @@ const states = [
     // the header: a navy bar with a blue rule under it
     display('Worldkit - Internal States Frame',
         '/<details>\\s{0,100}<summary>([^<]{0,200}?INTERNAL STATES[^<]{0,200}?)<\\/summary>/g',
-        '<details open style="margin:8px 0;"><summary style="background:linear-gradient(90deg,#2b2b40,#1e1e2e);border-radius:8px 8px 0 0;padding:14px 16px;border-bottom:2px solid #89b4fa;margin-bottom:6px;cursor:pointer;font-weight:bold;color:#cdd6f4;text-transform:uppercase;letter-spacing:1px;list-style:none;">$1</summary>'),
+        `<details open style="${cardBase('#f5e0dc')}margin:8px 0;">`
+        + '<summary style="background:linear-gradient(90deg,#2b2b40,#1e1e2e);border-radius:8px 8px 0 0;padding:14px 16px;border-bottom:2px solid #89b4fa;margin-bottom:6px;cursor:pointer;font-weight:bold;color:#cdd6f4;text-transform:uppercase;letter-spacing:1px;list-style:none;">$1</summary>'),
     menu('Worldkit - Internal States Menu Agendas and Locations', 'NPC AGENDAS|NPC LOCATIONS|FACTIONS|BONDS', ...TEAL),
     menu('Worldkit - Internal States Menu Chekhov and Thoughts', "QUESTS|CHEKHOV'S GUN|CHEKHOV SEEDS|INTERNAL THOUGHTS|GM'S NOTEBOOK", ...PURPLE),
     menu('Worldkit - Internal States Menu Notebook World Sim and Physics', 'WORLD SIM|PLOT MOMENTUM|DND TASK SIM|PHYSICS, ENGINE &(?:amp;)? WORLD', ...ORANGE),
@@ -65,7 +66,8 @@ const cogSlot = (ref) => `<span class="snpc-cog-undo" data-cog-ref="${ref}"></sp
 const cognition = [
     display('Worldkit - Cognition Frame',
         '/<details>\\s{0,8}<summary>([^<]{0,20}COGNITION[^<]{0,40})<\\/summary>/gi',
-        '<details open style="background:rgba(24,24,37,0.6);border:1px solid #313244;border-left:4px solid #cba6f7;border-radius:4px;margin:3px 0;padding:0 8px 6px;"><summary style="background:linear-gradient(90deg, rgba(203,166,247,0.25), rgba(203,166,247,0.04));margin:0 -8px 4px;padding:10px 14px;font-weight:bold;color:#cba6f7;cursor:pointer;text-transform:uppercase;letter-spacing:0.5px;list-style:none;">$1</summary>'),
+        `<details open style="${cardBase('#f5e0dc')}`
+        + 'background:rgba(24,24,37,0.6);border:1px solid #313244;border-left:4px solid #cba6f7;border-radius:4px;margin:3px 0;padding:0 8px 6px;"><summary style="background:linear-gradient(90deg, rgba(203,166,247,0.25), rgba(203,166,247,0.04));margin:0 -8px 4px;padding:10px 14px;font-weight:bold;color:#cba6f7;cursor:pointer;text-transform:uppercase;letter-spacing:0.5px;list-style:none;">$1</summary>'),
     display('Worldkit - Cognition Deaths', COG_GROUP('death'), cogGroup('#f38ba8', '243,139,168')),
     display('Worldkit - Cognition Closed', COG_GROUP('closed'), cogGroup('#a6e3a1', '166,227,161')),
     display('Worldkit - Cognition Opened', COG_GROUP('loop'), cogGroup('#f9e2af', '249,226,175')),

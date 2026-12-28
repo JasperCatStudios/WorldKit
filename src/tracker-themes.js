@@ -39,16 +39,16 @@ export const THEME_FONTS_URL = 'https://fonts.googleapis.com/css2?family=Anton&f
 
 const PA = { // parchment
     paper: '#f4ebd8', row: '#ece0c8', ink: '#2c1d11', edge: '#7a5c3c', track: '#d8c6a5', soft: '#694e32',
-    red: '#8c2d19', green: '#2f5d3a', gold: '#9a6700', plum: '#6b3f7a', serif: "'Crimson Pro','Georgia',serif", mono: "'JetBrains Mono',monospace",
+    red: '#8c2d19', green: '#2f5d3a', gold: '#7a5000', plum: '#6b3f7a', serif: "'Crimson Pro','Georgia',serif", mono: "'JetBrains Mono',monospace",
 };
 const PE = { // persona
-    ink: '#0d0d10', row: '#17171c', edge: '#3f3f46', track: '#52525b', red: '#e60012', yellow: '#ffea00', white: '#ffffff',
+    ink: '#0d0d10', row: '#17171c', edge: '#3f3f46', track: '#52525b', red: '#e60012', hot: '#ff4d5e', yellow: '#ffea00', white: '#ffffff',
     rose: '#fb7185', sky: '#38bdf8', violet: '#a855f7', mute: '#a1a1aa', sans: "'Inter',sans-serif", head: "'Anton',sans-serif",
 };
 
 const TG = { // tactical glass
-    from: '#0f172a', to: '#1e293b', edge: '#334155', text: '#f8fafc', mute: '#94a3b8', dim: '#64748b',
-    rose: '#f43f5e', sky: '#38bdf8', green: '#10b981', amber: '#f59e0b', mono: "'JetBrains Mono',monospace", sans: "'Inter',sans-serif",
+    from: '#0f172a', to: '#1e293b', edge: '#334155', text: '#f8fafc', mute: '#94a3b8', dim: '#94a3b8',
+    rose: '#fb7185', sky: '#38bdf8', green: '#10b981', amber: '#f59e0b', mono: "'JetBrains Mono',monospace", sans: "'Inter',sans-serif",
 };
 const hexRgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
 
@@ -56,22 +56,32 @@ const skew = (inner, style) => `<span style="${style}transform:skewX(-8deg);disp
 
 /* -------------------------------------------------------------------------- parts */
 
+/**
+ * What every card starts with. A chat theme's text shadow would smear its small letters; a theme that lets words break anywhere would
+ * split names and numbers in a narrow row; and `em` is the colour of names in bold (style.css), so they are readable on this card
+ * whatever colour the chat theme gives them.
+ */
+export const cardBase = (em) => `text-shadow:none;overflow-wrap:break-word;word-break:normal;--snpc-em:${em};`;
+
+/** Small print never gets smaller than can be read on a phone, however many sizes are nested in each other. */
+export const readable = (replace) => replace.replace(/font-size:\s*(0?\.\d+)em/g, (all, n) => (Number(n) < 1 ? `font-size:max(11px,${n}em)` : all));
+
 /** The card: the <details> itself. `accent` colours the title. */
 function card(theme, accent) {
     if (theme === THEME_PARCHMENT) {
         return {
-            open: `<details open style="font-family:${PA.serif};background:${PA.paper};color:${PA.ink};border:2px solid ${PA.edge};border-radius:10px;padding:12px;margin:8px 0;max-width:440px;box-shadow:0 8px 20px rgba(0,0,0,.45),inset 0 0 28px rgba(122,92,60,.22);">`,
+            open: `<details open style="${cardBase(PA.red)}font-family:${PA.serif};background:${PA.paper};color:${PA.ink};border:2px solid ${PA.edge};border-radius:10px;padding:12px;margin:8px 0;max-width:440px;box-shadow:0 8px 20px rgba(0,0,0,.45),inset 0 0 28px rgba(122,92,60,.22);">`,
             summary: (t) => `<summary style="cursor:pointer;font-weight:700;font-size:1.05em;color:${accent};border-bottom:2px double ${PA.edge};padding-bottom:4px;margin-bottom:8px;">${t}</summary>`,
         };
     }
     if (theme === THEME_TACTICAL) {
         return {
-            open: `<details open style="font-family:${TG.sans};background:linear-gradient(165deg,${TG.from} 0%,${TG.to} 100%);color:${TG.text};border:1px solid ${TG.edge};border-radius:12px;padding:12px;margin:8px 0;max-width:440px;box-shadow:0 10px 25px rgba(0,0,0,.45);">`,
+            open: `<details open style="${cardBase(TG.sky)}font-family:${TG.sans};background:linear-gradient(165deg,${TG.from} 0%,${TG.to} 100%);color:${TG.text};border:1px solid ${TG.edge};border-radius:12px;padding:12px;margin:8px 0;max-width:440px;box-shadow:0 10px 25px rgba(0,0,0,.45);">`,
             summary: (t) => `<summary style="cursor:pointer;font-weight:700;font-size:.92em;letter-spacing:.06em;color:${accent};border-bottom:1px solid ${TG.edge};padding-bottom:5px;margin-bottom:8px;">${t}</summary>`,
         };
     }
     return {
-        open: `<details open style="font-family:${PE.sans};background:${PE.ink};color:${PE.white};border:3px solid ${PE.red};padding:12px;margin:8px 0;max-width:440px;box-shadow:5px 5px 0 ${PE.red};">`,
+        open: `<details open style="${cardBase(PE.yellow)}font-family:${PE.sans};background:${PE.ink};color:${PE.white};border:3px solid ${PE.red};padding:12px;margin:8px 0;max-width:440px;box-shadow:5px 5px 0 ${PE.red};">`,
         summary: (t) => `<summary style="cursor:pointer;font-family:${PE.head};font-size:1.1em;letter-spacing:1px;background:${accent.bg};color:${accent.fg};padding:3px 12px;transform:skewX(-8deg);list-style:none;margin-bottom:8px;border-left:6px solid ${accent.edge};"><span style="display:inline-block;transform:skewX(8deg);">${t}</span></summary>`,
     };
 }
@@ -118,12 +128,15 @@ const sp = '\\s{0,8}';
 
 const VITALS_FIND = '/-?[ \\t]{0,8}(?:<b[^>]{0,120}>)?\\s{0,8}([^<|\\n]{1,80}?)\\s{0,8}(?:<\\/b>)?\\s{0,8}\\|\\s{0,8}HEALTH:\\s{0,8}(\\d{1,3}|--)\\s{0,8}\\|\\s{0,8}HUNGER:\\s{0,8}(\\d{1,3}|--)\\s{0,8}\\|\\s{0,8}MOOD:\\s{0,8}([^|\\n<]{1,40}?)\\s{0,8}\\|\\s{0,8}MOODLEVEL:\\s{0,8}(\\d{1,3})\\s{0,8}\\|\\s{0,8}ENERGY:\\s{0,8}(\\d{1,3}|--)(?:\\s{0,8}\\|\\s{0,8}NOTE:\\s{0,8}([^\\n<]{0,160}?))?\\s{0,8}(?=\\n|$|<)/gi';
 
+/** Somebody with no note gets no empty bubble. */
+const NO_NOTE_FIND = '/<span data-snpc-note="1"[^>]{0,400}><\\/span>/g';
+
 function vitalsRow(theme) {
     const P = theme === THEME_PARCHMENT;
     const T = theme === THEME_TACTICAL;
-    const head = topLine(nameTag(theme, '$1'), pill(theme, '$7'));
+    const head = topLine(nameTag(theme, '$1'), pill(theme, '$7').replace('<span ', '<span data-snpc-note="1" '));
     const grid = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;">`
-        + bar(theme, { label: 'HEALTH', value: '$2', color: P ? PA.red : T ? TG.rose : PE.red, width: '$2' })
+        + bar(theme, { label: 'HEALTH', value: '$2', color: P ? PA.red : T ? TG.rose : PE.hot, width: '$2' })
         + bar(theme, { label: 'ENERGY', value: '$6', color: P ? PA.green : T ? TG.sky : PE.yellow, width: '$6' })
         + bar(theme, { label: 'HUNGER', value: '$3', color: P ? PA.gold : T ? TG.amber : PE.sky, width: '$3' })
         + bar(theme, { label: 'MOOD $4', value: '$5', color: P ? PA.plum : T ? '#c084fc' : PE.violet, width: '$5' })
@@ -209,7 +222,7 @@ function cogRow(theme, kind) {
 
 function cognitionThemeRegexes(theme, label) {
     const colors = cogColors[theme];
-    const c = card(theme, theme === THEME_PERSONA ? { bg: PE.violet, fg: PE.white, edge: PE.yellow } : theme === THEME_TACTICAL ? '#c084fc' : PA.plum);
+    const c = card(theme, theme === THEME_PERSONA ? { bg: '#9333ea', fg: PE.white, edge: PE.yellow } : theme === THEME_TACTICAL ? '#c084fc' : PA.plum);
     return [
         { name: `Worldkit - Cognition ${label} Frame`, find: headerRegex('COGNITION'), replace: `${c.open}${c.summary('$1')}` },
         { name: `Worldkit - Cognition ${label} Deaths`, find: COG_GROUP_FIND('death'), replace: cogGroup(theme, colors.poor) },
@@ -236,6 +249,10 @@ const WORD = { vitals: 'VITALS', inventory: 'INVENTORY' };
  * [{ name, find: '/pattern/flags', replace }]. Empty for the plain theme or an unknown one.
  */
 export function themeRegexes(tracker, theme) {
+    return themeScripts(tracker, theme).map(r => ({ ...r, replace: readable(r.replace) }));
+}
+
+function themeScripts(tracker, theme) {
     if (theme !== THEME_PARCHMENT && theme !== THEME_PERSONA && theme !== THEME_TACTICAL) return [];
     if (tracker === 'states') return statesThemeRegexes(theme);
     const label = { [THEME_PARCHMENT]: 'Parchment', [THEME_PERSONA]: 'Persona', [THEME_TACTICAL]: 'Tactical' }[theme];
@@ -244,7 +261,8 @@ export function themeRegexes(tracker, theme) {
     const nice = { vitals: 'Vitals', inventory: 'Inventory' }[tracker];
     if (!nice) return [];
     const frame = { name: `Worldkit - ${nice} ${label} Frame`, find: headerRegex(WORD[tracker]), replace: `${c.open}${c.summary('$1')}` };
-    if (tracker === 'vitals') return [frame, { name: `Worldkit - ${nice} ${label}`, find: VITALS_FIND, replace: vitalsRow(theme) }];
+    if (tracker === 'vitals') return [frame, { name: `Worldkit - ${nice} ${label}`, find: VITALS_FIND, replace: vitalsRow(theme) },
+        { name: `Worldkit - ${nice} ${label} No Note`, find: NO_NOTE_FIND, replace: '' }];
     return [
         frame,
         { name: `Worldkit - ${nice} ${label} Person`, find: INV_HEAD_FIND, replace: invHead(theme) },
@@ -352,19 +370,20 @@ const statesSectionFind = (words) => `/<details>\\s{0,100}<summary>([^<]{0,200}?
 /** Entries are lines starting "- <b>"; in HTML a newline is not a line break, so each entry gets one. */
 export const STATES_ENTRY_BREAKS = Object.freeze({ find: '/([^>\\n])[ \\t]*\\n[ \\t]*(-[ \\t]*<b)/g', replace: '$1<br>$2' });
 
+/* The card is open and its sections are folded, as in the default look: a long story's block is many phone screens tall. */
 const statesLooks = {
     [THEME_PARCHMENT]: {
-        frame: `<details open style="font-family:${PA.serif};background:#f5ebd6;color:#3b2818;border:2px solid #b89f7d;border-radius:10px;padding:18px;max-width:580px;margin:8px 0;box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 0 40px rgba(184,159,125,.35);"><summary style="cursor:pointer;font-weight:700;font-size:1.15em;color:#5c3a21;border-bottom:2px double #b89f7d;padding-bottom:5px;margin-bottom:12px;">$1</summary>`,
-        section: () => `<details open style="background:#ede0c4;border:1px solid #cbb38f;border-radius:8px;padding:8px 12px;margin:6px 0;font-family:${PA.serif};"><summary style="cursor:pointer;font-weight:700;color:#5c3a21;font-size:.98em;">$1$2$3</summary><div style="margin-top:8px;padding-top:8px;border-top:1px dashed #b89f7d;font-size:.9em;line-height:1.45;color:#3b2818;">$4</div></details>`,
+        frame: `<details open style="${cardBase(PA.red)}font-family:${PA.serif};background:#f5ebd6;color:#3b2818;border:2px solid #b89f7d;border-radius:10px;padding:18px;max-width:580px;margin:8px 0;box-shadow:0 8px 24px rgba(0,0,0,.45),inset 0 0 40px rgba(184,159,125,.35);"><summary style="cursor:pointer;font-weight:700;font-size:1.15em;color:#5c3a21;border-bottom:2px double #b89f7d;padding-bottom:5px;margin-bottom:12px;">$1</summary>`,
+        section: () => `<details style="background:#ede0c4;border:1px solid #cbb38f;border-radius:8px;padding:8px 12px;margin:6px 0;font-family:${PA.serif};"><summary style="cursor:pointer;font-weight:700;color:#5c3a21;font-size:.98em;">$1$2$3</summary><div style="margin-top:8px;padding-top:8px;border-top:1px dashed #b89f7d;font-size:.9em;line-height:1.45;color:#3b2818;">$4</div></details>`,
     },
     [THEME_PERSONA]: {
-        frame: `<details open style="font-family:${PE.sans};background:#09090b;color:#ffffff;border:3px solid #e11d48;padding:16px;max-width:580px;margin:8px 0;box-shadow:6px 6px 0 #e11d48;"><summary style="cursor:pointer;font-family:${PE.head};font-size:1.25em;letter-spacing:1px;color:#09090b;background:#ffffff;padding:4px 14px;transform:skewX(-8deg);list-style:none;margin-bottom:12px;border-left:6px solid #e11d48;">$1</summary>`,
-        section: (accent) => `<details open style="background:#18181b;border:1px solid #3f3f46;border-left:5px solid ${accent};padding:8px 12px;margin:6px 0;font-family:${PE.sans};"><summary style="cursor:pointer;font-family:${PE.head};letter-spacing:.8px;color:${accent};list-style:none;">$1$2$3</summary><div style="margin-top:8px;padding-top:8px;border-top:1px solid #27272a;font-size:.82em;line-height:1.5;color:#e4e4e7;">$4</div></details>`,
-        accents: { a: '#e11d48', b: '#facc15', c: '#38bdf8', d: '#ffffff' },
+        frame: `<details open style="${cardBase(PE.yellow)}font-family:${PE.sans};background:#09090b;color:#ffffff;border:3px solid #e11d48;padding:16px;max-width:580px;margin:8px 0;box-shadow:6px 6px 0 #e11d48;"><summary style="cursor:pointer;font-family:${PE.head};font-size:1.25em;letter-spacing:1px;color:#09090b;background:#ffffff;padding:4px 14px;transform:skewX(-8deg);list-style:none;margin-bottom:12px;border-left:6px solid #e11d48;">$1</summary>`,
+        section: (accent) => `<details style="background:#18181b;border:1px solid #3f3f46;border-left:5px solid ${accent};padding:8px 12px;margin:6px 0;font-family:${PE.sans};"><summary style="cursor:pointer;font-family:${PE.head};letter-spacing:.8px;color:${accent};">$1$2$3</summary><div style="margin-top:8px;padding-top:8px;border-top:1px solid #27272a;font-size:.82em;line-height:1.5;color:#e4e4e7;">$4</div></details>`,
+        accents: { a: '#ff4d6d', b: '#facc15', c: '#38bdf8', d: '#ffffff' },
     },
     [THEME_TACTICAL]: {
-        frame: `<details open style="font-family:${TG.sans};background:linear-gradient(165deg,${TG.from} 0%,${TG.to} 100%);color:${TG.text};border:1px solid ${TG.edge};border-radius:12px;padding:16px;max-width:580px;margin:8px 0;box-shadow:0 10px 25px rgba(0,0,0,.45);"><summary style="cursor:pointer;font-weight:700;font-size:1.05em;letter-spacing:.06em;color:#f43f5e;border-bottom:1px solid ${TG.edge};padding-bottom:5px;margin-bottom:10px;">$1</summary>`,
-        section: (accent) => `<details open style="background:rgba(30,41,59,.65);border:1px solid rgba(${hexRgb(accent)},.24);border-left:3px solid ${accent};border-radius:8px;padding:8px 12px;margin:6px 0;font-family:${TG.sans};"><summary style="cursor:pointer;font-weight:700;font-size:.92em;letter-spacing:.06em;color:${accent};">$1$2$3</summary><div style="margin-top:6px;padding-top:6px;border-top:1px solid ${TG.edge};font-size:.8em;line-height:1.5;color:#e2e8f0;">$4</div></details>`,
+        frame: `<details open style="${cardBase(TG.sky)}font-family:${TG.sans};background:linear-gradient(165deg,${TG.from} 0%,${TG.to} 100%);color:${TG.text};border:1px solid ${TG.edge};border-radius:12px;padding:16px;max-width:580px;margin:8px 0;box-shadow:0 10px 25px rgba(0,0,0,.45);"><summary style="cursor:pointer;font-weight:700;font-size:1.05em;letter-spacing:.06em;color:#f43f5e;border-bottom:1px solid ${TG.edge};padding-bottom:5px;margin-bottom:10px;">$1</summary>`,
+        section: (accent) => `<details style="background:rgba(30,41,59,.65);border:1px solid rgba(${hexRgb(accent)},.24);border-left:3px solid ${accent};border-radius:8px;padding:8px 12px;margin:6px 0;font-family:${TG.sans};"><summary style="cursor:pointer;font-weight:700;font-size:.92em;letter-spacing:.06em;color:${accent};">$1$2$3</summary><div style="margin-top:6px;padding-top:6px;border-top:1px solid ${TG.edge};font-size:.8em;line-height:1.5;color:#e2e8f0;">$4</div></details>`,
         accents: { a: TG.rose, b: '#c084fc', c: TG.sky, d: TG.green },
     },
 };

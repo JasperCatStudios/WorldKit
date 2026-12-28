@@ -1505,6 +1505,7 @@ span.rph-buzz-ava { cursor: default; }
 #rph-layer:has(#rph-roster-body[data-app="spark"]) .rph-clock { color: #fff !important; text-shadow: none; }
 #rph-layer #rph-roster:has(> #rph-roster-body[data-app="spark"]) { padding: 0; }
 #rph-roster-body[data-app="spark"] { --spk: #ff5a5f; --spk-bg: #17121a; --spk-box: #2a222e; --spk-dim: #cbbfd0; display: flex; flex-direction: column; min-height: 100%; background: var(--spk-bg); color: #fff; font-family: Sora, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.45; text-align: left; text-shadow: none; }
+#rph-layer #rph-roster-body[data-app="spark"] * { text-shadow: none; } /* a chat theme shadows every element */
 #rph-layer:has(#rph-roster-body[data-app="spark"]) .rph-home * { color: #cbbfd0; }
 .rph-spk-page { flex: 1 0 auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; min-width: 0; }
 .rph-spk-page.deck, .rph-spk-page.person:has(.rph-spk-card) { padding: 0; }

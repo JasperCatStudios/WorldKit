@@ -378,7 +378,10 @@ function dress(html) {
 /** Draws, or removes, the Internal States section under one message. */
 export function drawSection(mesEl) {
     if (!mesEl) return;
-    mesEl.querySelector(':scope .sillynpc-internal-states')?.remove();
+    // The sections somebody opened stay open when the block is drawn again.
+    const before = mesEl.querySelector(':scope .sillynpc-internal-states');
+    const wasOpen = [...(before?.querySelectorAll('.sillynpc-is-body details') || [])].map(d => d.open);
+    before?.remove();
     showTextCopy(mesEl, 'INTERNAL STATES');
     if (!usesSeparateInternalStates()) return;
 
@@ -469,6 +472,8 @@ export function drawSection(mesEl) {
             wrap.append(summary, ...body.childNodes);
             body.append(wrap);
         }
+        const folds = body.querySelectorAll('details');
+        if (folds.length === wasOpen.length) folds.forEach((d, i) => { d.open = wasOpen[i]; });
         section.append(body);
     }
 

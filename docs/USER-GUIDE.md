@@ -670,7 +670,7 @@ A person with nothing carries the message **Carrying nothing.**
 2. Choose a look from the **Look** dropdown on any one of these pages.
 3. The change applies to every tracker at once (Internal States, Vitals, Inventory and the Cognition tracker), and the blocks already under your replies are redrawn.
 
-**What you will see.** The tracker blocks change colour, border and font. Non-default looks load a few fonts from the web (Anton, Crimson Pro, Inter and JetBrains Mono). If your computer is offline, the fonts may not load.
+**What you will see.** The tracker blocks change colour, border and font. In every look the sections of Internal States start folded: tap one to open it, and tap the title to fold the whole block. Non-default looks load a few fonts from the web (Anton, Crimson Pro, Inter and JetBrains Mono). If your computer is offline, the fonts may not load.
 
 **Tips and gotchas.**
 
