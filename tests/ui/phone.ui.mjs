@@ -575,8 +575,9 @@ test('Spark: only ticked adults, a like answered, a chat, a date and a block', a
     const until = async (re) => { for (let i = 0; i < 12 && !re.test(roster().textContent); i++) await settle(); assert.match(roster().textContent, re); };
     const press = async (what, name) => { const b = [...roster().querySelectorAll(`[data-do="${what}"]`)].find(x => !name || x.dataset.name === name); assert.ok(b, `${what} ${name || ''} is there: ${roster().textContent.slice(0, 300)}`); b.click(); await settle(); };
     await app('spark');
-    assert.equal(roster().dataset.app, 'spark'); assert.match(roster().textContent, /has to be 18 or over/);
-    await press('join');
+    assert.equal(roster().dataset.app, 'spark'); assert.match(roster().textContent, /is not ticked as an adult/);
+    assert.equal(roster().querySelector('[data-do="join"]'), null, 'no join screen');
+    change(roster().querySelector('[data-me-adult]'), true); await settle();
     assert.match(roster().textContent, /Nobody is on Spark yet/, 'nobody is there until ticked');
     await press('adults');
     const boxes = [...roster().querySelectorAll('[data-adult]')]; assert.ok(boxes.length >= 3); assert.ok(boxes.every(b => !b.checked));

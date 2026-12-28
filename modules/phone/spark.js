@@ -47,7 +47,8 @@ export function createSpark(deps) {
     const cfg = () => sparkSettings(store().cfg);
     const state = () => chatState(store(), deps.chatId());
     const player = () => deps.player() || 'You';
-    const joined = () => store().joined[player()] === true;
+    /** The adult tick on the player's own card; without a card, the one kept here. */
+    const joined = () => deps.meAdult() ?? store().joined[player()] === true;
     /** Everyone who may be on Spark here: on the phone in this chat, ticked as an adult, not muted or blocked, not dead. */
     const people = () => { const dead = deps.dead(); return deps.people().filter(n => deps.adult(n) && !deps.muted(n) && !dead.has(n.toLowerCase())); };
     const mine = () => { const m = store().me[player()]; return { name: player(), bio: m?.bio || '', kinds: m?.kinds || [], photos: deps.myGallery().filter(p => p.dating).map(p => p.text) }; };
@@ -302,7 +303,8 @@ export function createSpark(deps) {
             <input id="rph-spk-find" class="text_pole" type="search" aria-label="Find somebody" placeholder="Find somebody">
             ${[...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([f, names]) => `<h3>${esc(f)}</h3>${names.map(n => `<label class="rph-spk-tick"><input type="checkbox" data-adult="${esc(n)}"${deps.adult(n) ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}`).join('') || '<p class="rph-spk-hint">Nobody by that name is on the phone in this chat.</p>'}`;
     }
-    const joinHtml = () => empty('Welcome to Spark', `Swipe, match and go on dates with the people of this story. Spark is for adults only: your character has to be 18 or over.`, `<button type="button" class="rph-spk-btn main" data-do="join">My character is 18 or over. Join</button>`);
+    /** Only while the player's own character is not ticked as an adult. */
+    const joinHtml = () => empty(`${esc(player())} is not ticked as an adult`, 'Only adults are on Spark. The tick is kept on the profile, so this is asked once.', `<label class="rph-spk-tick"><input type="checkbox" data-me-adult><span>${esc(player())} is an adult (18 or over)</span></label>`);
 
     const nav = () => {
         const all = people(); const s = state(); const likes = likesOf(all, s).length + requestsOf(all, s).length; const unread = matchesOf(all, s).reduce((a, x) => a + x.p.unread, 0);
@@ -365,7 +367,6 @@ export function createSpark(deps) {
 
     const DO = {
         tab: (b) => { stack = []; menu = false; asking = null; noting = false; shot = 0; view = b.dataset.tab; who = ''; redraw(); const box = scroller(); if (box) box.scrollTop = 0; ahead(); },
-        join: () => { store().joined[player()] = true; deps.save(); redraw(); ahead(); },
         shot: (b) => { const n = photosOf(target()).length; shot = (shot + Number(b.dataset.by) + n) % n; redraw(); },
         menu: () => { menu = !menu; redraw(); },
         like: (b) => like(b.dataset.name), pass: (b) => pass(b.dataset.name),
@@ -401,7 +402,9 @@ export function createSpark(deps) {
             DO[b.dataset.do]?.(b);
         });
         body.addEventListener('input', (e) => { if (!here()) return; const f = Object.hasOwn(FIELDS, e.target.id) && FIELDS[e.target.id]; if (!f) return; f[1](e.target.value); if (e.target.id === 'rph-spk-find') redraw(); });
-        body.addEventListener('change', (e) => { const n = here() && e.target.dataset?.adult; if (n) deps.setAdult(n, e.target.checked); });
+        body.addEventListener('change', (e) => { if (!here()) return;
+            if (e.target.matches?.('[data-me-adult]')) { if (!deps.setMeAdult(e.target.checked)) store().joined[player()] = e.target.checked; deps.save(); redraw(); ahead(); return; }
+            const n = e.target.dataset?.adult; if (n) deps.setAdult(n, e.target.checked); });
         body.addEventListener('keydown', (e) => {
             if (!here()) return;
             if (e.target.closest('textarea, input')) {

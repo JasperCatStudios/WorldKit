@@ -43,7 +43,7 @@ import { rivalSettings, pickRival, rivalReason, dislikeNote } from '../../src/ph
 import { createBuzz } from './buzz.js';
 import { createSpark } from './spark.js';
 import { renameInSpark } from '../../src/phone-spark-core.js';
-import { sparkPhotos, sparkMyGallery, markSparkPhoto, uploadSparkPhoto, sparkPortrait, sparkHome, isSparkAdult, setSparkAdult, tellSparkDate } from '../../src/phone-spark.js';
+import { sparkPhotos, sparkMyGallery, markSparkPhoto, uploadSparkPhoto, sparkPortrait, sparkHome, isSparkAdult, setSparkAdult, isMeAdult, setMeAdult, tellSparkDate } from '../../src/phone-spark.js';
 import { createLifePhotos } from './life-photos.js';
 import { normalizeLife, normalizeLifeState, lifeShot, LIFE_TEXT_PROMPT } from '../../src/phone-life-photos-core.js';
 import { BUZZ_ICON, SPARK_ICON, CONTACTS_ICON, MESSAGES_ICON } from './phone-icons.js';
@@ -5422,7 +5422,7 @@ const spark = createSpark({
     message: (n) => openContact(n, 'spark'),
     looking: () => phoneOn() && !phoneTucked() && appNow() === 'spark',
     dead: deadSet,
-    adult: isSparkAdult, setAdult: setSparkAdult, photos: sparkPhotos, portrait: sparkPortrait, home: sparkHome,
+    adult: isSparkAdult, setAdult: setSparkAdult, meAdult: isMeAdult, setMeAdult, photos: sparkPhotos, portrait: sparkPortrait, home: sparkHome,
     myGallery: sparkMyGallery, markMine: markSparkPhoto, uploadMine: uploadSparkPhoto,
     places: async () => (await exploreReady() ? meetingPlaces() : []),
     openMap: openMeeting, tellStory: tellSparkDate,

@@ -10,7 +10,7 @@
  *
  * settings.spark = {
  *   cfg:    { on, when: 'random'|'manual', pace, every (real minutes), perDay, dates }   pace: a preset of the last three, or 'custom'
- *   joined: { player name: true }          the player said their own character is an adult
+ *   joined: { player name: true }          the same tick for a player who has no card of their own
  *   me:     { player name: { bio, kinds: [] } }
  *   bios:   { name: { bio, kinds: [] } }   what people wrote about themselves, once, for every chat
  *   chats:  { chatId: { people: { name: Person }, day, today, lastAt } }

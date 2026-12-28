@@ -23,6 +23,12 @@ export function setSparkAdult(name, on, card = cardNamed(name)) {
     saveSettings();
 }
 
+const myCard = () => { try { return getPlayerCard() || null; } catch { return null; } };
+/** The tick on the player's own profile, or on a character's card of the same name: true or false, or null when they have no card. */
+export const isMeAdult = () => { const c = myCard(); return c ? c.adult === true || isSparkAdult(c.name) : null; };
+/** False when there is no card to keep it on. */
+export function setMeAdult(on) { const c = myCard(); if (!c) return false; setSparkAdult(c.name, on, c); return true; }
+
 const shown = (e) => ({ file: e.file, text: describeForAI(e, galleryNameOf) });
 
 export const sparkPhotos = (name) => datingPhotos(galleryOf(cardNamed(name))).filter(e => isShownImagePath(e.file)).map(shown);
