@@ -1,6 +1,7 @@
 import { validateExpr } from './combat-formula.js';
 import { validateAbilities, MAX_ABILITIES } from './combat-abilities.js';
-import { AREA_SHAPES, areaText } from './combat-area.js';
+import { AREA_SHAPES } from './combat-area.js';
+import { abilityFactLines, buffWords } from './combat-ability-facts.js';
 import { gearRules, needsText } from './combat-gear.js';
 import { groupByCategory, normalizeAbility, freeId } from './combat-ability-overlay.js';
 import {
@@ -38,8 +39,7 @@ export function abilityFacts(type, a) {
     return bits.join(' · ');
 }
 
-/** "STR +12, MOV +1" from { str: 12, mov: 1 }. */
-const buffText = (buff, type) => Object.entries(buff || {}).map(([id, n]) => `${(type.stats || []).find(s => s.id === id)?.abbr || id} ${n > 0 ? '+' : ''}${n}`).join(', ');
+const buffText = (buff, type) => buffWords(type, buff);
 /** The other way round, for the box in the editor. What is no stat of this world is left out. */
 function readBuff(text, type) {
     const out = {};
@@ -51,16 +51,8 @@ function readBuff(text, type) {
     return out;
 }
 
-function tip(type, a) {
-    const lines = [a.desc];
-    if (a.chance) lines.push(`Chance: ${a.chance}`);
-    if (a.effect?.dmgMult && a.effect.dmgMult !== 1) lines.push(`Blow x${a.effect.dmgMult}`);
-    if (a.effect?.buff) lines.push(buffText(a.effect.buff, type));
-    if (a.effect?.again) lines.push('They may act again');
-    if (a.effect?.block) lines.push(`Blocks ${Math.round(a.effect.block * 100)}%`);
-    if (a.effect?.heal) lines.push(`Heals ${Math.round(a.effect.heal * 100)}% (not in a spar)`);
-    if (a.effect?.bind) lines.push(`Binds ${Math.round(a.effect.bind * 100)}%: whoever it hurts loses their next turn`);
-    if (areaText(a)) lines.push(areaText(a, true));
+function tip(type, a, view = null) {
+    const lines = [a.desc, ...abilityFactLines(type, a, { view })];
     if (a.power) lines.push(`Power ${a.power}`);
     if (a.needs) lines.push(needsText(gearRules(type), a.needs));
     return lines.filter(Boolean).join('\n');
@@ -75,8 +67,9 @@ function tip(type, a) {
  * @param {object} type
  * @param {Set<string>} held Ids the character has; changed in place.
  * @param {(held: Set<string>) => void} onChange
+ * @param {object} [view] The character as a fighter (project()), to show their own chances in percent.
  */
-export function abilityPicker(type, held, onChange) {
+export function abilityPicker(type, held, onChange, view = null) {
     const root = el('div', 'snpc-abil-picker');
     // An ability that names a weapon comes with that weapon, so it is not something to pick.
     const list = (type.abilities || []).filter(a => !a.needs?.weapon?.length && !a.needs?.together?.length);
@@ -109,13 +102,13 @@ export function abilityPicker(type, held, onChange) {
             for (const a of shown) {
                 const chip = el('button', `snpc-abil-chip is-${a.kind}${held.has(a.id) ? ' is-on' : ''}`);
                 chip.type = 'button';
-                chip.title = tip(type, a);
+                chip.title = tip(type, a, view);
                 chip.setAttribute('aria-pressed', held.has(a.id) ? 'true' : 'false');
                 // An ability shows its icon when it has one (set in the world editor, or a crest's picture); nothing otherwise.
                 try { const icon = buildAbilityIcon(type, a); if (icon) chip.append(icon); } catch { /* presentation only */ }
                 chip.append(el('span', 'snpc-abil-name', a.label), el('span', 'snpc-abil-facts', abilityFacts(type, a)));
                 const full = held.size >= MAX_ABILITIES && !held.has(a.id);
-                if (full) { chip.classList.add('is-locked'); chip.title = `${tip(type, a)}\n\nAll ${MAX_ABILITIES} slots are used. Take one off first.`; }
+                if (full) { chip.classList.add('is-locked'); chip.title = `${tip(type, a, view)}\n\nAll ${MAX_ABILITIES} slots are used. Take one off first.`; }
                 chip.addEventListener('click', () => {
                     if (full) { toastr.info(`Up to ${MAX_ABILITIES} abilities can be equipped. Take one off first.`, PRODUCT_NAME); return; }
                     if (held.has(a.id)) held.delete(a.id); else held.add(a.id);
@@ -268,6 +261,8 @@ export function renderAbilityEditor(host, rerender) {
     const counter = el('input', 'text_pole'); counter.type = 'number'; counter.step = '0.1'; counter.min = '0'; counter.max = '3'; counter.value = a.effect?.counter ?? 0;
 
     const share = (value, max = 1) => { const i = el('input', 'text_pole'); i.type = 'number'; i.step = '0.05'; i.min = '0'; i.max = String(max); i.value = value ?? 0; return i; };
+    const ignoreDef = share(a.effect?.ignoreDef);
+    const proc = el('input'); proc.type = 'checkbox'; proc.checked = Boolean(a.proc);
     const store = share(a.effect?.store);
     const payout = share(a.effect?.payout, 3);
     const bind = share(a.effect?.bind);
@@ -302,6 +297,8 @@ export function renderAbilityEditor(host, rerender) {
         below: field('Only when health is below (%)', below, '0 means always. 50 means only while under half health.'),
         missing: field('Grows when hurt (0 to 5)', missing, '1 doubles the blow by the time you have nothing left'),
         drain: field('Drains (0 to 1)', drain, 'Share of the damage dealt that you take back as health. Never in a spar.'),
+        ignoreDef: field('Ignores defence (0 to 1)', ignoreDef, 'Share of the foe\'s defence that does not count against the blow'),
+        proc: field('A special', proc, 'Like Luna and Sol: one blow carries at most one of these'),
         buff: field('Raises for a turn', buff, 'Stats of a friend next to you, such as STR +12, MOV +1'),
         again: field('They act again', again, 'A dance: a friend who has acted may act once more'),
         store: field('Stores (0 to 1)', store, 'Share of what it blocks that you keep. It weighs you down until a blow pays it out.'),
@@ -326,6 +323,8 @@ export function renderAbilityEditor(host, rerender) {
         groups.below.style.display = passive ? '' : 'none';
         groups.missing.style.display = (k === 'active' || (passive && t === 'attack')) ? '' : 'none';
         groups.drain.style.display = (k === 'active' || (passive && t === 'attack')) ? '' : 'none';
+        groups.ignoreDef.style.display = groups.drain.style.display;
+        groups.proc.style.display = passive && t === 'attack' ? '' : 'none';
         groups.counter.style.display = passive && t === 'defend' ? '' : 'none';
         groups.block.style.display = (k === 'defensive' || (passive && t === 'defend')) ? '' : 'none';
         groups.store.style.display = groups.block.style.display;
@@ -344,7 +343,7 @@ export function renderAbilityEditor(host, rerender) {
     g1.append(field('Name', label), field('Category', category), field('Kind', kind));
     form.append(g1, field('Description', desc));
     const g2 = el('div', 'snpc-aed-grid');
-    g2.append(groups.trigger, groups.chance, groups.below, groups.prof, groups.power, groups.pool, groups.amount, groups.dmg, groups.missing, groups.drain, groups.payout, groups.bind, groups.area, groups.reach, groups.block, groups.store, groups.heal, groups.counter, groups.buff, groups.again);
+    g2.append(groups.trigger, groups.chance, groups.below, groups.prof, groups.power, groups.pool, groups.amount, groups.dmg, groups.missing, groups.drain, groups.ignoreDef, groups.proc, groups.payout, groups.bind, groups.area, groups.reach, groups.block, groups.store, groups.heal, groups.counter, groups.buff, groups.again);
     form.append(g2);
     const needsBox = el('details', 'snpc-gear-more');
     needsBox.open = Boolean(a.needs);
@@ -367,8 +366,8 @@ export function renderAbilityEditor(host, rerender) {
         id: a.id, label: label.value, category: category.value, kind: kind.value, desc: desc.value,
         trigger: trigger.value, chance: chance.value, whenBelow: Number(below.value) / 100, prof: prof.value, power: power.value,
         cost: pool.value ? { pool: pool.value, amount: amount.value } : null,
-        effect: { dmgMult: dmg.value, block: block.value, heal: heal.value, missingBonus: missing.value, drain: drain.value, counter: counter.value, store: store.value, payout: payout.value, bind: bind.value, area: area.value, buff: readBuff(buff.value, type), again: again.checked },
-        classes: a.classes, element: a.element, range: (reach.value.match(/\d+/g) || []).map(Number).slice(0, 2).flatMap((n, i, all) => (all.length === 1 ? [1, n] : [n])),
+        effect: { dmgMult: dmg.value, block: block.value, heal: heal.value, missingBonus: missing.value, drain: drain.value, ignoreDef: ignoreDef.value, counter: counter.value, store: store.value, payout: payout.value, bind: bind.value, area: area.value, buff: readBuff(buff.value, type), again: again.checked },
+        proc: proc.checked, classes: a.classes, element: a.element, range: (reach.value.match(/\d+/g) || []).map(Number).slice(0, 2).flatMap((n, i, all) => (all.length === 1 ? [1, n] : [n])),
         needs: readNeeds(),
     });
     const check = (ability) => {

@@ -57,6 +57,6 @@ export function inArea(shape, from, at, tile, range) {
  * open still nicks the giants beside it, once.
  */
 export function splashAction(action) {
-    const { dmgMult, missingBonus, cut, pierce } = action.effect || {};
-    return { ...action, effect: { ...(dmgMult ? { dmgMult } : {}), ...(missingBonus ? { missingBonus } : {}), ...(cut > 0 ? { cut: 1, ...(pierce ? { pierce } : {}) } : {}) } };
+    const { dmgMult, missingBonus, ignoreDef, cut, pierce } = action.effect || {};
+    return { ...action, effect: { ...(dmgMult ? { dmgMult } : {}), ...(missingBonus ? { missingBonus } : {}), ...(ignoreDef ? { ignoreDef } : {}), ...(cut > 0 ? { cut: 1, ...(pierce ? { pierce } : {}) } : {}) } };
 }

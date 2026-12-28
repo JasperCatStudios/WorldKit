@@ -1,7 +1,7 @@
 import { mulberry32 } from './combat-formula.js';
 import { project } from './combat-roles.js';
 import { resolveAttack, rollInitiative, grantsFollowUp, previewOdds, abilityChance } from './combat-math.js';
-import { resolveAbilities, abilityList, abilityActions, passivesFor, fires, heals, blowMult, formAbilities, supportActions, classAbilities, refreshes, sharedAbilities, weightOf, keepBlow, payoutOf } from './combat-abilities.js';
+import { resolveAbilities, abilityList, abilityActions, passivesFor, fires, heals, blowMult, formAbilities, supportActions, classAbilities, refreshes, goesFirst, sharedAbilities, weightOf, keepBlow, payoutOf } from './combat-abilities.js';
 import { resolveLoadout, releaseSteps, drawWeapon, weaponName, gearRules, gatedAbilities } from './combat-gear.js';
 import { bodyOf, strikeBody, worthOf, weakHit, weakShare, cutsOf, isOpen } from './combat-body.js';
 import { resolveStyle } from './combat-style.js';
@@ -262,9 +262,10 @@ function madeFor(fighter, action, off = null) {
 }
 
 /** One blow as the roll reads it. */
-const blowOf = (fighter, action, off = null) => ({
+const blowOf = (fighter, action, off = null, ignored = 0) => ({
     prof: action.prof, power: off ? off.power : actionPower(action, fighter), channel: action.channel,
     ...(action.element && !off ? { element: action.element } : {}), vs: madeFor(fighter, action, off),
+    ...(ignored > 0 || action.effect?.ignoreDef > 0 ? { ignoreDef: Math.max(ignored, Number(action.effect?.ignoreDef) || 0) } : {}),
 });
 
 /** The weapon's numbers for expected damage: its hit and multiplier, but not the crit die. */
@@ -980,6 +981,25 @@ export function concede(state, side, reason) {
 }
 
 /**
+ * What a brace and the wards of whoever is struck leave of a lesser blow: one at the edge of an area, or an answer on a
+ * map. The dodge is kept for a blow meant for them.
+ * @returns {{ damage: number, blocked: number, notes: string[] }} blocked as a share
+ */
+function softened(state, attacker, struck, damage) {
+    const notes = [];
+    let blocked = 0;
+    if (!(damage > 0)) return { damage, blocked, notes };
+    if (struck.shield > 0) { blocked = struck.shield; struck.shield = 0; struck.shieldStore = 0; notes.push('braced'); }
+    for (const ab of passivesFor(activeAbilities(struck), 'defend', state.mode, struck.view)) {
+        const ward = Number(ab.effect?.block) || 0;
+        if (!(ward > 0) || !fires(ab, struck.view, attacker.view, state.rng)) continue;
+        blocked = Math.max(blocked, Math.min(1, ward));
+        notes.push(ab.label);
+    }
+    return { damage: Math.round(damage * (1 - blocked)), blocked, notes };
+}
+
+/**
  * On a map: the one who was attacked strikes back, with the best attack that costs nothing and reaches. A blow of
  * its own, with no follow-up and no turn spent. Nothing when they cannot (down, stunned, bound, out of reach).
  * @returns {object[]} the events, already in the log
@@ -993,8 +1013,9 @@ export function counterStrike(type, state, fromId, toId) {
         .find(x => !x.self && !(x.cost?.amount) && inReach(state, from, to, x));
     if (!back) return [];
     const r = resolveAttack(type, from.view, to.view, blowOf(from, back), { holds: to.holds, rng: state.rng, diff: playerDiff(state, from) + effectHit(from, to), gear: back.gear });
-    const met = meetBody(state, from, to, back, r.band, r.damage);
-    const applied = applyDamage(to, met ? met.damage : r.damage, state.mode);
+    const soft = softened(state, from, to, r.damage);
+    const met = meetBody(state, from, to, back, r.band, soft.damage);
+    const applied = applyDamage(to, met ? met.damage : soft.damage, state.mode);
     const weapon = struckWith(from, back);
     const poisoned = envenom(state, to, weapon, applied.taken);
     const drained = weapon?.drain && state.mode !== 'spar' ? healPoints(from, applied.taken * weapon.drain) : 0;
@@ -1002,8 +1023,8 @@ export function counterStrike(type, state, fromId, toId) {
         actor: from.id, target: to.id, action: back.key, label: back.label, counter: true, answered: true,
         ...(back.prof ? { prof: back.prof } : {}),
         weapon: from.weaponName || '', follow: false, band: r.band, total: r.total, natural: r.natural,
-        damage: r.damage, advantage: r.element ? [...r.advantage.labels, r.element.label] : r.advantage.labels,
-        pool: applied.pool, taken: applied.taken, down: applied.down, passives: [], blocked: 0, healed: 0, drained,
+        damage: soft.damage, advantage: r.element ? [...r.advantage.labels, r.element.label] : r.advantage.labels,
+        pool: applied.pool, taken: applied.taken, down: applied.down, passives: soft.notes, blocked: Math.round(soft.blocked * 100), healed: 0, drained,
         ...(poisoned ? { poisoned: true } : {}),
         ...(met ? met.note : {}),
     };
@@ -1257,7 +1278,14 @@ export function takeTurn(type, state, actionKey, targetId) {
         const edge = teamEdge(type, state, actor);
         // Crowding and lasting effects: both 0 in a fight that has neither, so the roll is as it was.
         const press = crowdPenalty(type, state, actor, target) + effectHit(actor, target) + (opening ? opening.hit : 0);
-        const result = resolveAttack(type, actor.view, target.view, blowOf(actor, action, off), { holds: target.holds, rng: state.rng, diff: playerDiff(state, actor) + edge.hit + press + (bodyFor(actor, target) ? weakHit(target, bodyFor(actor, target), action) : 0), gear: off ? off.gear : action.gear });
+        // Specials of the Luna and Sol sort are settled before the blow, and it carries one of them at most.
+        const first = [];
+        for (const ab of passivesFor(activeAbilities(actor), 'attack', state.mode, actor.view).filter(goesFirst)) {
+            if (ab.proc && first.some(x => x.proc)) continue;
+            if (fires(ab, actor.view, target.view, state.rng)) first.push(ab);
+        }
+        const ignored = Math.max(0, ...first.map(ab => Number(ab.effect?.ignoreDef) || 0));
+        const result = resolveAttack(type, actor.view, target.view, blowOf(actor, action, off, ignored), { holds: target.holds, rng: state.rng, diff: playerDiff(state, actor) + edge.hit + press + (bodyFor(actor, target) ? weakHit(target, bodyFor(actor, target), action) : 0), gear: off ? off.gear : action.gear });
         let damage = result.damage;
         const notes = [];
         let braceUsed = false;
@@ -1279,7 +1307,7 @@ export function takeTurn(type, state, actionKey, targetId) {
         if (damage > 0) {
             let mult = blowMult(action.effect, actor.view) * (follow ? followMult : 1) * edge.mult * (opening ? opening.mult : 1);
             for (const ab of passivesFor(activeAbilities(actor), 'attack', state.mode, actor.view)) {
-                if (!fires(ab, actor.view, target.view, state.rng)) continue;
+                if (goesFirst(ab) ? !first.includes(ab) : !fires(ab, actor.view, target.view, state.rng)) continue;
                 mult *= blowMult(ab.effect, actor.view);
                 drain += Number(ab.effect?.drain) || 0;
                 notes.push(ab.label);
@@ -1405,19 +1433,9 @@ export function takeTurn(type, state, actionKey, targetId) {
             const body = bodyFor(actor, other);
             const r = resolveAttack(type, actor.view, other.view, blowOf(actor, blow), { holds: other.holds, rng: state.rng, diff: playerDiff(state, actor) + edge.hit + effectHit(actor, other) + (opening ? opening.hit : 0), gear: action.gear });
             let damage = r.damage > 0 ? Math.max(1, Math.round(r.damage * blowMult(blow.effect, actor.view) * edge.mult * (opening ? opening.mult : 1) * share)) : 0;
-            const notes = [];
-            let blocked = 0;
-            if (damage > 0) {
-                // A brace and a ward help here too. The dodge is kept for a blow meant for them.
-                if (other.shield > 0) { blocked = other.shield; other.shield = 0; other.shieldStore = 0; notes.push('braced'); }
-                for (const ab of passivesFor(activeAbilities(other), 'defend', state.mode, other.view)) {
-                    const ward = Number(ab.effect?.block) || 0;
-                    if (!(ward > 0) || !fires(ab, other.view, actor.view, state.rng)) continue;
-                    blocked = Math.max(blocked, Math.min(1, ward));
-                    notes.push(ab.label);
-                }
-                damage = Math.round(damage * (1 - blocked));
-            }
+            const soft = softened(state, actor, other, damage);
+            const { notes, blocked } = soft;
+            damage = soft.damage;
             const met = body ? meetBody(state, actor, other, blow, r.band, damage) : null;
             if (met) damage = met.damage;
             const applied = applyDamage(other, damage, state.mode);

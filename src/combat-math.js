@@ -112,7 +112,8 @@ function watched(rng) {
  * @param {object} type World type.
  * @param {object} attacker Projected combatant (project()).
  * @param {object} defender Projected combatant.
- * @param {{ prof: string, power?: number, channel?: string, element?: string, vs?: string[] }} act vs: whom it is made against
+ * @param {{ prof: string, power?: number, channel?: string, element?: string, vs?: string[], ignoreDef?: number }} act
+ *   vs: whom it is made against. ignoreDef: the share of their defence it goes past
  * @param {{ rng: () => number, diff?: number, defenderProf?: string, holds?: string }} opts
  *   holds: the proficiency of what the defender has in hand, for rules between weapons
  * @returns {{ band: string, total: number, natural: number, damage: number, advantage: object, margin?: number }}
@@ -136,6 +137,8 @@ export function resolveAttack(type, attacker, defender, act, opts) {
     const adv = advantage(type, a, d);
     // Some weapons go through what protects the other: that share of their defence does not count.
     if (adv.pierce > 0) d.defense *= 1 - adv.pierce;
+    // So does a blow that slips past it (Luna), of what is left.
+    if (act.ignoreDef > 0 && d.defense > 0) d.defense *= 1 - Math.min(1, act.ignoreDef);
     // The world's elemental wheel (combat-elements.js), if it has one: read from both fighters, apart from adv.
     const elem = elementalEdge(type, attacker, defender, channel, act.element);
 

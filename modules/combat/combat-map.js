@@ -2,6 +2,7 @@ import {
     offeredActions, canPay, activeAbilities, toolActions, defensiveLocked, living, forecast, concede, fleeChance, supportsOf, supportBlocked, areaTargets, isPoisoned,
 } from '../../src/combat-fight.js';
 import { areaOf, areaText } from '../../src/combat-area.js';
+import { abilityFactLines } from '../../src/combat-ability-facts.js';
 import {
     COLS, ROWS, keyOf, distance, reachable, pathTo, threatTiles, dangerArea, attackTile, canAnswer, actionRange,
     attacksOf, unitAt, waiting, actOnMap, endPhase, autoStep, playOut, weaponStyle, hitNames, swingNames, stepNames, downNames, spriteFor, normalizeRows, FLEE, createBoard, nextSpot,
@@ -413,7 +414,7 @@ export function createMapView(ctx) {
             const pool = type.pools.find(p => p.role === a.cost?.pool)?.label || a.cost?.pool;
             const whole = a.key === 'heal' && f.view.pools.health && f.view.pools.health.cur >= f.view.pools.health.max;
             const why = a.locked || (whole ? `${f.name} is not hurt.` : '') || (canPay(f.view, a) ? '' : `Needs ${a.cost.amount} ${pool}.`);
-            return { ...a, name: a.label, why, tip: [a.desc, areaText(a, true), a.cost?.amount ? `Costs ${a.cost.amount} ${pool}.` : ''].filter(Boolean).join(' ') };
+            return { ...a, name: a.label, why, tip: [a.desc, ...(a.ability ? abilityFactLines(type, a) : [areaText(a, true)]), a.cost?.amount ? `Costs ${a.cost.amount} ${pool}.` : ''].filter(Boolean).join(' ') };
         });
         for (const t of toolActions(state, f)) {
             list.push({ key: t.key, tool: true, self: !t.needsTarget, name: `${t.name} ×${t.uses}`, why: t.usable ? '' : t.reason, tip: `${t.verb} ${t.name}. Takes the turn.` });

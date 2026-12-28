@@ -3,6 +3,7 @@ import { takeFigures } from '../../src/mission-carry.js';
 import { bodyOf, isOpen } from '../../src/combat-body.js';
 import { weightOf } from '../../src/combat-abilities.js';
 import { areaText } from '../../src/combat-area.js';
+import { abilityFactLines } from '../../src/combat-ability-facts.js';
 import { queueResult, armResult, resultStatus } from '../../src/result-runtime.js';
 import { getContext } from '../../../../../extensions.js';
 import { eventSource, event_types } from '../../../../../../script.js';
@@ -759,7 +760,7 @@ function drawBattle(body) {
         const button = el('button', `menu_button${action.ability ? ' is-ability' : ''}`, action.label);
         button.type = 'button';
         button.disabled = !affordable;
-        const tip = [action.desc, areaText(action), action.cost?.amount ? `Costs ${action.cost.amount} ${type.pools.find(p => p.role === action.cost.pool)?.label || action.cost.pool}.` : ''].filter(Boolean).join(' ');
+        const tip = [action.desc, ...(action.ability ? abilityFactLines(type, action, { onMap: false }) : [areaText(action)]), action.cost?.amount ? `Costs ${action.cost.amount} ${type.pools.find(p => p.role === action.cost.pool)?.label || action.cost.pool}.` : ''].filter(Boolean).join(' ');
         if (tip) button.title = tip;
         if (action.locked) button.title = action.locked;
         else if (fullHealth) button.title = 'You are not hurt.';

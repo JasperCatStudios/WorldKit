@@ -59,16 +59,17 @@ export const FE_ABILITIES = Object.freeze([
     { id: 'crest_flame', label: 'Crest of Flames', category: 'Crests', kind: 'passive', trigger: 'attack', chance: 'a.luck/22 + 1',
       effect: { dmgMult: 1.3, drain: 0.3 }, desc: 'Flames may flare as you strike: the blow lands harder and feeds you a share of what it deals. Not in a spar.' },
 
-    // Combat Skills: passive skills that sharpen a blow. Chance rises with the stat they trade on.
+    // Combat Skills: passive skills that sharpen a blow. Chance rises with the stat they trade on. Luna and Sol follow
+    // Dexterity as in the games (Skill%), at a quarter of the rate: a fight here has about a dozen blows a side.
     { id: 'wrath', label: 'Wrath', category: 'Combat Skills', kind: 'passive', trigger: 'attack', chance: 'a.attack/34 + 1',
       effect: { dmgMult: 1.1, missingBonus: 1.4 }, desc: 'The more battered you are, the harder the blow comes down.' },
-    { id: 'luna', label: 'Luna', category: 'Combat Skills', kind: 'passive', trigger: 'attack', chance: 'a.accuracy/32 + 1',
-      effect: { dmgMult: 1.4 }, desc: 'A cold, precise strike that slips past armour.' },
+    { id: 'luna', label: 'Luna', category: 'Combat Skills', kind: 'passive', trigger: 'attack', chance: 'a.accuracy/4', proc: true,
+      effect: { ignoreDef: 0.5 }, desc: 'A cold, precise strike that slips past armour and wards alike.' },
     { id: 'death_blow', label: 'Death Blow', category: 'Combat Skills', kind: 'passive', trigger: 'attack', chance: 'a.attack/34 + 1',
       effect: { dmgMult: 1.3 }, desc: 'Commit fully to the swing and trade guard for force.' },
     { id: 'quick_riposte', label: 'Quick Riposte', category: 'Combat Skills', kind: 'passive', trigger: 'attack', chance: 'a.speed/32 + 1',
       effect: { dmgMult: 1.3 }, desc: 'A swift opening turned into a stinging counter.' },
-    { id: 'sol', label: 'Sol', category: 'Combat Skills', kind: 'passive', trigger: 'attack', chance: 'a.luck/32 + 1',
+    { id: 'sol', label: 'Sol', category: 'Combat Skills', kind: 'passive', trigger: 'attack', chance: 'a.accuracy/4', proc: true,
       effect: { drain: 0.5 }, desc: 'The blow draws the strength out of the foe and gives it to you. Not in a spar.' },
     { id: 'dauntless', label: 'Dauntless Stand', category: 'Combat Skills', kind: 'passive', trigger: 'defend', chance: 'a.presence/32 + 1',
       effect: { block: 0.3, heal: 0.15 }, desc: 'Refusing to yield, you shrug a blow off and catch your breath.' },
@@ -98,8 +99,8 @@ export const FE_ABILITIES = Object.freeze([
       cost: { pool: 'guard', amount: 6 }, desc: 'A hard shoulder-charge that staggers the foe.' },
     { id: 'windsweep', label: 'Windsweep', category: 'Combat Arts', kind: 'active', prof: 'sword', power: 8,
       cost: { pool: 'guard', amount: 6 }, effect: { area: 'around' }, desc: 'A wide arc that cuts the air as much as the foe.' },
-    { id: 'grounder', label: 'Grounder', category: 'Combat Arts', kind: 'active', prof: 'lance', power: 9,
-      cost: { pool: 'guard', amount: 8 }, desc: 'A low, sweeping thrust that brings the foe down.' },
+    { id: 'grounder', label: 'Grounder', category: 'Combat Arts', kind: 'active', prof: 'sword', power: 9,
+      cost: { pool: 'guard', amount: 8 }, desc: 'A leaping cut that brings a flier to the ground. Effective against flying foes.' },
     { id: 'hunters_volley', label: "Hunter's Volley", category: 'Combat Arts', kind: 'active', prof: 'bow', power: 10,
       cost: { pool: 'guard', amount: 9 }, desc: 'Three arrows loosed before the first has landed.' },
     { id: 'tempest_lance', label: 'Tempest Lance', category: 'Combat Arts', kind: 'active', prof: 'lance', power: 12,

@@ -319,6 +319,9 @@ export function holdsFor(rules, needs, loadout) {
 export function gatedAbilities(rules, library, picked, loadout) {
     const have = new Set(list(picked).map(a => a.id));
     const own = list(library).filter(a => (list(a?.needs?.weapon).length || list(a?.needs?.together).length) && !have.has(a.id));
+    // A passive a held weapon carries as its Special. Turning into something else stays with the person.
+    const carried = new Set([loadout?.main, loadout?.off, loadout?.focus].filter(i => i && !i.default && i.special).map(i => i.special));
+    own.push(...list(library).filter(a => carried.has(a.id) && a.kind === 'passive' && !a.turns && !have.has(a.id) && !own.includes(a)));
     // A held item that mutes a category (Veloshra mutes Crests) switches off every ability in it.
     const muted = new Set([loadout?.main, loadout?.off, loadout?.focus].filter(i => i && !i.default && i.mutes).map(i => String(i.mutes).toLowerCase()));
     return [...list(picked), ...own]

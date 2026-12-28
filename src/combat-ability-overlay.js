@@ -40,6 +40,7 @@ export function normalizeAbility(raw) {
     if (kind === 'passive') {
         out.trigger = ABILITY_TRIGGERS.includes(a.trigger) ? a.trigger : 'attack';
         out.chance = str(a.chance, 160);
+        if (a.proc && out.trigger === 'attack') out.proc = true;
         if (num(a.whenBelow) > 0 && num(a.whenBelow) <= 1) out.whenBelow = num(a.whenBelow);
     }
     if (kind === 'active') {
@@ -59,6 +60,7 @@ export function normalizeAbility(raw) {
     if (num(e.heal) > 0) effect.heal = Math.min(1, num(e.heal));
     if (num(e.missingBonus) > 0 && kind !== 'defensive') effect.missingBonus = Math.min(5, num(e.missingBonus));
     if (num(e.drain) > 0 && kind !== 'defensive') effect.drain = Math.min(1, num(e.drain));
+    if (num(e.ignoreDef) > 0 && (kind === 'active' || (kind === 'passive' && out.trigger === 'attack'))) effect.ignoreDef = Math.min(1, num(e.ignoreDef));
     if (num(e.counter) > 0 && kind === 'passive' && a.trigger === 'defend') effect.counter = Math.min(3, num(e.counter));
     if (num(e.store) > 0 && effect.block) effect.store = Math.min(1, num(e.store));
     if (num(e.payout) > 0 && kind === 'active') effect.payout = Math.min(3, num(e.payout));

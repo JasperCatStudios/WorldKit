@@ -20,6 +20,10 @@ import { AREA_SHAPES } from './combat-area.js';
  *   support    chosen on the owner's turn, for a friend next to them:
  *                effect.buff raises their stats for a turn, { str: 12, mov: 1 }; effect.again lets them act again
  *
+ *   effect.ignoreDef  on an active or an attack passive: this share of the other's defence does not count
+ *   proc: true        on an attack passive: a special of the Luna and Sol sort. One blow carries at most one of them: they are
+ *                     rolled before it, in the type's order, and the first that fires is the one
+ *
  *   effect.store    on a ward or a defend passive: this share of what it turns aside is kept. What is kept weighs its
  *                   owner down (fewer steps, easier to hit) until a blow lets it go again
  *   effect.payout   on an active: the blow carries what was kept, this many times over, and the weight is gone
@@ -82,12 +86,12 @@ export function blowMult(effect, view) {
 }
 
 /**
- * Passives for one trigger. Healing ones are left out of a spar. One with whenBelow only
+ * Passives for one trigger. Those that only give health back are left out of a spar. One with whenBelow only
  * counts while the owner's health is under that share (0.5: below half).
  */
 export function passivesFor(abilities, trigger, mode, view) {
     return (abilities || []).filter(a => a.kind === 'passive' && a.trigger === trigger
-        && !(mode === 'spar' && heals(a) && !num(a.effect?.block) && !num(a.effect?.dmgMult) && !num(a.effect?.counter))
+        && !(mode === 'spar' && (heals(a) || num(a.effect?.drain) > 0) && !['block', 'dmgMult', 'counter', 'missingBonus', 'ignoreDef'].some(k => num(a.effect?.[k])))
         && (!num(a.whenBelow) || !view || (1 - missingShare(view)) < num(a.whenBelow)));
 }
 
@@ -219,6 +223,9 @@ export function fires(ability, ownerView, otherView, rng) {
     return rng() * 100 < pct;
 }
 
+/** Attack passives that have to be known before the blow is worked out. */
+export const goesFirst = (a) => Boolean(a.proc) || num(a.effect?.ignoreDef) > 0;
+
 /** The chance as a whole percent, for display. */
 export function chancePercent(ability, ownerView, otherView) {
     if (!ability.chance) return 100;
@@ -250,6 +257,9 @@ export function validateAbilities(type, validateExpr) {
         if (num(a.whenBelow) < 0 || num(a.whenBelow) > 1) errors.push(`${name} whenBelow must be between 0 and 1.`);
         if (num(e.missingBonus) < 0 || num(e.missingBonus) > 5) errors.push(`${name} missingBonus must be between 0 and 5.`);
         if (num(e.drain) < 0 || num(e.drain) > 1) errors.push(`${name} drain must be between 0 and 1.`);
+        if (num(e.ignoreDef) < 0 || num(e.ignoreDef) > 1) errors.push(`${name} ignoreDef must be between 0 and 1.`);
+        if (num(e.ignoreDef) > 0 && !(a.kind === 'active' || (a.kind === 'passive' && a.trigger === 'attack'))) errors.push(`${name} goes past defence with a blow, so it must be active or an attack passive.`);
+        if (a.proc && !(a.kind === 'passive' && a.trigger === 'attack')) errors.push(`${name} is a special of a blow, so it must be an attack passive.`);
         if (num(e.counter) < 0 || num(e.counter) > 3) errors.push(`${name} counter must be between 0 and 3.`);
         if (num(e.counter) > 0 && !(a.kind === 'passive' && a.trigger === 'defend')) errors.push(`${name} counter only works on a defend passive.`);
         if (a.element !== undefined && typeof a.element !== 'string') errors.push(`${name} element must be a name.`);

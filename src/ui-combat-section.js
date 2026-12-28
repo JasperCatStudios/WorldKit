@@ -323,7 +323,7 @@ function renderType(record, type, rerender, options) {
     if ((type.abilities || []).length) {
         body.append(el('div', 'sillynpc-combat-group', 'Abilities'));
         const held = new Set(data.abilities || []);
-        body.append(abilityPicker(type, held, () => commit(setAbilities(record, type, [...held]), null)));
+        body.append(abilityPicker(type, held, () => commit(setAbilities(record, type, [...held]), null), project(data, type)));
     }
 
     // Stats, each with what it drives.
