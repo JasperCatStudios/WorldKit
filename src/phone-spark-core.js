@@ -9,7 +9,7 @@
  * left out by the phone's own list of people.
  *
  * settings.spark = {
- *   cfg:    { on, when: 'random'|'manual', every (real minutes), perDay }
+ *   cfg:    { on, when: 'random'|'manual', pace, every (real minutes), perDay, dates }   pace: a preset of the last three, or 'custom'
  *   joined: { player name: true }          the player said their own character is an adult
  *   me:     { player name: { bio, kinds: [] } }
  *   bios:   { name: { bio, kinds: [] } }   what people wrote about themselves, once, for every chat
@@ -25,7 +25,18 @@ export const DATE_KINDS = Object.freeze(['fling', 'serious', 'friends']);
 export const KIND_WORDS = Object.freeze({ fling: 'Casual fling', serious: 'Serious date', friends: 'Just friends' });
 export const KIND_NOTES = Object.freeze({ fling: 'See where the night goes', serious: 'I mean it', friends: 'Good company, nothing more' });
 export const SPARK_WHEN = Object.freeze(['random', 'manual']);
-export const SPARK_DEFAULTS = Object.freeze({ on: true, when: 'random', every: 45, perDay: 6 });
+/** How often people use the app by themselves: the wait between moves, the most a day, and how readily they ask for a date. */
+export const SPARK_PACES = Object.freeze({
+    rare: Object.freeze({ label: 'Rarely', every: 240, perDay: 1, dates: 'rare' }),
+    calm: Object.freeze({ label: 'Now and then', every: 120, perDay: 3, dates: 'some' }),
+    regular: Object.freeze({ label: 'Regularly', every: 45, perDay: 6, dates: 'some' }),
+    often: Object.freeze({ label: 'Often', every: 20, perDay: 12, dates: 'often' }),
+    always: Object.freeze({ label: 'All the time', every: 10, perDay: 30, dates: 'often' }),
+});
+export const DATE_PACES = Object.freeze({ rare: 'Rarely', some: 'When it fits', often: 'Readily' });
+/** The chance that somebody already matched makes the move, rather than somebody new. */
+export const MATCH_MOVES = Object.freeze({ rare: 0.3, some: 0.5, often: 0.7 });
+export const SPARK_DEFAULTS = Object.freeze({ on: true, when: 'random', pace: 'regular', every: 45, perDay: 6, dates: 'some' });
 export const MAX_THREAD = 120;
 export const MAX_CHATS = 60;
 export const BIO_MAX = 240;
@@ -53,11 +64,19 @@ const kindsFrom = (v) => [...new Set((Array.isArray(v) ? v : String(v ?? '').spl
 
 export function sparkSettings(raw) {
     const r = isObj(raw) ? raw : {};
+    const own = {
+        every: int(r.every, 5, 1440, SPARK_DEFAULTS.every),
+        perDay: int(r.perDay, 1, 50, SPARK_DEFAULTS.perDay),
+        dates: Object.hasOwn(DATE_PACES, String(r.dates)) ? r.dates : SPARK_DEFAULTS.dates,
+    };
+    // saved before there were presets: the numbers someone changed are their own
+    const pace = r.pace === 'custom' || Object.hasOwn(SPARK_PACES, String(r.pace)) ? r.pace
+        : own.every === SPARK_DEFAULTS.every && own.perDay === SPARK_DEFAULTS.perDay ? SPARK_DEFAULTS.pace : 'custom';
+    const { every, perDay, dates } = pace === 'custom' ? own : SPARK_PACES[pace];
     return {
         on: typeof r.on === 'boolean' ? r.on : SPARK_DEFAULTS.on,
         when: SPARK_WHEN.includes(r.when) ? r.when : SPARK_DEFAULTS.when,
-        every: int(r.every, 5, 1440, SPARK_DEFAULTS.every),
-        perDay: int(r.perDay, 1, 50, SPARK_DEFAULTS.perDay),
+        pace, every, perDay, dates,
     };
 }
 
@@ -262,14 +281,14 @@ export function admirerPrompt({ people, me, lang = 'English' }) {
         + `Write in ${lang}. One line each, in exactly one of these forms:\n@Name: pass\n@Name: like | KIND\n@Name: message | KIND | what they write\n${KIND_RULE} A message is one or two short sentences, and only from somebody bold enough to write first.`;
 }
 /** @param {{ person: object, me: object, thread: object[], places?: string[], first?: boolean, lang?: string }} o `first`: they write by themselves, nobody has asked them anything */
-export function chatPrompt({ person, me, thread, places = [], first = false, lang = 'English' }) {
+export function chatPrompt({ person, me, thread, places = [], first = false, dates = 'some', lang = 'English' }) {
     const lines = thread.slice(-30).map(m => `${m.who === 'me' ? me.name : person.name}: ${[m.text, m.date ? `(asks for a date: ${dateWords(m.date)}; ${{ asked: 'not answered yet', yes: 'accepted', no: 'turned down' }[m.date.state]})` : ''].filter(Boolean).join(' ')}`).join('\n');
     const last = thread.findLast(m => m.date?.state === 'asked');
     const asked = last && last.who === 'me';
     return [block(person), profileWords(me), `They matched on Spark. Their chat so far:\n${lines || '(nothing yet)'}`,
         `${first ? `${person.name} writes to the player by themselves now` : `${person.name} answers now`}. Write in ${lang}: one to three short messages, each on its own line, only what ${person.name} types, with no name in front.`,
         asked ? `The player's question about a date is open. ${person.name} must answer it the way they really would: put [YES] or [NO] alone on the last line. Saying no and offering another time or another kind of date is fine.`
-            : `Only when it fits who they are and how the chat is going, ${person.name} may ask the player out, with this alone on the last line: [DATE KIND | place | when]. ${KIND_RULE}${places.length ? ` The place is one of: ${places.slice(0, 40).join('; ')}.` : ''}`,
+            : `${{ rare: 'Rarely, and only once they know each other well,', often: 'As soon as the chat goes well enough, if it is at all like them,' }[dates] || 'Only when it fits who they are and how the chat is going,'} ${person.name} may ask the player out, with this alone on the last line: [DATE KIND | place | when]. ${KIND_RULE}${places.length ? ` The place is one of: ${places.slice(0, 40).join('; ')}.` : ''}`,
         `If ${person.name} has had enough of the player, they may unmatch, with [UNMATCH] alone on the last line. That is rare.`].join('\n\n');
 }
 

@@ -66,7 +66,7 @@ test('prompts say everybody is an adult, keep to words, and give no ages', () =>
 });
 
 test('moves by themselves: the wait, the most a day, and enemies rarely', () => {
-    const cfg = S.sparkSettings({ every: 10, perDay: 2 }); const st = { day: 'd', today: 0, lastAt: 1 };
+    const cfg = S.sparkSettings({ pace: 'custom', every: 10, perDay: 2 }); const st = { day: 'd', today: 0, lastAt: 1 };
     assert.equal(S.sparkDue(cfg, st, { now: 1 + 4 * 60000, day: 'd' }), false); assert.equal(S.sparkDue(cfg, st, { now: 1 + 16 * 60000, day: 'd' }), true);
     st.today = 2; assert.equal(S.sparkDue(cfg, st, { now: 1e9, day: 'd' }), false); assert.equal(S.sparkDue(cfg, st, { now: 1e9, day: 'e' }), true);
     assert.equal(S.sparkDue({ ...cfg, when: 'manual' }, st, { now: 1e9, day: 'e' }), false);
@@ -88,4 +88,14 @@ test('dating app photos: a mark on a gallery picture, never on an NSFW one', () 
     assert.equal(withNsfw(d, true).dating, undefined, 'NSFW takes it off'); assert.equal(withDating(withNsfw(e, true), true).dating, undefined);
     assert.equal(withCategory(d, 'object').dating, true);
     assert.deepEqual(datingPhotos([e, d, { ...d, nsfw: true }]).length, 1);
+});
+
+test('presets set the pace; own numbers and older settings are kept', () => {
+    assert.equal(S.sparkSettings(null).pace, 'regular');
+    assert.equal(S.sparkSettings({ every: 200, perDay: 2 }).pace, 'custom', 'numbers changed before presets stay');
+    const o = S.sparkSettings({ pace: 'often', every: 999, perDay: 1 }); assert.equal(o.every, S.SPARK_PACES.often.every); assert.equal(o.dates, 'often');
+    assert.deepEqual(S.sparkSettings({ ...o, pace: 'custom' }), { ...o, pace: 'custom' }, 'own numbers start from the preset');
+    const all = Object.values(S.SPARK_PACES); for (let i = 1; i < all.length; i++) assert.ok(all[i].every < all[i - 1].every && all[i].perDay > all[i - 1].perDay);
+    const ask = (dates) => S.chatPrompt({ person: { name: 'Mira', card: '' }, me: { name: 'Ann' }, thread: [], dates });
+    assert.match(ask('rare'), /Rarely, and only/); assert.match(ask('often'), /As soon as/); assert.match(ask('some'), /Only when it fits/);
 });

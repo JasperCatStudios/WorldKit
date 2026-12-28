@@ -610,3 +610,14 @@ test('Spark: only ticked adults, a like answered, a chat, a date and a block', a
     $id('rph-homebtn').click(); await settle();
     assert.deepEqual(errors, []);
 });
+
+test('Spark settings: a preset for how often, and own numbers', () => {
+    const pace = $id('rph-spark-pace'); const row = $id('rph-spark-every').closest('.rph-row'); const cfg = () => phone().spark.cfg;
+    assert.equal(pace.value, 'regular'); assert.equal(row.style.display, 'none');
+    change(pace, 'often'); assert.equal(cfg().every, 20); assert.equal(cfg().dates, 'often'); assert.match($id('rph-spark-set').textContent, /every 20 minutes, at most 12 times a day/);
+    change(pace, 'custom'); assert.equal(row.style.display, ''); assert.equal($id('rph-spark-every').value, '20');
+    change($id('rph-spark-every'), '33'); change($id('rph-spark-dates'), 'rare'); assert.equal(cfg().every, 33); assert.equal(cfg().dates, 'rare');
+    change($id('rph-spark-when'), 'manual'); assert.equal(pace.parentElement.style.display, 'none'); assert.equal(row.style.display, 'none');
+    change($id('rph-spark-when'), 'random'); change(pace, 'regular'); assert.equal(cfg().every, 45);
+    assert.deepEqual(errors, []);
+});

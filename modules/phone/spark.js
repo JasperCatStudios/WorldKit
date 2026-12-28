@@ -2,7 +2,7 @@ import {
     normalizeSpark, sparkSettings, chatState, personIn, personFor, deckOf, likesOf, requestsOf, matchesOf, waitingOf, passedOf, newsOf,
     likeThem, passThem, bringBack, theyDecide, theyLike, acceptRequest, unmatch, say, askDate, answerDate, openDate, dateWords, dateReport,
     decidingNow, sparkDue, countMove, pickAdmirers, sparkLine, SPARK_SYSTEM, bioPrompt, decidePrompt, admirerPrompt, chatPrompt,
-    parseBios, parseDecisions, parseAdmirers, parseChat, DATE_KINDS, KIND_WORDS, KIND_NOTES, BIO_MAX,
+    parseBios, parseDecisions, parseAdmirers, parseChat, DATE_KINDS, KIND_WORDS, KIND_NOTES, BIO_MAX, SPARK_PACES, DATE_PACES, MATCH_MOVES,
 } from '../../src/phone-spark-core.js';
 
 /**
@@ -114,9 +114,9 @@ export function createSpark(deps) {
         const here = people();
         const online = here.filter(deps.online);
         const pool = online.length ? online : manual ? here : [];
-        const quiet = matchesOf(pool, s).filter(({ p }) => Date.now() - p.ts > 30 * 60000 && !openDate(p) && p.thread.at(-1)?.who !== 'them');
+        const quiet = matchesOf(pool, s).filter(({ p }) => Date.now() - p.ts > Math.min(30, cfg().every) * 60000 && !openDate(p) && p.thread.at(-1)?.who !== 'them');
         countMove(s, { day: day() }); deps.save();
-        if (!manual && quiet.length && Math.random() < 0.5) { await answer(quiet[Math.floor(Math.random() * quiet.length)].name, { first: true }); return { ok: true, count: 1 }; }
+        if (!manual && quiet.length && Math.random() < MATCH_MOVES[cfg().dates]) { await answer(quiet[Math.floor(Math.random() * quiet.length)].name, { first: true }); return { ok: true, count: 1 }; }
         const free = pool.filter(n => { const p = personIn(s, n); return !p || (!p.match && !p.gone && !p.req && p.me !== 'pass' && p.them === '' && !p.ask); });
         const friends = deps.friends(free); const foes = deps.foes(free);
         const names = pickAdmirers(free.map(n => ({ name: n, friend: friends.has(n), foe: foes.has(n), saved: deps.saved(n) })));
@@ -132,7 +132,7 @@ export function createSpark(deps) {
         const p = personIn(state(), n);
         if (!p?.match) return;
         const asked = openDate(p)?.who === 'me';
-        const r = await ask(n, async () => chatPrompt({ person: await about(n), me: mine(), thread: p.thread, places: places.map(x => x.name), first, lang: deps.lang() }), (out, st) => {
+        const r = await ask(n, async () => chatPrompt({ person: await about(n), me: mine(), thread: p.thread, places: places.map(x => x.name), first, dates: cfg().dates, lang: deps.lang() }), (out, st) => {
             const q = personIn(st, n);
             if (!q || !q.match) return;      // unmatched while they were writing
             const a = parseChat(out, n);
@@ -452,13 +452,31 @@ export function createSpark(deps) {
         const when = el('select', 'text_pole'); when.id = 'rph-spark-when';
         when.append(new Option('By themselves, now and then', 'random'), new Option('Only when I ask', 'manual'));
         when.addEventListener('change', () => set({ when: when.value }));
+        const paceBox = el('div'); const paceLab = el('label', '', 'How often people use Spark'); paceLab.htmlFor = 'rph-spark-pace';
+        const pace = el('select', 'text_pole'); pace.id = 'rph-spark-pace';
+        for (const [id, p] of Object.entries(SPARK_PACES)) pace.append(new Option(p.label, id));
+        pace.append(new Option('My own numbers', 'custom'));
+        const paceNote = el('small', 'notes');
+        // "My own numbers" starts from the preset picked before it
+        pace.addEventListener('change', () => set({ pace: pace.value }));
+        paceBox.append(paceLab, pace, paceNote);
         const row = el('div', 'rph-row');
         const num = (id, text, min, max, key) => { const w = el('div'); const l = el('label', '', text); l.htmlFor = id; const i = el('input', 'text_pole'); i.type = 'number'; i.id = id; i.min = String(min); i.max = String(max); i.addEventListener('change', () => { set({ [key]: i.value }); i.value = String(cfg()[key]); }); w.append(l, i); row.append(w); return i; };
         const every = num('rph-spark-every', 'About every this many real minutes', 5, 1440, 'every');
         const most = num('rph-spark-day', 'At most this many times a day', 1, 50, 'perDay');
+        const datesBox = el('div'); const datesLab = el('label', '', 'They ask you out'); datesLab.htmlFor = 'rph-spark-dates';
+        const dates = el('select', 'text_pole'); dates.id = 'rph-spark-dates';
+        for (const [id, words] of Object.entries(DATE_PACES)) dates.append(new Option(words, id));
+        dates.addEventListener('change', () => set({ dates: dates.value }));
+        datesBox.append(datesLab, dates); row.append(datesBox);
         hostEl.replaceChildren(el('div', 'rph-boxhead', 'Spark, the dating app'),
-            el('small', 'notes', 'Swipe, match, chat and go on dates. Only characters you ticked as adults are on it (Spark, Me, Choose who is on Spark), never anybody muted or in a faction switched off for the chat. Pictures marked Dating app photo in a WorldKit gallery show on the swipe page. Profiles, answers and messages each use the phone\'s connection.'), lab, whenLab, when, row);
-        function sync() { const c = cfg(); on.checked = c.on; when.value = c.when; every.value = String(c.every); most.value = String(c.perDay); row.style.display = c.when === 'random' ? '' : 'none'; }
+            el('small', 'notes', 'Swipe, match, chat and go on dates. Only characters you ticked as adults are on it (Spark, Me, Choose who is on Spark), never anybody muted or in a faction switched off for the chat. Pictures marked Dating app photo in a WorldKit gallery show on the swipe page. Profiles, answers and messages each use the phone\'s connection.'), lab, whenLab, when, paceBox, row);
+        function sync() { const c = cfg(); on.checked = c.on; when.value = c.when; every.value = String(c.every); most.value = String(c.perDay); 
+            pace.value = c.pace; dates.value = c.dates;
+            paceNote.textContent = `Somebody likes you, writes or asks you out about every ${c.every >= 120 ? `${Math.round(c.every / 6) / 10} hours` : `${c.every} minutes`}, at most ${c.perDay === 1 ? 'once' : `${c.perDay} times`} a day. They ask for dates ${{ rare: 'rarely', some: 'when it fits', often: 'readily' }[c.dates]}. Each time uses one AI request.`;
+            paceBox.style.display = c.when === 'random' ? '' : 'none';
+            row.style.display = c.when === 'random' && c.pace === 'custom' ? '' : 'none';
+        }
         sync();
     }
 
