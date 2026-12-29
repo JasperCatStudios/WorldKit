@@ -4,6 +4,7 @@ import { chatWorld, changeStandingByHand, changeReputationByHand } from './cogni
 import { recordOf, traceOf, fixKind, fixEntry } from './cognition-fix-core.js';
 import { saveFix, replyOf } from './cognition-fix.js';
 import { LOOP_ENDS, LOOP_END_WORDS, addDays, daysBetween } from './cognition-loops-core.js';
+import { dateField } from './calendar-view.js';
 import { STANDING_SIZES } from './cognition-standing-core.js';
 import { CONFLICT_KIND_LABELS, HEAT_LABELS } from './cognition-conflicts-core.js';
 import { unlistedValue } from './cognition-pick-core.js';
@@ -268,10 +269,8 @@ export function loopForm(id, { onClose }) {
     const roster = cognitionRoster();
     const people = pickSource(store, roster);
     const [where, trace, spec] = [replyOf('loop', id), traceOf(store, 'loop', id), formOf('loop', record, { store, roster, people })];
-    const day = el('input', 'text_pole');
-    day.type = 'date';
-    day.min = record.start_day;
-    day.value = addDays(record.start_day, record.due_days);
+    // Month, day and year boxes, not the browser's date box, so a story year like 850 can be picked.
+    const day = dateField(addDays(record.start_day, record.due_days), 'The day it runs out', { className: 'text_pole' });
     const dated = { key: 'due_days', kind: 'own', label: 'The day it runs out', hint: `It was made on ${record.start_day}, so the day cannot be before that.`, make: () => day };
     const at = spec.fields.findIndex(f => f.key === 'due');
     const fields = record.start_day && record.due_days !== null ? spec.fields.toSpliced(at + 1, 0, dated) : spec.fields;

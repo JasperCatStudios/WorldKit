@@ -52,7 +52,7 @@ async function start(device, vectors = true) {
     openCalendar(); await settle();
 }
 const win = () => d.querySelector('dialog.wkc-dialog');
-async function setTo(date) { t.tap(t.button(win(), 'Set the date')); win().querySelector('input[type=date]').value = date; t.tap(t.button(win().querySelector('.wkc-sheet'), 'Set')); for (let k = 0; k < 200; k++) await Promise.resolve(); }
+async function setTo(date) { t.tap(t.button(win(), 'Set the date')); win().querySelector('.wkc-date').value = date; t.tap(t.button(win().querySelector('.wkc-sheet'), 'Set')); for (let k = 0; k < 200; k++) await Promise.resolve(); }
 const dates = () => ['combat', 'games', 'activities'].flatMap(k => talk.listTalk(k).map(e => e.date));
 
 for (const device of ['desktop', 'phone']) {

@@ -1,6 +1,7 @@
 import {
     DAY, HOUR, MINUTE, WEEK, MONTHS, WEEKDAYS, FLOW_UNITS, PLAY_CHOICES, PLAY_MOST, READY_PRESETS, EVENT_KINDS, REPEATS,
     partsOf, dayStart, sameDay, daysIn, storyMs, between, onDay, monthGrid, dateText, timeText, shortDate, spanText, fromInputs, toInputs,
+    dateValue, dateParts,
     breakChoices, jumpFor, skipFrom, nextMorning, flowText, playRate, presetNow, usePreset, savePreset, removePreset,
 } from './calendar-core.js';
 
@@ -46,6 +47,38 @@ const input = (type, value, label, { min, max, step, on, holder, size } = {}) =>
     if (on) i.addEventListener('input', () => on(i.value));
     return i;
 };
+/**
+ * A date in the story: month, day and year, each a box of its own. The browser's own date box is not used, since its picker
+ * will not go back to a year like 850 (a phone's stops at 1900) and some take a two-digit year for 19xx. Any year is taken
+ * as written. Its value reads and sets "YYYY-MM-DD" as dateValue writes it, '' when no such day is filled in.
+ */
+export function dateField(value = '', label = 'Date in the story', { className = 'text_pole wkc-input' } = {}) {
+    const box = el('span', 'wkc-date');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', label);
+    const month = el('select', className);
+    MONTHS.forEach((m, i) => month.append(option(String(i + 1), m)));
+    month.setAttribute('aria-label', 'Month');
+    const day = el('input', className);
+    day.type = 'number'; day.min = '1'; day.max = '31'; day.inputMode = 'numeric'; day.style.width = '4.5em';
+    day.setAttribute('aria-label', 'Day');
+    const year = el('input', className);
+    year.type = 'text'; year.inputMode = 'numeric'; year.autocomplete = 'off'; year.placeholder = 'Year'; year.style.width = '6em';
+    year.setAttribute('aria-label', 'Year');
+    for (const n of [month, day, year]) n.addEventListener(n === month ? 'change' : 'input', () => box.classList.remove('is-bad'));
+    Object.defineProperty(box, 'value', {
+        get: () => dateValue(year.value.trim(), month.value, day.value),
+        set: (v) => {
+            const p = dateParts(v);
+            if (p) { month.value = String(p.month); day.value = String(p.day); year.value = String(p.year); } else { day.value = ''; year.value = ''; }
+        },
+    });
+    box.focus = (opts) => month.focus(opts);
+    box.value = value;
+    box.append(month, day, year);
+    return box;
+}
+const badDate = (box) => { box.classList.add('is-bad'); box.focus(); };
 const field = (label, ...controls) => { const w = el('label', 'wkc-field'); w.append(el('span', 'wkc-label', label), ...controls); return w; };
 
 /* ---- the month -------------------------------------------------------------------------------------------------- */
@@ -224,8 +257,8 @@ export function drawBar(host, m, on) {
     if (open) {
         const more = el('div', 'wkc-bar-more');
         const at = toInputs(t);
-        const date = input('date', at.date, 'Date in the story'); const time = input('time', at.time, 'Time in the story');
-        const go = btn('Set', () => { const v = fromInputs(date.value, time.value); if (v !== null) on.choose(v); });
+        const date = dateField(at.date); const time = input('time', at.time, 'Time in the story');
+        const go = btn('Set', () => { const v = fromInputs(date.value, time.value); if (v !== null) on.choose(v); else badDate(date); });
         const own = el('div', 'wkc-field'); own.append(el('span', 'wkc-label', 'It is now'), date, time, go);
         const bond = picker({ '': 'Let the story decide', together: 'We were together', apart: 'We were apart' }, away.bond || '', (v) => on.tell({ bond: v }), 'Together or apart');
         const note = input('text', away.note || '', 'What you did in that time', { holder: 'I was on a mission up north', on: (v) => on.tell({ note: v }) });
@@ -394,9 +427,9 @@ export function drawEventForm(host, e, opts, on) {
 /** Skip to... and setting the date by hand. */
 export function drawSetDate(host, t, on, { start = false } = {}) {
     const at = toInputs(t);
-    const date = input('date', at.date, 'Date in the story'); const time = input('time', at.time, 'Time in the story');
+    const date = dateField(at.date); const time = input('time', at.time, 'Time in the story');
     const row = el('div', 'wkc-week');
-    row.append(el('b', '', start ? 'The story starts on' : 'It is now'), date, time, btn(start ? 'Start' : 'Set', () => { const v = fromInputs(date.value, time.value); if (v !== null) on.set(v, { typed: true }); else date.focus(); }, { className: 'is-on' }));
+    row.append(el('b', '', start ? 'The story starts on' : 'It is now'), date, time, btn(start ? 'Start' : 'Set', () => { const v = fromInputs(date.value, time.value); if (v !== null) on.set(v, { typed: true }); else badDate(date); }, { className: 'is-on' }));
     host.replaceChildren(row);
     if (!start) {
         const skip = el('div', 'wkc-chips');

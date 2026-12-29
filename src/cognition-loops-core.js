@@ -287,26 +287,33 @@ const storyDayOk = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 
 /**
  * The first date a text gives, as YYYY-MM-DD: "September 20, 2012", "20 September 2012",
- * "Sep 20 2012" or "2012-09-20". '' when it gives none, or a date without a year.
+ * "Sep 20 2012" or "2012-09-20". '' when it gives none, or a date without a year. A story year
+ * may be short: "March 30, 850" is 0850-03-30. A year of one or two figures is taken only after a
+ * weekday, as the scene header writes it ("Monday, March 3, 12"), since "May 5, 12 of them" is no date.
  */
 export function storyDay(text) {
     const t = String(text || '');
     let m = t.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/);
     if (m) return valid(+m[1], +m[2], +m[3]);
     const month = `(${MONTHS.map(x => `${x.slice(0, 3)}(?:${x.slice(3)})?`).join('|')})\.?`;
-    m = t.match(new RegExp(`\\b${month}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'i'));
+    m = t.match(new RegExp(`\\b(?:${WEEKDAYS}),?\\s+${month}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{1,4})(?!\\d|:\\d)`, 'i'));
     if (m) return valid(+m[3], monthOf(m[1]), +m[2]);
-    m = t.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month},?\\s+(\\d{4})\\b`, 'i'));
+    m = t.match(new RegExp(`\\b${month}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{3,4})(?!\\d|:\\d)`, 'i'));
+    if (m) return valid(+m[3], monthOf(m[1]), +m[2]);
+    m = t.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month},?\\s+(\\d{3,4})(?!\\d|:\\d)`, 'i'));
     if (m) return valid(+m[3], monthOf(m[2]), +m[1]);
     return '';
 }
+const WEEKDAYS = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday';
 const monthOf = (w) => MONTHS.findIndex(x => x.startsWith(String(w).toLowerCase().slice(0, 3))) + 1;
+/** UTC ms of a day; years below 100 as written (Date.UTC would take 50 for 1950). */
+const utcDay = (y, mo, d) => { const dt = new Date(Date.UTC(2000, 0, 1)); dt.setUTCFullYear(y, mo - 1, d); return dt.getTime(); };
 function valid(y, mo, d) {
-    if (!(y >= 1 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return '';
-    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (!(y >= 1 && y <= 9999 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return '';
+    const dt = new Date(utcDay(y, mo, d));
     return dt.getUTCMonth() === mo - 1 ? `${String(y).padStart(4, '0')}-${pad(mo)}-${pad(d)}` : '';
 }
-const dayMs = (day) => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10));
+const dayMs = (day) => utcDay(+day.slice(0, 4), +day.slice(5, 7), +day.slice(8, 10));
 /** Whole days from one story day to another (negative when b is earlier). */
 export const daysBetween = (a, b) => (storyDayOk(a) && storyDayOk(b) ? Math.round((dayMs(b) - dayMs(a)) / 86400000) : 0);
 export function addDays(day, n) {

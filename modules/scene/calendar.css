@@ -16,6 +16,8 @@
 .wkc.is-plain .wkc-input { background-color: var(--black30a, rgba(0, 0, 0, .3)); }
 .wkc textarea.wkc-input { width: 100%; resize: vertical; }
 .wkc .wkc-input.is-bad { border-color: #e06a5f; }
+.wkc-date { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wkc .wkc-date.is-bad .wkc-input { border-color: #e06a5f; }
 .wkc-label { font-size: 13px; opacity: .8; }
 .wkc-hint { margin: 0; font-size: 14px; opacity: .85; }
 
