@@ -448,11 +448,77 @@ test('the Buzz home page before any post, with and without an AI: who is online,
     assert.equal(body().querySelectorAll('.rph-buzz-now').length, 3, 'everyone online');
     assert.equal(body().querySelectorAll('.rph-buzz-followone').length, 2);
     assert.match(body().textContent, /need an AI/); assert.equal(body().querySelector('.rph-buzz-make').disabled, true);
-    body().querySelector('.rph-buzz-followone[data-name="Mira"]').click(); await settle(); assert.equal(phone().buzz.follow.Mira, true); assert.equal(body().querySelectorAll('.rph-buzz-followone').length, 1);
+    body().querySelector('.rph-buzz-followone[data-name="Mira"]').click(); await settle(); assert.equal(phone().buzz.follow.Mira, true);
+    assert.deepEqual([...body().querySelectorAll('.rph-buzz-followone')].map(b => b.textContent).sort(), ['Follow', 'Following'], 'the row stays where it was, marked');
     globalThis.__ctx.onlineStatus = 'Valid'; await refresh();
     assert.doesNotMatch(body().textContent, /need an AI/); assert.equal(body().querySelector('.rph-buzz-make').disabled, false);
     body().querySelector('.rph-buzz-prompt .rph-buzz-person').click(); await settle(); assert.equal(heading(), 'Your page');
     phone().buzz.posts = posts; phone().buzz.follow = follow;
+    $id('rph-homebtn').click(); await settle();
+    assert.deepEqual(errors, []);
+});
+
+test('Buzz: follow from a post, a reply, the ... box and the people page, and circles followed by themselves', async () => {
+    const body = () => $id('rph-roster-body'); const now3 = Date.now(); const q = (s) => body().querySelector(s);
+    const { getSettings: gs } = await t.load('src/settings.js');
+    const { cognitionSettings } = await t.load('src/cognition.js');
+    const kept = structuredClone({ buzz: phone().buzz, saved: phone().saved, muted: phone().muted }); const name = globalThis.__ctx.name1;
+    const cog = cognitionSettings(); const was = { enabled: cog.enabled, circles: cog.circles }; Object.assign(cog, { enabled: true, circles: true });
+    const member = (key, more = {}) => ({ key, role: '', ...more });
+    const people = [{ key: 'n:you', name }, { key: 'c:c1', id: 'c1', name: 'Mira' }, { key: 'c:c2', id: 'c2', name: 'Dedue' }, { key: 'c:c3', id: 'c3', name: 'Annette' }];
+    gs().worldKin = { '': { people, circles: [
+        { id: 'k1', name: 'Rowing Club', members: [member('n:you'), member('c:c1'), member('c:c3', { secret: true })] },
+        { id: 'k2', name: 'Night Hand', secret: true, members: [member('n:you'), member('c:c2')] }] } };
+    phone().saved = {}; phone().muted = {};
+    phone().buzz = { ...phone().buzz, follow: {}, hidden: {}, passed: {}, cfg: { ...phone().buzz.cfg, circles: true }, posts: [
+        { id: 'f1', by: 'Dedue', text: 'New boots', pic: '', picText: '', ts: now3, sc: null, chat: '', mine: '', reactions: {}, replies: [{ by: 'Annette', text: 'Nice', ts: 5 }] },
+        { id: 'f2', by: 'Mira', text: 'Early row', pic: '', picText: '', ts: now3 - 9, sc: null, chat: '', mine: '', reactions: {}, replies: [] }] };
+    const postOf = (words) => [...body().querySelectorAll('.rph-buzz-post')].find(p => p.textContent.includes(words));
+    await app('buzz');
+    // a post: one press, undone by a second, and no button for somebody a circle follows
+    assert.equal(postOf('Early row').querySelector('.rph-buzz-quick'), null, 'Mira is followed already');
+    assert.doesNotMatch(body().textContent, /Night Hand/, 'a secret circle is never named');
+    const quick = () => postOf('New boots').querySelector('.rph-buzz-quick');
+    assert.equal(quick().textContent, 'Follow'); quick().click(); await settle();
+    assert.equal(phone().buzz.follow.Dedue, true); assert.equal(quick().textContent, 'Following');
+    quick().click(); await settle(); assert.equal('Dedue' in phone().buzz.follow, false, 'a second press leaves no trace');
+    // the ... box says why, and unfollows for good
+    postOf('Early row').querySelector('.rph-buzz-more').click(); await settle();
+    assert.match(q('.rph-buzz-menu').textContent, /Unfollow Mira.*In Rowing Club with you/);
+    // a reply
+    postOf('New boots').querySelector('.rph-buzz-open').click(); await settle();
+    q('.rph-buzz-reply .rph-buzz-quick[data-name="Annette"]').click(); await settle(); assert.equal(phone().buzz.follow.Annette, true);
+    await back(); assert.equal(heading(), 'Buzz');
+    // the people page: labels, search without drawing again, the switch
+    q('.rph-buzz-folklink').click(); await settle(); assert.equal(heading(), 'People');
+    const row = (n) => [...body().querySelectorAll('.rph-buzz-folkrow')].find(r => r.querySelector(`.rph-buzz-fol[data-name="${n}"]`));
+    assert.equal(body().querySelectorAll('.rph-buzz-folkrow').length, 3, 'each person once');
+    assert.match(row('Mira').textContent, /In Rowing Club with you.*Following/); assert.doesNotMatch(row('Annette').textContent, /Rowing Club/, 'a secret member is not given away');
+    assert.match(row('Dedue').textContent, /Follow$/); assert.doesNotMatch(body().textContent, /Night Hand/);
+    const box = $id('rph-buzz-find'); box.focus(); box.value = 'ded'; t.fire(box, 'input'); await refresh();
+    assert.equal($id('rph-buzz-find'), box, 'the box being typed in is left alone'); assert.equal(row('Mira').hidden, true); assert.equal(row('Dedue').hidden, false);
+    row('Dedue').querySelector('.rph-buzz-fol').click(); await settle();
+    assert.equal($id('rph-buzz-find').value, 'ded'); assert.equal(row('Mira').hidden, true, 'the search stays'); assert.equal(phone().buzz.follow.Dedue, true);
+    const box2 = $id('rph-buzz-find'); box2.value = 'zzz'; t.fire(box2, 'input'); assert.equal(q('.rph-buzz-nofolk').hidden, false); box2.value = ''; t.fire(box2, 'input');
+    q('.rph-buzz-auto').click(); await settle();
+    assert.equal(phone().buzz.cfg.circles, false); assert.equal($id('rph-buzz-circles').checked, false, 'the settings box follows'); assert.match(row('Mira').textContent, /Follow$/);
+    change($id('rph-buzz-circles'), true); await settle(); assert.equal(q('.rph-buzz-auto').getAttribute('aria-checked'), 'true'); assert.match(row('Mira').textContent, /Following/);
+    // leaving the circle ends it; a follow made by hand stays
+    const club = () => gs().worldKin[''].circles.find(c => c.name === 'Rowing Club'); const all = club().members;
+    club().members = all.filter(m => m.key !== 'c:c1'); await refresh(); assert.match(row('Mira').textContent, /Follow$/); assert.match(row('Dedue').textContent, /Following/);
+    club().members = all; await refresh(); assert.match(row('Mira').textContent, /Following/);
+    // Cognition's circles off
+    cognitionSettings().circles = false; await refresh(); assert.match(row('Mira').textContent, /Follow$/); assert.match(q('.rph-buzz-auto').textContent, /Needs Cognition/); assert.match(row('Dedue').textContent, /Following/);
+    cognitionSettings().circles = true; await refresh(); assert.match(row('Mira').textContent, /Following/);
+    // muted in Contacts and let back: not followed again
+    await app('contacts');
+    const mute = () => q('.rph-toggle[data-name="Mira"]'); mute().click(); await settle(); mute().click(); await settle(); assert.equal(phone().muted.Mira, undefined);
+    await app('buzz'); q('.rph-buzz-folklink').click(); await settle(); assert.match(row('Mira').textContent, /Follow$/);
+    // a profile says why
+    phone().buzz.passed = {}; await refresh(); row('Mira').querySelector('.rph-buzz-meetname').click(); await settle();
+    assert.match(q('.rph-buzz-why').textContent, /Followed for you: In Rowing Club with you/);
+    q('.rph-buzz-follow').click(); await settle(); assert.equal(phone().buzz.follow.Mira, false); assert.equal(q('.rph-buzz-why'), null);
+    delete gs().worldKin; Object.assign(cognitionSettings(), was); Object.assign(phone(), kept);
     $id('rph-homebtn').click(); await settle();
     assert.deepEqual(errors, []);
 });

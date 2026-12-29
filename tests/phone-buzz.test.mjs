@@ -6,7 +6,7 @@ import { quickAction, applyQuick, REACTIONS, REACTION_EMOJI, reactionCounts, top
 test('buzzSettings repairs values and reads the older "both" as random', () => {
     assert.deepEqual(buzzSettings(null), { ...BUZZ_DEFAULTS });
     const c = buzzSettings({ on: false, when: 'both', every: 999, many: 0, pics: 'yes', know: false, replies: false });
-    assert.deepEqual(c, { on: false, when: 'random', every: 72, many: 1, pics: true, know: false, replies: false, likes: true });
+    assert.deepEqual(c, { on: false, when: 'random', every: 72, many: 1, pics: true, know: false, replies: false, likes: true, circles: true });
     assert.equal(buzzSettings({ when: 'weird' }).when, 'events');
 });
 
@@ -16,6 +16,7 @@ test('normalizeBuzz keeps good posts and drops broken ones', () => {
     assert.deepEqual(s.posts[0].replies.map(r => r.by), ['Kael']);
     assert.deepEqual(s.follow, { Mira: false });
     assert.deepEqual(s.hidden, { Kael: true });
+    assert.deepEqual(s.passed, {});
     assert.deepEqual(s.seen, { c1: 12 });
 });
 
@@ -204,6 +205,7 @@ test('the home page: who is online, who to follow and the post with the most rea
     assert.deepEqual(peopleOnline(all, o), ['Cid', 'Ana', 'Bo'], 'followed first, then by name; nobody offline');
     assert.deepEqual(peopleOnline(all, { ...o, max: 1 }), ['Cid']);
     assert.deepEqual(whoToFollow(all, { ...o, posts: [{ by: 'Dee' }] }), ['Dee', 'Ana', 'Bo'], 'who has posted, then who is online; nobody followed');
+    assert.deepEqual(whoToFollow(all, { ...o, posts: [{ by: 'Dee' }], circle: (n) => (n === 'Bo' ? 'Rowers' : '') }), ['Bo', 'Dee', 'Ana'], 'somebody in a circle with you comes first');
     const p = (id, n) => ({ id, reactions: Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, 'like'])), mine: '' });
     assert.equal(mostReacted([p('a', 5), p('b', 1), p('c', 0)]), null, 'too few posts to choose from');
     assert.equal(mostReacted([p('a', 1), p('b', 1), p('c', 0), p('d', 0)]), null, 'one reaction is not much');

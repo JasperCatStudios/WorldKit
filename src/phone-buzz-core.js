@@ -8,9 +8,11 @@
  * to post, who posts, the prompts and reading the answers.
  *
  * settings.buzz = {
- *   cfg:    { on, when: 'events'|'random'|'manual', every (story hours), many, pics, know, replies }
+ *   cfg:    { on, when: 'events'|'random'|'manual', every (story hours), many, pics, know, replies, likes, circles }
  *   posts:  [{ id, by, text, pic: file|'' , picText, ts, sc, chat, liked, replies: [{ by, text, ts }] }]   newest first
- *   follow: { name: true|false }   who the player follows; unset = followed when saved in Contacts
+ *   follow: { name: true|false }   who the player followed or unfollowed by hand; unset = followed when saved in Contacts, or in a
+ *                                  circle with the player (phone-follow-core.js, worked out each time, never kept here)
+ *   passed: { name: true }         ever muted or blocked: not followed for a circle any more
  *   hidden: { name: true }         muted on Buzz: their posts, replies and reactions are not shown (blocked is the phone's own mute)
  *   seen:   { chatId: number }      the main chat's length at the last batch, per chat
  *   lastRandom: { chatId: storyMs } the story time of the last post made at random, per chat
@@ -21,7 +23,7 @@
 import { lifeBuzzRule, takePhotoTag } from './phone-life-photos-core.js';
 
 export const BUZZ_WHEN = Object.freeze(['events', 'random', 'manual']);
-export const BUZZ_DEFAULTS = Object.freeze({ on: true, when: 'events', every: 6, many: 3, pics: true, know: true, replies: true, likes: true });
+export const BUZZ_DEFAULTS = Object.freeze({ on: true, when: 'events', every: 6, many: 3, pics: true, know: true, replies: true, likes: true, circles: true });
 export const MAX_POSTS = 200;
 export const MAX_REPLIES = 24;
 export const MAX_LIKES = 80;
@@ -43,7 +45,7 @@ export function buzzSettings(raw) {
         on: bool(r.on, BUZZ_DEFAULTS.on), when,
         every: int(r.every, 1, 72, BUZZ_DEFAULTS.every), many: int(r.many, 1, 10, BUZZ_DEFAULTS.many),
         pics: bool(r.pics, BUZZ_DEFAULTS.pics), know: bool(r.know, BUZZ_DEFAULTS.know), replies: bool(r.replies, BUZZ_DEFAULTS.replies),
-        likes: bool(r.likes, BUZZ_DEFAULTS.likes),
+        likes: bool(r.likes, BUZZ_DEFAULTS.likes), circles: bool(r.circles, BUZZ_DEFAULTS.circles),
     };
 }
 
@@ -87,7 +89,7 @@ export function normalizeBuzz(raw) {
     return {
         cfg: buzzSettings(r.cfg),
         posts: (Array.isArray(r.posts) ? r.posts : []).map(post).filter(Boolean).slice(0, MAX_POSTS),
-        follow: flags(r.follow, false), hidden: flags(r.hidden, true),
+        follow: flags(r.follow, false), hidden: flags(r.hidden, true), passed: flags(r.passed, true),
         seen: numbers(r.seen), lastRandom: numbers(r.lastRandom),
         lastAt: Number(r.lastAt) || 0, unseen: int(r.unseen, 0, 999, 0),
     };
@@ -361,10 +363,10 @@ export function visiblePost(p, sees) {
 export function peopleOnline(names, { online, follows, max = 20 }) {
     return names.filter(online).sort((a, b) => (follows(b) - follows(a)) || a.localeCompare(b)).slice(0, max);
 }
-/** People not followed: who has posted first, then who is online, then by name. */
-export function whoToFollow(names, { online, follows, posts = [], max = 4 }) {
+/** People not followed: who shares a circle with the player first, then who has posted, then who is online, then by name. */
+export function whoToFollow(names, { online, follows, posts = [], circle = () => '', max = 4 }) {
     const wrote = new Set(posts.map(p => p.by));
-    const rank = (n) => (wrote.has(n) ? 2 : 0) + (online(n) ? 1 : 0);
+    const rank = (n) => (circle(n) ? 4 : 0) + (wrote.has(n) ? 2 : 0) + (online(n) ? 1 : 0);
     return names.filter(n => !follows(n)).sort((a, b) => rank(b) - rank(a) || a.localeCompare(b)).slice(0, max);
 }
 /** The post with the most reactions, once there are enough posts to choose from (4) and it has at least 2; null otherwise. */

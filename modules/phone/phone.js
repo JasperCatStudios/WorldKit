@@ -38,6 +38,7 @@ import { likesLineFor } from '../../src/likes-inject.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
 import { normalizeInvites, normalizeInviteState, countInvite, inviteDue, recentPeople, pickSender, pickInvite, pickPin, inviteReason, answerText, normalizeInvite, inviteStatus, STORY_LOOKBACK } from '../../src/phone-invites-core.js';
+import { circlePeopleNow } from '../../src/phone-circles.js';
 import { inviteKit, recentActivities, circleMatesNow, dislikersNow, deadNames, exploreReady, meetingPlaces, openMeeting } from '../../src/phone-invites.js';
 import { rivalSettings, pickRival, rivalReason, dislikeNote } from '../../src/phone-rivals-core.js';
 import { createBuzz } from './buzz.js';
@@ -757,7 +758,7 @@ function moveContact(from, to) {
     for (const g of Object.values(settings.groups || {})) if (g?.members) g.members = g.members.map(m => (m === from ? to : m));
     if (settings.current === from) settings.current = to;
     if (settings.openChat === from) settings.openChat = to;
-    for (const k of ['follow', 'hidden']) { const m = settings.buzz?.[k]; if (m && m[from] !== undefined) { if (m[to] === undefined) m[to] = m[from]; delete m[from]; } }
+    for (const k of ['follow', 'hidden', 'passed']) { const m = settings.buzz?.[k]; if (m && m[from] !== undefined) { if (m[to] === undefined) m[to] = m[from]; delete m[from]; } }
     if (settings.spark) renameInSpark(settings.spark, from, to);
     saveSettings();
     phoneChanged(from);
@@ -931,6 +932,7 @@ const onlineNow = (name, seed = onlineSeedNow()) => !isMuted(name) && isOnline(b
 function setSaved(name, on) { const n = baseName(name); if (on) settings.saved[n] = true; else delete settings.saved[n]; saveSettings(); lastSig = ''; lastTabSig = ''; }
 function setMuted(name, on) {
     const n = baseName(name);
+    buzz.passOver(n);   // muted once, Buzz does not follow them for a circle again
     if (on) { settings.muted[n] = true; delete settings.active[n]; if (settings.current === n) settings.current = ''; }
     // unmuted, their conversation is back in Messages
     else { delete settings.muted[n]; if (Array.isArray(settings.threads[n]) && settings.threads[n].length) settings.active[n] = true; }
@@ -5409,6 +5411,8 @@ const social = {
     },
     // with vision on (and a connection profile), the people replying see the picture itself
     friends: (names) => { try { return new Set(circleMatesNow(names).keys()); } catch (e) { return new Set(); } },
+    // the circles anyone may know of, for following by itself
+    circles: circlePeopleNow,
     foes: (names) => { try { return new Set(dislikersNow(names).keys()); } catch (e) { return new Set(); } },
     seePicture: async (file) => {
         if (!settings.vision || !settings.profileId || !isShownImagePath(file)) return '';

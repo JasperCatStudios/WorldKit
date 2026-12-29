@@ -2,6 +2,7 @@ import {
     normalizeBuzz, buzzSettings, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor,
     newPostId, addPosts, pickAnswerers, visiblePost, peopleOnline, whoToFollow, mostReacted, BUZZ_SYSTEM, REACTIONS, REACTION_EMOJI, REACTION_WORDS, reactionCounts, topReactions, toggleMine, MAX_REPLIES, quickAction, applyQuick,
 } from '../../src/phone-buzz-core.js';
+import { followState } from '../../src/phone-follow-core.js';
 import { LIFE_PER_BATCH } from '../../src/phone-life-photos-core.js';
 
 /**
@@ -42,6 +43,8 @@ import { LIFE_PER_BATCH } from '../../src/phone-life-photos-core.js';
  *   phone's vision is off or the file cannot be read
  * @param {{ left: (kind: string) => number, draw: (words: string) => Promise<string> }} [deps.life] life photos (modules/phone/life-photos.js)
  * @param {(names: string[]) => Set<string>} deps.friends people in a circle with the player who think well of them (Cognition)
+ * @param {(names: string[]) => { on: boolean, mates: Map<string, string> }} [deps.circles] who shares a circle with the player that
+ *   anyone may know of, to the circle's name (src/phone-circles.js); on: false while Cognition or its circles are off
  * @param {(names: string[]) => Set<string>} deps.foes people who dislike the player (Cognition)
  */
 export function createBuzz(deps) {
@@ -60,10 +63,9 @@ export function createBuzz(deps) {
 
     const store = () => { const s = deps.settings(); s.buzz = normalizeBuzzLive(s.buzz); return s.buzz; };
     // normalizing on every read would copy 200 posts each time: only when the shape is off
-    const normalizeBuzzLive = (b) => (b && Array.isArray(b.posts) && b.cfg && b.follow && b.hidden && b.seen && b.lastRandom ? b : normalizeBuzz(b));
+    const normalizeBuzzLive = (b) => (b && Array.isArray(b.posts) && b.cfg && b.follow && b.hidden && b.passed && b.seen && b.lastRandom ? b : normalizeBuzz(b));
     const cfg = () => buzzSettings(store().cfg);
     const player = () => deps.player() || 'You';
-    const follows = (n) => { const f = store().follow[n]; return typeof f === 'boolean' ? f : deps.saved(n); };
     const hidden = (n) => Boolean(store().hidden[n]);
     /** Muted here, or blocked (muted on the whole phone): nothing of theirs shows, and they do nothing on Buzz. */
     const off = (n) => deps.muted(n) || hidden(n);
@@ -199,8 +201,8 @@ export function createBuzz(deps) {
     /** Who answers the player's own post: two people who are online, whoever they are, one of them somebody who knows the player. */
     const answerersOfMine = () => {
         const names = deps.people().filter(n => !off(n) && deps.online(n));
-        const friends = deps.friends(names);
-        return pickAnswerers(names, (n) => deps.saved(n) || follows(n) || friends.has(n));
+        const friends = deps.friends(names); const flw = following();
+        return pickAnswerers(names, (n) => deps.saved(n) || flw.on(n) || friends.has(n));
     };
 
     async function reply(id, text) {
@@ -233,6 +235,64 @@ export function createBuzz(deps) {
         return true;
     }
 
+    /* ---- following (src/phone-follow-core.js) ---------------------------------------------- */
+
+    /** How everybody stands now: (name) => { on, why, circle }. Reads the circles once, so ask for it once per page. */
+    function following() {
+        const s = store();
+        const { on, mates } = deps.circles?.(deps.people()) || { on: false, mates: new Map() };
+        const auto = cfg().circles;
+        const of = (n) => {
+            const circle = mates.get(n) || '';
+            return { ...followState({ pressed: s.follow[n], saved: deps.saved(n), circle, auto, passed: Boolean(s.passed[n]) }), circle };
+        };
+        return Object.assign(of, { on: (n) => of(n).on, ready: on, any: mates.size > 0 });
+    }
+    /** Follows or unfollows by hand. Pressed twice on one page, it is as it was before, and somebody pressed stays where they are listed. */
+    function toggleFollow(n) {
+        if (!n || n === player()) return;
+        const s = store();
+        const want = !following().on(n);
+        if (touched.has(n)) {
+            const was = touched.get(n);
+            if (was === undefined) delete s.follow[n]; else s.follow[n] = was;
+            if (following().on(n) !== want) s.follow[n] = want;
+        } else { touched.set(n, s.follow[n]); s.follow[n] = want; }
+        deps.save();
+    }
+    /** Somebody muted or blocked, or let back: never followed for a circle again. What was pressed by hand stays. */
+    function passOver(n) { store().passed[n] = true; }
+    const whyWords = (f) => (f.why === 'circle' ? `In ${f.circle} with you` : f.why === 'saved' ? 'In your contacts' : '');
+    const followBtn = (n, f, cls) => `<button type="button" class="${cls} rph-buzz-fol${f.on ? ' on' : ''}" data-name="${esc(n)}" aria-pressed="${f.on}" aria-label="${f.on ? 'Following' : 'Follow'} ${esc(n)}">${f.on ? 'Following' : 'Follow'}</button>`;
+    /** Beside a name on a post or a reply: only for somebody not followed, or just now followed here. */
+    const quickFollow = (n, flw) => { if (n === player()) return ''; const f = flw(n); return f.on && !touched.has(n) ? '' : followBtn(n, f, 'rph-buzz-quick'); };
+    const autoSwitch = (flw) => {
+        const c = cfg().circles; const n = c ? deps.people().filter(x => !off(x) && flw(x).why === 'circle').length : 0;
+        const say = !flw.ready ? 'Needs Cognition and its Circles switched on.' : !c ? 'Off. People you followed yourself stay followed.'
+            : !flw.any ? 'Nobody here shares a circle with you yet.' : `${n} ${n === 1 ? 'person' : 'people'} now. Unfollow anyone and they stay unfollowed.`;
+        return `<button type="button" class="rph-buzz-auto" role="switch" aria-checked="${c}"><span><b>Follow people in my circles</b><small>${say}</small></span><i class="fa-solid ${c ? 'fa-toggle-on' : 'fa-toggle-off'}" aria-hidden="true"></i></button>`;
+    };
+    /** Everybody on Buzz here, or the ones followed, with a search box: the quick way to follow several. */
+    function peopleHtml() {
+        const flw = following();
+        const all = deps.people().filter(n => !off(n)).sort((a, b) => a.localeCompare(b));
+        const mine = all.filter(n => flw.on(n) || touched.has(n));
+        const list = folk === 'following' ? mine : all;
+        return `${autoSwitch(flw)}
+            <label class="rph-sr" for="rph-buzz-find">Find someone</label><input type="search" id="rph-buzz-find" class="text_pole" placeholder="Find someone" autocomplete="off">
+            <div class="rph-buzz-tabs" role="group" aria-label="Who to show">${[['all', 'Everyone', all.length], ['following', 'Following', all.filter(flw.on).length]].map(([id, label, n]) => `<button type="button" class="menu_button rph-buzz-folk${folk === id ? ' on' : ''}" data-folk="${id}" aria-pressed="${folk === id}">${label} ${n}</button>`).join('')}</div>
+            ${list.map(n => { const f = flw(n); return `<div class="rph-buzz-meetrow rph-buzz-folkrow" data-find="${esc(`${n} ${f.circle} ${deps.faction(n)}`.toLowerCase())}">${avatarBtn(n)}<button type="button" class="rph-buzz-person rph-buzz-meetname" data-name="${esc(n)}"><b>${esc(n)}</b><small>${esc(whyWords(f) || (f.circle ? `In ${f.circle} with you` : '') || deps.faction(n) || (deps.online(n) ? 'Online now' : ''))}</small></button>${followBtn(n, f, 'menu_button')}</div>`; }).join('')}
+            <div class="rph-hint rph-buzz-nofolk"${list.length ? ' hidden' : ''}>${list.length ? 'Nobody by that name.' : folk === 'following' ? 'You follow nobody yet. Press Everyone to find people.' : 'Nobody is on the phone in this chat yet.'}</div>`;
+    }
+    /** The search only hides rows, so the box being typed in is never drawn again. */
+    function filterFolk(body) {
+        const rows = [...body.querySelectorAll('.rph-buzz-folkrow')]; if (!rows.length) return;
+        const q = find.trim().toLowerCase(); let left = 0;
+        for (const r of rows) { r.hidden = Boolean(q) && !r.dataset.find.includes(q); if (!r.hidden) left++; }
+        body.querySelector('.rph-buzz-nofolk').hidden = left > 0;
+    }
+    const folkLink = (flw) => `<button type="button" class="rph-buzz-folklink"><i class="fa-solid fa-user-plus"></i><span>Find people to follow</span><small>Following ${deps.people().filter(x => !off(x) && flw.on(x)).length}</small><i class="fa-solid fa-chevron-right"></i></button>`;
+
     /* ---- drawing ------------------------------------------------------------------------ */
 
     const pic = (p) => (p.pic ? `<div class="rph-buzz-pic">${deps.imgTag(p.pic)}</div>` : taking.has(p.id) ? '<div class="rph-buzz-taking"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> The photo is loading...</div>' : '');
@@ -258,15 +318,16 @@ export function createBuzz(deps) {
         return `<small class="rph-buzz-likedby">${esc(shown)}${more > 0 ? ` and ${more} ${more === 1 ? 'other' : 'others'}` : ''}</small>`;
     };
     /** The "..." beside a post or a reply of somebody else's, and the box it opens. `key` tells the open one from the rest. */
-    const moreBtn = (n, key) => (n === player() ? '' : `<button type="button" class="rph-buzz-more" data-key="${esc(key)}" aria-expanded="${menu === key}" aria-label="More about ${esc(n)}" title="Mute or block"><i class="fa-solid fa-ellipsis"></i></button>`);
-    const moreBox = (n, key) => (menu !== key ? '' : `<div class="rph-buzz-menu" role="group" aria-label="${esc(n)}">
+    const moreBtn = (n, key) => (n === player() ? '' : `<button type="button" class="rph-buzz-more" data-key="${esc(key)}" aria-expanded="${menu === key}" aria-label="More about ${esc(n)}" title="Follow, mute or block"><i class="fa-solid fa-ellipsis"></i></button>`);
+    const moreBox = (n, key, flw) => (menu !== key ? '' : `<div class="rph-buzz-menu" role="group" aria-label="${esc(n)}">
+        <button type="button" class="rph-buzz-folmenu" data-name="${esc(n)}"><i class="fa-solid ${flw.on(n) ? 'fa-user-minus' : 'fa-user-plus'}"></i><span><b>${flw.on(n) ? 'Unfollow' : 'Follow'} ${esc(n)}</b><small>${esc(!flw.on(n) ? 'Their posts show under Following.' : flw(n).why === 'circle' ? `Followed for you: ${whyWords(flw(n))}.` : flw(n).why === 'saved' ? 'Followed for you: they are in your contacts.' : 'You followed them.')}</small></span></button>
         <button type="button" class="rph-buzz-mute" data-name="${esc(n)}"><i class="fa-solid fa-volume-xmark"></i><span><b>Mute ${esc(n)}</b><small>Hides their posts and replies. They can still text you.</small></span></button>
         <button type="button" class="rph-buzz-block" data-name="${esc(n)}"><i class="fa-solid fa-ban"></i><span><b>Block ${esc(n)}</b><small>No posts, replies or texts from them. Shows as Muted in Contacts.</small></span></button></div>`);
-    const postHtml = (p) => `<article class="rph-buzz-post">
+    const postHtml = (p, flw) => `<article class="rph-buzz-post">
         ${avatarBtn(p.by)}
         <div class="rph-buzz-main">
-            <div class="rph-buzz-head"><b>${esc(p.by === player() ? 'You' : p.by)}</b><small>${meta(p)}</small>${moreBtn(p.by, p.id)}</div>
-            ${moreBox(p.by, p.id)}
+            <div class="rph-buzz-head"><b>${esc(p.by === player() ? 'You' : p.by)}</b><small>${meta(p)}</small>${quickFollow(p.by, flw)}${moreBtn(p.by, p.id)}</div>
+            ${moreBox(p.by, p.id, flw)}
             <div class="rph-buzz-text">${esc(p.text)}</div>
             ${pic(p)}
             <div class="rph-buzz-acts">
@@ -281,8 +342,8 @@ export function createBuzz(deps) {
     function feedHtml() {
         const s = store();
         const c = cfg();
-        const sees = seer();
-        const list = feedFor(s.posts, { tab, chat: deps.chatId(), player: player(), onPhone: sees, follows, hidden, muted: deps.muted }).map(p => visiblePost(p, sees));
+        const sees = seer(); const flw = following();
+        const list = feedFor(s.posts, { tab, chat: deps.chatId(), player: player(), onPhone: sees, follows: flw.on, hidden, muted: deps.muted }).map(p => visiblePost(p, sees));
         const ai = deps.aiReady();
         const making = busy === 'posts';
         const people = deps.people().filter(n => !off(n));
@@ -293,7 +354,7 @@ export function createBuzz(deps) {
                 ${composePicHtml()}
                 <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-send">Post</button><button type="button" class="menu_button rph-buzz-cancel">Cancel</button></div></div>`
             : `<div class="rph-buzz-prompt">${avatarBtn(player())}<button type="button" class="rph-buzz-write">${draft.trim() ? esc(draft.trim().slice(0, 60)) : "What's on your mind?"}</button><button type="button" class="rph-buzz-writepic" aria-label="Post a picture" title="Post a picture"><i class="fa-solid fa-image"></i></button></div>`;
-        const online = peopleOnline(people, { online: deps.online, follows });
+        const online = peopleOnline(people, { online: deps.online, follows: flw.on });
         html += '<div class="rph-roster-letter">Online now</div>';
         html += online.length
             ? `<div class="rph-buzz-strip">${online.map(n => `<button type="button" class="rph-buzz-person rph-buzz-now" data-name="${esc(n)}" aria-label="${esc(n)}: their page"><span class="rph-ava-wrap">${deps.avatar(n)}<i class="rph-dot on"></i></span><span>${esc(n)}</span></button>`).join('')}</div>`
@@ -309,14 +370,15 @@ export function createBuzz(deps) {
                     : c.on && c.when !== 'manual' ? 'People who are online post after things happen in the story.' : 'People post when you press Make posts now.';
             html += `<div class="rph-buzz-none"><b>Nobody has posted yet</b><span>${how}</span><div class="rph-btnrow">${make}<button type="button" class="menu_button rph-buzz-first">Write a post</button></div></div>`;
         }
-        const posts = list.map(postHtml);
-        const meet = whoToFollow(people, { online: deps.online, follows, posts: s.posts });
+        const posts = list.map(p => postHtml(p, flw));
+        // somebody followed here a moment ago keeps their row, so the list does not move under the finger
+        const meet = whoToFollow(people, { online: deps.online, follows: (n) => flw.on(n) && !touched.has(n), circle: (n) => flw(n).circle, posts: s.posts });
         if (meet.length) {
-            posts.splice(3, 0, `<div class="rph-buzz-meet"><div class="rph-roster-letter">Who to follow</div>${meet.map(n => `<div class="rph-buzz-meetrow">${avatarBtn(n)}<button type="button" class="rph-buzz-person rph-buzz-meetname" data-name="${esc(n)}"><b>${esc(n)}</b><small>${esc(deps.faction(n) || (deps.online(n) ? 'Online now' : ''))}</small></button><button type="button" class="menu_button rph-buzz-followone" data-name="${esc(n)}">Follow</button></div>`).join('')}</div>`);
+            posts.splice(3, 0, `<div class="rph-buzz-meet"><div class="rph-roster-letter">Who to follow</div>${meet.map(n => `<div class="rph-buzz-meetrow">${avatarBtn(n)}<button type="button" class="rph-buzz-person rph-buzz-meetname" data-name="${esc(n)}"><b>${esc(n)}</b><small>${esc((flw(n).circle && `In ${flw(n).circle} with you`) || deps.faction(n) || (deps.online(n) ? 'Online now' : ''))}</small></button>${followBtn(n, flw(n), 'menu_button rph-buzz-followone')}</div>`).join('')}</div>`);
         }
         html += posts.join('');
         if (list.length) html += `<div class="rph-btnrow rph-buzz-end">${make}</div>`;
-        html += offLink();
+        html += folkLink(flw) + offLink();
         return html;
     }
 
@@ -335,6 +397,7 @@ export function createBuzz(deps) {
     function setOff(n, how) {
         const s = store();
         if (how === 'mute') s.hidden[n] = true; else delete s.hidden[n];
+        passOver(n);
         if (how === 'block' || deps.muted(n)) deps.setMuted(n, how === 'block');
         menu = ''; picker = '';
         deps.save(); redraw();
@@ -359,10 +422,10 @@ export function createBuzz(deps) {
         const sees = seer();
         const whole = store().posts.find(x => x.id === postId);
         if (!whole || !sees(whole.by)) { view = 'feed'; stack = []; return feedHtml(); }
-        const p = visiblePost(whole, sees);
-        let html = postHtml(p);
+        const p = visiblePost(whole, sees); const flw = following();
+        let html = postHtml(p, flw);
         html += '<div class="rph-roster-letter">Replies</div>';
-        html += p.replies.map(r => { const key = `${p.id}|${r.by}|${r.ts}|${r.text.slice(0, 40)}`; return `<div class="rph-buzz-reply">${avatarBtn(r.by, ' small')}<div><b>${esc(r.by === player() ? 'You' : r.by)}</b> ${esc(r.text)}</div>${moreBtn(r.by, key)}</div>${moreBox(r.by, key)}`; }).join('') || '<div class="rph-hint">No replies yet.</div>';
+        html += p.replies.map(r => { const key = `${p.id}|${r.by}|${r.ts}|${r.text.slice(0, 40)}`; return `<div class="rph-buzz-reply">${avatarBtn(r.by, ' small')}<div><b>${esc(r.by === player() ? 'You' : r.by)}</b>${quickFollow(r.by, flw)} ${esc(r.text)}</div>${moreBtn(r.by, key)}</div>${moreBox(r.by, key, flw)}`; }).join('') || '<div class="rph-hint">No replies yet.</div>';
         if (busy === p.id) html += '<div class="rph-hint rph-buzz-busy"><i class="fa-solid fa-ellipsis fa-beat-fade"></i> Someone is replying…</div>';
         html += `<div class="rph-buzz-replybar"><label for="rph-buzz-reply" class="rph-sr">Your reply</label><input id="rph-buzz-reply" class="text_pole" maxlength="600" placeholder="Reply to ${esc(p.by === player() ? 'your post' : p.by)}"><button type="button" class="menu_button rph-buzz-replysend" data-id="${esc(p.id)}">Reply</button></div>`;
         return html;
@@ -373,12 +436,13 @@ export function createBuzz(deps) {
         const me = n === player();
         if (!me && !onPhoneSet().has(n)) { view = 'feed'; stack = []; return feedHtml(); }
         const theirs = store().posts.filter(p => p.by === n && (!p.chat || p.chat === deps.chatId())).map(p => visiblePost(p, seer()));
-        const f = follows(n); const b = deps.muted(n);
+        const flw = following(); const f = flw(n); const b = deps.muted(n);
         const count = `${theirs.length} ${theirs.length === 1 ? 'post' : 'posts'}`;
-        let html = me ? `<div class="rph-buzz-who"><span class="rph-buzz-bigava">${myAva()}</span><b>${esc(n)}</b><small>${count} · following ${deps.people().filter(x => follows(x) && !off(x)).length}</small>
-            <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-first">Write a post</button></div></div>${offLink()}` : `<div class="rph-buzz-who"><span class="rph-buzz-bigava">${deps.avatar(n)}</span><b>${esc(n)}</b><small>${esc([deps.faction(n), deps.online(n) ? 'online' : '', count].filter(Boolean).join(' · '))}</small>
+        let html = me ? `<div class="rph-buzz-who"><span class="rph-buzz-bigava">${myAva()}</span><b>${esc(n)}</b><small>${count}</small>
+            <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-first">Write a post</button></div></div>${folkLink(flw)}${offLink()}` : `<div class="rph-buzz-who"><span class="rph-buzz-bigava">${deps.avatar(n)}</span><b>${esc(n)}</b><small>${esc([deps.faction(n), deps.online(n) ? 'online' : '', count].filter(Boolean).join(' · '))}</small>
             ${off(n) ? `<div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-undo" data-name="${esc(n)}">${b ? 'Unblock' : 'Unmute'}</button>${b ? '' : `<button type="button" class="menu_button rph-buzz-msg">Message</button><button type="button" class="menu_button rph-buzz-block" data-name="${esc(n)}">Block</button>`}</div>
-            <small>${b ? 'Blocked: you see nothing of theirs on Buzz, and they never text you first. In Contacts they show as Muted.' : 'Muted: you don\'t see their posts, replies or reactions. They can still text you.'}</small></div>` : `<div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-follow${f ? ' on' : ''}" aria-pressed="${f}">${f ? 'Following' : 'Follow'}</button><button type="button" class="menu_button rph-buzz-msg">Message</button></div>
+            <small>${b ? 'Blocked: you see nothing of theirs on Buzz, and they never text you first. In Contacts they show as Muted.' : 'Muted: you don\'t see their posts, replies or reactions. They can still text you.'}</small></div>` : `<div class="rph-btnrow">${followBtn(n, f, 'menu_button rph-buzz-follow')}<button type="button" class="menu_button rph-buzz-msg">Message</button></div>
+            ${f.why === 'circle' || f.why === 'saved' ? `<small class="rph-buzz-why">Followed for you: ${esc(f.why === 'circle' ? whyWords(f) : 'they are in your contacts')}.</small>` : ''}
             <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-mute" data-name="${esc(n)}">Mute</button><button type="button" class="menu_button rph-buzz-block" data-name="${esc(n)}">Block</button></div>
             <small>Mute hides their posts and replies. Block stops their texts too, and shows as Muted in Contacts.</small></div>`}`;
         if (!me && off(n)) return html;
@@ -388,7 +452,7 @@ export function createBuzz(deps) {
         const open = pics.find(p => p.id === picker);
         if (open) html += reactBar(open);
         html += '<div class="rph-roster-letter">Posts</div>';
-        html += theirs.map(postHtml).join('') || '<div class="rph-hint">No posts yet.</div>';
+        html += theirs.map(p => postHtml(p, flw)).join('') || '<div class="rph-hint">No posts yet.</div>';
         return html;
     }
 
@@ -399,7 +463,7 @@ export function createBuzz(deps) {
     function render(body) {
         host = body;
         body.dataset.app = 'buzz';
-        const html = view === 'post' ? postViewHtml() : view === 'person' ? personHtml() : view === 'off' ? offHtml() : feedHtml();
+        const html = view === 'post' ? postViewHtml() : view === 'person' ? personHtml() : view === 'off' ? offHtml() : view === 'people' ? peopleHtml() : feedHtml();
         if (view === 'feed' && deps.looking() && store().unseen) { store().unseen = 0; deps.save(); }
         if (body.__html !== html) {
             const at = document.activeElement;
@@ -410,6 +474,7 @@ export function createBuzz(deps) {
             deps.hydrate(body);
             const d = body.querySelector('#rph-buzz-draft'); if (d) d.value = draft;
             const r = body.querySelector('#rph-buzz-reply'); if (r) r.value = replies.get(postId) || '';
+            const q = body.querySelector('#rph-buzz-find'); if (q) { q.value = find; filterFolk(body); }
             const again = held && body.querySelector(`#${held.id}`);
             if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(held.from, held.to); } catch { /* not a text box */ } }
             const row = body.querySelector('.rph-buzz-strip'); if (row) row.scrollLeft = strip;
@@ -423,14 +488,14 @@ export function createBuzz(deps) {
         const box = scroller();
         stack.push({ view, postId, person, top: box ? box.scrollTop : 0 });
         stack = stack.slice(-30);
-        picker = ''; menu = '';
+        picker = ''; menu = ''; touched.clear(); if (next.view === 'people') find = '';
         view = next.view; postId = next.postId || ''; person = next.person || '';
         redraw();
         if (box) box.scrollTop = 0;
     }
     /** One step back inside Buzz; false when this is its home page. */
     function back() {
-        menu = '';
+        menu = ''; touched.clear();
         if (view === 'feed' && composing) { composing = false; picking = false; redraw(); return true; }   // the words wait in the box
         const last = stack.pop();
         if (!last) { if (view === 'feed') return false; view = 'feed'; picker = ''; redraw(); return true; }
@@ -450,12 +515,15 @@ export function createBuzz(deps) {
     let draftPic = null;     // { file, text } on the post being written
     let picking = false;     // the persona gallery is open in the compose box
     let picker = '';         // the post whose reaction bar is open
+    const touched = new Map();   // who was followed or unfollowed on this page, to how it was before (see toggleFollow)
+    let folk = 'all';        // the people page shows 'all' or 'following'
+    let find = '';           // the words in its search box
     let menu = '';           // the post or reply whose "..." box is open
 
     function bind(body) {
         body._buzzBound = true;
         body.addEventListener('keydown', (e) => { if (body.dataset.app === 'buzz' && e.target.closest('textarea, input')) e.stopPropagation(); });
-        body.addEventListener('input', (e) => { if (body.dataset.app !== 'buzz') return; if (e.target.id === 'rph-buzz-draft') draft = e.target.value; if (e.target.id === 'rph-buzz-reply') replies.set(postId, e.target.value); });
+        body.addEventListener('input', (e) => { if (body.dataset.app !== 'buzz') return; if (e.target.id === 'rph-buzz-draft') draft = e.target.value; if (e.target.id === 'rph-buzz-reply') replies.set(postId, e.target.value); if (e.target.id === 'rph-buzz-find') { find = e.target.value; filterFolk(body); } });
         body.addEventListener('click', (e) => {
             if (body.dataset.app !== 'buzz') return;
             const t = e.target.closest('button');
@@ -463,10 +531,14 @@ export function createBuzz(deps) {
             e.stopPropagation();
             const s = store();
             const id = t.dataset.id || '';
-            if (t.classList.contains('rph-buzz-tab')) { tab = t.dataset.tab === 'following' ? 'following' : 'you'; render(body); return; }
+            if (t.classList.contains('rph-buzz-tab')) { tab = t.dataset.tab === 'following' ? 'following' : 'you'; touched.clear(); render(body); return; }
             if (t.classList.contains('rph-buzz-write') || t.classList.contains('rph-buzz-first')) { write(); return; }
             if (t.classList.contains('rph-buzz-writepic')) { write(true); return; }
-            if (t.classList.contains('rph-buzz-followone')) { s.follow[t.dataset.name] = true; deps.save(); render(body); return; }
+            if (t.classList.contains('rph-buzz-fol')) { toggleFollow(t.dataset.name); render(body); return; }
+            if (t.classList.contains('rph-buzz-folmenu')) { toggleFollow(t.dataset.name); menu = ''; render(body); return; }
+            if (t.classList.contains('rph-buzz-folk')) { folk = t.dataset.folk === 'following' ? 'following' : 'all'; touched.clear(); render(body); return; }
+            if (t.classList.contains('rph-buzz-folklink')) { folk = 'all'; go({ view: 'people' }); return; }
+            if (t.classList.contains('rph-buzz-auto')) { touched.clear(); s.cfg = buzzSettings({ ...cfg(), circles: !cfg().circles }); deps.save(); syncSettings(); render(body); return; }
             if (t.classList.contains('rph-buzz-cancel')) { composing = false; draft = ''; draftPic = null; picking = false; render(body); return; }
             if (t.classList.contains('rph-buzz-send')) {
                 const words = draft; const picture = draftPic;
@@ -506,7 +578,6 @@ export function createBuzz(deps) {
                 return;
             }
             if (t.classList.contains('rph-buzz-person')) { const n = t.dataset.name || ''; if (view !== 'person' || person !== n) go({ view: 'person', person: n }); return; }
-            if (t.classList.contains('rph-buzz-follow')) { s.follow[person] = !follows(person); deps.save(); render(body); return; }
             if (t.classList.contains('rph-buzz-more')) { menu = menu === t.dataset.key ? '' : t.dataset.key; picker = ''; render(body); return; }
             if (t.classList.contains('rph-buzz-mute')) { setOff(t.dataset.name, 'mute'); return; }
             if (t.classList.contains('rph-buzz-block')) { setOff(t.dataset.name, 'block'); return; }
@@ -525,12 +596,12 @@ export function createBuzz(deps) {
     }
 
     /* ---- the settings box --------------------------------------------------------------- */
+    let syncSettings = () => {};
 
     function mountSettings(hostEl) {
         if (!hostEl) return;
-        const s = store();
         const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-        const set = (patch) => { s.cfg = buzzSettings({ ...cfg(), ...patch }); deps.save(); sync(); redraw(); };
+        const set = (patch) => { store().cfg = buzzSettings({ ...cfg(), ...patch }); deps.save(); sync(); redraw(); };
         hostEl.replaceChildren();
         hostEl.append(el('div', 'rph-boxhead', 'Buzz, the social app'));
         hostEl.append(el('small', 'notes', 'People in Contacts who are online post about what just happened in the story, and reply to each other and to you. What happened reaches them in the prompt, so the posts read as people talking. Muted people and factions switched off for the chat never post.'));
@@ -565,7 +636,8 @@ export function createBuzz(deps) {
         const know = check('rph-buzz-know', 'Only what they would know (the story lines that involve them, and Cognition when it is on)', 'know');
         const replies = check('rph-buzz-replies', 'They reply to each other and to you', 'replies');
         const likes = check('rph-buzz-likes', 'People react to posts and pictures at random, by how they feel about you and the post (no AI request; anything they write uses the phone\'s connection)', 'likes');
-        hostEl.append(pics.lab, know.lab, replies.lab, likes.lab);
+        const circles = check('rph-buzz-circles', 'Follow people in my circles automatically (Cognition\'s Circles). Secret circles and secret members are left out', 'circles');
+        hostEl.append(pics.lab, know.lab, replies.lab, likes.lab, circles.lab);
         const btnRow = el('div', 'rph-btnrow');
         const make = el('div', 'menu_button', 'Make posts now'); make.id = 'rph-buzz-make-now';
         const said = el('small', 'notes'); said.setAttribute('role', 'status');
@@ -578,29 +650,31 @@ export function createBuzz(deps) {
         hostEl.append(btnRow, said);
         function sync() {
             const c = cfg();
-            on.box.checked = c.on; when.value = c.when; pics.box.checked = c.pics; know.box.checked = c.know; replies.box.checked = c.replies; likes.box.checked = c.likes;
+            on.box.checked = c.on; when.value = c.when; pics.box.checked = c.pics; know.box.checked = c.know; replies.box.checked = c.replies; likes.box.checked = c.likes; circles.box.checked = c.circles;
             every.input.value = String(c.every); many.input.value = String(c.many);
             every.wrap.style.display = c.when === 'random' ? '' : 'none';
             whenNote.textContent = { events: 'A few people post after something happens in the main story.', random: 'As above, and people who are online also post at random about their day or what happened.', manual: 'Nobody posts until you press Make posts now.' }[c.when];
         }
         sync();
+        syncSettings = sync;
     }
 
     return {
         render, tick, quickTick, makePosts, mountSettings,
         unseen: () => store().unseen || 0,
         /** Opened from the home screen: always its home page. A post being written stays. */
-        start: () => { view = 'feed'; stack = []; picker = ''; menu = ''; },
+        start: () => { touched.clear(); view = 'feed'; stack = []; picker = ''; menu = ''; },
         back, deep: () => view !== 'feed' || composing,
         /** The header's words: the page's name and a line under it. */
-        title: () => (view === 'post' ? ['Post', ''] : view === 'person' ? [person === player() ? 'Your page' : 'Profile', ''] : view === 'off' ? ['Muted and blocked', ''] : ['Buzz', '']),
+        title: () => (view === 'post' ? ['Post', ''] : view === 'person' ? [person === player() ? 'Your page' : 'Profile', ''] : view === 'off' ? ['Muted and blocked', ''] : view === 'people' ? ['People', ''] : ['Buzz', '']),
         /** Another chat: its people and posts, on the home page. What was being written stays with the chat it was for. */
         chatChanged: (from, to) => {
             kept.set(from, { draft, draftPic });
             ({ draft, draftPic } = kept.get(to) || { draft: '', draftPic: null });
-            view = 'feed'; stack = []; picker = ''; menu = ''; composing = false; picking = false;
+            touched.clear(); view = 'feed'; stack = []; picker = ''; menu = ''; composing = false; picking = false;
         },
         isBusy: () => Boolean(busy),
+        passOver,
     };
 }
 

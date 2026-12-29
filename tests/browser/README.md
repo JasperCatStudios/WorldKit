@@ -21,6 +21,7 @@ PHONE=1 node cases.mjs              # the same at phone size
 W=1280 node scene-redraw.mjs        # the Scene page and the calendar window: redraws, order, fit (also W=390, W=360)
 W=390 node writing-rules.mjs         # the Writing Rules page: order, switches, typing, search, fit (also W=1280, W=360, and API=textgenerationwebui)
 W=390 node phone-home.mjs            # the phone's screens in every skin: Home and Back, fit, typing, scrolling, another chat (also W=1280, W=360)
+W=390 node buzz-follow.mjs           # following on Buzz: posts, replies, the people page, circles, another persona (also W=1280, W=360)
 W=390 node ask-box.mjs               # which of two same-named characters: the message box stays free, every answer can be read (also W=1280, W=360)
 W=390 node likes.mjs                 # the Likes tab: lists whole on the screen, picking, the offer to the database, and what the story, texts and Buzz are sent (also W=1280, W=360; needs mock-model.mjs)
 W=390 node family-secret.mjs         # the Family tree: a secret for any two people, changing one, what the story is told, and that no line runs over a card (also W=1280, W=360)
