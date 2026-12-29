@@ -649,7 +649,7 @@ test('Spark: only ticked adults, a like answered, a chat, a date and a block', a
     await press('adults');
     const boxes = [...roster().querySelectorAll('[data-adult]')]; assert.ok(boxes.length >= 3); assert.ok(boxes.every(b => !b.checked));
     for (const n of ['Mira', 'Dedue']) change(boxes.find(b => b.dataset.adult === n), true);
-    assert.equal(getSettings().characters.find(c => c.name === 'Mira').adult, true); assert.equal(getSettings().characters.find(c => c.name === 'Annette').adult, undefined);
+    assert.equal(getSettings().characters.find(c => c.name === 'Mira').apps?.spark, true, 'the tick is the Spark switch in the Apps tab'); assert.equal(getSettings().characters.find(c => c.name === 'Annette').apps?.spark, undefined);
     answers.push('@Mira: fling, friends | I bake at midnight.\n@Dedue: friends | I garden.\n@Annette: fling | not here');
     [...roster().querySelectorAll('[data-tab="deck"]')][0].click(); await settle();
     await until(/bake at midnight|I garden/);
@@ -732,5 +732,31 @@ test('Spark settings: a preset for how often, and own numbers', () => {
     const story = $id('rph-spark-story'); assert.equal(story.checked, true, 'dates go to the story by themselves'); change(story, false); assert.equal(cfg().toStory, false); change(story, true); assert.equal(cfg().toStory, true);
     change($id('rph-spark-when'), 'manual'); assert.equal(pace.parentElement.style.display, 'none'); assert.equal(row.style.display, 'none');
     change($id('rph-spark-when'), 'random'); change(pace, 'regular'); assert.equal(cfg().every, 45);
+    assert.deepEqual(errors, []);
+});
+
+test('Buzz: somebody with Buzz switched off in their Apps tab is not in Find people, and their posts are hidden', async () => {
+    t.setDevice('phone');
+    const { setAppOn } = await t.load('src/character-apps-core.js');
+    const dedue = getSettings().characters.find(c => c.name === 'Dedue');
+    phone().muted = {};
+    phone().buzz = { ...phone().buzz, hidden: {}, posts: [
+        { id: 'z1', by: 'Dedue', text: 'Weeding again', pic: '', picText: '', ts: Date.now(), sc: null, chat: '', mine: '', reactions: {}, replies: [] },
+        { id: 'z2', by: 'Mira', text: 'Morning row', pic: '', picText: '', ts: Date.now() - 5, sc: null, chat: '', mine: '', reactions: {}, replies: [] }] };
+    const body = () => $id('rph-roster-body');
+    const names = () => [...body().querySelectorAll('.rph-buzz-folkrow .rph-buzz-fol')].map(b => b.dataset.name);
+    await app('buzz');
+    assert.match(body().textContent, /Weeding again/);
+    body().querySelector('.rph-buzz-findtop').click(); await settle();
+    assert.ok(names().includes('Dedue'), 'on Buzz until switched off');
+    setAppOn(dedue, 'buzz', false); await refresh();
+    assert.ok(!names().includes('Dedue'), 'not in Find people');
+    assert.ok(names().includes('Mira'));
+    await app('buzz');
+    assert.doesNotMatch(body().textContent, /Weeding again/, 'their posts are hidden');
+    assert.match(body().textContent, /Morning row/);
+    setAppOn(dedue, 'buzz', true); await refresh();
+    assert.match(body().textContent, /Weeding again/, 'back when switched on');
+    t.setDevice('desktop');
     assert.deepEqual(errors, []);
 });

@@ -15,6 +15,7 @@ import { normalizeStartPlace, startPlaceForExport } from './start-place-core.js'
 import { normalizeTies } from './cognition-relations-core.js';
 import { backstoryForExport, normalizeBackstory } from './cognition-backstory-core.js';
 import { kinForCharacterFile, kinFromCharacterFile } from './cognition-kin.js';
+import { appsForFile, appsFromFile } from './character-apps-core.js';
 
 /**
  * Sending one character to somebody else, and taking one in.
@@ -126,8 +127,8 @@ export async function serialiseCharacter(char) {
         ...backstoryForExport(char.backstory),
         ...birthdayForExport(char.birthday),
         ...startPlaceForFile(char.startPlace),
-        // Ticked as an adult for the phone's dating app (phone-spark.js).
-        ...(char.adult === true ? { adult: true } : {}),
+        // The phone apps they use (the Apps tab), and the adult tick an older WorldKit reads for Spark.
+        ...appsForFile(char),
         // The combat sheets under every world type, so a shared cast can fight at once.
         combat: portableCombat(char.combat),
         lore: await readLoreEntry(char),
@@ -259,7 +260,7 @@ function applyRecord(char, record, name) {
     // Where they start, when the file says so: by name, looked up among the places here each time it is used.
     const start = normalizeStartPlace(record.startPlace);
     if (start) char.startPlace = { ...start, id: '' };
-    if (typeof record.adult === 'boolean') { if (record.adult) char.adult = true; else delete char.adult; }
+    appsFromFile(char, record);
 
     // Combat sheets, when the file has them. A file without them leaves the card as it was.
     if (record.combat && typeof record.combat === 'object') char.combat = normalizeCombatBlock(record.combat);

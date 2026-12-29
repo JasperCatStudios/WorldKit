@@ -11,6 +11,7 @@ import { buildLikesCard } from './ui-profile-likes.js';
 import { buildGalleryCard } from './ui-gallery.js';
 import { buildBirthdayCard } from './ui-birthday.js';
 import { buildStartPlaceCard } from './ui-start-place.js';
+import { buildAppsCard } from './ui-profile-apps.js';
 
 /**
  * The profile page's tab row (fork): Combat, Equipment, Voice and Visual Prompt, and above it
@@ -26,6 +27,7 @@ import { buildStartPlaceCard } from './ui-start-place.js';
  *   Starting place where Explore has them until the story places them (ui-start-place.js)
  *   Family         the family tree around them, shared across their world (ui-cognition-kin.js)
  *   Circles        the groups they belong to, which can sit inside bigger ones
+ *   Apps           which phone apps they use, Spark and Buzz, switched on and off in one place (ui-profile-apps.js)
  */
 
 export const PROFILE_TABS = Object.freeze([
@@ -40,6 +42,7 @@ export const PROFILE_TABS = Object.freeze([
     ['ties', 'Ties', 'fa-people-arrows', 'Who they already are to others when the story starts: a son, a sister, an old friend.'],
     ['family', 'Family', 'fa-sitemap', 'Their family tree: parents, partners, siblings and children, shared across their world.'],
     ['circles', 'Circles', 'fa-circle-nodes', 'The groups they belong to, which can sit inside bigger groups.'],
+    ['apps', 'Apps', 'fa-mobile-screen', 'Which phone apps they use: Spark and Buzz, on or off.'],
     ['gallery', 'Gallery', 'fa-images', 'Pictures of this character that are not portraits, with who is in each and where.'],
     ['visual', 'Visual Prompt', 'fa-image', 'Picture prompts for this character.'],
 ]);
@@ -144,6 +147,7 @@ export function buildProfileTabs(char, options = {}) {
             else if (current === 'family') host.append(buildFamilyCard(char));
             else if (current === 'circles') host.append(buildCirclesCard(char));
             else if (current === 'gallery') host.append(buildGalleryCard(char));
+            else if (current === 'apps') host.append(buildAppsCard(char));
             else renderCharacterExtras(char, host, { part: 'visual' });
         } catch (err) {
             console.error('[Worldkit] profile tab failed', current, err);

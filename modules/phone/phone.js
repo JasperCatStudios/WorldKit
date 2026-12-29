@@ -34,7 +34,8 @@ import { normalizeRandomPictures, normalizeImageCheck, randomReady, underDailyCa
 import { mountRandomPictures } from '../../src/ui-phone-random-pictures.js';
 import { mountGalleryForName, galleryNameOf } from '../../src/ui-gallery.js';
 import { detectImageRequest, needsContextResolution, llmResolveMessages, parseLlmResolution, buildImageRequest, promptsForRequest } from '../../src/phone-image-requests.js';
-import { followNames, forStory } from '../../src/who.js';
+import { followNames, forStory, cardNamed } from '../../src/who.js';
+import { appOn } from '../../src/character-apps-core.js';
 import { likesLineFor } from '../../src/likes-inject.js';
 import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
@@ -5567,7 +5568,9 @@ const social = {
         try { const r = await fetch(file); if (!r.ok) return ''; const d = await blobToDataUrl(await r.blob()); return /^data:image\//i.test(d) ? d : ''; } catch (e) { return ''; }
     },
 };
-const buzz = createBuzz({ ...social, earlier: buzzMemories, notify: appNotice('buzz', (e) => buzz.at(e.place), (e) => buzz.open(e.place)) });
+/** Buzz switched on in their Apps tab. Somebody with no card, or two cards of one name, is on it, as everybody was before. */
+const usesBuzz = (n) => { const c = cardNamed(n); return c ? appOn(c, 'buzz') : true; };
+const buzz = createBuzz({ ...social, people: () => phonePeople().filter(usesBuzz), earlier: buzzMemories, notify: appNotice('buzz', (e) => buzz.at(e.place), (e) => buzz.open(e.place)) });
 /* Spark, the dating app (modules/phone/spark.js): what Buzz is handed, and its own. */
 const spark = createSpark({
     ...social,
