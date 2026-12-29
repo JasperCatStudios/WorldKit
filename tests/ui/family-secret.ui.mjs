@@ -201,3 +201,25 @@ test('on a phone the same, by touch', async () => {
     once();
     t.setDevice('desktop');
 });
+
+test('a view an activity changed says so, once through a redraw, and its undo takes back that alone', async () => {
+    const St = await t.load('src/cognition-store-core.js');
+    await start();
+    C.changeCognition((s) => {
+        St.setRelationshipState(s, 'c-Oswin', 'c-Maribel', { status: 'Old friend' });
+        const source = { type: 'activity', key: 'act:1', label: 'Tea time' };
+        const read = Object.assign(St.beginRead(s, { key: 'act:1', pass: 'activity' }), { label: 'Tea time' });
+        const { rel, before } = St.setRelationshipState(s, 'c-Oswin', 'c-Maribel', { status: 'Dear friend' }, { source });
+        St.noteChanged(read, rel.id, before);
+    });
+    await elsewhere();
+    await press(tabOf('Relationships'));
+    const rows = () => [...view.querySelectorAll('.snpc-cog-from-activity')];
+    if (!rows().length) for (const b of [...view.querySelectorAll('button')].filter(x => /Oswin|Maribel/.test(x.textContent))) { await press(b.isConnected ? b : null); if (rows().length) break; }
+    await elsewhere();
+    assert.equal(rows().length, 1);
+    assert.match(rows()[0].textContent, /Changed by the activity Tea time/);
+    await press(rows()[0].querySelector('button')); await elsewhere();
+    assert.equal(rows().length, 0);
+    assert.equal(C.cognitionStore().relationships.find(r => r.from === 'c-Oswin').status, 'Old friend');
+});

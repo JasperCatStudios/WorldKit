@@ -11,7 +11,7 @@ import { buildCognitionSettingsBox, buildCognitionReadingBox, buildCognitionPlac
 import { buildCognitionTidyBox } from './ui-cognition-tidy.js';
 import { buildFamiliesBox } from './ui-cognition-kin.js';
 import { renderFamilyTab, renderCirclesTab, familyTabsOn } from './ui-cognition-family.js';
-import { MEMORY_KINDS, findRelationship, momentsOf, isPlayerId } from './cognition-store-core.js';
+import { MEMORY_KINDS, findRelationship, momentsOf, isPlayerId, activityChanges } from './cognition-store-core.js';
 import { MEMORY_KIND_WORDS, kindLabel, unsortedMemories } from './cognition-sort-core.js';
 import { personPicker } from './ui-cognition-pick.js';
 import {
@@ -23,7 +23,7 @@ import { deathsOn } from './cognition-deaths.js';
 import { sortOldMemories, sorting, stopSorting } from './cognition-sort.js';
 import { rereadChat, learnLocalContext, planReread, rereadConnection, catchingUp, stopCatchUp, checkEventAgain } from './cognition-extract.js';
 import {
-    cognitionStore, cognitionRoster, currentPlayerId, addByHand, editByHand, removeByHand, forgetByHand, setEventAwarenessByHand,
+    cognitionStore, cognitionRoster, currentPlayerId, addByHand, editByHand, removeByHand, undoActivityBond, forgetByHand, setEventAwarenessByHand,
     undoRecord, setRelationshipByHand, setRulesByHand, putBackRelationship, applyTiesToCast, cognitionCounts,
     exportCognitionFile, importCognitionFile, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
@@ -197,7 +197,7 @@ function sourceWords(rec) {
     if (s.type === 'hand') return Number.isInteger(s.messageId) ? `read from message ${s.messageId}, put right by you` : 'set by hand';
     if (s.type === 'import') return 'imported';
     if (s.type === 'tie') return 'from a known tie';
-    if (s.type === 'activity') return 'from an activity';
+    if (s.type === 'activity') return s.label ? `from the activity ${s.label}` : 'from an activity';
     if (s.type === 'identity') return 'from a hidden identity';
     return '';
 }
@@ -854,6 +854,12 @@ function renderSide(ctx, from, to) {
         if (rel.summary) body.append(el('div', 'snpc-cog-text', rel.summary));
         const notes = [rel.known_from === 'background' ? 'known from before the story' : '', sourceWords(rel)].filter(Boolean);
         body.append(el('small', 'notes', notes.join(' · ')));
+        for (const a of activityChanges(store, rel.id)) {
+            const row = el('div', 'snpc-cog-from-activity');
+            row.append(el('small', 'notes', `Changed by the activity ${a.label}`),
+                button('', () => undoActivityBond(a.key), { icon: 'fa-rotate-left', title: `Take back only what ${a.label} changed` }));
+            body.append(row);
+        }
         const moments = momentsOf(store, from, to);
         if (moments.length) {
             const list = el('ul', 'snpc-cog-moments');

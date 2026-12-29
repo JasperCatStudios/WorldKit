@@ -36,6 +36,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
     emotions: true,
     /** The relationship check, every this many replies (0: only when asked). */
     checkEvery: 4,
+    /** A finished activity may change how the people who shared it see you: one request of its own, kept as that activity's. */
+    activityBonds: true,
     /** At most this many pairs (one direction each) in one check. */
     checkPairs: 8,
     /** The slower pass for beliefs, rumors and merges, every this many replies (0: only when asked). */
@@ -204,6 +206,7 @@ export function normalizeCognitionSettings(raw) {
         sendStates: bool(r.sendStates, d.sendStates),
         emotions: bool(r.emotions, d.emotions),
         checkEvery: int(r.checkEvery, 0, 50, d.checkEvery),
+        activityBonds: bool(r.activityBonds, d.activityBonds),
         checkPairs: int(r.checkPairs, 1, 30, d.checkPairs),
         slowEvery: int(r.slowEvery, 0, 200, d.slowEvery),
         contextMessages: int(r.contextMessages, 0, 20, d.contextMessages),

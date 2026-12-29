@@ -12,7 +12,7 @@ import {
     STORE_KEY, normalizeStore, makeRoster, playerId, addRecord, editRecord, removeRecord, forgetCharacter,
     setRelationshipState, restoreRelationshipState, getRecord, setRules, reconcileWithChat, applyCaps, undoOne, undoChange, undoClose, counts, nextOrder, CAPS,
     normalizeKinChange,
-    mergeDuplicateRelationships,
+    mergeDuplicateRelationships, undoActivity,
 } from './cognition-store-core.js';
 import { normalizeCognitionSettings } from './cognition-settings-core.js';
 import { applyKnownTies } from './cognition-relations-core.js';
@@ -35,6 +35,9 @@ import { META_KEY as CALENDAR_KEY } from './calendar-core.js';
 
 /** Fired whenever the open chat's Cognition changes, so an open screen and the vectors can follow. */
 export const COGNITION_CHANGED_EVENT = 'worldkit-cognition-changed';
+
+/** Fired when somebody was given a memory of an activity they shared with the player: { id, from, to, label, date, story }. */
+export const ACTIVITY_SHARED_EVENT = 'worldkit-cognition-activity-shared';
 
 /* ---- settings ------------------------------------------------------------------------ */
 
@@ -155,10 +158,13 @@ export function recordActivity({ partner, label, grade, date = '', day, lines = 
             label, grade, date, day, lines,
         });
         if (!made) return '';
-        changeCognition(s => {
+        const moment = changeCognition(s => {
             addRecord(s, 'memory', made.memory);
-            addRecord(s, 'moment', made.moment);
+            return addRecord(s, 'moment', made.moment);
         });
+        if (moment && cognitionSettings().activityBonds) {
+            eventSource.emit(ACTIVITY_SHARED_EVENT, { id: moment.id, from: moment.from, to: moment.to, label, date, story: [moment.text, ...made.memory.quotes.map(q => `${q.speaker}: "${q.text}"`)].join('\n') });
+        }
         return `${roster.nameOf(holderId)} will remember this.`;
     } catch (err) {
         debugLog('Cognition: could not keep the activity', err);
@@ -216,6 +222,8 @@ export function setEventAwarenessByHand(eventId, changes, { dropMemories = false
 }
 export const undoRecord = (kind, id) => changeCognition(s => undoOne(s, kind, id));
 export const undoRelationshipChange = (key, relId) => changeCognition(s => undoChange(s, key, relId));
+/** Takes back what one activity did to a view, and nothing else. */
+export const undoActivityBond = (key) => changeCognition(s => undoActivity(s, key));
 export const undoLoopClose = (key, loopId) => changeCognition(s => undoClose(s, key, loopId));
 /** Settles a loop by hand (kept, broken, dropped or expired), or opens it again with how 'open'. */
 /** Keeps a maybe-stale loop open, counting its quiet messages again from messageId. */

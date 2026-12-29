@@ -27,7 +27,7 @@ import { cognitionBlockHtml, standMark } from './cognition-section-core.js';
 import { LOG_PREFIX, debugLog, PRODUCT_NAME } from './constants.js';
 import {
     cognitionSettings, cognitionStore, saveCognitionStore, changeCognition, cognitionRoster, currentPlayerId,
-    castCharacters, COGNITION_CHANGED_EVENT, undoRecord, undoRelationshipChange, undoLoopClose,
+    castCharacters, COGNITION_CHANGED_EVENT, ACTIVITY_SHARED_EVENT, undoRecord, undoRelationshipChange, undoLoopClose,
 } from './cognition.js';
 import { addRecord, noteAdded, readKey, beginRead, revertRead, findRead, wasRead, addedByMessage, readsOfOtherSwipes, beforeMoves, noteMoves } from './cognition-store-core.js';
 import { applyKnownTies, resolveTies } from './cognition-relations-core.js';
@@ -551,6 +551,59 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         waiting.delete(flight);
         redraw(messageId);
     }
+}
+
+/* ---- what an activity does to a view ---------------------------------------------------- */
+
+/** Who shared an activity just now, until all of them are in: one activity is one request. */
+let shared = [];
+let sharedTimer = 0;
+
+function activityShared(item) {
+    shared.push({ ...item, chatId: getContext()?.chatId });
+    clearTimeout(sharedTimer);
+    sharedTimer = setTimeout(() => {
+        const items = shared.splice(0);
+        runActivityCheck(items).catch(err => console.warn(LOG_PREFIX, 'Cognition: the activity check failed', err));
+    }, 500);
+}
+
+/**
+ * Asks whether an activity changed how the people who shared it see the player. What it changes is the activity's own: one read per
+ * person, on no message, so it never shows under a reply and is taken back by itself (undoActivity).
+ */
+async function runActivityCheck(items) {
+    const cs = cognitionSettings();
+    const chatId = getContext()?.chatId;
+    const wanted = () => active() && cognitionSettings().activityBonds && getContext()?.chatId === chatId;
+    items = items.filter(x => x.chatId === chatId);
+    // The story reply about it may be on its way: that goes first.
+    if (!items.length || !wanted() || !await waitUntilIdle(wanted)) return null;
+    const roster = cognitionRoster();
+    items = items.filter(x => roster.has(x.from) && roster.has(x.to));
+    if (!items.length) return null;
+    const pairs = items.map(x => ({ from: x.from, to: x.to }));
+    const ties = resolveTies(getSettings().characters || [], roster);
+    const recent = items.map(x => x.story).join('\n');
+    const { system, user } = buildCheckPrompt(cognitionStore(), { pairs, roster, ties, recent, about: aboutPeople([...new Set(pairs.flatMap(p => [p.from, p.to]))]) });
+    const ask = (sys, u, max) => requestOnConnection('cognitionProfileId', sys, u, max);
+    const answer = parseJsonReply(await ask(system, user, cs.maxTokens));
+    if (!answer || !wanted()) return null;
+    await fixPronounsIn([answer], { roster, table: castTable(roster, pairs.flatMap(p => [p.from, p.to])), context: recent, request: ask });
+    if (!wanted()) return null;
+    const given = Array.isArray(answer.pairs) ? answer.pairs : [];
+    const changed = changeCognition(s => items.flatMap((x, i) => {
+        const key = `act:${x.id}`;
+        const mine = given.find(a => String(a?.id ?? '').trim().toUpperCase() === `R${i + 1}`);
+        // The moment they shared went meanwhile (undone, or the person was forgotten).
+        if (!mine || !s.moments.some(m => m.id === x.id)) return [];
+        const read = Object.assign(beginRead(s, { key, pass: 'activity' }), { label: x.label });
+        const done = applyCheck(s, { pairs: [{ ...mine, id: 'R1' }] }, { pairs: [pairs[i]], roster, read, source: { type: 'activity', key, label: x.label }, ties, date: x.date, strict: cs.dropPronouns, recent: x.story });
+        if (!read.added.length && !read.changed.length) s.reads.splice(s.reads.indexOf(read), 1);
+        return done.changed;
+    }));
+    if (changed?.length) toastr.info(describeCheck({ changed, unchanged: [], missing: [], dropped: [] }), items[0].label);
+    return changed;
 }
 
 /* ---- re-reading a chat that already exists --------------------------------------------- */
@@ -1163,6 +1216,7 @@ function showAgain(id, message) {
 export function initCognitionExtract() {
     initCognitionFix();
     eventSource.on(RIVALRY_REMOVED_EVENT, (fight) => { forgetFightStanding(fight); forgetFightDeaths(fight); });
+    eventSource.on(ACTIVITY_SHARED_EVENT, activityShared);
     eventSource.on(WHO_CHOSEN_EVENT, async () => {
         const waited = [...unread.values()].filter(w => w.chatId === getContext()?.chatId).sort((a, b) => a.messageId - b.messageId);
         unread.clear();

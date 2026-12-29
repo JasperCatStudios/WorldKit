@@ -197,6 +197,8 @@ export function normalizeSource(raw) {
     } else if (s.key) {
         out.key = str(s.key, 260);
     }
+    // The activity's name, on a view it changed.
+    if (type === 'activity' && s.label) out.label = str(s.label, 80);
     return out;
 }
 
@@ -402,6 +404,7 @@ function normalizeRead(raw) {
     return {
         key: str(r.key, 60),
         pass: str(r.pass, 20) || 'light',
+        ...(r.label ? { label: str(r.label, 80) } : {}),
         messageId: Number.isInteger(r.messageId) ? r.messageId : null,
         swipeId: int(r.swipeId, 0, 100000, 0),
         sendDate: str(r.sendDate, 60),
@@ -1092,6 +1095,33 @@ export function undoChange(store, key, relId) {
     if (c.before) restoreRelationshipState(store, relId, c.before);
     else removeRecord(store, 'relationship', relId);
     read.changed.splice(read.changed.indexOf(c), 1);
+    return true;
+}
+
+/** What activities did to one side of a relationship, newest first: { key, label } of each. */
+export function activityChanges(store, relId) {
+    return store.reads.filter(r => r.pass === 'activity' && (r.added.some(a => a.kind === 'relationship' && a.id === relId) || r.changed.some(c => c.id === relId)))
+        .map(r => ({ key: r.key, label: r.label || 'an activity' })).reverse();
+}
+
+/** Takes back what one activity did to how somebody sees another, and nothing else: a view the story changed since stays as it is now. */
+export function undoActivity(store, key) {
+    const read = store.reads.find(r => r.key === key && r.pass === 'activity');
+    if (!read) return false;
+    const started = read.added.find(a => a.kind === 'relationship');
+    const rel = started && getRecord(store, 'relationship', started.id);
+    if (rel && rel.changed_by !== key) {
+        read.added = read.added.filter(a => a !== started);
+        rel.history = rel.history.filter(h => h.source?.key !== key);
+        // The next one to change it is the one that started it now.
+        for (const r of store.reads) {
+            const next = r.changed.find(c => c.id === rel.id && c.before?.source?.key === key);
+            if (!next) continue;
+            r.changed = r.changed.filter(c => c !== next);
+            noteAdded(r, 'relationship', rel.id);
+        }
+    }
+    revertRead(store, key, 'activity');
     return true;
 }
 

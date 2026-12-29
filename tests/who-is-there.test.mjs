@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { host, wait, put, freshChat, context } from './helpers/swipe-host.mjs';
 import { CAST, BEFORE, USER, REPLY } from './fixtures/tea-room.mjs';
 import { whoIsThere, newestText, copiedFrom } from '../src/cognition-there-core.js';
-import { addRecord } from '../src/cognition-store-core.js';
+import * as St from '../src/cognition-store-core.js';
 import { namedText, storyTextOf } from '../src/cognition-extract-core.js';
 
 /**
@@ -15,6 +15,7 @@ settings.initSettings();
 Object.assign(settings.getSettings(), { enabled: true, categories: ['Bleach', 'OC'], characters: CAST });
 const cognition = await import('../src/cognition.js');
 const extract = await import('../src/cognition-extract.js');
+extract.initCognitionExtract();
 Object.assign(cognition.cognitionSettings(), { enabled: true, sendStates: false, fixPronouns: false, emotions: false });
 
 /** A model that hands a view to every pair it is asked about, as eager ones do; what it says the reading was is the test's. */
@@ -62,19 +63,76 @@ test('someone who is not in the scene gets no view, memory or moment, whatever t
     }
 });
 
-test('a game played with somebody makes no view while they are elsewhere, and counts once they are back', async () => {
-    shown = () => 'Kenta shared Hollow hunt with Robin';
-    await scene({ events: [], moments: [] });
-    cognition.changeCognition(s => addRecord(s, 'moment', { from: 'id-kenta', to: cognition.currentPlayerId(), text: 'Kenta shared Hollow hunt with Robin, and it went well.', source: { type: 'activity', key: 'day:1' } }));
+/** Finishes a hunt with these people and lets its own check run. */
+async function hunt(partners, day = '1', label = 'Hollow hunt') {
     asked = [];
-    await extract.runCheck(put('⟦Rukia Kuchiki⟧ "Listen."'), { quiet: true });
+    for (const partner of partners) cognition.recordActivity({ partner, label, grade: 'good', day, date: 'Monday' });
+    await wait(4000);
+}
+const viewOf = (from) => store().relationships.find(r => r.from === `id-${from}`);
+const HUNTED = (p) => `${p.from} shared Hollow hunt with Robin`;
+
+test('an activity changes a bond as its own, never under a reply, and is taken back by itself', async () => {
+    shown = HUNTED;
+    const id = await scene({ events: [], moments: [] });
+    await hunt(['Kenta', 'Renji']);
+    assert.equal(asked.length, 1, 'one request for the whole activity');
+    assert.deepEqual(views(), ['Kenta > Robin', 'Renji > Robin']);
+    assert.deepEqual([viewOf('kenta').source.type, viewOf('kenta').source.label], ['activity', 'Hollow hunt']);
+    assert.deepEqual(St.addedByMessage(store(), id), [], 'under no reply');
+    asked = [];
+    await extract.runCheck(put('⟦Kenta Morioka⟧ "I am back."'), { quiet: true });
+    assert.deepEqual([asked.length, views().length], [0, 2], 'and no scene is asked about it');
+    cognition.undoActivityBond(St.activityChanges(store(), viewOf('kenta').id)[0].key);
+    assert.deepEqual(views(), ['Renji > Robin'], "Kenta's goes, Renji's stays");
+    assert.ok(store().memories.some(m => name(m.holder) === 'Kenta'), 'the hunt is still remembered');
+});
+
+test('taking an activity back leaves what the story did before and after it', async () => {
+    shown = () => 'For everybody. You walked into that thing';
+    await scene({ events: [], moments: [moment('Ichigo', 'P', 'Ichigo ruffles hair.')] });
+    cognition.changeCognition(s => { St.setRelationshipState(s, 'id-ichigo', cognition.currentPlayerId(), { status: 'Old friend' }, { source: { type: 'hand' } }); });
+    shown = HUNTED; await hunt(['Ichigo', 'Renji']);
+    assert.equal(viewOf('ichigo').status, 'Known associate');
+    cognition.undoActivityBond(St.activityChanges(store(), viewOf('ichigo').id)[0].key);
+    assert.equal(viewOf('ichigo').status, 'Old friend', 'back to what it was');
+    // Renji's view was started by the hunt, and the story changed it since.
+    const read = cognition.changeCognition((s) => {
+        const r = St.beginRead(s, { key: '99:0', pass: 'check' });
+        const { rel, before } = St.setRelationshipState(s, 'id-renji', cognition.currentPlayerId(), { status: 'Sworn friend' }, { source: { type: 'chat', messageId: 99, key: '99:0' } });
+        St.noteChanged(r, rel.id, before);
+        return r;
+    });
+    cognition.undoActivityBond(St.activityChanges(store(), viewOf('renji').id)[0].key);
+    assert.equal(viewOf('renji').status, 'Sworn friend');
+    assert.deepEqual(viewOf('renji').history, []);
+    cognition.changeCognition(s => St.revertRead(s, read.key, 'check'));
+    assert.equal(viewOf('renji'), undefined, 'and the reply that made it what it is takes it along');
+});
+
+test('with activities changing no bonds, nothing is asked and an old one colours no later check', async () => {
+    cognition.cognitionSettings().activityBonds = false;
+    shown = HUNTED;
+    await scene({ events: [], moments: [] });
+    await hunt(['Kenta', 'Ichigo']);
     assert.deepEqual([asked.length, views()], [0, []]);
-    const back = put('⟦Kenta Morioka⟧ "I came as fast as I could."');
-    await extract.runCheck(back, { quiet: true });
-    assert.deepEqual(views(), ['Kenta > Robin']);
-    await extract.runCheck(back, { quiet: true, force: true });
-    assert.ok(store().moments.some(m => m.source.type === 'activity'), 'checking again does not lose the hunt');
-    assert.deepEqual(views(), ['Kenta > Robin']);
+    assert.equal(store().memories.length, 2, 'still remembered');
+    reading = { events: [], moments: [moment('Ichigo', 'P', 'Ichigo waves.')] };
+    const id = put('⟦Ichigo Kurosaki⟧ "Hey."\n\n⟦Kenta Morioka⟧ "Hey."');
+    await extract.runLightPass(id, { pulled: true, quiet: true });
+    await extract.runCheck(id, { quiet: true });
+    cognition.cognitionSettings().activityBonds = true;
+    assert.deepEqual(asked[0].pairs, ['Ichigo > Robin']);
+    assert.doesNotMatch(asked[0].user, /Hollow hunt/);
+    assert.deepEqual(views(), [], 'and it is no proof of anything');
+});
+
+test('checking a reply again keeps what two people went through before', async () => {
+    shown = () => 'For everybody. You walked into that thing';
+    const id = await scene({ events: [], moments: [moment('Ichigo', 'P', 'Ichigo ruffles hair.')] });
+    await extract.runCheck(id, { quiet: true, force: true });
+    assert.ok(store().moments.some(m => m.text === 'Ichigo ruffles hair.'));
+    assert.deepEqual(views(), ['Ichigo > Robin']);
 });
 
 test('the check has its stray pronouns written with names too', async () => {

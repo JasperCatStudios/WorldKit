@@ -3872,6 +3872,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .snpc-cog-side-title { font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.03em; opacity: 0.75; }
 .snpc-cog-status { font-weight: 600; }
 .snpc-cog-moments { margin: 2px 0 0; padding-left: 1.2em; font-size: 0.9em; }
+.snpc-cog-from-activity { display: flex; align-items: center; gap: 6px; }
 .snpc-cog-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--sillynpc-border, rgba(128,128,128,.3)); }
 .snpc-cog-rules input.text_pole { flex: 1 1 220px; margin: 0; }
 .snpc-cog-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--sillynpc-border, rgba(128,128,128,.4)); border-radius: var(--sillynpc-radius-md, 6px); background: var(--sillynpc-bg-secondary, rgba(128,128,128,.08)); }

@@ -655,6 +655,9 @@ export function soundsRomantic(text) {
 
 const STRANGER = /\b(?:stranger|strangers|never met|first meeting|just met|unknown to|does not know)\b/i;
 
+/** What the story itself showed between two people: no ties, and nothing from an activity, which has a check of its own. */
+const sceneMoments = (store, p) => momentsOf(store, p.from, p.to).filter(m => !['tie', 'activity'].includes(m.source?.type));
+
 /** An event with more people than this is a crowd: being part of it says nothing about any two of them. */
 const CROWD = 4;
 
@@ -679,9 +682,10 @@ export function checkPairs(store, { present = [], since = 0, limit = 8, roster =
         if (out.length >= limit || !f || !t || f === t || isPlayerId(f) || has(f, t) || !here.includes(f) || !ok(t)) return;
         out.push({ from: f, to: t });
     };
-    // What a check wrote down itself is its own answer, not something that happened since.
+    // What a check wrote down itself is its own answer, not something that happened since. What an activity did to a view is that
+    // activity's own (runActivityCheck), so a scene is never asked about it.
     const answers = new Set(store.reads.filter(r => r.pass === 'check').flatMap(r => r.added.filter(a => a.kind === 'moment').map(a => a.id)));
-    const moments = store.moments.filter(m => m.source?.type !== 'tie' && !answers.has(m.id)).sort((a, b) => b.story_order - a.story_order);
+    const moments = store.moments.filter(m => !['tie', 'activity'].includes(m.source?.type) && !answers.has(m.id)).sort((a, b) => b.story_order - a.story_order);
     const recent = moments.filter(m => m.created_at > since);
     for (const m of recent) add(m.from, m.to);
     for (const m of recent) if (here.includes(m.from)) add(m.to, m.from);
@@ -741,7 +745,7 @@ export function buildCheckPrompt(store, { pairs, roster, ties = [], about = new 
         lines.push(rel && (rel.status || rel.summary) ? `  Now: ${relationshipLine(rel, roster, { withRules: false }).replace(/^[^:]+:\s*/, '')}` : '  Now: no status yet.');
         const tie = ties.find(t => (t.from === p.from && t.to === p.to) || (t.from === p.to && t.to === p.from));
         if (tie) lines.push(`  Known tie: ${roster.nameOf(tie.to)} is ${roster.nameOf(tie.from)}'s ${tie.label}.`);
-        const ms = momentsOf(store, p.from, p.to).filter(m => m.source?.type !== 'tie').slice(-moments);
+        const ms = sceneMoments(store, p).slice(-moments);
         if (ms.length) lines.push('  Moments, oldest first:', ...ms.map(m => `  - ${m.text}`));
         return lines.join('\n');
     });
@@ -787,7 +791,7 @@ export function applyCheck(store, answer, { pairs, roster, read, source, ties = 
         if (!x) { out.missing.push({ ...p, label }); return; }
         const changed = x.change === undefined ? Boolean(x.status || x.summary) : yes(x.change);
         if (!changed) { out.unchanged.push({ ...p, label }); return; }
-        if (recent && !copiedFrom(x.shown, [recent, ...momentsOf(store, p.from, p.to).map(m => m.text)].join('\n'))) {
+        if (recent && !copiedFrom(x.shown, [recent, ...sceneMoments(store, p).map(m => m.text)].join('\n'))) {
             out.dropped.push({ ...p, what: label, why: 'nothing in the story was given for it' });
             return;
         }
