@@ -70,3 +70,19 @@ test('nothing is sent with telling off when no reply has a header, or when the m
     await begin({ play: { mode: 'off', rate: 1, each: 10 } }); await send('I drink.'); assert.equal(told(), '');
     await answer(H('10:09 AM')); assert.equal(now(), '10:09 AM');
 });
+
+test('a message sent before the calendar had a date still adds its minutes once, on the date you set; one that was counted does not again', async () => {
+    if (cal.calendarOn()) cal.setCalendarEnabled(false);
+    chat.length = 0; context.chatMetadata = {};
+    put(H('10:08 AM')); put(H('10:09 AM'), { user: true });
+    cal.setCalendarEnabled(true);
+    Object.assign(cal.calendarSettings(), { tell: false, play: { mode: 'message', rate: 1, each: 10 } });
+    cal.setCalendarDate(cal.calendarNow()); assert.equal(now(), '10:09 AM');
+    await startGeneration('normal', { automatic_trigger: true }); assert.match(told(), /10:19 AM, 10 minutes since/);
+    await answer(H('10:11 AM')); assert.equal(now(), '10:19 AM');
+    await swipeNew(H('10:12 AM')); assert.equal(now(), '10:19 AM'); assert.match(told(), /10:19 AM/);
+    await regenerate(H('10:13 AM')); assert.equal(now(), '10:19 AM');
+    // Your header runs on by twelve minutes, the reply's by two more.
+    await send(H('10:31 AM')); assert.equal(now(), '10:29 AM');
+    cal.setCalendarDate(cal.calendarNow() - 9 * 60000); await answer(H('10:22 AM')); assert.equal(now(), '10:20 AM', 'set by hand after it was counted: exactly that time');
+});

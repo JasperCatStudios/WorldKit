@@ -5,7 +5,7 @@ import { debugLog } from './constants.js';
 import { sceneHeaderSettings } from './scene-header-inject.js';
 import { readSceneHeader } from './scene-header.js';
 import { getScene } from './scene-state.js';
-import { calendarBlock, clockAt, dayStart, lastIndex, liveMark, stampMine, stampOf } from './calendar-core.js';
+import { calendarBlock, clockAt, clockFor, dayStart, lastIndex, liveMark, stampMine, stampOf } from './calendar-core.js';
 import { calendarPromises } from './calendar-promises.js';
 import { calendarOn, calendarSettings, calendarNear, calendarPeople, calendarPromptState, onCalendar } from './calendar-state.js';
 
@@ -32,8 +32,9 @@ export function calendarText(type = '') {
     const newest = lastIndex(chat);
     const again = (type === 'swipe' || type === 'regenerate') && newest >= 0 && !chat[newest].is_user;
     const upto = again ? lastIndex(chat, newest) : newest;
-    const t = clockAt(chat, meta, upto);
+    const t = clockFor(chat, meta, cfg, upto);
     if (t === null) return '';
+    const owed = t - clockAt(chat, meta, upto);
     const mark = again ? null : liveMark(chat, meta);
     const stamp = chat[upto]?.is_user ? stampOf(chat[upto]) : null;
     const away = (mark ? mark.away : stamp?.away) || null;
@@ -43,14 +44,14 @@ export function calendarText(type = '') {
     try { header = sceneHeaderSettings().enabled; } catch { /* counts as off */ }
     let before = null;
     for (let i = upto, n = 0; i >= 0 && n < 6; i--) if (chat[i] && !chat[i].is_system && !chat[i].is_user) { n++; before ??= stampOf(chat[i]); if (!header && readSceneHeader(chat[i].mes)?.dateText) header = true; }
-    if (!tell) return header ? calendarBlock(cfg, { t, hold: meta?.hold === true, header, since: gone ? 0 : stamp?.d || 0 }) : '';
+    if (!tell) return header ? calendarBlock(cfg, { t, hold: meta?.hold === true, header, since: gone ? 0 : stamp?.d || owed }) : '';
     const near = calendarNear(t, gone ? gone.from : null);
     const names = Object.fromEntries(calendarPeople().map(p => [p.id, p.name]));
     // A promise whose day the break went past, or that runs out today (Cognition, when it is linked).
     const runsOut = calendarPromises().filter(x => x.at <= t && x.at >= dayStart(gone ? gone.from : t)).map(x => x.name.replace(/\.$/, ''));
     return calendarBlock(cfg, {
         runsOut, season: cfg.links.explore,
-        t, away: gone, hold: meta?.hold === true, header, since: gone ? 0 : stamp?.d || 0, place: getScene()?.place || '', near, names,
+        t, away: gone, hold: meta?.hold === true, header, since: gone ? 0 : stamp?.d || owed, place: getScene()?.place || '', near, names,
         // A festival is described once a story day; after that only its name goes along.
         long: !before || dayStart(before.t) !== dayStart(t),
     });

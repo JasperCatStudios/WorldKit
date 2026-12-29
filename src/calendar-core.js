@@ -420,6 +420,17 @@ export function stampMine(chat, meta, cfg, i, now) {
     return stamp;
 }
 
+/**
+ * The story time the reply after message `upto` is written at. With a set time per message, a message of yours that got no time of its own
+ * (you sent it before the calendar was on, or before the chat had a date) still adds it: the date you set is when that message happens.
+ */
+export function clockFor(chat, meta, cfg, upto = lastIndex(chat)) {
+    const t = clockAt(chat, meta, upto);
+    const mark = markOf(meta);
+    if (t === null || cfg?.play?.mode !== 'message' || meta?.hold || !chat[upto]?.is_user || stampOf(chat[upto]) || mark?.i !== upto) return t;
+    return mark.away && mark.t > mark.away.from ? t : t + cfg.play.each * MINUTE;
+}
+
 /** A year ahead is taken for a slip of the pen until you say otherwise. */
 export const FAR = 366 * DAY;
 
@@ -454,12 +465,13 @@ export function followHeader(t, head, { from = null, hold = false, skip = 0 } = 
 /** The stamp of the reply at index i, worked out again from the messages before it, so a swipe adds nothing twice. */
 export function stampReply(chat, meta, i, head, cfg = null) {
     const prev = lastIndex(chat, i);
-    const base = clockAt(chat, meta, prev);
-    if (base === null) return null;
+    const before = clockAt(chat, meta, prev);
+    if (before === null) return null;
+    const base = clockFor(chat, meta, cfg, prev);
     const asked = prev >= 0 ? stampOf(chat[prev]) : null;
     const from = chat[prev]?.is_user && asked?.away && asked.t > asked.away.from ? asked.away.from : null;
     const r = followHeader(base, head, { from, hold: meta?.hold === true, skip: skipFrom(cfg) });
-    const stamp = { t: r.t, d: r.t - base, why: r.how };
+    const stamp = { t: r.t, d: r.t - before, why: r.how };
     if (r.how === 'far') stamp.said = r.said;
     return stamp;
 }
