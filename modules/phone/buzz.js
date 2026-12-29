@@ -377,7 +377,7 @@ export function createBuzz(deps) {
                 <div class="rph-btnrow"><button type="button" class="menu_button rph-buzz-send">Post</button><button type="button" class="menu_button rph-buzz-cancel">Cancel</button></div></div>`
             : `<div class="rph-buzz-prompt">${avatarBtn(player())}<button type="button" class="rph-buzz-write">${draft.trim() ? esc(draft.trim().slice(0, 60)) : "What's on your mind?"}</button><button type="button" class="rph-buzz-writepic" aria-label="Post a picture" title="Post a picture"><i class="fa-solid fa-image"></i></button></div>`;
         const online = peopleOnline(people, { online: deps.online, follows: flw.on });
-        html += '<div class="rph-roster-letter">Online now</div>';
+        html += '<div class="rph-buzz-tophead"><div class="rph-roster-letter">Online now</div><button type="button" class="rph-buzz-folklink rph-buzz-findtop"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Find people</button></div>';
         html += online.length
             ? `<div class="rph-buzz-strip">${online.map(n => `<button type="button" class="rph-buzz-person rph-buzz-now" data-name="${esc(n)}" aria-label="${esc(n)}: their page"><span class="rph-ava-wrap">${deps.avatar(n)}<i class="rph-dot on"></i></span><span>${esc(n)}</span></button>`).join('')}</div>`
             : `<div class="rph-hint">${people.length ? 'Nobody right now. People come and go through the story day.' : 'Nobody is on the phone in this chat yet.'}</div>`;
@@ -400,7 +400,7 @@ export function createBuzz(deps) {
         }
         html += posts.join('');
         if (list.length) html += `<div class="rph-btnrow rph-buzz-end">${make}</div>`;
-        html += folkLink(flw) + offLink();
+        html += offLink();
         return html;
     }
 

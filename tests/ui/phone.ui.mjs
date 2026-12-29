@@ -489,6 +489,7 @@ test('Buzz: follow from a post, a reply, the ... box and the people page, and ci
     postOf('New boots').querySelector('.rph-buzz-open').click(); await settle();
     q('.rph-buzz-reply .rph-buzz-quick[data-name="Annette"]').click(); await settle(); assert.equal(phone().buzz.follow.Annette, true);
     await back(); assert.equal(heading(), 'Buzz');
+    assert.equal(body().querySelectorAll('.rph-buzz-folklink').length, 1, 'one button for the list'); assert.ok(q('.rph-buzz-folklink').compareDocumentPosition(q('.rph-buzz-post')) & 4, 'above the posts');
     // the people page: labels, search without drawing again, the switch
     q('.rph-buzz-folklink').click(); await settle(); assert.equal(heading(), 'People');
     const row = (n) => [...body().querySelectorAll('.rph-buzz-folkrow')].find(r => r.querySelector(`.rph-buzz-fol[data-name="${n}"]`));
