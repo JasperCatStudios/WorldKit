@@ -37,7 +37,9 @@ export async function storyPage({ device = 'desktop', characters = [], phone = {
     for (const id of ['chat', 'extensions_settings']) { const box = d.createElement('div'); box.id = id; d.body.append(box); }
     const { getSettings } = await t.load('src/settings.js');
     Object.assign(getSettings(), { enabled: true, characters });
-    globalThis.__extSettings.sillynpc_phone = { enabled: true, threads: {}, active: {}, tts: false, ...phone };
+    // Unprompted texts are drawn by lot once a minute (initiativeTick), so a long file of tests met one now and then, and this page has no
+    // model for the phone to ask. Off unless a test asks for them (phone: { initiative: true }).
+    globalThis.__extSettings.sillynpc_phone = { enabled: true, threads: {}, active: {}, tts: false, initiative: false, ...phone };
 
     const ctx = globalThis.__ctx;
     const bus = globalThis.__eventSource;
