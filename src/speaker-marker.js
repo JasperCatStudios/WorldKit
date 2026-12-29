@@ -60,7 +60,8 @@ export function getMarkerPair() {
  */
 export function buildMarkerRegex() {
     const { open, close } = getMarkerPair();
-    const one = (o, c) => `${escapeRegExp(o)}\\s*((?:(?!${escapeRegExp(c)})[^\\n]){1,60}?)\\s*${escapeRegExp(c)}`;
+    // A text message in brackets ("[TEXT Mira > Jessie: ...]", phone-story-texts-core.js) is nobody's tag, whatever the brackets in force.
+    const one = (o, c) => `${escapeRegExp(o)}\\s*(?!TEXT\\s[^\\n]*[>→])((?:(?!${escapeRegExp(c)})[^\\n]){1,60}?)\\s*${escapeRegExp(c)}`;
     // Models often write the tag as [[Name]] whatever they were asked for, so that spelling
     // is always read too. Group 1 is the configured pair, group 2 the double square brackets.
     const alternatives = (open === '[[' && close === ']]')

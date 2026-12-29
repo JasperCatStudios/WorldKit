@@ -55,6 +55,8 @@ import { getPlayerCard } from '../../src/status-logic.js';
 import { pickAndProcessImages } from '../../src/utils.js';
 import { nameSet, onlineShare, firstSaved, onlineSeed, isOnline, seenHoursAgo, unknownNumber, statusLine, mayTextFirst, sortContacts, CONTACT_SORTS, ONLINE_DEFAULT } from '../../src/phone-contacts-core.js';
 import { mountInvites } from '../../src/ui-phone-invites.js';
+import { connectStoryTexts, inStoryNow, storyWithoutTexts, redrawStoryTexts } from '../../src/phone-story-texts.js';
+import { normalizeStoryTexts, STORY_TEXT_DEFAULTS } from '../../src/phone-story-texts-core.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 const MODULE_NAME = 'sillynpc_phone';
@@ -177,6 +179,8 @@ const defaults = {
     rivalMinutes: 240,      // about one such text every so many real minutes, on average
     rivalPerDay: 2,         // at most so many a day
     rivalState: {},         // when the last one came, and how many today
+    storyTexts: { ...STORY_TEXT_DEFAULTS },   // fork: texts the story model writes go to the phone (src/phone-story-texts-core.js)
+    storyTaken: {},         // texts of replies that were swiped away, kept in case the reply comes back: reply id -> { at, list }
     muted: {},              // fork (Contacts): name -> true, never texts first (src/phone-contacts-core.js)
     saved: {},              // name -> true, a contact: shown by name; anybody else who writes shows as a number
     fav: {},                // name -> true, a favourite: first in Contacts
@@ -248,6 +252,8 @@ function loadSettings() {
     settings.inviteState = normalizeInviteState(settings.inviteState);
     Object.assign(settings, rivalSettings(settings));
     settings.rivalState = normalizeInviteState(settings.rivalState);
+    settings.storyTexts = normalizeStoryTexts(settings.storyTexts);
+    settings.storyTaken = Object.fromEntries(Object.entries(settings.storyTaken && typeof settings.storyTaken === 'object' ? settings.storyTaken : {}).filter(([, v]) => Array.isArray(v?.list)));
     for (const k of ['muted', 'saved', 'fav']) settings[k] = nameSet(settings[k]);
     settings.onlineShare = onlineShare(settings.onlineShare);
     // The first time Contacts run, nobody the player knows turns into a number.
@@ -1205,7 +1211,7 @@ function mainChatContext(names, count) {
         const lines = [];
         let used = 0;
         for (const { m } of involvedStory(names, n).reverse()) {
-            const line = `${m.name}: ${String(m.mes || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim()}`;
+            const line = `${m.name}: ${storyWithoutTexts(m, names).replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim()}`;
             const cost = estTokens(line);
             if (lines.length && used + cost > budget) break;
             lines.unshift(line); used += cost;
@@ -3036,7 +3042,8 @@ function bridgeContacts() {
         // the roster holds everybody, which made every contact "in the scene" and left nobody to arrive or to be told to come.
         let inScene = false;
         try { inScene = contactMembers(useId).some(n => here.has(String(n || '').trim().toLowerCase())); } catch (e) { inScene = false; }
-        out.push({ id: useId, name, inScene, messages: threadOf(useId) });
+        // A text the story model wrote is in its own reply already, so it is not told twice.
+        out.push({ id: useId, name, inScene, messages: threadOf(useId).map(m => (inStoryNow(m) ? { ...m, inStory: true } : m)) });
     }
     return out;
 }
@@ -3994,6 +4001,45 @@ async function fireInitiative(contactId, reason, { invite = null } = {}) {
     finishRequest(rq);
     renderBubbles();
     return sent;
+}
+
+/* TEXTS THE STORY MODEL WRITES (fork, src/phone-story-texts.js): the chats they land in, and how they arrive. */
+/** Whether a text from them would be seen on the phone: a character of this chat, not muted, not the player. */
+const storyReachable = (name) => characters.some(c => c.name === name) && !isUserName(name) && isInChat(name) && !isMuted(name);
+/** The chat with somebody: the one that is open when it is theirs, else their first. */
+function storyChatWith(name) {
+    const open = settings.current;
+    return open && chatInfo(open) && baseName(open) === name ? open : name;
+}
+function storyGroups() {
+    const gid = groupContactId();
+    const ids = new Set([...Object.keys(settings.groups || {}), ...activeNames().filter(isGroup), ...(gid ? [gid] : [])]);
+    return [...ids].map(id => ({ id, members: groupMemberNames(id) })).filter(g => g.members.length);
+}
+/** @param {{ thread: string, name: string, text: string, story: object }[]} texts @param {object[]|null} chat the story up to their reply, for an older one */
+function storyTextsArrive(texts, chat = null, { quiet = false } = {}) {
+    const clock = chat ? sceneClock(chat, 'phone') : null;
+    for (const x of texts) {
+        pushRaw(x.thread, { who: 'char', name: x.name, text: x.text, ts: Date.now(), story: x.story, ...(chat ? { sc: clock?.ms ?? null, scChat: clock?.chat } : {}) });
+        settings.active[x.thread] = true;   // whoever texts is on the phone
+        stateOf(x.thread).lastInitiative = Date.now();   // they just wrote: no text of their own on top of it
+        if (!quiet && !isReading(x.thread)) settings.unread[x.thread] = (settings.unread[x.thread] || 0) + 1;
+    }
+    saveSettings();
+    lastSig = ''; renderButton(); renderBubbles();
+    if (!quiet) notify(texts[0].name, texts[0].text, texts[0].thread);
+}
+function connectPhoneToStory() {
+    connectStoryTexts({
+        on: () => phoneOn() && settings.storyTexts.on,
+        guess: () => settings.storyTexts.guess,
+        settings: () => settings,
+        reachable: storyReachable, chatWith: storyChatWith, groups: storyGroups, shownAs,
+        arrive: storyTextsArrive,
+        changed: (ids) => { saveSettings(); ids.forEach(phoneChanged); editRev++; lastSig = ''; lastTabSig = ''; renderButton(); renderBubbles(); },
+        forget: forgetMessages,
+        open: (id) => { openPhone(); openContact(id, 'messages'); },
+    });
 }
 
 /* ============================================================
@@ -5958,6 +6004,13 @@ function settingsHtml() {
             <div class="rph-box" id="rph-random-pics"></div>
             <div class="rph-box" id="rph-nsfw"></div>
 
+            <div class="rph-box" id="rph-story-texts"><div class="rph-boxhead">✉️ Texts from the story</div>
+            <label class="checkbox_label"><input type="checkbox" id="rph-st-on"><span>Put texts the story writes on the phone</span></label>
+            <small class="notes">When the story model has somebody text you in a reply, the text arrives in their chat, and the story shows a small line that opens it. Adds a short instruction to the story prompt.</small>
+            <label class="checkbox_label"><input type="checkbox" id="rph-st-guess"><span>Also texts written another way</span></label>
+            <small class="notes">Only when the whole line is clearly a text, such as "Text from Mira: ...". The turn-back arrow beside the line in the story puts it back.</small>
+            </div>
+
             <div class="rph-box" id="rph-bridge"><div class="rph-boxhead">📲 ${t('br_hdr')}</div>
             <small>${t('br_mode_hint')}</small>
             <label for="rph-br-mode">${t('br_mode')}</label>
@@ -6236,6 +6289,8 @@ function setupUI() {
     num('#rph-qf', 'quietFrom', 0, 23, 1);
     num('#rph-qt', 'quietTo', 0, 23, 7);
     const showRivals = () => $('#rph-rivals-row').toggle(!!settings.rivalTexts);
+    $('#rph-st-on').prop('checked', settings.storyTexts.on).on('change', function () { settings.storyTexts.on = this.checked; $('#rph-st-guess').prop('disabled', !this.checked); saveSettings(); redrawStoryTexts(); });
+    $('#rph-st-guess').prop('checked', settings.storyTexts.guess).prop('disabled', !settings.storyTexts.on).on('change', function () { settings.storyTexts.guess = this.checked; saveSettings(); });
     $('#rph-rivals').prop('checked', !!settings.rivalTexts).on('change', function () { settings.rivalTexts = this.checked; saveSettings(); showRivals(); });
     showRivals();
     num('#rph-rival-min', 'rivalMinutes', 10, 10080, 240);
@@ -6638,6 +6693,7 @@ jQuery(() => {
     // Fork: the phone in the story
     eventSource.on(event_types.GENERATION_STARTED, onBridgeGeneration);
     eventSource.on(event_types.GENERATION_STARTED, onArrivalGeneration);
+    connectPhoneToStory();
     registerPhoneTextsCommand();
     eventSource.on('sillynpc-phone-refresh', () => renderBubbles(true));
     // the cards' pictures: SillyTavern may finish loading the cards after the phone first drew

@@ -966,6 +966,19 @@ It needs the **Activities** module on and a chat open. Mission requests also nee
 - **At most a day**: 3 to start with. Quiet hours count too, except for one you ask for.
 - **Invites to activities**, **Mission requests**, **A map pin of where to meet** and **People in a circle with you** can each be switched off.
 
+#### Texts from the story
+
+Sometimes the story model has somebody text you in the middle of a reply. With this on, the text arrives in their chat on the phone, with the story's time, and counts as new. The story shows a small line in its place, such as **Mira texted you**. Press it to open the chat.
+
+- **Put texts the story writes on the phone**: on at first, and it only works while the phone is on. It adds a short instruction to the story prompt that asks for this form, one line for each text: `[TEXT Mira > Jessie: Running late]`. You can write a text this way yourself when you edit a reply.
+- **Also texts written another way**: catches a line that is plainly a text, such as **Text from Mira:** with the words after it, or 📱 Mira: with the words. Anything less sure stays in the story.
+- **A wrong one**: the turn-back arrow beside the line shows the words in the story again and takes the text off the phone. The phone button beside those words moves it back.
+- **What stays in the story**: a text between two other people, a text written in your name, a text from somebody without a WorldKit character, from somebody muted or switched off for this chat, and a name that two characters share when nothing says which one is meant. The words show in the story.
+- **Group chats**: a text to a group chat by its name lands there, when the sender is in it.
+- **Swipes, regenerates, edits and deletes**: the phone follows. A text leaves with its reply and comes back with it, as read as it was. A text you answered stays with your answer. One you deleted on the phone stays deleted.
+- The saved reply keeps the words as the model wrote them, so the story model knows the text was sent and is not told twice. Replies from before you had this are not searched.
+- Switched off, nothing is asked for or read. Texts that already arrived stay.
+
 #### Sending phone texts to the main chat
 
 These settings choose how phone texts reach the story. The modes are:

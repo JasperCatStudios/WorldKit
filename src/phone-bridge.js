@@ -97,7 +97,8 @@ export function chooseBridge({ bridge, contacts, shown = {}, armed = false, sinc
         if (wantScene && !c.inScene) continue;
         // always: the latest texts go with every reply, not only the ones never given before
         const fresh = (b.onlyNew && b.mode !== 'always') ? all.filter(m => (Number(m.ts) || 0) > (Number(shown[c.id]) || 0)) : all;
-        if (!fresh.length) continue;
+        // Texts the story model wrote itself stand in its own replies: they are not a reason to send anything.
+        if (!fresh.some(m => !m.inStory)) continue;
         picks.push({ id: c.id, name: c.name, inScene: Boolean(c.inScene), messages: fresh.slice(-b.messages), last: Math.max(Number(all[all.length - 1].ts) || 0, Number(fresh[fresh.length - 1].ts) || 0) });
     }
     if (!picks.length) return none(anyTexts ? (wantScene ? 'nobody texted is in the scene, or nothing new' : 'nothing new to give') : 'no texts yet');
@@ -211,7 +212,9 @@ export function bridgeText({ picks, user = 'the player', instruction = DEFAULT_B
     return picks.map((p) => {
         const lines = p.messages.map((m) => {
             const ago = time ? agoText(m, time) : '';
-            return `- ${m.who === 'user' ? user : (m.name || p.name)}${ago ? ` (${ago})` : ''}: ${textOf(m)}`;
+            // Said once: a text that is in the story itself is only pointed at, so the answers to it make sense.
+            const words = m.inStory ? `(the text in the story above that begins "${clip(m.text, 40)}")` : textOf(m);
+            return `- ${m.who === 'user' ? user : (m.name || p.name)}${ago ? ` (${ago})` : ''}: ${words}`;
         });
         let how = String(instruction || DEFAULT_BRIDGE_INSTRUCTION).replace(/<<contact>>/gi, p.name).replace(/<<user>>/gi, user);
         // texted, but not here: the story is told to bring them over

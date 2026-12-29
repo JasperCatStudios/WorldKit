@@ -25,6 +25,7 @@ export { charactersMentionedIn };
 // handle lives where they can reach it.
 import { triggerReprocess, setReprocessCallback } from './reprocess.js';
 export { triggerReprocess, setReprocessCallback };
+import { drawStoryTexts, setStoryTextRedraw } from './phone-story-texts.js';
 import { eventSource } from '../../../../events.js';
 import { messageBeats, MESSAGE_RENDERED_EVENT } from './beats.js';
 import { injectAtMarkers, markerDetectionOn, legacyDetectionOn, getMarkerPair } from './speaker-marker.js';
@@ -866,6 +867,7 @@ function runReprocessLogic(mesEl) {
         
         const tasks = [
             { name: 'applyPlayerPortrait', fn: applyPlayerPortrait },
+            { name: 'drawStoryTexts', fn: drawStoryTexts },
             { name: 'injectCharacterImages', fn: injectCharacterImages },
         ];
 
@@ -898,6 +900,7 @@ export function reprocessMessage(mesEl) {
     // any current rendering tasks, which improves reliability for character styling.
     requestAnimationFrame(() => runReprocessLogic(mesEl));
 }
+setStoryTextRedraw(reprocessMessage);
 
 let reprocessAllTimer = null;
 
