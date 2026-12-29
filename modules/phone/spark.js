@@ -4,6 +4,7 @@ import {
     decidingNow, sparkDue, countMove, pickAdmirers, sparkLine, SPARK_SYSTEM, bioPrompt, decidePrompt, admirerPrompt, chatPrompt,
     parseBios, parseDecisions, parseAdmirers, parseChat, DATE_KINDS, KIND_WORDS, KIND_NOTES, BIO_MAX, SPARK_PACES, DATE_PACES, MATCH_MOVES,
 } from '../../src/phone-spark-core.js';
+import { waitsForPress } from '../../src/ui-edit-guard.js';
 
 /**
  * Spark, the phone's dating app (fork, Dec 27 2026): the swipe page, who likes the player, chats with dates, the player's
@@ -58,7 +59,7 @@ export function createSpark(deps) {
     const draftKey = (n) => `${deps.chatId()}|${n}`;
     const day = () => new Date().toDateString();
     const now = () => ({ now: Date.now(), sc: deps.storyMs() });
-    const redraw = () => { if (host && host.isConnected && host.dataset.app === 'spark') render(host); };
+    const redraw = () => { if (host && host.isConnected && host.dataset.app === 'spark' && !waitsForPress(host, redraw)) render(host); };
     const scroller = () => host?.parentElement;
     const tell = (st, kind, names, text = '', more = {}) => { if (names.length && deps.on() && st === state()) deps.notify?.({ kind, key: kind === 'like' ? 'like' : names[0], names, text, count: names.length, ...more }); };
     const reading = (n) => deps.looking() && view === 'chat' && who === n;

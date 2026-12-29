@@ -124,13 +124,16 @@ function settle() {
     changed(chats);
 }
 
-/** Reads a finished reply, or reads it again after an edit: new texts arrive on the phone, and what is not in it any more leaves. */
-function read(messageId) {
+/**
+ * Reads a finished reply, or reads it again after an edit: new texts arrive on the phone, and what is not in it any more leaves.
+ * `wasNewest`: it was the newest reply when it came. The next one can be there by now (a group chat, a quick answer), and its texts still count.
+ */
+function read(messageId, wasNewest = false) {
     const context = getContext();
     const message = context?.chat?.[messageId];
     if (!phone || !isReply(message)) return;
     const had = slotOf(message);
-    if (!storyTextsOn() || (!had && messageId !== newestReply())) return;
+    if (!storyTextsOn() || (!had && !wasNewest && messageId !== newestReply())) return;
     const p = phone.settings();
     const slot = had ? structuredClone(had) : { id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, sent: [], kept: [] };
     const wanted = planOf(messageId, message).filter(t => t.place === 'phone' && !slot.kept.includes(t.key));
@@ -164,9 +167,10 @@ function readWhenDone(messageId) {
     const message = context?.chat?.[messageId];
     if (!storyTextsOn() || !isReply(message)) return;
     const { chatId } = context;
+    const wasNewest = messageId === newestReply();
     // Not tied to the swipe: whatever shows once nothing is being written is what is read.
     const same = () => getContext()?.chatId === chatId && getContext().chat?.[messageId] === message;
-    queueAfterReply(() => { if (same()) { settle(); read(messageId); } }, same).catch(err => console.warn(LOG_PREFIX, 'Story texts not read', err));
+    queueAfterReply(() => { if (same()) { settle(); read(messageId, wasNewest); } }, same).catch(err => console.warn(LOG_PREFIX, 'Story texts not read', err));
 }
 
 /** Puts a text back in the story (or, with `to` 'phone', on the phone again). An answered one also stays on the phone. */

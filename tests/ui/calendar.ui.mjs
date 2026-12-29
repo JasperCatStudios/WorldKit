@@ -72,6 +72,11 @@ test('a set time per message: the number typed is kept, the box is not redrawn u
     for (const v of ['', '1', '10']) { box.value = v; t.fire(box, 'input'); await settle(); }
     assert.equal(cal.calendarSettings().play.each, 10);
     assert.ok(box.isConnected && box.value === '10', 'the same box');
+    // Half typed while a reply lands: the box, its number and the cursor stay.
+    box.focus(); box.value = '2'; t.fire(box, 'input');
+    const { eventSource } = await t.load('../../../events.js'); await eventSource.emit('CHARACTER_MESSAGE_RENDERED', 1); await settle(); await settle();
+    assert.ok(box.isConnected && box.value === '2' && t.document.activeElement === box, 'the box being typed in is left alone');
+    box.value = '10'; t.fire(box, 'input'); box.blur(); await settle();
     assert.match(host.textContent, /Each message you send adds 10 minutes[^]*skips more than 15 minutes ahead/);
     const words = [...host.querySelectorAll('details')].find(d => /The words it gets/.test(d.querySelector('summary')?.textContent || '') && !/Calendar/.test(d.querySelector('summary').textContent));
     words.open = true; t.fire(words, 'toggle'); await settle();

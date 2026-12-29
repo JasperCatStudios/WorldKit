@@ -141,6 +141,15 @@ for (const streaming of [false, true]) check(`a text arrives once the reply is c
     assert.match(chat.at(-1).mes, /\[TEXT Mira > Robin: One\]/, 'the saved reply keeps its words');
 });
 
+check('a text is not lost when the next reply is there before it was read (a group chat, a quick answer)', async () => {
+    await reply(T('One')); await reply(T('Two', 'Renji')); await reply(T('Three')); await settle();
+    assert.deepEqual([texts(), texts('Renji')], [['One', 'Three'], ['Two']]); assert.equal(rings, 3);
+    // An old reply that never sent one still sends none when it is edited later.
+    const old = await reply('Rain.'); await settle(); await reply('More rain.'); await settle();
+    chat[old].mes = T('Late'); await bus.emit('MESSAGE_UPDATED', old); await settle();
+    assert.deepEqual(texts(), ['One', 'Three']);
+});
+
 check('several texts, to a group and from two people, each to its own chat', async () => {
     await reply(`${T('A')}\n${T('B')}\n${T('Yo', 'Renji')}\n${T('All here?', 'Mira', 'The Squad')}\n${T('Psst', 'Renji', 'Mira')}\n${T('Mine', 'Robin', 'Mira')}`); await settle();
     assert.deepEqual(phone.threads, { Mira: phone.threads.Mira, Renji: phone.threads.Renji, '#group:The Squad': phone.threads['#group:The Squad'] });

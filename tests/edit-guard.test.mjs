@@ -14,7 +14,7 @@ globalThis.document = {
     body: {}, activeElement: null,
     addEventListener: (name, f) => { (listeners[name] ||= []).push(f); },
 };
-const { isEditingIn, whenNotPressed, redrawWhenIdle, resetPresses } = await import('../src/ui-edit-guard.js');
+const { isEditingIn, whenNotPressed, redrawWhenIdle, waitsForPress, resetPresses } = await import('../src/ui-edit-guard.js');
 const tick = () => new Promise(r => setTimeout(r, 5));
 
 test('typing counts as editing; a tick box, a radio or a button does not', () => {
@@ -68,4 +68,17 @@ test('redrawWhenIdle: a press that moves the focus into another box of the same 
     await tick();
     assert.equal(n, 0, 'still waiting while that box is being typed in');
     document.activeElement = null;
+});
+
+test('waitsForPress: only a press inside holds the redraw, and several become one', async () => {
+    resetPresses();
+    const button = {}; const box = { contains: (x) => x === button || x === box };
+    const press = (target) => listeners.pointerdown.forEach(f => f({ target }));
+    let n = 0; const draw = () => n++;
+    assert.equal(waitsForPress(box, draw), false, 'nothing is pressed');
+    press({}); assert.equal(waitsForPress(box, draw), false, 'pressed elsewhere'); fire('pointerup');
+    press(box); assert.equal(waitsForPress(box, draw), false, 'its own ground or scroll bar'); fire('pointerup');
+    press(button); assert.equal(waitsForPress(box, draw), true); assert.equal(waitsForPress(box, draw), true); assert.equal(n, 0);
+    fire('pointerup'); await tick(); assert.equal(n, 1);
+    press(button); assert.equal(waitsForPress(box, draw), true, 'the next press holds again'); fire('pointerup'); await tick(); assert.equal(n, 2);
 });

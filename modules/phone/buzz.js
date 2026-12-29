@@ -5,6 +5,7 @@ import {
 import { followState } from '../../src/phone-follow-core.js';
 import { LIFE_PER_BATCH } from '../../src/phone-life-photos-core.js';
 import { mentions } from '../../src/phone-notify-core.js';
+import { waitsForPress } from '../../src/ui-edit-guard.js';
 
 /**
  * Buzz, the phone's social app (fork, Dec 25 2026): its home page (write a post, who is online, the feed, who to follow),
@@ -75,7 +76,7 @@ export function createBuzz(deps) {
     /** Whether a name may show on Buzz: you, and anybody on the phone in this chat who is not muted or blocked. */
     const seer = () => { const set = onPhoneSet(); return (n) => n === player() || (set.has(n) && !off(n)); };
     const onPhoneSet = () => new Set(deps.people());
-    const redraw = () => { if (host && host.isConnected && host.dataset.app === 'buzz') render(host); };
+    const redraw = () => { if (host && host.isConnected && host.dataset.app === 'buzz' && !waitsForPress(host, redraw)) render(host); };
     /** The post is on the screen by itself, with its replies. */
     const at = (id) => deps.looking() && view === 'post' && postId === id;
     /** Something for the player happened on a post: it counts on Buzz's icon until it is seen, and the phone tells of it. */

@@ -57,6 +57,7 @@ import { getPlayerCard } from '../../src/status-logic.js';
 import { pickAndProcessImages } from '../../src/utils.js';
 import { nameSet, onlineShare, firstSaved, onlineSeed, isOnline, seenHoursAgo, unknownNumber, statusLine, mayTextFirst, sortContacts, CONTACT_SORTS, ONLINE_DEFAULT } from '../../src/phone-contacts-core.js';
 import { mountInvites } from '../../src/ui-phone-invites.js';
+import { waitsForPress } from '../../src/ui-edit-guard.js';
 import { connectStoryTexts, inStoryNow, storyWithoutTexts, redrawStoryTexts } from '../../src/phone-story-texts.js';
 import { normalizeStoryTexts, STORY_TEXT_DEFAULTS } from '../../src/phone-story-texts-core.js';
 import { PRODUCT_NAME } from '../../src/constants.js';
@@ -4875,6 +4876,7 @@ function renderBubbles(force) {
         hydrateImages(stack, false);
         return;
     }
+    if (stack.dataset.who === cur && !loadingEarlier && waitsForPress(stack, () => renderBubbles())) return;
     lastSig = sig;
 
     // phone skins: stay pinned to the newest message unless the reader scrolled up
@@ -5667,6 +5669,8 @@ function renderRoster({ passive = false } = {}) {
         shownScreen = screen;
     }
     const look = passive && !moved;
+    // news that comes while a finger is on a button here waits, or the press would land on nothing
+    if (look && waitsForPress(body[0], () => renderRoster({ passive: true }))) return;
     if (app === 'home') renderHome(body, look);
     else if (app === 'messages') renderMessages(body, look);
     else if (app === 'buzz') buzz.render(body[0]);

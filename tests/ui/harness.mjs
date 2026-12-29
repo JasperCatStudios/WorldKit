@@ -37,13 +37,15 @@ const SPECIAL = {
     name1: "'You'", name2: "'Them'",
     POPUP_TYPE: '{ TEXT: 1, CONFIRM: 2, INPUT: 3, DISPLAY: 4 }', POPUP_RESULT: '{ AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null }',
     // A test that sets __popups gets each popup in it, on the page and open until it is completed, as SillyTavern's are.
-    Popup: "class Popup { constructor(c){ this.content=c; this.dlg=document.createElement('dialog'); } show(){ if (!globalThis.__popups) return Promise.resolve(null); this.dlg.append(this.content); document.body.append(this.dlg); globalThis.__popups.push(this); return new Promise(r => { this.end = (v) => { this.dlg.remove(); r(v); }; }); } async completeAffirmative(){ this.end?.(1) } async completeCancelled(){ this.end?.(null) } static show = { confirm: async () => true, input: async () => null, text: async () => null } }",
+    Popup: "class Popup { constructor(c, _type, _value, o){ this.content=c; this.options=o || {}; this.dlg=document.createElement('dialog'); } show(){ if (!globalThis.__popups) return Promise.resolve(null); this.dlg.append(this.content); document.body.append(this.dlg); globalThis.__popups.push(this); return new Promise(r => { this.end = (v) => { this.dlg.remove(); r(v); }; }); } async completeAffirmative(){ this.end?.(1) } async completeCancelled(){ this.end?.(null) } static show = { confirm: async () => true, input: async () => null, text: async () => null } }",
     callGenericPopup: 'async () => null',
     // The lorebooks, by name: a test that has any fills __books and adds the names to __bookNames.
     world_names: '(globalThis.__bookNames ||= [])', loadWorldInfo: 'async (name) => (globalThis.__openBook || ((n) => globalThis.__books?.[n] || null))(name)',
     characters: '[]', chat: '[]', chat_metadata: '{}', this_chid: 'undefined', power_user: '{}', main_api: "'openai'",
     generateRaw: "async () => ''", generateQuietPrompt: "async () => ''",
     user_avatar: "'default_user.png'",
+    // The WorldKit menu's page: a test that opens the menu puts the HTML in __templates, by name.
+    renderExtensionTemplateAsync: 'async (_extension, name) => globalThis.__templates?.[name] || ""',
     // The tracker blocks under a reply: SillyTavern cleans the HTML and runs its regexes over it. No regexes are set up here.
     DOMPurify: '{ sanitize: (h) => h }', getRegexedString: '(s) => s', regex_placement: '{ AI_OUTPUT: 2 }', getRegexScripts: '() => []',
 };

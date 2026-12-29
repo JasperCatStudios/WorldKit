@@ -1,4 +1,4 @@
-import { eventSource } from '../../../../events.js';
+import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { Popup } from '../../../../popup.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
@@ -214,6 +214,8 @@ export function renderCognitionView(view) {
     if (!listening) {
         listening = true;
         eventSource.on(COGNITION_CHANGED_EVENT, laterRedraw);
+        // Which of the people is you.
+        eventSource.on(event_types.PERSONA_CHANGED, laterRedraw);
         // Its writing says how far it is without changing Cognition.
         eventSource.on(SOFAR_CHANGED_EVENT, () => { if (tab === 'record') laterRedraw(); });
     }

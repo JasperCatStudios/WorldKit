@@ -79,6 +79,8 @@ export function renderMemoriesPage(char, container, options = {}) {
         listening = true;
         eventSource.on(COGNITION_CHANGED_EVENT, later);
         eventSource.on(event_types.CHAT_CHANGED, later);
+        // The card you play keeps no memories, and the one you played does again.
+        eventSource.on(event_types.PERSONA_CHANGED, later);
     }
     draw();
 }

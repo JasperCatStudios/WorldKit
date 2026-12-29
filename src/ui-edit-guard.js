@@ -32,15 +32,16 @@ export function isEditingIn(root) {
    that ends the press would land on nothing. So a redraw asked for then waits for the press to end
    and its click to be handled. */
 let pressed = false;
+let pressedOn = null;
 const afterPress = [];
 let watching = false;
 function watchPresses() {
     if (watching || typeof document === 'undefined' || !document.addEventListener) return;
     watching = true;
-    document.addEventListener('pointerdown', () => { pressed = true; }, true);
+    document.addEventListener('pointerdown', (e) => { pressed = true; pressedOn = e.target; }, true);
     const up = () => {
         if (!pressed) return;
-        pressed = false;
+        pressed = false; pressedOn = null;
         // The click comes right after the press ends, in the same task: run once it has.
         setTimeout(() => { for (const f of afterPress.splice(0)) f(); }, 0);
     };
@@ -61,8 +62,21 @@ export function whenNotPressed(fn) {
     return false;
 }
 
+let held = new WeakSet();
+/**
+ * For a redraw that swaps the nodes inside `root`: whether it must wait, because the press in progress is on one of them. It then runs once
+ * after the press, however often it was asked for. A press anywhere else holds nothing up.
+ * @param {Element} root
+ * @param {() => void} redraw
+ */
+export function waitsForPress(root, redraw) {
+    if (!pressed || !root || pressedOn === root || !root.contains(pressedOn)) return false;
+    if (!held.has(root)) { held.add(root); afterPress.push(() => { held.delete(root); redraw(); }); }
+    return true;
+}
+
 /** For tests: forget a press that never ended. */
-export function resetPresses() { pressed = false; afterPress.length = 0; }
+export function resetPresses() { pressed = false; pressedOn = null; held = new WeakSet(); afterPress.length = 0; }
 
 const waiting = new WeakMap();
 
