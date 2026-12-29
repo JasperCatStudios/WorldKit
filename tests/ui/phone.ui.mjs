@@ -680,6 +680,49 @@ test('Spark: only ticked adults, a like answered, a chat, a date and a block', a
     assert.deepEqual(errors, []);
 });
 
+for (const device of ['desktop', 'phone']) {
+    test(`${device}: Spark's date card: one from an old chat, drawn once, answered, undone and called off, and nothing typed is lost`, async () => {
+        t.setDevice(device);
+        const roster = () => $id('rph-roster-body'); const all = (q) => [...roster().querySelectorAll(q)];
+        const waiting = []; let calls = 0;
+        globalThis.__ctx.generateRawData = () => { calls++; return new Promise(r => waiting.push(r)); };
+        const press = async (what) => { const b = roster().querySelector(`[data-do="${what}"]`); assert.ok(b, `${what} is there: ${roster().textContent.slice(0, 400)}`); b.click(); await settle(); };
+        const answer = async (text) => { for (let i = 0; i < 12 && !waiting.length; i++) await settle(); assert.ok(waiting.length, 'somebody is asked'); waiting.shift()(text); for (let i = 0; i < 4; i++) await settle(); };
+        const mira = getSettings().characters.find(c => c.name === 'Mira'); mira.adult = true;
+        await app('spark'); const tick = roster().querySelector('[data-me-adult]'); if (tick) { change(tick, true); await settle(); }
+        while (waiting.length) await answer('');
+        const line = (who, text, i) => ({ who, text, ts: Date.now() - 9000 + i, sc: null });
+        phone().spark.chats[String(globalThis.__ctx.chatId)] = { day: '', today: 0, lastAt: Date.now(), people: { Mira: { me: 'like', them: 'like', kind: 'serious', ask: false, req: false, match: 5, gone: false, unread: 0, ts: Date.now(),
+            thread: [line('them', '[serious | The Pier | 6:00 PM]', 1), line('me', 'Fine, I will come.', 2), line('them', 'Be on time.', 3)] } } };
+        const open = async () => { roster().querySelector('[data-tab="chats"]').click(); await settle(); await press('chat'); };
+        await open(); for (let i = 0; i < 4; i++) await refresh();
+        assert.equal(all('.rph-spk-date').length, 1, 'one card'); assert.equal(all('.rph-spk-open').length, 1, 'and one question by the message box'); assert.doesNotMatch(roster().textContent, /\[serious/);
+        // a yes in words, while something else is being typed
+        const box = () => roster().querySelector('#rph-spk-draft');
+        change(box(), 'I said yes, did I not?'); await press('send'); change(box(), 'And another'); box().focus(); box().setSelectionRange(3, 3);
+        await answer('So you did.\n[PLAYER YES]');
+        assert.equal(calls >= 1, true); assert.match(roster().textContent, /You have a date with Mira/); assert.match(roster().textContent, /Counted as a yes/);
+        assert.equal(box().value, 'And another', 'what is typed stays'); assert.equal(t.document.activeElement, box()); assert.equal(box().selectionStart, 3); change(box(), '');
+        await press('undo'); assert.match(roster().textContent, /Mira asked you out/); assert.equal(all('.rph-spk-open').length, 1);
+        // the button: once, however often the page was drawn and the app left
+        await app('spark'); await open();
+        const before = calls; await press('dateyes'); assert.equal(calls, before, 'an old invitation is settled without a request');
+        assert.equal(all('.rph-spk-date').length, 1); assert.equal(all('.rph-spk-open').length, 0); assert.equal(all('[data-do="calloff"]').length, 1);
+        // the story takes it, and the open card says so by itself
+        const { eventSource } = await t.load('../../../events.js');
+        if (device === 'desktop') { getSettings().enabled = true; (await t.load('src/result-runtime.js')).initResultInjection(); }
+        globalThis.__ctx.chat.push({ name: 'Story', is_user: false, mes: `The story goes on (${device}).`, send_date: String(Date.now()) });   // another turn
+        await eventSource.emit('GENERATION_STARTED', 'normal', {}, false); await settle();
+        assert.match(roster().textContent, /The story knows about it/);
+        const said = phone().spark.chats[String(globalThis.__ctx.chatId)].people.Mira.thread.length;
+        await press('calloff'); assert.equal(calls, before + 1); await answer('A pity.');
+        assert.equal(phone().spark.chats[String(globalThis.__ctx.chatId)].people.Mira.thread.length, said + 2, 'called off once');
+        assert.match(roster().textContent, /This date is off/); assert.match(roster().textContent, /hears with its next reply that it is off/);
+        $id('rph-homebtn').click(); await settle(); t.setDevice('desktop');
+        assert.deepEqual(errors, []);
+    });
+}
+
 test('Spark settings: a preset for how often, and own numbers', () => {
     const pace = $id('rph-spark-pace'); const row = $id('rph-spark-every').closest('.rph-row'); const cfg = () => phone().spark.cfg;
     assert.equal(pace.value, 'regular'); assert.equal(row.style.display, 'none');

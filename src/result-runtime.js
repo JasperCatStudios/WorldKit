@@ -168,8 +168,8 @@ function onGeneration(id, type, _options, dryRun) {
         }
         place(id, '');
         const key = turnKey(type);
-        // a swipe or regenerate of the same turn: the same thing again, nothing spent twice
-        if (key && turns[id] && turns[id].key === key) {
+        // a swipe or regenerate of the same turn: the same thing again, nothing spent twice. What was agreed since goes along when the turn had nothing yet
+        if (key && turns[id] && turns[id].key === key && (turns[id].text || !sources[id]?.asked)) {
             if (turns[id].text) place(id, turns[id].text);
             return;
         }

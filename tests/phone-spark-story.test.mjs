@@ -76,3 +76,9 @@ test('the switch off, another chat, and somebody no longer ticked as an adult', 
     flags.adults.add('Mira'); assert.match(await next(), /as friends/); assert.equal(await next(), '');
     kept.spark.cfg = { ...kept.spark.cfg, toStory: true };
 });
+
+test('a date agreed after a reply goes along when that reply is swiped or written again', async () => {
+    await chatWith([]); put('Something happens.'); assert.equal(await reply(), ''); put('A first try.');
+    await write('Hello.', '[DATE serious | The Pier | 6:00 PM]'); answers.push('Good.'); await press('dateyes');
+    const t = await reply('swipe'); assert.match(t, /at The Pier/); assert.equal(await reply('swipe'), t); assert.equal(await next(), '', 'and not again with the next one');
+});
