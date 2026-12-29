@@ -112,7 +112,7 @@ const once = () => { assert.equal(mesOf(1).querySelectorAll('.snpc-cog-section')
 /** For each line: words it holds, what is changed in the form, and what the store then says. */
 const LINES = [
     ['The brass ring', async () => { type(box('Title'), 'The silver ring'); await pickPerson('Who remembers it', 'Tamsin'); }, s => [s.memories[0].title, s.memories[0].holder], ['The silver ring', tam], 'The silver ring'],
-    ['Happened: Oswin hid', async () => { type(box('What happened'), 'Oswin hid the silver ring'); }, s => s.events[0].summary, 'Oswin hid the silver ring', 'the silver ring'],
+    ['Oswin hid the brass ring', async () => { type(box('What happened'), 'Oswin hid the silver ring'); }, s => s.events[0].summary, 'Oswin hid the silver ring', 'the silver ring'],
     ['The bridge is out', async () => { type(box('What was said'), 'The bridge is open'); choose(box('True?'), 'false'); }, s => [s.events[1].summary, s.events[1].truth], ['The bridge is open', 'false'], 'The bridge is open'],
     ['Oswin shared bread', async () => { type(box('What happened between them'), 'Oswin shared soup with Maribel'); }, s => s.moments[0].text, 'Oswin shared soup with Maribel', 'shared soup'],
     ['Maribel learned from', async () => { await pickPerson('Who learned it', 'Tamsin'); await pickPerson('Told by', 'Oswin'); }, s => s.knowledge.find(k => k.explanation).explanation, 'Tamsin learned from Oswin: the ring is hidden', 'Tamsin learned from Oswin'],
@@ -125,8 +125,9 @@ const LINES = [
     ['Wary friend', async () => { type(box('How they see them'), 'Fond friend'); }, s => [s.relationships[0].status, s.relationships[0].history.length], ['Fond friend', 1], 'Fond friend'],
 ];
 
-for (const [device, look] of [['desktop', ''], ['phone', 'parchment'], ['desktop', 'persona'], ['phone', 'tactical']]) {
-    test(`every line can be put right in place (${look || 'the default look'}, ${device})`, async () => {
+for (const [device, look, by] of [['desktop', '', 'kind'], ['phone', 'parchment', 'character'], ['desktop', 'persona', 'activity'], ['phone', 'tactical', 'kind'], ['desktop', '', 'character'], ['phone', '', 'activity']]) {
+    test(`every line can be put right in place (${look || 'the default look'}, ${device}, by ${by})`, async () => {
+        C.cognitionSettings().groupBy = by;
         await start(device);
         if (look) { S.trackerThemes = { cognition: look }; await bus.emit('sillynpc-tracker-look-changed'); await settle(); }
         assert.doesNotMatch(sec().textContent, /COGROW|COGNOTE|REF:/);
@@ -145,6 +146,53 @@ for (const [device, look] of [['desktop', ''], ['phone', 'parchment'], ['desktop
         assert.equal(fixesOf(globalThis.__ctx.chat[1]).length, LINES.length);
     });
 }
+
+const picker = (i) => sec().querySelectorAll('.snpc-cog-by select')[i];
+const headings = () => [...sec().querySelectorAll('.snpc-cog-body summary ~ div')].map(x => x.textContent);
+
+test('sorted by character: each entry once, whoever it is about, with a line that leads to the rest', async () => {
+    C.cognitionSettings().groupBy = 'kind';
+    await start();
+    const kinds = [...sec().querySelectorAll('.snpc-cog-edit-btn')].length;
+    choose(picker(0), 'character'); await settle();
+    assert.equal(C.cognitionSettings().groupBy, 'character', 'remembered');
+    assert.equal(sec().querySelectorAll('.snpc-cog-edit-btn').length, kinds, 'nothing twice, nothing lost');
+    assert.ok(headings().some(h => /^Oswin/.test(h)));
+    const also = [...sec().querySelectorAll('.snpc-cog-also-btn')].find(b => b.title.includes('Maribel'));
+    assert.match(also.parentElement.textContent, /with Maribel, under Oswin/);
+    await press(also);
+    assert.equal(picker(1).value, mar);
+    assert.match(sec().textContent, /shared bread/);
+    assert.doesNotMatch(sec().textContent, /lantern/);
+    choose(picker(1), ''); await settle();
+    assert.match(sec().textContent, /lantern/);
+});
+
+test('sorted by activity: what came of an event stands under it, and the heading has its own buttons', async () => {
+    C.cognitionSettings().groupBy = 'activity';
+    await start();
+    const at = (words) => headings().findIndex(h => h.includes(words));
+    assert.ok(at('Oswin hid the brass ring') < at('Oswin remembers'));
+    assert.ok(at('Oswin remembers') < at('Also from this reply'));
+    assert.ok(at('Also from this reply') < at('Oswin shared bread'), 'nobody was at an event with both of them');
+    await press(undo('Oswin hid the brass ring'));
+    assert.equal(store().events.length, 1);
+    assert.match(sec().textContent, /Oswin remembers/, 'the memory stays');
+});
+
+test('a form open on a line stays while the sorting changes, also when its line is not shown', async () => {
+    C.cognitionSettings().groupBy = 'character';
+    await start();
+    await press(pen('The brass ring'));
+    type(box('Title'), 'The tin ring'); d.activeElement.blur(); await settle();
+    choose(picker(0), 'activity'); await settle();
+    assert.equal(box('Title').value, 'The tin ring');
+    choose(picker(1), tam); await settle();
+    assert.equal(box('Title').value, 'The tin ring');
+    await save();
+    assert.equal(store().memories[0].title, 'The tin ring');
+    C.cognitionSettings().groupBy = 'character';
+});
 
 test('where things stand can be raised, as one more change by hand', async () => {
     await start();
@@ -228,7 +276,7 @@ test('who knew: someone who was not there loses the memory of it when you say so
     await start();
     let asked = 0;
     Popup.show.confirm = async () => { asked++; return true; };
-    await press(pen('Happened: Oswin hid'));
+    await press(pen('Oswin hid the brass ring'));
     const who = field('Who was there, and who knows').querySelector('select');
     choose(who, 'unaware');
     await save(); await settle();

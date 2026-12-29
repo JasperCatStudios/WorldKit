@@ -1,6 +1,6 @@
 import { eventSource } from '../../../../events.js';
 import { cognitionSettings, saveCognitionSettings } from './cognition.js';
-import { GROUP_BY, groupIndex, peopleOf, sceneOf } from './cognition-group-core.js';
+import { GROUP_BY, groupIndex, namesOf, peopleOf, sceneOf } from './cognition-group-core.js';
 
 /** WorldKit Cognition: how entries are sorted, the choice and its lists (fork). One choice for the tracker and the screen, kept in settings. */
 
@@ -48,8 +48,9 @@ export function listGroups({ store, roster, who }, entry, kindOf = null) {
             if (!cache.has(it)) cache.set(it, peopleOf(...entry(it), { events: index.events, canon, idOf: roster.idOf }).filter(id => id !== me));
             return cache.get(it);
         },
-        nameOf: (id) => roster.nameOf(id) || store.names?.[id] || '',
+        nameOf: namesOf(roster, store),
         sceneOf: (it) => sceneOf(...entry(it), index),
         kindOf,
+        by: groupBy, picker: groupPicker, filter: personFilter,
     };
 }

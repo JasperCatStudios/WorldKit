@@ -32,7 +32,7 @@ import { whoKnowsEvent, rememberedBy, pairSummary, AWARENESS_WORDS, METHOD_WORDS
 import { peopleChips, tagChips, meter, facts, card } from './ui-cognition-cards.js';
 import { listDetail, pickInList } from './ui-cognition-list.js';
 import { listGroups } from './ui-cognition-group.js';
-import { shortNames } from './cognition-group-core.js';
+import { namesOf, shortNames } from './cognition-group-core.js';
 import { entryForm } from './ui-cognition-fix.js';
 import { loopLabel, knowsLoop, LOOP_END_WORDS } from './cognition-loops-core.js';
 
@@ -541,7 +541,8 @@ function renderEverything(body, ctx) {
     const canon = roster.canon || ((x) => x);
     const me = canon(who);
     const is = (id) => Boolean(id) && canon(id) === me;
-    const named = (id) => roster.nameOf(id) || store.names?.[id] || 'someone';
+    const nameOf = namesOf(roster, store);
+    const named = (id) => nameOf(id) || 'someone';
     const events = new Map(store.events.map(e => [e.id, e]));
     const items = [];
     const add = (group, kind, r, x) => items.push({ key: `${kind}:${r.id}`, group, kind, r, order: r.story_order || 0, ...x });

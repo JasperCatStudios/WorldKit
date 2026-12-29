@@ -62,6 +62,12 @@ export function peopleOf(kind, r, { events = new Map(), canon = (id) => id, idOf
 /** The name to show for an ID that peopleOf gave. */
 export const personName = (id, nameOf) => (id.startsWith(NAMED) ? id.slice(NAMED.length) : nameOf(id) || 'Someone');
 
+/** The names of a roster's people, also of cards that are gone. Where a card has the player's own name, the player is told apart from it. */
+export function namesOf(roster, store) {
+    const same = Boolean(roster.player) && roster.people.some(p => !p.player && lower(p.name) === lower(roster.player.name));
+    return (id) => { const name = roster.nameOf(id) || store?.names?.[id] || ''; return same && id === roster.player.id ? `${name} (you)` : name; };
+}
+
 /** Everyone the entries are about, most entries first, then by name: [{ id, name, count }]. */
 export function peopleIn(items, people, nameOf) {
     const count = new Map();
@@ -74,7 +80,7 @@ export function peopleIn(items, people, nameOf) {
  * @param {object[]} items in the order they are to stand
  * @param {{ people: (item: object) => string[], nameOf: Function, only?: string }} o only: everything about this one person, together
  * @returns {{ id: string, title: string, items: object[], count: number, also: { count: number, under: string[] } | null }[]}
- *   count: all that is about them; also: what of it stands under other people, and under whom.
+ *   People with an entry of their own come first. count: all that is about them; also: what of it stands under other people, and under whom.
  */
 export function byCharacter(items, { people, nameOf, only = '' }) {
     if (only) {
@@ -91,7 +97,7 @@ export function byCharacter(items, { people, nameOf, only = '' }) {
     return [...groups.values()].map(g => ({
         id: g.id, title: g.id ? personName(g.id, nameOf) : NOBODY, items: g.items, count: g.items.length + g.more,
         also: g.more ? { count: g.more, under: [...g.under].map(id => personName(id, nameOf)) } : null,
-    })).sort((a, b) => Number(!a.id) - Number(!b.id) || b.count - a.count || a.title.localeCompare(b.title));
+    })).sort((a, b) => Number(!a.id) - Number(!b.id) || Number(!a.items.length) - Number(!b.items.length) || b.count - a.count || a.title.localeCompare(b.title));
 }
 
 /* ---- activities under one reply ------------------------------------------------------------ */

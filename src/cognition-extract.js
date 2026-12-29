@@ -53,7 +53,7 @@ import { genderLookup, pronounKey } from './cognition-store-core.js';
 import { EXTRA_KEY, initCognitionFix, putFixesBack, removeLoop } from './cognition-fix.js';
 import { formsOn, formFor, openForm } from './ui-cognition-fix.js';
 import { isEditingIn, redrawWhenIdle } from './ui-edit-guard.js';
-import { groupIndex, peopleOf, peopleIn, byCharacter, byEvent, shortNames } from './cognition-group-core.js';
+import { groupIndex, namesOf, peopleOf, peopleIn, byCharacter, byEvent, shortNames } from './cognition-group-core.js';
 import { COGNITION_GROUP_EVENT, groupPicker, personFilter } from './ui-cognition-group.js';
 
 /**
@@ -1060,7 +1060,7 @@ const sectionOnly = new Map();
  */
 function sortedGroups(kinds, { roster, stands, store, by, only }) {
     const index = groupIndex(store);
-    const nameOf = (id) => roster.nameOf(id) || store.names?.[id] || '';
+    const nameOf = namesOf(roster, store);
     const who = new Map();
     const people = (it) => {
         if (!who.has(it)) who.set(it, it.kind === 'now' ? [...new Set([roster.idOf(it.stand.entry.who || '')].filter(Boolean))] : peopleOf(it.kind, it.record, { events: index.events, canon: roster.canon, idOf: roster.idOf }));

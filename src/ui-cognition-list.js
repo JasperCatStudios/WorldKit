@@ -1,5 +1,4 @@
 import { byCharacter, byHeading, peopleIn, shortNames } from './cognition-group-core.js';
-import { groupBy, groupPicker, personFilter } from './ui-cognition-group.js';
 
 /**
  * WorldKit Cognition: the list-and-detail layout every Cognition tab uses (fork). A short list on
@@ -92,8 +91,8 @@ export function listDetail(body, { id, items, sorts = [], filters = [], detail, 
     if (view.only && !whom.some(p => p.id === view.only)) view.only = '';
     let person = null;
     if (groups) {
-        selects.append(groupPicker(() => { view.folds = {}; drawList(); }, groups.kindOf ? undefined : 'One list, no groups'));
-        if (whom.length) { person = personFilter(whom, items.length, view.only, (id) => { view.only = id; view.folds = {}; drawList(); }); selects.append(person); }
+        selects.append(groups.picker(() => { view.folds = {}; drawList(); }, groups.kindOf ? undefined : 'One list, no groups'));
+        if (whom.length) { person = groups.filter(whom, items.length, view.only, (id) => { view.only = id; view.folds = {}; drawList(); }); selects.append(person); }
     }
     if (sorts.length > 1) {
         const s = el('select', 'text_pole');
@@ -185,7 +184,7 @@ export function listDetail(body, { id, items, sorts = [], filters = [], detail, 
     };
     /** The groups of what is left after the filters, in the chosen order; one with no title is a plain list. */
     const grouped = (left) => {
-        const by = groups ? groupBy() : 'kind';
+        const by = groups ? groups.by() : 'kind';
         const mine = groups && view.only ? left.filter(it => groups.people(it).includes(view.only)) : left;
         if (by === 'character') return byCharacter(mine, { people: groups.people, nameOf: groups.nameOf, only: view.only });
         if (by === 'activity') return byHeading(mine, groups.sceneOf);
