@@ -44,12 +44,13 @@ const { initImagePromptInjection } = await import('../src/image-prompts.js');
 const { initLikesPrompt, saveLikesSettings, currentLikesText } = await import('../src/likes-inject.js');
 const { applyHistoryInjection, saveInjectSettings } = await import('../src/history-inject.js');
 const { addRecord } = await import('../src/rivalry.js');
+const { initAfterReply, replyComing } = await import('../src/after-reply.js');
 const { noteSpeakers } = await import('../src/scene-cast.js');
 
 vectorSettings().enabled = true;
 for (const m of ['cognition', 'rivalry']) vectorSettings().modules[m].enabled = true;
 Object.assign(cognition.cognitionSettings(), { enabled: true, emotions: false });
-initVectors(); initCognitionInject(); initVitals(); initInventory(); initImagePromptInjection(); initLikesPrompt();
+initAfterReply(); initVectors(); initCognitionInject(); initVitals(); initInventory(); initImagePromptInjection(); initLikesPrompt();
 // As index.js does.
 bus.on('GENERATION_STARTED', (type, options, dryRun) => { if (!dryRun) applyHistoryInjection(type, options); });
 
@@ -197,4 +198,39 @@ test('somebody first named in your new message: their history, vitals, things, p
     box.value = 'I wave at Maribel.';
     await startGeneration('swipe');
     assert.deepEqual(told(), all(false));
+});
+
+test('while the recall agent works, Stop shows and Send does not; Stop ends the wait and the reply goes on without the agent', async () => {
+    const service = context.ConnectionManagerRequestService;
+    const answers = service.sendRequest;
+    const state = () => [host.stopShown, sendingNow, document.body.dataset.generating];
+    let sendingNow = false;
+    host.marks.push((name, v) => { if (name === 'is_send_press') sendingNow = v; });
+    let during = null, signal = null, asked = null;
+    const isAsked = new Promise(r => { asked = r; });
+    service.sendRequest = (_id, _messages, _max, how) => new Promise(() => { during = state(); signal = how.signal; asked(); });
+    try {
+        box.value = LANTERN;
+        const going = startGeneration('normal');
+        await isAsked;
+        assert.deepEqual(during, [true, true, 'true']);
+        assert.equal(replyComing(), true);
+        host.stopShown = false;   // as stopGeneration does before it says so
+        await bus.emit('GENERATION_STOPPED');
+        await going;
+        assert.equal(signal.aborted, true, 'the request is dropped');
+        assert.deepEqual(state(), [false, false, undefined]);
+        assert.equal(chat.at(-1).mes, LANTERN, 'your message is sent');
+        assert.match(block('worldkit_cognition'), /copper lantern/, 'the normal search still counts');
+        assert.match(lastCognitionSent().agent.why, /stopped/);
+        assert.equal(replyComing(), true, 'the reply is still coming, though Stop was shown and hidden before it');
+    } finally { service.sendRequest = answers; }
+    // With an answer nothing is left on either, and what was on before the wait stays on.
+    box.value = LANTERN;
+    await startGeneration('normal');
+    assert.deepEqual(state(), [false, false, undefined]);
+    sending(true); host.stopShown = true;
+    await startGeneration('swipe');
+    assert.deepEqual(state(), [true, true, undefined]);
+    sending(false); host.stopShown = false;
 });

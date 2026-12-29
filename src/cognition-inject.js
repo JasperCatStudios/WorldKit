@@ -66,12 +66,13 @@ export const agentSearches = () => lastSearches;
  *
  * @param {{ type?: string, search?: boolean, testMessage?: string, chat?: object[] }} [opts] search: false skips the vector search;
  *   chat: the chat with the message being sent, which SillyTavern has not put in it yet (story-chat.js);
+ *   live: a reply waits for this, so Stop ends the recall agent's work (cognition-agent.js);
  *   testMessage: built as if the player had just sent this message, nothing is set
  * @returns {Promise<{ text: string, tokens: number, people: object[], scene: string[], searched: boolean, error: string,
  *                     agent: object|null }>}
  *   agent: what the recall agent did (cognition-agent.js), with `added` naming which memories it put in
  */
-export async function buildCurrentCognition({ type = 'normal', search = true, testMessage = '', chat: heardChat = null } = {}) {
+export async function buildCurrentCognition({ type = 'normal', search = true, testMessage = '', chat: heardChat = null, live = false } = {}) {
     const none = { text: '', tokens: 0, people: [], scene: [], searched: false, error: '', agent: null };
     // A circle or family secret edited since the last reply counts from this one on.
     syncKinKnowledge();
@@ -126,7 +127,7 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         // The recall agent runs beside the normal search, on its own connection (cognition-agent.js).
         const agentRun = runRecallAgent({
             chat, skipLastReply, scene: scene.map(id => roster.nameOf(id)).filter(Boolean), threshold: v.threshold,
-            docs, people: peopleInStory(store, roster),
+            docs, people: peopleInStory(store, roster), live,
             feelings: feelings ? feelingLines(feelings, scene, (id) => roster.nameOf(id)) : [],
         });
         // The newest message is searched on its own too: behind two long messages its meaning is lost.
@@ -203,7 +204,7 @@ export async function applyCognitionPrompt(type = 'normal', options = {}) {
             clear();
             return;
         }
-        const block = await buildCurrentCognition({ type, chat: chatWithNewest(type, options) });
+        const block = await buildCurrentCognition({ type, chat: chatWithNewest(type, options), live: true });
         lastSearches = block.agent?.ran ? block.agent.searches : [];
         lastSent = block.text ? { ...block, at: Date.now() } : null;
         if (!block.text) { clear(); return; }

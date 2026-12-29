@@ -7,7 +7,7 @@ import { is_group_generating } from '../../../../group-chats.js';
  * complete (fork).
  *
  * The Stop button alone does not say it: it shows only after everything that waits on GENERATION_STARTED (a memory search, the recall
- * agent), which can take many seconds, and one reply can be written in several goes (Auto-Continue, a tool, a group). So a reply counts
+ * agent, which shows it only for its own part), which can take many seconds, and one reply can be written in several goes (Auto-Continue, a tool, a group). So a reply counts
  * as being written from GENERATION_STARTED until the Stop button and SillyTavern's own "sending" mark are both gone.
  */
 
@@ -44,6 +44,17 @@ export function initAfterReply() {
     eventSource.on(event_types.CHAT_CHANGED, () => { coming = null; });
 }
 
+/**
+ * Work that a reply waits for and that can take long (the recall agent). The listener above that says the work is done was put last when
+ * WorldKit started, and later listeners come after it, so such work says itself when it is done.
+ * @returns {() => void} call it when the work is done
+ */
+export function workBeforeReply() {
+    const reply = coming;
+    if (reply) reply.readyAt = 0;
+    return () => { if (reply) reply.readyAt = Date.now(); };
+}
+
 function stopShown() {
     const stop = document.getElementById('mes_stop');
     return Boolean(stop) && getComputedStyle(stop).display !== 'none';
@@ -51,7 +62,8 @@ function stopShown() {
 
 /** Whether a story reply is being written, or is about to be. */
 export function replyComing() {
-    if (stopShown()) { coming = null; return true; }
+    // While the work before a reply still runs, the recall agent shows the button too (recall-stop.js): the reply is still coming then.
+    if (stopShown()) { if (coming?.readyAt) coming = null; return true; }
     if (is_send_press === true || is_group_generating === true) return true;
     if (!coming) return false;
     const now = Date.now();

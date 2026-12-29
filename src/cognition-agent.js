@@ -1,9 +1,10 @@
 import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
-import { debugLog } from './constants.js';
+import { debugLog, PRODUCT_NAME } from './constants.js';
 import { warnOnce } from './vector-service.js';
 import { searchCognition } from './vectors.js';
 import { wordScores } from './cognition-search-core.js';
+import { holdStop } from './recall-stop.js';
 import { normalizeRecallAgent, plannerPrompt, parsePlan, hitsOf, kinHitsOf } from './cognition-agent-core.js';
 
 /**
@@ -70,12 +71,13 @@ async function askPlanner(profileId, system, user, maxTokens, signal) {
  * Plans and runs the agent's searches. Never throws.
  *
  * @param {{ chat: object[], skipLastReply?: boolean, scene: string[], threshold?: number }} input
+ *   live: a reply waits for this, so SillyTavern's Stop button shows and ends it (recall-stop.js);
  *   scene: the names of who is in the scene; docs: the memories, searched by words when the vectors are off
  * @returns {Promise<{ ran: boolean, searches: string[], reason: string, lists: { id: string, score: number }[][],
  *                     kin: Map<string, number>|null, extra: number, error: string, ms: number, why: string }>}
  *   kin: the family and circle facts the searches found, for the Family and Circles lines.
  */
-export async function runRecallAgent({ chat, skipLastReply = false, scene = [], threshold = 0.25, feelings = [], docs = [], people = [] }) {
+export async function runRecallAgent({ chat, skipLastReply = false, scene = [], threshold = 0.25, feelings = [], docs = [], people = [], live = false }) {
     const started = Date.now();
     const s = recallAgentSettings();
     const none = { ran: false, searches: [], reason: '', lists: [], kin: null, extra: s.extra, error: '', ms: 0, why: '' };
@@ -87,6 +89,11 @@ export async function runRecallAgent({ chat, skipLastReply = false, scene = [], 
 
     const controller = new AbortController();
     const limit = deadline(s.waitMs, controller, 'The recall agent');
+    let stopped = false;
+    let release = () => {};
+    const stop = new Promise((_, reject) => {
+        if (live) release = holdStop(() => { stopped = true; controller.abort(); reject(new Error('Stopped.')); });
+    });
     try {
         const work = (async () => {
             const { system, user } = plannerPrompt({ message, turns, scene, max: s.searches, feelings, people });
@@ -108,14 +115,19 @@ export async function runRecallAgent({ chat, skipLastReply = false, scene = [], 
             }));
             return { plan, lists: found.map(f => f.hits), kin: kinHitsOf(found.map(f => f.similarity), { threshold }) };
         })();
-        const { plan, lists, kin } = await Promise.race([work, limit.promise]);
+        const { plan, lists, kin } = await Promise.race([work, limit.promise, stop]);
         return { ...none, ran: true, searches: plan.searches, reason: plan.reason, lists, kin, ms: Date.now() - started };
     } catch (err) {
+        if (stopped) {
+            try { toastr.info('Recall stopped. The reply goes on without it. Press Stop again to stop the reply.', PRODUCT_NAME); } catch { /* no toastr in tests */ }
+            return { ...none, why: 'You stopped the recall agent for this reply.', ms: Date.now() - started };
+        }
         const error = String(err?.message || err);
         warnOnce('recall-agent', `The recall agent did not help this time, so the normal search was used alone. ${error}`);
         debugLog('Cognition recall agent failed', err);
         return { ...none, error, ms: Date.now() - started };
     } finally {
         limit.stop();
+        release();
     }
 }
