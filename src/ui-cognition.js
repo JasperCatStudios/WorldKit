@@ -133,8 +133,8 @@ function openLinked(view, item) {
 
 /**
  * Turns the Cognition screen to one scene, shown the next time it is drawn. To open the menu there as well: openCognitionAt in ui-manage.js.
- * @param {{ who?: string, scene?: string, messageId?: number, kind?: string, id?: string }} target
- *   who: a character's ID, whose mind to show (left out: everyone's). Then one of: a record (kind: memory, knowledge, relationship, moment,
+ * @param {{ who?: string, about?: string, scene?: string, messageId?: number, kind?: string, id?: string }} target
+ *   about: a character's ID, for everything about them in everyone's minds. Else who: a character's ID, whose mind to show (left out: everyone's). Then one of: a record (kind: memory, knowledge, relationship, moment,
  *   loop, event or secret, and its id), which opens in its scene; messageId, for the scene that message was read into; or a scene's key.
  */
 export function showInCognition(target = {}) {

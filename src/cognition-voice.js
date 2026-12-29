@@ -2,7 +2,7 @@ import { getContext } from '../../../../st-context.js';
 import { deathsForBlock } from './cognition-deaths.js';
 import { getSettings } from './settings.js';
 import { debugLog } from './constants.js';
-import { cognitionSettings, cognitionStore, cognitionRoster, currentPlayerId } from './cognition.js';
+import { cognitionSettings, storeWithBackstory, cognitionRoster, currentPlayerId } from './cognition.js';
 import { cognitionRevision } from './cognition-rev.js';
 import { recentWindow } from './cognition-recall-core.js';
 import { buildVoiceBlock, createVoiceCache, VOICE_KIN } from './cognition-voice-core.js';
@@ -57,11 +57,11 @@ export const voiceSkips = (place) => (voiceOn(place) ? [STORY_SLOT] : []);
 export async function voiceBlock(place, { voices = [], present = [], said = '', shown = 0, group = null, player = true } = {}) {
     if (!voiceOn(place)) return NOTHING;
     try {
-        const store = cognitionStore();
+        const roster = cognitionRoster();
+        const store = storeWithBackstory(roster);
         if (!store) return NOTHING;
         const settings = cognitionSettings();
         const mine = settings.places[place];
-        const roster = cognitionRoster();
         const idsOf = (list) => [...new Set((list || []).map(n => (roster.has(n) ? n : roster.idOf(n))).filter(Boolean))];
         const me = currentPlayerId();
         const speaking = idsOf(voices).filter(id => id !== me);

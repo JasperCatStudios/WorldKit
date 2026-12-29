@@ -23,7 +23,7 @@ import { talkEmbedText, talkImportance, talkTextFix, followTalkText, buildTalkIn
 import { charactersMentionedIn, mentionsName } from './mentions.js';
 import { sceneNames, sceneSet } from './scene-cast.js';
 import { cardNamed, forStory } from './who.js';
-import { cognitionStore, cognitionRoster, removeByHand, COGNITION_CHANGED_EVENT } from './cognition.js';
+import { cognitionStore, cognitionRoster, storeWithBackstory, removeByHand, COGNITION_CHANGED_EVENT } from './cognition.js';
 import { memoryEmbedText, similarityById } from './cognition-recall-core.js';
 import { kinVectorEntries, redateFightStanding } from './cognition-kin.js';
 import { storyItems } from './cognition-story-core.js';
@@ -229,15 +229,15 @@ const ADAPTERS = {
     },
     cognition: {
         entries() {
-            const store = cognitionStore();
-            if (!store) return [];
             const roster = cognitionRoster();
+            const store = storeWithBackstory(roster);
+            if (!store) return [];
             // The older memories kept in the chat's memory file are searched by their index line, which holds
             // the same summary and triggers, so their vectors stay as they were (cognition-archive-core.js).
             return store.memories.concat(store.archive?.index || []).map((m, i) => ({
                 id: m.id,
-                // The record a correction goes to; one in the memory file is not at hand.
-                fixAs: i < store.memories.length ? 'memory' : '',
+                // The record a correction goes to; one in the memory file is not at hand, and backstory is put right on the profile.
+                fixAs: i < store.memories.length && !m.backstory ? 'memory' : '',
                 // What the memory is about, with names; never its quotes (see memoryEmbedText).
                 text: memoryEmbedText(m, roster),
                 at: Number(m.updated_at) || 0,
@@ -253,9 +253,9 @@ const ADAPTERS = {
                 id: f.id, text: f.text, at: 0, importance: 50, eligible: true, label: f.label, sub: 'Family and circles',
             })));
         },
-        // A family or circle fact lives on its tree or circle, so deleting it here only takes it out of
+        // A family or circle fact lives on its tree or circle, and backstory on its card, so deleting it here only takes it out of
         // the collection: the caller leaves a tombstone instead.
-        remove: (entry) => (/^(kinfact:|ev_)/.test(String(entry.id)) ? TOMBSTONE : removeByHand('memory', entry.id)),
+        remove: (entry) => (/^(kinfact:|ev_|back:)/.test(String(entry.id)) ? TOMBSTONE : removeByHand('memory', entry.id)),
     },
     lore: {
         // One that is switched off is not listed, so its vectors go; its text stays on its list.
@@ -655,7 +655,7 @@ export async function searchCognition(text, { want = 6 } = {}) {
     const open = (id) => { const rec = manifest.entries?.[id]; return !rec || (rec.enabled !== false && !rec.deleted); };
     let docs = [];
     // The memory file's older memories are word-scored by their index line: the same summary and triggers.
-    try { const st = cognitionStore(); docs = (st?.memories || []).concat(st?.archive?.index || []).filter(m => open(m.id)); } catch { /* no store */ }
+    try { const st = storeWithBackstory(); docs = (st?.memories || []).concat(st?.archive?.index || []).filter(m => open(m.id)); } catch { /* no store */ }
     try { docs = docs.concat(storyItems(cognitionStore(), cognitionRoster()).filter(x => x.event && open(x.id)).map(x => ({ id: x.id, summary: x.search }))); } catch { /* no store */ }
     try { docs = docs.concat(kinVectorEntries().filter(f => open(f.id)).map(f => ({ id: f.id, summary: f.text }))); } catch { /* no families or circles */ }
     const { similarity, words } = hybridSimilarity(docs, text, meaning);

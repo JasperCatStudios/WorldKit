@@ -24,6 +24,7 @@ import { setEventAwareness } from './cognition-knowledge-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
 import { noteNames, relinkPeople, repairDates } from './cognition-story-core.js';
 import { dateOfMessage } from './scene-header.js';
+import { normalizeBackstory, setBackstoryOff, withBackstory } from './cognition-backstory-core.js';
 import { META_KEY as CALENDAR_KEY } from './calendar-core.js';
 
 /**
@@ -129,6 +130,24 @@ export function saveCognitionStore() {
     getContext()?.saveMetadataDebounced?.();
     bumpCognitionRevision(); eventSource.emit(COGNITION_CHANGED_EVENT);
 }
+
+/**
+ * This chat's store with everyone's backstory among the memories (cognition-backstory-core.js): for what is sent and searched.
+ * A copy, never to be changed or saved. Null when no chat is open.
+ */
+export function storeWithBackstory(roster = cognitionRoster()) {
+    return withBackstory(cognitionStore(), getSettings().characters, roster);
+}
+
+/** Keeps a card's backstory and tells everything that reads Cognition. */
+export function saveBackstory(char, list) {
+    char.backstory = normalizeBackstory(list);
+    saveSettings();
+    bumpCognitionRevision(); eventSource.emit(COGNITION_CHANGED_EVENT);
+}
+
+/** Leaves one piece of someone's backstory out of the open chat, or takes it back in. */
+export const leaveBackstoryOut = (id, off) => changeCognition(s => setBackstoryOff(s, id, off));
 
 /** Runs a change against the store and saves. Returns what the change returns, or null with no chat. */
 export function changeCognition(change) {

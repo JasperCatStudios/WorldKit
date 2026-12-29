@@ -4865,3 +4865,37 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .wk-ptext-words > i { margin-right: 6px; opacity: .7; }
 .wk-ptext-words > b { margin-right: 6px; }
 .wk-ptext-words > b::after { content: ':'; }
+
+/* ---- The Memories page of a character (fork): ui-profile-memories.js. It takes the faction's colours like the profile. ---- */
+.snpc-mem { --mem-accent: var(--fx-accent, var(--sillynpc-accent, #e0b659)); --mem-line: var(--fx-border, var(--sillynpc-border, rgba(128,128,128,.4))); --mem-panel: var(--fx-panel, var(--sillynpc-bg-secondary, rgba(128,128,128,.12))); --mem-muted: var(--fx-muted, var(--sillynpc-fg-secondary, inherit)); }
+.sillynpc-charview.snpc-mem { display: flex; flex-direction: column; align-items: stretch; gap: 14px; text-align: left; }
+.snpc-mem p, .snpc-mem h3, .snpc-mem h4 { margin: 0; }
+.snpc-mem small { color: var(--mem-muted); }
+.snpc-mem > .menu_button, .snpc-mem-scene > .menu_button { align-self: flex-start; min-height: 40px; }
+.snpc-mem-lead { display: flex; align-items: center; gap: 14px; }
+.snpc-mem-lead > div { min-width: 0; }
+.snpc-mem-lead h3 { font-size: 1.35em; line-height: 1.2; overflow-wrap: anywhere; }
+.snpc-mem-face { width: 76px; height: 76px; flex: none; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--mem-accent); }
+.snpc-mem-who { color: var(--mem-muted); }
+.snpc-mem-chat { display: flex; align-items: baseline; gap: 7px; margin-top: 3px; color: var(--mem-accent); font-size: .92em; font-weight: 600; overflow-wrap: anywhere; }
+.snpc-mem-days { position: relative; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.snpc-mem-day { flex: none; display: flex; flex-direction: column; align-items: flex-start; min-height: 50px; padding: 6px 13px; border: 1px solid transparent; border-radius: 8px; background: var(--mem-panel); color: inherit; font: inherit; line-height: 1.3; white-space: nowrap; cursor: pointer; }
+.snpc-mem-day:hover { border-color: var(--mem-line); }
+.snpc-mem-day.is-on { border-color: var(--mem-accent); background: var(--fx-tab, var(--mem-panel)); font-weight: 700; }
+.snpc-mem-day.is-on small { color: inherit; font-weight: 400; }
+.snpc-mem-scene { display: flex; flex-direction: column; gap: 4px; padding: 2px 0 2px 14px; border-left: 4px solid color-mix(in srgb, var(--mem-accent) 55%, transparent); }
+.snpc-mem-scene h4 { font-size: 1.12em; line-height: 1.3; overflow-wrap: anywhere; }
+.snpc-mem-row { padding: 9px 0; line-height: 1.45; overflow-wrap: anywhere; }
+.snpc-mem-row + .snpc-mem-row { border-top: 1px solid color-mix(in srgb, var(--mem-line) 45%, transparent); }
+.snpc-mem-row > small { display: block; margin-top: 2px; }
+.snpc-mem-row.is-out > p { opacity: .6; text-decoration: line-through; }
+.snpc-mem-view { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; background: var(--mem-panel); }
+.snpc-mem-small { width: 34px; height: 34px; flex: none; object-fit: cover; object-position: top; border-radius: 6px; }
+.snpc-mem-acts { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.snpc-mem-link { align-self: flex-start; min-height: 34px; padding: 0; border: 0; background: none; color: var(--mem-accent); font: inherit; font-size: .92em; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.snpc-mem :is(.snpc-mem-link, .snpc-mem-day):focus-visible { outline: 2px solid var(--mem-accent); outline-offset: 2px; }
+.snpc-mem-note, .snpc-mem-none { color: var(--mem-muted); }
+.snpc-mem-note { font-size: .92em; }
+.snpc-mem-form { margin: 6px 0; padding: 12px; border: 1px solid var(--mem-accent); border-radius: 8px; background: var(--mem-panel); }
+.sillynpc-roster-who { display: block; opacity: .75; font-size: .85em; }
+@media (pointer: coarse) { .snpc-mem-link { min-height: 42px; } .snpc-mem-form .menu_button, .snpc-mem-form .text_pole { min-height: 42px; } }

@@ -39,6 +39,7 @@ export function cardFacts(card) {
         ['Combat sheet', card.combat && Object.keys(card.combat.types || card.combat).length ? 'yes' : ''],
         ['Voice', card.ttsVoice ? 'yes' : ''],
         ['Relationships', count((card.ties || []).length, 'known tie')],
+        ['Backstory', count((card.backstory || []).length, 'memory', 'memories')],
         ['Knives', count((card.knives || []).length, 'knife', 'knives')],
     ].map(([k, v]) => [k, v || 'none']);
 }

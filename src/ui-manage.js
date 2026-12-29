@@ -38,6 +38,7 @@ import { renderInventoryView } from './ui-inventory.js';
 import { renamePersonFor as renameInventoryPerson } from './inventory.js';
 import { renamePersonFor as renameVitalsPerson } from './vitals.js';
 import { renderCognitionView, showInCognition } from './ui-cognition.js';
+import { renderMemoriesPage, sharedNames } from './ui-profile-memories.js';
 import { renderContentKitView } from './ui-content-kit.js';
 import { renderVectorsView } from './ui-vectors.js';
 import { renderLoreEntriesView } from './ui-lore-entries.js';
@@ -1226,12 +1227,12 @@ function openEditor(id) {
  * arriving at the readable page. Changing it does not persist: coming back to somebody
  * later is arriving again.
  *
- * @type {'profile'|'edit'}
+ * @type {'profile'|'memories'|'edit'}
  */
 let charView = 'profile';
 
 /**
- * The two tabs, in their own class.
+ * The three tabs, in their own class.
  *
  * NOT `.sillynpc-tab` with a `data-tab`, which is what the popup's own tab bar uses:
  * setupTabBar binds a click to every one of those inside manageRoot and renderManageView
@@ -1242,7 +1243,7 @@ function buildViewTabs(char) {
     const bar = document.createElement('div');
     bar.className = 'sillynpc-charview-tabs';
 
-    for (const [view, label] of [['profile', 'Profile'], ['edit', 'Edit']]) {
+    for (const [view, label] of [['profile', 'Profile'], ['memories', 'Memories'], ['edit', 'Edit']]) {
         const tab = document.createElement('button');
         tab.type = 'button';
         tab.className = 'sillynpc-charview-tab' + (charView === view ? ' active' : '');
@@ -1276,6 +1277,7 @@ function buildRosterRail(current) {
     const draw = () => {
         list.replaceChildren();
         const q = railFilter.trim().toLowerCase();
+        const shared = sharedNames();
         for (const c of getSettings().characters || []) {
             if (q && !String(c.name || '').toLowerCase().includes(q) && !String(c.category || '').toLowerCase().includes(q)) continue;
             const item = document.createElement('button');
@@ -1298,6 +1300,8 @@ function buildRosterRail(current) {
             }
             const name = document.createElement('span');
             name.textContent = c.name || '(unnamed)';
+            // Two cards of one name are told apart by their faction.
+            if (shared.has(c)) { const who = document.createElement('small'); who.className = 'sillynpc-roster-who'; who.textContent = c.category || 'No faction'; name.append(who); }
             item.append(name);
             item.title = c.category ? `${c.name} · ${c.category}` : (c.name || '');
             item.addEventListener('click', () => {
@@ -1419,6 +1423,14 @@ function renderEditor() {
         mountDetail(editView, char, sticky, view);
         renderProfileView(char, view)
             .catch(err => console.error(LOG_PREFIX, 'renderProfileView failed', err));
+        return;
+    }
+
+    if (charView === 'memories') {
+        const view = document.createElement('div');
+        mountDetail(editView, char, sticky, view);
+        renderMemoriesPage(char, view, { openCognition: (target) => { showInCognition(target); switchTab('cognition'); } });
+        if (samePage) keepEditorScroll(editView, scrollWas);
         return;
     }
 

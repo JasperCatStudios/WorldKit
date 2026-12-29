@@ -263,6 +263,7 @@ export function relinkPeople(store, roster, more = {}) {
         for (const map of [store.pronouns, store.feelings]) {
             for (const [from, to] of moved) if (map && typeof map === 'object' && from in map) { if (!(to in map)) map[to] = map[from]; delete map[from]; }
         }
+        for (const [from, to] of moved) store.backstoryOff = (store.backstoryOff || []).map(id => (id.startsWith(`back:${from}:`) ? `back:${to}:${id.slice(from.length + 6)}` : id));
         for (const [from, to] of moved) { if (store.names?.[from]) { store.names[to] = store.names[from]; delete store.names[from]; } }
     }
     return { moved, lost };

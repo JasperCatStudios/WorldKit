@@ -8,7 +8,7 @@ import { debugLog } from './constants.js';
 import { sceneNames } from './scene-cast.js';
 import { forStory } from './who.js';
 import { charactersMentionedIn } from './mentions.js';
-import { cognitionSettings, cognitionStore, cognitionRoster, castCharacters, playerName } from './cognition.js';
+import { cognitionSettings, storeWithBackstory, cognitionRoster, castCharacters, playerName } from './cognition.js';
 import { buildCognitionBlock, pickScene, recentWindow } from './cognition-recall-core.js';
 import { vectorSettings } from './vector-service.js';
 import { buildQueryText } from './vector-core.js';
@@ -76,11 +76,12 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
     const none = { text: '', tokens: 0, people: [], scene: [], searched: false, error: '', agent: null };
     // A circle or family secret edited since the last reply counts from this one on.
     syncKinKnowledge();
-    const store = cognitionStore();
+    const roster = cognitionRoster();
+    // With what people remember from before the story, which is kept on their cards.
+    const store = storeWithBackstory(roster);
     if (!store) return none;
     const settings = cognitionSettings();
     const inject = settings.inject;
-    const roster = cognitionRoster();
     const said = String(testMessage || '').trim();
     const chat = [...(heardChat || getContext()?.chat || [])];
     if (said) chat.push({ is_user: true, is_system: false, name: playerName(), mes: said });

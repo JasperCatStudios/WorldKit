@@ -69,8 +69,8 @@ export const pickedMind = () => state().mind;
 
 /**
  * Asks the Minds page for one place, shown the next time it is drawn.
- * @param {{ who?: string, scene?: string, messageId?: number, kind?: string, id?: string }} target
- *   who: a character's ID ('' or left out: everyone's); then a scene's key, a message it was read from, or a record (its kind and ID)
+ * @param {{ who?: string, about?: string, scene?: string, messageId?: number, kind?: string, id?: string }} target
+ *   about: everything about that person, in everyone's minds. Else who: a character's ID ('' or left out: everyone's); then a scene's key, a message it was read from, or a record (its kind and ID)
  */
 export function askForScene(target) { wanted = { ...target }; }
 
@@ -673,6 +673,8 @@ function goWanted(c) {
     // A person, when they have something here or a card; else everyone's.
     const mind = who && (c.roster.has(who) || c.laid.entries.some(e => isIn(e, who))) ? who : '';
     Object.assign(s, { by: 'activity', mind, picking: false, adding: false, query: '', kind: '', order: 'new', filters: {}, page: false });
+    // What others hold about someone, whoever they are.
+    if (w.about) { Object.assign(s, { by: 'character', mind: '', about: c.canon(w.about), page: true }); return; }
     const found = w.id ? findRecord(c.laid, w.kind, w.id, mind) : null;
     const key = found?.scene ?? (typeof w.scene === 'string' && c.laid.scenes.has(w.scene) ? w.scene : Number.isInteger(w.messageId) ? sceneOfMessage(c.laid, w.messageId) : null);
     if (key === null || key === undefined) { s.scene = null; return; }

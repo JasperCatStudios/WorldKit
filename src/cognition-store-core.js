@@ -494,7 +494,7 @@ export const KINDS = Object.freeze({
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {}, names: {}, datesFixed: false, soFar: { parts: [] } };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {}, names: {}, datesFixed: false, soFar: { parts: [] }, backstoryOff: [] };
 }
 
 /* ---- the memory file's index ---------------------------------------------------------- */
@@ -668,6 +668,8 @@ export function normalizeStore(raw, now = Date.now()) {
     out.datesFixed = r.datesFixed === true;
     out.soFar = normalizeSoFar(r.soFar);
     out.feelings = normalizeFeelings(r.feelings);
+    // Backstory on people's cards that this chat leaves out (cognition-backstory-core.js).
+    out.backstoryOff = [...new Set((Array.isArray(r.backstoryOff) ? r.backstoryOff : []).filter(id => typeof id === 'string' && id.length <= 260))].slice(0, 2000);
     return out;
 }
 

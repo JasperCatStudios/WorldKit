@@ -20,6 +20,7 @@ import { resolveImageFolder } from './utils.js';
 import { normalizeCombatPrefs, normalizeTypeLibrary, keepOwnParts } from './combat-types.js';
 import { normalizeCombatBlock } from './combat-store.js';
 import { normalizeGallery } from './gallery-core.js';
+import { normalizeBackstory } from './cognition-backstory-core.js';
 import { normalizeGenericLibrary } from './combat-generic.js';
 import { normalizePortraits, normalizeEnemyPortraits } from './portraits-core.js';
 import { loadEnemyPortraits, scheduleEnemyPortraitSave } from './enemy-portrait-store.js';
@@ -929,6 +930,11 @@ export function normalizeSettings(settings) {
         if (!Array.isArray(char.knives)) char.knives = [];
         // Known ties for WorldKit Cognition: [{ to, name, label, note }] (see cognition-relations-core.js).
         if (!Array.isArray(char.ties)) char.ties = [];
+        // Backstory: what they remember from before the story (see cognition-backstory-core.js). Only kept when there is some.
+        if ('backstory' in char) {
+            char.backstory = normalizeBackstory(char.backstory);
+            if (!char.backstory.length) delete char.backstory;
+        }
         // Gallery: pictures that are not portraits (see gallery-core.js). Only kept when there is something in it.
         if ('gallery' in char) {
             char.gallery = normalizeGallery(char.gallery);

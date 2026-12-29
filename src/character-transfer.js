@@ -13,6 +13,7 @@ import { prefsForExport, prefsFromRecord } from './likes-core.js';
 import { normalizeBirthday } from './calendar-core.js';
 import { normalizeStartPlace, startPlaceForExport } from './start-place-core.js';
 import { normalizeTies } from './cognition-relations-core.js';
+import { backstoryForExport, normalizeBackstory } from './cognition-backstory-core.js';
 import { kinForCharacterFile, kinFromCharacterFile } from './cognition-kin.js';
 
 /**
@@ -121,6 +122,8 @@ export async function serialiseCharacter(char) {
         knives: normalizeKnives(char.knives).map(k => ({ text: k.text, ...(k.theme ? { theme: k.theme } : {}) })),
         // Likes and dislikes, only when there are any (a card without them is sent without the field).
         ...prefsForExport(char.prefs),
+        // What they remember from before the story, only when there is any.
+        ...backstoryForExport(char.backstory),
         ...birthdayForExport(char.birthday),
         ...startPlaceForFile(char.startPlace),
         // Ticked as an adult for the phone's dating app (phone-spark.js).
@@ -242,6 +245,9 @@ function applyRecord(char, record, name) {
     const likes = prefsFromRecord(record);
     if (likes.action === 'set') char.prefs = likes.prefs;
     else if (likes.action === 'clear') delete char.prefs;
+
+    // Backstory, when the file has any. A file without it leaves the card's own alone.
+    if (Array.isArray(record.backstory)) char.backstory = normalizeBackstory(record.backstory);
 
     // A birthday, when the file has one. Who knows it comes back from names; a name that is no card here is left out.
     const birthday = normalizeBirthday(record.birthday);
