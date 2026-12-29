@@ -4767,3 +4767,19 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-lore-dim { font-size: 0.9em; opacity: 0.85; }
 .snpc-lore-read { margin: 8px 0 0; padding: 8px; max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; }
 .snpc-lore-more > summary { cursor: pointer; min-height: 32px; display: list-item; }
+
+/* Cognition: entries sorted into groups */
+.snpc-cog-by { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.snpc-cog-by select.text_pole { flex: 1 1 130px; width: auto; max-width: 260px; min-width: 0; margin: 0; text-overflow: ellipsis; }
+.snpc-cog-body .snpc-cog-also-btn { flex: none; opacity: 0.75; margin: 0; padding: 0 2px; }
+.snpc-cog-list-group { flex: none; position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; box-sizing: border-box; margin: 0; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--sillynpc-border, rgba(128,128,128,.35)); background: var(--SmartThemeBlurTintColor, #17171b); color: var(--SmartThemeQuoteColor, #e0a458); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.snpc-cog-list-group[hidden], .snpc-cog-list-group-items[hidden], .snpc-cog-list-also[hidden] { display: none; }
+.snpc-cog-list-group i { flex: none; width: 1em; font-size: 0.8em; opacity: 0.8; }
+.snpc-cog-list-group-title { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.snpc-cog-list-group-count { flex: none; font-size: 0.85em; font-weight: 400; opacity: 0.85; }
+.snpc-cog-list-group-items { flex: none; display: flex; flex-direction: column; }
+.snpc-cog-list-also { flex: none; width: 100%; min-height: 40px; margin: 0; padding: 6px 10px 6px 28px; border: 0; background: none; color: inherit; font: inherit; font-size: 0.88em; opacity: 0.8; text-align: left; text-decoration: underline; cursor: pointer; white-space: normal; }
+@media (pointer: coarse) {
+    .snpc-cog-by select.text_pole { min-height: 40px; font-size: 16px; }
+    .snpc-cog-body .snpc-cog-also-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; }
+}

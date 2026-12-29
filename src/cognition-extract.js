@@ -53,6 +53,8 @@ import { genderLookup, pronounKey } from './cognition-store-core.js';
 import { EXTRA_KEY, initCognitionFix, putFixesBack, removeLoop } from './cognition-fix.js';
 import { formsOn, formFor, openForm } from './ui-cognition-fix.js';
 import { isEditingIn, redrawWhenIdle } from './ui-edit-guard.js';
+import { groupIndex, peopleOf, peopleIn, byCharacter, byEvent, shortNames } from './cognition-group-core.js';
+import { COGNITION_GROUP_EVENT, groupPicker, personFilter } from './ui-cognition-group.js';
 
 /**
  * WorldKit Cognition: reading the story, the SillyTavern side (fork). After each reply the light
@@ -1035,6 +1037,70 @@ function rowParts(item, roster, stands) {
     }
 }
 
+/** What a row is, said in front of it where its heading no longer does. The other kinds say it in their own words. */
+const ROW_WORDS = { event: 'Happened', moment: 'Lately', kinChange: 'Story change' };
+function saidRow(item, roster, stands) {
+    const parts = rowParts(item, roster, stands);
+    if (item.kind === 'memory') return { ...parts, who: `${parts.who} remembers` };
+    if (item.kind === 'knowledge' && parts.who) return { who: `${parts.who} believes`, text: item.record.believed_version };
+    if (item.kind === 'death') return { who: '', text: lineFor(item, roster) };
+    if (parts.who || !ROW_WORDS[item.kind]) return parts;
+    // A claim says who said it, and a secret whose it is.
+    return { ...parts, who: item.kind === 'event' && !parts.text.startsWith('Happened: ') ? '' : ROW_WORDS[item.kind], text: parts.text.replace(/^Happened: /, '') };
+}
+
+/** Where everybody stands and who died before this reply came from no line of it, so they keep a heading of their own. */
+const STANDING_KINDS = ['now', 'dead'];
+/** Whose entries a reply's tracker shows ('' or not there: everybody's), by chat and reply. */
+const sectionOnly = new Map();
+
+/**
+ * The tracker's groups in the chosen order: by kind as they always were, or by character or activity (cognition-group-core.js).
+ * @returns {{ groups: object[], everyone: object[] }} groups for cognitionBlockHtml, and who there is to show alone
+ */
+function sortedGroups(kinds, { roster, stands, store, by, only }) {
+    const index = groupIndex(store);
+    const nameOf = (id) => roster.nameOf(id) || store.names?.[id] || '';
+    const who = new Map();
+    const people = (it) => {
+        if (!who.has(it)) who.set(it, it.kind === 'now' ? [...new Set([roster.idOf(it.stand.entry.who || '')].filter(Boolean))] : peopleOf(it.kind, it.record, { events: index.events, canon: roster.canon, idOf: roster.idOf }));
+        return who.get(it);
+    };
+    const all = kinds.flatMap(g => g.items);
+    const everyone = peopleIn(all, people, nameOf);
+    const wanted = only && everyone.some(p => p.id === only) ? only : '';
+    const fits = (it) => !wanted || people(it).includes(wanted);
+    const asKinds = (list, say) => list.map(g => ({ title: g.title, kind: g.block, rows: g.items.filter(fits).map(it => ({ ...say(it, roster, stands), item: it })) }));
+    if (by === 'kind') return { groups: asKinds(kinds, rowParts), everyone, only: wanted };
+    const told = all.filter(it => !STANDING_KINDS.includes(it.kind));
+    const row = (it) => ({ ...saidRow(it, roster, stands), item: it });
+    const last = asKinds(kinds.filter(g => g.items.some(it => STANDING_KINDS.includes(it.kind))).map(g => ({ ...g, items: g.items.filter(it => STANDING_KINDS.includes(it.kind)) })), rowParts);
+    if (by === 'activity') {
+        const words = (it) => { const r = it.record; return [r.title, r.summary, r.text, r.explanation, r.believed_version, r.cause, r.why, r.quote].filter(Boolean).join(' '); };
+        const groups = byEvent(told, { people, words, names: everyone.map(p => p.name) })
+            .map(g => ({ ...g, items: g.items.filter(fits), shown: g.head && fits(g.head) }))
+            .filter(g => g.items.length || g.shown)
+            .map(g => (g.head ? { head: { text: lineFor(g.head, roster).replace(/^Happened: /, ''), item: g.head }, rows: g.items.map(row) } : { title: 'Also from this reply', kind: 'event', rows: g.items.map(row) }));
+        return { groups: [...groups, ...last], everyone, only: wanted };
+    }
+    const groups = byCharacter(told, { people, nameOf, only: wanted }).map(g => ({
+        title: cutTo(g.title, 50), kind: 'views', count: g.count,
+        rows: [...g.items.map(row), ...(g.also ? [{ text: `${g.items.length ? `${g.also.count} more` : g.also.count === 1 ? '1 entry' : `${g.also.count} entries`} with ${g.title}, under ${shortNames(g.also.under)}`, item: { kind: 'also', id: g.id, name: g.title } }] : [])],
+    }));
+    return { groups: [...groups, ...last], everyone, only: wanted };
+}
+const cutTo = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+
+/** The two dropdowns over the rows: how they are sorted, and whose are shown. */
+function sortBar(everyone, total, only, onOnly) {
+    const bar = el('div', 'snpc-cog-by');
+    // SillyTavern listens for clicks and swipes on the whole message.
+    for (const e of ['click', 'touchstart', 'touchmove', 'touchend']) bar.addEventListener(e, (ev) => ev.stopPropagation(), { passive: true });
+    bar.append(groupPicker());
+    if (everyone.length > 1 || only) bar.append(personFilter(everyone, total, only, onOnly));
+    return bar;
+}
+
 /** The block in the chosen look (the same one as Internal States, Vitals and Inventory), made safe to insert. */
 function dressBlock(html) {
     const out = dressWithTheme(html, 'cognition', (h) => {
@@ -1081,6 +1147,7 @@ export function drawSection(mesEl) {
     const id = Number(mesEl.getAttribute('mesid'));
     const message = getContext()?.chat?.[id];
     // Someone is typing in a form of this reply: it is drawn again once they leave it.
+    if (shown?.querySelector('.snpc-cog-by')?.contains(document.activeElement)) { redrawWhenIdle(shown, () => drawSection(mesEl)); return; }
     if (shown && message && isEditingIn(shown) && formsOn(message, id).some(f => shown.contains(f.host) && f.host.contains(document.activeElement))) { redrawWhenIdle(shown, () => drawSection(mesEl)); return; }
     // A form is put back as it was, with the focus on the button that had it.
     const had = shown?.contains(document.activeElement) && document.activeElement.closest('.snpc-cog-fix') ? document.activeElement : null;
@@ -1134,24 +1201,28 @@ export function drawSection(mesEl) {
 
     if (open && (groups.length || forms.length)) {
         // A plain block like the other trackers', dressed in the chosen look; each row's slot then gets its undo button.
-        const { html, rows } = cognitionBlockHtml(groups.map(g => ({
-            title: g.title,
-            kind: g.block,
-            rows: g.items.map(it => ({ ...rowParts(it, roster, stands), item: it })),
-        })));
+        const chosen = `${getContext()?.chatId ?? ''}|${key}`;
+        const sorted = sortedGroups(groups, { roster, stands, store, by: cs.groupBy, only: sectionOnly.get(chosen) || '' });
+        const showOnly = (who) => { sectionOnly.set(chosen, who); sectionOpen.set(key, true); redraw(id); };
+        const { html, rows } = cognitionBlockHtml(sorted.groups);
         if (html || forms.length) {
             const body = el('div', 'sillynpc-is-body snpc-cog-body');
             if (html) body.innerHTML = dressBlock(html);
+            if (items.length > 1) section.append(sortBar(sorted.everyone, items.length, sorted.only, showOnly));
             section.append(body);
             const left = new Set(forms);
             for (const slot of body.querySelectorAll('[data-cog-ref]')) {
                 const it = rows[Number(slot.getAttribute('data-cog-ref'))]?.item;
-                const form = it && formFor(forms, it);
+                const form = it && it.kind !== 'also' && formFor(forms, it);
                 if (form) {
                     left.delete(form);
                     const row = slot.parentElement;
                     slot.remove();
                     row.after(form.host);
+                } else if (it?.kind === 'also') {
+                    const all = iconButton('fa-arrow-right', `Show everything about ${it.name}`, () => showOnly(it.id));
+                    all.classList.add('snpc-cog-also-btn');
+                    slot.replaceWith(all);
                 } else if (it) {
                     const acts = el('span', 'snpc-cog-row-acts');
                     acts.append(editButton(it, message, id));
@@ -1293,6 +1364,11 @@ export function initCognitionExtract() {
             if (latest >= 0) ids.add(String(latest));
             for (const id of ids) if (id !== null && id !== undefined) redraw(id);
         } catch (err) { debugLog('Cognition sections failed', err); }
+    });
+
+    // Sorted another way, here or on the Cognition screen: every open tracker follows.
+    eventSource.on(COGNITION_GROUP_EVENT, () => {
+        try { for (const s of document.querySelectorAll('#chat .mes .snpc-cog-section')) drawSection(s.closest('.mes')); } catch (err) { debugLog('Cognition sections failed', err); }
     });
 
     // A Look picked in any tracker's menu redraws every Cognition tracker in it.

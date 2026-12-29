@@ -13,7 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { STATES_TIDY_RULES } from '../src/internal-states-format.js';
-import { COG_STAND_FIND, cardBase, readable } from '../src/tracker-themes.js';
+import { COG_ACT_FIND, COG_STAND_FIND, cardBase, readable } from '../src/tracker-themes.js';
 import { TRACKER_SAVER_SCRIPTS } from '../src/saver-scripts.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,6 +73,9 @@ const cognition = [
     display('Worldkit - Cognition Opened', COG_GROUP('loop'), cogGroup('#f9e2af', '249,226,175')),
     display('Worldkit - Cognition Groups', COG_GROUP('memory|event|knowledge|views|moment|story'), cogGroup('#89b4fa', '137,180,250')),
     display('Worldkit - Cognition Standings', COG_GROUP('standing|reputation|now'), cogGroup('#94e2d5', '148,226,213')),
+    // Something that happened, over what came of it: a whole sentence, so not in capitals.
+    display('Worldkit - Cognition Activity', COG_ACT_FIND,
+        `<div style="display:flex;align-items:flex-start;gap:8px;margin:10px 0 4px;padding:5px 12px 5px 10px;background:linear-gradient(90deg, rgba(137,180,250,0.22), rgba(137,180,250,0.04));border-left:3px solid #89b4fa;border-radius:3px;font-weight:bold;font-size:0.9em;line-height:1.45;color:#89b4fa;"><span style="flex:1;min-width:0;overflow-wrap:anywhere;">$1</span>${cogSlot('$3')}</div>`),
     display('Worldkit - Cognition Row',
         '/-?[ \\t]{0,8}COGROW:\\s{0,8}([^|\\n<]{1,120}?)\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi',
         `<div style="${cogRowStyle}"><span style="flex:1;min-width:0;overflow-wrap:anywhere;"><b style="color:#cdd6f4;">$1</b> $2</span>${cogSlot('$3')}</div>`),

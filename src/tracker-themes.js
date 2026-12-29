@@ -175,6 +175,8 @@ const COG_OTHER = 'memory|event|knowledge|views|moment|story';
 export const COG_GROUP_FIND = (kinds) => `/-?[ \\t]{0,8}COGGROUP:\\s{0,8}([^|\\n<]{1,60}?)\\s{0,8}\\|\\s{0,8}KIND:\\s{0,8}(${kinds})\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi`;
 export const COG_ROW_FIND = '/-?[ \\t]{0,8}COGROW:\\s{0,8}([^|\\n<]{1,120}?)\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi';
 export const COG_NOTE_FIND = '/-?[ \\t]{0,8}COGNOTE:\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi';
+/** Something that happened, as the heading of what came of it: its words, how many came of it, and its own buttons. */
+export const COG_ACT_FIND = '/-?[ \\t]{0,8}COGACT:\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi';
 /** A standing or a reputation: who, its colour (MOOD), its band, its place on the bar and what happened. */
 export const COG_STAND_FIND = (mood) => `/-?[ \\t]{0,8}COGSTAND:\\s{0,8}([^|\\n<]{1,200}?)\\s{0,8}\\|\\s{0,8}MOOD:\\s{0,8}(${mood})\\s{0,8}\\|\\s{0,8}BAND:\\s{0,8}([^|\\n<]{1,30}?)\\s{0,8}\\|\\s{0,8}AT:\\s{0,8}(\\d{1,3})\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi`;
 const COG_STANDS = 'standing|reputation|now';
@@ -220,6 +222,16 @@ function cogRow(theme, kind) {
     return `<div style="display:flex;align-items:flex-start;gap:6px;background:${PE.row};border:1px solid ${PE.edge};border-left:4px solid ${PE.white};padding:4px 8px;margin-bottom:4px;font-family:${PE.sans};font-size:.8em;line-height:1.45;color:${PE.white};">${inner}</div>`;
 }
 
+/** An activity's heading is a whole sentence, so it is set as one: no capitals, and room to wrap. */
+function cogAct(theme, color) {
+    const [font, size, back] = {
+        [THEME_TACTICAL]: [TG.sans, '.85em', `rgba(${hexRgb(color)},.14)`],
+        [THEME_PARCHMENT]: [PA.serif, '.95em', 'transparent'],
+        [THEME_PERSONA]: [PE.sans, '.85em', PE.row],
+    }[theme];
+    return `<div style="display:flex;align-items:flex-start;gap:6px;margin:10px 0 4px;padding:4px 8px;font-family:${font};font-size:${size};font-weight:700;line-height:1.4;color:${color};background:${back};border-left:3px solid ${color};"><span style="flex:1;min-width:0;overflow-wrap:anywhere;">$1</span>${cogUndoSlot('$3')}</div>`;
+}
+
 function cognitionThemeRegexes(theme, label) {
     const colors = cogColors[theme];
     const c = card(theme, theme === THEME_PERSONA ? { bg: '#9333ea', fg: PE.white, edge: PE.yellow } : theme === THEME_TACTICAL ? '#c084fc' : PA.plum);
@@ -230,6 +242,7 @@ function cognitionThemeRegexes(theme, label) {
         { name: `Worldkit - Cognition ${label} Opened`, find: COG_GROUP_FIND('loop'), replace: cogGroup(theme, colors.loop) },
         { name: `Worldkit - Cognition ${label} Groups`, find: COG_GROUP_FIND(COG_OTHER), replace: cogGroup(theme, colors.other) },
         { name: `Worldkit - Cognition ${label} Standings`, find: COG_GROUP_FIND(COG_STANDS), replace: cogGroup(theme, colors.stands) },
+        { name: `Worldkit - Cognition ${label} Activity`, find: COG_ACT_FIND, replace: cogAct(theme, colors.other) },
         { name: `Worldkit - Cognition ${label} Row`, find: COG_ROW_FIND, replace: cogRow(theme, 'who') },
         { name: `Worldkit - Cognition ${label} Note`, find: COG_NOTE_FIND, replace: cogRow(theme, 'note') },
         ...['good', 'even', 'poor'].map(m => ({ name: `Worldkit - Cognition ${label} Standing ${m[0].toUpperCase()}${m.slice(1)}`, find: COG_STAND_FIND(m), replace: cogRow(theme, m) })),
@@ -341,13 +354,13 @@ export function dressDefault(html, tracker, stRegexes) {
 }
 
 /**
- * A Custom look made before the Cognition tracker had standings, reputations and deaths knows nothing of their lines, and would show them
+ * A Custom look made before the Cognition tracker had standings, reputations, deaths and activities knows nothing of their lines, and would show them
  * raw. When a person's own scripts dress the rest of the Cognition block, the default look's draw what they left of these.
  */
 export function dressNewLines(html, before, tracker) {
-    if (tracker !== 'cognition' || html === before || !/COGSTAND:|KIND:\s{0,8}(?:standing|reputation|now|death)\b/i.test(html)) return html;
+    if (tracker !== 'cognition' || html === before || !/COGSTAND:|COGACT:|KIND:\s{0,8}(?:standing|reputation|now|death)\b/i.test(html)) return html;
     let out = html;
-    for (const r of DEFAULT_REGEXES.cognition) if (/ (?:Standing|Deaths)/.test(r.name)) out = out.replace(toRegExp(r.find), r.replace);
+    for (const r of DEFAULT_REGEXES.cognition) if (/ (?:Standing|Deaths|Activity)/.test(r.name)) out = out.replace(toRegExp(r.find), r.replace);
     return out;
 }
 

@@ -3,6 +3,7 @@ import { addByHand, editByHand, settleLoopByHand, keepLoopOpen, cognitionSetting
 import { removeLoop } from './cognition-fix.js';
 import { peopleChips, facts, card } from './ui-cognition-cards.js';
 import { listDetail } from './ui-cognition-list.js';
+import { listGroups } from './ui-cognition-group.js';
 import { LOOP_KIND_LIST, LOOP_ENDS, LOOP_END_WORDS, loopLabel, knowsLoop, everyoneKnows, loopScore, isStaleLoop, loopSilence } from './cognition-loops-core.js';
 
 /**
@@ -44,15 +45,66 @@ function settleRow(loop, button, onDone) {
     return row;
 }
 
+const lastMessageId = () => Math.max(0, (getContext()?.chat?.length || 1) - 1);
+const stale = (l) => isStaleLoop(l, lastMessageId(), cognitionSettings().loopsStaleAfter);
+
+/** One piece of unfinished business, whole, with its buttons. ctx is renderLoops's. */
+export function loopCard({ roster, people, buildForm, button, swapIn, sourceWords }, loop) {
+    const lastMessage = lastMessageId();
+    const row = card(`${loop.pinned ? 'is-pinned' : ''}${loop.status !== 'open' ? ' is-settled' : ''}`.trim());
+    const head = el('div', 'snpc-cog-row-head');
+    head.append(el('span', `snpc-cog-badge is-loop-${loop.kind}`, loopLabel(loop.kind)));
+    head.append(el('b', 'snpc-cog-card-title', loop.text || '(no words)'));
+    if (loop.status !== 'open') head.append(el('span', `snpc-cog-badge is-end-${loop.status}`, LOOP_END_WORDS[loop.status]));
+    const quiet = stale(loop) ? loopSilence(loop, lastMessage) : null;
+    if (quiet !== null) head.append(el('span', 'snpc-cog-badge is-stale', 'Maybe stale'));
+    row.append(head);
+    if (quiet !== null) {
+        const note = el('div', 'snpc-cog-stale notes', `Nobody has talked about this for ${quiet} messages. `);
+        note.append(button('Close it', () => settleLoopByHand(loop.id, 'dropped', `Let go: nobody talked about it for ${quiet} messages.`), { icon: 'fa-check', title: 'Settle it as dropped. You can open it again.' }),
+            button('Keep it', () => keepLoopOpen(loop.id, lastMessage), { icon: 'fa-hand', title: 'Keep it open, and count again from now' }));
+        row.append(note);
+    }
+    if (loop.quote) row.append(el('div', 'snpc-cog-quote', `“${loop.quote}”`));
+    const grid = facts([
+        ['Made by', loop.owes ? roster.nameOf(loop.owes) || 'someone' : ''],
+        ['Toward', loop.to ? roster.nameOf(loop.to) || 'someone' : ''],
+        ['About', loop.about],
+        ['Due', loop.due],
+    ]);
+    if (grid) row.append(grid);
+    if (everyoneKnows(loop)) row.append(peopleChips('Known to', [{ name: 'everyone in the scene', words: '', stand: 'knows' }]));
+    else {
+        const aware = [...new Set(loop.aware)].map(id => ({ name: roster.nameOf(id), stand: 'knows', words: '' })).filter(p => p.name);
+        if (aware.length) row.append(peopleChips('Known to', aware));
+    }
+    if (loop.why) row.append(el('div', 'snpc-cog-text', loop.status === 'open' ? loop.why : `How it ended: ${loop.why}`));
+    const foot = el('div', 'snpc-cog-row-foot');
+    foot.append(el('small', 'notes', sourceWords(loop)));
+    const acts = el('span', 'snpc-cog-acts');
+    if (loop.status === 'open') {
+        acts.append(button('', () => { const s = settleRow(loop, button, () => s.remove()); row.append(s); }, { icon: 'fa-flag-checkered', title: 'Settle: kept, broken, dropped or ran out' }));
+        acts.append(button('', () => editByHand('loop', loop.id, { pinned: !loop.pinned }), { icon: 'fa-thumbtack', title: loop.pinned ? 'Unpin' : 'Pin: always send while open' }));
+    } else {
+        acts.append(button('', () => settleLoopByHand(loop.id, 'open'), { icon: 'fa-rotate-left', title: 'Open it again' }));
+    }
+    acts.append(button('', () => swapIn(row, back => buildForm(LOOP_FIELDS, loop, {
+        people, onSave: (data) => editByHand('loop', loop.id, data), onCancel: back,
+    })), { icon: 'fa-pen', title: 'Edit' }));
+    if (loop.source.type === 'chat') acts.append(button('', () => removeLoop(loop.id), { icon: 'fa-arrow-rotate-left', title: 'Undo: take back what the reader added' }));
+    acts.append(button('', () => removeLoop(loop.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
+    foot.append(acts);
+    row.append(foot);
+    return row;
+}
+
 /**
  * @param {HTMLElement} body
  * @param {{ store: object, roster: object, people: object, who: string, name: string, buildForm: Function, button: Function, swapIn: Function, sourceWords: Function }} ctx
  */
 export function renderLoops(body, { store, roster, people, who, name, buildForm, button, swapIn, sourceWords, redraw }) {
     const latest = store.order || 0;
-    const lastMessage = Math.max(0, (getContext()?.chat?.length || 1) - 1);
-    const staleAfter = cognitionSettings().loopsStaleAfter;
-    const stale = (l) => isStaleLoop(l, lastMessage, staleAfter);
+    const staleNow = new Set((store.loops || []).filter(stale).map(l => l.id));
     const mine = (store.loops || []).filter(l => knowsLoop(l, who));
     const open = mine.filter(l => l.status === 'open').sort((a, b) => loopScore(b, latest) - loopScore(a, latest) || b.story_order - a.story_order);
     const settled = mine.filter(l => l.status !== 'open').sort((a, b) => b.closed_order - a.closed_order);
@@ -74,54 +126,6 @@ export function renderLoops(body, { store, roster, people, who, name, buildForm,
     body.append(top);
     body.append(el('p', 'notes', `Only what ${name} knows of shows here, and only that goes to the story under ${name}'s name. One everyone knows of goes once for the whole scene.`));
 
-    const draw = (loop) => {
-        const row = card(`${loop.pinned ? 'is-pinned' : ''}${loop.status !== 'open' ? ' is-settled' : ''}`.trim());
-        const head = el('div', 'snpc-cog-row-head');
-        head.append(el('span', `snpc-cog-badge is-loop-${loop.kind}`, loopLabel(loop.kind)));
-        head.append(el('b', 'snpc-cog-card-title', loop.text || '(no words)'));
-        if (loop.status !== 'open') head.append(el('span', `snpc-cog-badge is-end-${loop.status}`, LOOP_END_WORDS[loop.status]));
-        const quiet = stale(loop) ? loopSilence(loop, lastMessage) : null;
-        if (quiet !== null) head.append(el('span', 'snpc-cog-badge is-stale', 'Maybe stale'));
-        row.append(head);
-        if (quiet !== null) {
-            const note = el('div', 'snpc-cog-stale notes', `Nobody has talked about this for ${quiet} messages. `);
-            note.append(button('Close it', () => settleLoopByHand(loop.id, 'dropped', `Let go: nobody talked about it for ${quiet} messages.`), { icon: 'fa-check', title: 'Settle it as dropped. You can open it again.' }),
-                button('Keep it', () => keepLoopOpen(loop.id, lastMessage), { icon: 'fa-hand', title: 'Keep it open, and count again from now' }));
-            row.append(note);
-        }
-        if (loop.quote) row.append(el('div', 'snpc-cog-quote', `“${loop.quote}”`));
-        const grid = facts([
-            ['Made by', loop.owes ? roster.nameOf(loop.owes) || 'someone' : ''],
-            ['Toward', loop.to ? roster.nameOf(loop.to) || 'someone' : ''],
-            ['About', loop.about],
-            ['Due', loop.due],
-        ]);
-        if (grid) row.append(grid);
-        if (everyoneKnows(loop)) row.append(peopleChips('Known to', [{ name: 'everyone in the scene', words: '', stand: 'knows' }]));
-        else {
-            const aware = [...new Set(loop.aware)].map(id => ({ name: roster.nameOf(id), stand: 'knows', words: '' })).filter(p => p.name);
-            if (aware.length) row.append(peopleChips('Known to', aware));
-        }
-        if (loop.why) row.append(el('div', 'snpc-cog-text', loop.status === 'open' ? loop.why : `How it ended: ${loop.why}`));
-        const foot = el('div', 'snpc-cog-row-foot');
-        foot.append(el('small', 'notes', sourceWords(loop)));
-        const acts = el('span', 'snpc-cog-acts');
-        if (loop.status === 'open') {
-            acts.append(button('', () => { const s = settleRow(loop, button, () => s.remove()); row.append(s); }, { icon: 'fa-flag-checkered', title: 'Settle: kept, broken, dropped or ran out' }));
-            acts.append(button('', () => editByHand('loop', loop.id, { pinned: !loop.pinned }), { icon: 'fa-thumbtack', title: loop.pinned ? 'Unpin' : 'Pin: always send while open' }));
-        } else {
-            acts.append(button('', () => settleLoopByHand(loop.id, 'open'), { icon: 'fa-rotate-left', title: 'Open it again' }));
-        }
-        acts.append(button('', () => swapIn(row, back => buildForm(LOOP_FIELDS, loop, {
-            people, onSave: (data) => editByHand('loop', loop.id, data), onCancel: back,
-        })), { icon: 'fa-pen', title: 'Edit' }));
-        if (loop.source.type === 'chat') acts.append(button('', () => removeLoop(loop.id), { icon: 'fa-arrow-rotate-left', title: 'Undo: take back what the reader added' }));
-        acts.append(button('', () => removeLoop(loop.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
-        foot.append(acts);
-        row.append(foot);
-        return row;
-    };
-
     const byId = new Map(mine.map((l, i) => [l.id, i]));
     const rank = new Map([...open, ...settled].map((l, i) => [l.id, i]));
     listDetail(body, {
@@ -130,8 +134,8 @@ export function renderLoops(body, { store, roster, people, who, name, buildForm,
         items: mine.map(l => ({
             key: l.id, l,
             title: l.text || '(no words)',
-            badge: l.status === 'open' ? (stale(l) ? 'maybe stale' : loopLabel(l.kind)) : LOOP_END_WORDS[l.status],
-            badgeClass: l.status === 'open' ? (stale(l) ? 'is-stale' : `is-loop-${l.kind}`) : `is-end-${l.status}`,
+            badge: l.status === 'open' ? (staleNow.has(l.id) ? 'maybe stale' : loopLabel(l.kind)) : LOOP_END_WORDS[l.status],
+            badgeClass: l.status === 'open' ? (staleNow.has(l.id) ? 'is-stale' : `is-loop-${l.kind}`) : `is-end-${l.status}`,
             dim: l.status !== 'open',
             meta: [l.status === 'open' ? '' : loopLabel(l.kind), l.owes ? `by ${roster.nameOf(l.owes) || 'someone'}` : '', l.to ? `to ${roster.nameOf(l.to) || 'someone'}` : '', l.due ? `due ${l.due}` : '', l.pinned ? 'pinned' : ''].filter(Boolean).join(' · '),
             text: [l.quote, l.about, l.why, l.aware.map(id => roster.nameOf(id)).join(' ')].join(' '),
@@ -143,9 +147,10 @@ export function renderLoops(body, { store, roster, people, who, name, buildForm,
         ],
         filters: [
             { id: 'status', label: 'Open or settled', options: [['', 'Open and settled'], ['open', 'Still open'], ['settled', 'Settled'], ['stale', 'Maybe stale']],
-                test: (it, v) => (v === 'open' ? it.l.status === 'open' : v === 'settled' ? it.l.status !== 'open' : it.l.status === 'open' && stale(it.l)) },
+                test: (it, v) => (v === 'open' ? it.l.status === 'open' : v === 'settled' ? it.l.status !== 'open' : it.l.status === 'open' && staleNow.has(it.l.id)) },
             { id: 'kind', label: 'Kind', options: [['', 'Every kind'], ...LOOP_KIND_LIST.map(k => [k.id, k.label])], test: (it, v) => it.l.kind === v },
         ],
-        detail: (it) => draw(it.l),
+        groups: listGroups({ store, roster, who }, it => ['loop', it.l]),
+        detail: (it) => loopCard({ roster, people, buildForm, button, swapIn, sourceWords }, it.l),
     });
 }

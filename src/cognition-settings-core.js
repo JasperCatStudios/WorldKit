@@ -4,6 +4,7 @@
  * Pure: no DOM, no SillyTavern imports.
  */
 
+import { GROUP_BY } from './cognition-group-core.js';
 import { RECALL_AGENT_DEFAULTS, normalizeRecallAgent } from './cognition-agent-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -51,6 +52,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
     rereadPerBatch: 10,
     /** A short list under each reply of what was kept, with undo. */
     showSection: true,
+    /** How entries are sorted, in that list and on the Cognition screen: character, activity or kind (cognition-group-core.js). */
+    groupBy: 'character',
     /** The brain button in each message's toolbar, to read any message. */
     readButton: true,
     /** Family trees: the tree in each world sets family ties and sends family facts. A character with none sends nothing. */
@@ -214,6 +217,7 @@ export function normalizeCognitionSettings(raw) {
         rereadContext: Number(r.rereadContext) <= 0 ? 0 : int(r.rereadContext, 512, 2000000, d.rereadContext),
         rereadPerBatch: int(r.rereadPerBatch, 1, 40, d.rereadPerBatch),
         showSection: bool(r.showSection, d.showSection),
+        groupBy: pick(r.groupBy, GROUP_BY, d.groupBy),
         readButton: bool(r.readButton, d.readButton),
         familyTrees: bool(r.familyTrees, d.familyTrees),
         circles: bool(r.circles, d.circles),

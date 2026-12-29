@@ -130,6 +130,11 @@ export const DEFAULT_REGEXES = Object.freeze({
             "replace": "<div style=\"display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:4px 10px;background:linear-gradient(90deg, rgba(148,226,213,0.22), rgba(148,226,213,0.02));border-left:3px solid #94e2d5;border-radius:3px;font-weight:bold;font-size:max(11px,0.85em);color:#94e2d5;text-transform:uppercase;letter-spacing:0.5px;\"><span>$1</span><span style=\"font-size:max(11px,0.85em);color:#a6adc8;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:8px;padding:0 6px;\">$3</span></div>"
         },
         {
+            "name": "Worldkit - Cognition Activity",
+            "find": "/-?[ \\t]{0,8}COGACT:\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
+            "replace": "<div style=\"display:flex;align-items:flex-start;gap:8px;margin:10px 0 4px;padding:5px 12px 5px 10px;background:linear-gradient(90deg, rgba(137,180,250,0.22), rgba(137,180,250,0.04));border-left:3px solid #89b4fa;border-radius:3px;font-weight:bold;font-size:max(11px,0.9em);line-height:1.45;color:#89b4fa;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\">$1</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$3\"></span></div>"
+        },
+        {
             "name": "Worldkit - Cognition Row",
             "find": "/-?[ \\t]{0,8}COGROW:\\s{0,8}([^|\\n<]{1,120}?)\\s{0,8}\\|\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
             "replace": "<div style=\"display:flex;align-items:flex-start;gap:8px;background:rgba(24,24,37,0.8);border:1px solid #45475a;border-radius:4px;padding:5px 12px;margin-bottom:4px;font-size:max(11px,0.9em);line-height:1.45;color:#bac2de;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\"><b style=\"color:#cdd6f4;\">$1</b> $2</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$3\"></span></div>"

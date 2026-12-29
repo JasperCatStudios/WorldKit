@@ -17,7 +17,7 @@ import { personPicker } from './ui-cognition-pick.js';
 import {
     button, buildForm, swapIn, pickSource, whoKnewRows, askDropMemories, MEMORY_FIELDS, EVENT_FIELDS, SECRET_FIELDS, KNOWLEDGE_FIELDS, SIDE_FIELDS,
 } from './ui-cognition-form.js';
-import { renderLoops } from './ui-cognition-loops.js';
+import { renderLoops, loopCard } from './ui-cognition-loops.js';
 import { renderDeaths, anyDeaths } from './ui-cognition-deaths.js';
 import { deathsOn } from './cognition-deaths.js';
 import { sortOldMemories, sorting, stopSorting } from './cognition-sort.js';
@@ -31,6 +31,10 @@ import { allArchivedMemories } from './cognition-archive.js';
 import { whoKnowsEvent, rememberedBy, pairSummary, AWARENESS_WORDS, METHOD_WORDS } from './cognition-view-core.js';
 import { peopleChips, tagChips, meter, facts, card } from './ui-cognition-cards.js';
 import { listDetail, pickInList } from './ui-cognition-list.js';
+import { listGroups } from './ui-cognition-group.js';
+import { shortNames } from './cognition-group-core.js';
+import { entryForm } from './ui-cognition-fix.js';
+import { loopLabel, knowsLoop, LOOP_END_WORDS } from './cognition-loops-core.js';
 
 /**
  * Saves a file of the chat or of one character, with the older memories from the chat's memory file
@@ -73,6 +77,7 @@ const say = (kind, text) => {
 };
 
 const TABS = [
+    ['everything', 'Everything', 'fa-layer-group', 'All that is kept about this person, of every kind, in one list: by character, by activity or by kind.'],
     ['memories', 'Memories', 'fa-brain', 'What this person remembers, in their own words.'],
     ['knowledge', 'Knowledge', 'fa-book-open', 'What this person knows happened, and how they came to know it.'],
     ['relationships', 'Relationships', 'fa-people-arrows', 'How this person sees each of the others, and how each sees them.'],
@@ -148,7 +153,7 @@ function openRecordSettings(view) {
 }
 
 let picked = '';
-let tab = 'memories';
+let tab = 'everything';
 let currentView = null;
 let listening = false;
 let catchUpCount = 30;
@@ -285,7 +290,7 @@ function staticPart(view) {
 function drawLive(view, next) {
     const store = cognitionStore();
     const shownWorldTabs = worldTabs();
-    if (!shownWorldTabs.some(t => t[0] === tab) && ['family', 'circles'].includes(tab)) tab = 'memories';
+    if (!shownWorldTabs.some(t => t[0] === tab) && ['family', 'circles'].includes(tab)) tab = 'everything';
     if (!store) {
         next.append(el('p', 'notes', 'Open a chat to see its Cognition.'));
         // A world's family tree and circles are canon, so they can be edited with no chat open.
@@ -305,7 +310,7 @@ function drawLive(view, next) {
     if (!roster.has(picked)) picked = people.first.find(id => !isPlayerId(id)) || people.first[0] || '';
 
     const deaths = deathsOn() && (anyDeaths(store) || addingDeath) ? [DEATHS_TAB] : [];
-    if (tab === 'deaths' && !deaths.length) tab = 'memories';
+    if (tab === 'deaths' && !deaths.length) tab = 'everything';
     renderOverview(next, view);
     if (!picked) {
         next.append(el('p', 'notes', 'Nobody to show yet: add characters to this chat\'s cast first.'));
@@ -346,7 +351,8 @@ function drawLive(view, next) {
     const ctx = { view, store, roster, people, who: picked, name: roster.nameOf(picked), redraw: () => renderCognitionView(view) };
     if (renderWorldTab(body, ctx)) return;
     try {
-        if (tab === 'knowledge') renderKnowledge(body, ctx);
+        if (tab === 'everything') renderEverything(body, ctx);
+        else if (tab === 'knowledge') renderKnowledge(body, ctx);
         else if (tab === 'relationships') renderRelationships(body, ctx);
         else if (tab === 'secrets') renderSecrets(body, ctx);
         else if (tab === 'loops') renderLoops(body, { ...ctx, buildForm, button, swapIn, sourceWords });
@@ -474,7 +480,177 @@ function sortRow() {
     return row;
 }
 
+/* ------------------------------------------------------------------ everything about one person */
+
+/** Something that happened and is no secret, whole, with its buttons. */
+function eventCard({ store, roster, people }, e) {
+    const row = card();
+    const head = el('div', 'snpc-cog-row-head');
+    head.append(el('b', 'snpc-cog-card-title', e.summary || '(no words)'));
+    if (e.truth !== 'true') head.append(el('span', 'snpc-cog-badge is-untrue', e.truth === 'false' ? 'not true' : 'unsure'));
+    row.append(head);
+    if (e.narrative) row.append(el('div', 'snpc-cog-text', e.narrative));
+    const grid = facts([['Place', e.place], ['Story date', e.date]]);
+    if (grid) row.append(grid);
+    const all = whoKnowsEvent(store, e, roster.canon).map(p => ({ name: roster.nameOf(p.id), stand: p.stand, title: p.part ? `Saw: ${p.part}` : '' })).filter(p => p.name);
+    if (all.length) row.append(peopleChips('Who knew', all));
+    const foot = el('div', 'snpc-cog-row-foot');
+    foot.append(el('small', 'notes', sourceWords(e)));
+    const acts = el('span', 'snpc-cog-acts');
+    acts.append(button('', () => swapIn(row, back => buildForm(EVENT_FIELDS, e, { people, onSave: (data) => editByHand('event', e.id, data), onCancel: back })), { icon: 'fa-pen', title: 'Edit' }));
+    acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(e, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
+    acts.append(button('', async () => {
+        const ok = await Popup.show.confirm('Delete what happened?', 'The event goes, and so does everyone\'s knowledge of it.');
+        if (ok) removeByHand('event', e.id);
+    }, { icon: 'fa-trash', title: 'Delete', danger: true }));
+    foot.append(acts);
+    row.append(foot);
+    return row;
+}
+
+/** A moment between two people, whole, with its buttons, and how the two see each other below it. */
+function momentCard(ctx, m) {
+    const { roster, who } = ctx;
+    const canon = roster.canon || ((x) => x);
+    const box = el('div');
+    const row = card();
+    const head = el('div', 'snpc-cog-row-head');
+    head.append(el('b', 'snpc-cog-card-title', m.text));
+    row.append(head);
+    if (m.stance_tags.length) row.append(tagChips(m.stance_tags, 'feeling'));
+    const foot = el('div', 'snpc-cog-row-foot');
+    foot.append(el('small', 'notes', [`${roster.nameOf(m.from) || 'someone'} toward ${roster.nameOf(m.to) || 'someone'}`, m.date, sourceWords(m)].filter(Boolean).join(' · ')));
+    const acts = el('span', 'snpc-cog-acts');
+    acts.append(button('', () => swapIn(row, back => entryForm('moment', m.id, { onClose: back }) || el('p', 'notes', 'This entry is gone.')), { icon: 'fa-pen', title: 'Edit' }));
+    if (m.source.type === 'chat') acts.append(button('', () => undoRecord('moment', m.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
+    acts.append(button('', () => removeByHand('moment', m.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
+    foot.append(acts);
+    row.append(foot);
+    box.append(row);
+    const other = canon(m.from) === canon(who) ? canon(m.to) : canon(m.from);
+    if (roster.has(other)) box.append(renderPair(ctx, other));
+    return box;
+}
+
+/**
+ * All that is kept about one person, whatever kind it is, each entry once: what someone knows of an event stands for the event. The other
+ * tabs stay for adding, and for what only one kind can be sorted by.
+ */
+function renderEverything(body, ctx) {
+    const { store, roster, who, name } = ctx;
+    const canon = roster.canon || ((x) => x);
+    const me = canon(who);
+    const is = (id) => Boolean(id) && canon(id) === me;
+    const named = (id) => roster.nameOf(id) || store.names?.[id] || 'someone';
+    const events = new Map(store.events.map(e => [e.id, e]));
+    const items = [];
+    const add = (group, kind, r, x) => items.push({ key: `${kind}:${r.id}`, group, kind, r, order: r.story_order || 0, ...x });
+    const wasIn = (e) => is(e.by) || e.participants.some(is) || (e.secret?.owners || []).some(is);
+    const eventItem = (e, k, r, x = {}) => add(e.secret ? 'Secrets' : wasIn(e) ? 'Happened' : 'Knows', k, r, {
+        ev: e, title: e.summary || '(no words)', badge: e.secret ? 'secret' : wasIn(e) ? 'happened' : 'knows', badgeClass: e.secret ? 'is-secret' : '',
+        meta: [e.participants.length ? `with ${shortNames(e.participants.filter(id => !is(id)).map(named), 4)}` : '', e.place || e.date].filter(s => s && s !== 'with ').join(' · '),
+        text: [e.narrative, e.place, e.date, ...e.participants.map(named)].join(' '), ...x,
+    });
+    for (const m of store.memories) if (is(m.holder)) add('Remembers', 'memory', m, {
+        title: m.title || m.summary.slice(0, 60) || '(untitled)', badge: 'remembers', badgeClass: `is-kind-${m.type}`,
+        meta: [kindLabel(m.type), m.place || m.date].filter(Boolean).join(' · '), text: [m.summary, m.narrative, m.place, m.date, m.emotions.join(' ')].join(' '),
+    });
+    const told = new Set();
+    for (const k of store.knowledge) {
+        const e = events.get(k.event_id);
+        if (!e || k.status !== 'current' || !is(k.holder) || told.has(e.id)) continue;
+        told.add(e.id);
+        eventItem(e, 'knowledge', k, k.believed_version ? { group: 'Believes', badge: 'believes', title: k.believed_version, meta: `In truth: ${e.summary}` } : {});
+    }
+    for (const e of store.events) if (!told.has(e.id) && wasIn(e)) eventItem(e, 'event', e);
+    for (const l of store.loops || []) if (is(l.owes) || is(l.to) || knowsLoop(l, who)) add('Unfinished business', 'loop', l, {
+        title: l.text || '(no words)', badge: l.status === 'open' ? loopLabel(l.kind) : LOOP_END_WORDS[l.status], badgeClass: l.status === 'open' ? `is-loop-${l.kind}` : `is-end-${l.status}`, dim: l.status !== 'open',
+        meta: [l.owes ? `by ${named(l.owes)}` : '', l.to ? `to ${named(l.to)}` : '', l.due ? `due ${l.due}` : ''].filter(Boolean).join(' · '), text: [l.quote, l.about, l.why].join(' '),
+    });
+    const pairs = new Map();
+    for (const r of store.relationships) if (is(r.from) !== is(r.to)) {
+        const other = canon(is(r.from) ? r.to : r.from);
+        if (!roster.has(other)) continue;
+        const had = pairs.get(other);
+        pairs.set(other, { r: !had || r.story_order > had.r.story_order ? r : had.r, sides: [...(had?.sides || []), r] });
+    }
+    for (const [other, { r, sides }] of pairs) add('Relationships', 'relationship', r, {
+        key: `relationship:${other}`, other, title: `${name} and ${named(other)}`, badge: 'relationship',
+        meta: sides.map(s => `${named(s.from)}: ${s.status || 'no status yet'}`).join(' · '), text: sides.map(s => `${s.summary} ${s.stance_tags.join(' ')}`).join(' '),
+    });
+    for (const m of store.moments) if (is(m.from) || is(m.to)) add('Moments', 'moment', m, {
+        title: m.text, badge: 'moment', meta: [`${named(m.from)} toward ${named(m.to)}`, m.date].filter(Boolean).join(' · '), text: m.stance_tags.join(' '),
+    });
+    const kinds = ['Unfinished business', 'Relationships', 'Remembers', 'Happened', 'Moments', 'Secrets', 'Knows', 'Believes'];
+    listDetail(body, {
+        id: `everything:${who}`,
+        empty: `Nothing is kept about ${name} in this chat yet. The other tabs add to it by hand.`,
+        items,
+        sorts: [
+            { id: 'new', label: 'Newest first', compare: (a, b) => b.order - a.order },
+            { id: 'old', label: 'Oldest first', compare: (a, b) => a.order - b.order },
+        ],
+        filters: [{ id: 'kind', label: 'Kind', options: [['', 'Every kind'], ...kinds.map(k => [k, k])], test: (it, v) => it.group === v }],
+        groups: listGroups(ctx, it => [it.kind, it.r], it => it.group),
+        detail: (it) => {
+            if (it.kind === 'memory') return memoryCard(ctx, it.r);
+            if (it.kind === 'loop') return loopCard({ ...ctx, buildForm, button, swapIn, sourceWords }, it.r);
+            if (it.kind === 'relationship') return renderPair(ctx, it.other);
+            if (it.kind === 'moment') return momentCard(ctx, it.r);
+            if (it.ev.secret) return secretCard(ctx, it.ev);
+            return it.kind === 'knowledge' ? knowledgeCard(ctx, it.r) : eventCard(ctx, it.r);
+        },
+    });
+}
+
 /* ------------------------------------------------------------------ memories */
+
+/** One memory, whole, with its buttons. */
+function memoryCard({ store, roster, people }, m) {
+    const canon = roster.canon || ((x) => x);
+    const row = card(m.pinned ? 'is-pinned' : '');
+    const head = el('div', 'snpc-cog-row-head');
+    if (m.pinned) head.append(el('i', 'fa-solid fa-thumbtack snpc-cog-pin', ''));
+    head.append(el('b', 'snpc-cog-card-title', m.title || m.summary.slice(0, 60) || '(untitled)'));
+    const badge = el('span', `snpc-cog-badge is-kind-${m.type}`, kindLabel(m.type));
+    badge.title = m.unsorted ? `${MEMORY_KIND_WORDS[m.type]?.[1] || ''}. Kept before the ten kinds, so this kind is a guess: edit it, or use Sort old memories.` : MEMORY_KIND_WORDS[m.type]?.[1] || '';
+    if (m.unsorted) badge.classList.add('is-guess');
+    head.append(badge);
+    row.append(head);
+    const gauges = el('div', 'snpc-cog-gauges');
+    gauges.append(meter('Importance', m.importance, 'How much this memory matters to them'), meter('Feeling', m.emotional_intensity, 'How strongly they felt it'));
+    if (m.emotions.length) gauges.append(tagChips(m.emotions, 'feeling'));
+    row.append(gauges);
+    if (m.summary) row.append(el('div', 'snpc-cog-text', m.summary));
+    if (m.narrative) {
+        const more = el('details', 'snpc-cog-more');
+        more.append(el('summary', '', 'Full account'), el('div', 'snpc-cog-text', m.narrative));
+        row.append(more);
+    }
+    for (const q of m.quotes) {
+        const who = roster.nameOf(q.speaker) || q.speaker;
+        const line = el('div', 'snpc-cog-quote');
+        if (who) line.append(el('b', '', `${who}: `));
+        line.append(document.createTextNode(`“${q.text}”`));
+        row.append(line);
+    }
+    const grid = facts([['What led to it', m.cause], ['What came of it', m.result], ['Still affects them', m.impact], ['Place', m.place], ['Story date', m.date]]);
+    if (grid) row.append(grid);
+    const also = rememberedBy(store, m, canon).map(id => ({ name: roster.nameOf(id), stand: 'knows', words: '' })).filter(p => p.name);
+    if (also.length) row.append(peopleChips('Also remembered by', also));
+    const foot = el('div', 'snpc-cog-row-foot');
+    foot.append(el('small', 'notes', [sourceWords(m), m.triggers.length ? `brought back by ${m.triggers.join(', ')}` : ''].filter(Boolean).join(' · ')));
+    const acts = el('span', 'snpc-cog-acts');
+    acts.append(button('', () => swapIn(row, back => buildForm(MEMORY_FIELDS, m, {
+        people, onSave: (data) => editByHand('memory', m.id, { ...data, unsorted: false }), onCancel: back,
+    })), { icon: 'fa-pen', title: 'Edit' }));
+    acts.append(button('', () => exportCognitionFile({ memoryId: m.id }), { icon: 'fa-file-export', title: 'Save this memory as a file' }));
+    if (m.source.type === 'chat') acts.append(button('', () => undoRecord('memory', m.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
+    acts.append(button('', () => removeByHand('memory', m.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
+    foot.append(acts);
+    row.append(foot);
+    return row;
+}
 
 function renderMemories(body, { store, roster, people, who, name, redraw }) {
     if (isPlayerId(who)) {
@@ -504,51 +680,6 @@ function renderMemories(body, { store, roster, people, who, name, redraw }) {
         if (!older) body.append(el('p', 'notes', `${name} has no memories in this chat yet.`));
         return;
     }
-    const canon = roster.canon || ((x) => x);
-    const build = (m) => {
-        const row = card(m.pinned ? 'is-pinned' : '');
-        const head = el('div', 'snpc-cog-row-head');
-        if (m.pinned) head.append(el('i', 'fa-solid fa-thumbtack snpc-cog-pin', ''));
-        head.append(el('b', 'snpc-cog-card-title', m.title || m.summary.slice(0, 60) || '(untitled)'));
-        const badge = el('span', `snpc-cog-badge is-kind-${m.type}`, kindLabel(m.type));
-        badge.title = m.unsorted ? `${MEMORY_KIND_WORDS[m.type]?.[1] || ''}. Kept before the ten kinds, so this kind is a guess: edit it, or use Sort old memories.` : MEMORY_KIND_WORDS[m.type]?.[1] || '';
-        if (m.unsorted) badge.classList.add('is-guess');
-        head.append(badge);
-        row.append(head);
-        const gauges = el('div', 'snpc-cog-gauges');
-        gauges.append(meter('Importance', m.importance, 'How much this memory matters to them'), meter('Feeling', m.emotional_intensity, 'How strongly they felt it'));
-        if (m.emotions.length) gauges.append(tagChips(m.emotions, 'feeling'));
-        row.append(gauges);
-        if (m.summary) row.append(el('div', 'snpc-cog-text', m.summary));
-        if (m.narrative) {
-            const more = el('details', 'snpc-cog-more');
-            more.append(el('summary', '', 'Full account'), el('div', 'snpc-cog-text', m.narrative));
-            row.append(more);
-        }
-        for (const q of m.quotes) {
-            const who = roster.nameOf(q.speaker) || q.speaker;
-            const line = el('div', 'snpc-cog-quote');
-            if (who) line.append(el('b', '', `${who}: `));
-            line.append(document.createTextNode(`“${q.text}”`));
-            row.append(line);
-        }
-        const grid = facts([['What led to it', m.cause], ['What came of it', m.result], ['Still affects them', m.impact], ['Place', m.place], ['Story date', m.date]]);
-        if (grid) row.append(grid);
-        const also = rememberedBy(store, m, canon).map(id => ({ name: roster.nameOf(id), stand: 'knows', words: '' })).filter(p => p.name);
-        if (also.length) row.append(peopleChips('Also remembered by', also));
-        const foot = el('div', 'snpc-cog-row-foot');
-        foot.append(el('small', 'notes', [sourceWords(m), m.triggers.length ? `brought back by ${m.triggers.join(', ')}` : ''].filter(Boolean).join(' · ')));
-        const acts = el('span', 'snpc-cog-acts');
-        acts.append(button('', () => swapIn(row, back => buildForm(MEMORY_FIELDS, m, {
-            people, onSave: (data) => editByHand('memory', m.id, { ...data, unsorted: false }), onCancel: back,
-        })), { icon: 'fa-pen', title: 'Edit' }));
-        acts.append(button('', () => exportCognitionFile({ memoryId: m.id }), { icon: 'fa-file-export', title: 'Save this memory as a file' }));
-        if (m.source.type === 'chat') acts.append(button('', () => undoRecord('memory', m.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
-        acts.append(button('', () => removeByHand('memory', m.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
-        foot.append(acts);
-        row.append(foot);
-        return row;
-    };
     const byTitle = (m) => (m.title || m.summary || '').toLowerCase();
     listDetail(body, {
         id: `memories:${who}`,
@@ -570,9 +701,10 @@ function renderMemories(body, { store, roster, people, who, name, redraw }) {
         filters: [
             { id: 'kind', label: 'Kind', options: [['', 'Every kind'], ...[...MEMORY_KINDS, 'scene', 'understanding'].map(k => [k, kindLabel(k)])], test: (it, v) => it.m.type === v },
             { id: 'with', label: 'Who else remembers', options: [['', 'Anyone or nobody'], ['shared', 'Others remember it too'], ['pinned', 'Pinned only']],
-                test: (it, v) => (v === 'pinned' ? it.m.pinned : rememberedBy(store, it.m, canon).length > 0) },
+                test: (it, v) => (v === 'pinned' ? it.m.pinned : rememberedBy(store, it.m, roster.canon).length > 0) },
         ],
-        detail: (it) => build(it.m),
+        groups: listGroups({ store, roster, who }, it => ['memory', it.m]),
+        detail: (it) => memoryCard({ store, roster, people }, it.m),
     });
 }
 
@@ -626,6 +758,51 @@ function whoKnewEditor(ev, { store, roster, people }, back) {
 
 /* ------------------------------------------------------------------ knowledge */
 
+/** One thing someone knows, whole, with its buttons. */
+function knowledgeCard({ store, roster, people, who, name }, k) {
+    const canon = roster.canon || ((x) => x);
+    const { ev, text } = eventLine(store, roster, k.event_id);
+    const row = card(ev?.secret ? 'is-secret' : '');
+    const head = el('div', 'snpc-cog-row-head');
+    head.append(el('b', 'snpc-cog-card-title', text));
+    if (ev?.secret) head.append(el('span', 'snpc-cog-badge is-secret', 'secret'));
+    if (ev && ev.truth !== 'true') head.append(el('span', 'snpc-cog-badge is-untrue', ev.truth === 'false' ? 'not true' : 'unsure'));
+    row.append(head);
+    const how = el('div', 'snpc-cog-gauges');
+    const aware = el('span', `snpc-cog-chip is-${k.awareness === 'full' ? 'knows' : k.awareness === 'partial' ? 'part' : k.awareness === 'suspicion' ? 'suspects' : 'rumor'}`);
+    aware.append(el('b', '', AWARENESS_WORDS[k.awareness] || k.awareness));
+    const means = [METHOD_WORDS[k.method] || k.method, k.source_char ? `from ${roster.nameOf(k.source_char) || 'someone'}` : ''].filter(Boolean).join(', ');
+    if (means) aware.append(el('span', '', means));
+    how.append(aware, meter('Sure', k.confidence, 'How sure they are'));
+    row.append(how);
+    if (k.believed_version) {
+        const b = el('div', 'snpc-cog-believes');
+        b.append(el('b', '', 'Believes instead: '), document.createTextNode(k.believed_version));
+        row.append(b);
+    }
+    if (k.explanation) row.append(el('div', 'notes', k.explanation));
+    const others = whoKnowsEvent(store, ev, canon).filter(p => p.id !== canon(who))
+        .map(p => ({ name: roster.nameOf(p.id), stand: p.stand, title: p.part ? `Saw: ${p.part}` : '' })).filter(p => p.name);
+    if (others.length) row.append(peopleChips('Others', others));
+    const foot = el('div', 'snpc-cog-row-foot');
+    foot.append(el('small', 'notes', sourceWords(k)));
+    const acts = el('span', 'snpc-cog-acts');
+    acts.append(button('', () => swapIn(row, back => buildForm(KNOWLEDGE_FIELDS, k, {
+        people, onSave: (data) => editByHand('knowledge', k.id, data), onCancel: back,
+    })), { icon: 'fa-pen', title: 'Edit what they know' }));
+    if (ev) {
+        acts.append(button('', () => swapIn(row, back => buildForm(EVENT_FIELDS, ev, {
+            people, onSave: (data) => editByHand('event', ev.id, data), onCancel: back,
+        })), { icon: 'fa-pen-to-square', title: 'Edit the event itself (everyone who knows it sees the change)' }));
+        acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(ev, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
+    }
+    if (k.source.type === 'chat') acts.append(button('', () => undoRecord('knowledge', k.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
+    acts.append(button('', () => removeByHand('knowledge', k.id), { icon: 'fa-trash', title: `${name} no longer knows this`, danger: true }));
+    foot.append(acts);
+    row.append(foot);
+    return row;
+}
+
 function renderKnowledge(body, { store, roster, people, who, name, redraw }) {
     if (isPlayerId(who)) {
         body.append(el('p', 'notes', 'What you know is up to you: Cognition keeps what the characters know. Pick a character above.'));
@@ -671,49 +848,6 @@ function renderKnowledge(body, { store, roster, people, who, name, redraw }) {
         top.after(host);
     }, { icon: 'fa-plus' }));
     body.append(top);
-    const canon = roster.canon || ((x) => x);
-    const build = (k) => {
-        const { ev, text } = eventLine(store, roster, k.event_id);
-        const row = card(ev?.secret ? 'is-secret' : '');
-        const head = el('div', 'snpc-cog-row-head');
-        head.append(el('b', 'snpc-cog-card-title', text));
-        if (ev?.secret) head.append(el('span', 'snpc-cog-badge is-secret', 'secret'));
-        if (ev && ev.truth !== 'true') head.append(el('span', 'snpc-cog-badge is-untrue', ev.truth === 'false' ? 'not true' : 'unsure'));
-        row.append(head);
-        const how = el('div', 'snpc-cog-gauges');
-        const aware = el('span', `snpc-cog-chip is-${k.awareness === 'full' ? 'knows' : k.awareness === 'partial' ? 'part' : k.awareness === 'suspicion' ? 'suspects' : 'rumor'}`);
-        aware.append(el('b', '', AWARENESS_WORDS[k.awareness] || k.awareness));
-        const means = [METHOD_WORDS[k.method] || k.method, k.source_char ? `from ${roster.nameOf(k.source_char) || 'someone'}` : ''].filter(Boolean).join(', ');
-        if (means) aware.append(el('span', '', means));
-        how.append(aware, meter('Sure', k.confidence, 'How sure they are'));
-        row.append(how);
-        if (k.believed_version) {
-            const b = el('div', 'snpc-cog-believes');
-            b.append(el('b', '', 'Believes instead: '), document.createTextNode(k.believed_version));
-            row.append(b);
-        }
-        if (k.explanation) row.append(el('div', 'notes', k.explanation));
-        const others = whoKnowsEvent(store, ev, canon).filter(p => p.id !== canon(who))
-            .map(p => ({ name: roster.nameOf(p.id), stand: p.stand, title: p.part ? `Saw: ${p.part}` : '' })).filter(p => p.name);
-        if (others.length) row.append(peopleChips('Others', others));
-        const foot = el('div', 'snpc-cog-row-foot');
-        foot.append(el('small', 'notes', sourceWords(k)));
-        const acts = el('span', 'snpc-cog-acts');
-        acts.append(button('', () => swapIn(row, back => buildForm(KNOWLEDGE_FIELDS, k, {
-            people, onSave: (data) => editByHand('knowledge', k.id, data), onCancel: back,
-        })), { icon: 'fa-pen', title: 'Edit what they know' }));
-        if (ev) {
-            acts.append(button('', () => swapIn(row, back => buildForm(EVENT_FIELDS, ev, {
-                people, onSave: (data) => editByHand('event', ev.id, data), onCancel: back,
-            })), { icon: 'fa-pen-to-square', title: 'Edit the event itself (everyone who knows it sees the change)' }));
-            acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(ev, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
-        }
-        if (k.source.type === 'chat') acts.append(button('', () => undoRecord('knowledge', k.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
-        acts.append(button('', () => removeByHand('knowledge', k.id), { icon: 'fa-trash', title: `${name} no longer knows this`, danger: true }));
-        foot.append(acts);
-        row.append(foot);
-        return row;
-    };
     const AWARE_SHORT = { full: 'Knows all', partial: 'Knows part', suspicion: 'Suspects', rumor: 'Rumour' };
     listDetail(body, {
         id: `knowledge:${who}`,
@@ -740,11 +874,50 @@ function renderKnowledge(body, { store, roster, people, who, name, redraw }) {
             { id: 'what', label: 'Which', options: [['', 'Everything'], ['secret', 'Secrets only'], ['wrong', 'Believes something else'], ['untrue', 'Not true or unsure']],
                 test: (it, v) => (v === 'secret' ? Boolean(it.ev?.secret) : v === 'wrong' ? Boolean(it.k.believed_version) : Boolean(it.ev && it.ev.truth !== 'true')) },
         ],
-        detail: (it) => build(it.k),
+        groups: listGroups({ store, roster, who }, it => ['knowledge', it.k]),
+        detail: (it) => knowledgeCard({ store, roster, people, who, name }, it.k),
     });
 }
 
 /* ------------------------------------------------------------------ secrets */
+
+/** One secret, whole, with its buttons. */
+function secretCard({ store, roster, people }, e) {
+    const canon = roster.canon || ((x) => x);
+    {
+        const row = card('is-secret');
+        const head = el('div', 'snpc-cog-row-head');
+        head.append(el('i', 'fa-solid fa-user-secret snpc-cog-pin'), el('b', 'snpc-cog-card-title', e.summary || '(no words)'));
+        if (e.truth !== 'true') head.append(el('span', 'snpc-cog-badge is-untrue', e.truth === 'false' ? 'not true' : 'unsure'));
+        row.append(head);
+        const all = whoKnowsEvent(store, e, canon).map(p => ({ name: roster.nameOf(p.id), stand: p.stand, title: p.part ? `Saw: ${p.part}` : '' })).filter(p => p.name);
+        const keeps = all.filter(p => p.stand === 'keeps');
+        const knows = all.filter(p => p.stand !== 'keeps' && p.stand !== 'unaware');
+        const unaware = all.filter(p => p.stand === 'unaware');
+        row.append(peopleChips('Kept by', keeps.length ? keeps.map(p => ({ ...p, words: '' })) : [{ name: 'nobody', words: '' }]));
+        row.append(knows.length ? peopleChips('Also known to', knows) : el('div', 'notes', 'Nobody else knows.'));
+        if (unaware.length) row.append(peopleChips('Did not know it happened', unaware.map(p => ({ ...p, words: '' }))));
+        const foot = el('div', 'snpc-cog-row-foot');
+        foot.append(el('small', 'notes', sourceWords(e)));
+        const acts = el('span', 'snpc-cog-acts');
+        acts.append(button('', () => swapIn(row, back => buildForm(SECRET_FIELDS, { ...e, owners: e.secret.owners }, {
+            people,
+            onSave: (data) => {
+                const { owners, ...rest } = data;
+                editByHand('event', e.id, { ...rest, secret: { owners } });
+            },
+            onCancel: back,
+        })), { icon: 'fa-pen', title: 'Edit' }));
+        acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(e, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
+        acts.append(button('', async () => {
+            const ok = await Popup.show.confirm('Delete this secret?', 'The event goes, and so does everyone\'s knowledge of it.');
+            if (ok) removeByHand('event', e.id);
+        }, { icon: 'fa-trash', title: 'Delete', danger: true }));
+        foot.append(acts);
+        row.append(foot);
+        return row;
+    }
+}
 
 function renderSecrets(body, { store, roster, people, who, name, redraw }) {
     const mine = store.events.filter(e => e.secret && e.secret.owners.includes(who));
@@ -770,43 +943,7 @@ function renderSecrets(body, { store, roster, people, who, name, redraw }) {
     }, { icon: 'fa-plus' }));
     body.append(top);
 
-    const canon = roster.canon || ((x) => x);
-    const build = (e) => {
-        {
-            const row = card('is-secret');
-            const head = el('div', 'snpc-cog-row-head');
-            head.append(el('i', 'fa-solid fa-user-secret snpc-cog-pin'), el('b', 'snpc-cog-card-title', e.summary || '(no words)'));
-            if (e.truth !== 'true') head.append(el('span', 'snpc-cog-badge is-untrue', e.truth === 'false' ? 'not true' : 'unsure'));
-            row.append(head);
-            const all = whoKnowsEvent(store, e, canon).map(p => ({ name: roster.nameOf(p.id), stand: p.stand, title: p.part ? `Saw: ${p.part}` : '' })).filter(p => p.name);
-            const keeps = all.filter(p => p.stand === 'keeps');
-            const knows = all.filter(p => p.stand !== 'keeps' && p.stand !== 'unaware');
-            const unaware = all.filter(p => p.stand === 'unaware');
-            row.append(peopleChips('Kept by', keeps.length ? keeps.map(p => ({ ...p, words: '' })) : [{ name: 'nobody', words: '' }]));
-            row.append(knows.length ? peopleChips('Also known to', knows) : el('div', 'notes', 'Nobody else knows.'));
-            if (unaware.length) row.append(peopleChips('Did not know it happened', unaware.map(p => ({ ...p, words: '' }))));
-            const foot = el('div', 'snpc-cog-row-foot');
-            foot.append(el('small', 'notes', sourceWords(e)));
-            const acts = el('span', 'snpc-cog-acts');
-            acts.append(button('', () => swapIn(row, back => buildForm(SECRET_FIELDS, { ...e, owners: e.secret.owners }, {
-                people,
-                onSave: (data) => {
-                    const { owners, ...rest } = data;
-                    editByHand('event', e.id, { ...rest, secret: { owners } });
-                },
-                onCancel: back,
-            })), { icon: 'fa-pen', title: 'Edit' }));
-            acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(e, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
-            acts.append(button('', async () => {
-                const ok = await Popup.show.confirm('Delete this secret?', 'The event goes, and so does everyone\'s knowledge of it.');
-                if (ok) removeByHand('event', e.id);
-            }, { icon: 'fa-trash', title: 'Delete', danger: true }));
-            foot.append(acts);
-            row.append(foot);
-            return row;
-        }
-    };
-    const stands = (e) => whoKnowsEvent(store, e, canon);
+    const stands = (e) => whoKnowsEvent(store, e, roster.canon);
     listDetail(body, {
         id: `secrets:${who}`,
         empty: `${name} keeps no secrets and knows nobody else's in this chat yet.`,
@@ -833,7 +970,8 @@ function renderSecrets(body, { store, roster, people, who, name, redraw }) {
             { id: 'who', label: 'Who knows', options: [['', 'Anyone'], ['alone', 'Nobody else knows'], ['unaware', 'Someone did not know']],
                 test: (it, v) => (v === 'unaware' ? stands(it.e).some(p => p.stand === 'unaware') : !stands(it.e).some(p => p.stand !== 'keeps' && p.stand !== 'unaware')) },
         ],
-        detail: (it) => build(it.e),
+        groups: listGroups({ store, roster, who }, it => ['event', it.e]),
+        detail: (it) => secretCard({ store, roster, people }, it.e),
     });
 }
 

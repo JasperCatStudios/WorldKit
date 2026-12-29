@@ -1,0 +1,17 @@
+{
+  "id": "6121fa42-91c3-4819-abfb-07f1d7545401",
+  "scriptName": "Worldkit - Cognition Activity",
+  "findRegex": "/-?[ \\t]{0,8}COGACT:\\s{0,8}([^\\n<]{1,800}?)\\s{0,8}\\|\\s{0,8}COUNT:\\s{0,8}(\\d{1,4})\\s{0,8}\\|\\s{0,8}REF:\\s{0,8}(\\d{1,4})\\s{0,8}(?=\\n|$|<)/gi",
+  "replaceString": "<div style=\"display:flex;align-items:flex-start;gap:8px;margin:10px 0 4px;padding:5px 12px 5px 10px;background:linear-gradient(90deg, rgba(137,180,250,0.22), rgba(137,180,250,0.04));border-left:3px solid #89b4fa;border-radius:3px;font-weight:bold;font-size:max(11px,0.9em);line-height:1.45;color:#89b4fa;\"><span style=\"flex:1;min-width:0;overflow-wrap:anywhere;\">$1</span><span class=\"snpc-cog-undo\" data-cog-ref=\"$3\"></span></div>",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

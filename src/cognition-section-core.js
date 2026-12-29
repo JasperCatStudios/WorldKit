@@ -8,8 +8,10 @@
  *   - COGROW: Ichigo | called Orihime on speaker | REF: 0
  *   - COGNOTE: A line with no one in front | REF: 1
  *   - COGSTAND: Byleth with Blue Lions | MOOD: good | BAND: Liked | AT: 65 | Up a lot: pulled Dimitri out of the fire | REF: 2
+ *   - COGACT: Ichigo called Orihime from the clinic | COUNT: 2 | REF: 3
  *   </details>
  *
+ * COGACT is something that happened, as the heading of what came of it: the entry itself, so it has a REF and its own buttons.
  * COGSTAND is a standing or a reputation. MOOD (good, even or poor) picks the colour, and AT is the mark's place on the bar, 0 to
  * 100 with neutral in the middle: a regex cannot do sums, so the place is worked out here.
  *
@@ -29,7 +31,7 @@ const MOODS = Object.freeze({ close: 'good', warm: 'good', neutral: 'even', cold
 export const standMark = (score, band) => ({ mood: MOODS[band?.id] || 'even', band: band?.label || 'Neutral', at: Math.max(0, Math.min(100, Math.round((Number(score) + 100) / 2) || 0)) });
 
 /**
- * @param {{ title: string, kind: string, rows: { who?: string, text: string, stand?: { mood: string, band: string, at: number } }[] }[]} groups
+ * @param {{ title: string, kind: string, count?: number, head?: { text: string }, rows: { who?: string, text: string, stand?: { mood: string, band: string, at: number } }[] }[]} groups
  * @returns {{ html: string, rows: object[] }} html is '' when there is nothing to show; rows are the rows kept, by REF.
  */
 export function cognitionBlockHtml(groups) {
@@ -37,9 +39,10 @@ export function cognitionBlockHtml(groups) {
     const kept = [];
     for (const g of groups || []) {
         const rows = (g.rows || []).filter(r => field(r.text));
-        if (!rows.length) continue;
+        if (g.head && field(g.head.text)) lines.push(`- COGACT: ${field(g.head.text)} | COUNT: ${rows.length} | REF: ${kept.push(g.head) - 1}`);
+        else if (!rows.length) continue;
         const kind = COGNITION_GROUP_KINDS.includes(g.kind) ? g.kind : 'event';
-        lines.push(`- COGGROUP: ${field(g.title) || 'Kept'} | KIND: ${kind} | COUNT: ${rows.length}`);
+        if (!g.head) lines.push(`- COGGROUP: ${field(g.title) || 'Kept'} | KIND: ${kind} | COUNT: ${g.count ?? rows.length}`);
         for (const r of rows) {
             const who = field(r.who);
             const ref = kept.push(r) - 1;
