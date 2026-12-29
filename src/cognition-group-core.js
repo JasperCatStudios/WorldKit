@@ -7,7 +7,8 @@
  * stands together.
  *
  * An activity is something that happened. Under one reply each thing that happened is a heading, with what came of it below. The
- * screen's lists hold hundreds of them, so there the heading is the scene: the place and the story day.
+ * screen's lists hold hundreds of them, so there the heading is the scene (the place and the story day), or the hunt,
+ * game or other activity it came from.
  *
  * People are IDs all through, so two characters of one name stay two. Pure: no DOM, no SillyTavern imports.
  */
@@ -23,7 +24,7 @@ const NAMED = 'name:';
 const lower = (s) => String(s ?? '').trim().toLowerCase();
 const eventIdOf = (kind, r) => (kind === 'event' ? r.id : r?.event_id || '');
 
-/** What the sorting asks of a store, looked up once: its events, and where each message took place. */
+/** What the sorting asks of a store, looked up once: its events, where each message took place, and what each activity is called. */
 export function groupIndex(store) {
     const events = new Map((store?.events || []).map(e => [e.id, e]));
     const scenes = new Map();
@@ -31,8 +32,29 @@ export function groupIndex(store) {
         const at = r.source?.messageId;
         if (r.source?.type === 'chat' && r.place && Number.isInteger(at) && !scenes.has(at)) scenes.set(at, { place: r.place, date: r.date });
     }
-    return { events, scenes };
+    // A memory of an activity is titled with its name; the moment shared then has the same key. A view's change has its own reading.
+    const activities = new Map();
+    for (const m of store?.memories || []) if (m.source?.type === 'activity' && m.source.key) activities.set(`${m.source.key}|${m.holder}`, { label: m.title, date: m.date });
+    const moments = new Map((store?.moments || []).map(m => [`act:${m.id}`, m]));
+    for (const r of store?.reads || []) if (r.pass === 'activity') activities.set(r.key, { label: r.label, date: moments.get(r.key)?.date });
+    return { events, scenes, activities };
 }
+
+/**
+ * The activity an entry came from, as it was saved: { label, date }, or null. A view is its activity's while that was the last to change it.
+ * @param {object} r
+ * @param {{ activities: Map }} index from groupIndex
+ */
+export function activityOf(r, index) {
+    const view = r?.changed_by !== undefined && r.changed_by !== '';
+    const key = view ? r.changed_by : r?.source?.key;
+    if (view ? !String(key).startsWith('act:') : r?.source?.type !== 'activity') return null;
+    const kept = index.activities.get(key) || index.activities.get(`${key}|${r.holder || r.from}`) || index.activities.get(`act:${r.id}`);
+    return { label: r.source?.label || kept?.label || '', date: r.date || kept?.date || '' };
+}
+
+/** The heading of an activity: { key, title }. */
+export const activityHeading = ({ label, date }) => ({ key: `activity|${lower(label)}|${lower(date)}`, title: [label ? `${label} (activity)` : 'An activity', date].filter(Boolean).join(' · ') });
 
 /**
  * Who an entry is about, one ID each, the person it belongs to first. Someone who only saw it happen is not counted: in a full room that
@@ -137,13 +159,14 @@ export function byEvent(items, { people, words, names = [] }) {
 const placeParts = (place) => String(place || '').split(/\s+[-–—]\s+|\s*,\s*/).map(s => s.trim()).filter(Boolean).slice(-2);
 
 /**
- * The scene an entry is from: { key, title }. Its own place and day, else its event's, else those of the message it was read from.
+ * The scene an entry is from: { key, title }, or the activity. Its own place and day, else its event's, else those of the message it was read from.
  * @param {string} kind
  * @param {object} r
- * @param {{ events: Map, scenes: Map }} index from groupIndex
+ * @param {{ events: Map, scenes: Map, activities: Map }} index from groupIndex
  */
 export function sceneOf(kind, r, index) {
-    if (r?.source?.type === 'activity') return { key: `activity|${lower(r.date)}`, title: `Activities${r.date ? `, ${r.date}` : ''}` };
+    const played = activityOf(r, index);
+    if (played) return activityHeading(played);
     const ev = kind === 'event' ? null : index.events.get(r?.event_id);
     // A view says which reading changed it last; its source is the first one.
     const at = r?.changed_by ? Number.parseInt(r.changed_by, 10) : r?.source?.messageId;

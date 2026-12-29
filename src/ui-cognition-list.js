@@ -66,12 +66,16 @@ export function arrange(items, { sorts = [], filters = [], view }) {
  * @param {{ id: string, label: string, compare: Function }[]} o.sorts
  * @param {{ id: string, label: string, options: [string, string][], test: Function }[]} o.filters
  *   the first option of each is "every", with the value ''
+ *   An item with `onlyBy` is there in that grouping alone.
  * @param {(item: object) => HTMLElement} o.detail draws one item whole
  * @param {string} o.empty the words when there is nothing at all
  * @param {string} [o.placeholder] the search box's hint
  * @param {object} [o.groups] from listGroups: how the list stands in groups
  */
 export function listDetail(body, { id, items, sorts = [], filters = [], detail, empty, placeholder = 'Search: a name, a place, a word…', groups = null }) {
+    const every = items;
+    const here = () => every.filter(it => !it.onlyBy || it.onlyBy === groups?.by());
+    items = every.filter(it => !it.onlyBy);
     if (!items.length) { body.append(el('p', 'notes', empty)); return; }
     const view = viewOf(id, sorts);
     const split = el('div', 'snpc-cog-split');
@@ -175,12 +179,13 @@ export function listDetail(body, { id, items, sorts = [], filters = [], detail, 
     };
     const applyQuery = () => {
         let n = 0;
+        const total = here().length;
         for (const x of shown) {
             x.visible = matchesQuery(x.hay ??= `${x.item.title} ${x.item.meta || ''} ${x.item.text || ''}`, view.query);
             if (x.visible) n += 1;
         }
         parts.forEach(showGroup);
-        count.textContent = n === items.length ? `${n} in all` : `${n} of ${items.length} shown`;
+        count.textContent = n === total ? `${n} in all` : `${n} of ${total} shown`;
     };
     /** The groups of what is left after the filters, in the chosen order; one with no title is a plain list. */
     const grouped = (left) => {
@@ -192,7 +197,7 @@ export function listDetail(body, { id, items, sorts = [], filters = [], detail, 
         return [{ id: '', title: '', items: mine }];
     };
     function drawList() {
-        const made = grouped(arrange(items, { sorts, filters, view }));
+        const made = grouped(arrange(here(), { sorts, filters, view }));
         const total = made.reduce((n, g) => n + g.items.length, 0);
         const nodes = [];
         shown = [];

@@ -32,7 +32,7 @@ import { whoKnowsEvent, rememberedBy, pairSummary, AWARENESS_WORDS, METHOD_WORDS
 import { peopleChips, tagChips, meter, facts, card } from './ui-cognition-cards.js';
 import { listDetail, pickInList } from './ui-cognition-list.js';
 import { listGroups } from './ui-cognition-group.js';
-import { namesOf, shortNames } from './cognition-group-core.js';
+import { activityHeading, activityOf, groupIndex, namesOf, shortNames } from './cognition-group-core.js';
 import { entryForm } from './ui-cognition-fix.js';
 import { loopLabel, knowsLoop, LOOP_END_WORDS } from './cognition-loops-core.js';
 
@@ -543,7 +543,9 @@ function renderEverything(body, ctx) {
     const is = (id) => Boolean(id) && canon(id) === me;
     const nameOf = namesOf(roster, store);
     const named = (id) => nameOf(id) || 'someone';
-    const events = new Map(store.events.map(e => [e.id, e]));
+    const index = groupIndex(store);
+    const { events } = index;
+    const from = (r) => { const a = activityOf(r, index); return a ? (a.label ? `from the activity ${a.label}` : 'from an activity') : ''; };
     const items = [];
     const add = (group, kind, r, x) => items.push({ key: `${kind}:${r.id}`, group, kind, r, order: r.story_order || 0, ...x });
     const wasIn = (e) => is(e.by) || e.participants.some(is) || (e.secret?.owners || []).some(is);
@@ -554,7 +556,7 @@ function renderEverything(body, ctx) {
     });
     for (const m of store.memories) if (is(m.holder)) add('Remembers', 'memory', m, {
         title: m.title || m.summary.slice(0, 60) || '(untitled)', badge: 'remembers', badgeClass: `is-kind-${m.type}`,
-        meta: [kindLabel(m.type), m.place || m.date].filter(Boolean).join(' · '), text: [m.summary, m.narrative, m.place, m.date, m.emotions.join(' ')].join(' '),
+        meta: [kindLabel(m.type), from(m), m.place || m.date].filter(Boolean).join(' · '), text: [m.summary, m.narrative, m.place, m.date, m.emotions.join(' ')].join(' '),
     });
     const told = new Set();
     for (const k of store.knowledge) {
@@ -575,12 +577,20 @@ function renderEverything(body, ctx) {
         const had = pairs.get(other);
         pairs.set(other, { r: !had || r.story_order > had.r.story_order ? r : had.r, sides: [...(had?.sides || []), r] });
     }
-    for (const [other, { r, sides }] of pairs) add('Relationships', 'relationship', r, {
-        key: `relationship:${other}`, other, title: `${name} and ${named(other)}`, badge: 'relationship',
-        meta: sides.map(s => `${named(s.from)}: ${s.status || 'no status yet'}`).join(' · '), text: sides.map(s => `${s.summary} ${s.stance_tags.join(' ')}`).join(' '),
-    });
+    for (const [other, { r, sides }] of pairs) {
+        const played = sides.flatMap(s => activityChanges(store, s.id).map(a => ({ ...a, s })));
+        add('Relationships', 'relationship', r, {
+            key: `relationship:${other}`, other, title: `${name} and ${named(other)}`, badge: 'relationship',
+            meta: [...sides.map(s => `${named(s.from)}: ${s.status || 'no status yet'}`), played.length ? `changed by the activity ${shortNames([...new Set(played.map(a => a.label))])}` : ''].filter(Boolean).join(' · '), text: sides.map(s => `${s.summary} ${s.stance_tags.join(' ')}`).join(' '),
+        });
+        // The pair stands with whatever changed it last. By activity, every other activity that changed it is told too, with that activity.
+        for (const a of played) if (r.changed_by !== a.key) add('Relationships', 'relationship', r, {
+            key: `relationship:${other}:${a.key}`, other, onlyBy: 'activity', heading: activityHeading(index.activities.get(a.key)),
+            title: `Changed how ${named(a.s.from)} sees ${named(a.s.to)}`, badge: 'relationship', meta: `Now: ${a.s.status || 'no status yet'}`,
+        });
+    }
     for (const m of store.moments) if (is(m.from) || is(m.to)) add('Moments', 'moment', m, {
-        title: m.text, badge: 'moment', meta: [`${named(m.from)} toward ${named(m.to)}`, m.date].filter(Boolean).join(' · '), text: m.stance_tags.join(' '),
+        title: m.text, badge: 'moment', meta: [`${named(m.from)} toward ${named(m.to)}`, from(m), m.date].filter(Boolean).join(' · '), text: m.stance_tags.join(' '),
     });
     const kinds = ['Unfinished business', 'Relationships', 'Remembers', 'Happened', 'Moments', 'Secrets', 'Knows', 'Believes'];
     listDetail(body, {

@@ -10,7 +10,7 @@ const t = await setup({ device: 'desktop' });
 const d = t.document;
 const { getSettings } = await t.load('src/settings.js');
 const C = await t.load('src/cognition.js');
-const { addRecord } = await t.load('src/cognition-store-core.js');
+const { addRecord, beginRead, noteAdded, noteChanged, setRelationshipState } = await t.load('src/cognition-store-core.js');
 const { renderCognitionView } = await t.load('src/ui-cognition.js');
 const bus = globalThis.__eventSource;
 C.initCognition();
@@ -107,6 +107,34 @@ test('a long list opens its first group only, keeps its folds through a redraw, 
     find.value = 'sang'; t.fire(find, 'input'); await settle();
     assert.deepEqual(titles(), ['Oswin sang']);
     assert.deepEqual(heads(), ['Maribel 1']);
+    find.value = ''; t.fire(find, 'input'); await settle();
+});
+
+test('a bond an activity changed stands with it, says so by character, and its own undo takes back that alone', async () => {
+    const played = (later) => (s) => {
+        few(s);
+        const m = addRecord(s, 'moment', { from: osw, to: tam, text: 'Oswin shared a hunt with Tamsin', date: 'May 4', source: { type: 'activity', key: 'day-1' } });
+        const key = `act:${m.id}`;
+        const read = Object.assign(beginRead(s, { key, pass: 'activity' }), { label: 'Hollow hunt' });
+        const { rel } = setRelationshipState(s, osw, tam, { status: 'Hunting partner' }, { source: { type: 'activity', key, label: 'Hollow hunt' } });
+        noteAdded(read, 'relationship', rel.id);
+        if (!later) return;
+        const next = beginRead(s, { key: '2:0', pass: 'check', messageId: 2, swipeId: 0, sendDate: '2026-12-03' });
+        const { before } = setRelationshipState(s, osw, tam, { status: 'Dear friend' }, { source: { ...src(2), key: '2:0' } });
+        noteChanged(next, rel.id, before);
+    };
+    await start(played(false), 'activity');
+    assert.ok(heads().some(h => h.startsWith('Hollow hunt (activity) · May 4')), heads().join(' / '));
+    await pick(0, 'character');
+    assert.ok(rows().some(b => b.textContent.includes('changed by the activity Hollow hunt')), rows().map(b => b.textContent).join(' / '));
+    await start(played(true), 'activity');
+    assert.ok(titles().includes('Changed how Oswin sees Tamsin'), 'also once the story has changed it since');
+    await pick(0, 'character');
+    assert.ok(!titles().includes('Changed how Oswin sees Tamsin'), 'one entry for the pair');
+    await press(rows().find(b => b.textContent.includes('Oswin and Tamsin') && b.textContent.includes('relationship')));
+    await press(view.querySelector('.snpc-cog-from-activity button'));
+    assert.equal(C.cognitionStore().relationships.find(r => r.to === tam).status, 'Dear friend');
+    assert.ok(!rows().some(b => b.textContent.includes('changed by the activity')));
 });
 
 test('sorted again and again, nothing is left running', async () => {

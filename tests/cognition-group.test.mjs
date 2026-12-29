@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupIndex, namesOf, peopleOf, peopleIn, byCharacter, byEvent, sceneOf, byHeading, shortNames, NOBODY } from '../src/cognition-group-core.js';
+import { activityOf, groupIndex, namesOf, peopleOf, peopleIn, byCharacter, byEvent, sceneOf, byHeading, shortNames, NOBODY } from '../src/cognition-group-core.js';
 import { cognitionBlockHtml } from '../src/cognition-section-core.js';
 import { applyThemeRegexes, applyDefaultRegexes, dressNewLines, THEME_PARCHMENT, THEME_PERSONA, THEME_TACTICAL } from '../src/tracker-themes.js';
 import { normalizeCognitionSettings } from '../src/cognition-settings-core.js';
@@ -62,6 +62,20 @@ test('a scene is a place and a day, taken from the event or the message when the
     assert.equal(at('relationship', { changed_by: '4:0', source: { messageId: 1 } }).key, at('event', ev).key);
     assert.deepEqual(byHeading([{ r: {} }, { r: ev }], x => at('event', x.r)).map(g => g.title), ['The Old Mill, Loft · May 2', 'No scene noted']);
     assert.equal(shortNames(['A', 'B', 'C', 'D']), 'A, B and 2 others');
+});
+
+test('what came of an activity stands under it, by the name it was saved with', () => {
+    const source = { type: 'activity', key: 'day-1' };
+    const ix = groupIndex({
+        memories: [{ holder: 'a', title: 'Hollow hunt', date: 'May 2', source }], moments: [{ id: 'm1', from: 'a', to: 'you', date: 'May 2', source }],
+        reads: [{ key: 'act:m1', pass: 'activity', label: 'Hollow hunt' }],
+    });
+    const want = { key: 'activity|hollow hunt|may 2', title: 'Hollow hunt (activity) · May 2' };
+    assert.deepEqual(sceneOf('memory', { holder: 'a', title: 'Hollow hunt', date: 'May 2', source }, ix), want);
+    assert.deepEqual(sceneOf('moment', { from: 'a', to: 'you', date: 'May 2', source }, ix), want);
+    assert.deepEqual(sceneOf('relationship', { from: 'a', to: 'you', changed_by: 'act:m1', source: { type: 'chat', messageId: 4 } }, ix), want);
+    assert.equal(activityOf({ from: 'a', changed_by: '4:0', source: { type: 'activity', key: 'act:m1', label: 'Hollow hunt' } }, ix), null, 'the story changed it since');
+    assert.equal(activityOf({ holder: 'a', source: { type: 'chat' } }, ix), null);
 });
 
 test('the heading of an activity is drawn in every look, with its own slot, and a Custom look made before it gets the default one', () => {

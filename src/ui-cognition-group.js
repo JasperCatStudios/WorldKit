@@ -49,7 +49,8 @@ export function listGroups({ store, roster, who }, entry, kindOf = null) {
             return cache.get(it);
         },
         nameOf: namesOf(roster, store),
-        sceneOf: (it) => sceneOf(...entry(it), index),
+        // An item can bring its own heading: what one activity changed in a view that the story has changed since.
+        sceneOf: (it) => it.heading || sceneOf(...entry(it), index),
         kindOf,
         by: groupBy, picker: groupPicker, filter: personFilter,
     };
