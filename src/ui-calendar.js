@@ -23,7 +23,7 @@ const LINK_WORDS = {
     cognition: ['Cognition', 'Promises run out by the calendar, and it shows them.'],
     explore: ['Explore and weather', 'Maps and weather go by the calendar\'s time, and the story hears the season.'],
 };
-const TEXT_WORDS = { line: 'While you write on', hold: 'While time is held', short: 'After a break: under 3 hours', day: 'After a break: up to a day', week: 'After a break: up to a week', long: 'After a break: longer' };
+const TEXT_WORDS = { line: 'While you write on', each: 'While you write on, with a set time per message', hold: 'While time is held', short: 'After a break: under 3 hours', day: 'After a break: up to a day', week: 'After a break: up to a week', long: 'After a break: longer' };
 
 export function renderCalendarSection(host, { makeSwitch } = {}) {
     const cfg = () => calendarSettings();
@@ -62,13 +62,13 @@ export function renderCalendarSection(host, { makeSwitch } = {}) {
 
     const drawTold = () => {
         const s = cfg();
-        told.replaceChildren(row(['Tell the story model', 'One short line with each reply, and more after a break. Scene Header keeps working as it does.'], s.tell, (on) => { cfg().tell = on; save(); syncCalendar(); }));
+        told.replaceChildren(row(['Tell the story model', 'One short line with each reply, and more after a break. With a set time per message, replies with a time header get that time in any case.'], s.tell, (on) => { cfg().tell = on; save(); syncCalendar(); }));
         const words = sceneFold('calendar/words', 'The words it gets', { inner: true });
         const draw = () => {
             words.body.replaceChildren();
             for (const [key, label] of Object.entries(TEXT_WORDS)) {
                 const f = el('div', 'wkc-field'); f.style.flexDirection = 'column'; f.style.alignItems = 'stretch'; f.style.marginBottom = '8px';
-                const box = el('textarea', 'text_pole wkc-input'); box.rows = key === 'line' || key === 'hold' || key === 'short' ? 2 : 6; box.maxLength = 4000; box.value = cfg().texts[key] || DEFAULT_TEXTS[key]; box.setAttribute('aria-label', label);
+                const box = el('textarea', 'text_pole wkc-input'); box.rows = key === 'line' || key === 'hold' || key === 'short' ? 2 : key === 'each' ? 4 : 6; box.maxLength = 4000; box.value = cfg().texts[key] || DEFAULT_TEXTS[key]; box.setAttribute('aria-label', label);
                 box.addEventListener('input', () => { const t = cfg().texts; if (box.value.trim() && box.value !== DEFAULT_TEXTS[key]) t[key] = box.value; else delete t[key]; save(); });
                 const back = btn('Restore the original', () => { delete cfg().texts[key]; box.value = DEFAULT_TEXTS[key]; save(); }, { className: 'is-quiet' }); back.style.alignSelf = 'flex-start';
                 f.append(el('span', 'wkc-label', label), box, back);

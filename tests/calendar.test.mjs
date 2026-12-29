@@ -91,6 +91,23 @@ test('a set time per message: the same for each, however long you took, and a sw
     assert.deepEqual([C.normalizeCalendar({ play: { mode: 'message' } }).play.each, C.normalizeCalendar({ play: { mode: 'message', each: 0 } }).play.each], [15, 1]);
 });
 
+test('a set time per message: a header a few minutes later is not followed, a real skip is', () => {
+    const c = cfg({ away: { on: false }, play: { mode: 'message', each: 10 } });
+    const after = (min, conf = c) => { const chat = chatOf(); const mine = write(chat, {}, conf, REAL + MINUTE).t; const m = msg(false, REAL, null, header(mine + min * MINUTE)); chat.push(m); return (C.stampReply(chat, {}, 3, readSceneHeader(m.mes), conf).t - mine) / MINUTE; };
+    assert.deepEqual([-7, 0, 1, 3, 15, 16, 60, 480].map(m => after(m)), [0, 0, 0, 0, 0, 16, 60, 480]);
+    const hour = cfg({ away: { on: false }, play: { mode: 'message', each: 60 } });
+    assert.deepEqual([3, 60, 61].map(m => after(m, hour)), [0, 0, 61]);
+    assert.equal(after(3, cfg({ away: { on: false }, play: { mode: 'off' } })), 3, 'the model decides: every minute counts, as before');
+});
+
+test('a set time per message: a short break at a slow flow never adds less than the set time', () => {
+    const c = cfg({ away: { on: true, flow: { n: 1, unit: 'days' } }, play: { mode: 'message', each: 10 } });
+    assert.equal(write(chatOf(), {}, c, REAL + 35 * MINUTE).t, T0 + 10 * MINUTE, 'five minutes of break are ten');
+    assert.equal(write(chatOf(), {}, c, REAL + 7 * DAY).t, T0 + DAY, 'a long one is what it was');
+    const own = { mark: C.chooseBreak(C.noteBreak(chatOf(), {}, c, REAL + 35 * MINUTE), c, T0 + 4 * MINUTE) };
+    assert.equal(write(chatOf(), own, c, REAL + 36 * MINUTE).t, T0 + 4 * MINUTE, 'a time you picked yourself stands');
+});
+
 test('with a speed, one message adds an hour at most: half an hour at 15 to 1 is no day', () => {
     const c = cfg({ away: { on: false }, play: { mode: 'custom', rate: 15 } });
     assert.equal(write(chatOf(), {}, c, REAL + MINUTE).t, T0 + 45 * MINUTE, 'a minute, and two of waiting for the reply');

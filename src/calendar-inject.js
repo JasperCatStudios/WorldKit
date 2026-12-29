@@ -5,7 +5,7 @@ import { debugLog } from './constants.js';
 import { sceneHeaderSettings } from './scene-header-inject.js';
 import { readSceneHeader } from './scene-header.js';
 import { getScene } from './scene-state.js';
-import { calendarBlock, clockAt, dayStart, lastIndex, liveMark, stampOf } from './calendar-core.js';
+import { calendarBlock, clockAt, dayStart, lastIndex, liveMark, stampMine, stampOf } from './calendar-core.js';
 import { calendarPromises } from './calendar-promises.js';
 import { calendarOn, calendarSettings, calendarNear, calendarPeople, calendarPromptState, onCalendar } from './calendar-state.js';
 
@@ -13,14 +13,18 @@ import { calendarOn, calendarSettings, calendarNear, calendarPeople, calendarPro
  * The calendar's block for the story model (fork): what time it is, how long a break was, and what is near. It goes where
  * the Scene Header instruction goes by default (right after the newest message) and is left out of background requests the
  * same way. It never touches the Scene Header instruction. While the calendar or its "Tell the story model" switch is off
- * the block is never placed, so the prompt is what it was.
+ * the block is never placed, so the prompt is what it was. One exception: with a set time per message and a time header in the
+ * replies the line with the time goes along in any case, because otherwise the story model counts minutes of its own there.
  */
 const KEY = 'sillynpc_calendar';
 let placed = false;
 
 /** The words for the next reply, or ''. For a swipe or a regenerate, the reply that is written again does not count. */
 export function calendarText(type = '') {
-    if (!calendarOn() || !calendarSettings().tell) return '';
+    if (!calendarOn()) return '';
+    const { tell, play } = calendarSettings();
+    const set = play.mode === 'message';
+    if (!tell && !set) return '';
     const st = calendarPromptState();
     if (!st) return '';
     const { chat, meta } = st;
@@ -39,6 +43,7 @@ export function calendarText(type = '') {
     try { header = sceneHeaderSettings().enabled; } catch { /* counts as off */ }
     let before = null;
     for (let i = upto, n = 0; i >= 0 && n < 6; i--) if (chat[i] && !chat[i].is_system && !chat[i].is_user) { n++; before ??= stampOf(chat[i]); if (!header && readSceneHeader(chat[i].mes)?.dateText) header = true; }
+    if (!tell) return header ? calendarBlock(cfg, { t, hold: meta?.hold === true, header, since: gone ? 0 : stamp?.d || 0 }) : '';
     const near = calendarNear(t, gone ? gone.from : null);
     const names = Object.fromEntries(calendarPeople().map(p => [p.id, p.name]));
     // A promise whose day the break went past, or that runs out today (Cognition, when it is linked).
@@ -51,9 +56,22 @@ export function calendarText(type = '') {
     });
 }
 
+/**
+ * Your own next message, written by the story model (Impersonate). Only with a set time per message, and only when your messages
+ * carry a time header anyway: the time it will have once you send it, so its header does not run on by a few minutes instead.
+ */
+function ownText() {
+    if (!calendarOn() || calendarSettings().play.mode !== 'message') return '';
+    const st = calendarPromptState();
+    const mine = st?.chat.findLast(m => m?.is_user && !m.is_system);
+    if (!mine || !readSceneHeader(mine.mes)?.dateText) return '';
+    const next = stampMine(st.chat, st.meta, calendarSettings(), st.chat.length, Date.now());
+    return next ? calendarBlock(calendarSettings(), { t: next.t, hold: st.meta?.hold === true, header: true }) : '';
+}
+
 export function applyCalendarPrompt({ blank = false, type = '' } = {}) {
     try {
-        const text = blank ? '' : calendarText(type);
+        const text = type === 'impersonate' ? ownText() : blank ? '' : calendarText(type);
         if (!text && !placed) return '';
         setExtensionPrompt(KEY, text ? forStory(text) : '', extension_prompt_types.IN_CHAT, calendarSettings().depth, false, extension_prompt_roles.SYSTEM);
         placed = true;

@@ -1,7 +1,7 @@
 import {
     DAY, HOUR, MINUTE, WEEK, MONTHS, WEEKDAYS, FLOW_UNITS, PLAY_CHOICES, PLAY_MOST, READY_PRESETS, EVENT_KINDS, REPEATS,
     partsOf, dayStart, sameDay, daysIn, storyMs, between, onDay, monthGrid, dateText, timeText, shortDate, spanText, fromInputs, toInputs,
-    breakChoices, jumpFor, nextMorning, flowText, playRate, presetNow, usePreset, savePreset, removePreset,
+    breakChoices, jumpFor, skipFrom, nextMorning, flowText, playRate, presetNow, usePreset, savePreset, removePreset,
 } from './calendar-core.js';
 
 /**
@@ -311,7 +311,7 @@ export function drawFlow(host, cfg, { t = null, makeSwitch, on }) {
     const perMessage = el('div', 'wkc-week');
     const drawHint = () => {
         const r = playRate(cfg.play);
-        const words = cfg.play.mode === 'message' ? `Each message you send adds ${spanText(cfg.play.each * MINUTE)}, however long you take to write it. A swipe adds nothing. A reply can still move further when the scene does (travel, sleep).`
+        const words = cfg.play.mode === 'message' ? `Each message you send adds ${spanText(cfg.play.each * MINUTE)}, however long you take to write it. A swipe adds nothing. The replies are told to show that time in their header, and a few minutes more there are not counted. When the scene skips more than ${spanText(skipFrom(cfg))} ahead (travel, sleep), the calendar follows.`
             : cfg.play.mode === 'custom' ? `Ten minutes between two messages are ${spanText(Math.min(PLAY_MOST, 10 * MINUTE * r))} in the story.` : PLAY_CHOICES[cfg.play.mode].text;
         hint.textContent = r ? `${words} One message never adds more than ${spanText(PLAY_MOST)}.` : words;
         custom.hidden = cfg.play.mode !== 'custom';
