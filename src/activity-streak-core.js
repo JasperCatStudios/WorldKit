@@ -24,6 +24,7 @@ const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const whole = (v) => Math.max(0, Math.floor(Number(v)) || 0);
 const DAY_MS = 86400000;
+const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
 /** A day's number (whole days since 1970) from a day key, or null when the date cannot be read. */
 export function dayIndex(key) {
@@ -35,6 +36,14 @@ export function dayIndex(key) {
     if (s.startsWith('story:')) {
         const t = s.slice(6).replace(/^[A-Za-z]+,\s*/, '').trim();
         if (!t) return null;
+        // "March 30, 850" as written: Date.parse would read a short year as 19xx, or not at all.
+        const w = /^([A-Za-z]+)\s+(\d{1,2}),?\s+(-?\d{1,6})$/.exec(t);
+        const month = w ? MONTH_NAMES.indexOf(w[1].toLowerCase()) : -1;
+        if (month >= 0) {
+            const d = new Date(Date.UTC(2000, 0, 1));
+            d.setUTCFullYear(Number(w[3]), month, Number(w[2]));
+            return Number.isFinite(d.getTime()) && d.getUTCDate() === Number(w[2]) ? Math.floor(d.getTime() / DAY_MS) : null;
+        }
         const ms = Date.parse(t);
         if (!Number.isFinite(ms)) return null;
         const d = new Date(ms);

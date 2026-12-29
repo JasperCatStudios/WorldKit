@@ -126,7 +126,7 @@ function toggleDate(start) {
     const today = new Date();
     drawSetDate(win.sheet, calendarNow() ?? storyMs(today.getFullYear(), today.getMonth() + 1, today.getDate(), 8), { set: setDate }, { start });
     win.form = 'date';
-    win.sheet.querySelector('input')?.focus();
+    win.sheet.querySelector('.wkc-date')?.focus();
 }
 /** You set the date. What was recorded on the day that was wrong goes along, or is offered (calendar-redate.js). */
 function setDate(to, { typed = false } = {}) {

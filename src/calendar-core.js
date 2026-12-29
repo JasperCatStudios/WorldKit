@@ -40,18 +40,38 @@ export const dayStart = (t) => Math.floor(t / DAY) * DAY;
 export const sameDay = (a, b) => dayStart(a) === dayStart(b);
 export const daysIn = (year, month) => new Date(storyMs(year, month + 1, 0)).getUTCDate();
 
-/** Story ms of what an <input type="date"> and type="time" hold, or null. */
-export function fromInputs(date, time = '08:00') {
-    const d = /^(-?\d{1,6})-(\d{1,2})-(\d{1,2})$/.exec(String(date || ''));
-    const h = /^(\d{1,2}):(\d{2})/.exec(String(time || '')) || [, 8, 0];
+/** The furthest a story year can go either way: JavaScript's dates end a little after 275,000 years from 1970. */
+export const MAX_YEAR = 200000;
+const yearOk = (y) => Number.isInteger(y) && Math.abs(y) <= MAX_YEAR;
+
+/**
+ * A date as "YYYY-MM-DD", with the year as the story has it (850 is "0850", 12000 is "12000", 50 BC as year -49 is "-0049"),
+ * or '' when there is no such day. What dateField and fromInputs hand each other.
+ */
+export function dateValue(year, month, day) {
+    const [y, m, d] = [year, month, day].map(v => (typeof v === 'string' && !v.trim() ? NaN : Number(v)));
+    if (!yearOk(y) || !Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(d) || d < 1 || d > daysIn(y, m)) return '';
+    return `${y < 0 ? '-' : ''}${String(Math.abs(y)).padStart(4, '0')}-${pad2(m)}-${pad2(d)}`;
+}
+/** The year, month and day of such a date ("0850-03-30", "850-3-30"), or null when it is not one. */
+export function dateParts(value) {
+    const d = /^\s*(-?\d{1,6})-(\d{1,2})-(\d{1,2})\s*$/.exec(String(value ?? ''));
     if (!d) return null;
     const [year, month, day] = [Number(d[1]), Number(d[2]), Number(d[3])];
-    if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month)) return null;
-    return storyMs(year, month, day, Number(h[1]), Number(h[2]));
+    return dateValue(year, month, day) ? { year, month, day } : null;
+}
+
+/** Story ms of a date (dateValue's, or what an <input type="date"> holds) and a type="time", or null. Any story year. */
+export function fromInputs(date, time = '08:00') {
+    const d = dateParts(date);
+    const h = /^(\d{1,2}):(\d{2})/.exec(String(time || '')) || [, 8, 0];
+    if (!d || Number(h[1]) > 23 || Number(h[2]) > 59) return null;
+    const t = storyMs(d.year, d.month, d.day, Number(h[1]), Number(h[2]));
+    return Number.isFinite(t) ? t : null;
 }
 export function toInputs(t) {
     const p = partsOf(t);
-    return { date: `${String(p.year).padStart(4, '0')}-${pad2(p.month)}-${pad2(p.day)}`, time: `${pad2(p.hour)}:${pad2(p.minute)}` };
+    return { date: dateValue(p.year, p.month, p.day), time: `${pad2(p.hour)}:${pad2(p.minute)}` };
 }
 
 /** An hour and minute the way the scenes write them: 9:05 PM. */

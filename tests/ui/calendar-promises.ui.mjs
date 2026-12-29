@@ -113,7 +113,7 @@ for (const device of ['desktop', 'phone']) {
         await start(device);
         t.tap(act('Change')); await settle(100);
         const form = () => win().querySelector('.wkc-sheet .snpc-cog-fix');
-        const box = (label) => [...form().querySelectorAll('.snpc-cog-field')].find(f => f.querySelector('.snpc-cog-field-label').textContent === label).querySelector('textarea, input');
+        const box = (label) => [...form().querySelectorAll('.snpc-cog-field')].find(f => f.querySelector('.snpc-cog-field-label').textContent === label).querySelector('.wkc-date, textarea, input');
         assert.equal(box('The day it runs out').value, '1180-05-04');
         box('What is left open').value = 'Oswin will paint the barn'; box('The day it runs out').value = '1180-04-20';
         // A reply that is read meanwhile leaves the form and what was typed.

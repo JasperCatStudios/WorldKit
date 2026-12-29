@@ -24,7 +24,7 @@ const { getModulePane } = await t.load('src/module-panes.js');
 const { makeSwitch } = await t.load('src/ui-scene-fold.js');
 const cal = await t.load('src/calendar-state.js');
 const { closeCalendar } = await t.load('modules/scene/calendar-window.js');
-const { STAMP_KEY, storyMs } = await t.load('src/calendar-core.js');
+const { STAMP_KEY, storyMs, fullText } = await t.load('src/calendar-core.js');
 
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); await new Promise(r => setImmediate(r)); t.advance(50); for (let i = 0; i < 30; i++) await Promise.resolve(); };
 const T0 = storyMs(1180, 5, 1, 9, 0);
@@ -174,5 +174,64 @@ test('turning the calendar off closes the window and takes the wand entry and th
     assert.equal(t.document.querySelectorAll('#worldkit_calendar_wand').length, 1, 'one entry after going off and on');
     assert.deepEqual(errors, []);
 });
+
+/** Sets the date in the window's own form, typed box by box as a person would. */
+async function typeDate(month, day, year, time = '09:00') {
+    if (!dialog()) { wand().click(); await settle(); }
+    t.tap(t.button(dialog(), 'Set the date')); await settle();
+    const box = dialog().querySelector('.wkc-sheet .wkc-date');
+    assert.ok(box, 'month, day and year boxes');
+    assert.equal(dialog().querySelector('.wkc-sheet input[type="date"]'), null, 'not the browser\'s date box');
+    const [m, dd, y] = [box.querySelector('select'), box.querySelector('input[aria-label="Day"]'), box.querySelector('input[aria-label="Year"]')];
+    m.value = String(month); t.fire(m, 'change');
+    dd.value = String(day); t.fire(dd, 'input');
+    y.value = String(year); t.fire(y, 'input');
+    const tm = dialog().querySelector('.wkc-sheet input[type="time"]'); tm.value = time;
+    t.tap(t.button(dialog().querySelector('.wkc-sheet'), 'Set')); await settle();
+}
+/** The month drawn in the window: its name, its days and whether each sits under its own weekday. */
+function drawnMonth() {
+    const grid = dialog().querySelector('.wkc-grid');
+    const dows = [...grid.querySelectorAll('.wkc-dow')].map(x => x.textContent);
+    const cells = [...grid.querySelectorAll('.wkc-day')];
+    const misplaced = cells.filter((c, i) => !c.getAttribute('aria-label').startsWith(WEEKDAY_NAMES.find(w => w.startsWith(dows[i % 7])))).length;
+    return { name: dialog().querySelector('.wkc-month-name strong').textContent, dows, days: cells.filter(c => !c.classList.contains('is-out')).length, cells: cells.length, misplaced, today: dialog().querySelector('.wkc-day.is-today')?.getAttribute('aria-label') || '' };
+}
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+for (const device of ['desktop', 'phone']) {
+    test(`${device}: a story in 850 (and in year 12) gets its whole month, each day under its weekday, and pages on`, async () => {
+        t.setDevice(device);
+        s.calendar.enabled = true; cal.syncCalendar(); await settle();
+        await typeDate(3, 30, 850);
+        assert.equal(fullText(cal.calendarNow()), 'Wednesday, March 30, 850, 9:00 AM');
+        let m = drawnMonth();
+        assert.equal(m.name, 'March 850');
+        assert.equal(m.dows.length, 7);
+        assert.equal(m.days, 31, 'every day of March');
+        assert.equal(m.cells % 7, 0, 'whole weeks');
+        assert.equal(m.misplaced, 0, 'each day under its own weekday');
+        assert.equal(m.today, 'Wednesday, March 30, 850', 'today is marked');
+        assert.match(dialog().querySelector('.wkc-now-text').textContent, /Wednesday, March 30, 850/);
+        t.tap(dialog().querySelector('[title="The next month"]')); await settle();
+        m = drawnMonth(); assert.deepEqual([m.name, m.days, m.misplaced], ['April 850', 30, 0]);
+        for (let i = 0; i < 2; i++) t.tap(dialog().querySelector('[title="The month before"]'));
+        await settle();
+        m = drawnMonth(); assert.deepEqual([m.name, m.days, m.misplaced], ['February 850', 28, 0]);
+        for (let i = 0; i < 11; i++) t.tap(dialog().querySelector('[title="The month before"]'));
+        await settle();
+        m = drawnMonth(); assert.deepEqual([m.name, m.days, m.misplaced], ['March 849', 31, 0], 'back across the year');
+        t.tap(t.button(dialog(), 'Today')); await settle();
+        assert.equal(drawnMonth().name, 'March 850');
+        // A year below 100 is the year written, not 1912: and 12 is a leap year.
+        await typeDate(2, 1, 12);
+        m = drawnMonth();
+        assert.deepEqual([m.name, m.days, m.misplaced], ['February 12', 29, 0]);
+        assert.match(m.today, /, February 1, 12$/);
+        // Back to the story's own day for the tests after this one.
+        cal.setCalendarDate(storyMs(1180, 5, 1, 9, 0)); closeCalendar(); await settle();
+        assert.deepEqual(errors, []);
+    });
+}
 
 test.after(() => { console.warn = warn; console.error = fail; });
