@@ -15,6 +15,7 @@ import { changeCanon, linkEditor, canonLabel, chatCopySwitch } from './ui-cognit
 import { personPicker } from './ui-cognition-pick.js';
 import { isUnlisted } from './cognition-pick-core.js';
 import { circleNoteText } from './cognition-kin-recall-core.js';
+import { pinchToZoom } from './pinch-zoom.js';
 import { addRelative, nameUnknown, throughOptions, unknownWhat } from './cognition-kin-add-core.js';
 import { exportKinPart, importKinPart } from './cognition-kin.js';
 import { secretBetween, truthLine } from './cognition-kin-secret-core.js';
@@ -83,6 +84,8 @@ function dragToPan(viewport) {
     let endedAt = 0;
     viewport.addEventListener('pointerdown', (e) => {
         moved = false;
+        // A finger is the browser's to scroll with, and two are a pinch (pinchToZoom).
+        if (e.pointerType === 'touch') return;
         if (e.button !== 0 || e.target.closest?.('button, input, select, textarea, a, summary, label')) return;
         start = { x: e.clientX, y: e.clientY, left: viewport.scrollLeft, top: viewport.scrollTop, id: e.pointerId };
         moved = false;
@@ -425,6 +428,7 @@ export function renderFamilyTab(body, ctx) {
         e.preventDefault();
         byHand(famZoom * (e.deltaY < 0 ? 1.1 : 0.9));
     }, { passive: false });
+    pinchToZoom(viewport, { zoom: () => famZoom, setZoom: byHand, min: 0.2, max: 2 });
     chart.append(tools, viewport);
 
     wrap.append(chart, familySide(ctx, w, canon, rec, nameOf, keyOf));
@@ -916,10 +920,11 @@ export function renderCirclesTab(body, ctx) {
         e.preventDefault();
         setZoom(zoom() * (e.deltaY < 0 ? 1.1 : 0.9));
     }, { passive: false });
+    pinchToZoom(viewport, { zoom, setZoom, min: 0.3, max: 2 });
     main.append(viewport);
     if (crLines) drawConflictLines(board, rec, zoom, stood);
     main.append(el('p', 'notes snpc-cr-hint',
-        `A small circle shows each member's portrait around its name. A circle with more than ${CIRCLES.smallMax} people, or with circles inside it, is a ring: press its name to see who is in it, and Open to go inside. Ctrl and the mouse wheel zoom, and the bottom corner of the board drags to make it taller.`));
+        `A small circle shows each member's portrait around its name. A circle with more than ${CIRCLES.smallMax} people, or with circles inside it, is a ring: press its name to see who is in it, and Open to go inside. Ctrl and the mouse wheel zoom, or pinch with two fingers on a phone, and the bottom corner of the board drags to make it taller.`));
     const later = globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0));
     later(() => {
         if (!viewport.isConnected) return;
