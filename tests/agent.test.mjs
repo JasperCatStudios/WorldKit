@@ -12,11 +12,19 @@ const roster = S.makeRoster(cast.characters, cast.player);
 
 test('agent settings: defaults, and numbers kept in range', () => {
     assert.deepEqual(A.normalizeRecallAgent(undefined), { ...A.RECALL_AGENT_DEFAULTS });
-    const r = A.normalizeRecallAgent({ enabled: false, searches: 40, extra: -1, timeoutMs: 1 });
+    const r = A.normalizeRecallAgent({ enabled: false, searches: 40, extra: -1, waitMs: 1 });
     assert.equal(r.enabled, false);
     assert.equal(r.searches, 6);
     assert.equal(r.extra, 0);
-    assert.equal(r.timeoutMs, 2000);
+    assert.equal(r.waitMs, 2000);
+});
+
+test('the agent has a minute, also where the old ten seconds were saved', () => {
+    assert.equal(A.normalizeRecallAgent(undefined).waitMs, 60000);
+    assert.equal(A.normalizeRecallAgent({ timeoutMs: 10000 }).waitMs, 60000);
+    assert.equal(A.normalizeRecallAgent({ timeoutMs: 45000 }).waitMs, 45000, 'a longer limit somebody chose stays');
+    assert.equal(A.normalizeRecallAgent({ waitMs: 10000 }).waitMs, 10000, 'ten seconds can still be chosen');
+    assert.equal(A.normalizeRecallAgent({ timeoutMs: 45000, waitMs: 20000 }).waitMs, 20000);
 });
 
 test('the planner prompt holds the scene, the turns and the newest message', () => {

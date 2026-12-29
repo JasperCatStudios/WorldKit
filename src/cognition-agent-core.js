@@ -24,8 +24,8 @@ export const RECALL_AGENT_DEFAULTS = Object.freeze({
     searches: 6,
     /** Most memories it may add on top of the normal pick. */
     extra: 4,
-    /** All of the agent's work, planning and searching, in milliseconds. */
-    timeoutMs: 10000,
+    /** All of the agent's work, planning and searching, in milliseconds. A minute: many APIs need more than a few seconds to answer. */
+    waitMs: 60000,
     /** One search, in milliseconds. */
     searchTimeoutMs: 3000,
     /** The last messages it reads. */
@@ -42,7 +42,8 @@ export function normalizeRecallAgent(raw) {
         enabled: r.enabled === undefined ? d.enabled : Boolean(r.enabled),
         searches: int(r.searches, 1, 6, d.searches),
         extra: int(r.extra, 0, 10, d.extra),
-        timeoutMs: int(r.timeoutMs, 2000, 60000, d.timeoutMs),
+        // Until 0.5.7 this was timeoutMs, 10 seconds unless changed. Saved settings hold that number, so only a longer one was a choice worth keeping.
+        waitMs: int(r.waitMs ?? (Number(r.timeoutMs) > 10000 ? r.timeoutMs : undefined), 2000, 180000, d.waitMs),
         searchTimeoutMs: int(r.searchTimeoutMs, 500, 20000, d.searchTimeoutMs),
         turns: int(r.turns, 1, 12, d.turns),
         maxTokens: int(r.maxTokens, 100, 8000, d.maxTokens),

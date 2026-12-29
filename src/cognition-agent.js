@@ -86,7 +86,7 @@ export async function runRecallAgent({ chat, skipLastReply = false, scene = [], 
     if (!message.trim()) return { ...none, why: 'There is no message for the recall agent to read yet.' };
 
     const controller = new AbortController();
-    const limit = deadline(s.timeoutMs, controller, 'The recall agent');
+    const limit = deadline(s.waitMs, controller, 'The recall agent');
     try {
         const work = (async () => {
             const { system, user } = plannerPrompt({ message, turns, scene, max: s.searches, feelings, people });

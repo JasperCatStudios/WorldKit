@@ -268,7 +268,7 @@ export function buildCognitionSettingsBox() {
             store: STORE, key: `inject.weights.${k}`, label: `Weight: ${k[0].toUpperCase()}${k.slice(1)}`, help: `${WEIGHT_HELP[k]} 0 to 100.`,
         })),
         buildSettingNumber({ store: STORE, key: 'recall.turns', label: 'Agent Reads', suffix: 'messages', help: 'The recall agent reads your newest message and this many before it. 1 to 12.' }),
-        buildSettingNumber({ store: STORE, key: 'recall.timeoutMs', label: 'Agent Time Limit', suffix: 'ms', help: 'All of the recall agent\'s work for one reply, planning and searching. Past it, the reply goes on without it. 2000 to 60000.' }),
+        buildSettingNumber({ store: STORE, key: 'recall.waitMs', label: 'Agent Time Limit', suffix: 'ms', help: 'All of the recall agent\'s work for one reply, planning and searching. Past it, the reply goes on without it. 60000 is one minute. 2000 to 180000.' }),
         buildSettingNumber({ store: STORE, key: 'recall.searchTimeoutMs', label: 'Agent Search Time Limit', suffix: 'ms', help: 'One of the agent\'s searches. 500 to 20000.' }),
         buildSettingNumber({ store: STORE, key: 'recall.maxTokens', label: 'Agent Reply Budget', suffix: 'tokens', help: 'The most the agent\'s model may write. Raise it for a thinking model. 100 to 8000.' }),
         el('p', 'notes', 'With Vectors on and the Cognition module switched on (Vectors menu), each memory is searched by its summary and trigger words, by meaning and by its words. Never by its quotes. A picked memory is still sent whole, quotes included.'),
