@@ -1366,7 +1366,7 @@ export function initCognitionExtract() {
         } catch (err) { debugLog('Cognition sections failed', err); }
     });
 
-    // Sorted another way, here or on the Cognition screen: every open tracker follows.
+    // Sorted another way under one reply: every open tracker follows.
     eventSource.on(COGNITION_GROUP_EVENT, () => {
         try { for (const s of document.querySelectorAll('#chat .mes .snpc-cog-section')) drawSection(s.closest('.mes')); } catch (err) { debugLog('Cognition sections failed', err); }
     });

@@ -52,7 +52,7 @@ export const COGNITION_DEFAULTS = Object.freeze({
     rereadPerBatch: 10,
     /** A short list under each reply of what was kept, with undo. */
     showSection: true,
-    /** How entries are sorted, in that list and on the Cognition screen: character, activity or kind (cognition-group-core.js). */
+    /** How entries are sorted in that list: character, activity or kind (cognition-group-core.js). */
     groupBy: 'character',
     /** The brain button in each message's toolbar, to read any message. */
     readButton: true,

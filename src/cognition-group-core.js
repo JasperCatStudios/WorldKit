@@ -1,5 +1,5 @@
 /**
- * WorldKit Cognition: one way to sort what is kept, for the tracker under a reply and the lists on the Cognition screen (fork):
+ * WorldKit Cognition: one way to sort what is kept, for the tracker under a reply (fork; the Cognition screen names its scenes from here too):
  * by character, by activity, or by kind (how it always was).
  *
  * An entry is shown once, whoever it is about. By character it stands under the person it belongs to (who remembers, who sees, who
