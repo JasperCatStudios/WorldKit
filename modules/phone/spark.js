@@ -27,6 +27,8 @@ import { waitsForPress } from '../../src/ui-edit-guard.js';
  * @param {() => Promise<{ id: string, name: string }[]>} deps.places Explore's places
  * @param {(placeId: string, who: string) => Promise<boolean>} deps.openMap
  * @param {(e: { kind: string, key: string, names: string[], text?: string }) => void} [deps.notify] a like, a match or words for the player
+ * @param {(n: string, o: { said: string, place: 'spark'|'texts' }) => Promise<string>} [deps.remember] older words of their Spark chat that matter
+ *   (Vectors), for them alone; '' when off
  * @param {(source: { draw: () => object|null, spend: (drawn: object) => void }) => void} deps.feedStory where the story model gets the dates it has not heard of
  */
 export function createSpark(deps) {
@@ -84,10 +86,10 @@ export function createSpark(deps) {
 
     /* ---- asking the model ------------------------------------------------------------------ */
 
-    async function about(n, { note = '' } = {}) {
+    async function about(n, { note = '', said = note } = {}) {
         const b = bioOf(n);
         const feel = [deps.friends([n]).has(n) ? 'on good terms' : '', deps.foes([n]).has(n) ? 'dislikes them' : ''].filter(Boolean).join(', ');
-        return { name: n, card: deps.card(n), story: [deps.story(n).slice(-1500), await deps.knows(n)].filter(Boolean).join('\n'), bio: b?.bio, kinds: b?.kinds, feel, note };
+        return { name: n, card: deps.card(n), story: [deps.story(n).slice(-1500), await deps.knows(n, { said })].filter(Boolean).join('\n'), bio: b?.bio, kinds: b?.kinds, feel, note };
     }
     /** One request at a time, never while the phone writes, and not again for ten minutes by itself after a failure. */
     async function ask(kind, make, use, { manual = false } = {}) {
@@ -161,7 +163,9 @@ export function createSpark(deps) {
         const open = openDate(p);
         const asked = open?.who === 'me';
         const judge = open?.who === 'them' && wroteSince(p, open);
-        const r = await ask(n, async () => chatPrompt({ person: await about(n), me: mine(), thread: p.thread, places: places.map(x => x.name), first, dates: cfg().dates, lang: deps.lang() }), (out, st) => {
+        // the latest messages, so what they remember is about what was just said
+        const said = p.thread.slice(-6).map(m => `${m.who === 'me' ? player() : n}: ${[m.text, m.date ? dateWords(m.date) : ''].filter(Boolean).join(' ')}`).join('\n');
+        const r = await ask(n, async () => chatPrompt({ person: await about(n, { said }), earlier: await deps.remember?.(n, { said, place: 'spark' }) || '', me: mine(), thread: p.thread, places: places.map(x => x.name), first, dates: cfg().dates, lang: deps.lang() }), (out, st) => {
             const q = personIn(st, n);
             if (!q || !q.match) return;      // unmatched while they were writing
             const a = parseChat(out, n);
@@ -555,5 +559,7 @@ export function createSpark(deps) {
         chatChanged: () => { view = 'deck'; who = ''; stack = []; shot = 0; menu = false; asking = null; noting = false; find = ''; },
         /** What somebody's own texts are told of Spark. */
         line: (n) => { if (!cfg().on || !deps.chatId() || !joined() || !people().includes(n)) return ''; return sparkLine(personIn(state(), n), n, player()); },
+        /** And what of your Spark chat matters to those texts, with that person alone. */
+        async earlier(n, said) { return this.line(n) ? await deps.remember?.(n, { said, place: 'texts' }) || '' : ''; },
     };
 }

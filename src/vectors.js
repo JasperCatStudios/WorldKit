@@ -9,6 +9,7 @@ import {
     VECTOR_MODULES, MODULE_IDS, moduleActive, vectorBadge, TEMPLATES, chunkThread, buildQueryText,
     ensureManifest, planSync, markInserted, markFailed, setEntryFlags, clearManifest, entryState,
     manifestStatus, embedText, collectionId, phoneKey, hashString, retrievePicks, selectTopK, droppedNote, overFetch, withTimeout,
+    onPhone, sparkScope, sparkScopeParts, hash36,
     forgetMissing, phoneThreadName, phoneRecallTargets, memoryVisibleIn, phoneMemoryText, buildPhoneRecall, shareHistory,
 } from './vector-core.js';
 import {
@@ -29,15 +30,19 @@ import { kinVectorEntries, redateFightStanding } from './cognition-kin.js';
 import { storyItems } from './cognition-story-core.js';
 import { hybridSimilarity } from './cognition-search-core.js';
 import { whenLabel, nowLine } from './phone-bridge.js';
-import { sceneClock } from '../modules/shim.js';
+import { sceneClock, isInChat, isUserName } from '../modules/shim.js';
+import {
+    buzzEntries, buzzExcluded, buzzItems, buzzReaders, buzzStoryHeading, BUZZ_HEADING, buildSocialRecall,
+    sparkEntries, sparkItems, sparkChatHeading, sparkTextsHeading, SPARK_SHOWN,
+} from './phone-social-recall-core.js';
 import { loreList, loreBag } from './lore-entries-store.js';
 import { partsOf, searchKey } from './lore-entries-core.js';
 
 /**
  * Vectors for Worldkit's histories (fork): SillyTavern wiring.
  *
- * Only histories of what happened are vectorized: the rivalry record, phone threads, and the
- * table talk of games and fights.
+ * Only histories of what happened are vectorized: the rivalry record, phone threads, Buzz posts, Spark
+ * chats, and the table talk of games and fights.
  *
  * Each module gets an adapter that lists its entries in vector-core's plain shape. A sync embeds
  * what is new or edited and removes what was disabled, deleted or changed. Before a generation a
@@ -50,11 +55,21 @@ import { partsOf, searchKey } from './lore-entries-core.js';
 export const VECTORS_CHANGED_EVENT = 'sillynpc-vectors-changed';
 const PHONE_CHANGED_EVENT = 'sillynpc-phone-changed';
 const META_KEY = 'sillynpc_vectors';
+/** Something on Buzz or Spark was saved (modules/phone/phone.js). */
+const SOCIAL_CHANGED_EVENT = 'sillynpc-social-changed';
 const PHONE_MODULE = 'sillynpc_phone';
 
 const player = () => String(name1 || getContext()?.name1 || 'the player');
 
+const openChat = () => String(getContext()?.chatId || '');
+
 /* ---- where manifests live ------------------------------------------------------------ */
+
+/** The phone's manifests are kept with the settings, by contact, or by chat for Buzz and Spark: which list, and where in it. */
+function onShelf(moduleId, scope) {
+    if (moduleId === 'phone') return { all: vectorSettings().phoneManifests, at: phoneKey(scope) };
+    return { all: vectorSettings().socialManifests, at: `${moduleId}_${hash36(scope)}` };
+}
 
 function chatMeta() {
     const ctx = getContext();
@@ -67,14 +82,14 @@ function chatMeta() {
  */
 function loadManifest(moduleId, scope, { persist = true } = {}) {
     const model = currentSource().model;
-    if (moduleId === 'phone') {
+    if (onPhone(moduleId)) {
         if (!scope) return null;
-        const all = vectorSettings().phoneManifests;
-        const raw = all[phoneKey(scope)];
+        const { all, at } = onShelf(moduleId, scope);
+        const raw = all[at];
         const { manifest, reset } = ensureManifest(raw, { owner: String(scope), model });
         // Only looking (a panel, a search) never writes a manifest that was not there.
         if (!raw && !persist) return manifest;
-        all[phoneKey(scope)] = manifest;
+        all[at] = manifest;
         if (reset) saveSettings();
         return manifest;
     }
@@ -102,8 +117,9 @@ function loadManifest(moduleId, scope, { persist = true } = {}) {
 
 /** Writes a manifest back. Returns false, writing nothing, when it belongs to a chat no longer open. */
 function storeManifest(moduleId, scope, manifest) {
-    if (moduleId === 'phone') {
-        vectorSettings().phoneManifests[phoneKey(scope)] = manifest;
+    if (onPhone(moduleId)) {
+        const { all, at } = onShelf(moduleId, scope);
+        all[at] = manifest;
         saveSettings();
         return true;
     }
@@ -123,7 +139,8 @@ function storeManifest(moduleId, scope, manifest) {
 }
 
 function collectionFor(moduleId, scope, manifest) {
-    // The phone's collection is per contact, whatever chat is open; the rest are per chat.
+    // The phone's collection is per contact, whatever chat is open; Spark's is per chat and person; the rest are per chat.
+    if (moduleId === 'buzz' || moduleId === 'spark') return collectionId(moduleId, hash36(scope));
     return moduleId === 'phone' ? collectionId('phone', phoneKey(scope)) : collectionId(moduleId, manifest.key);
 }
 
@@ -149,6 +166,29 @@ export function moduleInUse(moduleId) {
 export function phoneContacts() {
     const threads = phoneSettings().threads || {};
     return Object.keys(threads).filter(k => Array.isArray(threads[k]) && threads[k].length);
+}
+
+/** The open chat's posts and people of an app on the phone, read as they are. */
+const buzzPosts = () => (Array.isArray(phoneSettings().buzz?.posts) ? phoneSettings().buzz.posts : []);
+function sparkThread(scope) {
+    const { chat, name } = sparkScopeParts(scope);
+    const people = phoneSettings().spark?.chats?.[chat]?.people;
+    const person = people && Object.hasOwn(people, name) ? people[name] : null;
+    // Unmatched: only a date the story has yet to hear is off may stay on the thread, and that is no chat any more.
+    return Array.isArray(person?.thread) && !person.gone ? person.thread : [];
+}
+/** The open chat's Spark chats with anything in them. */
+function sparkScopes() {
+    const chat = openChat();
+    const people = phoneSettings().spark?.chats?.[chat]?.people || {};
+    return Object.keys(people).filter(n => people[n]?.thread?.length && !people[n].gone).map(name => sparkScope(chat, name));
+}
+
+/** What a module's lists can be about: contacts, Spark chats, or the open chat's Buzz; the rest have one list, ''. */
+export function moduleScopes(moduleId) {
+    if (moduleId === 'phone') return phoneContacts().map(c => ({ scope: c, name: c }));
+    if (moduleId === 'spark') return sparkScopes().map(scope => ({ scope, name: sparkScopeParts(scope).name }));
+    return [{ scope: moduleId === 'buzz' ? openChat() : '', name: '' }];
 }
 
 /**
@@ -216,6 +256,17 @@ const ADAPTERS = {
                 label: whenLabel(c.messages, phoneTime()) || new Date(c.start).toLocaleString(),
                 sub: `${c.messages.length} text${c.messages.length === 1 ? '' : 's'}${c.complete ? '' : ' · still open'}`,
             }));
+        },
+        remove: null,
+    },
+    // Their posts and chats belong to Buzz and Spark, so the bin only forgets them here.
+    buzz: { entries: (scope) => buzzEntries(buzzPosts(), scope), remove: null },
+    spark: {
+        entries(scope) {
+            const { name } = sparkScopeParts(scope);
+            const known = new Set(Object.keys(loadManifest('spark', scope, { persist: false })?.entries || {}).map(id => Number(id.slice(1))).filter(Number.isFinite));
+            const time = phoneTime();
+            return sparkEntries(sparkThread(scope), { size: vectorSettings().modules.spark.chunkSize, known, me: player(), them: name, labelOf: (m) => whenLabel(m, time) });
         },
         remove: null,
     },
@@ -313,11 +364,11 @@ export function syncModule(moduleId, { mode = 'manual', scope = '', only = null,
     return queued(moduleId, scope, async () => {
         const result = { inserted: 0, removed: 0, failed: 0, error: '' };
         // The Phone module switched off means nothing of the phone goes to the vector store.
-        if (moduleId === 'phone' && !phoneModuleEnabled() && mode !== 'cleanup') {
-            return { ...result, error: 'The Phone module is off, so its texts are not remembered. Switch it on under Modules > Phone.' };
+        if (onPhone(moduleId) && !phoneModuleEnabled() && mode !== 'cleanup') {
+            return { ...result, error: 'The Phone module is off, so nothing of it is not remembered. Switch it on under Modules > Phone.' };
         }
         const manifest0 = loadManifest(moduleId, scope);
-        if (!manifest0) return { ...result, error: moduleId === 'phone' ? 'Choose a contact first.' : 'No chat is open.' };
+        if (!manifest0) return { ...result, error: moduleId === 'phone' ? 'Choose a contact first.' : moduleId === 'spark' ? 'Choose somebody first.' : 'No chat is open.' };
         const entries = entriesOf(moduleId, scope);
         if (!entries) return { ...result, error: 'Its entries could not be read, so nothing was changed.' };
         // A whole entry is many parts, so each goes by itself: a failure costs one, and the count moves.
@@ -484,8 +535,8 @@ export function panelData(moduleId, scope = '') {
     const master = s.enabled;
     const badge = vectorBadge(s, moduleId, flags());
     const on = badge.on;
-    if (moduleId === 'phone' && !scope) {
-        return { on, master, badge, collection: '', status: manifestStatus(moduleId, null, []), rows: [], scopeNeeded: true };
+    if (onPhone(moduleId) && !scope) {
+        return { on, master, badge, collection: '', status: manifestStatus(moduleId, null, []), rows: [], scopeNeeded: moduleId !== 'buzz' };
     }
     const manifest = loadManifest(moduleId, scope, { persist: false });
     const entries = entriesOf(moduleId, scope) || [];
@@ -517,17 +568,17 @@ export function panelData(moduleId, scope = '') {
 /** One line per module for the core tab. Lore entries have a page of their own. */
 export function overview() {
     return MODULE_IDS.filter(id => id !== 'lore').map(id => {
-        if (id === 'phone') {
-            const contacts = phoneContacts();
+        if (id === 'phone' || id === 'spark') {
+            const contacts = moduleScopes(id);
             const sum = { total: 0, vectorized: 0, stale: 0, errors: 0 };
             for (const c of contacts) {
-                const d = panelData('phone', c).status;
+                const d = panelData(id, c.scope).status;
                 sum.total += d.total; sum.vectorized += d.vectorized; sum.stale += d.stale; sum.errors += d.errors;
             }
             const badge = vectorBadge(vectorSettings(), id, flags());
-            return { id, label: VECTOR_MODULES[id].label, on: badge.on, badge, status: sum, scope: `${contacts.length} contact${contacts.length === 1 ? '' : 's'}` };
+            return { id, label: VECTOR_MODULES[id].label, on: badge.on, badge, status: sum, scope: `${contacts.length} ${id === 'spark' ? 'chat' : 'contact'}${contacts.length === 1 ? '' : 's'}` };
         }
-        const d = panelData(id);
+        const d = panelData(id, moduleScopes(id)[0].scope);
         return { id, label: VECTOR_MODULES[id].label, on: d.on, badge: d.badge, status: d.status, scope: 'this chat', collection: d.collection };
     });
 }
@@ -573,12 +624,14 @@ async function onGenerationStarted(type, options, dryRun) {
     if (dryRun || type === 'quiet') return;
     clearPicks();
     phoneRecall = null;
+    buzzRecall = null;
     try {
         await searchChatModules(type, options);
     } catch (err) {
         // Whatever went wrong, the generation goes ahead as if vectors were off.
         clearPicks();
         phoneRecall = null;
+        buzzRecall = null;
         debugLog('Vector retrieval failed', err);
     }
     // Set or cleared every time: with vectors off or no picks, the block is gone.
@@ -590,7 +643,8 @@ async function searchChatModules(type, options) {
     if (!s.enabled) return;
     const active = ['rivalry', ...TALK_KINDS].filter(id => moduleActive(s, id, flags()));
     const phoneOn = moduleActive(s, 'phone', flags());
-    if (!active.length && !phoneOn) return;
+    const buzzOn = moduleActive(s, 'buzz', flags());
+    if (!active.length && !phoneOn && !buzzOn) return;
     const chat = chatWithNewest(type, options);
     const text = buildQueryText(chat, {
         count: s.queryMessages,
@@ -610,6 +664,7 @@ async function searchChatModules(type, options) {
         publishPicks(id, r.ids);
     });
     if (phoneOn) jobs.push(searchPhone(text, chat, s).then(r => { phoneRecall = r; }));
+    if (buzzOn) jobs.push(searchBuzz(text, chat, s).then(r => { buzzRecall = r; }));
     await Promise.all(jobs);
 }
 
@@ -841,6 +896,150 @@ async function searchPhone(text, chat, s) {
     }
 }
 
+/* ---- Buzz and Spark -------------------------------------------------------------------- */
+
+/** Whether somebody's posts may show, and whether they see anybody's: on the phone in this chat, and not muted or blocked. */
+function buzzSees() {
+    const { muted = {}, buzz } = phoneSettings();
+    const known = new Map();
+    return (name) => {
+        if (!known.has(name)) known.set(name, isUserName(name) || (isInChat(name) && !muted[name] && !buzz?.hidden?.[name]));
+        return known.get(name);
+    };
+}
+
+let buzzRecall = null;
+/**
+ * The open chat's posts that match, best first; null when there are none or the search failed (it says so once).
+ * @param {{ said: string, sees: (n: string) => boolean, shown?: string[] }} o shown: posts the request has already
+ */
+async function findPosts({ said, sees, shown = [], keep = () => true }) {
+    const chat = openChat();
+    if (!chat || !said) return null;
+    const entries = entriesOf('buzz', chat) || [];
+    const exclude = buzzExcluded(entries, { sees, shown: [...shown, ...entries.filter(e => !keep(e.post)).map(e => e.id)] });
+    const r = await cachedPicks('buzz', chat, said, { topK: vectorSettings().modules.buzz.recall, exclude, excludeKey: hashString([...exclude].sort().join(',')) });
+    if (r.error) { warnOnce('search', `Could not search the Buzz posts, so none are remembered this time. ${r.error}`); return null; }
+    const time = phoneTime();
+    const byId = r.entries || new Map();
+    const items = buzzItems((r.ids || []).map(id => byId.get(id)).filter(Boolean), { sees, labelOf: (p) => whenLabel(p, time) });
+    return items.length ? items : null;
+}
+
+/** For the story: only when somebody the scene is about can have seen Buzz, and the block says who cannot have. */
+async function searchBuzz(text, chat, s) {
+    try {
+        const sees = buzzSees();
+        const relevant = sceneRelevance(chat, Math.max(6, s.queryMessages));
+        const wrote = [...new Set(buzzPosts().filter(p => p?.chat === openChat()).flatMap(p => [p.by, ...(p.replies || []).map(r => r.by)]))];
+        const names = [...new Set([...sceneNames(), ...wrote.filter(relevant)])].filter(n => !isUserName(n));
+        const who = buzzReaders(names, sees);
+        if (!who.readers.length) return null;
+        const visible = chat.filter(m => m && !m.is_system).slice(-300).map(m => String(m?.mes || '')).join('\n');
+        const items = await findPosts({ said: text, sees, keep: (p) => !memoryVisibleIn([p], visible) });
+        return items && { items, heading: buzzStoryHeading(who) };
+    } catch (err) {
+        debugLog('Buzz recall failed', err);
+        return null;
+    }
+}
+
+/**
+ * Older posts for the people writing on Buzz now, as a block, '' when there is nothing. Never throws.
+ * @param {{ said: string, shown?: string[] }} o said: what is being written about; shown: the posts the request carries itself
+ */
+export async function buzzMemories({ said = '', shown = [] } = {}) {
+    if (!moduleInUse('buzz')) return '';
+    try {
+        const items = await findPosts({ said: String(said).trim().slice(-2000), sees: buzzSees(), shown });
+        return items ? buildSocialRecall(items, { heading: BUZZ_HEADING }).text : '';
+    } catch (err) {
+        debugLog('Buzz recall failed', err);
+        return '';
+    }
+}
+
+/**
+ * Older words from one person's Spark chat with the player, for that person alone, as a block, '' when there is nothing.
+ * Never throws.
+ * @param {string} name @param {{ said: string, place: 'spark'|'texts' }} o
+ */
+export async function sparkMemories(name, { said = '', place }) {
+    const query = String(said).trim().slice(-2000);
+    const chat = openChat();
+    if (!query || !chat || !moduleInUse('spark')) return '';
+    try {
+        const scope = sparkScope(chat, name);
+        const thread = sparkThread(scope);
+        const entries = entriesOf('spark', scope) || [];
+        const time = phoneTime();
+        const usable = sparkItems(entries, thread, {
+            shown: place === 'spark' ? SPARK_SHOWN : 0, dateTold: place !== 'spark', me: player(), them: name, labelOf: (m) => whenLabel(m, time),
+        });
+        if (!usable.size) return '';
+        const exclude = new Set(entries.filter(e => !usable.has(e.id)).map(e => e.id));
+        const r = await cachedPicks('spark', scope, query, { topK: vectorSettings().modules.spark.recall, exclude, excludeKey: hashString([...exclude].sort().join(',')) });
+        if (r.error) { warnOnce('search', `Could not search the Spark chat with ${name}, so nothing older is remembered this time. ${r.error}`); return ''; }
+        const items = (r.ids || []).map(id => usable.get(id)).filter(Boolean);
+        return buildSocialRecall(items, { heading: place === 'spark' ? sparkChatHeading : sparkTextsHeading(name, player()) }).text;
+    } catch (err) {
+        debugLog('Spark recall failed', err);
+        return '';
+    }
+}
+
+/** Forgets a whole Buzz or Spark collection, whatever the switches say: its source is gone. A failure is tried again later. */
+function forgetSocial(moduleId, scope) {
+    return queued(moduleId, scope, async () => {
+        const { all, at } = onShelf(moduleId, scope);
+        if (!all[at]) return;
+        await purgeCollection(collectionFor(moduleId, scope, all[at]));
+        delete onShelf(moduleId, scope).all[at];
+        entryEdits++;
+        saveSettings();
+        changed();
+    }).catch(err => debugLog(`Vectors: could not forget ${moduleId}`, err));
+}
+
+/** Every Buzz and Spark collection there is: { id, scope, chat }. */
+const socialCollections = () => Object.entries(vectorSettings().socialManifests).map(([at, m]) => {
+    const id = at.startsWith('spark_') ? 'spark' : 'buzz';
+    const scope = String(m?.owner || '');
+    return { id, scope, chat: id === 'spark' ? sparkScopeParts(scope).chat : scope };
+}).filter(c => c.chat);
+
+/** A deleted chat's posts and Spark chats are forgotten, though the phone may still hold them. */
+function forgetChat(name) {
+    const chat = String(name ?? '').replace(/\.jsonl$/, '');
+    for (const c of socialCollections()) if (c.chat === chat) void forgetSocial(c.id, c.scope);
+}
+
+/** What was in each list when it was last looked at, so a save that changes no words asks nothing of the vectors. */
+const lastSeen = new Map();
+/** Unmatched, renamed or trimmed away: forgotten. New words: remembered, when that is on. */
+function followSocial() {
+    const phone = phoneSettings();
+    // Not read yet: nothing can be said to be gone.
+    if (!Array.isArray(phone.buzz?.posts) && !phone.spark?.chats) return;
+    for (const c of socialCollections()) {
+        const there = c.id === 'buzz' ? !phone.buzz?.posts || buzzPosts().some(p => p?.chat === c.chat) : !phone.spark?.chats || sparkThread(c.scope).length;
+        if (!there) void forgetSocial(c.id, c.scope);
+    }
+    for (const id of ['buzz', 'spark']) {
+        if (!moduleInUse(id)) continue;
+        for (const { scope } of moduleScopes(id)) {
+            const list = scope ? entriesOf(id, scope) : null;
+            if (!list?.length) continue;
+            const now = hashString(list.map(e => `${e.id}|${e.eligible}|${e.text}`).join('\n'));
+            if (lastSeen.get(`${id}|${scope}`) === now) continue;
+            lastSeen.set(`${id}|${scope}`, now);
+            scheduleSync(id, scope);
+        }
+    }
+}
+let followTimer = 0;
+const followSoon = () => { clearTimeout(followTimer); followTimer = setTimeout(() => { try { followSocial(); } catch (err) { debugLog('Vectors: Buzz and Spark not followed', err); } }, 1000); };
+
 /* ---- recalled games, fights and texts in the story prompt ---------------------------- */
 
 const TALK_INJECT_KEY = 'sillynpc_talk_recall';
@@ -859,7 +1058,7 @@ export function noteRecall(moduleId, r, room = null) {
 }
 
 /** The modules whose brought-back history is in the main story now, in the order they share it. */
-const SHARE_ORDER = Object.freeze(['rivalry', 'games', 'combat', 'phone']);
+const SHARE_ORDER = Object.freeze(['rivalry', 'games', 'combat', 'phone', 'buzz']);
 
 /**
  * The block this generation's picks make, or ''. Games, fights and phone texts have no injection
@@ -889,6 +1088,9 @@ export function currentTalkInjection({ record = false } = {}) {
     if (Array.isArray(phoneGroups) && phoneGroups.length) {
         build.phone = (room) => buildPhoneRecall(phoneGroups, { budgetTokens: room, recall: s.modules.phone.recall, now: nowLine(phoneTime()) });
     }
+    if (active.includes('buzz') && buzzRecall) {
+        build.buzz = (room) => buildSocialRecall(buzzRecall.items, { heading: buzzRecall.heading, budgetTokens: room });
+    }
     const total = historyTotal();
     const share = shareHistory({ total, active, settings: s, build });
     if (record) {
@@ -897,14 +1099,14 @@ export function currentTalkInjection({ record = false } = {}) {
             publishSentTalk(kind, (r?.kept || []).map(e => e.id));
             if (r) noteRecall(kind, r, share.rooms[kind]);
         }
-        if (share.results.phone) noteRecall('phone', share.results.phone, share.rooms.phone);
+        for (const id of ['phone', 'buzz']) if (share.results[id]) noteRecall(id, share.results[id], share.rooms[id]);
         // The shared-history block, built next, gets its own amount or what the others left.
         if (active.includes('rivalry')) {
             const own = Number(s.modules.rivalry.amountTokens) || 0;
             publishRivalryRoom(own > 0 ? share.rooms.rivalry : share.left);
         } else publishRivalryRoom(null);
     }
-    return ['games', 'combat', 'phone'].map(id => share.results[id]?.text || '').filter(Boolean).join('\n\n');
+    return ['games', 'combat', 'phone', 'buzz'].map(id => share.results[id]?.text || '').filter(Boolean).join('\n\n');
 }
 
 function applyTalkInjection() {
@@ -965,10 +1167,13 @@ export function initVectors() {
         scheduleSync(kind);
     });
     eventSource.on(PHONE_CHANGED_EVENT, (contact) => { if (contact) scheduleSync('phone', String(contact)); });
+    eventSource.on(SOCIAL_CHANGED_EVENT, followSoon);
+    for (const e of [event_types.CHAT_DELETED, event_types.GROUP_CHAT_DELETED]) if (e) eventSource.on(e, forgetChat);
     eventSource.on(COGNITION_CHANGED_EVENT, () => scheduleSync('cognition'));
     eventSource.on(event_types.CHAT_CHANGED, () => {
         clearPicks();
         phoneRecall = null;
+        buzzRecall = null;
         cache.clear();
         cognitionCache.clear();
         clearRecallStats();
@@ -976,5 +1181,7 @@ export function initVectors() {
         applyTalkInjection();
         // Catch up on anything written while vectors were off or Ollama was down.
         for (const id of ['rivalry', ...TALK_KINDS, 'cognition']) scheduleSync(id);
+        lastSeen.clear();
+        followSoon();
     });
 }

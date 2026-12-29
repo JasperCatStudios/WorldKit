@@ -21,6 +21,9 @@ import { agoText, agoSpan, sentStamp } from './phone-bridge.js';
 export const VECTOR_MODULES = Object.freeze({
     rivalry: { label: 'Rivalry history', scope: 'chat', noun: 'record', nouns: 'records' },
     phone: { label: 'Phone conversations', scope: 'contact', noun: 'memory', nouns: 'memories' },
+    // The phone's two apps (phone-social-recall-core.js). Buzz is public, so it can reach the story; Spark never does.
+    buzz: { label: 'Buzz posts', scope: 'chat', noun: 'post', nouns: 'posts' },
+    spark: { label: 'Spark chats', scope: 'person', noun: 'memory', nouns: 'memories' },
     games: { label: 'Games table talk', scope: 'chat', noun: 'game', nouns: 'games' },
     combat: { label: 'Fight table talk', scope: 'chat', noun: 'fight', nouns: 'fights' },
     // Each memory is embedded by what it is about, never its quotes; a pick is sent whole, by
@@ -30,6 +33,21 @@ export const VECTOR_MODULES = Object.freeze({
     lore: { label: 'Lore and scenes', scope: 'chat', noun: 'entry', nouns: 'entries' },
 });
 export const MODULE_IDS = Object.freeze(Object.keys(VECTOR_MODULES));
+
+/** The modules that live on the phone: with the Phone module off, nothing of theirs is embedded, searched or sent. */
+const ON_PHONE = new Set(['phone', 'buzz', 'spark']);
+export const onPhone = (moduleId) => ON_PHONE.has(moduleId);
+
+/** A Spark chat's scope: the open chat and the person, since each person's chat is a collection of its own and nobody else's is ever searched with it. */
+export const sparkScope = (chat, name) => JSON.stringify([String(chat ?? ''), String(name ?? '')]);
+/** @returns {{ chat: string, name: string }} */
+export function sparkScopeParts(scope) {
+    try {
+        const v = JSON.parse(scope);
+        if (Array.isArray(v) && v.length === 2) return { chat: String(v[0]), name: String(v[1]) };
+    } catch { /* not a Spark scope */ }
+    return { chat: '', name: '' };
+}
 
 /*
  * What SillyTavern's own Vector Storage falls back to when nothing is set. The user's profiles
@@ -66,6 +84,8 @@ export const VECTOR_DEFAULTS = Object.freeze({
     modules: Object.freeze({
         rivalry: Object.freeze({ enabled: false, amountTokens: 0 }),
         phone: Object.freeze({ enabled: false, chunkSize: 25, recall: 3, amountTokens: 0 }),
+        buzz: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
+        spark: Object.freeze({ enabled: false, chunkSize: 10, recall: 2 }),
         games: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
         combat: Object.freeze({ enabled: false, recall: 2, amountTokens: 0 }),
         cognition: Object.freeze({ enabled: false }),
@@ -120,6 +140,8 @@ export function normalizeVectorSettings(raw) {
                 recall: int(mod('phone').recall, 1, 8, 3),
                 amountTokens: ownAmount(mod('phone').amountTokens),
             },
+            buzz: { enabled: Boolean(mod('buzz').enabled), recall: int(mod('buzz').recall, 1, 6, 2), amountTokens: ownAmount(mod('buzz').amountTokens) },
+            spark: { enabled: Boolean(mod('spark').enabled), chunkSize: int(mod('spark').chunkSize, 5, 60, 10), recall: int(mod('spark').recall, 1, 6, 2) },
             games: { enabled: Boolean(mod('games').enabled), recall: int(mod('games').recall, 1, 6, 2), amountTokens: ownAmount(mod('games').amountTokens) },
             combat: { enabled: Boolean(mod('combat').enabled), recall: int(mod('combat').recall, 1, 6, 2), amountTokens: ownAmount(mod('combat').amountTokens) },
             cognition: { enabled: Boolean(mod('cognition').enabled) },
@@ -132,6 +154,8 @@ export function normalizeVectorSettings(raw) {
         },
         // Kept by reference: the phone's manifests live here, see vectors.js.
         phoneManifests: obj(r.phoneManifests),
+        // The same for Buzz (per chat) and Spark (per chat and person).
+        socialManifests: obj(r.socialManifests),
     };
 }
 
@@ -312,7 +336,7 @@ export function moduleOn(settings, moduleId) {
  */
 export function moduleActive(settings, moduleId, { phoneEnabled = false } = {}) {
     if (!moduleOn(settings, moduleId)) return false;
-    return moduleId === 'phone' ? Boolean(phoneEnabled) : true;
+    return onPhone(moduleId) ? Boolean(phoneEnabled) : true;
 }
 
 /**
@@ -323,7 +347,7 @@ export function vectorBadge(settings, moduleId, { phoneEnabled = false } = {}) {
     let reason = '';
     if (!settings?.enabled) reason = 'switch on Vectors in the Worldkit menu';
     else if (!settings.modules?.[moduleId]?.enabled) reason = 'module switch is off';
-    else if (moduleId === 'phone' && !phoneEnabled) reason = 'the Phone module is off';
+    else if (onPhone(moduleId) && !phoneEnabled) reason = 'the Phone module is off';
     return { on: !reason, reason, text: reason ? `off: ${reason}` : 'on' };
 }
 
@@ -337,7 +361,7 @@ export function moduleSwitchState(settings, moduleId, { phoneEnabled = false } =
     const own = Boolean(settings?.modules?.[moduleId]?.enabled);
     if (!own) return { state: 'off', text: 'off' };
     if (!settings?.enabled) return { state: 'waiting', text: 'on, waiting for the master switch' };
-    if (moduleId === 'phone' && !phoneEnabled) return { state: 'phone-off', text: 'on, but the Phone module is off' };
+    if (onPhone(moduleId) && !phoneEnabled) return { state: 'phone-off', text: 'on, but the Phone module is off' };
     return { state: 'on', text: 'on' };
 }
 
@@ -371,6 +395,14 @@ export function historySourceLine(moduleId, on) {
             return on
                 ? 'Phone texts are sent to the story by: Vectors; the phone itself is not affected.'
                 : 'Phone texts are not sent to the story; the phone itself is not affected.';
+        case 'buzz':
+            return on
+                ? 'Buzz posts reach the story, and people writing on Buzz, through: Vectors (whole posts that match, only from and to people who can see them).'
+                : 'Buzz posts are not sent to the story; people on Buzz see only the latest ones.';
+        case 'spark':
+            return on
+                ? 'Spark chats come back through: Vectors, only to the person you wrote with, on Spark and in their own texts. Never to the story or to anybody else.'
+                : 'Spark chats are not remembered; each person sees only the last 30 messages of your chat.';
         default:
             return '';
     }
@@ -385,6 +417,8 @@ export const VECTORIZE_CHOICES = Object.freeze([
     { value: 'combat', label: 'Combat (fight talk)' },
     { value: 'games', label: 'Games' },
     { value: 'phone', label: 'Phone' },
+    { value: 'buzz', label: 'Buzz' },
+    { value: 'spark', label: 'Spark' },
     { value: 'cognition', label: 'Cognition memories' },
 ]);
 
@@ -394,15 +428,18 @@ export const VECTORIZE_CHOICES = Object.freeze([
  * phone target with no scope, so the run can say there is nothing to vectorize.
  *
  * @param {string} choice a VECTORIZE_CHOICES value
- * @param {{ contact?: string, contacts?: string[] }} [opts]
+ * Spark is the same, per person of the open chat; Buzz has one scope, the open chat.
+ *
+ * @param {{ contact?: string, contacts?: string[], sparks?: string[], buzz?: string }} [opts]
  * @returns {{ id: string, scope: string }[]}
  */
-export function vectorizeTargets(choice, { contact = '', contacts = [] } = {}) {
-    const ids = choice === 'all' ? ['rivalry', 'combat', 'games', 'phone', 'cognition'] : (VECTOR_MODULES[choice] ? [choice] : []);
+export function vectorizeTargets(choice, { contact = '', contacts = [], sparks = [], buzz = '' } = {}) {
+    const ids = choice === 'all' ? ['rivalry', 'combat', 'games', 'phone', 'buzz', 'spark', 'cognition'] : (VECTOR_MODULES[choice] ? [choice] : []);
     const out = [];
     for (const id of ids) {
-        if (id !== 'phone') { out.push({ id, scope: '' }); continue; }
-        const list = choice === 'phone' && contact ? [contact] : (contacts || []).filter(Boolean);
+        if (id === 'buzz') { out.push({ id, scope: String(buzz || '') }); continue; }
+        if (id !== 'phone' && id !== 'spark') { out.push({ id, scope: '' }); continue; }
+        const list = choice === id && contact ? [contact] : ((id === 'spark' ? sparks : contacts) || []).filter(Boolean);
         if (!list.length) out.push({ id, scope: '' });
         for (const c of list) out.push({ id, scope: String(c) });
     }
@@ -432,12 +469,15 @@ const EMPTY_WHAT = {
     combat: 'No fight table talk in this chat yet',
     games: 'No games table talk in this chat yet',
     cognition: 'No Cognition memories in this chat yet',
+    buzz: 'No Buzz posts in this chat yet',
+    spark: 'No Spark chats in this chat yet',
 };
 
 /** The name a report line uses: the module, and the contact for the phone. */
 export function vectorizeWhere(moduleId, scope = '') {
     const label = VECTOR_MODULES[moduleId]?.label || moduleId;
-    return moduleId === 'phone' && scope ? `${label} with ${scope}` : label;
+    const who = moduleId === 'spark' ? sparkScopeParts(scope).name : moduleId === 'phone' ? scope : '';
+    return who ? `${label} with ${who}` : label;
 }
 
 /**
@@ -467,6 +507,7 @@ export function vectorizeDecision(moduleId, { settings, phoneEnabled = false, ro
         if (!scope) return empty('No phone conversations yet - nothing to remember.');
         if (!counts.total) return empty(`No phone texts with ${scope} yet - nothing to remember.`);
     } else {
+        if (moduleId === 'spark' && !scope && chatOpen) return empty(`${EMPTY_WHAT.spark} - nothing to remember.`);
         if (!chatOpen) return empty(`No chat is open - no ${VECTOR_MODULES[moduleId]?.label.toLowerCase() || moduleId} to remember.`);
         if (!counts.total) return empty(`${EMPTY_WHAT[moduleId] || `No ${moduleId} yet`} - nothing to remember.`);
     }
@@ -474,7 +515,7 @@ export function vectorizeDecision(moduleId, { settings, phoneEnabled = false, ro
         return empty(counts.skipped
             ? (moduleId === 'phone'
                 ? `The texts with ${scope} are not one full memory yet (fewer texts than a memory holds) - nothing to remember yet. The list in the Phone tab can remember them by hand.`
-                : `${where}: everything is still open or skipped - nothing to remember yet.`)
+                : moduleId === 'spark' ? `${where}: not one full memory yet - nothing to remember yet. The list in the Spark tab can remember it by hand.` : `${where}: everything is still open or skipped - nothing to remember yet.`)
             : `${where}: everything is turned off or deleted - nothing to remember.`);
     }
 

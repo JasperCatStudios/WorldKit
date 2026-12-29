@@ -9,11 +9,11 @@ import { buildSettingToggle, buildSettingNumber, buildSettingSlider, buildSettin
 import {
     VECTOR_MODULES, VECTOR_DEFAULTS, INJECT_ROLES, VECTORIZE_CHOICES, vectorizeTargets, vectorizeDecision,
     vectorizeReport, moduleSwitchState, historySourceLine, HISTORY_UNITS, HISTORY_RANGES, clampHistoryAmount,
-    convertHistoryAmount, historyAmountHint, contextSize,
+    convertHistoryAmount, historyAmountHint, contextSize, sparkScopeParts, onPhone,
 } from './vector-core.js';
 import { vectorSettings, currentSource, testConnection, currentContextSize } from './vector-service.js';
 import {
-    panelData, syncModule, purgeModule, setEntry, deleteEntry, correctTalk, overview, phoneContacts, phoneModuleEnabled,
+    panelData, syncModule, purgeModule, setEntry, deleteEntry, correctTalk, overview, moduleScopes, phoneModuleEnabled,
     moduleInUse, recallNote, VECTORS_CHANGED_EVENT,
 } from './vectors.js';
 
@@ -45,6 +45,8 @@ const STATE_LABELS = {
 const HOW_DELETE = {
     rivalry: 'Deletes the record from the rivalry history too.',
     phone: 'Forgets these texts here only; the phone keeps them.',
+    buzz: 'Forgets this post here only; Buzz keeps it.',
+    spark: 'Forgets these messages here only; Spark keeps them.',
     games: 'Deletes this game\'s table talk from the chat\'s log too.',
     combat: 'Deletes this fight\'s table talk from the chat\'s log too.',
     cognition: 'Deletes this memory from Cognition too.',
@@ -53,6 +55,8 @@ const HOW_DELETE = {
 const MODULE_HELP = {
     rivalry: 'Sends the records that matter to the scene, instead of only the newest, in the shared-history block.',
     phone: 'Brings older texts with the people in the scene back into the main story when they matter. The phone\'s own replies are not affected. Needs the Phone module itself to be on.',
+    buzz: 'Remembers what was posted on Buzz in this chat. A post that matters comes back to the story when somebody there can have seen it, and to people writing on Buzz. Never from or for anybody muted, blocked or off the phone. Needs the Phone module itself to be on.',
+    spark: 'Remembers your Spark chats beyond the last 30 messages, each for that one person only: on Spark, and in their own texts to you. Never in the story, a group or anybody else\'s request. Needs the Phone module itself to be on.',
     games: 'Keeps what was said at the games table, per chat, and brings back the games that match the scene.',
     combat: 'Keeps what was said during fights, per chat, and brings back the fights that match the scene.',
     cognition: 'Searches each person\'s Cognition memories by what they are about (never by the words quoted in them) and sends the whole memory, quotes and all, when it matches the scene. Off: memories are still sent, picked by trigger words, importance and how recent they are.',
@@ -99,7 +103,7 @@ function amountControl(onChange) {
         field.step = String(r.step);
         field.value = String(vectorSettings().historyAmount);
         hint.textContent = historyAmountHint(u, vectorSettings().historyAmount, ctx());
-        range.textContent = `${r.min} to ${r.max.toLocaleString('en-US')} ${u === 'percent' ? '%' : 'tokens'}. Shared by every kind that is on (rivalry, games, fights, phone); `
+        range.textContent = `${r.min} to ${r.max.toLocaleString('en-US')} ${u === 'percent' ? '%' : 'tokens'}. Shared by every kind that is on (rivalry, games, fights, phone, Buzz); `
             + 'what one does not need goes to the others. Only whole memories are used, never cut short; when there is not room for all, the least related are left out, and the most related always goes in.';
     };
     // Live hint while typing; saved, clamped, on commit.
@@ -153,26 +157,28 @@ function droppedLine(moduleId) {
     return note ? el('p', 'notes snpc-vec-dropped', note) : null;
 }
 
-/** "How many texts make one memory", the phone's one visible number. */
-function phoneMemorySize(onChange) {
+/** "How many texts make one memory", the one visible number of the phone and of Spark. */
+function memorySize(moduleId, onChange) {
+    if (moduleId !== 'phone' && moduleId !== 'spark') return '';
+    const spark = moduleId === 'spark';
     return buildSettingNumber({
-        store: STORE, key: 'modules.phone.chunkSize', label: 'How many texts make one memory', suffix: 'texts',
-        help: '5 to 60; 20 to 30 suits old history. A memory is remembered once it is full. Changing it regroups the texts the next time they are remembered.',
+        store: STORE, key: `modules.${moduleId}.chunkSize`, label: `How many ${spark ? 'messages' : 'texts'} make one memory`, suffix: spark ? 'messages' : 'texts',
+        help: `5 to 60; ${spark ? '10 suits a Spark chat' : '20 to 30 suits old history'}. A memory is remembered once it is full. Changing it regroups them the next time they are remembered.`,
         onChange,
     });
 }
 
 /** How many of one module come back at most, for Advanced. */
 function recallNumber(moduleId, onChange) {
-    const what = { phone: ['Phone memories brought back', 'memories', '1 to 8.'], games: ['Games brought back', 'games', '1 to 6.'], combat: ['Fights brought back', 'fights', '1 to 6.'] }[moduleId];
+    const what = { phone: ['Phone memories brought back', 'memories', '1 to 8.'], buzz: ['Buzz posts brought back', 'posts', '1 to 6.'], spark: ['Spark memories brought back', 'memories', '1 to 6.'], games: ['Games brought back', 'games', '1 to 6.'], combat: ['Fights brought back', 'fights', '1 to 6.'] }[moduleId];
     if (!what) return null;
     return buildSettingNumber({ store: STORE, key: `modules.${moduleId}.recall`, label: what[0], suffix: what[1], help: `${what[2]} At most this many, and only while they fit the room.`, onChange });
 }
 
-/** Placement of the games, fights and phone block, for Advanced. */
+/** Placement of the games, fights, phone and Buzz block, for Advanced. */
 function placementSettings() {
     return [
-        el('p', 'notes', 'Where the brought-back games, fights and phone texts go in the story ("[EARLIER GAMES THAT MAY MATTER]", "[EARLIER FIGHTS THAT MAY MATTER]", "[EARLIER TEXTS WITH ... THAT MAY MATTER]"), and the texts from Lore & Scenes:'),
+        el('p', 'notes', 'Where the brought-back games, fights, phone texts and Buzz posts go in the story ("[EARLIER GAMES THAT MAY MATTER]", "[EARLIER FIGHTS THAT MAY MATTER]", "[EARLIER TEXTS WITH ... THAT MAY MATTER]", "[EARLIER POSTS ON BUZZ THAT MAY MATTER ...]"), and the texts from Lore & Scenes:'),
         buildSettingNumber({ store: STORE, key: 'injectDepth', label: 'Messages Back', suffix: 'messages', help: '0 is right after the newest message. 0 to 100.' }),
         buildSettingSelect({
             store: STORE, key: 'injectRole', label: 'Role',
@@ -308,7 +314,7 @@ export function badgeText(data) {
  * Mounts the Vectors panel for one module into host. Safe to call again on the same host.
  *
  * @param {HTMLElement} host
- * @param {'rivalry'|'phone'|'games'|'combat'} moduleId
+ * @param {'rivalry'|'phone'|'buzz'|'spark'|'games'|'combat'} moduleId
  * @param {{ embedded?: boolean }} [opts] embedded: inside the Vectors menu's own module tab, which
  *   already shows the switch and settings, so the panel is only the entry list (open by default).
  * @returns {object|undefined} the panel
@@ -323,7 +329,7 @@ export function mountVectorPanel(host, moduleId, { embedded = false } = {}) {
         moduleId,
         embedded,
         expanded: embedded,
-        scope: moduleId === 'phone' ? (phoneContacts()[0] || '') : '',
+        scope: scopeNow(moduleId),
         page: 0,
         filter: 'all',
         showDeleted: false,
@@ -336,8 +342,18 @@ export function mountVectorPanel(host, moduleId, { embedded = false } = {}) {
     return panel;
 }
 
+/** Modules whose list is about one person at a time, picked above it. */
+const byPerson = (moduleId) => moduleId === 'phone' || moduleId === 'spark';
+/** What a list is about now: the one it was on while that is still there, else the first. Buzz and Spark follow the open chat. */
+function scopeNow(moduleId, was = '') {
+    const all = moduleScopes(moduleId);
+    return (all.find(x => x.scope === was) || all[0])?.scope || '';
+}
+const nameOfScope = (moduleId, scope) => (moduleId === 'spark' ? sparkScopeParts(scope).name : moduleId === 'phone' ? scope : '');
+
 function renderPanel(p) {
     const { host, moduleId } = p;
+    p.scope = scopeNow(moduleId, p.scope);
     const meta = VECTOR_MODULES[moduleId];
     host.replaceChildren();
     host.classList.add('snpc-vec');
@@ -364,7 +380,7 @@ function renderPanel(p) {
     const body = el('div', 'snpc-vec-body');
     details.append(body);
     if (!p.embedded) {
-        body.append(el('p', 'notes', `Remembers the ${meta.nouns} that matter to what is happening now and brings them back to the story, instead of only the newest. `
+        body.append(el('p', 'notes', `Remembers the ${meta.nouns} that matter to what is happening now and brings them back to ${moduleId === 'spark' ? 'the person you wrote with' : 'the story'}, instead of only the newest. `
             + 'Done by your own Ollama through SillyTavern; nothing leaves your machines.'));
     }
 
@@ -382,18 +398,18 @@ function renderPanel(p) {
         body.append(sourceLine(moduleId));
         const dropped = droppedLine(moduleId);
         if (dropped) body.append(dropped);
-        body.append(amountControl(p.render));
-        if (moduleId === 'phone') body.append(phoneMemorySize(p.render));
-        body.append(advancedBox(`panel:${moduleId}`, recallNumber(moduleId, p.render), ownAmountNumber(moduleId, p.render),
-            el('p', 'notes', moduleId === 'rivalry' ? 'Where the block goes in the story is set with the shared history (Combat > History).' : 'Where it goes in the story is set in the Vectors tab, under Advanced.')));
+        if (moduleId !== 'spark') body.append(amountControl(p.render));
+        body.append(memorySize(moduleId, p.render));
+        body.append(advancedBox(`panel:${moduleId}`, recallNumber(moduleId, p.render), moduleId === 'spark' ? null : ownAmountNumber(moduleId, p.render),
+            moduleId === 'spark' ? null : el('p', 'notes', moduleId === 'rivalry' ? 'Where the block goes in the story is set with the shared history (Combat > History).' : 'Where it goes in the story is set in the Vectors tab, under Advanced.')));
     }
-    if (moduleId === 'phone') {
-        const contacts = phoneContacts();
+    if (byPerson(moduleId)) {
+        const contacts = moduleScopes(moduleId);
         const row = el('div', 'snpc-vec-toolbar');
-        row.append(el('label', 'snpc-vec-label', 'Contact'));
+        row.append(el('label', 'snpc-vec-label', moduleId === 'spark' ? 'Chat with' : 'Contact'));
         const sel = el('select', 'text_pole');
-        if (!contacts.length) sel.append(new Option('No threads yet', ''));
-        for (const c of contacts) sel.append(new Option(c, c));
+        if (!contacts.length) sel.append(new Option(moduleId === 'spark' ? 'No Spark chats here yet' : 'No threads yet', ''));
+        for (const c of contacts) sel.append(new Option(c.name, c.scope));
         sel.value = p.scope;
         sel.addEventListener('change', () => { p.scope = sel.value; p.page = 0; p.render(); });
         row.append(sel);
@@ -401,7 +417,7 @@ function renderPanel(p) {
         if (!p.scope) return;
     }
 
-    if (moduleId !== 'phone' && !data.collection) {
+    if (!byPerson(moduleId) && !data.collection) {
         body.append(el('p', 'notes', 'Open a chat to see what it remembers.'));
         return;
     }
@@ -441,8 +457,8 @@ function renderPanel(p) {
     bar.append(
         button('Remember now', 'fa-play', 'Remember everything new, changed or failed', run('manual', 'Remembering')),
         button('Remember all again', 'fa-arrows-rotate', 'Remember every one again, replacing what is there', run('all', 'Remembering again')),
-        button(moduleId === 'phone' ? 'Forget this contact' : 'Forget for this chat', 'fa-trash-can', 'Deletes what was remembered. The histories themselves stay and can be remembered again.', async () => {
-            const ok = await Popup.show.confirm('Forget what was remembered?', `Everything Worldkit remembered for ${meta.label}${moduleId === 'phone' ? ` with ${p.scope}` : ' in this chat'} is deleted from SillyTavern's vector storage. Your histories are not touched.`);
+        button(moduleId === 'phone' ? 'Forget this contact' : moduleId === 'spark' ? 'Forget this chat' : 'Forget for this chat', 'fa-trash-can', 'Deletes what was remembered. The histories themselves stay and can be remembered again.', async () => {
+            const ok = await Popup.show.confirm('Forget what was remembered?', `Everything Worldkit remembered for ${meta.label}${byPerson(moduleId) ? ` with ${nameOfScope(moduleId, p.scope)}` : ' in this chat'} is deleted from SillyTavern's vector storage. Your histories are not touched.`);
             if (!ok) return;
             const res = await purgeModule(moduleId, p.scope);
             if (res.error) toastr.warning(res.error, 'Worldkit vectors');
@@ -465,7 +481,7 @@ function renderList(body, p, data) {
     filter.value = p.filter;
     filter.addEventListener('change', () => { p.filter = filter.value; p.page = 0; p.render(); });
     head.append(el('label', 'snpc-vec-label', 'Show'), filter);
-    if (moduleId === 'phone') {
+    if (onPhone(moduleId)) {
         const lab = el('label', 'checkbox_label snpc-vec-check');
         const box = el('input');
         box.type = 'checkbox';
@@ -540,6 +556,7 @@ const correctable = (moduleId, row) => ['rivalry', 'combat', 'games'].includes(m
 
 /** Where to put an entry right that cannot be changed from here. */
 const changeAt = (moduleId, row) => (moduleId === 'phone' ? 'To change what comes back, change the texts themselves in the phone.'
+    : moduleId === 'buzz' || moduleId === 'spark' ? 'What was written there cannot be changed; turn this off or delete it here, and it never comes back.'
     : /^kinfact:/.test(row.id) ? 'To change what comes back, change the family tree or the circle it is from.'
         : 'This older memory is kept in the chat\'s memory file, where it cannot be corrected.');
 
@@ -637,6 +654,8 @@ const MODULE_TABS = Object.freeze([
     { id: 'combat', label: 'Combat' },
     { id: 'games', label: 'Games' },
     { id: 'phone', label: 'Phone' },
+    { id: 'buzz', label: 'Buzz' },
+    { id: 'spark', label: 'Spark' },
     { id: 'cognition', label: 'Cognition' },
 ]);
 const GENERAL_TAB = { id: 'general', label: 'Ollama & Search' };
@@ -666,11 +685,13 @@ function setProgress(text) {
 function decideTargets() {
     const settings = vectorSettings();
     const { phoneEnabled } = switchFlags();
-    return vectorizeTargets(va.choice, { contact: va.contact, contacts: phoneContacts() }).map((t) => {
+    return vectorizeTargets(va.choice, {
+        contact: va.contact, contacts: moduleScopes('phone').map(c => c.scope), sparks: moduleScopes('spark').map(c => c.scope), buzz: scopeNow('buzz'),
+    }).map((t) => {
         const d = panelData(t.id, t.scope);
         return vectorizeDecision(t.id, {
             settings, phoneEnabled, rows: d.rows, scope: t.scope, redo: va.redo,
-            chatOpen: t.id === 'phone' || Boolean(d.collection),
+            chatOpen: t.id === 'phone' || (t.id === 'spark' ? Boolean(getContext()?.chatId) : Boolean(d.collection)),
         });
     });
 }
@@ -761,14 +782,14 @@ function buildVectorizeBox() {
     what.addEventListener('change', () => { va.choice = what.value; va.lines = []; refreshVectorizeBox(); });
     row.append(el('label', 'snpc-vec-label', 'What'), what);
 
-    if (va.choice === 'phone') {
-        const contacts = phoneContacts();
-        if (va.contact && !contacts.includes(va.contact)) va.contact = '';
+    if (byPerson(va.choice)) {
+        const contacts = moduleScopes(va.choice);
+        if (va.contact && !contacts.some(c => c.scope === va.contact)) va.contact = '';
         const who = el('select', 'text_pole');
-        who.title = 'Which character\'s texts';
-        if (!contacts.length) who.append(new Option('No phone texts yet', ''));
+        who.title = va.choice === 'spark' ? 'Which character\'s Spark chat' : 'Which character\'s texts';
+        if (!contacts.length) who.append(new Option(va.choice === 'spark' ? 'No Spark chats here yet' : 'No phone texts yet', ''));
         else who.append(new Option(`All characters (${contacts.length})`, ''));
-        for (const c of contacts) who.append(new Option(c, c));
+        for (const c of contacts) who.append(new Option(c.name, c.scope));
         who.value = va.contact;
         who.disabled = va.busy || !contacts.length;
         who.addEventListener('change', () => { va.contact = who.value; va.lines = []; refreshVectorizeBox(); });
@@ -880,7 +901,7 @@ function renderModuleTab(body, moduleId, rerender, live = true) {
     const meta = VECTOR_MODULES[moduleId];
     const head = el('div', 'snpc-vec-modhead');
     head.append(moduleToggle(moduleId, rerender, `Use Vectors for ${meta.label}`));
-    const data = panelData(moduleId, moduleId === 'phone' ? (tabPanels.get('phone')?.scope || phoneContacts()[0] || '') : '');
+    const data = panelData(moduleId, scopeNow(moduleId, tabPanels.get(moduleId)?.scope));
     const status = el('div', `snpc-vec-modstatus${data.on ? ' is-on' : ' is-off'}`);
     status.append(el('span', 'snpc-vec-modstatus-label', 'Status:'), el('span', '', data.on ? `on · ${badgeText(data)}` : badgeText(data)));
     if (!data.master) status.append(masterOnButton());
@@ -892,14 +913,17 @@ function renderModuleTab(body, moduleId, rerender, live = true) {
 
     // Visible: the switch above, and for the phone its memory size. "How much" is shared, at the
     // top of the menu.
-    body.append(el('p', 'notes', `How much comes back is "History brought back, total", at the top of this menu, shared by every kind that is on.${moduleId === 'rivalry' ? ' How many records each person gets, and where the block goes, are set with the shared history (Combat > History).' : ''}`));
-    if (moduleId === 'phone') body.append(phoneMemorySize(rerender));
+    if (moduleId === 'spark') body.append(el('p', 'notes', 'What comes back goes into that person\'s own request on the phone, usually a few hundred tokens.'));
+    else body.append(el('p', 'notes', `How much comes back is "History brought back, total", at the top of this menu, shared by every kind that is on.${moduleId === 'rivalry' ? ' How many records each person gets, and where the block goes, are set with the shared history (Combat > History).' : ''}`));
+    body.append(memorySize(moduleId, rerender));
 
     // Everything else, closed by default.
     const adv = [];
     if (moduleId === 'rivalry') {
         adv.push(buildSettingNumber({ store: STORE, key: 'topK', label: 'Matches Per Search', suffix: 'records', help: 'Shared with every kind (also in Ollama & Search). How many related records one search brings back, 1 to 30; each person still gets only their own slots.' }));
         adv.push(ownAmountNumber(moduleId, rerender));
+    } else if (moduleId === 'spark') {
+        adv.push(recallNumber(moduleId, rerender));
     } else {
         adv.push(recallNumber(moduleId, rerender), ownAmountNumber(moduleId, rerender), ...placementSettings());
     }
@@ -952,6 +976,8 @@ function renderGeneralTab(body, rerender) {
             'Empty uses Vector Storage\'s Ollama model. Must be pulled in Ollama. Changing it starts everything over: each model remembers separately.', rerender),
         buildSettingToggle({ store: STORE, key: 'keep', label: 'Keep Model Loaded', help: 'Asks Ollama to keep the model in memory between calls.' }),
         recallNumber('phone', rerender),
+        recallNumber('buzz', rerender),
+        recallNumber('spark', rerender),
         recallNumber('games', rerender),
         recallNumber('combat', rerender),
         ...placementSettings(),
@@ -962,7 +988,7 @@ function renderGeneralTab(body, rerender) {
         buildSettingToggle({ store: STORE, key: 'autoVectorize', label: 'Remember Automatically', help: 'Remembers new and changed history a moment after it is written. Off: only when you press Remember.' }),
         buildSettingNumber({ store: STORE, key: 'batchSize', label: 'Entries Per Request', suffix: 'entries', help: 'How many entries go to Ollama in one call while remembering, 1 to 50.' }),
     ));
-    body.append(el('p', 'notes', 'Rivalry, games and fights are remembered per chat; phone texts per contact, like the phone\'s threads, and only while the Phone module is on. '
+    body.append(el('p', 'notes', 'Rivalry, games, fights, Buzz and Spark are remembered per chat (Spark for each person by themselves); phone texts per contact, like the phone\'s threads, and only while the Phone module is on. '
         + 'The same lists are also under Combat > History (rivalry record, fight talk), Modules > Games and the Phone settings. Stored by SillyTavern under data/<user>/vectors/ollama/sillynpc_*.'));
 }
 
@@ -984,7 +1010,7 @@ export function renderVectorsView(view) {
 
     view.append(el('h3', 'sillynpc-section-title', 'Vectors'));
     view.append(el('p', 'notes sillynpc-tab-intro',
-        'Remembers the histories of what happened (the rivalry record, phone texts, and what was said at games and in fights) with your own Ollama, '
+        'Remembers the histories of what happened (the rivalry record, phone texts, Buzz posts, Spark chats, and what was said at games and in fights) with your own Ollama, '
         + 'through SillyTavern\'s own vector storage, and brings back to the story the ones that matter to the scene, whole, instead of only the newest. '
         + 'Each history then reaches the story one way only. '
         + 'Off, or when Ollama does not answer in time, everything works exactly as before.'));

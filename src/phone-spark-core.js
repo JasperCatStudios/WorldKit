@@ -368,16 +368,18 @@ export function admirerPrompt({ people, me, lang = 'English' }) {
     return `${people.map(block).join('\n\n')}\n\n${profileWords(me)}\n\nThe player's profile comes up while these people are on Spark. Each does what they really would. Most people swipe past most profiles. `
         + `Write in ${lang}. One line each, in exactly one of these forms:\n@Name: pass\n@Name: like | KIND\n@Name: message | KIND | what they write\n${KIND_RULE} A message is one or two short sentences, and only from somebody bold enough to write first.`;
 }
-/** @param {{ person: object, me: object, thread: object[], places?: string[], first?: boolean, lang?: string }} o `first`: they write by themselves, nobody has asked them anything */
-export function chatPrompt({ person, me, thread, places = [], first = false, dates = 'some', lang = 'English' }) {
-    const lines = thread.slice(-30).map(m => `${m.who === 'me' ? me.name : person.name}: ${[m.text, m.date ? `(asks for a date: ${dateWords(m.date)}; ${m.date.moved ? 'changed to another plan' : m.date.off ? 'agreed, then called off' : { asked: 'not answered yet', yes: 'accepted', no: 'turned down' }[m.date.state]})` : ''].filter(Boolean).join(' ')}`).join('\n');
+/** How a date asked for in a chat stands, in words. */
+export const dateStood = (d) => (d.moved ? 'changed to another plan' : d.off ? 'agreed, then called off' : { asked: 'not answered yet', yes: 'accepted', no: 'turned down' }[d.state] || 'not answered yet');
+/** @param {{ person: object, me: object, thread: object[], places?: string[], first?: boolean, lang?: string, earlier?: string }} o `first`: they write by themselves, nobody has asked them anything; `earlier`: older messages that may matter (src/vectors.js) */
+export function chatPrompt({ person, me, thread, places = [], first = false, dates = 'some', lang = 'English', earlier = '' }) {
+    const lines = thread.slice(-30).map(m => `${m.who === 'me' ? me.name : person.name}: ${[m.text, m.date ? `(asks for a date: ${dateWords(m.date)}; ${dateStood(m.date)})` : ''].filter(Boolean).join(' ')}`).join('\n');
     const last = thread.findLast(m => m.date?.state === 'asked');
     const asked = last && last.who === 'me';
     const waits = last && !asked;
     const judge = waits && wroteSince({ thread }, last);
     const agreed = !last && thread.slice(-RECENT).findLast(m => m.date?.state === 'yes');
     const form = `in exactly this form, with the word DATE first and the brackets around it: [DATE KIND | place | when]. For example: [DATE serious | ${places[0] || 'The Old Pier'} | tonight at nine]. ${KIND_RULE}${places.length ? ` The place is one of: ${places.slice(0, 40).join('; ')}.` : ''}`;
-    return [block(person), profileWords(me), `They matched on Spark. Their chat so far:\n${lines || '(nothing yet)'}`,
+    return [block(person), profileWords(me), earlier, `They matched on Spark. Their chat so far:\n${lines || '(nothing yet)'}`,
         `${first ? `${person.name} writes to the player by themselves now` : `${person.name} answers now`}. Write in ${lang}: one to three short messages, each on its own line, only what ${person.name} types, with no name in front.`,
         asked ? `The player's question about a date is open. ${person.name} must answer it the way they really would: put [YES] or [NO] alone on the last line. Saying no and offering another time or another kind of date is fine.`
             : waits ? `${person.name} has asked the player out (${dateWords(last.date)}) and must not ask the same again.${judge ? ` Read what the player wrote since. If it is clearly a yes to that date, put [PLAYER YES] alone on the last line; if it is clearly a no, put [PLAYER NO]. If it is a joke, a question, a maybe, or about something else, put neither.` : ''} Only if ${person.name} now wants another plan instead, put the whole new plan alone on the last line, ${form}`

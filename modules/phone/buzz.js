@@ -1,6 +1,6 @@
 import {
     normalizeBuzz, buzzSettings, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor,
-    newPostId, addPosts, pickAnswerers, visiblePost, peopleOnline, whoToFollow, mostReacted, BUZZ_SYSTEM, REACTIONS, REACTION_EMOJI, REACTION_WORDS, reactionCounts, topReactions, toggleMine, MAX_REPLIES, quickAction, applyQuick,
+    newPostId, addPosts, pickAnswerers, visiblePost, storyShare, peopleOnline, whoToFollow, mostReacted, BUZZ_SYSTEM, REACTIONS, REACTION_EMOJI, REACTION_WORDS, reactionCounts, topReactions, toggleMine, MAX_REPLIES, quickAction, applyQuick,
 } from '../../src/phone-buzz-core.js';
 import { followState } from '../../src/phone-follow-core.js';
 import { LIFE_PER_BATCH } from '../../src/phone-life-photos-core.js';
@@ -25,7 +25,9 @@ import { waitsForPress } from '../../src/ui-edit-guard.js';
  * @param {(n: string) => string} deps.avatar the avatar's html
  * @param {(n: string) => string} deps.story what this person knows of the story lately, as lines; '' when nothing
  * @param {() => string} deps.storyAll the story's last lines for everybody (when "only what they would know" is off)
- * @param {(n: string) => Promise<string>} deps.knows Cognition's block for this person, '' when off
+ * @param {(n: string, o?: { said?: string, several?: boolean }) => Promise<string>} deps.knows Cognition's block for this person, '' when off;
+ *   said: what was just written, for the search; several: more people are in the same request, so half as long
+ * @param {(o: { said: string, shown: string[] }) => Promise<string>} [deps.earlier] older posts that matter (Vectors), '' when off
  * @param {(n: string) => { file: string, text: string }[]} deps.pictures pictures in their WorldKit gallery they may post
  * @param {(file: string) => string} deps.imgTag @param {(el: HTMLElement) => void} deps.hydrate
  * @param {(system: string, user: string) => Promise<string>} deps.callAI
@@ -120,7 +122,9 @@ export function createBuzz(deps) {
             const s = store();
             const others = online.filter(n => !posters.includes(n)).slice(0, 8);
             const photos = Math.min(LIFE_PER_BATCH, deps.life?.left('buzz') || 0);
-            const user = [deps.persona(), postPrompt({ photos, posters: blocks, recent: s.posts.filter(p => seer()(p.by)).slice(0, 12), others, player: player(), why, replies: c.replies, lang: deps.lang() })].filter(Boolean).join('\n\n');
+            const recent = s.posts.filter(p => seer()(p.by)).slice(0, 12);
+            const earlier = await deps.earlier?.({ said: all || blocks.map(b => b.story.slice(-700)).join('\n'), shown: recent.map(p => p.id) }) || '';
+            const user = [deps.persona(), postPrompt({ photos, earlier, posters: blocks, recent, others, player: player(), why, replies: c.replies, lang: deps.lang() })].filter(Boolean).join('\n\n');
             const out = await deps.callAI(BUZZ_SYSTEM, user);
             const shots = new Map();   // post id -> what its photo shows
             const now = Date.now();
@@ -207,8 +211,14 @@ export function createBuzz(deps) {
         busy = p.id; redraw();
         try {
             const cards = from.map(deps.card).join('\n\n');
+            const post = visiblePost(p, seer());
+            const said = [`${post.by}: ${post.text || post.picText}`, ...post.replies.slice(-6).map(r => `${r.by}: ${r.text}`)].join('\n');
+            // what they know, as for posts: their own lines and memories, or with that switched off the story's last lines for all
+            const { know } = cfg(); const several = from.length > 1;
+            const knows = know ? await Promise.all(from.map(async n => ({ name: n, story: [storyShare(deps.story(n), from.length), await deps.knows(n, { said, several })].filter(Boolean).join('\n') }))) : [];
+            const earlier = await deps.earlier?.({ said, shown: [p.id] }) || '';
             const image = p.pic ? await deps.seePicture(p.pic) : '';
-            const out = await deps.callAI(BUZZ_SYSTEM, [deps.persona(), replyPrompt({ post: visiblePost(p, seer()), from, cards, player: player(), lang: deps.lang(), seen: Boolean(image) })].filter(Boolean).join('\n\n'), image ? [image] : []);
+            const out = await deps.callAI(BUZZ_SYSTEM, [deps.persona(), replyPrompt({ post, from, cards, knows, story: know ? '' : storyShare(deps.storyAll(), 1), earlier, player: player(), lang: deps.lang(), seen: Boolean(image) })].filter(Boolean).join('\n\n'), image ? [image] : []);
             const now = Date.now();
             const came = parseReplies(out, from).map((r, i) => ({ ...r, ts: now + i }));
             p.replies.push(...came);
@@ -684,7 +694,7 @@ export function createBuzz(deps) {
     }
 
     return {
-        render, tick, quickTick, makePosts, mountSettings,
+        render, tick, quickTick, makePosts, reply, mountSettings,
         unseen: () => (store().unseen || 0) + Object.values(store().fresh || {}).reduce((a, n) => a + n, 0),
         at,
         /** Opens a post from outside Buzz, once Buzz is on the screen. */

@@ -22,6 +22,7 @@ import { fixModelNames } from '../../src/comfy-model-names.js';
 import { personaBlock as corePersona, extensionMemoryBlock as coreMemory } from '../../src/context-blocks.js';
 import { voiceBlock, voiceSkips } from '../../src/cognition-voice.js';
 import { mountVectorPanel } from '../../src/ui-vectors.js';
+import { buzzMemories, sparkMemories } from '../../src/vectors.js';
 import { pickVisionImages, buildVisionContent, fitSize, visionKeysOf, shouldRetryWithoutImages, visionReport, newestPlayerPhoto, MAX_VISION_IMAGES, VISION_SIDE, VISION_QUALITY } from '../../src/phone-vision.js';
 import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge, chooseBridge, bridgeText, markShown, agoText } from '../../src/phone-bridge.js';
 import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArrival, arrivalText } from '../../src/phone-bridge.js';
@@ -3511,7 +3512,9 @@ async function buildRequest(names, reasonLine, isInitiative, contactId) {
     const sys = buildSystem(names, reasonLine);
     const lastSc = th.length ? storyTimeOf(th[th.length - 1], sceneClock(undefined, 'phone')) : null;
     const cognition = await cognitionFor(names, primary);
-    const head = (know) => [personaBlock(), know, extensionMemoryBlock(), timeContext(lastTs, lastSc, names, th)];
+    // Their Spark chat is private, so older words of it come only into a conversation with them alone.
+    let old = names.length === 1 && !isGroup(primary) ? await spark.earlier(baseName(names[0]), th.slice(-6).map(m => `${m.who === 'user' ? (name1 || 'You') : m.name}: ${m.text}`).join('\n')) : '';
+    const head = (know) => [personaBlock(), know, old, extensionMemoryBlock(), timeContext(lastTs, lastSc, names, th)];
     // Photos from the player waiting for an answer, which the model is shown when vision is on: say so,
     // so a custom prompt without the photo rule still reacts to what is in them.
     const seeing = settings.vision && settings.profileId ? pickVisionImages(th, { max: MAX_VISION_IMAGES }).length : 0;
@@ -3535,7 +3538,8 @@ async function buildRequest(names, reasonLine, isInitiative, contactId) {
     let know = cognition.text;
     let user = build(mainN, thN, know);
     const budget = Math.max(1000, settings.contextTokens) - Math.max(120, settings.maxTokens || 900);
-    // What they remember gives way first, to half its size; then the story, then the texts.
+    // What they remember gives way first: the Spark chat, then Cognition to half its size; then the story, then the texts.
+    if (old && estTokens(sys) + estTokens(user) > budget) { old = ''; user = build(mainN, thN, know); }
     if (estTokens(sys) + estTokens(user) > budget && cognition.small !== know) {
         know = cognition.small;
         user = build(mainN, thN, know);
@@ -3586,7 +3590,7 @@ async function visionUrlsFor(contactId) {
 
 async function generateReply(names, reasonLine, isInitiative, contactId) {
     // Fork: the phone's own request never carries remembered texts. Worldkit's vectors bring old
-    // texts back to the MAIN story only (src/vectors.js), so a reply here is exactly as it was.
+    // texts back to the MAIN story only (src/vectors.js); older words of a Spark chat may come here, see buildRequest.
     const { sys, user, primary } = await buildRequest(names, reasonLine, isInitiative, contactId);
     lastSent = { at: Date.now(), contact: primary, kind: isInitiative ? 'initiative' : 'reply', sys, user };
     const pics = await visionUrlsFor(primary);
@@ -5480,7 +5484,8 @@ const lifePhotos = createLifePhotos({ settings: () => settings, save: saveSettin
 const social = {
     settings: () => settings,
     life: lifePhotos,
-    save: saveSettings,
+    // the vectors follow what is written there (src/vectors.js)
+    save: () => { saveSettings(); try { eventSource.emit('sillynpc-social-changed'); } catch (e) { /* nobody listening */ } },
     people: phonePeople,
     online: (n) => awayFromScene()(n) && onlineNow(n),
     muted: isMuted, setMuted, mutedNames: () => Object.keys(settings.muted), saved: isSaved, faction: factionOf,
@@ -5494,8 +5499,8 @@ const social = {
     },
     storyAll: () => (getContext().chat || []).filter(m => !m.is_system).slice(-Math.max(1, settings.mainChatMessages || 8))
         .map(m => `${m.name}: ${String(m.mes || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim()}`).join('\n').slice(-6000),
-    knows: async (n) => {
-        try { const b = await voiceBlock('phone', { voices: [n], said: '', shown: involvedStory([n], settings.mainChatMessages).map(x => x.i), group: false }); return String(b?.text || ''); } catch (e) { return ''; }
+    knows: async (n, { said = '', several = false } = {}) => {
+        try { const b = await voiceBlock('phone', { voices: [n], said, shown: involvedStory([n], settings.mainChatMessages).map(x => x.i), group: false }); return String((several ? b?.small : b?.text) || ''); } catch (e) { return ''; }
     },
     pictures: (n) => {
         const char = galleryCharacterFor(n);
@@ -5540,10 +5545,11 @@ const social = {
         try { const r = await fetch(file); if (!r.ok) return ''; const d = await blobToDataUrl(await r.blob()); return /^data:image\//i.test(d) ? d : ''; } catch (e) { return ''; }
     },
 };
-const buzz = createBuzz({ ...social, notify: appNotice('buzz', (e) => buzz.at(e.place), (e) => buzz.open(e.place)) });
+const buzz = createBuzz({ ...social, earlier: buzzMemories, notify: appNotice('buzz', (e) => buzz.at(e.place), (e) => buzz.open(e.place)) });
 /* Spark, the dating app (modules/phone/spark.js): what Buzz is handed, and its own. */
 const spark = createSpark({
     ...social,
+    remember: sparkMemories,
     notify: appNotice('spark', (e) => spark.at(e), (e) => spark.open(e)),
     message: (n) => openContact(n, 'spark'),
     looking: () => phoneOn() && !phoneTucked() && appNow() === 'spark',
@@ -6304,6 +6310,12 @@ function setupUI() {
         vectorHost.className = 'rph-vectors';
         $('#rph-drawer').append(vectorHost);
         mountVectorPanel(vectorHost, 'phone');
+        for (const id of ['buzz', 'spark']) {
+            const host = document.createElement('div');
+            host.className = 'rph-vectors';
+            $('#rph-drawer').append(host);
+            mountVectorPanel(host, id);
+        }
     } catch (e) { console.warn('[Phone] vector panel unavailable', e); }
     $('.rph-settings .rph-drawer-toggle').on('click', function () {
         $('#rph-drawer').slideToggle();

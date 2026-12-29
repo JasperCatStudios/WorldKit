@@ -933,7 +933,8 @@ It gives your characters a life outside the scene, so messages arrive between ch
 - **What it is.** People in Contacts who are online post on Buzz about what just happened in the main story, sometimes with a picture from their WorldKit gallery, and reply to each other. The feed has **For you** (everyone) and **Following** (people you follow, and your own posts).
 - **Following someone.** Press **Follow** beside the name on a post or a reply, on a person's page, under **Who to follow**, or in the **...** box. Press it again to undo it. **Find people**, near the top of the home page (and **Find people to follow** on your own page), lists everyone on Buzz with a search box and a button for each; **Following** there shows only the people you follow. Your saved contacts are followed too, unless you unfollow them.
 - **People in your circles are followed for you.** With Cognition and its **Circles** on, you follow the people who share a circle with the character you play. They are marked, for example **In Rowing Club with you**. Everyone in a circle you are in yourself counts. The circles inside it and the bigger ones around it count only up to 20 people in all, so a squad brings its army but not a whole country. It keeps up when someone joins or leaves, or when you play another persona, and it never takes away a follow you pressed yourself. Anyone you unfollow stays unfollowed, and so does anyone you ever muted or blocked, until you press **Follow**. Secret circles and secret members, your own secret memberships included, are left out, so a follow never gives them away. Your persona needs to be in the circle on the Circles tab. **Follow people in my circles**, at the top of that list and in the Buzz settings, switches it off.
-- **Story events stay out of sight.** Buzz never lists the story's events. The people posting are given what they know in the prompt: the main story lines that involve them, and Cognition when it is on. So the posts read as people talking.
+- **Story events stay out of sight.** Buzz never lists the story's events. The people posting are given what they know in the prompt: the main story lines that involve them, and Cognition when it is on. People who reply are given the same, a shorter part each when two of them answer. So the posts read as people talking.
+- **Remembering older posts.** Off to start with: **Vectors**, **Buzz** (also at the end of the phone settings). See [Vectors](#vectors).
 - **Posts, replies and pages.** The box at the top writes a post of your own, and two people who are online may reply: one who knows you when there is one, and anyone else. **From your gallery** adds a picture from your persona's Gallery tab, and **Upload one** adds a new one (it is kept in that gallery too). People who reply react to the picture, and with vision on they see the picture itself. Open a post to read its replies and answer; the person you answer replies. Tap a name to see their pictures and posts, follow them, message them, or mute or block them.
 - **Who is on it.** Everyone in this chat can post, reply and react, not only your circles or contacts. Factions switched off for the chat are left out.
 - **Mute and block.** Press **...** on a post or a reply, or open the person's page. **Mute** hides their posts, replies and reactions; they can still text you. **Block** does that and stops them texting you first too. It is the same as muting them in Contacts, and shows there as Muted. **Muted and blocked**, at the end of Buzz's home page and on your own page, lists everyone and undoes either one. Their posts and conversation come back.
@@ -950,7 +951,8 @@ It gives your characters a life outside the scene, so messages arrive between ch
 - **Answering in your own words.** You can also just write back. Their next reply reads whether you clearly said yes or no, with no extra AI request, and the card says so with an **Undo**. A question, a joke or a maybe leaves the invitation open, and its buttons stay by the message box. If they suggest another place or time, that is a new card to answer.
 - **Dates and the story.** A date you both agree on goes to the story with its next reply, once. The card says whether the story knows yet. **Call it off** ends an agreed date, and tells the story if it had heard of it; the same goes for a date either of you calls off in the chat, and for unmatching. A new plan with the same place or the same time takes the place of the old one. To choose each time yourself, switch off **Send dates to the story by themselves** in the settings and use **Send to story** on the card. Dates agreed before this was added are not sent by themselves.
 - **An invitation that showed as raw text**, such as `[serious | The Pier | 6:00 PM]`, turns into a card by itself when you open Spark in that chat. If you had already answered it, press **Accept** or **Not this time** once; that sends no message.
-- **Unmatch and block.** Press **...** on a card or in a chat. **Unmatch** ends the chat for good; people can unmatch you too. **Block** also takes them off Buzz and stops their texts; undo it in Contacts, where they show as Muted.
+- **What they remember.** In a chat they are given your last 30 messages, what they know of the story, and the Cognition memories that fit what you just wrote. Older messages come back only with **Vectors**, **Spark** on (off to start with), and only to that same person. See [Vectors](#vectors).
+- **Unmatch and block.** Press **...** on a card or in a chat. **Unmatch** ends the chat for good, and what Vectors remembered of it is deleted; people can unmatch you too. **Block** also takes them off Buzz and stops their texts; undo it in Contacts, where they show as Muted.
 - **Settings** (phone settings, **Spark, the dating app**): switch it off, choose whether agreed dates go to the story by themselves (on at first), whether people come by themselves or only when you ask, and **How often people use Spark**: **Rarely**, **Now and then**, **Regularly** (the default), **Often** or **All the time**. A preset sets how often somebody likes you, writes or asks you out, the most a day, and how readily they ask for dates. **My own numbers** lets you set all three. The busier presets use more AI requests. Matches, chats and likes belong to the open chat.
 
 ### What you will see
@@ -1696,7 +1698,24 @@ A status line for each kind of memory, saying whether it is searched and why it 
 - **Entries Per Request**: how many entries are sent to the search service at a time while remembering, from 1 to 50.
 - **Keep Model Loaded**: asks the search service to keep the model in memory.
 
-The page also has memory kinds for **Rivalry**, **Combat**, **Games** and **Phone**. Each kind has its own settings.
+The page also has memory kinds for **Rivalry**, **Combat**, **Games**, **Phone**, **Buzz**, **Spark** and **Cognition**. Each kind has its own switch, off to start with, and its own settings.
+
+### Buzz and Spark
+
+- **Buzz**: remembers the posts and replies of the open chat. A post that matters comes back to the main story when somebody the scene is about can have seen it, and to people writing on Buzz. The story is told who can have seen it and who cannot. Nothing comes back from people you muted or blocked, or who are not on the phone in this chat.
+- **Spark**: remembers your Spark chats, ten messages to a memory, a list for each person. They come back only to that person: in your Spark chat, when they are older than the last 30 messages, and in that person's own texts to you. They never go to the story, a group or anybody else.
+- Both need the **Phone** module to be on. The bin forgets an entry without taking it off Buzz or Spark. Unmatching somebody, or deleting the SillyTavern chat, deletes what was remembered of it.
+- Buzz keeps the newest 200 posts of all chats together, and Spark the newest 120 messages of each chat. Older ones are gone from the phone, and from the vectors with them.
+
+### What is kept where
+
+| What | Where it is remembered |
+|---|---|
+| What happens in the story, feelings, families, circles | Cognition |
+| Fights, games, and who won | Vectors (**Combat**, **Games**, **Rivalry**) |
+| Phone texts, Buzz posts, Spark chats | Vectors (**Phone**, **Buzz**, **Spark**) |
+
+Buzz posts and Spark chats are not copied into Cognition, so they are not told twice. When something from them happens in the story, such as a date, Cognition remembers it from there. With the talk of a fight or game brought back, its rivalry record is left out of that reply.
 
 ### Tips and gotchas
 

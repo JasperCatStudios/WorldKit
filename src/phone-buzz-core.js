@@ -246,9 +246,9 @@ export const BUZZ_SYSTEM = 'You write posts for Buzz, a social app on the phones
 /**
  * The request for a batch of posts.
  * @param {{ posters: { name: string, card: string, story: string, pics: string[] }[], recent?: { by: string, text: string }[],
- *   others?: string[], player?: string, why?: string, replies?: boolean, lang?: string, photos?: number }} o   photos: how many posts may come with a life photo
+ *   others?: string[], player?: string, why?: string, replies?: boolean, lang?: string, photos?: number, earlier?: string }} o   photos: how many posts may come with a life photo; earlier: older posts that may matter (src/vectors.js)
  */
-export function postPrompt({ posters, recent = [], others = [], player = 'the player', why = 'events', replies = true, lang = 'English', photos = 0 }) {
+export function postPrompt({ posters, recent = [], others = [], player = 'the player', why = 'events', replies = true, lang = 'English', photos = 0, earlier = '' }) {
     const people = posters.map(p => {
         const pics = p.pics.length ? `\nPictures in ${p.name}'s own phone gallery they may post (at most one, only if it fits):\n${p.pics.map((d, i) => `  [pic ${i + 1}] ${d}`).join('\n')}` : '';
         return `### ${p.name}\n${str(p.card, 1500)}\nWhat ${p.name} knows of the story lately:\n${p.story || '(nothing new: they post about their own day)'}${pics}`;
@@ -261,7 +261,7 @@ export function postPrompt({ posters, recent = [], others = [], player = 'the pl
     const replyRule = replies
         ? `\nUnder a post, 0 to 2 replies may follow from other people, each on its own line starting with "> @Name:". Replies may only come from: ${repliers.join(', ')}.`
         : '';
-    return `${people}${feed}\n\n[Write Buzz posts now, in ${lang}. ${rule} ${player} is the player: people may mention or tag them, but never write as them.\n`
+    return `${people}${earlier ? `\n\n${earlier}` : ''}${feed}\n\n[Write Buzz posts now, in ${lang}. ${rule} ${player} is the player: people may mention or tag them, but never write as them.\n`
         + `Format, nothing else: each post on its own line as "@Name: the post", one to three sentences. To post a picture, end the post with its tag, like [pic 2].${lifeBuzzRule(photos)}${replyRule}]`;
 }
 
@@ -305,16 +305,31 @@ export function parsePosts(text, posters, { others = [], picCount = () => 0 } = 
 /**
  * The request for replies under one post, after the player replied or posted.
  * @param {{ post: { by: string, text: string, picText?: string, replies: { by: string, text: string }[] }, from: string[],
- *   cards: string, player: string, lang?: string }} o
+ *   cards: string, player: string, lang?: string, knows?: { name: string, story: string }[], story?: string, earlier?: string }} o
+ *   knows: what each of them knows of the story, theirs alone; story: its last lines, for everybody; earlier: older posts that may matter
  */
-export function replyPrompt({ post: p, from, cards, player, lang = 'English', seen = false }) {
+export function replyPrompt({ post: p, from, cards, player, lang = 'English', seen = false, knows = [], story = '', earlier = '' }) {
     const pic = p.pic || p.picText ? ` [picture${p.picText ? `: ${p.picText}` : ''}]` : '';
     const thread = [`@${p.by}: ${p.text}${pic}`, ...p.replies.map(r => `> @${r.by}: ${r.text}`)].join('\n');
     const look = !pic ? ''
         : seen ? ' The post\'s picture is attached to this request and you can see it: react to what is actually in it where that fits, with a specific detail.'
             : ' The post has a picture, described in brackets: react to it where that fits.';
-    return `${cards}\n\nA post on Buzz and its replies so far:\n${thread}\n\n[Write the next replies now, in ${lang}: 1 or 2 short replies, each on its own line, starting with who is replying: ${from.map(n => `"> @${n}: "`).join(' or ')}. `
-        + `They may only come from: ${from.join(', ')}. Answer what ${player} wrote last, in character.${look} ${player} does not reply here: no line starts with "> @${player}:".]`;
+    const mine = knows.filter(k => k.story).map(k => `What ${k.name} knows of the story lately:\n${k.story}`);
+    const about = [cards, ...mine, story ? `The story lately:\n${story}` : '', earlier].filter(Boolean).join('\n\n');
+    const rule = !mine.length ? '' : from.length > 1 ? ' Each knows only what stands under their own name: nobody uses or hints at what only another of them knows.' : ` ${from[0]} uses only what ${from[0]} knows.`;
+    return `${about}\n\nA post on Buzz and its replies so far:\n${thread}\n\n[Write the next replies now, in ${lang}: 1 or 2 short replies, each on its own line, starting with who is replying: ${from.map(n => `"> @${n}: "`).join(' or ')}. `
+        + `They may only come from: ${from.join(', ')}. Answer what ${player} wrote last, in character.${rule}${look} ${player} does not reply here: no line starts with "> @${player}:".]`;
+}
+
+/** Characters of the story one reply request carries, shared by everybody who answers in it. */
+export const REPLY_STORY = 3000;
+/** A person's part of it: the newest lines, whole ones where there are any. */
+export function storyShare(text, people, room = REPLY_STORY) {
+    const max = Math.floor(room / Math.max(1, people));
+    const t = String(text || '');
+    if (t.length <= max) return t;
+    const cut = t.slice(-max); const at = cut.indexOf('\n');
+    return at >= 0 && at < cut.length - 1 ? cut.slice(at + 1) : cut;
 }
 
 /** Reads replies: allowed names only, at most two, none from the player. */
