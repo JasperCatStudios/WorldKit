@@ -1,6 +1,7 @@
 import {
     normalizeSpark, sparkSettings, chatState, personIn, personFor, deckOf, likesOf, requestsOf, matchesOf, waitingOf, passedOf, newsOf,
-    likeThem, passThem, bringBack, theyDecide, theyLike, acceptRequest, unmatch, say, askDate, answerDate, openDate, dateWords, dateReport,
+    likeThem, passThem, bringBack, theyDecide, theyLike, acceptRequest, unmatch, say, askDate, answerDate, openDate, dateWords, agreedDate,
+    callOff, canUndo, undoWords, tellDate, wroteSince, isRepeat, mendDates, storyNews, newsText, newsTold,
     decidingNow, sparkDue, countMove, pickAdmirers, sparkLine, SPARK_SYSTEM, bioPrompt, decidePrompt, admirerPrompt, chatPrompt,
     parseBios, parseDecisions, parseAdmirers, parseChat, DATE_KINDS, KIND_WORDS, KIND_NOTES, BIO_MAX, SPARK_PACES, DATE_PACES, MATCH_MOVES,
 } from '../../src/phone-spark-core.js';
@@ -26,7 +27,7 @@ import { waitsForPress } from '../../src/ui-edit-guard.js';
  * @param {() => Promise<{ id: string, name: string }[]>} deps.places Explore's places
  * @param {(placeId: string, who: string) => Promise<boolean>} deps.openMap
  * @param {(e: { kind: string, key: string, names: string[], text?: string }) => void} [deps.notify] a like, a match or words for the player
- * @param {(text: string) => boolean} deps.tellStory gives the story model a line with the next reply
+ * @param {(source: { draw: () => object|null, spend: (drawn: object) => void }) => void} deps.feedStory where the story model gets the dates it has not heard of
  */
 export function createSpark(deps) {
     const esc = deps.esc;
@@ -47,7 +48,13 @@ export function createSpark(deps) {
     const live = (s) => Boolean(s && s.cfg && s.chats && s.bios && s.me && s.joined);
     const store = () => { const s = deps.settings(); if (!live(s.spark)) s.spark = normalizeSpark(s.spark); return s.spark; };
     const cfg = () => sparkSettings(store().cfg);
-    const state = () => chatState(store(), deps.chatId());
+    const mended = new WeakSet();   // chats whose raw invitations have been turned into cards
+    const state = () => {
+        const s = chatState(store(), deps.chatId());
+        if (!mended.has(s)) { mended.add(s); if (Object.values(s.people).reduce((n, p) => n + mendDates(p), 0)) deps.save(); }
+        return s;
+    };
+    const toStory = () => cfg().toStory;
     const player = () => deps.player() || 'You';
     /** The adult tick on the player's own card; without a card, the one kept here. */
     const joined = () => deps.meAdult() ?? store().joined[player()] === true;
@@ -63,6 +70,17 @@ export function createSpark(deps) {
     const scroller = () => host?.parentElement;
     const tell = (st, kind, names, text = '', more = {}) => { if (names.length && deps.on() && st === state()) deps.notify?.({ kind, key: kind === 'like' ? 'like' : names[0], names, text, count: names.length, ...more }); };
     const reading = (n) => deps.looking() && view === 'chat' && who === n;
+
+    // The story asks as each reply begins: the dates in this chat it has not heard of. The end of one is told of a blocked person too.
+    deps.feedStory({
+        draw: () => {
+            if (!deps.on() || !cfg().on || !deps.chatId() || !joined()) return null;
+            const here = new Set(people()); const dead = deps.dead();
+            const news = storyNews(state(), (n, on) => (on ? here.has(n) : deps.adult(n) && !dead.has(n.toLowerCase())));
+            return news.length ? { news, report: newsText(news, player()) } : null;
+        },
+        spend: ({ news }) => { newsTold(news); deps.save(); redraw(); },
+    });
 
     /* ---- asking the model ------------------------------------------------------------------ */
 
@@ -140,13 +158,19 @@ export function createSpark(deps) {
     async function answer(n, { first = false } = {}) {
         const p = personIn(state(), n);
         if (!p?.match) return;
-        const asked = openDate(p)?.who === 'me';
+        const open = openDate(p);
+        const asked = open?.who === 'me';
+        const judge = open?.who === 'them' && wroteSince(p, open);
         const r = await ask(n, async () => chatPrompt({ person: await about(n), me: mine(), thread: p.thread, places: places.map(x => x.name), first, dates: cfg().dates, lang: deps.lang() }), (out, st) => {
             const q = personIn(st, n);
             if (!q || !q.match) return;      // unmatched while they were writing
             const a = parseChat(out, n);
             if (a.unmatch) { unmatch(q); if (who === n && view === 'chat') { view = 'chats'; stack = []; } deps.toast('info', `${n} unmatched you on Spark.`); return; }
-            if (asked && a.answer) answerDate(q, 'them', a.answer === 'yes');
+            if (a.date && isRepeat(q, a.date)) a.date = null;
+            if (asked && a.answer) answerDate(q, 'them', a.answer === 'yes', { toStory: toStory() });
+            // what the player wrote answers the invitation they were asked about, unless a new plan came with it or a button was quicker
+            else if (judge && a.player && !a.date && openDate(q)?.ts === open.ts) answerDate(q, 'me', a.player === 'yes', { toStory: toStory(), words: true });
+            else if (!open && a.off) callOff(q, agreedDate(q), { words: true });
             const last = a.date ? a.texts.pop() || '' : '';
             for (const text of a.texts) say(q, 'them', text, now());
             if (a.date) { const at = places.find(x => x.name.toLowerCase() === a.date.place.toLowerCase()); askDate(q, 'them', { ...a.date, placeId: at?.id || '' }, last, now()); }
@@ -203,8 +227,19 @@ export function createSpark(deps) {
     }
     function settle(n, yes) {
         const p = personIn(state(), n);
-        if (!p || !answerDate(p, 'me', yes)) return;
+        const m = p && answerDate(p, 'me', yes, { toStory: toStory() });
+        if (!m) return;
+        // an old invitation, talked about long since: the press only settles it
+        if (m.date.late) { deps.save(); redraw(); return; }
         say(p, 'me', yes ? 'Yes. I will be there.' : 'Not this time.', now());
+        deps.save(); redraw(); toEnd();
+        void answer(n).then(toEnd);
+    }
+    function cancel(n, m) {
+        const p = personIn(state(), n);
+        if (!p || busy) { if (busy) deps.toast('info', 'Spark is still busy. Try again in a moment.'); return; }
+        if (!callOff(p, m)) return;
+        say(p, 'me', 'I have to call off our date.', now());
         deps.save(); redraw(); toEnd();
         void answer(n).then(toEnd);
     }
@@ -272,20 +307,27 @@ export function createSpark(deps) {
             return `<button type="button" class="rph-spk-conv${p.unread ? ' new' : ''}" data-do="chat" data-name="${esc(name)}"><span class="rph-spk-face">${picture(name)}</span><span><b>${esc(name)}</b><small>${esc(busy === name ? 'Typing…' : words)}</small></span>${p.unread ? `<em aria-label="${p.unread} new">${p.unread}</em>` : ''}</button>`;
         }).join('');
     }
-    function dateHtml(m, n, open) {
+    const answerRow = '<div class="rph-spk-row"><button type="button" class="rph-spk-btn" data-do="dateno">Not this time</button><button type="button" class="rph-spk-btn main" data-do="dateyes">Accept</button></div>';
+    const placeOf = (d) => d.placeId || places.find(x => d.place && x.name.toLowerCase() === d.place.toLowerCase())?.id || '';
+    function dateHtml(p, m, n, open) {
         const d = m.date; const theirs = m.who === 'them';
-        const head = d.state === 'yes' ? `You have a date with ${esc(n)}` : d.state === 'no' ? 'This date is off' : theirs ? `${esc(n)} asked you out` : `You asked ${esc(n)} out`;
-        const acts = d.state === 'asked' && open && theirs ? `<div class="rph-spk-row"><button type="button" class="rph-spk-btn" data-do="dateno">Not this time</button><button type="button" class="rph-spk-btn main" data-do="dateyes">Accept</button></div>`
-            : d.state === 'yes' ? `<div class="rph-spk-row">${d.placeId ? `<button type="button" class="rph-spk-btn" data-do="map" data-id="${esc(d.placeId)}">${icon('location-dot')} Map</button>` : ''}<button type="button" class="rph-spk-btn main" data-do="tell" data-ts="${m.ts}">Send to story</button></div>` : '';
-        return `<div class="rph-spk-date ${d.state}">${theirs && d.state !== 'no' ? `<div class="rph-spk-datepic">${picture(n)}</div>` : ''}<h3>${head}</h3><p>${esc(dateWords(d))}</p>${acts}</div>`;
+        const head = d.state === 'yes' ? `You have a date with ${esc(n)}` : d.moved ? 'This plan was changed' : d.state === 'no' ? 'This date is off' : theirs ? `${esc(n)} asked you out` : `You asked ${esc(n)} out`;
+        const known = { wait: 'The story hears of it with its next reply.', told: 'The story knows about it.', off: 'The story hears with its next reply that it is off.' }[d.story] || '';
+        const btn = (act, words, main = false) => `<button type="button" class="rph-spk-btn${main ? ' main' : ''}" data-do="${act}" data-ts="${m.ts}">${words}</button>`;
+        const at = d.state === 'yes' && placeOf(d);
+        const acts = d.state === 'asked' && open && theirs ? answerRow
+            : d.state === 'yes' ? `<div class="rph-spk-row wrap">${at ? `<button type="button" class="rph-spk-btn" data-do="map" data-id="${esc(at)}">${icon('location-dot')} Map</button>` : ''}${btn('calloff', 'Call it off')}${known ? '' : btn('tell', 'Send to story', true)}</div>` : '';
+        const undo = canUndo(p, m) ? `<p class="rph-spk-read">${d.was === 'yes' ? 'Called off, going by what was said.' : `Counted as a ${d.state === 'yes' ? 'yes' : 'no'} from what you wrote.`}</p><div class="rph-spk-row wrap">${btn('undo', 'Undo')}</div>` : '';
+        return `<div class="rph-spk-date ${d.state}">${theirs && d.state !== 'no' ? `<div class="rph-spk-datepic">${picture(n)}</div>` : ''}<h3>${head}</h3><p>${esc(dateWords(d))}</p>${known ? `<p class="rph-spk-read">${known}</p>` : ''}${acts}${undo}</div>`;
     }
     function chatHtml() {
         const p = personIn(state(), who);
         const open = openDate(p);
-        const bubbles = p.thread.map(m => `${m.text ? `<p class="rph-spk-msg ${m.who}">${esc(m.text)}</p>` : ''}${m.date ? dateHtml(m, who, m === open) : ''}`).join('');
+        const bubbles = p.thread.map(m => `${m.text ? `<p class="rph-spk-msg ${m.who}">${esc(m.text)}</p>` : ''}${m.date ? dateHtml(p, m, who, m === open) : ''}`).join('');
         return `<div class="rph-spk-chathead"><button type="button" class="rph-spk-face" data-do="person" data-name="${esc(who)}" aria-label="${esc(who)}'s profile">${picture(who)}</button><div><b>${esc(who)}</b><small>${busy === who ? 'Typing…' : deps.online(who) ? 'Active now' : 'Away'}</small></div>
             <button type="button" class="rph-spk-round" data-do="text" data-name="${esc(who)}" aria-label="Text ${esc(who)} in Messages" title="Text in Messages">${icon('comment-sms')}</button>${menuHtml(who, true)}</div>
             <div class="rph-spk-thread" role="log" aria-label="Chat with ${esc(who)}">${bubbles || `<p class="rph-spk-hint">You and ${esc(who)} matched. Say hello.</p>`}${busy === who ? '<p class="rph-spk-msg them" aria-hidden="true">…</p>' : ''}</div>
+            ${open?.who === 'them' && open !== p.thread.at(-1) && !asking ? `<div class="rph-spk-open"><p><b>${esc(who)} asked you out</b> ${esc(dateWords(open.date))}</p>${answerRow}</div>` : ''}
             ${asking ? askHtml() : `<div class="rph-spk-write"><textarea id="rph-spk-draft" class="text_pole" rows="1" maxlength="1000" aria-label="Message ${esc(who)}" placeholder="Message"></textarea><button type="button" class="rph-spk-round main" data-do="send" aria-label="Send">${icon('paper-plane')}</button><button type="button" class="rph-spk-btn light" data-do="ask">Ask out</button></div>`}`;
     }
     const askHtml = () => `<div class="rph-spk-ask"><h3>Ask ${esc(who)} out</h3>
@@ -375,6 +417,7 @@ export function createSpark(deps) {
     }
     const loadPlaces = () => { void deps.places().then(l => { places = l; if (asking) redraw(); }).catch(() => {}); };
 
+    const dateAt = (b) => personIn(state(), who)?.thread.find(x => x.date && String(x.ts) === b.dataset.ts);
     const DO = {
         tab: (b) => { stack = []; menu = false; asking = null; noting = false; shot = 0; view = b.dataset.tab; who = ''; redraw(); const box = scroller(); if (box) box.scrollTop = 0; ahead(); },
         shot: (b) => { const n = photosOf(target()).length; shot = (shot + Number(b.dataset.by) + n) % n; redraw(); },
@@ -396,7 +439,9 @@ export function createSpark(deps) {
         senddate: () => { void sendDate(who); },
         dateyes: () => settle(who, true), dateno: () => settle(who, false),
         map: (b) => { void deps.openMap(b.dataset.id, who).then(ok => { if (!ok) deps.toast('info', 'Switch Explore on in the Scene module to see it on the map.'); }); },
-        tell: (b) => { const m = personIn(state(), who)?.thread.find(x => x.date?.state === 'yes' && String(x.ts) === b.dataset.ts); if (m) deps.toast(...(deps.tellStory(dateReport(who, player(), m.date)) ? ['success', 'The next story reply will know about your date.'] : ['warning', 'Could not keep this for the story.'])); },
+        tell: (b) => { if (tellDate(dateAt(b)?.date)) { deps.save(); redraw(); deps.toast('success', 'The next story reply will know about your date.'); } },
+        calloff: (b) => cancel(who, dateAt(b)),
+        undo: (b) => { if (undoWords(personIn(state(), who), dateAt(b), { toStory: toStory() })) { deps.save(); redraw(); } },
         mine: (b) => { const p = deps.myGallery().find(x => x.id === b.dataset.id); if (p) { deps.markMine(p.id, !p.dating); redraw(); } },
         upload: (b) => { b.disabled = true; deps.uploadMine().catch(err => deps.toast('warning', `The photo was not added: ${String(err?.message || err)}`)).finally(() => { if (b.isConnected) b.disabled = false; redraw(); }); },
         mykind: (b) => { const k = b.dataset.kind; const had = mine().kinds; setMine({ kinds: DATE_KINDS.filter(x => (x === k ? !had.includes(k) : had.includes(x))) }); redraw(); },
@@ -461,6 +506,9 @@ export function createSpark(deps) {
         const set = (patch) => { store().cfg = sparkSettings({ ...cfg(), ...patch }); deps.save(); sync(); redraw(); };
         const lab = el('label', 'checkbox_label'); const on = el('input'); on.type = 'checkbox'; on.id = 'rph-spark-on';
         on.addEventListener('change', () => set({ on: on.checked })); lab.append(on, el('span', '', 'Spark on the phone'));
+        const storyLab = el('label', 'checkbox_label'); const story = el('input'); story.type = 'checkbox'; story.id = 'rph-spark-story';
+        story.addEventListener('change', () => set({ toStory: story.checked })); storyLab.append(story, el('span', '', 'Send dates to the story by themselves'));
+        const storyNote = el('small', 'notes', 'A date you both agree on goes to the story with its next reply, once, and so does calling it off. This uses no AI request of its own. Off: only with Send to story in the chat.');
         const whenLab = el('label', '', 'When people like you or write first'); whenLab.htmlFor = 'rph-spark-when';
         const when = el('select', 'text_pole'); when.id = 'rph-spark-when';
         when.append(new Option('By themselves, now and then', 'random'), new Option('Only when I ask', 'manual'));
@@ -483,8 +531,8 @@ export function createSpark(deps) {
         dates.addEventListener('change', () => set({ dates: dates.value }));
         datesBox.append(datesLab, dates); row.append(datesBox);
         hostEl.replaceChildren(el('div', 'rph-boxhead', 'Spark, the dating app'),
-            el('small', 'notes', 'Swipe, match, chat and go on dates. Only characters you ticked as adults are on it (Spark, Me, Choose who is on Spark), never anybody muted or in a faction switched off for the chat. Pictures marked Dating app photo in a WorldKit gallery show on the swipe page. Profiles, answers and messages each use the phone\'s connection.'), lab, whenLab, when, paceBox, row);
-        function sync() { const c = cfg(); on.checked = c.on; when.value = c.when; every.value = String(c.every); most.value = String(c.perDay); 
+            el('small', 'notes', 'Swipe, match, chat and go on dates. Only characters you ticked as adults are on it (Spark, Me, Choose who is on Spark), never anybody muted or in a faction switched off for the chat. Pictures marked Dating app photo in a WorldKit gallery show on the swipe page. Profiles, answers and messages each use the phone\'s connection.'), lab, storyLab, storyNote, whenLab, when, paceBox, row);
+        function sync() { const c = cfg(); on.checked = c.on; story.checked = c.toStory; when.value = c.when; every.value = String(c.every); most.value = String(c.perDay); 
             pace.value = c.pace; dates.value = c.dates;
             paceNote.textContent = `Somebody likes you, writes or asks you out about every ${c.every >= 120 ? `${Math.round(c.every / 6) / 10} hours` : `${c.every} minutes`}, at most ${c.perDay === 1 ? 'once' : `${c.perDay} times`} a day. They ask for dates ${{ rare: 'rarely', some: 'when it fits', often: 'readily' }[c.dates]}. Each time uses one AI request.`;
             paceBox.style.display = c.when === 'random' ? '' : 'none';

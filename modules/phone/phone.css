@@ -1599,6 +1599,9 @@ span.rph-buzz-ava { cursor: default; }
 .rph-spk-datepic { height: 130px; margin: -14px -14px 12px; }
 .rph-spk-date h3 { font-size: 18px; margin: 0; } .rph-spk-date p { margin: 3px 0 0; } .rph-spk-date .rph-spk-row { margin-top: 12px; }
 #rph-roster-body .rph-spk-date .rph-spk-btn:not(.main) { background: #ece6ee; color: #17121a; }
+.rph-spk-date .rph-spk-read { font-size: 13px; opacity: .8; } .rph-spk-date .rph-spk-row.wrap > .rph-spk-btn { flex: 1 1 auto; }
+.rph-spk-open { margin-top: 10px; padding: 11px 14px 12px; border-radius: 18px; background: var(--spk-box); } .rph-spk-open b { display: block; } .rph-spk-open .rph-spk-row { margin-top: 9px; }
+#rph-roster-body .rph-spk-open .rph-spk-btn:not(.main) { background: #45384b; }
 .rph-spk-write { position: sticky; bottom: 0; display: flex; align-items: center; gap: 6px; padding: 8px 0 10px; background: var(--spk-bg); }
 .rph-spk-write textarea { flex: 1; min-width: 0; resize: none; }
 .rph-spk-ask { display: flex; flex-direction: column; gap: 7px; margin: 0 -12px; padding: 14px 14px 16px; background: var(--spk-box); border-radius: 20px 20px 0 0; }

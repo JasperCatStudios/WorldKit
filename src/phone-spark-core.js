@@ -9,7 +9,7 @@
  * left out by the phone's own list of people.
  *
  * settings.spark = {
- *   cfg:    { on, when: 'random'|'manual', pace, every (real minutes), perDay, dates }   pace: a preset of the last three, or 'custom'
+ *   cfg:    { on, when: 'random'|'manual', pace, every (real minutes), perDay, dates, toStory }   pace: a preset of the three before toStory, or 'custom'
  *   joined: { player name: true }          the same tick for a player who has no card of their own
  *   me:     { player name: { bio, kinds: [] } }
  *   bios:   { name: { bio, kinds: [] } }   what people wrote about themselves, once, for every chat
@@ -18,7 +18,12 @@
  * Person = { me: ''|'like'|'pass', them: ''|'like'|'no', kind, ask, req, match (ms or 0), gone, unread, ts, thread: [Message] }
  *   ask   the player liked them or wrote, and they have not decided yet
  *   req   they wrote before any match, and the player has not answered
- * Message = { who: 'me'|'them', text, ts, sc, date?: { kind, place, placeId, when, state: 'asked'|'yes'|'no' } }
+ * Message = { who: 'me'|'them', text, ts, sc, date?: Asked }
+ * Asked = { kind, place, placeId, when, state: 'asked'|'yes'|'no' } and, only where it applies:
+ *   story   what the story knows of it: 'wait' goes with the next reply | 'told' | 'off' told, and now has to hear it is off | 'gone' heard that too
+ *   was     settled by what somebody wrote, not by a button: the state before, for Undo
+ *   off     it was agreed and then called off     moved  the ts of the plan that took its place     from  the plan it took the place of, until the story hears it
+ *   late    found in an old chat after the player had already written on
  */
 
 export const DATE_KINDS = Object.freeze(['fling', 'serious', 'friends']);
@@ -36,7 +41,7 @@ export const SPARK_PACES = Object.freeze({
 export const DATE_PACES = Object.freeze({ rare: 'Rarely', some: 'When it fits', often: 'Readily' });
 /** The chance that somebody already matched makes the move, rather than somebody new. */
 export const MATCH_MOVES = Object.freeze({ rare: 0.3, some: 0.5, often: 0.7 });
-export const SPARK_DEFAULTS = Object.freeze({ on: true, when: 'random', pace: 'regular', every: 45, perDay: 6, dates: 'some' });
+export const SPARK_DEFAULTS = Object.freeze({ on: true, when: 'random', pace: 'regular', every: 45, perDay: 6, dates: 'some', toStory: true });
 export const MAX_THREAD = 120;
 export const MAX_CHATS = 60;
 export const BIO_MAX = 240;
@@ -77,12 +82,15 @@ export function sparkSettings(raw) {
         on: typeof r.on === 'boolean' ? r.on : SPARK_DEFAULTS.on,
         when: SPARK_WHEN.includes(r.when) ? r.when : SPARK_DEFAULTS.when,
         pace, every, perDay, dates,
+        toStory: typeof r.toStory === 'boolean' ? r.toStory : SPARK_DEFAULTS.toStory,
     };
 }
 
 function normalizeDate(raw) {
     if (!isObj(raw)) return null;
-    return { kind: one(raw.kind, DATE_KINDS) || 'friends', place: str(raw.place, 80), placeId: str(raw.placeId, 80), when: str(raw.when, 80), state: one(raw.state, ['yes', 'no']) || 'asked' };
+    return { kind: one(raw.kind, DATE_KINDS) || 'friends', place: str(raw.place, 80), placeId: str(raw.placeId, 80), when: str(raw.when, 80), state: one(raw.state, ['yes', 'no']) || 'asked',
+        ...(one(raw.story, ['wait', 'told', 'off', 'gone']) ? { story: raw.story } : {}), ...(one(raw.was, ['asked', 'yes']) ? { was: raw.was } : {}),
+        ...(raw.off === true ? { off: true } : {}), ...(time(raw.moved) ? { moved: time(raw.moved) } : {}), ...(str(raw.from) ? { from: str(raw.from, 200) } : {}), ...(raw.late === true ? { late: true } : {}) };
 }
 function normalizeMessage(raw) {
     if (!isObj(raw)) return null;
@@ -167,7 +175,7 @@ export function say(p, who, text, { now = Date.now(), sc = null, date = null } =
     if (who === 'them') p.unread = Math.min(99, p.unread + 1);
     return m;
 }
-function makeMatch(p, now) { p.match = now; p.ask = false; p.req = false; p.me = 'like'; p.them = 'like'; p.ts = now; }
+function makeMatch(p, now) { p.match = now; p.ask = false; p.req = false; p.me = 'like'; p.them = 'like'; p.ts = now; mendDates(p); }
 
 /** The player likes them, with a note or without. 'match' when they already liked the player, else 'waiting'. */
 export function likeThem(p, { note = '', now = Date.now(), sc = null } = {}) {
@@ -191,22 +199,25 @@ export function theyDecide(p, { yes, kind = '', text = '', now = Date.now(), sc 
     if (!yes) { p.them = 'no'; return false; }
     if (kind) p.kind = kind;
     makeMatch(p, now);
-    if (text) say(p, 'them', text, { now, sc }); else p.unread = Math.max(1, p.unread);
+    if (text) { say(p, 'them', text, { now, sc }); mendDates(p); } else p.unread = Math.max(1, p.unread);
     return true;
 }
 /** They like the player, or write first. Anyone passed on, turned down or gone does nothing. */
 export function theyLike(p, { kind = '', text = '', now = Date.now(), sc = null }) {
     if (p.gone || p.match || p.me === 'pass' || p.them === 'no' || p.req || (p.them === 'like' && !text)) return '';
     if (kind) p.kind = kind;
-    if (p.me === 'like') { makeMatch(p, now); if (text) say(p, 'them', text, { now, sc }); else p.unread = 1; return 'match'; }
+    if (p.me === 'like') { makeMatch(p, now); if (text) { say(p, 'them', text, { now, sc }); mendDates(p); } else p.unread = 1; return 'match'; }
     p.them = 'like'; p.ts = now;
     if (!text) return 'like';
     p.req = true; say(p, 'them', text, { now, sc });
     return 'request';
 }
 export function acceptRequest(p, now = Date.now()) { if (!p.req || p.gone) return false; makeMatch(p, now); p.unread = 0; return true; }
-/** Unmatched, by either side: the chat goes, and neither sees the other here again. */
-export function unmatch(p, now = Date.now()) { Object.assign(p, normalizePerson({ gone: true, ts: now })); }
+/** Unmatched, by either side: the chat goes, and neither sees the other here again. Only a date the story was told of stays until the story hears of this too. */
+export function unmatch(p, now = Date.now()) {
+    const m = p.thread.findLast(x => (x.date?.state === 'yes' && (x.date.story === 'told' || x.date.from)) || x.date?.story === 'off');
+    Object.assign(p, normalizePerson({ gone: true, ts: now, thread: m ? [{ ...m, text: '', date: { ...m.date, state: 'no', off: true, story: 'off' } }] : [] }));
+}
 
 /** The date still waiting for an answer, and who asked. */
 export const openDate = (p) => p.thread.findLast(m => m.date?.state === 'asked') || null;
@@ -216,15 +227,92 @@ export const agreedDate = (p) => p.thread.findLast(m => m.date?.state === 'yes')
 export function askDate(p, who, date, text = '', { now = Date.now(), sc = null } = {}) {
     if (!p.match || p.gone) return null;
     const old = openDate(p); if (old) old.date.state = 'no';
-    return say(p, who, text, { now, sc, date: { ...date, state: 'asked' } });
+    return say(p, who, text, { now, sc, date: { ...date, kind: date.kind || p.kind, state: 'asked' } });
 }
-/** Answers the open date. Only the one who was asked can. */
-export function answerDate(p, who, yes) {
+/** A date changes its state, and with it what the story still has to hear. */
+function settleDate(d, state, toStory = false) {
+    const on = state === 'yes'; const was = d.state === 'yes';
+    d.state = state;
+    if (on === was) return;
+    if (on) d.story = d.story === 'off' ? (d.from ? 'wait' : 'told') : d.story === 'gone' || toStory ? 'wait' : '';
+    else d.story = d.story === 'told' || (d.story === 'wait' && d.from) ? 'off' : '';
+    if (!d.story) delete d.story;
+}
+const alike = (a, b) => Boolean(a) && str(a).toLowerCase() === str(b).toLowerCase();
+/** How many messages back an agreed date still counts as the plan being talked about. */
+const RECENT = 40;
+/**
+ * Answers the open date. Only the one who was asked can. `words`: told from what they wrote, so it can be undone.
+ * A plan with the same place or the same time as one agreed shortly before takes that one's place.
+ */
+export function answerDate(p, who, yes, { toStory = false, words = false } = {}) {
     const m = openDate(p);
     if (!m || m.who === who) return null;
-    m.date.state = yes ? 'yes' : 'no';
+    const old = yes && p.thread.slice(-RECENT).findLast(x => x !== m && x.date?.state === 'yes' && (alike(x.date.place, m.date.place) || alike(x.date.when, m.date.when)));
+    if (words) m.date.was = 'asked';
+    settleDate(m.date, yes ? 'yes' : 'no', toStory);
     if (yes) p.kind = m.date.kind;
+    if (old) {
+        settleDate(old.date, 'no'); old.date.moved = m.ts;
+        // both in one line to the story, when the new plan goes there
+        if (old.date.story === 'off' && m.date.story === 'wait') { m.date.from = old.date.from || dateWords(old.date); old.date.story = 'gone'; delete old.date.from; }
+    }
     return m;
+}
+/** An agreed date is off. */
+export function callOff(p, m, { words = false } = {}) {
+    if (m?.date?.state !== 'yes' || p.gone) return false;
+    settleDate(m.date, 'no'); m.date.off = true;
+    if (words) m.date.was = 'yes'; else delete m.date.was;
+    return true;
+}
+/** Only the newest date, and only while nothing but words settled it. */
+export const canUndo = (p, m) => Boolean(m?.date?.was) && p.thread.findLast(x => x.date) === m;
+/** Takes back what was read out of somebody's words; a plan it had taken the place of stands again. */
+export function undoWords(p, m, { toStory = false } = {}) {
+    if (!canUndo(p, m)) return false;
+    const d = m.date; const { was } = d;
+    settleDate(d, was, toStory); delete d.was; delete d.off;
+    const old = was === 'asked' && p.thread.find(x => x.date?.moved === m.ts);
+    if (old) {
+        // the story never heard of the change: for it the older plan was never off
+        if (d.from) { delete d.from; delete d.story; old.date.story = 'off'; }
+        settleDate(old.date, 'yes'); delete old.date.moved;
+    }
+    return true;
+}
+/** Send to story: goes with the next reply, once. False when it is going or gone already. */
+export function tellDate(d) {
+    if (d?.state !== 'yes' || d.story === 'wait' || d.story === 'told') return false;
+    d.story = 'wait';
+    return true;
+}
+/** The player wrote something after this message. */
+export const wroteSince = (p, m) => p.thread.slice(p.thread.indexOf(m) + 1).some(x => x.who === 'me');
+/** An invitation that only says again what is open, or what was agreed a moment ago. */
+export function isRepeat(p, d) {
+    const same = (x) => ['kind', 'place', 'when'].every(k => !x[k] || !d[k] || alike(x[k], d[k]));
+    const open = openDate(p);
+    return Boolean((open?.who === 'them' && same(open.date)) || p.thread.slice(-12).some(x => x.date?.state === 'yes' && same(x.date)));
+}
+/**
+ * Invitations that stand in a chat as raw text, from before they were read, become cards in their place. Only the newest can
+ * still be open, and nobody's answer is guessed. @returns {number} how many
+ */
+export function mendDates(p) {
+    if (!p?.match || p.gone) return 0;
+    let n = 0;
+    p.thread.forEach((m, i) => {
+        if (m.who !== 'them' || m.date || !m.text) return;
+        const { text, date } = takeDates(m.text);
+        if (!date) return;
+        const later = p.thread.slice(i + 1).some(x => x.date || takeDates(x.who === 'them' ? x.text : '').date);
+        if (!later) { const old = openDate(p); if (old) old.date.state = 'no'; }
+        m.text = str(text, 1200);
+        m.date = normalizeDate({ ...date, kind: date.kind || p.kind, state: later ? 'no' : 'asked', late: !later && wroteSince(p, m) });
+        n++;
+    });
+    return n;
 }
 export function dateWords(d) {
     return [KIND_WORDS[d.kind], d.place, d.when].filter(Boolean).join(' · ');
@@ -282,14 +370,20 @@ export function admirerPrompt({ people, me, lang = 'English' }) {
 }
 /** @param {{ person: object, me: object, thread: object[], places?: string[], first?: boolean, lang?: string }} o `first`: they write by themselves, nobody has asked them anything */
 export function chatPrompt({ person, me, thread, places = [], first = false, dates = 'some', lang = 'English' }) {
-    const lines = thread.slice(-30).map(m => `${m.who === 'me' ? me.name : person.name}: ${[m.text, m.date ? `(asks for a date: ${dateWords(m.date)}; ${{ asked: 'not answered yet', yes: 'accepted', no: 'turned down' }[m.date.state]})` : ''].filter(Boolean).join(' ')}`).join('\n');
+    const lines = thread.slice(-30).map(m => `${m.who === 'me' ? me.name : person.name}: ${[m.text, m.date ? `(asks for a date: ${dateWords(m.date)}; ${m.date.moved ? 'changed to another plan' : m.date.off ? 'agreed, then called off' : { asked: 'not answered yet', yes: 'accepted', no: 'turned down' }[m.date.state]})` : ''].filter(Boolean).join(' ')}`).join('\n');
     const last = thread.findLast(m => m.date?.state === 'asked');
     const asked = last && last.who === 'me';
+    const waits = last && !asked;
+    const judge = waits && wroteSince({ thread }, last);
+    const agreed = !last && thread.slice(-RECENT).findLast(m => m.date?.state === 'yes');
+    const form = `in exactly this form, with the word DATE first and the brackets around it: [DATE KIND | place | when]. For example: [DATE serious | ${places[0] || 'The Old Pier'} | tonight at nine]. ${KIND_RULE}${places.length ? ` The place is one of: ${places.slice(0, 40).join('; ')}.` : ''}`;
     return [block(person), profileWords(me), `They matched on Spark. Their chat so far:\n${lines || '(nothing yet)'}`,
         `${first ? `${person.name} writes to the player by themselves now` : `${person.name} answers now`}. Write in ${lang}: one to three short messages, each on its own line, only what ${person.name} types, with no name in front.`,
         asked ? `The player's question about a date is open. ${person.name} must answer it the way they really would: put [YES] or [NO] alone on the last line. Saying no and offering another time or another kind of date is fine.`
-            : `${{ rare: 'Rarely, and only once they know each other well,', often: 'As soon as the chat goes well enough, if it is at all like them,' }[dates] || 'Only when it fits who they are and how the chat is going,'} ${person.name} may ask the player out, with this alone on the last line: [DATE KIND | place | when]. ${KIND_RULE}${places.length ? ` The place is one of: ${places.slice(0, 40).join('; ')}.` : ''}`,
-        `If ${person.name} has had enough of the player, they may unmatch, with [UNMATCH] alone on the last line. That is rare.`].join('\n\n');
+            : waits ? `${person.name} has asked the player out (${dateWords(last.date)}) and must not ask the same again.${judge ? ` Read what the player wrote since. If it is clearly a yes to that date, put [PLAYER YES] alone on the last line; if it is clearly a no, put [PLAYER NO]. If it is a joke, a question, a maybe, or about something else, put neither.` : ''} Only if ${person.name} now wants another plan instead, put the whole new plan alone on the last line, ${form}`
+                : `${{ rare: 'Rarely, and only once they know each other well,', often: 'As soon as the chat goes well enough, if it is at all like them,' }[dates] || 'Only when it fits who they are and how the chat is going,'} ${person.name} may ask the player out, with this alone on the last line, ${form}`,
+        agreed ? `They have agreed on a date: ${dateWords(agreed.date)}. Do not ask for the same one again. Only if ${person.name} or the player clearly calls it off now, put [DATE OFF] alone on the last line.` : '',
+        `If ${person.name} has had enough of the player, they may unmatch, with [UNMATCH] alone on the last line. That is rare.`].filter(Boolean).join('\n\n');
 }
 
 /* ---- reading the answers ----------------------------------------------------------------- */
@@ -329,22 +423,67 @@ export function parseAdmirers(out, names) {
     }
     return res;
 }
-/** @returns {{ texts: string[], answer: ''|'yes'|'no', date: object|null, unmatch: boolean }} */
+/** The ways a kind of date is written when it stands alone between bars. Stricter than kindFrom, which reads any answer to "what kind". */
+const KIND_ALONE = /^(?:an? |just )?(?:casual|fling|serious|romantic|friends|friendly|platonic)(?: (?:date|fling|meeting|meet-?up|hang-?out|outing|dinner))?$/i;
+const TIME_WORDS = new Set(('at on around about by this next the in after before from tonight today tomorrow noon midday midnight dusk dawn sunset sunrise sundown morning afternoon evening night weekend lunchtime '
+    + 'am pm a p m oclock o clock sharp hour hours minutes half past quarter to later now soon one two three four five six seven eight nine ten eleven twelve '
+    + 'monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december').split(' '));
+const isTime = (s) => { const w = s.toLowerCase().replace(/['’]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean); return w.length > 0 && w.every(x => TIME_WORDS.has(x) || /^\d+(?:st|nd|rd|th|am|pm|h)?$/.test(x)); };
+/**
+ * What stands between brackets, read as an invitation: "DATE serious | The Pier | at nine", and the ways models get it wrong (no
+ * DATE, the kind in full, labels, another order, a part missing). Null when it is none. Without the word DATE it needs bars and a
+ * kind of date by itself between them. `bars`: only with bars, for what may just as well be ordinary words.
+ */
+function dateFrom(inside, bars = false) {
+    const s = inside.replace(/[*`]/g, '').trim()
+        .replace(/^asks? (?:you |the player )?(?:out|for a date)\s*:\s*/i, 'date: ').replace(/;\s*(?:not answered yet|accepted|turned down)$/i, '');
+    const word = /^date(?: (?:invite|invitation|request|plan))?(?![\p{L}\p{N}'’-])\s*([:|·•]?)\s*/iu.exec(s);
+    const rest = word ? s.slice(word[0].length).trim() : s;
+    const barred = /[|·•]/.test(rest) || word?.[1] === '|';
+    if (!barred && (bars || !word)) return null;
+    if (word && !rest) return { kind: '', place: '', placeId: '', when: '' };
+    const parts = rest.split(barred ? /[|·•]/ : /[;,]|\s[–—-]\s/).map(x => x.trim().replace(/^(?:kind|type|place|where|location|when|time)\s*[:=]\s*/i, '').replace(/^kind\s+/i, '').replace(/^["“](.*)["”]$/, '$1').replace(/^(?:kind|place|when|where|time)$/i, '').trim());
+    // "[date night at home]" is only words
+    if (!barred && !word[1] && !/^DATE/.test(s) && !KIND_ALONE.test(parts[0])) return null;
+    let at = parts.findIndex(x => KIND_ALONE.test(x));
+    let kind = at >= 0 ? kindFrom(parts[at]) : '';
+    if (!word) {
+        const others = parts.filter((x, i) => x && i !== at);
+        if (at < 0 || !others.length || parts.length > 5 || (at > 0 && !others.some(isTime))) return null;
+    } else if (at < 0) {
+        // "serious date at the pier"
+        const m = /^(?:an? )?(casual|fling|serious|romantic|friends|friendly|platonic)\b(?: date| fling)?(?:,? (?:at|in) )?(.*)$/i.exec(parts[0]);
+        if (m) { kind = kindFrom(m[1]); parts[0] = m[2].trim(); if (!parts[0]) at = 0; }
+    }
+    const left = parts.filter((_, i) => i !== at);
+    const full = left.filter(Boolean);
+    const i = left.length === 2 && !left[0] ? -1 : full.findIndex(x => !isTime(x));
+    return { kind, place: str(i < 0 ? '' : full[i], 80), placeId: '', when: str(full.filter((_, n) => n !== i).join(', '), 80) };
+}
+/** Takes every invitation out of what somebody wrote. @returns {{ text: string, date: object|null }} the last one, its kind '' when it was not said */
+export function takeDates(written, lead = null) {
+    let date = null;
+    const take = (d) => { if (d && (d.kind || d.place || d.when)) date = d; return Boolean(d); };
+    const text = String(written ?? '')
+        .replace(/\[([^[\]\n]*)\]|【([^】\n]*)】|\(([^()\n]*)\)|\{([^{}\n]*)\}|<([^<>\n]*)>/g, (all, a, b, c, d, e) => (take(dateFrom(a ?? b ?? c ?? d ?? e, a === undefined && b === undefined)) ? '' : all))
+        .split(/\r?\n/).map(l => (take(dateFrom((lead ? l.trim().replace(lead, '') : l).replace(/^[\s>*•"“[({<-]+/, '').replace(/[\s*"”\])}>]+$/, ''), true)) ? '' : l))
+        .filter(l => !/^[\s*_`"“”]*$/.test(l)).join('\n');
+    return { text, date };
+}
+/** @returns {{ texts: string[], answer: ''|'yes'|'no', player: ''|'yes'|'no', off: boolean, date: object|null, unmatch: boolean }} `player`: how the player's own words answer an open invitation; a date's kind may be '' */
 export function parseChat(out, name) {
-    const res = { texts: [], answer: '', date: null, unmatch: false };
-    const text = String(out ?? '').replace(/\[([^\]\n]*)\]/g, (all, inside) => {
+    const res = { texts: [], answer: '', player: '', off: false, date: null, unmatch: false };
+    const said = String(out ?? '').replace(/\[([^\]\n]*)\]/g, (all, inside) => {
         const s = inside.trim();
-        if (/^(yes|accept)$/i.test(s)) { res.answer = 'yes'; return ''; }
-        if (/^(no|decline)$/i.test(s)) { res.answer = 'no'; return ''; }
+        const m = /^(?:(player)(?:'s answer| says| said)?\s*[:|]?\s*|date\s*[:|]?\s*)?(yes|accept(?:s|ed)?|no|declined?|declines)$/i.exec(s);
+        if (m) { res[m[1] ? 'player' : 'answer'] = /^[ya]/i.test(m[2]) ? 'yes' : 'no'; return ''; }
+        if (/^date\s*[:|]?\s*(?:is\s+)?(?:off|cancell?ed|called off)$/i.test(s)) { res.off = true; return ''; }
         if (/^unmatch$/i.test(s)) { res.unmatch = true; return ''; }
-        if (/^date\b/i.test(s)) {
-            const [kind, place, when] = s.replace(/^date\b\s*[:|]?\s*/i, '').split('|');
-            if (kindFrom(kind)) res.date = { kind: kindFrom(kind), place: str(place, 80), placeId: '', when: str(when, 80) };
-            return '';
-        }
         return all;
     });
     const lead = new RegExp(`^@?${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:\\s*`, 'i');
+    const { text, date } = takeDates(said, lead);
+    res.date = date;
     res.texts = text.split(/\r?\n/).map(l => unquote(l.trim().replace(lead, ''))).filter(Boolean).slice(0, 3);
     return res;
 }
@@ -360,5 +499,22 @@ export function sparkLine(p, name, player) {
 /** The agreed date as the story is told it. */
 export function dateReport(name, player, d) {
     const kind = { fling: 'a casual fling, with no promises', serious: 'a serious date', friends: 'time together as friends, nothing romantic' }[d.kind];
-    return `${player} and ${name} matched on the dating app Spark and agreed to meet: ${[kind, d.place ? `at ${d.place}` : '', d.when].filter(Boolean).join(', ')}. They both said yes to it. It has not happened yet.`;
+    return `${player} and ${name} matched on the dating app Spark and agreed to meet: ${[kind, d.place ? `at ${d.place}` : '', d.when].filter(Boolean).join(', ')}. They both said yes to it. It has not happened yet.${d.from ? ` This takes the place of their earlier plan (${d.from}).` : ''}`;
+}
+/** A date the story was told of, and that is off now. */
+export function offReport(name, player, d, gone = false) {
+    const plan = d.from || dateWords(d);
+    return gone ? `${player} and ${name} are no longer matched on the dating app Spark. If the date they had agreed on (${plan}) has not happened yet, it is off.`
+        : `The date that ${player} and ${name} had agreed on through the dating app Spark (${plan}) is called off. They both know.`;
+}
+/** What the story has yet to hear in this chat, oldest first. `may(name, on)`: whether a date with them, or (on: false) the end of one, may be told. */
+export function storyNews(state, may = () => true) {
+    const out = [];
+    for (const [name, p] of Object.entries(state?.people || {})) for (const m of p.thread) if (['wait', 'off'].includes(m.date?.story) && may(name, m.date.story === 'wait')) out.push({ name, p, m });
+    return out.sort((a, b) => a.m.ts - b.m.ts);
+}
+export const newsText = (news, player) => news.map(({ name, p, m }) => (m.date.story === 'wait' ? dateReport(name, player, m.date) : offReport(name, player, m.date, p.gone))).join('\n');
+/** It has gone out. */
+export function newsTold(news) {
+    for (const { p, m } of news) { m.date.story = m.date.story === 'wait' ? 'told' : 'gone'; delete m.date.from; if (p.gone) p.thread = []; }
 }

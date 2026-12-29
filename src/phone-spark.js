@@ -1,11 +1,11 @@
-import { getSettings, saveSettings } from './settings.js';
+import { saveSettings } from './settings.js';
 import { cardNamed } from './who.js';
 import { getPlayerCard } from './status-logic.js';
 import { pickAndProcessImages } from './utils.js';
 import { galleryOf, addGalleryPicture, saveGalleryEntry } from './gallery.js';
 import { galleryNameOf } from './ui-gallery.js';
 import { datingPhotos, describeForAI, isShownImagePath, withDating } from './gallery-core.js';
-import { queueResult, armResult } from './result-runtime.js';
+import { setResultSource } from './result-runtime.js';
 
 /**
  * Spark, the phone's dating app (fork): what it reads and writes of the rest of WorldKit. The rules are in
@@ -63,9 +63,5 @@ export async function uploadSparkPhoto() {
     return true;
 }
 
-/** Tells the story model of an agreed date with its next reply. A result already waiting goes along with it. */
-export function tellSparkDate(text) {
-    if (!getSettings() || !queueResult('activities', text, { force: true, append: true })) return false;
-    armResult('activities', true);
-    return true;
-}
+/** Agreed dates go to the story model with its next reply: `draw` gives what it has not heard, `spend` is called once it has gone. */
+export const feedSparkDates = ({ draw, spend }) => setResultSource('spark', { draw, spend, asked: true });

@@ -664,12 +664,12 @@ test('Spark: only ticked adults, a like answered, a chat, a date and a block', a
     assert.match(layer().querySelector('.rph-notice').textContent, new RegExp(`You matched with ${first}`), 'a notification tells of the match');
     roster().querySelector('[data-tab="chats"]').click(); await settle(); await until(/Took you long enough/);
     await press('chat', first); assert.match(roster().textContent, /Took you long enough/);
-    // a date the other way round: asked out in the chat, accepted, and sent to the story
+    // a date the other way round: asked out in the chat, accepted, and on its way to the story
     answers.push('Then come out with me.\n[DATE fling | The Pier | at nine]');
     const box = roster().querySelector('#rph-spk-draft'); change(box, 'Hello you'); await press('send'); await until(/asked you out/);
     assert.match(roster().textContent, /Casual fling · The Pier · at nine/);
     answers.push('Good.'); await press('dateyes'); await until(/You have a date with/); await until(/Good\./);
-    await press('tell'); assert.ok(toasts.some(x => /know about your date/.test(x)));
+    assert.match(roster().textContent, /hears of it with its next reply/); assert.equal(roster().querySelector('[data-do="tell"]'), null, 'it goes to the story by itself');
     // and the player asks
     await press('ask'); [...roster().querySelectorAll('.rph-spk-kind')].find(b => b.dataset.kind === 'serious').click(); await settle();
     change(roster().querySelector('#rph-spk-place'), 'Library'); answers.push('Not yet.\n[NO]'); await press('senddate'); await until(/This date is off/);
@@ -686,6 +686,7 @@ test('Spark settings: a preset for how often, and own numbers', () => {
     change(pace, 'often'); assert.equal(cfg().every, 20); assert.equal(cfg().dates, 'often'); assert.match($id('rph-spark-set').textContent, /every 20 minutes, at most 12 times a day/);
     change(pace, 'custom'); assert.equal(row.style.display, ''); assert.equal($id('rph-spark-every').value, '20');
     change($id('rph-spark-every'), '33'); change($id('rph-spark-dates'), 'rare'); assert.equal(cfg().every, 33); assert.equal(cfg().dates, 'rare');
+    const story = $id('rph-spark-story'); assert.equal(story.checked, true, 'dates go to the story by themselves'); change(story, false); assert.equal(cfg().toStory, false); change(story, true); assert.equal(cfg().toStory, true);
     change($id('rph-spark-when'), 'manual'); assert.equal(pace.parentElement.style.display, 'none'); assert.equal(row.style.display, 'none');
     change($id('rph-spark-when'), 'random'); change(pace, 'regular'); assert.equal(cfg().every, 45);
     assert.deepEqual(errors, []);

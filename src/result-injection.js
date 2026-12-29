@@ -23,6 +23,7 @@ export const DEFAULT_RESULT_INSTRUCTIONS = Object.freeze({
     levelup: 'The characters named above have grown from what they have been through. Show it only through the story itself, if it fits: a new steadiness, skill, confidence or ease in how they move and fight, and they or the others may notice it or reflect on how far they have come. Never mention levels, ranks, points, experience numbers or game mechanics, and never say they "levelled up". <<user>> may notice it too.',
     knives: DEFAULT_KNIVES_INSTRUCTION,
     activities: 'Tell how they spent that time: how it began, a moment or two that stood out, and how it ended, with what they made, learned or went through. If the report says how long it took, that much story time has passed: move the hour, the light and the date on to match.',
+    spark: 'This is news from their phones, and true in the story now. Keep to the place and the time. A date that is agreed has not begun: do not skip ahead to it. Until the story gets there, those who know may think of it, get ready for it or bring it up, and when the time comes it happens as agreed, unless <<user>> decides otherwise. A date that is off does not happen. Nobody else knows unless they were told.',
     games: 'Tell how the game went: how they sat down to it, a moment or two that stood out, and who won. Use what was said at the table. Then how they take it.',
 });
 

@@ -19,14 +19,20 @@ import { drawKnife, spendKnife } from './knives-runtime.js';
  * result-injection.js.
  */
 
-// 'knives' has no stored report: a knife is drawn from the characters in the scene at the moment it fires.
-export const RESULT_IDS = Object.freeze(['combat', 'games', 'levelup', 'knives', 'activities']);
-const KEYS = { combat: 'sillynpc_combat_result', games: 'sillynpc_games_result', levelup: 'sillynpc_levelup_result', knives: 'sillynpc_knives_result', activities: 'sillynpc_activities_result' };
-const NAMES = { combat: 'Worldkit - Combat Result', games: 'Worldkit - Game Result', levelup: 'Worldkit - Level Up', knives: 'Worldkit - Twist', activities: 'Worldkit - Activity Result' };
-const NOTICES = { combat: 'The combat result', games: 'The game result', levelup: 'The level-up', knives: 'A twist', activities: 'The activity result' };
+// 'knives' has no stored report: a knife is drawn from the characters in the scene at the moment it fires. Nor has 'spark':
+// the dates of the open chat that the story has not heard of are looked up then.
+export const RESULT_IDS = Object.freeze(['combat', 'games', 'levelup', 'knives', 'activities', 'spark']);
+const KEYS = { combat: 'sillynpc_combat_result', games: 'sillynpc_games_result', levelup: 'sillynpc_levelup_result', knives: 'sillynpc_knives_result', activities: 'sillynpc_activities_result', spark: 'sillynpc_spark_result' };
+const NAMES = { combat: 'Worldkit - Combat Result', games: 'Worldkit - Game Result', levelup: 'Worldkit - Level Up', knives: 'Worldkit - Twist', activities: 'Worldkit - Activity Result', spark: 'Worldkit - Spark Dates' };
+const NOTICES = { combat: 'The combat result', games: 'The game result', levelup: 'The level-up', knives: 'A twist', activities: 'The activity result', spark: 'News of a date' };
 
-const since = { combat: Infinity, games: Infinity, levelup: Infinity, knives: Infinity, activities: Infinity };   // replies since it last went; not saved
+const since = { combat: Infinity, games: Infinity, levelup: Infinity, knives: Infinity, activities: Infinity, spark: Infinity };   // replies since it last went; not saved
 const turns = {};                                      // id -> { key, text } the decision made for the current turn
+
+/** Where a report is looked up at the moment it goes, instead of kept here. `asked`: whatever it finds goes with the next reply, in every mode. */
+const sources = { knives: { draw: drawKnife, spend: spendKnife, asked: false } };
+/** @param {{ draw: () => ({ report: string }|null), spend: (drawn: object) => void, asked?: boolean }} source */
+export function setResultSource(id, source) { sources[id] = source; }
 
 function box(id) {
     const root = getSettings();
@@ -58,7 +64,7 @@ export function resultSettings(id) { return box(id).cfg; }
 export function resultStatus(id) {
     const b = box(id);
     // For knives, "waiting" means somebody in the scene has an unused knife.
-    const pending = id === 'knives' ? normalizePending({ text: drawKnife()?.report }) : pendingHere(b);
+    const pending = sources[id] ? normalizePending({ text: sources[id].draw()?.report }) : pendingHere(b);
     return { pending, armed: b.armed && Boolean(pending || id === 'knives'), mode: b.cfg.mode };
 }
 
@@ -141,7 +147,7 @@ function blockFor(id, report) {
 /** What would go now, without spending the waiting report (or a knife). */
 export function previewResult(id) {
     const b = box(id);
-    const pending = id === 'knives' ? normalizePending({ text: drawKnife()?.report }) : pendingHere(b);
+    const pending = sources[id] ? normalizePending({ text: sources[id].draw()?.report }) : pendingHere(b);
     const res = chooseResult({ cfg: { ...b.cfg, chance: 100 }, pending, armed: b.cfg.mode !== 'off', since: Infinity });
     return { fire: res.fire, reason: res.reason, text: res.fire ? blockFor(id, pending?.text) : '' };
 }
@@ -153,8 +159,9 @@ function onGeneration(id, type, _options, dryRun) {
     if (type === 'quiet' || type === 'impersonate') { try { place(id, ''); } catch { /* not ready */ } return; }
     try {
         const b = box(id);
+        const armed = b.armed || Boolean(sources[id]?.asked);
         // Off still delivers a result somebody asked for with the button.
-        if (!getSettings().enabled || (b.cfg.mode === 'off' && !b.armed)) {
+        if (!getSettings().enabled || (b.cfg.mode === 'off' && !armed)) {
             placeWritingPrompt(KEYS[id], '', { inList: false });
             setExtensionPrompt(KEYS[id], '', extension_prompt_types.IN_CHAT, 0, false);
             return;
@@ -166,9 +173,9 @@ function onGeneration(id, type, _options, dryRun) {
             if (turns[id].text) place(id, turns[id].text);
             return;
         }
-        const drawn = id === 'knives' ? drawKnife() : null;
-        const pending = id === 'knives' ? normalizePending({ text: drawn?.report }) : pendingHere(b);
-        const res = chooseResult({ cfg: b.cfg, pending, armed: b.armed, since: since[id] });
+        const drawn = sources[id] ? sources[id].draw() : null;
+        const pending = sources[id] ? normalizePending({ text: drawn?.report }) : pendingHere(b);
+        const res = chooseResult({ cfg: b.cfg, pending, armed, since: since[id] });
         if (!res.fire) {
             since[id] += 1;
             turns[id] = key ? { key, text: '' } : null;
@@ -176,7 +183,7 @@ function onGeneration(id, type, _options, dryRun) {
         }
         const text = blockFor(id, pending?.text);
         place(id, text);
-        if (drawn) spendKnife(drawn);   // a knife goes once
+        if (drawn) sources[id].spend(drawn);   // a knife goes once, and so does a date
         b.pending = null;       // told to the story once
         b.armed = false;
         since[id] = 0;
