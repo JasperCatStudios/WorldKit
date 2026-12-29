@@ -75,7 +75,6 @@ export function drawInventorySection(mesEl) {
     const again = document.createElement('div');
     again.className = 'mes_button fa-solid fa-arrows-rotate';
     again.title = 'Read this reply for the inventory again';
-    again.style.marginLeft = 'auto';
     again.addEventListener('click', (e) => {
         e.stopPropagation();
         busy.add(id);
@@ -88,14 +87,13 @@ export function drawInventorySection(mesEl) {
     pen.className = 'mes_button fa-solid fa-pen-to-square';
     pen.title = 'Edit the inventory numbers by hand';
     pen.style.display = tracked ? '' : 'none';
-    pen.style.marginLeft = 'auto';
-    again.style.marginLeft = '0';
     pen.addEventListener('click', (e) => {
         e.stopPropagation();
         editing.add(key);
         drawInventorySection(mesEl);
     });
-    bar.append(title, status, pen, again);
+    // On the left: the swipe arrows and their counter stand at the right end of the last message.
+    bar.append(again, pen, title, status);
     section.append(bar);
 
     // Editing: a text box of the block's own lines. The editing state is kept in `editing`, not in the page,

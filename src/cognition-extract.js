@@ -1194,9 +1194,8 @@ export function drawSection(mesEl) {
     if (groups.length) head.addEventListener('click', (e) => { e.stopPropagation(); sectionOpen.set(key, !open); redraw(id); });
     const again = iconButton('fa-arrows-rotate', 'Read this message again (replaces what it kept, except what you put right)', () => runLightPass(id, { pulled: true, force: true }));
     const check = iconButton('fa-people-arrows', 'Check relationships now', () => runCheck(id, { pulled: true, force: true }));
-    check.style.marginLeft = 'auto';
-    again.style.marginLeft = '0';
-    bar.append(head, check, again);
+    // On the left: the swipe arrows and their counter stand at the right end of the last message.
+    bar.append(again, check, head);
     section.append(bar);
 
     if (open && (groups.length || forms.length)) {

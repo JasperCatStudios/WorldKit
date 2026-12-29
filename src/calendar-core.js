@@ -54,9 +54,11 @@ export function toInputs(t) {
     return { date: `${String(p.year).padStart(4, '0')}-${pad2(p.month)}-${pad2(p.day)}`, time: `${pad2(p.hour)}:${pad2(p.minute)}` };
 }
 
+/** An hour and minute the way the scenes write them: 9:05 PM. */
+export const clockText = (hour, minute) => `${hour % 12 || 12}:${pad2(minute)} ${hour < 12 ? 'AM' : 'PM'}`;
 export function timeText(t) {
     const { hour, minute } = partsOf(t);
-    return `${hour % 12 === 0 ? 12 : hour % 12}:${pad2(minute)} ${hour < 12 ? 'AM' : 'PM'}`;
+    return clockText(hour, minute);
 }
 export function dateText(t) {
     const p = partsOf(t);

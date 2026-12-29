@@ -1152,6 +1152,10 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .last_mes .sillynpc-status-tracker-container {
     margin-bottom: calc(var(--swipeCounterHeight, 15px) + var(--swipeCounterMargin, 5px) + var(--sillynpc-space-xs));
 }
+/* The same for the bars of Internal States, Vitals, Inventory and Cognition, whichever comes last. */
+.last_mes .mes_block > :is(.sillynpc-tracker-section, .sillynpc-internal-states):not(:has(~ :is(.sillynpc-tracker-section, .sillynpc-internal-states))) {
+    margin-bottom: calc(var(--swipeCounterHeight, 15px) + var(--swipeCounterMargin, 5px) + var(--sillynpc-space-xs));
+}
 
 /* The three-state eye that hides the tracker box.
 
@@ -2818,7 +2822,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .sillynpc-internal-states { margin: 8px 0 0; border-top: 1px solid var(--SmartThemeBorderColor, #444); padding-top: 4px; }
 .sillynpc-is-bar { display: flex; align-items: center; gap: 8px; font-size: 0.85em; opacity: 0.85; }
 .sillynpc-is-title { font-weight: bold; letter-spacing: 0.04em; text-transform: uppercase; }
-.sillynpc-is-bar .mes_button { margin-left: auto; cursor: pointer; }
+.sillynpc-is-bar .mes_button { margin-left: 0; cursor: pointer; }
 .sillynpc-is-body { font-size: 0.9em; }
 .sillynpc-is-body details { margin: 2px 0; }
 #chat .sillynpc-is-body * { text-shadow: none; } /* a chat theme puts its shadow on every element, which smears small letters on a card */
@@ -3833,7 +3837,7 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .sillynpc-tracker-section { margin: 8px 0 0; border-top: 1px solid var(--SmartThemeBorderColor, #444); padding-top: 4px; }
 .sillynpc-tracker-section .sillynpc-is-bar { display: flex; align-items: center; gap: 8px; font-size: 0.85em; opacity: 0.85; }
 .sillynpc-tracker-section .sillynpc-is-title { font-weight: 600; }
-.sillynpc-tracker-section .sillynpc-is-bar .mes_button { margin-left: auto; cursor: pointer; }
+.sillynpc-tracker-section .sillynpc-is-bar .mes_button { margin-left: 0; cursor: pointer; }
 .sillynpc-is-edit { width: 100%; font-family: monospace; font-size: 0.85em; margin-top: 6px; }
 .sillynpc-is-edit-row { display: flex; gap: 8px; margin-top: 4px; }
 
@@ -4230,6 +4234,8 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cognition .snpc-cog-top .snpc-cog-tabs { margin: 0; border: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .snpc-cog-top .sillynpc-charview-tab { flex: none; min-height: 44px; white-space: nowrap; }
 .snpc-cog-top-btn { flex: none; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: var(--sillynpc-radius-md, 8px); background: none; color: inherit; font-size: 1.05em; opacity: 0.8; cursor: pointer; }
+/* The room on the right is for the menu's own fold and close buttons, which stand over this corner. */
+.snpc-cog-top > .snpc-cog-top-btn:last-of-type { margin-right: 84px; }
 .snpc-cog-top-btn:hover, .snpc-cog-top-btn[aria-expanded="true"] { opacity: 1; background: rgba(128,128,128,.2); }
 .snpc-cog-top-btn[aria-expanded="true"] { color: var(--sillynpc-accent, #d9b45a); }
 /* The fold's own label is the gear in the bar, so it is never seen: the box closed takes no room. */
@@ -4253,7 +4259,8 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-who small, .snpc-cog-two-lines small, .snpc-cog-tile small, .snpc-cog-scene small, .snpc-cog-page-head small { font-size: 0.85em; opacity: 0.8; }
 .snpc-cog-who-acts { flex: none; display: flex; gap: 8px; }
 .snpc-cog-who-acts .snpc-cog-btn, .snpc-cog-add .snpc-cog-btn, .snpc-cog-spine .snpc-cog-btn, .snpc-cog-page > .snpc-cog-back { min-height: 42px; justify-content: center; padding: 4px 14px; white-space: nowrap; }
-.snpc-cog-who-acts .snpc-cog-btn.is-main { background: var(--sillynpc-accent, #d9b45a); border-color: var(--sillynpc-accent, #d9b45a); color: #1d1911; font-weight: 700; }
+/* !important: themes (Moonlit) force their own background on every .menu_button, and dark words on it could not be read. */
+.snpc-cog-who-acts .snpc-cog-btn.is-main { background: var(--sillynpc-accent, #d9b45a) !important; border-color: var(--sillynpc-accent, #d9b45a) !important; color: #1d1911 !important; font-weight: 700; }
 .snpc-cog-picker-head { padding-bottom: 10px; }
 .snpc-cog-picker-head input.text_pole, .snpc-cog-tools input.text_pole { width: 100%; min-height: 42px; box-sizing: border-box; margin: 0; }
 .snpc-cog-sub-title { margin: 16px 0 8px; font-size: 0.95em; font-weight: 700; color: var(--sillynpc-accent, #d9b45a); text-align: left; }
@@ -4304,10 +4311,14 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-entry-meta { font-size: 0.82em; opacity: 0.75; overflow-wrap: anywhere; }
 .snpc-cog-more-btn { min-height: 42px; margin: 0; padding: 4px 10px; border: 0; background: none; color: var(--sillynpc-accent, #d9b45a); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .snpc-cognition :is(.snpc-cog-top-btn, .snpc-cog-tile, .snpc-cog-person, .snpc-cog-seg button, .snpc-cog-day, .snpc-cog-scene, .snpc-cog-fold, .snpc-cog-entry-head, .snpc-cog-more-btn):focus-visible { outline: 2px solid var(--sillynpc-accent, #d9b45a); outline-offset: -2px; }
-@media (max-width: 700px) {
+/* No room for the tabs beside the buttons: they get a line of their own. */
+@media (max-width: 1100px) {
     .snpc-cog-top { flex-wrap: wrap; }
     .snpc-cog-top > h3 { display: block; flex: 1; text-align: left; }
     .snpc-cog-tabs-host { order: 9; flex: 1 0 100%; }
+}
+@media (max-width: 700px) {
+    .snpc-cog-top > .snpc-cog-top-btn:last-of-type { margin-right: 0; }
     .snpc-cog-top .sillynpc-charview-tab { padding: 6px 9px; }
     .snpc-cog-who { gap: 12px; padding: 12px 0; }
     .snpc-cog-who > .is-large { width: 76px; height: 76px; }
@@ -4630,8 +4641,8 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
     color: var(--SmartThemeBodyColor);
     box-shadow: 0 4px 18px rgba(0, 0, 0, .45);
 }
-/* On a small screen WorldKit's phone fills the page, the message box too. While a question waits it ends above that box
-   (its height comes from src/who-box.js), and the question lies over the corner buttons and never reaches the box. */
+/* On a small screen WorldKit's phone fills the page, the message box too. While a question waits, or the calendar's bar shows, it ends above that box
+   (its height comes from src/message-box-room.js), and the question lies over the corner buttons and never reaches the box. */
 @media (max-width: 900px) {
     .worldkit-who { z-index: 3000; max-height: max(120px, min(60vh, calc(100vh - var(--topBarBlockSize, 40px) - 20px - var(--worldkit-who-floor, 40px)))); }
     body[data-worldkit-who] #rph-layer.rph-phone {

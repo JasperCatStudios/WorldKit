@@ -32,6 +32,7 @@ test('every game has its words, with the teacher\'s name in them, and none names
     for (const id of Object.keys(DRILLS)) {
         const t = gameText(id, 'Catherine'); const all = Object.values(t).flat().join(' ');
         for (const k of ['name', 'aim', 'point', 'key', 'big', 'start']) assert.ok(t[k], `${id} ${k}`);
+        assert.match(all, /Catherine/, `${id} never names its teacher`);
         assert.equal(t.won.length, 3); assert.doesNotMatch(all, /\{|<|Asta|Yami|Noelle|Ichigo|Byleth/); assert.ok(topOfGame(id) > 100);
         assert.doesNotMatch(Object.values(gameText(id)).flat().join(' '), /\{teacher|(^|[.!?] )your teacher/);
         assert.equal(DRILLS[id].make({ seed: 2 }).id, id);

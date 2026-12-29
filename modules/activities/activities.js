@@ -164,6 +164,47 @@ function pickedPartner() {
     return list.find(p => p.name === partnerName) || list[0];
 }
 
+/** The list of who to do it with, "nobody" last. onPick runs after somebody else was picked. */
+function partnerSelect(aria, nobody, onPick) {
+    const select = el('select', 'snpc-act-select');
+    select.setAttribute('aria-label', aria);
+    // Marked for the search and sort bar; "nobody" is not a character, so it stays put whatever is typed.
+    select.dataset.chars = '1';
+    for (const p of partnerList()) select.append(new Option(p.name, p.name));
+    const none = new Option(nobody, ALONE);
+    none.dataset.fixed = '1';
+    select.append(none);
+    select.value = pickedPartner().alone ? ALONE : pickedPartner().name;
+    partnerName = select.value;
+    select.addEventListener('change', () => { partnerName = select.value; if (partnerName !== ALONE) rememberJoiners(partnerName); onPick(); });
+    return select;
+}
+
+/**
+ * Who trains you, on the training's own screen: the same choice as "With" in the hub. The screen is drawn again after a pick,
+ * with what was already chosen in its other lists.
+ */
+function partnerRow(label, nobody, redraw) {
+    const who = el('div', 'snpc-act-who');
+    if (!partnerList().length) return who;
+    const select = partnerSelect(label, nobody, () => {
+        const main = ensureWindow().main;
+        const lists = () => [...main.querySelectorAll('.snpc-act-setup select[aria-label]:not([data-chars]):not(.snpc-find-sort)')];
+        const kept = new Map(lists().map(x => [x.getAttribute('aria-label'), x.value]));
+        redraw();
+        for (const x of lists()) {
+            const old = kept.get(x.getAttribute('aria-label'));
+            if (old === undefined || x.disabled || x.value === old || ![...x.options].some(o => o.value === old)) continue;
+            x.value = old;
+            x.dispatchEvent(new Event('change'));
+        }
+        main.querySelector('.snpc-act-who select[data-chars]')?.focus({ preventScroll: true });
+    });
+    who.append(field(label, select));
+    attachCharacterFinder(who);
+    return who;
+}
+
 /** Seats the partner (or the player alone) in the window's side panel. */
 function seat(w, partner, sub) {
     const s = activitySettings();
@@ -225,18 +266,8 @@ function showHub() {
     if (!partners.length) root.append(el('p', 'snpc-act-note', 'There is nobody to spend time with yet, but you can still play alone. Add a character in the Worldkit menu to share activities.'));
 
     // Who with.
-    const select = el('select', 'snpc-act-select');
-    select.setAttribute('aria-label', 'Spend time with');
-    // Marked for the search and sort bar; "Play alone" is not a character, so it stays put whatever is typed.
-    select.dataset.chars = '1';
-    for (const p of partners) select.append(new Option(p.name, p.name));
-    const aloneOption = new Option('Play alone', ALONE);
-    aloneOption.dataset.fixed = '1';
-    select.append(aloneOption);
-    select.value = pickedPartner().alone ? ALONE : pickedPartner().name;
-    partnerName = select.value;
     // Tiles depend on who it is with (some need a partner), so they are drawn again.
-    select.addEventListener('change', () => { partnerName = select.value; if (partnerName !== ALONE) rememberJoiners(partnerName); draw(); });
+    const select = partnerSelect('Spend time with', 'Play alone', () => draw());
     const who = el('div', 'snpc-act-who');
     who.append(field('With', select));
     attachCharacterFinder(who);
@@ -271,7 +302,8 @@ function showHub() {
         if (!items.length) grid.append(el('p', 'snpc-act-note', 'Nothing here yet.'));
         const alone = partnerName === ALONE;
         for (const a of items) {
-            const needsPartner = alone && !a.solo && !a.unsupported && !activitySettings().debugMode;
+            // Who examines is picked on the exam's own screen too.
+            const needsPartner = alone && !a.solo && a.kind !== 'exam' && !a.unsupported && !activitySettings().debugMode;
             const es = energyStatus(a);
             // A mission already under way is taken up again, tired or not.
             const under = a.kind === 'mission' && Boolean(missionRun());
@@ -849,6 +881,7 @@ function showFlight(activity) {
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
     box.append(el('p', 'snpc-act-note', activity.blurb));
+    box.append(partnerRow('With', 'Nobody', () => showFlight(activity)));
     const choose = (...a) => choiceRow(...a, () => paint());
     const rides = choose('What to ride', mounts.map(m => [m.id, m.label, m.blurb]), () => s.flightRide, (v) => { s.flightRide = v; });
     const games = choose('The game', [['rings', 'Collect rings', 'As many as you can before time runs out.'], ['race', 'Race', partner.alone ? 'Two laps against the clock.' : `Two laps against ${partner.name}.`]], () => s.flightGame, (v) => { s.flightGame = v; });
@@ -928,6 +961,7 @@ function showRhythm(activity) {
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
     box.append(el('p', 'snpc-act-note', activity.blurb));
+    box.append(partnerRow('With', 'Nobody', () => showRhythm(activity)));
     const arms = choiceRow('What to spar with', styles.map(x => [x.id, x.label, x.blurb]), () => s.rhythmStyle, (v) => { s.rhythmStyle = v; }, () => paint());
     if (styles.length > 1) box.append(arms.group);
     const sheet = el('div', 'snpc-fly-sheet');
@@ -1004,6 +1038,7 @@ function showArcade(activity) {
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
     box.append(el('p', 'snpc-act-note', A.job(skin)));
+    box.append(partnerRow('With', 'Nobody', () => showArcade(activity)));
     const sheet = el('div', 'snpc-fly-sheet');
     sheet.setAttribute('aria-live', 'polite');
     const difficulty = el('select', 'snpc-act-select');
@@ -1059,6 +1094,7 @@ function showArchery(activity, drill = null) {
     const box = el('div', 'snpc-act-setup');
     { const sn = streakNote(activity, partner); if (sn) box.append(sn); }
     box.append(el('p', 'snpc-act-note', activity.blurb));
+    box.append(partnerRow('With', 'Nobody', () => showArchery(activity, drill)));
     const arms = choiceRow('What to shoot with', weapons.map(x => [x.id, x.label, x.blurb]), () => s.archeryWeapon, (v) => { s.archeryWeapon = v; }, () => paint());
     const aims = choiceRow('How to aim', [['point', 'Point and hold', 'Move the sight, hold to draw, let go.'], ['pull', 'Pull back', 'Press on the target and pull the string back.'], ['taps', 'Two taps', 'Stop a moving line, then another.']], () => s.archeryAim, (v) => { s.archeryAim = v; }, () => paint());
     if (weapons.length > 1) box.append(arms.group);
@@ -1148,10 +1184,12 @@ function showDrill(activity, chosen = '') {
         row.paint();
         box.append(row.group);
     }
-    box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.game ? (partner.alone ? 'You train alone; pick a partner to have a teacher.' : `Your teacher: ${partner.name}.`) : drill.range ? '' : `${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}, and in the last three you ${isSpar(drill) ? 'spar against them' : 'work side by side'}`}.`}`.trim()));
+    box.append(el('p', 'snpc-act-note', `${drill.blurb || activity.blurb || ''} ${drill.game ? (partner.alone ? 'You train alone.' : `Your teacher: ${partner.name}.`) : drill.range ? '' : `${drill.rounds} rounds${partner.alone ? ', practising alone' : `, with ${partner.name}, and in the last three you ${isSpar(drill) ? 'spar against them' : 'work side by side'}`}.`}`.trim()));
     const bestKey = many ? `skill-${drillId}` : activity.id;
     const best = drillBest(bestKey);
     if (best) box.append(el('p', 'snpc-act-note is-small', `Your best here: ${best.points} points (combo ${best.combo}).`));
+
+    box.append(partnerRow(drill.game ? 'Teacher' : 'With', drill.game ? 'No teacher' : 'Nobody', () => showDrill(activity, drillId)));
 
     // What it trains: the drill's own proficiency when it names one the combat type has, else any the player picks.
     const fits = subjects.filter(p => drillSkills(drill).includes(p.id));
@@ -1224,7 +1262,8 @@ function showExam(activity) {
     const finishScreen = (row) => { box.append(row); w.main.replaceChildren(box); };
 
     if (partner.alone && !s.debugMode) {
-        box.append(el('p', 'snpc-act-note', `The ${exam.toLowerCase()} needs a ${examiner.toLowerCase()} to set it. Pick a partner above.`));
+        box.append(el('p', 'snpc-act-note', `The ${exam.toLowerCase()} needs a ${examiner.toLowerCase()} to set it. ${partnerList().length ? 'Pick who examines you.' : 'Add a character in the Worldkit menu first.'}`));
+        box.append(partnerRow(examiner, 'Nobody yet', () => showExam(activity)));
         const row = el('div', 'snpc-act-row'); row.append(back); finishScreen(row); return;
     }
     const drills = preset.drills || {};
@@ -1246,6 +1285,7 @@ function showExam(activity) {
     if (s.debugMode) box.append(el('p', 'snpc-act-note', 'Debug mode is on: the examiner, readiness and daily attempt limits are ignored.'));
     box.append(el('p', 'snpc-act-note',
         `${partner.alone ? 'No examiner (debug).' : `${partner.name} will examine you.`} Pick a skill: the ${exam.toLowerCase()} is for its next rank. Pass every test to rise one rank and earn the ${credential.toLowerCase()}.`));
+    box.append(partnerRow(examiner, 'Nobody', () => showExam(activity)));
     if (!options.length) {
         box.append(el('p', 'snpc-act-note', `Nothing to take with ${partner.name}: no skill has a next rank, or ${partner.name} may not examine in it, or there is no combat sheet.`));
         const row = el('div', 'snpc-act-row'); row.append(back); finishScreen(row); return;

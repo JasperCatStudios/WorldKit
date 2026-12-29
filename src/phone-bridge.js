@@ -1,3 +1,5 @@
+import { clockText } from './calendar-core.js';
+
 /**
  * The phone in the story (fork): now and then, when someone you have been texting is in the main
  * chat, what you texted is put in front of the story model so they can bring it up, react to it or
@@ -162,7 +164,7 @@ export function sentStamp(msg) {
 
 /**
  * The parts of sentStamp: { when: "February 07, 1182, 07:24 AM", kind: 'story' } from the story clock
- * the text was sent under, else { when: "2026-12-13 21:05", kind: 'real' }; null when it has neither.
+ * the text was sent under, else { when: "2026-12-13 9:05 PM", kind: 'real' }; null when it has neither.
  */
 export function stampParts(msg) {
     if (msg && msg.sc !== undefined && msg.sc !== null && Number.isFinite(Number(msg.sc))) {
@@ -176,7 +178,7 @@ export function stampParts(msg) {
     }
     if (msg && Number.isFinite(Number(msg.ts)) && Number(msg.ts) > 0) {
         const d = new Date(Number(msg.ts));
-        return { when: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`, kind: 'real' };
+        return { when: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${clockText(d.getHours(), d.getMinutes())}`, kind: 'real' };
     }
     return null;
 }
@@ -210,7 +212,7 @@ export function agoSpan(messages, time = {}) {
 export function nowLine({ clock = null, nowMs = Date.now() } = {}) {
     if (clock && (clock.dateText || clock.timeText)) return `It is now ${[clock.dateText, clock.timeText].filter(Boolean).join(', ')} (story time).`;
     const d = new Date(nowMs);
-    return `It is now ${d.toLocaleDateString()}, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (real time).`;
+    return `It is now ${d.toLocaleDateString()}, ${clockText(d.getHours(), d.getMinutes())} (real time).`;
 }
 
 /**

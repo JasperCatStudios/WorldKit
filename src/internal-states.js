@@ -429,9 +429,8 @@ export function drawSection(mesEl) {
         editing.add(`${id}:${message.swipe_id ?? 0}`);
         drawSection(mesEl);
     });
-    bar.append(title, status, pen, redo);
-    redo.style.marginLeft = record ? '0' : 'auto';
-    pen.style.marginLeft = 'auto';
+    // On the left: the swipe arrows and their counter stand at the right end of the last message.
+    bar.append(redo, pen, title, status);
     section.append(bar);
 
     if (record && editing.has(`${id}:${message.swipe_id ?? 0}`)) {

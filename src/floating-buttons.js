@@ -15,6 +15,20 @@ try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch {
 
 const gutter = () => (window.innerWidth <= NARROW ? 12 : 20);
 
+/**
+ * The message box grows with what is written in it, and with the bars above it: a holder that would lie on it, on Send above
+ * all, steps up. Its remembered spot stays, and it goes back there when the box is small again.
+ */
+function clearOfBox(holder) {
+    const form = document.getElementById('form_sheld')?.getBoundingClientRect();
+    if (!form?.height || !holder.offsetHeight) return;
+    const g = gutter();
+    const left = holder.style.left ? g : window.innerWidth - g - holder.offsetWidth;
+    const top = parseFloat(holder.style.top);
+    if (left >= form.right || left + holder.offsetWidth <= form.left || top + holder.offsetHeight <= form.top || top >= form.bottom) return;
+    holder.style.top = `${Math.max(10, Math.round(form.top - holder.offsetHeight - 8))}px`;
+}
+
 /** Puts the holder where it belongs: the saved spot, or bottom right (above the chat box on a phone). */
 function place(holder) {
     holder.style.left = holder.style.right = holder.style.top = holder.style.bottom = '';
@@ -31,6 +45,7 @@ function place(holder) {
         const gap = window.innerWidth <= NARROW ? 110 : 20;
         holder.style.top = `${Math.max(10, window.innerHeight - holder.offsetHeight - gap)}px`;
     }
+    clearOfBox(holder);
 }
 
 function wireDrag(holder) {
@@ -97,7 +112,12 @@ export function ensureButtonRow() {
     }).observe(holder, { childList: true, attributes: true, subtree: true, attributeFilter: ['style'] });
     // Hidden while the phone fills a small screen, the holder has no height, and its place worked out then is too low:
     // shown again it lay on the message box and its Send button. Its size changing puts it right.
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (!holder.classList.contains('is-dragging')) place(holder); }).observe(holder);
+    if (typeof ResizeObserver !== 'undefined') {
+        const watch = new ResizeObserver(() => { if (!holder.classList.contains('is-dragging')) place(holder); });
+        watch.observe(holder);
+        const form = document.getElementById('form_sheld');
+        if (form) watch.observe(form);
+    }
     requestAnimationFrame(() => place(holder));
     return holder;
 }

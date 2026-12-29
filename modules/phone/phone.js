@@ -1,7 +1,7 @@
 import { initiativeReason } from '../../src/phone-gap-core.js';
 import { calendarClock, calendarDays, calendarSeen } from '../../src/calendar-link.js';
 import { gapWords, dayWords, occasionFor, lastContact } from '../../src/phone-calendar-core.js';
-import { spanText } from '../../src/calendar-core.js';
+import { clockText, spanText } from '../../src/calendar-core.js';
 import { getRequestHeaders, eventSource, event_types, saveSettingsDebounced, name1, substituteParams, setExtensionPrompt, extension_prompt_types, extension_prompt_roles } from '../../../../../../script.js';
 import { placeWritingPrompt, promptListAvailable } from '../../src/prompt-slot.js';
 import { ensureButtonRow } from '../../src/floating-buttons.js';
@@ -315,6 +315,8 @@ function loadSettings() {
         settings.promptPreset = settings.prompt === DEFAULT_PROMPT ? 'main' : 'custom';
     }
     if (settings.promptPreset === 'custom' && !settings.promptCustom) settings.promptCustom = settings.prompt;
+    // The saved object is this one from the start: what other screens change in it before the phone's first save is not lost.
+    extension_settings[MODULE_NAME] = settings;
 }
 // The Prompts tab reads and writes the system prompt through this.
 phonePromptHost.get = () => ({ prompt: settings.prompt, preset: settings.promptPreset, custom: settings.promptCustom });
@@ -1171,7 +1173,6 @@ function realTimeContext(lastTs) {
     const days = settings.language === 'en'
         ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
         : ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
-    const hh = String(now.getHours()).padStart(2, '0'), mm = String(now.getMinutes()).padStart(2, '0');
     const partOfDay = now.getHours() < 5 ? 'deep night' : now.getHours() < 11 ? 'morning'
         : now.getHours() < 17 ? 'afternoon' : now.getHours() < 22 ? 'evening' : 'night';
     let gap = '';
@@ -1182,7 +1183,7 @@ function realTimeContext(lastTs) {
         else if (mins < 60 * 24) gap = `${Math.floor(mins / 60)} hours have passed since the last message.`;
         else gap = `${Math.floor(mins / 1440)} days have passed since the last message.`;
     } else gap = 'This is the first message in this thread.';
-    return `[REAL TIME: ${now.toLocaleDateString()} (${days[now.getDay()]}), ${hh}:${mm} — ${partOfDay}. ${gap}]`;
+    return `[REAL TIME: ${now.toLocaleDateString()} (${days[now.getDay()]}), ${clockText(now.getHours(), now.getMinutes())} — ${partOfDay}. ${gap}]`;
 }
 /** A message's story time, when it can be set against this chat's clock (sent in this chat); null otherwise. */
 function storyTimeOf(msg, clock) {
@@ -4752,7 +4753,7 @@ function renderPhoneClock() {
     // Fork: the story's time, not the computer's.
     const clock = sceneClock(undefined, 'phone');
     const d = clock ? new Date(clock.ms) : new Date();
-    el.textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    el.textContent = clockText(d.getHours(), d.getMinutes());
 }
 // size and on-screen position of the phone; the corner buttons stay clear below it
 function placePhone(layer) {
@@ -4878,7 +4879,7 @@ function renderBubbles(force) {
         // same content: only the "5 min ago" labels age — update them in place
         const labels = stack.querySelectorAll('.rph-time');
         slice.forEach((m, i) => { if (labels[i]) labels[i].textContent = agoLabel(m.ts, m.sc, m.scChat); });
-        hydrateImages(stack, false);
+        hydrateImages(stack);
         return;
     }
     if (stack.dataset.who === cur && !loadingEarlier && waitsForPress(stack, () => renderBubbles())) return;
@@ -4888,7 +4889,7 @@ function renderBubbles(force) {
     const lastMsg = th.length ? th[th.length - 1] : null;
     const sentNow = !!lastMsg && lastMsg.who === 'user' && stack.dataset.last !== String(lastMsg.ts);   // you just wrote
     const pinBottom = !phone ? false
-        : (stack.dataset.who !== cur || force || sentNow || stack.scrollHeight - stack.scrollTop - stack.clientHeight < 90);
+        : (stack.dataset.who !== cur || force || sentNow || atEnd || stack.scrollHeight - stack.scrollTop - stack.clientHeight < 90);
     stack.dataset.who = cur;
     stack.dataset.last = lastMsg ? String(lastMsg.ts) : '';
     // a group thread, or one card with several people in it: bubbles show who is speaking
@@ -5023,11 +5024,25 @@ function renderBubbles(force) {
         try { editing.setSelectionRange(caret[0], caret[1]); editing.scrollTop = caret[2]; } catch { /* not a text box any more */ }
     }
 
-    hydrateImages(stack, pinBottom);
-    if (phone && pinBottom) {
-        stack.scrollTop = stack.scrollHeight;
-        stack.querySelectorAll('img[src]').forEach(im => { if (!im.complete) im.addEventListener('load', () => { stack.scrollTop = stack.scrollHeight; }, { once: true }); });
-    }
+    hydrateImages(stack);
+    followEnd(stack, phone && pinBottom);
+}
+
+/* The newest message stays in view while the bubbles still grow: a picture that loads, a skin's lettering that arrives after
+   the words were laid out (goth and lace opened in the middle of the thread). Scrolling up lets go of it. */
+let endWatch = null;
+let atEnd = false;
+let endTop = 0;
+function toEnd(stack) { stack.scrollTop = stack.scrollHeight; endTop = stack.scrollTop; }
+function followEnd(stack, on) {
+    atEnd = on;
+    endWatch?.disconnect();
+    if (!on) return;
+    toEnd(stack);
+    if (typeof ResizeObserver === 'undefined') return;
+    endWatch ||= new ResizeObserver(() => { const el = document.getElementById('rph-stack'); if (el && atEnd) toEnd(el); });
+    endWatch.observe(stack);
+    for (const el of stack.children) endWatch.observe(el);
 }
 
 /* Pictures from the browser's storage arrive a moment later.
@@ -5035,7 +5050,7 @@ function renderBubbles(force) {
    stayed blank until something forced a full redraw — opening the contact again. A blank
    one is now asked for again on every redraw and on a short timer. */
 let hydrateRetry = 0;
-function hydrateImages(stack, pinBottom) {
+function hydrateImages(stack) {
     let missing = 0;
     stack.querySelectorAll('img[data-key]:not([src])').forEach(im => {
         if (im._loading) return;
@@ -5044,7 +5059,6 @@ function hydrateImages(stack, pinBottom) {
             im._loading = false;
             if (!im.isConnected) return;
             if (!u) { scheduleHydrate(); return; }
-            if (pinBottom) im.addEventListener('load', () => { stack.scrollTop = stack.scrollHeight; }, { once: true });
             im.src = u;
         }, () => { im._loading = false; scheduleHydrate(); });
         missing++;
@@ -5054,7 +5068,7 @@ function hydrateImages(stack, pinBottom) {
 function scheduleHydrate() {
     if (hydrateRetry >= 8) return;                       // a picture that is really gone stays gone
     hydrateRetry++;
-    setTimeout(() => { const st = document.getElementById('rph-stack'); if (st) hydrateImages(st, false); }, 1200);
+    setTimeout(() => { const st = document.getElementById('rph-stack'); if (st) hydrateImages(st); }, 1200);
 }
 
 // a picture by storage key (loaded lazily), or an inline one from older data
@@ -5097,10 +5111,17 @@ function loadEarlier(stack) {
         phoneWindow = Math.min(th.length, phoneWindow + PHONE_PAGE);
         renderBubbles();
         stack.scrollTop = stack.scrollHeight - before;
+        atEnd = false;
     } finally { loadingEarlier = false; }
 }
 let earlierRaf = 0;
 function onStackScroll() {
+    const now = document.getElementById('rph-stack');
+    if (now) {
+        if (now.scrollTop < endTop - 2) atEnd = false;   // the reader went up
+        if (now.scrollHeight - now.scrollTop - now.clientHeight < 4) atEnd = isPhoneSkin();
+        endTop = now.scrollTop;
+    }
     if (earlierRaf || !isPhoneSkin()) return;
     earlierRaf = requestAnimationFrame(() => {
         earlierRaf = 0;
@@ -5460,7 +5481,7 @@ function renderProfile(body, n, passive = false) {
     if (passive && body[0].__html === html) return;
     putScreen(body, html);
     body.off('.rph');
-    hydrateImages(body[0], false);
+    hydrateImages(body[0]);
     body.on('click.rph', '.rph-prof-fav', () => { if (isFav(n)) delete settings.fav[n]; else settings.fav[n] = true; saveSettings(); renderRoster(); });
     body.on('click.rph', '.rph-prof-mute', () => { setMuted(n, !isMuted(n)); renderRoster(); renderBubbles(true); });
     body.on('click.rph', '.rph-prof-save', () => { setSaved(n, !isSaved(n)); renderRoster(); renderBubbles(true); });
@@ -5508,7 +5529,7 @@ const social = {
         if (!char) return [];
         return sendablePictures(galleryFor(char), char.id, isNsfwOn, { notWithinDays: 0 }).map(e => ({ file: e.file, text: describeForAI(e, galleryNameOf) }));
     },
-    imgTag: (file) => imgTag(file), hydrate: (el) => hydrateImages(el, false),
+    imgTag: (file) => imgTag(file), hydrate: (el) => hydrateImages(el),
     callAI: (system, user, images) => callAIComplete(system, user, images),
     phoneBusy: () => busy,
     player: () => name1 || '', chatId: () => String(getContext().chatId || ''),
@@ -5605,7 +5626,7 @@ function renderHome(body, passive) {
     const d = clock ? new Date(clock.ms) : new Date();
     const date = clock ? String(clock.dateText || '') : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
     const fresh = all.filter(c => unreadOf(c.id)).slice(0, 3);
-    const html = `<div class="rph-bigclock">${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</div>
+    const html = `<div class="rph-bigclock">${clockText(d.getHours(), d.getMinutes())}</div>
         <div class="rph-bigdate">${escapeHtml(date)}</div>
         <div class="rph-apps">${app('messages', MESSAGES_ICON, 'Messages', unread)}${app('contacts', CONTACTS_ICON, t('roster'), 0)}${app('buzz', BUZZ_ICON, 'Buzz', buzz.unseen())}${spark.on() ? app('spark', SPARK_ICON, 'Spark', spark.unseen()) : ''}</div>
         ${fresh.length ? `<div class="rph-news">${fresh.map(convHtml).join('')}</div>` : ''}
@@ -6068,8 +6089,8 @@ function settingsHtml() {
                 <div><label for="rph-max">${t('set_max')}</label><input type="number" min="1" max="50" id="rph-max" class="text_pole"></div>
             </div>
             <div class="rph-row">
-                <div><label for="rph-qf">${t('set_quiet')}</label><input type="number" min="0" max="23" id="rph-qf" class="text_pole"></div>
-                <div><label for="rph-qt">${t('set_quiet_to')}</label><input type="number" min="0" max="23" id="rph-qt" class="text_pole"></div>
+                <div><label for="rph-qf">${t('set_quiet')}</label><select id="rph-qf" class="text_pole">${Array.from({ length: 24 }, (_, h) => `<option value="${h}">${clockText(h, 0)}</option>`).join('')}</select></div>
+                <div><label for="rph-qt">${t('set_quiet_to')}</label><select id="rph-qt" class="text_pole">${Array.from({ length: 24 }, (_, h) => `<option value="${h}">${clockText(h, 0)}</option>`).join('')}</select></div>
             </div>
             <div class="rph-row"><div><label for="rph-online">About how many are online at once, %</label><input type="number" min="5" max="100" id="rph-online" class="text_pole"></div></div>
             <small class="notes">People come online at random a few times each story day, and only people online text you first. Mute someone in Contacts so they never do.</small>

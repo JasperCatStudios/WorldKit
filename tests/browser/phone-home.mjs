@@ -27,7 +27,7 @@ await page.evaluate(async () => {
 const pic = (k, n) => shot(page, `phone-${W}-${k}-${n}`);
 for (const k of skins) {
   await run(k, async (k) => { const out = []; seed(); X.skin = k; await press('#rph-homebtn').catch(() => {}); await refresh();
-    out.push(['on the home screen', at() === 'home', at()], ['home fits', !fit().length, fit().join('; ')], ['three apps', body().querySelectorAll('.rph-app').length === 3], ['three new texts', $q('.rph-app-badge')?.textContent === '3', $q('.rph-app-badge')?.textContent]); return out; }, k); await pic(k, '1-home');
+    out.push(['on the home screen', at() === 'home', at()], ['home fits', !fit().length, fit().join('; ')], ['four apps', body().querySelectorAll('.rph-app').length === 4, body().querySelectorAll('.rph-app').length], ['three new texts', $q('.rph-app-badge')?.textContent === '3', $q('.rph-app-badge')?.textContent]); return out; }, k); await pic(k, '1-home');
   await run(k, async () => { const out = []; await press('.rph-app[data-app=messages]'); out.push(['Messages fits', !fit().length, fit().join('; ')], ['three conversations', body().querySelectorAll('.rph-conv').length === 3]); return out; }); await pic(k, '2-messages');
   await run(k, async (arc) => { const out = []; const backBtn = arc ? '.rph-nav-back' : '#rph-contacts'; await press('.rph-conv[data-id=Yoruichi]'); const st = $q('#rph-stack');
     out.push(['the conversation opens', at() === 'chat' && vis(st) && !vis($q('#rph-roster'))], ['at its newest message', arc || st.scrollTop + st.clientHeight >= st.scrollHeight - 4, `${st.scrollTop}+${st.clientHeight} of ${st.scrollHeight}`], ['and it is read', !X.unread.Yoruichi]);
