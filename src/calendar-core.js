@@ -158,6 +158,12 @@ export const PLAY_CHOICES = Object.freeze({
 /** With a speed, the most one message may add: a long think or a cup of tea is no half day in the story. */
 export const PLAY_MOST = HOUR;
 
+/**
+ * With a set time per message: how much later than the clock a header may be before it counts as the scene skipping ahead.
+ * Below that it is the story model adding minutes of its own, and the set time stands. 0: every later header is followed.
+ */
+export const skipFrom = (cfg) => (cfg?.play?.mode === 'message' ? Math.max(15, cfg.play.each) * MINUTE : 0);
+
 export const flowRate = (flow) => (Number(flow?.n) * (FLOW_UNITS[flow?.unit] || WEEK)) / WEEK;
 export const flowText = (flow) => {
     const unit = FLOW_UNITS[flow?.unit] ? flow.unit : 'weeks';
@@ -211,6 +217,7 @@ export const LINKS = Object.freeze(['phone', 'activities', 'cognition', 'explore
 /** The words the story model gets. {{user}} is left for SillyTavern. */
 export const DEFAULT_TEXTS = Object.freeze({
     line: 'Story time: {{now}}{{since}}. Move further only if the scene does (travel, sleep).{{header}}',
+    each: 'Story time: {{now}}{{since}}. That time is counted already, so this reply takes place at {{now}}, whatever time the messages before it show. Add no minutes of your own. Go further only if the scene itself skips ahead (travel, sleep).{{header}}',
     hold: 'Story time: {{now}}. Time stands still in this scene: do not move it.{{header}}',
     short: 'Story time: {{now}}, {{span}} since the last message. Go on from there in the new time; do not tell what happened in between.{{header}}',
     day: 'TIME HAS PASSED. The last scene was {{then}}{{place}}. It is now {{now}}: {{span}} later.\n'
@@ -395,7 +402,11 @@ export function stampMine(chat, meta, cfg, i, now) {
     if (mark?.away) stamp.away = { ...mark.away };
     if (cfg.play.mode === 'message') {
         // Always the same, however long you took to write. A break that moved the clock is the time that passed.
-        if (!(stamp.away && base > stamp.away.from)) { stamp.d = cfg.play.each * MINUTE; stamp.t += stamp.d; }
+        // Unless that is less than the set time: half an hour away at a slow flow is only a few minutes.
+        const passed = stamp.away ? Math.max(0, base - stamp.away.from) : 0;
+        const picked = passed > 0 && (stamp.away.choice === 'own' || stamp.away.choice === 'morning');
+        stamp.d = picked ? 0 : Math.max(0, cfg.play.each * MINUTE - passed);
+        stamp.t += stamp.d;
     } else if (since > 0 && since <= limit) {
         // The time the reply before took to arrive counts as playing too. Swiping again hours later does not.
         const last = lastIndex(before);
@@ -409,6 +420,17 @@ export function stampMine(chat, meta, cfg, i, now) {
     return stamp;
 }
 
+/**
+ * The story time the reply after message `upto` is written at. With a set time per message, a message of yours that got no time of its own
+ * (you sent it before the calendar was on, or before the chat had a date) still adds it: the date you set is when that message happens.
+ */
+export function clockFor(chat, meta, cfg, upto = lastIndex(chat)) {
+    const t = clockAt(chat, meta, upto);
+    const mark = markOf(meta);
+    if (t === null || cfg?.play?.mode !== 'message' || meta?.hold || !chat[upto]?.is_user || stampOf(chat[upto]) || mark?.i !== upto) return t;
+    return mark.away && mark.t > mark.away.from ? t : t + cfg.play.each * MINUTE;
+}
+
 /** A year ahead is taken for a slip of the pen until you say otherwise. */
 export const FAR = 366 * DAY;
 
@@ -416,10 +438,11 @@ export const FAR = 366 * DAY;
  * Which time a reply's header leads to.
  * @param {number} t the story time the reply was written at
  * @param {object|null} head readSceneHeader's answer
- * @param {{ from?: number|null, hold?: boolean }} [opts] from: where the last scene stood, for the one reply after a break
- * @returns {{ t: number, how: 'none'|'same'|'later'|'earlier'|'stayed'|'far'|'hold', said?: number }}
+ * @param {{ from?: number|null, hold?: boolean, skip?: number }} [opts] from: where the last scene stood, for the one reply after a break;
+ *   skip: a header that is later by no more than this is not followed (skipFrom)
+ * @returns {{ t: number, how: 'none'|'same'|'later'|'earlier'|'stayed'|'set'|'far'|'hold', said?: number }}
  */
-export function followHeader(t, head, { from = null, hold = false } = {}) {
+export function followHeader(t, head, { from = null, hold = false, skip = 0 } = {}) {
     const h = headerParts(head);
     if (!h) return { t, how: 'none' };
     const now = partsOf(t);
@@ -433,20 +456,22 @@ export function followHeader(t, head, { from = null, hold = false } = {}) {
     }
     if (hold) return { t, how: 'hold', said };
     if (Math.floor(said / MINUTE) === Math.floor(t / MINUTE)) return { t, how: 'same', said };
+    if (said > t && said - t <= skip) return { t, how: 'set', said };
     if (said > t) return said - t > FAR ? { t, how: 'far', said } : { t: said, how: 'later', said };
     if (from !== null && said >= from - 5 * MINUTE) return { t: Math.max(said, from), how: 'stayed', said };
     return { t, how: 'earlier', said };
 }
 
 /** The stamp of the reply at index i, worked out again from the messages before it, so a swipe adds nothing twice. */
-export function stampReply(chat, meta, i, head) {
+export function stampReply(chat, meta, i, head, cfg = null) {
     const prev = lastIndex(chat, i);
-    const base = clockAt(chat, meta, prev);
-    if (base === null) return null;
+    const before = clockAt(chat, meta, prev);
+    if (before === null) return null;
+    const base = clockFor(chat, meta, cfg, prev);
     const asked = prev >= 0 ? stampOf(chat[prev]) : null;
     const from = chat[prev]?.is_user && asked?.away && asked.t > asked.away.from ? asked.away.from : null;
-    const r = followHeader(base, head, { from, hold: meta?.hold === true });
-    const stamp = { t: r.t, d: r.t - base, why: r.how };
+    const r = followHeader(base, head, { from, hold: meta?.hold === true, skip: skipFrom(cfg) });
+    const stamp = { t: r.t, d: r.t - before, why: r.how };
     if (r.how === 'far') stamp.said = r.said;
     return stamp;
 }
@@ -620,7 +645,7 @@ const eventWords = (x, { long = false, names = {} } = {}) => {
  */
 export function calendarBlock(cfg, s) {
     const jump = s.away ? s.t - s.away.from : 0;
-    const key = s.hold ? 'hold' : jump > 0 ? textFor(jump) : 'line';
+    const key = s.hold ? 'hold' : jump > 0 ? textFor(jump) : cfg.play?.mode === 'message' ? 'each' : 'line';
     const texts = { ...DEFAULT_TEXTS, ...cfg.texts };
     const stays = key === 'day' || key === 'week' || key === 'long';
     const fill = {

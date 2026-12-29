@@ -64,6 +64,22 @@ test('the Scene pane draws its Calendar part, and its switch turns the calendar 
     assert.deepEqual(errors, []);
 });
 
+test('a set time per message: the number typed is kept, the box is not redrawn under it, and its words can be changed', async () => {
+    const was = { ...cal.calendarSettings().play };
+    cal.calendarSettings().play = { mode: 'message', rate: 1, each: 15 };
+    const host = pane(); await settle();
+    const box = host.querySelector('[aria-label="Story minutes for each message you send"]');
+    for (const v of ['', '1', '10']) { box.value = v; t.fire(box, 'input'); await settle(); }
+    assert.equal(cal.calendarSettings().play.each, 10);
+    assert.ok(box.isConnected && box.value === '10', 'the same box');
+    assert.match(host.textContent, /Each message you send adds 10 minutes[^]*skips more than 15 minutes ahead/);
+    const words = [...host.querySelectorAll('details')].find(d => /The words it gets/.test(d.querySelector('summary')?.textContent || '') && !/Calendar/.test(d.querySelector('summary').textContent));
+    words.open = true; t.fire(words, 'toggle'); await settle();
+    assert.ok(host.querySelector('[aria-label="While you write on, with a set time per message"]'));
+    host.remove(); cal.calendarSettings().play = was;
+    assert.deepEqual(errors, []);
+});
+
 for (const device of ['desktop', 'phone']) {
     test(`${device}: the window opens once, draws the month, pages through months, and closes with nothing left`, async () => {
         t.setDevice(device);

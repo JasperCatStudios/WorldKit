@@ -10,7 +10,7 @@ import { playerRecord } from './ui-starter-sheet.js';
 import { connectCalendar } from './calendar-link.js';
 import {
     DAY, MINUTE, META_KEY, STAMP_KEY, normalizeCalendar, normalizeBirthday, normalizeEvents, clockAt, clockOf, lastIndex, liveMark, stampOf, noteBreak, chooseBreak,
-    stampMine, stampReply, followHeader, headerParts, between, dayStart, inWorld, nearby, seasonOf, partsOf,
+    stampMine, stampReply, followHeader, headerParts, between, dayStart, inWorld, nearby, seasonOf, partsOf, skipFrom,
 } from './calendar-core.js';
 
 /**
@@ -266,7 +266,7 @@ const onSent = guard('your message', (id) => {
     if (mark) setMark(mark);
     const stamp = stampMine(ctx.chat, meta(), cfg, i, now);
     // A header of your own that is later is followed like one of the story's.
-    const own = stamp && followHeader(stamp.t, headOf(message), { hold: meta()?.hold === true });
+    const own = stamp && followHeader(stamp.t, headOf(message), { hold: meta()?.hold === true, skip: skipFrom(cfg) });
     if (own?.how === 'later') { stamp.d += own.t - stamp.t; stamp.t = own.t; }
     dropMark(i);
     setStamp(message, stamp);
@@ -278,7 +278,7 @@ const onReply = guard('a reply', (id, type) => {
     if (type !== 'swipe' && type !== 'regenerate' && type !== 'continue' && type !== 'append' && type !== 'first_message') dropMark(i);
     const m = meta();
     if (clockAt(ctx.chat, m) === null) catchUp();
-    else setStamp(message, stampReply(ctx.chat, m, i, headOf(message)));
+    else setStamp(message, stampReply(ctx.chat, m, i, headOf(message), calendarSettings()));
     changed();
 });
 /** A swipe or an edit of the newest reply: its time is worked out again from the message before it. */
@@ -286,7 +286,7 @@ const onRewrite = guard('a changed reply', (id) => {
     const ctx = here(); const i = Number(id); const message = ctx?.chat[i];
     // Another greeting at the start of a chat: the story starts when that one says.
     if (message && i === lastIndex(ctx.chat) && meta()?.mark?.why === 'start' && clockAt(ctx.chat, meta(), lastIndex(ctx.chat, i)) === null) { dropMark(i); catchUp(); }
-    else if (message && i === lastIndex(ctx.chat) && !message.is_user && message.mes && clockAt(ctx.chat, meta(), lastIndex(ctx.chat, i)) !== null) setStamp(message, stampReply(ctx.chat, meta(), i, headOf(message)));
+    else if (message && i === lastIndex(ctx.chat) && !message.is_user && message.mes && clockAt(ctx.chat, meta(), lastIndex(ctx.chat, i)) !== null) setStamp(message, stampReply(ctx.chat, meta(), i, headOf(message), calendarSettings()));
     changed();
 });
 let chatTimer = 0;
