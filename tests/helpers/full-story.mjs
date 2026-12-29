@@ -55,7 +55,7 @@ host.ask = async (key, system, user) => {
     await wait(model.slow);
     if (!answers.has(n)) return check ? '{"pairs":[]}' : '{"events":[]}';
     if (!check) return JSON.stringify(answers.get(n));
-    return JSON.stringify({ pairs: Array.from({ length: 12 }, (_, i) => ({ id: `R${i + 1}`, change: true, status: `Friend ${n}`, stance_tags: ['fond'], summary: `They shared loaf ${n}`, reason: `Loaf ${n} was shared` })) });
+    return JSON.stringify({ pairs: Array.from({ length: 12 }, (_, i) => ({ id: `R${i + 1}`, change: true, status: `Friend ${n}`, stance_tags: ['fond'], summary: `They shared loaf ${n}`, reason: `Loaf ${n} was shared`, shown: `I will mend wheel ${n}` })) });
 };
 export const settle = (ms = 12000) => wait(ms);
 export const store = () => cognition.cognitionStore();

@@ -27,6 +27,7 @@ import { AWARE_RANK, currentKnowledge, rowsForEvent, usefulPart } from './cognit
 import { findPronouns, fixPronouns, fixPronounsBy, namesIn } from './cognition-names-core.js';
 import { relationshipLine } from './cognition-relations-core.js';
 import { KIN_RULES, KIN_SHAPE, STANDING_RULES, STANDING_SHAPE, REPUTATION_RULES, REPUTATION_SHAPE } from './cognition-kin-story-core.js';
+import { copiedFrom } from './cognition-there-core.js';
 import { LOOP_RULES, LOOP_SHAPE } from './cognition-loops-core.js';
 
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -165,7 +166,7 @@ export function castTable(roster, ids) {
     for (const id of [...new Set(ids || [])]) {
         const p = roster.get(id);
         if (!p) continue;
-        rows.push({ short: p.player ? 'P' : `C${++n}`, id, name: p.name, aliases: p.aliases.filter(a => !a.isRegex).map(a => a.pattern), player: p.player });
+        rows.push({ short: p.player ? 'P' : `C${++n}`, id, name: p.name, aliases: p.aliases.filter(a => !a.isRegex).map(a => a.pattern), regexes: p.aliases.filter(a => a.isRegex).map(a => a.pattern), player: p.player });
     }
     const byShort = new Map(rows.map(r => [r.short.toLowerCase(), r]));
     const given = new Set(rows.map(r => r.id));
@@ -250,7 +251,8 @@ function byGender(t, own, allNames, { genderOf, firstPerson = '' }) {
     const byFamily = firstOk ? { first: firstPerson } : {};
     for (const fam of new Set(found.map(familyOf).filter(Boolean))) {
         const match = people.filter(n => genderOf(n) === fam);
-        if (match.length !== 1) return null;
+        // Somebody else it names whose pronouns are not known could be meant just as well: "Rangiku held Mia's hands to calm her".
+        if (match.length !== 1 || people.some(n => !genderOf(n))) return null;
         byFamily[fam] = match[0];
     }
     const fixed = fixPronounsBy(t, byFamily);
@@ -332,14 +334,16 @@ export const LIGHT_SYSTEM = [
     '- quotes: up to 4 lines said in the NEW MESSAGE, copied word for word, with the speaker\'s ID.',
     '- cause: what led to it, in one short line with names, only when the messages show it. result: what came of it right after, in one short line with names, only when the NEW MESSAGE shows it. Else "".',
     '- A moment is a turning point or a shared moment between two people, from one side ("from") toward the other ("to"). "from" is never P. first_meeting is true only when the message shows the two had never met.',
+    '- Someone the NEW MESSAGE only talks about, thinks of or remembers is not there: no memory of theirs, and never "from" in a moment. They can be "to" when someone who is there clearly feels something new about them. List them in "absent".',
+    '- Being in the same room or the same group is not a moment. Neither is a relationship that is simply as it always was. A moment needs something said, done or thought in the NEW MESSAGE by "from" about "to".',
     '- secret: on an event, the IDs of the people keeping it hidden from others, only when the message shows it is a secret.',
     '- learned: someone (never P) found out about something they did not take part in: an event of the NEW MESSAGE ("e1") or one of the KNOWN EVENTS ("K1"). awareness: full, partial, suspicion or rumor. how: told, overheard, inference, document or rumor. from: the ID of who told them, if anyone. what: what they now know, with names.',
     '- learned can also hold a wrong belief: believes is what that person now wrongly thinks, with names. Someone who finds out a claim was false: learned with that claim\'s ref, awareness full, no believes.',
     '- claims: something someone said that is false or may be false: a lie, a cover story, a mistake passed on. Not true statements. by: who said it. to: who heard it. said: what was claimed, with names, as a plain statement. truth: "false" only when the NEW MESSAGE or KNOWN EVENTS show it is false, else "unknown". about: the event it is about (e1 or K1), if any. doubted_by: who heard it and does not believe it.',
-    '- Nothing worth keeping: {"events":[],"memories":[],"moments":[],"learned":[],"claims":[]}',
+    '- Nothing worth keeping: {"absent":[],"events":[],"memories":[],"moments":[],"learned":[],"claims":[]}',
     '',
     'Shape:',
-    '{"pronouns":{"C1":"he","P":"she"},',
+    '{"pronouns":{"C1":"he","P":"she"},"absent":[],',
     ' "events":[{"ref":"e1","summary":"","details":"","place":"","participants":["C1"],"witnesses":[{"id":"C2","part":""}],"unaware":[],"secret":[],"quotes":[{"speaker":"C1","text":""}]}],',
     ' "memories":[{"holder":"C1","event":"e1","kind":"experience","title":"","summary":"","narrative":"","importance":60,"emotional_intensity":40,"emotions":[""],"triggers":[""],"quotes":[{"speaker":"C1","text":""}],"impact":"","cause":"","result":""}],',
     ' "moments":[{"from":"C1","to":"P","event":"e1","text":"","stance_tags":[""],"first_meeting":false}],',
@@ -355,11 +359,13 @@ export const LIGHT_SYSTEM = [
  *   so the model can note a wedding, a birth, a death or someone joining or leaving a circle.
  *   loops: while open loops are on, { lines } from openLoopsTable (may be empty), so the model can
  *   say which were settled and note new ones. null leaves loops out of the prompt.
+ *   away: the IDs of who is not in the NEW MESSAGE's scene (whoIsThere), so nothing is noted from their side.
  *   deaths: while deaths are kept, { dead: names } of who died so far, so the model can note a death, or that one of them lives.
  */
-export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [], kin = null, loops = null, states = '', deaths = null }) {
+export function buildLightPrompt({ table, earlier = '', message, speaker = '', date = '', place = '', known = [], kin = null, loops = null, states = '', deaths = null, away = [] }) {
     const user = [
         `### PEOPLE\n${table.lines().join('\n')}`,
+        away.length ? `### NOT THERE (named earlier or only talked about: no memory or moment of theirs)\n${away.map(id => `${table.shortOf(id)} = ${table.rows.find(r => r.id === id)?.name}`).join('\n')}` : '',
         kin?.circles?.length ? `### CIRCLES\n${kin.circles.join('\n')}` : '',
         known.length ? `### KNOWN EVENTS (for "learned" only)\n${known.join('\n')}` : '',
         loops?.lines?.length ? `### OPEN LOOPS (for "settled" only)\n${loops.lines.join('\n')}` : '',
@@ -394,7 +400,7 @@ export function lightSystem({ kin = false, standing = false, reputation = false,
     // The short lists stand before the long memories: an answer that runs out of room loses a memory, not a war or a death.
     // The example of an empty answer names every list as well: with five of them shown, a model leaves the others out.
     const names = lists.join('\n').match(/(?<=^ ")[a-z]+(?=":)/gm) || [];
-    if (names.length) out = out.replace('{"events":[],"memories":[]', `{"events":[],${names.map(n => `"${n}":[]`).join(',')},"memories":[]`);
+    if (names.length) out = out.replace('"events":[],"memories":[]', `"events":[],${names.map(n => `"${n}":[]`).join(',')},"memories":[]`);
     if (lists.length) out = out.replace('\n "memories":', `\n${lists.join('\n')}\n "memories":`).replace('\n- Nothing worth keeping', '\n- Write every list of the shape, in its order: the short ones before "memories". One with nothing in it is [].\n- Nothing worth keeping');
     return out;
 }
@@ -434,9 +440,10 @@ const listOf = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
  * @param {{ table: object, roster: object, read: object, source: object, text: string, date?: string, now?: number, known?: Map<string,string> }} ctx
  *   text: the messages read (the new one and the earlier ones), for checking quotes.
  *   known: K1… to event IDs, from knownEventsTable, for what someone learned about an older event.
+ *   scene: whoIsThere(...) of the message. With it, only someone who is there remembers, learns or feels anything.
  * @returns {{ added: { kind: string, id: string, label: string }[], dropped: { what: string, why: string }[] }}
  */
-export function applyLightPass(store, answer, { table, roster, read, source, text, date = '', now = Date.now(), known = new Map(), strict = false }) {
+export function applyLightPass(store, answer, { table, roster, read, source, text, date = '', now = Date.now(), known = new Map(), strict = false, scene = null }) {
     const added = [];
     const dropped = [];
     const allNames = roster.people.map(p => p.name);
@@ -447,6 +454,11 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
     const unawareOf = new Map();
     learnPronouns(store, a.pronouns, table);
     const genderOf = genderLookup(store, roster);
+    // The model's own word counts too, except against someone who speaks in the message.
+    const saidAway = new Set((Array.isArray(a.absent) ? a.absent : []).map(table.real).filter(id => id && !isPlayerId(id) && !scene?.tagged.has(id)));
+    const there = (id) => !scene || (scene.there.has(id) && !saidAway.has(id));
+    const named = (id) => !scene || scene.named.has(id);
+    const AWAY = 'not in this scene';
 
     for (const e of listOf(a.events).slice(0, PER_READ.events * 2)) {
         if (added.filter(x => x.kind === 'event').length >= PER_READ.events) break;
@@ -455,6 +467,12 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const participants = [...new Set((Array.isArray(e.participants) ? e.participants : []).map(table.real).filter(Boolean))].filter(id => !unaware.has(id));
         const witnesses = listOf(e.witnesses).map(w => ({ id: table.real(w.id ?? w.who), part: str(w.part, TEXT.short) }))
             .filter(w => w.id && !participants.includes(w.id) && !unaware.has(w.id));
+        const strangers = [...participants, ...witnesses.map(w => w.id)].filter(id => !named(id));
+        if (strangers.length) {
+            drop(`event people ${strangers.map(nameOf).join(', ')}`, AWAY);
+            participants.splice(0, participants.length, ...participants.filter(named));
+            witnesses.splice(0, witnesses.length, ...witnesses.filter(w => named(w.id)));
+        }
         const unknown = (Array.isArray(e.participants) ? e.participants : []).filter(x => !table.real(x));
         if (unknown.length) drop(`event people ${unknown.join(', ')}`, 'not someone it was given');
         if (!participants.length && !witnesses.length) { drop(e.summary || 'an event', 'nobody it was given took part'); continue; }
@@ -490,6 +508,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const holder = table.real(m.holder ?? m.character ?? m.name);
         if (!holder) { drop(`memory for ${m.holder ?? 'nobody'}`, 'not someone it was given'); continue; }
         if (isPlayerId(holder)) { drop(`memory for ${nameOf(holder)}`, 'the player keeps no memories'); continue; }
+        if (!there(holder)) { drop(`memory for ${nameOf(holder)}`, AWAY); continue; }
         if (wasUnaware(m.event ?? m.event_ref, holder)) { drop(`memory for ${nameOf(holder)}`, 'did not know it happened'); continue; }
         const own = [nameOf(holder)];
         const summary = namedText(str(m.summary ?? m.memory), own, allNames, { genderOf, firstPerson: nameOf(holder) });
@@ -532,6 +551,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         if (!from || !to) { drop(`moment ${m.from ?? '?'} to ${m.to ?? '?'}`, 'not someone it was given'); continue; }
         if (from === to) continue;
         if (isPlayerId(from)) { drop(`moment from ${nameOf(from)}`, 'the player\'s side is set by hand'); continue; }
+        if (!there(from) || !named(to)) { drop(`moment ${nameOf(from)} to ${nameOf(to)}`, AWAY); continue; }
         const own = [nameOf(from), nameOf(to)];
         const said = namedText(str(m.text ?? m.summary), own, allNames, { genderOf });
         if (!said.text) continue;
@@ -585,6 +605,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const who = table.real(l.who ?? l.holder);
         if (!who) { drop(`learned by ${l.who ?? 'nobody'}`, 'not someone it was given'); continue; }
         if (isPlayerId(who)) continue;
+        if (!there(who)) { drop(`learned by ${nameOf(who)}`, AWAY); continue; }
         const ref = l.event ?? l.event_ref;
         const ev = eventFor(ref) || (ref !== undefined && known.has(String(ref)) ? store.events.find(x => x.id === known.get(String(ref))) : null);
         if (!ev) { drop(`learned by ${nameOf(who)}`, 'no event it was given'); continue; }
@@ -634,38 +655,41 @@ export function soundsRomantic(text) {
 
 const STRANGER = /\b(?:stranger|strangers|never met|first meeting|just met|unknown to|does not know)\b/i;
 
+/** An event with more people than this is a crowd: being part of it says nothing about any two of them. */
+const CROWD = 4;
+
 /**
- * The pairs a check looks at, one direction each, never from the player. First the pairs who
- * shared a moment since the last check (both directions); then pairs who are together now and
- * have no relationship yet, so a first shared scene starts from what is known rather than from
- * nothing; then pairs together now whose state is oldest.
+ * The pairs a check looks at, one direction each: only pairs something happened between, seen from someone who is there, and
+ * never from the player. Being in one room is not enough. First the pairs who shared a moment since the last check (the way
+ * back too, when the other one is there); then pairs who took part in the same event since then and have no relationship yet;
+ * then pairs whose moments are newer than what is kept of how they see each other (someone who had left, or was past the limit).
  *
  * @param {object} store
- * @param {{ present?: string[], since?: number, limit?: number, roster?: object }} opts
- *   since: moments made after this time (ms) count as recent.
+ * @param {{ present?: string[], since?: number, limit?: number, roster?: object, anyone?: boolean }} opts
+ *   present: who is there now (whoIsThere). since: moments and events made after this time (ms) count as recent.
+ *   anyone: you asked for the check yourself and nothing is on record between the people there, so any two of them are looked at.
  * @returns {{ from: string, to: string }[]}
  */
-export function checkPairs(store, { present = [], since = 0, limit = 8, roster = null } = {}) {
+export function checkPairs(store, { present = [], since = 0, limit = 8, roster = null, anyone = false } = {}) {
     const out = [];
     const has = (f, t) => out.some(p => p.from === f && p.to === t);
     const ok = (id) => !roster || roster.has(id);
+    const here = [...new Set(present)].filter(ok);
     const add = (f, t) => {
-        if (out.length >= limit || !f || !t || f === t || isPlayerId(f) || has(f, t) || !ok(f) || !ok(t)) return;
+        if (out.length >= limit || !f || !t || f === t || isPlayerId(f) || has(f, t) || !here.includes(f) || !ok(t)) return;
         out.push({ from: f, to: t });
     };
-    const recent = store.moments
-        .filter(m => m.created_at > since && m.source?.type !== 'tie')
+    // What a check wrote down itself is its own answer, not something that happened since.
+    const answers = new Set(store.reads.filter(r => r.pass === 'check').flatMap(r => r.added.filter(a => a.kind === 'moment').map(a => a.id)));
+    const moments = store.moments.filter(m => m.source?.type !== 'tie' && !answers.has(m.id)).sort((a, b) => b.story_order - a.story_order);
+    const recent = moments.filter(m => m.created_at > since);
+    for (const m of recent) add(m.from, m.to);
+    for (const m of recent) if (here.includes(m.from)) add(m.to, m.from);
+    const events = store.events.filter(e => e.created_at > since && e.kind === 'event' && e.source?.type === 'chat' && e.participants.length <= CROWD)
         .sort((a, b) => b.story_order - a.story_order);
-    for (const m of recent) { add(m.from, m.to); add(m.to, m.from); }
-    const here = [...new Set(present)].filter(ok);
-    for (const f of here) for (const t of here) if (!findRelationship(store, f, t)) add(f, t);
-    const old = [];
-    for (const f of here) for (const t of here) {
-        const rel = findRelationship(store, f, t);
-        if (rel && f !== t && !isPlayerId(f)) old.push({ f, t, at: rel.updated_at });
-    }
-    old.sort((a, b) => a.at - b.at);
-    for (const o of old) add(o.f, o.t);
+    for (const e of events) for (const f of e.participants) for (const t of e.participants) if (!findRelationship(store, f, t)) add(f, t);
+    for (const m of moments) if (m.created_at > (findRelationship(store, m.from, m.to)?.updated_at ?? 0)) add(m.from, m.to);
+    if (!out.length && anyone) for (const f of here) for (const t of here) add(f, t);
     return out;
 }
 
@@ -677,14 +701,17 @@ export const CHECK_SYSTEM = [
     '- Answer for EVERY pair listed, by its ID. When nothing has changed, answer {"id":"R1","change":false}.',
     '- Each pair is one direction: how the first person sees the second. The two directions can differ.',
     '- status is a short label such as "Protective father", "Wary acquaintance", "Old friend" or "Rival". No numbers, meters or scores.',
-    '- A pair with no status yet: start from what is already known: the known tie, the ABOUT text, and how the story talks about the two. Use "Stranger" only when the story shows the two had really never met.',
+    '- A pair with no status yet: word it from what is already known (the known tie, the ABOUT text) and from what passes between the two. Use "Stranger" only when the story shows the two had really never met.',
+    '- Judge by RECENT STORY and the pair\'s own Moments. ABOUT is background: it helps to word a view, and is never a reason for a change.',
+    '- Two people being in the same room, the same group or the same talk is no change. If nothing passes between the two, answer change false, also for a pair with no status yet.',
+    '- shown: for every change, 4 to 15 words copied word for word from RECENT STORY or from that pair\'s Moments, that show it. No such words: answer change false.',
     '- Change a status only for something the story shows. A known tie (family, old friends) never becomes "Stranger".',
     '- A pair marked FAMILY or PLATONIC is never romantic.',
     '- Write summary and reason in the third person with names. Never write he, she, they, him, her, his, their, I, me, you or your.',
     '- summary: how the first person sees the second now, in one or two sentences. reason: what in the story shows it, in one sentence.',
     '',
     'Shape:',
-    '{"pairs":[{"id":"R1","change":true,"status":"","stance_tags":[""],"summary":"","reason":""},{"id":"R2","change":false}]}',
+    '{"pairs":[{"id":"R1","change":true,"status":"","stance_tags":[""],"summary":"","reason":"","shown":""},{"id":"R2","change":false}]}',
 ].join('\n');
 
 /**
@@ -737,9 +764,10 @@ const yes = (v) => v === true || /^(?:true|yes|changed)$/i.test(String(v ?? '').
  * @param {object} store
  * @param {object} answer parseJsonReply(...)
  * @param {{ pairs: {from,to}[], roster: object, read: object, source: object, ties?: object[], date?: string, now?: number }} ctx
+ *   recent: the RECENT STORY the check was given. With it, a change must come with words copied from there or from the pair's moments.
  * @returns {{ changed: object[], unchanged: object[], missing: object[], dropped: { what: string, why: string }[] }}
  */
-export function applyCheck(store, answer, { pairs, roster, read, source, ties = [], date = '', now = Date.now(), strict = false }) {
+export function applyCheck(store, answer, { pairs, roster, read, source, ties = [], date = '', now = Date.now(), strict = false, recent = '' }) {
     const out = { changed: [], unchanged: [], missing: [], dropped: [] };
     const allNames = roster.people.map(p => p.name);
     const genderOf = genderLookup(store, roster);
@@ -754,14 +782,18 @@ export function applyCheck(store, answer, { pairs, roster, read, source, ties = 
         const a = roster.nameOf(p.from);
         const b = roster.nameOf(p.to);
         const label = `${a}'s view of ${b}`;
-        if (isPlayerId(p.from)) { out.dropped.push({ what: label, why: 'the player\'s side is set by hand' }); return; }
+        if (isPlayerId(p.from)) { out.dropped.push({ ...p, what: label, why: 'the player\'s side is set by hand' }); return; }
         const x = byId.get(tag);
         if (!x) { out.missing.push({ ...p, label }); return; }
         const changed = x.change === undefined ? Boolean(x.status || x.summary) : yes(x.change);
         if (!changed) { out.unchanged.push({ ...p, label }); return; }
+        if (recent && !copiedFrom(x.shown, [recent, ...momentsOf(store, p.from, p.to).map(m => m.text)].join('\n'))) {
+            out.dropped.push({ ...p, what: label, why: 'nothing in the story was given for it' });
+            return;
+        }
         const own = [a, b];
         const status = namedText(str(x.status, TEXT.short), own, allNames, { genderOf });
-        if (!status.text || (!status.ok && strict)) { out.dropped.push({ what: label, why: status.text ? `pronouns (${status.pronouns.join(', ')})` : 'no status' }); return; }
+        if (!status.text || (!status.ok && strict)) { out.dropped.push({ ...p, what: label, why: status.text ? `pronouns (${status.pronouns.join(', ')})` : 'no status' }); return; }
         const summary = namedText(str(x.summary), own, allNames, { genderOf });
         const reason = namedText(str(x.reason, TEXT.explanation), own, allNames, { genderOf });
         const tags = tagList(x.stance_tags ?? x.tags);
@@ -769,12 +801,12 @@ export function applyCheck(store, answer, { pairs, roster, read, source, ties = 
         const rules = rel?.rules;
         const words = `${status.text} ${summary.text} ${tags.join(' ')}`;
         if (rules && (rules.family || rules.platonic) && soundsRomantic(words)) {
-            out.dropped.push({ what: label, why: rules.family ? 'a family pair is never romantic' : 'a platonic pair is never romantic' });
+            out.dropped.push({ ...p, what: label, why: rules.family ? 'a family pair is never romantic' : 'a platonic pair is never romantic' });
             return;
         }
         const tied = ties.some(t => (t.from === p.from && t.to === p.to) || (t.from === p.to && t.to === p.from));
         if ((tied || rel?.known_from === 'background') && STRANGER.test(status.text)) {
-            out.dropped.push({ what: label, why: 'a known tie is never strangers' });
+            out.dropped.push({ ...p, what: label, why: 'a known tie is never strangers' });
             return;
         }
         const state = { status: status.text, stance_tags: tags };
@@ -787,9 +819,9 @@ export function applyCheck(store, answer, { pairs, roster, read, source, ties = 
         const { rel: kept, before, created } = setRelationshipState(store, p.from, p.to, state, { now, source });
         if (created) noteAdded(read, 'relationship', kept.id);
         else noteChanged(read, kept.id, before);
-        const why = reason.ok && reason.text ? reason.text : (state.summary || `${a} now sees ${b} as: ${status.text}.`);
-        const mo = addRecord(store, 'moment', { from: p.from, to: p.to, text: why, stance_tags: tags, date, source }, { now });
-        noteAdded(read, 'moment', mo.id);
+        // With no reason given there is nothing to tell: the view itself already says what it is now.
+        const why = reason.ok && reason.text ? reason.text : (state.summary || '');
+        if (why) noteAdded(read, 'moment', addRecord(store, 'moment', { from: p.from, to: p.to, text: why, stance_tags: tags, date, source }, { now }).id);
         out.changed.push({ ...p, label, id: kept.id, status: kept.status, before: before?.status || '', created });
     });
     return out;

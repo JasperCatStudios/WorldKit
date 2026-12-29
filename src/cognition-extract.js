@@ -36,6 +36,7 @@ import {
     castTable, castTableFrom, buildLightPrompt, applyLightPass, parseJsonReply, replyWasCut, lightReplyBudget, describeBadReply,
     checkPairs, buildCheckPrompt, applyCheck, describeCheck, storyTextOf,
 } from './cognition-extract-core.js';
+import { whoIsThere, newestText } from './cognition-there-core.js';
 import { applyKinPass, applyStandingPass, applyReputationPass, standingFromChanges, kinChangeLine } from './cognition-kin-story-core.js';
 import { standingChangeLine, bandOf, scoreAfter } from './cognition-standing-core.js';
 import { reputationChangeLine, reputationBand } from './cognition-reputation-core.js';
@@ -75,7 +76,6 @@ const unread = new Map();
 
 const active = () => Boolean(getSettings().enabled && cognitionSettings().enabled);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const clip = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 function latestReplyId() {
     const chat = getContext()?.chat || [];
@@ -140,6 +140,16 @@ function peopleFor(roster, texts, speaker = '', messageId = null) {
     return ids.slice(0, PEOPLE_PER_READ);
 }
 
+/** Who is in a message's scene, out of a table's people, and not only talked about (cognition-there-core.js). */
+function sceneOf(table, roster, text, before, speaker = '') {
+    let marker = {};
+    try { marker = getMarkerPair(); } catch { /* defaults */ }
+    return whoIsThere(text, table.rows, { before, speaker: roster.idOf(speaker), marker });
+}
+
+/** What the relationship check, and the rewrite of notes with names, are sent of the story, in characters: one long reply whole, and what fits before it. */
+const CHECK_STORY = 12000;
+
 const sourceOf = (messageId, swipeId, message) => ({
     type: 'chat', messageId, swipeId, key: readKey(messageId, swipeId), sendDate: String(message?.send_date ?? ''),
 });
@@ -176,7 +186,7 @@ async function fixPronounsIn(readings, { roster, table, context, request }) {
         return g ? `${name} (${sayOf[g]})` : name;
     });
     try {
-        const { system, user } = buildRewritePrompt({ people, context: clip(context, 6000), jobs });
+        const { system, user } = buildRewritePrompt({ people, context: newestText([context], CHECK_STORY), jobs });
         const raw = await request(system, user, rewriteBudget(jobs));
         const n = applyRewrites(readings, jobs, parseJsonReply(raw));
         debugLog('Cognition: rewrote', n, 'of', jobs.length, 'notes with names');
@@ -298,8 +308,9 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
                 // That can take a while: another reply may be on its way by now.
                 if (!pulled && !await waitUntilIdle(stillHere)) return null;
             }
+            const here = sceneOf(table, roster, text, earlier, message.name).there;
             const { system, user } = buildLightPrompt({
-                table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open, states, deaths: deathsForPrompt(),
+                away: table.ids.filter(x => !here.has(x)), table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open, states, deaths: deathsForPrompt(),
                 speaker: message.is_user ? `${message.name}, the player` : String(message.name || ''),
             });
             // request: the re-read's own connection, with no fallback to the main API (rereadChat).
@@ -353,7 +364,7 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
             applyKnownTies(s, getSettings().characters || [], roster, { only: new Set(table.ids), extra: kinTiesForChat() });
             const read = beginRead(s, { key, pass: 'light', messageId, swipeId, sendDate: source.sendDate });
             const before = beforeMoves(s);
-            const found = applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known, strict: cognitionSettings().dropPronouns });
+            const found = applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known, strict: cognitionSettings().dropPronouns, scene: sceneOf(table, roster, text, earlier, message.name) });
             let stoodPairs = [];
             if (deathsOn()) {
                 const died = applyDeathPass(s, answer, { table, roster, read, source, scene: sceneAt(messageId), text, add: addRecord, note: noteAdded });
@@ -404,9 +415,9 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
 
 /* ---- the relationship check ---------------------------------------------------------- */
 
-/** The newest check, or null. */
-function lastCheck(store) {
-    return store.reads.filter(r => r.pass === 'check').sort((a, b) => b.at - a.at)[0] || null;
+/** The newest check, or null. except: a message's own check, which is about to be done over. */
+function lastCheck(store, except = '') {
+    return store.reads.filter(r => r.pass === 'check' && r.key !== except).sort((a, b) => b.at - a.at)[0] || null;
 }
 
 /** Runs the check once enough replies were read since the last one. */
@@ -475,11 +486,15 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         const roster = cognitionRoster(messageId);
         const chars = getSettings().characters || [];
         const scan = chat.slice(Math.max(0, messageId - cs.contextMessages), messageId + 1).filter(m => m && !isAppNote(m));
-        const present = peopleFor(roster, scan.map(m => storyText(m.mes, chat.indexOf(m))), message.name, messageId);
+        const said = scan.map(m => storyText(m.mes, chat.indexOf(m)));
+        // Only who is in this reply's scene: somebody asked after, or gone a few messages ago, has no view to judge now.
+        const people = castTable(roster, peopleFor(roster, [...said].reverse(), message.name, messageId));
+        const there = sceneOf(people, roster, said.at(-1) || '', said.slice(-3, -1).join('\n\n'), message.name).there;
+        const present = people.ids.filter(id => there.has(id));
         changeCognition(s => applyKnownTies(s, chars, roster, { only: new Set(present), extra: kinTiesForChat() }));
         const saved = force ? null : remembered(message)?.check;
         const pairs = (saved?.pairs || checkPairs(cognitionStore(), {
-            present, since: lastCheck(cognitionStore())?.at || 0, limit: cs.checkPairs, roster,
+            present, since: lastCheck(cognitionStore(), key)?.at || 0, limit: cs.checkPairs, roster, anyone: pulled,
         })).filter(p => roster.has(p.from) && roster.has(p.to));
         if (!pairs.length) {
             if (pulled) toastr.info('Nobody here has a relationship to check yet.', PRODUCT_NAME);
@@ -487,8 +502,10 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         }
         const ties = resolveTies(chars, roster);
         let answer = saved?.answer || null;
+        // An answer kept from before was judged when it came, and is only put back.
+        let recent = '';
         if (!answer) {
-            const recent = clip(scan.map(m => `${m.name}: ${storyText(m.mes, chat.indexOf(m))}`).join('\n\n'), 6000);
+            recent = newestText(scan.map((m, i) => `${m.name}: ${said[i]}`), CHECK_STORY);
             const { system, user } = buildCheckPrompt(cognitionStore(), {
                 pairs, roster, ties, recent,
                 about: aboutPeople([...new Set(pairs.flatMap(p => [p.from, p.to]))]),
@@ -502,16 +519,20 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
                 if (!quiet) toastr.warning(`The relationship check could not be read: ${describeBadReply(raw)}.`, PRODUCT_NAME);
                 return null;
             }
-            remember(message, 'check', { answer, pairs });
         }
         const source = sourceOf(messageId, swipeId, message);
         const result = changeCognition((s) => {
             const read = beginRead(s, { key, pass: 'check', messageId, swipeId, sendDate: source.sendDate });
-            const done = applyCheck(s, answer, { pairs, roster, read, source, ties, date: dateAt(getContext()?.chat || [], messageId), strict: cognitionSettings().dropPronouns });
+            const done = applyCheck(s, answer, { pairs, roster, read, source, ties, date: dateAt(getContext()?.chat || [], messageId), strict: cognitionSettings().dropPronouns, recent });
             putFixesBack(s, message, read);
             return done;
         });
         if (!result) return null;
+        // What was refused stays refused when this swipe comes back: its answer is kept as "no change".
+        if (!saved?.answer) {
+            const refused = pairs.flatMap((p, i) => (result.dropped.some(d => d.from === p.from && d.to === p.to) ? [{ id: `R${i + 1}`, change: false }] : []));
+            remember(message, 'check', { answer: { pairs: [...refused, ...(Array.isArray(answer.pairs) ? answer.pairs : [])] }, pairs });
+        }
         if (result.dropped.length) debugLog('Cognition: check changes not kept', result.dropped);
         if (quiet || (saved?.answer && !pulled)) return result;
         if (result.changed.length || pulled) toastr.info(describeCheck(result), 'Relationships');

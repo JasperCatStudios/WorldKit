@@ -89,7 +89,8 @@ test('the check answers every pair, applies a change with undo, and notices sile
     const s = S.emptyStore();
     R.applyKnownTies(s, cast.characters, roster);
     const ties = R.resolveTies(cast.characters, roster);
-    const pairs = X.checkPairs(s, { present: ['c_jeralt', 'c_rhea', P], roster });
+    assert.deepEqual(X.checkPairs(s, { present: ['c_jeralt', 'c_rhea', P], roster }), [], 'sharing a room is not enough');
+    const pairs = X.checkPairs(s, { present: ['c_jeralt', 'c_rhea', P], roster, anyone: true });
     assert.ok(pairs.every(p => p.from !== P), 'never the player\'s side');
     assert.ok(pairs.some(p => p.from === 'c_rhea' && p.to === 'c_jeralt'), 'a pair together with no relationship is looked at');
     const { user } = X.buildCheckPrompt(s, { pairs, roster, ties, about: new Map([['c_rhea', 'Archbishop of the Church of Seiros.']]) });
