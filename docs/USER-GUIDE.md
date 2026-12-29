@@ -893,7 +893,7 @@ It gives your characters a life outside the scene, so messages arrive between ch
 3. **Messages** lists your conversations, the newest first, with what was said last and how many texts are new. Open one to read and write. **New message** opens Contacts.
 4. **Contacts** lists every character in this chat. Search by name or faction, and sort by **Online first**, **By faction** or **A to Z**.
 5. Click a character to open a conversation and type a message.
-6. When a character texts back while you are on another screen, Messages on the home screen shows how many are new. While the phone is put away, the phone button shows it.
+6. When a character texts while you are not in their conversation, a notification shows and a sound plays (see [Notifications](#notifications)). Messages on the home screen shows how many are new. While the phone is put away, the phone button shows it.
 7. To send a photo, use the photo option in the conversation.
 8. To set how characters start conversations, use **Initiative** (see below).
 
@@ -905,6 +905,18 @@ It gives your characters a life outside the scene, so messages arrive between ch
 - **Who texts first.** Someone texts first only when they are online, not muted, not with you in the scene, and you already know them: you have a conversation, you saved them, you were with them lately, or you share a circle (when Cognition is on). At most three people a day text you for the first time, so 200 characters do not all write at once.
 - **Profile.** The card button on a row opens that person's profile: favourite them (favourites sort first), **Message**, **Call**, **Mute**, add them to one of your groups, see the pictures they sent, or save or remove them. A call is a voice message they answer out loud, so **Call** works only when **Speak them in the contact's voice** is on under **Voice notes**.
 - **Factions switched off for this chat stay off the phone.** If you limit this chat to certain categories in the Characters menu, people in the other factions are not in Contacts, do not text you and are left out of invites. Switch the faction back on in the Characters menu to bring them back.
+
+#### Notifications
+
+- **What you see.** A small card with the app's icon, who it is from and the first words. With the phone out it is on the phone's screen, under the header. With the phone put away, or in a conversation with the Bubbles skin, it is at the top of the page. It never covers the message box, and it goes by itself after a few seconds. It waits while the mouse is on it or while another window is in front.
+- **Press it** to open the conversation, the post, the match or your likes. The **x** closes it.
+- **What notifies you.** Every text from someone, texts sent from the story included. On **Buzz**: replies to your posts and to your replies, posts that mention you by name, and reactions to your posts. On **Spark**: likes, matches, message requests, messages and dates. Other people's ordinary posts don't notify you; they only count on Buzz's icon.
+- **No crowd.** Several texts from one person are one notification with one sound. Likes are gathered, and each app shows them at most once every ten minutes, with a softer sound. A text or a reply goes ahead of a like.
+- **The conversation you are reading** gets the sound and no card. A post or a Spark chat you have open gets neither.
+- **Muted and blocked people** never notify you. During quiet hours (under **Initiative**, by the story's clock) notifications come without a sound, except when somebody answers what you just wrote. While the phone is switched off, nothing shows or plays.
+- **Turn it off** in the phone settings, under **Notifications**: **Show notifications**, **Play a sound with them**, and a switch each for Messages, Buzz and Spark. The numbers on the icons stay. If you had switched off notifications or the sound before, they are still off.
+- **While another window is in front**, the browser shows its own notification too, if you allowed that when you enabled the phone.
+- **No sound yet?** Browsers keep a page silent until you have clicked or typed on it once.
 
 #### Buzz, the social app
 
@@ -932,7 +944,7 @@ It gives your characters a life outside the scene, so messages arrive between ch
 ### What you will see
 
 - A phone window with a home screen, your conversations, contacts, Buzz and a wallpaper. On a small screen it fills the page, and the corner buttons are hidden until you put it away. While WorldKit asks which of two same-named characters you mean, it ends above the message box, so you can go on writing.
-- An unread badge on the phone button when messages arrive while the phone is closed.
+- An unread badge on the phone button when messages arrive while the phone is closed, and a notification at the top of the page.
 - Texts from characters in the conversation.
 
 ### Settings explained
@@ -950,7 +962,7 @@ These are in **Modules**, under **Phone**.
   - **Per day at most**: the most unprompted texts per day.
   - **Quiet hours**: times when they do not text.
   - **People who dislike you text too**: on to start with. With Cognition on, people in a circle that sees you as Disliked or Hated, or who see you as an enemy, text you now and then with something to say: a jab, a warning, a grudge. They never invite you to anything or ask you along on a mission. **About one every** (240 minutes to start with) and **At most a day** (2) set how often. They keep to the pause and the most a day above, and to quiet hours. With Cognition off, nobody is known to dislike you, so none come.
-- **Notify** and **Sound**: how you are told a message has arrived.
+- **Notifications**: whether they show, whether they sound, and which apps notify you (see [Notifications](#notifications)).
 - **Let characters see the photos I send**: if on, characters can see photos you send.
 
 #### Invites and mission requests

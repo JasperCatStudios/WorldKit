@@ -18,6 +18,7 @@
  *   lastRandom: { chatId: storyMs } the story time of the last post made at random, per chat
  *   lastAt: ms                       when the last batch was made (real time), to keep batches apart
  *   unseen: number                   posts not looked at yet, for the badge on the icon
+ *   fresh: { postId: n }             replies, mentions and reactions for the player not looked at yet, for the badge too
  * }
  */
 import { lifeBuzzRule, takePhotoTag } from './phone-life-photos-core.js';
@@ -91,7 +92,7 @@ export function normalizeBuzz(raw) {
         posts: (Array.isArray(r.posts) ? r.posts : []).map(post).filter(Boolean).slice(0, MAX_POSTS),
         follow: flags(r.follow, false), hidden: flags(r.hidden, true), passed: flags(r.passed, true),
         seen: numbers(r.seen), lastRandom: numbers(r.lastRandom),
-        lastAt: Number(r.lastAt) || 0, unseen: int(r.unseen, 0, 999, 0),
+        lastAt: Number(r.lastAt) || 0, unseen: int(r.unseen, 0, 999, 0), fresh: numbers(r.fresh),
     };
 }
 

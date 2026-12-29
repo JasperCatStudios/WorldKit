@@ -1616,3 +1616,28 @@ span.rph-buzz-ava { cursor: default; }
 .rph-spk-nav button span { font-size: 12px; } #rph-roster-body .rph-spk-nav button.on { color: var(--spk); font-weight: 700; }
 .rph-spk-nav em { position: absolute; top: 2px; left: calc(50% + 6px); }
 @media (prefers-reduced-motion: reduce) { .rph-spk-card { transition: none; } }
+
+/* ============================================================
+   NOTIFICATIONS (fork, Dec 29 2026; modules/phone/notices.js): one card, on the phone's screen under its header, or at the top
+   of the page while the phone is put away. Its own dark colours, so it reads the same on every skin and chat theme.
+   ============================================================ */
+.rph-notice { position: absolute; left: 8px; right: 8px; z-index: 40; display: flex; align-items: stretch; box-sizing: border-box; border-radius: 16px; overflow: hidden; pointer-events: auto; background: #20222b; color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .16); font: 400 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; text-shadow: none; }
+.rph-notice[hidden] { display: none; }
+.rph-notice.on-page { position: fixed; z-index: 2500; left: auto; right: 16px; top: calc(var(--topBarBlockSize, 40px) + 12px); width: 340px; max-width: calc(100vw - 32px); }
+.rph-notice * { text-shadow: none; }
+.rph-notice button { margin: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.rph-notice button:hover { background: rgba(255, 255, 255, .08); }
+.rph-notice button:focus-visible { outline: 2px solid #8ec5ff; outline-offset: -3px; border-radius: 16px; }
+.rph-notice-main { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 9px 4px 9px 11px; }
+.rph-notice-ico { flex: none; width: 36px; height: 36px; }
+.rph-notice-ico svg { display: block; width: 100%; height: 100%; }
+.rph-notice-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rph-notice-app { font-size: 11.5px; color: #c3c7d4; opacity: 1; }
+.rph-notice-title { font-weight: 700; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.rph-notice-text { font-size: 13.5px; color: #e6e8ef; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.rph-notice-text[hidden] { display: none; }
+.rph-notice .rph-notice-x { flex: none; width: 44px; display: flex; align-items: center; justify-content: center; color: #c3c7d4; }
+.rph-notice-in { animation: rph-notice-in .24s ease-out; }
+@keyframes rph-notice-in { from { opacity: 0; transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { .rph-notice-in { animation: none; } }
+@media (max-width: 600px) { .rph-notice.on-page { left: 8px; right: 8px; width: auto; max-width: none; } }

@@ -659,7 +659,8 @@ test('Spark: only ticked adults, a like answered, a chat, a date and a block', a
     assert.match(roster().textContent, /everyone for now/);
     roster().querySelector('[data-tab="likes"]').click(); await settle();
     answers.push(`@${first}: yes | fling | Took you long enough.`);
-    await press('decide'); for (let i = 0; i < 8 && !toasts.some(x => /matched on Spark/.test(x)); i++) await settle();
+    await press('decide'); for (let i = 0; i < 8 && !/You matched with/.test($id('rph-layer').textContent); i++) await settle();
+    assert.match(layer().querySelector('.rph-notice').textContent, new RegExp(`You matched with ${first}`), 'a notification tells of the match');
     roster().querySelector('[data-tab="chats"]').click(); await settle(); await until(/Took you long enough/);
     await press('chat', first); assert.match(roster().textContent, /Took you long enough/);
     // a date the other way round: asked out in the chat, accepted, and sent to the story

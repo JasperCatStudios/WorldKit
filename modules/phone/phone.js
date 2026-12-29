@@ -43,6 +43,8 @@ import { inviteKit, recentActivities, circleMatesNow, dislikersNow, deadNames, e
 import { rivalSettings, pickRival, rivalReason, dislikeNote } from '../../src/phone-rivals-core.js';
 import { createBuzz } from './buzz.js';
 import { createSpark } from './spark.js';
+import { createNotices } from './notices.js';
+import { NOTICE_APPS, noticeApps, noticeWords, soundsNow, levelOf, shorten, ANSWER_MS } from '../../src/phone-notify-core.js';
 import { renameInSpark } from '../../src/phone-spark-core.js';
 import { sparkPhotos, sparkMyGallery, markSparkPhoto, uploadSparkPhoto, sparkPortrait, sparkHome, isSparkAdult, setSparkAdult, isMeAdult, setMeAdult, tellSparkDate } from '../../src/phone-spark.js';
 import { createLifePhotos } from './life-photos.js';
@@ -123,8 +125,9 @@ const defaults = {
     maxPerDay: 8,           // per character
     quietFrom: 1,           // quiet hours (local), no texts 01:00–07:00
     quietTo: 7,
-    notify: true,           // desktop notification + chime when they text first
-    sound: true,
+    notify: true,           // notifications: on the phone, and the browser's own while another window is in front
+    noticeApps: null,       // fork: which apps notify, { messages, buzz, spark } (src/phone-notify-core.js, filled in loadSettings)
+    sound: true,            // a sound with each
 
     // ui
     fade: 35,               // how much older messages dim (%)
@@ -246,6 +249,7 @@ function loadSettings() {
     settings.galleryPictures = normalizeGallerySending(settings.galleryPictures);
     settings.randomPictures = normalizeRandomPictures(settings.randomPictures);
     settings.imageCheck = normalizeImageCheck(settings.imageCheck);
+    settings.noticeApps = noticeApps(settings.noticeApps);
     settings.lifePhotos = normalizeLife(settings.lifePhotos);
     settings.lifeState = normalizeLifeState(settings.lifeState);
     settings.invites = normalizeInvites(settings.invites);
@@ -366,7 +370,8 @@ const L = {
         set_prompt: 'Системный промпт', set_reset: 'Вернуть стандартный',
         set_init: 'Инициатива', set_init_on: 'Пишут первыми',
         set_gap: 'Пауза, мин', set_max: 'В день, не больше',
-        set_quiet: 'Тихие часы, с', set_notify: 'Уведомлять', set_sound: 'Звук', set_arc: 'Изгиб', set_width: 'Ширина', set_vis: 'Видно',
+        set_quiet: 'Тихие часы, с', set_notices: 'Уведомления', set_notify: 'Показывать уведомления', set_sound: 'Звук уведомлений', set_notice_messages: 'Сообщения: новые сообщения', set_notice_buzz: 'Buzz: ответы вам, упоминания и реакции на ваши посты', set_notice_spark: 'Spark: лайки, пары и сообщения',
+        set_notices_note: 'Приложение, выключенное здесь, молчит, но значок с числом новых остаётся. В тихие часы уведомления приходят без звука, кроме ответов на то, что вы только что написали.', set_arc: 'Изгиб', set_width: 'Ширина', set_vis: 'Видно',
         set_fade: 'Затухание, %', regen_title: 'Перегенерировать ответ',
         group_chat: 'Групповой чат', cancel_title: 'Отменить', cancelled: 'Отменено.',
         set_thmem: 'Из переписки',
@@ -454,7 +459,8 @@ const L = {
         set_prompt: 'System prompt', set_reset: 'Restore default',
         set_init: 'Initiative', set_init_on: 'They text first',
         set_gap: 'Pause, min', set_max: 'Per day, at most',
-        set_quiet: 'Quiet hours, from', set_notify: 'Notify', set_sound: 'Sound', set_arc: 'Arc', set_width: 'Width', set_vis: 'Shown',
+        set_quiet: 'Quiet hours, from', set_notices: 'Notifications', set_notify: 'Show notifications', set_sound: 'Play a sound with them', set_notice_messages: 'Messages: new texts', set_notice_buzz: 'Buzz: replies to you, mentions and reactions to your posts', set_notice_spark: 'Spark: likes, matches and messages',
+        set_notices_note: 'An app switched off here shows and plays nothing, and still counts what is new on its icon. In quiet hours they come without a sound, except an answer to what you just wrote.', set_arc: 'Arc', set_width: 'Width', set_vis: 'Shown',
         set_fade: 'Fade, %', regen_title: 'Regenerate the reply',
         group_chat: 'Group chat', cancel_title: 'Cancel', cancelled: 'Cancelled.',
         set_thmem: 'From this thread',
@@ -712,32 +718,102 @@ function actx() {
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => { });
     return audioCtx;
 }
-function chime() {
-    if (!settings.sound) return;
+/** Two notes for words, one soft one for a like. Until the page has been pressed once, browsers allow no sound: then there is none. */
+function chime(soft = false) {
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     const ac = actx(); if (!ac) return;
-    const master = ac.createGain(); master.gain.value = 0.45; master.connect(ac.destination);
-    const beep = (f, at, dur) => {
-        const o = ac.createOscillator(), g = ac.createGain();
-        o.type = 'sine'; o.frequency.setValueAtTime(f, at);
-        g.gain.setValueAtTime(0.0001, at);
-        g.gain.exponentialRampToValueAtTime(0.5, at + 0.012);
-        g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-        o.connect(g); g.connect(master); o.start(at); o.stop(at + dur + 0.02);
+    const play = () => {
+        const master = ac.createGain(); master.gain.value = soft ? 0.2 : 0.45; master.connect(ac.destination);
+        const beep = (f, at, dur) => {
+            const o = ac.createOscillator(), g = ac.createGain();
+            o.type = 'sine'; o.frequency.setValueAtTime(f, at);
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(0.5, at + 0.012);
+            g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+            o.connect(g); g.connect(master); o.start(at); o.stop(at + dur + 0.02);
+        };
+        const t0 = ac.currentTime + 0.02;
+        if (soft) beep(990, t0, 0.14); else { beep(880, t0, 0.12); beep(1320, t0 + 0.11, 0.16); }
     };
-    const t0 = ac.currentTime + 0.02;
-    beep(880, t0, 0.12); beep(1320, t0 + 0.11, 0.16);
+    if (ac.state === 'running') { play(); return; }
+    // asleep: it may wake now, but a sound kept for later would be a surprise
+    const asked = Date.now(); ac.resume().then(() => { if (Date.now() - asked < 1000) play(); }).catch(() => { });
 }
-function notify(name, text, contactId) {
-    chime();
-    if (!settings.notify || document.hasFocus()) return;
+
+/* NOTIFICATIONS (fork, Dec 29 2026). notifyPlayer is the one way in for every app on the phone: it looks at the settings,
+   shows the notification (modules/phone/notices.js), and sounds. Texts come to it by themselves, from pushRaw. */
+let soundAt = 0;
+const notices = createNotices({
+    icon: (app) => ({ buzz: BUZZ_ICON, spark: SPARK_ICON })[app] || MESSAGES_ICON,
+    screen: () => { const l = document.getElementById('rph-layer'); return l && l.style.display !== 'none' && l.classList.contains('rph-phone') ? l.querySelector('.rph-screen') : null; },
+    press: (n) => n.open(),
+});
+/**
+ * @param {object} n an Event of src/phone-notify-core.js, with open() where a press leads, done() once it is in front of the
+ *   player, and answer: true when the player just asked for it. `seen`: only the sound, it is being read already.
+ */
+function notifyPlayer(n, { seen = false } = {}) {
+    if (!phoneOn() || !settings.noticeApps[n.app]) return;
+    if (!seen && n.done?.()) return;
+    // likes kept for later make no sound either
+    const up = settings.notify && !seen ? notices.add(n) : seen || levelOf(n.kind) > 1;
+    if (!up) return;
+    const now = Date.now();
+    if (soundsNow({ on: settings.sound, quiet: quietNow(sceneClock(undefined, 'phone')), answer: n.answer, last: soundAt, now })) { soundAt = now; chime(levelOf(n.kind) < 2); }
+    if (settings.notify) browserNotice(n);
+}
+/** The browser's own, while another window is in front. */
+function browserNotice(n) {
+    if (document.hasFocus()) return;
     try {
         if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-        const ch = characters.find(c => c.name === name);
-        const icon = ch && ch.avatar && shownAs(name) === name ? (ch.avatar.startsWith('data:') ? ch.avatar : `${location.origin}${ch.avatar}`) : undefined;
-        const n = new Notification(shownAs(name), { body: String(text).slice(0, 160), icon, silent: true });
-        n.onclick = () => { window.focus(); openPhone(); if (contactId) openContact(contactId, 'messages'); };
-        setTimeout(n.close.bind(n), 12000);
+        const w = noticeWords(n);
+        const ch = characters.find(c => c.name === n.face);
+        const icon = ch?.avatar ? (ch.avatar.startsWith('data:') ? ch.avatar : `${location.origin}${ch.avatar}`) : undefined;
+        const b = new Notification(w.title, { body: shorten(n.text || w.app, 160), icon, silent: true, tag: `worldkit-${n.key}` });
+        b.onclick = () => { window.focus(); if (!n.done?.()) n.open(); };
+        setTimeout(b.close.bind(b), 12000);
     } catch (e) { console.debug('[Phone] notification error', e); }
+}
+/** The texts that came in one go, by conversation: { msgs, seen }. */
+const freshTexts = new Map();
+/** A text from somebody has just been put in its thread. It counts as new unless it is being read, and is told of with the others of its reply. */
+function textArrived(id, msg) {
+    if (isMuted(id)) return;
+    if (isPerson(id)) settings.active[id] = true;   // whoever texts is on the phone
+    const seen = isReading(id);
+    if (!seen) settings.unread[id] = (settings.unread[id] || 0) + 1;
+    if (!freshTexts.size) setTimeout(tellTexts, 0);
+    const f = freshTexts.get(id) || { msgs: [], seen };
+    if (!isMuted(msg.name)) f.msgs.push(msg);
+    freshTexts.set(id, f);
+}
+function tellTexts() {
+    const list = [...freshTexts]; freshTexts.clear();
+    for (const [id, { msgs, seen }] of list) {
+        if (!msgs.length || !contactList().includes(id)) continue;
+        const yours = (settings.threads[id] || []).findLast(m => m.who === 'user');
+        notifyPlayer({
+            app: 'messages', kind: 'text', key: `messages|${id}`, names: [contactLabel(id)], count: msgs.length, text: msgs.map(m => messageWords(id, m)).join(' '),
+            face: isPerson(id) && isSaved(id) ? id : '', answer: Boolean(yours) && Date.now() - yours.ts < ANSWER_MS,
+            open: () => { openPhone(); openContact(id, 'messages'); },
+            // read, muted, or taken back with the story reply it came in
+            done: () => isReading(id) || isMuted(id) || !contactList().includes(id) || !msgs.some(m => settings.threads[id]?.includes(m)),
+        }, { seen });
+    }
+    renderButton(); renderBubbles();
+}
+/** What Buzz and Spark tell of. `at(e)` is whether it is being looked at, `go(e)` opens it once the app is on the screen. */
+function appNotice(app, at, go) {
+    return (e) => {
+        const names = e.names.filter(n => !isMuted(n)); if (!names.length) return;
+        const chat = String(getContext().chatId || '');
+        notifyPlayer({
+            ...e, app, names, key: `${app}|${e.key}`, face: names[0],
+            open: () => { openPhone(); if (appNow() !== app) { ({ buzz, spark })[app].start(); goApp(app); } go(e); },
+            done: () => String(getContext().chatId || '') !== chat || names.every(isMuted) || at(e),
+        });
+    };
 }
 
 /* WHOSE CARD A CONTACT IS (fork). Everything here is kept under the contact's name. settings.who remembers the card
@@ -798,7 +874,8 @@ function threadOf(name) {
     }
     return settings.threads[name];
 }
-function pushRaw(id, msg) {
+/** `quiet`: an old text put back, which is no news. */
+function pushRaw(id, msg, { quiet = false } = {}) {
     const th = threadOf(id);
     // several bubbles of one reply used to share the same millisecond; a unique time
     // per message is what regenerate and the photo queue use to find it again
@@ -808,6 +885,7 @@ function pushRaw(id, msg) {
     if (msg.sc === undefined) { const c = sceneClock(undefined, 'phone'); msg.sc = c ? c.ms : null; if (c?.chat) msg.scChat = c.chat; }
     th.push(msg);
     if (th.length > 200) forgetMessages(th.splice(0, th.length - 200));   // keep the store bounded
+    if (msg.who === 'char' && !quiet) textArrived(id, msg);
     saveSettings();
     // Fork: lets Worldkit's vectors follow the thread. Not awaited; it only schedules work.
     eventSource.emit('sillynpc-phone-changed', id);
@@ -3983,15 +4061,11 @@ async function fireInitiative(contactId, reason, { invite = null } = {}) {
             });
             if (invite) { const th = threadOf(contactId); const last = th[th.length - 1]; if (last?.who === 'char') last.invite = invite; }
             sent = true;
-            if (isPerson(contactId)) settings.active[contactId] = true;   // whoever texts is on the phone
             const st = stateOf(contactId);
             st.lastInitiative = Date.now();
             st.todayCount = (st.todayCount || 0) + 1;
             st.ignored = (st.ignored || 0) + 1;   // unanswered until the player replies
-            if (!isReading(contactId)) settings.unread[contactId] = (settings.unread[contactId] || 0) + msgs.length;
             saveSettings();
-            renderButton();
-            notify(msgs[0].name, msgs[0].text, contactId);
         }
     } catch (e) {
         // an unprompted text failing is not worth a pop-up; only log real errors
@@ -4020,14 +4094,12 @@ function storyGroups() {
 function storyTextsArrive(texts, chat = null, { quiet = false } = {}) {
     const clock = chat ? sceneClock(chat, 'phone') : null;
     for (const x of texts) {
-        pushRaw(x.thread, { who: 'char', name: x.name, text: x.text, ts: Date.now(), story: x.story, ...(chat ? { sc: clock?.ms ?? null, scChat: clock?.chat } : {}) });
+        pushRaw(x.thread, { who: 'char', name: x.name, text: x.text, ts: Date.now(), story: x.story, ...(chat ? { sc: clock?.ms ?? null, scChat: clock?.chat } : {}) }, { quiet });
         settings.active[x.thread] = true;   // whoever texts is on the phone
         stateOf(x.thread).lastInitiative = Date.now();   // they just wrote: no text of their own on top of it
-        if (!quiet && !isReading(x.thread)) settings.unread[x.thread] = (settings.unread[x.thread] || 0) + 1;
     }
     saveSettings();
     lastSig = ''; renderButton(); renderBubbles();
-    if (!quiet) notify(texts[0].name, texts[0].text, texts[0].thread);
 }
 function connectPhoneToStory() {
     connectStoryTexts({
@@ -4765,7 +4837,8 @@ function renderBubbles(force) {
         layer.style.top = settings.offsetTop + 'px';
         layer.style.setProperty('--rph-top', settings.offsetTop + 'px');   // for the question box (style.css)
     }
-    if (!phoneOn()) return;   // off: the dark screen lies over everything (rph-off)
+    if (!phoneOn()) { notices.clear(); return; }   // off: the dark screen lies over everything (rph-off)
+    setTimeout(notices.check, 0);   // once the screen is drawn: what is on it now needs no notification
     if (inApp) {
         // the conversation waits as it is, half-written edits and all; coming back draws it anew
         lastSig = '';
@@ -5465,10 +5538,11 @@ const social = {
         try { const r = await fetch(file); if (!r.ok) return ''; const d = await blobToDataUrl(await r.blob()); return /^data:image\//i.test(d) ? d : ''; } catch (e) { return ''; }
     },
 };
-const buzz = createBuzz(social);
+const buzz = createBuzz({ ...social, notify: appNotice('buzz', (e) => buzz.at(e.place), (e) => buzz.open(e.place)) });
 /* Spark, the dating app (modules/phone/spark.js): what Buzz is handed, and its own. */
 const spark = createSpark({
     ...social,
+    notify: appNotice('spark', (e) => spark.at(e), (e) => spark.open(e)),
     message: (n) => openContact(n, 'spark'),
     looking: () => phoneOn() && !phoneTucked() && appNow() === 'spark',
     dead: deadSet,
@@ -5486,12 +5560,16 @@ function previewOf(id) {
     const th = Array.isArray(settings.threads[id]) ? settings.threads[id] : [];
     const m = th[th.length - 1];
     if (!m) return { m: null, words: 'No messages yet' };
+    return { m, words: messageWords(id, m).slice(0, 160) };
+}
+/** One message in a few words: who said it where that is not plain, and what, a photo by its name. */
+function messageWords(id, m) {
     const kind = classify(m.text);
     const said = kind.type === 'note' && !kind.text ? kind.caption : stripNamePrefix(kind.text, m.who === 'user' ? null : m.name);
     const what = m.img || m.imgKey || kind.type === 'image' ? 'Photo' : kind.type === 'voice' ? 'Voice message' : m.file || kind.type === 'file' ? 'File' : '';
     const words = [what, said].filter(Boolean).join(': ').replace(/\s+/g, ' ').trim().slice(0, 120);
     const who = m.who === 'user' ? 'You: ' : isGroup(id) && m.name ? `${shownAs(m.name)}: ` : '';
-    return { m, words: who + words };
+    return who + words;
 }
 /** The conversations on the phone here, the newest first. */
 function conversations() {
@@ -5990,9 +6068,16 @@ function settingsHtml() {
                 <div><label for="rph-rival-min">About one every, minutes</label><input type="number" min="10" max="10080" id="rph-rival-min" class="text_pole"></div>
                 <div><label for="rph-rival-day">At most a day</label><input type="number" min="1" max="20" id="rph-rival-day" class="text_pole"></div>
             </div>
+            <label class="checkbox_label"><input type="checkbox" id="rph-vision"><span>${t('set_vision')}</span></label>
+            </div>
+
+            <div class="rph-box" id="rph-notices"><div class="rph-boxhead">${t('set_notices')}</div>
             <label class="checkbox_label"><input type="checkbox" id="rph-notify"><span>${t('set_notify')}</span></label>
             <label class="checkbox_label"><input type="checkbox" id="rph-sound"><span>${t('set_sound')}</span></label>
-            <label class="checkbox_label"><input type="checkbox" id="rph-vision"><span>${t('set_vision')}</span></label>
+            <label class="checkbox_label"><input type="checkbox" id="rph-notice-messages"><span>${t('set_notice_messages')}</span></label>
+            <label class="checkbox_label"><input type="checkbox" id="rph-notice-buzz"><span>${t('set_notice_buzz')}</span></label>
+            <label class="checkbox_label"><input type="checkbox" id="rph-notice-spark"><span>${t('set_notice_spark')}</span></label>
+            <small class="notes">${t('set_notices_note')}</small>
             </div>
 
             <div class="rph-box" id="rph-invites"></div>
@@ -6298,6 +6383,7 @@ function setupUI() {
     num('#rph-rival-day', 'rivalPerDay', 1, 20, 2);
     $('#rph-notify').prop('checked', settings.notify).on('change', function () { settings.notify = this.checked; saveSettings(); });
     $('#rph-sound').prop('checked', settings.sound).on('change', function () { settings.sound = this.checked; saveSettings(); });
+    for (const app of NOTICE_APPS) $(`#rph-notice-${app}`).prop('checked', settings.noticeApps[app]).on('change', function () { settings.noticeApps[app] = this.checked; saveSettings(); });
     num('#rph-arc', 'arcDepth', 0, 120, 26);
     num('#rph-width', 'bubbleWidth', 150, 480, 260);
     num('#rph-vis', 'visibleCount', 2, 20, 7);

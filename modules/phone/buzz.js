@@ -4,6 +4,7 @@ import {
 } from '../../src/phone-buzz-core.js';
 import { followState } from '../../src/phone-follow-core.js';
 import { LIFE_PER_BATCH } from '../../src/phone-life-photos-core.js';
+import { mentions } from '../../src/phone-notify-core.js';
 
 /**
  * Buzz, the phone's social app (fork, Dec 25 2026): its home page (write a post, who is online, the feed, who to follow),
@@ -42,6 +43,8 @@ import { LIFE_PER_BATCH } from '../../src/phone-life-photos-core.js';
  * @param {(file: string) => Promise<string>} deps.seePicture the picture as a data URL for the model, '' when the
  *   phone's vision is off or the file cannot be read
  * @param {{ left: (kind: string) => number, draw: (words: string) => Promise<string> }} [deps.life] life photos (modules/phone/life-photos.js)
+ * @param {(e: { kind: string, key: string, names: string[], text: string, place: string }) => void} [deps.notify] something for the player: a reply,
+ *   a mention or a reaction, on the post `place` (src/phone-notify-core.js)
  * @param {(names: string[]) => Set<string>} deps.friends people in a circle with the player who think well of them (Cognition)
  * @param {(names: string[]) => { on: boolean, mates: Map<string, string> }} [deps.circles] who shares a circle with the player that
  *   anyone may know of, to the circle's name (src/phone-circles.js); on: false while Cognition or its circles are off
@@ -73,6 +76,15 @@ export function createBuzz(deps) {
     const seer = () => { const set = onPhoneSet(); return (n) => n === player() || (set.has(n) && !off(n)); };
     const onPhoneSet = () => new Set(deps.people());
     const redraw = () => { if (host && host.isConnected && host.dataset.app === 'buzz') render(host); };
+    /** The post is on the screen by itself, with its replies. */
+    const at = (id) => deps.looking() && view === 'post' && postId === id;
+    /** Something for the player happened on a post: it counts on Buzz's icon until it is seen, and the phone tells of it. */
+    function forMe(kind, p, names, text, { marks = names.length, ...more } = {}) {
+        const s = store();
+        if (marks && !at(p.id)) { s.fresh = { ...s.fresh, [p.id]: (s.fresh?.[p.id] || 0) + marks }; deps.save(); }
+        deps.notify?.({ kind, key: kind === 'react' ? 'react' : p.id, names, text, place: p.id, count: names.length, ...more });
+        deps.news();
+    }
     const scroller = () => host?.parentElement;
 
     /* ---- making posts ----------------------------------------------------------------- */
@@ -121,6 +133,10 @@ export function createBuzz(deps) {
             if (!made.length) return { ok: false, why: 'The model wrote no posts this time.' };
             addPosts(s, made);
             deps.save();
+            if (deps.chatId() === chat && deps.player()) for (const p of made) {
+                const by = [p, ...p.replies].filter(x => mentions(x.text, deps.player()));
+                if (by.length) forMe('mention', p, by.map(x => x.by), by[0].text, { marks: by.filter(x => x !== p).length });   // the new post counts already
+            }
             for (const [id, shot] of shots) void takePhoto(id, shot);
             return { ok: true, count: made.length };
         } catch (e) {
@@ -157,7 +173,10 @@ export function createBuzz(deps) {
         const people = names.map(n => ({ name: n, online: deps.online(n), muted: off(n), saved: deps.saved(n), friend: friends.has(n), foe: foes.has(n) }));
         const a = quickAction({ posts: store().posts, people, player: player(), factionOf: deps.faction, chat: deps.chatId(), cfg: c });
         if (!a || !applyQuick(store(), a)) return null;
-        deps.save(); redraw();
+        deps.save();
+        const p = store().posts.find(x => x.id === a.postId);
+        if (p.by === player()) forMe('react', p, [a.by], p.text);
+        redraw();
         return a;
     }
 
@@ -190,9 +209,12 @@ export function createBuzz(deps) {
             const image = p.pic ? await deps.seePicture(p.pic) : '';
             const out = await deps.callAI(BUZZ_SYSTEM, [deps.persona(), replyPrompt({ post: visiblePost(p, seer()), from, cards, player: player(), lang: deps.lang(), seen: Boolean(image) })].filter(Boolean).join('\n\n'), image ? [image] : []);
             const now = Date.now();
-            p.replies.push(...parseReplies(out, from).map((r, i) => ({ ...r, ts: now + i })));
+            const came = parseReplies(out, from).map((r, i) => ({ ...r, ts: now + i }));
+            p.replies.push(...came);
             p.replies = p.replies.slice(-MAX_REPLIES);
             deps.save();
+            const seen = came.filter(r => !off(r.by));
+            if (seen.length && (!p.chat || p.chat === deps.chatId())) forMe('reply', p, seen.map(r => r.by), seen.at(-1).text, { own: p.by === player(), answer: true });
         } catch (e) {
             console.warn('[Phone] Buzz could not get replies', e);
             deps.toast('warning', `Nobody answered: ${String(e?.message || e)}`);
@@ -464,7 +486,8 @@ export function createBuzz(deps) {
         host = body;
         body.dataset.app = 'buzz';
         const html = view === 'post' ? postViewHtml() : view === 'person' ? personHtml() : view === 'off' ? offHtml() : view === 'people' ? peopleHtml() : feedHtml();
-        if (view === 'feed' && deps.looking() && store().unseen) { store().unseen = 0; deps.save(); }
+        if (view === 'feed' && deps.looking() && (store().unseen || Object.keys(store().fresh || {}).length)) { store().unseen = 0; store().fresh = {}; deps.save(); }
+        if (at(postId) && store().fresh?.[postId]) { delete store().fresh[postId]; deps.save(); }
         if (body.__html !== html) {
             const at = document.activeElement;
             const held = at && at.id && body.contains(at) ? { id: at.id, from: at.selectionStart, to: at.selectionEnd } : null;
@@ -661,7 +684,10 @@ export function createBuzz(deps) {
 
     return {
         render, tick, quickTick, makePosts, mountSettings,
-        unseen: () => store().unseen || 0,
+        unseen: () => (store().unseen || 0) + Object.values(store().fresh || {}).reduce((a, n) => a + n, 0),
+        at,
+        /** Opens a post from outside Buzz, once Buzz is on the screen. */
+        open: (id) => { if (!at(id)) go({ view: 'post', postId: id }); },
         /** Opened from the home screen: always its home page. A post being written stays. */
         start: () => { touched.clear(); view = 'feed'; stack = []; picker = ''; menu = ''; },
         back, deep: () => view !== 'feed' || composing,

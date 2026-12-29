@@ -24,6 +24,7 @@ import {
  * @param {(id: string, on: boolean) => void} deps.markMine @param {() => Promise<boolean>} deps.uploadMine
  * @param {() => Promise<{ id: string, name: string }[]>} deps.places Explore's places
  * @param {(placeId: string, who: string) => Promise<boolean>} deps.openMap
+ * @param {(e: { kind: string, key: string, names: string[], text?: string }) => void} [deps.notify] a like, a match or words for the player
  * @param {(text: string) => boolean} deps.tellStory gives the story model a line with the next reply
  */
 export function createSpark(deps) {
@@ -59,6 +60,7 @@ export function createSpark(deps) {
     const now = () => ({ now: Date.now(), sc: deps.storyMs() });
     const redraw = () => { if (host && host.isConnected && host.dataset.app === 'spark') render(host); };
     const scroller = () => host?.parentElement;
+    const tell = (st, kind, names, text = '', more = {}) => { if (names.length && deps.on() && st === state()) deps.notify?.({ kind, key: kind === 'like' ? 'like' : names[0], names, text, count: names.length, ...more }); };
     const reading = (n) => deps.looking() && view === 'chat' && who === n;
 
     /* ---- asking the model ------------------------------------------------------------------ */
@@ -105,7 +107,7 @@ export function createSpark(deps) {
         return ask('decide', async () => decidePrompt({ people: await Promise.all(names.map((n, i) => about(n, { note: notes[i] }))), me: mine(), lang: deps.lang() }), (out, st) => {
             for (const [n, a] of parseDecisions(out, names)) {
                 const p = personIn(st, n);
-                if (p && theyDecide(p, { ...a, ...now() }) && deps.on()) deps.toast('success', `You and ${n} matched on Spark.`);
+                if (p && theyDecide(p, { ...a, ...now() })) tell(st, 'match', [n], a.text);
             }
         }, { manual });
     }
@@ -123,8 +125,13 @@ export function createSpark(deps) {
         const names = pickAdmirers(free.map(n => ({ name: n, friend: friends.has(n), foe: foes.has(n), saved: deps.saved(n) })));
         if (!names.length) return { ok: false, why: 'Nobody new is on Spark right now.' };
         const r = await ask('move', async () => admirerPrompt({ people: await Promise.all(names.map(n => about(n))), me: mine(), lang: deps.lang() }), (out, st) => {
-            let count = 0;
-            for (const [n, a] of parseAdmirers(out, names)) if (theyLike(personFor(st, n), { ...a, ...now() })) count++;
+            let count = 0; const likes = [];
+            for (const [n, a] of parseAdmirers(out, names)) {
+                const r = theyLike(personFor(st, n), { ...a, ...now() });
+                if (r) count++;
+                if (r === 'like') likes.push(n); else if (r) tell(st, r, [n], a.text);
+            }
+            tell(st, 'like', likes);
             return count;
         }, { manual });
         return { ...r, count: r.done || 0 };
@@ -143,6 +150,8 @@ export function createSpark(deps) {
             for (const text of a.texts) say(q, 'them', text, now());
             if (a.date) { const at = places.find(x => x.name.toLowerCase() === a.date.place.toLowerCase()); askDate(q, 'them', { ...a.date, placeId: at?.id || '' }, last, now()); }
             if (reading(n)) q.unread = 0;
+            const said = q.thread.at(-1);
+            if (said?.who === 'them' && (a.texts.length || a.date)) tell(st, a.date ? 'date' : 'message', [n], said.text || (a.date ? dateWords(said.date) : ''), { answer: !first, count: Math.max(1, a.texts.length) });
         }, { manual: true });
         if (!r.ok && r.why && !first) deps.toast('warning', `${n} did not answer: ${r.why}`);
     }
@@ -487,6 +496,10 @@ export function createSpark(deps) {
         render, tick, move, back, mountSettings,
         unseen: () => (cfg().on && deps.chatId() && joined() ? newsOf(people(), state()) : 0),
         on: () => cfg().on,
+        /** What a notification told of is on the screen: their chat, or the likes. */
+        at: (e) => (['like', 'request'].includes(e.kind) ? deps.looking() && view === 'likes' : reading(e.names[0])),
+        /** Opens it from outside Spark, once Spark is on the screen. */
+        open: (e) => { const n = e.names[0]; if (personIn(state(), n)?.match) go('chat', n); else { DO.tab({ dataset: { tab: 'likes' } }); } },
         start: () => { view = 'deck'; who = ''; stack = []; shot = 0; menu = false; asking = null; noting = false; setTimeout(ahead, 0); },
         deep: () => view !== 'deck' || menu || noting,
         title: () => [{ likes: 'Likes', chats: 'Chats', me: 'Your profile', adults: 'Who is on Spark', person: 'Profile', chat: 'Spark' }[view] || 'Spark', ''],
