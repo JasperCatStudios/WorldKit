@@ -453,3 +453,14 @@ function show(ctx, selector, block, focus = false) {
 
 /** How many scenes need a look, for the tab's label. */
 export const scenesToLookAt = () => soFarScenes().filter(s => s.edited.length).length;
+
+/** Opens the scene of the record that tells of these messages, the next time the tab is drawn. False when none does yet. */
+export function openRecordAt(from, until = from) {
+    const chatId = String(getContext()?.chatId || '');
+    if (st.chatId !== chatId) st = fresh(chatId);
+    const scenes = soFarScenes();
+    const scene = scenes.find(s => s.from <= until && s.to >= until) || scenes.find(s => s.from <= until && s.to >= from);
+    if (!scene || st.fix) return false;
+    Object.assign(st, { open: scene.id, only: 'all', q: '', short: false, messages: false, scroll: 0 });
+    return true;
+}

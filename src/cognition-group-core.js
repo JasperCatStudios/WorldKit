@@ -53,8 +53,11 @@ export function activityOf(r, index) {
     return { label: r.source?.label || kept?.label || '', date: r.date || kept?.date || '' };
 }
 
-/** The heading of an activity: { key, title }. */
-export const activityHeading = ({ label, date }) => ({ key: `activity|${lower(label)}|${lower(date)}`, title: [label ? `${label} (activity)` : 'An activity', date].filter(Boolean).join(' · ') });
+/** The heading of an activity: { key, title }, and apart: its name, the story day, and that it is one. */
+export const activityHeading = ({ label, date }) => ({
+    key: `activity|${lower(label)}|${lower(date)}`, title: [label ? `${label} (activity)` : 'An activity', date].filter(Boolean).join(' · '),
+    name: label || 'An activity', day: date || '', activity: true,
+});
 
 /**
  * Who an entry is about, one ID each, the person it belongs to first. Someone who only saw it happen is not counted: in a full room that
@@ -159,7 +162,7 @@ export function byEvent(items, { people, words, names = [] }) {
 const placeParts = (place) => String(place || '').split(/\s+[-–—]\s+|\s*,\s*/).map(s => s.trim()).filter(Boolean).slice(-2);
 
 /**
- * The scene an entry is from: { key, title }, or the activity. Its own place and day, else its event's, else those of the message it was read from.
+ * The scene an entry is from: { key, title, name, day, activity }, or the activity. Its own place and day, else its event's, else those of the message it was read from.
  * @param {string} kind
  * @param {object} r
  * @param {{ events: Map, scenes: Map, activities: Map }} index from groupIndex
@@ -173,8 +176,8 @@ export function sceneOf(kind, r, index) {
     const seen = [r, ev, index.scenes.get(at)].filter(Boolean);
     const place = placeParts(seen.find(x => x.place)?.place);
     const date = seen.find(x => x.date)?.date || '';
-    if (!place.length && !date) return { key: '', title: 'No scene noted' };
-    return { key: `${place.map(lower).join('/')}|${lower(date)}`, title: [place.join(', '), date].filter(Boolean).join(' · ') };
+    if (!place.length && !date) return { key: '', title: 'No scene noted', name: 'No scene noted', day: '', activity: false };
+    return { key: `${place.map(lower).join('/')}|${lower(date)}`, title: [place.join(', '), date].filter(Boolean).join(' · '), name: place.join(', ') || 'Place not noted', day: date, activity: false };
 }
 
 /** Entries under a heading each, headings in the order they first come up; the one with no key last. */

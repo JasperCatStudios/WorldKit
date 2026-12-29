@@ -70,7 +70,7 @@ test('what came of an activity stands under it, by the name it was saved with', 
         memories: [{ holder: 'a', title: 'Hollow hunt', date: 'May 2', source }], moments: [{ id: 'm1', from: 'a', to: 'you', date: 'May 2', source }],
         reads: [{ key: 'act:m1', pass: 'activity', label: 'Hollow hunt' }],
     });
-    const want = { key: 'activity|hollow hunt|may 2', title: 'Hollow hunt (activity) · May 2' };
+    const want = { key: 'activity|hollow hunt|may 2', title: 'Hollow hunt (activity) · May 2', name: 'Hollow hunt', day: 'May 2', activity: true };
     assert.deepEqual(sceneOf('memory', { holder: 'a', title: 'Hollow hunt', date: 'May 2', source }, ix), want);
     assert.deepEqual(sceneOf('moment', { from: 'a', to: 'you', date: 'May 2', source }, ix), want);
     assert.deepEqual(sceneOf('relationship', { from: 'a', to: 'you', changed_by: 'act:m1', source: { type: 'chat', messageId: 4 } }, ix), want);

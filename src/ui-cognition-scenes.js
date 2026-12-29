@@ -1,0 +1,736 @@
+import { getContext } from '../../../../st-context.js';
+import { getSettings } from './settings.js';
+import { resolvePersonaAvatarAndName, getPlayerImageUrl } from './status-logic.js';
+import { getUserAvatar } from '../../../../personas.js';
+import { cognitionStore, cognitionSettings, castCharacters, addByHand, setRelationshipByHand } from './cognition.js';
+import { MEMORY_KINDS, findRelationship, isPlayerId } from './cognition-store-core.js';
+import { kindLabel } from './cognition-sort-core.js';
+import { LOOP_KIND_LIST, LOOP_END_WORDS, isStaleLoop, loopLabel } from './cognition-loops-core.js';
+import { METHOD_WORDS, rememberedBy } from './cognition-view-core.js';
+import { matchPeople } from './cognition-pick-core.js';
+import { initials } from './cognition-kin-layout-core.js';
+import { namesOf, personName, shortNames } from './cognition-group-core.js';
+import { personPicker } from './ui-cognition-pick.js';
+import { LOOP_FIELDS } from './ui-cognition-loops.js';
+import { button, buildForm, MEMORY_FIELDS, EVENT_FIELDS, SECRET_FIELDS, KNOWLEDGE_FIELDS, SIDE_FIELDS } from './ui-cognition-form.js';
+import {
+    ENTRY_KINDS, FILTERS, aboutWhom, arrange, byDay, findRecord, isIn, layOut, listScenes, matchesQuery, narrow, onePerPair, ordersFor, sceneOfMessage, takenBy, tookPart,
+} from './cognition-scenes-core.js';
+
+/**
+ * WorldKit Cognition: the Minds page of the Cognition screen (fork). The menu is the story: scenes and activities by day on the left, or
+ * the people its entries are about, and on the right what happened and what each person took from it. The bar on top says whose mind is
+ * shown, everyone's or one person's. The rules are in cognition-scenes-core.js.
+ *
+ * What is picked, typed, folded and open is kept here and not in the page, so a redraw (a reply was read) leaves the reader where they
+ * were. On a phone the list and what is picked in it are two pages.
+ */
+
+const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+};
+const icon = (name) => { const i = el('i', `fa-solid ${name}`); i.setAttribute('aria-hidden', 'true'); return i; };
+/** A plain button of this page. `focus` names it, so the focus can come back to it after a redraw. */
+function press(className, focus, onClick) {
+    const b = el('button', className);
+    b.type = 'button';
+    b.dataset.focus = focus;
+    b.addEventListener('click', onClick);
+    return b;
+}
+
+const fresh = (chatId) => ({
+    chatId, by: 'activity', mind: '', scene: null, about: null, page: false,
+    query: '', kind: '', order: 'new', filters: {}, filtering: false,
+    days: {}, folds: {}, more: {}, open: new Set(), picking: false, find: '', adding: false,
+});
+let S = fresh('');
+/** Where to go once the page is drawn: another part of WorldKit asked for it, maybe before the chat's entries are laid out. */
+let wanted = null;
+
+/** The state for the open chat; another chat starts anew. */
+function state() {
+    const chatId = String(getContext()?.chatId || '');
+    if (S.chatId !== chatId) S = fresh(chatId);
+    return S;
+}
+
+/** What the page shows, for the drawing to tell a new page from a redraw of the same one. */
+export function mindsShown() {
+    const s = state();
+    return [s.by, s.mind, s.scene, s.about, s.page, s.picking].join('|');
+}
+
+/** Whose mind is shown, or '' for everyone's. */
+export const pickedMind = () => state().mind;
+
+/**
+ * Asks the Minds page for one place, shown the next time it is drawn.
+ * @param {{ who?: string, scene?: string, messageId?: number, kind?: string, id?: string }} target
+ *   who: a character's ID ('' or left out: everyone's); then a scene's key, a message it was read from, or a record (its kind and ID)
+ */
+export function askForScene(target) { wanted = { ...target }; }
+
+const ROWS_FIRST = 12;
+const PEOPLE_FIRST = 10;
+
+/* ---- people ------------------------------------------------------------------------------ */
+
+const cardOf = (id) => (getSettings().characters || []).find(c => c.id === id) || null;
+
+function pictureOf(id, roster) {
+    if (roster.player?.id === id) {
+        try { return getPlayerImageUrl() || getUserAvatar(resolvePersonaAvatarAndName().avatar) || ''; } catch { return ''; }
+    }
+    return cardOf(id)?.imageUrl || '';
+}
+
+/** Someone's portrait, or the letters of their name on their own colour. */
+function face(c, id, className = '') {
+    const box = el('span', `snpc-cog-face ${className}`.trim());
+    box.setAttribute('aria-hidden', 'true');
+    const colour = cardOf(id)?.color;
+    if (/^#[0-9a-f]{3,8}$/i.test(colour || '')) box.style.setProperty('--face', colour);
+    box.append(el('span', '', id ? initials(c.roster.nameOf(id) || c.nameOf(id)) : '?'));
+    const src = id ? pictureOf(id, c.roster) : '';
+    if (src) {
+        const img = el('img');
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.src = src;
+        img.addEventListener('error', () => img.remove());
+        box.append(img);
+    }
+    return box;
+}
+
+/** Tells two people of one name apart: the group of the card, else another name it goes by. */
+function groupOf(c, id) {
+    if (isPlayerId(id)) return 'Your character';
+    const card = cardOf(id);
+    const group = card?.category || (card?.aliases || []).find(a => a?.pattern && !a.isRegex)?.pattern || '';
+    // Two of one name have the group in their name already.
+    return group && c.roster.nameOf(id).includes(`(${group})`) ? '' : group;
+}
+
+/** Helpers every part of the page draws with, made once per drawing. */
+function context(ctx) {
+    const { store, roster } = ctx;
+    const canon = roster.canon || ((id) => id);
+    const plain = namesOf(roster, store);
+    const nameOf = (id) => { const n = id ? personName(id, plain) : 'Nobody in particular'; return isPlayerId(id) && !n.endsWith('(you)') ? `${n} (you)` : n; };
+    const laid = layOut(store, roster);
+    const names = new Map();
+    for (const e of laid.entries) for (const id of [e.who, ...e.about]) if (id) names.set(id, nameOf(id));
+    const times = new Map();
+    for (const n of names.values()) times.set(n, (times.get(n) || 0) + 1);
+    const lastMessage = Math.max(0, (getContext()?.chat?.length || 1) - 1);
+    const o = {
+        store, canon, isPlayer: isPlayerId, isStale: (l) => isStaleLoop(l, lastMessage, cognitionSettings().loopsStaleAfter),
+        remembered: (m) => rememberedBy(store, m, canon).length > 0,
+    };
+    return { ...ctx, canon, laid, nameOf, o, fullName: (id) => (times.get(nameOf(id)) > 1 && groupOf(ctx, id) ? `${nameOf(id)}, ${groupOf(ctx, id)}` : nameOf(id)) };
+}
+
+/* ---- one entry --------------------------------------------------------------------------- */
+
+const AWARE_SHORT = { full: 'Knows all', partial: 'Knows part', suspicion: 'Suspects', rumor: 'Heard a rumour' };
+const join = (...parts) => parts.flat().filter(Boolean).join(' · ');
+
+/** The words of an entry in a list: { title, meta, badge, badgeClass, dim }. */
+function wordsOf(c, e) {
+    const { r, ev } = e;
+    if (e.kind === 'memory') return { title: r.title || r.summary.slice(0, 60) || '(untitled)', meta: join(kindLabel(r.type), `importance ${r.importance}`, r.emotions.slice(0, 3).join(', ')), badge: r.pinned ? 'pinned' : '' };
+    if (e.kind === 'knowledge') {
+        return {
+            title: r.believed_version || ev.summary || '(no words)',
+            meta: join(r.believed_version ? `In truth: ${ev.summary}` : '', AWARE_SHORT[r.awareness] || r.awareness, `${METHOD_WORDS[r.method] || r.method}${r.source_char ? `, from ${c.nameOf(c.canon(r.source_char))}` : ''}`),
+            badge: r.believed_version ? 'believes' : ev.secret ? 'secret' : ev.truth !== 'true' ? (ev.truth === 'false' ? 'not true' : 'unsure') : '', badgeClass: ev.secret ? 'is-secret' : ev.truth !== 'true' ? 'is-untrue' : '',
+        };
+    }
+    if (e.kind === 'relationship') {
+        const mine = !c.mind || e.who === c.mind;
+        return { title: mine ? `${c.fullName(e.to)}: ${r.status || 'no status yet'}` : `${c.fullName(e.who)} sees ${c.nameOf(c.mind)} as: ${r.status || 'no status yet'}`, meta: r.stance_tags.join(', '), badge: r.rules?.notMutual ? 'Not mutual' : '', badgeClass: 'is-notmutual' };
+    }
+    if (e.kind === 'moment') return { title: r.text, meta: join(`${c.nameOf(e.who)} toward ${c.nameOf(e.to)}`, r.stance_tags.join(', ')) };
+    if (e.kind === 'secret') return { title: ev.summary || '(no words)', meta: join(`kept by ${shortNames(ev.secret.owners.map(id => c.nameOf(c.canon(id))))}`), badge: 'secret', badgeClass: 'is-secret' };
+    const open = r.status === 'open';
+    const stale = open && c.o.isStale(r);
+    return {
+        title: r.text || '(no words)', meta: join(r.owes ? `by ${c.nameOf(c.canon(r.owes))}` : '', r.to ? `to ${c.nameOf(c.canon(r.to))}` : '', r.due ? `due ${r.due}` : '', r.pinned ? 'pinned' : ''),
+        badge: !open ? LOOP_END_WORDS[r.status] : stale ? 'maybe stale' : loopLabel(r.kind), badgeClass: !open ? `is-end-${r.status}` : stale ? 'is-stale' : `is-loop-${r.kind}`, dim: !open,
+    };
+}
+
+/** What a search looks in: an entry, or something that happened. */
+function textOf(c, x) {
+    const e = x.kind && 'r' in x ? x : null;
+    const ev = e ? e.ev : x;
+    const of = ev ? [ev.summary, ev.narrative, ev.place, ev.date, (ev.quotes || []).map(q => q.text), (ev.participants || []).map(id => c.nameOf(c.canon(id)))] : [];
+    if (!e) return of.flat().join(' ');
+    const { r } = e;
+    const w = wordsOf(c, e);
+    return [w.title, w.meta, c.nameOf(e.who), e.about.map(c.nameOf), r.summary, r.narrative, r.place, r.date, r.emotions, r.triggers, (Array.isArray(r.quotes) ? r.quotes : []).map(q => q.text), r.quote, typeof r.about === 'string' ? r.about : '', r.why, r.explanation, of].flat(2).filter(Boolean).join(' ');
+}
+
+/** One line of a list that opens into its card. Only an open one has its card made. */
+function line(c, key, words, makeCard) {
+    const s = S;
+    const box = el('div', `snpc-cog-entry${words.dim ? ' is-dim' : ''}`);
+    const open = s.open.has(key);
+    const b = press('snpc-cog-entry-head', `entry ${key}`, () => {
+        if (s.open.has(key)) s.open.delete(key); else s.open.add(key);
+        // What is being read stays, whatever scene comes in as the newest.
+        if (s.by === 'activity' && s.scene === null) s.scene = c.scene ?? null;
+        c.redraw();
+    });
+    b.setAttribute('aria-expanded', String(open));
+    const top = el('span', 'snpc-cog-entry-top');
+    top.append(el('span', 'snpc-cog-entry-title', words.title));
+    if (words.badge) top.append(el('span', `snpc-cog-badge ${words.badgeClass || ''}`.trim(), words.badge));
+    b.append(top);
+    if (words.meta) b.append(el('span', 'snpc-cog-entry-meta', words.meta));
+    box.append(b);
+    if (open) {
+        try { box.append(makeCard()); } catch (err) {
+            console.error('[Worldkit] Cognition entry failed', err);
+            box.append(el('p', 'notes', 'This entry could not be drawn.'));
+        }
+    }
+    return box;
+}
+
+/** withName: say whose it is, where a list holds several people's. */
+function entryLine(c, e, withName = false) {
+    const words = wordsOf(c, e);
+    if (withName && e.kind !== 'moment') words.meta = join(c.fullName(e.who), words.meta);
+    return line(c, e.key, words, () => c.cards.entry(e, c.mind && isIn(e, c.mind) && e.kind === 'relationship' ? c.mind : e.who));
+}
+const eventLine = (c, ev, meta = '') => line(c, `event:${ev.id}`, {
+    title: ev.summary || '(no words)', meta, badge: ev.secret ? 'secret' : ev.truth !== 'true' ? (ev.truth === 'false' ? 'not true' : 'unsure') : '', badgeClass: ev.secret ? 'is-secret' : 'is-untrue',
+}, () => c.cards.event(ev));
+
+/** The first of a long list, and a button for the rest. An open entry is never left behind the button. */
+function firstOf(c, key, list, most, draw, words = 'more') {
+    const s = S;
+    if (s.more[key] || list.length <= most + 2) return list.map(draw);
+    const b = press('snpc-cog-more-btn', `more ${key}`, () => { s.more[key] = true; c.redraw(); });
+    b.textContent = `Show ${list.length - most} ${words}`;
+    return [...list.slice(0, most).map(draw), b];
+}
+
+/** A heading that folds. open: how it starts. */
+function foldHead(c, key, open, parts, count, label = '') {
+    const s = S;
+    const b = press('snpc-cog-fold', `fold ${key}`, () => { s.folds[key] = !open; c.redraw(); });
+    b.setAttribute('aria-expanded', String(open));
+    if (label) b.setAttribute('aria-label', label);
+    b.append(...parts, el('span', 'snpc-cog-fold-count', String(count)), icon(open ? 'fa-chevron-down' : 'fa-chevron-right'));
+    return b;
+}
+function twoLines(title, small) {
+    const t = el('span', 'snpc-cog-two-lines');
+    t.append(el('b', '', title));
+    if (small) t.append(el('small', '', small));
+    return t;
+}
+
+/** A box whose rows a redraw matches one by one. */
+function rowsBox(className, children) {
+    const box = el('div', className);
+    box.setAttribute('data-morph', '');
+    box.append(...children.filter(Boolean));
+    return box;
+}
+
+/** Entries of one person under the names of their kinds. */
+function byKind(c, key, entries) {
+    return Object.entries(ENTRY_KINDS).flatMap(([kind, words]) => {
+        const list = entries.filter(e => e.kind === kind);
+        if (!list.length) return [];
+        return [el('h5', 'snpc-cog-kind', words), ...firstOf(c, `${key} ${kind}`, list, ROWS_FIRST, e => entryLine(c, e))];
+    });
+}
+
+/* ---- whose mind -------------------------------------------------------------------------- */
+
+function whoBar(c) {
+    const s = S;
+    const bar = el('div', 'snpc-cog-who');
+    if (s.mind) bar.append(face(c, s.mind, 'is-large'));
+    else {
+        const fan = el('span', 'snpc-cog-fan');
+        for (const x of peopleHere(c).slice(0, 3)) fan.append(face(c, x));
+        if (fan.childNodes.length) bar.append(fan);
+    }
+    const words = el('div', 'snpc-cog-who-words');
+    words.append(el('small', '', 'Seen by'), el('h4', '', s.mind ? c.nameOf(s.mind) : s.by === 'activity' ? 'Everyone there' : 'Everyone'));
+    const under = s.mind ? groupOf(c, s.mind) : '';
+    if (under) words.append(el('small', '', under));
+    bar.append(words);
+    const acts = el('div', 'snpc-cog-who-acts');
+    const change = button('Change', () => { s.picking = !s.picking; s.find = ''; s.all = false; c.redraw(); toTop(c); }, { icon: 'fa-users', title: 'Pick whose mind to look into' });
+    change.classList.add('is-main');
+    change.dataset.focus = 'change';
+    acts.append(change);
+    if (s.mind) {
+        const add = button('Add', () => { s.adding = !s.adding; c.redraw(); }, { icon: 'fa-plus', title: `Add something for ${c.nameOf(s.mind)}, save it all as a file, or forget them in this chat` });
+        add.dataset.focus = 'add';
+        add.setAttribute('aria-expanded', String(s.adding));
+        acts.append(add);
+    }
+    bar.append(acts);
+    return bar;
+}
+
+/** The people of the scene that is shown, or of the newest, most to tell first; the player last. */
+function peopleHere(c) {
+    const scene = c.laid.scenes.get(c.scene) || newest(c);
+    if (!scene) return [];
+    const ids = [...takenBy(scene.entries).map(x => x.id), ...scene.events.flatMap(e => e.participants.map(c.canon))].filter(Boolean);
+    return [...new Set(ids)].sort((a, b) => Number(isPlayerId(a)) - Number(isPlayerId(b)));
+}
+const newest = (c) => [...c.laid.scenes.values()].filter(x => x.key).sort((a, b) => b.at - a.at)[0] || null;
+
+function choose(c, id) {
+    const s = S;
+    Object.assign(s, { mind: id, picking: false, find: '', adding: false, page: false });
+    if (s.scene !== null && id) {
+        const scene = c.laid.scenes.get(s.scene);
+        if (!scene || !(scene.entries.some(e => isIn(e, id)) || scene.events.some(e => tookPart(e, id, c.canon)))) s.scene = null;
+    }
+    if (s.about === id) s.about = null;
+    c.redraw();
+    toTop(c);
+}
+
+/** The page of portraits to pick from. */
+function picker(c) {
+    const s = S;
+    const count = new Map();
+    for (const e of c.laid.entries) if (e.who) count.set(e.who, (count.get(e.who) || 0) + 1);
+    const box = rowsBox('snpc-cog-picker-page', []);
+    const head = el('div', 'snpc-cog-picker-head');
+    const input = el('input', 'text_pole');
+    input.type = 'search';
+    input.placeholder = 'Find someone: a name or a group';
+    input.setAttribute('aria-label', 'Find someone');
+    input.dataset.focus = 'find';
+    input.value = s.find;
+    input.addEventListener('input', () => { s.find = input.value; c.later(); });
+    head.append(input);
+    const everyone = press(`snpc-cog-person${s.mind ? '' : ' is-on'}`, 'mind ', () => choose(c, ''));
+    const crowd = el('span', 'snpc-cog-face');
+    crowd.append(icon('fa-users'));
+    everyone.append(crowd, twoLines('Everyone', 'No one person'));
+    const tile = (id) => {
+        const b = press(`snpc-cog-tile${s.mind === id ? ' is-on' : ''}`, `mind ${id}`, () => choose(c, id));
+        const words = el('span', 'snpc-cog-tile-words');
+        words.append(el('b', '', c.nameOf(id)));
+        const under = groupOf(c, id);
+        if (under) words.append(el('small', '', under));
+        b.append(face(c, id), words);
+        if (count.get(id)) b.append(el('span', 'snpc-cog-tile-count', String(count.get(id))));
+        return b;
+    };
+    const row = (id, via = '') => {
+        const b = press(`snpc-cog-person${s.mind === id ? ' is-on' : ''}`, `mind ${id}`, () => choose(c, id));
+        b.append(face(c, id), twoLines(c.nameOf(id), join(groupOf(c, id), via ? `also called ${via}` : '')), el('span', 'snpc-cog-fold-count', String(count.get(id) || 0)));
+        return b;
+    };
+    const wall = (title, ids) => (ids.length ? [el('h5', 'snpc-cog-sub-title', title), rowsBox('snpc-cog-wall', ids.map(tile))] : []);
+    box.append(head);
+    const q = s.find.trim();
+    if (q) {
+        const found = matchPeople(c.roster.people, q, { first: [...count.keys()], limit: 40 });
+        const ids = new Map(found.map(p => [p.id, p.via]));
+        for (const p of c.roster.people) if (!ids.has(p.id) && ids.size < 80 && matchesQuery(groupOf(c, p.id), q)) ids.set(p.id, '');
+        // Someone whose card is gone still has a mind in this chat.
+        for (const id of count.keys()) if (!ids.has(id) && matchesQuery(c.nameOf(id), q)) ids.set(id, '');
+        box.append(ids.size ? rowsBox('snpc-cog-people-rows', [...ids].map(([id, via]) => row(id, via))) : el('p', 'notes', 'Nobody by that name or in that group.'));
+        return box;
+    }
+    const here = peopleHere(c).slice(0, 12);
+    const much = [...count].filter(([id, n]) => n >= 15 && !here.includes(id)).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);
+    const cast = [c.roster.player?.id, ...castCharacters().map(x => c.canon(x.id))].filter(Boolean);
+    const rest = [...new Set([...count.keys(), ...cast])].filter(id => !here.includes(id) && !much.includes(id)).sort((a, b) => c.nameOf(a).localeCompare(c.nameOf(b)));
+    box.append(rowsBox('snpc-cog-people-rows', [everyone]), ...wall(c.scene ? 'In this scene' : 'In the newest scene', here), ...wall('Also with a lot kept', much));
+    if (rest.length) box.append(el('h5', 'snpc-cog-sub-title', 'Everyone else, A to Z'), rowsBox('snpc-cog-people-rows', firstOf(c, 'people', rest, 24, id => row(id), 'more people')));
+    box.append(el('p', 'notes', 'Someone with nothing kept yet can be found by name.'));
+    return box;
+}
+
+/* ---- adding by hand ---------------------------------------------------------------------- */
+
+/** The rows of the Add menu, and the form each opens under the bar. */
+function addMenu(c) {
+    const s = S;
+    const { store, roster, people } = c;
+    const who = s.mind;
+    const name = c.nameOf(who);
+    const scene = c.laid.scenes.get(c.scene);
+    // What is written down while a scene is open belongs to it, unless the form says otherwise.
+    const here = scene?.key && !scene.activity ? { place: scene.events.find(e => e.place)?.place || scene.entries.find(e => e.r.place)?.r.place || '', date: scene.day } : {};
+    const box = el('div', 'snpc-cog-panel snpc-cog-add');
+    const landed = (kind, rec) => {
+        // The store of now: a change puts a new copy in place of the one this page was drawn from.
+        const at = rec && findRecord(layOut(cognitionStore(), roster), kind, rec.id, who);
+        if (!at) return;
+        s.by = 'activity'; s.scene = at.scene; s.page = true; s.open.add(at.entry);
+        if (s.kind && s.kind !== kind) s.kind = '';
+        s.filters = {}; s.query = '';
+    };
+    const form = (fields, values, onSave) => {
+        const host = el('div', 'snpc-cog-editing');
+        host.append(buildForm(fields, values, { people, saveLabel: 'Add', onSave, onCancel: () => { host.remove(); c.redraw(); } }));
+        return host;
+    };
+    const open = (node) => { s.adding = false; box.replaceWith(node); node.querySelector('input, textarea, select')?.focus?.({ preventScroll: true }); };
+    const row = (words, iconName, run, title = '', danger = false) => { const b = button(words, run, { icon: iconName, title, danger }); box.append(b); };
+    const player = isPlayerId(who);
+    box.append(el('b', 'snpc-cog-panel-title', `Add for ${name}`));
+    if (!player) {
+        row('A memory', 'fa-brain', () => open(form(MEMORY_FIELDS, { type: 'experience', importance: 50, ...here }, (data) => landed('memory', addByHand('memory', { ...data, holder: who })))));
+        row('Something they know', 'fa-book-open', () => open(knowledgeForm(c, here, landed)));
+    }
+    row('A relationship', 'fa-people-arrows', () => {
+        const host = el('div', 'snpc-cog-editing');
+        host.append(el('b', '', `How ${name} sees…`), personPicker({ ...people, people: people.people.filter(p => c.canon(p.id) !== who) }, '', {
+            placeholder: 'Type a name…', onChange: (id) => {
+                if (!id) return;
+                const to = c.canon(id);
+                const rel = findRelationship(store, who, to);
+                host.replaceChildren(el('b', '', `How ${name} sees ${c.nameOf(to)}`), buildForm(SIDE_FIELDS, rel || {}, {
+                    people, saveLabel: rel ? 'Save' : 'Add', onCancel: () => { host.remove(); c.redraw(); },
+                    onSave: ({ moment, ...side }) => { setRelationshipByHand(who, to, side, { asMoment: moment }); landed('relationship', findRelationship(cognitionStore(), who, to)); },
+                }));
+            },
+        }), button('Cancel', () => { host.remove(); c.redraw(); }));
+        open(host);
+    });
+    row('A secret', 'fa-user-secret', () => open(form(SECRET_FIELDS, { kind: 'event', truth: 'true', owners: [who], participants: [who], ...here }, ({ owners, ...rest }) => {
+        const ev = addByHand('event', { ...rest, secret: { owners: owners.length ? owners : [who] } });
+        // Whoever keeps a secret knows it.
+        for (const id of (ev?.secret?.owners || []).filter(x => !isPlayerId(x))) addByHand('knowledge', { holder: id, event_id: ev.id, awareness: 'full', method: 'participant', confidence: 100 });
+        landed('secret', ev);
+    })));
+    row('Unfinished business', 'fa-hourglass-half', () => open(form(LOOP_FIELDS, { kind: 'promise', owes: who }, (data) => {
+        if (!data.text) throw new Error('Write what is left open first.');
+        landed('loop', addByHand('loop', { ...data, aware: [...data.aware, who] }));
+    })));
+    box.append(el('b', 'snpc-cog-panel-title', 'This person'));
+    row('Save as a file', 'fa-file-export', () => { s.adding = false; c.redraw(); c.savePerson(who); }, `Save what ${name} remembers, knows and feels as a file`);
+    if (!player) row('Forget in this chat', 'fa-eraser', () => c.forgetPerson(who), `Takes ${name} out of this chat's Cognition. It asks first.`, true);
+    return box;
+}
+
+/** Something someone knows: of what is kept already, the open scene's first, or something new. */
+function knowledgeForm(c, here, landed) {
+    const { store, people } = c;
+    const who = S.mind;
+    const host = el('div', 'snpc-cog-editing');
+    const pickEv = el('select', 'text_pole');
+    pickEv.append(new Option('Something new (write it below)', ''));
+    const inScene = new Set((c.laid.scenes.get(c.scene)?.events || []).map(e => e.id));
+    const all = [...store.events].sort((a, b) => Number(inScene.has(b.id)) - Number(inScene.has(a.id)) || b.story_order - a.story_order);
+    for (const e of all) pickEv.append(new Option(e.summary.slice(0, 90) || e.id, e.id));
+    const slot = el('div');
+    const draw = () => slot.replaceChildren(buildForm(pickEv.value ? KNOWLEDGE_FIELDS : [...EVENT_FIELDS, ...KNOWLEDGE_FIELDS], { kind: 'event', truth: 'true', awareness: 'full', method: 'witness', confidence: 80, ...here }, {
+        people, saveLabel: 'Add', onCancel: () => { host.remove(); c.redraw(); },
+        onSave: (data) => {
+            const id = pickEv.value || addByHand('event', {
+                summary: data.summary, kind: data.kind, truth: data.truth, by: data.by, narrative: data.narrative, quotes: data.quotes, participants: data.participants, place: data.place, date: data.date,
+            })?.id;
+            if (!id) return;
+            landed('knowledge', addByHand('knowledge', {
+                holder: who, event_id: id, awareness: data.awareness, method: data.method, source_char: data.source_char, believed_version: data.believed_version, confidence: data.confidence, explanation: data.explanation,
+            }));
+        },
+    }));
+    pickEv.addEventListener('change', draw);
+    const label = el('label', 'snpc-cog-field');
+    label.append(el('span', 'snpc-cog-field-label', 'About'), pickEv);
+    host.append(label, slot);
+    draw();
+    return host;
+}
+
+/* ---- the list on the left ---------------------------------------------------------------- */
+
+function filterPanel(c) {
+    const s = S;
+    const box = el('div', 'snpc-cog-panel snpc-cog-filters');
+    const field = (label, options, value, onPick) => {
+        const l = el('label', 'snpc-cog-field');
+        const pick = el('select', 'text_pole');
+        pick.dataset.focus = `filter ${label}`;
+        for (const [v, words] of options) pick.append(new Option(words, v));
+        pick.value = value;
+        pick.addEventListener('change', () => { onPick(pick.value); pick.blur(); c.redraw(); });
+        l.append(el('span', 'snpc-cog-field-label', label), pick);
+        box.append(l);
+    };
+    field('Show', [['', 'Every kind'], ...Object.entries(ENTRY_KINDS)], s.kind, (v) => { s.kind = v; s.filters = {}; if (!ordersFor(v).some(([id]) => id === s.order)) s.order = 'new'; });
+    field('Order', ordersFor(s.kind).map(([id, x]) => [id, x.label]), s.order, (v) => { s.order = v; });
+    const kinds = { type: [['', 'Every kind'], ...[...MEMORY_KINDS, 'scene', 'understanding'].map(k => [k, kindLabel(k)])], loop: [['', 'Every kind'], ...LOOP_KIND_LIST.map(k => [k.id, k.label])] };
+    for (const [id, label, options] of FILTERS[s.kind] || []) field(label, options || kinds[id], s.filters[id] || '', (v) => { s.filters[id] = v; });
+    if (filterCount()) { const b = button('Clear', () => { Object.assign(s, { kind: '', order: 'new', filters: {} }); c.redraw(); }, { icon: 'fa-xmark' }); b.dataset.focus = 'clear'; box.append(b); }
+    return box;
+}
+const filterCount = () => Number(Boolean(S.kind)) + Number(S.order !== 'new') + Object.values(S.filters).filter(Boolean).length;
+
+function sceneButton(c, x) {
+    const s = S;
+    const { scene } = x;
+    const on = c.scene === scene.key;
+    const b = press(`snpc-cog-scene${on ? ' is-on' : ''}`, `scene ${scene.key}`, () => { s.scene = scene.key; s.page = true; s.adding = false; c.redraw(); toPage(c); });
+    if (on) b.setAttribute('aria-current', 'true');
+    b.append(el('b', '', scene.key ? scene.name : 'Place and day not noted'));
+    const there = s.mind ? [] : [...new Set(x.events.flatMap(e => e.participants.map(c.canon)))].map(id => c.nameOf(id));
+    b.append(el('small', '', join(scene.activity ? 'Activity' : '', there.length ? shortNames(there, 3) : '', `${x.entries.length} kept`)));
+    return b;
+}
+
+function sceneList(c, list) {
+    const s = S;
+    const total = list.length;
+    // A list in order of weight is one list: its scenes are from days all over.
+    const flat = !['new', 'old'].includes(s.order);
+    if (flat) return firstOf(c, 'scenes', list, 40, x => sceneButton(c, x), 'more scenes');
+    return byDay(list).flatMap((day, i) => {
+        const has = day.scenes.some(x => x.scene.key === c.scene);
+        const open = s.days[day.key] ?? (total <= 15 || i === 0 || has || (Boolean(s.query) && total <= 40));
+        const b = press('snpc-cog-day', `day ${day.key}`, () => { s.days[day.key] = !open; c.redraw(); });
+        b.setAttribute('aria-expanded', String(open));
+        b.append(icon(open ? 'fa-chevron-down' : 'fa-chevron-right'), el('span', '', day.title), el('span', 'snpc-cog-fold-count', `${day.scenes.length} ${day.scenes.length === 1 ? 'scene' : 'scenes'}`));
+        return [b, ...(open ? day.scenes.map(x => sceneButton(c, x)) : [])];
+    });
+}
+
+function spine(c, { scenes, people }) {
+    const s = S;
+    const seg = el('div', 'snpc-cog-seg');
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Sort into');
+    for (const [id, words] of [['activity', 'Activities'], ['character', 'Characters']]) {
+        const b = press(s.by === id ? 'is-on' : '', `by ${id}`, () => { s.by = id; s.page = false; s.query = ''; c.redraw(); });
+        b.setAttribute('aria-pressed', String(s.by === id));
+        b.textContent = words;
+        seg.append(b);
+    }
+    const tools = el('div', 'snpc-cog-tools');
+    const input = el('input', 'text_pole');
+    input.type = 'search';
+    input.placeholder = s.by === 'activity' ? 'Search scenes and entries' : 'Search people and entries';
+    input.setAttribute('aria-label', input.placeholder);
+    input.dataset.focus = 'search';
+    input.value = s.query;
+    input.addEventListener('input', () => { s.query = input.value; c.later(); });
+    const n = filterCount();
+    const filter = button(n ? `Filter (${n})` : 'Filter', () => { s.filtering = !s.filtering; c.redraw(); }, { icon: 'fa-sliders', title: 'What kinds to show, and in what order' });
+    filter.dataset.focus = 'filter';
+    filter.setAttribute('aria-expanded', String(s.filtering));
+    tools.append(input);
+    const out = [seg, tools, filter];
+    if (s.filtering) out.push(filterPanel(c));
+    if (s.by === 'activity') out.push(...(scenes.length ? sceneList(c, scenes) : [el('p', 'notes', s.query || n ? 'No scene fits that. Clear the search or the filter.' : 'Nothing is kept here yet.')]));
+    else {
+        const row = ({ id, count }) => {
+            const b = press(`snpc-cog-person${c.about === id ? ' is-on' : ''}`, `about ${id}`, () => { s.about = id; s.page = true; s.adding = false; c.redraw(); toPage(c); });
+            if (c.about === id) b.setAttribute('aria-current', 'true');
+            b.append(face(c, id), twoLines(c.nameOf(id), id ? groupOf(c, id) : 'Entries about nobody else'), el('span', 'snpc-cog-fold-count', String(count)));
+            return b;
+        };
+        out.push(...(people.length ? firstOf(c, 'about', people, 16, row, 'more people') : [el('p', 'notes', s.query || n ? 'Nobody fits that. Clear the search or the filter.' : 'Nothing is kept here yet.')]));
+    }
+    const older = s.mind ? (c.store.archive?.index || []).filter(x => x.holder === s.mind).length : 0;
+    if (older) out.push(el('p', 'notes', `${older} older ${older === 1 ? 'memory' : 'memories'} of ${c.nameOf(s.mind)} ${older === 1 ? 'is' : 'are'} in this chat's memory file, to keep the chat small. The story still gets ${older === 1 ? 'it' : 'them'} when it calls for ${older === 1 ? 'it' : 'them'}, and Export this chat includes ${older === 1 ? 'it' : 'them'}.`));
+    return rowsBox('snpc-cog-spine', out);
+}
+
+/* ---- what is picked, on the right -------------------------------------------------------- */
+
+function backButton(c, words) {
+    const b = button(words, () => { S.page = false; c.redraw(); toTop(c); }, { icon: 'fa-arrow-left' });
+    b.classList.add('snpc-cog-back');
+    b.dataset.focus = 'back';
+    return b;
+}
+
+function pageHead(title, small) {
+    const head = el('div', 'snpc-cog-page-head');
+    head.append(el('h4', '', title));
+    if (small) head.append(el('small', '', small));
+    return head;
+}
+
+function scenePage(c, scenes) {
+    const s = S;
+    const scene = c.laid.scenes.get(c.scene);
+    const back = backButton(c, 'All scenes');
+    if (!scene) return [el('p', 'notes', 'Pick a scene.')];
+    const shown = scenes.find(x => x.scene === scene);
+    const read = scene.from === null ? '' : scene.from === scene.until ? `message ${scene.from}` : `messages ${scene.from} to ${scene.until}`;
+    const out = [back, scene.key ? pageHead(scene.name, join(scene.activity ? 'Activity' : '', scene.day, read)) : pageHead('Place and day not noted', 'Entries kept with no scene, like what someone always knew or what was written by hand.')];
+    if (scene.key || scene.events.length) {
+        const box = rowsBox('snpc-cog-happened', []);
+        box.append(el('b', 'snpc-cog-panel-title', 'What happened'));
+        if (scene.events.length) box.append(...firstOf(c, `${scene.key} events`, [...scene.events].sort((a, b) => a.story_order - b.story_order), 3, e => eventLine(c, e), 'more things'));
+        else box.append(el('p', 'notes', scene.activity ? 'An activity. What came of it is below.' : 'Nothing was noted as an event here.'));
+        if (scene.from !== null && !scene.activity) {
+            const b = press('snpc-cog-more-btn', 'record', () => c.openRecord(scene.from, scene.until));
+            b.textContent = 'Read or fix the story record';
+            box.append(b);
+        }
+        out.push(box);
+    }
+    if (!shown || !shown.entries.length) {
+        out.push(el('p', 'notes', s.query || filterCount() ? 'Nothing else here fits the search or the filter.' : s.mind ? `${c.nameOf(s.mind)} took nothing else from this.` : 'Nobody took anything from this yet.'));
+        return out;
+    }
+    if (s.mind) {
+        out.push(el('h5', 'snpc-cog-sub-title', `What ${c.nameOf(s.mind)} took from it`), rowsBox('snpc-cog-group', byKind(c, `${scene.key} ${s.mind}`, shown.entries)));
+        return out;
+    }
+    out.push(el('h5', 'snpc-cog-sub-title', 'What each person took from it'));
+    const groups = takenBy(shown.entries);
+    // Whoever has the entry that was asked for stands first, or the page would open with it out of sight.
+    const lead = groups.findIndex(g => g.entries.some(e => s.open.has(e.key)));
+    out.push(...firstOf(c, `${scene.key} people`, lead >= PEOPLE_FIRST ? [groups[lead], ...groups.filter((_, i) => i !== lead)] : groups, PEOPLE_FIRST, (g) => {
+        const key = `${scene.key} ${g.id}`;
+        const open = s.folds[key] ?? (g === groups[0] || g.entries.some(e => s.open.has(e.key)) || (Boolean(s.query) && shown.entries.length <= 20));
+        return rowsBox('snpc-cog-group', [foldHead(c, key, open, [face(c, g.id), twoLines(c.fullName(g.id), '')], g.entries.length), ...(open ? byKind(c, key, g.entries) : [])]);
+    }, 'more people'));
+    return out;
+}
+
+/** What several people know of one thing is one line there: the names in it, and who knew what in its card. */
+function foldKnown(c, entries) {
+    if (S.mind) return entries.map(e => ({ entry: e }));
+    const out = [];
+    const known = new Map();
+    for (const e of entries) {
+        if (e.kind !== 'knowledge' || e.r.believed_version) { out.push({ entry: e }); continue; }
+        if (!known.has(e.ev.id)) { const x = { ev: e.ev, who: [] }; known.set(e.ev.id, x); out.push(x); }
+        known.get(e.ev.id).who.push(e.who);
+    }
+    return out;
+}
+
+function aboutPage(c, entries) {
+    const s = S;
+    const who = c.about;
+    const back = backButton(c, 'All characters');
+    if (who === null) return [el('p', 'notes', 'Pick someone.')];
+    const head = pageHead(who ? `About ${c.nameOf(who)}` : 'About nobody else', join(who ? groupOf(c, who) : '', s.mind ? `from ${c.nameOf(s.mind)}` : 'from everyone', 'newest scene first'));
+    const out = [back, head];
+    const views = who ? entries.filter(e => e.kind === 'relationship').filter((e, i, all) => all.findIndex(x => x.r.id === e.r.id) === i) : [];
+    if (views.length) {
+        const box = rowsBox('snpc-cog-happened', [el('b', 'snpc-cog-panel-title', 'Seen now as')]);
+        box.append(...firstOf(c, `about ${who} views`, views, 8, e => line(c, `view:${e.r.id}`, { ...wordsOf(c, e), title: `${c.fullName(e.who)}: ${e.r.status || 'no status yet'}` }, () => c.cards.entry(e, e.who))));
+        out.push(box);
+    }
+    const rest = entries.filter(e => e.kind !== 'relationship');
+    const scenes = new Map();
+    for (const e of rest) { if (!scenes.has(e.scene)) scenes.set(e.scene, []); scenes.get(e.scene).push(e); }
+    // As in the list of scenes: what has none comes last.
+    const list = [...scenes].sort((a, b) => Number(!a[0]) - Number(!b[0]));
+    out.push(...firstOf(c, `about ${who}`, list, 14, ([key, mine]) => {
+        const scene = c.laid.scenes.get(key);
+        const fold = `about ${who} ${key}`;
+        const open = s.folds[fold] ?? (key === list[0][0] || mine.some(e => s.open.has(e.key)));
+        const lines = foldKnown(c, mine);
+        const box = rowsBox('snpc-cog-group', [foldHead(c, fold, open, [twoLines(key ? scene.name : 'Place and day not noted', join(scene.activity ? 'Activity' : '', scene.day))], lines.length)]);
+        if (!open) return box;
+        box.append(...firstOf(c, fold, lines, ROWS_FIRST, x => (x.entry ? entryLine(c, x.entry, !s.mind) : eventLine(c, x.ev, `Known to ${shortNames(x.who.map(c.nameOf))}`))));
+        const go = press('snpc-cog-more-btn', `see ${key}`, () => { Object.assign(s, { by: 'activity', scene: key, page: true, query: '' }); c.redraw(); toPage(c); });
+        go.textContent = 'See the whole scene';
+        box.append(go);
+        return box;
+    }, 'more scenes'));
+    if (!entries.length) out.push(el('p', 'notes', 'Nothing here fits.'));
+    return out;
+}
+
+/* ---- the page ---------------------------------------------------------------------------- */
+
+const phone = () => Boolean(globalThis.matchMedia?.('(max-width: 700px)').matches);
+/** Brings the top of the Minds page into view. */
+function toTop(c) { setTimeout(() => c.view.querySelector('.snpc-cog-who')?.scrollIntoView?.({ block: 'nearest' }), 0); }
+/** After a pick in the list: on a phone the page takes the list's place, so it starts from its top. */
+function toPage(c) { if (phone()) setTimeout(() => c.view.querySelector('.snpc-cog-page')?.scrollIntoView?.({ block: 'start' }), 0); }
+
+/** Goes where another part of WorldKit asked for, now that the entries are laid out. */
+function goWanted(c) {
+    const s = S;
+    const w = wanted;
+    wanted = null;
+    const who = w.who ? c.canon(w.who) : '';
+    // A person, when they have something here or a card; else everyone's.
+    const mind = who && (c.roster.has(who) || c.laid.entries.some(e => isIn(e, who))) ? who : '';
+    Object.assign(s, { by: 'activity', mind, picking: false, adding: false, query: '', kind: '', order: 'new', filters: {}, page: false });
+    const found = w.id ? findRecord(c.laid, w.kind, w.id, mind) : null;
+    const key = found?.scene ?? (typeof w.scene === 'string' && c.laid.scenes.has(w.scene) ? w.scene : Number.isInteger(w.messageId) ? sceneOfMessage(c.laid, w.messageId) : null);
+    if (key === null || key === undefined) { s.scene = null; return; }
+    s.scene = key;
+    s.page = true;
+    if (found?.entry) {
+        const e = c.laid.entries.find(x => x.key === found.entry);
+        // The record belongs to someone else: their mind cannot show it, everyone's can.
+        if (e && mind && !isIn(e, mind)) s.mind = '';
+        s.open.add(found.entry);
+        s.more = {};
+        if (e) s.folds[`${key} ${e.who}`] = true;
+        const list = e ? c.laid.scenes.get(key).entries.filter(x => x.who === e.who && x.kind === e.kind) : [];
+        if (list.length > ROWS_FIRST) s.more[`${key} ${e.who} ${e.kind}`] = s.more[`${key} ${s.mind} ${e.kind}`] = true;
+        if (!e) s.more[`${key} events`] = true;
+        setTimeout(() => c.view.querySelector(`[data-focus="entry ${globalThis.CSS?.escape ? CSS.escape(found.entry) : found.entry}"]`)?.scrollIntoView?.({ block: 'center' }), 0);
+    }
+}
+
+/**
+ * Draws the Minds page into `body`.
+ * @param {HTMLElement} body a data-morph box
+ * @param {object} ctx { view, store, roster, people, redraw, later, cards: { entry(e, who), event(ev) }, openRecord(from, until), savePerson(id), forgetPerson(id) }
+ */
+export function renderMinds(body, ctx) {
+    const s = state();
+    const c = context(ctx);
+    if (wanted) goWanted(c);
+    // Forgotten in this chat, or a card that is gone: back to everyone.
+    if (s.mind) s.mind = c.canon(s.mind);
+    if (s.mind && !c.roster.has(s.mind) && !c.laid.entries.some(e => isIn(e, s.mind))) s.mind = '';
+    c.mind = s.mind;
+    if (s.scene !== null && !c.laid.scenes.has(s.scene)) s.scene = null;
+    const o = { who: s.mind, kind: s.kind, filters: s.filters, order: s.order, query: s.query, canon: c.canon, o: c.o, textOf: (x) => textOf(c, x) };
+    const scenes = s.by === 'activity' || s.scene === null ? listScenes(c.laid, o) : [];
+    c.scene = s.scene ?? scenes[0]?.scene.key ?? null;
+    c.about = null;
+
+    body.append(whoBar(c));
+    if (s.adding && s.mind) body.append(addMenu(c));
+    if (s.picking) { body.append(picker(c)); return; }
+
+    let page;
+    let people = [];
+    if (s.by === 'activity') page = scenePage(c, scenes);
+    else {
+        let entries = narrow(c.laid.entries, o);
+        if (s.mind) entries = onePerPair(entries, s.mind).map(e => (e.kind === 'relationship' && e.who !== s.mind ? { ...e, about: [e.who] } : { ...e, about: e.about.filter(p => p !== s.mind).concat(e.who && e.who !== s.mind && !e.about.includes(e.who) ? [e.who] : []) }));
+        if (s.query) {
+            // A name that fits keeps all about them; else the entries that hold the words.
+            const all = aboutWhom(entries);
+            const named = new Set(all.filter(p => matchesQuery(`${c.nameOf(p.id)} ${groupOf(c, p.id)}`, s.query)).map(p => p.id));
+            entries = entries.map(e => (matchesQuery(textOf(c, e), s.query) ? e : { ...e, about: e.about.filter(p => named.has(p)), out: !e.about.some(p => named.has(p)) })).filter(e => !e.out);
+            people = aboutWhom(entries).sort((a, b) => Number(named.has(b.id)) - Number(named.has(a.id)));
+        } else people = aboutWhom(entries);
+        c.about = s.about ?? people[0]?.id ?? null;
+        page = aboutPage(c, arrange(entries.filter(e => (c.about ? e.about.includes(c.about) : !e.about.length)), s.order, c.o));
+    }
+    const two = rowsBox(`snpc-cog-scenes${s.page ? ' is-page' : ''}`, [spine(c, { scenes, people }), rowsBox('snpc-cog-page', page)]);
+    body.append(two);
+}

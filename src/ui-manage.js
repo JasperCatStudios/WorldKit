@@ -37,7 +37,7 @@ import { renderVitalsView } from './ui-vitals.js';
 import { renderInventoryView } from './ui-inventory.js';
 import { renamePersonFor as renameInventoryPerson } from './inventory.js';
 import { renamePersonFor as renameVitalsPerson } from './vitals.js';
-import { renderCognitionView } from './ui-cognition.js';
+import { renderCognitionView, showInCognition } from './ui-cognition.js';
 import { renderContentKitView } from './ui-content-kit.js';
 import { renderVectorsView } from './ui-vectors.js';
 import { renderLoreEntriesView } from './ui-lore-entries.js';
@@ -89,6 +89,12 @@ export async function openManagePopup({ tab = 'characters', charId = null } = {}
     } finally {
         manageOpening = false;
     }
+}
+
+/** Opens the menu on the Cognition screen at one scene, for whichever part of WorldKit asks. target: see showInCognition in ui-cognition.js. */
+export async function openCognitionAt(target) {
+    showInCognition(target);
+    await openManagePopup({ tab: 'cognition' });
 }
 
 async function showManagePopup(tab, charId) {

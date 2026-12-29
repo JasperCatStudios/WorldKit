@@ -41,20 +41,6 @@ test('Not mutual keeps each side its own locks and tells the story and the reade
     assert.equal(normalizeStore(store).relationships.find(r => r.from === 'ich').rules.notMutual, true);
 });
 
-test('the list keeps the filters and sort, and the search matches every word', async () => {
-    const { matchesQuery, arrange } = await import('../src/ui-cognition-list.js');
-    assert.ok(matchesQuery('Seraphina shields Ichigo from the hollow', 'ichigo HOLLOW'));
-    assert.ok(!matchesQuery('Seraphina shields Ichigo', 'ichigo orihime'));
-    const items = [{ n: 2, k: 'a' }, { n: 5, k: 'b' }, { n: 1, k: 'a' }];
-    const view = { sort: 'big', filters: { kind: 'a' } };
-    const out = arrange(items, {
-        sorts: [{ id: 'small', compare: (x, y) => x.n - y.n }, { id: 'big', compare: (x, y) => y.n - x.n }],
-        filters: [{ id: 'kind', test: (it, v) => it.k === v }],
-        view,
-    });
-    assert.deepEqual(out.map(x => x.n), [2, 1]);
-});
-
 test('a pair kept twice (a persona card and the player) folds into one, keeping both sides\' details', async () => {
     const { mergeDuplicateRelationships } = await import('../src/cognition-store-core.js');
     const store = normalizeStore({

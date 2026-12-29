@@ -206,7 +206,7 @@ export const EVENT_FIELDS = [
 
 export const SECRET_FIELDS = [
     ...EVENT_FIELDS,
-    { key: 'owners', kind: 'people', label: 'Whose secret', hint: 'The people who keep it hidden. Anyone else who knows is on the Knowledge tab.' },
+    { key: 'owners', kind: 'people', label: 'Whose secret', hint: 'The people who keep it hidden. Anyone else who knows shows under Knowledge.' },
 ];
 
 export const KNOWLEDGE_FIELDS = [

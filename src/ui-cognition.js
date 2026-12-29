@@ -5,36 +5,32 @@ import { redrawWhenIdle } from './ui-edit-guard.js';
 import { morphChildren } from './ui-morph.js';
 import { cognitionRevision } from './cognition-rev.js';
 import { buildCognitionSoFarBox } from './ui-cognition-sofar.js';
-import { renderRecord, scenesToLookAt } from './ui-cognition-record.js';
+import { renderRecord, scenesToLookAt, openRecordAt } from './ui-cognition-record.js';
+import { renderMinds, mindsShown, askForScene } from './ui-cognition-scenes.js';
 import { SOFAR_CHANGED_EVENT } from './cognition-sofar.js';
 import { buildCognitionSettingsBox, buildCognitionReadingBox, buildCognitionPlacesBox } from './ui-cognition-settings.js';
 import { buildCognitionTidyBox } from './ui-cognition-tidy.js';
 import { buildFamiliesBox } from './ui-cognition-kin.js';
 import { renderFamilyTab, renderCirclesTab, familyTabsOn } from './ui-cognition-family.js';
-import { MEMORY_KINDS, findRelationship, momentsOf, isPlayerId, activityChanges } from './cognition-store-core.js';
+import { findRelationship, momentsOf, isPlayerId, activityChanges } from './cognition-store-core.js';
 import { MEMORY_KIND_WORDS, kindLabel, unsortedMemories } from './cognition-sort-core.js';
-import { personPicker } from './ui-cognition-pick.js';
 import {
     button, buildForm, swapIn, pickSource, whoKnewRows, askDropMemories, MEMORY_FIELDS, EVENT_FIELDS, SECRET_FIELDS, KNOWLEDGE_FIELDS, SIDE_FIELDS,
 } from './ui-cognition-form.js';
-import { renderLoops, loopCard } from './ui-cognition-loops.js';
+import { loopCard } from './ui-cognition-loops.js';
 import { renderDeaths, anyDeaths } from './ui-cognition-deaths.js';
 import { deathsOn } from './cognition-deaths.js';
 import { sortOldMemories, sorting, stopSorting } from './cognition-sort.js';
 import { rereadChat, learnLocalContext, planReread, rereadConnection, catchingUp, stopCatchUp, checkEventAgain } from './cognition-extract.js';
 import {
-    cognitionStore, cognitionRoster, currentPlayerId, addByHand, editByHand, removeByHand, undoActivityBond, forgetByHand, setEventAwarenessByHand,
+    cognitionStore, cognitionRoster, currentPlayerId, editByHand, removeByHand, undoActivityBond, forgetByHand, setEventAwarenessByHand,
     undoRecord, setRelationshipByHand, setRulesByHand, putBackRelationship, applyTiesToCast, cognitionCounts,
     exportCognitionFile, importCognitionFile, COGNITION_CHANGED_EVENT,
 } from './cognition.js';
 import { allArchivedMemories } from './cognition-archive.js';
 import { whoKnowsEvent, rememberedBy, pairSummary, AWARENESS_WORDS, METHOD_WORDS } from './cognition-view-core.js';
 import { peopleChips, tagChips, meter, facts, card } from './ui-cognition-cards.js';
-import { listDetail, pickInList } from './ui-cognition-list.js';
-import { listGroups } from './ui-cognition-group.js';
-import { activityHeading, activityOf, groupIndex, namesOf, shortNames } from './cognition-group-core.js';
 import { entryForm } from './ui-cognition-fix.js';
-import { loopLabel, knowsLoop, LOOP_END_WORDS } from './cognition-loops-core.js';
 
 /**
  * Saves a file of the chat or of one character, with the older memories from the chat's memory file
@@ -58,7 +54,10 @@ async function exportWhole(opts = {}) {
  * keeps secret and has left open, and how each one sees the others. The reader fills it from the
  * story; everything here can be added and fixed by hand.
  *
- * People are picked by searching, never from one long list: a world can hold hundreds of
+ * The Minds page is in ui-cognition-scenes.js: the chat scene by scene, and whose mind to look into picked by portrait. This file has the
+ * top bar, the panels behind its two buttons, and the card each kind of record is shown on.
+ *
+ * People are picked by searching or by portrait, never from one long list: a world can hold hundreds of
  * characters. Who said or told something can also be someone with no card, kept by name.
  *
  * Saved records always use names, never he, she or they: a small model reading "she told him"
@@ -76,14 +75,8 @@ const say = (kind, text) => {
     try { globalThis.toastr?.[kind]?.(text); } catch { /* no toasts in this page */ }
 };
 
-const TABS = [
-    ['everything', 'Everything', 'fa-layer-group', 'All that is kept about this person, of every kind, in one list: by character, by activity or by kind.'],
-    ['memories', 'Memories', 'fa-brain', 'What this person remembers, in their own words.'],
-    ['knowledge', 'Knowledge', 'fa-book-open', 'What this person knows happened, and how they came to know it.'],
-    ['relationships', 'Relationships', 'fa-people-arrows', 'How this person sees each of the others, and how each sees them.'],
-    ['secrets', 'Secrets', 'fa-user-secret', 'What this person keeps hidden, and who else knows.'],
-    ['loops', 'Unfinished business', 'fa-hourglass-half', 'Promises, threats, debts, deadlines, plans and questions this person knows of that are not settled yet.'],
-];
+/** What each person holds, scene by scene (ui-cognition-scenes.js). */
+const MINDS_TAB = ['minds', 'Minds', 'fa-brain', 'What each person remembers, knows, feels and hides, scene by scene or by who it is about.'];
 /** The chat's own tab: the story so far, scene by scene. It is the same whoever is picked. */
 const recordTab = () => {
     const n = scenesToLookAt();
@@ -107,6 +100,7 @@ function tabBar(view, list) {
         const t = el('button', `sillynpc-charview-tab${tab === id ? ' active' : ''}`);
         t.type = 'button';
         t.title = hint;
+        t.dataset.focus = `tab ${id}`;
         t.append(el('i', `fa-solid ${icon}`), document.createTextNode(` ${label}`));
         t.addEventListener('click', () => { if (tab !== id) { tab = id; renderCognitionView(view); } });
         bar.append(t);
@@ -130,30 +124,35 @@ function renderWorldTab(body, ctx) {
     return true;
 }
 
-/** Goes to a record that may hold the same mistake, on its own tab. */
+/** Goes to a record that may hold the same mistake, in its scene. */
 function openLinked(view, item) {
-    const roster = cognitionRoster();
-    const home = roster.canon?.(item.home) || item.home;
-    if (roster.has(home) && !isPlayerId(home)) picked = home;
-    tab = item.tab;
-    const same = (id) => (roster.canon?.(id) || id) === picked;
-    // Knowledge lists what this person knows of an event, relationships whom it is with; the others list the record itself.
-    const key = tab === 'relationships' ? (same(item.from) ? item.to : item.from)
-        : item.kind === 'event' && tab === 'knowledge' ? cognitionStore()?.knowledge.find(k => k.event_id === item.id && same(k.holder))?.id || '' : item.id;
-    pickInList(`${tab}:${picked}`, tab === 'relationships' ? roster.canon?.(key) || key : key);
+    showInCognition({ who: item.home, kind: item.kind, id: item.id });
     renderCognitionView(view);
-    view.querySelector('.snpc-cog-tabs')?.scrollIntoView({ block: 'start' });
+    view.querySelector('.snpc-cog-top')?.scrollIntoView({ block: 'start' });
+}
+
+/**
+ * Turns the Cognition screen to one scene, shown the next time it is drawn. To open the menu there as well: openCognitionAt in ui-manage.js.
+ * @param {{ who?: string, scene?: string, messageId?: number, kind?: string, id?: string }} target
+ *   who: a character's ID, whose mind to show (left out: everyone's). Then one of: a record (kind: memory, knowledge, relationship, moment,
+ *   loop, event or secret, and its id), which opens in its scene; messageId, for the scene that message was read into; or a scene's key.
+ */
+export function showInCognition(target = {}) {
+    tab = 'minds';
+    askForScene(target);
 }
 
 function openRecordSettings(view) {
     const box = view.querySelector('.snpc-cog-sofar-box');
     if (!box) return;
+    openGear(view, true);
     box.open = true;
     box.scrollIntoView({ block: 'start' });
 }
 
-let picked = '';
-let tab = 'everything';
+let tab = 'minds';
+/** Whether the panel for reading the story and for files is open. */
+let reading = false;
 let currentView = null;
 let listening = false;
 let catchUpCount = 30;
@@ -234,7 +233,7 @@ export function renderCognitionView(view) {
     // What the screen shows: the chat, the tab and the person. Another of any of them is a new
     // screen, drawn whole: a kept row held buttons bound to the person shown before (Add a memory
     // then filed it under them), and a form left open stood in for a row of the new tab.
-    const shows = `${getContext()?.chatId || ''}|${tab}|${picked}`;
+    const shows = `${getContext()?.chatId || ''}|${tab}|${tab === 'minds' ? mindsShown() : ''}`;
     const sameScreen = drawnShows.get(view) === shows;
     drawnShows.set(view, shows);
     // Every row carries the number of Cognition's last change, so after a change only the rows
@@ -243,14 +242,41 @@ export function renderCognitionView(view) {
     // The Family tree and Circles tabs are drawn whole each time and keep their own place (zoom,
     // scroll, what is picked). Matching their nodes kept the old ones whenever the focus sat in a
     // text box there (a name search, a role), so presses seemed to do nothing until the focus left.
+    const spine = sameChat(view) ? live.querySelector('.snpc-cog-spine')?.scrollTop || 0 : 0;
+    const focus = focusIn(view);
     if (tab === 'record' || WORLD_TAB_IDS.includes(tab) || !sameScreen) live.replaceChildren(...next.childNodes);
     else morphChildren(live, next);
     reopenDetails(live, wasOpen, []);
+    const list = live.querySelector('.snpc-cog-spine');
+    if (list && spine) list.scrollTop = spine;
+    focus?.();
     if (panel) panel.scrollTop = scroll;
 }
 
-/** What each view last showed (chat, tab, person). */
+/** What each view last showed (chat, tab, person, scene). */
 const drawnShows = new WeakMap();
+const drawnChat = new WeakMap();
+/** Whether a view is drawn again for the chat it had. */
+function sameChat(view) {
+    const id = String(getContext()?.chatId || '');
+    const same = drawnChat.get(view) === id;
+    drawnChat.set(view, id);
+    return same;
+}
+
+/** The focus of a redraw: a button that is drawn anew gets it back, and a search box keeps its caret. */
+function focusIn(view) {
+    const had = view.contains(document.activeElement) ? document.activeElement : null;
+    const key = had?.dataset?.focus;
+    if (!key) return null;
+    const at = had.tagName === 'INPUT' ? [had.selectionStart, had.selectionEnd] : null;
+    return () => {
+        if (had.isConnected && document.activeElement === had) return;
+        const now = [...view.querySelectorAll('[data-focus]')].find(n => n.dataset.focus === key);
+        now?.focus({ preventScroll: true });
+        if (now && at) try { now.setSelectionRange(...at); } catch { /* not a box with a caret */ }
+    };
+}
 
 /** Marks every row the morph compares (the children of each container) with `rev`. */
 function stampRevision(node, rev) {
@@ -269,16 +295,41 @@ function staticPart(view) {
     if (have && have.parentNode === view) return have;
     view.replaceChildren();
     view.classList.add('snpc-cognition');
-    view.append(el('h3', 'sillynpc-section-title', 'Cognition'));
-    view.append(el('p', 'notes sillynpc-tab-intro',
+    const top = el('div', 'snpc-cog-top');
+    const tabsHost = el('div', 'snpc-cog-tabs-host');
+    const small = (icon, title, run) => {
+        const b = el('button', 'snpc-cog-top-btn');
+        b.type = 'button';
+        b.title = title;
+        b.setAttribute('aria-label', title);
+        b.setAttribute('aria-expanded', 'false');
+        const i = el('i', `fa-solid ${icon}`);
+        i.setAttribute('aria-hidden', 'true');
+        b.append(i);
+        b.addEventListener('click', run);
+        return b;
+    };
+    const book = small('fa-book-open-reader', 'Read the story, export and import', () => { reading = !reading; if (reading) openGear(view, false); renderCognitionView(view); });
+    book.classList.add('is-reading');
+    const gear = small('fa-gear', 'Cognition settings', () => { const on = !view.querySelector('.snpc-cog-gear')?.open; reading = false; openGear(view, on); renderCognitionView(view); });
+    gear.classList.add('is-gear');
+    top.append(el('h3', 'sillynpc-section-title', 'Cognition'), tabsHost, book, gear);
+    // A fold whose button is the gear above it: the settings search opens the folds around what it found.
+    const box = el('details', 'snpc-cog-gear');
+    const label = el('summary', 'snpc-cog-gear-label', 'Cognition settings');
+    label.tabIndex = -1;
+    label.setAttribute('aria-hidden', 'true');
+    box.addEventListener('toggle', () => gear.setAttribute('aria-expanded', String(box.open)));
+    box.append(label, el('p', 'notes sillynpc-tab-intro',
         'What each person in this chat remembers, knows and keeps secret, and how each one sees the others. Cognition is kept per chat. '
         + 'Each reply is read for it, everything can be added and fixed by hand here, and each person\'s own part goes to the story before each reply. Records always use names, never he, she or they.'));
     let boxes = settingBoxes.get(view);
     if (!boxes) {
-        boxes = [buildCognitionSettingsBox(), buildCognitionSoFarBox({ openRecord: () => { tab = 'record'; renderCognitionView(view); view.querySelector('.snpc-cog-tabs')?.scrollIntoView({ block: 'start' }); } }), buildCognitionPlacesBox(), buildCognitionReadingBox(), buildCognitionTidyBox(), buildFamiliesBox()];
+        boxes = [buildCognitionSettingsBox(), buildCognitionSoFarBox({ openRecord: () => { tab = 'record'; renderCognitionView(view); view.querySelector('.snpc-cog-top')?.scrollIntoView({ block: 'start' }); } }), buildCognitionPlacesBox(), buildCognitionReadingBox(), buildCognitionTidyBox(), buildFamiliesBox()];
         settingBoxes.set(view, boxes);
     }
-    view.append(...boxes);
+    box.append(...boxes);
+    view.append(top, box);
     const live = el('div', 'snpc-cog-live');
     live.setAttribute('data-morph', '');
     view.append(live);
@@ -286,17 +337,38 @@ function staticPart(view) {
     return live;
 }
 
+/** Opens or closes the settings. */
+function openGear(view, on) {
+    const box = view.querySelector('.snpc-cog-gear');
+    if (box) box.open = on;
+    view.querySelector('.snpc-cog-top-btn.is-gear')?.setAttribute('aria-expanded', String(Boolean(on)));
+}
+
+/** Puts the tab row in the top bar, which is not drawn again: only when it says something new. */
+function showTabs(view, list) {
+    const host = view.querySelector('.snpc-cog-tabs-host');
+    if (!host) return;
+    const bar = tabBar(view, list);
+    if (host.firstChild?.outerHTML !== bar.outerHTML) {
+        const had = host.contains(document.activeElement) ? document.activeElement.dataset.focus : '';
+        host.replaceChildren(bar);
+        if (had) [...bar.children].find(b => b.dataset.focus === had)?.focus({ preventScroll: true });
+    }
+    view.querySelector('.snpc-cog-top-btn.is-reading')?.setAttribute('aria-expanded', String(reading));
+}
+
 /** Everything of the open chat, drawn into `next` (off screen). */
 function drawLive(view, next) {
     const store = cognitionStore();
     const shownWorldTabs = worldTabs();
-    if (!shownWorldTabs.some(t => t[0] === tab) && ['family', 'circles'].includes(tab)) tab = 'everything';
+    if (!shownWorldTabs.some(t => t[0] === tab) && WORLD_TAB_IDS.includes(tab)) tab = 'minds';
     if (!store) {
         next.append(el('p', 'notes', 'Open a chat to see its Cognition.'));
+        showTabs(view, shownWorldTabs);
         // A world's family tree and circles are canon, so they can be edited with no chat open.
         if (shownWorldTabs.length) {
             if (!shownWorldTabs.some(t => t[0] === tab)) tab = shownWorldTabs[0][0];
-            next.append(tabBar(view, shownWorldTabs));
+            showTabs(view, shownWorldTabs);
             const body = el('div', 'snpc-cog-body');
             body.setAttribute('data-morph', '');
             next.append(body);
@@ -306,67 +378,66 @@ function drawLive(view, next) {
     }
     const roster = cognitionRoster();
     const people = pickSource(store, roster);
-    if (roster.canon && picked) picked = roster.canon(picked) || picked;
-    if (!roster.has(picked)) picked = people.first.find(id => !isPlayerId(id)) || people.first[0] || '';
-
     const deaths = deathsOn() && (anyDeaths(store) || addingDeath) ? [DEATHS_TAB] : [];
-    if (tab === 'deaths' && !deaths.length) tab = 'everything';
-    renderOverview(next, view);
-    if (!picked) {
-        next.append(el('p', 'notes', 'Nobody to show yet: add characters to this chat\'s cast first.'));
-        // The story itself can be read with no cast.
-        tab = 'record';
-        next.append(tabBar(view, [recordTab()]));
-        const alone = el('div', 'snpc-cog-body');
-        next.append(alone);
-        renderWorldTab(alone, { view, redraw: () => renderCognitionView(view) });
-        return;
-    }
-
-    const pickRow = el('div', 'snpc-cog-pick');
-    pickRow.append(el('span', 'snpc-cog-pick-label', 'Whose mind'));
-    pickRow.append(personPicker(people, picked, {
-        required: true, placeholder: 'Show someone else: type a name…',
-        onChange: (id) => { if (id) { picked = id; renderCognitionView(view); } },
-    }));
-    pickRow.append(button('', async () => {
-        const n = await exportWhole({ character: picked });
-        if (!n) say('info', `Nothing is recorded for ${roster.nameOf(picked)} yet.`);
-    }, { icon: 'fa-file-export', title: `Save what ${roster.nameOf(picked)} remembers, knows and feels as a file` }));
-    if (!isPlayerId(picked)) {
-        pickRow.append(button('', async () => {
-            const name = roster.nameOf(picked);
-            const ok = await Popup.show.confirm(`Forget ${name} in this chat?`,
-                `Every memory, piece of knowledge and relationship ${name} has in this chat goes, and ${name} is taken out of other people's records. The character card stays.`);
-            if (ok) forgetByHand(picked);
-        }, { icon: 'fa-eraser', title: 'Forget this person in this chat', danger: true }));
-    }
-    next.append(pickRow);
-
-    next.append(tabBar(view, [recordTab(), ...TABS, ...deaths, ...shownWorldTabs]));
+    if (tab === 'deaths' && !deaths.length) tab = 'minds';
+    showTabs(view, [MINDS_TAB, recordTab(), ...shownWorldTabs, ...deaths]);
+    if (reading) renderOverview(next, view);
+    else if (catchingUp() || sorting()) next.append(busyRow(view));
 
     const body = el('div', 'snpc-cog-body');
     body.setAttribute('data-morph', '');
     next.append(body);
-    const ctx = { view, store, roster, people, who: picked, name: roster.nameOf(picked), redraw: () => renderCognitionView(view) };
+    const redraw = () => renderCognitionView(view);
+    const ctx = { view, store, roster, people, who: '', name: '', redraw };
     if (renderWorldTab(body, ctx)) return;
     try {
-        if (tab === 'everything') renderEverything(body, ctx);
-        else if (tab === 'knowledge') renderKnowledge(body, ctx);
-        else if (tab === 'relationships') renderRelationships(body, ctx);
-        else if (tab === 'secrets') renderSecrets(body, ctx);
-        else if (tab === 'loops') renderLoops(body, { ...ctx, buildForm, button, swapIn, sourceWords });
-        else if (tab === 'deaths') renderDeaths(body, { ...ctx, buildForm, button, swapIn, adding: addingDeath, setAdding: (on) => { addingDeath = on; renderCognitionView(view); } });
-        else renderMemories(body, ctx);
+        if (tab === 'deaths') renderDeaths(body, { ...ctx, buildForm, button, swapIn, adding: addingDeath, setAdding: (on) => { addingDeath = on; redraw(); } });
+        else renderMinds(body, {
+            ...ctx, later: laterTyped, savePerson: async (id) => { if (!await exportWhole({ character: id })) say('info', `Nothing is recorded for ${roster.nameOf(id)} yet.`); },
+            cards: { entry: (e, who) => entryCard({ ...ctx, who, name: roster.nameOf(who) }, e), event: (e) => (e.secret ? secretCard(ctx, e) : eventCard(ctx, e)) },
+            openRecord: (from, until) => { openRecordAt(from, until); tab = 'record'; redraw(); view.querySelector('.snpc-cog-top')?.scrollIntoView({ block: 'start' }); },
+            forgetPerson: async (id) => {
+                const name = roster.nameOf(id) || 'this person';
+                const ok = await Popup.show.confirm(`Forget ${name} in this chat?`,
+                    `Every memory, piece of knowledge and relationship ${name} has in this chat goes, and ${name} is taken out of other people's records. The character card stays.`);
+                if (ok) forgetByHand(id);
+            },
+        });
     } catch (err) {
         console.error('[Worldkit] Cognition view failed', tab, err);
         body.append(el('p', 'notes', 'This part could not be drawn.'));
     }
 }
 
+let typedTimer = null;
+/** A redraw for what is typed in a search box, once the typing rests. */
+function laterTyped() {
+    clearTimeout(typedTimer);
+    typedTimer = setTimeout(() => { typedTimer = null; if (currentView?.isConnected) renderCognitionView(currentView); }, 120);
+}
+
+/** One entry of the Minds page, whole. ctx.who: whose side it is seen from. */
+function entryCard(ctx, e) {
+    if (e.kind === 'memory') return memoryCard(ctx, e.r);
+    if (e.kind === 'knowledge') return knowledgeCard(ctx, e.r);
+    if (e.kind === 'secret') return secretCard(ctx, e.ev);
+    if (e.kind === 'moment') return momentCard(ctx, e.r);
+    if (e.kind === 'loop') return loopCard({ ...ctx, buildForm, button, swapIn, sourceWords }, e.r);
+    return renderPair(ctx, ctx.who === e.who ? e.to : e.who);
+}
+
+/** While the chat is read with its panel closed: that it runs, how far it is, and the way back to Stop. */
+function busyRow(view) {
+    const row = el('div', 'snpc-cog-bar snpc-cog-busy');
+    row.append(el('small', `notes${catchingUp() ? ' snpc-cog-reread-status' : ''}`, catchingUp() ? rereadStatus || 'Reading…' : 'Sorting old memories…'),
+        button('Show', () => { reading = true; openGear(view, false); renderCognitionView(view); }, { icon: 'fa-book-open-reader', title: 'Shows the panel with Stop' }));
+    return row;
+}
+
 function renderOverview(view, screen) {
     const c = cognitionCounts() || {};
-    const box = el('div', 'snpc-cog-overview');
+    const box = el('div', 'snpc-cog-overview snpc-cog-panel');
+    box.append(el('b', 'snpc-cog-panel-title', 'Read the story'));
     box.append(el('div', 'snpc-cog-counts',
         `${c.memories || 0} memories${c.archived ? ` (and ${c.archived} older in the memory file)` : ''} · ${c.knowledge || 0} things known · ${c.relationships || 0} relationship sides · ${c.moments || 0} moments · ${c.events || 0} events · ${c.loops || 0} unfinished business`));
     const bar = el('div', 'snpc-cog-bar');
@@ -390,8 +461,8 @@ function renderOverview(view, screen) {
             say('info', done.length ? `Started ${done.length} relationship sides from known ties.` : 'No new pairs: every tie in this cast is already set, or no card has ties.');
         }, { icon: 'fa-link', title: 'Start the relationships the cast\'s cards name (Jeralt\'s son, Flayn\'s brother). A pair already in this chat is left alone.' }),
     );
-    if (deathsOn() && !anyDeaths(cognitionStore())) bar.append(button('Someone died', () => { addingDeath = true; tab = 'deaths'; renderCognitionView(screen); }, { icon: 'fa-cross', title: 'Write down a death by hand. Deaths in replies, fights and missions are noted by themselves.' }));
-    box.append(bar, catchUpRow(), sortRow());
+    if (deathsOn() && !anyDeaths(cognitionStore())) bar.append(button('Someone died', () => { addingDeath = true; reading = false; tab = 'deaths'; renderCognitionView(screen); }, { icon: 'fa-cross', title: 'Write down a death by hand. Deaths in replies, fights and missions are noted by themselves.' }));
+    box.append(catchUpRow(), sortRow(), el('b', 'snpc-cog-panel-title', 'This chat\'s Cognition'), bar);
     view.append(box);
 }
 
@@ -480,7 +551,7 @@ function sortRow() {
     return row;
 }
 
-/* ------------------------------------------------------------------ everything about one person */
+/* ------------------------------------------------------------------ what happened, and moments */
 
 /** Something that happened and is no secret, whole, with its buttons. */
 function eventCard({ store, roster, people }, e) {
@@ -532,88 +603,6 @@ function momentCard(ctx, m) {
     return box;
 }
 
-/**
- * All that is kept about one person, whatever kind it is, each entry once: what someone knows of an event stands for the event. The other
- * tabs stay for adding, and for what only one kind can be sorted by.
- */
-function renderEverything(body, ctx) {
-    const { store, roster, who, name } = ctx;
-    const canon = roster.canon || ((x) => x);
-    const me = canon(who);
-    const is = (id) => Boolean(id) && canon(id) === me;
-    const nameOf = namesOf(roster, store);
-    const named = (id) => nameOf(id) || 'someone';
-    const index = groupIndex(store);
-    const { events } = index;
-    const from = (r) => { const a = activityOf(r, index); return a ? (a.label ? `from the activity ${a.label}` : 'from an activity') : ''; };
-    const items = [];
-    const add = (group, kind, r, x) => items.push({ key: `${kind}:${r.id}`, group, kind, r, order: r.story_order || 0, ...x });
-    const wasIn = (e) => is(e.by) || e.participants.some(is) || (e.secret?.owners || []).some(is);
-    const eventItem = (e, k, r, x = {}) => add(e.secret ? 'Secrets' : wasIn(e) ? 'Happened' : 'Knows', k, r, {
-        ev: e, title: e.summary || '(no words)', badge: e.secret ? 'secret' : wasIn(e) ? 'happened' : 'knows', badgeClass: e.secret ? 'is-secret' : '',
-        meta: [e.participants.length ? `with ${shortNames(e.participants.filter(id => !is(id)).map(named), 4)}` : '', e.place || e.date].filter(s => s && s !== 'with ').join(' · '),
-        text: [e.narrative, e.place, e.date, ...e.participants.map(named)].join(' '), ...x,
-    });
-    for (const m of store.memories) if (is(m.holder)) add('Remembers', 'memory', m, {
-        title: m.title || m.summary.slice(0, 60) || '(untitled)', badge: 'remembers', badgeClass: `is-kind-${m.type}`,
-        meta: [kindLabel(m.type), from(m), m.place || m.date].filter(Boolean).join(' · '), text: [m.summary, m.narrative, m.place, m.date, m.emotions.join(' ')].join(' '),
-    });
-    const told = new Set();
-    for (const k of store.knowledge) {
-        const e = events.get(k.event_id);
-        if (!e || k.status !== 'current' || !is(k.holder) || told.has(e.id)) continue;
-        told.add(e.id);
-        eventItem(e, 'knowledge', k, k.believed_version ? { group: 'Believes', badge: 'believes', title: k.believed_version, meta: `In truth: ${e.summary}` } : {});
-    }
-    for (const e of store.events) if (!told.has(e.id) && wasIn(e)) eventItem(e, 'event', e);
-    for (const l of store.loops || []) if (is(l.owes) || is(l.to) || knowsLoop(l, who)) add('Unfinished business', 'loop', l, {
-        title: l.text || '(no words)', badge: l.status === 'open' ? loopLabel(l.kind) : LOOP_END_WORDS[l.status], badgeClass: l.status === 'open' ? `is-loop-${l.kind}` : `is-end-${l.status}`, dim: l.status !== 'open',
-        meta: [l.owes ? `by ${named(l.owes)}` : '', l.to ? `to ${named(l.to)}` : '', l.due ? `due ${l.due}` : ''].filter(Boolean).join(' · '), text: [l.quote, l.about, l.why].join(' '),
-    });
-    const pairs = new Map();
-    for (const r of store.relationships) if (is(r.from) !== is(r.to)) {
-        const other = canon(is(r.from) ? r.to : r.from);
-        if (!roster.has(other)) continue;
-        const had = pairs.get(other);
-        pairs.set(other, { r: !had || r.story_order > had.r.story_order ? r : had.r, sides: [...(had?.sides || []), r] });
-    }
-    for (const [other, { r, sides }] of pairs) {
-        const played = sides.flatMap(s => activityChanges(store, s.id).map(a => ({ ...a, s })));
-        add('Relationships', 'relationship', r, {
-            key: `relationship:${other}`, other, title: `${name} and ${named(other)}`, badge: 'relationship',
-            meta: [...sides.map(s => `${named(s.from)}: ${s.status || 'no status yet'}`), played.length ? `changed by the activity ${shortNames([...new Set(played.map(a => a.label))])}` : ''].filter(Boolean).join(' · '), text: sides.map(s => `${s.summary} ${s.stance_tags.join(' ')}`).join(' '),
-        });
-        // The pair stands with whatever changed it last. By activity, every other activity that changed it is told too, with that activity.
-        for (const a of played) if (r.changed_by !== a.key) add('Relationships', 'relationship', r, {
-            key: `relationship:${other}:${a.key}`, other, onlyBy: 'activity', heading: activityHeading(index.activities.get(a.key)),
-            title: `Changed how ${named(a.s.from)} sees ${named(a.s.to)}`, badge: 'relationship', meta: `Now: ${a.s.status || 'no status yet'}`,
-        });
-    }
-    for (const m of store.moments) if (is(m.from) || is(m.to)) add('Moments', 'moment', m, {
-        title: m.text, badge: 'moment', meta: [`${named(m.from)} toward ${named(m.to)}`, from(m), m.date].filter(Boolean).join(' · '), text: m.stance_tags.join(' '),
-    });
-    const kinds = ['Unfinished business', 'Relationships', 'Remembers', 'Happened', 'Moments', 'Secrets', 'Knows', 'Believes'];
-    listDetail(body, {
-        id: `everything:${who}`,
-        empty: `Nothing is kept about ${name} in this chat yet. The other tabs add to it by hand.`,
-        items,
-        sorts: [
-            { id: 'new', label: 'Newest first', compare: (a, b) => b.order - a.order },
-            { id: 'old', label: 'Oldest first', compare: (a, b) => a.order - b.order },
-        ],
-        filters: [{ id: 'kind', label: 'Kind', options: [['', 'Every kind'], ...kinds.map(k => [k, k])], test: (it, v) => it.group === v }],
-        groups: listGroups(ctx, it => [it.kind, it.r], it => it.group),
-        detail: (it) => {
-            if (it.kind === 'memory') return memoryCard(ctx, it.r);
-            if (it.kind === 'loop') return loopCard({ ...ctx, buildForm, button, swapIn, sourceWords }, it.r);
-            if (it.kind === 'relationship') return renderPair(ctx, it.other);
-            if (it.kind === 'moment') return momentCard(ctx, it.r);
-            if (it.ev.secret) return secretCard(ctx, it.ev);
-            return it.kind === 'knowledge' ? knowledgeCard(ctx, it.r) : eventCard(ctx, it.r);
-        },
-    });
-}
-
 /* ------------------------------------------------------------------ memories */
 
 /** One memory, whole, with its buttons. */
@@ -661,62 +650,6 @@ function memoryCard({ store, roster, people }, m) {
     foot.append(acts);
     row.append(foot);
     return row;
-}
-
-function renderMemories(body, { store, roster, people, who, name, redraw }) {
-    if (isPlayerId(who)) {
-        body.append(el('p', 'notes', 'Your memories are your own: Cognition keeps what the characters remember. Pick a character above.'));
-        return;
-    }
-    const all = store.memories.filter(m => m.holder === who);
-    const top = el('div', 'snpc-cog-bar');
-    top.append(button('Add a memory', () => {
-        const host = el('div', 'snpc-cog-editing');
-        host.append(buildForm(MEMORY_FIELDS, { type: 'experience', importance: 50 }, {
-            people,
-            saveLabel: 'Add',
-            onSave: (data) => { addByHand('memory', { ...data, holder: who }); },
-            // Drawn again on the way out: after a change while it was open, the form stood in
-            // for the Add bar, and only a redraw brings the bar back.
-            onCancel: () => { host.remove(); redraw?.(); },
-        }));
-        top.after(host);
-    }, { icon: 'fa-plus' }));
-    body.append(top);
-    const older = (store.archive?.index || []).filter(e => e.holder === who).length;
-    if (older) {
-        body.append(el('p', 'notes', `${older} older ${older === 1 ? 'memory' : 'memories'} of ${name} ${older === 1 ? 'is' : 'are'} kept in this chat's memory file, to keep the chat small. ${older === 1 ? 'It comes' : 'They come'} back whole when the story calls for ${older === 1 ? 'it' : 'them'}, and Export this chat includes ${older === 1 ? 'it' : 'them'}.`));
-    }
-    if (!all.length) {
-        if (!older) body.append(el('p', 'notes', `${name} has no memories in this chat yet.`));
-        return;
-    }
-    const byTitle = (m) => (m.title || m.summary || '').toLowerCase();
-    listDetail(body, {
-        id: `memories:${who}`,
-        empty: `${name} has no memories in this chat yet.`,
-        items: all.map(m => ({
-            key: m.id, m,
-            title: m.title || m.summary.slice(0, 60) || '(untitled)',
-            badge: kindLabel(m.type), badgeClass: `is-kind-${m.type}${m.unsorted ? ' is-guess' : ''}`,
-            meta: [m.pinned ? 'pinned' : '', `importance ${m.importance}`, m.emotions.slice(0, 3).join(', '), m.date || m.place].filter(Boolean).join(' · '),
-            text: [m.summary, m.narrative, m.place, m.date, m.emotions.join(' '), m.triggers.join(' '), (m.quotes || []).map(q => q.text).join(' ')].join(' '),
-        })),
-        sorts: [
-            { id: 'new', label: 'Newest first', compare: (a, b) => b.m.story_order - a.m.story_order },
-            { id: 'old', label: 'Oldest first', compare: (a, b) => a.m.story_order - b.m.story_order },
-            { id: 'important', label: 'Most important', compare: (a, b) => b.m.importance - a.m.importance || b.m.story_order - a.m.story_order },
-            { id: 'felt', label: 'Felt most strongly', compare: (a, b) => b.m.emotional_intensity - a.m.emotional_intensity || b.m.story_order - a.m.story_order },
-            { id: 'title', label: 'By title, A to Z', compare: (a, b) => byTitle(a.m).localeCompare(byTitle(b.m)) },
-        ],
-        filters: [
-            { id: 'kind', label: 'Kind', options: [['', 'Every kind'], ...[...MEMORY_KINDS, 'scene', 'understanding'].map(k => [k, kindLabel(k)])], test: (it, v) => it.m.type === v },
-            { id: 'with', label: 'Who else remembers', options: [['', 'Anyone or nobody'], ['shared', 'Others remember it too'], ['pinned', 'Pinned only']],
-                test: (it, v) => (v === 'pinned' ? it.m.pinned : rememberedBy(store, it.m, roster.canon).length > 0) },
-        ],
-        groups: listGroups({ store, roster, who }, it => ['memory', it.m]),
-        detail: (it) => memoryCard({ store, roster, people }, it.m),
-    });
 }
 
 /* ------------------------------------------------------------------ events (shared by knowledge and secrets) */
@@ -814,82 +747,6 @@ function knowledgeCard({ store, roster, people, who, name }, k) {
     return row;
 }
 
-function renderKnowledge(body, { store, roster, people, who, name, redraw }) {
-    if (isPlayerId(who)) {
-        body.append(el('p', 'notes', 'What you know is up to you: Cognition keeps what the characters know. Pick a character above.'));
-        return;
-    }
-    const rows = store.knowledge.filter(k => k.holder === who && k.status === 'current').sort((a, b) => b.story_order - a.story_order);
-    const top = el('div', 'snpc-cog-bar');
-    top.append(button('Add something they know', () => {
-        const host = el('div', 'snpc-cog-editing');
-        const pickEv = el('select', 'text_pole');
-        pickEv.append(new Option('Something new (write it below)', ''));
-        for (const e of [...store.events].sort((a, b) => b.story_order - a.story_order)) pickEv.append(new Option(e.summary.slice(0, 90) || e.id, e.id));
-        const evHost = el('div');
-        const drawEventForm = () => {
-            evHost.replaceChildren();
-            const fields = pickEv.value ? KNOWLEDGE_FIELDS : [...EVENT_FIELDS, ...KNOWLEDGE_FIELDS];
-            evHost.append(buildForm(fields, { kind: 'event', truth: 'true', awareness: 'full', method: 'witness', confidence: 80 }, {
-                people,
-                saveLabel: 'Add',
-                onSave: (data) => {
-                    let eventId = pickEv.value;
-                    if (!eventId) {
-                        const ev = addByHand('event', {
-                            summary: data.summary, kind: data.kind, truth: data.truth, by: data.by, narrative: data.narrative, quotes: data.quotes,
-                            participants: data.participants, place: data.place, date: data.date,
-                        });
-                        eventId = ev?.id;
-                    }
-                    if (!eventId) return;
-                    addByHand('knowledge', {
-                        holder: who, event_id: eventId, awareness: data.awareness, method: data.method, source_char: data.source_char,
-                        believed_version: data.believed_version, confidence: data.confidence, explanation: data.explanation,
-                    });
-                },
-                onCancel: () => { host.remove(); redraw?.(); },
-            }));
-        };
-        pickEv.addEventListener('change', drawEventForm);
-        const line = el('label', 'snpc-cog-field');
-        line.append(el('span', 'snpc-cog-field-label', 'About'), pickEv);
-        host.append(line, evHost);
-        drawEventForm();
-        top.after(host);
-    }, { icon: 'fa-plus' }));
-    body.append(top);
-    const AWARE_SHORT = { full: 'Knows all', partial: 'Knows part', suspicion: 'Suspects', rumor: 'Rumour' };
-    listDetail(body, {
-        id: `knowledge:${who}`,
-        empty: `Nothing is recorded as known to ${name} in this chat yet.`,
-        items: rows.map(k => {
-            const ev = store.events.find(e => e.id === k.event_id);
-            return {
-                key: k.id, k, ev,
-                title: ev?.summary || '(the event is gone)',
-                badge: ev?.secret ? 'secret' : AWARE_SHORT[k.awareness] || k.awareness,
-                badgeClass: ev?.secret ? 'is-secret' : '',
-                meta: [ev?.secret ? AWARE_SHORT[k.awareness] : '', METHOD_WORDS[k.method] || k.method, k.source_char ? `from ${roster.nameOf(k.source_char) || 'someone'}` : '', `${k.confidence}% sure`].filter(Boolean).join(' · '),
-                text: [ev?.narrative, ev?.place, ev?.date, k.believed_version, k.explanation, (ev?.participants || []).map(id => roster.nameOf(id)).join(' ')].join(' '),
-            };
-        }),
-        sorts: [
-            { id: 'new', label: 'Newest first', compare: (a, b) => b.k.story_order - a.k.story_order },
-            { id: 'old', label: 'Oldest first', compare: (a, b) => a.k.story_order - b.k.story_order },
-            { id: 'sure', label: 'Surest first', compare: (a, b) => b.k.confidence - a.k.confidence || b.k.story_order - a.k.story_order },
-            { id: 'unsure', label: 'Least sure first', compare: (a, b) => a.k.confidence - b.k.confidence || b.k.story_order - a.k.story_order },
-        ],
-        filters: [
-            { id: 'aware', label: 'How much they know', options: [['', 'Any amount'], ['full', 'Knows all of it'], ['partial', 'Knows part of it'], ['suspicion', 'Suspects it'], ['rumor', 'Heard a rumour']], test: (it, v) => it.k.awareness === v },
-            { id: 'what', label: 'Which', options: [['', 'Everything'], ['secret', 'Secrets only'], ['wrong', 'Believes something else'], ['untrue', 'Not true or unsure']],
-                test: (it, v) => (v === 'secret' ? Boolean(it.ev?.secret) : v === 'wrong' ? Boolean(it.k.believed_version) : Boolean(it.ev && it.ev.truth !== 'true')) },
-        ],
-        groups: listGroups({ store, roster, who }, it => ['knowledge', it.k]),
-        detail: (it) => knowledgeCard({ store, roster, people, who, name }, it.k),
-    });
-}
-
 /* ------------------------------------------------------------------ secrets */
 
 /** One secret, whole, with its buttons. */
@@ -928,62 +785,6 @@ function secretCard({ store, roster, people }, e) {
         row.append(foot);
         return row;
     }
-}
-
-function renderSecrets(body, { store, roster, people, who, name, redraw }) {
-    const mine = store.events.filter(e => e.secret && e.secret.owners.includes(who));
-    const known = store.events.filter(e => e.secret && !e.secret.owners.includes(who)
-        && store.knowledge.some(k => k.holder === who && k.event_id === e.id && k.status === 'current'));
-    const top = el('div', 'snpc-cog-bar');
-    top.append(button('Add a secret', () => {
-        const host = el('div', 'snpc-cog-editing');
-        host.append(buildForm(SECRET_FIELDS, { kind: 'event', truth: 'true', owners: [who], participants: [who] }, {
-            people,
-            saveLabel: 'Add',
-            onSave: (data) => {
-                const { owners, ...rest } = data;
-                const ev = addByHand('event', { ...rest, secret: { owners: owners.length ? owners : [who] } });
-                // Whoever keeps a secret knows it.
-                for (const id of (ev?.secret?.owners || []).filter(o => !isPlayerId(o))) addByHand('knowledge', { holder: id, event_id: ev.id, awareness: 'full', method: 'participant', confidence: 100 });
-            },
-            // Drawn again on the way out: after a change while it was open, the form stood in
-            // for the Add bar, and only a redraw brings the bar back.
-            onCancel: () => { host.remove(); redraw?.(); },
-        }));
-        top.after(host);
-    }, { icon: 'fa-plus' }));
-    body.append(top);
-
-    const stands = (e) => whoKnowsEvent(store, e, roster.canon);
-    listDetail(body, {
-        id: `secrets:${who}`,
-        empty: `${name} keeps no secrets and knows nobody else's in this chat yet.`,
-        items: [...mine.map(e => ({ e, own: true })), ...known.map(e => ({ e, own: false }))].map(({ e, own }) => {
-            const st = stands(e);
-            const keepers = st.filter(p => p.stand === 'keeps').map(p => roster.nameOf(p.id)).filter(Boolean);
-            const others = st.filter(p => p.stand !== 'keeps' && p.stand !== 'unaware').length;
-            return {
-                key: e.id, e, own,
-                title: e.summary || '(no words)',
-                badge: own ? 'theirs' : 'someone else\'s',
-                badgeClass: own ? 'is-secret' : '',
-                meta: [`kept by ${keepers.join(', ') || 'nobody'}`, others ? `${others} more ${others === 1 ? 'knows' : 'know'}` : 'nobody else knows', st.some(p => p.stand === 'unaware') ? 'someone did not know' : ''].filter(Boolean).join(' · '),
-                text: [e.narrative, e.place, e.date, st.map(p => roster.nameOf(p.id)).join(' ')].join(' '),
-            };
-        }),
-        sorts: [
-            { id: 'new', label: 'Newest first', compare: (a, b) => b.e.story_order - a.e.story_order },
-            { id: 'old', label: 'Oldest first', compare: (a, b) => a.e.story_order - b.e.story_order },
-            { id: 'widest', label: 'Most people know', compare: (a, b) => stands(b.e).length - stands(a.e).length },
-        ],
-        filters: [
-            { id: 'whose', label: 'Whose secret', options: [['', 'Theirs and others\''], ['own', `${name}'s own`], ['other', 'Other people\'s']], test: (it, v) => (v === 'own' ? it.own : !it.own) },
-            { id: 'who', label: 'Who knows', options: [['', 'Anyone'], ['alone', 'Nobody else knows'], ['unaware', 'Someone did not know']],
-                test: (it, v) => (v === 'unaware' ? stands(it.e).some(p => p.stand === 'unaware') : !stands(it.e).some(p => p.stand !== 'keeps' && p.stand !== 'unaware')) },
-        ],
-        groups: listGroups({ store, roster, who }, it => ['event', it.e]),
-        detail: (it) => secretCard({ store, roster, people }, it.e),
-    });
 }
 
 /* ------------------------------------------------------------------ relationships */
@@ -1106,59 +907,6 @@ function renderRules(ctx, a, b) {
     }
     box.append(split);
     return box;
-}
-
-function renderRelationships(body, ctx) {
-    const { store, roster, people, who, name } = ctx;
-    // One row per person: a persona card that is the player counts as the player.
-    const canon = roster.canon || ((x) => x);
-    const others = new Set();
-    for (const r of store.relationships) {
-        if (canon(r.from) === canon(who) && canon(r.to) !== canon(who)) others.add(canon(r.to));
-        if (canon(r.to) === canon(who) && canon(r.from) !== canon(who)) others.add(canon(r.from));
-    }
-    const top = el('div', 'snpc-cog-bar');
-    const host = el('div', 'snpc-cog-add-pair');
-    const draw = () => host.replaceChildren(personPicker({ ...people, people: people.people.filter(p => canon(p.id) !== canon(who) && !others.has(canon(p.id))) }, '', {
-        blank: '', placeholder: 'Add a relationship: type a name…',
-        onChange: (id) => { if (!id) return; id = canon(id); if (others.has(id)) return; others.add(id); top.after(renderPair({ ...ctx }, id)); draw(); },
-    }));
-    draw();
-    top.append(host);
-    body.append(top);
-    const sideText = (rel) => (rel ? `${rel.status || 'no status yet'}` : 'nothing yet');
-    const changed = (id) => Math.max(findRelationship(store, who, id)?.story_order || 0, findRelationship(store, id, who)?.story_order || 0);
-    listDetail(body, {
-        id: `relationships:${who}`,
-        empty: `No relationships for ${name} in this chat yet. Pick someone above, or use Set known ties.`,
-        items: [...others].filter(id => roster.has(id)).map(id => {
-            const ab = findRelationship(store, who, id);
-            const ba = findRelationship(store, id, who);
-            const notMutual = Boolean(ab?.rules?.notMutual || ba?.rules?.notMutual);
-            return {
-                key: id, other: id, ab, ba, notMutual,
-                title: roster.nameOf(id),
-                badge: notMutual ? 'Not mutual' : '', badgeClass: 'is-notmutual',
-                meta: `${name}: ${sideText(ab)} · ${roster.nameOf(id)}: ${sideText(ba)}`,
-                text: [ab?.summary, ba?.summary, (ab?.stance_tags || []).join(' '), (ba?.stance_tags || []).join(' ')].join(' '),
-            };
-        }),
-        sorts: [
-            { id: 'name', label: 'By name, A to Z', compare: (a, b) => a.title.localeCompare(b.title) },
-            { id: 'recent', label: 'Changed most lately', compare: (a, b) => changed(b.other) - changed(a.other) },
-        ],
-        filters: [
-            { id: 'kind', label: 'Which', options: [['', 'Everyone'], ['notmutual', 'Not mutual'], ['romance', 'Romance on'], ['family', 'Family'], ['player', 'You']],
-                test: (it, v) => {
-                    const rules = [it.ab?.rules, it.ba?.rules].filter(Boolean);
-                    if (v === 'notmutual') return it.notMutual;
-                    if (v === 'romance') return rules.some(r => r.romance?.on);
-                    if (v === 'family') return rules.some(r => r.family);
-                    return isPlayerId(it.other);
-                } },
-        ],
-        detail: (it) => renderPair(ctx, it.other),
-    });
 }
 
 function renderPair(ctx, other) {

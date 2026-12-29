@@ -202,7 +202,7 @@ function takePersonaRecord(store, key, name) {
  * Single source of truth for "which persona is active, and what is it called".
  * @returns {{ avatar: string, name: string }}
  */
-function resolvePersonaAvatarAndName() {
+export function resolvePersonaAvatarAndName() {
     const context = getContext();
     // context has no user_avatar key; the module-level export from script.js is the
     // authoritative value. Keep the context read first in case a future ST adds it.

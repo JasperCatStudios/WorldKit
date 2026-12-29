@@ -1,15 +1,12 @@
 import { getContext } from '../../../../st-context.js';
-import { addByHand, editByHand, settleLoopByHand, keepLoopOpen, cognitionSettings } from './cognition.js';
+import { editByHand, settleLoopByHand, keepLoopOpen, cognitionSettings } from './cognition.js';
 import { removeLoop } from './cognition-fix.js';
 import { peopleChips, facts, card } from './ui-cognition-cards.js';
-import { listDetail } from './ui-cognition-list.js';
-import { listGroups } from './ui-cognition-group.js';
-import { LOOP_KIND_LIST, LOOP_ENDS, LOOP_END_WORDS, loopLabel, knowsLoop, everyoneKnows, loopScore, isStaleLoop, loopSilence } from './cognition-loops-core.js';
+import { LOOP_KIND_LIST, LOOP_ENDS, LOOP_END_WORDS, loopLabel, everyoneKnows, isStaleLoop, loopSilence } from './cognition-loops-core.js';
 
 /**
- * WorldKit Cognition: the Unfinished business tab (fork). What one person knows of that is not settled:
- * promises, threats, debts, deadlines, plans and open questions, best first, then how the last
- * few settled ones ended. Each can be added, settled, opened again, pinned or fixed by hand.
+ * WorldKit Cognition: unfinished business on the Cognition screen (fork): promises, threats, debts, deadlines, plans and open questions,
+ * each on a card where it can be settled, opened again, pinned or fixed by hand. What is listed is in ui-cognition-scenes.js.
  */
 
 const el = (tag, className, text) => {
@@ -48,7 +45,7 @@ function settleRow(loop, button, onDone) {
 const lastMessageId = () => Math.max(0, (getContext()?.chat?.length || 1) - 1);
 const stale = (l) => isStaleLoop(l, lastMessageId(), cognitionSettings().loopsStaleAfter);
 
-/** One piece of unfinished business, whole, with its buttons. ctx is renderLoops's. */
+/** One piece of unfinished business, whole, with its buttons. ctx: { roster, people, buildForm, button, swapIn, sourceWords }. */
 export function loopCard({ roster, people, buildForm, button, swapIn, sourceWords }, loop) {
     const lastMessage = lastMessageId();
     const row = card(`${loop.pinned ? 'is-pinned' : ''}${loop.status !== 'open' ? ' is-settled' : ''}`.trim());
@@ -96,61 +93,4 @@ export function loopCard({ roster, people, buildForm, button, swapIn, sourceWord
     foot.append(acts);
     row.append(foot);
     return row;
-}
-
-/**
- * @param {HTMLElement} body
- * @param {{ store: object, roster: object, people: object, who: string, name: string, buildForm: Function, button: Function, swapIn: Function, sourceWords: Function }} ctx
- */
-export function renderLoops(body, { store, roster, people, who, name, buildForm, button, swapIn, sourceWords, redraw }) {
-    const latest = store.order || 0;
-    const staleNow = new Set((store.loops || []).filter(stale).map(l => l.id));
-    const mine = (store.loops || []).filter(l => knowsLoop(l, who));
-    const open = mine.filter(l => l.status === 'open').sort((a, b) => loopScore(b, latest) - loopScore(a, latest) || b.story_order - a.story_order);
-    const settled = mine.filter(l => l.status !== 'open').sort((a, b) => b.closed_order - a.closed_order);
-
-    const top = el('div', 'snpc-cog-bar');
-    top.append(button('Add unfinished business', () => {
-        const host = el('div', 'snpc-cog-editing');
-        host.append(buildForm(LOOP_FIELDS, { kind: 'promise', owes: who }, {
-            people,
-            saveLabel: 'Add',
-            onSave: (data) => {
-                if (!data.text) throw new Error('Write what is left open first.');
-                addByHand('loop', { ...data, aware: [...data.aware, who].filter(id => id) });
-            },
-            onCancel: () => { host.remove(); redraw?.(); },
-        }));
-        top.after(host);
-    }, { icon: 'fa-plus' }));
-    body.append(top);
-    body.append(el('p', 'notes', `Only what ${name} knows of shows here, and only that goes to the story under ${name}'s name. One everyone knows of goes once for the whole scene.`));
-
-    const byId = new Map(mine.map((l, i) => [l.id, i]));
-    const rank = new Map([...open, ...settled].map((l, i) => [l.id, i]));
-    listDetail(body, {
-        id: `loops:${who}`,
-        empty: `Nothing ${name} knows of is left open in this chat.`,
-        items: mine.map(l => ({
-            key: l.id, l,
-            title: l.text || '(no words)',
-            badge: l.status === 'open' ? (staleNow.has(l.id) ? 'maybe stale' : loopLabel(l.kind)) : LOOP_END_WORDS[l.status],
-            badgeClass: l.status === 'open' ? (staleNow.has(l.id) ? 'is-stale' : `is-loop-${l.kind}`) : `is-end-${l.status}`,
-            dim: l.status !== 'open',
-            meta: [l.status === 'open' ? '' : loopLabel(l.kind), l.owes ? `by ${roster.nameOf(l.owes) || 'someone'}` : '', l.to ? `to ${roster.nameOf(l.to) || 'someone'}` : '', l.due ? `due ${l.due}` : '', l.pinned ? 'pinned' : ''].filter(Boolean).join(' · '),
-            text: [l.quote, l.about, l.why, l.aware.map(id => roster.nameOf(id)).join(' ')].join(' '),
-        })),
-        sorts: [
-            { id: 'best', label: 'Most pressing first', compare: (a, b) => rank.get(a.l.id) - rank.get(b.l.id) },
-            { id: 'new', label: 'Newest first', compare: (a, b) => b.l.story_order - a.l.story_order },
-            { id: 'old', label: 'Oldest first', compare: (a, b) => a.l.story_order - b.l.story_order || byId.get(a.l.id) - byId.get(b.l.id) },
-        ],
-        filters: [
-            { id: 'status', label: 'Open or settled', options: [['', 'Open and settled'], ['open', 'Still open'], ['settled', 'Settled'], ['stale', 'Maybe stale']],
-                test: (it, v) => (v === 'open' ? it.l.status === 'open' : v === 'settled' ? it.l.status !== 'open' : it.l.status === 'open' && staleNow.has(it.l.id)) },
-            { id: 'kind', label: 'Kind', options: [['', 'Every kind'], ...LOOP_KIND_LIST.map(k => [k.id, k.label])], test: (it, v) => it.l.kind === v },
-        ],
-        groups: listGroups({ store, roster, who }, it => ['loop', it.l]),
-        detail: (it) => loopCard({ roster, people, buildForm, button, swapIn, sourceWords }, it.l),
-    });
 }

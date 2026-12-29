@@ -41,7 +41,7 @@ const start = async () => {
     view = d.createElement('div');
     panel.append(view); d.body.append(panel);
     renderCognitionView(view);
-    if (tabOf('Memories')) await press(tabOf('Memories'));
+    if (tabOf('Minds')) await press(tabOf('Minds'));
     await press(tabOf('Family tree'));
     const x = view.querySelector('.snpc-ft-side-head button'); if (x) await press(x);
 };
@@ -213,9 +213,9 @@ test('a view an activity changed says so, once through a redraw, and its undo ta
         St.noteChanged(read, rel.id, before);
     });
     await elsewhere();
-    await press(tabOf('Relationships'));
+    await press(tabOf('Minds'));
     const rows = () => [...view.querySelectorAll('.snpc-cog-from-activity')];
-    if (!rows().length) for (const b of [...view.querySelectorAll('button')].filter(x => /Oswin|Maribel/.test(x.textContent))) { await press(b.isConnected ? b : null); if (rows().length) break; }
+    await press([...view.querySelectorAll('.snpc-cog-entry-head')].find(b => b.textContent.includes('Dear friend')));
     await elsewhere();
     assert.equal(rows().length, 1);
     assert.match(rows()[0].textContent, /Changed by the activity Tea time/);
