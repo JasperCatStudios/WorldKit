@@ -355,12 +355,12 @@ export function createSpark(deps) {
         const groups = new Map();
         const q = find.trim().toLowerCase();
         for (const n of deps.people().filter(x => !q || x.toLowerCase().includes(q) || deps.faction(x).toLowerCase().includes(q)).sort((a, b) => a.localeCompare(b))) { const f = deps.faction(n) || 'Others'; if (!groups.has(f)) groups.set(f, []); groups.get(f).push(n); }
-        return `<h2>Who is on Spark</h2><p class="rph-spk-hint">Tick only characters who are adults, 18 or over, in this story. Nobody else is ever on Spark. No age is shown.</p>
+        return `<h2>Who is on Spark</h2><p class="rph-spk-hint">Tick only characters who are adults, 18 or over, in this story. Nobody else is ever on Spark. No age is shown. Each tick is the Spark switch in that character's Apps tab.</p>
             <input id="rph-spk-find" class="text_pole" type="search" aria-label="Find somebody" placeholder="Find somebody">
             ${[...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([f, names]) => `<h3>${esc(f)}</h3>${names.map(n => `<label class="rph-spk-tick"><input type="checkbox" data-adult="${esc(n)}"${deps.adult(n) ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}`).join('') || '<p class="rph-spk-hint">Nobody by that name is on the phone in this chat.</p>'}`;
     }
     /** Only while the player's own character is not ticked as an adult. */
-    const joinHtml = () => empty(`${esc(player())} is not ticked as an adult`, 'Only adults are on Spark. The tick is kept on the profile, so this is asked once.', `<label class="rph-spk-tick"><input type="checkbox" data-me-adult><span>${esc(player())} is an adult (18 or over)</span></label>`);
+    const joinHtml = () => empty(`${esc(player())} is not ticked as an adult`, 'Only adults are on Spark. The tick is the Spark switch in the Apps tab of your profile, so this is asked once.', `<label class="rph-spk-tick"><input type="checkbox" data-me-adult><span>${esc(player())} is an adult (18 or over)</span></label>`);
 
     const nav = () => {
         const all = people(); const s = state(); const likes = likesOf(all, s).length + requestsOf(all, s).length; const unread = matchesOf(all, s).reduce((a, x) => a + x.p.unread, 0);
@@ -535,7 +535,7 @@ export function createSpark(deps) {
         dates.addEventListener('change', () => set({ dates: dates.value }));
         datesBox.append(datesLab, dates); row.append(datesBox);
         hostEl.replaceChildren(el('div', 'rph-boxhead', 'Spark, the dating app'),
-            el('small', 'notes', 'Swipe, match, chat and go on dates. Only characters you ticked as adults are on it (Spark, Me, Choose who is on Spark), never anybody muted or in a faction switched off for the chat. Pictures marked Dating app photo in a WorldKit gallery show on the swipe page. Profiles, answers and messages each use the phone\'s connection.'), lab, storyLab, storyNote, whenLab, when, paceBox, row);
+            el('small', 'notes', 'Swipe, match, chat and go on dates. Only characters you ticked as adults are on it (the Spark switch in their Apps tab, or Spark, Me, Choose who is on Spark), never anybody muted or in a faction switched off for the chat. Pictures marked Dating app photo in a WorldKit gallery show on the swipe page. Profiles, answers and messages each use the phone\'s connection.'), lab, storyLab, storyNote, whenLab, when, paceBox, row);
         function sync() { const c = cfg(); on.checked = c.on; story.checked = c.toStory; when.value = c.when; every.value = String(c.every); most.value = String(c.perDay); 
             pace.value = c.pace; dates.value = c.dates;
             paceNote.textContent = `Somebody likes you, writes or asks you out about every ${c.every >= 120 ? `${Math.round(c.every / 6) / 10} hours` : `${c.every} minutes`}, at most ${c.perDay === 1 ? 'once' : `${c.perDay} times`} a day. They ask for dates ${{ rare: 'rarely', some: 'when it fits', often: 'readily' }[c.dates]}. Each time uses one AI request.`;

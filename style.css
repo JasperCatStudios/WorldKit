@@ -4910,3 +4910,13 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-mem-form { margin: 6px 0; padding: 12px; border: 1px solid var(--mem-accent); border-radius: 8px; background: var(--mem-panel); }
 .sillynpc-roster-who { display: block; opacity: .75; font-size: .85em; }
 @media (pointer: coarse) { .snpc-mem-link { min-height: 42px; } .snpc-mem-form .menu_button, .snpc-mem-form .text_pole { min-height: 42px; } }
+
+/* ---- The Apps tab of a character's page (fork): ui-profile-apps.js. One switch per phone app. ---- */
+.wk-apps { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.wk-apps-lead { margin: 0; }
+.wk-apps-row { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--fx-border, var(--sillynpc-border, rgba(128,128,128,.4))); border-radius: 8px; cursor: pointer; }
+.wk-apps-row > input { flex: none; margin-top: 3px; }
+.wk-apps-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.wk-apps-hint { opacity: .8; }
+.wk-gallery-spark-note { display: block; }
+@media (pointer: coarse) { .wk-apps-row > input { width: 22px; height: 22px; } }

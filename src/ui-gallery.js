@@ -10,6 +10,7 @@ import { galleryOf, addGalleryPicture, saveGalleryEntry, removeGalleryPicture } 
 import { buildHostPortraitCard } from './ui-host-portrait.js';
 import { isNsfwOn, describeReady, describePicture } from './gallery-phone.js';
 import { cardNamed } from './who.js';
+import { appOn } from './character-apps-core.js';
 import {
     GALLERY_CATEGORIES, GALLERY_CATEGORY_LABELS, DESCRIPTION_MAX, PEOPLE_MAX, PLAYER_PREFIX,
     canBeNsfw, withCategory, withNsfw, withPerson, withoutPerson, withBox, boxFromPoints,
@@ -368,9 +369,9 @@ function buildEditor(char, start, { say, onClose }) {
         }
         if (!entry.nsfw) row.append(tick('Dating app photo', entry.dating === true, 'Shows on Spark, the phone\'s dating app, on this character\'s swipe page.', (on) => commit(withDating(entry, on))));
         fields.append(row);
-        // Spark shows nobody whose card is not ticked as an adult, so a marked picture says so where it is marked.
-        if (entry.dating && !char.isPlayer && (getSettings().characters || []).includes(char)) {
-            fields.append(tick(`${char.name} is an adult (18 or over) and may be on Spark`, char.adult === true, 'Only adults are ever on Spark. No age is shown.', (on) => { if (on) char.adult = true; else delete char.adult; saveSettings(); redraw(); }));
+        // Spark shows nobody it is switched off for in their Apps tab, so a marked picture says so where it is marked.
+        if (entry.dating && !char.isPlayer && (getSettings().characters || []).includes(char) && !appOn(char, 'spark')) {
+            fields.append(el('small', 'notes wk-gallery-spark-note', `Spark is off for ${char.name}, so this picture is not shown there yet. Spark is switched on in their Apps tab, only for an adult, 18 or over.`));
         }
         if (entry.nsfw) {
             const blocked = [char.id, ...entry.people.map(p => p.id)]
