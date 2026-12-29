@@ -32,8 +32,8 @@ const anyOf = (list) => [...list].sort((a, b) => b.length - a.length).map(escape
 
 function patternsOf({ names, words, regexes }) {
     const make = (tail, place = '') => {
-        const out = [new RegExp(`${START}(?:${anyOf(names)})${tail}`, 'iu')];
-        // One word of a name counts only with its capital: Rose is somebody, a rose is not. `place`: the Urahara Shop is not Urahara.
+        const out = [new RegExp(`${START}(?:${anyOf(names)})${tail}`, 'u')];
+        // A name counts only as it is written: Rose is somebody, and smoke that rose is not. `place`: the Urahara Shop is not Urahara.
         if (words.length) out.push(new RegExp(`${START}(?:${anyOf(words)})${place}${tail}`, 'u'));
         for (const r of regexes) { try { out.push(new RegExp(`${START}(?:${r})${tail}`, 'iu')); } catch { /* a bad regex matches nothing */ } }
         return out;
@@ -68,7 +68,7 @@ export function whoIsThere(text, rows, { before = '', speaker = '', marker = {} 
     const out = { there: new Set(), named: new Set(), tagged: new Set() };
     for (const r of rows || []) {
         const find = patternsOf(forms.get(r.id));
-        const said = tags.some(t => find.named.some(re => re.test(t)));
+        const said = tags.some(t => forms.get(r.id).names.some(n => n.toLowerCase() === t.toLowerCase()) || find.named.some(re => re.test(t)));
         if (said) out.tagged.add(r.id);
         if (said || r.player || r.id === speaker || find.acts.some(re => re.test(narration))) out.there.add(r.id);
         if (out.there.has(r.id) || find.named.some(re => re.test(text))) out.named.add(r.id);

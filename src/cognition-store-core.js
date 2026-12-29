@@ -776,7 +776,7 @@ export function editRecord(store, kind, id, patch, { now = Date.now() } = {}) {
  * unlinks memories and moments (they stay, as the holder's own recollection). Removing a
  * relationship removes its moments.
  */
-export function removeRecord(store, kind, id) {
+export function removeRecord(store, kind, id, { keepMoments = false } = {}) {
     const k = KINDS[kind];
     const list = store[k.list];
     const at = list.findIndex(r => r.id === id);
@@ -787,7 +787,7 @@ export function removeRecord(store, kind, id) {
         store.knowledge = store.knowledge.filter(r => r.event_id !== id);
         for (const r of [...store.memories, ...store.moments]) if (r.event_id === id) r.event_id = '';
     }
-    if (kind === 'relationship') {
+    if (kind === 'relationship' && !keepMoments) {
         store.moments = store.moments.filter(m => !(m.from === rec.from && m.to === rec.to));
     }
     return true;
@@ -1049,7 +1049,8 @@ export function revertRead(store, key, pass = null) {
             // A record changed by hand since is the player's own now: unlink it rather than lose it. One put right
             // under this reply is still this reply's: its fix is kept on the message and comes back with it.
             if (rec.source?.type === 'hand' && rec.source.key !== key) continue;
-            if (removeRecord(store, a.kind, a.id)) n++;
+            // A view it started goes, but what the two went through before it was another reading's, or a game's, to keep.
+            if (removeRecord(store, a.kind, a.id, { keepMoments: true })) n++;
         }
         for (const c of read.changed) {
             const rel = getRecord(store, 'relationship', c.id);

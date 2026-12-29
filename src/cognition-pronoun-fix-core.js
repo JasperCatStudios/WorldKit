@@ -22,6 +22,8 @@ const FIELDS = Object.freeze({
     learned: ['what', 'believes'],
     loops: ['text', 'due'],
     settled: ['why'],
+    // The relationship check's answer.
+    pairs: ['summary', 'reason'],
 });
 
 /**

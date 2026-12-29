@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { host, wait, put, freshChat, context } from './helpers/swipe-host.mjs';
 import { CAST, BEFORE, USER, REPLY } from './fixtures/tea-room.mjs';
 import { whoIsThere, newestText, copiedFrom } from '../src/cognition-there-core.js';
+import { addRecord } from '../src/cognition-store-core.js';
 import { namedText, storyTextOf } from '../src/cognition-extract-core.js';
 
 /**
@@ -59,6 +60,36 @@ test('someone who is not in the scene gets no view, memory or moment, whatever t
         assert.deepEqual(store().memories.map(m => name(m.holder)), ['Renji'], 'the others keep theirs');
         assert.match(light, /### NOT THERE[^#]*= Kenta/, 'the reader is told');
     }
+});
+
+test('a game played with somebody makes no view while they are elsewhere, and counts once they are back', async () => {
+    shown = () => 'Kenta shared Hollow hunt with Robin';
+    await scene({ events: [], moments: [] });
+    cognition.changeCognition(s => addRecord(s, 'moment', { from: 'id-kenta', to: cognition.currentPlayerId(), text: 'Kenta shared Hollow hunt with Robin, and it went well.', source: { type: 'activity', key: 'day:1' } }));
+    asked = [];
+    await extract.runCheck(put('⟦Rukia Kuchiki⟧ "Listen."'), { quiet: true });
+    assert.deepEqual([asked.length, views()], [0, []]);
+    const back = put('⟦Kenta Morioka⟧ "I came as fast as I could."');
+    await extract.runCheck(back, { quiet: true });
+    assert.deepEqual(views(), ['Kenta > Robin']);
+    await extract.runCheck(back, { quiet: true, force: true });
+    assert.ok(store().moments.some(m => m.source.type === 'activity'), 'checking again does not lose the hunt');
+    assert.deepEqual(views(), ['Kenta > Robin']);
+});
+
+test('the check has its stray pronouns written with names too', async () => {
+    const was = host.ask;
+    host.ask = async (key, system, user) => {
+        if (/You fix short notes/.test(system)) { asked.push({ user }); return JSON.stringify({ 1: "Rangiku held Robin's hands to calm Robin." }); }
+        if (!/judge how each/.test(system)) return JSON.stringify(reading);
+        return JSON.stringify({ pairs: [{ id: 'R1', change: true, status: 'Confidante', reason: "Rangiku held Robin's hands to calm her.", shown: 'Both hands on it. Get warm before' }] });
+    };
+    cognition.cognitionSettings().fixPronouns = true;
+    await scene({ pronouns: { Rangiku: 'she' }, events: [], moments: [moment('Rangiku', 'P', "Rangiku warms Robin's hands.")] });
+    cognition.cognitionSettings().fixPronouns = false; host.ask = was;
+    assert.equal(asked.length, 1);
+    assert.ok(store().moments.some(m => m.text === "Rangiku held Robin's hands to calm Robin."));
+    assert.doesNotMatch(JSON.stringify(store().moments), /calm Rangiku/);
 });
 
 test('sharing a room makes no view; what passed between two people does', async () => {
@@ -127,6 +158,7 @@ test('there, or only talked about', () => {
     assert.deepEqual(read('⟦Rukia⟧ "Ask Kurosaki, not a Kuchiki."'), ['rukia', 'ichigo rukia'], 'a surname only one of them has');
     assert.deepEqual(read('She laughed and pulled the door shut.', { before: 'Rukia waited. "Where is Kenta?"' }), ['rukia', 'rukia'], 'with no speaker tags, "she" is who was there a moment ago');
     assert.deepEqual(read('⟦Renji⟧ "Shut the door."', { before: 'Rukia waited.' }), ['renji', 'renji'], 'with them, everybody is named');
+    assert.deepEqual([...whoIsThere('⟦RUKIA⟧ "Look." Smoke rose over the roofs.', [{ id: 'r', name: 'Rose' }, { id: 'k', name: 'Rukia' }]).named], ['k'], 'a name that is a word too, and a tag in capitals');
     assert.deepEqual(whoIsThere('⟦Blue Hair⟧ "Boo."', [{ id: 'g', name: 'Grimmjow', regexes: ['blue.hair'] }]).there, new Set(['g']), 'a pattern for a name');
 });
 

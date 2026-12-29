@@ -519,6 +519,8 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
                 if (!quiet) toastr.warning(`The relationship check could not be read: ${describeBadReply(raw)}.`, PRODUCT_NAME);
                 return null;
             }
+            await fixPronounsIn([answer], { roster, table: people, context: recent, request: request || ((sys, u, max) => requestOnConnection('cognitionProfileId', sys, u, max)) });
+            if (!isCurrentReply(getContext(), chatId, messageId, message, swipeId)) return null;
         }
         const source = sourceOf(messageId, swipeId, message);
         const result = changeCognition((s) => {
