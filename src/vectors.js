@@ -29,7 +29,8 @@ import { memoryEmbedText, similarityById } from './cognition-recall-core.js';
 import { kinVectorEntries, redateFightStanding } from './cognition-kin.js';
 import { storyItems } from './cognition-story-core.js';
 import { hybridSimilarity } from './cognition-search-core.js';
-import { whenLabel, nowLine } from './phone-bridge.js';
+import { whenLabel, nowLine, textMark, toldWhole } from './phone-bridge.js';
+import { inStoryNow } from './phone-story-texts.js';
 import { sceneClock, isInChat, isUserName } from '../modules/shim.js';
 import {
     buzzEntries, buzzExcluded, buzzItems, buzzReaders, buzzStoryHeading, BUZZ_HEADING, buildSocialRecall,
@@ -867,7 +868,7 @@ async function searchPhone(text, chat, s) {
         const you = player();
         const groups = await Promise.all(keys.map(async (key) => {
             const entries = entriesOf('phone', key) || [];
-            const exclude = new Set(entries.filter(e => memoryVisibleIn(e.messages, visible)).map(e => e.id));
+            const exclude = new Set(entries.filter(e => memoryVisibleIn(e.messages.filter(m => !inStoryNow(m)), visible) || !e.messages.some(m => m.text && !inStoryNow(m))).map(e => e.id));
             const r = await cachedPicks('phone', key, text, {
                 topK: s.modules.phone.recall, exclude, excludeKey: hashString([...exclude].sort().join(',')),
             });
@@ -878,15 +879,8 @@ async function searchPhone(text, chat, s) {
             if (!Array.isArray(r.ids) || !r.ids.length) return null;
             const byId = r.entries || new Map(entries.map(e => [e.id, e]));
             const name = phoneThreadName(key, chats);
-            const items = r.ids.map(id => byId.get(id)).filter(Boolean).map(e => ({
-                id: e.id,
-                start: e.start,
-                // How long ago, by the story clock when there is one (fork): "3 days ago to 2 days ago".
-                label: whenLabel(e.messages, time) || new Date(e.start).toLocaleDateString(),
-                // Rebuilt from the live thread: every text, at full length, each with how long ago it was sent.
-                text: phoneMemoryText(e.messages, { player: you, contact: name, time }),
-            }));
-            return { key, name, items };
+            // One the story wrote itself stands in its own reply, so it is not told a second time.
+            return phoneGroup(key, name, r.ids.map(id => byId.get(id)).filter(Boolean).map(e => ({ id: e.id, start: e.start, messages: e.messages.filter(m => !inStoryNow(m)) })), { you, time });
         }));
         const found = groups.filter(Boolean);
         return found.length ? found : null;
@@ -894,6 +888,36 @@ async function searchPhone(text, chat, s) {
         debugLog('Phone memory recall failed', err);
         return null;
     }
+}
+
+/** One person's memories as they come back; one with no words left in it is not among them. */
+function phoneGroup(key, name, memories, { you, time }) {
+    const items = memories.map(e => ({
+        ...e,
+        // How long ago, by the story clock when there is one (fork): "3 days ago to 2 days ago".
+        label: whenLabel(e.messages, time) || new Date(e.start).toLocaleDateString(),
+        // Rebuilt from the live thread: every text, at full length, each with how long ago it was sent.
+        text: phoneMemoryText(e.messages, { player: you, contact: name, time }),
+    })).filter(i => i.text);
+    return items.length ? { key, name, items } : null;
+}
+
+/**
+ * The phone put these texts in this reply itself ("Send phone texts to the main chat"), so what Vectors brings back leaves them out.
+ * Called after the search, while the prompt is still being put together. The other blocks stay exactly as they are: the shared
+ * history has already gone by what they hold.
+ * @param {{ id: string, messages: object[] }[]} picks
+ */
+export function phoneTextsSent(picks) {
+    if (!phoneRecall || !talkSent?.phone) return;
+    const told = toldWhole(picks);
+    if (!phoneRecall.some(g => g.items.some(i => i.messages.some(m => told.has(textMark(g.key, m)))))) return;
+    const how = { you: player(), time: phoneTime() };
+    phoneRecall = phoneRecall.map(g => phoneGroup(g.key, g.name, g.items.map(i => ({ ...i, messages: i.messages.filter(m => !told.has(textMark(g.key, m))) })), how)).filter(Boolean);
+    const block = phoneBlock(talkSent.phoneRoom);
+    talkSent.phone = block.text;
+    noteRecall('phone', block, talkSent.phoneRoom);
+    placeTalk(talkText(talkSent));
 }
 
 /* ---- Buzz and Spark -------------------------------------------------------------------- */
@@ -1044,6 +1068,11 @@ const followSoon = () => { clearTimeout(followTimer); followTimer = setTimeout((
 
 const TALK_INJECT_KEY = 'sillynpc_talk_recall';
 
+/** What the last reply's block is made of, by module, and the room the phone had in it. */
+let talkSent = null;
+const talkText = (parts) => ['games', 'combat', 'phone', 'buzz'].map(id => parts[id] || '').filter(Boolean).join('\n\n');
+const phoneBlock = (room) => buildPhoneRecall(phoneRecall, { budgetTokens: room, recall: vectorSettings().modules.phone.recall, now: nowLine(phoneTime()) });
+
 /** Remembers what the last recall left out, for the panels' plain note; logs any drop. */
 export function noteRecall(moduleId, r, room = null) {
     const before = droppedNote(getRecallStats(moduleId) || {});
@@ -1086,7 +1115,7 @@ export function currentTalkInjection({ record = false } = {}) {
     }
     const phoneGroups = active.includes('phone') ? phoneRecall : null;
     if (Array.isArray(phoneGroups) && phoneGroups.length) {
-        build.phone = (room) => buildPhoneRecall(phoneGroups, { budgetTokens: room, recall: s.modules.phone.recall, now: nowLine(phoneTime()) });
+        build.phone = phoneBlock;
     }
     if (active.includes('buzz') && buzzRecall) {
         build.buzz = (room) => buildSocialRecall(buzzRecall.items, { heading: buzzRecall.heading, budgetTokens: room });
@@ -1106,29 +1135,35 @@ export function currentTalkInjection({ record = false } = {}) {
             publishRivalryRoom(own > 0 ? share.rooms.rivalry : share.left);
         } else publishRivalryRoom(null);
     }
-    return ['games', 'combat', 'phone', 'buzz'].map(id => share.results[id]?.text || '').filter(Boolean).join('\n\n');
+    const parts = Object.fromEntries(Object.entries(share.results).map(([id, r]) => [id, r?.text || '']));
+    if (record) talkSent = { ...parts, phoneRoom: share.rooms.phone };
+    return talkText(parts);
 }
 
 function applyTalkInjection() {
     try {
-        const s = vectorSettings();
-        const text = currentTalkInjection({ record: true });
-        if (!text) {
-            setExtensionPrompt(TALK_INJECT_KEY, '', extension_prompt_types.IN_CHAT, 0, false);
-            return;
-        }
-        const roles = {
-            system: extension_prompt_roles.SYSTEM,
-            user: extension_prompt_roles.USER,
-            assistant: extension_prompt_roles.ASSISTANT,
-        };
-        setExtensionPrompt(TALK_INJECT_KEY, forStory(text), extension_prompt_types.IN_CHAT, s.injectDepth, false, roles[s.injectRole]);
+        placeTalk(currentTalkInjection({ record: true }));
     } catch (err) {
         // Never half a block: on any failure nothing of it is sent, and no event counts as sent.
         try { setExtensionPrompt(TALK_INJECT_KEY, '', extension_prompt_types.IN_CHAT, 0, false); } catch { /* ignore */ }
+        talkSent = null;
         for (const kind of TALK_KINDS) publishSentTalk(kind, null);
         debugLog('Could not set the remembered games, fights and texts', err);
     }
+}
+
+function placeTalk(text) {
+    const s = vectorSettings();
+    if (!text) {
+        setExtensionPrompt(TALK_INJECT_KEY, '', extension_prompt_types.IN_CHAT, 0, false);
+        return;
+    }
+    const roles = {
+        system: extension_prompt_roles.SYSTEM,
+        user: extension_prompt_roles.USER,
+        assistant: extension_prompt_roles.ASSISTANT,
+    };
+    setExtensionPrompt(TALK_INJECT_KEY, forStory(text), extension_prompt_types.IN_CHAT, s.injectDepth, false, roles[s.injectRole]);
 }
 
 /** What the last story reply left out to save space, in plain words, per module, or ''. */

@@ -57,7 +57,7 @@ let n = 0;
 beforeEach(async () => {
     store.clear(); purged.length = 0;
     Object.assign(phone, { enabled: true, muted: {}, buzz: normalizeBuzz(null), spark: normalizeSpark(null) });
-    Object.assign(vectorSettings(), { enabled: true, socialManifests: {} });
+    Object.assign(vectorSettings(), { enabled: true, socialManifests: {}, phoneManifests: {} });
     for (const m of ['buzz', 'spark']) vectorSettings().modules[m].enabled = true;
     await freshChat(`social ${++n}`);
     put('Rain on the tavern roof.');
@@ -276,4 +276,56 @@ test('without anything new the requests are what they were', () => {
     assert.ok(chatPrompt({ ...c, earlier: 'OLD WORDS' }).indexOf('OLD WORDS') < chatPrompt({ ...c, earlier: 'OLD WORDS' }).indexOf('They matched on Spark'));
     assert.equal(storyShare('one\ntwo\nthree', 1, 9), 'three'); assert.equal(storyShare('short', 2), 'short');
     assert.equal(buzzPostText({ by: 'Oswin', text: '', picText: 'A pier' }), 'Oswin posted:  [picture: A pier]');
+});
+
+/* ---- phone texts that the same reply gets another way ---- */
+
+const { phoneTextsSent } = await import('../src/vectors.js');
+const { toldWhole } = await import('../src/phone-bridge.js');
+async function texted() {
+    vectorSettings().modules.phone.enabled = true; vectorSettings().modules.phone.chunkSize = 5;
+    const say5 = ['Did you find the copper lantern?', 'The lantern is in the well.', 'Bring a rope then.', 'I have a rope.', 'Good. Noon.'];
+    phone.threads = { Oswin: say5.map((text, i) => ({ who: i % 2 ? 'char' : 'user', name: i % 2 ? 'Oswin' : 'Robin', text, ts: 100 + i })) };
+    await syncModule('phone', { scope: 'Oswin' });
+    return phone.threads.Oswin;
+}
+const ASK = 'The copper lantern, the well and the rope?';
+
+test('texts the phone sends to the story itself are left out of what Vectors brings back, the others stay', async () => {
+    const texts = await texted();
+    assert.match(await story(ASK), /EARLIER TEXTS WITH Oswin[\s\S]*Did you find[\s\S]*Good\. Noon/, 'with only Vectors on, all of them');
+    phoneTextsSent([{ id: 'Oswin', messages: texts.slice(-2) }]);
+    assert.match(told(), /Did you find/); assert.doesNotMatch(told(), /I have a rope|Good\. Noon/);
+    await story(ASK);
+    assert.match(told(), /Good\. Noon/, 'the next reply starts afresh');
+    phoneTextsSent([{ id: 'Oswin', messages: texts }]);
+    assert.equal(told(), '', 'nothing left: no empty heading');
+    phoneTextsSent([{ id: 'Oswin', messages: texts }]);
+});
+
+test('the other blocks stay as they are, and somebody else\'s same words are not taken for these', async () => {
+    const texts = await texted();
+    phone.buzz.posts.push(post('a', 'Oswin', 'The copper lantern fell in the well')); await saved();
+    await story(ASK);
+    phoneTextsSent([{ id: 'Maribel', messages: texts }]);
+    assert.match(told(), /Did you find/);
+    phoneTextsSent([{ id: 'Oswin', messages: texts }]);
+    assert.match(told(), /Oswin posted: The copper lantern/); assert.doesNotMatch(told(), /EARLIER TEXTS/);
+});
+
+test('a text the story wrote is left out while its reply is there, and back once it is not', async () => {
+    const texts = await texted();
+    const id = put('The rope swings. [TEXT Oswin > Robin: The lantern is in the well.]');
+    chat[id].extra.wk_phone_texts = { 0: { id: 'm1', sent: ['k'], kept: [] } };
+    texts[1].story = { id: 'm1', key: 'k' };
+    const now = await story(ASK);
+    assert.match(now, /Did you find/); assert.doesNotMatch(now, /The lantern is in the well/);
+    chat[id].is_system = true;
+    assert.match(await story(ASK), /The lantern is in the well/);
+});
+
+test('a text only pointed at, a photo or one cut short does not count as told', () => {
+    const m = (more) => ({ who: 'char', ts: 1, text: 'Hi', ...more });
+    assert.equal(toldWhole([{ id: 'Oswin', messages: [m(), m({ ts: 2, inStory: true }), m({ ts: 3, text: '', img: 'x' }), m({ ts: 4, text: 'long '.repeat(90) })] }]).size, 1);
+    assert.equal(toldWhole(undefined).size, 0);
 });

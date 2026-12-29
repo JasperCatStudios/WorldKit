@@ -34,6 +34,8 @@ const SPECIAL = {
     getContext: '() => globalThis.__ctx',
     extension_settings: '(globalThis.__extSettings ||= {})',
     saveSettingsDebounced: '() => {}',
+    // What is put in the story's prompt, by key.
+    setExtensionPrompt: '(key, value) => { (globalThis.__prompts ||= {})[key] = value; }',
     name1: "'You'", name2: "'Them'",
     POPUP_TYPE: '{ TEXT: 1, CONFIRM: 2, INPUT: 3, DISPLAY: 4 }', POPUP_RESULT: '{ AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null }',
     // A test that sets __popups gets each popup in it, on the page and open until it is completed, as SillyTavern's are.

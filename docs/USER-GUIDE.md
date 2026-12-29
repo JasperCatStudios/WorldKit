@@ -1715,7 +1715,7 @@ The page also has memory kinds for **Rivalry**, **Combat**, **Games**, **Phone**
 | Fights, games, and who won | Vectors (**Combat**, **Games**, **Rivalry**) |
 | Phone texts, Buzz posts, Spark chats | Vectors (**Phone**, **Buzz**, **Spark**) |
 
-Buzz posts and Spark chats are not copied into Cognition, so they are not told twice. When something from them happens in the story, such as a date, Cognition remembers it from there. With the talk of a fight or game brought back, its rivalry record is left out of that reply.
+Buzz posts and Spark chats are not copied into Cognition, so they are not told twice. When something from them happens in the story, such as a date, Cognition remembers it from there. With the talk of a fight or game brought back, its rivalry record is left out of that reply. A phone text that a reply already gets from **Send phone texts to the main chat**, or that the story wrote itself, is left out of what **Phone** brings back.
 
 ### Tips and gotchas
 

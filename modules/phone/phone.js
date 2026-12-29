@@ -22,7 +22,7 @@ import { fixModelNames } from '../../src/comfy-model-names.js';
 import { personaBlock as corePersona, extensionMemoryBlock as coreMemory } from '../../src/context-blocks.js';
 import { voiceBlock, voiceSkips } from '../../src/cognition-voice.js';
 import { mountVectorPanel } from '../../src/ui-vectors.js';
-import { buzzMemories, sparkMemories } from '../../src/vectors.js';
+import { buzzMemories, sparkMemories, phoneTextsSent } from '../../src/vectors.js';
 import { pickVisionImages, buildVisionContent, fitSize, visionKeysOf, shouldRetryWithoutImages, visionReport, newestPlayerPhoto, MAX_VISION_IMAGES, VISION_SIDE, VISION_QUALITY } from '../../src/phone-vision.js';
 import { BRIDGE_MODES, BRIDGE_ROLES, DEFAULT_BRIDGE_INSTRUCTION, normalizeBridge, chooseBridge, bridgeText, markShown, agoText } from '../../src/phone-bridge.js';
 import { ARRIVAL_MODES, DEFAULT_ARRIVAL_INSTRUCTION, normalizeArrival, chooseArrival, arrivalText } from '../../src/phone-bridge.js';
@@ -3263,7 +3263,7 @@ function onBridgeGeneration(type, _options, dryRun) {
         const key = bridgeTurnKey(type);
         // a swipe or regenerate of the same turn: the same text, nothing marked or spent twice
         if (key && bridgeTurn && bridgeTurn.key === key) {
-            if (bridgeTurn.text) bridgeApply(bridgeTurn.text);
+            if (bridgeTurn.text) { bridgeApply(bridgeTurn.text); phoneTextsSent(bridgeTurn.picks); }
             return;
         }
         const armed = settings.bridgeArmed === true;
@@ -3276,10 +3276,11 @@ function onBridgeGeneration(type, _options, dryRun) {
         const text = bridgeText({ picks: res.picks, user: name1 || 'the player', instruction: b.instruction, time: bridgeTime() });
         const names = res.picks.map(p => p.name);
         bridgeApply(text);
+        phoneTextsSent(res.picks);   // Vectors may have brought some of them back too
         markShown(settings.bridgeShown, res.picks);
         bridgeSince = 0;
         if (armed) settings.bridgeArmed = false;
-        bridgeTurn = key ? { key, text, names } : null;
+        bridgeTurn = key ? { key, text, names, picks: res.picks } : null;
         saveSettings();
         try { $('#rph-br-ask').text(t('br_ask')); } catch (e) { /* drawer not open */ }
     } catch (e) {

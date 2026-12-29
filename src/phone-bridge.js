@@ -61,6 +61,17 @@ const clip = (s, n = 300) => { const t = String(s ?? '').replace(/\s+/g, ' ').tr
 const textOf = (m) => (m && (m.img || m.imgKey) && !m.text ? '[photo]' : clip(m?.text));
 
 /**
+ * The texts of these conversations that the block tells whole: one it only points at, or shortens, is not among them.
+ * @param {{ id: string, messages: object[] }[]} picks @returns {Set<string>} textMark of each
+ */
+export function toldWhole(picks) {
+    const whole = (m) => !m.inStory && m.text && textOf(m) === String(m.text).replace(/\s+/g, ' ').trim();
+    return new Set((picks || []).flatMap(p => p.messages.filter(whole).map(m => textMark(p.id, m))));
+}
+/** One text of one conversation, to tell whether it is the same one. */
+export const textMark = (thread, m) => JSON.stringify([thread, Number(m?.ts) || 0, m?.who || '', String(m?.text ?? '')]);
+
+/**
  * Whether this reply carries the phone texts, and which conversations.
  *
  * @param {object} p
