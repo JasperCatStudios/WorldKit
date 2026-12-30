@@ -21,6 +21,7 @@ import { normalizeCombatPrefs, normalizeTypeLibrary, keepOwnParts } from './comb
 import { normalizeCombatBlock } from './combat-store.js';
 import { normalizeGallery } from './gallery-core.js';
 import { normalizeBackstory } from './cognition-backstory-core.js';
+import { raiseOldReplyBudget } from './cognition-settings-core.js';
 import { normalizeGenericLibrary } from './combat-generic.js';
 import { normalizePortraits, normalizeEnemyPortraits } from './portraits-core.js';
 import { loadEnemyPortraits, scheduleEnemyPortraitSave } from './enemy-portrait-store.js';
@@ -1018,6 +1019,9 @@ export function normalizeSettings(settings) {
         settings.contextMemoryKeys = keys.join(', ');
         settings.cognitionMemoryKeyAdded = true;
     }
+
+    // Cognition's Reply Budget went from 1500 to 20000 (see raiseOldReplyBudget).
+    raiseOldReplyBudget(settings);
     settings.recentJoiners = (Array.isArray(settings.recentJoiners) ? settings.recentJoiners : [])
         .filter(n => typeof n === 'string' && n.trim()).map(n => n.trim().slice(0, 80)).slice(0, 12);
 
