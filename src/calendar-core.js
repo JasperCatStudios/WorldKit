@@ -238,8 +238,9 @@ export const LINKS = Object.freeze(['phone', 'activities', 'cognition', 'explore
 
 /** The words the story model gets. {{user}} is left for SillyTavern. */
 export const DEFAULT_TEXTS = Object.freeze({
+    free: 'Story time: {{now}}{{since}}. That is when the last message ended. Let time go on in this reply for as long as what happens in it takes: a few minutes for a talk, more for a meal or a walk, hours for travel or sleep. Never begin the reply earlier than {{now}}, and do not stay at {{now}} when the scene moves on.{{header}}',
     line: 'Story time: {{now}}{{since}}. Move further only if the scene does (travel, sleep).{{header}}',
-    each: 'Story time: {{now}}{{since}}. That time is counted already, so this reply takes place at {{now}}, whatever time the messages before it show. Add no minutes of your own. Go further only if the scene itself skips ahead (travel, sleep).{{header}}',
+    each: 'Story time: {{now}}.{{mine}} That time is counted already: this reply takes place at {{now}}, not at the time of the message before it. Add no minutes of your own. Go further only if the scene itself skips ahead (travel, sleep).{{header}}',
     hold: 'Story time: {{now}}. Time stands still in this scene: do not move it.{{header}}',
     short: 'Story time: {{now}}, {{span}} since the last message. Go on from there in the new time; do not tell what happened in between.{{header}}',
     day: 'TIME HAS PASSED. The last scene was {{then}}{{place}}. It is now {{now}}: {{span}} later.\n'
@@ -257,6 +258,11 @@ export const DEFAULT_TEXTS = Object.freeze({
         + '- Do not say what {{user}} did, felt or decided in that time. Leave room for them to tell it.\n'
         + '- Then go on from {{user}}\'s newest message, in the present.\n'
         + '- If that message plainly goes on in the same moment as before, stay in that moment instead{{stay}}.{{header}}',
+});
+
+/** Earlier words of ours that may still be saved as if they were your own: they are dropped, so the new ones are used. */
+const OLD_TEXTS = Object.freeze({
+    each: ['Story time: {{now}}{{since}}. That time is counted already, so this reply takes place at {{now}}, whatever time the messages before it show. Add no minutes of your own. Go further only if the scene itself skips ahead (travel, sleep).{{header}}'],
 });
 
 export const CALENDAR_DEFAULTS = Object.freeze({
@@ -281,7 +287,7 @@ export function normalizeCalendar(raw) {
     const texts = {};
     for (const key of Object.keys(DEFAULT_TEXTS)) {
         const own = typeof r.texts?.[key] === 'string' ? r.texts[key].slice(0, 4000) : '';
-        if (own.trim() && own !== DEFAULT_TEXTS[key]) texts[key] = own;
+        if (own.trim() && own !== DEFAULT_TEXTS[key] && !OLD_TEXTS[key]?.includes(own)) texts[key] = own;
     }
     const months = {};
     for (const [world, names] of Object.entries(isObj(r.months) ? r.months : {})) {
@@ -443,14 +449,23 @@ export function stampMine(chat, meta, cfg, i, now) {
 }
 
 /**
- * The story time the reply after message `upto` is written at. With a set time per message, a message of yours that got no time of its own
- * (you sent it before the calendar was on, or before the chat had a date) still adds it: the date you set is when that message happens.
+ * The story time the reply after message `upto` is written at. With a set time per message, every message takes that time: yours, and
+ * the reply after it, so the reply comes that much later than your message and never at the same time. A message of yours that got no
+ * time of its own (you sent it before the calendar was on, or before the chat had a date) happens on the date you set, and the reply
+ * comes the set time after it. No time is added when a break moved the clock (the reply is the one in the new time), when the date was
+ * set by hand after your message (the reply is at exactly that time), or while time is held.
  */
 export function clockFor(chat, meta, cfg, upto = lastIndex(chat)) {
     const t = clockAt(chat, meta, upto);
+    if (t === null || cfg?.play?.mode !== 'message' || meta?.hold || !chat[upto]?.is_user) return t;
     const mark = markOf(meta);
-    if (t === null || cfg?.play?.mode !== 'message' || meta?.hold || !chat[upto]?.is_user || stampOf(chat[upto]) || mark?.i !== upto) return t;
-    return mark.away && mark.t > mark.away.from ? t : t + cfg.play.each * MINUTE;
+    const marked = mark?.i === upto;
+    const stamp = stampOf(chat[upto]);
+    // A date set by hand (or an activity) after your message counted: the reply is at exactly that time.
+    if (stamp && marked && mark.why !== 'away' && mark.why !== 'seen') return t;
+    if (!stamp && !marked) return t;
+    const away = (marked && mark.away) || stamp?.away;
+    return away && t > away.from ? t : t + cfg.play.each * MINUTE;
 }
 
 /** A year ahead is taken for a slip of the pen until you say otherwise. */
@@ -659,15 +674,30 @@ const eventWords = (x, { long = false, names = {} } = {}) => {
     return bits.join(': ');
 };
 
+/** The time of a message: only the time of day when it is the same day as `t`. */
+const timeAgainst = (at, t) => (dayStart(at) === dayStart(t) ? timeText(at) : fullText(at));
+
+/**
+ * With a set time per message: that every message takes it, and when your message was, so the reply is plainly that much later.
+ * s.mine: the story time of your message the reply answers, when the reply comes later than it.
+ */
+function mineText(cfg, s) {
+    if (cfg.play?.mode !== 'message' || !cfg.play.each) return '';
+    const step = spanText(cfg.play.each * MINUTE);
+    if (!Number.isFinite(s.mine) || s.mine >= s.t) return ` Every message takes ${step} of story time.`;
+    return ` Every message takes ${step} of story time: {{user}}'s message took place at ${timeAgainst(s.mine, s.t)}, so this reply comes ${spanText(s.t - s.mine)} after it.`;
+}
+
 /**
  * The block for the story model.
- * @param {{ t: number, since?: number, away?: object|null, hold?: boolean, header?: boolean, place?: string,
+ * @param {{ t: number, since?: number, mine?: number, away?: object|null, hold?: boolean, header?: boolean, place?: string,
  *   near?: { today: object[], soon: object[], missed: object[] }, long?: boolean, runsOut?: string[], names?: object }} s
  *   since: story ms since the last message; long: today's festival may be described (once a story day)
  */
 export function calendarBlock(cfg, s) {
     const jump = s.away ? s.t - s.away.from : 0;
-    const key = s.hold ? 'hold' : jump > 0 ? textFor(jump) : cfg.play?.mode === 'message' ? 'each' : 'line';
+    const mode = cfg.play?.mode;
+    const key = s.hold ? 'hold' : jump > 0 ? textFor(jump) : mode === 'message' ? 'each' : mode === 'off' || !PLAY_CHOICES[mode] ? 'free' : 'line';
     const texts = { ...DEFAULT_TEXTS, ...cfg.texts };
     const stays = key === 'day' || key === 'week' || key === 'long';
     const fill = {
@@ -677,9 +707,11 @@ export function calendarBlock(cfg, s) {
         since: s.since >= MINUTE ? `, ${spanText(s.since)} since the last message` : '',
         place: s.place ? `, at ${s.place}` : '',
         stay: s.header && stays ? ' and keep the old date and time in the header' : '',
-        header: s.header ? (stays ? '\nWrite the new date and time in the scene header.' : ' Write this date and time in the scene header.') : '',
+        header: !s.header ? '' : stays ? '\nWrite the new date and time in the scene header.' : key === 'free' ? ' Write the time this reply reaches in the scene header.' : ' Write this date and time in the scene header.',
+        mine: mineText(cfg, s),
+        step: cfg.play?.each ? spanText(cfg.play.each * MINUTE) : '',
     };
-    let out = texts[key].replace(/\{\{(now|then|span|since|place|stay|header)\}\}/g, (_, k) => fill[k]);
+    let out = texts[key].replace(/\{\{(now|then|span|since|place|stay|header|mine|step)\}\}/g, (_, k) => fill[k]);
     if (s.away && jump > 0) {
         if (s.away.bond === 'together') out += '\nThey were together in that time.';
         if (s.away.bond === 'apart') out += '\n{{user}} was apart from the others in that time.';

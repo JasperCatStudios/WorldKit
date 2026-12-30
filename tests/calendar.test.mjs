@@ -18,9 +18,9 @@ function write(chat, meta, c, now, mes = 'hello') {
     m.extra[STAMP_KEY] = C.stampMine(chat, meta, c, chat.length - 1, now);
     return m.extra[STAMP_KEY];
 }
-function answer(chat, meta, now, header) {
+function answer(chat, meta, now, header, c = null) {
     const m = msg(false, now, null, header || 'no header'); chat.push(m);
-    m.extra[STAMP_KEY] = C.stampReply(chat, meta, chat.length - 1, readSceneHeader(m.mes));
+    m.extra[STAMP_KEY] = C.stampReply(chat, meta, chat.length - 1, readSceneHeader(m.mes), c);
     return m.extra[STAMP_KEY];
 }
 const header = (t) => { const c = C.clockOf(t); return `[ 🕰️ Time ${c.timeText} | 🗓️ ${c.dateText} | 📍 Hall - Hearth | ☀️ Clear, 60 °F ]\n\nText.`; };
@@ -73,14 +73,14 @@ test('writing on: real minutes times the playing choice, the wait for the reply 
     const off = chatOf(); assert.equal(write(off, {}, cfg({ play: { mode: 'off' } }), REAL + 5 * MINUTE).t, T0);
 });
 
-test('a set time per message: the same for each, however long you took, and a swipe adds nothing', () => {
+test('a set time per message: the same for every message, however long you took, and a swipe adds nothing', () => {
     const c = cfg({ away: { on: false }, play: { mode: 'message', each: 20 } });
     const chat = chatOf(); const meta = {}; let now = REAL;
     for (const wait of [1, 25, 35, 600]) {
         const before = C.clockAt(chat, meta); now += wait * MINUTE;
         assert.equal(write(chat, meta, c, now).t - before, 20 * MINUTE, `after ${wait} minutes`);
-        now += MINUTE; assert.equal(answer(chat, meta, now).t - before, 20 * MINUTE, 'the reply adds nothing');
-        chat.pop(); assert.equal(answer(chat, meta, now + MINUTE).t - before, 20 * MINUTE, 'nor does a swipe');
+        now += MINUTE; assert.equal(answer(chat, meta, now, '', c).t - before, 40 * MINUTE, 'the reply takes its own 20 minutes, after your message');
+        chat.pop(); assert.equal(answer(chat, meta, now + MINUTE, '', c).t - before, 40 * MINUTE, 'a swipe adds nothing more');
     }
     assert.equal(write(chatOf(), { hold: true }, c, REAL + MINUTE).t, T0, 'held time stands still');
     // A break that moved the clock is the time that passed; one you took back is not.
@@ -94,9 +94,10 @@ test('a set time per message: the same for each, however long you took, and a sw
 test('a set time per message: a header a few minutes later is not followed, a real skip is', () => {
     const c = cfg({ away: { on: false }, play: { mode: 'message', each: 10 } });
     const after = (min, conf = c) => { const chat = chatOf(); const mine = write(chat, {}, conf, REAL + MINUTE).t; const m = msg(false, REAL, null, header(mine + min * MINUTE)); chat.push(m); return (C.stampReply(chat, {}, 3, readSceneHeader(m.mes), conf).t - mine) / MINUTE; };
-    assert.deepEqual([-7, 0, 1, 3, 15, 16, 60, 480].map(m => after(m)), [0, 0, 0, 0, 0, 16, 60, 480]);
+    // The reply is 10 minutes after your message; its header may be up to 15 minutes later than that before it counts as a skip.
+    assert.deepEqual([-7, 0, 1, 3, 10, 15, 25, 26, 60, 480].map(m => after(m)), [10, 10, 10, 10, 10, 10, 10, 26, 60, 480]);
     const hour = cfg({ away: { on: false }, play: { mode: 'message', each: 60 } });
-    assert.deepEqual([3, 60, 61].map(m => after(m, hour)), [0, 0, 61]);
+    assert.deepEqual([3, 60, 61, 120, 121].map(m => after(m, hour)), [60, 60, 60, 60, 121]);
     assert.equal(after(3, cfg({ away: { on: false }, play: { mode: 'off' } })), 3, 'the model decides: every minute counts, as before');
 });
 
@@ -243,7 +244,7 @@ test('the block: one line while writing on, by length after a break, in the head
     assert.doesNotMatch(at(2 * HOUR), /TIME HAS PASSED/); assert.match(at(8 * HOUR), /Begin with one sentence/); assert.match(at(3 * DAY), /two or three sentences/);
     assert.match(at(28 * DAY), /natural end/); assert.match(at(28 * DAY), /4 weeks later/); assert.match(at(28 * DAY), /Garreg Mach - Dining Hall/); assert.match(at(28 * DAY), /keep the old date and time in the header/);
     assert.doesNotMatch(C.calendarBlock(c, { t: from + 28 * DAY, away }), /header/);
-    for (const k of Object.keys(C.DEFAULT_TEXTS)) assert.doesNotMatch(C.calendarBlock({ ...c, texts: { line: C.DEFAULT_TEXTS[k] } }, { t: T0 }), /\{\{(now|then|span|since|place|stay|header)/);
+    for (const k of Object.keys(C.DEFAULT_TEXTS)) assert.doesNotMatch(C.calendarBlock({ ...c, texts: { line: C.DEFAULT_TEXTS[k] } }, { t: T0 }), /\{\{(now|then|span|since|place|stay|header|mine|step)/);
     assert.match(C.calendarBlock(c, { t: T0, away: { from: T0 - DAY, bond: 'apart', note: 'I was in Faerghus' } }), /apart from the others[\s\S]*I was in Faerghus/);
     assert.match(C.calendarBlock(c, { t: T0, hold: true }), /stands still/);
 });

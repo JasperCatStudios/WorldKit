@@ -23,7 +23,7 @@ const LINK_WORDS = {
     cognition: ['Cognition', 'Promises run out by the calendar, and it shows them.'],
     explore: ['Explore and weather', 'Maps and weather go by the calendar\'s time, and the story hears the season.'],
 };
-const TEXT_WORDS = { line: 'While you write on', each: 'While you write on, with a set time per message', hold: 'While time is held', short: 'After a break: under 3 hours', day: 'After a break: up to a day', week: 'After a break: up to a week', long: 'After a break: longer' };
+const TEXT_WORDS = { line: 'While you write on', each: 'While you write on, with a set time per message', free: 'While you write on, when the model decides', hold: 'While time is held', short: 'After a break: under 3 hours', day: 'After a break: up to a day', week: 'After a break: up to a week', long: 'After a break: longer' };
 
 export function renderCalendarSection(host, { makeSwitch } = {}) {
     const cfg = () => calendarSettings();
@@ -68,13 +68,13 @@ export function renderCalendarSection(host, { makeSwitch } = {}) {
             words.body.replaceChildren();
             for (const [key, label] of Object.entries(TEXT_WORDS)) {
                 const f = el('div', 'wkc-field'); f.style.flexDirection = 'column'; f.style.alignItems = 'stretch'; f.style.marginBottom = '8px';
-                const box = el('textarea', 'text_pole wkc-input'); box.rows = key === 'line' || key === 'hold' || key === 'short' ? 2 : key === 'each' ? 4 : 6; box.maxLength = 4000; box.value = cfg().texts[key] || DEFAULT_TEXTS[key]; box.setAttribute('aria-label', label);
+                const box = el('textarea', 'text_pole wkc-input'); box.rows = key === 'line' || key === 'hold' || key === 'short' ? 2 : key === 'each' || key === 'free' ? 4 : 6; box.maxLength = 4000; box.value = cfg().texts[key] || DEFAULT_TEXTS[key]; box.setAttribute('aria-label', label);
                 box.addEventListener('input', () => { const t = cfg().texts; if (box.value.trim() && box.value !== DEFAULT_TEXTS[key]) t[key] = box.value; else delete t[key]; save(); });
                 const back = btn('Restore the original', () => { delete cfg().texts[key]; box.value = DEFAULT_TEXTS[key]; save(); }, { className: 'is-quiet' }); back.style.alignSelf = 'flex-start';
                 f.append(el('span', 'wkc-label', label), box, back);
                 words.body.append(f);
             }
-            words.body.append(el('small', 'wkc-hint', '{{now}}, {{then}}, {{span}}, {{since}}, {{place}}, {{stay}} and {{header}} are filled in. Days nearby are added after it.'));
+            words.body.append(el('small', 'wkc-hint', '{{now}}, {{then}}, {{span}}, {{since}}, {{place}}, {{stay}}, {{header}}, {{mine}} (when your message was, with a set time per message) and {{step}} (the set time) are filled in. Days nearby are added after it.'));
         };
         words.box.addEventListener('toggle', () => { if (words.box.open && !words.body.childElementCount) draw(); });
         if (words.box.open) draw();
