@@ -21,6 +21,7 @@ import { activityRecords, viewLine, sharedCounts } from './cognition-hookup-core
 import { kinTiesForChat, kinForChatFile, kinForCharacterFile, mergeFamilies } from './cognition-kin.js';
 import { loopsFromThreads } from './cognition-loops-core.js';
 import { setEventAwareness } from './cognition-knowledge-core.js';
+import { joinScene, applyJoinAnswer } from './cognition-scene-join-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
 import { noteNames, relinkPeople, repairDates } from './cognition-story-core.js';
 import { dateOfMessage } from './scene-header.js';
@@ -239,6 +240,26 @@ export function setEventAwarenessByHand(eventId, changes, { dropMemories = false
         }
     });
 }
+/**
+ * Adds someone to every event of a scene by hand (the + of Minds' "In this scene"), as one change. A persona card that is the player is set
+ * under the player's ID. Someone who knew nothing keeps no memory of these events.
+ * @param {{ id: string, state: string, part?: string, from?: string }} who
+ */
+export function addToSceneByHand(eventIds, { id, state = 'took_part', part = '', from = '' }) {
+    const roster = cognitionRoster();
+    const who = roster.canon(id);
+    if (!who) return null;
+    return changeCognition((s) => {
+        for (const card of [...roster.merged].filter(([, to]) => to === who).map(([c]) => c)) joinScene(s, eventIds, card, { state: 'none', source: HAND });
+        const out = joinScene(s, eventIds, who, { state, part, from: roster.canon(from), name: roster.nameOf(who), source: HAND });
+        if (state === 'unaware') for (const m of out.memories) removeRecord(s, 'memory', m);
+        return { ...out, id: who };
+    });
+}
+
+/** Keeps what Cognition read of a scene for one person (readSceneFor in cognition-extract.js). */
+export const keepSceneSide = (answer, ctx) => changeCognition(s => applyJoinAnswer(s, answer, { ...ctx, source: HAND }));
+
 export const undoRecord = (kind, id) => changeCognition(s => undoOne(s, kind, id));
 export const undoRelationshipChange = (key, relId) => changeCognition(s => undoChange(s, key, relId));
 /** Takes back what one activity did to a view, and nothing else. */

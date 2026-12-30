@@ -230,6 +230,105 @@ test('on a phone the list and the scene are two pages', async () => {
     assert.ok(!box().classList.contains('is-page'));
 });
 
+/* Adding someone to a scene (Jessica, Dec 30): the + at the end of "In this scene", one form, and their side of it. */
+const banner = () => view.querySelector('.snpc-cog-picking-scene');
+const openJoin = async (scene) => {
+    await press(by('.snpc-cog-scene', scene));
+    await press(t.button(view.querySelector('.snpc-cog-who'), 'Change'));
+    const wall = q('.snpc-cog-sub-title').find(h => h.textContent === 'In this scene').nextElementSibling;
+    const tiles = [...wall.querySelectorAll('.snpc-cog-tile')];
+    assert.ok(tiles.at(-1).classList.contains('is-add'), 'the + is last in the row');
+    await press(tiles.at(-1));
+};
+const pickPerson = async (name) => {
+    const input = view.querySelector('.snpc-cog-join input.text_pole');
+    input.focus(); input.value = name; t.fire(input, 'input'); await settle();
+    const row = q('.snpc-cog-join .snpc-cog-search-item').find(i => i.textContent.includes(name));
+    assert.ok(row, `${name} is offered`);
+    t.fire(row, 'mousedown'); await settle();
+};
+const choice = (words) => q('.snpc-cog-join .snpc-cog-choice').find(b => b.textContent === words);
+
+test('Change says which scene it is for, and Back to scene closes it', async () => {
+    await start(few);
+    await press(by('.snpc-cog-scene', 'The Old Mill'));
+    await press(t.button(view.querySelector('.snpc-cog-who'), 'Change'));
+    assert.equal(banner().querySelector('b').textContent, 'Changing who sees: The Old Mill');
+    assert.equal(banner().querySelector('small').textContent, 'May 2 · message 1');
+    assert.ok(banner().compareDocumentPosition(view.querySelector('.snpc-cog-picker-head')) & 4, 'the banner stands above the search');
+    await press(t.button(banner(), 'Back to scene'));
+    assert.equal(q('.snpc-cog-picker-page').length, 0);
+    assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'The Old Mill');
+});
+
+test('the + adds someone told later, and their side is written by hand there', async () => {
+    await start(few);
+    await openJoin('The Old Mill');
+    assert.equal(banner().querySelector('b').textContent, 'Changing who sees: The Old Mill', 'the banner stays over the form');
+    assert.equal(view.querySelector('.snpc-cog-join .snpc-cog-panel-title').textContent, 'Add someone to The Old Mill');
+    const input = view.querySelector('.snpc-cog-join input.text_pole');
+    input.focus(); input.value = 'Oswin'; t.fire(input, 'input'); await settle();
+    assert.ok(!q('.snpc-cog-join .snpc-cog-search-item').some(i => i.textContent.includes('Oswin')), 'someone already here is not offered');
+    await pickPerson('Tamsin');
+    assert.equal(choice('Took part').getAttribute('aria-pressed'), 'true');
+    assert.equal(choice('Cognition reads the scene for them').getAttribute('aria-pressed'), 'true');
+    await press(choice('Was told later'));
+    const from = view.querySelector('.snpc-cog-join select');
+    from.value = osw; t.fire(from, 'change');
+    await press(choice('I\'ll write it'));
+    assert.ok(!view.querySelector('.snpc-cog-join').textContent.includes('Cognition reads message'), 'no reading when it is written by hand');
+    await press(t.button(view.querySelector('.snpc-cog-join'), 'Add Tamsin to the scene'));
+    const st = C.cognitionStore();
+    const k = st.knowledge.find(x => x.holder === tam && x.status === 'current');
+    assert.deepEqual([k.method, k.source_char, k.event_id], ['told', osw, st.events[0].id]);
+    assert.equal(mind(), 'Tamsin');
+    assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'The Old Mill');
+    assert.equal(q('.snpc-cog-picker-page').length, 0);
+    assert.equal(view.querySelector('.snpc-cog-side .snpc-cog-panel-title').textContent, 'Write Tamsin\'s side of The Old Mill');
+    const [title] = q('.snpc-cog-side input.text_pole');
+    title.value = 'Hearing of the wheel'; t.fire(title, 'input');
+    await press(q('.snpc-cog-side .snpc-cog-formbar button').find(b => b.textContent === 'Add'));
+    const m = C.cognitionStore().memories.find(x => x.title === 'Hearing of the wheel');
+    assert.deepEqual([m.holder, m.place, m.date, m.event_id], [tam, 'The Old Mill', 'May 2', st.events[0].id]);
+    assert.equal(q('.snpc-cog-side').length, 0);
+    assert.ok(q('.snpc-cog-entry').some(x => x.querySelector('.snpc-cog-card-title')?.textContent === 'Hearing of the wheel'), 'it opens in the scene');
+    once();
+    // Asked again, Tamsin is in the scene now.
+    await press(t.button(view.querySelector('.snpc-cog-who'), 'Change'));
+    const wall = q('.snpc-cog-sub-title').find(h => h.textContent === 'In this scene').nextElementSibling;
+    assert.ok([...wall.querySelectorAll('.snpc-cog-tile')].some(b => b.textContent.includes('Tamsin')));
+});
+
+test('Cognition reads the scene for the one person added, and the page says so until it is done', async () => {
+    await start(few);
+    globalThis.__ctx.chat[1].mes = 'Oswin and Maribel heave the wheel back onto its axle while Tamsin watches from the door.';
+    let asked = null; let answer;
+    const wait = new Promise(r => { answer = r; });
+    globalThis.__ctx.generateRawData = async ({ prompt, systemPrompt }) => { asked = { prompt, systemPrompt }; return wait; };
+    try {
+        await openJoin('The Old Mill');
+        await pickPerson('Tamsin');
+        await press(choice('Saw or heard part'));
+        const part = view.querySelector('.snpc-cog-join input[aria-label="Which part they saw or heard"]');
+        part.value = 'watched from the door'; t.fire(part, 'input');
+        assert.match(view.querySelector('.snpc-cog-join').textContent, /Cognition reads message 1 for Tamsin alone/);
+        await press(t.button(view.querySelector('.snpc-cog-join'), 'Add Tamsin to the scene'));
+        assert.match(asked.prompt, /Person: Tamsin/);
+        assert.match(asked.prompt, /saw or heard part of it: watched from the door/);
+        assert.match(asked.prompt, /E1: Oswin and Maribel mended the wheel/);
+        assert.match(asked.prompt, /heave the wheel back onto its axle/);
+        assert.match(view.querySelector('.snpc-cog-reading').textContent, /reading this scene for Tamsin/);
+        answer(JSON.stringify({ memories: [{ event: 'E1', title: 'The wheel from the door', summary: 'Tamsin watched Oswin and Maribel fix the wheel.', kind: 'experience', importance: 40 }], beliefs: [] }));
+        await settle(800);
+        const m = C.cognitionStore().memories.find(x => x.holder === tam);
+        assert.deepEqual([m.title, m.event_id], ['The wheel from the door', C.cognitionStore().events[0].id]);
+        assert.equal(q('.snpc-cog-reading').length, 0);
+        assert.ok(titles().includes('The wheel from the door'));
+        assert.equal(C.cognitionStore().events[0].witnesses.find(w => w.id === tam).part, 'watched from the door');
+        once();
+    } finally { delete globalThis.__ctx.generateRawData; }
+});
+
 test('drawn again and again, nothing is doubled and nothing is left running', async () => {
     await start(few);
     const before = await baseline(t);
