@@ -364,6 +364,8 @@ export function normalizeMoment(raw, now = Date.now()) {
         stance_tags: tagList(r.stance_tags),
         event_id: str(r.event_id, 60),
         date: str(r.date, TEXT.date),
+        /** Where it happened: the place of its event, else of the message it was read from. */
+        place: str(r.place, TEXT.short),
         /** A first meeting, a known tie or a fix kept by hand: kept when the cap trims. */
         pinned: Boolean(r.pinned),
         story_order: int(r.story_order, 0, 1e9, 0),
@@ -494,7 +496,7 @@ export const KINDS = Object.freeze({
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {}, names: {}, datesFixed: false, soFar: { parts: [] }, backstoryOff: [] };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {}, names: {}, datesFixed: false, placesFilled: false, soFar: { parts: [] }, backstoryOff: [] };
 }
 
 /* ---- the memory file's index ---------------------------------------------------------- */
@@ -666,6 +668,8 @@ export function normalizeStore(raw, now = Date.now()) {
     out.names = {};
     for (const [id, name] of Object.entries(r.names && typeof r.names === 'object' && !Array.isArray(r.names) ? r.names : {}).slice(0, 1000)) if (str(name, TEXT.name)) out.names[str(id, 100)] = str(name, TEXT.name);
     out.datesFixed = r.datesFixed === true;
+    // The places of what was kept before Cognition took them from the scene header, filled in once (cognition-place-core.js).
+    out.placesFilled = r.placesFilled === true;
     out.soFar = normalizeSoFar(r.soFar);
     out.feelings = normalizeFeelings(r.feelings);
     // Backstory on people's cards that this chat leaves out (cognition-backstory-core.js).

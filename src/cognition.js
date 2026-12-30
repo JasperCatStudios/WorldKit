@@ -25,7 +25,8 @@ import { joinScene, applyJoinAnswer } from './cognition-scene-join-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
 import { noteNames, relinkPeople, repairDates } from './cognition-story-core.js';
 import { storyDay } from './cognition-loops-core.js';
-import { dateOfMessage } from './scene-header.js';
+import { dateOfMessage, placeOfMessage } from './scene-header.js';
+import { fillPlaces } from './cognition-place-core.js';
 import { normalizeBackstory, setBackstoryOff, withBackstory } from './cognition-backstory-core.js';
 import { META_KEY as CALENDAR_KEY } from './calendar-core.js';
 
@@ -420,6 +421,7 @@ function reconcile() {
     const { moved, reverted } = reconcileWithChat(store, context.chat || []);
     let found = 0;
     let dated = 0;
+    let placed = 0;
     try {
         // A chat brought over from another install: its people's cards have other IDs here, so they are matched by name.
         const roster = cognitionRoster();
@@ -439,12 +441,14 @@ function reconcile() {
             dated += repairDates(store, id => dateOfMessage(context.chat, id, { own: true, days }), date => moved.has(storyDay(date)));
             store.redatesChecked = true;
         }
+        // What was kept before a reading took its place from the scene header gets it now, once (Jessica, Dec 30).
+        if (!store.placesFilled) { placed = fillPlaces(store, id => placeOfMessage(context.chat, id)); store.placesFilled = true; }
         noteNames(store, roster);
     } catch (err) { console.warn(LOG_PREFIX, 'Cognition could not match this chat\'s people or dates', err); }
     let folded = 0;
     try { folded = mergeDuplicateRelationships(store, cognitionRoster().canon); } catch { /* no roster yet */ }
-    if (moved || reverted || folded || found || dated) {
-        debugLog('Cognition: lined up with the chat', { moved, reverted, found, dated });
+    if (moved || reverted || folded || found || dated || placed) {
+        debugLog('Cognition: lined up with the chat', { moved, reverted, found, dated, placed });
         saveCognitionStore();
     }
 }

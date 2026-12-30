@@ -437,13 +437,13 @@ const listOf = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
  * Each event also leaves a knowledge row for every character in it (participants fully,
  * witnesses in part). Those rows go with their event, so they are not listed on their own.
  *
- * @param {{ table: object, roster: object, read: object, source: object, text: string, date?: string, now?: number, known?: Map<string,string> }} ctx
+ * @param {{ table: object, roster: object, read: object, source: object, text: string, date?: string, place?: string, now?: number, known?: Map<string,string> }} ctx
  *   text: the messages read (the new one and the earlier ones), for checking quotes.
  *   known: K1… to event IDs, from knownEventsTable, for what someone learned about an older event.
  *   scene: whoIsThere(...) of the message. With it, only someone who is there remembers, learns or feels anything.
  * @returns {{ added: { kind: string, id: string, label: string }[], dropped: { what: string, why: string }[] }}
  */
-export function applyLightPass(store, answer, { table, roster, read, source, text, date = '', now = Date.now(), known = new Map(), strict = false, scene = null }) {
+export function applyLightPass(store, answer, { table, roster, read, source, text, date = '', place = '', now = Date.now(), known = new Map(), strict = false, scene = null }) {
     const added = [];
     const dropped = [];
     const allNames = roster.people.map(p => p.name);
@@ -488,7 +488,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         }
         const keepers = [...new Set((Array.isArray(e.secret) ? e.secret : []).map(table.real).filter(id => id && (participants.includes(id) || witnesses.some(w => w.id === id))))];
         const ev = addRecord(store, 'event', {
-            kind: 'event', summary: summary.text, narrative: detailsOf(e, summary.text, own, allNames, { genderOf, strict }), place: str(e.place, TEXT.short), date, participants, witnesses, unaware: [...unaware],
+            kind: 'event', summary: summary.text, narrative: detailsOf(e, summary.text, own, allNames, { genderOf, strict }), place: str(e.place, TEXT.short) || str(place, TEXT.short), date, participants, witnesses, unaware: [...unaware],
             secret: keepers.length ? { owners: keepers } : null,
             quotes: keptQuotes(e.quotes, table, roster, text), source,
         }, { now });
@@ -500,6 +500,9 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
     }
 
     const eventFor = (ref) => (ref === undefined || ref === null || ref === '' ? null : refs.get(String(ref)) || null);
+    // What is kept with no event of its own stands where this message's first event does, else where its header says.
+    const kept = new Set(added.filter(x => x.kind === 'event').map(x => x.id));
+    const here = store.events.find(x => kept.has(x.id) && x.place)?.place || str(place, TEXT.short);
     const wasUnaware = (ref, id) => Boolean(ref !== undefined && ref !== null && unawareOf.get(String(ref))?.has(id));
     const seen = new Set();
 
@@ -536,7 +539,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
             impact: field(m.impact, TEXT.short),
             cause: field(m.cause, TEXT.short),
             result: field(m.result, TEXT.short),
-            place: ev?.place || '',
+            place: ev?.place || here,
             date,
             source,
         }, { now });
@@ -561,7 +564,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         seen.add(key);
         const ev = eventFor(m.event ?? m.event_ref);
         const mo = addRecord(store, 'moment', {
-            from, to, text: said.text, stance_tags: tagList(m.stance_tags ?? m.tags), event_id: ev?.id || '', date,
+            from, to, text: said.text, stance_tags: tagList(m.stance_tags ?? m.tags), event_id: ev?.id || '', date, place: ev?.place || here,
             pinned: m.first_meeting === true, source,
         }, { now });
         noteAdded(read, 'moment', mo.id);
@@ -582,7 +585,7 @@ export function applyLightPass(store, answer, { table, roster, read, source, tex
         const about = eventFor(c.about) || (c.about !== undefined && known.has(String(c.about)) ? store.events.find(x => x.id === known.get(String(c.about))) : null);
         const truth = c.truth === 'false' || c.truth === false ? 'false' : 'unknown';
         const ev = addRecord(store, 'event', {
-            kind: 'claim', summary: said.text, by, participants: [by, ...to], truth, about: about?.id || '', date, source,
+            kind: 'claim', summary: said.text, by, participants: [by, ...to], truth, about: about?.id || '', date, place: here, source,
         }, { now });
         noteAdded(read, 'event', ev.id);
         const doubters = new Set((Array.isArray(c.doubted_by) ? c.doubted_by : []).map(table.real).filter(Boolean));
@@ -767,11 +770,13 @@ const yes = (v) => v === true || /^(?:true|yes|changed)$/i.test(String(v ?? '').
  *
  * @param {object} store
  * @param {object} answer parseJsonReply(...)
- * @param {{ pairs: {from,to}[], roster: object, read: object, source: object, ties?: object[], date?: string, now?: number }} ctx
+ * @param {{ pairs: {from,to}[], roster: object, read: object, source: object, ties?: object[], date?: string, place?: string, now?: number }} ctx
  *   recent: the RECENT STORY the check was given. With it, a change must come with words copied from there or from the pair's moments.
  * @returns {{ changed: object[], unchanged: object[], missing: object[], dropped: { what: string, why: string }[] }}
  */
-export function applyCheck(store, answer, { pairs, roster, read, source, ties = [], date = '', now = Date.now(), strict = false, recent = '' }) {
+export function applyCheck(store, answer, { pairs, roster, read, source, ties = [], date = '', place = '', now = Date.now(), strict = false, recent = '' }) {
+    // A moment stands where what else was read from its message does, else where the header says.
+    const placeHere = (store.events || []).find(e => e.place && e.source?.type === 'chat' && source?.type === 'chat' && e.source.messageId === source.messageId)?.place || str(place, TEXT.short);
     const out = { changed: [], unchanged: [], missing: [], dropped: [] };
     const allNames = roster.people.map(p => p.name);
     const genderOf = genderLookup(store, roster);
@@ -825,7 +830,7 @@ export function applyCheck(store, answer, { pairs, roster, read, source, ties = 
         else noteChanged(read, kept.id, before);
         // With no reason given there is nothing to tell: the view itself already says what it is now.
         const why = reason.ok && reason.text ? reason.text : (state.summary || '');
-        if (why) noteAdded(read, 'moment', addRecord(store, 'moment', { from: p.from, to: p.to, text: why, stance_tags: tags, date, source }, { now }).id);
+        if (why) noteAdded(read, 'moment', addRecord(store, 'moment', { from: p.from, to: p.to, text: why, stance_tags: tags, date, place: placeHere, source }, { now }).id);
         out.changed.push({ ...p, label, id: kept.id, status: kept.status, before: before?.status || '', created });
     });
     return out;

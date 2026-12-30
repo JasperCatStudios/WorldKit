@@ -90,6 +90,18 @@ export function dateOfMessage(chat, messageId, { own = false, days = null } = {}
     return '';
 }
 
+/**
+ * Where the story was when a message was written: the 📍 place of its own header, else of the nearest header before it ('' when that header
+ * names none). '' when no message up to it has a header.
+ */
+export function placeOfMessage(chat, messageId) {
+    for (let i = Math.min(Number(messageId), (chat?.length || 0) - 1); i >= 0; i--) {
+        const clock = parseSceneHeader(chat[i]?.mes);
+        if (clock) return clock.place;
+    }
+    return '';
+}
+
 /* ---- the Scene module's reader ---------------------------------------------------------------------------------- */
 
 const HEAD_CHARS = 600;

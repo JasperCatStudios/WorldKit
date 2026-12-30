@@ -9,7 +9,7 @@ import {
 } from './cognition-reread-core.js';
 import { hasReadableText, isAppNote } from './message-content.js';
 import { sceneNames } from './scene-cast.js';
-import { dateOfMessage } from './scene-header.js';
+import { dateOfMessage, placeOfMessage } from './scene-header.js';
 import { META_KEY } from './calendar-core.js';
 import { calendarDateOf } from './calendar-link.js';
 import { charactersMentionedIn } from './mentions.js';
@@ -120,6 +120,9 @@ const storyDate = () => { try { return String(sceneClock(undefined, 'cognition')
 function dateAt(chat, messageId) {
     return calendarDateOf('cognition', chat?.[messageId]) || dateOfMessage(chat, messageId, { days: getContext()?.chatMetadata?.[META_KEY]?.days }) || (messageId >= chat.length - 2 ? storyDate() : '');
 }
+
+/** Where the story was when a message was written: its own header's 📍 place, else the nearest header's before it. */
+const placeAt = (chat, messageId) => { try { return placeOfMessage(chat, messageId); } catch { return ''; } };
 
 function earlierText(chat, messageId, count) {
     return chat.slice(Math.max(0, messageId - count), messageId)
@@ -314,7 +317,7 @@ export async function runLightPass(messageId, { force = false, pulled = false, q
             }
             const here = sceneOf(table, roster, text, earlier, message.name).there;
             const { system, user } = buildLightPrompt({
-                away: table.ids.filter(x => !here.has(x)), table, earlier, message: text, date, known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open, states, deaths: deathsForPrompt(),
+                away: table.ids.filter(x => !here.has(x)), table, earlier, message: text, date, place: placeAt(chat, messageId), known: knownEvents.lines, kin: kinForPrompt(table.ids), loops: open, states, deaths: deathsForPrompt(),
                 speaker: message.is_user ? `${message.name}, the player` : String(message.name || ''),
             });
             // request: the re-read's own connection, with no fallback to the main API (rereadChat).
@@ -368,7 +371,7 @@ function keepReading(messageId, message, answer, { table, roster, earlier, text,
             applyKnownTies(s, getSettings().characters || [], roster, { only: new Set(table.ids), extra: kinTiesForChat() });
             const read = beginRead(s, { key, pass: 'light', messageId, swipeId, sendDate: source.sendDate });
             const before = beforeMoves(s);
-            const found = applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, known, strict: cognitionSettings().dropPronouns, scene: sceneOf(table, roster, text, earlier, message.name) });
+            const found = applyLightPass(s, answer, { table, roster, read, source, text: `${earlier}\n\n${text}`, date, place: placeAt(getContext()?.chat || [], messageId), known, strict: cognitionSettings().dropPronouns, scene: sceneOf(table, roster, text, earlier, message.name) });
             let stoodPairs = [];
             if (deathsOn()) {
                 const died = applyDeathPass(s, answer, { table, roster, read, source, scene: sceneAt(messageId), text, add: addRecord, note: noteAdded });
@@ -529,7 +532,7 @@ export async function runCheck(messageId = latestReplyId(), { pulled = false, fo
         const source = sourceOf(messageId, swipeId, message);
         const result = changeCognition((s) => {
             const read = beginRead(s, { key, pass: 'check', messageId, swipeId, sendDate: source.sendDate });
-            const done = applyCheck(s, answer, { pairs, roster, read, source, ties, date: dateAt(getContext()?.chat || [], messageId), strict: cognitionSettings().dropPronouns, recent });
+            const done = applyCheck(s, answer, { pairs, roster, read, source, ties, date: dateAt(getContext()?.chat || [], messageId), place: placeAt(getContext()?.chat || [], messageId), strict: cognitionSettings().dropPronouns, recent });
             putFixesBack(s, message, read);
             return done;
         });
