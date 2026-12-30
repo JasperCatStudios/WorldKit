@@ -45,7 +45,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
     slowEvery: 10,
     /** Earlier messages sent with the one being read, for context. */
     contextMessages: 3,
-    maxTokens: 1500,
+    /** The most the Cognition connection may write for one pass. High, so a thinking model has room to reason and still answer. */
+    maxTokens: 20000,
     /** Re-reading a chat that already exists: the context size to plan batches by (tokens). 0: the re-read profile's own. */
     rereadContext: 0,
     /** At most this many messages in one re-read request. */
@@ -195,6 +196,29 @@ export function normalizePlaces(raw) {
         };
     }
     return out;
+}
+
+/** The Reply Budget Cognition shipped with before 20000. */
+export const OLD_REPLY_BUDGET = 1500;
+
+/**
+ * Moves an install's Reply Budget from the old default to the new one, once.
+ *
+ * A thinking model spent all of 1500 on its reasoning and sent back an empty reply, so the
+ * default went up to 20000. settings.cognition is written back whole on every read, so an
+ * install that never touched the setting holds the old 1500 and would never see the new
+ * default. Exactly 1500 was the shipped value, so it moves up; any other number was chosen
+ * and stays. The flag keeps a 1500 that someone sets afterwards.
+ *
+ * @param {object} settings The extension's settings (settings.cognition inside). Mutated.
+ * @returns {boolean} Whether the budget was raised.
+ */
+export function raiseOldReplyBudget(settings) {
+    if (!isObj(settings) || settings.cognitionReplyBudgetRaised) return false;
+    settings.cognitionReplyBudgetRaised = true;
+    if (!isObj(settings.cognition) || Number(settings.cognition.maxTokens) !== OLD_REPLY_BUDGET) return false;
+    settings.cognition.maxTokens = COGNITION_DEFAULTS.maxTokens;
+    return true;
 }
 
 /** The whole settings object, repaired. Safe on undefined and on garbage. */
