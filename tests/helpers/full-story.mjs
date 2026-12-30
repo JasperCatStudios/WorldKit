@@ -60,7 +60,7 @@ host.ask = async (key, system, user) => {
 export const settle = (ms = 12000) => wait(ms);
 export const store = () => cognition.cognitionStore();
 /** Everything Cognition holds, without the counter behind the order, the notes of what was read and other housekeeping. */
-export const holds = () => { const { order, reads, readKeys, names, datesFixed, threadsMoved, ...rest } = structuredClone(store()); return rest; };
+export const holds = () => { const { order, reads, readKeys, names, datesFixed, placesFilled, threadsMoved, ...rest } = structuredClone(store()); return rest; };
 /** Everything Cognition holds and everything it says to the story, as one text, to look for a reply's number in. */
 export const traces = (n) => JSON.stringify(holds()).match(new RegExp(`(ring|loaf|Bridge|wheel|roof|quarrel|bird|by|keeper|Friend|Loaf) ${n}\\b`, 'g')) || [];
 

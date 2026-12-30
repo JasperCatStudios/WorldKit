@@ -13,6 +13,7 @@ import { matchPeople } from './cognition-pick-core.js';
 import { initials } from './cognition-kin-layout-core.js';
 import { namesOf, personName, shortNames } from './cognition-group-core.js';
 import { personPicker } from './ui-cognition-pick.js';
+import { placeBox } from './ui-cognition-place.js';
 import { LOOP_FIELDS } from './ui-cognition-loops.js';
 import { button, buildForm, MEMORY_FIELDS, EVENT_FIELDS, SECRET_FIELDS, KNOWLEDGE_FIELDS, SIDE_FIELDS } from './ui-cognition-form.js';
 import {
@@ -757,6 +758,9 @@ function scenePage(c, scenes) {
     const shown = scenes.find(x => x.scene === scene);
     const read = scene.from === null ? '' : scene.from === scene.until ? `message ${scene.from}` : `messages ${scene.from} to ${scene.until}`;
     const out = [back, scene.key ? pageHead(scene.name, join(scene.activity ? 'Activity' : '', scene.day, read)) : pageHead('Place and day not noted', 'Entries kept with no scene, like what someone always knew or what was written by hand.')];
+    // A scene whose messages name no place: where it was can be picked here (ui-cognition-place.js).
+    const where = placeBox(c, scene, { goTo: (key) => { s.scene = key || null; } });
+    if (where) out.push(where);
     if (scene.key || scene.events.length) {
         const box = rowsBox('snpc-cog-happened', []);
         box.append(el('b', 'snpc-cog-panel-title', 'What happened'));
