@@ -4270,6 +4270,23 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-tile .snpc-cog-face { width: 100%; height: auto; aspect-ratio: 1; border-radius: 0; font-size: 1.6em; }
 .snpc-cog-tile-words { display: flex; flex-direction: column; padding: 6px 8px 8px; line-height: 1.25; overflow-wrap: anywhere; }
 .snpc-cog-tile-count { position: absolute; top: 5px; right: 5px; padding: 1px 8px; border-radius: 999px; background: rgba(16,16,17,.82); color: #fff; font-size: 0.8em; font-weight: 700; }
+/* Minds: the scene the picker changes, the + of "In this scene", and the form that adds someone to it. */
+.snpc-cog-picking-scene { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--sillynpc-accent, #d9b45a); border-radius: var(--sillynpc-radius-md, 8px); background: rgba(217,180,90,.12); text-align: left; }
+.snpc-cog-picking-scene > i { flex: none; font-size: 1.2em; color: var(--sillynpc-accent, #d9b45a); }
+.snpc-cog-picking-scene > .snpc-cog-two-lines { flex: 1 1 auto; min-width: 0; }
+.snpc-cog-picking-scene > .snpc-cog-btn { flex: none; min-height: 38px; white-space: nowrap; }
+.snpc-cog-tile.is-add { border: 2px dashed rgba(128,128,128,.55); background: none; }
+.snpc-cog-tile.is-add:hover { border-color: var(--sillynpc-accent, #d9b45a); }
+.snpc-cog-tile.is-add .snpc-cog-face { background: none; font-size: 2em; color: var(--sillynpc-accent, #d9b45a); }
+.snpc-cog-join-who { display: flex; align-items: center; gap: 10px; }
+.snpc-cog-join-who > .snpc-cog-two-lines { flex: 1 1 auto; min-width: 0; }
+.snpc-cog-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.snpc-cog-choice { min-height: 38px; margin: 0; padding: 6px 12px; border: 1px solid rgba(128,128,128,.45); border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.snpc-cog-choice:hover { border-color: var(--sillynpc-accent, #d9b45a); }
+.snpc-cog-choice.is-on { border-color: var(--sillynpc-accent, #d9b45a); background: rgba(217,180,90,.2); font-weight: 700; }
+.snpc-cog-join .snpc-cog-formbar { flex-wrap: wrap; margin-top: 4px; }
+.snpc-cog-join .snpc-cog-btn.is-main { background: var(--sillynpc-accent, #d9b45a) !important; border-color: var(--sillynpc-accent, #d9b45a) !important; color: #1d1911 !important; font-weight: 700; }
+.snpc-cog-reading { font-style: italic; }
 .snpc-cog-people-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 10px; }
 .snpc-cog-person { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; margin: 0; padding: 5px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .snpc-cog-person:hover, .snpc-cog-scene:hover, .snpc-cog-entry-head:hover, .snpc-cog-day:hover { background: rgba(128,128,128,.16); }
@@ -4310,7 +4327,7 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-entry-top > .snpc-cog-badge { flex: none; white-space: nowrap; margin: 1px 0 0; }
 .snpc-cog-entry-meta { font-size: 0.82em; opacity: 0.75; overflow-wrap: anywhere; }
 .snpc-cog-more-btn { min-height: 42px; margin: 0; padding: 4px 10px; border: 0; background: none; color: var(--sillynpc-accent, #d9b45a); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.snpc-cognition :is(.snpc-cog-top-btn, .snpc-cog-tile, .snpc-cog-person, .snpc-cog-seg button, .snpc-cog-day, .snpc-cog-scene, .snpc-cog-fold, .snpc-cog-entry-head, .snpc-cog-more-btn):focus-visible { outline: 2px solid var(--sillynpc-accent, #d9b45a); outline-offset: -2px; }
+.snpc-cognition :is(.snpc-cog-top-btn, .snpc-cog-tile, .snpc-cog-person, .snpc-cog-seg button, .snpc-cog-day, .snpc-cog-scene, .snpc-cog-fold, .snpc-cog-entry-head, .snpc-cog-more-btn, .snpc-cog-choice):focus-visible { outline: 2px solid var(--sillynpc-accent, #d9b45a); outline-offset: -2px; }
 /* No room for the tabs beside the buttons: they get a line of their own. */
 @media (max-width: 1100px) {
     .snpc-cog-top { flex-wrap: wrap; }
