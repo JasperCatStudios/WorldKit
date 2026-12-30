@@ -16,6 +16,8 @@ const ask = (what, ...args) => {
 
 /** The story's clock (the shape of scene-header.js#parseSceneHeader) for 'phone', 'activities', 'cognition' or 'explore'. */
 export const calendarClock = (link, chat) => ask('clock', link, chat);
+/** The story date the calendar gave one message (its dateText, as a header writes it), or null when it has none or the link is off. */
+export const calendarDateOf = (link, message) => ask('dateOf', link, message);
 /** What is on today, soon, and was lately: { today, soon, past } lists of plain { name, kind, inDays, personId?, what? }. */
 export const calendarDays = (link) => ask('days', link);
 /** Story ms since the newest message of the chat that passes `test`, or null when none does. */

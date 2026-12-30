@@ -1,6 +1,6 @@
 import { eventSource } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
-import { DAY, META_KEY, clockOf, dayStart, headerParts, sameDay } from './calendar-core.js';
+import { DAY, META_KEY, clockOf, dayStart, headerParts, sameDay, stampOf } from './calendar-core.js';
 import { changeCognition, cognitionStore } from './cognition.js';
 import { listTalk } from './talk-store.js';
 import { STORED_KINDS } from './talk-log.js';
@@ -27,13 +27,27 @@ const isOn = (date, t) => {
     return day !== null && sameDay(day, t);
 };
 
+/**
+ * Whether a Cognition entry was read from a message the calendar dated on the day of `t`. One read from a message written before the
+ * calendar was on, or on another day of the story, is on that day because the story really was: it stays when the calendar is put right.
+ * An entry from no message (made by hand, or by an activity) goes by its date alone.
+ */
+export function writtenUnderClock(rec, chat, t) {
+    const id = rec?.source?.messageId;
+    if (rec?.source?.type !== 'chat' || !Number.isInteger(id)) return true;
+    const stamp = stampOf(chat?.[id]);
+    return Boolean(stamp) && sameDay(stamp.t, t);
+}
+
 /** What was recorded on the story day of `t`. A title for what is named; Cognition's are only counted. */
 export function recordedOn(t) {
     const talk = STORED_KINDS.flatMap(kind => listTalk(kind).filter(e => isOn(e.date, t)).map(e => ({ kind, id: e.id, title: e.title, date: e.date })));
     const store = cognitionStore();
-    const kept = store ? DATED.flatMap(list => (store[list] || []).filter(r => isOn(r.date, t)).map(r => ({ list, id: r.id, date: r.date }))) : [];
+    const chat = getContext()?.chat || [];
+    const here = (r) => writtenUnderClock(r, chat, t);
+    const kept = store ? DATED.flatMap(list => (store[list] || []).filter(r => isOn(r.date, t) && here(r)).map(r => ({ list, id: r.id, date: r.date }))) : [];
     // When somebody learned something is not shown as an entry, but it is dated too.
-    const learned = (store?.knowledge || []).filter(r => isOn(r.since?.date, t)).map(r => ({ list: 'knowledge', id: r.id, date: r.since.date }));
+    const learned = (store?.knowledge || []).filter(r => isOn(r.since?.date, t) && here(r)).map(r => ({ list: 'knowledge', id: r.id, date: r.since.date }));
     return [...talk, ...kept, ...learned];
 }
 

@@ -193,11 +193,15 @@ test('the first reply after a break may stay in the old moment, and nothing is a
 test('a header written before you put its day right means the day you said; one written later, or on another day, means its own', () => {
     const [wrong, right] = ['Monday, December 28, 1192', 'Sunday, December 27, 1192'];
     const days = [{ was: storyMs(1192, 12, 28), now: right, at: 5000 }];
-    assert.equal(C.rightDate(wrong, { send_date: 4000 }, days), right);
-    assert.equal(C.rightDate(wrong, { send_date: 6000 }, days), wrong);
-    assert.equal(C.rightDate(right, { send_date: 4000 }, days), right);
-    assert.equal(C.rightDate(wrong, { send_date: 4000 }, undefined), wrong);
-    assert.equal(C.rightDate(wrong, { send_date: 4000 }, [{ ...days[0], now: 'first', at: 4500 }, { ...days[0], now: 'second' }]), 'first', 'the first change after it was written');
+    // Written while the calendar stood on the wrong day: it carries the calendar's time of that day.
+    const at = (send_date, t = storyMs(1192, 12, 28, 9)) => ({ send_date, extra: { [STAMP_KEY]: { t, d: 0, why: 'later' } } });
+    assert.equal(C.rightDate(wrong, at(4000), days), right);
+    assert.equal(C.rightDate(wrong, at(6000), days), wrong);
+    assert.equal(C.rightDate(right, at(4000), days), right);
+    assert.equal(C.rightDate(wrong, at(4000), undefined), wrong);
+    assert.equal(C.rightDate(wrong, at(4000), [{ ...days[0], now: 'first', at: 4500 }, { ...days[0], now: 'second' }]), 'first', 'the first change after it was written');
+    assert.equal(C.rightDate(wrong, { send_date: 4000 }, days), wrong, 'written before the calendar was on: it really was that day');
+    assert.equal(C.rightDate(wrong, at(4000, storyMs(1192, 12, 20, 9)), days), wrong, 'the calendar dated it another day');
 });
 
 test('a swipe adds nothing twice, a deleted message takes its time with it, a branch goes on from where it was', () => {

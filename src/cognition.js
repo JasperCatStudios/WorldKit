@@ -24,6 +24,7 @@ import { setEventAwareness } from './cognition-knowledge-core.js';
 import { joinScene, applyJoinAnswer } from './cognition-scene-join-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
 import { noteNames, relinkPeople, repairDates } from './cognition-story-core.js';
+import { storyDay } from './cognition-loops-core.js';
 import { dateOfMessage } from './scene-header.js';
 import { normalizeBackstory, setBackstoryOff, withBackstory } from './cognition-backstory-core.js';
 import { META_KEY as CALENDAR_KEY } from './calendar-core.js';
@@ -430,6 +431,14 @@ function reconcile() {
             if (found) toastr.info(`Cognition found ${found} ${found > 1 ? 'people' : 'person'} of this chat again by name.`, PRODUCT_NAME);
         }
         if (!store.datesFixed) { dated = repairDates(store, id => dateOfMessage(context.chat, id, { own: true, days: meta[CALENDAR_KEY]?.days })); store.datesFixed = true; }
+        // Setting the calendar a day forward used to move along entries from messages that were really on the old day, long before the
+        // calendar was on. Once, those get the day of their own message back; what the calendar dated on the wrong day stays moved.
+        const days = meta[CALENDAR_KEY]?.days;
+        if (!store.redatesChecked && Array.isArray(days) && days.length) {
+            const moved = new Set(days.map(d => storyDay(d.now)).filter(Boolean));
+            dated += repairDates(store, id => dateOfMessage(context.chat, id, { own: true, days }), date => moved.has(storyDay(date)));
+            store.redatesChecked = true;
+        }
         noteNames(store, roster);
     } catch (err) { console.warn(LOG_PREFIX, 'Cognition could not match this chat\'s people or dates', err); }
     let folded = 0;
