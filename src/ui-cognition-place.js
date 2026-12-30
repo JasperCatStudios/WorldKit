@@ -71,6 +71,8 @@ export function placeBox(c, scene, { goTo }) {
             st.typed = '';
             if (!n) { say('info', 'Nothing there was without a place.'); return; }
             say('success', `${words(run)}: ${where}.`);
+            // The page waits to redraw while a box in it has the focus (ui-edit-guard.js), and this one has done its work.
+            if (box.contains(document.activeElement)) document.activeElement.blur();
             const still = layOut(cognitionStore(), c.roster).scenes.get(scene.key);
             if (!still) goTo(landedIn(c, run.ids));
             c.redraw();
