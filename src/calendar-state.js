@@ -9,7 +9,7 @@ import { cardNamed, keyOf } from './who.js';
 import { playerRecord } from './ui-starter-sheet.js';
 import { connectCalendar } from './calendar-link.js';
 import {
-    DAY, MINUTE, META_KEY, STAMP_KEY, normalizeCalendar, normalizeBirthday, normalizeEvents, clockAt, clockOf, lastIndex, liveMark, stampOf, noteBreak, chooseBreak,
+    DAY, MINUTE, META_KEY, STAMP_KEY, dateText, normalizeCalendar, normalizeBirthday, normalizeEvents, clockAt, clockOf, lastIndex, liveMark, stampOf, noteBreak, chooseBreak,
     stampMine, stampReply, followHeader, headerParts, between, dayStart, inWorld, nearby, seasonOf, partsOf, skipFrom,
 } from './calendar-core.js';
 
@@ -310,6 +310,11 @@ const answers = {
         if (!ctx || (chat && chat !== ctx.chat)) return null;
         const t = clockAt(ctx.chat, meta());
         return t === null ? null : clockOf(t);
+    },
+    dateOf(link, message) {
+        if (!linked(link)) return null;
+        const s = stampOf(message);
+        return s ? dateText(s.t) : null;
     },
     days(link) {
         const t = linked(link) ? calendarNow() : null;

@@ -11,6 +11,7 @@ import { hasReadableText, isAppNote } from './message-content.js';
 import { sceneNames } from './scene-cast.js';
 import { dateOfMessage } from './scene-header.js';
 import { META_KEY } from './calendar-core.js';
+import { calendarDateOf } from './calendar-link.js';
 import { charactersMentionedIn } from './mentions.js';
 import { askWho, keyedCards, tellApart, unsettledIn, WHO_CHOSEN_EVENT } from './who.js';
 import { sceneClock } from '../modules/shim.js';
@@ -112,11 +113,12 @@ const speakerOfMessage = (m) => String(m?.name || '');
 const storyDate = () => { try { return String(sceneClock(undefined, 'cognition')?.dateText || ''); } catch { return ''; } };
 
 /**
- * The story's date when a message was written: its own header's, else the nearest one before it. Only the newest
+ * The story's date when a message was written: with the calendar linked to Cognition, the day the calendar gave it (a header that kept
+ * yesterday's date past midnight does not count); else its own header's, else the nearest one before it. Only the newest
  * message may fall back to the scene clock, which knows the date now.
  */
 function dateAt(chat, messageId) {
-    return dateOfMessage(chat, messageId, { days: getContext()?.chatMetadata?.[META_KEY]?.days }) || (messageId >= chat.length - 2 ? storyDate() : '');
+    return calendarDateOf('cognition', chat?.[messageId]) || dateOfMessage(chat, messageId, { days: getContext()?.chatMetadata?.[META_KEY]?.days }) || (messageId >= chat.length - 2 ? storyDate() : '');
 }
 
 function earlierText(chat, messageId, count) {

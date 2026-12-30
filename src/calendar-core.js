@@ -112,6 +112,8 @@ export function headerParts(head) {
 
 /**
  * A header's date, unless you put the calendar right after it was written: then the day you said (see calendar-redate.js).
+ * Only a message the calendar itself dated on that wrong day goes along. One from before the calendar was on, or from another day
+ * of the story, meant the date it has (a chat that was on the 20th long before, and is on the 30th now, keeps its 20th).
  * @param {string} dateText the date as the header has it
  * @param {object} message the message whose header it is
  * @param {{ was: number, now: string, at: number }[]} [days] worldkit_calendar.days of the chat
@@ -121,7 +123,9 @@ export function rightDate(dateText, message, days) {
     if (day === null) return dateText;
     // A reply written after that (a new swipe too) means the date it has.
     const sent = realMs(message?.send_date);
-    const fix = days.find(d => d.was === day && sent !== null && sent <= d.at);
+    const stamp = message?.extra?.[STAMP_KEY];
+    const dated = (was) => Number.isFinite(stamp?.t) && dayStart(stamp.t) === was;
+    const fix = days.find(d => d.was === day && sent !== null && sent <= d.at && dated(d.was));
     return fix ? fix.now : dateText;
 }
 
@@ -690,9 +694,10 @@ function mineText(cfg, s) {
 
 /**
  * The block for the story model.
- * @param {{ t: number, since?: number, mine?: number, away?: object|null, hold?: boolean, header?: boolean, place?: string,
+ * @param {{ t: number, since?: number, mine?: number, last?: number|null, away?: object|null, hold?: boolean, header?: boolean, place?: string,
  *   near?: { today: object[], soon: object[], missed: object[] }, long?: boolean, runsOut?: string[], names?: object }} s
- *   since: story ms since the last message; long: today's festival may be described (once a story day)
+ *   since: story ms since the last message; last: the story time of the reply before (a new day is said when this one is on a later day);
+ *   long: today's festival may be described (once a story day)
  */
 export function calendarBlock(cfg, s) {
     const jump = s.away ? s.t - s.away.from : 0;
@@ -712,6 +717,10 @@ export function calendarBlock(cfg, s) {
         step: cfg.play?.each ? spanText(cfg.play.each * MINUTE) : '',
     };
     let out = texts[key].replace(/\{\{(now|then|span|since|place|stay|header|mine|step)\}\}/g, (_, k) => fill[k]);
+    // Past midnight the time moves on in the header, and the date stays behind: so the new day is said in words.
+    if (s.header && !stays && key !== 'hold' && key !== 'free' && Number.isFinite(s.last) && dayStart(s.t) > dayStart(s.last)) {
+        out = `${out.trim()}\nA new day has begun since the last reply: the date is now ${dateText(s.t)}. Write that date in the scene header, not the date of the day before.`;
+    }
     if (s.away && jump > 0) {
         if (s.away.bond === 'together') out += '\nThey were together in that time.';
         if (s.away.bond === 'apart') out += '\n{{user}} was apart from the others in that time.';

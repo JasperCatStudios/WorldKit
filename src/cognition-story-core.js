@@ -164,9 +164,10 @@ export function buildStoryRecord(store, roster, { scene = [], newest = '', recen
  *
  * @param {object} store
  * @param {(messageId: number) => string} dateAt the date written on that message itself, or ''
+ * @param {(date: string) => boolean} [only] only records whose date now passes this are put right
  * @returns {number} how many records got another date
  */
-export function repairDates(store, dateAt) {
+export function repairDates(store, dateAt, only = () => true) {
     let n = 0;
     const seen = new Map();
     const right = (rec) => {
@@ -179,7 +180,7 @@ export function repairDates(store, dateAt) {
     for (const list of ['events', 'memories', 'moments']) {
         for (const rec of store[list] || []) {
             const now = right(rec);
-            if (!differs(rec.date, now)) continue;
+            if (!differs(rec.date, now) || !only(rec.date)) continue;
             rec.date = now;
             if (list === 'events') rec.date_precision = 'day';
             n++;
@@ -187,7 +188,7 @@ export function repairDates(store, dateAt) {
     }
     for (const k of store.knowledge || []) {
         const now = right(k);
-        if (k.since && differs(k.since.date, now)) { k.since.date = now; n++; }
+        if (k.since && differs(k.since.date, now) && only(k.since.date)) { k.since.date = now; n++; }
     }
     return n;
 }

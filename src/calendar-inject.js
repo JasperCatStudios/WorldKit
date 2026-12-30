@@ -47,14 +47,17 @@ export function calendarText(type = '') {
     try { header = sceneHeaderSettings().enabled; } catch { /* counts as off */ }
     let before = null;
     for (let i = upto, n = 0; i >= 0 && n < 6; i--) if (chat[i] && !chat[i].is_system && !chat[i].is_user) { n++; before ??= stampOf(chat[i]); if (!header && readSceneHeader(chat[i].mes)?.dateText) header = true; }
-    if (!tell) return header ? calendarBlock(cfg, { t, mine, hold: meta?.hold === true, header, since: gone ? 0 : stamp?.d || owed }) : '';
+    // The time of the reply before: a reply on a later day than that one is told the day has changed.
+    let last = null;
+    for (let i = upto; i >= 0; i--) if (chat[i] && !chat[i].is_system && !chat[i].is_user) { last = clockAt(chat, meta, i); break; }
+    if (!tell) return header ? calendarBlock(cfg, { t, mine, last, hold: meta?.hold === true, header, since: gone ? 0 : stamp?.d || owed }) : '';
     const near = calendarNear(t, gone ? gone.from : null);
     const names = Object.fromEntries(calendarPeople().map(p => [p.id, p.name]));
     // A promise whose day the break went past, or that runs out today (Cognition, when it is linked).
     const runsOut = calendarPromises().filter(x => x.at <= t && x.at >= dayStart(gone ? gone.from : t)).map(x => x.name.replace(/\.$/, ''));
     return calendarBlock(cfg, {
         runsOut, season: cfg.links.explore,
-        t, mine, away: gone, hold: meta?.hold === true, header, since: gone ? 0 : stamp?.d || owed, place: getScene()?.place || '', near, names,
+        t, mine, last, away: gone, hold: meta?.hold === true, header, since: gone ? 0 : stamp?.d || owed, place: getScene()?.place || '', near, names,
         // A festival is described once a story day; after that only its name goes along.
         long: !before || dayStart(before.t) !== dayStart(t),
     });
