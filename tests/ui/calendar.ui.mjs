@@ -77,7 +77,7 @@ test('a set time per message: the number typed is kept, the box is not redrawn u
     const { eventSource } = await t.load('../../../events.js'); await eventSource.emit('CHARACTER_MESSAGE_RENDERED', 1); await settle(); await settle();
     assert.ok(box.isConnected && box.value === '2' && t.document.activeElement === box, 'the box being typed in is left alone');
     box.value = '10'; t.fire(box, 'input'); box.blur(); await settle();
-    assert.match(host.textContent, /Each message you send adds 10 minutes[^]*skips more than 15 minutes ahead/);
+    assert.match(host.textContent, /Every message adds 10 minutes[^]*a reply always takes place 10 minutes after your message[^]*skips more than 15 minutes ahead/);
     const words = [...host.querySelectorAll('details')].find(d => /The words it gets/.test(d.querySelector('summary')?.textContent || '') && !/Calendar/.test(d.querySelector('summary').textContent));
     words.open = true; t.fire(words, 'toggle'); await settle();
     assert.ok(host.querySelector('[aria-label="While you write on, with a set time per message"]'));

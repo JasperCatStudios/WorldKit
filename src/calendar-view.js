@@ -344,7 +344,7 @@ export function drawFlow(host, cfg, { t = null, makeSwitch, on }) {
     const perMessage = el('div', 'wkc-week');
     const drawHint = () => {
         const r = playRate(cfg.play);
-        const words = cfg.play.mode === 'message' ? `Each message you send adds ${spanText(cfg.play.each * MINUTE)}, however long you take to write it. A swipe adds nothing. The replies are told to show that time in their header, and a few minutes more there are not counted. When the scene skips more than ${spanText(skipFrom(cfg))} ahead (travel, sleep), the calendar follows.`
+        const words = cfg.play.mode === 'message' ? `Every message adds ${spanText(cfg.play.each * MINUTE)}: each message you send, and each reply, so a reply always takes place ${spanText(cfg.play.each * MINUTE)} after your message. How long you take to write makes no difference, and a swipe adds nothing. The replies are told their time for their header, and a few minutes more there are not counted. When the scene skips more than ${spanText(skipFrom(cfg))} ahead (travel, sleep), the calendar follows.`
             : cfg.play.mode === 'custom' ? `Ten minutes between two messages are ${spanText(Math.min(PLAY_MOST, 10 * MINUTE * r))} in the story.` : PLAY_CHOICES[cfg.play.mode].text;
         hint.textContent = r ? `${words} One message never adds more than ${spanText(PLAY_MOST)}.` : words;
         custom.hidden = cfg.play.mode !== 'custom';
