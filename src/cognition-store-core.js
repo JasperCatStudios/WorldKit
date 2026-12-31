@@ -496,7 +496,7 @@ export const KINDS = Object.freeze({
 });
 
 export function emptyStore() {
-    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {}, names: {}, datesFixed: false, placesFilled: false, soFar: { parts: [] }, backstoryOff: [] };
+    return { version: SCHEMA_VERSION, order: 0, events: [], knowledge: [], memories: [], relationships: [], moments: [], kinChanges: [], loops: [], standing: [], standingBase: [], reputation: [], reputationBase: [], deaths: [], reads: [], tidy: [], archive: emptyArchive(), pronouns: {}, clock: { day: '', kind: '' }, readKeys: [], lastDate: '', threadsMoved: false, feelings: {}, names: {}, datesFixed: false, redatesChecked: false, placesFilled: false, soFar: { parts: [] }, backstoryOff: [] };
 }
 
 /* ---- the memory file's index ---------------------------------------------------------- */
@@ -668,6 +668,7 @@ export function normalizeStore(raw, now = Date.now()) {
     out.names = {};
     for (const [id, name] of Object.entries(r.names && typeof r.names === 'object' && !Array.isArray(r.names) ? r.names : {}).slice(0, 1000)) if (str(name, TEXT.name)) out.names[str(id, 100)] = str(name, TEXT.name);
     out.datesFixed = r.datesFixed === true;
+    out.redatesChecked = r.redatesChecked === true;
     // The places of what was kept before Cognition took them from the scene header, filled in once (cognition-place-core.js).
     out.placesFilled = r.placesFilled === true;
     out.soFar = normalizeSoFar(r.soFar);

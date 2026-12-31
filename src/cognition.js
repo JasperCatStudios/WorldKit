@@ -422,6 +422,10 @@ function reconcile() {
     let found = 0;
     let dated = 0;
     let placed = 0;
+    // The one-time repairs mark the store when they have run. That mark is saved too, also when they found nothing to put right,
+    // or they run again each time the chat opens.
+    const runs = () => [store.datesFixed, store.redatesChecked, store.placesFilled].map(Boolean).join();
+    const ranBefore = runs();
     try {
         // A chat brought over from another install: its people's cards have other IDs here, so they are matched by name.
         const roster = cognitionRoster();
@@ -447,8 +451,9 @@ function reconcile() {
     } catch (err) { console.warn(LOG_PREFIX, 'Cognition could not match this chat\'s people or dates', err); }
     let folded = 0;
     try { folded = mergeDuplicateRelationships(store, cognitionRoster().canon); } catch { /* no roster yet */ }
-    if (moved || reverted || folded || found || dated || placed) {
-        debugLog('Cognition: lined up with the chat', { moved, reverted, found, dated, placed });
+    const marked = runs() !== ranBefore;
+    if (moved || reverted || folded || found || dated || placed || marked) {
+        debugLog('Cognition: lined up with the chat', { moved, reverted, found, dated, placed, marked });
         saveCognitionStore();
     }
 }
