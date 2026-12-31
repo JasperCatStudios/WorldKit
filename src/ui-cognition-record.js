@@ -1,4 +1,4 @@
-import { Popup } from '../../../../popup.js';
+import { Popup, POPUP_TYPE } from '../../../../popup.js';
 import { getContext } from '../../../../st-context.js';
 import { cognitionSettings } from './cognition.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
@@ -6,7 +6,7 @@ import { sentenceSpans, replaceSentence } from './cognition-sofar-core.js';
 import { wordDiff, sceneFits, likelySource, excerpt, isChanged } from './cognition-record-core.js';
 import {
     soFarStatus, soFarWriting, stopSoFar, writeSoFar, soFarScenes, soFarMessages, soFarOn, otherSummary, handMadeOver, fixSoFarPart, soFarStillRight,
-    removeSoFarPart, dropSoFarShort, tellSoFarAgain, soFarLinks, changeSoFarLinks, undoSoFar, lastSoFarFix,
+    removeSoFarPart, dropSoFarShort, tellSoFarAgain, soFarLinks, changeSoFarLinks, undoSoFar, lastSoFarFix, soFarPreview,
 } from './cognition-sofar.js';
 
 /**
@@ -245,7 +245,10 @@ function told(scene, text, part) {
 function shortBox(ctx, scene) {
     const s = scene.short;
     const box = el('div', 'snpc-rec-quote');
-    box.append(el('small', '', `The short version of ${range(s.from, s.to)}${s.hand ? ', changed by you' : ''}. This is what is sent; the full scenes are kept.`), el('p', 'snpc-rec-told', s.text));
+    if (s.line) {
+        box.append(el('small', '', s.shared > 1 ? `What is sent for this scene and the ${s.shared - 1} next to it on the same day${s.hand ? ', changed by you' : ''}. The full scene is kept.` : `What is sent for this scene${s.hand ? ', changed by you' : ''}. The full scene is kept.`), el('p', 'snpc-rec-told', s.line));
+        box.append(el('small', 'notes', `It is one line of the short version of ${range(s.from, s.to)}; Edit it changes that whole short version.`));
+    } else box.append(el('small', '', `The short version of ${range(s.from, s.to)}${s.hand ? ', changed by you' : ''}. This is what is sent; the full scenes are kept.`), el('p', 'snpc-rec-told', s.text));
     const row = el('div', 'snpc-cog-actions');
     row.append(
         button('Write it again', () => { dropSoFarShort(s.id); st.fix = null; ctx.redraw(); }, { icon: 'fa-rotate', title: 'Sets it aside. The full scenes are sent until a new one is written from them, in a moment.' }),
@@ -354,6 +357,31 @@ function writeRow(ctx, s) {
     return row;
 }
 
+const LAYER_NAMES = ['Full scenes', 'Scene lines', 'Days'];
+const n = (x) => Number(x || 0).toLocaleString('en-US');
+
+/** How the context is used: what the last reply sent, each layer of the record, and where it goes. */
+function usageBox(s) {
+    const box = el('div', 'snpc-rec-usage');
+    box.setAttribute('role', 'status');
+    const last = s.last;
+    box.append(el('p', '', last
+        ? `Last reply: ${n(last.whole)} ${last.whole === 1 ? 'message' : 'messages'} sent word for word (about ${n(last.tokens)} tokens)${last.leftOut ? `, ${n(last.leftOut)} older ones left out` : ''}${last.hidden ? `, ${n(last.hidden)} hidden in the chat` : ''}${last.record ? `, and the record took about ${n(last.record)} tokens` : ''}. SillyTavern may still cut the oldest of these to fit its context.`
+        : 'After the next reply, this says how many messages went word for word, how many were left out, and how much the record took.'));
+    if (s.layers?.length) {
+        box.append(el('p', 'notes', s.layers.map(l => `${LAYER_NAMES[Math.min(l.level, 2)]}${l.level > 2 ? ` (layer ${l.level})` : ''}: ${n(l.entries)} ${l.entries === 1 ? 'entry' : 'entries'}, about ${n(l.tokens)} tokens`).join(' · ')));
+    }
+    if (s.where === 'macro') box.append(el('p', 'notes', 'It is sent only where {{cognition_record}} is in your prompt.'));
+    const row = el('div', 'snpc-cog-actions');
+    row.append(button('See what is sent', () => {
+        const text = soFarPreview();
+        const pre = el('pre', 'snpc-rec-preview', text || 'Nothing is sent yet.');
+        new Popup(pre, POPUP_TYPE.TEXT, '', { okButton: 'Close', wide: true }).show();
+    }, { icon: 'fa-eye', title: 'Shows the record exactly as {{cognition_record}} gives it, and as the next reply sends it.' }));
+    box.append(row);
+    return box;
+}
+
 /** Draws the tab. ctx: { redraw, openSettings, openRecord }. */
 export function renderRecord(body, ctx) {
     const chatId = String(getContext()?.chatId || '');
@@ -383,6 +411,7 @@ export function renderRecord(body, ctx) {
         b.append(el('b', '', `${left} ${left === 1 ? 'message' : 'messages'}`), el('span', '', 'Sent word for word'));
         cover.append(a, b);
         box.append(cover);
+        if (on) box.append(usageBox(s));
         if (!cognitionSettings().soFar.leaveOut && on) box.append(el('p', 'notes', 'Leave Out Older Messages is off, so the messages in the record are sent as well.'));
     } else if (on) box.append(el('p', 'notes', s.due ? 'Nothing is written for this chat yet.' : 'Nothing is written yet: the whole chat is still among the newest messages, which are sent word for word.'));
     const busy = Boolean(soFarWriting());

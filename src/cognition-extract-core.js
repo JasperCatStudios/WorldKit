@@ -18,6 +18,7 @@
  * Pure: no DOM, no SillyTavern imports.
  */
 
+import { spokenText } from './spoken-core.js';
 import { DEATH_RULES, DEATH_SHAPE, RETURN_RULES, RETURN_SHAPE } from './cognition-deaths-core.js';
 import {
     str, TEXT, tagList, addRecord, findRelationship, setRelationshipState, noteAdded, noteChanged, noteSuperseded,
@@ -292,11 +293,12 @@ function byNames(text, own, allNames) {
 const squash = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /**
- * Quotes kept: words that really are in the messages read, with a speaker the pass was given.
+ * Quotes kept: words that really were said aloud in the messages read, with a speaker the pass was given. A thought is not kept.
  * Speakers are stored as names, so a quote reads the same after an export.
  */
 export function keptQuotes(list, table, roster, source, max = 4) {
-    const haystack = squash(source);
+    // Only words said aloud: a thought is never a quote (spoken-core.js).
+    const haystack = squash(spokenText(source));
     const out = [];
     for (const q of Array.isArray(list) ? list : []) {
         if (!isObj(q)) continue;
@@ -323,6 +325,7 @@ export const LIGHT_SYSTEM = [
     '- Write every text in the third person with names. Never write he, she, they, him, her, his, their, I, me, my, we, you or your. Write "Jeralt warned Byleth", not "He warned me".',
     '- Only what happens or is said in the NEW MESSAGE. The earlier messages are context only.',
     '- A line that starts with a name in brackets, such as ⟦Rukia Kuchiki⟧, is said or thought by that person. Use those tags to tell who speaks and who acts, and write their names, never he or she.',
+    '- Words in quotation marks after the name are said aloud. Words in parentheses after the name, between asterisks, in italics or told as thinking are a thought: nobody else heard it. A thought can shape that person\'s own memory or belief, but it is never a quote, never an event, and never something another person knows.',
     '- An event is something that happened. participants: who took part. witnesses: who was there but saw or heard only part of it, with "part" saying which part.',
     '- One event for each separate thing that happened or was told, up to 4. A long message usually holds more than one: a talk that reveals something and a fight after it are two events.',
     '- details: on an event, at most 30 words with names: the plain facts someone could ask about weeks later that the summary leaves out. What was revealed, who has or gave which object, what was agreed or paid and how much, how it ended. Name each thing exactly as the message does. No moods, looks or gestures. "" when there are none.',
@@ -331,7 +334,7 @@ export const LIGHT_SYSTEM = [
     '- A memory belongs to one character, never P, written from that character\'s side, and only for something that character took part in, saw or heard. Skip small talk.',
     `- kind: what the memory is about, one of ${MEMORY_KINDS.join(', ')}. experience: something that happened to them. bond: a moment that brought two people closer. conflict: a fight, a betrayal or a falling out. revelation: finding out something that changes how they see things. loss: a death, a parting or something taken away. achievement: a win, a skill learned or a goal reached. routine: a habit or something that happens again and again. belief: something they now hold true. goal: something they want and mean to get. fear: something they dread or now avoid.`,
     '- importance: 0 to 100 (100 changes a life). emotional_intensity: 0 to 100.',
-    '- quotes: up to 4 lines said in the NEW MESSAGE, copied word for word, with the speaker\'s ID.',
+    '- quotes: up to 4 lines said aloud in the NEW MESSAGE (or sent as a text), copied word for word, with the speaker\'s ID. Never a thought.',
     '- cause: what led to it, in one short line with names, only when the messages show it. result: what came of it right after, in one short line with names, only when the NEW MESSAGE shows it. Else "".',
     '- A moment is a turning point or a shared moment between two people, from one side ("from") toward the other ("to"). "from" is never P. first_meeting is true only when the message shows the two had never met.',
     '- Someone the NEW MESSAGE only talks about, thinks of or remembers is not there: no memory of theirs, and never "from" in a moment. They can be "to" when someone who is there clearly feels something new about them. List them in "absent".',

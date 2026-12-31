@@ -466,3 +466,24 @@ test('drawn again and again, nothing is doubled and nothing is left running', as
     const left = await leftovers(t, before);
     assert.deepEqual([left.timers, left.intervals, left.frames, left.listeners], [0, 0, 0, 0]);
 });
+
+test('a scene shows what was said and its details, and one mind only what it heard', async () => {
+    await start((s) => {
+        const mill = addRecord(s, 'event', { summary: 'Oswin and Maribel mended the wheel', narrative: 'Maribel paid Oswin two coppers for the axle.', participants: [osw, mar], place: 'The Old Mill', date: 'May 2', source: src(1), quotes: [{ speaker: 'Maribel', text: 'Two coppers, and not one more.' }] });
+        addRecord(s, 'knowledge', { holder: osw, event_id: mill.id, method: 'participant', source: src(1) });
+        addRecord(s, 'event', { summary: 'Oswin hid the spare axle', participants: [osw], unaware: [mar], place: 'The Old Mill', date: 'May 2', source: src(1), quotes: [{ speaker: 'Oswin', text: 'She will never look under the floor.' }] });
+        addRecord(s, 'memory', { holder: tam, title: 'Tamsin at the mill', summary: 'Tamsin came by the mill', place: 'The Old Mill', date: 'May 2', source: src(1), quotes: [{ speaker: 'Tamsin', text: 'Is the wheel turning yet?' }] });
+    });
+    const said = () => q('.snpc-cog-said-line').map(p => p.textContent);
+    assert.equal(view.querySelector('.snpc-cog-said .snpc-cog-panel-title').textContent, 'What was said');
+    assert.deepEqual(said(), ['Maribel said: “Two coppers, and not one more.”', 'Oswin said: “She will never look under the floor.”', 'Tamsin said: “Is the wheel turning yet?”']);
+    assert.match(view.querySelector('.snpc-cog-said').textContent, /Thoughts are never kept here/);
+    assert.deepEqual(q('.snpc-cog-note-line').map(p => p.textContent), ['Maribel paid Oswin two coppers for the axle.']);
+    await into('Maribel');
+    assert.equal(view.querySelector('.snpc-cog-said .snpc-cog-panel-title').textContent, 'What Maribel heard said');
+    assert.deepEqual(said(), ['Maribel said: “Two coppers, and not one more.”'], 'not what was said while Maribel was kept out of it');
+    assert.equal(view.querySelector('.snpc-cog-notes .snpc-cog-panel-title').textContent, 'Details Maribel knows');
+    for (let i = 0; i < 3; i++) { renderCognitionView(view); await settle(); }
+    assert.equal(q('.snpc-cog-said').length, 1, 'once, through redraws');
+    once();
+});

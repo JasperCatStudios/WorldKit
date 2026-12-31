@@ -18,7 +18,7 @@ import { placeBox } from './ui-cognition-place.js';
 import { LOOP_FIELDS } from './ui-cognition-loops.js';
 import { button, buildForm, MEMORY_FIELDS, EVENT_FIELDS, SECRET_FIELDS, KNOWLEDGE_FIELDS, SIDE_FIELDS } from './ui-cognition-form.js';
 import {
-    ENTRY_KINDS, FILTERS, aboutWhom, arrange, byDay, findRecord, isIn, layOut, listScenes, matchesQuery, narrow, onePerPair, ordersFor, sceneOfMessage, takenBy, tookPart,
+    ENTRY_KINDS, FILTERS, aboutWhom, arrange, byDay, findRecord, heardIn, isIn, layOut, listScenes, matchesQuery, narrow, onePerPair, ordersFor, sceneOfMessage, takenBy, tookPart,
 } from './cognition-scenes-core.js';
 
 /**
@@ -876,6 +876,20 @@ function scenePage(c, scenes) {
         out.push(box);
     }
     const name = s.mind ? c.nameOf(s.mind) : '';
+    const heard = scene.key ? heardIn(scene, s.mind || '', c.canon) : { said: [], notes: [] };
+    if (heard.said.length) {
+        const box = rowsBox('snpc-cog-said', []);
+        box.append(el('b', 'snpc-cog-panel-title', s.mind ? `What ${name} heard said` : 'What was said'));
+        box.append(...firstOf(c, `${scene.key} said ${s.mind || ''}`, heard.said, 4, q => el('p', 'snpc-cog-said-line', `${q.speaker} said: “${q.text}”`), 'more lines'));
+        box.append(el('small', 'notes', 'Words said aloud only. Thoughts are never kept here.'));
+        out.push(box);
+    }
+    if (heard.notes.length) {
+        const box = rowsBox('snpc-cog-notes', []);
+        box.append(el('b', 'snpc-cog-panel-title', s.mind ? `Details ${name} knows` : 'Details'));
+        box.append(...firstOf(c, `${scene.key} notes ${s.mind || ''}`, heard.notes, 3, t => el('p', 'snpc-cog-note-line', t), 'more details'));
+        out.push(box);
+    }
     const wasHere = s.mind && (scene.entries.some(e => isIn(e, s.mind)) || scene.events.some(e => tookPart(e, s.mind, c.canon)));
     out.push(lensBar(c, scene.key ? `Seeing ${scene.name} through the eyes of` : 'Seeing these entries through the eyes of',
         !s.mind ? 'Everything anyone took from it. Press a face above to see one person\'s side.'

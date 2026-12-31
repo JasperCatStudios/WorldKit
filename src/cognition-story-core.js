@@ -55,7 +55,7 @@ export function storyItems(store, roster) {
         const unaware = new Set(e.unaware || []);
         const knows = [...(e.participants || []), ...(e.witnesses || []).map(w => w.id), ...(knowers.get(e.id) || [])].filter(id => id && !unaware.has(id));
         out.push({ id: e.id, text: told(e), search: eventSearchText(e, roster), date: e.date || '', order: e.story_order || 0,
-            messageId: e.source?.type === 'chat' ? e.source.messageId : null, knows: new Set(knows), event: true });
+            messageId: e.source?.type === 'chat' ? e.source.messageId : null, knows: new Set(knows), event: true, said: saidLine(e.quotes) });
     }
     for (const m of store.memories || []) {
         // A memory of an event is that event's line already; a memory of a secret one is not for the record.
@@ -64,6 +64,16 @@ export function storyItems(store, roster) {
             messageId: m.source?.type === 'chat' ? m.source.messageId : null, knows: new Set([m.holder]), event: false });
     }
     return out;
+}
+
+/** Most of a quote that goes in the record. */
+const SAID_MOST = 160;
+/** The first words said aloud in a record, as "Ichigo said: "…"", or ''. Quotes are words said, never thoughts (spoken-core.js). */
+export function saidLine(quotes) {
+    const q = (Array.isArray(quotes) ? quotes : []).find(x => clean(x?.speaker) && clean(x?.text));
+    if (!q) return '';
+    const words = clean(q.text);
+    return `${clean(q.speaker)} said: "${words.length > SAID_MOST ? `${words.slice(0, SAID_MOST).replace(/\s+\S*$/, '')}…` : words}"`;
 }
 
 const wordSet = (s) => new Set(clean(s).toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(x => x.length > 2));
@@ -109,7 +119,8 @@ export function buildStoryRecord(store, roster, { scene = [], newest = '', recen
         const others = [...new Set([...known].map(nameOf).filter(Boolean))].slice(0, 4);
         return others.length ? `nobody here knows; ${others.join(', ')} ${others.length > 1 ? 'do' : 'does'}` : 'nobody here knows';
     };
-    const lineOf = (x) => `- ${/[.!?…"']$/.test(x.text) ? x.text : `${x.text}.`} (${whoKnows(x)})`;
+    // What was said goes with the events that fit the newest message, not with those that only fill the room.
+    const lineOf = (x, said) => `- ${/[.!?…"']$/.test(x.text) ? x.text : `${x.text}.`}${said && x.said ? ` ${x.said}` : ''} (${whoKnows(x)})`;
 
     let used = tokens(STORY_HEADING) + 2;
     // How late in the story each happened: by its message, since a message can be read long after the ones that follow it.
@@ -121,11 +132,14 @@ export function buildStoryRecord(store, roster, { scene = [], newest = '', recen
     }
     const kept = [];
     const dates = new Set();
-    const add = (x, room) => {
+    const add = (x, room, said = false) => {
         const words = wordSet(x.text);
         if (kept.some(k => alike(k.words, words) >= 0.7)) return true;
-        const line = lineOf(x);
-        const cost = tokens(line) + 1 + (dates.has(x.date) ? 0 : tokens(x.date) + 1);
+        let line = lineOf(x, said);
+        const dateCost = dates.has(x.date) ? 0 : tokens(x.date) + 1;
+        // No room for what was said as well: the line alone.
+        if (said && used + tokens(line) + 1 + dateCost > room) line = lineOf(x, false);
+        const cost = tokens(line) + 1 + dateCost;
         if (used + cost > room) return false;
         used += cost;
         dates.add(x.date);
@@ -133,7 +147,7 @@ export function buildStoryRecord(store, roster, { scene = [], newest = '', recen
         return true;
     };
     const ranked = items.map(x => ({ x, s: fit(x) })).filter(r => r.s >= FIT_FLOOR).sort((a, b) => b.s - a.s || b.x.order - a.x.order);
-    for (const r of ranked) if (!add(r.x, budget * FIT_SHARE)) break;
+    for (const r of ranked) if (!add(r.x, budget * FIT_SHARE, true)) break;
     const have = new Set(kept.map(k => k.id));
     if (latest) for (const x of [...items].sort((a, b) => late.get(b.id) - late.get(a.id) || b.order - a.order)) if (!have.has(x.id) && !add(x, budget)) break;
     if (!kept.length) return none;

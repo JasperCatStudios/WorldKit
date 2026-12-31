@@ -116,6 +116,42 @@ export const isIn = (entry, who) => entry.who === who || (entry.kind === 'loop' 
 /** Whether someone was part of what happened. */
 export const tookPart = (ev, who, canon = (id) => id) => [ev.by, ...(ev.participants || []), ...(ev.secret?.owners || [])].some(p => p && canon(p) === who);
 
+/**
+ * What someone heard said in a scene, and the notes of it that are theirs to know: from what happened that they took part in
+ * or saw (not what they slept through or were kept out of), and from their own memories. With nobody given, everyone's.
+ * Quotes are words said aloud, never thoughts (spoken-core.js).
+ *
+ * @returns {{ said: { speaker: string, text: string }[], notes: string[] }} oldest first, each once
+ */
+export function heardIn(scene, who = '', canon = (id) => id) {
+    const said = [];
+    const notes = [];
+    const seen = new Set();
+    const squash = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const say = (q) => {
+        const text = String(q?.text || '').trim();
+        const speaker = String(q?.speaker || '').trim();
+        const k = squash(text);
+        if (!text || !speaker || k.length < 3 || seen.has(k)) return;
+        seen.add(k);
+        said.push({ speaker, text });
+    };
+    const there = (ev) => {
+        if (!who) return true;
+        if ((ev.unaware || []).some(id => canon(id) === who)) return false;
+        if (ev.secret) return tookPart(ev, who, canon);
+        return tookPart(ev, who, canon) || (ev.witnesses || []).some(w => w?.id && canon(w.id) === who);
+    };
+    for (const ev of [...(scene?.events || [])].sort((a, b) => (a.story_order || 0) - (b.story_order || 0))) {
+        if (!there(ev)) continue;
+        for (const q of ev.quotes || []) say(q);
+        const note = String(ev.narrative || '').trim();
+        if (note && !notes.includes(note)) notes.push(note);
+    }
+    for (const e of scene?.entries || []) if (e.kind === 'memory' && (!who || e.who === who)) for (const q of e.r?.quotes || []) say(q);
+    return { said, notes };
+}
+
 /* ---- order and filters ----------------------------------------------------------------- */
 
 const newer = (a, b) => b.at - a.at || b.order - a.order;

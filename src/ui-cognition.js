@@ -7,7 +7,7 @@ import { cognitionRevision } from './cognition-rev.js';
 import { buildCognitionSoFarBox } from './ui-cognition-sofar.js';
 import { renderRecord, scenesToLookAt, openRecordAt } from './ui-cognition-record.js';
 import { renderMinds, mindsShown, askForScene } from './ui-cognition-scenes.js';
-import { SOFAR_CHANGED_EVENT } from './cognition-sofar.js';
+import { SOFAR_CHANGED_EVENT, SOFAR_SENT_EVENT } from './cognition-sofar.js';
 import { buildCognitionSettingsBox, buildCognitionReadingBox, buildCognitionPlacesBox } from './ui-cognition-settings.js';
 import { buildCognitionTidyBox } from './ui-cognition-tidy.js';
 import { buildFamiliesBox } from './ui-cognition-kin.js';
@@ -219,6 +219,7 @@ export function renderCognitionView(view) {
         eventSource.on(event_types.PERSONA_CHANGED, laterRedraw);
         // Its writing says how far it is without changing Cognition.
         eventSource.on(SOFAR_CHANGED_EVENT, () => { if (tab === 'record') laterRedraw(); });
+        eventSource.on(SOFAR_SENT_EVENT, () => { if (tab === 'record') laterRedraw(); });
     }
     // A drawing for the settings search (off screen) must not cancel the real screen's redraw.
     if (view === currentView) {

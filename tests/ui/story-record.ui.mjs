@@ -257,3 +257,80 @@ test('on a phone the same, by touch, and no keyboard comes up over what was not 
     once();
     t.setDevice('desktop');
 });
+
+/* ---- the timeline, the readout and the macro (Jessica, Dec 31) ---------------------------------------------- */
+
+const { promptSteps } = await t.load('src/tag-filter.js');
+/** A reply goes out: the record is set, and the prompt's copy of the chat goes through the steps. */
+const reply = async () => { F.applySoFar(); const copy = globalThis.__ctx.chat.filter(m => !m.is_system).map(m => ({ ...m })); for (const step of promptSteps) step(copy); await settle(400); return copy; };
+
+test('the record is sent as a timeline, and the readout says what the last reply sent', async () => {
+    await start();
+    const copy = await reply();
+    const sent = globalThis.__prompts.worldkit_story_so_far;
+    assert.match(sent, /^\[THE STORY SO FAR, one entry per scene/);
+    assert.match(sent, /\n\n• Date: Monday, March 2, 1182\n {2}Who: Oswin, Maribel\n {2}What happened: Oswin took a room at the inn\./);
+    assert.match(sent, /\n\n• Date: Monday, March 4, 1182\n {2}What happened: They crossed the river in a storm\.$/, 'nobody named, no Who line');
+    assert.equal(sent.split('\n\n').length, 4, 'the heading and one entry for each of the three scenes');
+    assert.equal(copy.length, 42, 'the thirty messages in the record are left out');
+    renderCognitionView(view); await settle();
+    const usage = rec().querySelector('.snpc-rec-usage');
+    assert.match(usage.textContent, /Last reply: 42 messages sent word for word \(about [\d,]+ tokens\), 30 older ones left out, and the record took about \d+ tokens/);
+    assert.match(usage.textContent, /Full scenes: 3 entries/);
+    globalThis.__popups = [];
+    try {
+        await press(btn('See what is sent', usage));
+        assert.equal(globalThis.__popups.length, 1);
+        assert.equal(globalThis.__popups[0].content.textContent, F.soFarPreview());
+        await globalThis.__popups[0].completeCancelled();
+    } finally { delete globalThis.__popups; }
+    once();
+});
+
+/** The record's settings as they are now: each read makes them anew, so a change goes on the newest. */
+const so = () => C.cognitionSettings().soFar;
+
+test('macro only sends the record where {{cognition_record}} is, and still leaves the old messages out', async () => {
+    await start();
+    so().where = 'macro';
+    try {
+        const copy = await reply();
+        assert.ok(!globalThis.__prompts.worldkit_story_so_far, 'nothing is put in the prompt by itself');
+        assert.equal(copy.length, 42);
+        assert.match(F.soFarPreview(), /What happened: Maribel mended the wheel/);
+        renderCognitionView(view); await settle();
+        assert.match(rec().querySelector('.snpc-rec-usage').textContent, /only where \{\{cognition_record\}\} is/);
+    } finally { so().where = 'start'; }
+});
+
+test('with hiding on, what the record covers is hidden in the chat, shown again when its scene goes, and what you hid stays hidden', async () => {
+    await start();
+    const { chat, chatMetadata } = globalThis.__ctx;
+    chat[50].is_system = true;
+    try {
+        assert.deepEqual(await F.syncHidden(), { hid: 0, showed: 0 }, 'off: nothing is hidden');
+        so().hide = true;
+        assert.deepEqual(await F.syncHidden(), { hid: 30, showed: 0 });
+        assert.equal(chat.slice(0, 30).every(m => m.is_system), true);
+        assert.equal(chat.slice(30, 50).some(m => m.is_system), false);
+        assert.equal(chatMetadata.worldkit_record_hidden.length, 30);
+        F.removeSoFarPart(ids[0]);
+        await F.syncHidden();
+        assert.equal(chat.slice(0, 10).some(m => m.is_system), false, 'its messages are shown again');
+        assert.equal(chat.slice(10, 30).every(m => m.is_system), true);
+        so().hide = false;
+        await F.syncHidden();
+        assert.equal(chat.slice(0, 50).some(m => m.is_system), false, 'off again: all of them are shown');
+        assert.equal(chat[50].is_system, true, 'the one you hid yourself stays hidden');
+    } finally { so().hide = false; chat[50].is_system = false; await F.syncHidden(); }
+});
+
+test('the newest messages kept whole can be counted in messages', async () => {
+    await start();
+    Object.assign(so(), { keepBy: 'messages', keepMessages: 60 });
+    try {
+        assert.equal(F.soFarStatus().due, 0, 'the newest sixty stay whole, and the twelve before them are in the record already');
+        so().keepMessages = 20;
+        assert.ok(F.soFarStatus().due >= 1, 'with twenty, more is due to be written');
+    } finally { Object.assign(so(), { keepBy: 'tokens', keepMessages: 40 }); }
+});
