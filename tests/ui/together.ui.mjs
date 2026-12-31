@@ -81,8 +81,9 @@ for (const device of ['desktop', 'phone']) {
 
 test('a form open in the menu outlives replies read behind it, and saves once', async () => {
     await start(); await openMinds();
-    await press(t.button(menu.querySelector('.snpc-cog-who'), 'Change')); await press(by('.snpc-cog-tile, .snpc-cog-person', 'Mira'));
-    await press(t.button(menu.querySelector('.snpc-cog-who'), 'Add')); await press(t.button(menu.querySelector('.snpc-cog-add'), 'A memory'));
+    // Design B: whose eyes are picked by the faces of who was here, and what is written goes in under the entries.
+    await press(by('.snpc-cog-here .snpc-cog-tile', 'Mira'));
+    await press(t.button(menu.querySelector('.snpc-cog-add'), 'A memory'));
     const title = () => menu.querySelector('.snpc-cog-editing input.text_pole');
     type(title(), 'The bell'); readScene(5, 'Old Mill'); await settle(2000); assert.equal(title().value, 'The bell');
     title().blur(); await settle(1500); readScene(7, 'Bell Tower'); await settle(2000);
@@ -120,7 +121,7 @@ test('another chat with the menu open shows that chat, and nothing of the last o
 
 test('another persona: the menu says who is you now', async () => {
     await start(); C.changeCognition(s => { addRecord(s, 'moment', { from: mira, to: C.currentPlayerId(), text: 'Mira thanked You', source: src(3) }); });
-    await openMinds(); await press(by('.snpc-cog-seg button', 'Characters'));
+    await openMinds(); await press(by('.snpc-cog-seg button', 'People'));
     const you = () => all('.snpc-cog-spine .snpc-cog-person').filter(b => /Your character/.test(b.textContent)).length;
     const was = menu.querySelector('.snpc-cog-spine').textContent; assert.equal(you(), 1);
     globalThis.__ctx.user_avatar = 'other.png'; await bus.emit('PERSONA_CHANGED', 'other.png'); await settle(2000);
