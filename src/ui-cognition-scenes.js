@@ -57,6 +57,7 @@ const fresh = (chatId) => ({
     acts: false, deleting: false,
     // forgetting: '', or 'scene|<id>' / 'all|<id>': the box that clears this scene, or every scene, from that person's mind.
     forgetting: '',
+    // adding: false, or { kind, who, scene }: the Add your own page.
 });
 let S = fresh('');
 /** Where to go once the page is drawn: another part of WorldKit asked for it, maybe before the chat's entries are laid out. */
@@ -74,7 +75,8 @@ export function mindsShown() {
     const s = state();
     // Each step of adding someone to a scene is a page of its own: a kept row would still offer the step before.
     const j = s.joining ? `joining ${s.joining.scene} ${s.joining.id} ${s.joining.how} ${s.joining.side}` : '';
-    return [s.by, s.mind, s.scene, s.about, s.page, s.picking, j, s.writing, s.acts, s.deleting, s.forgetting].join('|');
+    const add = s.adding ? `adding ${s.adding.kind} ${s.adding.who} ${s.adding.scene}` : '';
+    return [s.by, s.mind, s.scene, s.about, s.page, s.picking, j, s.writing, s.acts, s.deleting, s.forgetting, add].join('|');
 }
 
 /** Whose mind is shown, or '' for everyone's. */
@@ -585,62 +587,82 @@ function sideForm(c) {
 
 /* ---- adding by hand ---------------------------------------------------------------------- */
 
+/** Puts what was just added in view: its scene, in that person's mind, with the entry open. */
+function landedAt(c, who) {
+    const s = S;
+    return (kind, rec) => {
+        // The store of now: a change puts a new copy in place of the one this page was drawn from.
+        const at = rec && findRecord(layOut(cognitionStore(), c.roster), kind, rec.id, who);
+        s.adding = false;
+        if (!at) { c.redraw(); return; }
+        s.by = 'activity'; s.scene = at.scene; s.page = true; s.open.add(at.entry);
+        if (s.mind !== who) s.mind = who;
+        if (s.kind && s.kind !== kind) s.kind = '';
+        s.filters = {}; s.query = '';
+    };
+}
+
+/**
+ * The form that writes one kind of entry into someone's mind. here: the place and day it goes under ({} for no scene); sceneKey: the
+ * scene whose events come first where something known is picked; cancel: after the form is taken away.
+ */
+function addForm(c, kind, who, { here = {}, sceneKey = null, landed, cancel }) {
+    const { store, people } = c;
+    const name = c.nameOf(who);
+    const host = el('div', 'snpc-cog-editing');
+    // An open form is kept through a redraw, so it goes first.
+    const close = () => { host.remove(); cancel(); };
+    const form = (fields, values, onSave) => { host.append(buildForm(fields, values, { people, saveLabel: 'Add', onSave, onCancel: close })); return host; };
+    if (kind === 'memory') return form(MEMORY_FIELDS, { type: 'experience', importance: 50, ...here }, (data) => landed('memory', addByHand('memory', { ...data, holder: who })));
+    if (kind === 'knowledge') return knowledgeForm(c, who, { host, here, sceneKey, landed, close });
+    if (kind === 'secret') {
+        return form(SECRET_FIELDS, { kind: 'event', truth: 'true', owners: [who], participants: [who], ...here }, ({ owners, ...rest }) => {
+            const ev = addByHand('event', { ...rest, secret: { owners: owners.length ? owners : [who] } });
+            // Whoever keeps a secret knows it.
+            for (const id of (ev?.secret?.owners || []).filter(x => !isPlayerId(x))) addByHand('knowledge', { holder: id, event_id: ev.id, awareness: 'full', method: 'participant', confidence: 100 });
+            landed('secret', ev);
+        });
+    }
+    if (kind === 'loop') {
+        return form(LOOP_FIELDS, { kind: 'promise', owes: who }, (data) => {
+            if (!data.text) throw new Error('Write what is left open first.');
+            landed('loop', addByHand('loop', { ...data, aware: [...data.aware, who] }));
+        });
+    }
+    // How they see someone: who first, then their side of it.
+    host.append(el('b', '', `How ${name} sees…`), personPicker({ ...people, people: people.people.filter(p => c.canon(p.id) !== who) }, '', {
+        placeholder: 'Type a name…', onChange: (id) => {
+            if (!id) return;
+            const to = c.canon(id);
+            const rel = findRelationship(store, who, to);
+            host.replaceChildren(el('b', '', `How ${name} sees ${c.nameOf(to)}`), buildForm(SIDE_FIELDS, rel || {}, {
+                people, saveLabel: rel ? 'Save' : 'Add', onCancel: close,
+                onSave: ({ moment, ...side }) => { setRelationshipByHand(who, to, side, { asMoment: moment }); landed('relationship', findRelationship(cognitionStore(), who, to)); },
+            }));
+        },
+    }), button('Cancel', close));
+    return host;
+}
+
 /** What can be written into the shown mind by hand, under its entries; each opens its form in its place. */
 function writeRow(c) {
     const s = S;
-    const { store, roster, people } = c;
     const who = s.mind;
     const name = c.nameOf(who);
     const scene = c.laid.scenes.get(c.scene);
     // What is written down while a scene is open belongs to it, unless the form says otherwise.
-    const here = scene?.key && !scene.activity ? { place: scene.events.find(e => e.place)?.place || scene.entries.find(e => e.r.place)?.r.place || '', date: scene.day } : {};
+    const here = hereOf(scene);
     const box = el('div', 'snpc-cog-panel snpc-cog-add snpc-cog-write');
-    const landed = (kind, rec) => {
-        // The store of now: a change puts a new copy in place of the one this page was drawn from.
-        const at = rec && findRecord(layOut(cognitionStore(), roster), kind, rec.id, who);
-        if (!at) return;
-        s.by = 'activity'; s.scene = at.scene; s.page = true; s.open.add(at.entry);
-        if (s.kind && s.kind !== kind) s.kind = '';
-        s.filters = {}; s.query = '';
+    const open = (kind) => {
+        s.adding = false;
+        const node = addForm(c, kind, who, { here, sceneKey: c.scene, landed: landedAt(c, who), cancel: () => c.redraw() });
+        box.replaceWith(node);
+        node.querySelector('input, textarea, select')?.focus?.({ preventScroll: true });
     };
-    const form = (fields, values, onSave) => {
-        const host = el('div', 'snpc-cog-editing');
-        host.append(buildForm(fields, values, { people, saveLabel: 'Add', onSave, onCancel: () => { host.remove(); c.redraw(); } }));
-        return host;
-    };
-    const open = (node) => { s.adding = false; box.replaceWith(node); node.querySelector('input, textarea, select')?.focus?.({ preventScroll: true }); };
     const row = (words, iconName, run, title = '', danger = false) => { const b = button(words, run, { icon: iconName, title, danger }); box.append(b); };
     const player = isPlayerId(who);
     box.append(el('b', 'snpc-cog-panel-title', scene?.key ? `Write into ${name}'s mind for ${scene.name}` : `Write into ${name}'s mind`));
-    if (!player) {
-        row('A memory', 'fa-brain', () => open(form(MEMORY_FIELDS, { type: 'experience', importance: 50, ...here }, (data) => landed('memory', addByHand('memory', { ...data, holder: who })))));
-        row('Something they know', 'fa-book-open', () => open(knowledgeForm(c, here, landed)));
-    }
-    row('How they see someone', 'fa-people-arrows', () => {
-        const host = el('div', 'snpc-cog-editing');
-        host.append(el('b', '', `How ${name} sees…`), personPicker({ ...people, people: people.people.filter(p => c.canon(p.id) !== who) }, '', {
-            placeholder: 'Type a name…', onChange: (id) => {
-                if (!id) return;
-                const to = c.canon(id);
-                const rel = findRelationship(store, who, to);
-                host.replaceChildren(el('b', '', `How ${name} sees ${c.nameOf(to)}`), buildForm(SIDE_FIELDS, rel || {}, {
-                    people, saveLabel: rel ? 'Save' : 'Add', onCancel: () => { host.remove(); c.redraw(); },
-                    onSave: ({ moment, ...side }) => { setRelationshipByHand(who, to, side, { asMoment: moment }); landed('relationship', findRelationship(cognitionStore(), who, to)); },
-                }));
-            },
-        }), button('Cancel', () => { host.remove(); c.redraw(); }));
-        open(host);
-    });
-    row('A secret', 'fa-user-secret', () => open(form(SECRET_FIELDS, { kind: 'event', truth: 'true', owners: [who], participants: [who], ...here }, ({ owners, ...rest }) => {
-        const ev = addByHand('event', { ...rest, secret: { owners: owners.length ? owners : [who] } });
-        // Whoever keeps a secret knows it.
-        for (const id of (ev?.secret?.owners || []).filter(x => !isPlayerId(x))) addByHand('knowledge', { holder: id, event_id: ev.id, awareness: 'full', method: 'participant', confidence: 100 });
-        landed('secret', ev);
-    })));
-    row('Unfinished business', 'fa-hourglass-half', () => open(form(LOOP_FIELDS, { kind: 'promise', owes: who }, (data) => {
-        if (!data.text) throw new Error('Write what is left open first.');
-        landed('loop', addByHand('loop', { ...data, aware: [...data.aware, who] }));
-    })));
+    for (const [kind, words, iconName] of ADD_KINDS) if (!(player && NOT_FOR_PLAYER.has(kind))) row(words, iconName, () => open(kind));
     box.append(el('b', 'snpc-cog-panel-title', `All of ${name}`));
     row(`Save ${name}'s mind as a file`, 'fa-file-export', () => { s.adding = false; c.redraw(); c.savePerson(who); }, `Save what ${name} remembers, knows and feels as a file`);
     if (!player) row(`Forget ${name} in this chat`, 'fa-eraser', () => c.forgetPerson(who), `Takes ${name} out of this chat's Cognition. It asks first.`, true);
@@ -648,18 +670,16 @@ function writeRow(c) {
 }
 
 /** Something someone knows: of what is kept already, the open scene's first, or something new. */
-function knowledgeForm(c, here, landed) {
+function knowledgeForm(c, who, { host, here, sceneKey, landed, close }) {
     const { store, people } = c;
-    const who = S.mind;
-    const host = el('div', 'snpc-cog-editing');
     const pickEv = el('select', 'text_pole');
     pickEv.append(new Option('Something new (write it below)', ''));
-    const inScene = new Set((c.laid.scenes.get(c.scene)?.events || []).map(e => e.id));
+    const inScene = new Set((c.laid.scenes.get(sceneKey)?.events || []).map(e => e.id));
     const all = [...store.events].sort((a, b) => Number(inScene.has(b.id)) - Number(inScene.has(a.id)) || b.story_order - a.story_order);
     for (const e of all) pickEv.append(new Option(e.summary.slice(0, 90) || e.id, e.id));
     const slot = el('div');
     const draw = () => slot.replaceChildren(buildForm(pickEv.value ? KNOWLEDGE_FIELDS : [...EVENT_FIELDS, ...KNOWLEDGE_FIELDS], { kind: 'event', truth: 'true', awareness: 'full', method: 'witness', confidence: 80, ...here }, {
-        people, saveLabel: 'Add', onCancel: () => { host.remove(); c.redraw(); },
+        people, saveLabel: 'Add', onCancel: close,
         onSave: (data) => {
             const id = pickEv.value || addByHand('event', {
                 summary: data.summary, kind: data.kind, truth: data.truth, by: data.by, narrative: data.narrative, quotes: data.quotes, participants: data.participants, place: data.place, date: data.date,
@@ -676,6 +696,92 @@ function knowledgeForm(c, here, landed) {
     host.append(label, slot);
     draw();
     return host;
+}
+
+/* ---- adding your own, from the top of the list (Jessica, Dec 31) ------------------------------------------------- */
+
+const ADD_KINDS = [
+    ['memory', 'A memory', 'fa-brain', 'Something they remember'],
+    ['knowledge', 'Something they know', 'fa-book-open', 'A fact, a rumour, or a lie they believe'],
+    ['secret', 'A secret', 'fa-user-secret', 'Something they keep from others'],
+    ['relationship', 'How they see someone', 'fa-people-arrows', 'Their side of a relationship'],
+    ['loop', 'Unfinished business', 'fa-hourglass-half', 'A promise, a debt, a plan left open'],
+];
+/** Your own character keeps no memories or knowledge of their own here. */
+const NOT_FOR_PLAYER = new Set(['memory', 'knowledge']);
+/** What goes under a scene: the place and day its entries carry. */
+function hereOf(scene) {
+    return scene?.key && !scene.activity ? { place: scene.events.find(e => e.place)?.place || scene.entries.find(e => e.r.place)?.r.place || '', date: scene.day } : {};
+}
+
+/** "Add your own": what it is, whose mind, which scene, then the form. */
+function addPage(c) {
+    const s = S;
+    const a = s.adding;
+    const close = () => { s.adding = false; c.redraw(); };
+    const out = [];
+    const top = el('div', 'snpc-cog-page-top');
+    top.append(pageHead('Add your own', 'Write something into someone\'s mind yourself. It is kept as yours, and the story reads it like anything else.'));
+    const cancel = button('Cancel', close, { icon: 'fa-xmark' });
+    cancel.dataset.focus = 'add cancel';
+    top.append(cancel);
+    out.push(top);
+    // 1. What it is.
+    const what = rowsBox('snpc-cog-panel snpc-cog-add-step', [el('b', 'snpc-cog-panel-title', '1. What is it?')]);
+    const kinds = rowsBox('snpc-cog-add-kinds', ADD_KINDS.map(([id, words, iconName, small]) => {
+        const b = press(`snpc-cog-add-kind${a.kind === id ? ' is-on' : ''}`, `add kind ${id}`, () => { a.kind = id; if (NOT_FOR_PLAYER.has(id) && isPlayerId(a.who)) a.who = ''; c.redraw(); });
+        b.setAttribute('aria-pressed', String(a.kind === id));
+        b.append(icon(iconName), twoLines(words, small));
+        return b;
+    }));
+    what.append(kinds);
+    out.push(what);
+    if (!a.kind) return out;
+    // 2. Whose mind.
+    const who = rowsBox('snpc-cog-panel snpc-cog-add-step', [el('b', 'snpc-cog-panel-title', a.kind === 'secret' ? '2. Who keeps it?' : a.kind === 'loop' ? '2. Who owes it, or left it open?' : '2. Whose mind?')]);
+    const count = countsOf(c);
+    const ids = [...new Set([...(a.who ? [a.who] : []), ...peopleHere(c), ...[...count].sort((x, y) => y[1] - x[1]).map(x => x[0])])]
+        .filter(id => !(NOT_FOR_PLAYER.has(a.kind) && isPlayerId(id))).slice(0, 12);
+    who.append(rowsBox('snpc-cog-wall', ids.map(id => {
+        const b = press(`snpc-cog-tile${a.who === id ? ' is-on' : ''}`, `add who ${id}`, () => { a.who = id; c.redraw(); });
+        b.setAttribute('aria-pressed', String(a.who === id));
+        const words = el('span', 'snpc-cog-tile-words');
+        words.append(el('b', '', c.nameOf(id)));
+        const under = isPlayerId(id) ? 'Your character' : groupOf(c, id);
+        if (under) words.append(el('small', '', under));
+        b.append(face(c, id), words);
+        return b;
+    })));
+    const find = el('div', 'snpc-cog-add-find');
+    find.append(el('small', 'notes', 'Someone else:'), personPicker({ ...c.people, people: (c.people?.people || []).filter(p => !(NOT_FOR_PLAYER.has(a.kind) && isPlayerId(c.canon(p.id)))) }, '', {
+        placeholder: 'Type a name…', onChange: (id) => { if (id) { a.who = c.canon(id); c.redraw(); } },
+    }));
+    who.append(find);
+    out.push(who);
+    if (!a.who) return out;
+    // 3. Which scene, for what has a place and a day.
+    const placed = ['memory', 'knowledge', 'secret'].includes(a.kind);
+    let scene = null;
+    if (placed) {
+        const step = rowsBox('snpc-cog-panel snpc-cog-add-step', [el('b', 'snpc-cog-panel-title', '3. Which scene?')]);
+        const pick = el('select', 'text_pole');
+        pick.setAttribute('aria-label', 'Which scene');
+        pick.dataset.focus = 'add scene';
+        pick.append(new Option('No scene (what they always knew, or from before the story)', ''));
+        const list = [...c.laid.scenes.values()].filter(x => x.key && !x.activity).sort((x, y) => y.at - x.at);
+        for (const x of list) pick.append(new Option(join(x.name, x.day), x.key));
+        pick.value = list.some(x => x.key === a.scene) ? a.scene : '';
+        pick.addEventListener('change', () => { a.scene = pick.value; c.redraw(); });
+        step.append(pick, el('small', 'notes', 'It is put in the scene whose place and day it has. You can change both in the form.'));
+        out.push(step);
+        scene = c.laid.scenes.get(pick.value) || null;
+    }
+    // 4. The form.
+    const step = el('div', 'snpc-cog-panel snpc-cog-add-step');
+    step.append(el('b', 'snpc-cog-panel-title', `${placed ? 4 : 3}. Write it`));
+    step.append(addForm(c, a.kind, a.who, { here: hereOf(scene), sceneKey: scene?.key ?? null, landed: landedAt(c, a.who), cancel: close }));
+    out.push(step);
+    return out;
 }
 
 /* ---- the list on the left ---------------------------------------------------------------- */
@@ -754,7 +860,11 @@ function spine(c, { scenes, people }) {
     filter.dataset.focus = 'filter';
     filter.setAttribute('aria-expanded', String(s.filtering));
     tools.append(input);
-    const out = [seg, tools, filter];
+    const add = button('Add your own', () => { Object.assign(s, { adding: { kind: '', who: s.mind || '', scene: s.by === 'activity' && c.scene ? c.scene : '' }, page: true, picking: false, joining: null }); c.redraw(); toPage(c); }, { icon: 'fa-plus', title: 'Write a memory, something someone knows, a secret, how someone sees someone, or unfinished business' });
+    add.classList.add('snpc-cog-add-own');
+    if (s.adding) add.classList.add('is-on');
+    add.dataset.focus = 'add your own';
+    const out = [seg, add, tools, filter];
     if (s.filtering) out.push(filterPanel(c));
     // The list follows the mind that is shown: say so, with the way back to everyone's (Jessica, Dec 31).
     if (s.mind) {
@@ -1249,6 +1359,7 @@ export function renderMinds(body, ctx) {
         c.about = s.about ?? people[0]?.id ?? null;
         page = aboutPage(c, arrange(entries.filter(e => (c.about ? e.about.includes(c.about) : !e.about.length)), s.order, c.o));
     }
+    if (s.adding) page = addPage(c);
     const two = rowsBox(`snpc-cog-scenes${s.page ? ' is-page' : ''}`, [spine(c, { scenes, people }), rowsBox('snpc-cog-page', page)]);
     body.append(two);
 }
