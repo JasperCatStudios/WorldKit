@@ -80,16 +80,16 @@ export function loopCard({ roster, people, buildForm, button, swapIn, sourceWord
     foot.append(el('small', 'notes', sourceWords(loop)));
     const acts = el('span', 'snpc-cog-acts');
     if (loop.status === 'open') {
-        acts.append(button('', () => { const s = settleRow(loop, button, () => s.remove()); row.append(s); }, { icon: 'fa-flag-checkered', title: 'Settle: kept, broken, dropped or ran out' }));
-        acts.append(button('', () => editByHand('loop', loop.id, { pinned: !loop.pinned }), { icon: 'fa-thumbtack', title: loop.pinned ? 'Unpin' : 'Pin: always send while open' }));
+        acts.append(button('Settle', () => { const s = settleRow(loop, button, () => s.remove()); row.append(s); }, { icon: 'fa-flag-checkered', title: 'Settle: kept, broken, dropped or ran out' }));
+        acts.append(button(loop.pinned ? 'Unpin' : 'Pin', () => editByHand('loop', loop.id, { pinned: !loop.pinned }), { icon: 'fa-thumbtack', title: loop.pinned ? 'Unpin' : 'Pin: always send while open' }));
     } else {
-        acts.append(button('', () => settleLoopByHand(loop.id, 'open'), { icon: 'fa-rotate-left', title: 'Open it again' }));
+        acts.append(button('Open again', () => settleLoopByHand(loop.id, 'open'), { icon: 'fa-rotate-left', title: 'Open it again' }));
     }
-    acts.append(button('', () => swapIn(row, back => buildForm(LOOP_FIELDS, loop, {
+    acts.append(button('Edit', () => swapIn(row, back => buildForm(LOOP_FIELDS, loop, {
         people, onSave: (data) => editByHand('loop', loop.id, data), onCancel: back,
     })), { icon: 'fa-pen', title: 'Edit' }));
-    if (loop.source.type === 'chat') acts.append(button('', () => removeLoop(loop.id), { icon: 'fa-arrow-rotate-left', title: 'Undo: take back what the reader added' }));
-    acts.append(button('', () => removeLoop(loop.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
+    if (loop.source.type === 'chat') acts.append(button('Take back', () => removeLoop(loop.id), { icon: 'fa-arrow-rotate-left', title: 'Undo: take back what the reader added' }));
+    acts.append(button('Delete', () => removeLoop(loop.id), { icon: 'fa-trash', title: 'Delete this unfinished business', danger: true }));
     foot.append(acts);
     row.append(foot);
     return row;

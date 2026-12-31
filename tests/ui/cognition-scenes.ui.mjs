@@ -48,7 +48,13 @@ const sceneOn = () => view.querySelector('.snpc-cog-scene.is-on b')?.textContent
 const groups = () => q('.snpc-cog-page .snpc-cog-fold').map(b => `${b.querySelector('b').textContent} ${b.querySelector('.snpc-cog-fold-count').textContent}`);
 const titles = () => q('.snpc-cog-page .snpc-cog-entry-title').map(x => x.textContent);
 const mind = () => view.querySelector('.snpc-cog-who h4').textContent;
-const into = async (name) => { await press(t.button(view.querySelector('.snpc-cog-who'), 'Change')); await press(by('.snpc-cog-tile, .snpc-cog-person', name)); };
+/** Design B (Dec 31): a face of who was here, else "Someone else" and a name. */
+const into = async (name) => {
+    const here = q('.snpc-cog-here .snpc-cog-tile').find(b => !/is-(add|other|all)/.test(b.className) && b.textContent.includes(name));
+    if (here) return press(here);
+    await press(by('.snpc-cog-here .snpc-cog-tile', 'Someone else'));
+    await press(by('.snpc-cog-picker-page .snpc-cog-tile, .snpc-cog-picker-page .snpc-cog-person', name));
+};
 const type = async (box, words) => { box.focus(); box.value = words; t.fire(box, 'input'); await settle(); };
 const once = () => { for (const s of ['.snpc-cog-top', '.snpc-cog-tabs', '.snpc-cog-gear', '.snpc-cog-who', '.snpc-cog-spine', '.snpc-cog-page']) assert.equal(q(s).length, 1, `${s} once`); };
 
@@ -90,7 +96,7 @@ test('two of one name stay two: each has its own row, with its group', async () 
 
 test('by character: who the entries are about, what several know in one line, and the way to the scene', async () => {
     await start((s) => { few(s); const e = s.events[0]; for (const id of [mar, tam]) addRecord(s, 'knowledge', { holder: id, event_id: e.id, method: 'told', source: src(1) }); });
-    await press(by('.snpc-cog-seg button', 'Characters'));
+    await press(by('.snpc-cog-seg button', 'People'));
     await press(by('.snpc-cog-person', 'Maribel'));
     assert.ok(titles().includes('Oswin: Old friend'), 'seen now as');
     const known = q('.snpc-cog-page .snpc-cog-entry').filter(x => x.textContent.includes('mended the wheel') && x.textContent.includes('Known to'));
@@ -111,7 +117,7 @@ test('by character in one mind: the page says whose mind it is, a cover story sh
     };
     await start(cover);
     await into('Maribel');
-    await press(by('.snpc-cog-seg button', 'Characters'));
+    await press(by('.snpc-cog-seg button', 'People'));
     assert.ok(view.querySelector('.snpc-cog-about-note').textContent.includes('Maribel'), 'the list says whose entries these are');
     await press(by('.snpc-cog-spine .snpc-cog-person', 'Tamsin'));
     assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'Tamsin, in Maribel\'s mind');
@@ -203,7 +209,7 @@ test('what is added for someone lands in the open scene and opens there', async 
     await start(few);
     await press(by('.snpc-cog-scene', 'The Old Mill'));
     await into('Oswin');
-    await press(t.button(view.querySelector('.snpc-cog-who'), 'Add'));
+    assert.match(view.querySelector('.snpc-cog-add .snpc-cog-panel-title').textContent, /Write into Oswin's mind for The Old Mill/);
     await press(t.button(view.querySelector('.snpc-cog-add'), 'A memory'));
     const [title] = q('.snpc-cog-editing input.text_pole');
     title.value = 'The river'; t.fire(title, 'input');
@@ -267,15 +273,13 @@ test('on a phone the list and the scene are two pages', async () => {
     assert.ok(!box().classList.contains('is-page'));
 });
 
-/* Adding someone to a scene (Jessica, Dec 30): the + at the end of "In this scene", one form, and their side of it. */
-const banner = () => view.querySelector('.snpc-cog-picking-scene');
+/* Adding someone to a scene (Jessica, Dec 30): the + among the faces of who was here (design B, Dec 31), one form, and their side of it. */
+const hereTiles = () => q('.snpc-cog-here .snpc-cog-tile');
 const openJoin = async (scene) => {
     await press(by('.snpc-cog-scene', scene));
-    await press(t.button(view.querySelector('.snpc-cog-who'), 'Change'));
-    const wall = q('.snpc-cog-sub-title').find(h => h.textContent === 'In this scene').nextElementSibling;
-    const tiles = [...wall.querySelectorAll('.snpc-cog-tile')];
-    assert.ok(tiles.at(-1).classList.contains('is-add'), 'the + is last in the row');
-    await press(tiles.at(-1));
+    const tiles = hereTiles();
+    assert.ok(tiles.at(-2).classList.contains('is-add'), 'the + is next to last, before Someone else');
+    await press(tiles.at(-2));
 };
 const pickPerson = async (name) => {
     const input = view.querySelector('.snpc-cog-join input.text_pole');
@@ -285,23 +289,87 @@ const pickPerson = async (name) => {
     t.fire(row, 'mousedown'); await settle();
 };
 const choice = (words) => q('.snpc-cog-join .snpc-cog-choice').find(b => b.textContent === words);
+const lens = () => view.querySelector('.snpc-cog-lens').textContent;
 
-test('Change says which scene it is for, and Back to scene closes it', async () => {
+test('who was here is on the scene: a face shows their side, someone else is found by name, and the list says whose it follows', async () => {
     await start(few);
     await press(by('.snpc-cog-scene', 'The Old Mill'));
-    await press(t.button(view.querySelector('.snpc-cog-who'), 'Change'));
-    assert.equal(banner().querySelector('b').textContent, 'Changing who sees: The Old Mill');
-    assert.equal(banner().querySelector('small').textContent, 'May 2 · message 1');
-    assert.ok(banner().compareDocumentPosition(view.querySelector('.snpc-cog-picker-head')) & 4, 'the banner stands above the search');
-    await press(t.button(banner(), 'Back to scene'));
+    assert.equal(view.querySelector('.snpc-cog-here .snpc-cog-panel-title').textContent, 'Who was here');
+    assert.deepEqual(hereTiles().map(b => b.querySelector('b').textContent), ['Everyone', 'Oswin', 'Maribel', 'Add someone', 'Someone else']);
+    assert.match(lens(), /Seeing The Old Mill through the eyes of.*Everyone there/);
+    await press(by('.snpc-cog-here .snpc-cog-tile', 'Oswin'));
+    assert.equal(mind(), 'Oswin');
+    assert.match(lens(), /Only what Oswin remembers and knows of it\. Nothing in the story changes\./);
+    assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'The Old Mill', 'the scene stays');
+    assert.ok(titles().includes('The wheel'));
+    assert.ok(q('.snpc-cog-entry').length, 'entries are there');
+    assert.match(view.querySelector('.snpc-cog-mind-note').textContent, /Only scenes with something of Oswin's/);
+    await press(t.button(view.querySelector('.snpc-cog-mind-note'), 'Show everyone'));
+    assert.equal(mind(), 'Everyone there');
+    await press(by('.snpc-cog-here .snpc-cog-tile', 'Someone else'));
+    await type(view.querySelector('.snpc-cog-picker-page input'), 'Tams');
+    assert.equal(d.activeElement, view.querySelector('.snpc-cog-picker-page input'), 'the caret stays in the box');
+    await press(by('.snpc-cog-picker-page .snpc-cog-person', 'Tamsin'));
+    assert.equal(mind(), 'Tamsin');
     assert.equal(q('.snpc-cog-picker-page').length, 0);
-    assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'The Old Mill');
+    once();
+});
+
+test('a scene is deleted from its actions, after a box that says what goes and what stays', async () => {
+    await start(few);
+    await press(by('.snpc-cog-scene', 'The Old Mill'));
+    await press(t.button(view.querySelector('.snpc-cog-page-top'), 'Scene actions'));
+    assert.ok(t.button(view.querySelector('.snpc-cog-scene-acts'), 'Read or fix the story record'));
+    await press(t.button(view.querySelector('.snpc-cog-scene-acts'), 'Delete this scene'));
+    const box = () => view.querySelector('.snpc-cog-delete-scene');
+    assert.equal(box().querySelector('.snpc-cog-panel-title').textContent, 'Delete The Old Mill?');
+    assert.match(box().querySelector('.snpc-cog-delete-goes').textContent, /1 event, 1 memory, 1 thing known, 1 moment/);
+    assert.match(box().querySelector('.snpc-cog-delete-stays').textContent, /Message 1 in the chat/);
+    assert.match(box().textContent, /can't be undone/);
+    await press(t.button(box(), 'Keep it'));
+    assert.equal(q('.snpc-cog-delete-scene').length, 0);
+    assert.equal(C.cognitionStore().events.length, 2, 'nothing went');
+    await press(t.button(view.querySelector('.snpc-cog-page-top'), 'Scene actions'));
+    await press(t.button(view.querySelector('.snpc-cog-scene-acts'), 'Delete this scene'));
+    await press(t.button(box(), 'Delete the scene and its 4 entries'));
+    assert.deepEqual(scenes(), ['The Inn']);
+    const st = C.cognitionStore();
+    assert.deepEqual([st.events.length, st.memories.length, st.knowledge.length, st.moments.length, st.relationships.length, st.loops.length], [1, 0, 0, 0, 1, 1]);
+    once();
+});
+
+test('people: the page says whose mind it shows and who it is about, and the way back to everyone', async () => {
+    await start(few);
+    await press(by('.snpc-cog-seg button', 'People'));
+    await press(by('.snpc-cog-person', 'Maribel'));
+    assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'Everything kept about Maribel');
+    const holders = view.querySelector('.snpc-cog-page .snpc-cog-here');
+    assert.equal(holders.querySelector('.snpc-cog-panel-title').textContent, 'In whose mind?');
+    await press(by('.snpc-cog-page .snpc-cog-here .snpc-cog-tile', 'Oswin'));
+    assert.equal(mind(), 'Oswin');
+    assert.match(lens(), /These are Oswin's memories and beliefs, not Maribel's\. Removing one takes it out of Oswin's mind only\./);
+    assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'Maribel, in Oswin\'s mind', 'still about Maribel, and the heading says whose mind');
+    assert.match(view.querySelector('.snpc-cog-mind-note').textContent, /Only who Oswin's entries are about/);
+    await press(by('.snpc-cog-page .snpc-cog-here .snpc-cog-tile', 'Everyone'));
+    assert.equal(mind(), 'Everyone');
+    once();
+});
+
+test('the buttons on an entry say what they do, and whose mind loses it', async () => {
+    await start(few);
+    await press(by('.snpc-cog-scene', 'The Old Mill'));
+    await press(by('.snpc-cog-entry-head', 'The wheel'));
+    const card = q('.snpc-cog-entry').find(x => x.querySelector('.snpc-cog-entry-title').textContent.includes('The wheel'));
+    const words = [...card.querySelectorAll('.snpc-cog-acts button')].map(b => b.textContent.trim());
+    assert.ok(words.includes('Edit') && words.includes('Save as file') && words.includes("Remove from Oswin's mind"), words.join(' | '));
+    await press(t.button(card, "Remove from Oswin's mind"));
+    assert.equal(C.cognitionStore().memories.length, 0);
+    assert.deepEqual(q('.snpc-cog-top-btn').map(b => b.textContent.trim()), ['Read & export', 'Settings']);
 });
 
 test('the + adds someone told later, and their side is written by hand there', async () => {
     await start(few);
     await openJoin('The Old Mill');
-    assert.equal(banner().querySelector('b').textContent, 'Changing who sees: The Old Mill', 'the banner stays over the form');
     assert.equal(view.querySelector('.snpc-cog-join .snpc-cog-panel-title').textContent, 'Add someone to The Old Mill');
     const input = view.querySelector('.snpc-cog-join input.text_pole');
     input.focus(); input.value = 'Oswin'; t.fire(input, 'input'); await settle();
@@ -330,10 +398,8 @@ test('the + adds someone told later, and their side is written by hand there', a
     assert.equal(q('.snpc-cog-side').length, 0);
     assert.ok(q('.snpc-cog-entry').some(x => x.querySelector('.snpc-cog-card-title')?.textContent === 'Hearing of the wheel'), 'it opens in the scene');
     once();
-    // Asked again, Tamsin is in the scene now.
-    await press(t.button(view.querySelector('.snpc-cog-who'), 'Change'));
-    const wall = q('.snpc-cog-sub-title').find(h => h.textContent === 'In this scene').nextElementSibling;
-    assert.ok([...wall.querySelectorAll('.snpc-cog-tile')].some(b => b.textContent.includes('Tamsin')));
+    // Tamsin is among the faces of the scene now.
+    assert.ok(hereTiles().some(b => b.textContent.includes('Tamsin')));
 });
 
 test('Cognition reads the scene for the one person added, and the page says so until it is done', async () => {
@@ -369,7 +435,7 @@ test('Cognition reads the scene for the one person added, and the page says so u
 test('drawn again and again, nothing is doubled and nothing is left running', async () => {
     await start(few);
     const before = await baseline(t);
-    for (let i = 0; i < 4; i++) { for (const words of ['Characters', 'Activities']) await press(by('.snpc-cog-seg button', words)); renderCognitionView(view); await settle(); }
+    for (let i = 0; i < 4; i++) { for (const words of ['People', 'Scenes']) await press(by('.snpc-cog-seg button', words)); renderCognitionView(view); await settle(); }
     once();
     const left = await leftovers(t, before);
     assert.deepEqual([left.timers, left.intervals, left.frames, left.listeners], [0, 0, 0, 0]);

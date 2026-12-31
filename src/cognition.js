@@ -22,6 +22,7 @@ import { kinTiesForChat, kinForChatFile, kinForCharacterFile, mergeFamilies } fr
 import { loopsFromThreads } from './cognition-loops-core.js';
 import { setEventAwareness } from './cognition-knowledge-core.js';
 import { joinScene, applyJoinAnswer } from './cognition-scene-join-core.js';
+import { deleteSceneParts } from './cognition-scene-delete-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
 import { noteNames, relinkPeople, repairDates } from './cognition-story-core.js';
 import { storyDay } from './cognition-loops-core.js';
@@ -263,6 +264,9 @@ export function addToSceneByHand(eventIds, { id, state = 'took_part', part = '',
 
 /** Keeps what Cognition read of a scene for one person (readSceneFor in cognition-extract.js). */
 export const keepSceneSide = (answer, ctx) => changeCognition(s => applyJoinAnswer(s, answer, { ...ctx, source: HAND }));
+
+/** Deletes a scene's events, memories, knowledge, moments and loops, by the IDs sceneDeleteParts gave (cognition-scene-delete-core.js). */
+export const deleteSceneByHand = (partIds) => changeCognition(s => deleteSceneParts(s, partIds));
 
 export const undoRecord = (kind, id) => changeCognition(s => undoOne(s, kind, id));
 export const undoRelationshipChange = (key, relId) => changeCognition(s => undoChange(s, key, relId));

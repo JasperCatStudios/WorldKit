@@ -300,21 +300,21 @@ function staticPart(view) {
     view.classList.add('snpc-cognition');
     const top = el('div', 'snpc-cog-top');
     const tabsHost = el('div', 'snpc-cog-tabs-host');
-    const small = (icon, title, run) => {
+    // Each says what it opens in words, not by an icon alone (Jessica, Dec 31).
+    const small = (icon, words, title, run) => {
         const b = el('button', 'snpc-cog-top-btn');
         b.type = 'button';
         b.title = title;
-        b.setAttribute('aria-label', title);
         b.setAttribute('aria-expanded', 'false');
         const i = el('i', `fa-solid ${icon}`);
         i.setAttribute('aria-hidden', 'true');
-        b.append(i);
+        b.append(i, el('span', 'snpc-cog-top-words', words));
         b.addEventListener('click', run);
         return b;
     };
-    const book = small('fa-book-open-reader', 'Read the story, export and import', () => { reading = !reading; if (reading) openGear(view, false); renderCognitionView(view); });
+    const book = small('fa-book-open-reader', 'Read & export', 'Read the story, export and import', () => { reading = !reading; if (reading) openGear(view, false); renderCognitionView(view); });
     book.classList.add('is-reading');
-    const gear = small('fa-gear', 'Cognition settings', () => { const on = !view.querySelector('.snpc-cog-gear')?.open; reading = false; openGear(view, on); renderCognitionView(view); });
+    const gear = small('fa-gear', 'Settings', 'Cognition settings', () => { const on = !view.querySelector('.snpc-cog-gear')?.open; reading = false; openGear(view, on); renderCognitionView(view); });
     gear.classList.add('is-gear');
     top.append(el('h3', 'sillynpc-section-title', 'Cognition'), tabsHost, book, gear);
     // A fold whose button is the gear above it: the settings search opens the folds around what it found.
@@ -571,12 +571,12 @@ function eventCard({ store, roster, people }, e) {
     const foot = el('div', 'snpc-cog-row-foot');
     foot.append(el('small', 'notes', sourceWords(e)));
     const acts = el('span', 'snpc-cog-acts');
-    acts.append(button('', () => swapIn(row, back => buildForm(EVENT_FIELDS, e, { people, onSave: (data) => editByHand('event', e.id, data), onCancel: back })), { icon: 'fa-pen', title: 'Edit' }));
+    acts.append(button('Edit', () => swapIn(row, back => buildForm(EVENT_FIELDS, e, { people, onSave: (data) => editByHand('event', e.id, data), onCancel: back })), { icon: 'fa-pen', title: 'Edit what happened' }));
     acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(e, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
-    acts.append(button('', async () => {
+    acts.append(button('Delete what happened', async () => {
         const ok = await Popup.show.confirm('Delete what happened?', 'The event goes, and so does everyone\'s knowledge of it.');
         if (ok) removeByHand('event', e.id);
-    }, { icon: 'fa-trash', title: 'Delete', danger: true }));
+    }, { icon: 'fa-trash', title: 'The event goes, and so does everyone\'s knowledge of it. It asks first.', danger: true }));
     foot.append(acts);
     row.append(foot);
     return row;
@@ -595,9 +595,9 @@ function momentCard(ctx, m) {
     const foot = el('div', 'snpc-cog-row-foot');
     foot.append(el('small', 'notes', [`${roster.nameOf(m.from) || 'someone'} toward ${roster.nameOf(m.to) || 'someone'}`, m.date, sourceWords(m)].filter(Boolean).join(' · ')));
     const acts = el('span', 'snpc-cog-acts');
-    acts.append(button('', () => swapIn(row, back => entryForm('moment', m.id, { onClose: back }) || el('p', 'notes', 'This entry is gone.')), { icon: 'fa-pen', title: 'Edit' }));
-    if (m.source.type === 'chat') acts.append(button('', () => undoRecord('moment', m.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
-    acts.append(button('', () => removeByHand('moment', m.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
+    acts.append(button('Edit', () => swapIn(row, back => entryForm('moment', m.id, { onClose: back }) || el('p', 'notes', 'This entry is gone.')), { icon: 'fa-pen', title: 'Edit this moment' }));
+    if (m.source.type === 'chat') acts.append(button('Take back', () => undoRecord('moment', m.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
+    acts.append(button('Delete this moment', () => removeByHand('moment', m.id), { icon: 'fa-trash', title: 'Delete this moment', danger: true }));
     foot.append(acts);
     row.append(foot);
     box.append(row);
@@ -644,12 +644,12 @@ function memoryCard({ store, roster, people }, m) {
     const foot = el('div', 'snpc-cog-row-foot');
     foot.append(el('small', 'notes', [sourceWords(m), m.triggers.length ? `brought back by ${m.triggers.join(', ')}` : ''].filter(Boolean).join(' · ')));
     const acts = el('span', 'snpc-cog-acts');
-    acts.append(button('', () => swapIn(row, back => buildForm(MEMORY_FIELDS, m, {
+    acts.append(button('Edit', () => swapIn(row, back => buildForm(MEMORY_FIELDS, m, {
         people, onSave: (data) => editByHand('memory', m.id, { ...data, unsorted: false }), onCancel: back,
-    })), { icon: 'fa-pen', title: 'Edit' }));
-    acts.append(button('', () => exportCognitionFile({ memoryId: m.id }), { icon: 'fa-file-export', title: 'Save this memory as a file' }));
-    if (m.source.type === 'chat') acts.append(button('', () => undoRecord('memory', m.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
-    acts.append(button('', () => removeByHand('memory', m.id), { icon: 'fa-trash', title: 'Delete', danger: true }));
+    })), { icon: 'fa-pen', title: 'Edit this memory' }));
+    acts.append(button('Save as file', () => exportCognitionFile({ memoryId: m.id }), { icon: 'fa-file-export', title: 'Save this memory as a file' }));
+    if (m.source.type === 'chat') acts.append(button('Take back', () => undoRecord('memory', m.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
+    acts.append(button(`Remove from ${roster.nameOf(m.holder) || 'their'}'s mind`, () => removeByHand('memory', m.id), { icon: 'fa-trash', title: 'Only this person forgets it. Nobody else changes, and the chat stays as it is.', danger: true }));
     foot.append(acts);
     row.append(foot);
     return row;
@@ -734,22 +734,22 @@ function knowledgeCard({ store, roster, people, who, name }, k) {
     const foot = el('div', 'snpc-cog-row-foot');
     foot.append(el('small', 'notes', sourceWords(k)));
     const acts = el('span', 'snpc-cog-acts');
-    acts.append(button('', () => swapIn(row, back => buildForm(KNOWLEDGE_FIELDS, k, {
+    acts.append(button('Edit', () => swapIn(row, back => buildForm(KNOWLEDGE_FIELDS, k, {
         people, onSave: (data) => editByHand('knowledge', k.id, data), onCancel: back,
     })), { icon: 'fa-pen', title: 'Edit what they know' }));
     if (ev) {
-        acts.append(button('', () => swapIn(row, back => buildForm(EVENT_FIELDS, ev, {
+        acts.append(button('Edit the event', () => swapIn(row, back => buildForm(EVENT_FIELDS, ev, {
             people, onSave: (data) => editByHand('event', ev.id, data), onCancel: back,
         })), { icon: 'fa-pen-to-square', title: 'Edit the event itself (everyone who knows it sees the change)' }));
         acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(ev, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
     }
-    if (k.source.type === 'chat') acts.append(button('', () => undoRecord('knowledge', k.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
-    acts.append(button('', async () => {
+    if (k.source.type === 'chat') acts.append(button('Take back', () => undoRecord('knowledge', k.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
+    acts.append(button(`Remove from ${name || 'their'}'s mind`, async () => {
         const ok = await Popup.show.confirm(`Take this from ${name || 'them'}?`, k.source?.type === 'kin'
             ? `${name || 'They'} will no longer believe or know this, and the family tree will not give it back. Everyone else keeps it; to change who knows the secret, edit it in the Family tree.`
             : `${name || 'They'} will no longer know this. Nobody else's entries change.`);
         if (ok) removeByHand('knowledge', k.id);
-    }, { icon: 'fa-trash', title: `${name} no longer knows this`, danger: true }));
+    }, { icon: 'fa-trash', title: `${name} no longer knows this. It asks first.`, danger: true }));
     foot.append(acts);
     row.append(foot);
     return row;
@@ -776,19 +776,19 @@ function secretCard({ store, roster, people }, e) {
         const foot = el('div', 'snpc-cog-row-foot');
         foot.append(el('small', 'notes', sourceWords(e)));
         const acts = el('span', 'snpc-cog-acts');
-        acts.append(button('', () => swapIn(row, back => buildForm(SECRET_FIELDS, { ...e, owners: e.secret.owners }, {
+        acts.append(button('Edit', () => swapIn(row, back => buildForm(SECRET_FIELDS, { ...e, owners: e.secret.owners }, {
             people,
             onSave: (data) => {
                 const { owners, ...rest } = data;
                 editByHand('event', e.id, { ...rest, secret: { owners } });
             },
             onCancel: back,
-        })), { icon: 'fa-pen', title: 'Edit' }));
+        })), { icon: 'fa-pen', title: 'Edit this secret' }));
         acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(e, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
-        acts.append(button('', async () => {
+        acts.append(button('Delete secret', async () => {
             const ok = await Popup.show.confirm('Delete this secret?', 'The event goes, and so does everyone\'s knowledge of it.');
             if (ok) removeByHand('event', e.id);
-        }, { icon: 'fa-trash', title: 'Delete', danger: true }));
+        }, { icon: 'fa-trash', title: 'The secret goes, and so does everyone\'s knowledge of it. It asks first.', danger: true }));
         foot.append(acts);
         row.append(foot);
         return row;
@@ -815,7 +815,7 @@ function renderSide(ctx, from, to) {
         for (const a of activityChanges(store, rel.id)) {
             const row = el('div', 'snpc-cog-from-activity');
             row.append(el('small', 'notes', `Changed by the activity ${a.label}`),
-                button('', () => undoActivityBond(a.key), { icon: 'fa-rotate-left', title: `Take back only what ${a.label} changed` }));
+                button('Take back', () => undoActivityBond(a.key), { icon: 'fa-rotate-left', title: `Take back only what ${a.label} changed` }));
             body.append(row);
         }
         const moments = momentsOf(store, from, to);
@@ -834,12 +834,12 @@ function renderSide(ctx, from, to) {
             setRelationshipByHand(from, to, state, { asMoment: moment });
         },
         onCancel: back,
-    })), { icon: 'fa-pen' }));
+    })), { icon: 'fa-pen', title: 'Edit how this person sees the other' }));
     if (rel?.history.length) {
         const last = rel.history[rel.history.length - 1];
         acts.append(button('Put back', () => putBackRelationship(rel.id), { icon: 'fa-rotate-left', title: `Back to: ${last.status || 'no status'}` }));
     }
-    if (rel) acts.append(button('', () => removeByHand('relationship', rel.id), { icon: 'fa-trash', title: 'Delete this side and its moments', danger: true }));
+    if (rel) acts.append(button('Delete this side', () => removeByHand('relationship', rel.id), { icon: 'fa-trash', title: 'Delete this side and its moments', danger: true }));
     col.append(acts);
     return col;
 }
