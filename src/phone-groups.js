@@ -94,3 +94,39 @@ export function addable(groups, id, known) {
 
 /** The label shown for a group: its name. */
 export const groupLabel = (id) => String(id || '').slice(GROUP_PREFIX.length);
+
+/** A new group needs at least this many people: with one, it is an ordinary conversation. */
+export const MIN_GROUP_MEMBERS = 2;
+
+/**
+ * Whether a group can be made from this name and these people, and what is missing when not.
+ * @returns {{ ok: boolean, reason?: string }}
+ */
+export function groupReady(rawName, picked = []) {
+    const n = new Set((picked || []).map(m => clean(m).toLowerCase()).filter(Boolean)).size;
+    if (!clean(rawName)) return { ok: false, reason: 'Give the group a name.' };
+    if (n < MIN_GROUP_MEMBERS) return { ok: false, reason: `Pick at least ${MIN_GROUP_MEMBERS} people.` };
+    if (n > MAX_GROUP_MEMBERS) return { ok: false, reason: `A group holds ${MAX_GROUP_MEMBERS} people at most.` };
+    return { ok: true };
+}
+
+/**
+ * Makes a group with its people in one go (the phone's New group screen). Mutates `groups` only when all of it works,
+ * so a refused name or person leaves no empty group behind.
+ * @param {string[]} [taken] other thread ids the name must not collide with
+ * @param {string[]|null} [known] the names that exist; anyone else is refused
+ * @returns {{ ok: boolean, id?: string, members?: string[], reason?: string }}
+ */
+export function createGroupWith(groups, rawName, picked = [], { taken = [], known = null } = {}) {
+    const ready = groupReady(rawName, picked);
+    if (!ready.ok) return ready;
+    const trial = { ...groups };
+    const made = createGroup(trial, rawName, { taken });
+    if (!made.ok) return made;
+    for (const who of picked) {
+        const out = addMember(trial, made.id, who, known);
+        if (!out.ok && !/already in it/.test(out.reason || '')) return { ok: false, reason: out.reason };
+    }
+    groups[made.id] = trial[made.id];
+    return { ok: true, id: made.id, members: [...trial[made.id].members] };
+}

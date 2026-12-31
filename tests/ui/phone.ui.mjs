@@ -804,3 +804,67 @@ test('Buzz: your own page shows your portrait, and lists your posts however busy
     $id('rph-homebtn').click(); await settle();
     assert.deepEqual(errors, []);
 });
+
+for (const device of ['desktop', 'phone']) {
+    test(`${device}: New group in Messages: name it, tick people, Create opens the group chat`, async () => {
+        t.setDevice(device);
+        phone().skin = 'modern'; await refresh();
+        const roster = () => $id('rph-roster-body');
+        const at = () => (layer().classList.contains('rph-inapp') ? roster().dataset.app : 'chat');
+        const create = () => roster().querySelector('.rph-ng-create');
+        const tick = async (n) => { const box = roster().querySelector(`.rph-ng-tick[data-who="${n}"]`); assert.ok(box, `${n} can be ticked`); box.checked = !box.checked; t.fire(box, 'change'); await settle(); };
+        const name = `Study ${device}`;
+        await app('messages');
+        assert.ok(roster().querySelector('.rph-newchat'), 'New message is still there');
+        roster().querySelector('.rph-newgroup').click(); await settle();
+        assert.equal(heading(), 'New group');
+        assert.equal(roster().querySelectorAll('.rph-ng-person').length, 3, 'everyone on the phone can be picked');
+        assert.equal(create().disabled, true, 'nothing to make yet');
+        assert.match(roster().querySelector('.rph-ng-status').textContent, /name/);
+        const box = $id('rph-ng-name'); box.value = name; t.fire(box, 'input'); await settle();
+        assert.equal(create().disabled, true, 'a name alone is not a group');
+        await tick('Mira');
+        assert.match(roster().querySelector('.rph-ng-status').textContent, /at least 2/);
+        await tick('Dedue');
+        assert.equal(create().disabled, false, 'a name and two people');
+        await refresh();
+        assert.equal($id('rph-ng-name').value, name, 'a redraw keeps the name');
+        assert.equal(roster().querySelectorAll('.rph-ng-tick:checked').length, 2, 'and the ticks');
+        const s = $id('rph-ng-search'); s.value = 'ann'; t.fire(s, 'input'); await settle();
+        assert.deepEqual([...roster().querySelectorAll('.rph-ng-tick')].map(x => x.dataset.who), ['Annette'], 'search narrows the list');
+        assert.equal(roster().querySelectorAll('.rph-ng-picked .rph-grp-chip').length, 2, 'who is ticked still shows');
+        roster().querySelector('.rph-ng-untick[data-who="Dedue"]').click(); await settle();
+        assert.equal(create().disabled, true, 'taking one out leaves one');
+        await tick('Annette');
+        create().click(); await settle();
+        const id = `#group:${name}`;
+        assert.deepEqual(phone().groups[id]?.members, ['Mira', 'Annette'], 'the group is made with its people');
+        assert.equal(at(), 'chat'); assert.equal(phone().openChat, id, 'its conversation opens');
+        assert.equal(heading(), name);
+        await back(); assert.equal(at(), 'messages');
+        assert.ok(roster().querySelector(`.rph-conv[data-id="${id}"]`), 'and it is in Messages');
+        // the same name again is refused, and Back makes nothing
+        roster().querySelector('.rph-newgroup').click(); await settle();
+        const again = $id('rph-ng-name'); again.value = name.toUpperCase(); t.fire(again, 'input'); await settle();
+        await tick('Mira'); await tick('Dedue');
+        toasts.length = 0; create().click(); await settle();
+        assert.match(toasts.join(' '), /already a group/);
+        await back(); assert.equal(at(), 'messages', 'Back goes to Messages');
+        assert.equal(roster().querySelector('.rph-ng'), null);
+        assert.equal(Object.keys(phone().groups).filter(k => k.toLowerCase() === id.toLowerCase()).length, 1, 'no second group');
+        // from a profile: New group with them, already ticked; Back returns to the profile
+        await app('contacts');
+        roster().querySelector('.rph-prof-btn[data-name="Dedue"]').click(); await settle();
+        roster().querySelector('.rph-prof-newgroup').click(); await settle();
+        assert.equal(heading(), 'New group');
+        assert.deepEqual([...roster().querySelectorAll('.rph-ng-tick:checked')].map(x => x.dataset.who), ['Dedue']);
+        await back(); assert.equal(heading(), 'Profile');
+        await back();
+        // Contacts' Group chats has the same button, and Home lets the screen go
+        roster().querySelector('.rph-grp-new.rph-newgroup').click(); await settle();
+        assert.equal(heading(), 'New group');
+        $id('rph-homebtn').click(); await settle();
+        await app('messages'); assert.equal(heading(), 'Messages', 'Messages opens on its list again');
+        assert.deepEqual(errors, []);
+    });
+}

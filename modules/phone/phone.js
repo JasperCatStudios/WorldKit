@@ -37,7 +37,7 @@ import { detectImageRequest, needsContextResolution, llmResolveMessages, parseLl
 import { followNames, forStory, cardNamed } from '../../src/who.js';
 import { appOn } from '../../src/character-apps-core.js';
 import { likesLineFor } from '../../src/likes-inject.js';
-import { createGroup, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
+import { createGroupWith, groupReady, addMember, removeMember, membersOf, addable, groupLabel, normalizeGroups, MIN_GROUP_MEMBERS, MAX_GROUP_MEMBERS, MAX_GROUP_NAME } from '../../src/phone-groups.js';
 
 import { normalizeInvites, normalizeInviteState, countInvite, inviteDue, recentPeople, pickSender, pickInvite, pickPin, inviteReason, answerText, normalizeInvite, inviteStatus, STORY_LOOKBACK } from '../../src/phone-invites-core.js';
 import { circlePeopleNow } from '../../src/phone-circles.js';
@@ -4615,11 +4615,12 @@ function goBack() {
     if (app === 'buzz' && buzz.back()) return;
     if (app === 'spark' && spark.back()) return;
     if (app === 'contacts' && rosterProfile) { rosterProfile = ''; shownScreen = ''; appScroll.contacts = profileFrom; goApp('contacts', { keep: true }); return; }
+    if (app === 'messages' && groupDraft) { const to = groupDraft.from; groupDraft = null; goApp(to, { keep: true }); return; }
     goApp('home', { keep: true });
 }
 /** What Back says it does, for its tooltip and for screen readers. */
 function backLabel(app) {
-    const to = app === 'chat' ? chatFrom : app === 'buzz' && buzz.deep() ? 'buzz' : app === 'spark' && spark.deep() ? 'spark' : app === 'contacts' && rosterProfile ? 'contacts' : 'home';
+    const to = app === 'chat' ? chatFrom : app === 'buzz' && buzz.deep() ? 'buzz' : app === 'spark' && spark.deep() ? 'spark' : app === 'contacts' && rosterProfile ? 'contacts' : app === 'messages' && groupDraft ? groupDraft.from : 'home';
     return `Back to ${{ messages: 'Messages', contacts: t('roster'), buzz: 'Buzz', spark: 'Spark' }[to] || 'Home'}`;
 }
 
@@ -4735,7 +4736,7 @@ function renderPhoneTop(cur, app = appNow()) {
     const back = backLabel(app);
     $('#rph-layer').find('#rph-contacts, .rph-nav-back').attr({ title: back, 'aria-label': back });
     if (app !== 'chat') {
-        const [name, sub] = app === 'buzz' ? buzz.title() : app === 'spark' ? spark.title() : app === 'contacts' ? [rosterProfile ? 'Profile' : t('roster'), ''] : [app === 'messages' ? 'Messages' : '', ''];
+        const [name, sub] = app === 'buzz' ? buzz.title() : app === 'spark' ? spark.title() : app === 'contacts' ? [rosterProfile ? 'Profile' : t('roster'), ''] : [app === 'messages' ? (groupDraft ? 'New group' : 'Messages') : '', ''];
         $('#rph-layer .rph-top-name').text(name);
         $('#rph-layer .rph-top-sub').text(sub).removeClass('typing');
         return;
@@ -5390,25 +5391,13 @@ function ownGroupsHtml() {
             </div>` : (members.length >= MAX_GROUP_MEMBERS ? `<div class="rph-hint">A group holds ${MAX_GROUP_MEMBERS} people at most.</div>` : '')}
         </div>`;
     }
-    html += `<div class="rph-grp-new"><input type="text" class="text_pole rph-grp-name" maxlength="${MAX_GROUP_NAME}" placeholder="New group chat name"><button class="menu_button rph-grp-create">Create</button></div>`;
+    html += `<button type="button" class="menu_button rph-newgroup rph-grp-new"><i class="fa-solid fa-users"></i> New group</button>`;
     return html;
 }
 
 /** Wires the group controls inside the roster body (delegated, like the rest of the roster). */
 function bindOwnGroups(body) {
-    body.on('keydown.rph', '.rph-grp-name', e => e.stopPropagation());
-    const create = () => {
-        const input = body.find('.rph-grp-name');
-        const out = createGroup(settings.groups, input.val(), { taken: [groupContactId()].filter(Boolean) });
-        if (!out.ok) { toastr.info(out.reason); return; }
-        settings.active[out.id] = true;
-        threadOf(out.id);
-        openGroupEdits.add(out.id);     // open straight on its people list: a group needs people
-        saveSettings();
-        renderRoster();
-    };
-    body.on('click.rph', '.rph-grp-create', create);
-    body.on('keydown.rph', '.rph-grp-name', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
+    body.on('click.rph', '.rph-newgroup', () => startNewGroup([], 'contacts'));
     body.on('click.rph', '.rph-grp-edit', function (e) {
         e.stopPropagation();
         const id = String($(this).attr('data-gid'));
@@ -5474,7 +5463,8 @@ function renderProfile(body, n, passive = false) {
         <small class="rph-prof-note" id="rph-prof-callwhy">${tts ? `A call: ${escapeHtml(n)} answers out loud, in their text to speech voice.` : 'Calling needs text to speech: switch on "Speak them in the contact\'s voice" under Voice notes in the phone settings.'}</small>
         <div class="rph-roster-letter">Groups</div>
         <div class="rph-prof-groups">${inGroups.map(id => `<span class="rph-chip">${escapeHtml(groupLabel(id))}</span>`).join('') || '<small>In none of your groups.</small>'}</div>
-        ${canJoin.length ? `<select class="text_pole rph-prof-join" aria-label="Add to a group"><option value="">Add to a group…</option>${canJoin.map(id => `<option value="${escapeHtml(id)}">${escapeHtml(groupLabel(id))}</option>`).join('')}</select>` : `<small>${groups.length ? 'They are in all your groups.' : 'Make a group under Your groups in Contacts first.'}</small>`}
+        ${canJoin.length ? `<select class="text_pole rph-prof-join" aria-label="Add to a group"><option value="">Add to a group…</option>${canJoin.map(id => `<option value="${escapeHtml(id)}">${escapeHtml(groupLabel(id))}</option>`).join('')}</select>` : (groups.length ? '<small>They are in all your groups.</small>' : '')}
+        <button type="button" class="menu_button rph-prof-newgroup" data-name="${escapeHtml(n)}"><i class="fa-solid fa-users"></i> New group with them</button>
         <div class="rph-roster-letter">Pictures they sent</div>
         <div class="rph-prof-pics">${pics.map(m => `<span class="rph-prof-pic">${m.imgKey ? imgTag(m.imgKey) : imgTag(m.gen, true)}</span>`).join('') || '<small>No pictures yet.</small>'}</div>
         ${pics.length ? '<button type="button" class="menu_button rph-prof-gallery"><i class="fa-solid fa-images"></i> All their pictures</button>' : ''}
@@ -5488,6 +5478,7 @@ function renderProfile(body, n, passive = false) {
     body.on('click.rph', '.rph-prof-mute', () => { setMuted(n, !isMuted(n)); renderRoster(); renderBubbles(true); });
     body.on('click.rph', '.rph-prof-save', () => { setSaved(n, !isSaved(n)); renderRoster(); renderBubbles(true); });
     body.on('click.rph', '.rph-prof-gallery', () => openGallery(n));
+    body.on('click.rph', '.rph-prof-newgroup', function () { startNewGroup([String($(this).attr('data-name') ?? '')], 'contacts'); });
     body.on('change.rph', '.rph-prof-join', function () {
         const id = String(this.value || '');
         if (!id) return;
@@ -5657,8 +5648,9 @@ function renderHome(body, passive) {
 }
 
 function renderMessages(body, passive) {
+    if (groupDraft) { if (!passive) renderNewGroup(body); return; }
     const all = conversations();
-    const html = `<button type="button" class="menu_button rph-newchat"><i class="fa-solid fa-pen-to-square"></i> New message</button>
+    const html = `<div class="rph-newrow"><button type="button" class="menu_button rph-newchat"><i class="fa-solid fa-pen-to-square"></i> New message</button><button type="button" class="menu_button rph-newgroup"><i class="fa-solid fa-users"></i> New group</button></div>
         ${all.length ? all.map(convHtml).join('') : `<div class="rph-hint">${phonePeople().length ? 'No conversations yet. Press New message and pick somebody to write to.' : t('no_chars')}</div>`}`;
     if (passive && body[0].__html === html) return;
     // somebody texting while a finger or the Tab key is on a row: the same row keeps the focus
@@ -5668,6 +5660,92 @@ function renderMessages(body, passive) {
     body.off('.rph');
     bindConversations(body, 'messages');
     body.on('click.rph', '.rph-newchat', () => { rosterProfile = ''; goApp('contacts'); });
+    body.on('click.rph', '.rph-newgroup', () => startNewGroup([], 'messages'));
+}
+
+/* NEW GROUP (fork): name a group and tick its people on one screen, then its conversation opens.
+   It is a screen of Messages; Back goes to where it was opened from. */
+let groupDraft = null;      // { name, picked: [names], q, from } while the New group screen is open
+
+/** Opens the New group screen, with these people already ticked. `from` is where Back returns to. */
+function startNewGroup(picked = [], from = 'messages') {
+    groupDraft = { name: '', picked: [...new Set(picked.filter(Boolean))].slice(0, MAX_GROUP_MEMBERS), q: '', from };
+    goApp('messages');
+}
+
+function newGroupHtml() {
+    const d = groupDraft;
+    const people = [...phonePeople()].sort((a, b) => a.localeCompare(b));
+    d.picked = d.picked.filter(n => people.includes(n));
+    const q = d.q.trim().toLowerCase();
+    const shown = q ? people.filter(n => n.toLowerCase().includes(q) || factionOf(n).toLowerCase().includes(q)) : people;
+    const full = d.picked.length >= MAX_GROUP_MEMBERS;
+    const ready = groupReady(d.name, d.picked);
+    const row = (n) => {
+        const on = d.picked.includes(n);
+        return `<label class="rph-ng-person${on ? ' on' : ''}${!on && full ? ' is-full' : ''}">
+            <input type="checkbox" class="rph-ng-tick" data-who="${escapeHtml(n)}"${on ? ' checked' : ''}${!on && full ? ' disabled' : ''}>
+            ${avatarHtml(n, { real: true })}<span class="rph-ng-who"><span class="rph-rn">${escapeHtml(n)}</span>${factionOf(n) ? `<small class="rph-seen">${escapeHtml(factionOf(n))}</small>` : ''}</span>
+        </label>`;
+    };
+    if (people.length < MIN_GROUP_MEMBERS) return `<div class="rph-hint">A group needs at least ${MIN_GROUP_MEMBERS} people on the phone in this chat.</div>`;
+    return `<div class="rph-ng">
+        <label class="rph-ng-label" for="rph-ng-name">Group name</label>
+        <div class="rph-ng-namerow"><input type="text" id="rph-ng-name" class="text_pole" maxlength="${MAX_GROUP_NAME}" placeholder="Name the group" value="${escapeHtml(d.name)}" autocomplete="off"><button type="button" class="menu_button rph-ng-create"${ready.ok ? '' : ' disabled'}>Create</button></div>
+        <div class="rph-ng-status" aria-live="polite">${escapeHtml(ready.ok ? `${d.picked.length} people. Press Create to start the chat.` : ready.reason)}</div>
+        <div class="rph-ng-picked">${d.picked.map(n => `<span class="rph-grp-chip">${escapeHtml(n)} <i class="fa-solid fa-xmark rph-ng-untick" data-who="${escapeHtml(n)}" role="button" tabindex="0" aria-label="Take ${escapeHtml(n)} out" title="Take them out"></i></span>`).join('')}</div>
+        <div class="rph-roster-searchrow"><input type="search" id="rph-ng-search" class="text_pole" placeholder="Search ${people.length} people by name or faction" value="${escapeHtml(d.q)}" autocomplete="off"><span class="rph-roster-count">${d.picked.length} of ${MAX_GROUP_MEMBERS} at most</span></div>
+        <div class="rph-ng-list" role="group" aria-label="People in the group">${shown.length ? shown.map(row).join('') : `<div class="rph-hint">Nobody matches "${escapeHtml(d.q.trim())}".</div>`}</div>
+    </div>`;
+}
+
+function renderNewGroup(body) {
+    const scroller = document.getElementById('rph-roster');
+    const keepTop = scroller ? scroller.scrollTop : 0;
+    const at = document.activeElement;
+    const focusId = at && body[0].contains(at) ? at.id : '';
+    const caret = focusId ? at.selectionStart : null;
+    putScreen(body, newGroupHtml());
+    if (scroller) scroller.scrollTop = keepTop;
+    if (focusId) { const box = document.getElementById(focusId); box?.focus({ preventScroll: true }); try { box?.setSelectionRange(caret, caret); } catch { /* search inputs may refuse a selection */ } }
+    body.off('.rph');
+    body.on('keydown.rph', '#rph-ng-name, #rph-ng-search', e => {
+        e.stopPropagation();
+        if (e.key === 'Enter' && e.target.id === 'rph-ng-name') { e.preventDefault(); makeDraftGroup(); }
+    });
+    body.on('input.rph', '#rph-ng-name', function () {
+        groupDraft.name = String(this.value);
+        const ready = groupReady(groupDraft.name, groupDraft.picked);
+        body.find('.rph-ng-create').prop('disabled', !ready.ok);
+        body.find('.rph-ng-status').text(ready.ok ? `${groupDraft.picked.length} people. Press Create to start the chat.` : ready.reason);
+    });
+    body.on('input.rph', '#rph-ng-search', function () { groupDraft.q = String(this.value); renderNewGroup(body); });
+    body.on('change.rph', '.rph-ng-tick', function () {
+        const who = String($(this).attr('data-who') ?? '');
+        groupDraft.picked = this.checked ? [...new Set([...groupDraft.picked, who])].slice(0, MAX_GROUP_MEMBERS) : groupDraft.picked.filter(n => n !== who);
+        renderNewGroup(body);
+    });
+    const untick = function (e) {
+        if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        const who = String($(this).attr('data-who') ?? '');
+        groupDraft.picked = groupDraft.picked.filter(n => n !== who);
+        renderNewGroup(body);
+    };
+    body.on('click.rph keydown.rph', '.rph-ng-untick', untick);
+    body.on('click.rph', '.rph-ng-create', makeDraftGroup);
+}
+
+/** Makes the group from the New group screen and opens its conversation. */
+function makeDraftGroup() {
+    if (!groupDraft) return;
+    const out = createGroupWith(settings.groups, groupDraft.name, groupDraft.picked, { taken: [groupContactId()].filter(Boolean), known: groupCandidates() });
+    if (!out.ok) { toastr.info(out.reason); return; }
+    settings.active[out.id] = true;
+    threadOf(out.id);
+    groupDraft = null;
+    saveSettings();
+    openContact(out.id, 'messages');
 }
 
 /** Something in Contacts is half done (an editor is open, a field is being filled in, a delete is armed): only the person's own press redraws it. */
@@ -5675,7 +5753,6 @@ function contactsInUse(body) {
     const el = body[0];
     if ([...el.querySelectorAll('.rph-editrow, .rph-lookrow, .rph-castrow')].some(r => r.style.display !== 'none')) return true;
     if (el.querySelector('#rph-clear.armed')) return true;
-    if ([...el.querySelectorAll('.rph-grp-new input')].some(i => i.value)) return true;
     const at = document.activeElement;
     return Boolean(at && el.contains(at) && at.id !== 'rph-roster-search' && at.matches('input, textarea, select'));
 }
@@ -5694,13 +5771,14 @@ function renderRoster({ passive = false } = {}) {
     const chat = String(getContext().chatId || '');
     if (rosterChat !== chat) {
         // another chat, other people: nothing typed or opened for the last one stays
-        if (rosterChat !== null) { rosterProfile = ''; rosterFilter = ''; for (const k of Object.keys(appScroll)) delete appScroll[k]; buzz.chatChanged(rosterChat, chat); spark.chatChanged(); shownScreen = ''; }
+        if (rosterChat !== null) { rosterProfile = ''; rosterFilter = ''; groupDraft = null; for (const k of Object.keys(appScroll)) delete appScroll[k]; buzz.chatChanged(rosterChat, chat); spark.chatChanged(); shownScreen = ''; }
         rosterChat = chat;
     }
     const screen = `${app}|${chat}`;
     const moved = screen !== shownScreen;
     const scroller = document.getElementById('rph-roster');
     if (moved) {
+        if (app !== 'messages') groupDraft = null;   // a New group screen left for another app is let go
         if (body[0].contains(document.activeElement)) document.activeElement.blur();   // a field left this way saves itself
         body.off('.rph');
         body[0].dataset.app = app;

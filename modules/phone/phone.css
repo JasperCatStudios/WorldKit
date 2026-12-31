@@ -1376,6 +1376,29 @@ body[data-rph-skin="lace"] #rph-btn { background: radial-gradient(circle at 35% 
 
 /* the list of conversations */
 #rph-roster .rph-newchat { width: 100%; box-sizing: border-box; min-height: 38px; margin: 0 0 8px !important; }
+#rph-roster .rph-newrow { display: flex; gap: 8px; margin: 0 0 8px; }
+#rph-roster .rph-newrow .menu_button { flex: 1 1 0; min-width: 0; width: auto; min-height: 38px; margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rph-roster .rph-grp-new, #rph-roster .rph-prof-newgroup { width: 100%; box-sizing: border-box; min-height: 38px; margin: 6px 0 !important; }
+
+/* New group: a name, the people ticked, then Create */
+.rph-ng-label { display: block; font-size: 12px; font-weight: 600; color: var(--ph-muted, #8e8e93); margin: 2px 0 4px; }
+.rph-ng-namerow { display: flex; gap: 6px; align-items: center; }
+.rph-ng-namerow input { flex: 1; min-width: 0; margin: 0; }
+#rph-roster .rph-ng-create { flex: none; min-height: 36px; margin: 0 !important; }
+#rph-roster .rph-ng-create:disabled { opacity: .45; cursor: default; }
+.rph-ng-status { min-height: 18px; margin: 4px 0; font-size: 12px; color: var(--ph-muted, #8e8e93); }
+.rph-ng-picked { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.rph-ng-picked:empty { display: none; }
+.rph-ng-untick { cursor: pointer; opacity: .7; margin-left: 4px; }
+.rph-ng-untick:hover, .rph-ng-untick:focus-visible { opacity: 1; }
+.rph-ng-list { display: flex; flex-direction: column; gap: 2px; }
+.rph-ng-person { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: 12px; cursor: pointer; }
+.rph-ng-person:hover { background: var(--ph-hover, rgba(127, 127, 127, .15)); }
+.rph-ng-person.on { background: var(--ph-accent-soft, rgba(127, 127, 127, .25)); }
+.rph-ng-person.is-full { opacity: .5; cursor: default; }
+.rph-ng-person input { flex: none; margin: 0; width: 18px; height: 18px; }
+.rph-ng-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rph-ng-who .rph-rn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rph-conv { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; margin: 0; padding: 9px 6px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .rph-conv:hover { background: var(--ph-hover); }
 #rph-roster .rph-conv .rph-ava { width: 42px; height: 42px; }
