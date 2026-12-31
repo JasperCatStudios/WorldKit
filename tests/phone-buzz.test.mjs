@@ -236,3 +236,31 @@ test('the reply request shows each replier\'s own line start, and says the playe
     assert.ok(!ask.includes('@Name'));
     assert.ok(ask.includes('no line starts with "> @Kay:"'));
 });
+
+test('your own posts are never pushed out by other people\'s, and keep their persona when stored', async () => {
+    const { keepPosts, MAX_OWN } = await import('../src/phone-buzz-core.js');
+    const s = normalizeBuzz({});
+    s.posts = [{ id: 'm1', by: 'Reina', text: 'mine', replies: [], pk: 'reina.png' }, ...Array.from({ length: MAX_POSTS }, (_, i) => ({ id: `o${i}`, by: 'A', text: 'x', replies: [] }))];
+    addPosts(s, [{ id: 'n1', by: 'B', text: 'new', replies: [] }]);
+    assert.ok(s.posts.some(p => p.id === 'm1'), 'your post stays');
+    assert.equal(s.posts.filter(p => !p.pk).length, MAX_POSTS, 'everybody else keeps the newest MAX_POSTS');
+    assert.equal(s.posts[0].id, 'n1');
+    assert.equal(keepPosts(Array.from({ length: MAX_OWN + 5 }, (_, i) => ({ id: `m${i}`, pk: 'k' }))).length, MAX_OWN, 'and yours have their own limit');
+    const kept = normalizeBuzz({ posts: [{ id: 'a', by: 'Reina', text: 'Hi', pk: 'reina.png', replies: [{ by: 'Reina', text: 'Me again', pk: 'reina.png' }, { by: 'Mira', text: 'Yo' }] }] });
+    assert.equal(kept.posts[0].pk, 'reina.png'); assert.equal(kept.posts[0].replies[0].pk, 'reina.png'); assert.equal('pk' in kept.posts[0].replies[1], false);
+});
+
+test('claimOwn: posts written under your name are marked as yours, and follow your persona when it is renamed', async () => {
+    const { claimOwn } = await import('../src/phone-buzz-core.js');
+    const posts = [
+        { id: 'a', by: 'Reina', text: 'old', replies: [{ by: 'Mira', text: 'hi' }, { by: 'Reina', text: 'thanks' }] },
+        { id: 'b', by: 'Mira', text: 'hers', replies: [] },
+        { id: 'c', by: 'Rei', text: 'before the rename', pk: 'reina.png', replies: [] },
+        { id: 'd', by: 'Reina', text: 'another persona with the same name', pk: 'other.png', replies: [] },
+    ];
+    assert.equal(claimOwn(posts, { key: 'reina.png', name: 'Reina' }), true);
+    assert.deepEqual(posts.map(p => [p.by, p.pk]), [['Reina', 'reina.png'], ['Mira', undefined], ['Reina', 'reina.png'], ['Reina', 'other.png']]);
+    assert.equal(posts[0].replies[1].pk, 'reina.png'); assert.equal(posts[0].replies[0].pk, undefined);
+    assert.equal(claimOwn(posts, { key: 'reina.png', name: 'Reina' }), false, 'nothing more to do the second time');
+    assert.equal(claimOwn(posts, { key: '', name: 'Reina' }), false, 'no persona, nothing claimed');
+});

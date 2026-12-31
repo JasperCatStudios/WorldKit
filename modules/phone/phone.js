@@ -55,7 +55,8 @@ import { BUZZ_ICON, SPARK_ICON, CONTACTS_ICON, MESSAGES_ICON } from './phone-ico
 import { sendablePictures, describeForAI } from '../../src/gallery-core.js';
 import { isNsfwOn } from '../../src/gallery-phone.js';
 import { addGalleryPicture } from '../../src/gallery.js';
-import { getPlayerCard } from '../../src/status-logic.js';
+import { getPlayerCard, getPlayerImageUrl, resolvePersonaAvatarAndName } from '../../src/status-logic.js';
+import { getUserAvatar } from '../../../../../personas.js';
 import { pickAndProcessImages } from '../../src/utils.js';
 import { nameSet, onlineShare, firstSaved, onlineSeed, isOnline, seenHoursAgo, unknownNumber, statusLine, mayTextFirst, sortContacts, CONTACT_SORTS, ONLINE_DEFAULT } from '../../src/phone-contacts-core.js';
 import { mountInvites } from '../../src/ui-phone-invites.js';
@@ -5548,6 +5549,12 @@ const social = {
     aiReady: () => !!settings.profileId || getContext().onlineStatus !== 'no_connection',
     esc: escapeHtml,
     toast: (kind, text) => (toastr[kind] || toastr.info)(text, PRODUCT_NAME),
+    // the player's own picture: their WorldKit portrait, or the avatar of their SillyTavern persona, as Minds shows them
+    myPortrait: () => {
+        try { const own = getPlayerImageUrl(); if (own) return own; const file = resolvePersonaAvatarAndName().avatar; return file ? String(getUserAvatar(file) || '') : ''; } catch (e) { return ''; }
+    },
+    // their persona, kept on what they write on Buzz, so their posts stay theirs when the persona is renamed
+    personaKey: () => { try { return String(resolvePersonaAvatarAndName().avatar || ''); } catch (e) { return ''; } },
     // the player's own pictures: their persona's WorldKit gallery (the Gallery tab on their profile)
     myPictures: () => {
         try { return galleryFor(getPlayerCard()).filter(e => e && e.file).slice().reverse().map(e => ({ id: e.id, file: e.file, text: describeForAI(e, galleryNameOf) })); } catch (e) { return []; }

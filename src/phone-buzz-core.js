@@ -26,6 +26,8 @@ import { lifeBuzzRule, takePhotoTag } from './phone-life-photos-core.js';
 export const BUZZ_WHEN = Object.freeze(['events', 'random', 'manual']);
 export const BUZZ_DEFAULTS = Object.freeze({ on: true, when: 'events', every: 6, many: 3, pics: true, know: true, replies: true, likes: true, circles: true });
 export const MAX_POSTS = 200;
+/** The player's own posts kept besides the MAX_POSTS of everybody else, so a busy feed never pushes them out. */
+export const MAX_OWN = 100;
 export const MAX_REPLIES = 24;
 export const MAX_LIKES = 80;
 /** New lines in the main chat that count as something having happened. */
@@ -50,7 +52,9 @@ export function buzzSettings(raw) {
     };
 }
 
-const reply = (r) => (isObj(r) && str(r.by, 80) && str(r.text) ? { by: str(r.by, 80), text: str(r.text), ts: Number(r.ts) || 0 } : null);
+/** The player's persona (its avatar file) on what they wrote, so their posts stay theirs when the persona is renamed. */
+const ownKey = (v) => (str(v, 200) ? { pk: str(v, 200) } : {});
+const reply = (r) => (isObj(r) && str(r.by, 80) && str(r.text) ? { by: str(r.by, 80), text: str(r.text), ts: Number(r.ts) || 0, ...ownKey(r.pk) } : null);
 const names = (v) => [...new Set((Array.isArray(v) ? v : []).map(n => str(n, 80)).filter(Boolean))].slice(0, MAX_LIKES);
 /** name -> reaction, repaired; an older post's likedBy (hearts) and thumbsBy (thumbs up) are read too. */
 const reactionMap = (p) => {
@@ -69,6 +73,7 @@ const post = (p) => {
         chat: str(p.chat, 200), mine: REACTIONS.includes(p.mine) ? p.mine : p.liked === true ? 'love' : p.thumbed === true ? 'like' : '',
         reactions: reactionMap(p),
         replies: (Array.isArray(p.replies) ? p.replies : []).map(reply).filter(Boolean).slice(-MAX_REPLIES),
+        ...ownKey(p.pk),
     };
 };
 const flags = (raw, onlyTrue) => {
@@ -89,7 +94,7 @@ export function normalizeBuzz(raw) {
     const r = isObj(raw) ? raw : {};
     return {
         cfg: buzzSettings(r.cfg),
-        posts: (Array.isArray(r.posts) ? r.posts : []).map(post).filter(Boolean).slice(0, MAX_POSTS),
+        posts: keepPosts((Array.isArray(r.posts) ? r.posts : []).map(post).filter(Boolean)),
         follow: flags(r.follow, false), hidden: flags(r.hidden, true), passed: flags(r.passed, true),
         seen: numbers(r.seen), lastRandom: numbers(r.lastRandom),
         lastAt: Number(r.lastAt) || 0, unseen: int(r.unseen, 0, 999, 0), fresh: numbers(r.fresh),
@@ -395,9 +400,35 @@ export function mostReacted(posts) {
 /** A new post id. */
 export const newPostId = (now = Date.now(), rand = Math.random) => `b${now.toString(36)}${Math.floor(rand() * 1e6).toString(36)}`;
 
-/** Puts new posts on top and keeps the newest MAX_POSTS. */
+/**
+ * The posts to keep, newest first: the newest MAX_POSTS of other people's, and besides them the player's own newest
+ * MAX_OWN, so posts by people in the story never push out what the player wrote. The order is kept.
+ * @param {(p: object) => boolean} [own] whether a post is the player's; by default, the ones marked with their persona
+ */
+export function keepPosts(posts, own = (p) => Boolean(p.pk)) {
+    let mine = 0; let others = 0;
+    return posts.filter(p => (own(p) ? ++mine <= MAX_OWN : ++others <= MAX_POSTS));
+}
+
+/**
+ * The player's posts and replies, found again (fork): marked with their persona (key) when they are theirs by name and
+ * not marked yet, and renamed to their name now when the persona they were written with has a new name.
+ * Changes the posts in place. Returns whether anything changed, so it can be saved.
+ */
+export function claimOwn(posts, { key, name }) {
+    if (!key || !name) return false;
+    let changed = false;
+    const claim = (x) => {
+        if (x.pk === key && x.by !== name) { x.by = name; changed = true; }
+        else if (!x.pk && x.by === name) { x.pk = key; changed = true; }
+    };
+    for (const p of posts) { claim(p); for (const r of p.replies || []) claim(r); }
+    return changed;
+}
+
+/** Puts new posts on top and keeps the newest (keepPosts). */
 export function addPosts(store, list) {
-    store.posts = [...list, ...store.posts].slice(0, MAX_POSTS);
+    store.posts = keepPosts([...list, ...store.posts]);
     store.unseen = Math.min(999, (store.unseen || 0) + list.length);
     return store;
 }

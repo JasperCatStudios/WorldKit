@@ -760,3 +760,47 @@ test('Buzz: somebody with Buzz switched off in their Apps tab is not in Find peo
     t.setDevice('desktop');
     assert.deepEqual(errors, []);
 });
+
+test('Buzz: your own page shows your portrait, and lists your posts however busy the feed is', async () => {
+    const body = () => $id('rph-roster-body');
+    const { getPlayerCard } = await t.load('src/status-logic.js');
+    getSettings().statusTracker ||= { playerStats: [], collections: [] };
+    const card = getPlayerCard(); const wasUrl = card.imageUrl;
+    const kept = phone().buzz;
+    const npc = (i) => ({ id: `q${i}`, by: i % 2 ? 'Mira' : 'Dedue', text: `Chatter ${i}`, pic: '', picText: '', ts: Date.now() - 100 - i, sc: null, chat: 'chat-1', mine: '', reactions: {}, replies: [] });
+    // your post from before this version (no persona on it), under 200 posts by other people
+    phone().buzz = { ...kept, hidden: {}, posts: [...Array.from({ length: 200 }, (_, i) => npc(i)), { id: 'me1', by: 'You', text: 'My first post', pic: '', picText: '', ts: Date.now() - 99999, sc: null, chat: 'chat-1', mine: '', reactions: {}, replies: [] }] };
+    phone().muted = {};
+    card.imageUrl = '';
+    await app('buzz');
+    assert.ok(body().querySelector('.rph-buzz-prompt .rph-ava-npc'), 'no portrait yet: the first letter of your name');
+    card.imageUrl = '/user/images/world-kit-gallery/reina.png'; await refresh();
+    const myImg = (el) => el?.querySelector('img.rph-ava')?.getAttribute('src');
+    assert.equal(myImg(body().querySelector('.rph-buzz-prompt')), '/user/images/world-kit-gallery/reina.png', 'your portrait beside "What\'s on your mind?"');
+    assert.equal(phone().buzz.posts.find(p => p.id === 'me1').pk, 'default_user.png', 'your older post is marked as yours');
+    // people post a lot: your post stays
+    globalThis.__ctx.generateRawData = async () => '@Mira: Rowing at noon.\n@Dedue: Weeding again.';
+    globalThis.__ctx.extractMessageFromData = (r) => r; phone().onlineShare = 100; globalThis.__ctx.onlineStatus = 'Valid';
+    body().querySelector('.rph-buzz-make').click();
+    for (let i = 0; i < 6 && !/Rowing at noon/.test(body().textContent); i++) await settle();
+    assert.match(body().textContent, /Rowing at noon/);
+    assert.ok(phone().buzz.posts.some(p => p.id === 'me1'), 'new posts by others did not push yours out');
+    body().querySelector('.rph-buzz-prompt .rph-buzz-person').click(); await settle();
+    assert.equal(heading(), 'Your page');
+    assert.equal(myImg(body().querySelector('.rph-buzz-bigava')), '/user/images/world-kit-gallery/reina.png', 'your portrait on your page');
+    assert.match(body().querySelector('.rph-buzz-who').textContent, /1 post\b/);
+    const mine = [...body().querySelectorAll('.rph-buzz-post')];
+    assert.equal(mine.length, 1); assert.match(mine[0].textContent, /My first post/);
+    assert.equal(myImg(mine[0]), '/user/images/world-kit-gallery/reina.png', 'and on your post');
+    // a new post of yours carries your persona and shows on your page at once
+    await back(); body().querySelector('.rph-buzz-write').click(); await settle();
+    const d = body().querySelector('#rph-buzz-draft'); d.value = 'Second one'; t.fire(d, 'input');
+    globalThis.__ctx.generateRawData = async () => '> @Mira: Nice one.'; body().querySelector('.rph-buzz-send').click();
+    for (let i = 0; i < 6 && !/Nice one/.test(body().textContent); i++) await settle();
+    assert.equal(phone().buzz.posts[0].pk, 'default_user.png');
+    body().querySelector('.rph-buzz-prompt .rph-buzz-person').click(); await settle();
+    assert.match(body().querySelector('.rph-buzz-who').textContent, /2 posts/);
+    card.imageUrl = wasUrl; phone().buzz = kept;
+    $id('rph-homebtn').click(); await settle();
+    assert.deepEqual(errors, []);
+});

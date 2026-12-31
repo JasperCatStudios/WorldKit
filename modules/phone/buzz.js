@@ -1,6 +1,6 @@
 import {
     normalizeBuzz, buzzSettings, buzzDue, pickPosters, postPrompt, parsePosts, replyPrompt, parseReplies, feedFor,
-    newPostId, addPosts, pickAnswerers, visiblePost, storyShare, peopleOnline, whoToFollow, mostReacted, BUZZ_SYSTEM, REACTIONS, REACTION_EMOJI, REACTION_WORDS, reactionCounts, topReactions, toggleMine, MAX_REPLIES, quickAction, applyQuick,
+    newPostId, addPosts, pickAnswerers, visiblePost, storyShare, peopleOnline, whoToFollow, mostReacted, BUZZ_SYSTEM, REACTIONS, REACTION_EMOJI, REACTION_WORDS, reactionCounts, topReactions, toggleMine, MAX_REPLIES, quickAction, applyQuick, keepPosts, claimOwn,
 } from '../../src/phone-buzz-core.js';
 import { followState } from '../../src/phone-follow-core.js';
 import { LIFE_PER_BATCH } from '../../src/phone-life-photos-core.js';
@@ -41,6 +41,8 @@ import { waitsForPress } from '../../src/ui-edit-guard.js';
  * @param {() => boolean} deps.aiReady there is an AI connected to write with
  * @param {(s: string) => string} deps.esc @param {(kind: string, text: string) => void} deps.toast
  * @param {() => { id: string, file: string, text: string }[]} deps.myPictures the player's own persona gallery
+ * @param {() => string} [deps.myPortrait] the player's picture: their WorldKit portrait, or their persona's avatar; '' for none
+ * @param {() => string} [deps.personaKey] the player's persona (its avatar file), kept on what they write, so it stays theirs
  * @param {() => Promise<{ file: string, text: string }|null>} deps.uploadPicture asks for a file, keeps it in the
  *   player's gallery and gives it back; null when nothing was picked
  * @param {(file: string) => Promise<string>} deps.seePicture the picture as a data URL for the model, '' when the
@@ -67,7 +69,17 @@ export function createBuzz(deps) {
     const taking = new Set();    // posts whose life photo is being drawn
     const replies = new Map();   // the reply being typed under each post
 
-    const store = () => { const s = deps.settings(); s.buzz = normalizeBuzzLive(s.buzz); return s.buzz; };
+    const store = () => { const s = deps.settings(); s.buzz = normalizeBuzzLive(s.buzz); claimMine(s.buzz); return s.buzz; };
+    /** The player's own posts and replies, found again when the persona or its name changed (claimOwn). Once per change. */
+    let claimed = { posts: null, key: '', name: '' };
+    function claimMine(b) {
+        const key = deps.personaKey?.() || ''; const name = deps.player();
+        if (claimed.posts === b.posts && claimed.key === key && claimed.name === name) return;
+        claimed = { posts: b.posts, key, name };
+        if (claimOwn(b.posts, { key, name })) deps.save();
+    }
+    /** What the player writes carries their persona. */
+    const mineMark = () => { const key = deps.personaKey?.() || ''; return key ? { pk: key } : {}; };
     // normalizing on every read would copy 200 posts each time: only when the shape is off
     const normalizeBuzzLive = (b) => (b && Array.isArray(b.posts) && b.cfg && b.follow && b.hidden && b.passed && b.seen && b.lastRandom ? b : normalizeBuzz(b));
     const cfg = () => buzzSettings(store().cfg);
@@ -246,7 +258,7 @@ export function createBuzz(deps) {
         if (busy) { deps.toast('info', 'Buzz is still busy. Try again in a moment.'); return; }
         if (deps.phoneBusy()) { deps.toast('info', 'The phone is writing a reply. Try again when it is done.'); return; }
         replies.delete(id);
-        p.replies.push({ by: player(), text: words, ts: Date.now() });
+        p.replies.push({ by: player(), text: words, ts: Date.now(), ...mineMark() });
         deps.save(); redraw();
         if (!cfg().replies || !deps.aiReady()) return;
         const from = p.by === player() ? answerersOfMine() : [p.by];
@@ -258,9 +270,9 @@ export function createBuzz(deps) {
         if (!words && !picture) return false;
         // a post may be a picture alone
         const chat = deps.chatId();
-        const p = { id: newPostId(), by: player(), text: words, pic: picture ? picture.file : '', picText: picture ? String(picture.text || '').slice(0, 300) : '', ts: Date.now(), sc: deps.storyMs(), chat, mine: '', reactions: {}, replies: [] };
+        const p = { id: newPostId(), by: player(), text: words, pic: picture ? picture.file : '', picText: picture ? String(picture.text || '').slice(0, 300) : '', ts: Date.now(), sc: deps.storyMs(), chat, mine: '', reactions: {}, replies: [], ...mineMark() };
         const s = store();
-        s.posts = [p, ...s.posts].slice(0, 200);
+        s.posts = keepPosts([p, ...s.posts], (x) => x.by === player() || Boolean(x.pk));
         deps.save();
         composing = false; view = 'feed'; stack = []; redraw();
         const top = scroller(); if (top) top.scrollTop = 0;
@@ -330,7 +342,12 @@ export function createBuzz(deps) {
 
     const pic = (p) => (p.pic ? `<div class="rph-buzz-pic">${deps.imgTag(p.pic)}</div>` : taking.has(p.id) ? '<div class="rph-buzz-taking"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> The photo is loading...</div>' : '');
     const meta = (p) => esc([p.by === player() ? 'You' : deps.faction(p.by), deps.ago(p.ts, p.sc, p.chat)].filter(Boolean).join(' · '));
-    const myAva = () => `<span class="rph-ava rph-ava-npc" style="background:#2F6FD6">${esc(player().slice(0, 1).toUpperCase())}</span>`;
+    // your own picture where you have one, as everybody else has theirs; the first letter of your name otherwise
+    const myAva = () => {
+        let url = ''; try { url = String(deps.myPortrait?.() || ''); } catch { /* no picture */ }
+        return url ? `<img class="rph-ava" src="${esc(url)}" alt="" draggable="false">`
+            : `<span class="rph-ava rph-ava-npc" style="background:#2F6FD6">${esc(player().slice(0, 1).toUpperCase())}</span>`;
+    };
     const avatarBtn = (n, cls = '') => (n === player()
         ? `<button type="button" class="rph-buzz-ava rph-buzz-person${cls}" data-name="${esc(n)}" aria-label="Your page">${myAva()}</button>`
         : `<button type="button" class="rph-buzz-ava rph-buzz-person${cls}" data-name="${esc(n)}" aria-label="${esc(n)}: their page">${deps.avatar(n)}</button>`);
