@@ -315,6 +315,32 @@ test('who was here is on the scene: a face shows their side, someone else is fou
     once();
 });
 
+/* Found in a real browser (WebKit), Dec 31: with the caret in the box, a name typed under Someone else changed nothing, and the list of
+   names under Add someone covered its Cancel, so a press there picked someone. */
+test('a name typed under Someone else finds people while the caret stays in the box', async () => {
+    await start(few);
+    await press(by('.snpc-cog-scene', 'The Old Mill'));
+    await press(by('.snpc-cog-here .snpc-cog-tile', 'Someone else'));
+    assert.ok(q('.snpc-cog-picker-page .snpc-cog-person').some(b => b.textContent.includes('Tamsin')), 'offered before anything is typed');
+    await type(view.querySelector('.snpc-cog-picker-page input'), 'Zebedee');
+    assert.equal(d.activeElement, view.querySelector('.snpc-cog-picker-page input'), 'the caret is still in the box');
+    assert.match(view.querySelector('.snpc-cog-picker-page').textContent, /Nobody by that name or in that group/);
+    assert.ok(!q('.snpc-cog-picker-page .snpc-cog-person').some(b => b.textContent.includes('Tamsin')));
+    await type(view.querySelector('.snpc-cog-picker-page input'), 'Tams');
+    assert.deepEqual(q('.snpc-cog-picker-page .snpc-cog-person').map(b => b.querySelector('b').textContent), ['Tamsin']);
+});
+
+test('Add someone\'s Cancel stands by its title, above the list of names, and closes the form', async () => {
+    await start(few);
+    await openJoin('The Old Mill');
+    const cancel = t.button(view.querySelector('.snpc-cog-join-head'), 'Cancel');
+    assert.ok(cancel, 'beside the title');
+    assert.ok(cancel.compareDocumentPosition(view.querySelector('.snpc-cog-join input.text_pole')) & 4, 'above the name box and its list');
+    await press(cancel);
+    assert.equal(q('.snpc-cog-join').length, 0);
+    once();
+});
+
 test('a scene is deleted from its actions, after a box that says what goes and what stays', async () => {
     await start(few);
     await press(by('.snpc-cog-scene', 'The Old Mill'));

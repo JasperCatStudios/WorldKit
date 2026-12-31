@@ -4300,6 +4300,19 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-mind-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 6px 10px; border-radius: var(--sillynpc-radius-md, 8px); background: rgba(217,180,90,.12); text-align: left; }
 .snpc-cog-write { display: flex; flex-wrap: wrap; gap: 8px; text-align: left; }
 .snpc-cog-write > .snpc-cog-panel-title { width: 100%; }
+.snpc-cog-join-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.snpc-cog-join-head > .snpc-cog-btn { min-height: 38px; }
+@media (max-width: 700px) {
+    /* On a phone the faces of who was here are smaller, so the scene is not one screen of faces. */
+    .snpc-cog-here .snpc-cog-wall { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+    .snpc-cog-here .snpc-cog-tile-words { padding: 4px 6px 6px; font-size: 0.85em; }
+    .snpc-cog-here .snpc-cog-tile .snpc-cog-face { aspect-ratio: 4 / 3; }
+    /* The four tabs fit a phone's width: the last one ran past the edge, behind a scroll nobody could see. */
+    .snpc-cognition .snpc-cog-top .sillynpc-charview-tab { padding-left: 7px; padding-right: 7px; }
+}
+/* The delete box's two buttons wrap under each other on a narrow screen: side by side, Keep it was pushed out of sight. */
+.snpc-cog-delete-scene .snpc-cog-formbar { flex-wrap: wrap; }
+.snpc-cog-delete-scene .snpc-cog-formbar .snpc-cog-btn { white-space: normal; text-align: left; }
 .snpc-cog-join-who { display: flex; align-items: center; gap: 10px; }
 .snpc-cog-join-who > .snpc-cog-two-lines { flex: 1 1 auto; min-width: 0; }
 .snpc-cog-choices { display: flex; flex-wrap: wrap; gap: 6px; }
