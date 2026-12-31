@@ -148,6 +148,17 @@ function context(ctx) {
 const AWARE_SHORT = { full: 'Knows all', partial: 'Knows part', suspicion: 'Suspects', rumor: 'Heard a rumour' };
 const join = (...parts) => parts.flat().filter(Boolean).join(' · ');
 
+/**
+ * What is true, beside a belief. A cover story is an event of its own whose words are the lie: the truth is the secret it covers
+ * (event.about). Nothing is said when there is nothing truer to say.
+ */
+function truthOf(c, ev, believed) {
+    if (!ev) return '';
+    const covered = ev.kind === 'claim' && typeof ev.about === 'string' ? c.store.events.find(x => x.id === ev.about) : null;
+    const truth = covered?.summary || (ev.kind === 'claim' ? '' : ev.summary);
+    return truth && truth.trim() !== String(believed).trim() ? `In truth: ${truth}` : ev.truth === 'false' ? 'Not true' : '';
+}
+
 /** The words of an entry in a list: { title, meta, badge, badgeClass, dim }. */
 function wordsOf(c, e) {
     const { r, ev } = e;
@@ -155,7 +166,7 @@ function wordsOf(c, e) {
     if (e.kind === 'knowledge') {
         return {
             title: r.believed_version || ev.summary || '(no words)',
-            meta: join(r.believed_version ? `In truth: ${ev.summary}` : '', AWARE_SHORT[r.awareness] || r.awareness, `${METHOD_WORDS[r.method] || r.method}${r.source_char ? `, from ${c.nameOf(c.canon(r.source_char))}` : ''}`),
+            meta: join(r.believed_version ? truthOf(c, ev, r.believed_version) : '', AWARE_SHORT[r.awareness] || r.awareness, `${METHOD_WORDS[r.method] || r.method}${r.source_char ? `, from ${c.nameOf(c.canon(r.source_char))}` : ''}`),
             badge: r.believed_version ? 'believes' : ev.secret ? 'secret' : ev.truth !== 'true' ? (ev.truth === 'false' ? 'not true' : 'unsure') : '', badgeClass: ev.secret ? 'is-secret' : ev.truth !== 'true' ? 'is-untrue' : '',
         };
     }
@@ -727,6 +738,7 @@ function spine(c, { scenes, people }) {
             b.append(face(c, id), twoLines(c.nameOf(id), id ? groupOf(c, id) : 'Entries about nobody else'), el('span', 'snpc-cog-fold-count', String(count)));
             return b;
         };
+        if (s.mind && people.length) out.push(el('p', 'notes snpc-cog-about-note', `Who ${c.nameOf(s.mind)}'s entries are about`));
         out.push(...(people.length ? firstOf(c, 'about', people, 16, row, 'more people') : [el('p', 'notes', s.query || n ? 'Nobody fits that. Clear the search or the filter.' : 'Nothing is kept here yet.')]));
     }
     const older = s.mind ? (c.store.archive?.index || []).filter(x => x.holder === s.mind).length : 0;
@@ -812,7 +824,9 @@ function aboutPage(c, entries) {
     const who = c.about;
     const back = backButton(c, 'All characters');
     if (who === null) return [el('p', 'notes', 'Pick someone.')];
-    const head = pageHead(who ? `About ${c.nameOf(who)}` : 'About nobody else', join(who ? groupOf(c, who) : '', s.mind ? `from ${c.nameOf(s.mind)}` : 'from everyone', 'newest scene first'));
+    // Whose mind it is and who it is about, both in words: the bar on top names only the mind (Jessica, Dec 31).
+    const title = s.mind ? `${who ? c.nameOf(who) : 'About nobody else'}, in ${c.nameOf(s.mind)}'s mind` : who ? `About ${c.nameOf(who)}` : 'About nobody else';
+    const head = pageHead(title, join(who ? groupOf(c, who) : '', s.mind ? '' : 'from everyone', 'newest scene first'));
     const out = [back, head];
     const views = who ? entries.filter(e => e.kind === 'relationship').filter((e, i, all) => all.findIndex(x => x.r.id === e.r.id) === i) : [];
     if (views.length) {

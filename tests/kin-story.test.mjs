@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { feWorld } from './kin.test.mjs';
 import { kinNames, kinTies, personKey } from '../src/cognition-kin-core.js';
-import { storyWorld, applyKinPass, kinChangeLine, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets } from '../src/cognition-kin-story-core.js';
+import { storyWorld, applyKinPass, kinChangeLine, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets, dropKinKnowledge } from '../src/cognition-kin-story-core.js';
 import { kinBlockLines, sharedCircles, kinFactRecords, kinNamesForAgent, factId, circleNoteId, circleNoteText } from '../src/cognition-kin-recall-core.js';
 import { emptyStore, makeRoster, beginRead, revertRead, normalizeStore, findRelationship, editRecord } from '../src/cognition-store-core.js';
 import { castTable } from '../src/cognition-extract-core.js';
@@ -235,4 +235,38 @@ test('a changed cover story reaches the people who believed the old one, not a b
     sync(6000);
     assert.equal(store.events.find(e => e.kind === 'claim').by, 'fla');
     assert.equal(row('dim').source_char, 'fla');
+});
+
+test('a cover story taken from one person by hand stays taken, and the others keep it (Jessica, Dec 31)', () => {
+    const w = feWorld();
+    const l = w.parents.find(x => [personKey('set'), 'c:set'].includes(x.parent) && [personKey('fla'), 'c:fla'].includes(x.child));
+    l.secret = { on: true, knownBy: [l.parent, l.child], cover: 'Flayn is Seteth\'s sister.' };
+    const cast = new Set(cards.map(c => c.id));
+    let store = emptyStore();
+    const sync = () => syncKinSecrets(store, [{ name: 'FE', world: w, nameOf: kinNames(w, cards).nameOf }], roster, { cast });
+    const believes = (id) => store.knowledge.some(k => k.holder === id && k.believed_version);
+    sync();
+    assert.ok(believes('dim') && believes('ded'));
+    const row = store.knowledge.find(k => k.holder === 'ded' && k.believed_version);
+    assert.equal(dropKinKnowledge(store, row.id), true);
+    assert.ok(!believes('ded'));
+    assert.ok(!store.events.find(e => e.kind === 'claim').participants.includes('ded'), 'nor is it told to Dedue');
+    store = normalizeStore(structuredClone(store));
+    assert.deepEqual(sync(), { added: 0, removed: 0, updated: 0 }, 'the next sync gives nothing back');
+    assert.ok(!believes('ded') && believes('dim'));
+    l.secret.cover = 'Flayn is Seteth\'s cousin.';
+    sync();
+    assert.ok(!believes('ded'), 'not with new words either');
+    // A row the story put there is not the family tree's: it is not taken this way.
+    assert.equal(dropKinKnowledge(store, 'kn_nothing'), false);
+});
+
+test('a cover story is about its teller and the secret\'s people, not about everyone it was told to', async () => {
+    const { peopleOf } = await import('../src/cognition-group-core.js');
+    const secret = { id: 'ev1', kind: 'background', participants: ['set', 'fla'], secret: { owners: ['set', 'fla'] } };
+    const lie = { id: 'ev2', kind: 'claim', by: 'set', about: 'ev1', participants: ['set', 'dim', 'ded', 'byl'] };
+    const events = new Map([[secret.id, secret], [lie.id, lie]]);
+    assert.deepEqual(peopleOf('knowledge', { holder: 'dim', source_char: 'set', event_id: 'ev2' }, { events }), ['dim', 'set', 'fla']);
+    // A claim with nothing behind it is still about those who were there.
+    assert.deepEqual(peopleOf('event', { kind: 'claim', by: 'set', participants: ['set', 'dim'] }), ['set', 'dim']);
 });
