@@ -363,7 +363,8 @@ function everyoneTile(c, under) {
 function whoStrip(c, scene) {
     const s = S;
     const count = countsOf(c);
-    const box = el('div', 'snpc-cog-panel snpc-cog-here');
+    // Matched part by part on a redraw (rowsBox): kept whole, a search typed in it stood still while the caret was in its box.
+    const box = rowsBox('snpc-cog-panel snpc-cog-here', []);
     const head = el('div', 'snpc-cog-here-head');
     head.append(el('b', 'snpc-cog-panel-title', 'Who was here'), el('small', 'notes', 'Press a face to see this scene through their eyes. Nothing in the story changes.'));
     box.append(head);
@@ -470,15 +471,18 @@ function joinForm(c, scene) {
     const box = el('div', 'snpc-cog-panel snpc-cog-join');
     const here = new Set(peopleHere(c));
     const cancel = () => { s.joining = null; c.redraw(); };
-    box.append(el('b', 'snpc-cog-panel-title', `Add someone to ${scene.name}`));
+    const head = el('div', 'snpc-cog-join-head');
+    head.append(el('b', 'snpc-cog-panel-title', `Add someone to ${scene.name}`));
+    box.append(head);
     if (!j.id) {
+        // Cancel stands beside the title: under the name box, the list of names that opens on it covered it, and a press there picked someone.
+        const no = button('Cancel', cancel);
+        no.dataset.focus = 'join cancel';
+        head.append(no);
         box.append(personPicker({ ...c.people, people: (c.people?.people || []).filter(p => !here.has(c.canon(p.id))) }, '', {
             placeholder: 'Who else was here? Type a name…', onChange: (id) => { if (id) { j.id = c.canon(id); c.redraw(); } },
         }));
         box.append(el('p', 'notes', 'Someone already in this scene is not offered.'));
-        const no = button('Cancel', cancel);
-        no.dataset.focus = 'join cancel';
-        box.append(no);
         return box;
     }
     const name = c.nameOf(j.id);
@@ -921,7 +925,7 @@ function holdersStrip(c, who) {
         if (!e.who || e.who === who) continue;
         if (e.about.includes(who) || e.to === who) count.set(e.who, (count.get(e.who) || 0) + 1);
     }
-    const box = el('div', 'snpc-cog-panel snpc-cog-here');
+    const box = rowsBox('snpc-cog-panel snpc-cog-here', []);
     const head = el('div', 'snpc-cog-here-head');
     head.append(el('b', 'snpc-cog-panel-title', 'In whose mind?'), el('small', 'notes', `Each person holds their own memories and beliefs about ${c.nameOf(who)}.`));
     box.append(head);
