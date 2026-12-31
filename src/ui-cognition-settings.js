@@ -224,6 +224,7 @@ export function buildCognitionSettingsBox() {
     const body = el('div', 'snpc-cog-settings-body');
     body.append(
         buildSettingToggle({ store: STORE, key: 'enabled', label: 'Use Cognition', help: 'Off: nothing of Cognition reaches the story. What is recorded stays.' }),
+        buildSettingToggle({ store: STORE, key: 'minds', label: 'Minds', help: 'What each person remembers and knows: read after each reply (one request or so) and sent before the next. Off: nothing new is read and no minds are sent, while the Story record goes on being written and sent, with its older details. What is recorded stays, and the Minds tab still shows it.' }),
         buildSettingToggle({ store: STORE, key: 'inject.enabled', label: 'Send To The Story', help: 'Before each reply, each person in the scene gets their own section: how they see the others there, and the memories of theirs that fit. Whole memories only, with their quotes.' }),
         buildSettingSelect({ store: STORE, key: 'inject.who', label: 'Who Gets A Section', options: opts(INJECT_WHO), help: 'Who is in the scene by the scene tracker (or, with nobody there, who was named lately, then this chat\'s cast), or only who was named lately.' }),
         buildSettingNumber({ store: STORE, key: 'inject.scanDepth', label: 'Messages Read', suffix: 'messages', help: 'The last few messages, for trigger words and for who was named. 1 to 50.' }),

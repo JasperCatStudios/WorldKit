@@ -35,7 +35,7 @@ const cache = createVoiceCache({ revision: cognitionRevision });
 export function voiceOn(place) {
     try {
         const s = cognitionSettings();
-        return Boolean(getSettings().enabled && s.enabled && s.places[place]?.on);
+        return Boolean(getSettings().enabled && s.enabled && s.minds !== false && s.places[place]?.on);
     } catch { return false; }
 }
 

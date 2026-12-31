@@ -25,7 +25,7 @@ import { splitBySpeaker, partsToLabel, withFeelings, withoutReply, feelingsAsTol
 const LLM_PARTS_MAX = 3;
 
 /** Whether Cognition's Check Emotions is labelling each speaker (scene-sprites.js reads its labels instead of asking again). */
-export const emotionsActive = () => Boolean(getSettings().enabled && cognitionSettings().enabled && cognitionSettings().emotions);
+export const emotionsActive = () => Boolean(getSettings().enabled && cognitionSettings().enabled && cognitionSettings().minds !== false && cognitionSettings().emotions);
 
 let expressions = null;
 let warned = false;

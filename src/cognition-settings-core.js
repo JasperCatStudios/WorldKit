@@ -27,6 +27,8 @@ export const VOICE_PLACES = Object.freeze({ phone: 'Phone', activities: 'Activit
 
 export const COGNITION_DEFAULTS = Object.freeze({
     enabled: true,
+    /** Minds: what each person remembers, read after each reply and sent to the story. Off: nothing is read and no minds are sent; the story record goes on. */
+    minds: true,
     /** The light pass after every reply (events, memories, moments). */
     lightPass: true,
     /** Before a reading is kept, its notes that say he, she or they go back to the model once to be written with names. */
@@ -249,6 +251,7 @@ export function normalizeCognitionSettings(raw) {
     const d = COGNITION_DEFAULTS;
     return {
         enabled: bool(r.enabled, d.enabled),
+        minds: bool(r.minds, d.minds),
         lightPass: bool(r.lightPass, d.lightPass),
         fixPronouns: bool(r.fixPronouns, d.fixPronouns),
         dropPronouns: bool(r.dropPronouns, d.dropPronouns),

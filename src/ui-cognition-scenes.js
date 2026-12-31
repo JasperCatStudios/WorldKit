@@ -2,8 +2,8 @@ import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { resolvePersonaAvatarAndName, getPlayerImageUrl } from './status-logic.js';
 import { getUserAvatar } from '../../../../personas.js';
-import { cognitionStore, cognitionSettings, castCharacters, addByHand, setRelationshipByHand, addToSceneByHand, deleteSceneByHand } from './cognition.js';
-import { canDeleteScene, partsInWords, sceneDeleteParts } from './cognition-scene-delete-core.js';
+import { cognitionStore, cognitionSettings, castCharacters, addByHand, setRelationshipByHand, addToSceneByHand, deleteSceneByHand, forgetScenesByHand } from './cognition.js';
+import { canDeleteScene, partsInWords, sceneDeleteParts, forgetParts, forgetInWords } from './cognition-scene-delete-core.js';
 import { readSceneFor } from './cognition-scene-join.js';
 import { JOIN_STATES, sidesFor } from './cognition-scene-join-core.js';
 import { MEMORY_KINDS, findRelationship, isPlayerId } from './cognition-store-core.js';
@@ -55,6 +55,8 @@ const fresh = (chatId) => ({
     joining: null, writing: '', reading: new Set(),
     // The Scene actions menu is open; deleting: the scene's delete box is open.
     acts: false, deleting: false,
+    // forgetting: '', or 'scene|<id>' / 'all|<id>': the box that clears this scene, or every scene, from that person's mind.
+    forgetting: '',
 });
 let S = fresh('');
 /** Where to go once the page is drawn: another part of WorldKit asked for it, maybe before the chat's entries are laid out. */
@@ -72,7 +74,7 @@ export function mindsShown() {
     const s = state();
     // Each step of adding someone to a scene is a page of its own: a kept row would still offer the step before.
     const j = s.joining ? `joining ${s.joining.scene} ${s.joining.id} ${s.joining.how} ${s.joining.side}` : '';
-    return [s.by, s.mind, s.scene, s.about, s.page, s.picking, j, s.writing, s.acts, s.deleting].join('|');
+    return [s.by, s.mind, s.scene, s.about, s.page, s.picking, j, s.writing, s.acts, s.deleting, s.forgetting].join('|');
 }
 
 /** Whose mind is shown, or '' for everyone's. */
@@ -704,7 +706,7 @@ function sceneButton(c, x) {
     const s = S;
     const { scene } = x;
     const on = c.scene === scene.key;
-    const b = press(`snpc-cog-scene${on ? ' is-on' : ''}`, `scene ${scene.key}`, () => { Object.assign(s, { scene: scene.key, page: true, adding: false, acts: false, deleting: false, joining: null, picking: false, find: '' }); c.redraw(); toPage(c); });
+    const b = press(`snpc-cog-scene${on ? ' is-on' : ''}`, `scene ${scene.key}`, () => { Object.assign(s, { scene: scene.key, page: true, adding: false, acts: false, deleting: false, forgetting: '', joining: null, picking: false, find: '' }); c.redraw(); toPage(c); });
     if (on) b.setAttribute('aria-current', 'true');
     b.append(el('b', '', scene.key ? scene.name : 'Place and day not noted'));
     const there = s.mind ? [] : [...new Set(x.events.flatMap(e => e.participants.map(c.canon)))].map(id => c.nameOf(id));
@@ -799,9 +801,11 @@ function sceneActions(c, scene) {
     const s = S;
     const acts = [];
     if (scene.from !== null && !scene.activity) acts.push(['Read or fix the story record', 'fa-book', () => c.openRecord(scene.from, scene.until), false]);
-    if (canDeleteScene(scene)) acts.push(['Delete this scene', 'fa-trash', () => { Object.assign(s, { acts: false, deleting: true }); c.redraw(); }, true]);
+    if (canDeleteScene(scene)) acts.push(['Delete this scene', 'fa-trash', () => { Object.assign(s, { acts: false, deleting: true, forgetting: '' }); c.redraw(); }, true]);
+    if (s.mind && forgetParts([scene], s.mind).total) acts.push([`Clear this scene from ${c.nameOf(s.mind)}'s mind`, 'fa-eraser', () => { Object.assign(s, { acts: false, deleting: false, forgetting: `scene|${s.mind}` }); c.redraw(); }, true]);
+    if (s.mind && forgetParts([...c.laid.scenes.values()], s.mind).total) acts.push([`Clear every scene from ${c.nameOf(s.mind)}'s mind`, 'fa-eraser', () => { Object.assign(s, { acts: false, deleting: false, forgetting: `all|${s.mind}` }); c.redraw(); }, true]);
     if (!acts.length) return { button: null, menu: null };
-    const b = button('Scene actions', () => { s.acts = !s.acts; c.redraw(); }, { icon: 'fa-ellipsis', title: 'Read this scene\'s messages, or delete it' });
+    const b = button('Scene actions', () => { s.acts = !s.acts; c.redraw(); }, { icon: 'fa-ellipsis', title: 'Read this scene\'s messages, delete it, or clear it from one person\'s mind' });
     b.dataset.focus = 'scene actions';
     b.setAttribute('aria-expanded', String(s.acts));
     if (!s.acts) return { button: b, menu: null };
@@ -815,6 +819,40 @@ function sceneActions(c, scene) {
 }
 
 /** Before a scene is deleted: what goes with it and what stays, in words, and the one button that does it. */
+/** The box that clears this scene, or every scene, from the mind shown. Only that person stops recalling it. */
+function forgetBox(c, scene, all) {
+    const s = S;
+    const who = s.mind;
+    const name = c.nameOf(who);
+    const p = forgetParts(all ? [...c.laid.scenes.values()] : [scene], who);
+    const what = all ? `every scene` : scene.name;
+    const box = el('div', 'snpc-cog-panel snpc-cog-delete-scene snpc-cog-forget');
+    box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-label', `Clear ${what} from ${name}'s mind?`);
+    box.append(el('b', 'snpc-cog-panel-title', `Clear ${what} from ${name}'s mind?`));
+    const cols = el('div', 'snpc-cog-delete-cols');
+    const goes = el('div', 'snpc-cog-delete-goes');
+    goes.append(el('b', '', `Goes, for ${name} only`), el('p', '', `${forgetInWords(p)}. ${name} stops recalling ${all ? 'them' : 'it'}.`));
+    const stays = el('div', 'snpc-cog-delete-stays');
+    stays.append(el('b', '', 'Stays'), el('p', '', `The story record keeps ${all ? 'every scene' : 'this scene'}. What happened stays for everyone else, and so do relationships, unfinished business and the chat's messages.`));
+    cols.append(goes, stays);
+    box.append(cols, el('p', 'notes', 'This only removes it from being recalled. It can\'t be undone, and reading those messages again later could bring it back.'));
+    const bar = el('div', 'snpc-cog-formbar');
+    const yes = button(`Clear it from ${name}'s mind`, () => {
+        forgetScenesByHand(p.ids);
+        s.forgetting = '';
+        try { toastr.success(`${all ? 'Every scene was' : `${scene.name} was`} cleared from ${name}'s mind. The story record still keeps ${all ? 'them' : 'it'}.`, PRODUCT); } catch { /* no toasts in this page */ }
+        c.redraw();
+    }, { icon: 'fa-eraser', danger: true });
+    yes.classList.add('is-main');
+    yes.dataset.focus = 'forget scene yes';
+    const no = button('Keep it', () => { s.forgetting = ''; c.redraw(); });
+    no.dataset.focus = 'forget scene no';
+    bar.append(yes, no);
+    box.append(bar);
+    return box;
+}
+
 function deleteBox(c, scene) {
     const s = S;
     const p = sceneDeleteParts(scene);
@@ -864,6 +902,11 @@ function scenePage(c, scenes) {
     if (menu) out.push(menu);
     if (s.deleting && canDeleteScene(scene)) out.push(deleteBox(c, scene));
     else s.deleting = false;
+    // The box is for the person it was opened for: another mind picked since closes it.
+    const [forgetWhat, forgetWho] = String(s.forgetting || '').split('|');
+    const forgetAll = forgetWhat === 'all';
+    if (forgetWhat && s.mind && forgetWho === s.mind && forgetParts(forgetAll ? [...c.laid.scenes.values()] : [scene], s.mind).total) out.push(forgetBox(c, scene, forgetAll));
+    else s.forgetting = '';
     // A scene whose messages name no place: where it was can be picked here (ui-cognition-place.js).
     const where = placeBox(c, scene, { goTo: (key) => { s.scene = key || null; } });
     if (where) out.push(where);
@@ -949,6 +992,153 @@ function holdersStrip(c, who) {
     return box;
 }
 
+/* ---- a person's scenes, as a timeline (Jessica picked it, Dec 31) ------------------------------------------------- */
+
+/** The colour each kind of entry has in a scene's bar, and its word. */
+const TL_KINDS = [['memory', 'memory', 'memories'], ['knowledge', 'thing known', 'things known'], ['moment', 'moment', 'moments'], ['loop', 'unfinished', 'unfinished'], ['secret', 'secret', 'secrets']];
+const TL_DAYS = 4;
+const TL_FIRST = 4;
+const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** "Scenes with Renji", and how many, over the timeline. */
+function scenesHeading(c, list, title) {
+    const box = el('div', 'snpc-cog-about-scenes');
+    const kept = list.reduce((n, [, mine]) => n + mine.length, 0);
+    const words = el('div', 'snpc-cog-about-scenes-words');
+    words.append(el('h5', 'snpc-cog-sub-title', title), el('small', 'notes', join(counted(list.length, 'scene', 'scenes'), `${kept} kept`, S.order === 'new' ? 'newest first' : '')));
+    box.append(icon('fa-timeline'), words);
+    return box;
+}
+
+/** What one person's entries in a scene take, if they are cleared: their memories, what they know and their moments. */
+function aboutParts(mine) {
+    const ids = { memories: [], knowledge: [], moments: [] };
+    const where = { memory: 'memories', knowledge: 'knowledge', moment: 'moments' };
+    for (const e of mine) if (where[e.kind] && !ids[where[e.kind]].includes(e.r.id)) ids[where[e.kind]].push(e.r.id);
+    return { ids, memories: ids.memories.length, knowledge: ids.knowledge.length, moments: ids.moments.length, total: ids.memories.length + ids.knowledge.length + ids.moments.length };
+}
+
+/** The box that clears what one mind, or everyone, keeps about this person from one scene. */
+function aboutForgetBox(c, scene, mine, aboutName) {
+    const s = S;
+    const p = aboutParts(mine);
+    const holders = [...new Set(mine.filter(e => ['memory', 'knowledge', 'moment'].includes(e.kind)).map(e => e.who))];
+    const whose = s.mind ? `${c.nameOf(s.mind)}'s mind` : holders.length === 1 ? `${c.nameOf(holders[0])}'s mind` : `${holders.length} minds`;
+    const place = scene?.key ? scene.name : 'this scene';
+    const box = el('div', 'snpc-cog-panel snpc-cog-delete-scene snpc-cog-forget');
+    box.setAttribute('role', 'alertdialog');
+    const title = `Clear what ${s.mind ? c.nameOf(s.mind) : 'everyone'} keeps about ${aboutName} from ${place}?`;
+    box.setAttribute('aria-label', title);
+    box.append(el('b', 'snpc-cog-panel-title', title));
+    const cols = el('div', 'snpc-cog-delete-cols');
+    const goes = el('div', 'snpc-cog-delete-goes');
+    goes.append(el('b', '', s.mind ? `Goes, for ${c.nameOf(s.mind)} only` : 'Goes'), el('p', '', `${forgetInWords(p)}, from ${whose}${s.mind || holders.length === 1 ? '' : `: ${shortNames(holders.map(c.nameOf), 6)}`}.`));
+    const stays = el('div', 'snpc-cog-delete-stays');
+    stays.append(el('b', '', 'Stays'), el('p', '', `The story record keeps this scene. What happened stays, and so do how everyone sees ${aboutName} now, unfinished business, the rest of the scene and the chat's messages.`));
+    cols.append(goes, stays);
+    box.append(cols, el('p', 'notes', 'It can\'t be undone, and reading those messages again later could bring it back.'));
+    const bar = el('div', 'snpc-cog-formbar');
+    const yes = button('Clear them', () => {
+        forgetScenesByHand(p.ids);
+        s.forgetting = '';
+        try { toastr.success(`Cleared from ${whose}. The story record still keeps ${place}.`, PRODUCT); } catch { /* no toasts in this page */ }
+        c.redraw();
+    }, { icon: 'fa-eraser', danger: true });
+    yes.classList.add('is-main');
+    yes.dataset.focus = 'forget about yes';
+    const no = button('Keep them', () => { s.forgetting = ''; c.redraw(); });
+    no.dataset.focus = 'forget about no';
+    bar.append(yes, no);
+    box.append(bar);
+    return box;
+}
+
+/** A thin bar of the kinds kept in a scene, and the same in words. */
+function kindsBar(mine) {
+    const box = el('span', 'snpc-cog-tl-kinds');
+    const bar = el('span', 'snpc-cog-tl-bar');
+    const words = [];
+    for (const [kind, one, many] of TL_KINDS) {
+        const n = mine.filter(e => e.kind === kind).length;
+        if (!n) continue;
+        const part = el('span', `snpc-cog-tl-part is-${kind}`);
+        part.style.flexGrow = String(n);
+        part.title = counted(n, one, many);
+        bar.append(part);
+        words.push(counted(n, one, many));
+    }
+    box.append(bar, el('small', '', words.join(' · ')));
+    return box;
+}
+
+/** The faces of who keeps something here, most first. */
+function facesStack(c, mine) {
+    const count = new Map();
+    for (const e of mine) count.set(e.who, (count.get(e.who) || 0) + 1);
+    const ids = [...count].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    const box = el('span', 'snpc-cog-tl-faces');
+    box.setAttribute('aria-label', `Kept by ${shortNames(ids.map(c.nameOf), 5)}`);
+    box.append(...ids.slice(0, 5).map(id => face(c, id)));
+    if (ids.length > 5) box.append(el('span', 'snpc-cog-face snpc-cog-tl-more', `+${ids.length - 5}`));
+    return box;
+}
+
+/** A person's scenes down a line, under the day they happened; each opens where it is. */
+function timeline(c, who, list) {
+    const s = S;
+    const key = `about ${who}`;
+    const shown = s.more[key] || list.length <= 16 ? list : list.slice(0, 14);
+    const days = [];
+    for (const [sceneKey, mine] of shown) {
+        const scene = c.laid.scenes.get(sceneKey);
+        const day = sceneKey ? scene?.day || '' : 'Without a scene';
+        if (!days.length || days[days.length - 1].day !== day) days.push({ day, scenes: [] });
+        days[days.length - 1].scenes.push([sceneKey, mine, scene]);
+    }
+    const aboutName = c.nameOf(who);
+    const box = rowsBox('snpc-cog-tl', days.map((d, i) => {
+        const [top, ...restOfDay] = (d.day || 'Day not noted').split(', ');
+        const label = el('div', 'snpc-cog-tl-when');
+        label.append(el('b', '', top), el('small', '', restOfDay.join(', ')), el('small', 'notes', counted(d.scenes.length, 'scene', 'scenes')));
+        const day = rowsBox(`snpc-cog-tl-day is-day-${i % TL_DAYS}`, [label, rowsBox('snpc-cog-tl-list', d.scenes.map(([sceneKey, mine, scene]) => {
+            const fold = `about ${who} ${sceneKey}`;
+            const open = s.folds[fold] ?? (sceneKey === list[0][0] || mine.some(e => s.open.has(e.key)));
+            const row = rowsBox(`snpc-cog-tl-scene${open ? ' is-open' : ''}`, []);
+            row.style.setProperty('--tl-dot', `${Math.round(Math.min(40, 10 + Math.sqrt(mine.length) * 3.4))}px`);
+            const node = el('span', 'snpc-cog-tl-node');
+            node.setAttribute('aria-hidden', 'true');
+            const [place, spot] = sceneKey ? [scene.name.split(', ')[0], scene.name.split(', ').slice(1).join(', ')] : ['', ''];
+            const name = sceneKey ? (spot || place) : 'Place and day not noted';
+            const small = join(scene?.activity ? 'Activity' : '', spot ? place : '', scene?.from !== null && scene?.from !== undefined ? (scene.from === scene.until ? `message ${scene.from}` : `messages ${scene.from} to ${scene.until}`) : '');
+            const lines = foldKnown(c, mine);
+            const card = rowsBox('snpc-cog-tl-card', [foldHead(c, fold, open, [twoLines(name, small), kindsBar(mine), facesStack(c, mine)], mine.length, `${name}, ${mine.length} kept`)]);
+            row.append(node, card);
+            if (!open) return row;
+            card.append(...firstOf(c, fold, lines, TL_FIRST, x => (x.entry ? entryLine(c, x.entry, !s.mind) : eventLine(c, x.ev, `Known to ${shortNames(x.who.map(c.nameOf))}`))));
+            const forgetKey = `about|${sceneKey}|${s.mind || '*'}`;
+            if (s.forgetting === forgetKey && aboutParts(mine).total) card.append(aboutForgetBox(c, scene, mine, aboutName));
+            const bar = el('div', 'snpc-cog-tl-acts');
+            const go = press('snpc-cog-more-btn', `see ${sceneKey}`, () => { Object.assign(s, { by: 'activity', scene: sceneKey, page: true, query: '', forgetting: '' }); c.redraw(); toPage(c); });
+            go.textContent = 'See the whole scene';
+            bar.append(go);
+            if (aboutParts(mine).total && s.forgetting !== forgetKey) {
+                const clear = button(`Clear what ${s.mind ? c.nameOf(s.mind) : 'everyone'} keeps about ${aboutName} here`, () => { s.forgetting = forgetKey; c.redraw(); }, { icon: 'fa-eraser', danger: true });
+                clear.dataset.focus = `forget ${forgetKey}`;
+                bar.append(clear);
+            }
+            card.append(bar);
+            return row;
+        }))]);
+        return day;
+    }));
+    if (shown.length < list.length) {
+        const more = press('snpc-cog-more-btn', `more ${key}`, () => { s.more[key] = true; c.redraw(); });
+        more.textContent = `Show ${list.length - shown.length} more scenes`;
+        box.append(more);
+    }
+    return box;
+}
+
 function aboutPage(c, entries) {
     const s = S;
     const who = c.about;
@@ -975,19 +1165,9 @@ function aboutPage(c, entries) {
     for (const e of rest) { if (!scenes.has(e.scene)) scenes.set(e.scene, []); scenes.get(e.scene).push(e); }
     // As in the list of scenes: what has none comes last.
     const list = [...scenes].sort((a, b) => Number(!a[0]) - Number(!b[0]));
-    out.push(...firstOf(c, `about ${who}`, list, 14, ([key, mine]) => {
-        const scene = c.laid.scenes.get(key);
-        const fold = `about ${who} ${key}`;
-        const open = s.folds[fold] ?? (key === list[0][0] || mine.some(e => s.open.has(e.key)));
-        const lines = foldKnown(c, mine);
-        const box = rowsBox('snpc-cog-group', [foldHead(c, fold, open, [twoLines(key ? scene.name : 'Place and day not noted', join(scene.activity ? 'Activity' : '', scene.day))], lines.length)]);
-        if (!open) return box;
-        box.append(...firstOf(c, fold, lines, ROWS_FIRST, x => (x.entry ? entryLine(c, x.entry, !s.mind) : eventLine(c, x.ev, `Known to ${shortNames(x.who.map(c.nameOf))}`))));
-        const go = press('snpc-cog-more-btn', `see ${key}`, () => { Object.assign(s, { by: 'activity', scene: key, page: true, query: '' }); c.redraw(); toPage(c); });
-        go.textContent = 'See the whole scene';
-        box.append(go);
-        return box;
-    }, 'more scenes'));
+    // A heading of its own, so the scenes read apart from how everyone sees them now (Jessica, Dec 31), then the scenes as a timeline.
+    if (list.length) out.push(scenesHeading(c, list, s.mind ? `Scenes in ${name}'s mind about ${about}` : `Scenes with ${about}`));
+    if (list.length) out.push(timeline(c, who, list));
     if (!entries.length) out.push(el('p', 'notes', 'Nothing here fits.'));
     return out;
 }
