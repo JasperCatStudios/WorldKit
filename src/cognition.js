@@ -1,4 +1,5 @@
 import { normalizeDeath } from './cognition-deaths-core.js';
+import { dropThoughtQuotes } from './spoken-core.js';
 import { eventSource, event_types } from '../../../../events.js';
 import { getContext } from '../../../../st-context.js';
 import { name1 } from '../../../../../script.js';
@@ -428,9 +429,10 @@ function reconcile() {
     let found = 0;
     let dated = 0;
     let placed = 0;
+    let unsaid = 0;
     // The one-time repairs mark the store when they have run. That mark is saved too, also when they found nothing to put right,
     // or they run again each time the chat opens.
-    const runs = () => [store.datesFixed, store.redatesChecked, store.placesFilled].map(Boolean).join();
+    const runs = () => [store.datesFixed, store.redatesChecked, store.placesFilled, store.quotesSpoken].map(Boolean).join();
     const ranBefore = runs();
     try {
         // A chat brought over from another install: its people's cards have other IDs here, so they are matched by name.
@@ -453,13 +455,15 @@ function reconcile() {
         }
         // What was kept before a reading took its place from the scene header gets it now, once (Jessica, Dec 30).
         if (!store.placesFilled) { placed = fillPlaces(store, id => placeOfMessage(context.chat, id)); store.placesFilled = true; }
+        // A thought is never a quote (Jessica, Dec 31): what was kept as one before goes, once.
+        if (!store.quotesSpoken) { unsaid = dropThoughtQuotes(store, id => (typeof context.chat?.[id]?.mes === 'string' ? context.chat[id].mes : null)); store.quotesSpoken = true; }
         noteNames(store, roster);
     } catch (err) { console.warn(LOG_PREFIX, 'Cognition could not match this chat\'s people or dates', err); }
     let folded = 0;
     try { folded = mergeDuplicateRelationships(store, cognitionRoster().canon); } catch { /* no roster yet */ }
     const marked = runs() !== ranBefore;
-    if (moved || reverted || folded || found || dated || placed || marked) {
-        debugLog('Cognition: lined up with the chat', { moved, reverted, found, dated, placed, marked });
+    if (moved || reverted || folded || found || dated || placed || unsaid || marked) {
+        debugLog('Cognition: lined up with the chat', { moved, reverted, found, dated, placed, unsaid, marked });
         saveCognitionStore();
     }
 }

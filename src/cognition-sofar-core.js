@@ -17,7 +17,7 @@ const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const clean = (s) => String(s ?? '').replace(/\r/g, '').trim();
 export const roughTokens = (text) => Math.ceil(String(text ?? '').length / 4);
 
-export const SOFAR_HEADING = '[THE STORY SO FAR (oldest first; the chat below continues it, and where they differ the chat is right). This is for you, the narrator: a character knows only what they saw or were told, so never let one act on or hint at the rest, least of all what is marked as known only to some]';
+export const SOFAR_HEADING = '[THE STORY SO FAR, one entry per scene with its date, place and who was there (oldest first; the chat below continues it, and where they differ the chat is right). This is for you, the narrator: a character knows only what they saw or were told, so never let one act on or hint at the rest, least of all what is marked as known only to some]';
 
 /** Longest a part may be, in characters: a reply past it is not a summary. */
 const PART_MOST = 8000;
@@ -51,6 +51,8 @@ export function normalizePart(raw) {
         keys, date: clean(raw.date).slice(0, 80), until: clean(raw.until).slice(0, 80), text, hand: raw.hand === true,
         // prints: messagePrint of each of `keys`, as it was told. stale: a fold told from words that were fixed since, kept only under one written by hand.
         prints, stale: raw.stale === true,
+        // scenes: for a short version written one line per scene, the scenes (parts written from the messages) each line tells, in order.
+        scenes: Array.isArray(raw.scenes) ? raw.scenes.filter(g => Array.isArray(g) && g.length).map(g => g.filter(x => typeof x === 'string' && x).map(x => x.slice(0, 60))).filter(g => g.length) : null,
     };
 }
 
@@ -145,12 +147,16 @@ export function alignSoFar(soFar, chat) {
  *
  * @param {{ id: number, tokens: number, hidden?: boolean, place?: string }[]} messages every message that can be read, in order; hidden: SillyTavern does not send it
  * @param {Set<number>} covered
- * @param {{ keepTokens: number, partTokens: number }} opts
+ * @param {{ keepTokens: number, keepMessages?: number, partTokens: number }} opts keepMessages: when more than 0, this many of the
+ *   newest messages that are sent stay word for word, in place of keepTokens
  */
-export function nextRun(messages, covered, { keepTokens = 22000, partTokens = 8000 } = {}) {
+export function nextRun(messages, covered, { keepTokens = 22000, keepMessages = 0, partTokens = 8000 } = {}) {
     let used = 0;
     let end = messages.length;
-    while (end > 0 && (messages.length - end < ALWAYS_KEEP || used + messages[end - 1].tokens <= keepTokens)) { end--; used += messages[end].hidden ? 0 : messages[end].tokens; }
+    if (keepMessages > 0) {
+        let kept = 0;
+        while (end > 0 && (messages.length - end < ALWAYS_KEEP || kept < keepMessages)) { end--; if (!messages[end].hidden) kept++; }
+    } else while (end > 0 && (messages.length - end < ALWAYS_KEEP || used + messages[end - 1].tokens <= keepTokens)) { end--; used += messages[end].hidden ? 0 : messages[end].tokens; }
     // Hidden messages next to them are sent nowhere else, so they are due as well.
     while (messages[end]?.hidden && messages.length - end > ALWAYS_KEEP) end++;
     const run = [];
@@ -205,15 +211,22 @@ export function nextFold(soFar, budgetTokens) {
 }
 
 export function addPart(soFar, { ids, keys, prints = [], date = '', until = '', text }) {
-    const part = { id: newId(), level: 0, of: [], ids: [...ids], keys, from: ids[0], to: ids[ids.length - 1], date, until, text, hand: false, prints, stale: false };
+    const part = { id: newId(), level: 0, of: [], ids: [...ids], keys, from: ids[0], to: ids[ids.length - 1], date, until, text, hand: false, prints, stale: false, scenes: null };
     soFar.parts.push(part);
     return part;
 }
 
-export function addFold(soFar, group, text) {
+/**
+ * @param {object} soFar
+ * @param {object[]} group the parts it is made from
+ * @param {string} text
+ * @param {string[][]|null} [scenes] one entry per line of `text`: the scenes that line tells (see foldScenes)
+ */
+export function addFold(soFar, group, text, scenes = null) {
     const part = {
         id: newId(), level: Math.max(...group.map(p => p.level)) + 1, of: group.map(p => p.id), keys: [],
         from: group[0].from, to: group[group.length - 1].to, date: group[0].date, until: group[group.length - 1].until || group[group.length - 1].date, text, hand: false, prints: [], stale: false,
+        scenes: scenes ? scenes.map(g => [...g]) : null,
     };
     soFar.parts.push(part);
     return part;
@@ -409,6 +422,68 @@ export function buildFoldPrompt({ player, parts, words = 340 }) {
     return { system, user };
 }
 
+const LINE_RULES = (join) => `Rules:
+- One line for each scene, in the order given, each starting with the scene's number and a full stop: "1. ...", "2. ...". Nothing before the first line or after the last.${join ? `
+- Scenes next to each other on the same day may share one line when that says it in fewer words: start the line with all their numbers, like "3+4. ...". Every number is used once.` : ''}
+- Third person, past tense, plain sentences. No headings, no comments, no quotes longer than a few words.
+- Always write names. Never "he" or "she" where two people could be meant, and never "you": the player's character is a person like the others.
+- Only what the text says. Do not guess, explain, judge, or say what may come next.
+- Keep a mark like (known only to Rose and Tom) on what is still secret, with every name in it, unless the secret came out since. Add no new ones.`;
+
+/** Words for each line of a short version: about a quarter of a scene the first time (one line per scene), half of what a day's lines say after (one line per day). */
+export function lineWords(scenes, level) {
+    const avg = scenes.reduce((n, x) => n + clean(x.text).split(/\s+/).length, 0) / Math.max(1, scenes.length);
+    return level <= 1 ? Math.round(Math.max(18, Math.min(45, avg * 0.25))) : Math.round(Math.max(12, Math.min(80, avg * 0.5)));
+}
+
+/**
+ * The request that tells several scenes shorter, one line each, so each still has its entry in the timeline.
+ * @param {{ player: string, scenes: { label?: string, text: string }[], words: number, join?: boolean }} x
+ *   label: when and where, as the timeline gives it; join: scenes may share a line
+ */
+export function buildSceneFoldPrompt({ player, scenes, words = 30, join = false }) {
+    const n = scenes.length;
+    const system = `You keep the written record of a long story as a timeline, one line for each scene. Tell each of these ${n} scenes again in at most ${words} words. Cut how things happened before you cut that they happened, and keep the small facts in as few words as they need.\n\n${KEEP_RULES}\nA debt, question or plan that a later scene settles is told once, as settled, in the scene that settles it. What was done in secret, unseen or while somebody slept is still told as that.\n\n${LINE_RULES(join)}`;
+    const user = [
+        `The player's character: ${player}`,
+        ...scenes.map((x, i) => `SCENE ${i + 1}${x.label ? ` (${x.label})` : ''}:\n${clean(x.text)}`),
+        `Now write the ${n} numbered lines, at most ${words} words each.`,
+    ].join('\n\n');
+    return { system, user };
+}
+
+/**
+ * The model's lines for a short version, or none with why they cannot be used. Each line has the numbers of the scenes it tells.
+ * @returns {{ text: string, lines: { nums: number[], text: string }[], why: string }}
+ */
+export function readSceneLines(raw, n, { join = false } = {}) {
+    const fail = (why) => ({ text: '', lines: [], why });
+    let t = clean(raw).replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '');
+    if (/<think(?:ing)?>/i.test(t)) return fail('the model ran out of room while thinking');
+    t = t.replace(/^```\w*\n?|\n?```$/g, '').trim();
+    if (!t) return fail('the reply was empty');
+    if (/^(?:I['’]m sorry|I am sorry|I can(?:no|['’])t|I cannot|As an AI)\b/i.test(t)) return fail('the model refused');
+    const lines = [];
+    let next = 1;
+    for (const line of t.split('\n').map(clean).filter(Boolean)) {
+        const m = /^(?:[-*•]\s*)?(?:\*\*)?(?:scene\s*)?(\d+(?:\s*[+&,]\s*\d+)*)\s*(?:\*\*)?\s*[.):\-–]\s*(?:\*\*)?\s*(.*)$/i.exec(line);
+        if (!m) {
+            // A sentence that ran onto the next line belongs to the line before; words before the first line are not part of it.
+            if (lines.length) lines[lines.length - 1].text += ` ${line}`;
+            continue;
+        }
+        const nums = m[1].split(/[+&,]/).map(x => Number(x.trim()));
+        if (nums.some((x, i) => x !== next + i)) return fail('the lines were not one for each scene in order');
+        if (nums.length > 1 && !join) return fail('the reply joined scenes');
+        next += nums.length;
+        lines.push({ nums, text: m[2] });
+    }
+    if (next !== n + 1) return fail('the reply did not give one line for each scene');
+    for (const l of lines) l.text = clean(l.text.replace(/\*\*/g, ''));
+    if (lines.some(l => l.text.length < 12)) return fail('a line was empty');
+    return { text: lines.map(l => l.text).join('\n'), lines, why: '' };
+}
+
 /** The model's words, or '' with why they cannot be used. */
 export function readAccount(raw) {
     let t = clean(raw).replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '');
@@ -430,18 +505,135 @@ export function readAccount(raw) {
 
 const dateSpan = (p) => (p.until && p.until !== p.date ? `${p.date} to ${p.until}` : p.date);
 
-/** The account as it is sent. Nothing is cut when it is over its room (a fold failed): the messages it covers are not sent either. */
-export function soFarText(soFar) {
-    const parts = standing(soFar);
-    if (!parts.length) return '';
-    const lines = [SOFAR_HEADING];
-    let last = '';
-    for (const p of parts) {
-        const when = dateSpan(p);
-        lines.push(when && when !== last ? `${when}: ${p.text}` : p.text);
-        last = when;
+/* ---- the timeline ------------------------------------------------------------------------ */
+
+/** Most places named for one entry, and most people. */
+const MOST_PLACES = 4;
+const MOST_PEOPLE = 10;
+
+/**
+ * The lines of a short version written one per scene, each with the scenes it tells; null when it is one block (one
+ * written before scenes had lines of their own, or one whose lines were changed so they no longer match).
+ */
+export function foldLines(part) {
+    if (!part?.of?.length || !Array.isArray(part.scenes) || !part.scenes.length) return null;
+    const lines = clean(part.text).split(/\n+/).map(clean).filter(Boolean);
+    return lines.length === part.scenes.length ? lines.map((text, i) => ({ text, scenes: part.scenes[i] })) : null;
+}
+
+/** What a group of parts tells, scene by scene, for the request that shortens it: { scenes: ids of parts written from the messages, text }. */
+export function foldScenes(soFar, group) {
+    const out = [];
+    for (const p of group) {
+        if (!p.of.length) { out.push({ scenes: [p.id], text: p.text }); continue; }
+        const lines = foldLines(p);
+        if (lines) out.push(...lines.map(l => ({ scenes: [...l.scenes], text: l.text })));
+        else out.push({ scenes: originalsOf(soFar, p.id).map(x => x.id), text: clean(p.text).replace(/\s*\n+\s*/g, ' ') });
     }
-    return lines.join('\n');
+    return out;
+}
+
+/** Short versions written before each scene had a line of its own, that nobody wrote by hand and no hand-written one stands on. */
+export function oldShorts(soFar) {
+    return (soFar?.parts || []).filter(p => p.of.length && !foldLines(p) && !p.hand && !foldsOver(soFar, p.id).some(x => x.hand));
+}
+
+/** Sets the old short versions aside, so they are written again one line per scene. Returns how many went. */
+export function dropOldShorts(soFar) {
+    const old = oldShorts(soFar);
+    return old.length ? takeAway(soFar, new Set(old.map(p => p.id))).length : 0;
+}
+
+/**
+ * The timeline as it is sent, oldest first: one entry for each scene, or for the scenes one line of a short version
+ * tells. full: every scene in its own words, short versions left aside.
+ *
+ * @returns {{ ids: number[], from: number, to: number, date: string, until: string, text: string, told: string }[]}
+ *   ids: the chat messages it tells of; told: the full words of its scenes, to find who was there
+ */
+export function timelineEntries(soFar, { full = false } = {}) {
+    const parts = soFar?.parts || [];
+    const byId = new Map(parts.map(p => [p.id, p]));
+    const entryOf = (sceneIds, text) => {
+        const ps = sceneIds.map(id => byId.get(id)).filter(p => p && !p.of.length).sort((a, b) => a.from - b.from);
+        if (!ps.length || !clean(text)) return null;
+        const last = ps[ps.length - 1];
+        return { ids: ps.flatMap(p => p.ids || []), from: ps[0].from, to: last.to, date: ps[0].date, until: last.until || last.date, text: clean(text).replace(/\s*\n+\s*/g, ' '), told: ps.map(p => p.text).join(' ') };
+    };
+    const list = full ? parts.filter(p => !p.of.length).sort((a, b) => a.from - b.from) : standing(soFar);
+    const out = [];
+    for (const p of list) {
+        if (!p.of.length) { out.push(entryOf([p.id], p.text)); continue; }
+        const lines = foldLines(p);
+        if (lines) lines.forEach(l => out.push(entryOf(l.scenes, l.text)));
+        else out.push(entryOf(originalsOf(soFar, p.id).map(x => x.id), p.text));
+    }
+    return out.filter(Boolean);
+}
+
+/** "Monday, March 2, 1182", or the first and last day. */
+export function dateLine(first, last = '') {
+    const a = clean(first);
+    const b = clean(last);
+    if (!a) return b;
+    return b && b !== a ? `${a} to ${b}` : a;
+}
+
+const placeMain = (p) => clean(String(p).split(/\s+[-–—]\s+/)[0]);
+const placeArea = (p) => clean(String(p).split(/\s+[-–—]\s+/).slice(1).join(' - '));
+
+/**
+ * Where an entry took place, from the places of its messages in order: one place with its areas, or the main places.
+ * "Karakura Town (West District Street, then Urahara Shop)"; "Seireitei, then Sokyoku Hill, and 3 more places".
+ */
+export function placeLine(places) {
+    const list = [];
+    for (const p of (places || []).map(clean).filter(Boolean)) if (!list.includes(p)) list.push(p);
+    if (!list.length) return '';
+    const mains = [...new Set(list.map(placeMain).filter(Boolean))];
+    if (mains.length === 1) {
+        const areas = [...new Set(list.map(placeArea).filter(Boolean))];
+        if (!areas.length) return mains[0];
+        return areas.length <= 3 ? `${mains[0]} (${areas.join(', then ')})` : `${mains[0]} (${areas.slice(0, 3).join(', then ')}, and ${areas.length - 3} more)`;
+    }
+    if (list.length <= 2) return list.join(', then ');
+    return mains.length <= MOST_PLACES ? mains.join(', then ') : `${mains.slice(0, MOST_PLACES).join(', then ')}, and ${mains.length - MOST_PLACES} more places`;
+}
+
+/** Who was there, each once, in the order given. */
+export function whoLine(people) {
+    const list = [];
+    for (const p of (people || []).map(clean).filter(Boolean)) if (!list.includes(p)) list.push(p);
+    if (list.length <= MOST_PEOPLE) return list.join(', ');
+    return `${list.slice(0, MOST_PEOPLE).join(', ')} and ${list.length - MOST_PEOPLE} more`;
+}
+
+/**
+ * One entry of the timeline: Date, Location, Who, What happened. A line with nothing to say is left out.
+ * @param {{ text: string, date?: string, until?: string }} entry
+ * @param {{ dates?: string[], places?: string[], people?: string[] }} [about] what its messages say: the days, places and people, in order
+ */
+export function timelineEntry(entry, { dates = [], places = [], people = [] } = {}) {
+    const days = dates.map(clean).filter(Boolean);
+    const when = days.length ? dateLine(days[0], days[days.length - 1]) : dateLine(entry.date, entry.until);
+    const where = placeLine(places);
+    const who = whoLine(people);
+    const fields = [when && `Date: ${when}`, where && `Location: ${where}`, who && `Who: ${who}`, `What happened: ${clean(entry.text).replace(/\s*\n+\s*/g, ' ')}`].filter(Boolean);
+    return fields.map((f, i) => (i ? `  ${f}` : `• ${f}`)).join('\n');
+}
+
+/**
+ * The account as it is sent: a timeline, one entry per scene. Nothing is cut when it is over its room (a fold failed):
+ * the messages it covers are not sent either.
+ *
+ * @param {object} soFar
+ * @param {{ full?: boolean, about?: (entry: object) => { dates?: string[], places?: string[], people?: string[] } }} [opts]
+ *   full: every scene in its own words; about: where, when and who, from the chat (without it, the dates the parts keep)
+ */
+export function soFarText(soFar, { full = false, about = null } = {}) {
+    const entries = timelineEntries(soFar, { full });
+    if (!entries.length) return '';
+    return [SOFAR_HEADING, ...entries.map(e => timelineEntry(e, about ? about(e) || {} : {}))].join('\n\n');
 }
 
 export const DETAILS_HEADING = '[DETAILS FROM THE STORY SO FAR that touch on the newest message, oldest first (for the narrator, under the same rule)]';

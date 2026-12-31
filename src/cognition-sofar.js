@@ -17,8 +17,9 @@ import { profileConnection, learnLocalContext, storyText } from './cognition-ext
 import { waitUntilIdle } from './after-reply.js';
 import {
     alignSoFar, coveredIds, standing, nextRun, runsDue, nextFold, addPart, addFold, removePart, fixPart, undoFix, shortOver, messageKey, messagePrint, stampPrints, printsOf, editedSince, roughTokens,
-    buildPartPrompt, buildFoldPrompt, readAccount, soFarText, detailsText, leaveOutCovered,
+    buildPartPrompt, readAccount, soFarText, detailsText, leaveOutCovered,
     accountSentences, sentenceSpans, replaceSentence, MEANING_FLOOR,
+    foldScenes, foldLines, buildSceneFoldPrompt, readSceneLines, lineWords, dropOldShorts, timelineEntries, dateLine, placeLine,
 } from './cognition-sofar-core.js';
 import { scenesOf, sceneTitle, linkedTo, changeRecords, undoRecords } from './cognition-record-core.js';
 
@@ -50,6 +51,9 @@ export const stopSoFar = () => { if (writing) writing.stop = true; };
 
 const CHANGED = 'worldkit-sofar-changed';
 export const SOFAR_CHANGED_EVENT = CHANGED;
+/** A reply went out with the record: the readout of what was sent is new. */
+const SENT = 'worldkit-sofar-sent';
+export const SOFAR_SENT_EVENT = SENT;
 const changed = () => { eventSource.emit(CHANGED); };
 
 /** The account's own connection, else the re-read one, else Cognition's. Never the main API. */
@@ -86,7 +90,7 @@ function scenesNow(chat) {
 function limits(conn = null) {
     const s = cognitionSettings().soFar;
     const fits = conn?.ok ? Math.max(1200, Math.floor((conn.contextTokens - 2500) * 0.6)) : Infinity;
-    return { keepTokens: s.keepTokens, partTokens: Math.min(s.partTokens, fits) };
+    return { keepTokens: s.keepTokens, keepMessages: s.keepBy === 'messages' ? s.keepMessages : 0, partTokens: Math.min(s.partTokens, fits) };
 }
 
 /** What the screen says about it. */
@@ -98,10 +102,93 @@ export function soFarStatus() {
     const messages = readable(chat);
     const covered = coveredIds(store.soFar);
     const parts = standing(store.soFar);
+    const scenes = store.soFar.parts.filter(p => !p.of.length);
+    const full = cognitionSettings().soFar.version === 'full';
+    const levels = [];
+    for (const p of full ? scenes : parts) {
+        const at = levels[p.level] ||= { level: p.level, parts: 0, entries: 0, tokens: 0 };
+        at.parts++;
+        at.entries += p.of.length ? (foldLines(p)?.length || 1) : 1;
+        at.tokens += roughTokens(p.text);
+    }
     return {
         conn, parts, short: overRoom(store), covered: messages.filter(m => covered.has(m.id)).length, messages: messages.length, due: runsDue(messages, covered, limits(conn)),
-        tokens: roughTokens(soFarText(store.soFar)), spared: messages.reduce((n, m) => n + (covered.has(m.id) && !chat[m.id].is_system ? m.tokens : 0), 0), why: lastWhy,
+        tokens: roughTokens(recordText(store, chat)), spared: messages.reduce((n, m) => n + (covered.has(m.id) && !chat[m.id].is_system ? m.tokens : 0), 0), why: lastWhy,
+        scenes: scenes.length, layers: levels.filter(Boolean), last: lastSend?.chatId === getContext()?.chatId ? lastSend : null, where: cognitionSettings().soFar.where,
     };
+}
+
+/* ---- the timeline: when, where and who ---------------------------------------------------- */
+
+/** For each entry of the timeline, its days and places from the scene headers, and who was there: the people Cognition saw take part or watch, and the names its scenes tell. */
+function aboutOf(chat, store) {
+    const scenes = scenesNow(chat);
+    const roster = cognitionRoster();
+    const byMessage = new Map();
+    for (const e of store.events || []) {
+        const id = e.source?.type === 'chat' ? e.source.messageId : null;
+        if (!Number.isInteger(id)) continue;
+        if (!byMessage.has(id)) byMessage.set(id, []);
+        byMessage.get(id).push(e);
+    }
+    const names = roster.people.map(p => p.name).filter(n => n && n.length > 1);
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const patterns = new Map(names.map(n => [n, new RegExp(`(?<![\\p{L}\\p{N}])${esc(n)}(?![\\p{L}\\p{N}])`, 'iu')]));
+    return (entry) => {
+        const ids = entry.ids.filter(i => chat[i]);
+        const dates = ids.map(i => scenes[i].date).filter(Boolean);
+        const places = [];
+        for (const i of ids) { const pl = scenes[i].place; if (pl && places[places.length - 1] !== pl) places.push(pl); }
+        const seen = new Map();
+        for (const i of ids) for (const e of byMessage.get(i) || []) for (const id of [...(e.participants || []), ...(e.witnesses || []).map(w => w?.id)]) {
+            const name = roster.nameOf(roster.canon(id));
+            if (name) seen.set(name, (seen.get(name) || 0) + 1);
+        }
+        const told = String(entry.told || entry.text || '');
+        const at = (n) => { const m = patterns.get(n)?.exec(told) || null; return m ? m.index : Infinity; };
+        for (const n of names) if (!seen.has(n) && at(n) < Infinity) seen.set(n, 0);
+        const people = [...seen.keys()].sort((a, b) => at(a) - at(b) || seen.get(b) - seen.get(a));
+        return { dates: dates.length ? [dates[0], dates[dates.length - 1]] : [], places, people };
+    };
+}
+
+/** "Wednesday, September 20, 2012, Karakura Town (West District Street)" for some scenes, as the fold request names them; .day: the first day alone. */
+function timelineLabels(chat, store) {
+    const about = aboutOf(chat, store);
+    const byId = new Map(store.soFar.parts.map(p => [p.id, p]));
+    const of = (sceneIds) => {
+        const ps = sceneIds.map(id => byId.get(id)).filter(Boolean);
+        return { ps, a: about({ ids: ps.flatMap(p => p.ids || []), told: '' }) };
+    };
+    const label = (sceneIds) => {
+        const { ps, a } = of(sceneIds);
+        return [dateLine(a.dates[0] || ps[0]?.date || '', a.dates[1] || ps[ps.length - 1]?.until || ''), placeLine(a.places)].filter(Boolean).join(', ');
+    };
+    label.day = (sceneIds) => { const { ps, a } = of(sceneIds); return a.dates[0] || ps[0]?.date || ''; };
+    return label;
+}
+
+/** Scenes next to each other on one day, as one. */
+function byDay(items, dayOf) {
+    const out = [];
+    for (const x of items) {
+        const day = dayOf(x.scenes);
+        const last = out[out.length - 1];
+        if (last && day && last.day === day) { last.scenes.push(...x.scenes); last.text += ` ${x.text}`; } else out.push({ scenes: [...x.scenes], text: x.text, day });
+    }
+    return out;
+}
+
+/** The record as it is sent, for this chat: a timeline, short or full as the settings say. */
+function recordText(store, chat = getContext()?.chat || []) {
+    if (!store?.soFar.parts.length) return '';
+    return soFarText(store.soFar, { full: cognitionSettings().soFar.version === 'full', about: aboutOf(chat, store) });
+}
+
+/** What {{cognition_record}} gives now, and what the next reply sends, whatever the setting for where. '' when nothing is written or it is off. */
+export function soFarPreview() {
+    const store = soFarOn() ? cognitionStore() : null;
+    return store ? forStory(recordText(store)) : '';
 }
 
 /** Another summary extension that sends its own account of this chat, by name, or ''. */
@@ -139,14 +226,14 @@ function pagesOf(chat, store, roster, run) {
     return { messages, date, prompt };
 }
 
-async function ask(conn, prompt) {
+async function ask(conn, prompt, read = readAccount) {
     const room = conn.contextTokens - estimateTokens(prompt.system) - estimateTokens(prompt.user) - 200;
     let why = '';
     let failed = false;
     for (let go = 0; go < 2; go++) {
         if (go) await new Promise(r => setTimeout(r, 2000));
         try {
-            const r = readAccount(await requestOnProfile(conn.id, prompt.system, prompt.user, Math.max(500, Math.min(REPLY_TOKENS, room))));
+            const r = read(await requestOnProfile(conn.id, prompt.system, prompt.user, Math.max(500, Math.min(REPLY_TOKENS, room))));
             if (r.text) return r;
             why = r.why;
             failed = false;
@@ -188,17 +275,23 @@ export async function writeSoFar({ onProgress = () => {}, foldsOnly = false, asi
             const store = cognitionStore();
             if (!store) break;
             const roster = cognitionRoster();
-            const group = nextFold(store.soFar, cognitionSettings().soFar.budgetTokens);
+            const group = cognitionSettings().soFar.version === 'full' ? null : nextFold(store.soFar, cognitionSettings().soFar.budgetTokens);
             if (group) {
-                const r = await ask(conn, buildFoldPrompt({ player: playerName(), parts: group, words: Math.round(Math.min(420, Math.max(160, group.reduce((n, p) => n + p.text.length, 0) / 6 * 0.5))) }));
+                // One line for each scene, so each keeps its entry in the timeline. From the second time on, scenes of one day may share a line.
+                const level = Math.max(...group.map(p => p.level)) + 1;
+                const label = timelineLabels(chat, store);
+                // The first time each scene gets a line; after that, the scenes of one day share one.
+                const scenes = level >= 2 ? byDay(foldScenes(store.soFar, group), label.day) : foldScenes(store.soFar, group);
+                const prompt = buildSceneFoldPrompt({ player: playerName(), scenes: scenes.map(x => ({ label: label(x.scenes), text: x.text })), words: lineWords(scenes, level) });
+                const r = await ask(conn, prompt, (raw) => readSceneLines(raw, scenes.length));
                 if (!same()) break;
                 const now = cognitionStore();
                 if (!r.text) { out.why = r.why; break; }
                 // Changed by hand or taken away while the model wrote: this fold is out of date, so it is planned again.
                 if (!group.every(p => now.soFar.parts.find(x => x.id === p.id)?.text === p.text)) continue;
                 // A fold no shorter than its parts would be made again and again.
-                if (r.text.length >= group.reduce((n, p) => n + p.text.length, 0) * 0.95) { out.why = 'the model did not make the older parts shorter'; break; }
-                addFold(now.soFar, group, r.text);
+                if (r.text.length >= scenes.reduce((n, x) => n + x.text.length, 0) * 0.85) { out.why = 'the model did not make the older scenes shorter'; break; }
+                addFold(now.soFar, group, r.text, r.lines.map(l => l.nums.flatMap(k => scenes[k - 1].scenes)));
                 out.folded++;
                 saveCognitionStore();
                 changed();
@@ -260,7 +353,7 @@ async function keepUp() {
 /* ---- the story record: reading and fixing it ---------------------------------------------- */
 
 /** Whether some older parts are due to be told shorter. */
-const overRoom = (store) => Boolean(nextFold(store.soFar, cognitionSettings().soFar.budgetTokens));
+const overRoom = (store) => cognitionSettings().soFar.version !== 'full' && Boolean(nextFold(store.soFar, cognitionSettings().soFar.budgetTokens));
 
 /**
  * The record scene by scene, for the screen: every part written from the messages, oldest first, with where it took
@@ -273,9 +366,14 @@ export function soFarScenes() {
     const scenes = scenesNow(chat);
     return store.soFar.parts.filter(p => !p.of.length).sort((a, b) => a.from - b.from).map((p) => {
         const short = shortOver(store.soFar, p.id);
+        // The days its messages' headers give, else the ones kept with it.
+        const days = (p.ids || []).map(i => scenes[i]?.date).filter(Boolean);
+        // The line the short version gives this scene, when it has lines of its own; else all of it.
+        const line = short && foldLines(short)?.find(l => l.scenes.includes(p.id));
         return {
-            id: p.id, from: p.from, to: p.to, ids: p.ids, title: sceneTitle(scenesOf(p, scenes)), date: p.until && p.until !== p.date ? `${p.date} to ${p.until}` : p.date,
-            text: p.text, hand: p.hand, edited: editedSince(p, chat), short: short && { id: short.id, from: short.from, to: short.to, text: short.text, hand: short.hand },
+            id: p.id, from: p.from, to: p.to, ids: p.ids, title: sceneTitle(scenesOf(p, scenes)), date: days.length ? dateLine(days[0], days[days.length - 1]) : dateLine(p.date, p.until),
+            text: p.text, hand: p.hand, edited: editedSince(p, chat),
+            short: short && { id: short.id, from: short.from, to: short.to, text: short.text, hand: short.hand, line: line?.text || '', shared: line ? line.scenes.length : 0 },
         };
     });
 }
@@ -473,7 +571,7 @@ export async function soFarDetails({ words = [], meaning = [] } = {}) {
     const budget = cognitionSettings().soFar.detailTokens;
     const store = soFarOn() ? cognitionStore() : null;
     // Nothing folded, nothing left out: then there is nothing to search for.
-    if (!store || !(budget > 0) || !store.soFar.parts.some(p => p.of.length)) return '';
+    if (!store || !(budget > 0) || cognitionSettings().soFar.version === 'full' || !store.soFar.parts.some(p => p.of.length)) return '';
     const found = await searchSoFarSentences(meaning, { floor: MEANING_FLOOR });
     return detailsText(store.soFar, { queries: words, score: wordScores, budget, meaning: found });
 }
@@ -488,27 +586,134 @@ function syncSoon() {
     }, 2500);
 }
 
+const PLACES = {
+    start: [extension_prompt_types.IN_CHAT, AT_THE_START],
+    before: [extension_prompt_types.BEFORE_PROMPT, 0],
+    prompt: [extension_prompt_types.IN_PROMPT, 0],
+    chat: [extension_prompt_types.IN_CHAT, null],
+};
+const ROLES = { system: extension_prompt_roles.SYSTEM, user: extension_prompt_roles.USER, assistant: extension_prompt_roles.ASSISTANT };
+
 /** Sets or clears the block. Never throws: a failure clears it, and then every message is sent. */
 export function applySoFar() {
     try {
         clear();
         const store = soFarOn() ? cognitionStore() : null;
-        const text = store ? soFarText(store.soFar) : '';
+        const text = store ? recordText(store) : '';
         if (!text) return;
-        setExtensionPrompt(INJECT_KEY, forStory(text), extension_prompt_types.IN_CHAT, AT_THE_START, false, extension_prompt_roles.SYSTEM);
+        const s = cognitionSettings().soFar;
+        // Macro only: {{cognition_record}} puts it where the prompt says; the covered messages are left out all the same.
+        const place = PLACES[s.where];
+        if (place) setExtensionPrompt(INJECT_KEY, forStory(text), place[0], place[1] ?? s.depth, false, ROLES[s.role] ?? extension_prompt_roles.SYSTEM);
         shown = true;
-        if (cognitionSettings().soFar.leaveOut) sent = { chatId: getContext().chatId, ids: coveredIds(store.soFar) };
+        if (s.leaveOut) sent = { chatId: getContext().chatId, ids: coveredIds(store.soFar) };
     } catch (err) {
         clear();
         console.warn(LOG_PREFIX, 'Story so far could not be sent', err);
     }
 }
 
+/** What the last reply sent, for the readout: { chatId, at, whole, tokens, leftOut, hidden, record }. */
+let lastSend = null;
+
 function leaveOut(promptChat) {
-    if (!sent || sent.chatId !== getContext()?.chatId) return;
-    const n = leaveOutCovered(promptChat, getContext().chat, sent.ids);
-    if (n) debugLog(`Story so far: ${n} older messages left out of the prompt`);
+    const chatId = getContext()?.chatId;
+    let n = 0;
+    if (sent && sent.chatId === chatId) {
+        n = leaveOutCovered(promptChat, getContext().chat, sent.ids);
+        if (n) debugLog(`Story so far: ${n} older messages left out of the prompt`);
+    }
+    if (!soFarOn()) return;
+    const story = promptChat.filter(m => m && !isAppNote(m) && hasReadableText(m));
+    const store = cognitionStore();
+    lastSend = {
+        chatId, at: Date.now(), whole: story.length, tokens: story.reduce((t, m) => t + roughTokens(m.mes), 0), leftOut: n,
+        hidden: (getContext()?.chat || []).filter(m => m?.is_system && !isAppNote(m)).length,
+        record: shown && store ? roughTokens(recordText(store)) : 0,
+    };
+    // Only the screen's readout follows: nothing of the record itself changed.
+    eventSource.emit(SENT);
 }
+
+/* ---- {{cognition_record}} ------------------------------------------------------------------ */
+
+export const RECORD_MACRO = 'cognition_record';
+const MACRO_HELP = 'WorldKit Cognition: the story record as a timeline (date, place, who, what happened). Empty while the record is off or nothing is written.';
+
+/** Registers the macro with SillyTavern's macro system, else with the older one. */
+async function registerRecordMacro() {
+    const handler = () => { try { return soFarPreview(); } catch (err) { console.warn(LOG_PREFIX, 'cognition_record', err); return ''; } };
+    try {
+        const { macros, MacroCategory } = await import('/scripts/macros/macro-system.js');
+        if (macros?.register && macros.register(RECORD_MACRO, { category: MacroCategory?.CHAT, description: MACRO_HELP, handler: () => handler() }) !== false) return true;
+    } catch { /* an older SillyTavern */ }
+    try {
+        const ctx = getContext();
+        if (typeof ctx?.registerMacro === 'function') { ctx.registerMacro(RECORD_MACRO, handler, MACRO_HELP); return true; }
+    } catch (err) { console.warn(LOG_PREFIX, 'The cognition_record macro could not be registered', err); }
+    return false;
+}
+
+/* ---- hiding what the record tells ---------------------------------------------------------- */
+
+/** The chat's own list of the messages WorldKit hid, by messageKey, so it never shows one somebody else hid. */
+const HIDDEN_KEY = 'worldkit_record_hidden';
+
+/** Puts the hidden marks in step with the record: what it covers is hidden, what it no longer covers is shown again. Returns { hid, showed }. */
+export async function syncHidden() {
+    const context = getContext();
+    const chat = context?.chat;
+    const meta = context?.chatMetadata;
+    if (!chat || !meta || writing) return { hid: 0, showed: 0 };
+    const store = cognitionStore();
+    const s = cognitionSettings().soFar;
+    const want = soFarOn() && s.hide && s.leaveOut && store ? coveredIds(store.soFar) : new Set();
+    const mine = new Set(Array.isArray(meta[HIDDEN_KEY]) ? meta[HIDDEN_KEY] : []);
+    const hide = [];
+    const show = [];
+    chat.forEach((m, i) => {
+        if (!m || isAppNote(m)) return;
+        const k = messageKey(m);
+        if (want.has(i) && !m.is_system) hide.push(i);
+        else if (!want.has(i) && m.is_system && mine.has(k)) show.push(i);
+    });
+    if (!hide.length && !show.length) {
+        // A key whose message is shown or gone is no longer ours to keep.
+        const now = new Set(chat.filter(m => m?.is_system).map(messageKey));
+        const kept = [...mine].filter(k => now.has(k));
+        if (kept.length !== mine.size) { meta[HIDDEN_KEY] = kept; context.saveMetadataDebounced?.(); }
+        return { hid: 0, showed: 0 };
+    }
+    for (const i of hide) mine.add(messageKey(chat[i]));
+    for (const i of show) mine.delete(messageKey(chat[i]));
+    await markHidden(hide, true);
+    await markHidden(show, false);
+    meta[HIDDEN_KEY] = [...mine];
+    context.saveMetadataDebounced?.();
+    debugLog(`Story record: ${hide.length} messages hidden, ${show.length} shown again`);
+    return { hid: hide.length, showed: show.length };
+}
+
+/** Hides or shows messages as /hide and /unhide do, a run at a time. */
+async function markHidden(ids, on) {
+    if (!ids.length) return;
+    const ctx = getContext();
+    const runs = [];
+    for (const i of [...ids].sort((a, b) => a - b)) { const last = runs[runs.length - 1]; if (last && last[1] === i - 1) last[1] = i; else runs.push([i, i]); }
+    if (typeof ctx.hideChatMessageRange === 'function') {
+        for (const [a, b] of runs) await ctx.hideChatMessageRange(a, b, !on);
+        return;
+    }
+    // No SillyTavern helper: the mark itself, the message's look, and one save.
+    for (const i of ids) {
+        ctx.chat[i].is_system = on;
+        document.querySelector(`#chat .mes[mesid="${i}"]`)?.setAttribute('is_system', String(on));
+    }
+    await ctx.saveChat?.();
+}
+
+let hideTimer = null;
+const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(() => { syncHidden().catch(err => console.warn(LOG_PREFIX, 'Story record: hiding', err)); }, 1500); };
 
 function align() {
     clear();
@@ -517,13 +722,18 @@ function align() {
     const gone = alignSoFar(store.soFar, getContext().chat || []);
     // A record from before edits were noticed: from here on they are.
     const marked = stampPrints(store.soFar, getContext().chat || []);
+    // Short versions from before each scene had its own line are written again, one line per scene.
+    const old = dropOldShorts(store.soFar);
     if (gone) debugLog(`Story so far: ${gone} parts told of messages that are gone`);
-    if (gone || marked) saveCognitionStore();
+    if (old) { debugLog(`Story so far: ${old} short versions set aside, to be written one line per scene`); refoldSoon(); }
+    if (gone || marked || old) saveCognitionStore();
 }
 
 export function initCognitionSoFar() {
     promptSteps.push(leaveOut);
+    registerRecordMacro().then(ok => debugLog(ok ? 'Story record: {{cognition_record}} is ready' : 'Story record: {{cognition_record}} could not be registered'));
     eventSource.on(CHANGED, syncSoon);
+    eventSource.on(CHANGED, hideSoon);
     // The vectors may have been switched on, or emptied, after the account was written.
     eventSource.on(VECTORS_CHANGED_EVENT, syncSoon);
     eventSource.on(event_types.GENERATION_STARTED, (type, _options, dryRun) => { if (!dryRun && type !== 'quiet') applySoFar(); });

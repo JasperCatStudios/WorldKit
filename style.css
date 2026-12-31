@@ -4349,6 +4349,12 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-page-head h4 { margin: 0 0 2px; font-size: 1.45em; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
 .snpc-cog-happened { margin: 12px 0; padding: 12px 8px 8px; border-radius: 10px; background: rgba(0,0,0,.24); }
 .snpc-cog-happened > .snpc-cog-panel-title, .snpc-cog-happened > .notes { padding: 0 8px; }
+.snpc-cog-said, .snpc-cog-notes { margin: 12px 0; padding: 12px 16px 8px; border-radius: 10px; background: rgba(0,0,0,.18); }
+.snpc-cog-said-line, .snpc-cog-note-line { margin: 6px 0; line-height: 1.45; }
+.snpc-cog-said-line { font-style: normal; }
+.snpc-rec-usage { margin: 8px 0; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--sillynpc-border, rgba(128,128,128,.4)); }
+.snpc-rec-usage p { margin: 2px 0; }
+.snpc-rec-preview { white-space: pre-wrap; max-height: 60vh; overflow: auto; font-size: .9em; text-align: left; }
 .snpc-cog-place > .snpc-cog-panel-title, .snpc-cog-place > .notes { padding: 0 8px; }
 .snpc-cog-place-run { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding: 8px; border-top: 1px solid var(--sillynpc-border, rgba(128,128,128,.3)); }
 .snpc-cog-place-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }

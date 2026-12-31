@@ -110,12 +110,13 @@ test('a reply that is no account is not kept', () => {
     assert.equal(readAccount(`${good} And then they`).text, good, 'cut off: the whole sentences count');
 });
 
-test('the text says it is for the narrator and gives each day once', () => {
+test('the text says it is for the narrator and is a timeline, one entry per scene', () => {
     const s = cover(chatOf(20), [[0, 4], [5, 9]]);
     s.parts[1].date = s.parts[0].date;
     const text = soFarText(s);
     assert.ok(text.startsWith(SOFAR_HEADING));
-    assert.equal(text.split('day 0:').length, 2);
+    assert.equal(text.split('• Date: day 0').length, 3, 'each scene has its own entry with its date');
+    assert.match(text, /\n {2}What happened: What happened from 0 to 4\./);
     assert.equal(soFarText({ parts: [] }), '');
 });
 

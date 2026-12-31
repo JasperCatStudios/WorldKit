@@ -22,13 +22,13 @@ test('a chat with nothing to put right still keeps the marks, and saves them onc
     chat.length = 0;
     chat.push({ name: 'Story', is_user: false, is_system: false, mes: H('Wednesday, September 20, 2012'), send_date: '2026-11-24T13:00:00.000Z', extra: {} });
     const store = normalizeStore({});
-    delete store.datesFixed; delete store.redatesChecked; delete store.placesFilled;
+    delete store.datesFixed; delete store.redatesChecked; delete store.placesFilled; delete store.quotesSpoken;
     context.chatMetadata = { [STORE_KEY]: store, worldkit_calendar: { days: [{ was: Date.UTC(2012, 8, 20), now: 'Sunday, September 30, 2012', at: Date.UTC(2026, 11, 29) }] } };
     let saves = 0;
     context.saveMetadataDebounced = () => { saves++; };
     await bus.emit('CHAT_CHANGED');
     const kept = context.chatMetadata[STORE_KEY];
-    assert.equal(kept.datesFixed, true); assert.equal(kept.redatesChecked, true); assert.equal(kept.placesFilled, true);
+    assert.equal(kept.datesFixed, true); assert.equal(kept.redatesChecked, true); assert.equal(kept.placesFilled, true); assert.equal(kept.quotesSpoken, true);
     assert.ok(saves >= 1, 'the marks are saved though nothing changed');
     const after = saves;
     await bus.emit('CHAT_CHANGED');

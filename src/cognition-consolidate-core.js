@@ -241,7 +241,7 @@ export const UNDERSTAND_SYSTEM = [
     '- A rumor stays a rumor and a suspicion stays a suspicion. Do not turn either into fact.',
     '- Keep contradictions: if the memories disagree, say so.',
     '- Write in the third person with names. Never write he, she, they, him, her, his, their, I, me, my, we, you or your.',
-    '- quotes: up to 3 lines copied word for word from the quotes given, with the speaker\'s name.',
+    '- quotes: up to 3 lines copied word for word from the quotes given, with the speaker\'s name. Only words said aloud, never a thought.',
     '',
     'Shape: {"title":"","summary":"","narrative":"","impact":"","emotions":[""],"triggers":[""],"quotes":[{"speaker":"","text":""}]}',
 ].join('\n');

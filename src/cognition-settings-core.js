@@ -93,8 +93,19 @@ export const COGNITION_DEFAULTS = Object.freeze({
         on: false,
         /** The messages it covers are left out of the prompt. The chat itself is never changed. */
         leaveOut: true,
-        /** The newest messages always sent word for word (approx tokens). */
+        /** The newest messages always sent word for word (approx tokens), or with keepBy 'messages' how many. */
         keepTokens: 22000,
+        keepBy: 'tokens',
+        keepMessages: 40,
+        /** Where it goes (SOFAR_WHERE): 'start', before every message of the chat that is still sent; 'macro', only where {{cognition_record}} is. */
+        where: 'start',
+        /** With where 'chat': this many messages back. */
+        depth: 4,
+        role: 'system',
+        /** The messages it covers are hidden in the chat as well (as /hide does), and shown again when they are no longer covered. */
+        hide: false,
+        /** 'short': the oldest scenes are sent short once it is over its room; 'full': every scene in its own words. */
+        version: 'short',
         /** Past this the oldest parts are folded together (approx tokens). */
         budgetTokens: 8000,
         /** Room for details folding left out that fit the newest message (approx tokens), beside the Cognition block. */
@@ -171,12 +182,23 @@ export function normalizeInject(raw) {
     };
 }
 
+export const SOFAR_KEEP_BY = Object.freeze({ tokens: 'By tokens', messages: 'By messages' });
+export const SOFAR_WHERE = Object.freeze({ start: 'At the start of the chat', before: 'Before the story string', prompt: 'After the story string', chat: 'In the chat, some messages back', macro: 'Only where {{cognition_record}} is' });
+export const SOFAR_VERSIONS = Object.freeze({ short: 'Short lines for the oldest scenes, when it is over its room', full: 'Every scene in full' });
+
 export function normalizeSoFarSettings(raw) {
     const r = isObj(raw) ? raw : {};
     const d = COGNITION_DEFAULTS.soFar;
     return {
         on: bool(r.on, d.on), leaveOut: bool(r.leaveOut, d.leaveOut),
         keepTokens: int(r.keepTokens, 2000, 1000000, d.keepTokens),
+        keepBy: pick(r.keepBy, SOFAR_KEEP_BY, d.keepBy),
+        keepMessages: int(r.keepMessages, 4, 100000, d.keepMessages),
+        where: pick(r.where, SOFAR_WHERE, d.where),
+        depth: int(r.depth, 0, 10000, d.depth),
+        role: pick(r.role, INJECT_ROLES, d.role),
+        version: pick(r.version, SOFAR_VERSIONS, d.version),
+        hide: bool(r.hide, d.hide),
         budgetTokens: int(r.budgetTokens, 1000, 100000, d.budgetTokens),
         detailTokens: int(r.detailTokens, 0, 10000, d.detailTokens),
         partTokens: int(r.partTokens, 1000, 50000, d.partTokens),
