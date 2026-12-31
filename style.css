@@ -4386,8 +4386,9 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-tl-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .snpc-cog-tl-acts > .snpc-cog-more-btn { margin: 0; }
 .snpc-cog-tl-acts > button:last-child:not(.snpc-cog-more-btn) { margin-left: auto; }
-.snpc-cog-tl-acts > .snpc-cog-btn { flex: 0 1 auto; min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; text-align: left; height: auto; }
+.snpc-cog-tl .snpc-cog-tl-acts > .snpc-cog-btn.menu_button { flex: 0 1 auto; min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; text-align: left; height: auto; }
 .snpc-cog-tl-acts > .snpc-cog-btn > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.snpc-cog-tl .snpc-cog-forget .snpc-cog-formbar > .snpc-cog-btn.menu_button { min-width: 0; max-width: 100%; white-space: normal; text-align: left; height: auto; }
 .snpc-cog-tl > .snpc-cog-more-btn { margin-left: 124px; }
 @media (max-width: 700px) {
     .snpc-cog-tl-day { flex-direction: column; }

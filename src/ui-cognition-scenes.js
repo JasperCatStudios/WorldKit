@@ -1038,7 +1038,7 @@ function aboutForgetBox(c, scene, mine, aboutName) {
     cols.append(goes, stays);
     box.append(cols, el('p', 'notes', 'It can\'t be undone, and reading those messages again later could bring it back.'));
     const bar = el('div', 'snpc-cog-formbar');
-    const yes = button(`Clear ${forgetInWords(p)}`, () => {
+    const yes = button('Clear them', () => {
         forgetScenesByHand(p.ids);
         s.forgetting = '';
         try { toastr.success(`Cleared from ${whose}. The story record still keeps ${place}.`, PRODUCT); } catch { /* no toasts in this page */ }
