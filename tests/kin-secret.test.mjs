@@ -144,3 +144,35 @@ test('someone with no card who only knows a secret keeps their place', () => {
     pruneNameOnly(t.w);
     assert.deepEqual(normalizeWorld(t.w).parents[0].secret.knownBy, [nurse]);
 });
+
+/* Jessica, Dec 31: a family tree secret changed by hand turned into a hand-written copy, and the tree wrote its own again beside it. */
+test('a family tree secret changed by hand stays one secret, keeps its new words, and the tree still says who knows it', async () => {
+    const { editKinByHand } = await import('../src/cognition-kin-story-core.js');
+    const { editRecord } = await import('../src/cognition-store-core.js');
+    const t = setup('Ada', 'Bram', 'Cleo');
+    assert.ok(t.set('Ada', 'Bram', 'sibling', ['Ada', 'Cleo']).ok);
+    const roster = makeRoster(['Ada', 'Bram', 'Cleo'].map(n => ({ id: n.toLowerCase(), name: n })));
+    const store = normalizeStore({});
+    const sync = () => syncKinSecrets(store, [{ name: '', world: t.w, nameOf: t.nameOf }], roster, { cast: new Set(['ada', 'bram', 'cleo']) });
+    sync();
+    const secrets = () => store.events.filter(e => e.secret);
+    assert.equal(secrets().length, 1);
+    const [ev] = secrets();
+    const words = 'Ada and Bram are siblings, and Ada found out from their mother\'s letters.';
+    assert.ok(editKinByHand(store, ev.id, { summary: words, secret: { owners: ev.secret.owners }, participants: ev.participants }, editRecord));
+    assert.deepEqual([ev.source.type, ev.hand], ['kin', ['summary']], 'still the tree\'s, with what was changed noted');
+    sync();
+    const again = normalizeStore(structuredClone(store));
+    const after = again.events.filter(e => e.secret);
+    assert.equal(after.length, 1, 'no second copy');
+    assert.equal(after[0].summary, words, 'the words written by hand stay, through a save too');
+    assert.deepEqual(after[0].hand, ['summary']);
+    // Who knows it is still the tree's.
+    assert.ok(t.set('Ada', 'Bram', 'sibling', ['Ada', 'Bram', 'Cleo']).ok);
+    sync();
+    assert.equal(secrets().length, 1);
+    assert.ok(store.knowledge.some(k => k.holder === 'bram' && k.event_id === ev.id) || ev.secret.owners.includes('bram'), 'Bram is in on it now');
+    assert.equal(secrets()[0].summary, words);
+    // Anything else is not the tree's, and is edited as before.
+    assert.equal(editKinByHand(store, 'no such id', { summary: 'x' }, editRecord), null);
+});

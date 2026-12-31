@@ -564,3 +564,63 @@ test('a person\'s scenes are a timeline by day, and what is kept about them can 
     assert.equal(st.relationships.length, 1, 'how Oswin sees her stays');
     once();
 });
+
+/* Jessica, Dec 31: adding a secret or something known was only on a scene with one face pressed. "Add your own" sits at the top of the
+   list: what it is, whose mind, which scene, then the form. */
+test('Add your own: what it is, whose mind and which scene, then the form, and it lands where it went', async () => {
+    await start(few);
+    const add = () => t.button(view.querySelector('.snpc-cog-spine'), 'Add your own');
+    await press(add());
+    assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'Add your own');
+    assert.equal(q('.snpc-cog-add-step').length, 1, 'one step at a time: first what it is');
+    assert.deepEqual(q('.snpc-cog-add-kind b').map(b => b.textContent), ['A memory', 'Something they know', 'A secret', 'How they see someone', 'Unfinished business']);
+    await press(by('.snpc-cog-add-kind', 'A secret'));
+    assert.match(q('.snpc-cog-add-step')[1].querySelector('.snpc-cog-panel-title').textContent, /Who keeps it\?/);
+    const search = () => view.querySelector('.snpc-cog-add-who input[type="search"]');
+    assert.ok(search(), 'a search bar, for a cast of hundreds');
+    await type(search(), 'Mari');
+    assert.equal(d.activeElement, search(), 'still typing in it after the list redraws');
+    assert.deepEqual(q('.snpc-cog-add-who .snpc-cog-person b').map(b => b.textContent), ['Maribel'], 'only who fits');
+    await press(by('.snpc-cog-add-who .snpc-cog-person', 'Maribel'));
+    assert.ok(!search(), 'once picked, one line');
+    assert.ok(t.button(view.querySelector('.snpc-cog-add-picked'), 'Change'));
+    const pick = view.querySelector('.snpc-cog-add-step select[data-focus="add scene"]');
+    assert.equal(pick.options[0].textContent.startsWith('No scene'), true);
+    pick.value = [...pick.options].find(o => o.textContent.includes('The Old Mill')).value; t.fire(pick, 'change'); await settle();
+    const [what] = q('.snpc-cog-add-step .snpc-cog-editing textarea, .snpc-cog-add-step .snpc-cog-editing input.text_pole');
+    what.value = 'Maribel hid the mill key'; t.fire(what, 'input');
+    await press(q('.snpc-cog-add-step .snpc-cog-formbar button').find(b => b.textContent === 'Add'));
+    const ev = C.cognitionStore().events.find(e => e.summary === 'Maribel hid the mill key');
+    assert.ok(ev?.secret, 'kept as a secret');
+    assert.deepEqual([ev.secret.owners, ev.place, ev.date], [[mar], 'The Old Mill', 'May 2'], 'kept by Maribel, in the scene picked');
+    assert.ok(C.cognitionStore().knowledge.some(k => k.holder === mar && k.event_id === ev.id), 'whoever keeps a secret knows it');
+    assert.equal(q('.snpc-cog-add-step').length, 0, 'the page closes');
+    assert.equal(sceneOn(), 'The Old Mill');
+    assert.equal(mind(), 'Maribel', 'shown in her mind');
+    once();
+});
+
+test('Add your own: something known with no scene, Cancel, and your own character is not offered a memory', async () => {
+    await start(few);
+    await press(t.button(view.querySelector('.snpc-cog-spine'), 'Add your own'));
+    await press(by('.snpc-cog-add-kind', 'A memory'));
+    assert.ok(!q('.snpc-cog-add-who .snpc-cog-person').some(b => /Your character/.test(b.textContent)), 'your character keeps no memories here');
+    await press(t.button(view.querySelector('.snpc-cog-page-top'), 'Cancel'));
+    assert.equal(q('.snpc-cog-add-step').length, 0);
+    await press(t.button(view.querySelector('.snpc-cog-spine'), 'Add your own'));
+    await press(by('.snpc-cog-add-kind', 'Something they know'));
+    await press(by('.snpc-cog-add-who .snpc-cog-person', 'Oswin'));
+    const pick = () => view.querySelector('.snpc-cog-add-step select[data-focus="add scene"]');
+    assert.equal(pick().selectedOptions[0].textContent, 'The Inn · May 3', 'the scene on show is offered first');
+    pick().value = ''; t.fire(pick(), 'change'); await settle();
+    assert.equal(pick().value, '');
+    const box = q('.snpc-cog-add-step .snpc-cog-editing textarea, .snpc-cog-add-step .snpc-cog-editing input.text_pole')[0];
+    box.value = 'The mill was built by Oswin\'s grandfather'; t.fire(box, 'input');
+    await press(q('.snpc-cog-add-step .snpc-cog-formbar button').find(b => b.textContent === 'Add'));
+    const st = C.cognitionStore();
+    const ev = st.events.find(e => e.summary === 'The mill was built by Oswin\'s grandfather');
+    assert.ok(ev && !ev.place, 'no place, so no scene');
+    assert.ok(st.knowledge.some(k => k.holder === osw && k.event_id === ev.id));
+    assert.equal(sceneOn(), 'Place and day not noted', 'it is found with the entries of no scene');
+    once();
+});
