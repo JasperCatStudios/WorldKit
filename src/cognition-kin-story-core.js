@@ -621,7 +621,11 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
             e = addRecord(store, 'event', { ...fields, source: { type: KIN_SOURCE, key } }, { now });
             added++;
         } else {
-            Object.assign(e, { summary: fields.summary, participants: fields.participants, secret: fields.secret, by: fields.by ?? e.by, about: fields.about ?? e.about });
+            // What was changed by hand stays as it was written (editKinByHand); the rest follows the tree.
+            const own = new Set(e.hand || []);
+            const put = { summary: fields.summary, participants: fields.participants, secret: fields.secret, by: fields.by ?? e.by };
+            for (const f of Object.keys(put)) if (!own.has(f)) e[f] = put[f];
+            e.about = fields.about ?? e.about;
         }
         ids.set(key, e);
         const holders = w.claim ? believers : w.knowers.filter(id => kept(key, id));
@@ -643,6 +647,25 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
         }
     }
     return { added, removed, updated };
+}
+
+/**
+ * Changes a family tree secret or cover story by hand. It stays the tree's, so its next sync finds it and adds no second copy beside it
+ * (Jessica, Dec 31); the fields changed are noted, and the sync leaves those as written. Returns the event, or null.
+ * @param {object} store
+ * @param {string} id the event's ID
+ * @param {object} patch what the form gave
+ * @param {(store: object, kind: string, id: string, patch: object) => object} edit editRecord, as the store's own edit
+ */
+export function editKinByHand(store, id, patch, edit) {
+    const e = store.events.find(x => x.id === id);
+    if (!e || e.source?.type !== KIN_SOURCE || !e.source.key) return null;
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    const owners = (x) => [...(x?.owners || [])].sort();
+    const changed = Object.keys(patch).filter(f => (f === 'secret' ? !same(owners(e.secret), owners(patch.secret)) : f === 'participants' ? !same([...(e.participants || [])].sort(), [...(patch.participants || [])].sort()) : !same(e[f], patch[f])));
+    const hand = [...new Set([...(e.hand || []), ...changed])];
+    // The tree's source and key stay: without them the sync would not know it, and would write the secret again.
+    return edit(store, 'event', id, { ...patch, source: e.source, hand });
 }
 
 /**

@@ -214,6 +214,10 @@ function stamp(r, now) {
 
 /* ---- the four kinds ------------------------------------------------------------------ */
 
+/** The fields of a family tree event that were changed by hand. */
+export const KIN_HAND_FIELDS = ['summary', 'participants', 'secret', 'by'];
+const handFields = (x) => (Array.isArray(x) ? [...new Set(x.filter(f => KIN_HAND_FIELDS.includes(f)))] : []);
+
 export function normalizeEvent(raw, now = Date.now()) {
     const r = isObj(raw) ? raw : {};
     const secretOwners = idList(r.secret?.owners ?? (r.secret === true ? r.participants : []));
@@ -243,6 +247,8 @@ export function normalizeEvent(raw, now = Date.now()) {
         about: str(r.about, 60),
         story_order: int(r.story_order, 0, 1e9, 0),
         source: normalizeSource(r.source),
+        // A family tree event: what was changed by hand, which its next sync leaves as it is (cognition-kin-story-core.js#editKinByHand).
+        ...(handFields(r.hand).length ? { hand: handFields(r.hand) } : {}),
         ...stamp(r, now),
     };
 }
