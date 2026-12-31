@@ -70,7 +70,14 @@ export const activityHeading = ({ label, date }) => ({
 export function peopleOf(kind, r, { events = new Map(), canon = (id) => id, idOf = () => '' } = {}) {
     if (!r) return [];
     const named = (name) => (lower(name) ? idOf(name) || `${NAMED}${String(name).trim()}` : '');
-    const ofEvent = (e) => (e ? [e.kind === 'claim' ? e.by : '', ...(e.secret?.owners || []), ...(e.participants || [])] : []);
+    const ofEvent = (e) => {
+        if (!e) return [];
+        // A claim about something else is about its teller and the people of that something, not about everyone it was told to: a
+        // family tree's cover story is told to the whole cast (Jessica, Dec 31: Isshin's story stood under Uryu and 38 others).
+        const covered = e.kind === 'claim' && e.about ? events.get(e.about) : null;
+        if (covered) return [e.by, ...(covered.secret?.owners || []), ...(covered.participants || [])];
+        return [e.kind === 'claim' ? e.by : '', ...(e.secret?.owners || []), ...(e.participants || [])];
+    };
     const raw = {
         memory: () => [r.holder, ...ofEvent(events.get(r.event_id))],
         knowledge: () => [r.holder, r.source_char, ...ofEvent(events.get(r.event_id))],

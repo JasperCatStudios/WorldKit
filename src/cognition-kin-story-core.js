@@ -580,6 +580,9 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
     let added = 0;
     let removed = 0;
     let updated = 0;
+    // Someone this was taken from by hand is left out from then on (dropKinKnowledge).
+    const off = new Set(store.kinOff || []);
+    const kept = (key, id) => !off.has(`${key}|${id}`);
     const mine = (r) => r.source?.type === KIN_SOURCE;
     const rowsOf = (e) => store.knowledge.filter(k => k.event_id === e.id && mine(k));
     const ids = new Map();
@@ -610,7 +613,7 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
         if (w.claim && !about) { if (e) { removeRecord(store, 'event', e.id); removed++; } continue; }
         // Someone who found out the truth in the story no longer believes the cover.
         const learned = (id) => about && store.knowledge.some(k => k.holder === id && k.event_id === about.id && k.status === 'current' && !mine(k) && k.awareness === 'full' && !k.believed_version);
-        const believers = w.claim ? w.believers.filter(id => id !== w.by && !learned(id)) : [];
+        const believers = w.claim ? w.believers.filter(id => id !== w.by && !learned(id) && kept(key, id)) : [];
         const fields = w.claim
             ? { kind: 'claim', summary: w.summary, by: w.by, participants: [w.by, ...believers], truth: 'false', about: about.id, secret: null }
             : { kind: 'background', summary: w.summary, participants: w.owners, secret: { owners: w.owners }, truth: 'true' };
@@ -621,7 +624,7 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
             Object.assign(e, { summary: fields.summary, participants: fields.participants, secret: fields.secret, by: fields.by ?? e.by, about: fields.about ?? e.about });
         }
         ids.set(key, e);
-        const holders = w.claim ? believers : w.knowers;
+        const holders = w.claim ? believers : w.knowers.filter(id => kept(key, id));
         for (const k of rowsOf(e)) if (!holders.includes(k.holder)) { removeRecord(store, 'knowledge', k.id); removed++; }
         // A cover story that was reworded, or is told by someone else now, is what they believe from here on.
         // A belief that was changed by hand (its change date is newer) keeps its words.
@@ -640,4 +643,22 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
         }
     }
     return { added, removed, updated };
+}
+
+/**
+ * Takes a family tree secret or cover story from one person by hand, for good: the next sync leaves them out, where it would
+ * give it back to everyone in the cast who is not in on the secret (Jessica, Dec 31: Grimmjow was told Isshin's cover story).
+ * Returns whether the row was one of the family tree's.
+ * @param {object} store
+ * @param {string} id the knowledge row's ID
+ */
+export function dropKinKnowledge(store, id) {
+    const k = store.knowledge.find(x => x.id === id);
+    if (!k || k.source?.type !== KIN_SOURCE || !k.source.key) return false;
+    store.kinOff = [...new Set([...(store.kinOff || []), `${k.source.key}|${k.holder}`])];
+    const ev = store.events.find(e => e.id === k.event_id);
+    // A cover story is told to its believers: they stand in it as people it was said to.
+    if (ev?.kind === 'claim' && ev.source?.type === KIN_SOURCE) ev.participants = ev.participants.filter(p => p !== k.holder);
+    removeRecord(store, 'knowledge', id);
+    return true;
 }

@@ -203,6 +203,7 @@ function sourceWords(rec) {
     if (s.type === 'tie') return 'from a known tie';
     if (s.type === 'activity') return s.label ? `from the activity ${s.label}` : 'from an activity';
     if (s.type === 'identity') return 'from a hidden identity';
+    if (s.type === 'kin') return String(s.key || '').startsWith('kin:cover:') ? 'from the family tree: the cover story of a secret, told to everyone in the cast who is not in on it' : 'from the family tree';
     return '';
 }
 
@@ -743,7 +744,12 @@ function knowledgeCard({ store, roster, people, who, name }, k) {
         acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(ev, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
     }
     if (k.source.type === 'chat') acts.append(button('', () => undoRecord('knowledge', k.id), { icon: 'fa-rotate-left', title: 'Undo: take back what the reader added' }));
-    acts.append(button('', () => removeByHand('knowledge', k.id), { icon: 'fa-trash', title: `${name} no longer knows this`, danger: true }));
+    acts.append(button('', async () => {
+        const ok = await Popup.show.confirm(`Take this from ${name || 'them'}?`, k.source?.type === 'kin'
+            ? `${name || 'They'} will no longer believe or know this, and the family tree will not give it back. Everyone else keeps it; to change who knows the secret, edit it in the Family tree.`
+            : `${name || 'They'} will no longer know this. Nobody else's entries change.`);
+        if (ok) removeByHand('knowledge', k.id);
+    }, { icon: 'fa-trash', title: `${name} no longer knows this`, danger: true }));
     foot.append(acts);
     row.append(foot);
     return row;

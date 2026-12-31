@@ -4309,7 +4309,8 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-scene.is-on { border-left-color: var(--sillynpc-accent, #d9b45a); }
 .snpc-cog-page { min-width: 0; }
 .snpc-cog-page-head { margin-bottom: 10px; }
-.snpc-cog-page > .snpc-cog-back { display: none; }
+/* Beside the list there is nothing to go back to: SillyTavern's own .menu_button rule would show it anyway. */
+.snpc-cognition .snpc-cog-page > .snpc-cog-back { display: none !important; }
 .snpc-cog-page-head h4 { margin: 0 0 2px; font-size: 1.45em; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
 .snpc-cog-happened { margin: 12px 0; padding: 12px 8px 8px; border-radius: 10px; background: rgba(0,0,0,.24); }
 .snpc-cog-happened > .snpc-cog-panel-title, .snpc-cog-happened > .notes { padding: 0 8px; }
@@ -4356,7 +4357,7 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
     .snpc-cog-scenes { grid-template-columns: minmax(0, 1fr); }
     .snpc-cog-spine { position: static; max-height: none; overflow: visible; padding: 0; }
     .snpc-cog-scenes.is-page > .snpc-cog-spine, .snpc-cog-scenes:not(.is-page) > .snpc-cog-page { display: none; }
-    .snpc-cog-page > .snpc-cog-back { display: inline-flex; margin-bottom: 10px; }
+    .snpc-cognition .snpc-cog-page > .snpc-cog-back { display: inline-flex !important; margin-bottom: 10px; }
     .snpc-cognition :is(.snpc-cog-tools, .snpc-cog-picker-head, .snpc-cog-filters) .text_pole { font-size: 16px; min-height: 42px; }
 }
 /* ---- Character galleries (fork): the Gallery tab on a profile. ---- */

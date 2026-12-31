@@ -100,6 +100,43 @@ test('by character: who the entries are about, what several know in one line, an
     assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'The Old Mill');
 });
 
+/* Jessica, Dec 31: in Grimmjow's mind, by character, Uryu's page read as if it were Uryu's own, and Isshin's cover story
+   (the family tree's) said "In truth" the same lie. Its bin asks first, and takes it from that one person for good. */
+test('by character in one mind: the page says whose mind it is, a cover story shows the truth, and the bin asks first', async () => {
+    const cover = (s) => {
+        few(s);
+        const secret = addRecord(s, 'event', { kind: 'background', summary: 'Tamsin is Oswin\'s daughter.', participants: [osw, tam], truth: 'true', secret: { owners: [osw, tam] }, source: { type: 'kin', key: 'kin:p::l1' } });
+        const lie = addRecord(s, 'event', { kind: 'claim', summary: 'Tamsin is a foundling.', by: osw, about: secret.id, participants: [osw, mar], truth: 'false', source: { type: 'kin', key: 'kin:cover::l1' } });
+        addRecord(s, 'knowledge', { holder: mar, event_id: lie.id, method: 'told', source_char: osw, believed_version: 'Tamsin is a foundling.', source: { type: 'kin', key: 'kin:cover::l1' } });
+    };
+    await start(cover);
+    await into('Maribel');
+    await press(by('.snpc-cog-seg button', 'Characters'));
+    assert.ok(view.querySelector('.snpc-cog-about-note').textContent.includes('Maribel'), 'the list says whose entries these are');
+    await press(by('.snpc-cog-spine .snpc-cog-person', 'Tamsin'));
+    assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'Tamsin, in Maribel\'s mind');
+    for (const f of q('.snpc-cog-page .snpc-cog-fold[aria-expanded="false"]')) await press(f.isConnected ? f : by('.snpc-cog-fold', f.textContent));
+    const row = () => q('.snpc-cog-page .snpc-cog-entry').find(x => x.textContent.includes('Tamsin is a foundling.'));
+    assert.match(row().querySelector('.snpc-cog-entry-meta').textContent, /In truth: Tamsin is Oswin's daughter\./);
+    await press(row().querySelector('.snpc-cog-entry-head'));
+    assert.match(row().textContent, /cover story of a secret/, 'the card says where it came from');
+    const asked = [];
+    const { Popup } = await t.load('../../../popup.js');
+    const confirm = Popup.show.confirm;
+    Popup.show.confirm = async (title, text) => { asked.push(`${title} ${text}`); return asked.length > 1; };
+    await press(row().querySelector('.fa-trash').closest('button'));
+    assert.equal(asked.length, 1, 'it asks first');
+    assert.match(asked[0], /Take this from Maribel\?.*family tree will not give it back/);
+    assert.ok(row(), 'a no keeps it');
+    await press(row().querySelector('.fa-trash').closest('button'));
+    assert.ok(!row(), 'a yes takes it');
+    const store = C.cognitionStore();
+    assert.ok(!store.knowledge.some(k => k.holder === mar && k.believed_version), 'gone from the store');
+    assert.deepEqual(store.kinOff, [`kin:cover::l1|${mar}`], 'and the family tree leaves Maribel out from now on');
+    assert.ok(!store.events.find(e => e.kind === 'claim').participants.includes(mar));
+    Popup.show.confirm = confirm;
+});
+
 test('the pencil and the bin act on the entry they stand on, also with several open', async () => {
     await start(few);
     await press(by('.snpc-cog-scene', 'The Old Mill'));
