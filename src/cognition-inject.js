@@ -107,6 +107,12 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
                 .filter(id => roster.has(id) && !inScene.includes(id) && id !== roster.player?.id).slice(0, 4);
         } catch { /* nobody named */ }
     }
+    // Minds off (Jessica, Dec 31): no one's memories or the events record, only what the story record's short lines left out.
+    if (settings.minds === false) {
+        const words = buildQueryText([{ mes: newest }], { count: 1, maxChars: 8000 });
+        const details = await soFarDetails({ words: [words], meaning: search ? meaningSearches(words) : [] });
+        return { ...none, text: details, tokens: Math.ceil(details.length / 4) };
+    }
     const scene = [...inScene, ...named];
     const holders = scene.filter(id => id !== roster.player?.id);
     if (!holders.length) return { ...none, scene };

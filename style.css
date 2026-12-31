@@ -4349,6 +4349,7 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-page-head h4 { margin: 0 0 2px; font-size: 1.45em; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
 .snpc-cog-happened { margin: 12px 0; padding: 12px 8px 8px; border-radius: 10px; background: rgba(0,0,0,.24); }
 .snpc-cog-happened > .snpc-cog-panel-title, .snpc-cog-happened > .notes { padding: 0 8px; }
+.snpc-cog-about-scenes { margin: 18px 0 8px; padding-top: 12px; border-top: 1px solid var(--sillynpc-border, rgba(128,128,128,.4)); }
 .snpc-cog-said, .snpc-cog-notes { margin: 12px 0; padding: 12px 16px 8px; border-radius: 10px; background: rgba(0,0,0,.18); }
 .snpc-cog-said-line, .snpc-cog-note-line { margin: 6px 0; line-height: 1.45; }
 .snpc-cog-said-line { font-style: normal; }

@@ -215,3 +215,42 @@ test('a mind hears only what it was there for, and never what it slept through o
     assert.deepEqual(heardIn(scene, 'urahara').said.map(q => q.text), ['The deck remembers.', 'One month, no more.']);
     assert.equal(heardIn(scene).said.length, 5, 'with nobody picked, everything said');
 });
+
+/* ---- clearing scenes from one person's mind ------------------------------------------------- */
+
+import { forgetParts, forgetSceneParts, forgetInWords } from '../src/cognition-scene-delete-core.js';
+import { layOut } from '../src/cognition-scenes-core.js';
+
+test('clearing a scene from one mind takes only that person\'s memories, knowledge and moments; the story record is not touched', () => {
+    const store = emptyStore();
+    const src = (n) => ({ type: 'chat', messageId: n, swipeId: 0, key: `${n}:0`, sendDate: `d${n}` });
+    const mill = addRecord(store, 'event', { kind: 'event', summary: 'Oswin and Maribel mended the wheel', participants: ['osw', 'mar'], place: 'The Old Mill', date: 'May 2', source: src(1) }, { now: 1 });
+    addRecord(store, 'knowledge', { holder: 'osw', event_id: mill.id, method: 'participant', source: src(1) }, { now: 1 });
+    addRecord(store, 'knowledge', { holder: 'mar', event_id: mill.id, method: 'participant', source: src(1) }, { now: 1 });
+    addRecord(store, 'memory', { holder: 'osw', title: 'The wheel', summary: 'Oswin was proud', event_id: mill.id, source: src(1) }, { now: 1 });
+    addRecord(store, 'memory', { holder: 'mar', title: 'The wheel too', summary: 'Maribel was tired', event_id: mill.id, source: src(1) }, { now: 1 });
+    addRecord(store, 'moment', { from: 'osw', to: 'mar', text: 'Oswin thanked Maribel', event_id: mill.id, source: src(1) }, { now: 1 });
+    addRecord(store, 'event', { kind: 'event', summary: 'They ate at the inn', participants: ['osw', 'mar'], place: 'The Inn', date: 'May 3', source: src(2) }, { now: 1 });
+    addRecord(store, 'memory', { holder: 'osw', title: 'Supper', summary: 'Oswin ate well', place: 'The Inn', date: 'May 3', source: src(2) }, { now: 1 });
+    store.soFar = { parts: record(SCENES.slice(0, 1)).parts };
+    const laid = layOut(store);
+    const millScene = [...laid.scenes.values()].find(x => x.name === 'The Old Mill');
+    const p = forgetParts([millScene], 'osw');
+    assert.deepEqual([p.memories, p.knowledge, p.moments, p.total], [1, 1, 1, 3]);
+    assert.equal(forgetInWords(p), '1 memory, 1 thing known and 1 moment');
+    assert.equal(forgetSceneParts(store, p.ids), 3);
+    assert.deepEqual(store.memories.map(m => m.title), ['The wheel too', 'Supper'], 'Maribel keeps hers, and Oswin keeps the inn');
+    assert.deepEqual(store.knowledge.map(k => k.holder), ['mar']);
+    assert.equal(store.moments.length, 0);
+    assert.equal(store.events.length, 2, 'what happened stays for everyone else');
+    assert.equal(store.soFar.parts.length, 1, 'the story record keeps the scene');
+    const all = forgetParts([...layOut(store).scenes.values()], 'osw');
+    assert.equal(all.total, 1, 'every scene: the one left is the inn');
+});
+
+test('minds are on by default and can be switched off on their own, with the story record kept', async () => {
+    const { normalizeCognitionSettings } = await import('../src/cognition-settings-core.js');
+    assert.equal(normalizeCognitionSettings({}).minds, true);
+    const off = normalizeCognitionSettings({ minds: false, soFar: { on: true } });
+    assert.deepEqual([off.enabled, off.minds, off.soFar.on], [true, false, true]);
+});

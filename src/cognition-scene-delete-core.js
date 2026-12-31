@@ -53,3 +53,44 @@ export function partsInWords(p) {
     return [n(p.events, 'event', 'events'), n(p.secrets, 'secret', 'secrets'), n(p.memories, 'memory', 'memories'), n(p.knowledge, 'thing known', 'things known'),
         n(p.moments, 'moment', 'moments'), n(p.loops, 'piece of unfinished business', 'pieces of unfinished business')].filter(Boolean).join(', ');
 }
+
+/* ---- clearing scenes from one person's mind (Jessica, Dec 31) ------------------------------------------------------------ */
+
+/*
+ * What one person took from a scene goes, and nothing else: their own memories, what they know of it, and the moments they had toward
+ * someone there. They stop recalling the scene. What happened stays for everyone else, the story record keeps the scene, relationships
+ * (which run across scenes) and unfinished business (which others share) stay, and so do the chat's messages, so reading them again could
+ * bring it back.
+ */
+
+const mine = (scene, who, kind) => [...new Set(scene.entries.filter(e => e.kind === kind && e.who === who).map(e => e.r.id))];
+
+/** What clearing scenes from someone's mind takes: { ids: { memories, knowledge, moments }, memories, knowledge, moments, total }. */
+export function forgetParts(scenes, who) {
+    const ids = { memories: [], knowledge: [], moments: [] };
+    for (const scene of scenes.filter(Boolean)) {
+        ids.memories.push(...mine(scene, who, 'memory'));
+        ids.knowledge.push(...mine(scene, who, 'knowledge'));
+        ids.moments.push(...mine(scene, who, 'moment'));
+    }
+    for (const k of Object.keys(ids)) ids[k] = [...new Set(ids[k])];
+    const out = { ids, memories: ids.memories.length, knowledge: ids.knowledge.length, moments: ids.moments.length };
+    out.total = out.memories + out.knowledge + out.moments;
+    return out;
+}
+
+/** Takes what forgetParts named out of a store (a copy changeCognition hands over). Returns how many records went. */
+export function forgetSceneParts(store, partIds) {
+    const count = () => store.knowledge.length + store.memories.length + store.moments.length + (store.archive?.index?.length || 0);
+    const before = count();
+    for (const id of partIds.memories || []) removeRecord(store, 'memory', id);
+    for (const id of partIds.knowledge || []) removeRecord(store, 'knowledge', id);
+    for (const id of partIds.moments || []) removeRecord(store, 'moment', id);
+    return before - count();
+}
+
+/** "2 memories, 1 thing known and 1 moment". */
+export function forgetInWords(p) {
+    const parts = [n(p.memories, 'memory', 'memories'), n(p.knowledge, 'thing known', 'things known'), n(p.moments, 'moment', 'moments')].filter(Boolean);
+    return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts.join('');
+}

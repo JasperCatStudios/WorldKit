@@ -2,8 +2,8 @@ import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { resolvePersonaAvatarAndName, getPlayerImageUrl } from './status-logic.js';
 import { getUserAvatar } from '../../../../personas.js';
-import { cognitionStore, cognitionSettings, castCharacters, addByHand, setRelationshipByHand, addToSceneByHand, deleteSceneByHand } from './cognition.js';
-import { canDeleteScene, partsInWords, sceneDeleteParts } from './cognition-scene-delete-core.js';
+import { cognitionStore, cognitionSettings, castCharacters, addByHand, setRelationshipByHand, addToSceneByHand, deleteSceneByHand, forgetScenesByHand } from './cognition.js';
+import { canDeleteScene, partsInWords, sceneDeleteParts, forgetParts, forgetInWords } from './cognition-scene-delete-core.js';
 import { readSceneFor } from './cognition-scene-join.js';
 import { JOIN_STATES, sidesFor } from './cognition-scene-join-core.js';
 import { MEMORY_KINDS, findRelationship, isPlayerId } from './cognition-store-core.js';
@@ -55,6 +55,8 @@ const fresh = (chatId) => ({
     joining: null, writing: '', reading: new Set(),
     // The Scene actions menu is open; deleting: the scene's delete box is open.
     acts: false, deleting: false,
+    // forgetting: '', or 'scene|<id>' / 'all|<id>': the box that clears this scene, or every scene, from that person's mind.
+    forgetting: '',
 });
 let S = fresh('');
 /** Where to go once the page is drawn: another part of WorldKit asked for it, maybe before the chat's entries are laid out. */
@@ -72,7 +74,7 @@ export function mindsShown() {
     const s = state();
     // Each step of adding someone to a scene is a page of its own: a kept row would still offer the step before.
     const j = s.joining ? `joining ${s.joining.scene} ${s.joining.id} ${s.joining.how} ${s.joining.side}` : '';
-    return [s.by, s.mind, s.scene, s.about, s.page, s.picking, j, s.writing, s.acts, s.deleting].join('|');
+    return [s.by, s.mind, s.scene, s.about, s.page, s.picking, j, s.writing, s.acts, s.deleting, s.forgetting].join('|');
 }
 
 /** Whose mind is shown, or '' for everyone's. */
@@ -704,7 +706,7 @@ function sceneButton(c, x) {
     const s = S;
     const { scene } = x;
     const on = c.scene === scene.key;
-    const b = press(`snpc-cog-scene${on ? ' is-on' : ''}`, `scene ${scene.key}`, () => { Object.assign(s, { scene: scene.key, page: true, adding: false, acts: false, deleting: false, joining: null, picking: false, find: '' }); c.redraw(); toPage(c); });
+    const b = press(`snpc-cog-scene${on ? ' is-on' : ''}`, `scene ${scene.key}`, () => { Object.assign(s, { scene: scene.key, page: true, adding: false, acts: false, deleting: false, forgetting: '', joining: null, picking: false, find: '' }); c.redraw(); toPage(c); });
     if (on) b.setAttribute('aria-current', 'true');
     b.append(el('b', '', scene.key ? scene.name : 'Place and day not noted'));
     const there = s.mind ? [] : [...new Set(x.events.flatMap(e => e.participants.map(c.canon)))].map(id => c.nameOf(id));
@@ -799,9 +801,11 @@ function sceneActions(c, scene) {
     const s = S;
     const acts = [];
     if (scene.from !== null && !scene.activity) acts.push(['Read or fix the story record', 'fa-book', () => c.openRecord(scene.from, scene.until), false]);
-    if (canDeleteScene(scene)) acts.push(['Delete this scene', 'fa-trash', () => { Object.assign(s, { acts: false, deleting: true }); c.redraw(); }, true]);
+    if (canDeleteScene(scene)) acts.push(['Delete this scene', 'fa-trash', () => { Object.assign(s, { acts: false, deleting: true, forgetting: '' }); c.redraw(); }, true]);
+    if (s.mind && forgetParts([scene], s.mind).total) acts.push([`Clear this scene from ${c.nameOf(s.mind)}'s mind`, 'fa-eraser', () => { Object.assign(s, { acts: false, deleting: false, forgetting: `scene|${s.mind}` }); c.redraw(); }, true]);
+    if (s.mind && forgetParts([...c.laid.scenes.values()], s.mind).total) acts.push([`Clear every scene from ${c.nameOf(s.mind)}'s mind`, 'fa-eraser', () => { Object.assign(s, { acts: false, deleting: false, forgetting: `all|${s.mind}` }); c.redraw(); }, true]);
     if (!acts.length) return { button: null, menu: null };
-    const b = button('Scene actions', () => { s.acts = !s.acts; c.redraw(); }, { icon: 'fa-ellipsis', title: 'Read this scene\'s messages, or delete it' });
+    const b = button('Scene actions', () => { s.acts = !s.acts; c.redraw(); }, { icon: 'fa-ellipsis', title: 'Read this scene\'s messages, delete it, or clear it from one person\'s mind' });
     b.dataset.focus = 'scene actions';
     b.setAttribute('aria-expanded', String(s.acts));
     if (!s.acts) return { button: b, menu: null };
@@ -815,6 +819,40 @@ function sceneActions(c, scene) {
 }
 
 /** Before a scene is deleted: what goes with it and what stays, in words, and the one button that does it. */
+/** The box that clears this scene, or every scene, from the mind shown. Only that person stops recalling it. */
+function forgetBox(c, scene, all) {
+    const s = S;
+    const who = s.mind;
+    const name = c.nameOf(who);
+    const p = forgetParts(all ? [...c.laid.scenes.values()] : [scene], who);
+    const what = all ? `every scene` : scene.name;
+    const box = el('div', 'snpc-cog-panel snpc-cog-delete-scene snpc-cog-forget');
+    box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-label', `Clear ${what} from ${name}'s mind?`);
+    box.append(el('b', 'snpc-cog-panel-title', `Clear ${what} from ${name}'s mind?`));
+    const cols = el('div', 'snpc-cog-delete-cols');
+    const goes = el('div', 'snpc-cog-delete-goes');
+    goes.append(el('b', '', `Goes, for ${name} only`), el('p', '', `${forgetInWords(p)}. ${name} stops recalling ${all ? 'them' : 'it'}.`));
+    const stays = el('div', 'snpc-cog-delete-stays');
+    stays.append(el('b', '', 'Stays'), el('p', '', `The story record keeps ${all ? 'every scene' : 'this scene'}. What happened stays for everyone else, and so do relationships, unfinished business and the chat's messages.`));
+    cols.append(goes, stays);
+    box.append(cols, el('p', 'notes', 'This only removes it from being recalled. It can\'t be undone, and reading those messages again later could bring it back.'));
+    const bar = el('div', 'snpc-cog-formbar');
+    const yes = button(`Clear it from ${name}'s mind`, () => {
+        forgetScenesByHand(p.ids);
+        s.forgetting = '';
+        try { toastr.success(`${all ? 'Every scene was' : `${scene.name} was`} cleared from ${name}'s mind. The story record still keeps ${all ? 'them' : 'it'}.`, PRODUCT); } catch { /* no toasts in this page */ }
+        c.redraw();
+    }, { icon: 'fa-eraser', danger: true });
+    yes.classList.add('is-main');
+    yes.dataset.focus = 'forget scene yes';
+    const no = button('Keep it', () => { s.forgetting = ''; c.redraw(); });
+    no.dataset.focus = 'forget scene no';
+    bar.append(yes, no);
+    box.append(bar);
+    return box;
+}
+
 function deleteBox(c, scene) {
     const s = S;
     const p = sceneDeleteParts(scene);
@@ -864,6 +902,11 @@ function scenePage(c, scenes) {
     if (menu) out.push(menu);
     if (s.deleting && canDeleteScene(scene)) out.push(deleteBox(c, scene));
     else s.deleting = false;
+    // The box is for the person it was opened for: another mind picked since closes it.
+    const [forgetWhat, forgetWho] = String(s.forgetting || '').split('|');
+    const forgetAll = forgetWhat === 'all';
+    if (forgetWhat && s.mind && forgetWho === s.mind && forgetParts(forgetAll ? [...c.laid.scenes.values()] : [scene], s.mind).total) out.push(forgetBox(c, scene, forgetAll));
+    else s.forgetting = '';
     // A scene whose messages name no place: where it was can be picked here (ui-cognition-place.js).
     const where = placeBox(c, scene, { goTo: (key) => { s.scene = key || null; } });
     if (where) out.push(where);
@@ -975,6 +1018,8 @@ function aboutPage(c, entries) {
     for (const e of rest) { if (!scenes.has(e.scene)) scenes.set(e.scene, []); scenes.get(e.scene).push(e); }
     // As in the list of scenes: what has none comes last.
     const list = [...scenes].sort((a, b) => Number(!a[0]) - Number(!b[0]));
+    // A heading of its own, so the scenes read apart from how everyone sees them now (Jessica, Dec 31).
+    if (list.length) out.push(el('h5', 'snpc-cog-sub-title snpc-cog-about-scenes', s.mind ? `Scenes in ${name}'s mind about ${about}, newest first` : `Scenes with ${about}, newest first`));
     out.push(...firstOf(c, `about ${who}`, list, 14, ([key, mine]) => {
         const scene = c.laid.scenes.get(key);
         const fold = `about ${who} ${key}`;

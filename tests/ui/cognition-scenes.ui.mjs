@@ -369,12 +369,16 @@ test('people: the page says whose mind it shows and who it is about, and the way
     await press(by('.snpc-cog-seg button', 'People'));
     await press(by('.snpc-cog-person', 'Maribel'));
     assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'Everything kept about Maribel');
+    const heading = () => view.querySelector('.snpc-cog-about-scenes')?.textContent;
+    assert.equal(heading(), 'Scenes with Maribel, newest first', 'the scenes have a heading of their own, under how she is seen now');
+    assert.ok(view.querySelector('.snpc-cog-happened').compareDocumentPosition(view.querySelector('.snpc-cog-about-scenes')) & 4);
     const holders = view.querySelector('.snpc-cog-page .snpc-cog-here');
     assert.equal(holders.querySelector('.snpc-cog-panel-title').textContent, 'In whose mind?');
     await press(by('.snpc-cog-page .snpc-cog-here .snpc-cog-tile', 'Oswin'));
     assert.equal(mind(), 'Oswin');
     assert.match(lens(), /These are Oswin's memories and beliefs, not Maribel's\. Removing one takes it out of Oswin's mind only\./);
     assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'Maribel, in Oswin\'s mind', 'still about Maribel, and the heading says whose mind');
+    assert.equal(heading(), "Scenes in Oswin's mind about Maribel, newest first");
     assert.match(view.querySelector('.snpc-cog-mind-note').textContent, /Only who Oswin's entries are about/);
     await press(by('.snpc-cog-page .snpc-cog-here .snpc-cog-tile', 'Everyone'));
     assert.equal(mind(), 'Everyone');
@@ -485,5 +489,31 @@ test('a scene shows what was said and its details, and one mind only what it hea
     assert.equal(view.querySelector('.snpc-cog-notes .snpc-cog-panel-title').textContent, 'Details Maribel knows');
     for (let i = 0; i < 3; i++) { renderCognitionView(view); await settle(); }
     assert.equal(q('.snpc-cog-said').length, 1, 'once, through redraws');
+    once();
+});
+
+test('a scene can be cleared from one person\'s mind, with a warning that the story record keeps it, and the box closes for anyone else', async () => {
+    await start(few);
+    await press(by('.snpc-cog-scene', 'The Old Mill'));
+    await press(t.button(view.querySelector('.snpc-cog-page-top'), 'Scene actions'));
+    assert.ok(!t.button(view.querySelector('.snpc-cog-scene-acts'), /Clear this scene/), 'only with one mind shown');
+    await press(t.button(view.querySelector('.snpc-cog-page-top'), 'Scene actions'));
+    await into('Oswin');
+    await press(t.button(view.querySelector('.snpc-cog-page-top'), 'Scene actions'));
+    await press(t.button(view.querySelector('.snpc-cog-scene-acts'), "Clear this scene from Oswin's mind"));
+    const box = () => view.querySelector('.snpc-cog-forget');
+    assert.equal(box().querySelector('.snpc-cog-panel-title').textContent, "Clear The Old Mill from Oswin's mind?");
+    assert.match(box().querySelector('.snpc-cog-delete-goes').textContent, /1 memory, 1 thing known and 1 moment\. Oswin stops recalling it\./);
+    assert.match(box().querySelector('.snpc-cog-delete-stays').textContent, /The story record keeps this scene/);
+    assert.match(box().textContent, /only removes it from being recalled/);
+    await into('Maribel');
+    assert.equal(q('.snpc-cog-forget').length, 0, 'another mind picked: the box for Oswin is gone');
+    await into('Oswin');
+    await press(t.button(view.querySelector('.snpc-cog-page-top'), 'Scene actions'));
+    await press(t.button(view.querySelector('.snpc-cog-scene-acts'), "Clear this scene from Oswin's mind"));
+    await press(t.button(box(), "Clear it from Oswin's mind"));
+    const st = C.cognitionStore();
+    assert.deepEqual([st.events.length, st.memories.length, st.knowledge.length, st.moments.length, st.relationships.length, st.loops.length], [2, 0, 0, 0, 1, 1], 'what happened, relationships and unfinished business stay');
+    assert.equal(q('.snpc-cog-forget').length, 0);
     once();
 });

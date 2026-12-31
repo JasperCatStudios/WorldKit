@@ -23,7 +23,7 @@ import { kinTiesForChat, kinForChatFile, kinForCharacterFile, mergeFamilies } fr
 import { loopsFromThreads } from './cognition-loops-core.js';
 import { setEventAwareness } from './cognition-knowledge-core.js';
 import { joinScene, applyJoinAnswer } from './cognition-scene-join-core.js';
-import { deleteSceneParts } from './cognition-scene-delete-core.js';
+import { deleteSceneParts, forgetSceneParts } from './cognition-scene-delete-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
 import { noteNames, relinkPeople, repairDates } from './cognition-story-core.js';
 import { storyDay } from './cognition-loops-core.js';
@@ -172,7 +172,7 @@ export function changeCognition(change) {
  */
 export function recordActivity({ partner, label, grade, date = '', day, lines = [] }) {
     try {
-        if (!cognitionSettings().enabled) return '';
+        if (!cognitionSettings().enabled || cognitionSettings().minds === false) return '';
         const roster = cognitionRoster();
         const holderId = roster.idOf(partner);
         if (!holderId || roster.get(holderId)?.player) return '';
@@ -268,6 +268,8 @@ export const keepSceneSide = (answer, ctx) => changeCognition(s => applyJoinAnsw
 
 /** Deletes a scene's events, memories, knowledge, moments and loops, by the IDs sceneDeleteParts gave (cognition-scene-delete-core.js). */
 export const deleteSceneByHand = (partIds) => changeCognition(s => deleteSceneParts(s, partIds));
+/** Clears scenes from one person's mind: their memories, knowledge and moments of them (cognition-scene-delete-core.js#forgetParts). */
+export const forgetScenesByHand = (partIds) => changeCognition(s => forgetSceneParts(s, partIds));
 
 export const undoRecord = (kind, id) => changeCognition(s => undoOne(s, kind, id));
 export const undoRelationshipChange = (key, relId) => changeCognition(s => undoChange(s, key, relId));

@@ -77,7 +77,8 @@ const failures = new Map();
 /** Readings that wait for the player to say which of two same-named characters is in the message, by read key. */
 const unread = new Map();
 
-const active = () => Boolean(getSettings().enabled && cognitionSettings().enabled);
+/** Reading the story: Cognition on, and its minds (Story record goes on without them). */
+const active = () => Boolean(getSettings().enabled && cognitionSettings().enabled && cognitionSettings().minds !== false);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 function latestReplyId() {
