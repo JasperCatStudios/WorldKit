@@ -4362,10 +4362,10 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-add-kind.is-on { border-color: var(--sillynpc-accent, #d9b45a); background: color-mix(in srgb, var(--sillynpc-accent, #d9b45a) 22%, transparent); }
 .snpc-cog-add-kind > i { flex: none; width: 1.4em; text-align: center; font-size: 1.2em; color: var(--sillynpc-accent, #d9b45a); }
 .snpc-cog-add-kind .snpc-cog-two-lines { min-width: 0; }
-.snpc-cog-add-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.snpc-cog-add-find > :last-child { flex: 1 1 220px; min-width: 0; }
-.snpc-cog-add-step .snpc-cog-wall { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
-.snpc-cog-add-step .snpc-cog-tile .snpc-cog-face { aspect-ratio: 4 / 3; }
+.snpc-cog-add-who > input { display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; }
+.snpc-cog-add-who .snpc-cog-people-rows > .notes { display: block; margin: 2px 0 6px; }
+.snpc-cog-add-picked { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.snpc-cog-add-picked > .snpc-cog-person { flex: 1 1 220px; min-width: 0; }
 .snpc-cognition .snpc-cog-add-kind:focus-visible { outline: 2px solid var(--sillynpc-accent, #d9b45a); outline-offset: -2px; }
 
 /* A person's scenes: a heading of their own, then a timeline by day (Jessica, Dec 31). */

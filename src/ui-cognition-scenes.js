@@ -737,26 +737,46 @@ function addPage(c) {
     what.append(kinds);
     out.push(what);
     if (!a.kind) return out;
-    // 2. Whose mind.
-    const who = rowsBox('snpc-cog-panel snpc-cog-add-step', [el('b', 'snpc-cog-panel-title', a.kind === 'secret' ? '2. Who keeps it?' : a.kind === 'loop' ? '2. Who owes it, or left it open?' : '2. Whose mind?')]);
+    // 2. Whose mind: found by name, since a cast can be hundreds (Jessica, Dec 31); once picked, one line with Change.
+    const title = a.kind === 'secret' ? '2. Who keeps it?' : a.kind === 'loop' ? '2. Who owes it, or left it open?' : '2. Whose mind?';
+    const who = rowsBox('snpc-cog-panel snpc-cog-add-step snpc-cog-add-who', [el('b', 'snpc-cog-panel-title', title)]);
     const count = countsOf(c);
-    const ids = [...new Set([...(a.who ? [a.who] : []), ...peopleHere(c), ...[...count].sort((x, y) => y[1] - x[1]).map(x => x[0])])]
-        .filter(id => !(NOT_FOR_PLAYER.has(a.kind) && isPlayerId(id))).slice(0, 12);
-    who.append(rowsBox('snpc-cog-wall', ids.map(id => {
-        const b = press(`snpc-cog-tile${a.who === id ? ' is-on' : ''}`, `add who ${id}`, () => { a.who = id; c.redraw(); });
+    const allowed = (id) => !(NOT_FOR_PLAYER.has(a.kind) && isPlayerId(id));
+    const row = (id, via = '') => {
+        const b = press(`snpc-cog-person${a.who === id ? ' is-on' : ''}`, `add who ${id}`, () => { a.who = id; a.find = ''; c.redraw(); });
         b.setAttribute('aria-pressed', String(a.who === id));
-        const words = el('span', 'snpc-cog-tile-words');
-        words.append(el('b', '', c.nameOf(id)));
-        const under = isPlayerId(id) ? 'Your character' : groupOf(c, id);
-        if (under) words.append(el('small', '', under));
-        b.append(face(c, id), words);
+        b.append(face(c, id), twoLines(c.nameOf(id), join(isPlayerId(id) ? 'Your character' : groupOf(c, id), via ? `also called ${via}` : '')));
+        if (count.get(id)) b.append(el('span', 'snpc-cog-fold-count', String(count.get(id))));
         return b;
-    })));
-    const find = el('div', 'snpc-cog-add-find');
-    find.append(el('small', 'notes', 'Someone else:'), personPicker({ ...c.people, people: (c.people?.people || []).filter(p => !(NOT_FOR_PLAYER.has(a.kind) && isPlayerId(c.canon(p.id)))) }, '', {
-        placeholder: 'Type a name…', onChange: (id) => { if (id) { a.who = c.canon(id); c.redraw(); } },
-    }));
-    who.append(find);
+    };
+    if (a.who) {
+        const change = button('Change', () => { a.who = ''; a.find = ''; c.redraw(); }, { icon: 'fa-pen' });
+        change.dataset.focus = 'add who change';
+        who.append(rowsBox('snpc-cog-add-picked', [row(a.who), change]));
+    } else {
+        const input = el('input', 'text_pole');
+        input.type = 'search';
+        input.placeholder = 'Search by name, another name or a group';
+        input.setAttribute('aria-label', 'Search for someone');
+        input.dataset.focus = 'add find';
+        input.value = a.find || '';
+        input.addEventListener('input', () => { a.find = input.value; c.later(); });
+        who.append(input);
+        const q = (a.find || '').trim();
+        let list;
+        if (q) {
+            const found = matchPeople(c.roster.people, q, { first: [...count.keys()], limit: 40 });
+            const ids = new Map(found.map(p => [c.canon(p.id), p.via]));
+            for (const p of c.roster.people) if (!ids.has(c.canon(p.id)) && ids.size < 60 && matchesQuery(groupOf(c, p.id), q)) ids.set(c.canon(p.id), '');
+            for (const id of count.keys()) if (!ids.has(id) && matchesQuery(c.nameOf(id), q)) ids.set(id, '');
+            const rows = [...ids].filter(([id]) => allowed(id));
+            list = rows.length ? rows.map(([id, via]) => row(id, via)) : [el('p', 'notes', 'Nobody by that name or in that group.')];
+        } else {
+            const first = [...new Set([...peopleHere(c), ...[...count].sort((x, y) => y[1] - x[1]).map(x => x[0])])].filter(allowed).slice(0, 8);
+            list = [el('small', 'notes', first.length ? 'Who remembers most, or type to find anyone:' : 'Type a name to find someone.'), ...first.map(id => row(id))];
+        }
+        who.append(rowsBox('snpc-cog-people-rows', list));
+    }
     out.push(who);
     if (!a.who) return out;
     // 3. Which scene, for what has a place and a day.
@@ -860,7 +880,7 @@ function spine(c, { scenes, people }) {
     filter.dataset.focus = 'filter';
     filter.setAttribute('aria-expanded', String(s.filtering));
     tools.append(input);
-    const add = button('Add your own', () => { Object.assign(s, { adding: { kind: '', who: s.mind || '', scene: s.by === 'activity' && c.scene ? c.scene : '' }, page: true, picking: false, joining: null }); c.redraw(); toPage(c); }, { icon: 'fa-plus', title: 'Write a memory, something someone knows, a secret, how someone sees someone, or unfinished business' });
+    const add = button('Add your own', () => { Object.assign(s, { adding: { kind: '', who: s.mind || '', find: '', scene: s.by === 'activity' && c.scene ? c.scene : '' }, page: true, picking: false, joining: null }); c.redraw(); toPage(c); }, { icon: 'fa-plus', title: 'Write a memory, something someone knows, a secret, how someone sees someone, or unfinished business' });
     add.classList.add('snpc-cog-add-own');
     if (s.adding) add.classList.add('is-on');
     add.dataset.focus = 'add your own';
