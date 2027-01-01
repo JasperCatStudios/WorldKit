@@ -4368,8 +4368,22 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-add-picked > .snpc-cog-person { flex: 1 1 220px; min-width: 0; }
 .snpc-cognition .snpc-cog-add-kind:focus-visible { outline: 2px solid var(--sillynpc-accent, #d9b45a); outline-offset: -2px; }
 
+/* A person's page in sections that fold (Jessica, Jan 1). */
+.snpc-cog-section-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 0; padding: 2px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.snpc-cog-section-head:hover { background: rgba(0,0,0,.2); }
+.snpc-cog-section-head > i:first-child:not(:last-child) { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 9px; border: 1px solid var(--sillynpc-accent, #d9b45a); color: var(--sillynpc-accent, #d9b45a); background: rgba(0,0,0,.25); }
+.snpc-cog-section-head > i:last-child { flex: none; width: 1em; font-size: .8em; opacity: .8; }
+.snpc-cog-section-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.snpc-cog-section-words .notes { display: block; margin: 0; }
+.snpc-cog-section-head > .snpc-cog-fold-count { color: var(--sillynpc-accent, #d9b45a); font-weight: 700; opacity: 1; }
+.snpc-cog-section.is-open > .snpc-cog-section-head { margin-bottom: 8px; }
+.snpc-cog-secrets { margin: 12px 0; }
+.snpc-cog-secrets > .snpc-cog-sub-title { margin: 10px 0 4px; }
+.snpc-cog-secrets > .snpc-cog-btn { margin-top: 8px; }
+.snpc-cognition .snpc-cog-section-head:focus-visible { outline: 2px solid var(--sillynpc-accent, #d9b45a); outline-offset: -2px; }
+
 /* A person's scenes: a heading of their own, then a timeline by day (Jessica, Dec 31). */
-.snpc-cog-about-scenes { display: flex; align-items: center; gap: 12px; margin: 22px 0 12px; padding-top: 16px; border-top: 2px solid color-mix(in srgb, var(--sillynpc-accent, #d9b45a) 40%, transparent); }
+.snpc-cog-about-scenes { display: block; margin: 22px 0 12px; padding-top: 16px; border-top: 2px solid color-mix(in srgb, var(--sillynpc-accent, #d9b45a) 40%, transparent); }
 .snpc-cog-about-scenes > i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--sillynpc-accent, #d9b45a); color: var(--sillynpc-accent, #d9b45a); background: rgba(0,0,0,.25); font-size: 1.1em; }
 .snpc-cog-about-scenes-words { min-width: 0; }
 .snpc-cog-about-scenes h5 { margin: 0; font-size: 1.3em; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }

@@ -580,8 +580,9 @@ export function syncKinSecrets(store, worlds, roster, { cast, now = Date.now() }
     let added = 0;
     let removed = 0;
     let updated = 0;
-    // Someone this was taken from by hand is left out from then on (dropKinKnowledge).
+    // Someone this was taken from by hand is left out from then on (dropKinKnowledge), and a secret deleted by hand is not written again (dropKinEvent).
     const off = new Set(store.kinOff || []);
+    for (const key of [...wanted.keys()]) if (off.has(`${key}|*`)) wanted.delete(key);
     const kept = (key, id) => !off.has(`${key}|${id}`);
     const mine = (r) => r.source?.type === KIN_SOURCE;
     const rowsOf = (e) => store.knowledge.filter(k => k.event_id === e.id && mine(k));
@@ -666,6 +667,23 @@ export function editKinByHand(store, id, patch, edit) {
     const hand = [...new Set([...(e.hand || []), ...changed])];
     // The tree's source and key stay: without them the sync would not know it, and would write the secret again.
     return edit(store, 'event', id, { ...patch, source: e.source, hand });
+}
+
+/**
+ * Deletes a family tree secret or cover story in this chat, for good: its next sync does not write it again, and a cover story of a
+ * secret deleted goes with it (Jessica, Jan 1: delete secrets from a character's page). The tree itself keeps the link.
+ * Returns whether the event was one of the family tree's.
+ * @param {object} store
+ * @param {string} id the event's ID
+ */
+export function dropKinEvent(store, id) {
+    const e = store.events.find(x => x.id === id);
+    if (!e || e.source?.type !== KIN_SOURCE || !e.source.key) return false;
+    store.kinOff = [...new Set([...(store.kinOff || []), `${e.source.key}|*`])];
+    const covers = store.events.filter(x => x.source?.type === KIN_SOURCE && x.about === e.id);
+    removeRecord(store, 'event', e.id);
+    for (const x of covers) removeRecord(store, 'event', x.id);
+    return true;
 }
 
 /**

@@ -30,7 +30,7 @@ import { storyDay } from './cognition-loops-core.js';
 import { dateOfMessage, placeOfMessage } from './scene-header.js';
 import { fillPlaces } from './cognition-place-core.js';
 import { normalizeBackstory, setBackstoryOff, withBackstory } from './cognition-backstory-core.js';
-import { dropKinKnowledge, editKinByHand } from './cognition-kin-story-core.js';
+import { dropKinKnowledge, dropKinEvent, editKinByHand } from './cognition-kin-story-core.js';
 import { META_KEY as CALENDAR_KEY } from './calendar-core.js';
 
 /**
@@ -223,7 +223,7 @@ const HAND = { type: 'hand' };
 export const addByHand = (kind, raw) => changeCognition(s => addRecord(s, kind, { ...raw, source: HAND }));
 export const editByHand = (kind, id, patch) => changeCognition(s => (kind === 'event' && editKinByHand(s, id, patch, editRecord)) || editRecord(s, kind, id, { ...patch, source: HAND }));
 // What the family tree gave someone would come back at its next sync: it is taken from them for good.
-export const removeByHand = (kind, id) => changeCognition(s => (kind === 'knowledge' && dropKinKnowledge(s, id)) || removeRecord(s, kind, id));
+export const removeByHand = (kind, id) => changeCognition(s => (kind === 'knowledge' && dropKinKnowledge(s, id)) || (kind === 'event' && dropKinEvent(s, id)) || removeRecord(s, kind, id));
 export const forgetByHand = (charId) => changeCognition(s => forgetCharacter(s, charId));
 
 /**

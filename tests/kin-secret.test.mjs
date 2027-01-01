@@ -176,3 +176,25 @@ test('a family tree secret changed by hand stays one secret, keeps its new words
     // Anything else is not the tree's, and is edited as before.
     assert.equal(editKinByHand(store, 'no such id', { summary: 'x' }, editRecord), null);
 });
+
+/* Jessica, Jan 1: secrets can be deleted from a character's page. A family tree secret deleted there stays deleted in this chat. */
+test('a family tree secret deleted by hand is not written again, and its cover story goes with it', async () => {
+    const { dropKinEvent } = await import('../src/cognition-kin-story-core.js');
+    const t = setup('Ada', 'Bram', 'Cleo');
+    assert.ok(t.set('Ada', 'Bram', 'sibling', ['Ada'], { cover: 'Ada and Bram only met last year.' }).ok);
+    const roster = makeRoster(['Ada', 'Bram', 'Cleo'].map(n => ({ id: n.toLowerCase(), name: n })));
+    const store = normalizeStore({});
+    const sync = () => syncKinSecrets(store, [{ name: '', world: t.w, nameOf: t.nameOf }], roster, { cast: new Set(['ada', 'bram', 'cleo']) });
+    sync();
+    const secret = store.events.find(e => e.secret);
+    assert.ok(secret);
+    assert.ok(store.events.some(e => e.kind === 'claim'), 'a cover story, told to who is not in on it');
+    assert.equal(dropKinEvent(store, secret.id), true);
+    sync();
+    const again = normalizeStore(structuredClone(store));
+    sync.call(null);
+    assert.equal(again.events.filter(e => e.source.type === 'kin').length, 0, 'neither comes back, through a save too');
+    assert.equal(store.events.filter(e => e.source.type === 'kin').length, 0);
+    assert.equal(store.knowledge.filter(k => k.source.type === 'kin').length, 0);
+    assert.equal(dropKinEvent(store, 'no such id'), false, 'anything else is deleted as before');
+});
