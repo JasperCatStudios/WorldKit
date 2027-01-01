@@ -624,3 +624,51 @@ test('Add your own: something known with no scene, Cancel, and your own characte
     assert.equal(sceneOn(), 'Place and day not noted', 'it is found with the entries of no scene');
     once();
 });
+
+/* Jessica, Jan 1: "add a secret section to each character's mind page with collapsible sections", and "secrets also can be edited or
+   deleted there". */
+test('a person\'s page has a Secrets section, its sections fold, and a secret is edited and deleted there', async () => {
+    await start((s) => {
+        few(s);
+        addRecord(s, 'event', { kind: 'background', summary: 'Maribel owes the miller money', participants: [mar], secret: { owners: [mar] }, source: { type: 'hand' } });
+        addRecord(s, 'event', { kind: 'background', summary: 'Oswin read Maribel\'s letters', participants: [osw, mar], secret: { owners: [osw] }, source: { type: 'kin', key: 'kin:s::x1' } });
+    });
+    await press(by('.snpc-cog-seg button', 'People'));
+    await press(by('.snpc-cog-person', 'Maribel'));
+    const sec = () => view.querySelector('.snpc-cog-page .snpc-cog-secrets');
+    assert.equal(sec().querySelector('.snpc-cog-section-head .snpc-cog-panel-title').textContent, 'Secrets');
+    assert.equal(sec().querySelector('.snpc-cog-section-head .snpc-cog-fold-count').textContent, '2');
+    assert.deepEqual([...sec().querySelectorAll('.snpc-cog-sub-title')].map(h => h.textContent), ['Kept by Maribel', 'About Maribel, kept by others']);
+    const rows = () => [...sec().querySelectorAll('.snpc-cog-entry')];
+    assert.match(rows()[0].textContent, /Maribel owes the miller money.*kept by Maribel.*no scene.*written by you/);
+    assert.match(rows()[1].textContent, /Oswin read Maribel's letters.*kept by Oswin.*from the Family tree/);
+    // Every part of the page folds.
+    const heads = () => q('.snpc-cog-page .snpc-cog-section-head').map(h => h.querySelector('.snpc-cog-section-words > :first-child').textContent);
+    assert.deepEqual(heads(), ['In whose mind?', 'Seen now as', 'Secrets', 'Scenes with Maribel']);
+    await press(sec().querySelector('.snpc-cog-section-head'));
+    assert.equal(sec().querySelector('.snpc-cog-section-head').getAttribute('aria-expanded'), 'false');
+    assert.equal(rows().length, 0, 'folded');
+    await press(sec().querySelector('.snpc-cog-section-head'));
+    // Edit one where it is.
+    await press(rows()[0].querySelector('.snpc-cog-entry-head'));
+    await press(t.button(rows()[0], 'Edit'));
+    const words = rows()[0].querySelector('.snpc-cog-editing textarea, .snpc-cog-editing input.text_pole');
+    words.value = 'Maribel owes the miller ten silver'; t.fire(words, 'input');
+    await press([...rows()[0].querySelectorAll('.snpc-cog-formbar button')].find(b => /Save/.test(b.textContent)));
+    assert.ok(C.cognitionStore().events.some(e => e.summary === 'Maribel owes the miller ten silver'));
+    // Delete the Family tree's one there: it asks first, and it is not written again.
+    const { Popup } = await t.load('../../../popup.js');
+    const confirm = Popup.show.confirm;
+    const asked = [];
+    Popup.show.confirm = async (title, text) => { asked.push(`${title} ${text}`); return true; };
+    const tree = () => rows().find(r => r.textContent.includes('Oswin read'));
+    await press(tree().querySelector('.snpc-cog-entry-head'));
+    await press(t.button(tree(), 'Delete secret'));
+    Popup.show.confirm = confirm;
+    assert.match(asked[0], /Family tree does not write them again here/);
+    const st = C.cognitionStore();
+    assert.ok(!st.events.some(e => e.summary === 'Oswin read Maribel\'s letters'));
+    assert.ok(st.kinOff.includes('kin:s::x1|*'), 'kept out of the next sync');
+    assert.equal(sec().querySelector('.snpc-cog-section-head .snpc-cog-fold-count').textContent, '1');
+    once();
+});

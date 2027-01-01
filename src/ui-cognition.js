@@ -787,7 +787,9 @@ function secretCard({ store, roster, people }, e) {
         })), { icon: 'fa-pen', title: 'Edit this secret' }));
         acts.append(button('Who knew', () => swapIn(row, back => whoKnewEditor(e, { store, roster, people }, back)), { icon: 'fa-users', title: 'Who knew: who took part, who did not know, who was told' }));
         acts.append(button('Delete secret', async () => {
-            const ok = await Popup.show.confirm('Delete this secret?', 'The event goes, and so does everyone\'s knowledge of it.');
+            const ok = await Popup.show.confirm('Delete this secret?', e.source?.type === 'kin'
+                ? 'The secret and its cover story go from this chat, with everyone\'s knowledge of them, and the Family tree does not write them again here. The tree itself keeps the link.'
+                : 'The event goes, and so does everyone\'s knowledge of it.');
             if (ok) removeByHand('event', e.id);
         }, { icon: 'fa-trash', title: 'The secret goes, and so does everyone\'s knowledge of it. It asks first.', danger: true }));
         foot.append(acts);

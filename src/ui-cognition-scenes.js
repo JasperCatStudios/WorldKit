@@ -1112,14 +1112,10 @@ function holdersStrip(c, who) {
         if (!e.who || e.who === who) continue;
         if (e.about.includes(who) || e.to === who) count.set(e.who, (count.get(e.who) || 0) + 1);
     }
-    const box = rowsBox('snpc-cog-panel snpc-cog-here', []);
-    const head = el('div', 'snpc-cog-here-head');
-    head.append(el('b', 'snpc-cog-panel-title', 'In whose mind?'), el('small', 'notes', `Each person holds their own memories and beliefs about ${c.nameOf(who)}.`));
-    box.append(head);
     const ids = [...count].sort((x, y) => y[1] - x[1]).slice(0, 16).map(x => x[0]);
     if (S.mind && !ids.includes(S.mind)) ids.unshift(S.mind);
-    box.append(rowsBox('snpc-cog-wall', [everyoneTile(c, 'All of them'), ...ids.map(id => tile(c, id, count.get(id) || 0))]));
-    return box;
+    return section(c, 'whose', { className: 'snpc-cog-panel snpc-cog-here', title: 'In whose mind?', small: `Each person holds their own memories and beliefs about ${c.nameOf(who)}.`, count: S.mind ? c.nameOf(S.mind) : 'Everyone' },
+        () => [rowsBox('snpc-cog-wall', [everyoneTile(c, 'All of them'), ...ids.map(id => tile(c, id, count.get(id) || 0))])]);
 }
 
 /* ---- a person's scenes, as a timeline (Jessica picked it, Dec 31) ------------------------------------------------- */
@@ -1129,16 +1125,6 @@ const TL_KINDS = [['memory', 'memory', 'memories'], ['knowledge', 'thing known',
 const TL_DAYS = 4;
 const TL_FIRST = 4;
 const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-
-/** "Scenes with Renji", and how many, over the timeline. */
-function scenesHeading(c, list, title) {
-    const box = el('div', 'snpc-cog-about-scenes');
-    const kept = list.reduce((n, [, mine]) => n + mine.length, 0);
-    const words = el('div', 'snpc-cog-about-scenes-words');
-    words.append(el('h5', 'snpc-cog-sub-title', title), el('small', 'notes', join(counted(list.length, 'scene', 'scenes'), `${kept} kept`, S.order === 'new' ? 'newest first' : '')));
-    box.append(icon('fa-timeline'), words);
-    return box;
-}
 
 /** What one person's entries in a scene take, if they are cleared: their memories, what they know and their moments. */
 function aboutParts(mine) {
@@ -1269,6 +1255,57 @@ function timeline(c, who, list) {
     return box;
 }
 
+/**
+ * One part of a person's page, under a heading that folds it (Jessica, Jan 1: "collapsible sections, to make it easier to read").
+ * body: made only when it is open. What was opened or folded stays so for that person.
+ */
+function section(c, id, { className, title, small = '', count = null, iconName = '', titleTag = 'b', open: first = true }, body) {
+    const s = S;
+    const key = `section ${c.about} ${id}`;
+    const open = s.folds[key] ?? first;
+    const box = rowsBox(`${className} snpc-cog-section${open ? ' is-open' : ''}`, []);
+    const head = press('snpc-cog-section-head', `section ${id}`, () => { s.folds[key] = !open; c.redraw(); });
+    head.setAttribute('aria-expanded', String(open));
+    const words = el('span', 'snpc-cog-section-words');
+    words.append(el(titleTag, titleTag === 'b' ? 'snpc-cog-panel-title' : 'snpc-cog-sub-title', title));
+    if (small) words.append(el('small', 'notes', small));
+    if (iconName) head.append(icon(iconName));
+    head.append(words);
+    if (count !== null) head.append(el('span', 'snpc-cog-fold-count', String(count)));
+    head.append(icon(open ? 'fa-chevron-down' : 'fa-chevron-right'));
+    box.append(head);
+    if (open) box.append(...body().filter(Boolean));
+    return box;
+}
+
+/**
+ * The secrets on a person's page: the ones they keep, and the ones about them that others keep. With one mind shown, only what
+ * that mind keeps or knows. Each opens into its card, to edit or delete it there (Jessica, Jan 1).
+ */
+function secretsOf(c, who) {
+    const s = S;
+    const canon = c.canon;
+    const ids = new Set();
+    for (const e of c.laid.entries) if (e.kind === 'secret' && e.ev && (e.who === who || e.about.includes(who))) ids.add(e.ev.id);
+    for (const ev of c.store.events) if (ev.secret && [...(ev.secret.owners || []), ...(ev.participants || [])].map(canon).includes(who)) ids.add(ev.id);
+    let list = c.store.events.filter(ev => ids.has(ev.id));
+    if (s.mind) list = list.filter(ev => (ev.secret.owners || []).map(canon).includes(s.mind) || c.store.knowledge.some(k => k.event_id === ev.id && canon(k.holder) === s.mind && k.status === 'current'));
+    const keeps = list.filter(ev => (ev.secret.owners || []).map(canon).includes(who)).sort((a, b) => b.story_order - a.story_order);
+    const others = list.filter(ev => !keeps.includes(ev)).sort((a, b) => b.story_order - a.story_order);
+    return { keeps, others, total: list.length };
+}
+
+function secretRow(c, ev) {
+    const where = new Map();
+    for (const sc of c.laid.scenes.values()) for (const x of sc.events) where.set(x.id, sc.key ? sc.name : '');
+    const keep = shortNames((ev.secret.owners || []).map(id => c.nameOf(c.canon(id))), 4);
+    const from = ev.source?.type === 'hand' ? 'written by you' : ev.source?.type === 'kin' ? 'from the Family tree' : '';
+    return line(c, `event:${ev.id}`, {
+        title: ev.summary || '(no words)', meta: join(keep ? `kept by ${keep}` : '', where.get(ev.id) || 'no scene', from),
+        badge: ev.truth !== 'true' ? (ev.truth === 'false' ? 'not true' : 'unsure') : '', badgeClass: 'is-untrue',
+    }, () => c.cards.event(ev));
+}
+
 function aboutPage(c, entries) {
     const s = S;
     const who = c.about;
@@ -1276,19 +1313,30 @@ function aboutPage(c, entries) {
     if (who === null) return [el('p', 'notes', 'Pick someone.')];
     // Whose mind it is and who it is about, both in words (Jessica, Dec 31); the gold bar under the faces says it again.
     const title = s.mind ? `${who ? c.nameOf(who) : 'About nobody else'}, in ${c.nameOf(s.mind)}'s mind` : who ? `Everything kept about ${c.nameOf(who)}` : 'About nobody else';
-    const head = pageHead(title, join(who ? groupOf(c, who) : '', 'newest scene first'));
+    const head = pageHead(title, join(who ? groupOf(c, who) : '', 'press a heading to fold it'));
     const out = [back, head];
-    if (who) out.push(holdersStrip(c, who));
     const name = s.mind ? c.nameOf(s.mind) : '';
     const about = who ? c.nameOf(who) : 'nobody else';
+    if (who) out.push(holdersStrip(c, who));
     out.push(lensBar(c, `Showing what this mind holds about ${about}`, s.mind
         ? (s.mind === who ? `What ${name} knows and feels about ${name}.` : `These are ${name}'s memories and beliefs, not ${about}'s. Removing one takes it out of ${name}'s mind only.`)
         : `Everyone's memories and beliefs about ${about}. Press a face above to see one person's.`));
     const views = who ? entries.filter(e => e.kind === 'relationship').filter((e, i, all) => all.findIndex(x => x.r.id === e.r.id) === i) : [];
     if (views.length) {
-        const box = rowsBox('snpc-cog-happened', [el('b', 'snpc-cog-panel-title', 'Seen now as')]);
-        box.append(...firstOf(c, `about ${who} views`, views, 8, e => line(c, `view:${e.r.id}`, { ...wordsOf(c, e), title: `${c.fullName(e.who)}: ${e.r.status || 'no status yet'}` }, () => c.cards.entry(e, e.who))));
-        out.push(box);
+        out.push(section(c, 'seen', { className: 'snpc-cog-happened', title: 'Seen now as', small: `How each person sees ${about} today`, count: views.length },
+            () => firstOf(c, `about ${who} views`, views, 8, e => line(c, `view:${e.r.id}`, { ...wordsOf(c, e), title: `${c.fullName(e.who)}: ${e.r.status || 'no status yet'}` }, () => c.cards.entry(e, e.who)))));
+    }
+    if (who) {
+        const sec = secretsOf(c, who);
+        out.push(section(c, 'secrets', { className: 'snpc-cog-panel snpc-cog-secrets', title: 'Secrets', small: s.mind ? `What ${name} keeps or knows` : `What ${about} keeps, and what others keep about ${about}. Press one to edit or delete it.`, count: sec.total, iconName: 'fa-user-secret' }, () => {
+            const add = button(`Add a secret ${isPlayerId(who) ? 'you keep' : `${about} keeps`}`, () => { Object.assign(s, { adding: { kind: 'secret', who, find: '', scene: '' }, page: true }); c.redraw(); toPage(c); }, { icon: 'fa-plus' });
+            add.dataset.focus = 'add secret';
+            const parts = [];
+            if (sec.keeps.length) parts.push(el('h5', 'snpc-cog-sub-title', isPlayerId(who) ? 'Kept by you' : `Kept by ${about}`), ...firstOf(c, `secrets ${who} keeps`, sec.keeps, 8, ev => secretRow(c, ev), 'more secrets'));
+            if (sec.others.length) parts.push(el('h5', 'snpc-cog-sub-title', `About ${about}, kept by others`), ...firstOf(c, `secrets ${who} others`, sec.others, 8, ev => secretRow(c, ev), 'more secrets'));
+            if (!sec.total) parts.push(el('p', 'notes', s.mind ? `${name} keeps or knows no secret about ${about}.` : `No secrets about ${about} yet.`));
+            return [...parts, add];
+        }));
     }
     const rest = entries.filter(e => e.kind !== 'relationship');
     const scenes = new Map();
@@ -1296,9 +1344,12 @@ function aboutPage(c, entries) {
     // As in the list of scenes: what has none comes last.
     const list = [...scenes].sort((a, b) => Number(!a[0]) - Number(!b[0]));
     // A heading of its own, so the scenes read apart from how everyone sees them now (Jessica, Dec 31), then the scenes as a timeline.
-    if (list.length) out.push(scenesHeading(c, list, s.mind ? `Scenes in ${name}'s mind about ${about}` : `Scenes with ${about}`));
-    if (list.length) out.push(timeline(c, who, list));
-    if (!entries.length) out.push(el('p', 'notes', 'Nothing here fits.'));
+    if (list.length) {
+        const kept = list.reduce((n, [, mine]) => n + mine.length, 0);
+        out.push(section(c, 'scenes', { className: 'snpc-cog-about-scenes', titleTag: 'h5', title: s.mind ? `Scenes in ${name}'s mind about ${about}` : `Scenes with ${about}`, small: join(counted(list.length, 'scene', 'scenes'), `${kept} kept`, s.order === 'new' ? 'newest first' : ''), iconName: 'fa-timeline' },
+            () => [timeline(c, who, list)]));
+    }
+    if (!entries.length && !(who && secretsOf(c, who).total)) out.push(el('p', 'notes', 'Nothing here fits.'));
     return out;
 }
 
