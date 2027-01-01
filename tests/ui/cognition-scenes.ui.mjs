@@ -374,13 +374,21 @@ test('people: the page says whose mind it shows and who it is about, and the way
     assert.match(view.querySelector('.snpc-cog-about-scenes .notes').textContent, /^\d+ scenes · \d+ kept · newest first$/);
     assert.ok(view.querySelector('.snpc-cog-happened').compareDocumentPosition(view.querySelector('.snpc-cog-about-scenes')) & 4);
     const holders = view.querySelector('.snpc-cog-page .snpc-cog-here');
-    assert.equal(holders.querySelector('.snpc-cog-panel-title').textContent, 'In whose mind?');
-    await press(by('.snpc-cog-page .snpc-cog-here .snpc-cog-tile', 'Oswin'));
+    // Jessica, Jan 1: who is close to her, round her, in place of the row of faces.
+    assert.equal(holders.querySelector('.snpc-cog-panel-title').textContent, 'Who is close to Maribel');
+    const osFace = () => by('.snpc-cog-page .snpc-cog-orbit .snpc-cog-orbit-face', 'Oswin');
+    assert.match(osFace().getAttribute('aria-label'), /^Oswin: Old friend$/, 'a face says how they see her');
+    assert.ok(osFace().style.left.endsWith('%') && osFace().style.getPropertyValue('--tie'), 'placed by warmth, coloured by the kind of tie');
+    await press(osFace());
     assert.equal(mind(), 'Oswin');
     assert.match(lens(), /These are Oswin's memories and beliefs, not Maribel's\. Removing one takes it out of Oswin's mind only\./);
     assert.equal(view.querySelector('.snpc-cog-page-head h4').textContent, 'Maribel, in Oswin\'s mind', 'still about Maribel, and the heading says whose mind');
     assert.equal(heading(), "Scenes in Oswin's mind about Maribel");
     assert.match(view.querySelector('.snpc-cog-mind-note').textContent, /Only who Oswin's entries are about/);
+    const card = view.querySelector('.snpc-cog-orbit-card');
+    assert.equal(card.querySelector('.snpc-cog-orbit-status').textContent, 'Old friend');
+    assert.equal(card.querySelector('.snpc-cog-orbit-badge').textContent, 'Friend');
+    assert.match(card.querySelector('.snpc-cog-orbit-warm-words').textContent, /guessed from the words/);
     await press(by('.snpc-cog-page .snpc-cog-here .snpc-cog-tile', 'Everyone'));
     assert.equal(mind(), 'Everyone');
     once();
@@ -644,7 +652,7 @@ test('a person\'s page has a Secrets section, its sections fold, and a secret is
     assert.match(rows()[1].textContent, /Oswin read Maribel's letters.*kept by Oswin.*from the Family tree/);
     // Every part of the page folds.
     const heads = () => q('.snpc-cog-page .snpc-cog-section-head').map(h => h.querySelector('.snpc-cog-section-words > :first-child').textContent);
-    assert.deepEqual(heads(), ['In whose mind?', 'Seen now as', 'Secrets', 'Scenes with Maribel']);
+    assert.deepEqual(heads(), ['Who is close to Maribel', 'Seen now as', 'Secrets', 'Scenes with Maribel']);
     await press(sec().querySelector('.snpc-cog-section-head'));
     assert.equal(sec().querySelector('.snpc-cog-section-head').getAttribute('aria-expanded'), 'false');
     assert.equal(rows().length, 0, 'folded');

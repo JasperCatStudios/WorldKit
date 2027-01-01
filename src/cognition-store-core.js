@@ -118,6 +118,8 @@ const int = (v, lo, hi, d) => {
 };
 const oneOf = (v, list, d) => (list.includes(v) ? v : d);
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+/** How warm one side feels toward the other, -100 (hostile) to 100 (devoted), or null when nothing says (Jessica, Jan 1: the orbit). */
+const warmthOf = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Math.max(-100, Math.min(100, Math.round(Number(v)))));
 
 /** A short list of short words, lower-cased, without repeats. */
 export function tagList(v, max = 8) {
@@ -332,6 +334,7 @@ function normalizeState(raw) {
         status: str(r.status, TEXT.short),
         stance_tags: tagList(r.stance_tags),
         summary: str(r.summary),
+        warmth: warmthOf(r.warmth),
         reason: str(r.reason, TEXT.explanation),
         story_order: int(r.story_order, 0, 1e9, 0),
         source: normalizeSource(r.source),
@@ -348,6 +351,7 @@ export function normalizeRelationship(raw, now = Date.now()) {
         status: str(r.status, TEXT.short),
         stance_tags: tagList(r.stance_tags),
         summary: str(r.summary),
+        warmth: warmthOf(r.warmth),
         rules: normalizeRules(r.rules),
         known_from: oneOf(r.known_from, KNOWN_FROM, 'story'),
         /** Earlier states, oldest first, so a superseded status keeps its history. */
@@ -873,7 +877,7 @@ export function setRelationshipState(store, from, to, state, { now = Date.now(),
         rel = addRecord(store, 'relationship', { from, to, known_from: knownFrom || 'story', source }, { now });
         created = true;
     } else {
-        before = normalizeState({ status: rel.status, stance_tags: rel.stance_tags, summary: rel.summary, story_order: rel.story_order, source: rel.source, at: rel.updated_at });
+        before = normalizeState({ status: rel.status, stance_tags: rel.stance_tags, summary: rel.summary, warmth: rel.warmth, story_order: rel.story_order, source: rel.source, at: rel.updated_at });
         if (before.status || before.summary || before.stance_tags.length) {
             rel.history.push(before);
             if (rel.history.length > CAPS.historyPerRelationship) rel.history.splice(0, rel.history.length - CAPS.historyPerRelationship);
@@ -882,6 +886,7 @@ export function setRelationshipState(store, from, to, state, { now = Date.now(),
     if ('status' in state) rel.status = str(state.status, TEXT.short);
     if ('stance_tags' in state) rel.stance_tags = tagList(state.stance_tags);
     if ('summary' in state) rel.summary = str(state.summary);
+    if ('warmth' in state) rel.warmth = warmthOf(state.warmth);
     if (knownFrom) rel.known_from = oneOf(knownFrom, KNOWN_FROM, rel.known_from);
     rel.source = normalizeSource(source);
     rel.changed_by = rel.source.key || '';
