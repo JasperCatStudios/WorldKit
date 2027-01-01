@@ -15,7 +15,7 @@ export const DEFAULT_KIT_URL = 'https://github.com/JasperCatStudios/Worldkit-Con
 export const KIT_TYPES = Object.freeze({
     system: 'Worlds',
     characters: 'Character packs',
-    families: 'Family trees and circles',
+    families: 'Family trees and groups',
     lorebook: 'Lorebooks',
     items: 'Item databases',
     scenes: 'Scene maps',

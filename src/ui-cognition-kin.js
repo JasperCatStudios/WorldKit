@@ -388,7 +388,7 @@ export function buildFamilyCard(char) {
 }
 
 /** The name of the tree edits go to: the chat's own copy, or the world's default. */
-export const canonLabel = () => (chatCopyState().state === 'on' ? ['This chat\'s copy', 'This chat\'s own tree and circles. Edits go here and stay in this chat.'] : ['World default', 'The tree every story starts from. Edits go here, for every chat of this world.']);
+export const canonLabel = () => (chatCopyState().state === 'on' ? ['This chat\'s copy', 'This chat\'s own tree and groups. Edits go here and stay in this chat.'] : ['World default', 'The tree every story starts from. Edits go here, for every chat of this world.']);
 
 /** The switch that gives the open chat its own copy of the tree and circles. Null with no chat open. */
 export function chatCopySwitch(redraw = () => {}) {
@@ -399,7 +399,7 @@ export function chatCopySwitch(redraw = () => {}) {
     const tick = el('input');
     tick.type = 'checkbox';
     tick.checked = state === 'on';
-    label.append(tick, el('b', '', 'This chat has its own copy of the family tree and circles'));
+    label.append(tick, el('b', '', 'This chat has its own copy of the family tree and groups'));
     box.append(label, el('small', 'notes', state === 'on'
         ? 'Your edits here stay in this chat. The world\'s default is safe, and changes to it no longer reach this chat.'
         : state === 'other'
@@ -408,7 +408,7 @@ export function chatCopySwitch(redraw = () => {}) {
     tick.addEventListener('change', async () => {
         const on = tick.checked;
         const ask = !on
-            ? ['Go back to the world\'s default?', 'This deletes this chat\'s copy, with the edits you made to it. To keep it, export the tree and circles first. The story changes of this chat stay.']
+            ? ['Go back to the world\'s default?', 'This deletes this chat\'s copy, with the edits you made to it. To keep it, export the tree and groups first. The story changes of this chat stay.']
             : state === 'other' ? ['Replace this chat\'s copy?', 'The copy it has, made in another world, is deleted.'] : null;
         if (ask && !await Popup.show.confirm(ask[0], ask[1])) { tick.checked = !on; return; }
         if (on) makeChatCopy(); else dropChatCopy();
@@ -418,7 +418,7 @@ export function chatCopySwitch(redraw = () => {}) {
 }
 
 /** A list of story changes, each with Undo and Save to world. */
-function storyChangeList(changes, title) {
+export function storyChangeList(changes, title) {
     const box = el('div', 'snpc-kin-changes');
     box.append(el('div', 'snpc-kin-gen-title', title));
     for (const c of changes) {
@@ -440,14 +440,14 @@ export function buildCirclesCard(char) {
     const card = el('div', 'snpc-cog-ties snpc-kin');
     const draw = () => {
         card.replaceChildren();
-        if (!char?.id) { card.append(el('p', 'notes', 'Circles are for characters with a card.')); return; }
+        if (!char?.id) { card.append(el('p', 'notes', 'Groups are for characters with a card.')); return; }
         const world = '';
         const key = personKey(char.id, char.name);
         const name = char.name || 'This character';
         card.append(el('p', 'notes',
-            `The circles ${name} belongs to: a house, an order, a crew, a club. A circle can sit inside a bigger one, `
-            + 'and a member of the smaller circle counts as in the bigger one too. Optional, like the family tree.'));
-        if (!cognitionSettings().circles) card.append(el('p', 'notes', 'Circles is off in the Cognition settings, so nothing here reaches the story for now.'));
+            `The groups ${name} belongs to: a house, an order, a crew, a club. A group can sit inside a bigger one, `
+            + 'and a member of the smaller group counts as in the bigger one too. Optional, like the family tree.'));
+        if (!cognitionSettings().circles) card.append(el('p', 'notes', 'Groups is off in the Cognition settings, so nothing here reaches the story for now.'));
         const rec = canonWorld(world);
         const mine = circlesOf(rec.circles, key);
         const list = el('div', 'snpc-cog-tie-list');
@@ -463,7 +463,7 @@ export function buildCirclesCard(char) {
             const secret = el('input');
             secret.type = 'checkbox';
             secret.checked = Boolean(entry.circle.members.find(m => m.key === key)?.secret);
-            secretBox.title = 'Only they and the circle\'s leaders know.';
+            secretBox.title = 'Only they and the group\'s leaders know.';
             secretBox.append(secret, el('span', '', 'Secret'));
             const save = () => changeCanon(world, (r) => {
                 const c = circleById(r.circles, entry.circle.id);
@@ -473,7 +473,7 @@ export function buildCirclesCard(char) {
             });
             role.addEventListener('change', save);
             secret.addEventListener('change', save);
-            row.append(role, secretBox, button('fa-trash', '', 'Take them out of this circle', () => changeCanon(world, (r) => {
+            row.append(role, secretBox, button('fa-trash', '', 'Take them out of this group', () => changeCanon(world, (r) => {
                 const c = circleById(r.circles, entry.circle.id);
                 if (!c) return false;
                 c.members = c.members.filter(m => m.key !== key);
@@ -481,23 +481,23 @@ export function buildCirclesCard(char) {
             })));
             list.append(row);
         }
-        if (!mine.length) list.append(el('p', 'notes', 'In no circle yet.'));
+        if (!mine.length) list.append(el('p', 'notes', 'In no group yet.'));
         card.append(list);
 
         const add = el('div', 'snpc-cog-tie is-new');
         const pick = el('select', 'text_pole');
-        pick.append(new Option('Pick a circle…', ''));
+        pick.append(new Option('Pick a group…', ''));
         for (const c of rec.circles.slice().sort((a, b) => a.name.localeCompare(b.name))) {
             if (mine.some(m => m.circle.id === c.id)) continue;
             const above = pathOf(rec.circles, c.id).map(x => x.name);
             pick.append(new Option(above.length ? `${c.name} (inside ${above.join(', inside ')})` : c.name, c.id));
         }
-        pick.append(new Option('A new circle…', '__new__'));
+        pick.append(new Option('A new group…', '__new__'));
         const newName = el('input', 'text_pole');
-        newName.placeholder = 'Circle name';
+        newName.placeholder = 'Group name';
         newName.hidden = true;
         const inside = el('select', 'text_pole');
-        inside.append(new Option('Inside no other circle', ''));
+        inside.append(new Option('Inside no other group', ''));
         for (const c of rec.circles) inside.append(new Option(`Inside ${c.name}`, c.id));
         inside.hidden = true;
         pick.addEventListener('change', () => { newName.hidden = inside.hidden = pick.value !== '__new__'; });
@@ -510,13 +510,13 @@ export function buildCirclesCard(char) {
                 let circle = circleById(r.circles, pick.value);
                 if (pick.value === '__new__') {
                     const n = newName.value.trim();
-                    if (!n) { said.textContent = ' Name the circle.'; return false; }
-                    if (r.circles.some(c => c.name.toLowerCase() === n.toLowerCase())) { said.textContent = ' A circle of that name is already there.'; return false; }
+                    if (!n) { said.textContent = ' Name the group.'; return false; }
+                    if (r.circles.some(c => c.name.toLowerCase() === n.toLowerCase())) { said.textContent = ' A group of that name is already there.'; return false; }
                     circle = normalizeCircle({ name: n, parentId: inside.value });
                     delete circle._members;
                     r.circles.push(circle);
                 }
-                if (!circle) { said.textContent = ' Pick a circle.'; return false; }
+                if (!circle) { said.textContent = ' Pick a group.'; return false; }
                 const me = ensurePerson(r, { id: char.id, name: char.name });
                 setMember(circle, me.key, { role: role.value || 'member' });
                 return true;
@@ -525,7 +525,7 @@ export function buildCirclesCard(char) {
         });
         add.append(pick, newName, inside, role, go, said);
         card.append(add);
-        card.append(el('p', 'notes', 'What a circle is, its other names and where it sits are set on the Cognition screen\'s Circles tab.'));
+        card.append(el('p', 'notes', 'What a group is, its other names and where it sits are set on the Family and groups page.'));
     };
     draw();
     follow(card, draw);
@@ -539,26 +539,26 @@ let boxOpen = false;
 /** The "Families and circles" box on the Cognition screen. */
 export function buildFamiliesBox() {
     const box = el('details', 'snpc-cog-settings snpc-kin');
-    box.append(el('summary', 'snpc-cog-settings-summary', 'Families and circles'));
+    box.append(el('summary', 'snpc-cog-settings-summary', 'Families and groups'));
     const body = el('div', 'snpc-cog-settings-body');
     box.append(body);
     const draw = () => {
         body.replaceChildren();
         body.append(el('p', 'notes',
-            'Everyone is in one family tree with its circles: the canon every story starts from. What happens in a story (a wedding, a birth, a death, '
-            + 'someone joining a circle) stays in that chat as a story change, so two stories from the same canon can go their own ways. '
+            'Everyone is in one family tree with its groups: the canon every story starts from. What happens in a story (a wedding, a birth, a death, '
+            + 'someone joining a group) stays in that chat as a story change, so two stories from the same canon can go their own ways. '
             + 'Save to world makes a change canon for every story. A chat can also have its own copy, so what you edit by hand there stays there too.'));
         const world = '';
-        body.append(el('p', 'notes', 'The tree and the circles themselves are on the Family tree and Circles tabs below, where Group shows one group at a time. Here are the files, to share the families or carry a story into another chat.'))
+        body.append(el('p', 'notes', 'The tree and the groups themselves are on the Family and groups page, where Category shows one category at a time. Here are the files, to share the families or carry a story into another chat.'))
 
         const files = el('div', 'snpc-cog-bar');
         files.append(
-            button('fa-file-export', 'Export families', 'Saves the family tree and circles as a file, by name, to share or keep.', () => exportWorldKin(world)),
+            button('fa-file-export', 'Export families', 'Saves the family tree and groups as a file, by name, to share or keep.', () => exportWorldKin(world)),
             button('fa-file-import', 'Import families', 'Adds what a families file has that the tree is missing. Nothing already here is changed.', async () => {
                 const r = await importWorldKin(world);
                 if (!r) return;
                 if (!r.ok) toastr.warning(r.reason, 'WorldKit');
-                else toastr.success(`Added ${r.people} people, ${r.links} links and ${r.circles} circles.`, 'WorldKit');
+                else toastr.success(`Added ${r.people} people, ${r.links} links and ${r.circles} groups.`, 'WorldKit');
             }),
         );
         body.append(files);

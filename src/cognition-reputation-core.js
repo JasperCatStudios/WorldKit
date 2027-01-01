@@ -80,7 +80,7 @@ export function normalizeReputationChange(raw) {
         id: str(r.id, 60) || newId('rp'),
         who: str(r.who, 80),
         circle: str(r.circle, 80),
-        delta: whole(r.delta, -30, 30),
+        delta: r.by === 'hand' ? whole(r.delta, -200, 200) : whole(r.delta, -30, 30),
         size: standingSize(r.size) || sizeOfDelta(r.delta),
         why: str(r.why, 200),
         /** The story's date, as the scene clock wrote it. */

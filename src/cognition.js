@@ -10,6 +10,7 @@ import { getCurrentPersonaKey } from './status-logic.js';
 import { offerDownload } from './utils.js';
 import { LOG_PREFIX, PRODUCT_NAME, debugLog } from './constants.js';
 import {
+    isPlayerId,
     STORE_KEY, normalizeStore, makeRoster, playerId, addRecord, editRecord, removeRecord, forgetCharacter,
     setRelationshipState, restoreRelationshipState, getRecord, setRules, reconcileWithChat, applyCaps, undoOne, undoChange, undoClose, counts, nextOrder, CAPS,
     normalizeKinChange,
@@ -222,6 +223,12 @@ export function sharedWithPlayer() {
 const HAND = { type: 'hand' };
 
 export const addByHand = (kind, raw) => changeCognition(s => addRecord(s, kind, { ...raw, source: HAND }));
+/** A secret of its own: the event, with whoever keeps it knowing it. */
+export function addSecretByHand({ owners = [], ...rest }, fallback = '') {
+    const ev = addByHand('event', { ...rest, secret: { owners: owners.length ? owners : [fallback].filter(Boolean) } });
+    for (const id of (ev?.secret?.owners || []).filter(x => !isPlayerId(x))) addByHand('knowledge', { holder: id, event_id: ev.id, awareness: 'full', method: 'participant', confidence: 100 });
+    return ev;
+}
 export const editByHand = (kind, id, patch) => changeCognition(s => (kind === 'event' && editKinByHand(s, id, patch, editRecord)) || editRecord(s, kind, id, { ...patch, source: HAND }));
 // What the family tree gave someone would come back at its next sync: it is taken from them for good.
 export const removeByHand = (kind, id) => changeCognition(s => (kind === 'knowledge' && dropKinKnowledge(s, id)) || (kind === 'event' && dropKinEvent(s, id)) || removeRecord(s, kind, id));

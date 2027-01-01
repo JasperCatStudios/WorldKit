@@ -4296,7 +4296,7 @@ async function sendInvite({ name = '', want = '' } = {}) {
     inviting = true;
     try {
         const sender = name ? { name } : pickSender(inviteCandidates(), { last: settings.inviteState.from });
-        if (!sender) return { ok: false, why: 'Nobody can write: nobody you texted, did an activity with or saw in the story lately is away from you now, and nobody is in a circle with you.' };
+        if (!sender) return { ok: false, why: 'Nobody can write: nobody you texted, did an activity with or saw in the story lately is away from you now, and nobody is in a group with you.' };
         // The mission is drawn first, so the text can name it.
         const offer = want !== 'activity' && settings.invites.missions ? kit.missionRequest(sender.name) : null;
         const choice = pickInvite({ activities: kit.list(), missionOk: Boolean(offer), cfg: settings.invites, want });
@@ -6183,7 +6183,7 @@ function settingsHtml() {
             <div class="rph-row"><div><label for="rph-online">About how many are online at once, %</label><input type="number" min="5" max="100" id="rph-online" class="text_pole"></div></div>
             <small class="notes">People come online at random a few times each story day, and only people online text you first. Mute someone in Contacts so they never do.</small>
             <label class="checkbox_label"><input type="checkbox" id="rph-rivals"><span>People who dislike you text too</span></label>
-            <small class="notes">With Cognition on: people in a circle that sees you as Disliked or Hated, or who see you as an enemy, text you now and then with something to say. They never invite you to anything.</small>
+            <small class="notes">With Cognition on: people in a group that sees you as Disliked or Hated, or who see you as an enemy, text you now and then with something to say. They never invite you to anything.</small>
             <div class="rph-row" id="rph-rivals-row">
                 <div><label for="rph-rival-min">About one every, minutes</label><input type="number" min="10" max="10080" id="rph-rival-min" class="text_pole"></div>
                 <div><label for="rph-rival-day">At most a day</label><input type="number" min="1" max="20" id="rph-rival-day" class="text_pole"></div>

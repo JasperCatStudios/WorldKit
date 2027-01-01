@@ -14,8 +14,8 @@ import { buildStartPlaceCard } from './ui-start-place.js';
 import { buildAppsCard } from './ui-profile-apps.js';
 
 /**
- * The profile page's tab row (fork): Combat, Equipment, Voice and Visual Prompt, and above it
- * the lorebook link. One tab shows at a time, and every tab edits in place, so the profile no
+ * The rows of small tabs on a character's page (fork): what they fight with and carry under "Combat and items", and the rest of what is
+ * on their card under "Details" (PROFILE_TABS says which), and the lorebook link for the Overview. One tab shows at a time, and every tab edits in place, so the profile no
  * longer needs a trip to the Edit tab for the things people change most.
  *
  * Each tab draws with the same builders the editor uses, so what is saved is identical:
@@ -25,8 +25,6 @@ import { buildAppsCard } from './ui-profile-apps.js';
  *   Gallery        pictures that are not portraits (ui-gallery.js)
  *   Visual Prompt  the positive and negative picture prompts
  *   Starting place where Explore has them until the story places them (ui-start-place.js)
- *   Family         the family tree around them, shared across their world (ui-cognition-kin.js)
- *   Circles        the groups they belong to, which can sit inside bigger ones
  *   Apps           which phone apps they use, Spark and Buzz, switched on and off in one place (ui-profile-apps.js)
  */
 
@@ -41,11 +39,15 @@ export const PROFILE_TABS = Object.freeze([
     ['identity', 'Identity', 'fa-mask', 'A secret identity: link this card to another one they secretly are.'],
     ['ties', 'Ties', 'fa-people-arrows', 'Who they already are to others when the story starts: a son, a sister, an old friend.'],
     ['family', 'Family', 'fa-sitemap', 'Their family tree: parents, partners, siblings and children, shared across their world.'],
-    ['circles', 'Circles', 'fa-circle-nodes', 'The groups they belong to, which can sit inside bigger groups.'],
+    ['circles', 'Groups', 'fa-people-group', 'The groups they belong to, which can sit inside bigger groups.'],
     ['apps', 'Apps', 'fa-mobile-screen', 'Which phone apps they use: Spark and Buzz, on or off.'],
     ['gallery', 'Gallery', 'fa-images', 'Pictures of this character that are not portraits, with who is in each and where.'],
     ['visual', 'Visual Prompt', 'fa-image', 'Picture prompts for this character.'],
 ]);
+
+/** Which of them stand under which tab of a character's page. Ties, family and groups are its Relationships tab; your own window has them here. */
+export const COMBAT_PARTS = Object.freeze(['combat', 'equipment', 'inventory', 'knives']);
+export const DETAIL_PARTS = Object.freeze(['likes', 'birthday', 'start', 'identity', 'apps', 'gallery']);
 
 const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -101,18 +103,19 @@ export function buildVoiceLine(char) {
  * @returns {HTMLElement}
  */
 export function buildProfileTabs(char, options = {}) {
+    const list = PROFILE_TABS.filter(([id]) => !options.only || options.only.includes(id));
     const root = el('div', 'sillynpc-cv-tabs');
     const bar = el('div', 'sillynpc-cv-tabrow');
     const body = el('div', 'sillynpc-cv-tabbody');
     root.append(bar, body);
 
-    const key = char.id || char.name || 'player';
-    let current = lastTab.get(key) || 'combat';
-    if (current === 'inventory' && !inventoryAvailable()) current = 'combat';
+    const key = `${char.id || char.name || 'player'}|${options.only ? options.only[0] : ''}`;
+    let current = lastTab.get(key) || list[0][0];
+    if (current === 'inventory' && !inventoryAvailable()) current = list[0][0];
 
     const draw = () => {
         bar.replaceChildren();
-        for (const [id, label, icon, hint] of PROFILE_TABS) {
+        for (const [id, label, icon, hint] of list) {
             const tab = el('button', `sillynpc-charview-tab sillynpc-cv-tab${id === current ? ' active' : ''}`);
             tab.type = 'button';
             tab.dataset.tab = id;
@@ -151,7 +154,7 @@ export function buildProfileTabs(char, options = {}) {
             else renderCharacterExtras(char, host, { part: 'visual' });
         } catch (err) {
             console.error('[Worldkit] profile tab failed', current, err);
-            host.append(el('p', 'notes', 'This tab could not be drawn. The Edit tab still has everything.'));
+            host.append(el('p', 'notes', 'This tab could not be drawn. Close the menu and open it again.'));
         }
     };
     draw();

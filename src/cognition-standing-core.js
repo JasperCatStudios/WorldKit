@@ -127,7 +127,8 @@ export function normalizeStandingChange(raw) {
         world: str(r.world, 120),
         a: str(r.a, 80),
         b: str(r.b, 80),
-        delta: whole(r.delta, -30, 30),
+        // By hand it may go the whole way at once: from hostile to close.
+        delta: r.by === 'hand' ? whole(r.delta, -200, 200) : whole(r.delta, -30, 30),
         size,
         why: str(r.why, 200),
         /** The story's date, as the scene clock wrote it. */

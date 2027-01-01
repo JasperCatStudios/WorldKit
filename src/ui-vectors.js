@@ -557,7 +557,7 @@ const correctable = (moduleId, row) => ['rivalry', 'combat', 'games'].includes(m
 /** Where to put an entry right that cannot be changed from here. */
 const changeAt = (moduleId, row) => (moduleId === 'phone' ? 'To change what comes back, change the texts themselves in the phone.'
     : moduleId === 'buzz' || moduleId === 'spark' ? 'What was written there cannot be changed; turn this off or delete it here, and it never comes back.'
-    : /^kinfact:/.test(row.id) ? 'To change what comes back, change the family tree or the circle it is from.'
+    : /^kinfact:/.test(row.id) ? 'To change what comes back, change the family tree or the group it is from.'
         : 'This older memory is kept in the chat\'s memory file, where it cannot be corrected.');
 
 function renderRow(p, row) {

@@ -6,12 +6,13 @@ import {
     normalizeParentLink, normalizePartnerLink, relativesOf, kinLabel, removePerson, groupView, personView, groupCircles,
 } from './cognition-kin-core.js';
 import { normalizeCircle, circleById, canNest, pathOf, setMember, removeCircle, renameCircle, membersOf, countsIn, isFormer, rankedMembers } from './cognition-circles-core.js';
-import { canonWorld, chatWorld, cardsOf, storyChanges, worldList, chatStandings, forgetStandingOf } from './cognition-kin.js';
+import { canonWorld, chatWorld, cardsOf, storyChanges, worldList, chatStandings, chatReputations, forgetStandingOf } from './cognition-kin.js';
+import { tiesOfGroup } from './cognition-group-tie-core.js';
 import { standingKey, standingGoWarning, standingLine } from './cognition-standing-core.js';
-import { standingBox, reputationBox, resetStandingBox } from './ui-cognition-standing.js';
+import { friendsBox, tiesInShort, reputationBox, resetStandingBox } from './ui-cognition-standing.js';
 import { reputationGoWarning } from './cognition-reputation-core.js';
 import { treeLayout, circleLayout, circleBoard, portraitSpots, initials, removeWarning, CIRCLES } from './cognition-kin-layout-core.js';
-import { changeCanon, linkEditor, canonLabel, chatCopySwitch } from './ui-cognition-kin.js';
+import { changeCanon, linkEditor, canonLabel, chatCopySwitch, storyChangeList } from './ui-cognition-kin.js';
 import { personPicker } from './ui-cognition-pick.js';
 import { isUnlisted } from './cognition-pick-core.js';
 import { circleNoteText } from './cognition-kin-recall-core.js';
@@ -25,7 +26,7 @@ import { describeBadReply } from './cognition-extract-core.js';
 import { readLoreEntry } from './character-fill.js';
 import { requestOnConnection } from './connections.js';
 import {
-    conflictsOf, conflictSentence, conflictBetween, normalizeConflict, conflictsGoWarning, CONFLICT_KINDS, CONFLICT_KIND_LABELS, HEATS, HEAT_LABELS,
+    conflictsOf, conflictSentence, conflictBetween, conflictsGoWarning,
 } from './cognition-conflicts-core.js';
 
 /**
@@ -132,14 +133,14 @@ function shownGroup() {
 function worldPicker(ctx, extra = []) {
     const bar = el('div', 'snpc-cog-bar snpc-ft-top');
     const pick = el('select', 'text_pole');
-    pick.title = 'Everyone is in one tree. Pick a group to show only its people and their close family.';
+    pick.title = 'Everyone is in one tree. Pick a category to show only its people and their close family.';
     pick.append(new Option('Everyone', EVERYONE));
     for (const g of worldList()) pick.append(new Option(g, g));
-    if ((getSettings().characters || []).some(c => c?.id && !c.category)) pick.append(new Option('No group', ''));
+    if ((getSettings().characters || []).some(c => c?.id && !c.category)) pick.append(new Option('No category', ''));
     const now = shownGroup();
     pick.value = now === null ? EVERYONE : now;
     pick.addEventListener('change', () => { group = pick.value === EVERYONE ? null : pick.value; famOf = ''; famSel = ''; famEdit = ''; crSel = ''; crFocus = ''; crFind = ''; ctx.redraw(); });
-    bar.append(el('span', 'notes', 'Group:'), pick, ...extra);
+    bar.append(el('span', 'notes', 'Category:'), pick, ...extra);
     return bar;
 }
 
@@ -692,7 +693,7 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
     if (me) {
         side.append(button('fa-user-minus', 'Take out of the tree', `Takes ${name} and every family link of theirs out of the family tree. Their card stays.`, async () => {
             const yes = await Popup.show.confirm(`Take ${name} out of the family tree?`,
-                `Every family link and circle membership ${name} has goes. Their card stays, and so do story changes already made in chats.`);
+                `Every family link and group membership ${name} has goes. Their card stays, and so do story changes already made in chats.`);
             if (!yes) return;
             changeCanon(w, (r) => { removePerson(r, key); return true; });
             famSel = '';
@@ -707,17 +708,17 @@ function familySide(ctx, w, canon, rec, nameOf, keyOf) {
 function partButtons(part, ctx) {
     const what = part === 'tree' ? 'family tree' : 'circles';
     return [
-        button('fa-file-export', part === 'tree' ? 'Export tree' : 'Export circles', `Save the ${what} alone as a file, by name, to share or keep`, () => {
+        button('fa-file-export', part === 'tree' ? 'Export tree' : 'Export groups', `Save the ${what} alone as a file, by name, to share or keep`, () => {
             const n = exportKinPart(part);
             if (!n) globalThis.toastr?.info(`There is no ${what} to save yet.`, 'WorldKit');
         }),
-        button('fa-file-import', part === 'tree' ? 'Import tree' : 'Import circles', `Add what a ${what} file has that is missing here. Nothing already here is changed.`, async () => {
+        button('fa-file-import', part === 'tree' ? 'Import tree' : 'Import groups', `Add what a ${what} file has that is missing here. Nothing already here is changed.`, async () => {
             const res = await importKinPart(part);
             if (!res) return;
             if (!res.ok) { globalThis.toastr?.warning(res.reason, 'WorldKit'); return; }
             const bits = part === 'tree'
                 ? [`${res.people} people`, `${res.links} links`, res.secrets ? `${res.secrets} secrets` : '']
-                : [`${res.circles} circles`, res.conflicts ? `${res.conflicts} conflicts` : '', res.people ? `${res.people} people` : ''];
+                : [`${res.circles} groups`, res.conflicts ? `${res.conflicts} conflicts` : '', res.people ? `${res.people} people` : ''];
             globalThis.toastr?.success(`Added ${bits.filter(Boolean).join(', ')}.`, 'WorldKit');
             ctx.redraw();
         }),
@@ -737,7 +738,7 @@ function fillBox(w, rec, card, key, ctx) {
         box.append(el('p', 'notes', `${card.name} has no linked lorebook entry, so there is nothing to read. Link one on the character's profile first.`));
         return box;
     }
-    box.append(el('p', 'notes', `Reads ${card.name}'s lorebook entry with the Cognition connection and lists the family and circles it states. Nothing is added until you tick it and press Add ticked.`));
+    box.append(el('p', 'notes', `Reads ${card.name}'s lorebook entry with the Cognition connection and lists the family and groups it states. Nothing is added until you tick it and press Add ticked.`));
     const me = { id: card.id, name: card.name };
     if (mine?.busy) {
         box.append(el('p', 'notes', 'Reading the lore…'));
@@ -761,7 +762,7 @@ function fillBox(w, rec, card, key, ctx) {
                 if (!parsed) said = `The reply could not be read: ${describeBadReply(raw)}.`;
                 else {
                     list = fillSuggestions(fresh, me, parsed, cardsOf(w));
-                    if (!list.length) said = (parsed.family.length || parsed.circles.length) ? 'Everything the lore states is already in the tree.' : 'The lore names no family or circles.';
+                    if (!list.length) said = (parsed.family.length || parsed.circles.length) ? 'Everything the lore states is already in the tree.' : 'The lore names no family or groups.';
                 }
             }
         } catch (err) {
@@ -782,7 +783,7 @@ function fillBox(w, rec, card, key, ctx) {
             row.append(tick, el('span', '', s.text));
             rows.append(row);
         }
-        box.append(rows, button('fa-plus', 'Add ticked', 'Adds only the ticked lines to the family tree and circles', () => {
+        box.append(rows, button('fa-plus', 'Add ticked', 'Adds only the ticked lines to the family tree and groups', () => {
             const picks = mine.list.filter(x => mine.ticked.has(x.id));
             if (!picks.length) { mine.said = 'Tick at least one line.'; ctx.redraw(); return; }
             let res = { added: 0, problems: [] };
@@ -798,6 +799,9 @@ function fillBox(w, rec, card, key, ctx) {
 /* ---- the Circles tab ----------------------------------------------------------------------- */
 
 let crSel = '';
+/** How the groups show: 'list' or 'map'; and what is typed in the list's search. */
+let crView = 'list';
+let crListFind = '';
 let crFocus = '';
 let crFind = '';
 /** What is typed in the New circle form, while it is open. */
@@ -821,10 +825,21 @@ export function renderCirclesTab(body, ctx) {
     if (crSel && crSel !== '__new__' && !circleById(rec.circles, crSel)) crSel = '';
     const source = sourceFor(w, rec, ctx);
 
-    body.append(worldPicker(ctx));
+    const top = worldPicker(ctx);
+    if (crView === 'list') {
+        if (!crSel) top.append(button('fa-plus', 'New group', '', () => { crSel = '__new__'; ctx.redraw(); }, 'is-primary'), button('fa-circle-nodes', 'Show the map', 'Every group as a circle, with its members and the lines between groups at odds', () => { crView = 'map'; ctx.redraw(); }), ...partButtons('circles', ctx));
+    } else top.append(button('fa-list', 'Show the list', 'The groups as a list', () => { crView = 'list'; crSel = ''; ctx.redraw(); }));
+    if (crView === 'map' || !crSel) body.append(top);
+    if (crView === 'list') {
+        renderGroupList(body, w, rec, source, ctx);
+        if (!crSel) { const copy = chatCopySwitch(ctx.redraw); if (copy) body.append(copy); }
+        return;
+    }
     const copy = chatCopySwitch(ctx.redraw);
     if (copy) body.append(copy);
-    if (!cognitionSettings().circles) body.append(el('p', 'notes', 'Circles is off in the Cognition settings, so nothing here reaches the story for now.'));
+    // The marks and lines are of the open chat's story, as the panel beside them is.
+    const live = chatWorld(w).world;
+    const drawn = { ...rec, conflicts: live.conflicts.filter(x => circleById(rec.circles, x.a) && (!x.b || circleById(rec.circles, x.b))) };
 
     const wrap = el('div', 'snpc-cr');
     const main = el('div', 'snpc-cr-main');
@@ -836,25 +851,25 @@ export function renderCirclesTab(body, ctx) {
         b.addEventListener('click', () => { crFocus = id; crSel = id; ctx.redraw(); });
         return b;
     };
-    crumbs.append(crumb('All circles', ''));
+    crumbs.append(crumb('All groups', ''));
     if (crFocus) {
         for (const c of [...pathOf(rec.circles, crFocus)].reverse()) crumbs.append(el('span', 'snpc-cr-sep', '›'), crumb(c.name, c.id));
         crumbs.append(el('span', 'snpc-cr-sep', '›'), crumb(circleById(rec.circles, crFocus).name, crFocus));
     }
     const find = personPicker(source, crFind, {
-        blank: '', placeholder: 'Show the circles of: type a name…',
+        blank: '', placeholder: 'Show the groups of: type a name…',
         onChange: (v) => { crFind = isUnlisted(v) ? '' : v; ctx.redraw(); },
     });
     find.classList.add('snpc-cr-find');
     // Only pairs with something to say: not neutral.
     const stood = [...chatStandings().values()].filter(e => e.band.id !== 'neutral' && circleById(rec.circles, e.a) && circleById(rec.circles, e.b));
-    if (rec.conflicts.length || stood.length) {
-        const what = [rec.conflicts.length ? 'conflicts' : '', stood.length ? 'standing' : ''].filter(Boolean).join(' and ');
+    if (drawn.conflicts.length || stood.length) {
+        const what = [drawn.conflicts.length ? 'conflicts' : '', stood.length ? 'standing' : ''].filter(Boolean).join(' and ');
         tools.append(button('fa-diagram-project', `${crLines ? 'Hide' : 'Show'} ${what}`,
-            'Draws a line between circles in conflict, or that get on well or badly, on this board, and marks circles at odds with everyone outside them.',
+            'Draws a line between groups in conflict, or that get on well or badly, on this board, and marks groups at odds with everyone outside them.',
             () => { crLines = !crLines; ctx.redraw(); }, crLines ? 'is-on' : ''));
     }
-    tools.append(crumbs, find, ...partButtons('circles', ctx), button('fa-plus', 'New circle', crFocus ? 'A new circle inside the one you are in' : 'A new circle', () => { crSel = '__new__'; ctx.redraw(); }, 'is-primary'));
+    tools.append(crumbs, find, ...partButtons('circles', ctx), button('fa-plus', 'New group', crFocus ? 'A new group inside the one you are in' : 'A new group', () => { crSel = '__new__'; ctx.redraw(); }, 'is-primary'));
     main.append(tools);
 
     const shownCircles = groupCircles(rec, cards, shownGroup());
@@ -889,8 +904,8 @@ export function renderCirclesTab(body, ctx) {
         button('fa-minus', '', 'Zoom out', () => setZoom(zoom() - 0.1)),
         zoomText,
         button('fa-plus', '', 'Zoom in', () => setZoom(zoom() + 0.1)),
-        button('fa-expand', 'Fit all', 'Shows every circle on this layer at once', fit),
-        circleLegend(rec),
+        button('fa-expand', 'Fit all', 'Shows every group on this layer at once', fit),
+        circleLegend(drawn),
     );
     main.append(zoomBar);
 
@@ -898,7 +913,7 @@ export function renderCirclesTab(body, ctx) {
     board.style.height = `${B.height}px`;
     board.style.padding = `${B.pad}px`;
     if (!nodes.length) {
-        board.append(el('p', 'notes', shownGroup() !== null && rec.circles.length ? 'No circle here has anyone from this group. Show Everyone to see them all.' : crFocus ? 'No circles inside this one yet. Press New circle to add one.' : 'No circles yet: a house, an order, a crew, a club. Press New circle to add one.'));
+        board.append(el('p', 'notes', shownGroup() !== null && rec.circles.length ? 'No group here has anyone from this group. Show Everyone to see them all.' : crFocus ? 'No groups inside this one yet. Press New group to add one.' : 'No groups yet: a house, an order, a crew, a club. Press New group to add one.'));
         board.style.width = board.style.height = '';
         board.classList.add('is-empty');
     }
@@ -907,7 +922,7 @@ export function renderCirclesTab(body, ctx) {
     for (const row of B.rows) {
         const line = el('div', 'snpc-cr-row');
         line.style.gap = gap;
-        for (const n of row) line.append(drawCircle(w, rec, n, nameOf, ctx));
+        for (const n of row) line.append(drawCircle(w, drawn, n, nameOf, ctx));
         board.append(line);
     }
     stage.append(board);
@@ -922,9 +937,9 @@ export function renderCirclesTab(body, ctx) {
     }, { passive: false });
     pinchToZoom(viewport, { zoom, setZoom, min: 0.3, max: 2 });
     main.append(viewport);
-    if (crLines) drawConflictLines(board, rec, zoom, stood);
+    if (crLines) drawConflictLines(board, drawn, zoom, stood);
     main.append(el('p', 'notes snpc-cr-hint',
-        `A small circle shows each member's portrait around its name. A circle with more than ${CIRCLES.smallMax} people, or with circles inside it, is a ring: press its name to see who is in it, and Open to go inside. Ctrl and the mouse wheel zoom, or pinch with two fingers on a phone, and the bottom corner of the board drags to make it taller.`));
+        `A small group shows each member's portrait around its name. A group with more than ${CIRCLES.smallMax} people, or with groups inside it, is a ring: press its name to see who is in it, and Open to go inside. Ctrl and the mouse wheel zoom, or pinch with two fingers on a phone, and the bottom corner of the board drags to make it taller.`));
     const later = globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0));
     later(() => {
         if (!viewport.isConnected) return;
@@ -943,7 +958,7 @@ function circleLegend(rec) {
         x.append(mark || el('i'), document.createTextNode(text));
         legend.append(x);
     };
-    item('is-secret', 'secret circle');
+    item('is-secret', 'secret group');
     item('is-nocard', 'no card');
     item('is-former', 'former member');
     if (rec.circles.some(c => c.ranked)) item('is-rank', 'rank', el('b', '', '1'));
@@ -1135,79 +1150,13 @@ function drawConflictLines(board, rec, zoom = () => 1, stood = []) {
     (globalThis.requestAnimationFrame || ((f) => setTimeout(f, 0)))(whenShown);
 }
 
-/** The conflicts part of a circle's panel: each one, and adding one. */
-function conflictsBox(w, rec, c) {
-    const box = el('div', 'snpc-cr-conflicts');
-    const mine = conflictsOf(rec.conflicts, c.id);
-    box.append(el('div', 'snpc-kin-gen-title', mine.length ? `Conflicts (${mine.length})` : 'Conflicts'));
-    const editConflict = (id, apply) => changeCanon(w, (r) => { const x = (r.conflicts || []).find(y => y.id === id); return x ? apply(x, r) : false; });
-    const select = (options, value, labels) => {
-        const sel = el('select', 'text_pole');
-        for (const o of options) sel.append(new Option(labels[o], o));
-        sel.value = value;
-        return sel;
-    };
-    for (const x of mine) {
-        const other = x.b ? (x.a === c.id ? x.b : x.a) : '';
-        const otherName = other ? circleById(rec.circles, other)?.name : 'Everyone outside it';
-        const row = el('div', 'snpc-cr-conflict');
-        const head = el('div', 'snpc-cr-conflict-head');
-        head.append(swords(conflictSentence(x, rec.circles)), el('span', 'snpc-cr-conflict-name', `With ${otherName}`));
-        const goTo = other ? button('fa-arrow-right', '', `Show ${otherName}`, () => { crSel = other; crRedraw(); }) : null;
-        if (goTo) head.append(goTo);
-        head.append(button('fa-xmark', '', `End this conflict with ${otherName}`, () => changeCanon(w, (r) => { r.conflicts = (r.conflicts || []).filter(y => y.id !== x.id); return true; })));
-        const kind = select(CONFLICT_KINDS, x.kind, CONFLICT_KIND_LABELS);
-        kind.addEventListener('change', () => editConflict(x.id, (y) => { y.kind = kind.value; return true; }));
-        const heat = select(HEATS, x.heat, HEAT_LABELS);
-        heat.title = 'How heated it is';
-        heat.addEventListener('change', () => editConflict(x.id, (y) => { y.heat = heat.value; return true; }));
-        const about = el('input', 'text_pole');
-        about.value = x.about;
-        about.placeholder = 'What it is about, in a few words (optional)';
-        about.addEventListener('change', () => editConflict(x.id, (y) => { y.about = about.value.trim(); return true; }));
-        const secBox = el('label', 'snpc-cog-field-check');
-        const sec = el('input');
-        sec.type = 'checkbox';
-        sec.checked = x.secret;
-        sec.addEventListener('change', () => editConflict(x.id, (y) => { y.secret = sec.checked; return true; }));
-        secBox.append(sec, el('span', '', 'Secret (only the members know of it)'));
-        const pair = el('div', 'snpc-cog-bar');
-        pair.append(kind, heat);
-        row.append(head, pair, about, secBox);
-        box.append(row);
-    }
-    if (!mine.length) box.append(el('p', 'notes', 'No conflicts. A conflict goes to the story only when both sides are in the scene, or one is there and the other is named.'));
-
-    const add = el('div', 'snpc-cr-add');
-    const against = el('select', 'text_pole');
-    against.append(new Option('Against: everyone outside it', ''));
-    for (const o of rec.circles.slice().sort((a, b) => a.name.localeCompare(b.name))) {
-        if (o.id !== c.id && !conflictBetween(rec.conflicts, c.id, o.id)) against.append(new Option(`Against: ${o.name}`, o.id));
-    }
-    if (conflictBetween(rec.conflicts, c.id, '')) against.querySelector('option[value=""]')?.remove();
-    const kind = select(CONFLICT_KINDS, 'rivals', CONFLICT_KIND_LABELS);
-    const said = el('small', 'notes');
-    if (!against.options.length) return box;
-    add.append(against, kind, said, button('fa-plus', 'Add conflict', '', () => {
-        said.textContent = '';
-        changeCanon(w, (r) => {
-            if (!Array.isArray(r.conflicts)) r.conflicts = [];
-            if (conflictBetween(r.conflicts, c.id, against.value)) { said.textContent = 'Those two already have a conflict.'; return false; }
-            r.conflicts.push(normalizeConflict({ a: c.id, b: against.value, kind: kind.value }));
-            return true;
-        });
-    }));
-    box.append(add);
-    return box;
-}
-let crRedraw = () => {};
 
 /** The panel beside the circles: the one pressed, or a new one. */
 function circleSide(w, rec, nameOf, source, ctx) {
     const side = el('aside', 'snpc-ft-side snpc-cr-side');
     if (crSel !== '__new__') { newInside = ''; newDraft = null; }
     if (crSel === '__new__') {
-        side.append(el('h4', 'snpc-ft-side-title', 'New circle'));
+        side.append(el('h4', 'snpc-ft-side-title', 'New group'));
         // What is typed is kept while the tab draws itself again (a tick, a pick in Find), and
         // the name box takes the focus only when the form opens, not on every redraw.
         const firstDraw = !newDraft;
@@ -1221,16 +1170,16 @@ function circleSide(w, rec, nameOf, source, ctx) {
         kind.value = newDraft.kind;
         kind.addEventListener('input', () => { newDraft.kind = kind.value; });
         const inside = el('select', 'text_pole');
-        inside.append(new Option('Inside no other circle (a top layer)', ''));
+        inside.append(new Option('Inside no other group (a top layer)', ''));
         for (const c of rec.circles.slice().sort((a, b) => a.name.localeCompare(b.name))) inside.append(new Option(`Inside ${c.name}`, c.id));
         inside.value = newInside || crFocus;
         const said = el('small', 'notes');
-        side.append(name, kind, inside, said, button('fa-plus', 'Add circle', '', () => {
+        side.append(name, kind, inside, said, button('fa-plus', 'Add group', '', () => {
             const n = name.value.trim();
-            if (!n) { said.textContent = 'Name the circle.'; return; }
+            if (!n) { said.textContent = 'Name the group.'; return; }
             let made = '';
             changeCanon(w, (r) => {
-                if (r.circles.some(c => c.name.toLowerCase() === n.toLowerCase())) { said.textContent = 'A circle of that name is already there.'; return false; }
+                if (r.circles.some(c => c.name.toLowerCase() === n.toLowerCase())) { said.textContent = 'A group of that name is already there.'; return false; }
                 const c = normalizeCircle({ name: n, kind: kind.value, parentId: inside.value });
                 delete c._members;
                 r.circles.push(c);
@@ -1245,20 +1194,36 @@ function circleSide(w, rec, nameOf, source, ctx) {
     }
     const c = circleById(rec.circles, crSel);
     if (!c) {
-        side.append(el('h4', 'snpc-ft-side-title', 'Circles'));
-        side.append(el('p', 'notes', 'Press a circle to see who is in it and change it. A circle can sit inside a bigger one, and a member of the smaller one counts as in the bigger one too.'));
-        side.append(el('p', 'notes', 'The story gets a circle only when it matters: two members are in the scene, or the circle is named.'));
+        side.append(el('h4', 'snpc-ft-side-title', 'Groups'));
+        side.append(el('p', 'notes', 'Press a group to see who is in it and change it. A group can sit inside a bigger one, and a member of the smaller one counts as in the bigger one too.'));
+        side.append(el('p', 'notes', 'The story gets a group only when it matters: two members are in the scene, or the group is named.'));
         return side;
     }
-    const path = pathOf(rec.circles, c.id).reverse();
-    if (path.length) side.append(el('div', 'notes snpc-cr-path', [...path.map(p => p.name), c.name].join(' › ')));
     const head = el('div', 'snpc-ft-side-head');
     head.append(el('h4', 'snpc-ft-side-title', c.name), button('fa-xmark', '', 'Close', () => { crSel = ''; ctx.redraw(); }));
-    side.append(head);
+    side.append(head, ...groupParts(w, rec, c, nameOf, source, ctx));
+    return side;
+}
 
+/** A fold of a group's page. `key` names it, so it stays open while what its heading says changes. */
+function groupFold(key, title, small, parts) {
+    const box = el('details', 'snpc-gr-fold');
+    box.dataset.fold = `group ${key}`;
+    const sum = el('summary', '');
+    sum.append(el('b', '', title), el('small', 'notes', small));
+    box.append(sum, ...parts.filter(Boolean));
+    return box;
+}
+
+/**
+ * Everything of one group, the same beside the map and on its own page: what it is about and who is in it first, the rest folded
+ * (Jan 1: all of it at once was too much to take in).
+ */
+function groupParts(w, rec, c, nameOf, source, ctx) {
     const edit = (apply) => changeCanon(w, (r) => { const x = circleById(r.circles, c.id); return x ? apply(x, r) : false; });
-    const field = (label, value, placeholder, apply) => {
-        const input = el('input', 'text_pole');
+    const field = (label, value, placeholder, apply, tag = 'input') => {
+        const input = el(tag, 'text_pole');
+        if (tag === 'textarea') input.rows = 2;
         input.value = value;
         input.placeholder = placeholder;
         input.addEventListener('change', () => edit((x, r) => apply(x, input.value, r)));
@@ -1266,61 +1231,18 @@ function circleSide(w, rec, nameOf, source, ctx) {
         f.append(el('span', 'notes', label), input);
         return f;
     };
-    const details = el('details', 'snpc-cr-details');
-    details.append(el('summary', '', 'Name, kind and where it sits'));
-    details.append(
-        field('Name', c.name, 'Circle name', (x, v, r) => {
-            return renameCircle(r.circles, x.id, v);
-        }),
-        field('What kind', c.kind, 'house, order, crew, club', (x, v) => { x.kind = v.trim(); return true; }),
-        field('About', c.about, 'One line about it (optional)', (x, v) => { x.about = v.trim(); return true; }),
-        field('Other names', c.aliases.join(', '), 'Names the story may use for it, with commas', (x, v) => {
-            x.aliases = v.split(',').map(s => s.trim()).filter(Boolean).slice(0, 10);
-            return true;
-        }),
-    );
-    const parent = el('select', 'text_pole');
-    parent.append(new Option('Inside no other circle (a top layer)', ''));
-    for (const o of rec.circles) if (o.id !== c.id && canNest(rec.circles, c.id, o.id)) parent.append(new Option(`Inside ${o.name}`, o.id));
-    parent.value = c.parentId;
-    parent.addEventListener('change', () => edit((x, r) => { if (!canNest(r.circles, c.id, parent.value)) return false; x.parentId = parent.value; return true; }));
-    const secretBox = el('label', 'snpc-cog-field-check');
-    const secret = el('input');
-    secret.type = 'checkbox';
-    secret.checked = c.secret;
-    secret.addEventListener('change', () => edit((x) => { x.secret = secret.checked; return true; }));
-    secretBox.append(secret, el('span', '', 'Secret circle (only its members know it exists)'));
-    details.append(parent, secretBox);
-    // A circle just made opens its details once; after that the fold stays as the person leaves it.
-    if (crJustMade === c.id) { details.open = true; crJustMade = ''; }
-    side.append(details);
-
-    // The note the search and the recall agent can find for this circle (cognition-kin-recall-core.js).
-    const noteBox = el('details', 'snpc-cr-details');
-    noteBox.append(el('summary', '', 'What the recall agent can find'));
-    const note = circleNoteText(rec, c.id, nameOf);
-    noteBox.append(el('div', 'notes snpc-cr-note', note
-        || 'Nothing: this circle is secret, or sits inside a secret circle, so it has no note anyone can find. Its members still have it in mind.'));
-    side.append(noteBox);
+    const out = [];
+    const goTo = (x) => { const b = el('button', 'snpc-gr-link', x.name); b.type = 'button'; b.addEventListener('click', () => { crSel = x.id; ctx.redraw(); }); return b; };
+    const what = el('p', 'notes snpc-cr-path', [c.kind, c.secret ? 'secret: only its members know it exists' : ''].filter(Boolean).join(', '));
+    const above = pathOf(rec.circles, c.id);
+    if (above.length) { what.append(what.textContent ? ', inside ' : 'Inside '); above.forEach((x, i) => what.append(...(i ? [', inside '] : []), goTo(x))); }
+    if (what.textContent) out.push(what);
+    out.push(field('What this group is about. The story is told this.', c.about, 'The students from the north', (x, v) => { x.about = v.trim(); return true; }, 'textarea'));
 
     // Members.
     const all = membersOf(rec.circles, c.id);
     const through = all.filter(m => m.via);
-    side.append(el('div', 'snpc-kin-gen-title', `${c.members.length} ${c.members.length === 1 ? 'member' : 'members'}${through.length ? `, and ${through.length} through circles inside` : ''}`));
-    // Ranks are optional: a group of friends has none.
-    const rankBox = el('label', 'snpc-cog-field-check snpc-cr-ranked');
-    const ranked = el('input');
-    ranked.type = 'checkbox';
-    ranked.checked = c.ranked;
-    ranked.addEventListener('change', () => edit((x) => {
-        x.ranked = ranked.checked;
-        // Turning ranks on for the first time: number everyone in the order they are listed.
-        if (x.ranked && !x.members.some(m => m.rank)) x.members.filter(m => !isFormer(m.role)).forEach((m, i) => { m.rank = i + 1; });
-        return true;
-    }));
-    rankBox.append(ranked, el('span', '', 'Ranked: members have a rank, 1 the highest'));
-    rankBox.title = 'Leave this off for a group of friends. Two members can share a rank.';
-    side.append(rankBox);
+    out.push(el('div', 'snpc-kin-gen-title', `${c.members.length} ${c.members.length === 1 ? 'member' : 'members'}${through.length ? `, and ${through.length} through groups inside` : ''}`));
     const list = el('div', 'snpc-cr-members');
     const order = c.ranked ? rankedMembers(c) : c.members.slice().sort((a, b) => nameOf(a.key).localeCompare(nameOf(b.key)));
     for (const m of order) {
@@ -1331,10 +1253,11 @@ function circleSide(w, rec, nameOf, source, ctx) {
         role.placeholder = 'member';
         role.value = m.role;
         role.title = 'Their role: member, captain, leader, former member…';
+        role.setAttribute('aria-label', `Role of ${nameOf(m.key)}`);
         const sec = el('input');
         sec.type = 'checkbox';
         sec.checked = m.secret;
-        sec.title = 'A secret member: only they and the circle\'s leaders know.';
+        sec.title = 'A secret member: only they and the group\'s leaders know.';
         let rank = null;
         if (c.ranked) {
             rank = el('input', 'text_pole snpc-cr-rank-input');
@@ -1367,19 +1290,22 @@ function circleSide(w, rec, nameOf, source, ctx) {
         list.append(row);
     }
     if (!c.members.length) list.append(el('p', 'notes', 'Nobody in it directly yet.'));
-    side.append(list);
+    out.push(list);
     if (through.length) {
         const more = el('details', 'snpc-cr-through');
-        more.append(el('summary', 'notes', `Through circles inside (${through.length})`));
+        more.append(el('summary', 'notes', `Through groups inside (${through.length})`));
         more.append(el('p', 'notes', through.map(m => `${nameOf(m.key)} (${m.via})`).join(', ')));
-        side.append(more);
+        out.push(more);
     }
-    const add = el('div', 'snpc-cr-add');
+    // Who the story of this chat had join or leave: the list above is the world's.
+    const came = storyChanges().filter(x => (x.op === 'join' || x.op === 'leave') && x.circle.toLowerCase() === c.name.toLowerCase());
+    if (came.length) out.push(storyChangeList(came, 'In this chat'));
+    const add = el('div', 'snpc-cr-add snpc-gr-add');
     const who = personPicker(source, '', { allowUnlisted: true, placeholder: 'Add a member: type a name…' });
     const role = el('input', 'text_pole');
     role.placeholder = 'Role (member)';
     const said = el('small', 'notes');
-    add.append(who, role, said, button('fa-plus', 'Add member', '', () => {
+    add.append(who, role, button('fa-plus', 'Add member', '', () => {
         said.textContent = '';
         changeCanon(w, (r) => {
             const x = circleById(r.circles, c.id);
@@ -1389,21 +1315,53 @@ function circleSide(w, rec, nameOf, source, ctx) {
             setMember(x, p.key, { role: role.value.trim() || 'member' });
             return true;
         });
-    }));
-    side.append(add);
-    crRedraw = () => ctx.redraw();
-    side.append(standingBox(c, { redraw: () => ctx.redraw(), show: (id) => { crSel = id; ctx.redraw(); } }));
-    if (cognitionSettings().standing.reputation) side.append(reputationBox(c, { redraw: () => ctx.redraw() }));
-    side.append(conflictsBox(w, rec, c));
+    }), said);
+    out.push(add);
 
-    // Inside it, and taking it away.
-    const inner = el('div', 'snpc-cog-bar');
-    const kids = rec.circles.filter(x => x.parentId === c.id);
-    if (kids.length) inner.append(button('fa-right-to-bracket', 'Open', `Go inside ${c.name}`, () => { crFocus = c.id; ctx.redraw(); }));
-    inner.append(button('fa-circle-plus', 'Circle inside', `A new circle inside ${c.name}`, () => { crSel = '__new__'; newInside = c.id; ctx.redraw(); }));
-    side.append(inner);
-    side.append(button('fa-trash', 'Remove circle', 'Asks first, and says what happens to the circles inside it.', async () => {
-        const yes = await Popup.show.confirm(`Remove ${c.name}?`, removeWarning(rec.circles, c.id, (x) => x.members, nameOf, [conflictsGoWarning(rec, c.id), standingGoWarning(chatWorld(w).world, cognitionStore(), c.id), reputationGoWarning(chatWorld(w).world, cognitionStore(), c.id)].filter(Boolean).join(' ')));
+    const show = (id) => { crSel = id; ctx.redraw(); };
+    const redraw = () => ctx.redraw();
+    out.push(groupFold('ties', 'Friends and enemies', tiesInShort(c), [friendsBox(c, { redraw, show })]));
+    if (cognitionSettings().standing.reputation) {
+        const n = [...chatReputations().values()].filter(e => e.circle === c.id).length;
+        out.push(groupFold('people', 'What they think of people', n ? `${n} ${n === 1 ? 'person' : 'people'}` : 'Nobody yet', [reputationBox(c, { redraw })]));
+    }
+
+    // Ranks are optional: a group of friends has none.
+    const rankBox = el('label', 'snpc-cog-field-check snpc-cr-ranked');
+    const ranked = el('input');
+    ranked.type = 'checkbox';
+    ranked.checked = c.ranked;
+    ranked.addEventListener('change', () => edit((x) => {
+        x.ranked = ranked.checked;
+        // Turning ranks on for the first time: number everyone in the order they are listed.
+        if (x.ranked && !x.members.some(m => m.rank)) x.members.filter(m => !isFormer(m.role)).forEach((m, i) => { m.rank = i + 1; });
+        return true;
+    }));
+    rankBox.append(ranked, el('span', '', 'Members have a rank, 1 the highest'));
+    out.push(groupFold('ranks', 'Ranks', c.ranked ? 'On' : 'Off', [rankBox, el('p', 'notes', c.ranked ? 'Set each rank in the list of members above. Two members can share one.' : 'Leave this off for a group of friends.')]));
+
+    const parent = el('select', 'text_pole');
+    parent.append(new Option('Inside no other group', ''));
+    for (const o of rec.circles) if (o.id !== c.id && canNest(rec.circles, c.id, o.id)) parent.append(new Option(`Inside ${o.name}`, o.id));
+    parent.value = c.parentId;
+    parent.setAttribute('aria-label', 'Which bigger group it sits inside');
+    parent.addEventListener('change', () => edit((x, r) => { if (!canNest(r.circles, c.id, parent.value)) return false; x.parentId = parent.value; return true; }));
+    const secretBox = el('label', 'snpc-cog-field-check');
+    const secret = el('input');
+    secret.type = 'checkbox';
+    secret.checked = c.secret;
+    secret.addEventListener('change', () => edit((x) => { x.secret = secret.checked; return true; }));
+    secretBox.append(secret, el('span', '', 'Secret group (only its members know it exists)'));
+    // The note the search and the recall agent can find for this group (cognition-kin-recall-core.js).
+    const noteBox = el('details', 'snpc-cr-details');
+    noteBox.append(el('summary', '', 'What the recall agent can find'));
+    noteBox.append(el('div', 'notes snpc-cr-note', circleNoteText(rec, c.id, nameOf)
+        || 'Nothing: this group is secret, or sits inside a secret group, so it has no note anyone can find. Its members still have it in mind.'));
+    const acts = el('div', 'snpc-cog-bar');
+    acts.append(button('fa-circle-plus', 'New group inside', `A new group inside ${c.name}`, () => { crSel = '__new__'; newInside = c.id; ctx.redraw(); }));
+    if (crView === 'map' && rec.circles.some(x => x.parentId === c.id)) acts.append(button('fa-right-to-bracket', 'Open on the map', `Go inside ${c.name}`, () => { crFocus = c.id; ctx.redraw(); }));
+    acts.append(button('fa-trash', 'Delete this group', 'Asks first, and says what happens to the groups inside it.', async () => {
+        const yes = await Popup.show.confirm(`Delete ${c.name}?`, removeWarning(rec.circles, c.id, (x) => x.members, nameOf, [conflictsGoWarning(rec, c.id), standingGoWarning(chatWorld(w).world, cognitionStore(), c.id), reputationGoWarning(chatWorld(w).world, cognitionStore(), c.id)].filter(Boolean).join(' ')));
         if (!yes) return;
         forgetStandingOf(c.id);
         changeCanon(w, (r) => { r.circles = removeCircle(r.circles, c.id); return true; });
@@ -1411,7 +1369,103 @@ function circleSide(w, rec, nameOf, source, ctx) {
         crSel = '';
         ctx.redraw();
     }, 'is-danger'));
-    return side;
+    const more = groupFold('more', 'More', 'name, kind, where it sits, secret', [
+        field('Name', c.name, 'Group name', (x, v, r) => renameCircle(r.circles, x.id, v)),
+        field('Kind', c.kind, 'house, order, crew, club', (x, v) => { x.kind = v.trim(); return true; }),
+        field('Other names', c.aliases.join(', '), 'Names the story may use for it, with commas', (x, v) => {
+            x.aliases = v.split(',').map(s => s.trim()).filter(Boolean).slice(0, 10);
+            return true;
+        }),
+        parent, secretBox, noteBox, acts,
+    ]);
+    if (crJustMade === c.id) { more.open = true; crJustMade = ''; }
+    out.push(more);
+    return out;
+}
+
+/* ---- the list of groups (Jan 1): what the Groups tab opens on; the map is a button away ---- */
+
+/** The group the list was left for. */
+let crLeft = '';
+
+/** Opens one group on the Groups tab, the next time it is drawn ('' for the list). */
+export function openGroup(id = '') { crSel = id; crView = 'list'; crListFind = ''; }
+
+/** One group of the list, with the groups inside it. */
+function groupCard(w, live, c, nameOf, ctx, { nested = true, standings }) {
+    const box = el('div', 'snpc-gr-card');
+    box.dataset.group = c.id;
+    const head = el('button', 'snpc-gr-head');
+    head.type = 'button';
+    head.dataset.focus = `group ${c.id}`;
+    const ties = tiesOfGroup(live, standings, c.id).filter(t => ['war', 'feud', 'rivals', 'distrust', 'hostile', 'allied'].includes(t.choice));
+    const words = el('span', 'snpc-gr-words');
+    words.append(el('b', '', c.name));
+    const small = el('small', 'notes', [c.kind, c.secret ? 'secret' : ''].filter(Boolean).join(', '));
+    for (const t of ties.slice(0, 2)) small.append(small.textContent ? ' · ' : '', el('span', `snpc-gr-tie is-${t.side}`, t.words));
+    if (ties.length > 2) small.append(` · ${ties.length - 2} more`);
+    words.append(small);
+    const members = membersOf(live.circles, c.id).filter(m => !isFormer(m.role));
+    const faces = el('span', 'snpc-gr-faces');
+    faces.append(...members.slice(0, 5).map(m => portrait(w, live, m.key, nameOf, 28)));
+    if (members.length > 5) faces.append(el('small', 'notes', `+${members.length - 5}`));
+    faces.setAttribute('aria-hidden', 'true');
+    head.append(words, faces);
+    head.setAttribute('aria-label', `${c.name}, ${members.length} ${members.length === 1 ? 'person' : 'people'}`);
+    head.addEventListener('click', () => { crLeft = c.id; crSel = c.id; ctx.redraw(); ctx.view?.querySelector?.('.snpc-cog-top')?.scrollIntoView?.({ block: 'start' }); });
+    box.append(head);
+    if (nested) for (const x of live.circles.filter(y => y.parentId === c.id).sort((m, n) => m.name.localeCompare(n.name))) box.append(groupCard(w, live, x, nameOf, ctx, { standings }));
+    return box;
+}
+
+/** The list, one group's page, or the form of a new one. */
+function renderGroupList(body, w, rec, source, ctx) {
+    const live = chatWorld(w).world;
+    const { nameOf } = kinNames(live, cardsOf(w));
+    if (crSel) {
+        const page = el('div', 'snpc-gr-page');
+        const back = button('fa-arrow-left', 'All groups', '', () => {
+            crSel = ''; ctx.redraw();
+            // Back at the group it was opened from, not at the top of a long list.
+            const was = crLeft && ctx.view?.querySelector?.(`.snpc-gr-card[data-group="${CSS.escape(crLeft)}"]`);
+            was?.scrollIntoView?.({ block: 'center' });
+            crLeft = '';
+        });
+        back.dataset.focus = 'groups back';
+        page.append(back);
+        if (crSel === '__new__') page.append(circleSide(w, rec, nameOf, source, ctx));
+        else {
+            const c = circleById(rec.circles, crSel);
+            page.append(el('h4', 'snpc-gr-title', c.name), ...groupParts(w, rec, c, kinNames(rec, cardsOf(w)).nameOf, source, ctx));
+        }
+        body.append(page);
+        return;
+    }
+    const shown = groupCircles(rec, cardsOf(w), shownGroup());
+    const standings = chatStandings(live);
+    const host = el('div', 'snpc-gr-list');
+    const fill = () => {
+        const q = crListFind.trim().toLowerCase();
+        const all = shown.map(c => circleById(live.circles, c.id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+        const ids = new Set(all.map(c => c.id));
+        const hits = q ? all.filter(c => [c.name, c.kind, c.about, ...c.aliases, ...c.members.map(m => nameOf(m.key))].some(x => String(x).toLowerCase().includes(q)))
+            : all.filter(c => !ids.has(c.parentId));
+        host.replaceChildren(...hits.map(c => groupCard(w, live, c, nameOf, ctx, { nested: !q, standings })));
+        if (!hits.length) host.append(el('p', 'notes', q ? 'No group or member of that name.' : shownGroup() !== null && rec.circles.length ? 'No group here has anyone from this category. Show Everyone to see them all.' : 'No groups yet: a house, an order, a crew, a group of friends. Press New group to add one.'));
+    };
+    const find = el('input', 'text_pole snpc-gr-find');
+    find.type = 'search';
+    find.placeholder = 'Find a group, or who is in one';
+    find.setAttribute('aria-label', 'Find a group, or who is in one');
+    find.dataset.focus = 'groups find';
+    find.value = crListFind;
+    find.addEventListener('input', () => { crListFind = find.value; fill(); });
+    fill();
+    if (rec.circles.length > 4) body.append(find);
+    body.append(host);
+    // A group the story made is in this chat only, until it is saved to the world.
+    const made = storyChanges().filter(x => x.op === 'join' && !rec.circles.some(c => c.name.toLowerCase() === x.circle.toLowerCase()));
+    if (made.length) body.append(storyChangeList(made, 'Groups only in this chat\'s story'));
 }
 
 /** Whether either tab is shown. */
@@ -1420,6 +1474,6 @@ export const familyTabsOn = () => ({ family: Boolean(cognitionSettings().familyT
 /** For tests: forget what was picked. */
 export function resetFamilyTabs() {
     group = null; crZoom = null; crScroll = { left: 0, top: 0, key: '' }; famSel = ''; famEdit = ''; famFill = null; famZoom = 1; famFit = 'auto'; closeSecret(); famView = 'canon'; famScroll = { left: 0, top: 0, key: null };
-    crSel = ''; crFocus = ''; crFind = ''; newInside = ''; crLines = false;
+    crSel = ''; crFocus = ''; crFind = ''; newInside = ''; crLines = false; crView = 'list'; crListFind = '';
     resetStandingBox();
 }

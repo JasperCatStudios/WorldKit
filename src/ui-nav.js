@@ -14,7 +14,7 @@ export function registerNavigator(fn) {
 /**
  * Opens a tab of the WorldKit window, and a view inside it where the tab has views.
  * @param {string} tab e.g. 'systems' (World Management)
- * @param {string} [view] e.g. 'rules' or 'items'
+ * @param {string} [view] e.g. 'rules' or 'items', or on 'characters' the ID of the one to open
  * @returns {boolean} whether the window could do it
  */
 export function goTo(tab, view) {

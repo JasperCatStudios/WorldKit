@@ -50,10 +50,11 @@ const calm = () => {
     assert.ok(d.querySelectorAll('.rph-notice').length <= 1, 'one card'); assert.equal(d.querySelectorAll('#rph-layer').length, 1, 'one phone');
     assert.ok(globalThis.__popups.length <= 1, 'one menu');
     if (!globalThis.__popups.length) return;
-    for (const s of ['.snpc-cog-top', '.snpc-cog-who', '.snpc-cog-spine', '.snpc-cog-page', '.snpc-mem-lead', '.snpc-mem-days', '.sillynpc-editor-sticky']) assert.ok(all(s).length <= 1, `${s} once`);
+    for (const v of all('.snpc-cognition')) assert.ok(all('.snpc-cog-top', v).length <= 1, 'one bar a page');
+    for (const s of ['.snpc-cog-who', '.snpc-cog-spine', '.snpc-cog-page', '.snpc-mem-lead', '.snpc-mem-days', '.sillynpc-editor-sticky']) assert.ok(all(s).length <= 1, `${s} once`);
 };
-const openMinds = async () => { menu = await p.openMenu({ tab: 'cognition' }); };
-const openMemories = async (who = mira) => { menu = await p.openMenu({ tab: 'characters', charId: who }); await press(by('.sillynpc-charview-tab', 'Memories')); };
+const openMinds = async () => { menu = await p.openMenu({ tab: 'timeline' }); };
+const openMemories = async (who = mira) => { menu = await p.openMenu({ tab: 'characters', charId: who }); await press(by('.sillynpc-charview-tab', 'Mind')); };
 const scenes = () => all('.snpc-cog-scene').map(b => b.querySelector('b').textContent);
 const sceneOn = () => menu.querySelector('.snpc-cog-scene.is-on b')?.textContent;
 const app = async (id) => { $id('rph-homebtn').click(); await settle(300); buzzBody().querySelector(`.rph-app[data-app="${id}"]`).click(); await settle(300); };
@@ -126,19 +127,19 @@ test('another persona: the menu says who is you now', async () => {
     const was = menu.querySelector('.snpc-cog-spine').textContent; assert.equal(you(), 1);
     globalThis.__ctx.user_avatar = 'other.png'; await bus.emit('PERSONA_CHANGED', 'other.png'); await settle(2000);
     const live = menu.querySelector('.snpc-cog-spine').textContent; const { renderCognitionView } = await t.load('src/ui-cognition.js');
-    renderCognitionView($id('sillynpc-cognition-view')); await settle(300);
+    renderCognitionView($id('sillynpc-timeline-view')); await settle(300);
     assert.equal(live, menu.querySelector('.snpc-cog-spine').textContent, 'as it is when drawn anew'); assert.ok(was); calm();
 });
 
-test('the settings behind the gear: Change Bonds keeps what was pressed, and the panel stays open through a reply', async () => {
+test('the settings on their own page: Change Bonds keeps what was pressed, and the page stays as it is through a reply', async () => {
     await start('phone'); await openMinds(); await press(menu.querySelector('.snpc-cog-top-btn.is-gear'));
     const gear = () => menu.querySelector('.snpc-cog-gear'); assert.equal(gear().open, true);
     const box = () => gear().querySelector('[data-setting="activityBonds"] input'); const tick = box(); const was = tick.checked;
     tick.checked = !was; t.fire(tick, 'change'); assert.equal(C.cognitionSettings().activityBonds, !was);
     await p.reply(T('Hello')); readScene(5, 'Old Mill'); await settle(2000);
     assert.equal(box(), tick, 'the same switch'); assert.equal(tick.checked, !was); assert.equal(gear().open, true);
-    await press(menu.querySelector('.snpc-cog-top-btn.is-reading')); assert.equal(gear().open, false); readScene(7, 'Bell Tower'); await settle(2000);
-    assert.equal(all('.snpc-cog-overview').length, 1, 'the book panel, once'); C.cognitionSettings().activityBonds = was; calm();
+    readScene(7, 'Bell Tower'); await settle(2000);
+    assert.equal(all('.snpc-cog-gear').length, 1, 'the settings, once'); C.cognitionSettings().activityBonds = was; calm();
 });
 
 for (const device of ['desktop', 'phone']) {
@@ -219,7 +220,7 @@ test('from a memory to its scene and back, with replies in between', async () =>
     readScene(5, 'Old Mill'); await settle(2000); assert.equal(sceneOn(), 'Lantern Inn');
     await press(menu.querySelector('.sillynpc-tab[data-tab="characters"]')); calm();
     await p.manage.openManagePopup({ tab: 'characters', charId: dedue }); await settle();
-    await press(by('.sillynpc-charview-tab', 'Memories')); assert.match(menu.querySelector('.snpc-mem-lead').textContent, /Dedue/); assert.equal(globalThis.__popups.length, 1);
+    await press(by('.sillynpc-charview-tab', 'Mind')); assert.match(menu.querySelector('.snpc-mem-lead').textContent, /Dedue/); assert.equal(globalThis.__popups.length, 1);
     calm();
 });
 

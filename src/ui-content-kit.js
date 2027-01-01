@@ -273,11 +273,11 @@ async function importItem(item) {
             if (!fit) throw new Error(`${item.name} is not a WorldKit families file.`);
             const { cognitionSettings } = await import('./cognition.js');
             const on = kin.kinOn();
-            const off = !cognitionSettings().enabled ? 'Cognition is off.' : !on.family && !on.circles ? 'Family trees and circles are off.' : !on.family ? 'Family trees are off.' : !on.circles ? 'Circles are off.' : '';
+            const off = !cognitionSettings().enabled ? 'Cognition is off.' : !on.family && !on.circles ? 'Family trees and groups are off.' : !on.family ? 'Family trees are off.' : !on.circles ? 'Groups are off.' : '';
             if (!fit.here && !await Popup.show.confirm(`Add ${item.name}?`, 'Nobody in it has a character in the world you have open. This may be the wrong world, or its characters are not imported yet.')) return null;
             const { links, circles } = kin.addKitFamilies(item.file, data);
             if (!links && !circles) return 'Everything in it was already there.';
-            return `Added ${links} family link${links === 1 ? '' : 's'} and ${circles} circle${circles === 1 ? '' : 's'}. See them on the Cognition screen.${off ? ` ${off} Turn it on in the Cognition settings to use them.` : ''}`;
+            return `Added ${links} family link${links === 1 ? '' : 's'} and ${circles} group${circles === 1 ? '' : 's'}. See them on the Family and groups page.${off ? ` ${off} Turn it on in the Cognition settings to use them.` : ''}`;
         }
         case 'lorebook':
             await importWorldInfo(new File([text], baseName(item.file), { type: 'application/json' }));

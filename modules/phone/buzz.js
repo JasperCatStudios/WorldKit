@@ -313,8 +313,8 @@ export function createBuzz(deps) {
     const quickFollow = (n, flw) => { if (n === player()) return ''; const f = flw(n); return f.on && !touched.has(n) ? '' : followBtn(n, f, 'rph-buzz-quick'); };
     const autoSwitch = (flw) => {
         const c = cfg().circles; const n = c ? deps.people().filter(x => !off(x) && flw(x).why === 'circle').length : 0;
-        const say = !flw.ready ? 'Needs Cognition and its Circles switched on.' : !c ? 'Off. People you followed yourself stay followed.'
-            : !flw.any ? 'Nobody here shares a circle with you yet.' : `${n} ${n === 1 ? 'person' : 'people'} now. Unfollow anyone and they stay unfollowed.`;
+        const say = !flw.ready ? 'Needs Cognition and its Groups switched on.' : !c ? 'Off. People you followed yourself stay followed.'
+            : !flw.any ? 'Nobody here shares a group with you yet.' : `${n} ${n === 1 ? 'person' : 'people'} now. Unfollow anyone and they stay unfollowed.`;
         return `<button type="button" class="rph-buzz-auto" role="switch" aria-checked="${c}"><span><b>Follow people in my circles</b><small>${say}</small></span><i class="fa-solid ${c ? 'fa-toggle-on' : 'fa-toggle-off'}" aria-hidden="true"></i></button>`;
     };
     /** Everybody on Buzz here, or the ones followed, with a search box: the quick way to follow several. */
@@ -687,7 +687,7 @@ export function createBuzz(deps) {
         const know = check('rph-buzz-know', 'Only what they would know (the story lines that involve them, and Cognition when it is on)', 'know');
         const replies = check('rph-buzz-replies', 'They reply to each other and to you', 'replies');
         const likes = check('rph-buzz-likes', 'People react to posts and pictures at random, by how they feel about you and the post (no AI request; anything they write uses the phone\'s connection)', 'likes');
-        const circles = check('rph-buzz-circles', 'Follow people in my circles automatically (Cognition\'s Circles). Secret circles and secret members are left out', 'circles');
+        const circles = check('rph-buzz-circles', 'Follow people in my groups automatically (Cognition\'s Groups). Secret groups and secret members are left out', 'circles');
         hostEl.append(pics.lab, know.lab, replies.lab, likes.lab, circles.lab);
         const btnRow = el('div', 'rph-btnrow');
         const make = el('div', 'menu_button', 'Make posts now'); make.id = 'rph-buzz-make-now';

@@ -122,7 +122,7 @@ function formOf(kind, r, { store, roster, people }) {
             ]);
         case 'standing':
             return {
-                fields: [circleField('a', 'Circle', r.a), circleField('b', 'With', r.b), ...changeFields('They get on better', 'They get on worse')],
+                fields: [circleField('a', 'Group', r.a), circleField('b', 'With', r.b), ...changeFields('They get on better', 'They get on worse')],
                 values: { a: r.a, b: r.b, ...changeValues(r) },
                 change: ({ a, b, ...data }) => ({ patch: { a, b, ...changePatch(data) } }),
             };
@@ -150,7 +150,7 @@ function kinForm(r, { person, circleField, idOf, named }) {
     const out = (fields, change = {}) => ({ fields, values: { ...values, ...change.values }, change: (data) => ({ patch: named(change.patch ? change.patch(data) : data, ['who', 'with']) }) });
     if (r.op === 'partner') return out([{ key: 'kind', kind: 'select', label: 'What happened', options: Object.entries(COUPLE) }, person('who', 'Who'), person('with', 'And')], { values: { kind: COUPLE[r.kind] ? r.kind : 'partner' } });
     if (r.op === 'join' || r.op === 'leave') {
-        return out([{ key: 'op', kind: 'select', label: 'What happened', options: [['join', 'Joined'], ['leave', 'Left']] }, person('who', 'Who'), circleField('circle', 'Circle', r.circle), { key: 'role', kind: 'text', label: 'Their role', hint: 'Only when they joined, and only if it was said.', noPronounCheck: true }]);
+        return out([{ key: 'op', kind: 'select', label: 'What happened', options: [['join', 'Joined'], ['leave', 'Left']] }, person('who', 'Who'), circleField('circle', 'Group', r.circle), { key: 'role', kind: 'text', label: 'Their role', hint: 'Only when they joined, and only if it was said.', noPronounCheck: true }]);
     }
     if (r.op === 'birth' || r.op === 'adopted') {
         return out([{ key: 'name', kind: 'text', label: 'The child\'s name', noPronounCheck: true }, person('who', r.op === 'birth' ? 'A parent' : 'Who adopted them'), ...(r.op === 'birth' ? [person('with', 'The other parent')] : [])]);
@@ -158,7 +158,7 @@ function kinForm(r, { person, circleField, idOf, named }) {
     if (r.op === 'death') return out([person('who', 'Who died')]);
     return {
         fields: [{ key: 'what', kind: 'select', label: 'What happened', options: [...Object.entries(CONFLICT_KIND_LABELS), ['truce', 'Made peace']] },
-            circleField('circle', 'Circle', r.circle), circleField('against', 'And', r.with, 'Everyone outside it'),
+            circleField('circle', 'Group', r.circle), circleField('against', 'And', r.with, 'Everyone outside it'),
             { key: 'heat', kind: 'select', label: 'How heated', options: [['', 'Not said'], ...Object.entries(HEAT_LABELS)] }, { key: 'note', kind: 'text', label: 'What it is about' }],
         values: { what: r.op === 'truce' ? 'truce' : r.kind || 'rivals', circle: r.circle, against: r.with, heat: r.heat, note: r.note },
         change: ({ what, circle, against, heat, note }) => ({ patch: { op: what === 'truce' ? 'truce' : 'conflict', kind: what === 'truce' ? '' : what, circle, with: against, heat, note } }),
@@ -193,7 +193,7 @@ function nowForm({ stand }) {
     return {
         fields: changeFields(person ? 'They think better of them' : 'They get on better', person ? 'They think worse of them' : 'They get on worse'),
         values: { way: '1', size: 'small', why: '' },
-        note: 'This is what all the changes so far add up to. Raise or lower it here. To put one change right, use the reply it came from, or the Circles tab.',
+        note: 'This is what all the changes so far add up to. Raise or lower it here. To put one change right, use the reply it came from, or the Groups tab.',
         save: ({ way, size, why }) => {
             const what = { way: Number(way), size, why };
             if (person) changeReputationByHand(entry.who, circle(entry.circle), what);

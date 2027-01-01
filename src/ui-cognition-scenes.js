@@ -2,7 +2,7 @@ import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { resolvePersonaAvatarAndName, getPlayerImageUrl } from './status-logic.js';
 import { getUserAvatar } from '../../../../personas.js';
-import { cognitionStore, cognitionSettings, castCharacters, addByHand, setRelationshipByHand, addToSceneByHand, deleteSceneByHand, forgetScenesByHand, markImportantByHand, markMeetingByHand, addFirstMeetingByHand } from './cognition.js';
+import { cognitionStore, cognitionSettings, castCharacters, addByHand, addSecretByHand, setRelationshipByHand, addToSceneByHand, deleteSceneByHand, forgetScenesByHand, markImportantByHand, markMeetingByHand, addFirstMeetingByHand } from './cognition.js';
 import { canDeleteScene, partsInWords, sceneDeleteParts, forgetParts, forgetInWords } from './cognition-scene-delete-core.js';
 import { readSceneFor } from './cognition-scene-join.js';
 import { JOIN_STATES, sidesFor } from './cognition-scene-join-core.js';
@@ -109,7 +109,7 @@ function pictureOf(id, roster) {
 }
 
 /** Someone's portrait, or the letters of their name on their own colour. */
-function face(c, id, className = '') {
+export function face(c, id, className = '') {
     const box = el('span', `snpc-cog-face ${className}`.trim());
     box.setAttribute('aria-hidden', 'true');
     const colour = cardOf(id)?.color;
@@ -138,7 +138,7 @@ function groupOf(c, id) {
 }
 
 /** Helpers every part of the page draws with, made once per drawing. */
-function context(ctx) {
+export function context(ctx) {
     const { store, roster } = ctx;
     const canon = roster.canon || ((id) => id);
     const plain = namesOf(roster, store);
@@ -209,7 +209,7 @@ function textOf(c, x) {
 }
 
 /** One line of a list that opens into its card. Only an open one has its card made. */
-function line(c, key, words, makeCard) {
+export function line(c, key, words, makeCard) {
     const s = S;
     const box = el('div', `snpc-cog-entry${words.dim ? ' is-dim' : ''}`);
     const open = s.open.has(key);
@@ -246,7 +246,7 @@ const eventLine = (c, ev, meta = '') => line(c, `event:${ev.id}`, {
 }, () => c.cards.event(ev));
 
 /** The first of a long list, and a button for the rest. An open entry is never left behind the button. */
-function firstOf(c, key, list, most, draw, words = 'more') {
+export function firstOf(c, key, list, most, draw, words = 'more') {
     const s = S;
     if (s.more[key] || list.length <= most + 2) return list.map(draw);
     const b = press('snpc-cog-more-btn', `more ${key}`, () => { s.more[key] = true; c.redraw(); });
@@ -621,12 +621,7 @@ function addForm(c, kind, who, { here = {}, sceneKey = null, landed, cancel }) {
     if (kind === 'memory') return form(MEMORY_FIELDS, { type: 'experience', importance: 50, ...here }, (data) => landed('memory', addByHand('memory', { ...data, holder: who })));
     if (kind === 'knowledge') return knowledgeForm(c, who, { host, here, sceneKey, landed, close });
     if (kind === 'secret') {
-        return form(SECRET_FIELDS, { kind: 'event', truth: 'true', owners: [who], participants: [who], ...here }, ({ owners, ...rest }) => {
-            const ev = addByHand('event', { ...rest, secret: { owners: owners.length ? owners : [who] } });
-            // Whoever keeps a secret knows it.
-            for (const id of (ev?.secret?.owners || []).filter(x => !isPlayerId(x))) addByHand('knowledge', { holder: id, event_id: ev.id, awareness: 'full', method: 'participant', confidence: 100 });
-            landed('secret', ev);
-        });
+        return form(SECRET_FIELDS, { kind: 'event', truth: 'true', owners: [who], participants: [who], ...here }, (data) => landed('secret', addSecretByHand(data, who)));
     }
     if (kind === 'loop') {
         return form(LOOP_FIELDS, { kind: 'promise', owes: who }, (data) => {
@@ -1119,67 +1114,76 @@ const ORBIT_MOST = 20;
  * as the colour round each face (Jessica picked it, Jan 1). Pressing a face shows only that person's side, as the faces above did; beside
  * it, how they see the person. It takes the place of the row of faces and the bar that said whose mind it is.
  */
+/**
+ * The orbit itself: someone in the middle, and everyone who keeps something about them round it. Also on a character's Relationships tab.
+ * look: { picked (ID or ''), kind ('' for all), onPick(id), onKind(kind), narrow }
+ */
+export function orbitBoard(c, who, people, look) {
+    const name = c.nameOf(who);
+    const shownIds = new Set(people.slice(0, look.narrow ? 12 : ORBIT_MOST).map(p => p.id));
+    if (people.some(p => p.id === look.picked)) shownIds.add(look.picked);
+    const inOrbit = people.filter(p => shownIds.has(p.id));
+    const left = el('div', 'snpc-cog-orbit-left');
+    const kinds = [...new Set(inOrbit.filter(p => p.view).map(p => p.kind))];
+    if (kinds.length > 1) {
+        left.append(rowsBox('snpc-cog-orbit-kinds', [['', 'All'], ...Object.keys(TIE_KINDS).filter(k => kinds.includes(k)).map(k => [k, TIE_KINDS[k][0]])].map(([k, words]) => {
+            const b = press(`snpc-cog-chip snpc-cog-orbit-kind${look.kind === k ? ' is-on' : ''}`, `orbit kind ${k}`, () => look.onKind(look.kind === k ? '' : k));
+            b.setAttribute('aria-pressed', String(look.kind === k));
+            if (k) b.style.setProperty('--tie', TIE_KINDS[k][1]);
+            b.textContent = words;
+            return b;
+        })));
+    }
+    const orbit = rowsBox('snpc-cog-orbit', []);
+    orbit.setAttribute('role', 'group');
+    orbit.setAttribute('aria-label', `Who is close to ${name}`);
+    for (const [r, words] of [[0.24, 'warm'], [0.36, 'in between'], [0.46, 'cool, or no view yet']]) {
+        const ring = el('span', 'snpc-cog-orbit-ring');
+        ring.setAttribute('aria-hidden', 'true');
+        ring.style.setProperty('--r', String(r));
+        ring.append(el('small', '', words));
+        orbit.append(ring);
+    }
+    const middle = el('span', 'snpc-cog-orbit-middle');
+    middle.setAttribute('aria-hidden', 'true');
+    middle.append(face(c, who, 'is-large'));
+    orbit.append(middle);
+    const places = new Map(orbitPlaces(inOrbit, { gap: look.narrow ? 0.19 : 0.14 }).map(x => [x.id, x]));
+    for (const p of inOrbit) {
+        const at = places.get(p.id);
+        const words = p.view ? `${c.nameOf(p.id)}: ${p.view.status || 'no status yet'}` : `${c.nameOf(p.id)}: no view of ${name} yet`;
+        const b = press(`snpc-cog-tile snpc-cog-orbit-face${look.picked === p.id ? ' is-on' : ''}${!p.view || (look.kind && look.kind !== p.kind) ? ' is-dim' : ''}`, `mind ${p.id}`, () => look.onPick(look.picked === p.id ? '' : p.id));
+        b.setAttribute('aria-pressed', String(look.picked === p.id));
+        b.setAttribute('aria-label', words);
+        b.title = words;
+        b.style.left = `${(at.x * 100).toFixed(2)}%`;
+        b.style.top = `${(at.y * 100).toFixed(2)}%`;
+        b.style.setProperty('--tie', TIE_KINDS[p.kind][1]);
+        const label = el('span', 'snpc-cog-tile-words');
+        label.append(el('b', '', c.nameOf(p.id)));
+        b.append(face(c, p.id), label);
+        orbit.append(b);
+    }
+    left.append(orbit);
+    if (people.length > inOrbit.length) left.append(el('small', 'notes', `${people.length - inOrbit.length} more keep something about ${name}: find them by name.`));
+    return left;
+}
+
+/** Whether the screen is a phone's width: fewer faces round the middle, further apart. */
+export const narrowScreen = () => typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches;
+
 function orbitSection(c, who) {
     const s = S;
-    const name = c.nameOf(who);
     const people = orbitOf(c.store, c.laid.entries, who);
     const picked = people.find(p => p.id === s.mind) || null;
-    // A phone has room for fewer faces round the middle, further apart.
-    const narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches;
-    const shownIds = new Set(people.slice(0, narrow ? 12 : ORBIT_MOST).map(p => p.id));
-    if (picked) shownIds.add(picked.id);
-    const inOrbit = people.filter(p => shownIds.has(p.id));
     return section(c, 'whose', {
-        className: 'snpc-cog-panel snpc-cog-here snpc-cog-orbit-panel', title: `Who is close to ${name}`, iconName: 'fa-circle-nodes',
+        className: 'snpc-cog-panel snpc-cog-here snpc-cog-orbit-panel', title: `Who is close to ${c.nameOf(who)}`, iconName: 'fa-circle-nodes',
         small: 'Nearer the middle is warmer. Press a face to see only that person\'s side.', count: s.mind ? c.nameOf(s.mind) : 'Everyone',
     }, () => {
-        const wrap = rowsBox('snpc-cog-orbit-wrap', []);
-        const left = el('div', 'snpc-cog-orbit-left');
-        const kinds = [...new Set(inOrbit.filter(p => p.view).map(p => p.kind))];
-        if (kinds.length > 1) {
-            const bar = rowsBox('snpc-cog-orbit-kinds', [['', 'All'], ...Object.keys(TIE_KINDS).filter(k => kinds.includes(k)).map(k => [k, TIE_KINDS[k][0]])].map(([k, words]) => {
-                const b = press(`snpc-cog-chip snpc-cog-orbit-kind${s.orbitKind === k ? ' is-on' : ''}`, `orbit kind ${k}`, () => { s.orbitKind = s.orbitKind === k ? '' : k; c.redraw(); });
-                b.setAttribute('aria-pressed', String(s.orbitKind === k));
-                if (k) b.style.setProperty('--tie', TIE_KINDS[k][1]);
-                b.textContent = words;
-                return b;
-            }));
-            left.append(bar);
-        }
-        const orbit = rowsBox('snpc-cog-orbit', []);
-        orbit.setAttribute('role', 'group');
-        orbit.setAttribute('aria-label', `Who is close to ${name}`);
-        for (const [r, words] of [[0.24, 'warm'], [0.36, 'in between'], [0.46, 'cool, or no view yet']]) {
-            const ring = el('span', 'snpc-cog-orbit-ring');
-            ring.setAttribute('aria-hidden', 'true');
-            ring.style.setProperty('--r', String(r));
-            ring.append(el('small', '', words));
-            orbit.append(ring);
-        }
-        const middle = el('span', 'snpc-cog-orbit-middle');
-        middle.setAttribute('aria-hidden', 'true');
-        middle.append(face(c, who, 'is-large'));
-        orbit.append(middle);
-        const places = new Map(orbitPlaces(inOrbit, { gap: narrow ? 0.19 : 0.14 }).map(x => [x.id, x]));
-        for (const p of inOrbit) {
-            const at = places.get(p.id);
-            const words = p.view ? `${c.nameOf(p.id)}: ${p.view.status || 'no status yet'}` : `${c.nameOf(p.id)}: no view of ${name} yet`;
-            const b = press(`snpc-cog-tile snpc-cog-orbit-face${s.mind === p.id ? ' is-on' : ''}${!p.view || (s.orbitKind && s.orbitKind !== p.kind) ? ' is-dim' : ''}`, `mind ${p.id}`, () => choose(c, s.mind === p.id ? '' : p.id));
-            b.setAttribute('aria-pressed', String(s.mind === p.id));
-            b.setAttribute('aria-label', words);
-            b.title = words;
-            b.style.left = `${(at.x * 100).toFixed(2)}%`;
-            b.style.top = `${(at.y * 100).toFixed(2)}%`;
-            b.style.setProperty('--tie', TIE_KINDS[p.kind][1]);
-            const label = el('span', 'snpc-cog-tile-words');
-            label.append(el('b', '', c.nameOf(p.id)));
-            b.append(face(c, p.id), label);
-            orbit.append(b);
-        }
-        left.append(orbit);
-        if (people.length > inOrbit.length) left.append(el('small', 'notes', `${people.length - inOrbit.length} more keep something about ${name}: find them by name.`));
-        wrap.append(left, orbitSide(c, who, people, picked));
-        return [wrap];
+        const board = orbitBoard(c, who, people, {
+            picked: s.mind, kind: s.orbitKind, narrow: narrowScreen(), onPick: (id) => choose(c, id), onKind: (k) => { s.orbitKind = k; c.redraw(); },
+        });
+        return [rowsBox('snpc-cog-orbit-wrap', [board, orbitSide(c, who, people, picked)])];
     });
 }
 
@@ -1658,4 +1662,38 @@ export function renderMinds(body, ctx) {
     if (s.adding) page = addPage(c);
     const two = rowsBox(`snpc-cog-scenes${s.page ? ' is-page' : ''}`, [spine(c, { scenes, people }), rowsBox('snpc-cog-page', page)]);
     body.append(two);
+}
+
+/* ---- on a character's page ----------------------------------------------------------------- */
+
+/**
+ * The lower half of a character's Mind tab: what they know and what they left unfinished, each opening into its card. Their memories are
+ * above it (ui-profile-memories.js).
+ */
+export function renderPersonMind(body, ctx, who) {
+    const s = state();
+    const c = context(ctx);
+    c.mind = '';
+    c.about = who;
+    // What is theirs: a promise between two others that they only know of is not their unfinished business.
+    const mine = c.laid.entries.filter(e => (e.kind === 'loop' ? [e.r.owes, e.r.to].filter(Boolean).map(c.canon).includes(who) || (!e.r.owes && e.who === who) : e.who === who));
+    const name = c.nameOf(who);
+    const q = s.personFind || '';
+    const fits = (e) => !q.trim() || matchesQuery(textOf(c, e), q);
+    const newest = (a, b) => (b.r.story_order || 0) - (a.r.story_order || 0);
+    const known = mine.filter(e => e.kind === 'knowledge').sort(newest);
+    const open = mine.filter(e => e.kind === 'loop' && e.r.status === 'open').sort(newest);
+    if (known.length + open.length > 12) {
+        const find = el('input', 'text_pole snpc-cog-person-find');
+        find.type = 'search';
+        find.placeholder = `Find something ${name} knows`;
+        find.setAttribute('aria-label', find.placeholder);
+        find.dataset.focus = 'person find';
+        find.value = q;
+        find.addEventListener('input', () => { s.personFind = find.value; c.later(); });
+        body.append(find);
+    }
+    const part = (id, title, small, list, none) => section(c, `person ${id}`, { className: 'snpc-cog-panel', title, small, count: list.filter(fits).length, open: id === 'knows' ? Boolean(q) : true },
+        () => (list.some(fits) ? firstOf(c, `person ${who} ${id}`, list.filter(fits), 12, e => entryLine(c, e)) : [el('p', 'notes', q ? 'Nothing here fits.' : none)]));
+    body.append(part('open', 'Unfinished business', 'Promises, debts and plans still open', open, 'Nothing left open.'), part('knows', `What ${name} knows`, 'Secrets have their own tab', known.filter(e => !e.ev?.secret), 'Nothing yet.'));
 }

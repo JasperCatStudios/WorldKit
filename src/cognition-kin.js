@@ -14,11 +14,14 @@ import {
     storyWorld, saveChangeToWorld, storyChangesToFile, storyChangesFromFile, syncKinSecrets,
 } from './cognition-kin-story-core.js';
 import { kinBlockLines, sharedCircles, kinFactRecords, kinNamesForAgent } from './cognition-kin-recall-core.js';
-import { addRecord, removeRecord, undoOne } from './cognition-store-core.js';
+import { addRecord, editRecord, removeRecord, undoOne } from './cognition-store-core.js';
 import { standingsOf, fightPairs, dropFightStanding, addToStart, dropStandingChanges, STANDING_SIZES, standingKey } from './cognition-standing-core.js';
 import { reputationsOf, setReputationStart, reputationStart, dropReputationChanges, reputationKey } from './cognition-reputation-core.js';
 import { circleByName } from './cognition-circles-core.js';
 import { bumpCognitionRevision } from './cognition-rev.js';
+import { conflictBetween, normalizeConflict } from './cognition-conflicts-core.js';
+import { setStandingStart } from './cognition-standing-core.js';
+import { tieChoice, tiePlan, reputationScore } from './cognition-group-tie-core.js';
 
 /**
  * WorldKit Cognition family trees and circles, the SillyTavern side (fork): where each world's
@@ -277,6 +280,116 @@ export function changeStandingByHand(nameA, nameB, { way, size = 'small', why = 
     }));
 }
 
+/* How two groups get on, as one choice (cognition-group-tie-core.js). With a chat open it is set for that chat, whatever its story or the
+   world says, and "Save to world" keeps it for every story; with none open it is set in the world. */
+
+/** What a hand-picked state writes down as its reason, so the next pick takes its place instead of adding to a list. */
+const SET_BY_HAND = 'Set by you';
+const nameIn = (world, id) => (id ? world.circles.find(c => c.id === id)?.name || '' : '');
+const sameName = (x, y) => String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase();
+/** Whether a story change is about the conflict of these two groups, either way round ('' for outsiders). */
+const aboutTie = (c, a, b) => (c.op === 'conflict' || c.op === 'truce') && ((sameName(c.circle, a) && sameName(c.with, b)) || (Boolean(b) && sameName(c.circle, b) && sameName(c.with, a)));
+/** Moves a score to `target` with one change by hand: an earlier pick by hand, when it is the newest change, is replaced. */
+function moveByHand(store, kind, entry, target, raw) {
+    const last = entry?.changes?.[0];
+    let now = (entry?.start || 0) + (entry?.sum || 0);
+    if (last?.by === 'hand' && last.why === SET_BY_HAND) { removeRecord(store, kind, last.id); now -= last.delta; }
+    for (let left = target - now; left;) {
+        const delta = Math.max(-200, Math.min(200, left));
+        addRecord(store, kind, { ...raw, delta, why: SET_BY_HAND, date: store.lastDate || '', by: 'hand', source: { type: 'hand' } });
+        left -= delta;
+    }
+}
+
+/** The chat's tree, its standings, and what two groups are to each other in it. */
+export function groupTie(a, b) {
+    const { world } = chatWorld(ALL);
+    const conflict = conflictBetween(world.conflicts, a, b);
+    const entry = b ? chatStandings(world).get(standingKey(a, b)) || null : null;
+    return { world, conflict, entry, choice: tieChoice(conflict, entry?.score || 0) };
+}
+
+/** Sets how two groups get on (b '' for everyone outside a). Returns whether it is so afterwards. */
+export function setGroupTieByHand(a, b, choice) {
+    const had = groupTie(a, b);
+    const plan = tiePlan(choice, had.entry?.score || 0);
+    if (!plan || !nameIn(had.world, a) || (b && !nameIn(had.world, b))) return false;
+    if (!cognitionStore()) {
+        const rec = normalizeWorld(structuredClone(canonWorld(ALL)));
+        const x = conflictBetween(rec.conflicts, a, b);
+        if (!plan.conflict) rec.conflicts = rec.conflicts.filter(y => y !== x);
+        else if (x) x.kind = plan.conflict;
+        else rec.conflicts.push(normalizeConflict({ a, b, kind: plan.conflict }));
+        if (b) setStandingStart(rec, a, b, { score: plan.score });
+        saveCanonWorld(ALL, rec);
+        return true;
+    }
+    const [na, nb] = [nameIn(had.world, a), nameIn(had.world, b)];
+    changeCognition((s) => {
+        // What was picked by hand before goes, so picking back and forth leaves no trail; what the story did stays, under the new pick.
+        const mine = s.kinChanges.filter(c => c.source?.type === 'hand' && aboutTie(c, na, nb));
+        const note = [...mine].reverse().find(c => c.op === 'conflict') || null;
+        for (const c of mine) removeRecord(s, 'kinChange', c.id);
+        const now = conflictBetween(chatWorld(ALL).world.conflicts, a, b);
+        const add = (raw) => addRecord(s, 'kinChange', { world: ALL, circle: na, with: nb, ...raw, source: { type: 'hand' } });
+        if (!plan.conflict) { if (now) add({ op: 'truce' }); }
+        else if (now?.kind !== plan.conflict || note) add({ op: 'conflict', kind: plan.conflict, heat: note?.heat || '', note: note?.note || '' });
+        if (b && plan.score !== (had.entry?.score || 0)) moveByHand(s, 'standing', had.entry, plan.score, { world: ALL, a: na, b: nb });
+    });
+    return groupTie(a, b).choice === choice;
+}
+
+/** What a conflict is about and how heated it is, where it can be changed: this chat's own change of it, else the world's. */
+export function setConflictDetails(a, b, { about, heat }) {
+    const { world, conflict } = groupTie(a, b);
+    if (!conflict) return false;
+    const [na, nb] = [nameIn(world, a), nameIn(world, b)];
+    if (cognitionStore()) {
+        return Boolean(changeCognition((s) => {
+            const mine = s.kinChanges.filter(c => c.op === 'conflict' && aboutTie(c, na, nb)).sort((x, y) => y.story_order - x.story_order)[0];
+            const patch = { ...(about === undefined ? {} : { note: about }), ...(heat === undefined ? {} : { heat }) };
+            return mine ? editRecord(s, 'kinChange', mine.id, patch)
+                : addRecord(s, 'kinChange', { world: ALL, op: 'conflict', circle: na, with: nb, kind: conflict.kind, heat: conflict.heat, note: conflict.about, ...patch, source: { type: 'hand' } });
+        }));
+    }
+    const rec = normalizeWorld(structuredClone(canonWorld(ALL)));
+    Object.assign(conflictBetween(rec.conflicts, a, b), about === undefined ? {} : { about }, heat === undefined ? {} : { heat });
+    saveCanonWorld(ALL, rec);
+    return true;
+}
+
+/** What this chat made of two groups, still to be saved to the world: its conflict changes and its standing. */
+export function chatTieChanges(a, b) {
+    const { world, entry } = groupTie(a, b);
+    const [na, nb] = [nameIn(world, a), nameIn(world, b)];
+    return { conflicts: storyChanges().filter(c => aboutTie(c, na, nb)), standing: entry?.sum || 0 };
+}
+/** Makes it how every story starts, and takes it out of this chat. */
+export function saveGroupTieToWorld(a, b) {
+    const { conflicts, standing } = chatTieChanges(a, b);
+    for (const c of conflicts) saveStoryChangeToWorld(c.id);
+    if (b && standing) saveStandingToWorld(a, b);
+    return Boolean(conflicts.length || standing);
+}
+
+/** Sets what a group thinks of someone, as one choice: in the open chat, else where every story starts. */
+export function setReputationBandByHand(who, circleId, band) {
+    const { world } = chatWorld(ALL);
+    const keyOf = whoKeys();
+    const entry = chatReputations(world).get(reputationKey(circleId, keyOf(who))) || null;
+    const target = reputationScore(band, entry?.score || 0);
+    const circle = nameIn(world, circleId);
+    if (target === null || !circle) return false;
+    if (!cognitionStore()) {
+        const rec = normalizeWorld(structuredClone(canonWorld(ALL)));
+        setReputationStart(rec, who, circleId, { score: target }, keyOf);
+        saveCanonWorld(ALL, rec);
+        return true;
+    }
+    if (target !== (entry?.score || 0)) changeCognition(s => moveByHand(s, 'reputation', entry, target, { who, circle }));
+    return true;
+}
+
 /** Takes one gain or loss out of this chat. */
 export const undoStanding = (id) => changeCognition(s => undoOne(s, 'standing', id));
 
@@ -521,7 +634,7 @@ export async function importKinPart(part) {
     try { data = JSON.parse(text); } catch { return { ok: false, reason: 'That file is not JSON.' }; }
     if (!data || ![P.format, 'worldkit-families'].includes(data.format)) {
         const other = Object.values(PARTS).find(x => x.format === data?.format);
-        return { ok: false, reason: other ? `That is a ${other.label} file. Import it on the ${other === PARTS.tree ? 'Family tree' : 'Circles'} tab.` : `That is not a WorldKit ${P.label} file.` };
+        return { ok: false, reason: other ? `That is a ${other.label} file. Import it on the ${other === PARTS.tree ? 'Family tree' : 'Groups'} tab.` : `That is not a WorldKit ${P.label} file.` };
     }
     const before = canonWorld(ALL);
     const merged = mergeWorld(before, worldFromFile(partOf(data, part), cardsOf(ALL)));

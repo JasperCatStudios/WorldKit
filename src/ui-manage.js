@@ -25,8 +25,8 @@ import { syncAllLorebooks, renameLorebookEntry } from './lorebook.js';
 import { escapeHtml, offerDownload } from './utils.js';
 import { buildPortraitBlock } from './ui-portrait.js';
 import { renderLorebookSection, resetLorebookState } from './ui-lorebook-section.js';
-import { renderCombatSection } from './ui-combat-section.js';
 import { renderProfileView } from './ui-profile.js';
+import { buildProfileTabs, COMBAT_PARTS, DETAIL_PARTS } from './ui-profile-tabs.js';
 import { renderCharacterExtras, renderInternalStatesSettings } from './ui-character-extras.js';
 import { buildDialogueGradientPanel } from './ui-gradient.js';
 import { renderAppearanceView, renderAdvancedView } from './ui-settings-tabs.js';
@@ -56,7 +56,6 @@ import { buildGridFilterRow, matchesGridFilter } from './ui-grid-filter.js';
 import { buildSettingsSearch, buildSettingsIndex, ownText, LABEL_SELECTOR } from './ui-settings-search.js';
 import { makeActivatable } from './utils.js';
 import { registerNavigator } from './ui-nav.js';
-import { redrawWhenIdle } from './ui-edit-guard.js';
 import { registerMenuFold, foldMenu, unfoldMenu, menuClosed, menuOpened } from './menu-fold.js';
 import { renderItemDatabase } from './ui-item-database.js';
 
@@ -92,10 +91,10 @@ export async function openManagePopup({ tab = 'characters', charId = null } = {}
     }
 }
 
-/** Opens the menu on the Cognition screen at one scene, for whichever part of WorldKit asks. target: see showInCognition in ui-cognition.js. */
+/** Opens the menu on the Timeline at one scene, for whichever part of WorldKit asks. target: see showInCognition in ui-cognition.js. */
 export async function openCognitionAt(target) {
     showInCognition(target);
-    await openManagePopup({ tab: 'cognition' });
+    await openManagePopup({ tab: 'timeline' });
 }
 
 async function showManagePopup(tab, charId) {
@@ -141,6 +140,7 @@ async function showManagePopup(tab, charId) {
     });
     
     manageRoot = container;
+    shownTab = '';
     editingCharId = charId;
     charView = 'profile';
     activeTab = tab;
@@ -305,6 +305,9 @@ function revealSetting(key) {
     setTimeout(() => wrap.classList.remove('sillynpc-setting-found'), 2400);
 }
 
+/** The tab last brought into sight. */
+let shownTab = '';
+
 function switchTab(name) {
     if (!manageRoot) return;
     activeTab = name;
@@ -322,6 +325,10 @@ function renderManageView() {
         const tName = t.getAttribute('data-tab');
         t.classList.toggle('active', tName === activeTab);
     });
+    // On a phone the tabs are one row that scrolls sideways: the open one is brought into sight, when it changed.
+    const on = manageRoot.querySelector('.sillynpc-tab.active');
+    if (on && shownTab !== `${activeTab}`) on.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+    shownTab = activeTab;
 
     // Toggle panel visibility
     const panels = manageRoot.querySelectorAll('.sillynpc-tab-panel');
@@ -385,8 +392,14 @@ function settingsTabs() {
           render: v => renderAppearanceView(v, reprocessAllMessages, updateManageTheme) },
         { id: 'writing', label: 'Writing Rules', container: 'sillynpc-writing-view',
           render: v => renderWritingRulesView(v, reprocessAllMessages) },
-        { id: 'cognition', label: 'Cognition', container: 'sillynpc-cognition-view',
-          render: v => renderCognitionView(v) },
+        { id: 'timeline', label: 'Timeline', container: 'sillynpc-timeline-view',
+          render: v => renderCognitionView(v, { page: 'timeline' }) },
+        { id: 'secrets', label: 'Secrets', container: 'sillynpc-secrets-view',
+          render: v => renderCognitionView(v, { page: 'secrets' }) },
+        { id: 'family', label: 'Family and groups', container: 'sillynpc-family-view',
+          render: v => renderCognitionView(v, { page: 'family' }) },
+        { id: 'cognition', label: 'Cognition settings', container: 'sillynpc-cognition-view',
+          render: v => renderCognitionView(v, { page: 'settings' }) },
         { id: 'status', label: 'Trackers', container: 'sillynpc-status-view',
           render: v => renderTrackerView(v),
           // The search reads these too: they are views of this page.
@@ -532,6 +545,8 @@ registerNavigator((tab, sub) => {
     if (tab === 'systems' && WORLD_VIEWS.some(([id]) => id === sub)) worldView = sub;
     // Taken somewhere in the menu: it has to be open to be seen.
     unfoldMenu();
+    // A character by ID opens on the tab that is open now: from one person's relationships to the other's.
+    if (tab === 'characters' && sub && findCharacter(sub)) { const was = charView; openEditor(sub); if (was !== charView) { charView = was; renderManageView(); } return; }
     switchTab(tab);
 });
 
@@ -1221,18 +1236,25 @@ function openEditor(id) {
 /* ─── Editor View ────────────────────────────────────────────────────────── */
 
 /**
- * Which face of a character is showing: what is known, or the form that changes it.
+ * Which tab of a character is showing. Everything about one person is here (Jan 1): who they are, what is in their mind, their secrets,
+ * who they are to others, what they fight with and carry, and the rest of their card.
  *
- * Reset to 'profile' every time a character is opened, so arriving somewhere always means
- * arriving at the readable page. Changing it does not persist: coming back to somebody
- * later is arriving again.
+ * Reset to 'profile' every time a character is opened from the list, so arriving somewhere always means arriving at the readable page.
  *
- * @type {'profile'|'memories'|'edit'}
+ * @type {'profile'|'memories'|'secrets'|'ties'|'combat'|'edit'}
  */
 let charView = 'profile';
+const CHAR_VIEWS = [
+    ['profile', 'Overview', 'Who they are, and how they are doing.'],
+    ['memories', 'Mind', 'What they remember and know, and what they left unfinished.'],
+    ['secrets', 'Secrets', 'What they keep from others, and the secrets of others they know.'],
+    ['ties', 'Relationships', 'Who they are to others, their family and their groups.'],
+    ['combat', 'Combat and items', 'Stats, weapons, abilities, knives and what they carry.'],
+    ['edit', 'Details', 'Name, picture, colors, voice, birthday, likes and everything else on their card.'],
+];
 
 /**
- * The three tabs, in their own class.
+ * The tabs, in their own class.
  *
  * NOT `.sillynpc-tab` with a `data-tab`, which is what the popup's own tab bar uses:
  * setupTabBar binds a click to every one of those inside manageRoot and renderManageView
@@ -1243,12 +1265,13 @@ function buildViewTabs(char) {
     const bar = document.createElement('div');
     bar.className = 'sillynpc-charview-tabs';
 
-    for (const [view, label] of [['profile', 'Profile'], ['memories', 'Memories'], ['edit', 'Edit']]) {
+    for (const [view, label, hint] of CHAR_VIEWS) {
         const tab = document.createElement('button');
         tab.type = 'button';
         tab.className = 'sillynpc-charview-tab' + (charView === view ? ' active' : '');
         tab.dataset.view = view;
         tab.textContent = label;
+        tab.title = hint;
         tab.addEventListener('click', () => {
             if (charView === view) return;
             charView = view;
@@ -1429,7 +1452,28 @@ function renderEditor() {
     if (charView === 'memories') {
         const view = document.createElement('div');
         mountDetail(editView, char, sticky, view);
-        renderMemoriesPage(char, view, { openCognition: (target) => { showInCognition(target); switchTab('cognition'); } });
+        renderMemoriesPage(char, view, { openCognition: (target) => { showInCognition(target); switchTab('timeline'); } });
+        // What they know and left unfinished, below what they remember: the same page, drawn by Cognition.
+        const more = document.createElement('div');
+        view.after(more);
+        renderCognitionView(more, { page: 'person', part: 'mind', char });
+        if (samePage) keepEditorScroll(editView, scrollWas);
+        return;
+    }
+
+    if (charView === 'secrets' || charView === 'ties') {
+        const view = document.createElement('div');
+        mountDetail(editView, char, sticky, view);
+        renderCognitionView(view, { page: 'person', part: charView, char });
+        if (samePage) keepEditorScroll(editView, scrollWas);
+        return;
+    }
+
+    if (charView === 'combat') {
+        const view = document.createElement('div');
+        view.className = 'sillynpc-charview';
+        view.append(buildProfileTabs(char, { only: COMBAT_PARTS }));
+        mountDetail(editView, char, sticky, view);
         if (samePage) keepEditorScroll(editView, scrollWas);
         return;
     }
@@ -1591,22 +1635,20 @@ function renderEditor() {
     });
     aliasField.append(aliasList, addAliasBtn);
     
-    const combatContainer = document.createElement('div');
-    combatContainer.className = 'sillynpc-editor-field sillynpc-combat-section';
-    
     // The lorebook link goes right under the name: it is who they are, and the phone, the
     // games and everything else that describes somebody reads it from here.
-    right.append(nameField, loreContainer, aliasField, extrasContainer, combatContainer);
+    right.append(nameField, loreContainer, aliasField, extrasContainer);
     
     main.append(left, vDivider, right);
-    mountDetail(editView, char, sticky, main);
+    // The rest of the card, a small tab each. Combat has the page's own tab.
+    const rest = document.createElement('div');
+    rest.className = 'sillynpc-charview sillynpc-editor-rest';
+    rest.append(buildProfileTabs(char, { only: DETAIL_PARTS }));
+    mountDetail(editView, char, sticky, main, rest);
 
     renderCategorySelect(char, catContainer);
     renderCharacterExtras(char, extrasContainer);
     renderLorebookSection(char, loreContainer, { onChange: renderEditor });
-    // A stat or rank is saved when its box is left, often by Tab or a press on the next box: the
-    // page waits to be drawn again until nobody is typing in it, so that next box keeps the focus.
-    renderCombatSection(char, combatContainer, { onChange: () => redrawWhenIdle(editView, renderEditor) });
     keepEditorScroll(editView, scrollWas);
 }
 

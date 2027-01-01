@@ -3,7 +3,7 @@ import { readLoreEntry } from './character-fill.js';
 import { openLightbox } from './ui-portrait.js';
 import { buildStatusCard } from './ui-vitals.js';
 import { buildRelationshipCard } from './ui-cognition.js';
-import { buildProfileTabs, buildLoreLinkBar, buildVoiceLine } from './ui-profile-tabs.js';
+import { buildLoreLinkBar, buildVoiceLine } from './ui-profile-tabs.js';
 import { buildPersonaToggle } from './ui-combat-section.js';
 import { applyFactionTheme, buildFactionBanner, safeWorld } from './ui-faction.js';
 import { activeCombatType } from './combat-access.js';
@@ -176,19 +176,17 @@ export async function renderProfileView(char, container) {
         const empty = document.createElement('p');
         empty.className = 'notes sillynpc-cv-empty';
         empty.textContent = 'Who they are lives in their lorebook entry. Link or write one '
-            + 'under Edit, in the Lorebook section.';
+            + 'under Details, in the Lorebook section.';
         right.append(empty);
     }
 
-    // The lorebook link, then the row of tabs: Combat, Equipment, Voice and Visual Prompt. They edit in
-    // place, so the Edit tab is only needed for the rest. A change here redraws the page so the lore text
-    // and chips below stay true.
+    // The lorebook link and the voice, which edit in place. The rest has tabs of its own on the page (ui-manage.js). A change here
+    // redraws the page so the lore text and chips below stay true.
     const redrawProfile = () => { renderProfileView(char, container).catch(err => console.error('[Worldkit] profile redraw failed', err)); };
     try {
         if (!char.isPlayer) right.append(buildPersonaToggle(char));
         right.append(buildLoreLinkBar(char, { onChange: redrawProfile }));
         right.append(buildVoiceLine(char));
-        right.append(buildProfileTabs(char, { onChange: undefined }));
     } catch (err) {
         console.warn('[Worldkit] could not draw the profile tabs', err);
     }

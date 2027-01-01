@@ -40,8 +40,8 @@ const start = async () => {
     panel = d.createElement('div'); panel.className = 'sillynpc-tab-panel';
     view = d.createElement('div');
     panel.append(view); d.body.append(panel);
-    renderCognitionView(view);
-    if (tabOf('Minds')) await press(tabOf('Minds'));
+    renderCognitionView(view, { page: 'family' });
+    if (tabOf('Groups')) await press(tabOf('Groups'));
     await press(tabOf('Family tree'));
     const x = view.querySelector('.snpc-ft-side-head button'); if (x) await press(x);
 };
@@ -213,7 +213,7 @@ test('a view an activity changed says so, once through a redraw, and its undo ta
         St.noteChanged(read, rel.id, before);
     });
     await elsewhere();
-    await press(tabOf('Minds'));
+    renderCognitionView(view, { page: 'timeline' }); await settle();
     const rows = () => [...view.querySelectorAll('.snpc-cog-from-activity')];
     await press([...view.querySelectorAll('.snpc-cog-entry-head')].find(b => b.textContent.includes('Dear friend')));
     await elsewhere();

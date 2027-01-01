@@ -860,7 +860,8 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
     /* SillyTavern's own popup close sits at top:-6px right:-6px and is 24px square, so it
        lands on top of whatever this row puts in its right-hand corner - which is the
        delete button. Enough padding to clear it. */
-    padding-right: 28px;
+    /* The button that makes the menu small stands beside it, 40px further in. */
+    padding-right: 76px;
     border-bottom: 1px solid var(--sillynpc-border);
     flex-wrap: wrap;
 }
@@ -5121,7 +5122,7 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-cog-orbit-ring small { position: absolute; left: 50%; top: 2px; transform: translateX(6px); font-size: .72em; opacity: .55; white-space: nowrap; }
 .snpc-cog-orbit-middle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .snpc-cog-orbit-middle .snpc-cog-face.is-large { width: 72px; height: 72px; border-radius: 50%; border: 3px solid var(--sillynpc-accent, #d9b45a); }
-.snpc-cog-here .snpc-cog-tile.snpc-cog-orbit-face { position: absolute; width: 64px; transform: translate(-50%, -34%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; text-align: center; z-index: 1; }
+:is(.snpc-cog-here, .snpc-per) .snpc-cog-tile.snpc-cog-orbit-face { position: absolute; width: 64px; transform: translate(-50%, -34%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; text-align: center; z-index: 1; }
 .snpc-cog-orbit-face .snpc-cog-face { width: 46px; height: 46px; aspect-ratio: auto; border-radius: 50%; border: 3px solid var(--tie, #8a857a); font-size: .9em; box-sizing: border-box; }
 .snpc-cog-orbit-face .snpc-cog-tile-words { padding: 0; font-size: .72em; line-height: 1.15; max-width: 64px; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0,0,0,.9); }
 .snpc-cog-orbit-face:hover .snpc-cog-face, .snpc-cog-orbit-face:focus-visible .snpc-cog-face { box-shadow: 0 0 0 3px rgba(217,180,90,.55); }
@@ -5151,10 +5152,93 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-cog-orbit-steps .is-cooler { color: #6fa8c7; }
 .snpc-cog-orbit-card > .snpc-cog-entry { margin: 0; }
 @media (max-width: 700px) {
-    .snpc-cog-here .snpc-cog-tile.snpc-cog-orbit-face { width: 58px; }
+    :is(.snpc-cog-here, .snpc-per) .snpc-cog-tile.snpc-cog-orbit-face { width: 58px; }
     .snpc-cog-orbit-face .snpc-cog-face { width: 36px; height: 36px; }
     .snpc-cog-orbit-face.is-on .snpc-cog-face { width: 46px; height: 46px; }
     .snpc-cog-orbit-face .snpc-cog-tile-words { font-size: .68em; max-width: 60px; }
     .snpc-cog-orbit-middle .snpc-cog-face.is-large { width: 54px; height: 54px; }
     .snpc-cog-orbit-ring small { display: none; }
 }
+
+/* ---- The menu by what it is for, and the pages of Cognition (Jan 1) ---- */
+.sillynpc-tab-group { flex: none; padding: 12px 12px 3px; font-size: 0.8em; font-weight: 600; color: var(--sillynpc-accent, var(--SmartThemeQuoteColor)); }
+#sillynpc-settings-search + .sillynpc-tab-group { padding-top: 4px; }
+
+/* A group: a card in the list, then its own page */
+.snpc-gr-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.snpc-cognition .snpc-gr-find { display: block; width: 100%; max-width: 420px; margin: 10px 0 0; align-self: flex-start; }
+.snpc-gr-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--SmartThemeBorderColor, #555); border-radius: 8px; background: color-mix(in srgb, currentColor 4%, transparent); }
+.snpc-gr-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.snpc-gr-head:hover b, .snpc-gr-head:focus-visible b { text-decoration: underline; }
+.snpc-gr-words { flex: 1 1 auto; min-width: 0; }
+.snpc-gr-words > b, .snpc-gr-words > small { display: block; overflow-wrap: anywhere; }
+.snpc-gr-faces { display: flex; flex: none; align-items: center; }
+.snpc-gr-faces > .snpc-portrait + .snpc-portrait { margin-left: -8px; }
+.snpc-gr-faces > small { margin-left: 5px; }
+.snpc-gr-tie.is-foe { color: color-mix(in srgb, var(--sillynpc-danger, #e5534b) 65%, currentColor); }
+.snpc-gr-tie.is-friend { color: color-mix(in srgb, #5cb85c 65%, currentColor); }
+.snpc-gr-tie.is-calm { opacity: 0.75; }
+.snpc-gr-page { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 760px; margin-top: 10px; }
+.snpc-gr-page > .snpc-cog-btn { align-self: flex-start; }
+.snpc-gr-page .snpc-cr-side { max-width: none; flex: none; }
+.snpc-gr-page .snpc-cr-members { max-height: none; }
+.snpc-gr-page textarea.text_pole { width: 100%; resize: vertical; }
+.snpc-gr-title { margin: 0; font-size: 1.3em; overflow-wrap: anywhere; }
+.snpc-gr-link { display: inline; margin: 0; padding: 0; border: 0; border-bottom: 1px solid currentColor; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.snpc-gr-link:hover, .snpc-gr-link:focus-visible { color: var(--sillynpc-accent, var(--SmartThemeQuoteColor)); }
+.snpc-gr-fold { border: 1px solid var(--SmartThemeBorderColor, #555); border-radius: 8px; padding: 0 12px; }
+.snpc-gr-fold[open] { padding-bottom: 12px; }
+.snpc-gr-fold > summary { padding: 10px 0; cursor: pointer; }
+.snpc-gr-fold > summary > small { margin-left: 10px; }
+.snpc-gr-fold > :not(summary) + :not(summary) { margin-top: 8px; }
+.snpc-cr-stand-head > .snpc-cr-stand-pick { flex: 0 1 180px; width: auto; }
+.snpc-cr-stand-told { margin: 0; }
+.snpc-cr-stand-keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.snpc-cr-stand-now { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.snpc-cr-stand-now > .snpc-cr-standbar { flex: 1 1 auto; }
+.snpc-cr-conflict-fields { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.snpc-cr-conflict-fields > input.text_pole { flex: 1 1 220px; }
+.snpc-cr-conflict-fields > select.text_pole { flex: 0 1 150px; width: auto; }
+
+/* The Secrets page */
+.snpc-sec-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.snpc-sec-bar > .text_pole { flex: 0 1 200px; width: auto; min-width: 0; margin: 0; }
+.snpc-sec-bar > .snpc-sec-find { flex: 1 1 220px; }
+.snpc-sec-row > .snpc-cog-entry-head { position: relative; padding-left: 52px; min-height: 46px; }
+.snpc-sec-faces { position: absolute; left: 8px; top: 8px; display: flex; }
+.snpc-sec-faces > .snpc-cog-face + .snpc-cog-face { display: none; }
+
+/* A character's Mind, Secrets and Relationships */
+.snpc-per { max-width: 980px; }
+.snpc-per-title { margin: 22px 0 6px; font-size: 1.1em; }
+.snpc-per-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+.snpc-per-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.snpc-per-group { flex-wrap: nowrap; }
+.snpc-per-group-who { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.snpc-per-group-ties { display: flex; flex: 0 1 auto; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.snpc-cognition .snpc-per-find { display: block; width: 100%; max-width: 420px; margin: 10px 0; }
+.snpc-per-found { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.snpc-per-found > .snpc-cog-person { width: auto; }
+.snpc-per .snpc-cog-orbit-left { max-width: 560px; margin: 0 auto; }
+.snpc-per-now { display: block; margin-top: 6px; }
+.snpc-per .snpc-gr-fold { margin-top: 10px; }
+.sillynpc-editor-rest { margin-top: 18px; }
+@media (max-width: 768px) {
+    .sillynpc-tabs .sillynpc-tab-group { display: none; }
+    .snpc-gr-card .snpc-gr-card { padding: 8px; }
+    .snpc-gr-faces > .snpc-portrait:nth-child(n+4) { display: none; }
+}
+/* A page with no tabs of its own says its name there, clear of the menu's two buttons. */
+.snpc-cognition:is([data-page="secrets"], [data-page="settings"]) > .snpc-cog-top { min-height: 44px; }
+.snpc-cognition:is([data-page="secrets"], [data-page="settings"]) > .snpc-cog-top > h3 { display: block; }
+.snpc-cognition .snpc-cog-body { text-align: left; }
+.snpc-cognition .snpc-cog-body :is(h4, h5, label, summary, .snpc-cog-entry-title) { text-align: left; }
+.snpc-cog-sub-title > .snpc-cog-fold-count { margin-left: 8px; }
+.sillynpc-editor-rest { text-align: left; }
+@media (max-width: 768px) {
+    /* All six tabs of a character in sight, three a row. */
+    .sillynpc-editor-sticky .sillynpc-charview-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+    .sillynpc-editor-sticky .sillynpc-charview-tab { min-width: 0; min-height: 42px; padding: 4px 0; font-size: 0.84em; }
+    .snpc-sec-bar > select.text_pole { flex: 1 1 130px; }
+}
+.snpc-gr-fold > label:has(> input[type="checkbox"]) { display: flex; flex-direction: row; align-items: center; gap: 8px; }

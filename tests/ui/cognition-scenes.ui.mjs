@@ -56,12 +56,12 @@ const into = async (name) => {
     await press(by('.snpc-cog-picker-page .snpc-cog-tile, .snpc-cog-picker-page .snpc-cog-person', name));
 };
 const type = async (box, words) => { box.focus(); box.value = words; t.fire(box, 'input'); await settle(); };
-const once = () => { for (const s of ['.snpc-cog-top', '.snpc-cog-tabs', '.snpc-cog-gear', '.snpc-cog-who', '.snpc-cog-spine', '.snpc-cog-page']) assert.equal(q(s).length, 1, `${s} once`); };
+const once = () => { for (const s of ['.snpc-cog-top', '.snpc-cog-tabs', '.snpc-cog-who', '.snpc-cog-spine', '.snpc-cog-page']) assert.equal(q(s).length, 1, `${s} once`); };
 
 test('it opens on the newest scene with everyone in it, and there is no Everything tab', async () => {
     await start(few);
     once();
-    assert.deepEqual(q('.snpc-cog-tabs button').map(b => b.textContent.trim()), ['Minds', 'Story record']);
+    assert.deepEqual(q('.snpc-cog-tabs button').map(b => b.textContent.trim()), ['Scenes', 'Story record']);
     assert.deepEqual(scenes(), ['The Inn', 'The Old Mill']);
     assert.equal(sceneOn(), 'The Inn');
     assert.equal(mind(), 'Everyone there');
@@ -250,17 +250,23 @@ test('a bond an activity changed stands with it, and its own undo takes back tha
     assert.ok(!by('.snpc-cog-entry-head', 'Tamsin: Dear friend')?.closest('.snpc-cog-entry').querySelector('.snpc-cog-from-activity'));
 });
 
-test('the two buttons of the bar open their panels, one at a time, and the settings are kept whole', async () => {
+test('the bar\'s button opens the reading panel, and the settings are a page of their own, kept whole', async () => {
     await start(few);
-    const [book, gear] = q('.snpc-cog-top-btn');
-    const gearBox = view.querySelector('.snpc-cog-gear');
-    assert.equal(gearBox.querySelectorAll('details.snpc-cog-settings').length, 6);
-    await press(gear); assert.equal(gearBox.open, true);
+    const [book] = q('.snpc-cog-top-btn');
     await press(book);
-    assert.equal(gearBox.open, false);
-    const panel = view.querySelector('.snpc-cog-overview');
-    for (const words of ['Catch up', 'Whole chat', 'Read again', 'Export this chat', 'Import', 'Replace', 'Set known ties']) assert.ok(t.button(panel, words), words);
+    const words = ['Catch up', 'Whole chat', 'Read again', 'Export this chat', 'Import', 'Replace', 'Set known ties'];
+    for (const w of words) assert.ok(t.button(view.querySelector('.snpc-cog-overview'), w), w);
     await press(book); assert.equal(q('.snpc-cog-overview').length, 0);
+    const page = d.createElement('div'); d.body.append(page);
+    renderCognitionView(page, { page: 'settings' }); await settle();
+    const gear = page.querySelector('.snpc-cog-gear');
+    assert.equal(gear.open, true);
+    assert.equal(gear.querySelectorAll('details.snpc-cog-settings').length, 6);
+    for (const w of words) assert.ok(t.button(page.querySelector('.snpc-cog-overview'), w), w);
+    const box = gear.querySelector('details.snpc-cog-settings'); box.open = true;
+    C.addByHand('event', { summary: 'Something else happened' }); await settle();
+    assert.equal(page.querySelector('details.snpc-cog-settings'), box);
+    assert.equal(box.open, true, 'a box stays open through a change');
 });
 
 test('on a phone the list and the scene are two pages', async () => {

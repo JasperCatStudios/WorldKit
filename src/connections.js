@@ -38,7 +38,7 @@ export const CONNECTION_USES = [
       help: 'Reading each reply for what each character will remember, what is left open, and the relationship check. A small, fast model is enough. Empty means your main API.' },
     { id: 'cognitionReread', label: 'Cognition re-read', scope: 'root', key: 'cognitionRereadProfileId', fallback: 'Same as Cognition',
       unavailable: 'Connection Manager is not available, so chats cannot be re-read.',
-      help: 'Re-reading the messages of a chat that already exists (Catch up and Whole chat on the Cognition screen), several messages a request, as many as this profile\'s context size holds. It runs only on a profile, never on your main API.' },
+      help: 'Re-reading the messages of a chat that already exists (Catch up and Whole chat under Read & export on the Timeline), several messages a request, as many as this profile\'s context size holds. It runs only on a profile, never on your main API.' },
     { id: 'cognitionStory', label: 'Cognition story so far', scope: 'root', key: 'cognitionStoryProfileId', fallback: 'Same as Cognition re-read',
       unavailable: 'Connection Manager is not available, so the story so far cannot be written.',
       help: 'Writing the running account of the story (Cognition, Story record): one request every several messages. A bigger model than the one that reads each reply is worth it here. It runs only on a profile, never on your main API.' },

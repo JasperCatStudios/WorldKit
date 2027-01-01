@@ -371,7 +371,7 @@ export async function importCharacters(payload, { onCollision } = {}) {
 
     // Families go by name, so they come in only when every character kept its name.
     if (payload.families && typeof payload.families === 'object') {
-        if (renamed) result.notes.push('Family trees and circles were not brought in, because a character was renamed.');
+        if (renamed) result.notes.push('Family trees and groups were not brought in, because a character was renamed.');
         else {
             const n = safeKin(() => kinFromCharacterFile(payload.families), 0);
             if (n) result.notes.push(`Added ${n} family ${n === 1 ? 'link' : 'links'}.`);
