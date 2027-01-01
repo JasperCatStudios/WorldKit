@@ -903,6 +903,7 @@ export function restoreRelationshipState(store, id, before) {
     rel.status = before.status;
     rel.stance_tags = [...before.stance_tags];
     rel.summary = before.summary;
+    rel.warmth = warmthOf(before.warmth);
     rel.source = normalizeSource(before.source);
     // The state belongs to whoever set it: when that reply goes as well, its undo has to find it.
     rel.changed_by = rel.source.key || '';
@@ -1053,6 +1054,17 @@ function undoMoves(store, read) {
     }
 }
 
+/** Takes one reading's state out of a view it started and others changed since. The next one to change it is the one that started it now. */
+function handOnStart(store, rel, key) {
+    rel.history = rel.history.filter(h => h.source?.key !== key);
+    for (const r of store.reads) {
+        const next = r.changed.find(c => c.id === rel.id && c.before?.source?.key === key);
+        if (!next) continue;
+        r.changed = r.changed.filter(c => c !== next);
+        noteAdded(r, 'relationship', rel.id);
+    }
+}
+
 /**
  * Takes back what one read did: removes what it added and puts the relationships it changed
  * back, as long as nothing later changed them again. With pass null, every pass of that key.
@@ -1077,6 +1089,11 @@ export function revertRead(store, key, pass = null) {
             // A record changed by hand since is the player's own now: unlink it rather than lose it. One put right
             // under this reply is still this reply's: its fix is kept on the message and comes back with it.
             if (rec.source?.type === 'hand' && rec.source.key !== key) continue;
+            // A view it started that a later reply has changed since is that reply's now: the view and what came after stay.
+            if (a.kind === 'relationship' && rec.changed_by && rec.changed_by !== key) { handOnStart(store, rec, key); continue; }
+            // One folded from two rows before the readings were told of it (foldReads) still has the older view in its history.
+            const older = a.kind === 'relationship' && rec.history.filter(h => h.source?.key !== key && (h.status || h.summary)).pop();
+            if (older) { rec.history = rec.history.filter(h => h.source?.key !== key); restoreRelationshipState(store, rec.id, older); n++; continue; }
             // A view it started goes, but what the two went through before it was another reading's, or a game's, to keep.
             if (removeRecord(store, a.kind, a.id, { keepMoments: true })) n++;
         }
@@ -1137,14 +1154,7 @@ export function undoActivity(store, key) {
     const rel = started && getRecord(store, 'relationship', started.id);
     if (rel && rel.changed_by !== key) {
         read.added = read.added.filter(a => a !== started);
-        rel.history = rel.history.filter(h => h.source?.key !== key);
-        // The next one to change it is the one that started it now.
-        for (const r of store.reads) {
-            const next = r.changed.find(c => c.id === rel.id && c.before?.source?.key === key);
-            if (!next) continue;
-            r.changed = r.changed.filter(c => c !== next);
-            noteAdded(r, 'relationship', rel.id);
-        }
+        handOnStart(store, rel, key);
     }
     revertRead(store, key, 'activity');
     return true;
@@ -1379,6 +1389,22 @@ export function counts(store) {
 /* ---- one relationship per pair ----------------------------------------------------------- */
 
 /**
+ * Two rows of one pair become one: what the readings wrote down about the old row goes to the row that stays, and the reading that
+ * made that row has changed the older view, not started one. Taking that reading back then brings the older view back.
+ */
+function foldReads(store, win, lose) {
+    const before = normalizeState({ status: lose.status, stance_tags: lose.stance_tags, summary: lose.summary, warmth: lose.warmth, story_order: lose.story_order, source: lose.source, at: lose.updated_at });
+    for (const r of store.reads || []) {
+        if (r.added.some(a => a.kind === 'relationship' && a.id === win.id)) {
+            r.added = r.added.filter(a => !(a.kind === 'relationship' && a.id === win.id));
+            noteChanged(r, win.id, before);
+        }
+        for (const a of r.added) if (a.kind === 'relationship' && a.id === lose.id) a.id = win.id;
+        for (const c of r.changed) if (c.id === lose.id) c.id = win.id;
+    }
+}
+
+/**
  * Puts each relationship under its people's one ID (a persona card that is the player is the
  * player), so a pair is never kept twice: Jessie, Dec 19, "only one should be allowed". Where two
  * records of the same direction meet, the one changed last is kept as it is; the other's state goes
@@ -1406,8 +1432,9 @@ export function mergeDuplicateRelationships(store, canon = (id) => id) {
         if (!have) { byPair.set(key, rel); kept.push(rel); continue; }
         folded += 1;
         const [win, lose] = newer(rel, have) > 0 ? [rel, have] : [have, rel];
+        foldReads(store, win, lose);
         win.history = [...(lose.history || []), ...(win.history || []),
-            ...(lose.status && lose.status !== win.status ? [{ status: lose.status, stance_tags: lose.stance_tags, summary: lose.summary, reason: 'Folded in: the same pair was kept twice.', story_order: lose.story_order, source: lose.source, at: lose.updated_at }] : [])]
+            ...(lose.status && lose.status !== win.status ? [{ status: lose.status, stance_tags: lose.stance_tags, summary: lose.summary, warmth: lose.warmth, reason: 'Folded in: the same pair was kept twice.', story_order: lose.story_order, source: lose.source, at: lose.updated_at }] : [])]
             .sort((x, y) => (x.story_order || 0) - (y.story_order || 0)).slice(-CAPS.historyPerRelationship);
         if (!win.summary && lose.summary) win.summary = lose.summary;
         if (!win.stance_tags?.length && lose.stance_tags?.length) win.stance_tags = lose.stance_tags;

@@ -211,3 +211,45 @@ test('a story change keeps pointing at its message when an earlier one is delete
     S.reconcileWithChat(s, chat);
     assert.equal(s.kinChanges.length, 0, 'its own message deleted takes it away');
 });
+
+const msg = (id) => ({ type: 'chat', messageId: id, swipeId: 0, key: `${id}:0` });
+const sees = (s, id, state) => {
+    const read = S.beginRead(s, { key: `${id}:0`, messageId: id, pass: 'check' });
+    const { rel, before, created } = S.setRelationshipState(s, 'c_renji', P, state, { source: msg(id), now: id });
+    if (created) S.noteAdded(read, 'relationship', rel.id); else S.noteChanged(read, rel.id, before);
+    return rel;
+};
+
+test('redoing the reply that started a view keeps the view later replies changed', () => {
+    const s = S.emptyStore();
+    sees(s, 3, { status: 'Stranger' });
+    sees(s, 7, { status: 'Secretly longing', warmth: 60 });
+    sees(s, 9, { status: 'In love', warmth: 90 });
+    S.revertRead(s, '3:0');
+    const rel = S.findRelationship(s, 'c_renji', P);
+    assert.equal(rel?.status, 'In love');
+    assert.deepEqual(rel.history.map(h => h.status), ['Secretly longing']);
+    S.revertRead(s, '9:0');
+    assert.deepEqual([rel.status, rel.warmth], ['Secretly longing', 60], 'the warmth comes back too');
+    S.revertRead(s, '7:0');
+    assert.equal(S.findRelationship(s, 'c_renji', P), null, 'the last reply that made it takes it away');
+});
+
+test('a pair kept twice: redoing the reply that made the second row brings the first view back', () => {
+    for (const old of [false, true]) {
+        const s = S.emptyStore();
+        const first = sees(s, 3, { status: 'In love', warmth: 90 });
+        first.to = 'card_reina';
+        const second = sees(s, 9, { status: 'Wary ally', warmth: 40 });
+        S.setRules(s, second.id, { romance: { on: true } });
+        const reads = structuredClone(s.reads);
+        S.mergeDuplicateRelationships(s, id => (id === 'card_reina' ? P : id));
+        // A chat folded before the readings were told of it.
+        if (old) s.reads = reads;
+        assert.equal(s.relationships.length, 1);
+        S.revertRead(s, '9:0');
+        const rel = S.findRelationship(s, 'c_renji', P);
+        assert.deepEqual([rel?.status, rel?.warmth, rel?.history.length], ['In love', 90, 0], old ? 'folded before' : 'folded now');
+        assert.equal(rel.rules.romance.on, true, 'what was set by hand stays');
+    }
+});

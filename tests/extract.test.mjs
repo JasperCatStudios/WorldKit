@@ -187,3 +187,18 @@ test('the short lists are asked for before the long memories, and the shape stay
     assert.deepEqual(Object.keys(empty), keys.slice(1), 'the empty answer shows every list');
     assert.equal(X.lightSystem({}), X.LIGHT_SYSTEM);
 });
+
+test('a persona card that is the player: the view there already is gets asked about and moved on, never a second one', () => {
+    const card = { id: 'card_byleth', name: 'Byleth', isPersona: true };
+    const two = S.makeRoster([...cast.characters.filter(c => c.name !== 'Byleth'), card], cast.player);
+    const s = S.emptyStore();
+    const { rel } = S.setRelationshipState(s, 'c_rhea', P, { status: 'Secretly longing' }, { now: 1 });
+    S.addRecord(s, 'event', { summary: 'Rhea and Byleth spoke.', participants: ['c_rhea', card.id], source }, { now: 5 });
+    S.addRecord(s, 'moment', { from: 'c_rhea', to: card.id, text: 'Rhea kissed Byleth.', source }, { now: 5 });
+    const pairs = X.checkPairs(s, { present: ['c_rhea', card.id], since: 2, roster: two });
+    assert.deepEqual(pairs, [{ from: 'c_rhea', to: P }], 'one direction, never the player\'s own side');
+    assert.match(X.buildCheckPrompt(s, { pairs, roster: two }).user, /Now: .*Secretly longing/);
+    // Pairs kept from before this was so still go to the same view.
+    X.applyCheck(s, { pairs: [{ id: 'R1', change: true, status: 'In love' }] }, { pairs: [{ from: 'c_rhea', to: card.id }], roster: two, read: read(s, 'check'), source });
+    assert.deepEqual(s.relationships.map(r => [r.id, r.status, r.history.length]), [[rel.id, 'In love', 1]]);
+});

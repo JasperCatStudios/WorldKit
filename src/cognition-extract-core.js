@@ -683,8 +683,11 @@ export function checkPairs(store, { present = [], since = 0, limit = 8, roster =
     const out = [];
     const has = (f, t) => out.some(p => p.from === f && p.to === t);
     const ok = (id) => !roster || roster.has(id);
-    const here = [...new Set(present)].filter(ok);
-    const add = (f, t) => {
+    // A persona card that is the player goes by the player's ID, as the views are kept: under the card's there never is one.
+    const canon = (id) => roster?.canon?.(id) || id;
+    const here = [...new Set(present.map(canon))].filter(ok);
+    const add = (from, to) => {
+        const [f, t] = [canon(from), canon(to)];
         if (out.length >= limit || !f || !t || f === t || isPlayerId(f) || has(f, t) || !here.includes(f) || !ok(t)) return;
         out.push({ from: f, to: t });
     };
@@ -694,11 +697,11 @@ export function checkPairs(store, { present = [], since = 0, limit = 8, roster =
     const moments = store.moments.filter(m => !['tie', 'activity'].includes(m.source?.type) && !answers.has(m.id)).sort((a, b) => b.story_order - a.story_order);
     const recent = moments.filter(m => m.created_at > since);
     for (const m of recent) add(m.from, m.to);
-    for (const m of recent) if (here.includes(m.from)) add(m.to, m.from);
+    for (const m of recent) if (here.includes(canon(m.from))) add(m.to, m.from);
     const events = store.events.filter(e => e.created_at > since && e.kind === 'event' && e.source?.type === 'chat' && e.participants.length <= CROWD)
         .sort((a, b) => b.story_order - a.story_order);
-    for (const e of events) for (const f of e.participants) for (const t of e.participants) if (!findRelationship(store, f, t)) add(f, t);
-    for (const m of moments) if (m.created_at > (findRelationship(store, m.from, m.to)?.updated_at ?? 0)) add(m.from, m.to);
+    for (const e of events) for (const f of e.participants) for (const t of e.participants) if (!findRelationship(store, canon(f), canon(t))) add(f, t);
+    for (const m of moments) if (m.created_at > (findRelationship(store, canon(m.from), canon(m.to))?.updated_at ?? 0)) add(m.from, m.to);
     if (!out.length && anyone) for (const f of here) for (const t of here) add(f, t);
     return out;
 }
@@ -782,6 +785,7 @@ export function applyCheck(store, answer, { pairs, roster, read, source, ties = 
     // A moment stands where what else was read from its message does, else where the header says.
     const placeHere = (store.events || []).find(e => e.place && e.source?.type === 'chat' && source?.type === 'chat' && e.source.messageId === source.messageId)?.place || str(place, TEXT.short);
     const out = { changed: [], unchanged: [], missing: [], dropped: [] };
+    const canon = (id) => roster.canon?.(id) || id;
     const allNames = roster.people.map(p => p.name);
     const genderOf = genderLookup(store, roster);
     const list = Array.isArray(answer?.pairs) ? answer.pairs.filter(isObj) : (Array.isArray(answer) ? answer.filter(isObj) : []);
@@ -790,7 +794,7 @@ export function applyCheck(store, answer, { pairs, roster, read, source, ties = 
         const id = String(x.id ?? x.pair ?? '').trim().toUpperCase() || `R${i + 1}`;
         if (!byId.has(id)) byId.set(id, x);
     });
-    pairs.forEach((p, i) => {
+    pairs.map(p => ({ ...p, from: canon(p.from), to: canon(p.to) })).forEach((p, i) => {
         const tag = `R${i + 1}`;
         const a = roster.nameOf(p.from);
         const b = roster.nameOf(p.to);
