@@ -5121,9 +5121,9 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-cog-orbit-ring small { position: absolute; left: 50%; top: 2px; transform: translateX(6px); font-size: .72em; opacity: .55; white-space: nowrap; }
 .snpc-cog-orbit-middle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .snpc-cog-orbit-middle .snpc-cog-face.is-large { width: 72px; height: 72px; border-radius: 50%; border: 3px solid var(--sillynpc-accent, #d9b45a); }
-.snpc-cog-here .snpc-cog-tile.snpc-cog-orbit-face { position: absolute; width: 74px; transform: translate(-50%, -34%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; text-align: center; z-index: 1; }
+.snpc-cog-here .snpc-cog-tile.snpc-cog-orbit-face { position: absolute; width: 64px; transform: translate(-50%, -34%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; text-align: center; z-index: 1; }
 .snpc-cog-orbit-face .snpc-cog-face { width: 46px; height: 46px; aspect-ratio: auto; border-radius: 50%; border: 3px solid var(--tie, #8a857a); font-size: .9em; box-sizing: border-box; }
-.snpc-cog-orbit-face .snpc-cog-tile-words { padding: 0; font-size: .74em; line-height: 1.15; max-width: 74px; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0,0,0,.9); }
+.snpc-cog-orbit-face .snpc-cog-tile-words { padding: 0; font-size: .72em; line-height: 1.15; max-width: 64px; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0,0,0,.9); }
 .snpc-cog-orbit-face:hover .snpc-cog-face, .snpc-cog-orbit-face:focus-visible .snpc-cog-face { box-shadow: 0 0 0 3px rgba(217,180,90,.55); }
 .snpc-cog-orbit-face.is-on { z-index: 2; }
 .snpc-cog-orbit-face.is-on .snpc-cog-face { width: 58px; height: 58px; box-shadow: 0 0 0 4px var(--sillynpc-accent, #d9b45a); }
@@ -5151,7 +5151,7 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-cog-orbit-steps .is-cooler { color: #6fa8c7; }
 .snpc-cog-orbit-card > .snpc-cog-entry { margin: 0; }
 @media (max-width: 700px) {
-    .snpc-cog-here .snpc-cog-tile.snpc-cog-orbit-face { width: 60px; }
+    .snpc-cog-here .snpc-cog-tile.snpc-cog-orbit-face { width: 58px; }
     .snpc-cog-orbit-face .snpc-cog-face { width: 36px; height: 36px; }
     .snpc-cog-orbit-face.is-on .snpc-cog-face { width: 46px; height: 46px; }
     .snpc-cog-orbit-face .snpc-cog-tile-words { font-size: .68em; max-width: 60px; }

@@ -1112,7 +1112,7 @@ function foldKnown(c, entries) {
 
 /** "In whose mind?": everyone who holds something about one person, with how much, to pick whose to show. */
 /** The most faces the orbit holds; the rest are found by name. */
-const ORBIT_MOST = 28;
+const ORBIT_MOST = 20;
 
 /**
  * "Who is close to …": everyone who keeps something about the person, on rings round them, warmer nearer the middle, with the kind of tie
@@ -1122,9 +1122,11 @@ const ORBIT_MOST = 28;
 function orbitSection(c, who) {
     const s = S;
     const name = c.nameOf(who);
-    const people = orbitOf(c.store, c.laid.entries, who, { canon: c.canon });
+    const people = orbitOf(c.store, c.laid.entries, who);
     const picked = people.find(p => p.id === s.mind) || null;
-    const shownIds = new Set(people.slice(0, ORBIT_MOST).map(p => p.id));
+    // A phone has room for fewer faces round the middle, further apart.
+    const narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches;
+    const shownIds = new Set(people.slice(0, narrow ? 12 : ORBIT_MOST).map(p => p.id));
     if (picked) shownIds.add(picked.id);
     const inOrbit = people.filter(p => shownIds.has(p.id));
     return section(c, 'whose', {
@@ -1158,7 +1160,7 @@ function orbitSection(c, who) {
         middle.setAttribute('aria-hidden', 'true');
         middle.append(face(c, who, 'is-large'));
         orbit.append(middle);
-        const places = new Map(orbitPlaces(inOrbit).map(x => [x.id, x]));
+        const places = new Map(orbitPlaces(inOrbit, { gap: narrow ? 0.19 : 0.14 }).map(x => [x.id, x]));
         for (const p of inOrbit) {
             const at = places.get(p.id);
             const words = p.view ? `${c.nameOf(p.id)}: ${p.view.status || 'no status yet'}` : `${c.nameOf(p.id)}: no view of ${name} yet`;

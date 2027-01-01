@@ -46,7 +46,9 @@ test('the orbit: everyone who keeps something, warmest first, with no view last,
     S.setRelationshipState(s, 'x', 'p', { status: 'Protective friend', warmth: 60 });
     S.setRelationshipState(s, 'y', 'p', { status: 'Rival', warmth: -40 });
     S.setRelationshipState(s, 'p', 'x', { status: 'Trusted friend', warmth: 70 });
-    const entries = [{ who: 'z', about: ['p'], to: '' }, { who: 'x', about: ['p'], to: '' }, { who: 'p', about: ['x'], to: '' }];
+    const rel = (from, to) => s.relationships.find(r => r.from === from && r.to === to);
+    const entries = [{ who: 'z', about: ['p'], to: '' }, { who: 'x', about: ['p'], to: '' }, { who: 'p', about: ['x'], to: '' },
+        ...[['x', 'p'], ['y', 'p'], ['p', 'x']].map(([a, b]) => ({ kind: 'relationship', who: a, to: b, about: [], r: rel(a, b) }))];
     const o = orbitOf(s, entries, 'p');
     assert.deepEqual(o.map(p => p.id), ['x', 'y', 'z']);
     assert.equal(o[0].change, 60);

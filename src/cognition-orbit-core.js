@@ -62,20 +62,24 @@ export function tieKind(view) {
  * Warmest first; those with no view yet last.
  *
  * @param {object} store
- * @param {{ who: string, about: string[], to: string, kind: string }[]} entries the chat's entries (cognition-scenes-core.js#layOut)
+ * @param {{ who: string, about: string[], to: string, kind: string, r: object }[]} entries the chat's entries (cognition-scenes-core.js#layOut):
+ *   its views are the relationship entries, so each person goes by the one ID the entries use
  * @param {string} who whom the orbit is about
- * @param {{ canon?: Function }} [opts]
  */
-export function orbitOf(store, entries, who, { canon = (id) => id } = {}) {
+export function orbitOf(store, entries, who) {
     const kept = new Map();
+    const views = new Map();
+    const backs = new Map();
     for (const e of entries) {
+        if (e.kind === 'relationship') {
+            if (e.to === who && e.who && e.who !== who) views.set(e.who, e.r);
+            if (e.who === who && e.to) backs.set(e.to, e.r);
+        }
         if (!e.who || e.who === who) continue;
         if (e.about.includes(who) || e.to === who) kept.set(e.who, (kept.get(e.who) || 0) + 1);
     }
-    const views = new Map();
-    for (const r of store.relationships || []) if (canon(r.to) === who && canon(r.from) !== who) views.set(canon(r.from), r);
     for (const id of views.keys()) if (!kept.has(id)) kept.set(id, 0);
-    const back = (id) => (store.relationships || []).find(r => canon(r.from) === who && canon(r.to) === id) || null;
+    const back = (id) => backs.get(id) || null;
     const out = [...kept].map(([id, count]) => {
         const view = views.get(id) || null;
         const w = view ? warmthOf(view) : { value: null, guessed: false };
@@ -90,15 +94,37 @@ export function orbitOf(store, entries, who, { canon = (id) => id } = {}) {
 }
 
 /**
- * Where each face sits, as a share of the orbit's width from its middle: the nearer the middle, the warmer. Faces go round by the golden
- * angle, so two of like warmth never sit on top of each other.
+ * Where each face sits, as a share of the orbit's width from its middle: the nearer the middle, the warmer. Faces start round by the
+ * golden angle, then are pushed apart until none sits on another, each kept near the ring its warmth puts it on.
  *
+ * @param {{ id: string, warmth: number|null }[]} people
+ * @param {{ gap?: number, rounds?: number }} [opts] gap: the least distance between two faces, as a share of the width
  * @returns {{ id: string, x: number, y: number, r: number }[]} x, y from 0 to 1
  */
-export function orbitPlaces(people) {
-    return people.map((p, i) => {
-        const r = p.warmth === null ? 0.46 : 0.15 + ((100 - p.warmth) / 200) * 0.3;
-        const a = i * 2.39996 - Math.PI / 2;
-        return { id: p.id, r, x: 0.5 + r * Math.cos(a), y: 0.5 + r * Math.sin(a) };
-    });
+export function orbitPlaces(people, { gap = 0.14, rounds = 160 } = {}) {
+    const want = people.map(p => (p.warmth === null ? 0.44 : 0.17 + ((100 - p.warmth) / 200) * 0.27));
+    const at = people.map((p, i) => { const a = i * 2.39996 - Math.PI / 2; return { x: want[i] * Math.cos(a), y: want[i] * Math.sin(a) }; });
+    for (let round = 0; round < rounds; round++) {
+        let moved = false;
+        for (let i = 0; i < at.length; i++) {
+            for (let j = i + 1; j < at.length; j++) {
+                const dx = at[j].x - at[i].x; const dy = at[j].y - at[i].y;
+                const d = Math.hypot(dx, dy) || 1e-6;
+                if (d >= gap) continue;
+                const push = (gap - d) / 2;
+                const ux = dx / d; const uy = dy / d;
+                at[i].x -= ux * push; at[i].y -= uy * push; at[j].x += ux * push; at[j].y += uy * push;
+                moved = true;
+            }
+        }
+        // Back toward its own ring, and inside the orbit.
+        for (let i = 0; i < at.length; i++) {
+            const r = Math.hypot(at[i].x, at[i].y) || 1e-6;
+            const keep = Math.min(0.46, Math.max(0.13, r + (want[i] - r) * 0.2, want[i] - 0.07));
+            const r2 = Math.min(keep, want[i] + 0.07);
+            at[i].x *= r2 / r; at[i].y *= r2 / r;
+        }
+        if (!moved) break;
+    }
+    return people.map((p, i) => ({ id: p.id, r: Math.hypot(at[i].x, at[i].y), x: 0.5 + at[i].x, y: 0.5 + at[i].y }));
 }
