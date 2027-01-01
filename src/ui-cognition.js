@@ -1,4 +1,5 @@
 import { eventSource, event_types } from '../../../../events.js';
+import { warmthOf } from './cognition-orbit-core.js';
 import { getContext } from '../../../../st-context.js';
 import { Popup } from '../../../../popup.js';
 import { redrawWhenIdle } from './ui-edit-guard.js';
@@ -830,7 +831,7 @@ function renderSide(ctx, from, to) {
         }
     }
     const acts = el('div', 'snpc-cog-acts');
-    acts.append(button(rel ? 'Edit' : 'Set', () => swapIn(col, back => buildForm(SIDE_FIELDS, rel || {}, {
+    acts.append(button(rel ? 'Edit' : 'Set', () => swapIn(col, back => buildForm(SIDE_FIELDS, rel ? { ...rel, warmth: warmthOf(rel).value } : {}, {
         people,
         onSave: (data) => {
             const { moment, ...state } = data;

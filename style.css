@@ -5108,3 +5108,53 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .wk-apps-hint { opacity: .8; }
 .wk-gallery-spark-note { display: block; }
 @media (pointer: coarse) { .wk-apps-row > input { width: 22px; height: 22px; } }
+
+/* Minds: who is close to someone, as an orbit (Jessica picked it, Jan 1). Warmer nearer the middle; the colour round a face is the kind of tie. */
+.snpc-cog-orbit-wrap { display: flex; flex-wrap: wrap; gap: 16px 20px; align-items: flex-start; }
+.snpc-cog-orbit-left { flex: 1 1 340px; min-width: 0; max-width: 520px; display: flex; flex-direction: column; gap: 8px; }
+.snpc-cog-orbit-side { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.snpc-cog-orbit-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.snpc-cog-orbit-kind { cursor: pointer; background: none; color: inherit; font: inherit; font-size: .85em; min-height: 32px; padding: 2px 12px; border: 1px solid var(--tie, rgba(128,128,128,.45)); border-radius: 999px; }
+.snpc-cog-orbit-kind.is-on { background: color-mix(in srgb, var(--tie, var(--sillynpc-accent, #d9b45a)) 28%, transparent); border-color: var(--tie, var(--sillynpc-accent, #d9b45a)); font-weight: 700; }
+.snpc-cog-orbit { position: relative; width: 100%; aspect-ratio: 1; }
+.snpc-cog-orbit-ring { position: absolute; left: 50%; top: 50%; width: calc(var(--r) * 200%); height: calc(var(--r) * 200%); transform: translate(-50%, -50%); border: 1px dashed rgba(128,128,128,.35); border-radius: 50%; pointer-events: none; }
+.snpc-cog-orbit-ring small { position: absolute; left: 50%; top: 2px; transform: translateX(6px); font-size: .72em; opacity: .55; white-space: nowrap; }
+.snpc-cog-orbit-middle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.snpc-cog-orbit-middle .snpc-cog-face.is-large { width: 72px; height: 72px; border-radius: 50%; border: 3px solid var(--sillynpc-accent, #d9b45a); }
+.snpc-cog-here .snpc-cog-tile.snpc-cog-orbit-face { position: absolute; width: 74px; transform: translate(-50%, -34%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; text-align: center; z-index: 1; }
+.snpc-cog-orbit-face .snpc-cog-face { width: 46px; height: 46px; aspect-ratio: auto; border-radius: 50%; border: 3px solid var(--tie, #8a857a); font-size: .9em; box-sizing: border-box; }
+.snpc-cog-orbit-face .snpc-cog-tile-words { padding: 0; font-size: .74em; line-height: 1.15; max-width: 74px; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0,0,0,.9); }
+.snpc-cog-orbit-face:hover .snpc-cog-face, .snpc-cog-orbit-face:focus-visible .snpc-cog-face { box-shadow: 0 0 0 3px rgba(217,180,90,.55); }
+.snpc-cog-orbit-face.is-on { z-index: 2; }
+.snpc-cog-orbit-face.is-on .snpc-cog-face { width: 58px; height: 58px; box-shadow: 0 0 0 4px var(--sillynpc-accent, #d9b45a); }
+.snpc-cog-orbit-face.is-dim { opacity: .4; }
+.snpc-cog-orbit-face.is-dim.is-on { opacity: 1; }
+.snpc-cog-orbit-side .snpc-cog-lens { margin: 0; }
+.snpc-cog-orbit-side > .snpc-cog-tile.is-all { flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px; }
+.snpc-cog-orbit-side > .snpc-cog-tile.is-all .snpc-cog-face { width: 36px; height: 36px; border-radius: 50%; font-size: 1em; flex: none; }
+.snpc-cog-orbit-side > .snpc-cog-tile.is-all .snpc-cog-tile-words { padding: 0; }
+.snpc-cog-orbit-side input.text_pole { width: 100%; min-height: 40px; box-sizing: border-box; margin: 0; }
+.snpc-cog-here .snpc-cog-orbit-found { grid-template-columns: repeat(auto-fill, minmax(76px, 96px)); }
+.snpc-cog-orbit-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid rgba(128,128,128,.35); border-left: 4px solid var(--tie, #8a857a); border-radius: 10px; background: rgba(0,0,0,.2); }
+.snpc-cog-orbit-card-head { display: flex; align-items: center; gap: 8px; }
+.snpc-cog-orbit-badge { padding: 1px 10px; border-radius: 999px; font-size: .8em; font-weight: 700; color: #1d1911; background: var(--tie, #8a857a); }
+.snpc-cog-orbit-status { font-size: 1.15em; }
+.snpc-cog-orbit-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.snpc-cog-orbit-meter { position: relative; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(111,168,199,.35), rgba(128,128,128,.2) 50%, rgba(240,160,90,.35)); }
+.snpc-cog-orbit-meter::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: rgba(255,255,255,.5); }
+.snpc-cog-orbit-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: calc(var(--w) * 1%); border-radius: 0 4px 4px 0; background: #e8a05a; }
+.snpc-cog-orbit-fill.is-cold { left: auto; right: 50%; border-radius: 4px 0 0 4px; background: #6fa8c7; }
+.snpc-cog-orbit-warm-words { opacity: .85; }
+.snpc-cog-orbit-summary { margin: 0; }
+.snpc-cog-orbit-steps { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid rgba(128,128,128,.4); }
+.snpc-cog-orbit-steps .is-warmer { color: #e8a05a; }
+.snpc-cog-orbit-steps .is-cooler { color: #6fa8c7; }
+.snpc-cog-orbit-card > .snpc-cog-entry { margin: 0; }
+@media (max-width: 700px) {
+    .snpc-cog-here .snpc-cog-tile.snpc-cog-orbit-face { width: 60px; }
+    .snpc-cog-orbit-face .snpc-cog-face { width: 36px; height: 36px; }
+    .snpc-cog-orbit-face.is-on .snpc-cog-face { width: 46px; height: 46px; }
+    .snpc-cog-orbit-face .snpc-cog-tile-words { font-size: .68em; max-width: 60px; }
+    .snpc-cog-orbit-middle .snpc-cog-face.is-large { width: 54px; height: 54px; }
+    .snpc-cog-orbit-ring small { display: none; }
+}

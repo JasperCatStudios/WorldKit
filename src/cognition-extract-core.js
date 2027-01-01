@@ -710,7 +710,8 @@ export const CHECK_SYSTEM = [
     'Rules:',
     '- Answer for EVERY pair listed, by its ID. When nothing has changed, answer {"id":"R1","change":false}.',
     '- Each pair is one direction: how the first person sees the second. The two directions can differ.',
-    '- status is a short label such as "Protective father", "Wary acquaintance", "Old friend" or "Rival". No numbers, meters or scores.',
+    '- status is a short label such as "Protective father", "Wary acquaintance", "Old friend" or "Rival". No numbers, meters or scores in it.',
+    '- warmth: how warm the first person feels toward the second now, a whole number from -100 (hostile, hateful) through 0 (neutral, a stranger) to 100 (devoted). Give it with every change.',
     '- A pair with no status yet: word it from what is already known (the known tie, the ABOUT text) and from what passes between the two. Use "Stranger" only when the story shows the two had really never met.',
     '- Judge by RECENT STORY and the pair\'s own Moments. ABOUT is background: it helps to word a view, and is never a reason for a change.',
     '- Two people being in the same room, the same group or the same talk is no change. If nothing passes between the two, answer change false, also for a pair with no status yet.',
@@ -721,7 +722,7 @@ export const CHECK_SYSTEM = [
     '- summary: how the first person sees the second now, in one or two sentences. reason: what in the story shows it, in one sentence.',
     '',
     'Shape:',
-    '{"pairs":[{"id":"R1","change":true,"status":"","stance_tags":[""],"summary":"","reason":"","shown":""},{"id":"R2","change":false}]}',
+    '{"pairs":[{"id":"R1","change":true,"status":"","stance_tags":[""],"summary":"","warmth":40,"reason":"","shown":""},{"id":"R2","change":false}]}',
 ].join('\n');
 
 /**
@@ -823,8 +824,9 @@ export function applyCheck(store, answer, { pairs, roster, read, source, ties = 
         }
         const state = { status: status.text, stance_tags: tags };
         if (summary.ok && summary.text) state.summary = summary.text;
+        if (x.warmth !== undefined && x.warmth !== null && x.warmth !== '' && Number.isFinite(Number(x.warmth))) state.warmth = Math.max(-100, Math.min(100, Math.round(Number(x.warmth))));
         if (rel && rel.status === state.status && (state.summary ?? rel.summary) === rel.summary
-            && rel.stance_tags.join('|') === tags.join('|')) {
+            && rel.stance_tags.join('|') === tags.join('|') && (state.warmth === undefined || state.warmth === rel.warmth)) {
             out.unchanged.push({ ...p, label });
             return;
         }

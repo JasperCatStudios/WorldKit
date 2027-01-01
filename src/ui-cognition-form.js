@@ -222,6 +222,7 @@ export const SIDE_FIELDS = [
     { key: 'status', kind: 'text', label: 'Status', placeholder: 'Protective father', hint: 'A few words for where this side stands.' },
     { key: 'stance_tags', kind: 'tags', label: 'Feelings', placeholder: 'fond, guarded' },
     { key: 'summary', kind: 'textarea', label: 'In a sentence or two', hint: 'With names, from this side.' },
+    { key: 'warmth', kind: 'number', label: 'Warmth, -100 to 100', min: -100, max: 100, fallback: 0, hint: 'How warm this side feels: -100 hostile, 0 neutral, 100 devoted. It places them on the orbit of who is close.' },
     { key: 'moment', kind: 'textarea', label: 'Keep as a moment (optional)', hint: 'What happened that changed it. Kept in this side\'s history.' },
 ];
 

@@ -14,6 +14,7 @@ import { matchPeople } from './cognition-pick-core.js';
 import { initials } from './cognition-kin-layout-core.js';
 import { namesOf, personName, shortNames } from './cognition-group-core.js';
 import { personPicker } from './ui-cognition-pick.js';
+import { TIE_KINDS, orbitOf, orbitPlaces, warmthOf } from './cognition-orbit-core.js';
 import { placeBox } from './ui-cognition-place.js';
 import { LOOP_FIELDS } from './ui-cognition-loops.js';
 import { button, buildForm, MEMORY_FIELDS, EVENT_FIELDS, SECRET_FIELDS, KNOWLEDGE_FIELDS, SIDE_FIELDS } from './ui-cognition-form.js';
@@ -55,6 +56,8 @@ const fresh = (chatId) => ({
     joining: null, writing: '', reading: new Set(),
     // meeting: the "Add how they first met" form that is open, as 'meet <holder> <who>'.
     meeting: '',
+    // The orbit on a person's page: the kind of tie picked ('' for all), and what is typed in its find box.
+    orbitKind: '', orbitFind: '',
     // The Scene actions menu is open; deleting: the scene's delete box is open.
     acts: false, deleting: false,
     // forgetting: '', or 'scene|<id>' / 'all|<id>': the box that clears this scene, or every scene, from that person's mind.
@@ -637,7 +640,7 @@ function addForm(c, kind, who, { here = {}, sceneKey = null, landed, cancel }) {
             if (!id) return;
             const to = c.canon(id);
             const rel = findRelationship(store, who, to);
-            host.replaceChildren(el('b', '', `How ${name} sees ${c.nameOf(to)}`), buildForm(SIDE_FIELDS, rel || {}, {
+            host.replaceChildren(el('b', '', `How ${name} sees ${c.nameOf(to)}`), buildForm(SIDE_FIELDS, rel ? { ...rel, warmth: warmthOf(rel).value } : {}, {
                 people, saveLabel: rel ? 'Save' : 'Add', onCancel: close,
                 onSave: ({ moment, ...side }) => { setRelationshipByHand(who, to, side, { asMoment: moment }); landed('relationship', findRelationship(cognitionStore(), who, to)); },
             }));
@@ -1108,16 +1111,141 @@ function foldKnown(c, entries) {
 }
 
 /** "In whose mind?": everyone who holds something about one person, with how much, to pick whose to show. */
-function holdersStrip(c, who) {
-    const count = new Map();
-    for (const e of c.laid.entries) {
-        if (!e.who || e.who === who) continue;
-        if (e.about.includes(who) || e.to === who) count.set(e.who, (count.get(e.who) || 0) + 1);
+/** The most faces the orbit holds; the rest are found by name. */
+const ORBIT_MOST = 28;
+
+/**
+ * "Who is close to …": everyone who keeps something about the person, on rings round them, warmer nearer the middle, with the kind of tie
+ * as the colour round each face (Jessica picked it, Jan 1). Pressing a face shows only that person's side, as the faces above did; beside
+ * it, how they see the person. It takes the place of the row of faces and the bar that said whose mind it is.
+ */
+function orbitSection(c, who) {
+    const s = S;
+    const name = c.nameOf(who);
+    const people = orbitOf(c.store, c.laid.entries, who, { canon: c.canon });
+    const picked = people.find(p => p.id === s.mind) || null;
+    const shownIds = new Set(people.slice(0, ORBIT_MOST).map(p => p.id));
+    if (picked) shownIds.add(picked.id);
+    const inOrbit = people.filter(p => shownIds.has(p.id));
+    return section(c, 'whose', {
+        className: 'snpc-cog-panel snpc-cog-here snpc-cog-orbit-panel', title: `Who is close to ${name}`, iconName: 'fa-circle-nodes',
+        small: 'Nearer the middle is warmer. Press a face to see only that person\'s side.', count: s.mind ? c.nameOf(s.mind) : 'Everyone',
+    }, () => {
+        const wrap = rowsBox('snpc-cog-orbit-wrap', []);
+        const left = el('div', 'snpc-cog-orbit-left');
+        const kinds = [...new Set(inOrbit.filter(p => p.view).map(p => p.kind))];
+        if (kinds.length > 1) {
+            const bar = rowsBox('snpc-cog-orbit-kinds', [['', 'All'], ...Object.keys(TIE_KINDS).filter(k => kinds.includes(k)).map(k => [k, TIE_KINDS[k][0]])].map(([k, words]) => {
+                const b = press(`snpc-cog-chip snpc-cog-orbit-kind${s.orbitKind === k ? ' is-on' : ''}`, `orbit kind ${k}`, () => { s.orbitKind = s.orbitKind === k ? '' : k; c.redraw(); });
+                b.setAttribute('aria-pressed', String(s.orbitKind === k));
+                if (k) b.style.setProperty('--tie', TIE_KINDS[k][1]);
+                b.textContent = words;
+                return b;
+            }));
+            left.append(bar);
+        }
+        const orbit = rowsBox('snpc-cog-orbit', []);
+        orbit.setAttribute('role', 'group');
+        orbit.setAttribute('aria-label', `Who is close to ${name}`);
+        for (const [r, words] of [[0.24, 'warm'], [0.36, 'in between'], [0.46, 'cool, or no view yet']]) {
+            const ring = el('span', 'snpc-cog-orbit-ring');
+            ring.setAttribute('aria-hidden', 'true');
+            ring.style.setProperty('--r', String(r));
+            ring.append(el('small', '', words));
+            orbit.append(ring);
+        }
+        const middle = el('span', 'snpc-cog-orbit-middle');
+        middle.setAttribute('aria-hidden', 'true');
+        middle.append(face(c, who, 'is-large'));
+        orbit.append(middle);
+        const places = new Map(orbitPlaces(inOrbit).map(x => [x.id, x]));
+        for (const p of inOrbit) {
+            const at = places.get(p.id);
+            const words = p.view ? `${c.nameOf(p.id)}: ${p.view.status || 'no status yet'}` : `${c.nameOf(p.id)}: no view of ${name} yet`;
+            const b = press(`snpc-cog-tile snpc-cog-orbit-face${s.mind === p.id ? ' is-on' : ''}${!p.view || (s.orbitKind && s.orbitKind !== p.kind) ? ' is-dim' : ''}`, `mind ${p.id}`, () => choose(c, s.mind === p.id ? '' : p.id));
+            b.setAttribute('aria-pressed', String(s.mind === p.id));
+            b.setAttribute('aria-label', words);
+            b.title = words;
+            b.style.left = `${(at.x * 100).toFixed(2)}%`;
+            b.style.top = `${(at.y * 100).toFixed(2)}%`;
+            b.style.setProperty('--tie', TIE_KINDS[p.kind][1]);
+            const label = el('span', 'snpc-cog-tile-words');
+            label.append(el('b', '', c.nameOf(p.id)));
+            b.append(face(c, p.id), label);
+            orbit.append(b);
+        }
+        left.append(orbit);
+        if (people.length > inOrbit.length) left.append(el('small', 'notes', `${people.length - inOrbit.length} more keep something about ${name}: find them by name.`));
+        wrap.append(left, orbitSide(c, who, people, picked));
+        return [wrap];
+    });
+}
+
+/** Beside the orbit: whose side is shown, a box to find anyone by name, and how the one picked sees the person. */
+function orbitSide(c, who, people, picked) {
+    const s = S;
+    const name = c.nameOf(who);
+    const side = rowsBox('snpc-cog-orbit-side', []);
+    const lens = el('div', 'snpc-cog-who snpc-cog-lens');
+    if (s.mind) lens.append(face(c, s.mind, 'is-large'));
+    else { const crowd = el('span', 'snpc-cog-face is-large'); crowd.setAttribute('aria-hidden', 'true'); crowd.append(icon('fa-users')); lens.append(crowd); }
+    const words = el('div', 'snpc-cog-who-words');
+    words.append(el('small', '', `Showing what this mind holds about ${name}`), el('h4', '', s.mind ? c.nameOf(s.mind) : 'Everyone'),
+        el('small', '', s.mind ? (s.mind === who ? `What ${name} knows and feels about ${name}.` : `These are ${c.nameOf(s.mind)}'s memories and beliefs, not ${name}'s. Removing one takes it out of ${c.nameOf(s.mind)}'s mind only.`) : `Everyone's memories and beliefs about ${name}.`));
+    lens.append(words);
+    side.append(lens);
+    if (s.mind) side.append(everyoneTile(c, `back to everyone's view of ${name}`));
+    const input = el('input', 'text_pole snpc-cog-orbit-find');
+    input.type = 'search';
+    input.placeholder = 'Find someone by name';
+    input.setAttribute('aria-label', 'Find someone by name');
+    input.dataset.focus = 'orbit find';
+    input.value = s.orbitFind;
+    input.addEventListener('input', () => { s.orbitFind = input.value; c.later(); });
+    side.append(input);
+    if (s.orbitFind.trim()) {
+        const found = people.filter(p => matchesQuery(`${c.fullName(p.id)} ${c.nameOf(p.id)} ${groupOf(c, p.id)}`, s.orbitFind)).map(p => p.id).slice(0, 8);
+        side.append(found.length ? rowsBox('snpc-cog-wall snpc-cog-orbit-found', found.map(id => tile(c, id, people.find(p => p.id === id)?.kept || 0))) : el('small', 'notes', `Nobody of that name keeps anything about ${name}.`));
     }
-    const ids = [...count].sort((x, y) => y[1] - x[1]).slice(0, 16).map(x => x[0]);
-    if (S.mind && !ids.includes(S.mind)) ids.unshift(S.mind);
-    return section(c, 'whose', { className: 'snpc-cog-panel snpc-cog-here', title: 'In whose mind?', small: `Each person holds their own memories and beliefs about ${c.nameOf(who)}.`, count: S.mind ? c.nameOf(S.mind) : 'Everyone' },
-        () => [rowsBox('snpc-cog-wall', [everyoneTile(c, 'All of them'), ...ids.map(id => tile(c, id, count.get(id) || 0))])]);
+    if (picked) side.append(orbitCard(c, who, picked));
+    return side;
+}
+
+/** How one person sees the person the page is about: the kind of tie, the words, how warm, how it changed, and their side back. */
+function orbitCard(c, who, p) {
+    const name = c.nameOf(who);
+    const holder = c.nameOf(p.id);
+    const card = el('div', 'snpc-cog-orbit-card');
+    card.style.setProperty('--tie', TIE_KINDS[p.kind][1]);
+    if (!p.view) {
+        card.append(el('b', '', `${holder} has no view of ${name} yet`), el('small', 'notes', `${holder} keeps ${counted(p.kept, 'thing', 'things')} about ${name}, shown below. A view comes when the story shows how ${holder} feels.`));
+        return card;
+    }
+    const v = p.view;
+    const head = el('div', 'snpc-cog-orbit-card-head');
+    head.append(el('span', 'snpc-cog-orbit-badge', TIE_KINDS[p.kind][0].replace(/s$/, '')), el('small', 'notes', `Sees ${name} as`));
+    card.append(head, el('b', 'snpc-cog-orbit-status', v.status || 'no status yet'));
+    if (v.stance_tags.length) { const tags = el('div', 'snpc-cog-orbit-tags'); tags.append(...v.stance_tags.slice(0, 6).map(x => el('span', 'snpc-cog-chip', x))); card.append(tags); }
+    const meter = el('div', 'snpc-cog-orbit-meter');
+    meter.setAttribute('role', 'img');
+    const warmWords = p.warmth >= 60 ? 'very warm' : p.warmth >= 20 ? 'warm' : p.warmth > -20 ? 'in between' : p.warmth > -60 ? 'cool' : 'cold';
+    meter.setAttribute('aria-label', `${warmWords}, ${p.warmth} of 100`);
+    const fill = el('span', `snpc-cog-orbit-fill${p.warmth < 0 ? ' is-cold' : ''}`);
+    fill.style.setProperty('--w', String(Math.abs(p.warmth) / 2));
+    meter.append(fill);
+    card.append(el('small', 'snpc-cog-orbit-warm-words', `${warmWords[0].toUpperCase()}${warmWords.slice(1)} (${p.warmth > 0 ? '+' : ''}${p.warmth})${p.guessed ? ', guessed from the words until the story is read again' : ', read from the story'}`), meter);
+    if (v.summary) card.append(el('p', 'snpc-cog-orbit-summary', v.summary));
+    if (p.steps.length > 1) {
+        const steps = el('div', 'snpc-cog-orbit-steps');
+        steps.append(el('small', 'notes', 'How it changed'));
+        for (const x of p.steps) steps.append(el('span', '', x.status));
+        if (p.change) steps.append(el('small', p.change > 0 ? 'is-warmer' : 'is-cooler', p.change > 0 ? `Warmer by ${p.change} since the first view` : `Cooler by ${-p.change} since the first view`));
+        card.append(steps);
+    }
+    if (p.back) card.append(el('small', 'notes', `${name} sees ${holder} as: ${p.back.status || 'no status yet'}`));
+    const e = c.laid.entries.find(x => x.kind === 'relationship' && x.r.id === v.id);
+    if (e) card.append(line(c, `view:${v.id}`, { title: `Edit how ${holder} sees ${name}`, meta: 'its words, feelings and warmth' }, () => c.cards.entry(e, e.who)));
+    return card;
 }
 
 /* ---- a person's scenes, as a timeline (Jessica picked it, Dec 31) ------------------------------------------------- */
@@ -1413,10 +1541,9 @@ function aboutPage(c, entries) {
     const out = [back, head];
     const name = s.mind ? c.nameOf(s.mind) : '';
     const about = who ? c.nameOf(who) : 'nobody else';
-    if (who) out.push(holdersStrip(c, who));
-    out.push(lensBar(c, `Showing what this mind holds about ${about}`, s.mind
-        ? (s.mind === who ? `What ${name} knows and feels about ${name}.` : `These are ${name}'s memories and beliefs, not ${about}'s. Removing one takes it out of ${name}'s mind only.`)
-        : `Everyone's memories and beliefs about ${about}. Press a face above to see one person's.`));
+    // Who is close to them, round them, in place of the row of faces and the bar that said whose mind it is (Jessica, Jan 1).
+    if (who) out.push(orbitSection(c, who));
+    else out.push(lensBar(c, `Showing what this mind holds about ${about}`, s.mind ? `These are ${name}'s memories and beliefs.` : 'Everyone\'s memories and beliefs.'));
     const views = who ? entries.filter(e => e.kind === 'relationship').filter((e, i, all) => all.findIndex(x => x.r.id === e.r.id) === i) : [];
     if (views.length) {
         out.push(section(c, 'seen', { className: 'snpc-cog-happened', title: 'Seen now as', small: `How each person sees ${about} today`, count: views.length },
