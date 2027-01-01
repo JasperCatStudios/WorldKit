@@ -15,6 +15,7 @@ import {
     normalizeKinChange,
     mergeDuplicateRelationships, undoActivity,
 } from './cognition-store-core.js';
+import { addFirstMeeting, markImportant, markMeeting } from './cognition-scenes-core.js';
 import { normalizeCognitionSettings } from './cognition-settings-core.js';
 import { applyKnownTies } from './cognition-relations-core.js';
 import { exportCognition, importCognition, describeImport } from './cognition-transfer-core.js';
@@ -225,6 +226,12 @@ export const editByHand = (kind, id, patch) => changeCognition(s => (kind === 'e
 // What the family tree gave someone would come back at its next sync: it is taken from them for good.
 export const removeByHand = (kind, id) => changeCognition(s => (kind === 'knowledge' && dropKinKnowledge(s, id)) || (kind === 'event' && dropKinEvent(s, id)) || removeRecord(s, kind, id));
 export const forgetByHand = (charId) => changeCognition(s => forgetCharacter(s, charId));
+/** A scene marked important, or the mark taken off (Jessica, Jan 1). */
+export const markImportantByHand = (sceneKey, on) => changeCognition(s => markImportant(s, sceneKey, on));
+/** A scene marked as where two people first met, or the mark taken off. */
+export const markMeetingByHand = (sceneKey, a, b, on) => changeCognition(s => markMeeting(s, sceneKey, a, b, on));
+/** "Add how they first met": a scene of its own for two people whose first meeting is not in the story. */
+export const addFirstMeetingByHand = (raw) => changeCognition(s => addFirstMeeting(s, { ...raw, source: HAND }));
 
 /**
  * Sets who knew of an event, by hand: `changes` is [{ id, state, part, from }]. With `dropMemories`,

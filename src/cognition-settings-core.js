@@ -18,6 +18,8 @@ const pick = (v, table, d) => (Object.prototype.hasOwnProperty.call(table, v) ? 
 export const INJECT_POSITIONS = Object.freeze({ chat: 'In the chat', prompt: 'After the story string', before: 'Before the story string' });
 export const INJECT_ROLES = Object.freeze({ system: 'System', user: 'User', assistant: 'Assistant' });
 export const INJECT_WHO = Object.freeze({ scene: 'Who is in the scene', mentioned: 'Who was named lately' });
+/** What marking a scene important does to what is sent (Jessica, Jan 1: optional, "some users just might want it to look nice"). */
+export const INJECT_IMPORTANT = Object.freeze({ off: 'Only the look', first: 'Sent before others', always: 'Always sent' });
 
 /** Starting weights for ranking memories and moments. Re-spread over the signals present. */
 export const DEFAULT_WEIGHTS = Object.freeze({ importance: 35, similarity: 30, triggers: 20, recency: 10, emotion: 5 });
@@ -145,6 +147,8 @@ export const COGNITION_DEFAULTS = Object.freeze({
         boundaries: true,
         /** Each memory's cause and result ("Because:", "Then:"), when the reader wrote them. */
         causes: true,
+        /** Scenes marked important: off (only the look), first (ranked before others), always (sent while their people are here, room allowing). */
+        important: 'off',
         weights: DEFAULT_WEIGHTS,
     }),
 });
@@ -180,6 +184,7 @@ export function normalizeInject(raw) {
         loopsPerCharacter: int(r.loopsPerCharacter, 0, 20, d.loopsPerCharacter),
         boundaries: bool(r.boundaries, d.boundaries),
         causes: bool(r.causes, d.causes),
+        important: pick(r.important, INJECT_IMPORTANT, d.important),
         weights: normalizeWeights(r.weights),
     };
 }

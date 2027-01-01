@@ -2,7 +2,7 @@ import { getContext } from '../../../../st-context.js';
 import { getSettings } from './settings.js';
 import { resolvePersonaAvatarAndName, getPlayerImageUrl } from './status-logic.js';
 import { getUserAvatar } from '../../../../personas.js';
-import { cognitionStore, cognitionSettings, castCharacters, addByHand, setRelationshipByHand, addToSceneByHand, deleteSceneByHand, forgetScenesByHand } from './cognition.js';
+import { cognitionStore, cognitionSettings, castCharacters, addByHand, setRelationshipByHand, addToSceneByHand, deleteSceneByHand, forgetScenesByHand, markImportantByHand, markMeetingByHand, addFirstMeetingByHand } from './cognition.js';
 import { canDeleteScene, partsInWords, sceneDeleteParts, forgetParts, forgetInWords } from './cognition-scene-delete-core.js';
 import { readSceneFor } from './cognition-scene-join.js';
 import { JOIN_STATES, sidesFor } from './cognition-scene-join-core.js';
@@ -18,7 +18,7 @@ import { placeBox } from './ui-cognition-place.js';
 import { LOOP_FIELDS } from './ui-cognition-loops.js';
 import { button, buildForm, MEMORY_FIELDS, EVENT_FIELDS, SECRET_FIELDS, KNOWLEDGE_FIELDS, SIDE_FIELDS } from './ui-cognition-form.js';
 import {
-    ENTRY_KINDS, FILTERS, aboutWhom, arrange, byDay, findRecord, heardIn, isIn, layOut, listScenes, matchesQuery, narrow, onePerPair, ordersFor, sceneOfMessage, takenBy, tookPart,
+    ENTRY_KINDS, FILTERS, aboutWhom, arrange, byDay, findRecord, firstMeetings, heardIn, isImportant, isIn, isMeeting, layOut, listScenes, matchesQuery, narrow, onePerPair, ordersFor, sceneOfMessage, takenBy, tookPart,
 } from './cognition-scenes-core.js';
 
 /**
@@ -53,6 +53,8 @@ const fresh = (chatId) => ({
     days: {}, folds: {}, more: {}, open: new Set(), picking: false, find: '', adding: false,
     // Adding someone to a scene: { scene, id, how, part, from, side }; writing: the scene whose side the mind writes; reading: scene|who.
     joining: null, writing: '', reading: new Set(),
+    // meeting: the "Add how they first met" form that is open, as 'meet <holder> <who>'.
+    meeting: '',
     // The Scene actions menu is open; deleting: the scene's delete box is open.
     acts: false, deleting: false,
     // forgetting: '', or 'scene|<id>' / 'all|<id>': the box that clears this scene, or every scene, from that person's mind.
@@ -76,7 +78,7 @@ export function mindsShown() {
     // Each step of adding someone to a scene is a page of its own: a kept row would still offer the step before.
     const j = s.joining ? `joining ${s.joining.scene} ${s.joining.id} ${s.joining.how} ${s.joining.side}` : '';
     const add = s.adding ? `adding ${s.adding.kind} ${s.adding.who} ${s.adding.scene}` : '';
-    return [s.by, s.mind, s.scene, s.about, s.page, s.picking, j, s.writing, s.acts, s.deleting, s.forgetting, add].join('|');
+    return [s.by, s.mind, s.scene, s.about, s.page, s.picking, j, s.writing, s.meeting, s.acts, s.deleting, s.forgetting, add].join('|');
 }
 
 /** Whose mind is shown, or '' for everyone's. */
@@ -1199,11 +1201,74 @@ function facesStack(c, mine) {
     return box;
 }
 
+/** Someone's own colour, from their card, for the rings of a first meeting; a soft grey for someone with none. */
+function colourOf(c, id) {
+    // The player's colour is on a card of their name, when there is one.
+    const name = isPlayerId(id) ? c.nameOf(id).replace(/\s*\(you\)$/, '').toLowerCase() : '';
+    const colour = (cardOf(id) || (name && (getSettings().characters || []).find(x => String(x.name || '').toLowerCase() === name)))?.color;
+    return /^#[0-9a-f]{3,8}$/i.test(colour || '') ? colour : '#8a857a';
+}
+
+/** Two joined rings, one in each person's colour. */
+function meetingRings() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 34 24');
+    svg.setAttribute('class', 'snpc-cog-tl-rings');
+    for (const [cls, cx] of [['is-one', 12], ['is-two', 22]]) {
+        const ring = document.createElementNS(ns, 'circle');
+        ring.setAttribute('class', cls);
+        ring.setAttribute('cx', String(cx));
+        ring.setAttribute('cy', '12');
+        ring.setAttribute('r', '8.5');
+        svg.append(ring);
+    }
+    return svg;
+}
+
+/** "Add how they first met": a dashed row, and its form once pressed. Optional: nothing is asked of anyone who leaves it. */
+function meetingToAdd(c, holder, who) {
+    const s = S;
+    const names = `${c.nameOf(holder)} and ${c.nameOf(who)}`;
+    const key = `meet ${holder} ${who}`;
+    const row = rowsBox('snpc-cog-tl-scene is-meeting is-to-add', []);
+    row.style.setProperty('--tl-c1', colourOf(c, who));
+    row.style.setProperty('--tl-c2', colourOf(c, holder));
+    const node = el('span', 'snpc-cog-tl-node');
+    node.setAttribute('aria-hidden', 'true');
+    node.append(meetingRings());
+    const card = el('div', 'snpc-cog-tl-card');
+    const words = el('div', 'snpc-cog-tl-add-words');
+    words.append(el('b', '', `No first meeting of ${names} in the story`), el('small', '', 'If you want, write how they met, and it shows here as their first meeting.'));
+    card.append(words);
+    if (s.meeting === key) {
+        const host = el('div', 'snpc-cog-editing');
+        host.append(buildForm([
+            { key: 'place', kind: 'text', label: 'Where they met', hint: 'A place, so it has a scene of its own.' },
+            { key: 'date', kind: 'text', label: 'When, in the story', hint: 'Optional.' },
+            { key: 'summary', kind: 'textarea', label: 'What happened', hint: `With names: "${c.nameOf(holder)} met ${c.nameOf(who)} at …"` },
+        ], {}, {
+            saveLabel: 'Add',
+            onSave: (data) => { addFirstMeetingByHand({ a: holder, b: who, place: data.place, date: data.date, text: data.summary }); },
+            onCancel: () => { s.meeting = ''; c.redraw(); },
+        }));
+        card.append(host);
+    } else {
+        const add = button('Add how they first met', () => { s.meeting = key; c.redraw(); }, { icon: 'fa-plus' });
+        add.dataset.focus = key;
+        card.append(add);
+    }
+    row.append(node, card);
+    return row;
+}
+
 /** A person's scenes down a line, under the day they happened; each opens where it is. */
 function timeline(c, who, list) {
     const s = S;
     const key = `about ${who}`;
-    const shown = s.more[key] || list.length <= 16 ? list : list.slice(0, 14);
+    // A first meeting is always shown, even past the first scenes, where it would sit last with the newest first.
+    const meets = firstMeetings(c.store, list, who);
+    const shown = s.more[key] || list.length <= 16 ? list : list.filter(([k], i) => i < 14 || meets.has(k));
     const days = [];
     for (const [sceneKey, mine] of shown) {
         const scene = c.laid.scenes.get(sceneKey);
@@ -1212,6 +1277,8 @@ function timeline(c, who, list) {
         days[days.length - 1].scenes.push([sceneKey, mine, scene]);
     }
     const aboutName = c.nameOf(who);
+    // A scene marked important, and where someone first met the person the page is about, stand out (Jessica, Jan 1); the rest keep
+    // their day's colour ("i kind of like how the dates work").
     const box = rowsBox('snpc-cog-tl', days.map((d, i) => {
         const [top, ...restOfDay] = (d.day || 'Day not noted').split(', ');
         const label = el('div', 'snpc-cog-tl-when');
@@ -1219,15 +1286,22 @@ function timeline(c, who, list) {
         const day = rowsBox(`snpc-cog-tl-day is-day-${i % TL_DAYS}`, [label, rowsBox('snpc-cog-tl-list', d.scenes.map(([sceneKey, mine, scene]) => {
             const fold = `about ${who} ${sceneKey}`;
             const open = s.folds[fold] ?? (sceneKey === list[0][0] || mine.some(e => s.open.has(e.key)));
-            const row = rowsBox(`snpc-cog-tl-scene${open ? ' is-open' : ''}`, []);
+            const important = isImportant(c.store, sceneKey);
+            const met = meets.get(sceneKey) || [];
+            const row = rowsBox(`snpc-cog-tl-scene${open ? ' is-open' : ''}${important ? ' is-important' : ''}${met.length ? ' is-meeting' : ''}`, []);
             row.style.setProperty('--tl-dot', `${Math.round(Math.min(40, 10 + Math.sqrt(mine.length) * 3.4))}px`);
+            if (met.length) { row.style.setProperty('--tl-c1', colourOf(c, who)); row.style.setProperty('--tl-c2', colourOf(c, met[0])); }
             const node = el('span', 'snpc-cog-tl-node');
             node.setAttribute('aria-hidden', 'true');
+            if (met.length) node.append(meetingRings());
             const [place, spot] = sceneKey ? [scene.name.split(', ')[0], scene.name.split(', ').slice(1).join(', ')] : ['', ''];
             const name = sceneKey ? (spot || place) : 'Place and day not noted';
             const small = join(scene?.activity ? 'Activity' : '', spot ? place : '', scene?.from !== null && scene?.from !== undefined ? (scene.from === scene.until ? `message ${scene.from}` : `messages ${scene.from} to ${scene.until}`) : '');
             const lines = foldKnown(c, mine);
-            const card = rowsBox('snpc-cog-tl-card', [foldHead(c, fold, open, [twoLines(name, small), kindsBar(mine), facesStack(c, mine)], mine.length, `${name}, ${mine.length} kept`)]);
+            const marks = el('div', 'snpc-cog-tl-marks');
+            if (important) marks.append(el('span', 'snpc-cog-tl-mark is-important', 'Important'));
+            if (met.length) marks.append(el('span', 'snpc-cog-tl-mark is-meeting', `First meeting · ${shortNames([aboutName, ...met.map(c.nameOf)], 3)}`));
+            const card = rowsBox('snpc-cog-tl-card', [...(marks.childNodes.length ? [marks] : []), foldHead(c, fold, open, [twoLines(name, small), kindsBar(mine), facesStack(c, mine)], mine.length, `${name}, ${mine.length} kept`)]);
             row.append(node, card);
             if (!open) return row;
             card.append(...firstOf(c, fold, lines, TL_FIRST, x => (x.entry ? entryLine(c, x.entry, !s.mind) : eventLine(c, x.ev, `Known to ${shortNames(x.who.map(c.nameOf))}`))));
@@ -1237,6 +1311,20 @@ function timeline(c, who, list) {
             const go = press('snpc-cog-more-btn', `see ${sceneKey}`, () => { Object.assign(s, { by: 'activity', scene: sceneKey, page: true, query: '', forgetting: '' }); c.redraw(); toPage(c); });
             go.textContent = 'See the whole scene';
             bar.append(go);
+            if (sceneKey) {
+                const mark = button(important ? 'Important: take the mark off' : 'Mark important', () => { markImportantByHand(sceneKey, !important); c.redraw(); },
+                    { icon: 'fa-star', title: 'An important scene stands out here. Cognition settings say whether it is also sent to the story first.' });
+                mark.dataset.focus = `important ${sceneKey}`;
+                if (important) mark.classList.add('is-on');
+                bar.append(mark);
+                // With one mind picked, this can be marked as where the two of them first met.
+                if (s.mind && s.mind !== who) {
+                    const here = isMeeting(c.store, sceneKey, s.mind, who);
+                    const meet = button(here ? 'First meeting: take the mark off' : `Where ${c.nameOf(s.mind)} and ${aboutName} first met`, () => { markMeetingByHand(sceneKey, s.mind, who, !here); c.redraw(); }, { icon: 'fa-handshake' });
+                    meet.dataset.focus = `meeting ${sceneKey}`;
+                    bar.append(meet);
+                }
+            }
             if (aboutParts(mine).total && s.forgetting !== forgetKey) {
                 const clear = button(`Clear what ${s.mind ? c.nameOf(s.mind) : 'everyone'} keeps about ${aboutName} here`, () => { s.forgetting = forgetKey; c.redraw(); }, { icon: 'fa-eraser', danger: true });
                 clear.dataset.focus = `forget ${forgetKey}`;
@@ -1247,6 +1335,14 @@ function timeline(c, who, list) {
         }))]);
         return day;
     }));
+    // With one mind picked and no first meeting of the two in the story: an optional row to write it (Jessica, Jan 1).
+    if (s.mind && s.mind !== who && ![...meets.values()].some(ids => ids.includes(s.mind))) {
+        // On the line like a day of its own, where their story starts.
+        const label = el('div', 'snpc-cog-tl-when');
+        label.append(el('b', '', 'First meeting'), el('small', 'notes', 'not in the story yet'));
+        const day = rowsBox('snpc-cog-tl-day is-meet-day', [label, rowsBox('snpc-cog-tl-list', [meetingToAdd(c, s.mind, who)])]);
+        if (s.order === 'new' && shown.length === list.length) box.append(day); else box.prepend(day);
+    }
     if (shown.length < list.length) {
         const more = press('snpc-cog-more-btn', `more ${key}`, () => { s.more[key] = true; c.redraw(); });
         more.textContent = `Show ${list.length - shown.length} more scenes`;

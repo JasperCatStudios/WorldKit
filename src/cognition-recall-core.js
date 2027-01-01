@@ -127,6 +127,8 @@ export function similarityById(results, manifest) {
 export const DUAL_BONUS = 0.08;
 /** Extra for a pinned memory, which the holder always keeps. */
 export const PINNED_BONUS = 0.1;
+/** Extra for a memory of a scene marked important, with "Sent before others" or "Always sent": above any unmarked one. */
+export const IMPORTANT_BONUS = 1.5;
 
 /**
  * A memory's score, 0 to about 1.2. `similarity` is a Map from a vector search, or null when
@@ -296,7 +298,7 @@ function perspectiveLines(group, roster) {
  */
 export function buildCognitionBlock(store, roster, {
     scene = [], recentText = '', recentIds = null, similarity = null, inject, threshold = 0.25, halfLife = 40, moments = 2, kin = null, shared = [],
-    agent = null, feelings = null, holders: only = null, heading = '', secrets = true, deaths = [], named = [],
+    agent = null, feelings = null, holders: only = null, heading = '', secrets = true, deaths = [], named = [], important = null,
 } = {}) {
     // A persona card with the player's name is the player: one person, under the player's ID.
     store = withMergedIds(store, roster.merged);
@@ -315,6 +317,9 @@ export function buildCognitionBlock(store, roster, {
     const weights = inject?.weights || DEFAULT_WEIGHTS;
     const causes = inject?.causes !== false;
     const nameOf = (id) => roster.nameOf(id) || '';
+    // A memory of a scene marked important: ranked before others, or sent first whatever it is about (Jessica, Jan 1).
+    const mode = important?.size ? (inject?.important || 'off') : 'off';
+    const marked = (m) => mode !== 'off' && important.has(m.id);
 
     // What is known: each fact once. What is still open: each loop once, naming who knows of it.
     // A secret circle written above needs no second line, unless someone here who is not in that line knows of it too.
@@ -360,7 +365,8 @@ export function buildCognitionBlock(store, roster, {
         const ranked = store.memories
             .filter(m => m.holder === id && !stillVisible(m, recentIds) && !((!secrets || away.has(id)) && secretEvents?.has(m.event_id)))
             .map(m => ({ m, ...scoreMemory(m, { similarity, recentText, latest, weights, halfLife, feeling: feelings?.[m.holder]?.label || '' }) }))
-            .filter(x => eligible(x.m, { similarity: x.similarity, threshold }))
+            .map(x => (marked(x.m) ? { ...x, score: x.score + IMPORTANT_BONUS, important: true } : x))
+            .filter(x => x.important || eligible(x.m, { similarity: x.similarity, threshold }))
             .sort((a, b) => b.score - a.score || b.m.story_order - a.m.story_order);
         // A memory summed up in an understanding that ranks above it adds little next to it.
         const cover = new Map();
@@ -430,8 +436,8 @@ export function buildCognitionBlock(store, roster, {
     // The whole block's cap on memories, as VectFox caps its events: one shared by several counts once.
     const cap = inject?.mostMemories ?? 0;
     const shownCount = () => new Set(people.flatMap(p => p.kept.map(x => x.m.event_id || x.m.id))).size;
-    const add = (p, x) => {
-        if (cap > 0 && !holdersOf(x.m).length && shownCount() >= cap) return false;
+    const add = (p, x, forced = false) => {
+        if (!forced && cap > 0 && !holdersOf(x.m).length && shownCount() >= cap) return false;
         const c = price(p, x);
         if (used + c > budget) return false;
         p.kept.push(x);
@@ -440,6 +446,10 @@ export function buildCognitionBlock(store, roster, {
         if (x.m.event_id) byEvent.set(x.m.event_id, [...holdersOf(x.m), x.m]);
         return true;
     };
+    // Round zero, with "Always sent": the memories of scenes marked important, past the cap and each person's share, while the room allows.
+    if (mode === 'always') {
+        for (const p of people) for (const x of p.pool.filter(y => y.important)) if (!add(p, x, true)) break;
+    }
     // Round one: each person's best memories within their own reserve, and always their best one
     // when the room allows, so nobody in the scene is crowded out by someone with more to remember.
     // With a cap on the whole block, round one gives each person only their best, best first, and
@@ -449,7 +459,7 @@ export function buildCognitionBlock(store, roster, {
         : people;
     for (const p of firstRound) {
         if (cap > 0 && shownCount() >= Math.ceil(cap / 2)) break;
-        for (const x of p.pool) {
+        for (const x of p.pool.filter(y => !p.kept.some(k => k.m === y.m))) {
             if (p.kept.length >= most) break;
             if (p.kept.length && (cap > 0 || p.mem + price(p, x) > reserve)) break;
             if (!add(p, x)) break;
