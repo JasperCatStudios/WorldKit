@@ -44,7 +44,8 @@ import { renderVectorsView } from './ui-vectors.js';
 import { renderLoreEntriesView } from './ui-lore-entries.js';
 import { applyFactionTheme, buildFactionBanner, factionPalette, safeWorld } from './ui-faction.js';
 import { activeCombatType } from './combat-access.js';
-import { renderModulesView } from './ui-modules.js';
+import { MODULES, renderModulePage, renderVoicesView, buildSharedContext } from './ui-modules.js';
+import { renderLibraryView, openLibrary, LIBRARY_LISTS } from './ui-library.js';
 import { buildSystemManager } from './ui-system-manager.js';
 import { buildWikiReader } from './ui-wiki-read.js';
 import { loadStateFromMetadata, hasOpenChat } from './status-logic.js';
@@ -53,11 +54,10 @@ import { buildBulkBar, buildBulkCheckbox, spliceIndexes } from './ui-bulk-select
 import { buildChoiceSelect, isChoiceField } from './ui-shared.js';
 import { exportCharacterFile, importCharacterFile } from './ui-transfer.js';
 import { buildGridFilterRow, matchesGridFilter } from './ui-grid-filter.js';
-import { buildSettingsSearch, buildSettingsIndex, ownText, LABEL_SELECTOR } from './ui-settings-search.js';
+import { buildSettingsSearch, buildSettingsIndex, ownText, LABEL_SELECTOR, NAV_SELECTOR } from './ui-settings-search.js';
 import { makeActivatable } from './utils.js';
 import { registerNavigator } from './ui-nav.js';
 import { registerMenuFold, foldMenu, unfoldMenu, menuClosed, menuOpened } from './menu-fold.js';
-import { renderItemDatabase } from './ui-item-database.js';
 
 /** @type {Popup|null} */
 let managePopup = null;
@@ -74,7 +74,7 @@ export async function openManagePopup({ tab = 'characters', charId = null } = {}
     if (manageOpening) {
         if (manageRoot) {
             unfoldMenu();
-            activeTab = tab;
+            activeTab = pageFor(tab);
             editingCharId = charId;
             charView = 'profile';
             resetLorebookState();
@@ -118,6 +118,8 @@ async function showManagePopup(tab, charId) {
                 repositionCloseButton(popup, visualContent);
                 addFoldButton(visualContent);
             }
+            // The first drawing was made before the menu was on the page, where a page of Play draws only its headings and borrows no panel.
+            if (MODULES.some(m => m.id === activeTab)) renderManageView();
         },
         onClose: () => {
             folded = null;
@@ -143,7 +145,7 @@ async function showManagePopup(tab, charId) {
     shownTab = '';
     editingCharId = charId;
     charView = 'profile';
-    activeTab = tab;
+    activeTab = pageFor(tab);
     
     resetLorebookState();
     setupTabBar();
@@ -239,7 +241,7 @@ function setupSettingsSearch() {
             switchTab(entry.tab);
             // Into the right module or section first (Phone, Combat, Vitals...), then to the line itself.
             if (entry.sub) {
-                const nav = [...(manageRoot?.querySelectorAll('.sillynpc-subtab, .sillynpc-charview-tab') || [])].find(b => b.offsetParent !== null && ownText(b) === entry.sub);
+                const nav = [...(manageRoot?.querySelectorAll(NAV_SELECTOR) || [])].find(b => b.offsetParent !== null && ownText(b) === entry.sub);
                 nav?.click();
             }
             if (entry.key) revealSetting(entry.key);
@@ -251,9 +253,9 @@ function setupSettingsSearch() {
 /** The settings panels of the modules that live in SillyTavern's own extensions drawer, as roots to index. */
 function moduleRoots() {
     const roots = [];
-    for (const [sub, selector] of [['Phone', '.rph-settings'], ['Games', '.rpg-game-settings']]) {
+    for (const [tab, tabLabel, selector] of [['phone', 'Phone', '.rph-settings'], ['games', 'Games', '.rpg-game-settings']]) {
         const root = document.querySelector(selector);
-        if (root) roots.push({ root, tab: 'modules', tabLabel: 'Modules', sub });
+        if (root) roots.push({ root, tab, tabLabel });
     }
     return roots;
 }
@@ -386,8 +388,9 @@ function renderManageView() {
  */
 function settingsTabs() {
     return [
-        { id: 'modules', label: 'Modules', container: 'sillynpc-modules-view',
-          render: v => renderModulesView(v) },
+        ...MODULES.map(m => ({ id: m.id, label: m.name, container: `sillynpc-${m.id}-view`, render: v => renderModulePage(v, m.id) })),
+        { id: 'voices', label: 'Voices', container: 'sillynpc-voices-view',
+          render: v => renderVoicesView(v) },
         { id: 'appearance', label: 'Appearance', container: 'sillynpc-appearance-view',
           render: v => renderAppearanceView(v, reprocessAllMessages, updateManageTheme) },
         { id: 'writing', label: 'Writing Rules', container: 'sillynpc-writing-view',
@@ -408,13 +411,17 @@ function settingsTabs() {
               { sub: 'Vitals', hint: 'Health, hunger, energy and mood.', render: v => renderVitalsView(v) },
               { sub: 'Inventory', hint: 'Items and money.', render: v => renderInventoryView(v) },
           ] },
-        { id: 'systems', label: 'World Management', container: 'sillynpc-systems-view',
-          render: v => renderSystemsView(v),
-          extras: [
-              { sub: 'Item Database', hint: 'Items and presets for this world.', render: v => renderItemDatabase(v, () => {}) },
-          ] },
+        { id: 'systems', label: 'Worlds', container: 'sillynpc-systems-view',
+          render: v => v.replaceChildren(buildSystemManager(() => renderManageView())) },
+        { id: 'rules', label: 'World rules', container: 'sillynpc-rules-view',
+          render: v => renderRulesView(v) },
+        { id: 'library', label: 'Library', container: 'sillynpc-library-view',
+          render: v => renderLibraryView(v),
+          extras: LIBRARY_LISTS },
+        { id: 'wiki', label: 'Make from a wiki', container: 'sillynpc-wiki-view',
+          render: v => v.replaceChildren(buildWikiReader()) },
         { id: 'connections', label: 'Connections', container: 'sillynpc-connections-view',
-          render: v => renderConnectionsView(v) },
+          render: v => { renderConnectionsView(v); v.append(buildSharedContext()); } },
         { id: 'lore', label: 'Lore & Scenes', container: 'sillynpc-lore-view',
           render: v => renderLoreEntriesView(v) },
         { id: 'vectors', label: 'Vectors', container: 'sillynpc-vectors-view',
@@ -477,77 +484,35 @@ function renderTrackerView(view) {
     }
 }
 
-/**
- * World Management: the worlds you have, the one in use, and the characters that belong to each.
- *
- * Was "Systems", which had a Builder (the stats, collections and fields a world is made of) and a
- * Manager. The Builder is gone; what remains is the manager, and a world carries its cast.
- *
- * @param {HTMLElement} view
- */
-function renderSystemsView(view) {
+/** The World rules page: the sets of rules, and what one is made of. Its techniques and weapons are in the Library. */
+function renderRulesView(view) {
     view.replaceChildren();
-    const rerender = () => renderSystemsView(view);
-
-    const tabs = document.createElement('div');
-    tabs.className = 'sillynpc-charview-tabs';
-    for (const [id, label, hint] of WORLD_VIEWS) {
-        const tab = document.createElement('button');
-        tab.type = 'button';
-        tab.className = 'sillynpc-charview-tab' + (worldView === id ? ' active' : '');
-        tab.dataset.view = id;
-        tab.textContent = label;
-        tab.title = hint;
-        tab.addEventListener('click', () => {
-            if (worldView === id) return;
-            worldView = id;
-            rerender();
-        });
-        tabs.append(tab);
-    }
-    view.append(tabs);
-
     const body = document.createElement('div');
     view.append(body);
-    try {
-        if (worldView === 'rules') {
-            // The rules editor belongs to the Combat module's files, so it is loaded when this view is first opened.
-            import('../modules/combat/rules-library.js')
-                .then(m => { if (body.isConnected || !view.isConnected) m.renderRulesLibrary(body, rerender); })
-                .catch(e => {
-                    console.error(LOG_PREFIX, 'World rules failed', e);
-                    body.append(Object.assign(document.createElement('p'), { className: 'notes', textContent: `World rules could not load: ${e?.message || e}` }));
-                });
-        } else if (worldView === 'items') {
-            renderItemDatabase(body, rerender);
-        } else if (worldView === 'wiki') {
-            const reader = buildWikiReader();
-            if (reader instanceof HTMLDetailsElement) reader.open = true;
-            body.append(reader);
-        } else {
-            body.append(buildSystemManager(() => renderManageView()));
-        }
-    } catch (e) {
-        console.error(LOG_PREFIX, `World Management ${worldView} failed`, e);
-    }
+    // The rules editor belongs to the Combat module's files, so it is loaded when this page is first opened.
+    import('../modules/combat/rules-library.js')
+        .then(m => { if (body.isConnected || !view.isConnected) m.renderRulesLibrary(body, () => renderRulesView(view)); })
+        .catch(e => {
+            console.error(LOG_PREFIX, 'World rules failed', e);
+            body.append(Object.assign(document.createElement('p'), { className: 'notes', textContent: `World rules could not load: ${e?.message || e}` }));
+        });
 }
 
-/** World Management's views: the worlds, the rules they use, the items they know, and filling one from a wiki. */
-const WORLD_VIEWS = [
-    ['worlds', 'Worlds', 'Your saved worlds, the one in use, and the characters in each.'],
-    ['rules', 'World rules', 'Stats, races, factions, ranks, techniques and weapons: what a world\'s characters are made of.'],
-    ['items', 'Item Database', 'Every item and bundle this world knows, whether inventory tracking is on or off.'],
-    ['wiki', 'Read from a wiki', 'Fill a world from a fan wiki: rules, equipment, then characters.'],
-];
-let worldView = 'worlds';
+/** Pages that were views of another one: what asks for them by the old name still gets there. */
+function pageFor(tab, sub) {
+    if (tab === 'systems' && (sub === 'rules' || sub === 'wiki')) return sub;
+    if (tab === 'systems' && sub === 'items') { openLibrary('items'); return 'library'; }
+    if (tab === 'modules') return MODULES.some(m => m.id === sub) ? sub : 'phone';
+    if (tab === 'library' && sub) openLibrary(sub);
+    return tab;
+}
 
 registerNavigator((tab, sub) => {
-    if (tab === 'systems' && WORLD_VIEWS.some(([id]) => id === sub)) worldView = sub;
     // Taken somewhere in the menu: it has to be open to be seen.
     unfoldMenu();
     // A character by ID opens on the tab that is open now: from one person's relationships to the other's.
     if (tab === 'characters' && sub && findCharacter(sub)) { const was = charView; openEditor(sub); if (was !== charView) { charView = was; renderManageView(); } return; }
-    switchTab(tab);
+    switchTab(pageFor(tab, sub));
 });
 
 /* ─── Folding the menu to a bar ─────────────────────────────────────────── */

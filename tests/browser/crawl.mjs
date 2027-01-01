@@ -1,5 +1,5 @@
 // Every page of the WorldKit menu: types while updates arrive, scrolls, flips switches, leaves and comes back, closes and opens again.
-// node crawl.mjs characters person modules appearance ... (person: one character's own pages; PHONE=1: phone size)
+// node crawl.mjs characters person library combat appearance ... (person: one character's own pages; PHONE=1: phone size)
 import { open, ready, NOISE } from './open.mjs';
 const phone = process.env.PHONE === '1'; const tabs = process.argv.slice(2);
 const { b, page, log } = await open(phone ? { width: 390, height: 780, touch: true } : {});
@@ -25,7 +25,7 @@ await page.evaluate(async () => {
   globalThis.panel = () => [...dlg().querySelectorAll('.sillynpc-tab-panel')].find(vis);
   globalThis.words = e => (e?.innerText || e?.getAttribute?.('aria-label') || e?.title || '').replace(/\s+/g, ' ').trim().slice(0, 50);
   globalThis.nameOf = e => (e.getAttribute('aria-label') || e.placeholder || e.title || words(e.closest('label')) || words(e.closest('.sillynpc-setting, .sillynpc-setting-row')) || e.id || e.className || '').replace(/\s+/g, ' ').slice(0, 60);
-  globalThis.TABSEL = '.sillynpc-subtab, .sillynpc-charview-tab, [role=tab], [class*="-tabs"] > button, .snpc-cog-tab';
+  globalThis.TABSEL = '.sillynpc-charview-tab, .sillynpc-combat-view, [role=tab], [class*="-tabs"] > button, .snpc-cog-tab';
   globalThis.subtabs = () => [...panel().querySelectorAll(TABSEL)].filter(vis);
   globalThis.count = () => { const m = {}; for (const e of panel().querySelectorAll('button, .menu_button, input, select, textarea, h3, h4, summary')) if (vis(e)) { const k = e.tagName + '|' + (e.matches('input,select,textarea') ? nameOf(e) : words(e)); m[k] = (m[k] || 0) + 1; } return m; };
   globalThis.diff = (a, z) => { const o = []; for (const k of new Set([...Object.keys(a), ...Object.keys(z)])) if ((a[k] || 0) !== (z[k] || 0)) o.push(`${k.slice(0, 60)} ${a[k] || 0}>${z[k] || 0}`); return o; };

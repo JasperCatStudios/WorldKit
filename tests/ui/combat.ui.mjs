@@ -45,7 +45,7 @@ test('the Combat tab: its switch, and every view drawn once with nothing broken'
     getModulePane('combat')(pane, { live: true, makeSwitch, head });
     assert.ok(head.querySelector('input[type="checkbox"]'), 'the tab has its switch');
     const views = [...pane.querySelectorAll('.sillynpc-combat-views button')].map(b => b.textContent.trim());
-    assert.deepEqual(views, ['Overview', 'Roster', 'Techniques', 'Equipment', 'Enemies', 'Combat art', 'Map figures', 'Battle maps', 'Story results']);
+    assert.deepEqual(views, ['Overview', 'Roster', 'Combat art', 'Map figures', 'Battle maps', 'Story results']);
     for (const name of views) {
         for (let i = 0; i < 2; i++) await press(pane.querySelector('.sillynpc-combat-views'), name);
         assert.equal(pane.querySelectorAll('.sillynpc-combat-body').length, 1, `${name}: one body`);

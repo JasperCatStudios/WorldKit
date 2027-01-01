@@ -1,3 +1,4 @@
+import { weaponHolders } from './ui-library-holders.js';
 import { activeCombatType, userGearOverlay, saveUserLadder, resetUserLadder, saveUserKind, deleteUserKind, resetUserKind,
     saveUserTool, deleteUserTool, resetUserTool, armoury, saveArmouryItem, deleteArmouryItem } from './combat-access.js';
 import { gearRules, kindOf } from './combat-gear.js';
@@ -7,7 +8,7 @@ import { tierBadgeElement } from './ui-gear.js';
 
 import { PRODUCT_NAME } from './constants.js';
 /**
- * The Armoury (fork): the weapon rules of the active world, in one place, and the world's named
+ * The Library's Weapons tab (fork): the weapon rules of the active world, in one place, and the world's named
  * weapons.
  *
  *   Tiers     each tier ladder: rename a tier, change its colour, add or remove tiers; the numbers
@@ -80,6 +81,14 @@ const heading = (text, hint) => {
     return h;
 };
 
+/** What is open on the page, and the weapon to bring into sight. */
+const openParts = new Set();
+const openWeapons = new Set();
+let showId = '';
+
+/** Opens one named weapon, the next time the page is drawn. */
+export function openWeapon(id) { openWeapons.add(id); showId = id; }
+
 /**
  * @param {HTMLElement} host
  * @param {() => void} rerender redraws the whole Armoury after a change
@@ -87,15 +96,80 @@ const heading = (text, hint) => {
 export function renderArmoury(host, rerender) {
     const type = activeCombatType();
     if (!type) {
-        host.append(el('p', 'notes', 'Pick world rules for this world in World Management first. Equipment holds their weapon tiers, kinds, tools and the Armoury.'));
+        host.append(el('p', 'notes', 'Pick world rules for this world, under World rules first. This tab holds their named weapons, tiers, kinds and tools.'));
         return;
     }
     const rules = gearRules(type);
     const overlay = userGearOverlay(type.id);
     host.append(el('p', 'notes', `The weapons of ${type.name}. Your changes are kept beside the world and can be reset at any time; the world itself is never altered.`));
 
+    /** A part of the page that folds, and stays as it was through a redraw. */
+    const part = (id, title, note) => {
+        const fold = el('details', 'snpc-gr-fold');
+        fold.open = openParts.has(id);
+        fold.addEventListener('toggle', () => { if (fold.open) openParts.add(id); else openParts.delete(id); });
+        fold.append(el('summary', '', title), el('small', 'notes', note));
+        host.append(fold);
+        return fold;
+    };
+
+    /* ------------------------------------------------------------- named weapons */
+    const named = armoury(type.id);
+    const own = named.filter(n => !n.builtIn);
+    host.append(el('h4', 'snpc-lib-head', `Your named weapons (${own.length})`));
+    if (!own.length) host.append(el('p', 'notes', 'None yet. Add a famous weapon here and give it to a character in one click.'));
+    const row = (item) => {
+        const box = el('details', 'snpc-lib-weapon');
+        box.open = openWeapons.has(item.id);
+        const head = el('summary');
+        const badge = tierBadge(rules, item);
+        if (badge) head.append(tierBadgeElement(badge));
+        head.append(el('strong', '', item.name), el('small', 'notes', `${badge ? `${badge.label} ` : ''}${kindOf(rules, item.kind)?.label || item.kind}${item.desc ? `. ${item.desc}` : ''}`));
+        box.append(head);
+        const fill = () => {
+            if (!box.open || box.children.length > 1) return;
+            if (item.builtIn) box.append(el('small', 'notes', 'Comes with the world, so it cannot be changed here.'));
+            else {
+                box.append(namedForm(type, rules, rerender, item));
+                const del = el('button', 'menu_button', 'Delete');
+                del.type = 'button';
+                del.addEventListener('click', () => {
+                    if (!window.confirm(`Delete ${item.name} from the Library? Whoever carries one keeps it.`)) return;
+                    openWeapons.delete(item.id);
+                    deleteArmouryItem(type.id, item.id);
+                    rerender();
+                });
+                box.append(del);
+            }
+            const who = el('div');
+            const drawWho = () => who.replaceChildren(weaponHolders(type, item, drawWho));
+            drawWho();
+            box.append(who);
+        };
+        box.addEventListener('toggle', () => { if (box.open) openWeapons.add(item.id); else openWeapons.delete(item.id); fill(); });
+        fill();
+        return box;
+    };
+    for (const item of own) host.append(row(item));
+    const fresh = el('details', 'snpc-lib-weapon snpc-armoury-new');
+    fresh.append(el('summary', '', '+ New weapon'), namedForm(type, rules, rerender));
+    host.append(fresh);
+    const builtIn = named.filter(n => n.builtIn);
+    if (builtIn.length) {
+        const fold = part('world', `The world's own weapons (${builtIn.length})`, 'They come with the world and cannot be deleted.');
+        if (builtIn.some(n => n.id === showId)) fold.open = true;
+        fold.append(...builtIn.map(row));
+    }
+    if (showId) {
+        const at = named.find(n => n.id === showId);
+        showId = '';
+        if (at) setTimeout(() => [...host.querySelectorAll('.snpc-lib-weapon[open]')].find(x => x.querySelector('strong')?.textContent === at.name)?.scrollIntoView?.({ block: 'start' }), 0);
+    }
+
+    host.append(el('h4', 'snpc-lib-head', 'How weapons work here'));
+    {
+    const fold = part('tiers', 'Tiers', 'How good a weapon is. The world names its own tiers.');
     /* ---------------------------------------------------------------- tiers */
-    host.append(heading('Tiers', 'How good a weapon is. The world names its own tiers.'));
     for (const [ladderId, ladder] of Object.entries(rules.ladders)) {
         const box = el('div', 'snpc-armoury-ladder');
         const top = el('div', 'snpc-armoury-ladder-head');
@@ -151,11 +225,13 @@ export function renderArmoury(host, rerender) {
             save([...ladder.tiers, { ...last, id: freeId(ladder.tiers.map(t => t.id), label), label, prefix: '', signature: false }]);
         });
         box.append(add);
-        host.append(box);
+        fold.append(box);
     }
 
+    }
+    {
+    const fold = part('kinds', 'Weapon kinds', 'What a weapon or focus can be. Power and hit here are on top of the world\'s basic attack for its skill.');
     /* ---------------------------------------------------------------- kinds */
-    host.append(heading('Weapon kinds', 'What a weapon or focus can be. Power and hit here are on top of the world\'s basic attack for its skill.'));
     const profs = type.proficiencies.filter(p => (p.roles || []).some(r => r === 'weapon' || r === 'magic'));
     const slotLabel = { hand: 'Held', focus: 'Focus (no hand)', natural: 'Natural (fists)' };
     for (const kind of rules.kinds) {
@@ -195,7 +271,7 @@ export function renderArmoury(host, rerender) {
         del.type = 'button';
         del.addEventListener('click', () => { deleteUserKind(type.id, kind.id); rerender(); });
         row.append(del);
-        host.append(row);
+        fold.append(row);
     }
     for (const id of overlay.kinds.removed) {
         const row = el('div', 'snpc-armoury-row is-hidden');
@@ -204,7 +280,7 @@ export function renderArmoury(host, rerender) {
         back.type = 'button';
         back.addEventListener('click', () => { resetUserKind(type.id, id); rerender(); });
         row.append(back);
-        host.append(row);
+        fold.append(row);
     }
     const addKind = el('button', 'menu_button', '+ Add a weapon kind');
     addKind.type = 'button';
@@ -212,10 +288,12 @@ export function renderArmoury(host, rerender) {
         saveUserKind(type.id, { id: freeId(rules.kinds.map(k => k.id), 'new_kind'), label: 'New kind', slot: 'hand', hands: 1, dualable: false, range: 'melee', ladder: 'default', prof: '', power: 0, hit: 0, weight: 3, verb: 'strikes' });
         rerender();
     });
-    host.append(addKind);
+    fold.append(addKind);
 
+    }
+    {
+    const fold = part('tools', 'Tools', 'Things used up in a fight instead of attacking: throwing knives, smoke bombs.');
     /* ---------------------------------------------------------------- tools */
-    host.append(heading('Tools', 'Things used up in a fight instead of attacking: throwing knives, smoke bombs.'));
     for (const tool of rules.tools) {
         const state = overlay.tools.edited[tool.id] ? 'edited' : overlay.tools.added.some(k => k.id === tool.id) ? 'yours' : 'world';
         const row = el('div', 'snpc-armoury-row');
@@ -239,7 +317,7 @@ export function renderArmoury(host, rerender) {
         del.type = 'button';
         del.addEventListener('click', () => { deleteUserTool(type.id, tool.id); rerender(); });
         row.append(del);
-        host.append(row);
+        fold.append(row);
     }
     for (const id of overlay.tools.removed) {
         const row = el('div', 'snpc-armoury-row is-hidden');
@@ -248,7 +326,7 @@ export function renderArmoury(host, rerender) {
         back.type = 'button';
         back.addEventListener('click', () => { resetUserTool(type.id, id); rerender(); });
         row.append(back);
-        host.append(row);
+        fold.append(row);
     }
     const addTool = el('button', 'menu_button', '+ Add a tool');
     addTool.type = 'button';
@@ -256,44 +334,23 @@ export function renderArmoury(host, rerender) {
         saveUserTool(type.id, { id: freeId(rules.tools.map(t => t.id), 'new_tool'), label: 'New tool', uses: 1, verb: 'uses', effect: { type: 'damage', power: 2, area: 'one', range: 'ranged' } });
         rerender();
     });
-    host.append(addTool);
+    fold.append(addTool);
 
-    /* ------------------------------------------------------------- named weapons */
-    host.append(heading('Named weapons', 'Weapons of this world that anyone can be given from their own sheet.'));
-    const named = armoury(type.id);
-    if (!named.some(n => !n.builtIn)) host.append(el('p', 'notes', 'None of your own yet. Add a famous weapon here and give it to a character in one click.'));
-    const builtIns = el('details', 'snpc-gear-more');
-    const builtInCount = named.filter(n => n.builtIn).length;
-    if (builtInCount) {
-        builtIns.append(el('summary', '', `The world's own weapons (${builtInCount}, cannot be deleted)`));
-        host.append(builtIns);
     }
-    for (const item of named) {
-        const row = el('div', 'snpc-armoury-row');
-        const badge = tierBadge(rules, item);
-        if (badge) row.append(tierBadgeElement(badge));
-        const kind = kindOf(rules, item.kind);
-        row.append(el('strong', '', item.name), el('small', 'notes', `${badge ? `${badge.label} ` : ''}${kind?.label || item.kind}${item.desc ? `. ${item.desc}` : ''}`));
-        if (item.builtIn) { builtIns.append(row); continue; }
-        const del = el('button', 'menu_button', 'Delete');
-        del.type = 'button';
-        del.addEventListener('click', () => { deleteArmouryItem(type.id, item.id); rerender(); });
-        row.append(del);
-        host.append(row);
-    }
-    host.append(addNamedForm(type, rules, rerender));
 }
 
-/** The small form that adds one named weapon. */
-function addNamedForm(type, rules, rerender) {
-    const form = el('div', 'snpc-armoury-row snpc-armoury-new');
+/** The small form that adds one named weapon, or changes `item`. */
+function namedForm(type, rules, rerender, item = null) {
+    const form = el('div', 'snpc-armoury-row');
     const name = el('input', 'text_pole');
     name.placeholder = 'e.g. Areadbhar';
+    name.value = item?.name || '';
     const kinds = kindChoices(rules);
-    const kind = selectIn(kinds.map(k => [k.id, k.label]), kinds[0]?.id || '', () => fill());
+    const kind = selectIn(kinds.map(k => [k.id, k.label]), item?.kind || kinds[0]?.id || '', () => fill());
     const tier = el('select', 'text_pole');
     const desc = el('input', 'text_pole');
     desc.placeholder = 'A line about it (optional)';
+    desc.value = item?.desc || '';
     const fill = () => {
         tier.replaceChildren();
         const choices = tierChoices(rules, kind.value);
@@ -301,11 +358,12 @@ function addNamedForm(type, rules, rerender) {
         tier.value = choices.defaultTier;
     };
     fill();
-    const add = el('button', 'menu_button', 'Add to the Armoury');
+    if (item?.tier) tier.value = item.tier;
+    const add = el('button', 'menu_button', item ? 'Save' : 'Add weapon');
     add.type = 'button';
     add.addEventListener('click', () => {
         if (!name.value.trim()) { toastr.info('Give the weapon a name first.', PRODUCT_NAME); return; }
-        saveArmouryItem(type.id, { name: name.value, kind: kind.value, tier: tier.value, desc: desc.value });
+        saveArmouryItem(type.id, { ...(item || {}), name: name.value, kind: kind.value, tier: tier.value, desc: desc.value });
         rerender();
     });
     form.append(field('Name', name), field('Kind', kind), field('Tier', tier), field('Description', desc), add);

@@ -40,7 +40,7 @@ To use a local one, make a Connection Profile in SillyTavern for Ollama or Kobol
 
 - **The model** picks the name, the look, monsters, boss, room names, events and finds.
 - **WorldKit** draws the map, a new one for every visit (`src/mission-climb.js`): floors with ways that part and meet, and the boss at the top. The room names are handed out to fitting places. There is always a way to the boss. Keepsakes are the same for every dungeon (`src/mission-keepsakes.js`).
-- **A new monster** (three at most) takes the numbers, weapon and figure of an enemy you have: weaker x0.85, same x1, stronger x1.15, boss x1.3. It is added to **Combat, Generic Enemies**, where you can change it or give it a picture.
+- **A new monster** (three at most) takes the numbers, weapon and figure of an enemy you have: weaker x0.85, same x1, stronger x1.15, boss x1.3. It is added to **Library, Enemies**, where you can change it or give it a picture.
 - **Mended by itself:** forgotten brackets, an answer cut off at the end, names written like `shadow-stalker`, events with no way out, enemies that do not exist or are far above the level (more than half again, plus 4).
 
 ## The prompt

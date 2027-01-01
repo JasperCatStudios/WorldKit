@@ -144,10 +144,10 @@ export function runMissions(win, ctx) {
         win.setTitle(ctx.activity.label, ctx.activity.icon || 'fa-dungeon');
         win.main.replaceChildren(box);
     };
-    if (!w) return stop('Pick world rules for this world first, in World Management. Missions are fought by them.');
-    if (!w.missions.length) return stop('This world has no enemies yet. Make some under Modules, Combat, Generic Enemies.');
+    if (!w) return stop('Pick world rules for this world first, under World rules. Missions are fought by them.');
+    if (!w.missions.length) return stop('This world has no enemies yet. Make some in the Library, under Enemies.');
     if (!combatPrefs().enabled) {
-        stop('Combat is switched off. Turn it on under Modules, Combat to explore dungeons: they are fought there. A drawn mission can be settled with dice.');
+        stop('Combat is switched off. Turn it on under Combat to explore dungeons: they are fought there. A drawn mission can be settled with dice.');
         const card = offerCard(win, ctx, w);
         win.main.firstChild.lastChild.before(...(card ? [card] : []), button('Draw a mission', () => startDrawn(win, ctx, w)));
         return;
@@ -291,7 +291,7 @@ function drawSetup(win, ctx, w, note = '') {
     if (ownMissions(w.type.id).some(m => m.id === full.id)) {
         const row = el('div', 'snpc-act-row');
         row.append(button(`Remove ${full.name}`, () => {
-            if (!window.confirm(`Remove "${full.name}"? Monsters made for it stay under Combat, Generic Enemies.`)) return;
+            if (!window.confirm(`Remove "${full.name}"? Monsters made for it stay in the Library, under Enemies.`)) return;
             saveOwn(w.type.id, ownMissions(w.type.id).filter(m => m.id !== full.id));
             picked.mission = '';
             runMissions(win, ctx);
@@ -434,7 +434,7 @@ function makerForm(win, ctx, w, chosen) {
     invent.addEventListener('change', () => { making.invent = invent.checked; });
     const inventBox = el('label', 'wk-mission-makerfield');
     inventBox.append(invent, document.createTextNode(' It may invent monsters'));
-    const status = el('p', 'snpc-act-note is-small', making.busy ? 'Being made. This can take a minute.' : making.problem || `One request to ${connectionName()}. Pick another under Modules, Activities. A new map is drawn for every visit, with more ways on Normal and Hard.`);
+    const status = el('p', 'snpc-act-note is-small', making.busy ? 'Being made. This can take a minute.' : making.problem || `One request to ${connectionName()}. Pick another under Activities. A new map is drawn for every visit, with more ways on Normal and Hard.`);
     status.setAttribute('role', 'status');
     const go = button(making.busy ? 'Being made...' : making.problem ? 'Try again' : 'Make it', async () => {
         if (ownMissions(w.type.id).length >= MAX_OWN_MISSIONS) { status.textContent = `There are already ${MAX_OWN_MISSIONS} of yours. Remove one first.`; return; }

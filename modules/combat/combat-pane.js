@@ -10,13 +10,10 @@ import {
     personaRecordFor, isCombatDisabled, isCombatHidden,
 } from '../../src/combat-access.js';
 import { renderMigrationList, openLegacyMigration } from './migration-ui.js';
-import { renderAbilityEditor } from '../../src/ui-abilities.js';
-import { renderArmoury } from '../../src/ui-armoury.js';
 import { renderHistoryView } from '../../src/ui-history-inject.js';
 import { renderCombatArt } from '../../src/ui-combat-art.js';
 import { renderMapFigures } from './map-figures.js';
 import { renderMapEditor } from './map-editor.js';
-import { renderGenericEnemies } from '../../src/ui-generic-enemies.js';
 import { renderCombatButton } from './combat-window.js';
 import { goTo } from '../../src/ui-nav.js';
 import { redrawWhenIdle } from '../../src/ui-edit-guard.js';
@@ -26,7 +23,7 @@ import { isMov } from '../../src/combat-mov.js';
 import { unitBadge } from '../../src/ui-unit-badge.js';
 import { buildPersonaWarning } from '../../src/ui-persona-warning.js';
 /**
- * The Combat tab (fork), base module: the world rules in use (picked in World Management), the fight defaults, how the
+ * The Combat tab (fork), base module: the world rules in use (picked under World rules), the fight defaults, how the
  * rules map roles to their own stats, and read every character's numbers under it. Read-only: nothing here writes to a
  * character. Numbers found in the old places (the flat statusOverrides keys) are shown in
  * italics and marked legacy until a later step migrates them.
@@ -125,13 +122,13 @@ function difficultyRows(type) {
 }
 
 /**
- * Overview: which world rules this world uses (picked and changed in World Management), the fight defaults, the old
+ * Overview: which world rules this world uses (picked and changed under World rules), the fight defaults, the old
  * numbers to copy over, and how the rules fill each role. Every other Combat tab follows the rules in use.
  */
 function renderOverview(host, rerender) {
     const prefs = combatPrefs();
     const type = activeCombatType();
-    const toRules = () => { if (!goTo('systems', 'rules')) toastr.info('Open World Management, then World rules.', PRODUCT_NAME); };
+    const toRules = () => { if (!goTo('rules')) toastr.info('Open World rules in the WorldKit menu.', PRODUCT_NAME); };
 
     const top = el('div', 'snpc-combat-overview');
     const rules = el('div', 'snpc-idb-card');
@@ -142,13 +139,27 @@ function renderOverview(host, rerender) {
     } else if (prefs.activeType) {
         rules.append(el('small', 'sillynpc-combat-problem', 'The rules this world used are missing or have a problem, so nothing is shown.'));
     } else {
-        rules.append(el('small', 'notes', 'This world has no rules picked yet. Pick some, or make your own, in World Management.'));
+        rules.append(el('small', 'notes', 'This world has no rules picked yet. Pick some, or make your own, under World rules.'));
     }
-    const change = el('button', 'menu_button', type ? 'Change in World Management' : 'Pick in World Management');
+    const change = el('button', 'menu_button', type ? 'Open World rules' : 'Pick world rules');
     change.type = 'button';
     change.addEventListener('click', toRules);
     rules.append(change);
     top.append(rules);
+
+    if (type) {
+        const lib = el('div', 'snpc-idb-card');
+        lib.append(el('b', '', 'Techniques, weapons and enemies'), el('small', 'notes', 'They are in the Library, with who has each one.'));
+        const row = el('div', 'snpc-combat-tolib');
+        for (const [list, label] of [['techniques', 'Techniques'], ['weapons', 'Weapons'], ['enemies', 'Enemies']]) {
+            const b = el('button', 'menu_button', label);
+            b.type = 'button';
+            b.addEventListener('click', () => goTo('library', list));
+            row.append(b);
+        }
+        lib.append(row);
+        top.append(lib);
+    }
 
     if (type) {
         const defaults = el('div', 'snpc-idb-card');
@@ -268,7 +279,7 @@ let rosterScroll = 0;
 function renderRoster(host, rerender) {
     const type = activeCombatType();
     if (!type) {
-        host.append(el('p', 'notes', 'Pick world rules for this world in World Management to see the roster.'));
+        host.append(el('p', 'notes', 'Pick world rules for this world under World rules to see the roster.'));
         return;
     }
 
@@ -405,9 +416,6 @@ function renderRoster(host, rerender) {
 const VIEWS = [
     { id: 'overview', label: 'Overview', render: renderOverview },
     { id: 'roster', label: 'Roster', render: renderRoster },
-    { id: 'abilities', label: 'Techniques', render: renderAbilityEditor },
-    { id: 'armoury', label: 'Equipment', render: renderArmoury },
-    { id: 'enemies', label: 'Enemies', render: renderGenericEnemies },
     { id: 'art', label: 'Combat art', render: renderCombatArt },
     { id: 'figures', label: 'Map figures', render: renderMapFigures },
     { id: 'maps', label: 'Battle maps', render: renderMapEditor },

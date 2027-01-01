@@ -26,7 +26,7 @@ const PLURAL = { tea: 'teas', food: 'foods', gift: 'gifts', meal: 'dishes or foo
 function emptyText(kind) {
     return isItemKind(kind)
         ? `There are no ${PLURAL[kind]} in the item database yet. Type a name to search all its items, or to add a new one.`
-        : 'There are no activities to pick. They come from the Activities module: check that it has loaded, under Modules.';
+        : 'There are no activities to pick. They come from the Activities module: check that it has loaded, on its page.';
 }
 
 /**

@@ -10,7 +10,7 @@ import { showPose } from './combat-map.js';
 import { makeFigures } from './figure-maker.js';
 
 /**
- * Modules, Combat, Map figures (fork): the little figures people are on the battle map. Pick who, tap a pose, choose its
+ * Combat, Map figures (fork): the little figures people are on the battle map. Pick who, tap a pose, choose its
  * picture. They are saved as WHO.POSE.webp in user/images/combat-sprites/, or in another folder named here.
  */
 

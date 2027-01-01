@@ -15,7 +15,7 @@ node setup.mjs                      # once: the made-up cast
 node cases.mjs                      # bugs that happened before (about 40 seconds)
 node random.mjs 1 90                # 90 seconds of random presses in the menu
 WIN=combat node random.mjs 2 90     # or activities, games, phone
-node crawl.mjs characters modules   # page by page; a few minutes for the larger tabs
+node crawl.mjs characters library   # page by page; a few minutes for the larger tabs
 PHONE=1 node cases.mjs              # the same at phone size
 
 W=1280 node scene-redraw.mjs        # the Scene page and the calendar window: redraws, order, fit (also W=390, W=360)

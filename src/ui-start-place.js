@@ -71,7 +71,7 @@ export function buildStartPlaceCard(char) {
         if (start && !found.place) return found.why === 'several' ? `Several places here are called ${start.name}. Pick the one you mean; until then they are placed as if they had none.`
             : `${start.name} is not a place of this world now. It counts again if it comes back; until then they are placed as if they had none.`;
         const scene = sceneSettings();
-        if (start && !(getSettings().enabled !== false && scene.enabled && scene.explore.enabled)) return 'Saved. It is used while Explore is on (Modules, Scene, Explore maps).';
+        if (start && !(getSettings().enabled !== false && scene.enabled && scene.explore.enabled)) return 'Saved. It is used while Explore is on (Scene, Explore maps).';
         if (start && !exploreTracksPlaces(getSettings())) return 'Keep track of where people are is off, so only the map uses this: the story is not told, and they stay here on the map unless they are in the scene.';
         if (found.place && !found.place.mapped) return 'No map shows this place yet. The story is told they are there, and Explore lists them under Off these maps.';
         return start ? '' : 'None picked: until the story places them, they turn up in different places on the map.';
@@ -109,7 +109,7 @@ export function buildStartPlaceCard(char) {
             return b;
         }));
         if (all.length > SHOWN) list.append(el('p', 'notes', `The first ${SHOWN} of ${all.length} are shown. Type to find the rest.`));
-        if (choices && !all.length) list.append(el('p', 'notes', choices.length ? 'No place matches.' : 'This world has no places yet. Add them in Modules, Scene, or with Edit map on the Explore map.'));
+        if (choices && !all.length) list.append(el('p', 'notes', choices.length ? 'No place matches.' : 'This world has no places yet. Add them in Scene, or with Edit map on the Explore map.'));
         list.scrollTop = top;
         if (focused) [...list.children].find(b => b.dataset.place === focused)?.focus({ preventScroll: true });
     }

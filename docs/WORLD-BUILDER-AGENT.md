@@ -57,7 +57,7 @@ Classes, if the world has them, go in the same file as roles or as a category of
 
 Scale the numbers so that a middling fighter is about 50 on a 10 to 100 scale and the strongest named character is near 100. Say in `notes.md` how you scaled them.
 
-### `out/<world>.items.json` (the Item Database)
+### `out/<world>.items.json` (the Library's items)
 
 ```json
 {
@@ -101,11 +101,11 @@ A list of places, each with: name, a one-line description, the other names peopl
 Write `out/README.md` for the user:
 
 1. What each file is and where to import it:
-   - the world type: Worldkit menu, **Modules, Combat**, import a world type;
-   - the item list: **Trackers, Inventory, Item Database**, import;
+   - the world type: Worldkit menu, **World rules**, import a world type;
+   - the item list: **Library, Items**, import;
    - the character pack: **Characters** tab, import;
    - the lorebook: SillyTavern's **World Info**, import;
-   - the places: **Modules, Scene**.
+   - the places: **Scene**.
 2. What you guessed (copied from `notes.md`).
 3. How to change the numbers if fights feel too easy or too hard: edit the `roles` formulas and the `scale` values.
 

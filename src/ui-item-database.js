@@ -1,6 +1,10 @@
 import { PRODUCT_NAME } from './constants.js';
+import { getSettings } from './settings.js';
+import { goTo } from './ui-nav.js';
+import { holdersBox } from './ui-library-holders.js';
+import { carriersOf } from './library-core.js';
 import {
-    inventoryStore, playerName, itemDatabase, saveItemDatabase, databaseItems, databasePresets, giveDbItemFor, givePresetFor,
+    inventoryStore, playerName, itemDatabase, saveItemDatabase, databaseItems, databasePresets, giveDbItemFor, givePresetFor, takeItemFor,
 } from './inventory.js';
 import {
     normalizeDbItem, normalizePreset, saveDbItem, removeDbItem, savePreset, removePreset, editsBuiltIn, freeItemId, freePresetId, allPresets,
@@ -8,7 +12,7 @@ import {
 } from './item-database.js';
 
 /**
- * The Item Database screen (fork), in World Management: every item this world knows and the presets (bundles of items
+ * The Item Database screen (fork), the Library's Items tab: every item this world knows and the presets (bundles of items
  * and money), as a list beside an editor. It is part of the world, not of the Inventory tracker, so it can be read and
  * changed whether the tracker is on or off. The example items are built in; editing one keeps your version in its place,
  * and "Undo my edit" brings the original back. "Give to me" writes to the open chat's inventory, the same store the
@@ -26,7 +30,16 @@ const el = (tag, className, text) => {
 };
 
 // Kept across redraws.
-const memory = { search: '', category: '', selected: '', draft: null, preset: '', presetDraft: null };
+/** Opens one item, the next time the screen is drawn. */
+export function openItem(id) {
+    const item = databaseItems().find(i => i.id === id);
+    if (!item) return;
+    memory.category = '';
+    memory.selected = id;
+    memory.draft = draftOf(item);
+}
+
+const memory = { category: '', selected: '', draft: null, preset: '', presetDraft: null };
 
 const NO_CHAT = 'Open a chat first: an inventory belongs to a chat.';
 const hasChat = () => Boolean(inventoryStore());
@@ -106,7 +119,6 @@ export function renderItemDatabase(host, rerender) {
     host.append(wrap);
     const redraw = () => { wrap.remove(); renderItemDatabase(host, rerender); };
 
-    wrap.append(el('h3', 'sillynpc-section-title', 'Item Database'));
     wrap.append(el('p', 'notes sillynpc-tab-intro', 'The items and bundles this world knows. Give them from a character\'s Inventory tab, or with /inventory-add and /inventory-preset. '
         + 'You can read and change them here whether inventory tracking is on or off. Bigger lists can be imported from the Content Kit or read from a wiki.'));
 
@@ -117,18 +129,13 @@ export function renderItemDatabase(host, rerender) {
 
     wrap.append(el('h4', 'sillynpc-subsection-title', `Items (${all.length})`));
     const bar = el('div', 'snpc-idb-bar');
-    const search = el('input', 'text_pole');
-    search.type = 'search';
-    search.placeholder = 'Search the items';
-    search.setAttribute('aria-label', 'Search the items');
-    search.value = memory.search;
     const cat = el('select', 'text_pole');
     cat.setAttribute('aria-label', 'Category');
     cat.append(new Option(`Every category (${all.length})`, ''));
     for (const c of cats) cat.append(new Option(`${c.name} (${c.count})`, c.name));
     cat.value = memory.category;
     const add = button('+ New item', () => { memory.selected = ''; memory.draft = draftOf(null); if (memory.category) memory.draft.category = memory.category; redraw(); }, { primary: true });
-    bar.append(search, cat, add);
+    bar.append(cat, add);
     wrap.append(bar);
 
     const datalist = el('datalist');
@@ -145,7 +152,7 @@ export function renderItemDatabase(host, rerender) {
 
     const drawList = () => {
         list.replaceChildren();
-        const shown = filterDbItems(all, { search: memory.search, category: memory.category });
+        const shown = filterDbItems(all, { category: memory.category });
         if (!shown.length) { list.append(el('p', 'notes', 'Nothing matches.')); return; }
         let group = '';
         for (const item of shown.slice(0, 400)) {
@@ -158,7 +165,7 @@ export function renderItemDatabase(host, rerender) {
             row.addEventListener('click', () => { memory.selected = item.id; memory.draft = draftOf(item); drawList(); drawDetail(); });
             list.append(row);
         }
-        if (shown.length > 400) list.append(el('p', 'notes', `Showing 400 of ${shown.length}. Search to narrow it down.`));
+        if (shown.length > 400) list.append(el('p', 'notes', `Showing 400 of ${shown.length}. Pick a category, or search the Library, to narrow it down.`));
     };
 
     const drawDetail = () => {
@@ -231,9 +238,26 @@ export function renderItemDatabase(host, rerender) {
         }
         actions.append(button('Close', () => { memory.draft = null; memory.selected = ''; drawList(); drawDetail(); }));
         detail.append(actions);
+        if (current && hasChat()) {
+            const who = el('div');
+            const drawWho = () => {
+                const people = inventoryStore()?.people || [];
+                const has = carriersOf(people, current.name);
+                const free = [...new Set([playerName(), ...(getSettings().characters || []).map(c => c.name)].filter(Boolean))].filter(n => !has.some(h => h.name.toLowerCase() === n.toLowerCase()));
+                const card = (n) => (getSettings().characters || []).find(c => String(c.name).toLowerCase() === n.toLowerCase());
+                who.replaceChildren(holdersBox({
+                    holders: has.map(h => ({ id: h.name, name: h.name, note: h.qty > 1 ? `×${h.qty}` : '', page: Boolean(card(h.name)) })), none: 'Nobody in this chat yet.',
+                    others: current.locked ? [] : free.map(n => ({ id: n, name: n })), redraw: drawWho, focus: 'library give item',
+                    open: (n) => goTo('characters', card(n)?.id),
+                    give: (n) => ({ ok: Boolean(giveDbItemFor(n, current, 1)) }),
+                    take: (n) => { takeItemFor(n, current.name, 9999); return { ok: true }; },
+                }));
+            };
+            drawWho();
+            detail.append(who);
+        }
     };
 
-    search.addEventListener('input', () => { memory.search = search.value; drawList(); });
     cat.addEventListener('change', () => { memory.category = cat.value; drawList(); });
     drawList();
     drawDetail();

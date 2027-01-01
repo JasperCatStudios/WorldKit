@@ -524,7 +524,7 @@ export function vectorizeDecision(moduleId, { settings, phoneEnabled = false, ro
         if (!settings?.enabled) fix.push('master');
         if (!settings?.modules?.[moduleId]?.enabled) fix.push('module');
         const reason = sw.state === 'phone-off'
-            ? 'the Phone module itself is off (switch it on under Modules > Phone)'
+            ? 'the Phone module itself is off (switch it on under Phone)'
             : sw.state === 'waiting' ? 'the master switch "Use Vectors" is off' : 'its switch is off';
         return { ...base, action: 'off', fix, message: `${where}: not remembered - ${reason}.` };
     }

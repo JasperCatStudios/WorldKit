@@ -14,7 +14,7 @@ import { PRODUCT_NAME } from './constants.js';
 import { isMov } from './combat-mov.js';
 
 /**
- * Combat, Generic Enemies (fork): the classes of enemy a world has that need no character card.
+ * The Library's Enemies tab (fork): the classes of enemy a world has that need no character card.
  * Each class is a name and the world's own stats (and, if you like, ranks, a weapon and
  * abilities). In the fight window you pick how many of each to face.
  */
@@ -89,14 +89,17 @@ function sourcePicker(sources, first) {
 
 /** Which class is open for editing, so a redraw keeps it open. */
 const openIds = new Set();
+/** Opens one class, the next time the list is drawn, and brings it into sight. */
+export function openEnemy(id) { openIds.add(id); showId = id; }
+let showId = '';
+
 /** Unsaved edits of each class, by world and class, with what was saved when they began. */
 const drafts = new Map();
 
 export function renderGenericEnemies(host, rerender) {
     const type = activeCombatType();
-    host.append(el('h4', 'sillynpc-combat-heading', 'Generic Enemies'));
     if (!type) {
-        host.append(el('p', 'notes', 'Pick world rules for this world in World Management first. Each set of rules keeps its own enemies.'));
+        host.append(el('p', 'notes', 'Pick world rules for this world, under World rules first. Each set of rules keeps its own enemies.'));
         return;
     }
     host.append(el('small', 'notes',
@@ -107,10 +110,10 @@ export function renderGenericEnemies(host, rerender) {
     const addRow = el('div', 'sillynpc-actions snpc-generic-add');
     const nameBox = el('input', 'text_pole');
     nameBox.type = 'text';
-    nameBox.placeholder = 'Class name, e.g. Adjuchas';
+    nameBox.placeholder = 'Name, e.g. Adjuchas';
     const sources = copySources(type);
     const copyFrom = sourcePicker(sources, "Start from the world's defaults");
-    const add = el('button', 'menu_button', 'Add a class');
+    const add = el('button', 'menu_button', '+ New enemy');
     add.type = 'button';
     add.disabled = classes.length >= MAX_GENERIC_CLASSES;
     add.addEventListener('click', () => {
@@ -138,12 +141,15 @@ export function renderGenericEnemies(host, rerender) {
     }
 
     if (!classes.length) {
-        host.append(el('p', 'notes', 'No classes yet.'));
+        host.append(el('p', 'notes', 'No enemies yet.'));
         return;
     }
     const list = el('div', 'snpc-generic-list');
     for (const cls of classes) list.append(classEditor(type, cls, rerender, sources));
     host.append(list);
+    const at = classes.findIndex(c => c.id === showId);
+    showId = '';
+    if (at >= 0) setTimeout(() => list.children[at]?.scrollIntoView?.({ block: 'start' }), 0);
 }
 
 /** One class, folded: its name and a summary, and when opened every number it has. Save keeps the edits. */

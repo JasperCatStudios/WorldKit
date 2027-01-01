@@ -21,12 +21,34 @@
         <button type="button" class="sillynpc-tab" data-tab="lore" role="tab">
             <i class="fa-solid fa-book-open"></i> <span>Lore &amp; Scenes</span>
         </button>
-        <div class="sillynpc-tab-group" role="presentation">World and play</div>
+        <div class="sillynpc-tab-group" role="presentation">World</div>
         <button type="button" class="sillynpc-tab" data-tab="systems" role="tab">
-            <i class="fa-solid fa-earth-europe"></i> <span>World Management</span>
+            <i class="fa-solid fa-earth-europe"></i> <span>Worlds</span>
         </button>
-        <button type="button" class="sillynpc-tab" data-tab="modules" role="tab">
-            <i class="fa-solid fa-puzzle-piece"></i> <span>Modules</span>
+        <button type="button" class="sillynpc-tab" data-tab="rules" role="tab">
+            <i class="fa-solid fa-scale-balanced"></i> <span>World rules</span>
+        </button>
+        <button type="button" class="sillynpc-tab" data-tab="library" role="tab">
+            <i class="fa-solid fa-book"></i> <span>Library</span>
+        </button>
+        <button type="button" class="sillynpc-tab" data-tab="wiki" role="tab">
+            <i class="fa-solid fa-globe"></i> <span>Make from a wiki</span>
+        </button>
+        <div class="sillynpc-tab-group" role="presentation">Play</div>
+        <button type="button" class="sillynpc-tab" data-tab="phone" role="tab">
+            <i class="fa-solid fa-mobile-screen-button"></i> <span>Phone</span>
+        </button>
+        <button type="button" class="sillynpc-tab" data-tab="games" role="tab">
+            <i class="fa-solid fa-gamepad"></i> <span>Games</span>
+        </button>
+        <button type="button" class="sillynpc-tab" data-tab="combat" role="tab">
+            <i class="fa-solid fa-khanda"></i> <span>Combat</span>
+        </button>
+        <button type="button" class="sillynpc-tab" data-tab="activities" role="tab">
+            <i class="fa-solid fa-seedling"></i> <span>Activities</span>
+        </button>
+        <button type="button" class="sillynpc-tab" data-tab="scene" role="tab">
+            <i class="fa-solid fa-map-location-dot"></i> <span>Scene</span>
         </button>
         <div class="sillynpc-tab-group" role="presentation">Look</div>
         <button type="button" class="sillynpc-tab" data-tab="appearance" role="tab">
@@ -34,6 +56,9 @@
         </button>
         <button type="button" class="sillynpc-tab" data-tab="writing" role="tab">
             <i class="fa-solid fa-pen-nib"></i> <span>Writing Rules</span>
+        </button>
+        <button type="button" class="sillynpc-tab" data-tab="voices" role="tab">
+            <i class="fa-solid fa-volume-high"></i> <span>Voices</span>
         </button>
         <div class="sillynpc-tab-group" role="presentation">Setup</div>
         <button type="button" class="sillynpc-tab" data-tab="connections" role="tab">
@@ -63,8 +88,40 @@
         <div id="sillynpc-editor-view" style="display: none;"></div>
     </div>
 
-    <div class="sillynpc-tab-panel" data-panel="modules" style="display: none;">
-        <div id="sillynpc-modules-view"></div>
+    <div class="sillynpc-tab-panel" data-panel="phone" style="display: none;">
+        <div id="sillynpc-phone-view"></div>
+    </div>
+
+    <div class="sillynpc-tab-panel" data-panel="games" style="display: none;">
+        <div id="sillynpc-games-view"></div>
+    </div>
+
+    <div class="sillynpc-tab-panel" data-panel="combat" style="display: none;">
+        <div id="sillynpc-combat-view"></div>
+    </div>
+
+    <div class="sillynpc-tab-panel" data-panel="activities" style="display: none;">
+        <div id="sillynpc-activities-view"></div>
+    </div>
+
+    <div class="sillynpc-tab-panel" data-panel="scene" style="display: none;">
+        <div id="sillynpc-scene-view"></div>
+    </div>
+
+    <div class="sillynpc-tab-panel" data-panel="voices" style="display: none;">
+        <div id="sillynpc-voices-view"></div>
+    </div>
+
+    <div class="sillynpc-tab-panel" data-panel="rules" style="display: none;">
+        <div id="sillynpc-rules-view"></div>
+    </div>
+
+    <div class="sillynpc-tab-panel" data-panel="library" style="display: none;">
+        <div id="sillynpc-library-view"></div>
+    </div>
+
+    <div class="sillynpc-tab-panel" data-panel="wiki" style="display: none;">
+        <div id="sillynpc-wiki-view"></div>
     </div>
 
     <div class="sillynpc-tab-panel" data-panel="appearance" style="display: none;">

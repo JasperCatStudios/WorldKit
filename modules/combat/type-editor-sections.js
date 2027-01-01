@@ -266,7 +266,7 @@ export function buildDataSections(draft, touch) {
         ],
     }));
     gearBox.append(recordList({
-        title: 'Named weapons', help: 'A catalogue of named weapons a character can be given (the Armoury lists these).',
+        title: 'Named weapons', help: 'A catalogue of named weapons a character can be given (the Library lists these).',
         list: gmake('catalogue'), peek: gpeek('catalogue'), onChange: touch, idFromLabel: false, addLabel: 'Add a named weapon', empty: 'No named weapons.',
         name: (r) => r.name || r.id,
         make: () => ({ id: '', name: '', kind: kindOptions()[0]?.value || '', tier: '', desc: '' }),

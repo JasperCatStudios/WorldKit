@@ -96,11 +96,11 @@ export const PROMPTS = [
         id: 'knives',
         key: 'knivesPrompt',
         label: 'Knives: Suggestion Instructions',
-        home: 'Modules',
+        home: 'Combat',
         help: 'The system prompt of the request behind "Suggest knives" on a character\'s Knives tab. The character\'s name, '
             + 'your theme, their profile text and the twists they already have are added after it. Keep the numbered-list '
             + 'reply format, which is how the answer is read. Empty uses the built-in. (How the twists reach the story is set '
-            + 'under Modules, Combat.)',
+            + 'on the Combat page.)',
         recommended: () => KNIVES_SYSTEM,
         emptyNote: 'The built-in instructions are sent.',
     },

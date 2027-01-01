@@ -1,3 +1,4 @@
+import { abilityHolders } from './ui-library-holders.js';
 import { MOVES, isMove } from './combat-moves.js';
 import { validateExpr } from './combat-formula.js';
 import { validateAbilities, MAX_ABILITIES } from './combat-abilities.js';
@@ -13,7 +14,7 @@ import { PRODUCT_NAME } from './constants.js';
 import { buildAbilityIcon } from './ui-faction.js';
 /**
  * Abilities on screen (fork): a picker for the character page, sorted by category, and the
- * editor for making and changing them, which lives in the Combat tab.
+ * editor for making and changing them, which is the Library's Techniques tab.
  *
  * Only the abilities of the world type being looked at are ever shown: Fire Emblem's and
  * Bleach's are separate lists, and nothing here mixes them.
@@ -133,7 +134,6 @@ export function abilityPicker(type, held, onChange, view = null) {
 let editingType = '';
 let selected = '';
 let draft = null;
-let filter = '';
 
 const field = (label, input, hint) => {
     const wrap = el('label', 'snpc-aed-field');
@@ -146,30 +146,41 @@ function typeOptions() {
     return allTypes().filter(t => t.errors.length === 0 || t.type.builtin).map(t => t.type);
 }
 
+/** Opens one technique, the next time the editor is drawn. */
+export function openAbility(id) {
+    const type = activeCombatType();
+    const found = type?.abilities?.find(a => a.id === id);
+    if (!found) return;
+    editingType = type.id;
+    selected = id;
+    draft = structuredClone(found);
+    delete draft.source;
+}
+
+/** Whether "More fields" is open, kept while going from one technique to the next. */
+let moreOpen = false;
+
 /** Renders the ability editor into a host. `rerender` redraws the whole Combat pane. */
 export function renderAbilityEditor(host, rerender) {
-    // Follows the world rules in use, like every Combat tab; they are picked in World Management.
+    // Follows the world rules in use, like every Combat tab; they are picked under World rules.
     const active = activeCombatType();
     const type = active && typeOptions().find(t => t.id === active.id);
-    if (!type) { host.append(el('p', 'notes', 'Pick world rules for this world in World Management first. Each set of rules keeps its own techniques.')); return; }
+    if (!type) { host.append(el('p', 'notes', 'Pick world rules for this world, under World rules first. Each set of rules keeps its own techniques.')); return; }
     if (editingType !== type.id) { editingType = type.id; selected = ''; draft = null; }
     const list = type.abilities || [];
 
     const redraw = () => { host.replaceChildren(); renderAbilityEditor(host, rerender); };
 
     const bar = el('div', 'snpc-aed-bar');
-    const search = el('input', 'text_pole');
-    search.placeholder = 'Find an ability';
-    search.value = filter;
     const add = el('button', 'menu_button', '+ New technique');
     add.type = 'button';
     add.addEventListener('click', () => {
         selected = '';
-        draft = normalizeAbility({ id: freeId(list, 'new_ability'), label: 'New ability', category: 'General', kind: 'active', power: 5 });
+        draft = normalizeAbility({ id: freeId(list, 'new_ability'), label: 'New technique', category: 'General', kind: 'active', power: 5 });
         draft.__new = true;
         redraw();
     });
-    bar.append(search, add);
+    bar.append(add);
     host.append(bar);
 
     const cols = el('div', 'snpc-aed');
@@ -181,9 +192,8 @@ export function renderAbilityEditor(host, rerender) {
     // The list, by category, for this world type only.
     const drawList = () => {
         side.replaceChildren();
-        const q = filter.trim().toLowerCase();
         for (const { category, items } of groupByCategory(list)) {
-            const shown = items.filter(a => !q || `${a.label} ${category}`.toLowerCase().includes(q));
+            const shown = items;
             if (!shown.length) continue;
             side.append(el('div', 'snpc-aed-cat', `${category} (${shown.length})`));
             for (const a of shown) {
@@ -214,14 +224,13 @@ export function renderAbilityEditor(host, rerender) {
                 side.append(row);
             }
         }
-        if (!side.childElementCount) side.append(el('p', 'notes', list.length ? 'Nothing matches.' : 'No abilities yet. Make the first one.'));
+        if (!side.childElementCount) side.append(el('p', 'notes', 'No techniques yet. Make the first one.'));
     };
-    search.addEventListener('input', () => { filter = search.value; drawList(); });
     drawList();
 
     // The form.
     if (!draft) {
-        form.append(el('p', 'notes', 'Pick an ability to edit it, or make a new one. Changes to built-in abilities are kept separately and can be reset.'));
+        form.append(el('p', 'notes', 'Pick a technique to see and change it, or make a new one. Changes to built-in techniques are kept separately and can be reset.'));
         return;
     }
     const a = draft;
@@ -337,19 +346,33 @@ export function renderAbilityEditor(host, rerender) {
         groups.heal.style.display = (k === 'defensive' || (passive && t !== 'attack')) ? '' : 'none';
         if (passive) groups.dmg.style.display = t === 'attack' ? '' : 'none';
     };
-    kind.addEventListener('change', showKind);
-    trigger.addEventListener('change', showKind);
+    const show = () => {
+        showKind();
+        const n = [...rest.children].filter(x => x.style.display !== 'none').length;
+        moreWords.textContent = `More fields (${n})`;
+        moreBox.style.display = n ? '' : 'none';
+    };
+    kind.addEventListener('change', show);
+    trigger.addEventListener('change', show);
 
     const head = el('div', 'snpc-aed-title');
-    head.append(el('b', '', isNew ? 'New ability' : a.label));
+    head.append(el('b', '', isNew ? 'New technique' : a.label));
     if (!isNew) head.append(el('small', 'notes', source === 'custom' ? 'yours' : source === 'edited' ? 'built-in, edited' : 'built-in'));
     form.append(head, cats);
     const g1 = el('div', 'snpc-aed-grid');
     g1.append(field('Name', label), field('Category', category), field('Kind', kind));
     form.append(g1, field('Description', desc));
     const g2 = el('div', 'snpc-aed-grid');
-    g2.append(groups.trigger, groups.chance, groups.below, groups.prof, groups.power, groups.pool, groups.amount, groups.dmg, groups.missing, groups.drain, groups.ignoreDef, groups.proc, groups.payout, groups.bind, groups.area, groups.reach, groups.block, groups.store, groups.heal, groups.counter, groups.buff, groups.move, groups.again);
+    g2.append(groups.trigger, groups.chance, groups.prof, groups.power, groups.pool, groups.amount, groups.block, groups.heal, groups.buff, groups.move, groups.again);
     form.append(g2);
+    const rest = el('div', 'snpc-aed-grid');
+    rest.append(groups.below, groups.dmg, groups.missing, groups.drain, groups.ignoreDef, groups.proc, groups.payout, groups.bind, groups.area, groups.reach, groups.store, groups.counter);
+    const moreBox = el('details', 'snpc-gear-more');
+    moreBox.open = moreOpen;
+    moreBox.addEventListener('toggle', () => { moreOpen = moreBox.open; });
+    const moreWords = el('summary', '', 'More fields');
+    moreBox.append(moreWords, rest);
+    form.append(moreBox);
     const needsBox = el('details', 'snpc-gear-more');
     needsBox.open = Boolean(a.needs);
     needsBox.append(el('summary', '', 'Needs gear (optional)'));
@@ -362,7 +385,7 @@ export function renderAbilityEditor(host, rerender) {
     );
     needsBox.append(g3);
     form.append(needsBox);
-    showKind();
+    show();
 
     const problems = el('div', 'snpc-aed-problems');
     form.append(problems);
@@ -432,4 +455,11 @@ export function renderAbilityEditor(host, rerender) {
     cancel.addEventListener('click', () => { draft = null; selected = ''; redraw(); });
     buttons.append(cancel);
     form.append(buttons);
+    // What is typed above is not saved by giving it to someone, so it stays typed.
+    if (!isNew) {
+        const who = el('div');
+        const drawWho = () => who.replaceChildren(abilityHolders(type, a, drawWho));
+        drawWho();
+        form.append(who);
+    }
 }

@@ -2854,10 +2854,6 @@ i.fa, i.fas, i.fa-solid, i.fa-regular, i.fa-brands,
 .sillynpc-switch input:checked + .sillynpc-switch-slider::before { transform: translateX(18px); }
 
 /* ---- Fork additions: tabs inside the Modules tab ---- */
-.sillynpc-subtabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--SmartThemeBorderColor, #444); margin: 4px 0 12px; }
-.sillynpc-subtab { background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 14px; cursor: pointer; color: inherit; opacity: .7; font: inherit; }
-.sillynpc-subtab:hover { opacity: 1; }
-.sillynpc-subtab.active { opacity: 1; border-bottom-color: var(--sillynpc-accent, #4c9); font-weight: bold; }
 .sillynpc-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .sillynpc-subpane > .notes:first-child { margin-top: 0; }
 .sillynpc-module-panel { margin: 0 !important; padding: 0 !important; }
@@ -4638,6 +4634,40 @@ body.wk-tag-filter-on #chat .sillynpc-sfx-chip.is-missing {
 .snpc-idb-bar select { flex: 0 1 220px; }
 .snpc-idb-primary { border-color: var(--sillynpc-accent) !important; color: var(--sillynpc-accent-text, var(--sillynpc-accent)) !important; font-weight: 600; }
 .snpc-idb-tag { font-size: var(--sillynpc-text-xs); padding: 1px 8px; border-radius: 99px; border: 1px solid var(--sillynpc-border); color: var(--sillynpc-fg-secondary); white-space: nowrap; }
+.snpc-linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--sillynpc-accent, #4c9); text-decoration: underline; cursor: pointer; }
+.snpc-combat-tolib { display: flex; flex-wrap: wrap; gap: 6px; }
+.snpc-lib-find { width: 100%; margin: 4px 0 10px; }
+.snpc-lib-body { margin-top: 12px; text-align: left; }
+.snpc-lib-body :is(.snpc-aed, .snpc-aed-form, .snpc-aed-list, summary, label, .sillynpc-combat-field, .sillynpc-combat-heading) { text-align: left; }
+.snpc-lib-head { margin: 18px 0 8px; text-align: left; }
+@media (max-width: 760px) { [data-panel="library"] .sillynpc-charview-tab { padding-left: 9px; padding-right: 9px; } }
+.snpc-lib-results { display: flex; flex-direction: column; gap: 4px; }
+.snpc-lib-result { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+    background: color-mix(in srgb, currentColor 5%, transparent); border: 1px solid var(--SmartThemeBorderColor, #444); border-radius: 8px; }
+.snpc-lib-result:hover, .snpc-lib-result:focus-visible { border-color: var(--sillynpc-accent, #4c9); }
+.snpc-lib-result-words { display: flex; flex-direction: column; min-width: 0; }
+.snpc-lib-result-words small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snpc-lib-holders { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--SmartThemeBorderColor, #444); }
+.snpc-lib-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.snpc-lib-chip { display: inline-flex; align-items: center; border: 1px solid var(--SmartThemeBorderColor, #444); border-radius: 999px; overflow: hidden; }
+.snpc-lib-chip button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 5px 4px 5px 12px; min-height: 32px; }
+.snpc-lib-chip .snpc-lib-chip-off { padding: 5px 12px 5px 6px; opacity: 0.7; }
+.snpc-lib-chip button:not(:disabled):hover { color: var(--sillynpc-accent, #4c9); opacity: 1; }
+.snpc-lib-chip button:disabled { cursor: default; }
+.snpc-lib-holders > .snpc-lib-give { width: auto; min-width: 11em; margin: 0; }
+.snpc-lib-weapon { border: 1px solid var(--SmartThemeBorderColor, #444); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; }
+.snpc-lib-weapon > summary { cursor: pointer; }
+.snpc-lib-weapon > summary > * { margin-right: 8px; vertical-align: middle; }
+.snpc-lib-weapon[open] > summary { margin-bottom: 8px; }
+.wk-wiki, .wk-wiki .notes { text-align: left; }
+.wk-wiki-step > .notes { display: block; margin: 4px 0; }
+.snpc-lib-body .snpc-generic-add { justify-content: flex-start; flex-wrap: wrap; }
+.snpc-lib-body .snpc-generic-add .text_pole { flex: 1 1 200px; width: auto; }
+.wk-wiki-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
+.wk-wiki-steps button { display: flex; align-items: center; gap: 8px; padding: 7px 14px; font: inherit; color: inherit; background: none; border: 1px solid var(--SmartThemeBorderColor, #444); border-radius: 999px; cursor: pointer; }
+.wk-wiki-steps button:disabled { opacity: 0.5; cursor: default; }
+.wk-wiki-steps button[aria-current] { border-color: var(--sillynpc-accent, #4c9); font-weight: bold; }
+.wk-wiki-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; }
 .snpc-idb-cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--sillynpc-space-lg); align-items: start; }
 @media (max-width: 760px) { .snpc-idb-cols { grid-template-columns: minmax(0, 1fr); } }
 .snpc-idb-list { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow-y: auto; padding-right: 4px; }

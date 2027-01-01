@@ -44,7 +44,7 @@ export async function ttsStatus() {
             : { ready: false, reason: 'ElevenLabs gave no voices. The key is set in the SillyTavern TTS extension panel (choose ElevenLabs there once). Reload the page after adding it, and check the server console.' };
     }
     if (!await alltalkReady()) {
-        return { ready: false, reason: `${engine === 'chatterbox' ? 'Chatterbox' : 'AllTalk'} is not answering. Check its address under Voices in the Modules or Writing Rules settings, and that it is running.` };
+        return { ready: false, reason: `${engine === 'chatterbox' ? 'Chatterbox' : 'AllTalk'} is not answering. Check its address under Voices in the WorldKit menu, and that it is running.` };
     }
     return { ready: true, reason: '' };
 }

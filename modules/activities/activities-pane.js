@@ -235,7 +235,7 @@ export function renderActivitiesPane(pane, { head, makeSwitch } = {}) {
     pane.append(row('World preset', presetSel, 'A preset says which activities a world has and what they are called. With none, Generic is used.'), note);
 
     // Explore's maps belong to the Scene's places now.
-    pane.append(el('p', 'notes', 'Explore\'s maps are part of the Scene module now: Modules, Scene, Explore maps.'));
+    pane.append(el('p', 'notes', 'Explore\'s maps are part of the Scene module now: Scene, Explore maps.'));
 
     // Your own activities: add an activity file and it is registered for you.
     const scriptsHost = el('div');

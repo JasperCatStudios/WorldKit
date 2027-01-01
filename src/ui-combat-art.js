@@ -17,7 +17,7 @@ import { PRODUCT_NAME } from './constants.js';
 import { foldMenu, unfoldMenu } from './menu-fold.js';
 
 /**
- * Modules, Combat, Combat Art (fork).
+ * Combat, Combat Art (fork).
  *
  *   Pictures   pick a person, and their moments and abilities show as tiles. Tap an empty tile to add its picture,
  *              a full one to replace it or add another; Add several saves a batch named after the moments. Every

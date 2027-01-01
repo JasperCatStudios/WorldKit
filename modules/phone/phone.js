@@ -456,7 +456,7 @@ const L = {
         api_nomodel: 'the provider has no model {m}', api_unreach: 'Cannot reach {url}',
         title: 'Phone', hdr: 'RPG Phone',
         ph: 'Type a message…', caption_ph: 'Add a caption…', pend_remove: 'Remove', roster: 'Contacts', no_chars: 'No characters available.',
-        power_off: 'Power off', power_on: 'Power on', power_is_off: 'The phone is off', set_power: 'Switched on',
+        power_off: 'Power off', power_on: 'Power on', power_is_off: 'The phone is off', set_power: 'Phone is powered on in the story',
         power_hint: 'While the phone is off, nobody texts or posts, and nothing from it is added to the story. Your chats are kept.',
         set_enable: 'Enable the phone', set_lang: 'Language', set_api: 'API',
         set_url: 'URL — https://openrouter.ai/api/v1', set_key: 'API key', set_model: 'Model — e.g. google/gemma-4-31b-it', set_temp: 'Temperature',

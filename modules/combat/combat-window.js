@@ -61,7 +61,7 @@ import { PRODUCT_NAME } from '../../src/constants.js';
  * The combat button, in the same corner row as the phone and the games (fork).
  *
  * It opens a small window: pick who you are fighting, spar or fight for real, and play the
- * turns. The numbers come from the world type picked under Modules → Combat. Pools are written
+ * turns. The numbers come from the world type picked under Combat. Pools are written
  * back onto a character who already has combat data. Someone running on the type's defaults
  * is not given a sheet just for stepping into a fight.
  */
@@ -203,7 +203,7 @@ function awardXp() {
         if (out.levelsGained) ups.push({ name: fighter.name, from: out.level - out.levelsGained, level: out.level });
     }
     saveSettings();
-    // The level-ups go to the story on their own, with their own wording and placement (Modules, Combat). Several fights
+    // The level-ups go to the story on their own, with their own wording and placement (Combat). Several fights
     // before one reply are merged into ONE listing (the same person growing twice is one name), not one sentence per fight.
     if (ups.length) {
         if (!resultStatus('levelup').pending) waitingUps = new Map();
@@ -584,7 +584,7 @@ function drawBattle(body) {
         end.append(el('p', 'snpc-fight-end', outcomeWord(state)));
         for (const line of xpLines()) end.append(el('small', 'snpc-fight-xp', line));
         end.append(el('small', 'notes', session.posting ? 'Keeping the combat result...'
-            : session.reported ? (session.kept ? (resultStatus('combat').pending ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result went to the story.') : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
+            : session.reported ? (session.kept ? (resultStatus('combat').pending ? 'The combat result is waiting to go to the story (Combat has the settings).' : 'The combat result went to the story.') : 'The combat result is not being sent to the story (it is off in Combat).')
             : 'The combat result has not been kept.'));
         const fallen = fallenBox();
         if (fallen) end.append(fallen);
@@ -845,9 +845,9 @@ function drawSetup(body) {
     const { player, foes, suggested } = type ? roster() : {};
     // Generic enemies (fork): classes with no character card, picked by how many of each.
     const classes = type ? genericClasses(type.id) : [];
-    const problem = !type ? 'Pick world rules for this world in World Management, then come back.'
+    const problem = !type ? 'Pick world rules for this world, under World rules, then come back.'
         : !player ? 'There is no persona to fight as yet.'
-            : !foes.length && !classes.length ? 'There are no characters to fight. You can also add generic enemies under Modules, Combat, Generic Enemies.' : '';
+            : !foes.length && !classes.length ? 'There are no characters to fight. You can also add generic enemies in the Library, under Enemies.' : '';
     if (problem) { ready = null; body.append(el('p', 'notes', problem)); return; }
 
     { const warn = buildPersonaWarning(); if (warn) body.append(warn); }
@@ -981,7 +981,7 @@ function drawSetup(body) {
         const label = el('label', 'snpc-fight-field', 'Add a generic enemy');
         const full = foeRecords.length >= MAX_GENERIC_SIDE;
         const select = el('select', 'text_pole');
-        select.append(new Option(!classes.length ? 'None yet: make some under Modules, Combat, Enemies' : full ? `Their side is full (${MAX_GENERIC_SIDE})` : 'Pick a type of enemy...', ''));
+        select.append(new Option(!classes.length ? 'None yet: make some in the Library, under Enemies' : full ? `Their side is full (${MAX_GENERIC_SIDE})` : 'Pick a type of enemy...', ''));
         // Bosses are a group of their own under the ordinary ones.
         const option = (c) => { const o = new Option(c.boss ? `${c.name} (boss)` : c.name, c.id); o.title = c.note || ''; return o; };
         select.append(...classes.filter(c => !c.boss).map(option));
@@ -1235,7 +1235,7 @@ export function missionFightOpen(token, show = false) {
 export async function beginMissionFight(m) {
     if (session && !session.state.over) return { ok: false, reason: 'There is still a fight going on in the Combat window. Finish it first.' };
     const type = activeCombatType();
-    if (!type) return { ok: false, reason: 'Pick world rules for this world in World Management first.' };
+    if (!type) return { ok: false, reason: 'Pick world rules for this world, under World rules first.' };
     const bare = withoutSheet(type, m.party.map(p => p.record));
     if (bare.length) return { ok: false, reason: `${bare.map(r => r.name || 'You').join(', ')} needs a combat sheet for this world first.` };
     armPeople(type, m.party.map(p => p.record));
@@ -1417,7 +1417,7 @@ function drawWatch(body) {
         end.append(el('p', 'snpc-fight-end', outcomeWord(state)));
         for (const line of xpLines()) end.append(el('small', 'snpc-fight-xp', line));
         end.append(el('small', 'notes', session.posting ? 'Keeping the combat result...'
-            : session.reported ? (session.kept ? (resultStatus('combat').pending ? 'The combat result is waiting to go to the story (Modules, Combat has the settings).' : 'The combat result went to the story.') : 'The combat result is not being sent to the story (it is off in Modules, Combat).')
+            : session.reported ? (session.kept ? (resultStatus('combat').pending ? 'The combat result is waiting to go to the story (Combat has the settings).' : 'The combat result went to the story.') : 'The combat result is not being sent to the story (it is off in Combat).')
             : 'The combat result has not been kept.'));
         const fallen = fallenBox();
         if (fallen) end.append(fallen);

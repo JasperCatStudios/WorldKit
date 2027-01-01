@@ -17,7 +17,7 @@ import { renderSpriteSection } from './ui-scene-sprites.js';
 import { syncSceneSprites } from './scene-sprites.js';
 
 /**
- * The Scene pane on the Modules tab (fork). Draws only: the rules are in scene-locations.js and scene-core.js, the
+ * The Scene pane on its page (fork). Draws only: the rules are in scene-locations.js and scene-core.js, the
  * SillyTavern side in scene-state.js.
  *
  * The location map is a form edited in place. Typing saves as typed and never redraws the list; the list is redrawn

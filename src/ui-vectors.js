@@ -299,7 +299,7 @@ function moduleToggle(moduleId, onChange, label) {
         wrap.append(note);
     } else if (sw.state === 'phone-off') {
         wrap.classList.add('is-waiting');
-        wrap.append(el('div', 'snpc-vec-waiting', 'Ticked, but waiting for the Phone module itself (Modules > Phone).'));
+        wrap.append(el('div', 'snpc-vec-waiting', 'Ticked, but waiting for the Phone module itself (Phone).'));
     }
     return wrap;
 }
@@ -368,7 +368,7 @@ function renderPanel(p) {
     if (!data.on) badge.title = data.badge?.reason === 'module switch is off'
         ? `Switch on "Use Vectors for ${meta.label}" inside this panel or in the Vectors tab.`
         : data.badge?.reason === 'the Phone module is off'
-            ? 'Switch the Phone module on under Modules > Phone; while it is off nothing of it is remembered.'
+            ? 'Switch the Phone module on under Phone; while it is off nothing of it is remembered.'
             : 'The master switch "Use Vectors" in the Worldkit menu, Vectors tab, is off.';
     summary.append(badge);
     // The master switch is the one people cannot find: it can be flipped right here.
@@ -392,7 +392,7 @@ function renderPanel(p) {
             warn.append(el('span', '', 'The master switch "Use Vectors" is off, so nothing here is remembered or sent, even with the switch below ticked.'), masterOnButton());
             body.append(warn);
         } else if (data.badge?.reason === 'the Phone module is off') {
-            body.append(el('p', 'snpc-vec-warn', 'The Phone module is off, so nothing of the phone is remembered or sent. Switch it on under Modules > Phone.'));
+            body.append(el('p', 'snpc-vec-warn', 'The Phone module is off, so nothing of the phone is remembered or sent. Switch it on under Phone.'));
         }
         body.append(moduleToggle(moduleId, p.render));
         body.append(sourceLine(moduleId));
@@ -401,7 +401,7 @@ function renderPanel(p) {
         if (moduleId !== 'spark') body.append(amountControl(p.render));
         body.append(memorySize(moduleId, p.render));
         body.append(advancedBox(`panel:${moduleId}`, recallNumber(moduleId, p.render), moduleId === 'spark' ? null : ownAmountNumber(moduleId, p.render),
-            moduleId === 'spark' ? null : el('p', 'notes', moduleId === 'rivalry' ? 'Where the block goes in the story is set with the shared history (Combat > History).' : 'Where it goes in the story is set in the Vectors tab, under Advanced.')));
+            moduleId === 'spark' ? null : el('p', 'notes', moduleId === 'rivalry' ? 'Where the block goes in the story is set with the shared history (Combat > Story results).' : 'Where it goes in the story is set in the Vectors tab, under Advanced.')));
     }
     if (byPerson(moduleId)) {
         const contacts = moduleScopes(moduleId);
@@ -914,7 +914,7 @@ function renderModuleTab(body, moduleId, rerender, live = true) {
     // Visible: the switch above, and for the phone its memory size. "How much" is shared, at the
     // top of the menu.
     if (moduleId === 'spark') body.append(el('p', 'notes', 'What comes back goes into that person\'s own request on the phone, usually a few hundred tokens.'));
-    else body.append(el('p', 'notes', `How much comes back is "History brought back, total", at the top of this menu, shared by every kind that is on.${moduleId === 'rivalry' ? ' How many records each person gets, and where the block goes, are set with the shared history (Combat > History).' : ''}`));
+    else body.append(el('p', 'notes', `How much comes back is "History brought back, total", at the top of this menu, shared by every kind that is on.${moduleId === 'rivalry' ? ' How many records each person gets, and where the block goes, are set with the shared history (Combat > Story results).' : ''}`));
     body.append(memorySize(moduleId, rerender));
 
     // Everything else, closed by default.
@@ -989,7 +989,7 @@ function renderGeneralTab(body, rerender) {
         buildSettingNumber({ store: STORE, key: 'batchSize', label: 'Entries Per Request', suffix: 'entries', help: 'How many entries go to Ollama in one call while remembering, 1 to 50.' }),
     ));
     body.append(el('p', 'notes', 'Rivalry, games, fights, Buzz and Spark are remembered per chat (Spark for each person by themselves); phone texts per contact, like the phone\'s threads, and only while the Phone module is on. '
-        + 'The same lists are also under Combat > History (rivalry record, fight talk), Modules > Games and the Phone settings. Stored by SillyTavern under data/<user>/vectors/ollama/sillynpc_*.'));
+        + 'The same lists are also under Combat > Story results (rivalry record, fight talk), Games and the Phone settings. Stored by SillyTavern under data/<user>/vectors/ollama/sillynpc_*.'));
 }
 
 /** The Vectors tab in the Worldkit menu. */

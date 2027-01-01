@@ -9,7 +9,7 @@ import { paintGround, tileClass } from './combat-map.js';
 import { ask } from './map-figures.js';
 
 /**
- * Modules, Combat, Battle maps (fork): draw a battlefield of your own, or mark where the woods, water and walls are on a
+ * Combat, Battle maps (fork): draw a battlefield of your own, or mark where the woods, water and walls are on a
  * picture. Every stroke is saved as it ends. The maps that come with the module are changed by copying them.
  */
 

@@ -1,6 +1,6 @@
 # Activities
 
-It is switched on by default. **Activities on** in **Modules, Activities** turns the whole thing off, button included. Something not right? See [how to report a bug](REPORTING-BUGS.md).
+It is switched on by default. **Activities on** in **Activities** turns the whole thing off, button included. Something not right? See [how to report a bug](REPORTING-BUGS.md).
 
 Activities is a hub (the green floating button) of things to do with a character, or alone. Finished activities can earn skill XP and cost a little energy.
 
@@ -36,7 +36,7 @@ Every activity has a highlighted **What to do** box at the top. It always says t
 - **Moving Targets:** targets run along rails, pop up, swing on ropes and fly past. Tap or click them, or steer a crosshair with the arrow keys and press Space. The middle scores most, small ones far away are worth more, gold ones three times as much. Leave the friendly one alone: it costs 50 points. Five hits fill **Focus** (F), which slows time for a few seconds, and the last targets come together. Your partner watches from the corner and reacts. Each world has its own range and targets, all drawn by WorldKit; painted backdrops from the Content Kit replace the drawn scenery when you have them.
 - **Archery Range** (Kidō Range in Bleach): ten shots against your partner, first at a standing target, then in wind, then at targets that move, and one long shot that counts three times. Fire Emblem has a longbow and fire magic, Bleach Kidō (a cero works the same way) and a spirit bow, Black Clover light arrows, Attack on Titan a rifle. Fire burns the target. **Three ways to aim:** *Point and hold* (move the sight, hold to draw, let go), *Pull back* (press on the target and pull the string back) and *Two taps* (stop a moving line, then another: one finger or one key is enough). **Aim help** makes a shot land where you point, so only the wind is left; off, you judge the drop by the marks. Your sheet counts: handling steadies your hand, speed draws faster, the third stat holds a full draw for longer; your partner shoots as well as their own sheet says. It trains the skill (Bow, Reason, Kidō, Cero, Archery, Mana Control, Marksmanship) and slowly a stat. No pictures are needed; the Content Kit's painted backdrops go behind the lane when they are there.
 - **Ring Flight** (Flying and Riding in Fire Emblem, Flash Step Run in Bleach): steer through a small country and collect the rings before time runs out, or race two laps against your partner. Fire Emblem has a pegasus, a wyvern and a horse; Black Clover a broom and a horse; Bleach flash step; Attack on Titan the ODM gear and a horse; any other world a glider and a horse. Drag to steer on a phone; arrow keys or W A S D, Space and Shift on a computer. **Your combat sheet counts:** speed, handling and a third stat make you faster, sharper in the turns and able to hurry for longer, your rank gives a little more reach, and your partner's own sheet decides how fast they race. Each run trains the skill (Flying, Riding, Broom Flight, Hohō, ODM Mobility, Mounted Work), and good runs slowly raise the stat itself, at most one point a day (**Good runs train stats** in the Activities settings turns that off). Your partner's portrait sits on their figure's head; without one they wear a hood. The country is drawn by WorldKit and needs WebGL, which nearly every browser has.
-- **Rhythm Duel:** a sparring bout to a beat. Strikes come from four sides: press the way each one points as it lands, and let the feints pass. It keeps its own beat, or plays to a song of yours: add songs under **Modules, Activities, Music and sound, Music folder**, then choose one on the setup screen. Each world has its own fighting styles, which decide the skill it trains.
+- **Rhythm Duel:** a sparring bout to a beat. Strikes come from four sides: press the way each one points as it lands, and let the feints pass. It keeps its own beat, or plays to a song of yours: add songs under **Activities, Music and sound, Music folder**, then choose one on the setup screen. Each world has its own fighting styles, which decide the skill it trains.
 - **Signs in a Row** (Tome Recitation, Kidō Incantation, and with Black Clover's or Attack on Titan's signs in those worlds): signs light up one after another. Repeat them, and the chain grows by one, up to twelve times. Three mistakes end it.
 - **Survival Dodge** (Mock Battle Gauntlet, Cero Barrage): stay out of everything that comes for 75 seconds. Each thing is shown in yellow before it is there, and only the red dot can be hit.
 - **Quest Run:** run, jump and climb with a job to do, and every world has its own. **Fire Emblem, Village Rescue:** reach the villages before they burn and lead the people to the gate. **Bleach, Soul Burial:** send lost souls on before they become Hollows, with a flash step to cross the air. **Black Clover, Dungeon Relic:** find three keystones, take the relic and fly out on the broom while the dungeon falls in behind you. **Attack on Titan, Relay Across the District:** carry orders from post to post, swinging on the gear while the gas lasts. Other worlds lead lost travellers home. The road is put together anew for every run.
@@ -174,7 +174,7 @@ The exam is for the **next rank** of one skill. It is a short run of that skill'
 
 ### Who can examine
 
-A world decides who may set the exam. Under **Modules, Activities, Customize an activity, Wording, People and exams**, pick **Who may examine**:
+A world decides who may set the exam. Under **Activities, Customize an activity, Wording, People and exams**, pick **Who may examine**:
 
 - **Any partner:** whoever you picked in the hub examines you. This is the default.
 - **Only characters with a tag:** type the tag (for example `mentor`) in **Examiner tag**. Then add that tag to each examiner on their Worldkit page, in the **Tags** box (comma separated, not case sensitive). Nobody else can examine.
@@ -184,11 +184,11 @@ You do not have to create a special character for any of these.
 
 ## Debug mode
 
-**Modules, Activities, Debug mode (testing)** turns off the limits so you can test: energy costs, needing a partner, who may examine, exam readiness and the daily attempt limit. Turn it off to play normally.
+**Activities, Debug mode (testing)** turns off the limits so you can test: energy costs, needing a partner, who may examine, exam readiness and the daily attempt limit. Turn it off to play normally.
 
 ## Settings
 
-The pane in **Modules, Activities** is grouped into **General**, **Table talk and the model**, **How the games play**, **Skills and energy** and **Music and sound**.
+The pane in **Activities** is grouped into **General**, **Table talk and the model**, **How the games play**, **Skills and energy** and **Music and sound**.
 
 - **Action button** is the key or mouse button that acts in the hands-on games: shoot, reel, jump, strike. The mouse or a finger works too, and the controls of an activity show both. While a game has the focus, the arrow keys do not swipe the chat.
 - In a solo run the score to beat is the lowest high score that is still above yours, then the next one. With a partner you compete with them instead.

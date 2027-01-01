@@ -260,7 +260,7 @@ async function importItem(item) {
             if (have) return `You already have it, as "${have[0]}". To start it afresh, press Remove first.`;
             const { metadata, world } = importSystemPreset(text, { kit: item.file });
             const n = world?.characters?.length || 0;
-            return `Added the world "${metadata.name}"${n ? ` with ${n} characters` : ''}. Open it in World Management. The world you are in is not changed.`;
+            return `Added the world "${metadata.name}"${n ? ` with ${n} characters` : ''}. Open it under Worlds. The world you are in is not changed.`;
         }
         case 'characters': {
             const result = await importCharacters(parseTransferFile(text), { onCollision: async () => 'rename' });
@@ -287,7 +287,7 @@ async function importItem(item) {
             const { database, added, replaced } = mergeItemFile(getSettings().itemDatabase, JSON.parse(text));
             getSettings().itemDatabase = database;
             saveItemDatabase();                       // saves and tells the Inventory screens to redraw
-            return `${added} added, ${replaced} updated. Find them in the Inventory tab, under Item Database.`;
+            return `${added} added, ${replaced} updated. Find them in the Library, under Items.`;
         }
         case 'scenes': {
             // Places go into the one global map; a place already there is kept, so importing twice never makes a copy.
@@ -297,7 +297,7 @@ async function importItem(item) {
             const { added, skipped } = mergeLocations(s.locations, places);
             saveSceneSettings();
             notifyLocationsChanged();
-            return `${added} added, ${skipped} already in the map. Find them on the Modules tab, under Scene.`;
+            return `${added} added, ${skipped} already in the map. Find them on the Scene page.`;
         }
         case 'sounds': {
             // The audio stays in the downloaded kit and is played from there; this points the Sound Effects setting at its map.
@@ -328,7 +328,7 @@ async function importItem(item) {
             if (isActivitySoundMap(item)) {
                 activitiesBox().soundMapUrl = url;
                 saveSettings();
-                return `${parsed.sounds.size} sounds ready for activities (Modules, Activities).`;
+                return `${parsed.sounds.size} sounds ready for activities (Activities).`;
             }
             Object.assign(soundSettings(), { enabled: true, mapUrl: url });
             saveSoundSettings();
@@ -435,7 +435,7 @@ async function footprint(item) {
             remove: async () => {
                 const { deleteSystemPreset, getActiveSystem } = await import('./status-logic.js');
                 const open = getActiveSystem();
-                if (mine.includes(open)) throw new Error(`You are in "${open}". Open another world first, in World Management.`);
+                if (mine.includes(open)) throw new Error(`You are in "${open}". Open another world first, under Worlds.`);
                 for (const name of mine) deleteSystemPreset(name);
                 return `Removed ${mine.length} world${mine.length === 1 ? '' : 's'}, with everything in ${mine.length === 1 ? 'it' : 'them'}.`;
             },
@@ -496,7 +496,7 @@ async function footprint(item) {
             remove: async () => {
                 getSettings().itemDatabase = { items: have.items.filter(i => !itemIds.has(i.id)), presets: have.presets.filter(p => !presetIds.has(p.id)) };
                 saveItemDatabase();
-                return `Removed ${items.length} items and ${presets.length} presets from the Item Database.`;
+                return `Removed ${items.length} items and ${presets.length} presets from the Library.`;
             },
         };
     }
@@ -696,7 +696,7 @@ function itemRow(item, rerender) {
         // The card says what a workflow is, and the row itself whether a family's characters are here, so neither is repeated.
         item.type === 'workflow' ? '' : item.type === 'families' ? item.description.replace(/\s*Import the characters first\./i, '').trim() : item.description,
         item.type === 'families' ? fitLine(item) : '',
-        !installed ? '' : item.type === 'families' ? 'Update adds back what is missing.' : item.type === 'system' ? 'Open it in World Management.' : 'Update refreshes it in place; it is never added twice.',
+        !installed ? '' : item.type === 'families' ? 'Update adds back what is missing.' : item.type === 'system' ? 'Open it under Worlds.' : 'Update refreshes it in place; it is never added twice.',
     ];
     const verb = installed ? 'Update' : 'Import';
     const online = state.status !== 'ready';

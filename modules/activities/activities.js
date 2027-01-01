@@ -988,7 +988,7 @@ function showRhythm(activity) {
         songs = found;
         for (const x of songs) song.append(new Option(songName(x.file), x.file));
         song.value = songs.some(x => x.file === s.rhythmSong) ? s.rhythmSong : '';
-        songNote.textContent = songs.length ? '' : 'Songs are optional. Add some of your own under Modules, Activities, Music and sound, and the strikes follow their beat.';
+        songNote.textContent = songs.length ? '' : 'Songs are optional. Add some of your own under Activities, Music and sound, and the strikes follow their beat.';
     }).catch((err) => { console.warn('[Worldkit] could not read the music folder', err); songNote.textContent = 'The music folder could not be read, so there is no music this time.'; }).finally(() => paint());
     const bestKey = () => `duel-${now().id}-${s.difficulty}`;
     const standings = el('div', '');

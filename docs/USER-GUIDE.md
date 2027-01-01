@@ -11,7 +11,7 @@ Worldkit makes a chat feel like a living world. Characters get their own portrai
 1. [How to read this guide](#how-to-read-this-guide)
 2. [Getting started](#getting-started)
 3. [Characters and dialogue](#characters-and-dialogue)
-4. [World Management](#world-management)
+4. [Worlds](#worlds)
 5. [Trackers](#trackers)
    - [What a tracker is](#what-a-tracker-is)
    - [Internal States](#internal-states)
@@ -94,14 +94,19 @@ The menu has these tabs, in this order:
 | **Family and groups** | The family tree, and the groups of your world with how they get on. |
 | **Trackers** | Internal States, Vitals and Inventory. |
 | **Lore & Scenes** | Whole texts, pasted or picked from a lorebook, that come back when the story touches on them. |
-| *World and play* | |
-| **World Management** | Your worlds, saved states, and import and export. |
-| **Modules** | Turns the Phone, Games, Combat, Activities and Scene modules on or off, and holds the Voices settings and the shared context settings. |
+| *World* | |
+| **Worlds** | Your worlds, saved states, and import and export. |
+| **World rules** | What a world's characters are made of: stats, races, ranks, skills, and how a fight is rolled. |
+| **Library** | Every technique, weapon, item and enemy of this world, with one search over all of them. |
+| **Make from a wiki** | Fills a world from a fan wiki in five steps. |
+| *Play* | |
+| **Phone**, **Games**, **Combat**, **Activities**, **Scene** | One page each, with its switch at the top and its own settings below. |
 | *Look* | |
 | **Appearance** | How speech looks: dividers, spacing, avatar shapes and sizes, and the faces used for strangers. |
 | **Writing Rules** | How Worldkit reads speaker names and the dialogue format, and the ban list. |
+| **Voices** | Characters read aloud: the voice engine, and how it reads. |
 | *Setup* | |
-| **Connections** | Which AI connection each helper uses. |
+| **Connections** | Which AI connection each helper uses, and **Shared context**: how much of your persona and memory the phone, games and fights may send. |
 | **Cognition settings** | What is kept about the story's people, how it is read, and what is sent to the story. |
 | **Vectors** | Optional memory search over the story. |
 | **Prompts** | Every instruction Worldkit sends to a model, and what each costs. |
@@ -217,8 +222,8 @@ Categories sort characters into groups such as worlds, factions or scenes. You c
 
 The **Likes** tab, under a character's **Details**, holds the teas, foods, activities and gifts they like and dislike, their favourite meal, how they take feedback on their work, and a note.
 
-- Press a box to see what there is, and type to search. Teas, foods, gifts and the favourite meal come from the [Item Database](#item-database-and-presets), activities from the activities of the world. The items that fit are shown first; typing searches the whole database.
-- If you type an item the database does not have, the list offers to add it. You can change its name and category first. **Add and pick it** saves it in the Item Database and picks it; **Don't add it** changes nothing.
+- Press a box to see what there is, and type to search. Teas, foods, gifts and the favourite meal come from the [Library](#items-and-presets), activities from the activities of the world. The items that fit are shown first; typing searches the whole database.
+- If you type an item the database does not have, the list offers to add it. You can change its name and category first. **Add and pick it** saves it in the Library and picks it; **Don't add it** changes nothing.
 - A dish you can cook that is marked **not in the database yet** makes the same offer.
 - A chip with a dashed edge was saved earlier and is not in the database. It still counts. Press its **+** to add it, or its **x** to remove it.
 - **Suggest from lore** shows what the model found as chips with a tick and a cross. Ticking one that the database does not have makes the same offer.
@@ -260,7 +265,7 @@ A stranger keeps the same face for as long as they keep appearing.
 
 ---
 
-## World Management
+## Worlds
 
 ### What it is
 
@@ -272,13 +277,13 @@ If you play in more than one setting, a world keeps each one separate, so a fant
 
 ### Turn it on
 
-Worldkit's worlds are always available. Open the Worldkit menu and go to **World Management**.
+Worldkit's worlds are always available. Open the Worldkit menu and go to **Worlds**.
 
 ### How to use it
 
 **Switching worlds**
 
-1. Go to **World Management**.
+1. Go to **Worlds**.
 2. In the list of worlds, click the radio button beside the world you want. The world marked **(in use)** is the current one.
 3. A chat keeps the world it was started in. With a chat open, you are asked whether it moves to the new world, as after a time skip. If not, opening that chat again brings its own world back.
 
@@ -328,12 +333,35 @@ Worldkit's worlds are always available. Open the Worldkit menu and go to **World
 - **Automatic save interval (minutes)**: saves a state automatically at this interval. It is set to 0 (off) by default. Automatic saves are labelled **Automatic** and are silent.
 - **Saved states kept**: how many states are kept. Older ones are removed when this number is passed. The default is 5.
 
-Both of these are on the **World Management** page.
+Both of these are on the **Worlds** page.
 
 ### Tips and gotchas
 
 - Saved states are files. If you move your SillyTavern folder, keep the files with it.
 - Deleting the world that is the default also clears the default.
+
+### Library
+
+**What it is.** The **Library** page holds every technique, weapon, item and enemy of the world you are in. Techniques, weapons and enemies belong to the [world rules](#combat) in use; items belong to the world itself.
+
+**Finding something.** Type in **Search everything in the Library**. It looks through all four lists at once, in names and in descriptions. Press a result to open it. With the box empty, the tabs **Techniques**, **Weapons**, **Items** and **Enemies** show one list each.
+
+**Who has it.** Under an open technique, weapon or item are the characters who have it. Press a name to open their page, press **×** to take it from them, or pick somebody in **Give it to…**. An item is given in the chat that is open, so without a chat this part is not shown. A weapon somebody already carries is their own copy: changing it in the Library does not change theirs.
+
+- **Techniques:** the fields most techniques need are shown first; the rest are under **More fields**.
+- **Weapons:** your own named weapons first, then the ones that come with the world. **Tiers**, **Weapon kinds** and **Tools** fold open under **How weapons work here**.
+- **Items:** see [Items and presets](#items-and-presets).
+- **Enemies:** enemies with no character card, for fights and missions.
+
+### Make from a wiki
+
+Fills a world from a fan wiki such as `dragonball.fandom.com`, one step at a time. Press a step at the top, or **Back** and **Next**; what was read is kept while you go between them.
+
+1. **Wiki:** type its address and press **Connect**. Pick the connection that reads it here too; a small, fast model is enough.
+2. **Rules:** use world rules you have, copy a set to change, or read new ones from the wiki and save them. Characters need saved rules, because their combat sheets are written for them.
+3. **Items:** find pages about equipment and items, read them, and untick what you do not want. You can skip this step.
+4. **Characters:** list a category, tick who to read, and press **Read**.
+5. **Add:** what was read, with the buttons that add it to the world. Apart from rules you save in step 2, nothing is added before this.
 
 ---
 
@@ -473,17 +501,17 @@ A person with nothing carries the message **Carrying nothing.**
 - **Earlier Messages Read** (advanced): messages the reader sees for context. The default is 4.
 - **Send To The Story For** (advanced): whose inventory goes into the story prompt each turn.
 
-#### Item Database and presets
+#### Items and presets
 
 **What it is.** A list of named items (a Healing Potion, a Silver Ring) that you can give to anyone with one click or one command, instead of typing the kind and note every time. A **preset** is a bundle of items and money handed over together, such as a Traveller's Pack.
 
 **What comes with Worldkit.** Ten example items (Healing Potion, Antidote, Torch, Rope, Lockpick, Waterskin, Bread Loaf, Iron Key, Silver Ring, Old Map) and three example presets (**Traveller's Pack**, **Healer's Satchel**, **Thief's Tools**). They are small on purpose, and they cannot be deleted.
 
-**Where it is.** **World Management**, then **Item Database**. It belongs to the world, so it is there whether inventory tracking is on or off. **Trackers, Inventory** has an **Open the Item Database** button that goes straight to it.
+**Where it is.** **Library**, then **Items**. It belongs to the world, so it is there whether inventory tracking is on or off. **Trackers, Inventory** has an **Open the Library** button that goes straight to it.
 
 **How to use it.**
 
-1. **Items** is a list beside an editor. Type in **Search the items**, or pick a category, to narrow the list. Click an item to see and change it on the right.
+1. **Items** is a list beside an editor. Pick a category to narrow the list, or use the search at the top of the Library. Click an item to see and change it on the right.
 2. Change any field and click **Save item**. A built-in item you change keeps your version in its place, tagged **edited**; **Undo my edit** brings the original back. Your own items have **Delete**.
 3. Click **+ New item** to add one: name, category, price, what it sells for, uses, grade, stats, who it belongs to and a description, plus **Locked** (only an activity hands it out) and **Illegal**. Click **Add to the database**.
 4. **Give to me** on an item, or on a preset card, puts it into your pack in the open chat. (It is greyed out when no chat is open.)
@@ -787,7 +815,7 @@ Slash commands are typed into the chat box and start with `/`. The commands in W
 
 ### Item preset examples
 
-Presets come from the **Item Database** (see [Item Database and presets](#item-database-and-presets)).
+Presets come from the **Library** (see [Items and presets](#items-and-presets)).
 
 - `/inventory-presets` lists them, for example **Traveller's Pack (4 items, 20 gold); Healer's Satchel (2 items); Thief's Tools (3 items, 5 gold)**.
 - `/inventory-preset Traveller's Pack` gives the pack to you.
@@ -917,8 +945,8 @@ It gives your characters a life outside the scene, so messages arrive between ch
 
 ### Turn it on
 
-1. Open the Worldkit menu and go to **Modules**.
-2. Open the **Phone** part and switch on **Enable the phone**.
+1. Open the Worldkit menu and go to **Phone**.
+2. Switch it on at the top of the page.
 3. A round phone button appears at the bottom-right of the screen (it is set 20 pixels from the bottom and from the right).
 4. Choose a **Connection** for the phone on the **Connections** tab, under **Phone**. The phone's own connection picker is not shown in the phone settings.
 
@@ -991,7 +1019,7 @@ It gives your characters a life outside the scene, so messages arrive between ch
 
 ### Settings explained
 
-These are in **Modules**, under **Phone**.
+These are in **Phone**.
 
 - **Enable the phone**: master switch for the phone.
 - **Language**: English or Russian.
@@ -1055,7 +1083,7 @@ When this is on, contacts from the phone can appear in the next scene.
 
 #### Voices
 
-Under **Modules**, **Voices**, switch voices on and choose a **Voice Engine**:
+Under **Voices**, switch voices on and choose a **Voice Engine**:
 
 | Engine | Address | Delivery tags |
 |---|---|---|
@@ -1078,7 +1106,7 @@ While Chatterbox is the engine, the story model is told to use only these. **Ton
 
 #### Voice notes
 
-Voice notes are read by the voice engine chosen under **Modules**, **Voices** (see [Voices](#voices)).
+Voice notes are read by the voice engine chosen under **Voices** (see [Voices](#voices)).
 
 - **Speak new ones right away**: reads new voice notes aloud as they arrive.
 
@@ -1126,8 +1154,8 @@ It gives a scene something to do, and the characters react to the game.
 
 ### Turn it on
 
-1. Open the Worldkit menu and go to **Modules**.
-2. Open the **Games** part and switch it on.
+1. Open the Worldkit menu and go to **Games**.
+2. Switch it on at the top of the page.
 3. A games button is added to the screen. The wand menu also has a games entry.
 
 ### How to use it
@@ -1143,7 +1171,7 @@ A games window with the board or cards, and the table talk from the characters. 
 
 ### Settings explained
 
-- **Enable Games**: the switch in **Modules**.
+- **Enable Games**: the switch at the top of the **Games** page.
 - **Connection**: which connection the table talk uses. Choose it in **Connections**, under **Games**. Leave it on **Main API** to use the chat's connection.
 - **Result injection**: a panel that sends a game's result to the story. Its modes are described below.
 
@@ -1176,8 +1204,8 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 
 ### Turn it on
 
-1. Open the Worldkit menu and go to **Modules**.
-2. Open the **Combat** part and switch it on.
+1. Open the Worldkit menu and go to **Combat**.
+2. Switch it on at the top of the page.
 3. A combat button is added to the screen, and the wand menu has a combat entry.
 
 ### How to use it
@@ -1205,27 +1233,27 @@ It gives fights a structure, so that stats, abilities and gear mean something in
 
 **World rules, and making your own**
 
-World rules live in **World Management**, under **World rules**: one list of every set, built-in and yours. Each world uses one set, and several worlds can share it. The Combat tab's **Overview** shows which rules this world uses, with a button to change them.
+World rules live in the WorldKit menu, under **World rules**: one list of every set, built-in and yours. Each world uses one set, and several worlds can share it. The Combat page's **Overview** shows which rules this world uses, with a button to change them.
 
-1. In **World Management, World rules**, click **Use in this world** on a set to pick it for the world you are in.
-2. To make your own, click **+ New world rules** and choose where they start: a blank starter, a copy of rules you have, **Read from a wiki**, or a file someone shared. Give them a name and click **Start editing**.
+1. In **World rules**, click **Use in this world** on a set to pick it for the world you are in.
+2. To make your own, click **+ New world rules** and choose where they start: a blank starter, a copy of rules you have, **Make from a wiki**, or a file someone shared. Give them a name and click **Start editing**.
 3. Fill in the parts: the world, stats, damage kinds, roles, pools, ranks and skills, techniques, weapons and tools, and factions with their colours. **Save world rules** sits at the top and the bottom of the editor, and the line beside the top one says what still stops it from saving.
 4. What you type is kept as you go. Leaving the editor, switching tabs, closing the window or reloading never loses it: World rules shows **Not saved yet** with **Continue** and **Discard** until you save or throw it away.
-5. **Undo my changes** on a set takes back your techniques, weapon rules and Armoury items for it, made on the Combat tab.
+5. **Undo my changes** on a set takes back your techniques and weapons for it, made in the Library.
 
-**The Combat tab**
+**The Combat page**
 
-**Overview** (rules in use, fight defaults for stakes and difficulty, old numbers to copy over, how the rules fill each role), **Roster**, **Techniques**, **Equipment** (weapon rules and the Armoury), **Enemies**, **Combat art** and **Story results**. Every tab follows the rules this world uses.
+**Overview** (rules in use, fight defaults for stakes and difficulty, old numbers to copy over, how the rules fill each role), **Roster**, **Combat art**, **Map figures**, **Battle maps** and **Story results**. Every tab follows the rules this world uses. Techniques, weapons and enemies are in the [Library](#library).
 
 **Enemies that come with a world**
 
-Fire Emblem, Bleach, Black Clover and Attack on Titan each bring a list of bandits, soldiers and monsters, so there is somebody to fight before you make anything. Each has a note saying who it is a match for. Change, copy or delete them under **Modules, Combat, Enemies**; from your first change on, the list is yours.
+Fire Emblem, Bleach, Black Clover and Attack on Titan each bring a list of bandits, soldiers and monsters, so there is somebody to fight before you make anything. Each has a note saying who it is a match for. Change, copy or delete them under **Library, Enemies**; from your first change on, the list is yours.
 
 The Fire Emblem list has two halves. The first is for school days, on the scale the game starts its students on (Strength about 10). The second, from Veteran Soldier on, is for the war years, on the scale of characters who have grown as far as they can (Strength about 60). If your sheets sit somewhere else, make your own or change these.
 
 **Bosses**
 
-Every world has bosses among its generic enemies, each with a set of skills. They are under **Bosses** in the list beside the battlefield and carry a red **Boss** mark in the fight. Whoever waits at the end of a mission is marked too. If you changed a world's enemies before, your list was left alone: press **Add bosses** (it says how many) under **Modules, Combat, Enemies** to get them. Any class of your own becomes a boss with the **Boss** box.
+Every world has bosses among its generic enemies, each with a set of skills. They are under **Bosses** in the list beside the battlefield and carry a red **Boss** mark in the fight. Whoever waits at the end of a mission is marked too. If you changed a world's enemies before, your list was left alone: press **Add bosses** (it says how many) under **Library, Enemies** to get them. Any class of your own becomes a boss with the **Boss** box.
 
 **What the story is told**
 
@@ -1233,7 +1261,7 @@ Every world has bosses among its generic enemies, each with a set of skills. The
 
 **Portraits for generic enemies**
 
-Under **Modules, Combat, Enemies**, open a class: its portrait is at the top, with the same buttons a character's has (**Browse...**, the wand to generate, the arrows, the bin, **Find lost**). Every enemy of that class fights with it. A class's portraits are kept by its world and its id, not its name, so renaming the class keeps them, and deleting a class and making it again under the same name brings them back. Saving the class's numbers never changes its portrait. They are protected like character portraits: two open copies of SillyTavern do not lose each other's, and **Delete all character portraits** leaves them alone.
+Under **Library, Enemies**, open a class: its portrait is at the top, with the same buttons a character's has (**Browse...**, the wand to generate, the arrows, the bin, **Find lost**). Every enemy of that class fights with it. A class's portraits are kept by its world and its id, not its name, so renaming the class keeps them, and deleting a class and making it again under the same name brings them back. Saving the class's numbers never changes its portrait. They are protected like character portraits: two open copies of SillyTavern do not lose each other's, and **Delete all character portraits** leaves them alone.
 
 **Sending the result to the story**
 
@@ -1246,13 +1274,13 @@ A combat window with the people in the fight, their stats, and the turn order. W
 
 ### Settings explained
 
-- **Enable Combat**: the switch in **Modules**.
+- **Enable Combat**: the switch at the top of the **Combat** page.
 - **Connection**: the connection used for generating combat stats from lore, and for the table talk during a fight. Choose it on **Connections**, under **Combat**.
-- **World rules**: the rules a fight follows, picked in **World Management, World rules**. The built-in ones are Fire Emblem, Bleach, Black Clover and Attack on Titan. If you had made or imported Attack on Titan rules under the same id, the built-in ones take their place; abilities you added or changed and named gear of your own are kept as your changes to it.
+- **World rules**: the rules a fight follows, picked in **World rules**. The built-in ones are Fire Emblem, Bleach, Black Clover and Attack on Titan. If you had made or imported Attack on Titan rules under the same id, the built-in ones take their place; abilities you added or changed and named gear of your own are kept as your changes to it.
 
 #### Leveling
 
-Fights give experience points (XP), and enough XP raises a character's level. The settings are under **Modules**, **Combat**, **Leveling**:
+Fights give experience points (XP), and enough XP raises a character's level. The settings are under **Combat**, **Leveling**:
 
 - **XP for level 2**: the XP it takes to go from level 1 to level 2.
 - **Extra XP per level**: added to what each later level takes. 0 means every level takes the same.
@@ -1273,7 +1301,7 @@ A fight can be played on a map, in phases, like Fire Emblem Heroes. Pick a **Bat
 - **Reach** goes by weapon: blades and fists 1, bows exactly 2, magic, guns, whips, gadgets and thrown weapons 1 or 2. Whoever is struck and still stands strikes back, if their own weapon reaches.
 - **Danger area** shows every tile the other side could strike next. **Close-ups** shows each blow as a close-up scene when it lands; off is quicker. **Fast** speeds the animations up. Each says whether it is on. Guarding a friend works only side by side. There is no running from a map: **Fall back** gives up the field.
 
-To make a map of your own, open **Modules**, **Combat**, **Battle maps**. **New map** starts an empty one: pick **Forest**, **Mountain**, **Water**, **Wall** or **Open ground**, then tap or drag over the tiles, and choose its **Look**. **Add a picture...** takes any picture seen from above, cuts it to the shape of the board, and lets you mark the ground the same way. **Copy left to right** and **Copy bottom to top** make the halves match. The page warns you when part of a map is cut off or a side has nowhere to start. **Fight here** picks the map for the next fight; **Share...** saves a drawn map as a file somebody else can open with **Open a shared map...**. The maps that came with WorldKit are changed by making a copy.
+To make a map of your own, open **Combat**, **Battle maps**. **New map** starts an empty one: pick **Forest**, **Mountain**, **Water**, **Wall** or **Open ground**, then tap or drag over the tiles, and choose its **Look**. **Add a picture...** takes any picture seen from above, cuts it to the shape of the board, and lets you mark the ground the same way. **Copy left to right** and **Copy bottom to top** make the halves match. The page warns you when part of a map is cut off or a side has nowhere to start. **Fight here** picks the map for the next fight; **Share...** saves a drawn map as a file somebody else can open with **Open a shared map...**. The maps that came with WorldKit are changed by making a copy.
 
 **Fire Emblem rules between weapons and classes** (that world only, with or without a map):
 
@@ -1317,7 +1345,7 @@ Somebody who carries weapons but has none in hand takes out the one they are bes
 
 Chains, whips and swords that come apart reach one or two tiles. WorldKit goes by the weapon's name (`chain`, `whip sword`, Zabimaru), or by its description when that says the blade extends or comes apart in segments. A sealed zanpakuto is a plain sword until it is released.
 
-Pictures are optional. Without them the maps are drawn and people are their portraits. To add figures, open **Modules**, **Combat**, **Map figures**: pick who, then tap **Standing**, **Ready**, **Attack** or **Hurt** and choose the picture. **Add several...** takes a whole batch named `Seraphina.idle.webp`, `Seraphina.attack.webp` and so on. **When** gives someone another figure for a kind of weapon or a form. **Folder** says where they are kept; it is `combat-sprites` until you change it. Changing it moves nothing, it only looks in the other folder.
+Pictures are optional. Without them the maps are drawn and people are their portraits. To add figures, open **Combat**, **Map figures**: pick who, then tap **Standing**, **Ready**, **Attack** or **Hurt** and choose the picture. **Add several...** takes a whole batch named `Seraphina.idle.webp`, `Seraphina.attack.webp` and so on. **When** gives someone another figure for a kind of weapon or a form. **Folder** says where they are kept; it is `combat-sprites` until you change it. Changing it moves nothing, it only looks in the other folder.
 
 **Make a figure...** needs one picture: somebody's body parts, laid out on a see-through sheet. Pick who the figures are for, press the button, then **Use a body picture**. WorldKit moves it with its own movements and draws the weapon. Under **Moves like** choose how they fight: sword, lance, axe, bow, dagger, tome, staff or fists. You see all four poses moving before you save. Everything happens in your browser and nothing is sent anywhere.
 
@@ -1372,7 +1400,7 @@ The Content Kit's **Battle Effects** pack has pictures for all of this. Your own
 
 A picture can play over the fight, with a sound, when someone attacks, lands a critical hit, is hurt, defends, evades or protects a friend, or uses an ability that has its own picture. **A moment with no picture shows nothing and plays nothing**, so a fight without art is just as it was. Tap a picture to skip it.
 
-Everything is under **Modules**, **Combat**, **Combat Art**:
+Everything is under **Combat**, **Combat Art**:
 
 - **Show Combat Art In Fights**, **Play A Sound With Each Picture**, **Also In Fights You Watch** and **Speed**.
 - **This World's Own Look** (optional): for a world where people look different, like a war after a time skip. Type a name, such as `War`, while you are in that world. **Look** then appears beside **Pictures for**, with two sets: the ones only this world uses, and the ones every world shares. A faded tile is the shared picture, which plays until you add one for the look. Files are named `Seraphina (War).attack.webp`. A sound picked for a picture holds in both.
@@ -1418,7 +1446,7 @@ The Scene module reads where and when the story is from the scene header at the 
 
 `[ Time 07:24 AM | Friday, May 01, 1180 | 📍 Harbour Inn - Common Room | Drizzle ]`
 
-Turn it on in **Modules > Scene**. It is off by default, and while it is off it does nothing at all.
+Turn it on in **Scene**. It is off by default, and while it is off it does nothing at all.
 
 - **Status** shows the place, the weather (a kind such as rain or snow, with light, moderate or heavy), the time, and which message they came from. With no header in the chat, the time is your device's and the place stays the last one known.
 - **Location map** is one list of places for every world. A place has a name, an optional world label (only for sorting and for **Match places of**), a parent (a room inside a building), other names (aliases), and a picture. Tick **Regex** on an alias to write a regular expression instead.
@@ -1484,7 +1512,7 @@ The **Weather effects** part of the Scene pane draws the scene's weather over th
 
 Explore lets your character walk around a top-down picture of the place the story is in, beside the chat. On a phone or a tablet it is a sheet over the bottom of the chat; the arrow on its bar folds it up under the top bar, so the chat box is free to type in.
 
-**Switch it on.** **Modules, Scene**, the switch in the header of **Explore maps** (the Scene module must be on). The teal **Explore** button (a compass) then opens and closes the map. It needs a chat open.
+**Switch it on.** **Scene**, the switch in the header of **Explore maps** (the Scene module must be on). The teal **Explore** button (a compass) then opens and closes the map. It needs a chat open.
 
 **Maps belong to places.** Each place in the Scene's location map can have one map: a square picture seen from above. Open **Maps of the places** and press **Add map pictures**: each picture becomes the map of the place with its name (or one of its other names), or of a new place named after the file. So the Blue Lions classroom's map and the Blue Lions classroom's chat background are the same place. Maps made with the old Explore activity move onto Scene places by themselves the first time they are read; the old file is kept.
 
@@ -1856,7 +1884,7 @@ When it works, each speaker's line is styled and drawn with their portrait.
 - **Hide Tags That Are Not On Your Lists**: hides tags the model makes up, like `[giggles nervously]`, in the chat and in what is sent back to the model. Your saved messages are not changed.
 - **Character Image Prompts**: lists the saved image prompt of everyone in the last few messages, so the model reuses those tags when it writes an image prompt.
 - **Knives**: when a saved twist is offered to the story. See [Knives](#knives).
-- **Speak buttons** (set under **Modules**, **Voices**, not here): a button on each message reads it aloud. A line already saved shows a filled, green button so you know replaying it costs nothing.
+- **Speak buttons** (set under **Voices**, not here): a button on each message reads it aloud. A line already saved shows a filled, green button so you know replaying it costs nothing.
 
 #### The ban list
 
@@ -1937,7 +1965,7 @@ WorldKit works fully without it. Fights, the battle map, the terrain and the fig
    - The end of a card's header says how many there are (**10**), or how many you have (**2 of 10 added**, **1 of 3 downloaded**), so you can see it without opening the card.
    - Tap the card to open it. A line with an **i** is advice. Each box under it is one thing, with its own buttons; a green edge and a tick mark the ones you have. A card stays open after an import and when you come back. On a phone one card is open at a time.
 3. Press **Import** on a world, a character pack, a look and so on. (A look is a set of regex scripts: **Import all** adds the set, and **One script at a time** lists them.) That one file is fetched and goes into Worldkit. Pressing it again refreshes it and never makes a copy.
-   - A **world with people and rules together** is added to your saved worlds, beside the one you are in, which is not changed. Open it in World Management. To start it afresh, press **Remove** and import it again; that deletes what you played there.
+   - A **world with people and rules together** is added to your saved worlds, beside the one you are in, which is not changed. Open it under Worlds. To start it afresh, press **Remove** and import it again; that deletes what you played there.
    - **Family trees and groups** are for when you have the characters already. They go into the world you have open, for all its chats. Import the characters first: the trees find them by name. Nothing already in your tree is changed, and **Remove** takes out only what the file added.
 4. Press **Download** on artwork or sounds. Only that pack is fetched. A big sound library asks which categories you want and fetches only those; **Change** lets you pick again.
 5. **Tools** are programs for your own computer, under **Workflows and tools**, such as the **Expression Animator**, which makes expression pictures breathe, blink and talk. **Download** saves a zip where your browser keeps downloads, and **Guide** opens its instructions. Nothing is added to SillyTavern.
@@ -1964,7 +1992,7 @@ A hub of things to do with a character, or alone, opened with the green floating
 
 ### Turn it on or off
 
-It is on by default. In **Modules, Activities**, **Activities on** switches the whole module off, and **Show the button** hides only the button.
+It is on by default. In **Activities**, **Activities on** switches the whole module off, and **Show the button** hides only the button.
 
 ### On the screen
 
@@ -2072,7 +2100,7 @@ Each item says what you may see, and what to try. Items marked (code reading) we
   Check the spelling. The command names are `/inventory-add`, `/inventory-remove`, `/inventory-preset`, `/inventory-presets`, `/gold-add` and `/gold-remove`, with the aliases shown in the table.
 
 - **The phone does not appear.**
-  Check that **Enable the phone** is on under **Modules**.
+  Check that the switch at the top of the **Phone** page is on.
 
 - **The phone shows no characters.**
   Check that the characters are enabled for the phone.
@@ -2081,10 +2109,10 @@ Each item says what you may see, and what to try. Items marked (code reading) we
   Check the mode under **Send phone texts to the main chat**. In Manual mode, use the button or `/phone-send-texts`.
 
 - **Voice notes do not play.**
-  Under **Modules**, **Voices**, press **Test**. Check that AllTalk or Chatterbox is running and that the address is correct. Use the computer's LAN address if you are on another device.
+  Under **Voices**, press **Test**. Check that AllTalk or Chatterbox is running and that the address is correct. Use the computer's LAN address if you are on another device.
 
-- **World Management shows "World Management failed" or the star button does nothing.**
-  (code reading) The page appears to use two functions for the default world without importing them. This would affect the world list whenever a world exists. Try the other World Management buttons. This has not been tested in a running copy.
+- **The Worlds page is empty or the star button does nothing.**
+  (code reading) The page appears to use two functions for the default world without importing them. This would affect the world list whenever a world exists. Try the other buttons of the page. This has not been tested in a running copy.
 
 - **Cognition shows nothing for an older chat.**
   Cognition fills up as the story goes. Press **Read & export** on the Timeline, then **Catch up**, to read earlier messages.

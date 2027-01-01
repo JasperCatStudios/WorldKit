@@ -131,7 +131,7 @@ export function renderGearBlock(record, type, { commit }) {
         const named = armoury(type.id);
         if (named.length) {
             const pick = el('select', 'text_pole snpc-gear-armoury');
-            pick.append(new Option('+ From the Armoury', ''));
+            pick.append(new Option('+ From the Library', ''));
             for (const n of named) pick.append(new Option(`${n.name} (${itemSummary(rules, n)})`, n.id));
             pick.addEventListener('change', () => {
                 const found = named.find(n => n.id === pick.value);

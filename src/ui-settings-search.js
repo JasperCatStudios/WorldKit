@@ -53,8 +53,8 @@ function helpWithin(wrap) {
  * @returns {Array<{ key: string, label: string, tab: string, tabLabel: string, advanced: boolean }>}
  */
 /** What counts as the name of something: a control's label, a heading, a sub-tab. */
-export const LABEL_SELECTOR = '.sillynpc-setting-label, label, h3, h4, h5, summary, legend, .sillynpc-section-title, .sillynpc-combat-heading, .sillynpc-subtab, .sillynpc-charview-tab';
-const NAV_SELECTOR = '.sillynpc-subtab, .sillynpc-charview-tab';
+export const LABEL_SELECTOR = '.sillynpc-setting-label, label, h3, h4, h5, summary, legend, .sillynpc-section-title, .sillynpc-combat-heading, .sillynpc-charview-tab, .sillynpc-combat-view';
+export const NAV_SELECTOR = '.sillynpc-charview-tab, .sillynpc-combat-view';
 
 /** An element's own words: no option lists, no inputs, no notes, no icons. */
 export function ownText(el) {
@@ -63,16 +63,8 @@ export function ownText(el) {
     return String(copy.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
-/** The sub-tab a pane's content belongs to ("Phone", "Combat", "Vitals"), from where it sits. */
-function subOf(root, el) {
-    const pane = el.closest?.('.sillynpc-subpane');
-    // A page of folding cards (Writing Rules) names the card instead.
-    if (!pane) return el.closest?.('[data-search-sub]')?.dataset.searchSub || '';
-    const panes = [...root.querySelectorAll('.sillynpc-subpane')];
-    const tabs = [...root.querySelectorAll('.sillynpc-subtab')];
-    const at = panes.indexOf(pane);
-    return at >= 0 && tabs[at] ? ownText(tabs[at]) : '';
-}
+/** The folding card a control sits in, on a page of them (Writing Rules). */
+const subOf = (el) => el.closest?.('[data-search-sub]')?.dataset.searchSub || '';
 
 /**
  * Every named thing under a root: not only controls that carry a data-setting key but every label,
@@ -87,7 +79,7 @@ export function collectNames(root, where, found, seen) {
     for (const el of root.querySelectorAll(LABEL_SELECTOR)) {
         const text = ownText(el);
         if (text.length < 3 || text.length > 90) continue;
-        const sub = where.sub || subOf(root, el);
+        const sub = where.sub || subOf(el);
         const id = `${where.tab}|${sub}|${text.toLowerCase()}`;
         if (seen.has(id)) continue;
         seen.add(id);
@@ -98,7 +90,7 @@ export function collectNames(root, where, found, seen) {
             key: '',
             label: text,
             tab: where.tab,
-            tabLabel: nav ? (where.tab === 'modules' ? 'Module' : 'Section') : where.tabLabel,
+            tabLabel: nav ? 'Section' : where.tabLabel,
             sub: nav ? text : sub,
             advanced: Boolean(el.closest?.('[data-advanced="true"]')),
             help: note ? String(note.textContent || '').trim().slice(0, 400) : '',
@@ -148,7 +140,7 @@ export function buildSettingsIndex(tabs, extraRoots = () => []) {
                 label: name.length > 90 ? key : name,
                 tab: tab.id,
                 tabLabel: tab.label,
-                sub: subOf(view, el),
+                sub: subOf(el),
                 advanced: el.dataset?.advanced === 'true',
                 help: helpWithin(el),
             });

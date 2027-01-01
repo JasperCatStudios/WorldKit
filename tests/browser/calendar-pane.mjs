@@ -13,7 +13,7 @@ const before = await page.evaluate(async () => {
 });
 const pane = page.locator('.sillynpc-module-pane, .sillynpc-pane').filter({ has: page.locator('.sillynpc-scene-parts') }).first();
 await step('open', async () => {
-  await page.evaluate(async () => { [...document.querySelectorAll('dialog[open] button, dialog[open] .sillynpc-nav *')].find(x => x.textContent.trim() === 'Modules')?.click(); await wait(500); [...document.querySelectorAll('dialog[open] button')].find(x => x.textContent.trim() === 'Scene')?.click(); await wait(500); });
+  await page.evaluate(async () => { [...document.querySelectorAll('dialog[open] button')].find(x => x.textContent.trim() === 'Scene')?.click(); await wait(500); });
   const heads = await page.locator('.sillynpc-scene-parts > section > h4').allInnerTexts(); ok('in order', heads.map(h => h.toLowerCase()).join() === 'time,places,looks,help', heads.join());
   const folds = await page.locator('.sillynpc-scene-parts > section > .sillynpc-scene-fold').evaluateAll(x => x.map(f => f.dataset.fold)); ok('the parts', folds.join() === 'calendar,places,explore,weather,sprites,about', folds.join());
   ok('drawing the page changed no setting', await page.evaluate(() => JSON.stringify(S.getSettings().scene)) === before, await page.evaluate(() => JSON.stringify(S.getSettings().scene)) + '\n' + before); await shot(page, `${P}-pane`);

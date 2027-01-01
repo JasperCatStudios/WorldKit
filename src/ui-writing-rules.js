@@ -238,7 +238,7 @@ export function renderWritingRulesView(view, onReprocessMessages) {
         fill: (body, redraw) => {
             body.append(aboutSwitch({
                 label: 'Ask The Story Model To Start Every Reply With The Scene Header',
-                help: 'The Scene module (Modules, Scene) gets the date, time, place and weather from the header the story model writes at the top '
+                help: 'The Scene module (Scene) gets the date, time, place and weather from the header the story model writes at the top '
                     + 'of every reply, so they come with the main API call and nothing is typed in. With this on, Worldkit '
                     + 'adds the instruction for you. If your preset already asks for that header, switch this off.',
             }), buildSceneHeaderSettings(redraw));
@@ -334,7 +334,7 @@ export function renderWritingRulesView(view, onReprocessMessages) {
             body.append(aboutSwitch({
                 label: 'Show [sfx:name] As Tappable Chips And Tell The Story Model Which Sounds It May Use',
                 help: 'The story model may write [sfx:name] where a sound happens. Each one shows as a small chip in the reply; tap it to hear the sound. '
-                    + 'The sounds come from a sound map: the sound pack in the Content Kit (Modules, Content Kit, Sounds) has 99 of them.',
+                    + 'The sounds come from a sound map: the sound pack in the Content Kit (Content Kit, Sounds) has 99 of them.',
             }), buildSoundSettings(redraw));
         },
     });

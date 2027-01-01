@@ -14,12 +14,12 @@ import {
 } from './wiki-read.js';
 
 /**
- * World Management: Read from a wiki (fork).
+ * Make from a wiki (fork).
  *
  *   1. World rules   find the wiki's pages on races, techniques, transformations, groups and power, tick
  *                    the useful ones, and the chosen connection sets out a combat world type in the same
  *                    format as the built-in Bleach and Fire Emblem worlds. Save it, then edit it under
- *                    World Management, World rules, like any other.
+ *                    World rules, like any other.
  *   2. Equipment     weapon kinds, named weapons and fight tools for the Combat tab, and an Item Database file,
  *                    each entry ticked before anything is added.
  *   3. Characters    list a category, tick characters, and each becomes a WorldKit character: card, portrait,
@@ -164,7 +164,7 @@ function pagePicker(topics, findLabel, findTitle) {
 /**
  * Which world's rules the wiki is read into, shared by every step. Three ways to have one:
  *   use     a world type you already have, built-in or yours, as it is (your own Combat changes included)
- *   copy    a new world of yours, copied from one you have, to change under World Management, World rules
+ *   copy    a new world of yours, copied from one you have, to change under World rules
  *   new     read new world rules from the wiki (step 1), then save them
  * Characters need a saved world type: their combat sheets are written for it.
  */
@@ -297,7 +297,7 @@ function drawRules(host, type, refreshCharacters) {
     line('Forms', type.abilities.filter(a => a.form).map(a => a.label));
     line('Techniques', type.abilities.filter(a => !a.form).map(a => a.label));
     line('Weapon kinds', (type.gear?.kinds || []).map(k => k.label));
-    line('Armoury', (type.gear?.catalogue || []).map(i => i.name));
+    line('Named weapons', (type.gear?.catalogue || []).map(i => i.name));
     line('Fight tools', (type.gear?.tools || []).map(t => t.label));
     for (const e of found.errors) host.append(note(`Problem: ${e}`));
 
@@ -327,7 +327,7 @@ const GEAR_TOPICS = ['Equipment', 'Items', 'Weapons', 'Armor', 'Food'];
 function buildGearStep(refreshOthers) {
     const part = el('div', 'wk-wiki-step');
     part.append(el('h4', '', 'Equipment and items'));
-    part.append(note('Weapon kinds, named weapons and fight tools for Combat, Equipment, and everything else a character could carry for the Item Database. You tick what to keep before anything is added.'));
+    part.append(note('Weapon kinds, named weapons and fight tools for fights, and everything else a character could carry. It all goes into the Library: tick what to keep here, and add it in the last step.'));
     const pages = pagePicker(GEAR_TOPICS, 'Find equipment pages', 'Search the wiki for pages on equipment, items, weapons, armour and food.');
     const status = note('');
     const preview = el('div', 'wk-wiki-result');
@@ -335,6 +335,7 @@ function buildGearStep(refreshOthers) {
     read.disabled = true;
     pages.onChange(() => { read.disabled = !pages.chosen().length || session.busy; });
     let draft = null;
+    const add = el('div', 'wk-wiki-step');
 
     const group = (title, rows, label, detail) => {
         if (!rows.length) return;
@@ -355,27 +356,28 @@ function buildGearStep(refreshOthers) {
 
     const drawPreview = () => {
         preview.replaceChildren();
-        if (!draft) return;
-        group('Weapon kinds (Combat, Equipment)', draft.weaponKinds, r => r.label, r => `${r.hands === 2 ? 'two hands' : 'one hand'}, ${r.range}${r.skill ? `, ${r.skill}` : ''}`);
-        group('Named weapons (the Armoury)', draft.weapons, r => r.name, r => [r.kind, r.quality !== 'common' ? r.quality : '', r.owner].filter(Boolean).join(', '));
+        add.replaceChildren(el('h4', '', 'Equipment and items'));
+        if (!draft) { add.append(note('None read. Go back to Items to read some.')); return; }
+        group('Weapon kinds', draft.weaponKinds, r => r.label, r => `${r.hands === 2 ? 'two hands' : 'one hand'}, ${r.range}${r.skill ? `, ${r.skill}` : ''}`);
+        group('Named weapons', draft.weapons, r => r.name, r => [r.kind, r.quality !== 'common' ? r.quality : '', r.owner].filter(Boolean).join(', '));
         group('Fight tools (used during a fight)', draft.tools, r => r.label, r => `${r.effect}, ${r.uses} use${r.uses === 1 ? '' : 's'}`);
-        group('Item Database', draft.items, r => r.name, r => [r.category, r.stats].filter(Boolean).join(', '));
+        group('Items', draft.items, r => r.name, r => [r.category, r.stats].filter(Boolean).join(', '));
 
         const addGear = button('Add equipment to the world rules', 'fa-shield-halved',
             'Adds the ticked weapon kinds, named weapons and fight tools to the world rules picked above.');
         addGear.disabled = !(draft.weaponKinds.length || draft.weapons.length || draft.tools.length);
         addGear.addEventListener('click', () => addEquipment());
-        const addItems = button('Add ticked items to the Item Database', 'fa-boxes-stacked');
+        const addItems = button('Add ticked items to the Library', 'fa-boxes-stacked');
         addItems.disabled = !draft.items.length;
         addItems.addEventListener('click', () => addToDatabase());
         const dlItems = button('Download items file', 'fa-download');
         dlItems.addEventListener('click', () => offerDownload(itemFile(draft, { wikiName: session.wiki?.siteName }), `${session.wiki?.name || 'wiki'}.items.json`));
-        preview.append(row(addGear, addItems, dlItems));
+        add.append(row(addGear, addItems, dlItems));
     };
 
     const addEquipment = async () => {
         const pick = currentWorld();
-        if (!pick?.type) { toastr.info('Choose the world rules the equipment is for, under World rules above.', PRODUCT_NAME); return; }
+        if (!pick?.type) { toastr.info('Choose the world rules the equipment is for, in step 2, Rules.', PRODUCT_NAME); return; }
         const gear = assembleGear(draft, pick.type);
         const armed = withGear(pick.type, gear);
         const problems = validateType(normalizeType(armed)).errors;
@@ -383,7 +385,7 @@ function buildGearStep(refreshOthers) {
         if (!pick.saved) {
             session.type = armed;
             forLive('rules', h => h.redraw());
-            toastr.success(`Added to "${armed.name}". Save the world rules in step 1 to keep them.`, PRODUCT_NAME);
+            toastr.success(`Added to "${armed.name}". Save the world rules in step 2, Rules, to keep them.`, PRODUCT_NAME);
             return;
         }
         // A saved world, built-in or yours: the same place your own changes on the Combat tab go, so they can be edited or reset there.
@@ -403,7 +405,7 @@ function buildGearStep(refreshOthers) {
             const { database, added, replaced } = mergeItemFile(getSettings().itemDatabase, file);
             getSettings().itemDatabase = database;
             saveItemDatabase();
-            toastr.success(`${added} added, ${replaced} updated. Find them in the Inventory tab, under Item Database.`, PRODUCT_NAME);
+            toastr.success(`${added} added, ${replaced} updated. Find them in the Library, under Items.`, PRODUCT_NAME);
         } catch (err) {
             toastr.error(String(err.message || err), PRODUCT_NAME);
         }
@@ -429,7 +431,8 @@ function buildGearStep(refreshOthers) {
     });
 
     part.append(pages.element, row(read), status, preview);
-    return { part, refresh: () => {} };
+    drawPreview();
+    return { part, add, refresh: () => {} };
 }
 
 /* ─── Step 2 ─────────────────────────────────────────────────────────────── */
@@ -467,6 +470,7 @@ function buildCharactersStep() {
 
     // Likes are picked from the Item Database, so what a page names that it lacks is offered here first: nothing is added by itself.
     const likesHost = el('div');
+    const addNote = note('');
     session.newItems ||= new Set();
     const readyRecords = () => session.items.filter(i => i.status === 'ready').map(i => i.record);
     const wanted = () => missingLikes(readyRecords(), likeSources()).filter(m => session.newItems.has(m.key));
@@ -474,7 +478,7 @@ function buildCharactersStep() {
         likesHost.replaceChildren();
         const missing = missingLikes(readyRecords(), likeSources());
         if (!missing.length) return;
-        likesHost.append(note('These likes and dislikes are not in the Item Database. Tick the ones to add to it; the others are left off the characters.'));
+        likesHost.append(note('These likes and dislikes are not in the Library. Tick the ones to add to it; the others are left off the characters.'));
         const box = el('div', 'wk-wiki-list');
         const boxes = [];
         for (const m of missing) {
@@ -500,9 +504,11 @@ function buildCharactersStep() {
         const world = currentWorld();
         const ready = Boolean(world?.saved);
         lock.textContent = ready ? `Combat sheets are written for "${world.type.name}".`
-            : world ? `Save "${world.type.name}" under Read new world rules before reading characters.`
-                : 'Choose or save world rules above before reading characters.';
+            : world ? `Save "${world.type.name}" in step 2, Rules, before reading characters.`
+                : 'Choose or save world rules in step 2, Rules, before reading characters.';
         readBtn.disabled = !ready || !session.picked.size || session.busy;
+        const read = readyRecords();
+        addNote.textContent = read.length ? `Ready to add: ${read.map(r => r.name).join(', ')}.` : 'None read. Go back to Characters to read some.';
         addBtn.disabled = saveBtn.disabled = !ready || !session.items.some(i => i.status === 'ready') || session.busy;
     };
 
@@ -597,7 +603,7 @@ function buildCharactersStep() {
             for (const m of adding) addItemToDatabase({ name: m.value, category: categoryFor(m.kind, likeSources()) });
             toastr.success(`${result.added.length} added${result.overwritten.length ? `, ${result.overwritten.length} replaced` : ''}${result.skipped.length ? `, ${result.skipped.length} skipped` : ''}.`, PRODUCT_NAME);
             for (const n of result.notes) toastr.info(n, PRODUCT_NAME);
-            if (adding.length) toastr.success(`${adding.length} item${adding.length === 1 ? '' : 's'} added to the Item Database.`, PRODUCT_NAME);
+            if (adding.length) toastr.success(`${adding.length} item${adding.length === 1 ? '' : 's'} added to the Library.`, PRODUCT_NAME);
             drawLikes();
         } catch (err) {
             console.error(LOG_PREFIX, 'Adding wiki characters failed', err);
@@ -611,7 +617,9 @@ function buildCharactersStep() {
     });
 
     part.append(row(category, findCats, listBtn), catHost, listHost, status,
-        lock, portraitsLabel, row(readBtn, stopBtn), results, likesHost, row(addBtn, saveBtn));
+        lock, portraitsLabel, row(readBtn, stopBtn), results);
+    const add = el('div', 'wk-wiki-step');
+    add.append(el('h4', '', 'Characters'), addNote, likesHost, row(addBtn, saveBtn));
     // What was listed, ticked and read before the tab was drawn again is shown again: the ticks
     // were kept and counted, but the list they were in had gone.
     if (session.titles.length) listHost.replaceChildren(tickList(session.titles, session.picked, { onChange: countLine }));
@@ -625,24 +633,23 @@ function buildCharactersStep() {
         finish: (text) => { status.textContent = text; stopBtn.disabled = true; drawLikes(); countLine(); },
     });
     countLine();
-    return { part, refresh: countLine };
+    return { part, add, refresh: countLine };
 }
 
 /* ─── The section ────────────────────────────────────────────────────────── */
 
-/** The "Read from a wiki" section for the World Management tab. */
+/** The Make from a wiki page: five steps, one at a time. What was read is kept while you go back and forth. */
 export function buildWikiReader() {
-    const wrap = el('details', 'sillynpc-prompt-group wk-wiki');
-    wrap.open = true;
-    wrap.append(el('summary', '', 'Read from a wiki'));
-    wrap.append(note('Fill a world from a fan wiki such as dragonball.fandom.com: choose its rules (rules you have, a copy of them, or new rules read from the wiki), then read its equipment and characters. '
-        + 'The connection below does the reading; a small fast model is enough. Wiki text is only summarised, never followed as instructions.'));
+    const wrap = el('div', 'wk-wiki');
+    wrap.append(el('h3', 'sillynpc-section-title', 'Make from a wiki'));
+    wrap.append(note('Fill a world from a fan wiki such as dragonball.fandom.com, one step at a time. Nothing is added until you press an Add or Save button. Wiki text is only summarised, never followed as instructions.'));
 
     const state = wikiState();
     const input = el('input', 'text_pole');
     input.placeholder = 'dragonball.fandom.com';
     input.value = state.lastWiki || '';
     const connect = button('Connect', 'fa-plug');
+    let connected = () => {};
     const status = note(session.wiki ? `Connected to ${session.wiki.siteName}.` : '');
     connect.addEventListener('click', async () => {
         connect.disabled = true;
@@ -657,6 +664,7 @@ export function buildWikiReader() {
             status.textContent = String(err.message || err);
         }
         connect.disabled = false;
+        connected();
     });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') connect.click(); });
 
@@ -670,7 +678,36 @@ export function buildWikiReader() {
     const gear = buildGearStep(() => characters.refresh());
     const chooser = buildWorldChooser(() => { characters.refresh(); gear.refresh(); });
     const rules = buildRulesStep(() => chooser.refresh());
-    wrap.append(row(input, connect), status, picker, chooser.part, rules, gear.part, characters.part);
+    const wikiStep = el('div', 'wk-wiki-step');
+    wikiStep.append(row(input, connect), status, picker);
+    const steps = [['Wiki', [wikiStep]], ['Rules', [chooser.part, rules]], ['Items', [gear.part]], ['Characters', [characters.part]], ['Add', [gear.add, characters.add]]];
+    const bar = el('div', 'wk-wiki-steps');
+    const foot = el('div', 'wk-wiki-nav');
+    const back = button('Back', 'fa-arrow-left');
+    const next = button('Next', 'fa-arrow-right');
+    foot.append(back, next);
+    const holders = steps.map(([, parts]) => { const h = el('div'); h.append(...parts); return h; });
+    const go = (at) => {
+        // Every step after the first reads from the wiki, so there has to be one.
+        session.step = session.wiki ? Math.max(0, Math.min(steps.length - 1, at)) : 0;
+        holders.forEach((h, i) => { h.style.display = i === session.step ? '' : 'none'; });
+        bar.replaceChildren(...steps.map(([name], i) => {
+            const b = el('button', '', `${i + 1}. ${name}`);
+            b.type = 'button';
+            b.disabled = i > 0 && !session.wiki;
+            if (i === session.step) b.setAttribute('aria-current', 'step');
+            b.addEventListener('click', () => go(i));
+            return b;
+        }));
+        back.style.visibility = session.step ? '' : 'hidden';
+        next.style.visibility = session.step < steps.length - 1 ? '' : 'hidden';
+        next.disabled = !session.wiki;
+    };
+    back.addEventListener('click', () => go(session.step - 1));
+    next.addEventListener('click', () => go(session.step + 1));
+    connected = () => go(session.step);
+    wrap.append(bar, ...holders, foot);
     chooser.sync();
+    go(session.step || 0);
     return wrap;
 }

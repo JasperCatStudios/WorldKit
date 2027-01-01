@@ -616,7 +616,7 @@ export async function openWhoIsShowing() {
     const popup = new Popup(body, POPUP_TYPE.TEXT, '', { okButton: 'Done', cancelButton: false });
     body.append(el('h3', '', 'Who\'s showing'));
     if (!spritesActive()) {
-        body.append(el('p', '', 'Expression sprites are off. Switch them on in WorldKit, Modules, Scene, Expression sprites (the Scene module needs to be on too).'));
+        body.append(el('p', '', 'Expression sprites are off. Switch them on in WorldKit, Scene, Expression sprites (the Scene module needs to be on too).'));
     } else {
         body.append(el('small', 'notes', 'Untick someone to take their sprite off. This is kept for this chat only; new people who join the scene show.'));
         body.append(whoIsShowingList({ onPlace: (id) => { placeId = id; popup.completeAffirmative(); } }));

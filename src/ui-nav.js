@@ -1,6 +1,6 @@
 /**
- * Moving between the WorldKit window's tabs from inside one of them (fork): Combat's "Change in World Management", the
- * Inventory's "Open the Item Database". The window registers how to switch; anything else only asks. Its own file, so a
+ * Moving between the WorldKit window's tabs from inside one of them (fork): Combat's "Open World rules", the
+ * Inventory's "Open the Library". The window registers how to switch; anything else only asks. Its own file, so a
  * module can ask without importing the window (which imports the modules).
  */
 
@@ -13,8 +13,8 @@ export function registerNavigator(fn) {
 
 /**
  * Opens a tab of the WorldKit window, and a view inside it where the tab has views.
- * @param {string} tab e.g. 'systems' (World Management)
- * @param {string} [view] e.g. 'rules' or 'items', or on 'characters' the ID of the one to open
+ * @param {string} tab e.g. 'library'
+ * @param {string} [view] e.g. 'items' on the Library, or on 'characters' the ID of the one to open
  * @returns {boolean} whether the window could do it
  */
 export function goTo(tab, view) {

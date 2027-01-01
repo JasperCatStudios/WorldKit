@@ -68,7 +68,7 @@ Click any picture to see it full size.
 - **Lore & Scenes:** whole texts, pasted or from a lorebook, that come back uncut when the story touches on them.
 - **Content Kit:** download and import worlds, packs, looks, sounds and more from the [content pack](docs/CONTENT-PACK.md).
 
-**Modules** (each has its own switch in Modules)
+**Play** (each has its own page and switch in the menu)
 
 | Module | What it does |
 | :--- | :--- |

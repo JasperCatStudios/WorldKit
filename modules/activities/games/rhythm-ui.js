@@ -59,7 +59,7 @@ export async function runRhythm(win, ctx) {
         { title: 'The goal', text: `Strikes slide in from four sides. Press the way each one points, just as it lands in its box. The nearer to the moment, the more it scores, and ten in a row raise what each is worth, up to four times.` },
         { title: 'Feints', text: `Grey ones with a cross are ${style.feint}s: let them pass. Pressing one costs points and your streak.` },
         { title: 'Controls', text: rhythmHow() },
-        { title: 'Music', text: 'Optional. Put songs of your own in the music folder (Modules, Activities, Music and sound) and pick one before you start: the strikes follow its beat. If they feel twice too fast or too slow, change the speed there. Without a song the bout keeps its own beat.' },
+        { title: 'Music', text: 'Optional. Put songs of your own in the music folder (Activities, Music and sound) and pick one before you start: the strikes follow its beat. If they feel twice too fast or too slow, change the speed there. Without a song the bout keeps its own beat.' },
         { title: 'Your stats', text: 'Speed on your combat sheet and your rank in the skill make the moment to press a little longer.' },
         { title: 'What it trains', text: `${ctx.subjectLabel ? `Every bout trains ${ctx.subjectLabel}. ` : ''}${s.statTraining ? 'A good bout also trains speed; with enough training it rises by one, at most once a day.' : 'Training of stats is off in the Activities settings.'}` },
     ]);

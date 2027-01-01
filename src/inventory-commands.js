@@ -165,7 +165,7 @@ export function registerInventoryCommands() {
             returns: 'a short summary of what was given',
             namedArgumentList: [nameArg, named('times', 'How many copies of the preset to give (default 1).')],
             unnamedArgumentList: unnamed('The preset name (or enough of it to be unique).'),
-            helpString: 'Gives a character every item (and the money) in an item preset, from the Item Database in the Inventory tab. Example: /inventory-preset name=Ana Adventurer Pack. The name defaults to you.',
+            helpString: 'Gives a character every item (and the money) in an item preset, from the Library. Example: /inventory-preset name=Ana Adventurer Pack. The name defaults to you.',
         }));
         SlashCommandParser.addCommandObject(SlashCommand.fromProps({
             name: 'inventory-presets',

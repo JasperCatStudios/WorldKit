@@ -27,7 +27,7 @@ import { soundKey } from './sound-core.js';
  * Nothing here is needed: without pictures the maps are drawn and the fighters are their portraits.
  */
 
-/** Where the figures are: combat-sprites, or the folder picked in Modules, Combat, Map figures. */
+/** Where the figures are: combat-sprites, or the folder picked in Combat, Map figures. */
 export const spriteFolder = () => spriteFolderName(getSettings().combatSpriteFolder);
 export const MAP_FOLDER = 'worldkit-battle-maps';
 

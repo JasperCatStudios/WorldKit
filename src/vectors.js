@@ -366,7 +366,7 @@ export function syncModule(moduleId, { mode = 'manual', scope = '', only = null,
         const result = { inserted: 0, removed: 0, failed: 0, error: '' };
         // The Phone module switched off means nothing of the phone goes to the vector store.
         if (onPhone(moduleId) && !phoneModuleEnabled() && mode !== 'cleanup') {
-            return { ...result, error: 'The Phone module is off, so nothing of it is not remembered. Switch it on under Modules > Phone.' };
+            return { ...result, error: 'The Phone module is off, so nothing of it is not remembered. Switch it on under Phone.' };
         }
         const manifest0 = loadManifest(moduleId, scope);
         if (!manifest0) return { ...result, error: moduleId === 'phone' ? 'Choose a contact first.' : moduleId === 'spark' ? 'Choose somebody first.' : 'No chat is open.' };

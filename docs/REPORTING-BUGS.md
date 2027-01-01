@@ -7,7 +7,7 @@ Thank you for helping. A good report lets the problem be found and fixed quickly
 ## Before you report
 
 1. **Update.** In SillyTavern, open **Extensions** and update Worldkit, then reload the page. The bug may be fixed already.
-2. **Turn things off to narrow it down.** In **Worldkit menu, Modules**, switch off the modules you are not using. If the problem goes away, tell us which one caused it. If it only happens with **Enable Worldkit** on (Advanced tab), say so.
+2. **Turn things off to narrow it down.** In the Worldkit menu, under **Play**, switch off the pages you are not using (Phone, Games, Combat, Activities, Scene). If the problem goes away, tell us which one caused it. If it only happens with **Enable Worldkit** on (Advanced tab), say so.
 3. **Look for the same problem** on the issues page. Add a comment to an existing report instead of opening a new one.
 
 ## What to put in the report

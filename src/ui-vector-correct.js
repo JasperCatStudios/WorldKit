@@ -25,7 +25,7 @@ function talkForm(kind, id) {
         fields: own([
             { key: 'date', kind: 'text', label: 'Story date', placeholder: 'Sunday, December 27, 1192', hint: 'Written the way the story writes it.' },
             { key: 'title', kind: 'text', label: 'What it was' },
-            { key: 'result', kind: 'text', label: 'How it ended', hint: 'Who won or lost is counted in History (Combat > History), which has its own record of this.' },
+            { key: 'result', kind: 'text', label: 'How it ended', hint: 'Who won or lost is counted in History (Combat > Story results), which has its own record of this.' },
         ]),
         values: e,
         note: n ? `The ${n === 1 ? 'line' : `${n} lines`} said in it ${n === 1 ? 'stays as it is' : 'stay as they are'}.` : '',
@@ -46,7 +46,7 @@ function rivalryForm(id) {
             { key: 'note', kind: 'textarea', label: 'Your note (they are told it)' },
         ]),
         values: r,
-        note: 'Who was on which side, and who fled, is changed in History (Combat > History).',
+        note: 'Who was on which side, and who fled, is changed in History (Combat > Story results).',
         save: (data) => { const patch = changedOnly(data, r); if (Object.keys(patch).length && !updateRecord(id, patch)) throw new Error(GONE); },
     };
 }

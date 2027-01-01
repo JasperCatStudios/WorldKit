@@ -124,7 +124,7 @@ export function renderCombatSection(record, container, options = {}) {
 
     if (!shown.length) {
         container.append(el('small', 'notes',
-            'Pick world rules for this world in World Management, or add a set here to give this character combat stats.'));
+            'Pick world rules for this world, under World rules, or add a set here to give this character combat stats.'));
         container.append(typePicker(valid, key, () => renderCombatSection(record, container, options)));
         return;
     }
@@ -246,7 +246,7 @@ function renderType(record, type, rerender, options) {
         if (data.meta.classCustom) body.append(el('small', 'notes', `Current class: ${data.meta.classCustom}`));
     }
 
-    // Level and experience: the rules are set under Modules, Combat, Leveling.
+    // Level and experience: the rules are set under Combat, Leveling.
     {
         const row = el('div', 'sillynpc-combat-level');
         const level = readLevel(type, data);

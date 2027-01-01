@@ -141,15 +141,15 @@ function numberBox(value, onCommit, { min = 0, width = '6em' } = {}) {
     return field;
 }
 
-/** The Item Database is part of the world, in World Management, so it can be used with the tracker off. A link here. */
+/** The items are part of the world, in the Library, so it can be used with the tracker off. A link here. */
 function itemDatabaseLink() {
     const card = el('div', 'snpc-idb-card snpc-inv-dblink');
     const text = el('div', '');
-    text.append(el('b', '', 'Item Database'), el('br'),
-        el('small', 'notes', `${databaseItems().length} items and ${databasePresets().length} presets. They belong to the world, so they live in World Management, where you can change them whether this tracker is on or off.`));
-    const open = el('button', 'menu_button', 'Open the Item Database');
+    text.append(el('b', '', 'Items of this world'), el('br'),
+        el('small', 'notes', `${databaseItems().length} items and ${databasePresets().length} presets. They belong to the world, so they are in the Library, where you can change them whether this tracker is on or off.`));
+    const open = el('button', 'menu_button', 'Open the Library');
     open.type = 'button';
-    open.addEventListener('click', () => { if (!goTo('systems', 'items')) toastr.info('Open World Management, then Item Database.'); });
+    open.addEventListener('click', () => { if (!goTo('library', 'items')) toastr.info('Open the Library in the WorldKit menu.'); });
     card.append(text, open);
     return card;
 }
@@ -234,7 +234,7 @@ function addItemRow(name) {
     const row = el('div', 'snpc-inv-add');
     const item = el('input', 'text_pole');
     item.type = 'text';
-    item.placeholder = 'Add an item (names from the Item Database fill themselves in)';
+    item.placeholder = 'Add an item (names from the Library fill themselves in)';
     item.setAttribute('aria-label', 'Item to add');
     item.setAttribute('list', 'snpc-inv-db-names');
     const qty = numberBox(1, () => {}, { min: 1, width: '5em' });

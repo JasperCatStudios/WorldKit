@@ -14,14 +14,14 @@ This page has three parts:
 
 ### See it working first
 
-1. Open the WorldKit menu, then **Modules → Activities**.
+1. Open the WorldKit menu, then **Activities**.
 2. Scroll to **Your own activities** and press **Try the example**. It adds a small game called Quick Cast. The list shows `Quick Cast (example)  ✓ loaded`.
 3. Open the **Activities** hub (the green floating button), go to the **Leisure** tab and press the **Quick Cast** tile.
 4. Remove it again with **Remove** next to it in the list, then refresh the page.
 
 ### Add your own
 
-1. In **Modules → Activities → Your own activities**, press **Add an activity file** and pick your `.js` file. WorldKit saves a copy, runs it at once, and runs it again every time the page starts.
+1. In **Activities → Your own activities**, press **Add an activity file** and pick your `.js` file. WorldKit saves a copy, runs it at once, and runs it again every time the page starts.
 2. Open the hub and look in the tab the file names. The tile should be there.
 3. To change it later, edit the file and add it again. The same file name replaces the old copy.
 
@@ -332,4 +332,4 @@ Files written before this may still pass `bonds: [...]` to `settle`. That field 
 - **Pictures:** `api.loadArt(img, key, vars, onMissing)` looks up a key from [ASSETS-README.md](ASSETS-README.md), such as `'tea.tabletop'`, in your world's art folder, your own art folder and the Content Kit. It sets `img.src` when it finds one and calls `onMissing()` (with nothing passed) when none exists. Put the `<img>` in the page first, and hide it in `onMissing`. For a picture of your own, put it in `user/images/worldkit-art/activities/` and set `img.src = '/user/images/worldkit-art/activities/your-file.webp'`, with `img.onerror = () => img.remove();`.
 - **The partner's picture** already shows at the top of the side panel. The file does not need to draw it.
 - **Sounds:** tags from your sound map, such as `activity_tea_good`, `activity_tea_bad`, `activity_study_match`, `activity_study_miss`, `activity_potion_success`, `activity_potion_fail` and `activity_cook_done`. A missing tag is silent.
-- **Music:** set `music: 'your_loop_tag'` in the registration and it plays while the activity is open. For a built-in activity, give it a tag under **Modules → Activities → Customize an activity → Music loop**. The **Activity music** switch and volume in the Activities settings apply to all of them.
+- **Music:** set `music: 'your_loop_tag'` in the registration and it plays while the activity is open. For a built-in activity, give it a tag under **Activities → Customize an activity → Music loop**. The **Activity music** switch and volume in the Activities settings apply to all of them.

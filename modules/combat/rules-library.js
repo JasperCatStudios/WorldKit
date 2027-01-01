@@ -11,7 +11,7 @@ import {
 } from './type-editor.js';
 
 /**
- * World rules, in World Management (fork): the one library of combat world types, built-in and yours, and the
+ * The World rules page (fork): the one library of combat world types, built-in and yours, and the
  * guided way to make one. A world (a System) uses one set of rules; several worlds can share them. The Combat tab
  * only shows which rules are in use and links here.
  *
@@ -108,6 +108,12 @@ export function renderRulesLibrary(host, rerender) {
         button('Import a file', () => importTypeFile(redraw), { title: 'Add world rules someone shared with you (a .json file)' }),
     );
     wrap.append(bar);
+    const lib = el('p', 'notes', 'Changing one technique, weapon or enemy? They are in the ');
+    const toLib = el('button', 'snpc-linkish', 'Library');
+    toLib.type = 'button';
+    toLib.addEventListener('click', () => goTo('library'));
+    lib.append(toLib, '.');
+    wrap.append(lib);
 
     const settings = getSettings();
     const prefs = combatPrefs();
@@ -143,10 +149,10 @@ export function renderRulesLibrary(host, rerender) {
         else row.append(button('Export template', () => exportTemplateFile(t.id), { title: 'A file to edit in a text editor and import back as rules of your own' }));
         if (hasOwnChanges(t.id)) {
             row.append(button('Undo my changes', () => {
-                if (!window.confirm(`Undo your changes to ${t.name}'s techniques, weapon rules and Armoury? The rules go back to how they came.`)) return;
+                if (!window.confirm(`Undo your changes to ${t.name}'s techniques and weapons? The rules go back to how they came.`)) return;
                 resetOwnChanges(t.id);
                 redraw();
-            }, { title: 'Your techniques, weapon rules and Armoury items for these rules, made on the Combat tab.' }));
+            }, { title: 'Your techniques and weapons for these rules, made in the Library.' }));
         }
         if (!t.builtin) {
             row.append(button('Delete', () => {
@@ -171,7 +177,7 @@ function renderStart(wrap, redraw) {
     const choices = [
         ['blank', 'Blank starter', 'Five stats, two kinds of damage and a d20 roll, to build up from.'],
         ['copy', 'A copy of rules you have', 'Everything they hold, your own changes included, to change as you like.'],
-        ['wiki', 'Read from a wiki', 'Races, techniques, forms and ranks read from a fandom wiki, in Read from a wiki.'],
+        ['wiki', 'Make from a wiki', 'Races, techniques, forms and ranks read from a fandom wiki, on the Make from a wiki page.'],
         ['file', 'Import a file', 'Rules someone shared with you as a .json file.'],
     ];
     const grid = el('div', 'snpc-rules-starts');
@@ -218,7 +224,7 @@ function renderStart(wrap, redraw) {
             redraw();
         }, { primary: true }));
     } else if (memory.start === 'wiki') {
-        actions.append(button('Go to Read from a wiki', () => { memory.view = 'list'; if (!goTo('systems', 'wiki')) redraw(); }, { primary: true }));
+        actions.append(button('Go to Make from a wiki', () => { memory.view = 'list'; if (!goTo('wiki')) redraw(); }, { primary: true }));
     } else {
         actions.append(button('Choose a file', () => importTypeFile(() => { memory.view = 'list'; redraw(); }), { primary: true }));
         actions.append(button('Download a blank template', () => exportTemplateFile(''), { title: 'A file to fill in with a text editor and import back' }));
