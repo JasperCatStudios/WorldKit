@@ -18,6 +18,7 @@ import { runRecallAgent } from './cognition-agent.js';
 import { bestOf } from './cognition-agent-core.js';
 import { archivedCandidates, withMemories } from './cognition-archive-core.js';
 import { buildStoryRecord, storyItems } from './cognition-story-core.js';
+import { importantRecords } from './cognition-scenes-core.js';
 import { wordScores, meaningSearches } from './cognition-search-core.js';
 import { sentInFull, soFarDetails, soFarSent } from './cognition-sofar.js';
 import { archivedMemories } from './cognition-archive.js';
@@ -162,8 +163,11 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         });
         if (want.length) recallStore = withMemories(store, await archivedMemories(store, want));
     }
+    // Scenes marked important go first, or always, as the setting says (Jessica, Jan 1); off, they only look different.
+    const important = inject.important && inject.important !== 'off' ? importantRecords(recallStore) : null;
     const block = buildCognitionBlock(recallStore, roster, {
         scene,
+        important,
         recentText: recent.text,
         recentIds: recent.ids,
         similarity,
@@ -184,7 +188,7 @@ export async function buildCurrentCognition({ type = 'normal', search = true, te
         recentIds: new Set([...recent.ids, ...(sentInFull() || [])]),
         latest: !soFarSent(),
         similarity: searched ? similarity : null,
-        searches: agent?.ran ? agent.searches : [], budget: inject.storyTokens,
+        searches: agent?.ran ? agent.searches : [], budget: inject.storyTokens, important, mode: inject.important || 'off',
         skip: new Set([...kept, ...recallStore.memories.filter(m => kept.has(m.id) && m.event_id).map(m => m.event_id)]),
     });
     const sought = agent?.ran ? agent.searches : [];

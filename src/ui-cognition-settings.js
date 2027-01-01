@@ -1,6 +1,6 @@
 import { buildSettingToggle, buildSettingNumber, buildSettingSelect } from './ui-shared.js';
 import { cognitionSettings, saveCognitionSettings, castCharacters, currentPlayerId } from './cognition.js';
-import { COGNITION_DEFAULTS, INJECT_POSITIONS, INJECT_ROLES, INJECT_WHO, DEFAULT_WEIGHTS, VOICE_PLACES } from './cognition-settings-core.js';
+import { COGNITION_DEFAULTS, INJECT_POSITIONS, INJECT_ROLES, INJECT_WHO, INJECT_IMPORTANT, DEFAULT_WEIGHTS, VOICE_PLACES } from './cognition-settings-core.js';
 import { buildCurrentCognition } from './cognition-inject.js';
 import { voiceBlock, voiceOn } from './cognition-voice.js';
 import { moduleInUse } from './vectors.js';
@@ -230,6 +230,7 @@ export function buildCognitionSettingsBox() {
         buildSettingNumber({ store: STORE, key: 'inject.scanDepth', label: 'Messages Read', suffix: 'messages', help: 'The last few messages, for trigger words and for who was named. 1 to 50.' }),
         buildSettingNumber({ store: STORE, key: 'inject.budgetTokens', label: 'Room For The Block', suffix: 'tokens', help: 'About this many tokens for the whole block. A memory that does not fit is left out whole, never cut. 100 to 20000.' }),
         buildSettingNumber({ store: STORE, key: 'inject.storyTokens', label: 'Room For What Happened', suffix: 'tokens', help: 'A record of earlier events, beside the room above: the ones that fit your newest message first, then the latest, in story order, each saying who here knows it. Raise it to use Cognition in place of a summary. 0 sends none. 0 to 20000.' }),
+        buildSettingSelect({ store: STORE, key: 'inject.important', label: 'Important Scenes', options: opts(INJECT_IMPORTANT), help: 'A scene you mark important on the timeline. Only the look: it stands out in Minds and nothing else changes. Sent before others: its memories and events are picked before anything else that fits. Always sent: they go whenever its people are here, while the room allows.' }),
         buildSettingToggle({ store: STORE, key: 'inject.named', label: 'People You Name', help: 'Someone your newest message names gets a section too, even when the scene tracker has not heard them lately. Their secrets stay out.' }),
         buildSettingNumber({ store: STORE, key: 'inject.reserveTokens', label: 'Room Kept For Each Person', suffix: 'tokens', help: 'Each person\'s memories get this much first, so nobody is crowded out; the rest of the room goes to the best matches of anyone. 0 to 4000.' }),
         buildSettingNumber({ store: STORE, key: 'inject.mostMemories', label: 'Most Memories', suffix: 'memories', help: 'At most this many memories in the whole block. A memory several people share counts once. 0: no cap.' }),

@@ -95,7 +95,7 @@ function alike(a, b) {
  *   block writes out already; budget: approx tokens, 0 for none; latest: false leaves the latest events out (the story so far tells them).
  * @returns {{ text: string, tokens: number, kept: string[] }}
  */
-export function buildStoryRecord(store, roster, { scene = [], newest = '', recentText = '', recentIds = null, similarity = null, searches = [], skip = new Set(), budget = 0, latest = true } = {}) {
+export function buildStoryRecord(store, roster, { scene = [], newest = '', recentText = '', recentIds = null, similarity = null, searches = [], skip = new Set(), budget = 0, latest = true, important = null, mode = 'off' } = {}) {
     const none = { text: '', tokens: 0, kept: [] };
     if (!(budget > 0)) return none;
     const items = storyItems(store, roster).filter(x => !skip.has(x.id) && !(recentIds?.size && x.messageId !== null && recentIds.has(Number(x.messageId))));
@@ -146,7 +146,10 @@ export function buildStoryRecord(store, roster, { scene = [], newest = '', recen
         kept.push({ ...x, line, words });
         return true;
     };
-    const ranked = items.map(x => ({ x, s: fit(x) })).filter(r => r.s >= FIT_FLOOR).sort((a, b) => b.s - a.s || b.x.order - a.x.order);
+    // What happened in a scene marked important: with "Always sent", first and in the whole room; with "Sent before others", first of what fits.
+    const marked = (x) => mode !== 'off' && Boolean(important?.has(x.id));
+    if (mode === 'always') for (const x of items.filter(marked).sort((a, b) => late.get(b.id) - late.get(a.id) || b.order - a.order)) if (!add(x, budget, true)) break;
+    const ranked = items.map(x => ({ x, s: fit(x) + (marked(x) ? 1 : 0) })).filter(r => r.s >= FIT_FLOOR).sort((a, b) => b.s - a.s || b.x.order - a.x.order);
     for (const r of ranked) if (!add(r.x, budget * FIT_SHARE, true)) break;
     const have = new Set(kept.map(k => k.id));
     if (latest) for (const x of [...items].sort((a, b) => late.get(b.id) - late.get(a.id) || b.order - a.order)) if (!have.has(x.id) && !add(x, budget)) break;

@@ -672,3 +672,49 @@ test('a person\'s page has a Secrets section, its sections fold, and a secret is
     assert.equal(sec().querySelector('.snpc-cog-section-head .snpc-cog-fold-count').textContent, '1');
     once();
 });
+
+/* Jessica, Jan 1: an important scene and a first meeting stand out on the timeline, and where the story has no first meeting of two
+   people it can be written, if she wants. Other scenes keep their day's colour. */
+test('a scene on the timeline is marked important, a first meeting stands out, and one the story lacks can be added', async () => {
+    await start(few);
+    await press(by('.snpc-cog-seg button', 'People'));
+    await press(by('.snpc-cog-person', 'Maribel'));
+    const rows = () => q('.snpc-cog-tl-scene');
+    const row = (words) => rows().find(r => r.querySelector('.snpc-cog-fold b')?.textContent.includes(words));
+    assert.ok(!rows().some(r => /is-(important|meeting)/.test(r.className)), 'nothing stands out until it is marked');
+    assert.ok(!q('.snpc-cog-tl-scene.is-to-add').length, 'no meeting to add while no one mind is picked');
+    if (!row('Old Mill').classList.contains('is-open')) await press(row('Old Mill').querySelector('.snpc-cog-fold'));
+    await press(t.button(row('Old Mill'), 'Mark important'));
+    assert.ok(row('Old Mill').classList.contains('is-important'));
+    assert.equal(row('Old Mill').querySelector('.snpc-cog-tl-mark').textContent, 'Important');
+    assert.equal(C.cognitionStore().important.length, 1);
+    assert.ok(!row('The Inn')?.classList.contains('is-important'), 'only that one');
+    await press(t.button(row('Old Mill'), /take the mark off/));
+    assert.ok(!row('Old Mill').classList.contains('is-important'));
+    assert.deepEqual(C.cognitionStore().important, []);
+    // In Oswin's mind: the story has no first meeting of the two, so it can be written.
+    await into('Oswin');
+    const add = () => view.querySelector('.snpc-cog-tl-scene.is-to-add');
+    assert.match(add().textContent, /No first meeting of Oswin and Maribel in the story/);
+    await press(t.button(add(), 'Add how they first met'));
+    const field = (label) => [...add().querySelectorAll('.snpc-cog-field')].find(f => f.textContent.includes(label)).querySelector('input, textarea');
+    for (const [label, words] of [['Where they met', 'The Well'], ['What happened', 'Oswin met Maribel at the well and carried the bucket home.']]) { field(label).value = words; t.fire(field(label), 'input'); }
+    await press([...add().querySelectorAll('.snpc-cog-formbar button')].find(b => /Add/.test(b.textContent)));
+    const st = C.cognitionStore();
+    const ev = st.events.find(e => e.place === 'The Well');
+    assert.ok(ev, `added: ${add()?.querySelector('.snpc-cog-form')?.textContent}`);
+    assert.equal(ev.story_order, 0, 'first in the story');
+    assert.equal(st.meetings.length, 1);
+    assert.ok(!add(), 'nothing left to add');
+    const well = row('The Well');
+    assert.ok(well.classList.contains('is-meeting'));
+    assert.match(well.querySelector('.snpc-cog-tl-mark.is-meeting').textContent, /First meeting · Maribel and Oswin/);
+    assert.ok(well.querySelector('.snpc-cog-tl-rings circle.is-one'), 'two joined rings');
+    assert.ok(well.style.getPropertyValue('--tl-c1') && well.style.getPropertyValue('--tl-c2'), 'in the two people\'s colours');
+    // The mark can go on another scene of theirs instead.
+    if (!row('Old Mill').classList.contains('is-open')) await press(row('Old Mill').querySelector('.snpc-cog-fold'));
+    await press(t.button(row('Old Mill'), 'Where Oswin and Maribel first met'));
+    assert.ok(row('Old Mill').classList.contains('is-meeting'));
+    assert.ok(!row('The Well').classList.contains('is-meeting'), 'a pair has one first meeting');
+    once();
+});

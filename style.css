@@ -4423,6 +4423,41 @@ button.snpc-cr-stand-name:hover, button.snpc-cr-stand-name:focus-visible { color
 .snpc-cog-tl-acts > .snpc-cog-btn > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .snpc-cog-tl .snpc-cog-forget .snpc-cog-formbar > .snpc-cog-btn.menu_button { min-width: 0; max-width: 100%; white-space: normal; text-align: left; height: auto; }
 .snpc-cog-tl > .snpc-cog-more-btn { margin-left: 124px; }
+/* Important scenes and first meetings (Jessica, Jan 1: dots of style D, with a coloured edge on the card; other scenes keep their day's colour). */
+.snpc-cog-tl { --tl-imp: #f0c04a; }
+.snpc-cog-tl-scene.is-important .snpc-cog-tl-node::before { width: 22px; height: 22px; background: var(--tl-imp); animation: snpc-cog-tl-pulse 2.2s ease-out infinite; }
+.snpc-cog-tl-scene.is-meeting .snpc-cog-tl-node::before { display: none; }
+.snpc-cog-tl-rings { display: block; width: 38px; height: 27px; border-radius: 14px; background: var(--SmartThemeBlurTintColor, #1c1b19); box-shadow: 0 0 0 3px var(--SmartThemeBlurTintColor, #1c1b19); }
+.snpc-cog-tl-rings circle { stroke-width: 2.6; }
+.snpc-cog-tl-rings .is-one { stroke: var(--tl-c1, #8a857a); fill: color-mix(in srgb, var(--tl-c1, #8a857a) 22%, transparent); }
+.snpc-cog-tl-rings .is-two { stroke: var(--tl-c2, #8a857a); fill: color-mix(in srgb, var(--tl-c2, #8a857a) 22%, transparent); }
+.snpc-cog-tl-scene.is-important.is-meeting .snpc-cog-tl-rings { animation: snpc-cog-tl-pulse 2.2s ease-out infinite; box-shadow: 0 0 0 3px var(--SmartThemeBlurTintColor, #1c1b19), 0 0 0 5px var(--tl-imp); }
+.snpc-cog-tl-scene.is-to-add .snpc-cog-tl-rings circle { stroke-dasharray: 3 3; }
+.snpc-cog-tl-scene.is-important .snpc-cog-tl-card, .snpc-cog-tl-scene.is-meeting .snpc-cog-tl-card { position: relative; overflow: hidden; padding-left: 5px; }
+.snpc-cog-tl-scene.is-important .snpc-cog-tl-card::before, .snpc-cog-tl-scene.is-meeting .snpc-cog-tl-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; }
+.snpc-cog-tl-scene.is-important .snpc-cog-tl-card::before { background: var(--tl-imp); }
+.snpc-cog-tl-scene.is-meeting .snpc-cog-tl-card::before { background: linear-gradient(180deg, var(--tl-c1, #8a857a), var(--tl-c2, #8a857a)); }
+.snpc-cog-tl-scene.is-important.is-meeting .snpc-cog-tl-card::before { background: linear-gradient(180deg, var(--tl-imp) 0 30%, var(--tl-c1, #8a857a) 30%, var(--tl-c2, #8a857a)); }
+.snpc-cog-tl-scene.is-important .snpc-cog-tl-card { background: linear-gradient(90deg, rgba(240,192,74,.12), rgba(0,0,0,.2) 60%); }
+.snpc-cog-tl-scene.is-meeting:not(.is-important) .snpc-cog-tl-card { background: linear-gradient(90deg, color-mix(in srgb, var(--tl-c1, #8a857a) 14%, transparent), rgba(0,0,0,.2) 60%); }
+.snpc-cog-tl-scene.is-to-add .snpc-cog-tl-card { border-style: dashed; padding: 10px 12px 12px 17px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.snpc-cog-tl-scene.is-to-add .snpc-cog-tl-card > * { margin: 0; }
+.snpc-cog-tl-scene.is-to-add .snpc-cog-editing { align-self: stretch; }
+.snpc-cog-tl-day.is-meet-day { --tl-day: #e8a0b8; }
+.snpc-cog-tl-add-words b { display: block; }
+.snpc-cog-tl-add-words small { display: block; opacity: .8; }
+.snpc-cog-tl-marks { display: flex; flex-wrap: wrap; gap: 4px 10px; padding-top: 8px; font-size: .8em; font-weight: 700; }
+.snpc-cog-tl-mark.is-important { color: var(--tl-imp); }
+.snpc-cog-tl-mark.is-meeting { color: color-mix(in srgb, var(--tl-c1, #8a857a) 60%, #fff); }
+.snpc-cog-tl-acts > .snpc-cog-btn.is-on { border-color: var(--tl-imp); color: var(--tl-imp); }
+@keyframes snpc-cog-tl-pulse {
+    0% { box-shadow: 0 0 0 4px var(--SmartThemeBlurTintColor, #1c1b19), 0 0 0 4px rgba(240,192,74,.6); }
+    70% { box-shadow: 0 0 0 4px var(--SmartThemeBlurTintColor, #1c1b19), 0 0 0 14px rgba(240,192,74,0); }
+    100% { box-shadow: 0 0 0 4px var(--SmartThemeBlurTintColor, #1c1b19), 0 0 0 4px rgba(240,192,74,0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .snpc-cog-tl-scene.is-important .snpc-cog-tl-node::before, .snpc-cog-tl-scene.is-important.is-meeting .snpc-cog-tl-rings { animation: none; box-shadow: 0 0 0 4px var(--SmartThemeBlurTintColor, #1c1b19), 0 0 10px 2px rgba(240,192,74,.6); }
+}
 @media (max-width: 700px) {
     .snpc-cog-tl-day { flex-direction: column; }
     .snpc-cog-tl-when { width: auto; padding: 6px 0 6px 2px; text-align: left; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }

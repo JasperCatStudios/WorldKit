@@ -11,7 +11,7 @@
  * People are IDs all through, so two characters of one name stay two. Pure: no DOM, no SillyTavern imports.
  */
 
-import { activityChanges } from './cognition-store-core.js';
+import { activityChanges, addRecord, isPlayerId } from './cognition-store-core.js';
 import { knowsLoop, loopScore } from './cognition-loops-core.js';
 import { whoKnowsEvent } from './cognition-view-core.js';
 import { activityHeading, groupIndex, peopleOf, sceneOf } from './cognition-group-core.js';
@@ -301,4 +301,110 @@ export function sceneOfMessage(laid, messageId) {
     if (tally.size) return [...tally].sort((a, b) => b[1] - a[1])[0][0];
     const before = [...laid.scenes.values()].filter(s => s.key && s.from !== null && s.from <= messageId).sort((a, b) => b.from - a.from)[0];
     return before?.key ?? null;
+}
+
+/* ---- scenes marked important ----------------------------------------------------------------- */
+
+/** Whether a scene is marked important (Jessica, Jan 1). */
+export function isImportant(store, key) {
+    return Boolean(key) && (store.important || []).includes(key);
+}
+
+/** Marks a scene important, or takes the mark off. Changes the store in place; whether anything changed. */
+export function markImportant(store, key, on = true) {
+    if (!key) return false;
+    const list = store.important || (store.important = []);
+    const at = list.indexOf(key);
+    if (on && at < 0) { list.push(key); return true; }
+    if (!on && at >= 0) { list.splice(at, 1); return true; }
+    return false;
+}
+
+/** The IDs of the events and memories in scenes marked important, for what is sent (cognition-recall-core.js, cognition-story-core.js). */
+export function importantRecords(store) {
+    const keys = new Set(store.important || []);
+    const out = new Set();
+    if (!keys.size) return out;
+    const index = groupIndex(store);
+    for (const e of store.events || []) if (keys.has(sceneOf('event', e, index).key)) out.add(e.id);
+    for (const m of store.memories || []) if (keys.has(sceneOf('memory', m, index).key)) out.add(m.id);
+    return out;
+}
+
+/** Words that say two people met for the first time. */
+const MET = /\b(?:meet|meets|met|meeting)\b[^.!?]{0,60}\bfirst time\b|\bfirst (?:time )?(?:meets?|met|meeting|encounter)\b|\bintroduc(?:e|ed|es|ing|tion)\b|\bfirst laid eyes\b/i;
+
+const pairOf = (a, b) => [a, b].sort().join('+');
+
+/** Whether a scene is marked as where two people first met (by hand, or by "Add how they first met"). */
+export function isMeeting(store, key, a, b) {
+    return Boolean(key) && (store.meetings || []).includes(`${key}|${pairOf(a, b)}`);
+}
+
+/** Marks a scene as where two people first met, or takes the mark off. A pair has one first meeting: marking another moves it. */
+export function markMeeting(store, key, a, b, on = true) {
+    if (!key || !a || !b || a === b) return false;
+    const item = `${key}|${pairOf(a, b)}`;
+    const list = store.meetings || [];
+    const next = list.filter(x => !x.endsWith(`|${pairOf(a, b)}`));
+    if (on) next.push(item);
+    const changed = next.length !== list.length || next.some((x, i) => x !== list[i]);
+    store.meetings = next;
+    return changed;
+}
+
+/**
+ * Where each person first met the person a page is about (Jessica, Jan 1: "the first meeting … its own unique look"). A scene marked by
+ * hand counts first; else the earliest scene whose words say they met, in what that person keeps about them there. A pair whose meeting is
+ * not in the story has none, so it is never guessed from the earliest scene alone ("for uryu and ichigo i dont have how they first met").
+ *
+ * @param {object} store
+ * @param {[string, Entry[]][]} list scenes with their entries, as a person's page has them
+ * @param {string} who whom the page is about
+ * @returns {Map<string, string[]>} scene key → who met `who` there first
+ */
+export function firstMeetings(store, list, who) {
+    const met = new Map();
+    const marked = new Map();
+    for (const x of store.meetings || []) {
+        const at = x.lastIndexOf('|');
+        const [a, b] = x.slice(at + 1).split('+');
+        if (a === who || b === who) marked.set(a === who ? b : a, x.slice(0, at));
+    }
+    const textOf = (e) => [e.r?.title, e.r?.summary, e.r?.text, e.r?.status, e.ev?.summary].filter(Boolean).join(' ');
+    for (const [key, mine] of list) {
+        if (!key) continue;
+        for (const e of mine) {
+            if (!e.who || e.who === who || marked.has(e.who) || !MET.test(textOf(e))) continue;
+            const had = met.get(e.who);
+            if (!had || e.at < had.at) met.set(e.who, { key, at: e.at });
+        }
+    }
+    const shown = new Set(list.map(([key]) => key));
+    const out = new Map();
+    const put = (key, holder) => { if (!shown.has(key)) return; if (!out.has(key)) out.set(key, []); out.get(key).push(holder); };
+    for (const [holder, key] of marked) put(key, holder);
+    for (const [holder, { key }] of met) put(key, holder);
+    return out;
+}
+
+/**
+ * "Add how they first met", where the story has no first meeting for two people (Jessica, Jan 1: optional). An event of the two of them
+ * at the place and day written, kept before everything else in the story, with a memory of it for each one who is not the player, and its
+ * scene marked as their first meeting. Changes the store in place; the event.
+ */
+export function addFirstMeeting(store, { a, b, place = '', date = '', text = '', source = { type: 'hand' }, now = Date.now() }) {
+    const words = String(text || '').trim();
+    if (!a || !b || a === b) throw new Error('A first meeting needs two different people.');
+    if (!words) throw new Error('Write what happened when they met.');
+    if (!String(place || '').trim()) throw new Error('Write where they met, so it has a scene.');
+    // Story order 0: before anything read from the chat, so it is the oldest on a timeline.
+    const ev = addRecord(store, 'event', { summary: words, place, date, participants: [a, b], source }, { now });
+    ev.story_order = 0;
+    for (const holder of [a, b]) {
+        if (isPlayerId(holder)) continue;
+        addRecord(store, 'memory', { holder, event_id: ev.id, title: 'First meeting', type: 'bond', summary: words, place, date, importance: 70, source }, { now }).story_order = 0;
+    }
+    markMeeting(store, sceneOf('event', ev, groupIndex(store)).key, a, b, true);
+    return ev;
 }
